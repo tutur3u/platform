@@ -160,6 +160,10 @@ same `SatelliteWorkspaceSettingsPanel` the app dialogs use. Coverage:
 `packages/satellite/src/components/account-settings/`. The satellite user menu has a
 **Settings** item (Cmd/Ctrl+,) that opens the same dialog.
 
+Git's dialog adds the Workspace group on workspace routes (`/-/{wsId}`) and
+omits it on repository routes, which carry no workspace. Its Preferences labels
+come from the app's messages. Coverage: `apps/git/src/components/settings/settings-dialog.test.tsx`.
+
 Mail's settings dialog (`mailSettingsTab`) appends the shared Account and
 Workspace groups and Appearance after its Mail groups (`mail-settings-shared.tsx`),
 so profile, workspace and appearance are also reachable from Mail's own settings.
@@ -196,6 +200,8 @@ contract.
   user menu.
 - hive, pay, apps, tools, external, playground and shortener have no user
   settings dialog.
+- colab renders its own settings shell with preferences and a profile link.
+  Its rooms are not scoped to a workspace, so it has no Workspace group.
 - Personal timezone and notification preferences are only in apps/web.
 - Calendar keeps workspace timezone under its own calendar tabs.
 
