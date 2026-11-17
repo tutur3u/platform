@@ -3,10 +3,30 @@ import type { SettingsNavGroup } from '@tuturuuu/ui/custom/settings-dialog-shell
 
 export type WorkspaceSettingsTranslator = (key: string) => string;
 
+export interface WorkspaceSettingsNavOptions {
+  /**
+   * A personal workspace is owner-only: it never offers members, roles or
+   * invitations, so the Members tab is left out.
+   */
+  personal?: boolean;
+}
+
+const OWNER_ONLY_HIDDEN_TABS = new Set(['workspace_members']);
+
+/** Whether `tab` is a workspace tab this workspace may show. */
+export function isWorkspaceSettingsTab(
+  tab: string,
+  { personal = false }: WorkspaceSettingsNavOptions = {}
+) {
+  if (!tab.startsWith('workspace_')) return false;
+  return !(personal && OWNER_ONLY_HIDDEN_TABS.has(tab));
+}
+
 export function createWorkspaceSettingsNavGroup(
-  t: WorkspaceSettingsTranslator
+  t: WorkspaceSettingsTranslator,
+  options: WorkspaceSettingsNavOptions = {}
 ): SettingsNavGroup {
-  return {
+  const group: SettingsNavGroup = {
     label: t('satellite-workspace-settings.title'),
     items: [
       {
@@ -31,5 +51,12 @@ export function createWorkspaceSettingsNavGroup(
         name: 'workspace_billing',
       },
     ],
+  };
+
+  return {
+    ...group,
+    items: group.items.filter((item) =>
+      isWorkspaceSettingsTab(item.name, options)
+    ),
   };
 }

@@ -10,9 +10,23 @@ import {
 } from '@tuturuuu/ui/custom/settings-dialog-shell';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { useWorkspaceSelector } from '../workspace-selector-context';
+import {
+  createWorkspaceSettingsNavGroup,
+  isWorkspaceSettingsTab,
+} from '../workspace-settings/navigation';
+import { loadSatelliteWorkspaceSettingsPanel } from '../workspace-settings/workspace-settings-panels-loader';
 import { createAccountSettingsNavGroup } from './account-settings-navigation';
 import { SatelliteAccountSettingsPanel } from './account-settings-panel';
+
+// Loaded on first open of a workspace tab: the panel's workspace and member
+// modules stay out of the dialog's initial bundle.
+const SatelliteWorkspaceSettingsPanel = lazy(() =>
+  loadSatelliteWorkspaceSettingsPanel().then((module) => ({
+    default: module.SatelliteWorkspaceSettingsPanel,
+  }))
+);
 
 export interface SatelliteSidebarSettingsTab {
   content: ReactNode;
@@ -26,7 +40,8 @@ export type SatelliteAccountSettingsTab = SettingsNavItem & {
 
 /**
  * Baseline settings dialog for satellites without an app-specific dialog:
- * the shared account tabs, appearance, and an optional sidebar tab.
+ * the current workspace's tabs when the sidebar provides a workspace, the
+ * shared account tabs, appearance, and an optional sidebar tab.
  */
 export function SatelliteDefaultSettingsDialog({
   accountTab,
@@ -45,8 +60,13 @@ export function SatelliteDefaultSettingsDialog({
 }) {
   const t = useTranslations();
   const [activeTab, setActiveTab] = useState(defaultTab);
+  const workspace = useWorkspaceSelector()?.workspace;
+  const wsId = workspace?.id || undefined;
+  // Personal workspaces are owner-only: no Members tab, even by deep link.
+  const personal = workspace?.personal === true || wsId === 'personal';
   const account = createAccountSettingsNavGroup(t);
   const navItems: SettingsNavGroup[] = [
+    ...(wsId ? [createWorkspaceSettingsNavGroup(t, { personal })] : []),
     accountTab
       ? { ...account, items: [...account.items, accountTab] }
       : account,
@@ -82,6 +102,15 @@ export function SatelliteDefaultSettingsDialog({
       navItems={navItems}
       onActiveTabChange={setActiveTab}
     >
+      {wsId && isWorkspaceSettingsTab(activeTab, { personal }) && (
+        <Suspense fallback={null}>
+          <SatelliteWorkspaceSettingsPanel
+            activeTab={activeTab}
+            user={user}
+            wsId={wsId}
+          />
+        </Suspense>
+      )}
       <SatelliteAccountSettingsPanel
         activeTab={activeTab}
         centralUrl={centralUrl}

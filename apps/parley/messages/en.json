@@ -2235,7 +2235,12 @@
     "write_something": "Write something",
     "year_old": "year old",
     "years_old": "years old",
-    "yellow": "Yellow"
+    "yellow": "Yellow",
+    "clear_search": "Clear search",
+    "deleted": "Deleted",
+    "hidden_workspaces_description": "Only you can see this list. Restore a workspace to show it in your workspace lists. Your access and other members are unchanged.",
+    "members": "Members",
+    "name": "Name"
   },
   "confidential_mode": "Confidential mode",
   "contact": {
@@ -10459,7 +10464,9 @@
     "users-joined-description": "View members who joined via this invite link",
     "users-joined-title": "Users Who Joined",
     "uses": "Uses",
-    "view-users": "View Users"
+    "view-users": "View Users",
+    "membership-short-guest": "Guest",
+    "membership-short-member": "Member"
   },
   "ws-invoices": {
     "absent": "Absent",
@@ -10804,7 +10811,38 @@
     "total_permissions": "Total Permissions",
     "unique": "unique",
     "update-error": "An error occurred while updating the member",
-    "you": "You"
+    "you": "You",
+    "admin_has_all_permissions": "As the workspace administrator, this member has full access to all permissions",
+    "board_guest_can_edit": "Can edit shared boards",
+    "board_guest_can_view": "Can view shared boards",
+    "creator_removal_refused": "The workspace creator cannot be removed.",
+    "direct_board_guest_badge": "Board guest",
+    "direct_board_guest_manage_hint": "Manage this access from each board's share settings.",
+    "direct_board_guest_scope_description": "This person is not a workspace member. They can only access {count, plural, =1 {the board shared directly with them} other {the boards shared directly with them}} and cannot see workspace settings, roles, members, unrelated boards, labels, projects, templates, logs, or other products.",
+    "direct_board_guest_scope_title": "Direct board access only",
+    "filters": "Filters",
+    "guest_badge": "Guest",
+    "invitation-sent": "Invitation sent",
+    "invite_dialog_description": "Send an email invitation. Choose whether they join as a full member or a guest.",
+    "invite_membership_guest": "Guest — limited access",
+    "invite_membership_member": "Member — full workspace access",
+    "invite_membership_pos_operator": "POS operator — start payments only",
+    "invite_submit": "Send invitation",
+    "last_manager_leave_refused": "You are the only person who can manage members here. Give another member that access first.",
+    "last_manager_removal_refused": "At least one member must be able to manage members. Give another member that access first.",
+    "no_roles_found": "No roles found",
+    "pos_operator_admin_migration_note": "The current member-wide Admin default will be replaced with an explicit preserved admin role before this invitation is created. Existing members keep access; future members do not inherit Admin automatically.",
+    "pos_operator_confirmation": "I understand this access migration and want to invite these people as limited POS operators.",
+    "pos_operator_description": "Can start an approved Square POS or Terminal checkout, but cannot edit products, stock, sales, payments, members, or settings.",
+    "pos_operator_existing_members": "current members retain Admin",
+    "pos_operator_only_permission": "One checkout permission only",
+    "pos_operator_title": "Event-safe POS operator",
+    "profile_display_name": "Workspace display name",
+    "profile_display_name_description": "This name is only used in this workspace.",
+    "profile_display_name_placeholder": "Name shown in this workspace",
+    "profile_display_name_update_error": "Failed to update workspace display name.",
+    "profile_display_name_updated": "Workspace display name updated.",
+    "save_profile_display_name": "Save display name"
   },
   "ws-models": {
     "create": "Create model",
@@ -11258,7 +11296,16 @@
     "view_workspace_domains_description": "See the workspace's custom domains, their verification status, and domain entitlement.",
     "without_roles": "Without Roles",
     "workspace": "Workspace",
-    "workspace_description": "Core workspace management including members, roles, and settings"
+    "workspace_description": "Core workspace management including members, roles, and settings",
+    "admin_enabled_description": "All permissions below are automatically granted. Individual permission toggles are disabled while administrator access is active.",
+    "admin_enabled_title": "Administrator Access Enabled",
+    "granted_via_admin": "Granted via administrator",
+    "guest_defaults": "Guest defaults",
+    "guest_defaults_description": "Guest defaults are disabled unless explicitly enabled. They use the same permission catalog as members, but unmapped routes stay denied.",
+    "guest_defaults_tab": "Guest defaults",
+    "member_defaults": "Member defaults",
+    "member_defaults_description": "Member defaults apply to workspace members and API keys. Existing default permissions remain member-scoped.",
+    "member_defaults_tab": "Member defaults"
   },
   "ws-secrets": {
     "add_new_workspace_secret": "Add a new secret for this workspace.",
@@ -12231,5 +12278,23 @@
     "load_error": "Plans could not be loaded.",
     "retry": "Retry",
     "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
+  },
+  "external-projects": {
+    "settings": {
+      "access_levels_label": "access levels",
+      "assign_role_placeholder": "Assign role",
+      "bound_project_label": "Connected site",
+      "clear_filters_action": "Clear filters",
+      "filter_by_access_level": "Filter by access level",
+      "filter_by_permission": "Filter by editing right",
+      "members_description": "Invite teammates, remove access, and manage editing rights without leaving CMS.",
+      "members_title": "Team access",
+      "no_additional_roles": "No additional roles",
+      "no_roles_label": "No access level",
+      "protected_member_label": "Protected member",
+      "remove_access_action": "Remove access",
+      "roles_empty_description": "Create an access level when a teammate needs a custom editing or publishing scope.",
+      "roles_empty_title": "No access levels yet"
+    }
   }
 }

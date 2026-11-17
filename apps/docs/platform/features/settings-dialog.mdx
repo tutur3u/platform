@@ -149,8 +149,15 @@ Apps with their own dialog (ai, calendar, cms, contacts, drive, finance, forms,
 git, infrastructure, inventory, mail, meet, rewise, tasks, track) add the Account group with
 `createAccountSettingsNavGroup` and render `SatelliteAccountSettingsPanel`, next
 to their app tabs. Apps without one (chat, learn, lettin, mind,
-parley, storefront, teach) get `SatelliteDefaultSettingsDialog`: the Account
-group, appearance and the onboarding guide. The satellite user menu has a
+parley, storefront, teach) get `SatelliteDefaultSettingsDialog`: the current
+workspace's group (General, Members, Billing) whenever the shared sidebar
+provides a workspace, the Account group, appearance and the onboarding guide.
+A personal workspace is owner-only, so its group has no Members tab and a
+`workspace_members` deep link there opens nothing. The workspace panel mounts
+only while a workspace tab is open, and its data and permission checks are the
+same `SatelliteWorkspaceSettingsPanel` the app dialogs use. Coverage:
+`default-settings-dialog.test.tsx` in
+`packages/satellite/src/components/account-settings/`. The satellite user menu has a
 **Settings** item (Cmd/Ctrl+,) that opens the same dialog.
 
 Mail's settings dialog (`mailSettingsTab`) appends the shared Account and
