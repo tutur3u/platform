@@ -41,6 +41,45 @@ async function loadWorkspaceNavigationHelpers() {
   };
 }
 
+async function resolveWorldsConsolidationActive(
+  resolvedWorkspaceId: string
+): Promise<boolean> {
+  try {
+    const { isWorldsConsolidationActive } =
+      await import('@/lib/worlds-consolidation-flag');
+    return await isWorldsConsolidationActive(resolvedWorkspaceId);
+  } catch {
+    return false;
+  }
+}
+
+async function resolveEdufestNavigationAccess({
+  isMailUser,
+  resolvedWorkspaceId,
+}: {
+  isMailUser: boolean;
+  resolvedWorkspaceId: string;
+}): Promise<boolean> {
+  if (!isMailUser || resolvedWorkspaceId !== ROOT_WORKSPACE_ID) return false;
+
+  const { resolveEdufestStaffAccess } =
+    await import('@/lib/edufest-2026/staff-access');
+  return (await resolveEdufestStaffAccess(resolvedWorkspaceId)).ok;
+}
+
+async function loadConsolidatedWorldsHrefs(resolvedWorkspaceId: string) {
+  const { getWorldsExploreUrl, getWorldsLabsUrl, getWorldsMindUrl } =
+    await import('@/lib/worlds-app-url');
+
+  return {
+    apps: {
+      mindHref: getWorldsMindUrl(resolvedWorkspaceId),
+      labsHref: getWorldsLabsUrl(),
+    },
+    exploreHref: getWorldsExploreUrl(),
+  };
+}
+
 export async function WorkspaceNavigationLinks({
   wsId,
   personalOrWsId,
@@ -54,6 +93,17 @@ export async function WorkspaceNavigationLinks({
   user?: NavigationUser | null;
 }) {
   const resolvedWorkspaceId = resolveWorkspaceId(wsId);
+  const worldsConsolidationPromise = resolveWorldsConsolidationActive(
+    resolvedWorkspaceId
+  ).then(async (active) => {
+    if (!active) return undefined;
+
+    try {
+      return await loadConsolidatedWorldsHrefs(resolvedWorkspaceId);
+    } catch {
+      return undefined;
+    }
+  });
   const [supabase, { getTranslations }, workspaceNavigationHelpers] =
     await Promise.all([
       createNavigationSupabaseClient(),
@@ -135,6 +185,17 @@ export async function WorkspaceNavigationLinks({
   }
 
   const { withoutPermission } = workspacePermissions;
+  // Same server gate as the page: verified staff session, never a QA
+  // account, and root workspace membership. The Worlds flag overlaps this
+  // read so a slow flag does not add another serial wait.
+  const [edufestStaff, worldsConsolidation] = await Promise.all([
+    resolveEdufestNavigationAccess({ isMailUser, resolvedWorkspaceId }),
+    worldsConsolidationPromise,
+  ]);
+  const showWorldsExplore =
+    Boolean(worldsConsolidation) &&
+    !ENABLE_AI_ONLY &&
+    withoutPermission('manage_workspace_settings');
   const appLinks = createSidebarAppLinks({
     ENABLE_AI_ONLY,
     currentOrigin,
@@ -169,18 +230,10 @@ export async function WorkspaceNavigationLinks({
       track: t('command_launcher.app_names.track'),
     },
     withoutPermission,
+    ...(worldsConsolidation
+      ? { worldsConsolidation: worldsConsolidation.apps }
+      : {}),
   });
-
-  // Same server gate as the page: verified staff session, never a QA
-  // account, and root workspace membership.
-  const edufestStaff =
-    isMailUser && resolvedWorkspaceId === ROOT_WORKSPACE_ID
-      ? (
-          await (
-            await import('@/lib/edufest-2026/staff-access')
-          ).resolveEdufestStaffAccess(resolvedWorkspaceId)
-        ).ok
-      : false;
 
   return [
     ...(edufestStaff
@@ -251,6 +304,18 @@ export async function WorkspaceNavigationLinks({
             icon: createDashboardNavigationIcon('Globe', 'h-5 w-5'),
             children: [],
             matchExact: true,
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
+    ...(showWorldsExplore && worldsConsolidation
+      ? [
+          {
+            id: 'worlds',
+            title: t('worlds.editor.title'),
+            href: worldsConsolidation.exploreHref,
+            external: true,
+            icon: createDashboardNavigationIcon('Globe', 'h-5 w-5'),
+            children: [],
           } satisfies DashboardNavigationLink,
         ]
       : []),

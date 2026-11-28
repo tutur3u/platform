@@ -57,6 +57,14 @@ export type SidebarAppsInput = {
     whiteboards: string;
   };
   withoutPermission: PermissionsResult['withoutPermission'];
+  /**
+   * Mind and Hive targets while Worlds consolidation is active. Omitted means
+   * both apps stay on the registry URLs.
+   */
+  worldsConsolidation?: {
+    mindHref: string;
+    labsHref: string;
+  };
 };
 
 export function createSidebarAppLinks(
@@ -74,6 +82,7 @@ export function createSidebarAppLinks(
     titles,
     documentsPageTitles,
     withoutPermission,
+    worldsConsolidation,
   } = input;
   const workspace: LaunchableWorkspace = {
     id: resolvedWorkspaceId,
@@ -287,7 +296,7 @@ export function createSidebarAppLinks(
       id: 'mind',
       appSlug: 'mind',
       title: titles.mind,
-      href: registryHref('mind'),
+      href: worldsConsolidation?.mindHref ?? registryHref('mind'),
       icon: icon('BrainCircuit'),
       external: true,
     },
@@ -295,7 +304,7 @@ export function createSidebarAppLinks(
       id: 'hive',
       appSlug: 'hive',
       title: titles.hive,
-      href: registryHref('hive'),
+      href: worldsConsolidation?.labsHref ?? registryHref('hive'),
       icon: icon('Blocks'),
       external: true,
     },

@@ -90,6 +90,58 @@ describe('sidebar app entries', () => {
       'https://meet.tuturuuu.com/workspace/personal'
     );
     expect(find(links, 'hive')?.href).toBe('https://hive.tuturuuu.com/');
+    expect(find(links, 'mind')?.href).toBe(
+      'https://mind.tuturuuu.com/personal'
+    );
+  });
+
+  it('keeps mind and hive on registry URLs when Worlds consolidation is omitted', () => {
+    const links = createSidebarAppLinks(input());
+    const explicit = createSidebarAppLinks(
+      input({ worldsConsolidation: undefined })
+    );
+
+    expect(explicit).toEqual(links);
+    expect(find(links, 'mind')).toMatchObject({
+      href: 'https://mind.tuturuuu.com/personal',
+      external: true,
+    });
+    expect(find(links, 'hive')).toMatchObject({
+      href: 'https://hive.tuturuuu.com/',
+      external: true,
+    });
+  });
+
+  it('points mind and hive at consolidated Worlds URLs when provided', () => {
+    const baseline = createSidebarAppLinks(input());
+    const links = createSidebarAppLinks(
+      input({
+        worldsConsolidation: {
+          mindHref: 'https://tuturuuu.com/worlds/mind/workspace-id',
+          labsHref: 'https://tuturuuu.com/worlds/labs',
+        },
+      })
+    );
+
+    expect(find(links, 'mind')).toMatchObject({
+      appSlug: 'mind',
+      href: 'https://tuturuuu.com/worlds/mind/workspace-id',
+      external: true,
+    });
+    expect(find(links, 'hive')).toMatchObject({
+      appSlug: 'hive',
+      href: 'https://tuturuuu.com/worlds/labs',
+      external: true,
+    });
+    expect(
+      links
+        .filter((link) => link.id !== 'mind' && link.id !== 'hive')
+        .map((link) => link.href)
+    ).toEqual(
+      baseline
+        .filter((link) => link.id !== 'mind' && link.id !== 'hive')
+        .map((link) => link.href)
+    );
   });
 
   it('follows the registry when an app moves to its apex path', () => {
