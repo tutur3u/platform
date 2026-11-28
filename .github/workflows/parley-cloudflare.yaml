@@ -128,7 +128,7 @@ jobs:
       id-token: write
     runs-on: ubuntu-latest
     environment: meet-production
-    timeout-minutes: 50
+    timeout-minutes: 95
     env:
       CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
       CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_CLOUDFLARE_API_TOKEN }}
@@ -150,7 +150,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: parley
           environment: production
-          max-wait-minutes: '15'
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:

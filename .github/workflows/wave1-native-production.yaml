@@ -311,7 +311,7 @@ jobs:
     environment: wave1-${{ inputs.app }}-production
     # The 5-minute coordinator wait, setup, preflight, the 25-minute upload
     # step, recovery and verify.
-    timeout-minutes: 50
+    timeout-minutes: 105
     # id-token reports this upload to the deployment coordinator with GitHub
     # OIDC; every caller of this workflow must grant it.
     permissions:
@@ -345,9 +345,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
-          # The job's concurrency group already serializes uploads per app;
-          # keep the lane wait inside the job budget's rollback headroom.
-          max-wait-minutes: '5'
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:

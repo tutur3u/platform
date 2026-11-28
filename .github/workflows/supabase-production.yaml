@@ -420,7 +420,7 @@ jobs:
 
   deploy:
     name: Migrate production database
-    timeout-minutes: 30
+    timeout-minutes: 85
     runs-on: ubuntu-latest
     # Production dispatch only. A staging success may still evaluate
     # prerequisites, but it cannot open this environment or run db push.
@@ -452,7 +452,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: database
           environment: production
-          max-wait-minutes: '5'
 
       - name: Setup Supabase CLI
         if: steps.coordinator.outputs.publish != 'false'

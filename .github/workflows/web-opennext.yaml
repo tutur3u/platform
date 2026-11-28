@@ -201,7 +201,7 @@ jobs:
     if: github.ref == 'refs/heads/production' && needs.plan.outputs.families != '[]'
     name: family (${{ matrix.family }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 115
     environment: colab-production
     permissions:
       contents: read
@@ -302,7 +302,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: web-${{ matrix.family }}
           environment: production
-          max-wait-minutes: '5'
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -356,7 +355,7 @@ jobs:
       (needs.family.result == 'success' || needs.family.result == 'skipped') &&
       (github.event_name != 'workflow_dispatch' || inputs.gateway)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 80
     environment: colab-production
     permissions:
       contents: read
@@ -374,18 +373,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Register with the deployment coordinator
-        id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: begin
-          mode: observe
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: gateway
-          environment: production
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
@@ -446,8 +433,27 @@ jobs:
         run: |
           node scripts/ci/gateway-cf-publication.mjs rehearse \
             "$RUNNER_TEMP/gateway-settings.json"
+      - name: Register with the deployment coordinator
+        id: coordinator
+        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: gateway
+          environment: production
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: gateway
+          environment: production
       - name: Upload the gateway version (cf prebuilt, version-only at 0%)
-        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
         env:
           GATEWAY_CF_VERSION_UPLOAD_LIVE: 'true'
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
@@ -464,8 +470,17 @@ jobs:
       # CI uploads and moves gateway traffic only when GATEWAY_CF_VERSION_UPLOAD_LIVE
       # is set. An upload that is never served would become the Worker's latest
       # version and block or ride along with later secret writes.
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: gateway
+          environment: production
       - name: Deploy gateway traffic with cf
-        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
         run: |
@@ -502,7 +517,7 @@ jobs:
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: gateway
           environment: production

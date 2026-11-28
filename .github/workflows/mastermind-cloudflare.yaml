@@ -245,7 +245,7 @@ jobs:
     if: (!cancelled() && needs.artifact.result == 'success' && needs.production-policy.result == 'success' && github.ref == 'refs/heads/production' && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     # Includes up to 5 minutes waiting for the coordinator's lane.
-    timeout-minutes: 30
+    timeout-minutes: 85
     permissions:
       contents: read
       deployments: write
@@ -282,7 +282,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production
-          max-wait-minutes: '5'
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4

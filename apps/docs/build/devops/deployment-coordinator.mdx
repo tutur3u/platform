@@ -330,8 +330,8 @@ listed under [coverage](#production-publish-coverage):
 
 | Wiring | Jobs | `mode` input |
 | ------ | ---- | ------------ |
-| Enforce-capable: begin, publish steps gated on `publish`, check before the first provider effect, finish | Colab, Coordination, Cron Control, Devbox Control, Lettin and Parley `deploy` jobs; the wave-1 production `publish` job (`wave1-native-production.yaml`); the serving Worker publisher (`serving-worker-publish.yaml`); the Mastermind `deploy` job; each Web OpenNext `family` matrix job (registered after the build, so the lane is held only for `wrangler deploy`); the Supabase production `deploy` job (`db push` and its marker) | `vars.DEPLOY_COORDINATOR_MODE` |
-| Observe-only: begin and finish under `continue-on-error` and a 5-minute step timeout, no gating | the Meet (`meet-worker`), Tasks and gateway (`web-opennext.yaml`) publishers, which keep their own release admission and rollback; the Android, iOS and macOS store publishes | `observe` whenever the variable is `observe` or `enforce` |
+| Enforce-capable: begin, publish steps gated on `publish`, check before the first provider effect, finish | Colab, Coordination, Cron Control, Devbox Control, Lettin and Parley `deploy` jobs; Tasks and gateway; the wave-1 production `publish` job (`wave1-native-production.yaml`); the serving Worker publisher (`serving-worker-publish.yaml`); the Mastermind `deploy` job; each Web OpenNext `family` matrix job (registered after the build, so the lane is held only for `wrangler deploy`); the Supabase production `deploy` job (`db push` and its marker) | `vars.DEPLOY_COORDINATOR_MODE` |
+| Observe-only: begin and finish under `continue-on-error` and a 5-minute step timeout, no gating | the Meet (`meet-worker`) publisher; the Android, iOS and macOS store publishes | `observe` whenever the variable is `observe` or `enforce` |
 
 A standalone Meet `main` release dispatch (`release: true` with a `source_sha`)
 cannot publish while `meet-cloudflare-production` and `meet-production` enforce
@@ -342,8 +342,8 @@ The gateway reports as the `gateway` project and each store publish as its own
 in parallel in one run and would otherwise wait on one lane.
 
 The shared publishers pass `project: ${{ inputs.app }}` (wave-1 and serving
-Workers) or `web-${{ matrix.family }}`, and wait at most 5 minutes for the
-lane, within their job timeouts. In production enforce mode, a stop fails
+Workers) or `web-${{ matrix.family }}`, and reserve up to 60 minutes for the
+lane within their job timeouts. In production enforce mode, a stop fails
 the admission step immediately. A busy lane waits up to its configured bound.
 If the bound expires, admission fails and releases the queued record. A newer
 registration can supersede a waiting deployment, which exits without publishing.
@@ -551,7 +551,7 @@ actions are plain `POST`s on the API above for scripts.
 | Stop all CI traffic (kill switch) | `gh variable set DEPLOY_COORDINATOR_MODE --body off`: every coordinator step is skipped and CI publishes exactly as without it |
 | Pause publishes in one environment | **Stop** on the environment (`POST …/stop` with a reason). In `enforce`, production claims answer `stopped` and fail admission. Publishes in progress finish. **Resume** clears it |
 | Promote a staging commit | **Promote** on a succeeded staging deployment queues a production `promotion` marker. Release that commit with the owning production tooling, then **Resolve** the marker as succeeded or failed |
-| Roll back | **Roll back** on an earlier succeeded deployment queues a `rollback` marker and holds the lane, so enforce-capable deploys skip in `enforce`; observe-only publishers (Vercel, Meet, Tasks, gateway, stores) still publish and can overwrite it, so pause their workflow too. Restore that version with the owning tooling (for a cf Worker, `cf workers deployments create` naming its version), **Resolve** the marker, then **Release hold** when automatic deploys may resume |
+| Roll back | **Roll back** on an earlier succeeded deployment queues a `rollback` marker and holds the lane, so enforce-capable deploys skip in `enforce`; observe-only publishers (Vercel, Meet, stores) still publish and can overwrite it, so pause their workflow too. Restore that version with the owning tooling (for a cf Worker, `cf workers deployments create` naming its version), **Resolve** the marker, then **Release hold** when automatic deploys may resume |
 | Abandon a rollback or promotion | **Cancel** the queued marker; cancelling a rollback releases its hold |
 | Retry a failed marker | Repeat **Promote** or **Roll back**: a failed, cancelled or unknown marker is replaced by a new one |
 | Read the CI shadow report | `DEPLOY_COORDINATOR_OPERATOR_TOKEN=... node scripts/ci/ci-shadow-report.mjs --limit 20`; see [reading the shadow report](/build/devops/coordinator-ci-orchestration#reading-the-shadow-report). Enable or stop registration as in [enabling](/build/devops/coordinator-ci-orchestration#enabling) |

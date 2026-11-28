@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
     # Includes up to 5 minutes waiting for the coordinator's lane.
-    timeout-minutes: 35
+    timeout-minutes: 90
     concurrency:
       group: serving-worker-publish-${{ inputs.app }}
       cancel-in-progress: false
@@ -72,7 +72,6 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
-          max-wait-minutes: '5'
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:
