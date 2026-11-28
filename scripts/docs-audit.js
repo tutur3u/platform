@@ -234,6 +234,13 @@ function publicSafetyErrors(
   return errors;
 }
 
+function docsSafetyErrors(source, relative, options = {}) {
+  return publicSafetyErrors(source, relative, {
+    ...options,
+    rules: [...PUBLIC_SAFETY_RULES, ...PUBLIC_ONLY_SAFETY_RULES],
+  });
+}
+
 function audit(root = ROOT) {
   const docs = path.join(root, 'apps/docs');
   const config = JSON.parse(
@@ -289,8 +296,7 @@ function audit(root = ROOT) {
     const slug = relative.slice(0, -4);
     const source = fs.readFileSync(file, 'utf8');
     errors.push(
-      ...publicSafetyErrors(source, relative, {
-        rules: [...PUBLIC_SAFETY_RULES, ...PUBLIC_ONLY_SAFETY_RULES],
+      ...docsSafetyErrors(source, relative, {
         allowed: safetyAllowlist.allowed,
         allowPath: `apps/docs/${relative}`,
       })
@@ -357,6 +363,7 @@ function audit(root = ROOT) {
 
 module.exports = {
   audit,
+  docsSafetyErrors,
   hashTerm,
   hashedTermErrors,
   navigationPages,

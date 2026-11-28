@@ -41,17 +41,11 @@ reachable canonical URL. Test the actual share flow before publishing links.
 
 ## Conversion
 
-Use W1's `parseWikiMarkdown` in MDX mode as a build-time parser and validation
-boundary. Supply manifest-backed link and asset resolvers. Its strict schema
-and allowlisted component transformations give deterministic diagnostics.
-Use the parsed representation to emit a portable Markdown subset for the
-runtime. The W1 stringify function checks an exact round trip in its own
-dialect. Some of its output, including card fences and `[!INFO]`, needs a
-portable mapping for Wiki's current Streamdown renderer. Wiki persists
-`body_md` and the import CLI reads `.md` files. Plain Markdown pages can keep
-their source with the same validation, link and asset passes. Never evaluate
-MDX JavaScript, imports or expressions. Hold unsupported pages for a reviewed
-static transformation and test the rendered output.
+The offline converter uses W1's Markdown and MDX syntax parser with static
+component mappings for Wiki's Streamdown renderer. It resolves link
+destinations through the pinned inventory and emits portable `.md` files
+for the import CLI. MDX imports, executable expressions and unsupported
+components hold the affected page for review.
 [W1 parser:27](https://github.com/tutur3u/platform/blob/4e3709499d/packages/wiki-core/src/markdown-import.ts#L27-L55),
 [W1 stringify:11](https://github.com/tutur3u/platform/blob/4e3709499d/packages/wiki-core/src/markdown.ts#L11-L24),
 [Wiki storage:36](https://github.com/tutur3u/platform/blob/4e3709499d/apps/database/supabase/migrations/20261129033000_add_wiki_spaces_and_pages.sql#L36-L47),
@@ -59,10 +53,10 @@ static transformation and test the rendered output.
 
 | Mintlify component | Portable Markdown |
 | --- | --- |
-| `Info`, `Note`, `Tip`, `Warning` | `> [!NOTE]` for Info and Note, `> [!TIP]` and `> [!WARNING]` for the corresponding tones. Keep the nested content. |
+| `Info`, `Note`, `Tip`, `Warning`, `Check` | Use `> [!NOTE]` for Info and Note, `> [!TIP]` for Tip, `> [!WARNING]` for Warning and `> [!IMPORTANT]` for Check. Keep nested content. |
 | `Card`, `CardGroup` | Ordered-in-source list of linked card titles and descriptions. Render a plain title when a card intentionally has no link. |
 | `Steps`, `Step` | Numbered list with bold step titles and indented content, including fenced code. |
-| `Tabs`, `Tab` | Static labelled sections in source order with stable anchors. W1 accepts code-only tabs. Hold prose or interactive tabs until a literal, reviewed pre-conversion rule preserves each panel. |
+| `Tabs`, `Tab` | Static labelled sections in source order with heading anchors. Preserve prose and code in each tab. Hold interactive tabs and explicit IDs for review. |
 | `CodeGroup` | Sequential fenced blocks with language and visible labels. Keep whitespace and commands intact. |
 
 [W1 component mapping:118](https://github.com/tutur3u/platform/blob/4e3709499d/packages/wiki-core/src/markdown-mdx.ts#L118-L203),
@@ -113,7 +107,7 @@ for the pilot. Establish server-side expected-revision checks before allowing
 automated sync to run alongside editors.
 
 Generate parent-first directories with at most 200 Markdown files per
-invocation. Use explicit path front matter. Respect the 1,000,000-byte page
+invocation. Use explicit slug and parent front matter. Respect the 1,000,000-byte page
 body cap and the CLI's 8 MiB serialized JSON request limit. Preview each
 directory with `ttr wiki import SPACE STAGED_DIR --workspace ROOT_WS_ID --json`.
 Review the complete plan, then repeat with `--apply` on the same immutable
@@ -163,20 +157,57 @@ does not change their availability on the docs site or in the repository.
 | Public pilot | Gate on an explicitly classified cohort, complete safety scan and independent review. Verify anonymous/share access across page routes, search, exports, historical revisions and caches. Test unpublish and asset withdrawal before expanding. Reassess generated reference and its noindex behavior separately. |
 | Redirects and recurring sync | Validate public destinations, support disabling the redirect map, and capture counts and revision receipts per run. Require new review for classification changes, archive or move operations and unexpected destination edits. |
 
-## Prototype script outline
+## Generate the internal pilot seed
 
-1. Read a pinned repository inventory, private classification and approval
-   manifest, then reconcile files, source hashes and held paths.
-2. Allocate stable paths and anchors across the planned spaces. Record the
-   document graph and asset references, then convert and validate each page.
-3. Emit staged `.md` files, a private manifest, an asset plan and a
-   redacted blocker report. Produce redirect candidates only for approved
-   destinations.
-4. Run public-safety and renderer checks, compare an authenticated target
-   export, and emit the exact CLI preview commands. Leave apply and share
-   operations behind their rollout gates.
+Run from a checkout containing the converter. Set `DOCS_SOURCE_SHA` to the
+full source commit and `CLASSIFICATION_FILE` to the approved private
+inventory. Choose a new `SEED_DIR` outside the repository under an existing
+directory.
 
-Main risks are accidental exposure through links, search, revisions or
-assets, lost meaning in static conversion, path and anchor drift, and
-overwriting edits during re-sync. Hold the affected pages or batch until
-their corresponding acceptance evidence is available.
+```sh
+node scripts/docs-audit.js
+bun packages/wiki-core/tooling/docs-wiki/index.ts \
+  --source "$DOCS_SOURCE_SHA" \
+  --classification "$CLASSIFICATION_FILE" \
+  --output "$SEED_DIR"
+```
+
+The converter reads tracked blobs at the pinned commit. It stages Section A
+`platform/` pages tagged for users in `platform-docs` with Workspace
+visibility. Eligible `build/` and `reference/` pages and in-scope Section B
+pages go to `developer-docs` with Restricted visibility. Section C and
+explicitly held directories stay out of both spaces. Unclassified pages
+and eligible pages changed since the classification base require review.
+The converter emits neither audience tags nor public share settings.
+
+A held or unresolved destination blocks the source page. Links from
+Workspace pages to Restricted pages also block. The converter repeats
+validation until every remaining link and heading fragment resolves within
+the staged graph. `--allow-unimported-link-text` allows an explicitly
+reviewed run to keep the label for a known destination outside the final
+seed. Held, inaccessible and unresolved destinations still block. The
+pilot uses the default strict mode. Images and asset destinations become
+external links, with pinned hashes and sizes recorded for tracked assets.
+Verify external asset access separately before applying.
+
+Keep `manifest.json` private. It records the classification and source
+digests, proposed destinations, output digests, graph, assets, per-space
+counts and page-level blockers. Each batch listed in the manifest is
+parsed with the same directory planner as `ttr wiki import` and checked
+for payload limits. Use the listed batch order and preview each batch
+with the root workspace ID.
+
+```sh
+ttr wiki import platform-docs "$SEED_DIR/platform-docs" --workspace "$ROOT_WS_ID" --json
+ttr wiki import developer-docs "$SEED_DIR/developer-docs" --workspace "$ROOT_WS_ID" --json
+```
+
+For spaces split into batches, substitute each listed directory. Before
+applying, verify the authenticated workspace ID, space visibility and
+share-link state, and reconcile the target revisions against an export
+during the exclusive write window. The offline seed does not establish
+target access, renderer parity or revision state. Apply only after the
+target dry run and rollout checks pass.
+
+Run the focused converter tests with
+`bun run --cwd packages/wiki-core test -- tooling/docs-wiki`.

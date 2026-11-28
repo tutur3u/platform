@@ -3,7 +3,10 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@tuturuuu/internal-api/wiki": ["../internal-api/src/wiki.ts"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "tooling"]
 }
