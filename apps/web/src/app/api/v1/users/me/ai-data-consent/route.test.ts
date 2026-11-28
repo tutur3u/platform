@@ -66,8 +66,13 @@ describe('/api/v1/users/me/ai-data-consent', () => {
 
   it('refuses a stale web actor before writing consent', async () => {
     const response = await put(
-      { granted: true, source: 'web_settings', policyVersion: '2026-11-28' },
-      { Origin: 'https://test', 'X-Tuturuuu-Consent-Actor': 'stale-account' }
+      {
+        granted: true,
+        source: 'web_settings',
+        policyVersion: '2026-11-28',
+        expectedActor: 'stale-account',
+      },
+      { Origin: 'https://test' }
     );
     expect(response.status).toBe(403);
     expect(f.rpc).not.toHaveBeenCalled();
@@ -85,8 +90,13 @@ describe('/api/v1/users/me/ai-data-consent', () => {
   it('records a same-origin web decision for the expected actor', async () => {
     f.rpc.mockResolvedValue({ data: [{ granted: true }], error: null });
     const response = await put(
-      { granted: true, source: 'web_settings', policyVersion: '2026-11-28' },
-      { Origin: 'https://test', 'X-Tuturuuu-Consent-Actor': f.actor }
+      {
+        granted: true,
+        source: 'web_settings',
+        policyVersion: '2026-11-28',
+        expectedActor: f.actor,
+      },
+      { Origin: 'https://test' }
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

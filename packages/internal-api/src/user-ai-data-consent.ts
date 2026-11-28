@@ -19,11 +19,14 @@ function requestConsent(
       credentials: 'same-origin',
       cache: 'no-store',
       signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Tuturuuu-Consent-Actor': actorId,
-      },
-      body: input && JSON.stringify({ ...input, source: 'web_settings' }),
+      headers: { 'Content-Type': 'application/json' },
+      body:
+        input &&
+        JSON.stringify({
+          ...input,
+          source: 'web_settings',
+          expectedActor: actorId,
+        }),
     })
     .then((decision) => {
       if (decision.userId !== actorId)

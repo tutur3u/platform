@@ -12,6 +12,7 @@ const ROUTE = '/api/v1/users/me/ai-data-consent';
 
 const bodySchema = z
   .object({
+    expectedActor: z.string().max(128).optional(),
     granted: z.boolean(),
     source: z.enum([
       'mobile_mira_prompt',
@@ -70,11 +71,7 @@ function rejectConsentRequest() {
   );
 }
 
-export const GET = withSessionAuth(async (req, { user }) => {
-  const expectedActor = req.headers.get('x-tuturuuu-consent-actor');
-  if (expectedActor !== null && expectedActor !== user.id) {
-    return rejectConsentRequest();
-  }
+export const GET = withSessionAuth(async (_req, { user }) => {
   const { data, error } = await (
     await privateRpc()
   ).rpc('get_ai_data_consent', { p_user_id: user.id });
@@ -130,9 +127,15 @@ export const PUT = withSessionAuth(async (req, { user }) => {
   }
 
   if (
+    parsed.data.expectedActor !== undefined &&
+    parsed.data.expectedActor !== user.id
+  ) {
+    return rejectConsentRequest();
+  }
+  if (
     (parsed.data.source === 'web_settings' ||
       parsed.data.source === 'web_mira_prompt') &&
-    (req.headers.get('x-tuturuuu-consent-actor') !== user.id ||
+    (parsed.data.expectedActor !== user.id ||
       req.headers.get('origin') !== origin)
   ) {
     return rejectConsentRequest();
