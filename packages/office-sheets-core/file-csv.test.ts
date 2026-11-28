@@ -121,7 +121,7 @@ describe('CSV formula boundary', () => {
   });
 
   it('bounds encoded output including punctuation and multibyte text', () => {
-    const source = book([cell(0, 0, text('é')), cell(0, 1, text('x'))]);
+    const source = book([cell(0, 0, text('é')), cell(1, 0, text('x'))]);
     expect(exportCsv(source, { maxOutputBytes: 8 })).toBe('"é","x"');
     expect(capture(() => exportCsv(source, { maxOutputBytes: 7 })).code).toBe(
       'output-bytes'

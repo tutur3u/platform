@@ -109,7 +109,8 @@ export function csvParserFromPapa(papa: PapaParseLike): CsvFieldParser {
 /** Prefix text a spreadsheet would treat as a formula. Other text is unchanged. */
 export function guardCsvText(text: string): string {
   const head = text.trimStart();
-  const trigger = /^[ \f\v]*[\t\r]/.test(text) || FORMULA_TRIGGERS.includes(head[0] ?? '\0');
+  const trigger =
+    /^[ \f\v]*[\t\r]/.test(text) || FORMULA_TRIGGERS.includes(head[0] ?? '\0');
   return trigger ? `'${text}` : text;
 }
 
@@ -270,7 +271,10 @@ function renderSheet(
       }
       bytes += encoder.encode(field).byteLength;
       if (bytes > maxOutputBytes) {
-        throw new SheetFileError('output-bytes', 'CSV output exceeds the byte limit');
+        throw new SheetFileError(
+          'output-bytes',
+          'CSV output exceeds the byte limit'
+        );
       }
       fields.push(field);
     }

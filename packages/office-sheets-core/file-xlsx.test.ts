@@ -218,54 +218,48 @@ describe('declared XLSX expansion', () => {
         .message
     ).toMatch(/end record/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([
-              { name: 'xl/a.xml', data: [0], method: 8, usz: 0xffffffff },
-            ])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([
+            { name: 'xl/a.xml', data: [0], method: 8, usz: 0xffffffff },
+          ])
+        )
+      ).message
     ).toMatch(/ZIP64/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 1 }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 1 }])
+        )
+      ).message
     ).toMatch(/ZIP flags/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 8 }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 8 }])
+        )
+      ).message
     ).toMatch(/ZIP flags/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1, 2], method: 12, usz: 2 }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1, 2], method: 12, usz: 2 }])
+        )
+      ).message
     ).toMatch(/compression method/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1, 2], usz: 9 }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1, 2], usz: 9 }])
+        )
+      ).message
     ).toMatch(/stored entry sizes/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1, 2], localUsz: 4 }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1, 2], localUsz: 4 }])
+        )
+      ).message
     ).toMatch(/local header disagrees/);
     expect(
       capture(() =>
@@ -279,12 +273,11 @@ describe('declared XLSX expansion', () => {
         .message
     ).toMatch(/ZIP entry limit/);
     expect(
-      capture(
-        () =>
-          inspectXlsxDeclaredExpansion(
-            buildZip([{ name: 'xl/a.xml', data: [1], extra: [1, 0, 0, 0] }])
-          ).message
-      )
+      capture(() =>
+        inspectXlsxDeclaredExpansion(
+          buildZip([{ name: 'xl/a.xml', data: [1], extra: [1, 0, 0, 0] }])
+        )
+      ).message
     ).toMatch(/ZIP64 extras/);
     expect(
       capture(() =>
