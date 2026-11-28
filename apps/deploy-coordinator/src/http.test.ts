@@ -176,7 +176,26 @@ describe('router', () => {
       (await claim(await signer.sign({ ...claims, sha: 'b'.repeat(40) })))
         .status
     ).toBe(404);
-    expect((await (await claim(token)).json()).decision).toBe('granted');
+    const claimed = await (await claim(token)).json();
+    expect(claimed.decision).toBe('granted');
+    const attach = (credential: string) =>
+      request(`${path}/${deployment.id}/attach`, {
+        token: credential,
+        body: {},
+      });
+    expect(
+      (await attach(await signer.sign({ ...claims, run_attempt: '2' }))).status
+    ).toBe(404);
+    expect(await (await attach(token)).json()).toMatchObject({
+      jobId: deployment.id,
+      epoch: claimed.grant.epoch,
+      attemptId: claimed.grant.attemptId,
+    });
+    await request('/v1/projects/upskii/environments/production/stop', {
+      ...op,
+      body: { reason: 'operator pause' },
+    });
+    expect((await attach(token)).status).toBe(503);
   });
 
   it('runs the CI lifecycle with run-bound OIDC tokens', async () => {

@@ -138,6 +138,7 @@ export function readConfig(env) {
     sha: env.DC_SHA || '',
     candidateSha: env.GITHUB_SHA || '',
     liveSha: env.DC_UPSKII_LIVE_SHA || '',
+    deploymentId: env.DC_DEPLOYMENT_ID || '',
     failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
     plan: env.DC_PLAN_DIGEST
       ? {
@@ -410,6 +411,35 @@ export async function begin(
   }
 }
 
+// Resume the same run attempt's grant without passing grant material between jobs.
+export async function attach(client, { now, writeState, startHeartbeat }) {
+  const { config, post } = client;
+  if (config.mode === 'off') return;
+  if (
+    !isUpskiiProduction(config) ||
+    !/^[0-9a-f-]{36}$/.test(config.deploymentId)
+  )
+    throw new AdmissionBlocked('INVALID_DEPLOYMENT_HANDOFF');
+  if (!/^https:\/\/[^/]+/.test(config.origin))
+    throw new AdmissionBlocked('DEPLOY_COORDINATOR_ORIGIN must be HTTPS');
+  const response = await post(`/deployments/${config.deploymentId}/attach`, {});
+  if (
+    !response.ok ||
+    !validGrant(response.body, now()) ||
+    response.body.jobId !== config.deploymentId ||
+    response.body.targetLockId !== 'upskii:production:default'
+  )
+    throw new AdmissionBlocked(
+      `Deployment handoff failed (${describe(response)})`
+    );
+  writeState({
+    deploymentId: config.deploymentId,
+    grant: response.body,
+    base: config.origin,
+  });
+  await startHeartbeat();
+}
+
 // Background loop: extends the lease until finish removes the state file, the
 // lease is refused, or the attempt ceiling passes. A refusal is recorded so
 // `check` can fence later provider effects.
@@ -494,33 +524,48 @@ async function main(phase) {
     if (env.GITHUB_OUTPUT)
       appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`);
   };
-  if (phase === 'begin') {
-    const result = await begin(client, {
-      now: Date.now,
-      sleep,
-      writeState: (state) =>
-        writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }),
-      startHeartbeat: async () => {
-        const child = spawn(
-          process.execPath,
-          [fileURLToPath(import.meta.url), 'heartbeat'],
-          {
-            detached: true,
-            stdio: 'ignore',
-            env,
-          }
-        );
-        await new Promise((resolve, reject) => {
-          child.once('spawn', resolve);
-          child.once('error', reject);
-        });
-        child.unref();
-        const state = readState();
-        writeFileSync(stateFile, JSON.stringify({ ...state, pid: child.pid }), {
-          mode: 0o600,
-        });
-      },
-    });
+  const lease = {
+    now: Date.now,
+    sleep,
+    writeState: (state) =>
+      writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }),
+    startHeartbeat: async () => {
+      const child = spawn(
+        process.execPath,
+        [fileURLToPath(import.meta.url), 'heartbeat'],
+        {
+          detached: true,
+          stdio: 'ignore',
+          env,
+        }
+      );
+      await new Promise((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      });
+      child.unref();
+      const state = readState();
+      writeFileSync(stateFile, JSON.stringify({ ...state, pid: child.pid }), {
+        mode: 0o600,
+      });
+    },
+  };
+  if (phase === 'detach') {
+    if (client.config.mode !== 'off' && isUpskiiProduction(client.config)) {
+      rmSync(stateFile, { force: true });
+      rmSync(fencedFile, { force: true });
+    }
+  } else if (phase === 'attach') {
+    try {
+      await attach(client, lease);
+    } catch (error) {
+      if (client.config.mode === 'enforce') throw error;
+      client.log(
+        `Deploy coordinator: ${error.message}; observe mode continues.`
+      );
+    }
+  } else if (phase === 'begin') {
+    const result = await begin(client, lease);
     if (client.config.mode === 'enforce' && result.publish && !result.grant)
       writeFileSync(stateFile, JSON.stringify({ bypass: true }), {
         mode: 0o600,
@@ -590,7 +635,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const enforce = process.env.DEPLOY_COORDINATOR_MODE === 'enforce';
     if (
       error instanceof AdmissionBlocked ||
-      ((phase === 'begin' || phase === 'check') && enforce)
+      ((phase === 'begin' || phase === 'check' || phase === 'attach') &&
+        enforce)
     ) {
       if (phase === 'begin' && process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');

@@ -54,7 +54,14 @@ type Target = {
   name: string;
 };
 
-const CI_ACTIONS = new Set(['claim', 'heartbeat', 'check', 'complete', 'skip']);
+const CI_ACTIONS = new Set([
+  'claim',
+  'heartbeat',
+  'check',
+  'complete',
+  'skip',
+  'attach',
+]);
 const OPERATOR_ACTIONS = new Set(['cancel', 'resolve', 'promote', 'rollback']);
 
 export async function handle(request: Request, env: RouterEnv) {
@@ -318,7 +325,11 @@ async function ciAction(
   const body = await v.readJson(request);
   const runId = Number(claims.run_id);
   let operation: Operation;
-  if (action === 'claim')
+  if (action === 'attach') {
+    if (target.project.id !== 'upskii' || target.environment !== 'production')
+      return NOT_FOUND();
+    operation = { op: 'attach', id, runId };
+  } else if (action === 'claim')
     operation = {
       op: 'claim',
       id,

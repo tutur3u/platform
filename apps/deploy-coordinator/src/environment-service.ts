@@ -20,6 +20,7 @@ export type CallContext = {
 export type Operation =
   | { op: 'snapshot' | 'status' | 'ready' }
   | { op: 'get'; id: string }
+  | { op: 'attach'; id: string; runId: number }
   | { op: 'create'; input: CreateInput }
   | {
       op: 'claim';
@@ -97,6 +98,13 @@ function dispatch(
         now,
         operation.proof
       );
+    case 'attach': {
+      const { attempt } = core.get(operation.id);
+      if (!attempt) throw new CoordinatorError('STALE_GRANT');
+      const grant = { attemptId: attempt.attemptId, epoch: attempt.epoch };
+      core.check(operation.id, grant, operation.runId, now);
+      return core.heartbeat(operation.id, grant, operation.runId, now);
+    }
     case 'check':
       return core.check(operation.id, operation.grant, operation.runId, now);
     case 'heartbeat':
@@ -156,6 +164,13 @@ export function runOperation(
     transact(() => core.charge(now, EXEMPT.has(operation.op)));
     transact(() => core.settle(now));
     return transact(() => {
+      if (
+        operation.op === 'attach' &&
+        (context.project !== 'upskii' ||
+          context.environment !== 'production' ||
+          !context.ciIdentity)
+      )
+        throw new CoordinatorError('NOT_FOUND');
       if (context.ciIdentity) {
         const identity = context.ciIdentity;
         const deployment = core.get(identity.id);

@@ -166,6 +166,24 @@ previous release remained live or was restored. An uncertain result leaves
 the coordinator stopped for reconciliation. Pin the reusable action by commit
 from an external repository.
 
+### Upskii grant handoff
+
+The release admission job acquires the grant once and passes its non-secret
+deployment ID to downstream production jobs. Each writer uses the action's
+`attach` phase with that ID to recover and renew the same grant through its own
+GitHub OIDC token. The coordinator checks repository, source SHA, run and
+attempt, and rejects stopped or expired leases. The grant itself stays in
+runner-local state. Before each provider effect the writer calls `check`.
+The admission and writing jobs call `detach` in their always-run cleanup to
+stop local renewal without completing the shared deployment.
+The designated finalizer uses `attach` and `finish` once the writing jobs
+settle. A failed attachment blocks enforce mode. An expired or externally
+stopped attempt requires operator reconciliation.
+
+Keep the GitHub lock and leave enforcement off until the real job graph
+exercises the handoff within its lease and verifies no production writer
+can bypass the grant.
+
 ### Upskii enforcement criteria
 
 Keep `DEPLOY_COORDINATOR_UPSKII_ENABLED` off until the Upskii workflow sends

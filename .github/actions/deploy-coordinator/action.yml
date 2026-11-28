@@ -7,7 +7,7 @@ description: >-
   Mode off skips everything. Production enforce blocks a known stop or busy lane.
 inputs:
   phase:
-    description: begin, check or finish
+    description: begin, attach, check, detach or finish
     required: true
   mode:
     description: off, observe or enforce; pass vars.DEPLOY_COORDINATOR_MODE
@@ -39,6 +39,10 @@ inputs:
     default: ''
   plan-url:
     description: Run URL of the affected-planner plan, when known
+    required: false
+    default: ''
+  deployment-id:
+    description: Upskii attach only; deployment id from the acquiring job
     required: false
     default: ''
   max-wait-minutes:
@@ -106,6 +110,15 @@ runs:
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
       run: |
         node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" begin
+    - if: inputs.phase == 'attach'
+      shell: bash
+      env:
+        DEPLOY_COORDINATOR_MODE: ${{ inputs.mode }}
+        DEPLOY_COORDINATOR_ORIGIN: ${{ inputs.origin }}
+        DC_PROJECT: ${{ inputs.project }}
+        DC_ENVIRONMENT: ${{ inputs.environment }}
+        DC_DEPLOYMENT_ID: ${{ inputs.deployment-id }}
+      run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" attach
     - if: inputs.phase == 'check'
       shell: bash
       env:
@@ -124,6 +137,13 @@ runs:
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
       run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" check
+    - if: inputs.phase == 'detach'
+      shell: bash
+      env:
+        DEPLOY_COORDINATOR_MODE: ${{ inputs.mode }}
+        DC_PROJECT: ${{ inputs.project }}
+        DC_ENVIRONMENT: ${{ inputs.environment }}
+      run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" detach
     - if: inputs.phase == 'finish'
       shell: bash
       env:
@@ -143,7 +163,7 @@ runs:
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
       run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" finish || true
-    - if: inputs.phase != 'begin' && inputs.phase != 'check' && inputs.phase != 'finish'
+    - if: inputs.phase != 'begin' && inputs.phase != 'attach' && inputs.phase != 'check' && inputs.phase != 'detach' && inputs.phase != 'finish'
       shell: bash
       env:
         PHASE: ${{ inputs.phase }}

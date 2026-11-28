@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  attach,
   begin,
   createClient,
   finish,
@@ -327,6 +328,40 @@ describe('deploy coordinator client', () => {
       coveredByLive: false,
     });
     assert.equal(calls[2].init.redirect, 'error');
+  });
+
+  test('a downstream Upskii job recovers the same grant without sharing credentials', async () => {
+    const upskii = PROD.replace('/calendar/', '/upskii/');
+    const recovered = { ...grant, targetLockId: 'upskii:production:default' };
+    const env = {
+      ...upskiiEnv,
+      DC_DEPLOYMENT_ID: ID,
+      GITHUB_JOB: 'migrate-d1',
+    };
+    const h = run(env, {
+      [`POST ${upskii}/deployments/:id/attach`]: [{ body: recovered }],
+    });
+    await attach(h.client, h.deps);
+    assert.equal(h.state.heartbeats, 1);
+    assert.equal(h.state.value.grant.attemptId, grant.attemptId);
+    assert.deepEqual(JSON.parse(h.server.calls.at(-1).init.body), {});
+    const stopped = run(env, {
+      [`POST ${upskii}/deployments/:id/attach`]: [
+        { status: 503, body: { error: 'STOPPED' } },
+      ],
+    });
+    await assert.rejects(attach(stopped.client, stopped.deps), /STOPPED/);
+    assert.equal(stopped.state.value, null);
+    assert.equal(stopped.state.heartbeats, 0);
+    const insecure = run(
+      { ...env, DEPLOY_COORDINATOR_ORIGIN: 'http://coordinator.test' },
+      {}
+    );
+    await assert.rejects(
+      attach(insecure.client, insecure.deps),
+      /must be HTTPS/
+    );
+    assert.equal(insecure.server.calls.length, 0);
   });
 
   test('qualification rejects stale live readback and incomplete history', () => {
