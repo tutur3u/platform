@@ -1,0 +1,11 @@
+{
+  "name": "@tuturuuu/office-sheets-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./grid": "./grid.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit"
+  }
+}
