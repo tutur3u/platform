@@ -173,6 +173,14 @@ const describe = (response) =>
 
 // Returns { publish, deploymentId, grant }. publish is false only in enforce
 // mode when the coordinator durably answered superseded, held or terminal.
+function requiresGrant(config) {
+  return (
+    config.mode === 'enforce' &&
+    config.environment === 'production' &&
+    config.project === 'upskii'
+  );
+}
+
 export async function begin(
   client,
   { now, sleep, startHeartbeat, writeState }
@@ -181,6 +189,7 @@ export async function begin(
   const enforce = config.mode === 'enforce';
   const strictQueue = enforce && config.environment === 'production';
   const proceed = (reason, deploymentId = '') => {
+    if (requiresGrant(config)) throw new AdmissionBlocked(reason);
     if (reason && strictQueue) warnBypass(log, reason);
     else if (reason)
       log(`Deploy coordinator: ${reason}; publishing without it.`);
@@ -214,6 +223,7 @@ export async function begin(
   // Publishing without a grant closes the registered deployment first, so the
   // coordinator never shows it queued after an uncoordinated publish.
   const uncoordinated = async (reason) => {
+    if (requiresGrant(config)) throw new AdmissionBlocked(reason);
     await post(`/deployments/${id}/skip`, {
       reason: 'PUBLISHED_UNCOORDINATED',
     });
@@ -446,7 +456,7 @@ async function main(phase) {
         )
           code =
             confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';
-      } else if (state?.bypass !== true) {
+      } else if (requiresGrant(client.config) || state?.bypass !== true) {
         code = 'LEASE_STATE_MISSING';
       }
     }

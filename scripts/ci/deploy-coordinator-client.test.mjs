@@ -231,6 +231,38 @@ describe('deploy coordinator client', () => {
     });
   });
 
+  test('Upskii production enforce requires a grant even before the first wait', async () => {
+    const upskii = PROD.replace('/calendar/', '/upskii/');
+    const env = { DC_PROJECT: 'upskii' };
+    for (const [registration, claim, reason] of [
+      [
+        { status: 503, body: { error: 'COORDINATOR_OFF' } },
+        null,
+        /registration failed/,
+      ],
+      [
+        { status: 429, body: { error: 'BUDGET_EXHAUSTED' } },
+        null,
+        /registration failed/,
+      ],
+      [
+        created(),
+        { status: 503, body: { error: 'COORDINATOR_OFF' } },
+        /claim failed/,
+      ],
+    ]) {
+      const h = run(env, {
+        [`POST ${upskii}/deployments`]: [registration],
+        ...(claim && { [`POST ${upskii}/deployments/:id/claim`]: [claim] }),
+      });
+      await assert.rejects(begin(h.client, h.deps), reason);
+      assert.equal(h.state.value, null);
+      assert.equal(h.state.heartbeats, 0);
+      assert.ok(h.server.calls.length <= 7);
+      assert.ok(!h.server.calls.some((call) => call.path.endsWith('/skip')));
+    }
+  });
+
   test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {
     const outage = run(
       {},

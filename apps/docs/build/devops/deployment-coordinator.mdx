@@ -126,6 +126,36 @@ The flag ships off. Keep it off until the Upskii workflow reports immutable
 candidates and runs its production writes under a coordinator grant. Operators
 can inspect the lane through the existing authenticated snapshot endpoint.
 
+### Upskii enforcement criteria
+
+Keep `DEPLOY_COORDINATOR_UPSKII_ENABLED` off until the Upskii workflow sends
+qualified immutable candidates and can run in observe mode. Keep the shared
+GitHub production lock through that observation. Apply the following checks
+before authorizing an enforce cutover.
+
+1. Confirm the protected main ref and exact trusted workflow claims. Run the
+   producer's lint, type and design-system checks before landing. Register only
+   exact-source sealed builds after read-only qualification.
+2. Seed the lane from verified provider readback. Exercise overlapping qualified
+   builds and a newer failed gate. Require a descendant of the recorded live
+   SHA, preserve eligible fallback, and reject missing or conflicting ancestry.
+3. Place all production effects behind a current grant, including D1, R2,
+   bindings, version uploads and traffic changes. Prove that an unavailable or
+   stopped coordinator, expired lease and mismatched attempt all block effects.
+   The Upskii client in production enforce mode requires a grant even when
+   registration or the first claim fails.
+4. Hold new grants after an ambiguous effect until readback confirms the live
+   artifact or restoration. Verify duplicate calls, expiry, restart, the stop
+   fence and bounded attempts against the real runtime. Keep the operator
+   status available while stopped and verify its recorded SHA against providers.
+5. Reserve ARM64 capacity in a workflow-restricted runner group for deployment.
+   A label shared with ordinary CI provides routing but no priority. Qualify
+   the runner with the exact production toolchain and verify normal CI cannot
+   acquire it. Keep normal CI capacity available during overlapping checks.
+6. Drain pre-cutover workflow revisions and confirm no production writer can
+   bypass the fence before replacing the GitHub lock. Pause publication and
+   reconcile active effects before returning authority to that lock.
+
 ## Serialization rules
 
 Each environment Durable Object keeps its lanes in SQLite. A call reads and
