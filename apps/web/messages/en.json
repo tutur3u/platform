@@ -12198,6 +12198,13 @@
       "untitled": "Untitled workspace"
     }
   },
+  "mira-data-consent": {
+    "disclosure": "Allow Mira on mobile to send the text, voice, camera or screen content you share with it to Google Gemini so it can respond. Turn this off at any time.",
+    "label": "Allow Mira to use your data",
+    "retry": "Could not load your choice. Retry",
+    "save_error": "Could not save your choice.",
+    "title": "Mira data privacy"
+  },
   "mobile_dock": {
     "apps": "Apps",
     "back": "Back",

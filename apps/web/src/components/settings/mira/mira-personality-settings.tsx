@@ -19,6 +19,7 @@ import {
   useMiraSoul,
   useUpdateMiraSoul,
 } from '../../../app/[locale]/(dashboard)/[wsId]/(dashboard)/hooks/use-mira-soul';
+import { MiraDataConsentSettings } from './mira-data-consent-settings';
 import { MiraPersonaTemplatePicker } from './mira-persona-template-picker';
 import {
   type PersonaTemplateKey,
@@ -47,7 +48,7 @@ const VIBE_OPTIONS = [
 
 const CHAT_TONE_OPTIONS = ['thorough', 'concise', 'detailed', 'brief'] as const;
 
-export function MiraPersonalitySettings() {
+export function MiraPersonalitySettings({ userId }: { userId?: string }) {
   const t = useTranslations('settings.mira');
   const { data: soul, isLoading } = useMiraSoul();
   const { mutate: updateSoul, isPending } = useUpdateMiraSoul();
@@ -94,6 +95,7 @@ export function MiraPersonalitySettings() {
 
   return (
     <div className="space-y-8">
+      {userId && <MiraDataConsentSettings key={userId} userId={userId} />}
       <MiraPersonaTemplatePicker
         disabled={isPending}
         onApply={handleApplyTemplate}

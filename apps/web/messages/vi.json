@@ -12198,6 +12198,13 @@
       "untitled": "Workspace chưa đặt tên"
     }
   },
+  "mira-data-consent": {
+    "disclosure": "Cho phép Mira trên thiết bị di động gửi nội dung văn bản, giọng nói, camera hoặc màn hình bạn chia sẻ đến Google Gemini để phản hồi. Bạn có thể tắt bất cứ lúc nào.",
+    "label": "Cho phép Mira dùng dữ liệu của bạn",
+    "retry": "Không tải được lựa chọn của bạn. Thử lại",
+    "save_error": "Không lưu được lựa chọn của bạn.",
+    "title": "Quyền riêng tư dữ liệu của Mira"
+  },
   "mobile_dock": {
     "apps": "Ứng dụng",
     "back": "Quay lại",

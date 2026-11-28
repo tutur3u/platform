@@ -104,7 +104,7 @@ export function SettingsDialogContent({
       )}
       {activeTab === 'mira_personality' && (
         <div className="h-full">
-          <MiraPersonalitySettings />
+          <MiraPersonalitySettings userId={user?.id} />
         </div>
       )}
       {activeTab === 'mira_memories' && (
