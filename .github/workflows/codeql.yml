@@ -44,6 +44,9 @@ on:
       - '.github/codeql/**'
       - 'scripts/ci/codeql-*'
       - 'scripts/ci/security-paths.js'
+      - '!apps/docs/**'
+      - '!**/*.md'
+      - '!**/*.mdx'
   push:
     branches:
       - main
@@ -71,6 +74,9 @@ on:
       - '.github/codeql/**'
       - 'scripts/ci/codeql-*'
       - 'scripts/ci/security-paths.js'
+      - '!apps/docs/**'
+      - '!**/*.md'
+      - '!**/*.mdx'
   merge_group:
     types: [checks_requested]
   workflow_call:

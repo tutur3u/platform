@@ -81,8 +81,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: web-e2e-chromium-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/web/package.json') }}
       - name: Install Chromium
+        if: steps.chromium.outputs.cache-hit != 'true'
         working-directory: apps/web
         run: bun x playwright install --with-deps chromium
+      - name: Install Chromium OS dependencies (cached binary)
+        if: steps.chromium.outputs.cache-hit == 'true'
+        working-directory: apps/web
+        run: bun x playwright install-deps chromium
       - name: Bound E2E dependency archives
         id: cache-budget
         shell: bash

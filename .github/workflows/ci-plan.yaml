@@ -43,6 +43,7 @@ jobs:
         continue-on-error: true
         with:
           fetch-depth: 0
+          filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
           persist-credentials: false
       - id: main_base
         continue-on-error: true

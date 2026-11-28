@@ -22,6 +22,9 @@ test('CodeQL push and PR scans share one security-sensitive path list; the night
     '.github/workflows/**',
   ])
     assert.ok(push.paths.includes(pattern), pattern);
+  for (const excluded of ['!apps/docs/**', '!**/*.md', '!**/*.mdx']) {
+    assert.ok(push.paths.includes(excluded), excluded);
+  }
   // The nightly baseline is unfiltered: security-checks.yaml schedules the
   // reusable workflow, which has no path filter on workflow_call.
   const security = workflows['security-checks.yaml'];

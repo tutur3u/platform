@@ -49,7 +49,7 @@ const PROTECTED_TRIGGERS = {
   'calendar-generation-contract.yaml': '0a3cc2c97958f5cd',
   'cms-cloudflare.yaml': '71315cfd789e4150',
   'cms-renderer.yaml': '94c592fa21fb7888',
-  'codeql.yml': '18bb4fc8f0bc2cef',
+  'codeql.yml': 'dc0d15c31265e77b',
   'colab-cloudflare.yaml': 'dce28d216351f5af',
   'connected-mail-accounts-contract.yaml': '36344b32dd7e88da',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',

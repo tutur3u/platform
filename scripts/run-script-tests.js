@@ -156,7 +156,7 @@ function runScriptTests({
     { files: timingSensitive, concurrency: 1 },
     {
       files: parallel,
-      concurrency: Math.max(1, Math.min(4, availableParallelism() - 1)),
+      concurrency: Math.max(1, Math.min(4, availableParallelism())),
     },
   ];
   let exitCode = 0;

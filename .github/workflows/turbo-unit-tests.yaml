@@ -92,6 +92,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
 
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
