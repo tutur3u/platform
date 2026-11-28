@@ -1,5 +1,12 @@
 import GithubSlugger from 'github-slugger';
 import { wikiHeadingAnchor } from '../urls.js';
+import {
+  parseAtxHeading,
+  replaceInlineLinks,
+  replaceWikiLinks,
+  stripAtxClosingSequence,
+  stripHtmlTags,
+} from './scan.js';
 import { wikiCodeFence } from './text.js';
 
 export interface WikiHeading {
@@ -9,17 +16,15 @@ export interface WikiHeading {
   id: string;
 }
 
-const atx = /^ {0,3}(#{1,6})[ \t]+(.+)$/;
-
 /** Inline Markdown to the text a reader sees in the heading. */
 export function headingText(inline: string): string {
-  return inline
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t, l) =>
-      String(l ?? t).trim()
-    )
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, '')
+  const linked = replaceInlineLinks(
+    replaceWikiLinks(replaceInlineLinks(inline, true), (target, label) =>
+      (label ?? target).trim()
+    ),
+    false
+  );
+  return stripHtmlTags(linked, '')
     .replace(/(\*\*|__|\*|_|~~|`)/g, '')
     .replace(/\\([\\`*_{}[\]()#+\-.!|])/g, '$1')
     .trim();
@@ -36,12 +41,12 @@ export function extractWikiHeadings(markdown: string): WikiHeading[] {
       fenceMarker = next;
       continue;
     }
-    const match = atx.exec(line.trimEnd());
-    if (!match?.[1] || !match[2]) continue;
-    const text = headingText(match[2].replace(/[ \t]+#+$/, ''));
+    const heading = parseAtxHeading(line.trimEnd());
+    if (!heading) continue;
+    const text = headingText(stripAtxClosingSequence(heading.content));
     if (!text) continue;
     headings.push({
-      depth: match[1].length,
+      depth: heading.depth,
       text,
       id: wikiHeadingAnchor(slugger.slug(text)),
     });

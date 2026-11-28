@@ -4,6 +4,15 @@
  * "Hướng dẫn" and "huong dan" match the same slug and search terms.
  */
 
+import {
+  parseCodeFence,
+  replaceInlineLinks,
+  replaceWikiLinks,
+  stripBlockMarker,
+  stripHtmlTags,
+  trimEndChar,
+} from './scan.js';
+
 const combiningMarks = /[̀-ͯ]/g;
 
 /** Lowercases and strips diacritics, mapping đ/Đ to d. */
@@ -17,12 +26,18 @@ export function foldWikiText(value: string): string {
 
 /** Turns a title into one canonical path segment (kebab case, ASCII). */
 export function slugifyWikiSegment(value: string, fallback = 'page'): string {
-  const slug = foldWikiText(value)
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 100)
-    .replace(/-+$/g, '');
-  return slug || fallback;
+  // Runs of anything but [a-z0-9] become one `-`, none at either end.
+  const folded = foldWikiText(value);
+  let slug = '';
+  let gap = false;
+  for (const char of folded) {
+    if ((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9')) {
+      if (gap && slug) slug += '-';
+      slug += char;
+      gap = false;
+    } else gap = true;
+  }
+  return trimEndChar(slug.slice(0, 100), '-') || fallback;
 }
 
 /** Returns `base`, or `base-2`, `base-3`... when `taken` already holds it. */
@@ -38,14 +53,12 @@ export function uniqueWikiSegment(
   throw new Error('No free wiki slug');
 }
 
-const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-
 export function wikiCodeFence(line: string, open: string | null) {
-  const match = fence.exec(line.trimEnd());
-  const marker = match?.[1];
-  if (!marker) return open;
-  if (open) return marker.startsWith(open) && !match[2]?.trim() ? null : open;
-  if (marker.startsWith('`') && match[2]?.includes('`')) return null;
+  const fence = parseCodeFence(line.trimEnd());
+  if (!fence) return open;
+  const { marker, info } = fence;
+  if (open) return marker.startsWith(open) && !info.trim() ? null : open;
+  if (marker.startsWith('`') && info.includes('`')) return null;
   return marker;
 }
 
@@ -67,16 +80,15 @@ export function markdownToPlainText(markdown: string): string {
       open = next;
       continue;
     }
+    const linked = replaceInlineLinks(
+      replaceWikiLinks(
+        replaceInlineLinks(stripHtmlTags(raw, ' '), true),
+        (target, label) => label ?? target
+      ),
+      false
+    );
     lines.push(
-      raw
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(
-          /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
-          (_m, t, l) => String(l ?? t)
-        )
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/g, '')
+      stripBlockMarker(linked)
         .replace(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, '')
         .replace(/[*_~`|]+/g, ' ')
         .replace(/\s+/g, ' ')

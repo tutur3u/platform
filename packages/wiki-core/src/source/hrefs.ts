@@ -1,4 +1,5 @@
 import { parseWikiLink } from '../urls.js';
+import { trimEndChar } from './scan.js';
 
 const appPath =
   /^\/[A-Za-z0-9._~\-/%]*(?:\?[A-Za-z0-9._~\-=&%]*)?(?:#[\p{L}\p{M}\p{N}_\-%]*)?$/u;
@@ -19,7 +20,7 @@ function matchesInternalPath(value: string, prefixes: readonly string[]) {
   }
   if (/(^|\/)\.\.?(\/|$)/.test(decoded)) return false;
   return prefixes.some((prefix) => {
-    const base = prefix.replace(/\/+$/, '');
+    const base = trimEndChar(prefix, '/');
     return Boolean(base) && (path === base || path.startsWith(`${base}/`));
   });
 }
