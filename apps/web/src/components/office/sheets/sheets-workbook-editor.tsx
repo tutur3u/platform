@@ -63,7 +63,11 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
     newSheetBounds,
   });
   const { workbook, sheet, selection, editing } = book;
-  const saving = useSheetsSave(workbook, readOnly ? undefined : saveAdapter, editing !== null);
+  const saving = useSheetsSave(
+    workbook,
+    readOnly ? undefined : saveAdapter,
+    editing !== null
+  );
   const save = () => {
     if (saving.save && saving.state.status !== 'saving') {
       void saving.save(book.finishEdit());
@@ -143,7 +147,8 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
         id={panelId}
         role="tabpanel"
         aria-label={sheet.name}
-        className="flex min-h-0 flex-1 flex-col">
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <SheetGrid
           key={sheet.id}
           ref={gridRef}

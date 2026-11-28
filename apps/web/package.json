@@ -120,6 +120,8 @@
     "@tuturuuu/microsoft": "workspace:*",
     "@tuturuuu/mind-core": "workspace:*",
     "@tuturuuu/mind-ui": "workspace:*",
+    "@tuturuuu/office-sheets-core": "workspace:*",
+    "@tuturuuu/office-slides-core": "workspace:*",
     "@tuturuuu/offline": "workspace:*",
     "@tuturuuu/payment": "workspace:*",
     "@tuturuuu/payment-core": "workspace:*",
