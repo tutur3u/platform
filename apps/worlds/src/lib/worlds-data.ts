@@ -19,6 +19,18 @@ import type {
   StudioGenerationState,
   StudioSaveResult,
 } from '../components/studio/studio-state.ts';
+import { labsWorldsData } from './worlds-data-labs.ts';
+import { mindWorldsData } from './worlds-data-mind.ts';
+import { studioWorldsData } from './worlds-data-studio.ts';
+import {
+  sanitizeRejections,
+  WorldsDataUnavailableError,
+} from './worlds-data-errors.ts';
+
+export {
+  WorldsDataRequestError,
+  WorldsDataUnavailableError,
+} from './worlds-data-errors.ts';
 
 export type MindBoardDetail = {
   board: { id: string; title: string };
@@ -71,13 +83,6 @@ export type WorldsDataSource = {
   ): Promise<StudioGenerationState>;
 };
 
-export class WorldsDataUnavailableError extends Error {
-  constructor() {
-    super('Worlds platform data is not connected');
-    this.name = 'WorldsDataUnavailableError';
-  }
-}
-
 const unavailable = () => Promise.reject(new WorldsDataUnavailableError());
 
 /** Rejects every read and write, so an unconnected surface shows its error state. */
@@ -96,6 +101,16 @@ export const unavailableWorldsData: WorldsDataSource = {
   saveStudioDraft: unavailable,
   generateStudioDraft: unavailable,
 };
+
+/**
+ * Same-origin `@tuturuuu/internal-api` clients for Mind, Labs and Studio.
+ * Rejections carry only a sanitized status.
+ */
+export const platformWorldsData: WorldsDataSource = sanitizeRejections({
+  ...mindWorldsData,
+  ...labsWorldsData,
+  ...studioWorldsData,
+});
 
 let current: WorldsDataSource = unavailableWorldsData;
 

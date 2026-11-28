@@ -3,6 +3,14 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@tuturuuu/internal-api': new URL(
+        '../../packages/internal-api/src',
+        import.meta.url
+      ).pathname,
+    },
+  },
   test: {
     include: [
       'src/session/**/*.test.ts',
@@ -10,6 +18,7 @@ export default defineConfig({
       'src/worker.test.ts',
       'src/components/**/*.test.{ts,tsx}',
       'src/i18n/**/*.test.ts',
+      'src/lib/**/*.test.ts',
       'src/routes/**/*.test.tsx',
     ],
   },
