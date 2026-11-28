@@ -42,10 +42,20 @@ export function SheetGrid({
   className,
 }: SheetGridProps & { readonly ref?: Ref<SheetGridHandle> }) {
   const gridId = useId();
-  const { viewport, ref: viewportRef, elementRef, onScroll } = useSheetViewport();
+  const {
+    viewport,
+    ref: viewportRef,
+    elementRef,
+    onScroll,
+  } = useSheetViewport();
   const cellWidth = Math.max(0, viewport.width - rowHeaderWidth);
   const cellHeight = Math.max(0, viewport.height - columnHeaderHeight);
-  const columnPanes = axisPanes(columns, frozenColumns, viewport.left, cellWidth);
+  const columnPanes = axisPanes(
+    columns,
+    frozenColumns,
+    viewport.left,
+    cellWidth
+  );
   const rowPanes = axisPanes(rows, frozenRows, viewport.top, cellHeight);
   const bounds = selectionBounds(selection);
   const { focus } = selection;
@@ -101,7 +111,8 @@ export function SheetGrid({
     editor,
   };
   const activeId =
-    isTrackRendered(columnPanes, focus.column) && isTrackRendered(rowPanes, focus.row)
+    isTrackRendered(columnPanes, focus.column) &&
+    isTrackRendered(rowPanes, focus.row)
       ? cellId(gridId, focus)
       : undefined;
 
