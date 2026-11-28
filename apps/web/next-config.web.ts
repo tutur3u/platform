@@ -1,3 +1,4 @@
+import { publicWikiHeaders } from './src/lib/wiki/public-share-policy';
 import type { NextConfig } from 'next';
 import { resolveInternalAppUrl } from '@tuturuuu/utils/app-url';
 import { getLocalInternalAppUrl } from '@tuturuuu/utils/internal-domains';
@@ -129,6 +130,9 @@ export function createWebNextConfig({
     outputFileTracingIncludes: offlineConfig.outputFileTracingIncludes,
     outputFileTracingRoot: offlineConfig.outputFileTracingRoot,
     reactCompiler: true,
+    logging: {
+      incomingRequests: { ignore: [/^\/(?:en\/|vi\/)?wiki\/s(?:\/|$)/] },
+    },
     serverExternalPackages: [
       ...(offlineConfig.serverExternalPackages ?? []),
       // This optional adapter imports cloudflare:workers and must not enter the
@@ -210,6 +214,13 @@ export function createWebNextConfig({
           source,
           headers: privateAuthShellHeaders,
         })),
+        {
+          source: '/:locale(en|vi)?/wiki/:mode(s|p)/:path*',
+          headers: Object.entries(publicWikiHeaders).map(([key, value]) => ({
+            key,
+            value,
+          })),
+        },
         ...['/:locale?/sso/consent'].map((source) => ({
           source,
           headers: [

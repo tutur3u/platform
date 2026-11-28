@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@tuturuuu/types/db';
 import type {
@@ -17,6 +16,7 @@ import {
 } from './access';
 import { type WikiSpaceRow, wikiDb } from './db';
 import { WikiHttpError } from './http';
+import { createWikiShareToken } from './share-token';
 
 export interface ReadableWikiSpace {
   space: WikiSpaceRow;
@@ -108,20 +108,33 @@ export async function updateWikiSpace(
   spaceId: string,
   { share_link, ...input }: WikiSpaceUpdate
 ) {
+  const leavingPublic =
+    input.visibility !== undefined && input.visibility !== 'public';
+  if (share_link && leavingPublic)
+    throw new WikiHttpError(
+      422,
+      'Public visibility is required to issue a Wiki share link'
+    );
+
   const db = await wikiDb();
-  const { data, error } = await db
+  const update = db
     .from('wiki_spaces')
     .update({
       ...input,
-      ...(share_link !== undefined && {
-        share_token: share_link ? randomBytes(32).toString('base64url') : null,
+      ...((share_link !== undefined || leavingPublic) && {
+        share_token: share_link ? createWikiShareToken(spaceId) : null,
       }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', spaceId)
-    .select('*')
-    .single();
+    .is('archived_at', null);
+  // Bind link issuance to visibility in the same write as token rotation.
+  if (share_link && input.visibility === undefined)
+    update.eq('visibility', 'public');
+
+  const { data, error } = await update.select('*').maybeSingle();
   if (error) throw error;
+  if (!data) throw new WikiHttpError(409, 'Wiki space sharing state changed');
   return data;
 }
 
@@ -130,7 +143,7 @@ export async function archiveWikiSpace(spaceId: string) {
   const now = new Date().toISOString();
   const { error } = await db
     .from('wiki_spaces')
-    .update({ archived_at: now, updated_at: now })
+    .update({ archived_at: now, updated_at: now, share_token: null })
     .eq('id', spaceId)
     .is('archived_at', null);
   if (error) throw error;

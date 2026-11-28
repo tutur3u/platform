@@ -47,7 +47,6 @@ export async function WikiSpaceHome({
                 visibility: ctx.space.visibility,
                 hasShareLink: Boolean(ctx.space.share_token),
               }}
-              ws={ws}
               wsId={ctx.wsId}
             />
             {newPage}

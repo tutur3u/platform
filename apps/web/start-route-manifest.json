@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 948,
+    "total": 951,
     "categories": {
-      "api": 739,
+      "api": 740,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 178,
-      "route": 4,
+      "page": 179,
+      "route": 5,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 936 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 939 }
   },
   "routes": [
     {
@@ -1385,6 +1385,22 @@
       "pattern": "/[locale]/visualizations/horse-racing",
       "source": "apps/web/src/app/[locale]/(marketing)/visualizations/horse-racing/page.tsx",
       "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/wiki/p/[spaceRef]/[[...path]]",
+      "source": "apps/web/src/app/[locale]/(marketing)/wiki/p/[spaceRef]/[[...path]]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/wiki/s/[token]/[[...path]]",
+      "source": "apps/web/src/app/[locale]/(marketing)/wiki/s/[token]/[[...path]]/route.ts",
+      "category": "route",
       "owner": "web-next",
       "disposition": "Next-fallback",
       "cronOwner": null
@@ -7152,6 +7168,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/share-link",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/share-link/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

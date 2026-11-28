@@ -12,12 +12,10 @@ import { WikiShareDialog } from './wiki-share-dialog';
 
 export function WikiSpaceActions({
   wsId,
-  ws,
   space,
   canManage,
 }: {
   wsId: string;
-  ws: string;
   space: WikiShareSpace;
   canManage: boolean;
 }) {
@@ -69,7 +67,6 @@ export function WikiSpaceActions({
             onOpenChange={setSharing}
             open={sharing}
             space={space}
-            ws={ws}
             wsId={wsId}
           />
         </>

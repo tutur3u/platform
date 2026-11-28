@@ -14,6 +14,8 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/notes/[noteId]/convert-to-project` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/convert-to-project/route.ts) |
+| `/api/v1/workspaces/[wsId]/notes/[noteId]/recovery` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/recovery/route.ts) |
 | `/api/v1/workspaces/[wsId]/notes/[noteId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/notes/[noteId]/transfer` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/transfer/route.ts) |
 | `/api/v1/workspaces/[wsId]/notes` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/route.ts) |
@@ -180,6 +182,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/pages/route.ts) |
 | `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/reorder/route.ts) |
 | `/api/v1/workspaces/[wsId]/wiki/spaces/[space]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/share-link` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/share-link/route.ts) |
 | `/api/v1/workspaces/[wsId]/wiki/spaces` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/route.ts) |
 | `/api/v1/workspaces/[wsId]/wiki/starred` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/starred/route.ts) |
 | `/api/v1/workspaces/[wsId]/workforce/users/[userId]` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/workforce/users/%5BuserId%5D/route.ts) |
@@ -191,8 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/route.ts) |
 | `/api/v1/workspaces/team` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/team/route.ts) |
 | `/api/v2/workspaces/[wsId]/migrate/[module]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v2/workspaces/%5BwsId%5D/migrate/%5Bmodule%5D/route.ts) |
-| `/api/v2/workspaces/[wsId]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v2/workspaces/%5BwsId%5D/route.ts) |
-| `/api/workspaces/[wsId]/accept-invite` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/accept-invite/route.ts) |
-| `/api/workspaces/[wsId]/categories/[categoryId]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/categories/%5BcategoryId%5D/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

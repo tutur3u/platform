@@ -77,6 +77,7 @@ export const KNOWN_ROOT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'users',
   'verify-token',
   'visualizations',
+  'wiki',
   'women-in-tech',
   'workshops',
   'worlds',

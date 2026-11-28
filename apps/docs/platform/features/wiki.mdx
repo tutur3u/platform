@@ -17,7 +17,7 @@ Tuturuuu Docs render the same way.
 | --- | --- | --- |
 | Markdown is the canonical page body. | Every Wiki page. The editor stores and versions raw Markdown (GFM, footnotes, Mermaid, KaTeX, callouts, `[[wikilinks]]`). | The structured document schema in `@tuturuuu/wiki-core` (W1) stays the contract for the docs-corpus importer and publication scanner. |
 | Page identity is its path inside the space (`guides/setup`, up to eight kebab-case segments). | Moves rewrite the whole subtree and leave redirects, so old links keep working. | A new page created at a redirected path takes the path back. |
-| Space visibility is one of `workspace`, `restricted`, `authenticated` or `public`. | Default `workspace`: workspace members plus invited space members can read. | `restricted`: invited members only (plus workspace document managers). `authenticated`: any signed-in account can read, and the share UI warns before you select it. `public`: anyone holding the share link, once anonymous share-link reading ships; until then the option is hidden and dashboard pages never read share tokens. |
+| Space visibility is one of `workspace`, `restricted`, `authenticated` or `public`. | Default `workspace`: workspace members plus invited space members can read. | `restricted`: invited members only (plus workspace document managers). `authenticated`: any signed-in account can read, and the share UI warns before you select it. `public`: anyone holding an active share link can read the space on the public Wiki reader without an account. The reader supports navigation and Markdown only. Dashboard pages ignore URL share tokens. |
 | Writes need an editor/admin space role or `manage_documents` in the workspace. | Every write API and the editor. | Managing sharing and members needs a space admin role or `manage_documents`. |
 | Missing and unreadable spaces or pages look the same (404). | API routes and server pages. | None. Responses never reveal titles of pages the viewer cannot read. |
 | The Wiki ships behind the `ENABLE_WIKI` workspace flag. | Off by default; the migration turns it on for the root workspace. | The EduFest workshop preparation page reads the root workspace space regardless of the viewer's own workspace flags. |
@@ -38,9 +38,31 @@ membership, permission and visibility checks in
 Saves go through `private.wiki_put_page`, which is idempotent by path. It
 returns `created`, `updated`, `unchanged`, `conflict` (stale `base_revision`) or
 `parent_missing`. Concurrent puts serialize per path, and moves
-(`private.wiki_move_page`) take an exclusive per-space lock. Each save writes a
-revision row; history shows a line diff and restores by saving the old content
-as a new revision.
+(`private.wiki_move_page`) take an exclusive per-space lock. An unchanged save
+reconciles derived excerpts, search and links while keeping the revision.
+History shows a line diff and restores old content as a new revision.
+The move RPC rejects overlapping destination ancestors. Regression coverage
+lives in `apps/database/supabase/tests/wiki-page-write-repair.sql`.
+
+## Public share links
+
+Space managers create, copy, regenerate and revoke links in the Wiki share dialog.
+A link at `/{locale}/wiki/s/{token}` can include a page path. Web exchanges the
+token for a Secure, HttpOnly, SameSite=Lax session cookie and sends a 303 to
+`/{locale}/wiki/p/{space-ref}` with the same page path. The space reference is
+an opaque ID. A token-free reader URL requires its space-scoped cookie.
+
+The reader checks the grant against the space's current token on every request.
+Revoking or regenerating the link, archiving the space, or changing its visibility
+away from `public` invalidates the old grant. Legacy API-only tokens need to be
+regenerated before opening a public reader link. The capability URL and reader
+responses use `Referrer-Policy: no-referrer` and `Cache-Control: private, no-store`.
+Anonymous navigation coverage lives in `apps/web/src/lib/wiki/public-share.test.tsx`.
+
+For rollout, verify that ingress, Worker invocation logs, origin logs and
+telemetry exclude or redact requests to `/{locale}/wiki/s/*` before distributing
+live links. Use a disposable synthetic token and confirm its absence from logged
+request URLs, redirects, and Referer values.
 
 ## Rendering safety
 
@@ -65,7 +87,8 @@ ttr wiki export handbook ./out
 
 Import files are Markdown with optional front matter (`title`, `slug`,
 `parent`, `position`, `icon`). `dir/index.md` describes the page `dir`. A repeated
-import is idempotent: unchanged pages report `unchanged` and write nothing.
+import is idempotent. Unchanged pages report `unchanged`, keeping their
+revisions and reconciling only stale derived fields.
 
 ## EduFest workshop preparation
 

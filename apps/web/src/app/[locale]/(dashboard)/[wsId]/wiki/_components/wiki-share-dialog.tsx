@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -16,9 +16,8 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import type { WikiSpaceVisibility } from '@tuturuuu/wiki-core/source';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { wikiHref } from '../_lib/routes';
 import type { WikiShareSpace } from './wiki-page-actions';
 import { wikiClient, wikiKeys } from './wiki-queries';
 import { WikiSpaceMembers } from './wiki-space-members';
@@ -26,41 +25,61 @@ import { WikiVisibilityField } from './wiki-visibility-field';
 
 export function WikiShareDialog({
   wsId,
-  ws,
   space,
   open,
   onOpenChange,
 }: {
   wsId: string;
-  ws: string;
   space: WikiShareSpace;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations('wiki.share');
+  const locale = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [visibility, setVisibility] = useState(space.visibility);
-  const [hasLink, setHasLink] = useState(space.hasShareLink);
-  const [linkUrl, setLinkUrl] = useState<string | null>(null);
+  const [savedVisibility, setSavedVisibility] = useState(space.visibility);
   const client = wikiClient(wsId);
+  const shareLinkKey = ['wiki-share-link', wsId, space.slug] as const;
+  const shareLink = useQuery({
+    queryKey: shareLinkKey,
+    queryFn: () => client.getShareLink(space.slug),
+    enabled: open && savedVisibility === 'public',
+    gcTime: 0,
+  });
+  const hasLink = shareLink.data?.has_share_link ?? space.hasShareLink;
+  const token = shareLink.data?.share_token;
+  const linkUrl =
+    open && token && typeof window !== 'undefined'
+      ? `${window.location.origin}/${locale}/wiki/s/${token}`
+      : null;
 
   const update = useMutation({
     mutationFn: (payload: {
       visibility?: WikiSpaceVisibility;
       share_link?: boolean;
     }) => client.updateSpace(space.slug, payload),
-    onSuccess: (result, payload) => {
-      void queryClient.invalidateQueries({ queryKey: wikiKeys.spaces(wsId) });
+    onSuccess: async (result, payload) => {
+      setSavedVisibility(result.space.visibility);
+      await queryClient.cancelQueries({ queryKey: shareLinkKey });
+      if (
+        payload.share_link !== undefined ||
+        result.space.visibility !== 'public'
+      ) {
+        queryClient.setQueryData(shareLinkKey, {
+          has_share_link: result.space.has_share_link,
+          share_token: result.share_token,
+        });
+      }
+      if (
+        result.space.visibility === 'public' &&
+        payload.share_link === undefined
+      )
+        void queryClient.invalidateQueries({ queryKey: shareLinkKey });
+      await queryClient.invalidateQueries({ queryKey: wikiKeys.spaces(wsId) });
       router.refresh();
-      if (payload.share_link !== undefined) {
-        setHasLink(payload.share_link);
-        setLinkUrl(
-          payload.share_link && result.share_token
-            ? `${window.location.origin}${wikiHref(ws).space(space.slug)}?token=${encodeURIComponent(result.share_token)}`
-            : null
-        );
-      } else toast.success(t('saved'));
+      if (payload.visibility !== undefined) toast.success(t('saved'));
     },
     onError: () => toast.error(t('failed')),
   });
@@ -89,6 +108,7 @@ export function WikiShareDialog({
           </TabsList>
           <TabsContent className="space-y-4 pt-3" value="access">
             <WikiVisibilityField
+              allowPublic
               disabled={update.isPending}
               idPrefix="wiki-share-visibility"
               onChange={setVisibility}
@@ -96,13 +116,13 @@ export function WikiShareDialog({
             />
             <div className="flex justify-end">
               <Button
-                disabled={update.isPending || visibility === space.visibility}
+                disabled={update.isPending || visibility === savedVisibility}
                 onClick={() => update.mutate({ visibility })}
               >
                 {t('save')}
               </Button>
             </div>
-            {space.visibility === 'public' && (
+            {savedVisibility === 'public' && (
               <div className="space-y-2 border-t pt-4">
                 <Label htmlFor="wiki-share-link">{t('link_label')}</Label>
                 {linkUrl ? (
@@ -128,13 +148,32 @@ export function WikiShareDialog({
                     className="text-muted-foreground text-sm"
                     id="wiki-share-link"
                   >
-                    {hasLink ? t('link_active') : t('link_none')}
+                    {shareLink.isError
+                      ? t('link_load_failed')
+                      : shareLink.isPending
+                        ? t('link_loading')
+                        : hasLink
+                          ? t('link_active')
+                          : t('link_none')}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
+                  {shareLink.isError && (
+                    <Button
+                      onClick={() => void shareLink.refetch()}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {t('link_retry')}
+                    </Button>
+                  )}
                   <Button
                     className="gap-2"
-                    disabled={update.isPending}
+                    disabled={
+                      update.isPending ||
+                      shareLink.isPending ||
+                      shareLink.isError
+                    }
                     onClick={() => update.mutate({ share_link: true })}
                     size="sm"
                     variant="outline"

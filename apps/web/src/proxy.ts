@@ -77,12 +77,10 @@ import {
   looksLikeWorkspaceApiKey,
 } from './lib/proxy-auth-header';
 import { webProxyPayloadLimit } from './lib/proxy-payload-limit';
-import {
-  isRoadmapPublicPath,
-  proxyRoadmapPublicRequest,
-} from './lib/roadmap-public-proxy';
+import { isRoadmapPublicPath } from './lib/roadmap-public-proxy';
 import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
+import { proxyPublicPageRequest } from './lib/public-page-proxy';
 import { withWebProxyGuards } from './lib/web-identity-abuse-guard';
 import {
   isUnknownRouteShape,
@@ -818,8 +816,8 @@ async function guardGuestWorkspaceRoute({
 }
 
 async function webProxy(req: NextRequest): Promise<NextResponse> {
-  const roadmapResponse = await proxyRoadmapPublicRequest(req);
-  if (roadmapResponse) return roadmapResponse;
+  const publicPageResponse = await proxyPublicPageRequest(req);
+  if (publicPageResponse) return publicPageResponse;
 
   if (
     req.nextUrl.pathname.startsWith('/api') ||

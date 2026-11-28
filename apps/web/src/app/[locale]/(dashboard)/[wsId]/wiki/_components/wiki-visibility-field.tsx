@@ -15,11 +15,13 @@ export function WikiVisibilityField({
   value,
   onChange,
   disabled,
+  allowPublic = false,
   idPrefix,
 }: {
   value: WikiSpaceVisibility;
   onChange: (value: WikiSpaceVisibility) => void;
   disabled?: boolean;
+  allowPublic?: boolean;
   idPrefix: string;
 }) {
   const t = useTranslations('wiki.visibility');
@@ -33,8 +35,9 @@ export function WikiVisibilityField({
         value={value}
       >
         {wikiSpaceVisibilities
-          // Public share links are not offered until anonymous reading ships.
-          .filter((option) => option !== 'public' || value === 'public')
+          .filter(
+            (option) => option !== 'public' || allowPublic || value === option
+          )
           .map((option) => {
             const Icon = wikiVisibilityIcons[option];
             const id = `${idPrefix}-${option}`;

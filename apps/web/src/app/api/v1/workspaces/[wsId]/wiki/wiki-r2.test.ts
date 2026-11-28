@@ -14,6 +14,7 @@ import {
   MAX_WIKI_MARKDOWN_BYTES,
 } from '@tuturuuu/wiki-core/source/schemas';
 import { describe, expect, it } from 'vitest';
+import { createWikiShareToken } from '@/lib/wiki/share-token';
 import { GET as search } from './search/route';
 import { GET as exportPages } from './spaces/[space]/export/route';
 import { POST as importPages } from './spaces/[space]/import/route';
@@ -26,22 +27,23 @@ import {
   POST as star,
 } from './spaces/[space]/page/star/route';
 import { GET as getSpace } from './spaces/[space]/route';
+import { GET as getShareLink } from './spaces/[space]/share-link/route';
 import { GET as listSpaces, POST as createSpace } from './spaces/route';
 
 const mocks = wikiFixtureMocks();
 const shareToken = 's'.repeat(43);
-function setSpace(visibility: string) {
+function setSpace(visibility: string, token = shareToken, id = 'visible') {
   setWikiFixture({
     spaces: [
       {
-        id: 'visible',
+        id,
         slug: 'guide',
         title: 'A guide',
         visibility,
         ws_id: wsId,
         icon: null,
         description: '',
-        share_token: shareToken,
+        share_token: token,
         archived_at: null,
         updated_at: page.updated_at,
       },
@@ -118,6 +120,31 @@ describe('Wiki sharing and member activity', () => {
       ).toBe(200);
     }
   );
+
+  it('keeps the share link endpoint manager-only, even with a valid share token', async () => {
+    const id = '4f9e8d7c-6811-4231-a7cd-22faefa18756';
+    const token = createWikiShareToken(id);
+    setSpace('public', token, id);
+    const read = request('spaces/guide/share-link', { shareToken: token });
+    const denied = await getShareLink(read, context());
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ message: 'Forbidden' });
+    mocks.getPermissions.mockResolvedValue({ containsPermission: () => true });
+    const allowed = await getShareLink(read, context());
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('cache-control')).toBe('private, no-store');
+    expect(await allowed.json()).toEqual({
+      has_share_link: true,
+      share_token: token,
+    });
+
+    setSpace('public');
+    const legacy = await getShareLink(read, context());
+    expect(await legacy.json()).toEqual({
+      has_share_link: true,
+      share_token: null,
+    });
+  });
 
   it('accepts the share header and disregards URL tokens for reads and search', async () => {
     setSpace('public');

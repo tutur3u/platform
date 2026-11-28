@@ -186,6 +186,10 @@ export function workspaceWiki(
       ),
     createSpace: (payload: WikiSpaceCreate) =>
       json<{ space: WikiSpaceSummary }>('/spaces', mutation('POST', payload)),
+    getShareLink: (space: string) =>
+      json<{ has_share_link: boolean; share_token: string | null }>(
+        `${spacePath(space)}/share-link`
+      ),
     updateSpace: (space: string, payload: WikiSpaceUpdate) =>
       json<{ space: WikiSpaceSummary; share_token: string | null }>(
         spacePath(space),

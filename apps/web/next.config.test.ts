@@ -90,6 +90,24 @@ describe('web next config headers', () => {
   );
 });
 
+describe('Wiki capability response headers', () => {
+  it.each([
+    '/en/wiki/s/example-token',
+    '/vi/wiki/s/example-token/guides/start',
+    '/wiki/p/example-ref',
+  ])(
+    'keeps %s private and suppresses referrers and indexing',
+    async (pathname) => {
+      const headers = await finalConfigHeaders(pathname);
+      expect(headers.get('referrer-policy')).toBe('no-referrer');
+      expect(headers.get('cache-control')).toBe('private, no-store');
+      expect(headers.get('cdn-cache-control')).toBe('no-store');
+      expect(headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(headers.get('x-robots-tag')).toBe('noindex, nofollow, nosnippet');
+    }
+  );
+});
+
 describe('locale-optional auth shell header sources', () => {
   it.each([
     '/login',

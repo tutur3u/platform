@@ -116,7 +116,6 @@ export function WikiPageActions({
           onOpenChange={setSharing}
           open={sharing}
           space={space}
-          ws={ws}
           wsId={wsId}
         />
       )}
