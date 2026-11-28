@@ -239,7 +239,10 @@ describe('deploy coordinator client', () => {
       }
     );
     assert.equal((await begin(outage.client, outage.deps)).publish, true);
-    assert.match(outage.logs.join('\n'), /::warning title=Deployment coordinator bypass::/);
+    assert.match(
+      outage.logs.join('\n'),
+      /::warning title=Deployment coordinator bypass::/
+    );
     // Three bounded attempts with backoff, then fall open.
     assert.equal(
       outage.server.calls.filter((call) => call.path.endsWith('/deployments'))
@@ -278,7 +281,10 @@ describe('deploy coordinator client', () => {
         [`POST ${PROD}/deployments/:id/skip`]: [{ body: {} }],
       }
     );
-    await assert.rejects(begin(stopped.client, stopped.deps), /PRODUCTION_STOPPED/);
+    await assert.rejects(
+      begin(stopped.client, stopped.deps),
+      /PRODUCTION_STOPPED/
+    );
     assert.ok(stopped.server.calls.some((call) => call.path.endsWith('/skip')));
     assert.equal(
       stopped.slept.reduce((sum, ms) => sum + ms, 0) <= 120_000,

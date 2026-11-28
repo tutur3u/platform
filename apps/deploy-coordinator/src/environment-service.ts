@@ -16,7 +16,12 @@ export type Operation =
   | { op: 'get'; id: string }
   | { op: 'create'; input: CreateInput }
   | { op: 'claim'; id: string; workerId: string; runId: number | null }
-  | { op: 'heartbeat' | 'check'; id: string; grant: GrantRef; runId: number | null }
+  | {
+      op: 'heartbeat' | 'check';
+      id: string;
+      grant: GrantRef;
+      runId: number | null;
+    }
   | {
       op: 'complete';
       id: string;

@@ -128,11 +128,18 @@ describe.each(STORES)('environment state machine (%s store)', (_, store) => {
     const h = harness(store);
     const deployment = h.deploy(100, T0);
     const { grant } = h.claim(deployment.id, T0);
-    const check = { op: 'check', id: deployment.id, grant, runId: null } as const;
+    const check = {
+      op: 'check',
+      id: deployment.id,
+      grant,
+      runId: null,
+    } as const;
     expect(h.call(check, T0 + 1)).toEqual(grant);
     h.call({ op: 'stop', actor: 'operator', reason: 'Maintenance' }, T0 + 2);
     expect(() => h.call(check, T0 + 3)).toThrow('STOPPED');
-    expect(h.call({ ...check, op: 'heartbeat' }, T0 + 4)).toMatchObject({ epoch: grant.epoch });
+    expect(h.call({ ...check, op: 'heartbeat' }, T0 + 4)).toMatchObject({
+      epoch: grant.epoch,
+    });
     expect(h.complete(deployment.id, grant, T0 + 5).status).toBe('succeeded');
   });
 

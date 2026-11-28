@@ -65,7 +65,9 @@ function warnBypass(log, reason) {
     .replaceAll('%', '%25')
     .replaceAll('\r', '%0D')
     .replaceAll('\n', '%0A');
-  log(`::warning title=Deployment coordinator bypass::${escaped}; publishing without a grant.`);
+  log(
+    `::warning title=Deployment coordinator bypass::${escaped}; publishing without a grant.`
+  );
 }
 
 export function readConfig(env) {
@@ -89,7 +91,8 @@ export function readConfig(env) {
           url: env.DC_PLAN_URL || null,
         }
       : null,
-    maxWaitMs: clamp(Number.isFinite(maxWait) ? maxWait : defaultWait, 1, 60) * 60_000,
+    maxWaitMs:
+      clamp(Number.isFinite(maxWait) ? maxWait : defaultWait, 1, 60) * 60_000,
     jobStatus: env.DC_JOB_STATUS || '',
     url: env.DC_URL || null,
     artifact: env.DC_ARTIFACT_ID
@@ -179,7 +182,8 @@ export async function begin(
   const strictQueue = enforce && config.environment === 'production';
   const proceed = (reason, deploymentId = '') => {
     if (reason && strictQueue) warnBypass(log, reason);
-    else if (reason) log(`Deploy coordinator: ${reason}; publishing without it.`);
+    else if (reason)
+      log(`Deploy coordinator: ${reason}; publishing without it.`);
     return { publish: true, deploymentId, grant: null };
   };
   if (config.mode === 'off') return proceed('');
@@ -411,7 +415,9 @@ async function main(phase) {
       },
     });
     if (client.config.mode === 'enforce' && result.publish && !result.grant)
-      writeFileSync(stateFile, JSON.stringify({ bypass: true }), { mode: 0o600 });
+      writeFileSync(stateFile, JSON.stringify({ bypass: true }), {
+        mode: 0o600,
+      });
     output('publish', String(result.publish));
     output('deployment-id', result.deploymentId);
   } else if (phase === 'heartbeat') {
@@ -438,7 +444,8 @@ async function main(phase) {
           confirmed.attemptId !== attemptId ||
           confirmed.epoch !== epoch
         )
-          code = confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';
+          code =
+            confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';
       } else if (state?.bypass !== true) {
         code = 'LEASE_STATE_MISSING';
       }
