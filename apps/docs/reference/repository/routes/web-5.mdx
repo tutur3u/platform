@@ -1,5 +1,5 @@
 ---
-title: "web: routes (5/5)"
+title: "web: routes (5/6)"
 description: "Source entry points and route ownership for the web workspace."
 noindex: true
 updatedAt: "2026-11-01"
@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/notes/[noteId]/transfer` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/transfer/route.ts) |
+| `/api/v1/workspaces/[wsId]/notes` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/route.ts) |
+| `/api/v1/workspaces/[wsId]/notes/voice-jobs/[jobId]` | DELETE, GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/voice-jobs/%5BjobId%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/notes/voice-jobs` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/voice-jobs/route.ts) |
 | `/api/v1/workspaces/[wsId]/people/contacts` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/people/contacts/route.ts) |
 | `/api/v1/workspaces/[wsId]/people/resolve` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/people/resolve/route.ts) |
 | `/api/v1/workspaces/[wsId]/people` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/people/route.ts) |
@@ -159,6 +163,24 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/users` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/route.ts) |
 | `/api/v1/workspaces/[wsId]/wallets/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wallets/%5B%5B...segments%5D%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/whiteboards/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/whiteboards/%5B%5B...segments%5D%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/recent` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/recent/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/search` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/search/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/export/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/import` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/import/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/members` | DELETE, GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/members/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/archive/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/comments/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/move` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/move/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/restore` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/restore/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/[revision]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/revisions/%5Brevision%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/revisions/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/star` | DELETE, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/page/star/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/pages/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/reorder/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/spaces` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/route.ts) |
+| `/api/v1/workspaces/[wsId]/wiki/starred` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/starred/route.ts) |
 | `/api/v1/workspaces/[wsId]/workforce/users/[userId]` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/workforce/users/%5BuserId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/workforce/users` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/workforce/users/route.ts) |
 | `/api/v1/workspaces/[wsId]/worlds/draft` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/worlds/draft/route.ts) |
@@ -172,26 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/workspaces/[wsId]/accept-invite` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/accept-invite/route.ts) |
 | `/api/workspaces/[wsId]/categories/[categoryId]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/categories/%5BcategoryId%5D/route.ts) |
 | `/api/workspaces/[wsId]/decline-invite` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/decline-invite/route.ts) |
-| `/api/workspaces/[wsId]/deletion-status` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/deletion-status/route.ts) |
-| `/api/workspaces/[wsId]/invite-links/[linkId]` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/invite-links/%5BlinkId%5D/route.ts) |
-| `/api/workspaces/[wsId]/invite-links` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/invite-links/route.ts) |
-| `/api/workspaces/[wsId]/invite-status` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/invite-status/route.ts) |
-| `/api/workspaces/[wsId]/members/enhanced` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/members/enhanced/route.ts) |
-| `/api/workspaces/[wsId]/members/invite` | GET, PATCH, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/members/invite/route.ts) |
-| `/api/workspaces/[wsId]/members/profile` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/members/profile/route.ts) |
-| `/api/workspaces/[wsId]/members` | DELETE, GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/members/route.ts) |
-| `/api/workspaces/[wsId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/route.ts) |
-| `/api/workspaces/[wsId]/secrets/[secretId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/secrets/%5BsecretId%5D/route.ts) |
-| `/api/workspaces/[wsId]/secrets` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/secrets/route.ts) |
-| `/api/workspaces/[wsId]/tags/[tagId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/tags/%5BtagId%5D/route.ts) |
-| `/api/workspaces/[wsId]/tags` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/tags/route.ts) |
-| `/api/workspaces/[wsId]/tags/stats` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/tags/stats/route.ts) |
-| `/api/workspaces/[wsId]/transfers` | PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/transfers/route.ts) |
-| `/api/workspaces/[wsId]/users/indicators/groups/migrate` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/users/indicators/groups/migrate/route.ts) |
-| `/api/workspaces/[wsId]/users/indicators/migrate` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/users/indicators/migrate/route.ts) |
-| `/api/workspaces/invitations` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/invitations/route.ts) |
-| `/api/workspaces` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/route.ts) |
-| `/native-integrity/turnstile` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/native-integrity/turnstile/route.ts) |
-| `/serwist/[path]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/serwist/%5Bpath%5D/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

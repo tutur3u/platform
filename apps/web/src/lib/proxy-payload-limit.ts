@@ -1,4 +1,8 @@
 import { isTrustedRealtimeServiceRequest } from '@tuturuuu/utils/realtime-service-ticket';
+import {
+  MAX_WIKI_IMPORT_BYTES,
+  MAX_WIKI_PAGE_PUT_BYTES,
+} from '@tuturuuu/wiki-core/source/schemas';
 import type { NextRequest } from 'next/server';
 import { externalProjectUploadProxyPayloadLimit } from './external-projects/upload-proxy-payload-limit';
 import { feedbackProxyPayloadLimit } from './product-feedback-limits';
@@ -9,6 +13,14 @@ export function webProxyPayloadLimit(
   req: Pick<NextRequest, 'headers' | 'method' | 'nextUrl'>
 ) {
   const { pathname } = req.nextUrl;
+  const wikiAction =
+    /^\/api\/v1\/workspaces\/[^/]+\/wiki\/spaces\/[a-z0-9][a-z0-9-]{1,62}\/(pages|import)\/?$/.exec(
+      pathname
+    )?.[1];
+  if (wikiAction === 'pages' && req.method === 'PUT')
+    return MAX_WIKI_PAGE_PUT_BYTES;
+  if (wikiAction === 'import' && req.method === 'POST')
+    return MAX_WIKI_IMPORT_BYTES;
   if (
     (pathname === '/api/v1/internal/playground-execution/export' ||
       pathname === '/api/v1/realtime/programming/checkpoint' ||

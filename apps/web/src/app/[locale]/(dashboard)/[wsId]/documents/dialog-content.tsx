@@ -1,6 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { createWorkspaceDocument } from '@tuturuuu/internal-api';
 import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -109,23 +110,9 @@ async function createDocumentAction(
   callback: () => void
 ) {
   try {
-    const response = await fetch(`/api/v1/workspaces/${wsId}/documents`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        name: documentName,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error('Failed to create document');
-    }
-
+    const { id } = await createWorkspaceDocument(wsId, { name: documentName });
     callback();
-    const docId = (await response.json()).id;
-    router.push(`/${wsId}/documents/${docId}`);
+    router.push(`/${wsId}/documents/${id}`);
     router.refresh();
   } catch (error) {
     console.error('Error creating document:', error);

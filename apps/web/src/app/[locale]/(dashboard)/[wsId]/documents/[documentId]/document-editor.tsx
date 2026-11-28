@@ -2,16 +2,8 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
-import type { JSONContent } from '@tiptap/react';
-import {
-  AlertCircle,
-  ChevronLeft,
-  CircleCheck,
-  Globe2,
-  Loader2,
-  Lock,
-  Share2,
-} from '@tuturuuu/icons';
+import type { Editor, JSONContent } from '@tiptap/react';
+import { ChevronLeft, Globe2, Lock, Share2 } from '@tuturuuu/icons';
 import {
   uploadWorkspaceStorageFile,
   deleteWorkspaceDocument as deleteDocument,
@@ -42,17 +34,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../document-share-dialog';
 import { useDocumentCitations } from './citations/use-document-citations';
 import { resolveDocumentImageSources } from './document-image-sources';
+import { DocumentNotFound } from './document-not-found';
+import {
+  DocumentSyncIndicator,
+  type SyncStatus,
+} from './document-sync-indicator';
+import { DocsMarkdownActions } from './docs-markdown-actions';
+import './docs-print.css';
 
 interface DocumentEditorProps {
   documentId: string;
   wsId: string;
   initialDocument: Partial<WorkspaceDocument> | null;
-}
-
-interface SyncStatus {
-  type: 'saving' | 'saved' | 'error';
-  message: string;
-  timestamp: number;
 }
 
 export function DocumentEditor({
@@ -62,6 +55,7 @@ export function DocumentEditor({
 }: DocumentEditorProps) {
   const t = useTranslations();
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const editorRef = useRef<Editor | null>(null);
   const flushPendingRef = useRef<(() => JSONContent | null) | undefined>(
     undefined
   );
@@ -308,122 +302,60 @@ export function DocumentEditor({
     [wsId]
   );
 
-  if (!document) {
-    return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4">
-        <div className="rounded-full bg-destructive/10 p-4">
-          <AlertCircle className="h-8 w-8 text-destructive" />
-        </div>
-        <div className="text-center">
-          <h2 className="mb-2 font-semibold text-lg">Document not found</h2>
-          <p className="mb-4 text-muted-foreground text-sm">
-            The document you're looking for doesn't exist or you don't have
-            access to it.
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => router.push(`/${wsId}/documents`)}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Back to documents
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  if (!document) return <DocumentNotFound wsId={wsId} />;
 
   return (
     <div className="-m-4 flex h-screen flex-col overflow-hidden">
-      <div className="z-50 shrink-0 border-b bg-background">
-        <div className="flex items-center justify-between px-4 py-2">
-          <div className="flex items-center gap-4">
+      <div
+        className="z-50 shrink-0 border-b bg-background"
+        data-docs-print-hide
+      >
+        <div className="flex items-center justify-between gap-2 px-2 py-2 sm:px-4">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <Button
               variant="ghost"
-              size="icon"
-              className="text-muted-foreground hover:text-foreground"
+              size="sm"
+              className="shrink-0 gap-1 px-2 text-muted-foreground hover:text-foreground"
+              aria-label={t('docs-markdown.back_to_docs')}
               onClick={() => router.push(`/${wsId}/documents`)}
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">
+                {t('docs-markdown.plural')}
+              </span>
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Input
                 ref={nameInputRef}
                 type="text"
                 defaultValue={document.name || ''}
-                className="h-9 w-fit border bg-transparent px-2 font-medium text-lg focus-visible:ring-0"
+                placeholder={t('docs-markdown.untitled')}
+                aria-label={t('documents.document-name')}
+                className="h-9 w-fit min-w-0 border bg-transparent px-2 font-medium text-lg focus-visible:ring-0"
                 onChange={handleNameInputChange}
                 onBlur={handleNameChange}
                 onKeyDown={(e) => e.key === 'Enter' && handleNameChange()}
               />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <div
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md transition-colors',
-                      'cursor-default select-none hover:bg-muted/50',
-                      syncStatus.type === 'saving' &&
-                        'bg-muted/30 text-muted-foreground',
-                      syncStatus.type === 'saved' && 'text-emerald-500',
-                      syncStatus.type === 'error' &&
-                        'text-destructive hover:bg-destructive/10'
-                    )}
-                  >
-                    {syncStatus.type === 'saving' && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    )}
-                    {syncStatus.type === 'saved' && (
-                      <CircleCheck className="h-3.5 w-3.5" />
-                    )}
-                    {syncStatus.type === 'error' && (
-                      <AlertCircle className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="bottom"
-                  sideOffset={4}
-                  className="text-xs"
-                >
-                  {syncStatus.type === 'error' ? (
-                    <div className="flex flex-col gap-1">
-                      <span>{t('common.save_failed')}</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs"
-                        onClick={handleRetrySave}
-                      >
-                        {t('common.retry_save')}
-                      </Button>
-                    </div>
-                  ) : (
-                    t('common.last_saved', {
-                      time: new Date(syncStatus.timestamp).toLocaleTimeString(
-                        undefined,
-                        {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        }
-                      ),
-                    })
-                  )}
-                </TooltipContent>
-              </Tooltip>
+              <DocumentSyncIndicator
+                status={syncStatus}
+                onRetry={handleRetrySave}
+              />
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Button
               variant="ghost"
               size="sm"
               className="gap-1.5 text-muted-foreground hover:text-foreground"
+              aria-label={t('common.share')}
               onClick={() => setIsShareDialogOpen(true)}
             >
               <Share2 className="h-4 w-4" />
-              {t('common.share')}
+              <span className="hidden sm:inline">{t('common.share')}</span>
             </Button>
 
-            <div className="mx-2 h-5 w-px bg-border" />
+            <div className="mx-1 hidden h-5 w-px bg-border sm:mx-2 sm:block" />
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -437,7 +369,7 @@ export function DocumentEditor({
                   onClick={() => setIsShareDialogOpen(true)}
                 >
                   {document.is_public ? (
-                    <Globe2 className="h-4 w-4 text-emerald-500" />
+                    <Globe2 className="h-4 w-4 text-dynamic-green" />
                   ) : (
                     <Lock className="h-4 w-4 text-muted-foreground" />
                   )}
@@ -449,6 +381,12 @@ export function DocumentEditor({
                   : t('common.private_document')}
               </TooltipContent>
             </Tooltip>
+
+            <DocsMarkdownActions
+              documentName={document.name || ''}
+              editorRef={editorRef}
+              getFallbackContent={() => content}
+            />
 
             <AlertDialog
               open={isDeleteDialogOpen}
@@ -480,9 +418,15 @@ export function DocumentEditor({
         </div>
       </div>
 
-      {/* Editor */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-docs-print-root
+      >
+        <h1 className="mb-6 hidden font-bold text-3xl print:block">
+          {document.name}
+        </h1>
         <RichTextEditor
+          editorRef={editorRef}
           content={content}
           onChange={handleContentChange}
           readOnly={false}

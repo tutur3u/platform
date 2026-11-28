@@ -111,6 +111,7 @@
     "@tuturuuu/types": "workspace:*",
     "effect": "^3.22.3",
     "fs-native-extensions": "1.5.1",
+    "github-slugger": "2.0.0",
     "prosemirror-model": "^1.25.12",
     "yaml": "^2.9.1",
     "yjs": "^13.6.33",
@@ -121,6 +122,7 @@
     "@tuturuuu/internal-api": "workspace:*",
     "@tuturuuu/typescript-config": "workspace:*",
     "@tuturuuu/utils": "workspace:*",
+    "@tuturuuu/wiki-core": "workspace:*",
     "@types/node": "^26.6.5",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"

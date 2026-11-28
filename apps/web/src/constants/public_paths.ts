@@ -54,6 +54,8 @@ export const APP_PUBLIC_PATHS = [
   '/meet',
   '/meet-together',
   '/women-in-tech',
+  // Workshop pages render their own sign-in gate (content stays server-gated).
+  '/workshops',
   '/vietnamese-womens-day',
   '/visualizations/horse-racing',
 ].reduce((acc: string[], path) => {

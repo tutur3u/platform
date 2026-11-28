@@ -12,6 +12,7 @@ export function isDelegatedCommand(command: string | undefined) {
     command === 'env' ||
     command === 'infra' ||
     command === 'db' ||
+    command === 'wiki' ||
     command === 'completions'
   );
 }
@@ -33,6 +34,8 @@ export async function runDelegatedCommand(argv: string[]) {
     return (await import('./infra/index.js')).runInfraCommand(argv.slice(1));
   if (argv[0] === 'db')
     return (await import('./db/index.js')).runDbCommand(argv.slice(1));
+  if (argv[0] === 'wiki')
+    return (await import('./wiki.js')).runWikiCli(argv.slice(1));
   if (argv[0] === 'completions')
     return (await import('./completions.js')).runCompletionsCommand(
       argv.slice(1)

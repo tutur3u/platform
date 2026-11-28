@@ -151,7 +151,6 @@ function findNavigationByTitleHistory({
     const parentLink = currentLinks.find(
       (link) => link?.title === title && hasMultipleNavigationChildren(link)
     );
-
     if (!parentLink?.children) return null;
 
     history.push(currentLinks);
@@ -278,6 +277,7 @@ export function StructureImpl({
       ai: t('sidebar_sections.ai'),
       communication: t('sidebar_sections.communication'),
       files_content: t('sidebar_sections.files_content'),
+      office: t('sidebar_sections.office'),
       operations: t('sidebar_sections.operations'),
       overview: t('sidebar_sections.overview'),
       productivity: t('sidebar_sections.productivity'),

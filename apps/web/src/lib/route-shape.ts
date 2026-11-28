@@ -78,6 +78,7 @@ export const KNOWN_ROOT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'verify-token',
   'visualizations',
   'women-in-tech',
+  'workshops',
   'worlds',
 ]);
 
@@ -96,6 +97,7 @@ export const WORKSPACE_CHILD_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'diet',
   'documents',
   'domains',
+  'edufest-2026',
   'epm',
   'external-projects',
   'feedback',
@@ -127,6 +129,7 @@ export const WORKSPACE_CHILD_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'tasks',
   'usage',
   'whiteboards',
+  'wiki',
   'workforce',
   'workouts',
   'workspace-setup',

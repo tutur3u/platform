@@ -61,6 +61,7 @@ export function createSidebarNavigationItemDefinitions(
     ai: tSections('ai'),
     communication: tSections('communication'),
     files_content: tSections('files_content'),
+    office: tSections('office'),
     operations: tSections('operations'),
     overview: tSections('overview'),
     productivity: tSections('productivity'),

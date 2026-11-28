@@ -39,6 +39,8 @@ describe('FEATURE_FLAGS', () => {
         'ENABLE_DOCUMENT_HIERARCHY'
       );
       expect(DEFAULT_FEATURE_FLAGS.ENABLE_DOCUMENT_HIERARCHY).toBe(false);
+      expect(FEATURE_FLAGS.ENABLE_WIKI).toBe('ENABLE_WIKI');
+      expect(DEFAULT_FEATURE_FLAGS.ENABLE_WIKI).toBe(false);
     });
     it('should have ENABLE_DOCS flag', () => {
       expect(FEATURE_FLAGS.ENABLE_DOCS).toBe('ENABLE_DOCS');
@@ -80,9 +82,9 @@ describe('FEATURE_FLAGS', () => {
   });
 
   describe('flag count and structure', () => {
-    it('should have exactly 17 feature flags', () => {
+    it('should have exactly 18 feature flags', () => {
       const flags = Object.keys(FEATURE_FLAGS);
-      expect(flags).toHaveLength(17);
+      expect(flags).toHaveLength(18);
     });
 
     it('should have ENABLE_JOURNAL_MOOD_TRACKING flag', () => {
@@ -210,6 +212,7 @@ describe('FeatureFlagMap type', () => {
       ENABLE_TASKS: true,
       ENABLE_DOCS: false,
       ENABLE_DOCUMENT_HIERARCHY: false,
+      ENABLE_WIKI: false,
       ENABLE_DRIVE: false,
       ENABLE_SLIDES: false,
       DISABLE_INVITE: false,
@@ -248,6 +251,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_TASKS: true,
         ENABLE_DOCS: true,
         ENABLE_DOCUMENT_HIERARCHY: false,
+        ENABLE_WIKI: false,
         ENABLE_DRIVE: true,
         ENABLE_SLIDES: true,
         DISABLE_INVITE: false,
@@ -278,6 +282,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_TASKS: false,
         ENABLE_DOCS: false,
         ENABLE_DOCUMENT_HIERARCHY: false,
+        ENABLE_WIKI: false,
         ENABLE_DRIVE: false,
         ENABLE_SLIDES: false,
         DISABLE_INVITE: false,

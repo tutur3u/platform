@@ -26,6 +26,11 @@
     "type-check": "tsc --project tsconfig.typecheck.json"
   },
   "exports": {
+    "./wiki": {
+      "types": "./dist/wiki.d.ts",
+      "import": "./dist/wiki.js",
+      "require": "./dist/wiki.js"
+    },
     "./calendar-attendees": {
       "types": "./dist/calendar-attendees.d.ts",
       "import": "./dist/calendar-attendees.js",
@@ -614,6 +619,7 @@
   },
   "devDependencies": {
     "@tuturuuu/typescript-config": "workspace:*",
+    "@tuturuuu/wiki-core": "workspace:*",
     "@types/node": "^26.6.5",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"

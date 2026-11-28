@@ -1,0 +1,158 @@
+import { render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { WikiMarkdown, wikiPageHrefFactory } from './wiki-markdown';
+
+vi.mock('next-intl', () => ({
+  useTranslations: (namespace: string) => (key: string) =>
+    `${namespace}.${key}`,
+}));
+
+const base = '/en/ws-1/wiki';
+
+function renderPage(markdown: string) {
+  return render(
+    <WikiMarkdown
+      hrefForPage={wikiPageHrefFactory(base, 'handbook')}
+      internalPrefixes={[base]}
+      markdown={markdown}
+      spaceSlug="handbook"
+    />
+  ).container;
+}
+
+describe('WikiMarkdown', () => {
+  it('drops picture sources, srcset and id clobbering from author HTML', () => {
+    const html = renderPage(
+      [
+        '<picture><source srcset="http://tracker.example/p.png"><img src="https://example.com/a.png"></picture>',
+        '',
+        '<div id="wiki-heading-setup">x</div>',
+        '',
+        '## Setup',
+      ].join('\n')
+    ).innerHTML;
+    expect(html).not.toContain('tracker.example');
+    expect(html).not.toMatch(/srcset/i);
+    expect(html).not.toContain('<source');
+    expect(html).toContain('id="user-content-wiki-heading-setup"');
+    expect(html).toContain('id="wiki-heading-setup"');
+  });
+
+  it('opens only external links in a new tab without a referrer', () => {
+    const view = renderPage(
+      '[out](https://example.com) and [in](/en/ws-1/wiki/handbook/a) and [top](#wiki-heading-x)'
+    );
+    const [outside, inside, top] = Array.from(view.querySelectorAll('a'));
+    expect(outside?.getAttribute('rel')).toBe(
+      'noopener noreferrer nofollow ugc'
+    );
+    expect(outside?.getAttribute('target')).toBe('_blank');
+    expect(inside?.getAttribute('target')).toBeNull();
+    expect(top?.getAttribute('target')).toBeNull();
+    expect(top?.getAttribute('href')).toBe('#wiki-heading-x');
+  });
+
+  it('strips script tags, event handlers and raw iframes', () => {
+    const html = renderPage(
+      [
+        '<script>window.pwned = 1</script>',
+        '',
+        '<img src="https://example.com/x.png" onerror="window.pwned = 2">',
+        '',
+        '<iframe src="https://evil.example"></iframe>',
+        '',
+        '<a href="https://example.com" onclick="alert(1)">x</a>',
+      ].join('\n')
+    ).innerHTML;
+    expect(html).not.toContain('<script');
+    expect(html).not.toMatch(/onerror|onclick/i);
+    expect(html).not.toContain('evil.example');
+    expect((window as { pwned?: number }).pwned).toBeUndefined();
+  });
+
+  it('renders unsafe link and image targets as plain text', () => {
+    const container = renderPage(
+      [
+        '[click](javascript:alert(1))',
+        '',
+        '[data](data:text/html;base64,PHNjcmlwdD4=)',
+        '',
+        '[proto](//evil.example/x)',
+        '',
+        '![pic](javascript:alert(1))',
+        '',
+        '[creds](https://user:secret@example.com/)',
+      ].join('\n')
+    );
+    for (const anchor of container.querySelectorAll('a'))
+      expect(anchor.getAttribute('href') ?? '').not.toMatch(
+        /javascript:|data:|^\/\//i
+      );
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('click');
+    expect(container.textContent).toContain('pic');
+    expect(container.innerHTML).not.toContain('secret@');
+    expect(container.textContent).toContain('creds');
+  });
+
+  it('marks external links nofollow and opens them in a new tab', () => {
+    const anchor = renderPage('[site](https://example.com/page)').querySelector(
+      'a'
+    );
+    expect(anchor?.getAttribute('rel')).toBe(
+      'noopener noreferrer nofollow ugc'
+    );
+    expect(anchor?.getAttribute('target')).toBe('_blank');
+  });
+
+  it('gives headings the ids the table of contents links to', () => {
+    const container = renderPage('## Getting started\n\n### Getting started');
+    expect(container.querySelector('#wiki-heading-getting-started')).not.toBe(
+      null
+    );
+    expect(
+      container.querySelector('#wiki-heading-getting-started-1')
+    ).not.toBeNull();
+  });
+
+  it('renders GitHub alert blockquotes as callouts', () => {
+    const container = renderPage('> [!WARNING]\n> Rotate the key first.');
+    const callout = container.querySelector('[data-callout="warning"]');
+    expect(callout).not.toBeNull();
+    expect(callout?.textContent).toContain('wiki.callout.warning');
+    expect(callout?.textContent).toContain('Rotate the key first.');
+    expect(callout?.textContent).not.toContain('[!WARNING]');
+  });
+
+  it('rewrites wikilinks to internal hrefs', () => {
+    const container = renderPage(
+      'See [[guides/setup#first-run|Setup]] and [[ops:Run of show]].'
+    );
+    const hrefs = [...container.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href')
+    );
+    expect(hrefs).toContain(
+      '/en/ws-1/wiki/handbook/guides/setup#wiki-heading-first-run'
+    );
+    expect(hrefs).toContain('/en/ws-1/wiki/ops/run-of-show');
+  });
+
+  it('turns a bare YouTube link into a sandboxed privacy embed', () => {
+    const iframe = renderPage(
+      'Intro\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n'
+    ).querySelector('iframe');
+    expect(iframe?.getAttribute('src')).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'
+    );
+    expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts');
+    expect(iframe?.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('renders GFM tables and task lists', () => {
+    const container = renderPage(
+      '| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n- [ ] todo'
+    );
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(container.querySelectorAll('input[type="checkbox"]').length).toBe(2);
+  });
+});

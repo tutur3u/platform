@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 925,
+    "total": 947,
     "categories": {
-      "api": 720,
+      "api": 738,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 174,
+      "page": 178,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 913 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 935 }
   },
   "routes": [
     {
@@ -677,6 +677,30 @@
     {
       "pattern": "/[locale]/[wsId]/whiteboards",
       "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/whiteboards/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/wiki/[space]/[...path]",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/[space]/[...path]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/wiki/[space]",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/[space]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/wiki",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -1376,6 +1400,14 @@
     {
       "pattern": "/[locale]/women-in-tech",
       "source": "apps/web/src/app/[locale]/(marketing)/women-in-tech/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/workshops/edufest-2026/prep/[[...path]]",
+      "source": "apps/web/src/app/[locale]/(marketing)/workshops/edufest-2026/prep/[[...path]]/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6984,6 +7016,150 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/whiteboards/[[...segments]]",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/whiteboards/[[...segments]]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/recent",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/recent/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/search",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/search/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/import",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/import/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/members",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/members/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/move",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/move/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/restore",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/restore/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/[revision]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/[revision]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/star",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/star/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/starred",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/starred/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

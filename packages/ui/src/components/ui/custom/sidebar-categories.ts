@@ -16,7 +16,13 @@ export const SIDEBAR_CATEGORIES = [
   {
     id: 'productivity',
     collapsible: true,
-    itemIds: ['tasks', 'calendar', 'time_tracker', 'forms', 'documents'],
+    itemIds: ['tasks', 'calendar', 'time_tracker', 'forms'],
+    showLabel: true,
+  },
+  {
+    id: 'office',
+    collapsible: true,
+    itemIds: ['documents', 'wiki'],
     showLabel: true,
   },
   {

@@ -183,6 +183,7 @@
     "@testing-library/react": "^16.3.3",
     "@tuturuuu/types": "workspace:*",
     "@tuturuuu/typescript-config": "workspace:*",
+    "@tuturuuu/wiki-core": "workspace:*",
     "@types/html2canvas": "^1.0.0",
     "@types/lodash": "^4.17.27",
     "@types/node": "^26.6.5",

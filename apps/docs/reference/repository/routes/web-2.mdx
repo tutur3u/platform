@@ -1,5 +1,5 @@
 ---
-title: "web: routes (2/5)"
+title: "web: routes (2/6)"
 description: "Source entry points and route ownership for the web workspace."
 noindex: true
 updatedAt: "2026-10-31"
@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/~recover-browser-state` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/~recover-browser-state/route.ts) |
+| `/api/[wsId]/crawlers/domains` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/%5BwsId%5D/crawlers/domains/route.ts) |
+| `/api/[wsId]/crawlers/list` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/%5BwsId%5D/crawlers/list/route.ts) |
+| `/api/[wsId]/crawlers/uncrawled` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/%5BwsId%5D/crawlers/uncrawled/route.ts) |
 | `/api/ai/chat/delete-file` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/ai/chat/delete-file/route.ts) |
 | `/api/ai/chat/file-urls` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/ai/chat/file-urls/route.ts) |
 | `/api/ai/chat/google/new` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/ai/chat/google/new/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/infrastructure/internal-accounts/address-migrations/adopt-retained` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/address-migrations/adopt-retained/route.ts) |
 | `/api/v1/infrastructure/internal-accounts/address-migrations/inspect` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/address-migrations/inspect/route.ts) |
 | `/api/v1/infrastructure/internal-accounts/address-migrations/migrate` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/address-migrations/migrate/route.ts) |
-| `/api/v1/infrastructure/internal-accounts/address-migrations/prepare` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/address-migrations/prepare/route.ts) |
-| `/api/v1/infrastructure/internal-accounts/address-migrations/retained-inspect` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/address-migrations/retained-inspect/route.ts) |
-| `/api/v1/infrastructure/internal-accounts/employees/[userId]/reconcile` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/employees/%5BuserId%5D/reconcile/route.ts) |
-| `/api/v1/infrastructure/internal-accounts/employees/[userId]/restore` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/internal-accounts/employees/%5BuserId%5D/restore/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

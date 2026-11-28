@@ -17,6 +17,7 @@ describe('sidebar categories', () => {
     expect(SIDEBAR_CATEGORIES.map((category) => category.id)).toEqual([
       'overview',
       'productivity',
+      'office',
       'communication',
       'operations',
       'files_content',
@@ -30,7 +31,8 @@ describe('sidebar categories', () => {
   });
 
   it('files each app under its category in a sensible order', () => {
-    expect(getSidebarCategory('documents')).toBe('productivity');
+    expect(getSidebarCategory('documents')).toBe('office');
+    expect(getSidebarCategory('wiki')).toBe('office');
     expect(getSidebarCategory('time_tracker')).toBe('productivity');
     expect(getSidebarCategory('mail')).toBe('communication');
     expect(getSidebarCategory('chat')).toBe('communication');
@@ -42,10 +44,10 @@ describe('sidebar categories', () => {
     expect(getSidebarCategory('hive')).toBe('ai');
     expect(getSidebarCategory('qr_generator')).toBe('utilities');
     expect(getSidebarItemRank('tasks')).toBeLessThan(
-      getSidebarItemRank('documents')
+      getSidebarItemRank('time_tracker')
     );
-    expect(getSidebarItemRank('time_tracker')).toBeLessThan(
-      getSidebarItemRank('documents')
+    expect(getSidebarItemRank('documents')).toBeLessThan(
+      getSidebarItemRank('wiki')
     );
   });
 

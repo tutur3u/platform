@@ -10,7 +10,11 @@
     "./markdown": "./src/markdown.ts",
     "./render": "./src/render.ts",
     "./safety": "./src/safety.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./source": "./src/source/index.ts",
+    "./source/files": "./src/source/files.ts",
+    "./source/schemas": "./src/source/schemas.ts",
+    "./source/hast": "./src/source/hast.ts"
   },
   "license": "MIT",
   "scripts": {

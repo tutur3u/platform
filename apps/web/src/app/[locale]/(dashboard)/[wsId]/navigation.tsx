@@ -228,6 +228,19 @@ export async function WorkspaceNavigationLinks({
       preferencePlacement: 'root',
     },
     ...appLinks,
+    ...(!ENABLE_AI_ONLY && hasSecret('ENABLE_WIKI', 'true')
+      ? [
+          {
+            id: 'wiki',
+            title: t('wiki.nav_title'),
+            href: `/${personalOrWsId}/wiki`,
+            aliases: [`/${personalOrWsId}/wiki/*`],
+            icon: createDashboardNavigationIcon('BookOpenCheck', 'h-5 w-5'),
+            children: [],
+            experimental: 'beta',
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
     ...(!ENABLE_AI_ONLY && !withoutPermission('manage_workspace_settings')
       ? [
           {

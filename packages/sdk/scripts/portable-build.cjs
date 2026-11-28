@@ -4,7 +4,11 @@ const { spawnSync } = require('node:child_process');
 const { builtinModules } = require('node:module');
 const { parse } = require('@babel/parser');
 
-const embeddedPackages = new Set(['@tuturuuu/internal-api', '@tuturuuu/utils']);
+const embeddedPackages = new Set([
+  '@tuturuuu/internal-api',
+  '@tuturuuu/utils',
+  '@tuturuuu/wiki-core',
+]);
 const portableEntries = new Set([
   '@tuturuuu/internal-api/client',
   '@tuturuuu/internal-api/external-projects',
@@ -14,7 +18,10 @@ const portableEntries = new Set([
   '@tuturuuu/internal-api/task-history',
   '@tuturuuu/internal-api/tasks',
   '@tuturuuu/internal-api/users',
+  '@tuturuuu/internal-api/wiki',
   '@tuturuuu/internal-api/workspaces',
+  '@tuturuuu/wiki-core/source/files',
+  '@tuturuuu/wiki-core/source/schemas',
   '@tuturuuu/utils/effect',
   '@tuturuuu/utils/ieeai-handbook-stats',
   '@tuturuuu/utils/playground-schema',
@@ -52,7 +59,15 @@ const portableFiles = new Set([
   'internal-api/user-profile-types.ts',
   'internal-api/users-link-actions.ts',
   'internal-api/users.ts',
+  'internal-api/wiki.ts',
   'internal-api/workspaces.ts',
+  'wiki-core/source/access.ts',
+  'wiki-core/source/files.ts',
+  'wiki-core/source/headings.ts',
+  'wiki-core/source/schemas.ts',
+  'wiki-core/source/text.ts',
+  'wiki-core/source/wikilinks.ts',
+  'wiki-core/urls.ts',
   'utils/effect.ts',
   'utils/ieeai-handbook-stats.ts',
   'utils/playground-schema.ts',
@@ -163,7 +178,7 @@ function stagePortableSources({ repoRoot, destination, checkOnly = false }) {
     const relative = path.relative(path.join(repoRoot, 'packages'), file);
     if (
       relative.startsWith('..') ||
-      !/^(internal-api|utils)\/src\//.test(relative)
+      !/^(internal-api|utils|wiki-core)\/src\//.test(relative)
     ) {
       throw new Error(
         `Portable source escaped its public package: ${relative}`

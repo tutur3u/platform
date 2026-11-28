@@ -3477,6 +3477,96 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/recent"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/search"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/import"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/members"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/move"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/restore"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/[revision]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/star"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/starred"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/workforce/users/[userId]"
     },
     {
@@ -4452,6 +4542,21 @@
     {
       "family": "dashboard",
       "localized": true,
+      "pattern": "/[wsId]/wiki/[space]/[...path]"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/wiki/[space]"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/wiki"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
       "pattern": "/[wsId]/workforce"
     },
     {
@@ -4513,6 +4618,11 @@
       "family": "web-rest",
       "localized": true,
       "pattern": "/visualizations/horse-racing"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
+      "pattern": "/workshops/edufest-2026/prep/[[...path]]"
     },
     {
       "family": "web-rest",

@@ -6880,6 +6880,186 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/wiki/recent",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/recent/route.ts",
+    "sourceSha256": "ea4215e6c534888089618443de24505ca52fb62dfbf4ae065e48d78691f86c73",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/search",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/search/route.ts",
+    "sourceSha256": "b9c17ed01e124fdcf2d81c4a13d8cef17f6790eab87a840bc8996f8b3b8df378",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/export",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export/route.ts",
+    "sourceSha256": "ee385ddc627fcdef636ea64c76d6e93b7a775d27df77787a675611981eb3308b",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/import",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/import/route.ts",
+    "sourceSha256": "938347c7007174d81eaa18dd4c7ebaa4a86097b4aa4bf0192034d3335db0ae69",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/members",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/members/route.ts",
+    "sourceSha256": "2401c9cbf4f9f88b617f7f3cccbef93cac83e7887fd276dcd663341f026794ba",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/archive",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive/route.ts",
+    "sourceSha256": "6dbda5a6b21001dcd2096b4c22a3b01a46b50323d93bd10f13c3aa8040dde00b",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/comments",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments/route.ts",
+    "sourceSha256": "2ce73ddc1ba68ad287bc1c4eb666e19cc9acb601b986d1937db7512998ffba9a",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/move",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/move/route.ts",
+    "sourceSha256": "aeaa73210f8c3cfebb30b467fd190d8f317fc722ceaa53a40cdfb1a6d14b7117",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/restore",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/restore/route.ts",
+    "sourceSha256": "bb03addd79acc430c52844b68b4bb012cee12528630421bdcd77ae0ed1865f3e",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/revisions/{revision}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/[revision]/route.ts",
+    "sourceSha256": "1d889ab5d26073edd685671bcebdb072be6f10eeb3995f709d8e470123e51c7c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/revisions",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/revisions/route.ts",
+    "sourceSha256": "1828c4921534a0cbef62bb429952ff14c90d8aa68fa990b7b03a159bb95b9d99",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/route.ts",
+    "sourceSha256": "fdfa10cb27eadc408d27a4fbb68e15426117da8dce6b69e9b3f73d808c19df72",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/page/star",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/star/route.ts",
+    "sourceSha256": "687ef735bebc6523e6c04fca4aa1dd69790dd523212b597e861cc740229db009",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/pages",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/pages/route.ts",
+    "sourceSha256": "5e2f3eb68404596cd54d9f309349aeb818406ad6dde82bd9ff8004e940996a4b",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}/reorder",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/reorder/route.ts",
+    "sourceSha256": "8a9afbfc945ba04985cb5d238f6db0936adf517061bbdab6bb7e2469997c724a",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces/{space}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/route.ts",
+    "sourceSha256": "482b00706c922a586a7a2b39c787436dc0dee87937b93045d8b4a6fbf42ea4b2",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/spaces",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/route.ts",
+    "sourceSha256": "39c5e935b1f8080c44185b4a27a854f18ce68b8067e83e3a6e8ec5e4f42f5008",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/wiki/starred",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/starred/route.ts",
+    "sourceSha256": "fe202a2c8ef21f06af0a10fa897f979f6bda0f90819694ab2454a798c800e32e",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/workforce/users/{userId}",
     "sideEffects": "unknown",
     "shadow": "never",

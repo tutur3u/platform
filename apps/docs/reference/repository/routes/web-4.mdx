@@ -1,5 +1,5 @@
 ---
-title: "web: routes (4/5)"
+title: "web: routes (4/6)"
 description: "Source entry points and route ownership for the web workspace."
 noindex: true
 updatedAt: "2026-11-01"
@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/chat/blocks/[userId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/blocks/%5BuserId%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/chat/blocks` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/blocks/route.ts) |
+| `/api/v1/workspaces/[wsId]/chat/channels/[channelId]/messages` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/channels/%5BchannelId%5D/messages/route.ts) |
+| `/api/v1/workspaces/[wsId]/chat/channels/[channelId]/participants` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/channels/%5BchannelId%5D/participants/route.ts) |
 | `/api/v1/workspaces/[wsId]/chat/channels/[channelId]/typing` | DELETE, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/channels/%5BchannelId%5D/typing/route.ts) |
 | `/api/v1/workspaces/[wsId]/chat/channels` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/channels/route.ts) |
 | `/api/v1/workspaces/[wsId]/chat/conversations/[conversationId]/ai-observability` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/chat/conversations/%5BconversationId%5D/ai-observability/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/notes/[noteId]/convert-to-project` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/convert-to-project/route.ts) |
 | `/api/v1/workspaces/[wsId]/notes/[noteId]/recovery` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/recovery/route.ts) |
 | `/api/v1/workspaces/[wsId]/notes/[noteId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/notes/[noteId]/transfer` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/%5BnoteId%5D/transfer/route.ts) |
-| `/api/v1/workspaces/[wsId]/notes` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/route.ts) |
-| `/api/v1/workspaces/[wsId]/notes/voice-jobs/[jobId]` | DELETE, GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/voice-jobs/%5BjobId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/notes/voice-jobs` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/notes/voice-jobs/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

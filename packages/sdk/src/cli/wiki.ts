@@ -1,0 +1,231 @@
+import type { WikiImportResponse } from '@tuturuuu/internal-api/wiki';
+import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
+import {
+  wikiPagePutSchema,
+  wikiSourcePathSchema,
+  wikiSourceSpaceSlugSchema,
+  wikiSpaceCreateSchema,
+} from '@tuturuuu/wiki-core/source/schemas';
+import type { TuturuuuUserClient } from '../platform';
+import { getClient } from './account-group';
+import { type FlagValue, getFlag, parseArgs } from './args';
+import { readCommandConfig } from './command-config';
+import { formatHelp } from './help-format';
+import { render } from './render';
+import {
+  chunkWikiImport,
+  downloadWikiExport,
+  planWikiDirectoryImport,
+  readWikiMarkdown,
+} from './wiki-files';
+
+export const wikiCommands = [
+  'spaces',
+  'pages <space>',
+  'get <space> <path> [--md]',
+  'put <space> <path> --file <md> [--title <title>] [--create-parents] [--message <message>]',
+  'create-space <slug> --title <title> [--visibility workspace|restricted|authenticated|public]',
+  'import <space> <dir> [--apply] [--message <message>]',
+  'export <space> <out-dir>',
+];
+
+function stringFlag(flags: Record<string, FlagValue>, name: string) {
+  const value = getFlag(flags, name);
+  if (Object.hasOwn(flags, name) && !value?.trim())
+    throw new Error(`--${name} requires a value`);
+  return value;
+}
+
+function switchFlag(flags: Record<string, FlagValue>, name: string) {
+  if (!Object.hasOwn(flags, name)) return false;
+  if (flags[name] === true) return true;
+  throw new Error(`--${name} does not take a value`);
+}
+
+export function parseWikiCommand(
+  positionals: readonly string[],
+  flags: Record<string, FlagValue>
+) {
+  const [action, space, target, ...extra] = positionals;
+  const usage = wikiCommands.find((entry) => entry.split(' ')[0] === action);
+  if (!usage) throw new Error('Choose a Wiki command. Run `ttr wiki --help`.');
+  const takesTarget =
+    action === 'get' ||
+    action === 'put' ||
+    action === 'import' ||
+    action === 'export';
+  if (
+    extra.length ||
+    (action === 'spaces' ? Boolean(space) : !space) ||
+    Boolean(target) !== takesTarget
+  ) {
+    throw new Error(`Usage: ttr wiki ${usage}`);
+  }
+  const slug =
+    action === 'spaces' ? '' : wikiSourceSpaceSlugSchema.parse(space);
+  switch (action) {
+    case 'spaces':
+      return { action } as const;
+    case 'pages':
+      return { action, slug } as const;
+    case 'get':
+      return {
+        action,
+        slug,
+        path: wikiSourcePathSchema.parse(target),
+        markdown: switchFlag(flags, 'md'),
+      } as const;
+    case 'put': {
+      const file = stringFlag(flags, 'file');
+      if (!file) throw new Error(`Usage: ttr wiki ${usage}`);
+      return {
+        action,
+        slug,
+        path: wikiSourcePathSchema.parse(target),
+        file,
+        title: stringFlag(flags, 'title'),
+        createParents: switchFlag(flags, 'create-parents'),
+        message: stringFlag(flags, 'message'),
+      } as const;
+    }
+    case 'create-space':
+      return {
+        action,
+        input: wikiSpaceCreateSchema.parse({
+          slug,
+          title: stringFlag(flags, 'title'),
+          visibility: stringFlag(flags, 'visibility'),
+        }),
+      } as const;
+    case 'import':
+      return {
+        action,
+        slug,
+        directory: target!,
+        apply: switchFlag(flags, 'apply'),
+        message: stringFlag(flags, 'message'),
+      } as const;
+    case 'export':
+      return { action, slug, directory: target! } as const;
+    default:
+      throw new Error('Unknown Wiki command');
+  }
+}
+
+export async function runWikiCommand({
+  client,
+  workspaceId,
+  command,
+  json,
+}: {
+  client: TuturuuuUserClient;
+  workspaceId: string;
+  command: ReturnType<typeof parseWikiCommand>;
+  json: boolean;
+}) {
+  const wiki = workspaceWiki(workspaceId, client.getClientOptions());
+
+  switch (command.action) {
+    case 'spaces':
+      return render(await wiki.listSpaces(), { json });
+    case 'pages':
+      return render(await wiki.listPages(command.slug), { json });
+    case 'get':
+      if (command.markdown) {
+        process.stdout.write(
+          await wiki.getMarkdown(command.slug, command.path)
+        );
+        return;
+      }
+      return render(await wiki.getPage(command.slug, command.path), { json });
+    case 'put': {
+      const file = await readWikiMarkdown(command.file);
+      const payload = wikiPagePutSchema.parse({
+        path: command.path,
+        title: command.title ?? file.title,
+        body: file.body,
+        icon: file.icon,
+        position: file.position,
+        create_parents: command.createParents,
+        message: command.message,
+      });
+      const result = await wiki.putPage(command.slug, payload);
+      render(result, { json });
+      if (result.status === 'parent_missing' || result.status === 'conflict')
+        process.exitCode = 1;
+      return;
+    }
+    case 'create-space':
+      return render(await wiki.createSpace(command.input), { json });
+    case 'import': {
+      const input = await planWikiDirectoryImport(command.directory, command);
+      const plan: WikiImportResponse = {
+        dry_run: input.dry_run !== false,
+        pages: [],
+      };
+      for (const chunk of chunkWikiImport(input)) {
+        const result = await wiki.importPages(command.slug, chunk);
+        plan.pages.push(...result.pages);
+      }
+      if (
+        !plan.dry_run &&
+        plan.pages.some(
+          ({ status }) => status === 'conflict' || status === 'parent_missing'
+        )
+      ) {
+        process.exitCode = 1;
+      }
+      if (json) return render(plan, { json });
+      process.stdout.write(`${plan.dry_run ? 'Dry run' : 'Import'}\n`);
+      for (const page of plan.pages)
+        process.stdout.write(`${page.status}\t${page.path}\n`);
+      return;
+    }
+    case 'export': {
+      const files = await downloadWikiExport(command.directory, (cursor) =>
+        wiki.exportPages(command.slug, cursor)
+      );
+      return render({ directory: command.directory, files }, { json });
+    }
+  }
+}
+
+export async function runWikiCli(argv: string[]) {
+  const { flags, positionals } = parseArgs(argv);
+  if (
+    !argv.length ||
+    flags.help === true ||
+    positionals[0] === 'help' ||
+    positionals.includes('-h')
+  ) {
+    process.stdout.write(
+      formatHelp(
+        {
+          usage: 'ttr wiki <command> [options]',
+          description:
+            'Wiki import previews its changes until you pass --apply.',
+          commands: wikiCommands,
+          options: [
+            '--workspace <id>  override the selected workspace',
+            '--json            print machine-readable JSON',
+          ],
+        },
+        'Tuturuuu Wiki'
+      ) + '\n'
+    );
+    return;
+  }
+  const command = parseWikiCommand(positionals, flags);
+  const config = await readCommandConfig(flags);
+  const workspaceId =
+    stringFlag(flags, 'workspace') ??
+    stringFlag(flags, 'ws') ??
+    config.currentWorkspaceId ??
+    'personal';
+  return runWikiCommand({
+    client: getClient(config),
+    workspaceId,
+    command,
+    json: flags.json === true,
+  });
+}

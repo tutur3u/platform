@@ -2,9 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Document Details',
-  description:
-    'Manage Document Details in the Documents area of your Tuturuuu workspace.',
+  title: 'Docs',
+  description: 'Edit a doc in your Tuturuuu workspace.',
 };
 
 export default function DocumentIdLayout({
