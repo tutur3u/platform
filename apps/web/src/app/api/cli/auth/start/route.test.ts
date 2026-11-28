@@ -47,7 +47,20 @@ describe('CLI auth start route', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.clearAllMocks();
-    vi.mocked(createClient).mockResolvedValue({} as never);
+    vi.mocked(createClient).mockResolvedValue({
+      auth: {
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
+        }),
+        mfa: {
+          listFactors: vi.fn().mockResolvedValue({
+            data: { totp: [{ status: 'verified' }] },
+            error: null,
+          }),
+        },
+      },
+    } as never);
     vi.mocked(resolveAuthenticatedSessionUser).mockResolvedValue({
       authError: null,
       user: { email: 'ada@example.com', id: 'user-1' },
@@ -59,6 +72,74 @@ describe('CLI auth start route', () => {
     vi.unstubAllEnvs();
   });
 
+  it.each([false, true])(
+    'requires a fresh TOTP event before minting (forced: %s)',
+    async (forced) => {
+      const now = Math.floor(Date.now() / 1000);
+      const getClaims = vi.fn();
+      const setProof = (timestamp: number) =>
+        getClaims.mockResolvedValue({
+          data: {
+            claims: {
+              sub: 'user-1',
+              aal: 'aal2',
+              session_id: 'session-1',
+              amr: [{ method: 'totp', timestamp }],
+            },
+          },
+          error: null,
+        });
+      setProof(now - (forced ? 60 : 601));
+      vi.mocked(createClient).mockResolvedValue({
+        auth: {
+          getClaims,
+          mfa: {
+            listFactors: vi.fn().mockResolvedValue({
+              data: { totp: [{ status: 'verified' }] },
+              error: null,
+            }),
+          },
+        },
+      } as never);
+      const start = new URL('https://tuturuuu.com/api/cli/auth/start');
+      start.searchParams.set('state', 'state-1');
+      start.searchParams.set('redirect_uri', 'http://127.0.0.1:4389/callback');
+      const codeChallenge = 'a'.repeat(43);
+      start.searchParams.set('code_challenge', codeChallenge);
+      if (forced) start.searchParams.set('fresh_mfa', '1');
+
+      const challenge = await GET(navigation(start.href));
+      const login = new URL(challenge.headers.get('location')!);
+      expect(login.origin).toBe(start.origin);
+      expect(login.pathname).toBe('/login');
+      expect(login.searchParams.get('mfa')).toBe('fresh-totp');
+      expect(generateAssuredCrossAppToken).not.toHaveBeenCalled();
+
+      const resume = new URL(login.searchParams.get('nextUrl')!, start.origin);
+      const denied = await GET(navigation(resume.href));
+      expect(
+        new URL(denied.headers.get('location')!).searchParams.get('error')
+      ).toBe('MFA_REQUIRED');
+      expect(generateAssuredCrossAppToken).not.toHaveBeenCalled();
+
+      const minimumMfaTime = Number(resume.searchParams.get('mfa_after'));
+      setProof(minimumMfaTime);
+      const completed = await GET(navigation(resume.href));
+      const callback = new URL(completed.headers.get('location')!);
+      expect(callback.searchParams.get('state')).toBe('state-1');
+      expect(callback.searchParams.get('token')).toBe('cli-token');
+      expect(callback.searchParams.has('email')).toBe(false);
+      expect(generateAssuredCrossAppToken).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        'platform',
+        'cli',
+        300,
+        { codeChallenge, minimumMfaTime }
+      );
+    }
+  );
+
   it('redirects only to loopback callback URLs', async () => {
     const response = await GET(
       navigation(
@@ -66,9 +147,14 @@ describe('CLI auth start route', () => {
       )
     );
 
-    expect(response.headers.get('location')).toBe(
-      'http://127.0.0.1:4389/callback?token=cli-token&state=s1&email=ada%40example.com'
-    );
+    const callback = new URL(response.headers.get('location')!);
+    expect(callback.origin).toBe('http://127.0.0.1:4389');
+    expect(callback.pathname).toBe('/callback');
+    expect(Object.fromEntries(callback.searchParams)).toEqual({
+      token: 'cli-token',
+      state: 's1',
+      email: 'ada@example.com',
+    });
   });
 
   it('rejects non-loopback callback URLs', async () => {

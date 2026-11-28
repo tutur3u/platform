@@ -95,6 +95,23 @@ describe('LoginForm /login?mfa step-up hints', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('runs a new challenge for an AAL2 CLI session and resumes with a document navigation', async () => {
+    mocks.mfaAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      error: null,
+    });
+    const continuation = '/api/cli/auth/start?state=cli-state&mfa_after=123';
+    renderLoginFormSearch(stepUpSearch(continuation, 'fresh-totp'));
+
+    await screen.findByText('login.two_factor_authentication');
+    expect(mocks.assign).not.toHaveBeenCalled();
+    await verifyTotp();
+    await waitFor(() =>
+      expect(mocks.assign).toHaveBeenCalledWith(continuation)
+    );
+    expect(mocks.mfaVerify).toHaveBeenCalledOnce();
+  });
+
   it('offers no mobile approval under the consent mfa=totp hint, since it needs a code, and signs out through /logout', async () => {
     renderLoginFormSearch(stepUpSearch(consentPath));
 

@@ -1,3 +1,4 @@
+import { mfaProofFromVerifiedClaims } from '@tuturuuu/utils/required-mfa-policy';
 import { generateAssuredCrossAppToken } from '@tuturuuu/auth/cross-app/server';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
@@ -13,7 +14,11 @@ function isLoopbackCallback(value: string) {
     return (
       url.protocol === 'http:' &&
       (url.hostname === '127.0.0.1' || url.hostname === 'localhost') &&
-      url.pathname === '/callback'
+      url.pathname === '/callback' &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
     );
   } catch {
     return false;
@@ -157,6 +162,21 @@ const COPY_PAGE_SECURITY_HEADERS = Object.fromEntries(
   CLI_LOGIN_PAGE_SECURITY_HEADERS.map(({ key, value }) => [key, value])
 );
 
+function redirectToCallback(
+  redirectUri: string,
+  state: string,
+  payload: Record<string, string>
+) {
+  const callback = new URL(redirectUri);
+  callback.searchParams.set('state', state);
+  for (const [key, value] of Object.entries(payload)) {
+    callback.searchParams.set(key, value);
+  }
+  return NextResponse.redirect(callback, {
+    headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
+  });
+}
+
 function renderCopyTokenPage(token: string, email: string | null) {
   const safeToken = escapeHtml(token);
   const safeEmail = email ? escapeHtml(email) : null;
@@ -281,12 +301,89 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const params = request.nextUrl.searchParams;
+  const codeChallenge = params.get('code_challenge');
+  if (codeChallenge !== null && !/^[A-Za-z0-9_-]{43}$/u.test(codeChallenge)) {
+    return NextResponse.json(
+      { error: 'Invalid code challenge' },
+      { status: 400 }
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const after = params.get('mfa_after');
+  const minimumMfaTime = after === null ? undefined : Number(after);
+  const force = params.get('fresh_mfa') === '1';
+  const claims = await supabase.auth.getClaims();
+  if (claims.error || claims.data?.claims?.sub !== user.id) {
+    return NextResponse.json(
+      { error: 'Sign in again to continue CLI login' },
+      { status: 401 }
+    );
+  }
+  const proof = mfaProofFromVerifiedClaims(claims.data.claims, now);
+  if (
+    minimumMfaTime !== undefined &&
+    (!Number.isSafeInteger(minimumMfaTime) ||
+      minimumMfaTime > now ||
+      now - minimumMfaTime > 300 ||
+      !proof ||
+      proof.verifiedAt < minimumMfaTime)
+  ) {
+    if (!copyMode && redirectUri && codeChallenge) {
+      return redirectToCallback(redirectUri, state, { error: 'MFA_REQUIRED' });
+    }
+    return NextResponse.json(
+      { error: 'Fresh MFA verification did not complete. Restart CLI login.' },
+      { status: 403 }
+    );
+  }
+  if (force || (proof && now - proof.verifiedAt > 600)) {
+    const factors = await supabase.auth.mfa.listFactors();
+    if (factors.error) {
+      return NextResponse.json(
+        { error: 'Could not load MFA factors' },
+        { status: 503 }
+      );
+    }
+    if (!factors.data.totp.some((factor) => factor.status === 'verified')) {
+      if (!copyMode && redirectUri && codeChallenge) {
+        return redirectToCallback(redirectUri, state, {
+          error: 'MFA_FACTOR_REQUIRED',
+        });
+      }
+      return NextResponse.json(
+        {
+          error:
+            'Enroll an authenticator app in account settings, then restart CLI login.',
+        },
+        { status: 403 }
+      );
+    }
+    const resume = new URL(
+      request.nextUrl.pathname + request.nextUrl.search,
+      resolveLoginOrigin(request)
+    );
+    resume.searchParams.delete('fresh_mfa');
+    resume.searchParams.set('mfa_after', String(now));
+    const login = new URL('/login', resume.origin);
+    login.searchParams.set('mfa', 'fresh-totp');
+    login.searchParams.set('nextUrl', resume.pathname + resume.search);
+    return NextResponse.redirect(login, {
+      headers: {
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+
   const token = await generateAssuredCrossAppToken(
     request,
     supabase,
     'platform',
     'cli',
-    300
+    300,
+    { codeChallenge: codeChallenge ?? undefined, minimumMfaTime }
   );
   if (!token) {
     return NextResponse.json(
@@ -301,12 +398,8 @@ export async function GET(request: NextRequest) {
     return renderCopyTokenPage(token, email);
   }
 
-  const callbackUrl = new URL(redirectUri);
-  callbackUrl.searchParams.set('token', token);
-  callbackUrl.searchParams.set('state', state);
-  if (email) {
-    callbackUrl.searchParams.set('email', email);
-  }
-
-  return NextResponse.redirect(callbackUrl);
+  return redirectToCallback(redirectUri, state, {
+    token,
+    ...(email && !codeChallenge ? { email } : {}),
+  });
 }

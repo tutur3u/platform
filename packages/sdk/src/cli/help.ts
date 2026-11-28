@@ -1,3 +1,4 @@
+import { authHelp } from './help-auth';
 import {
   taskCreateHelp,
   taskShowHelp,
@@ -162,26 +163,7 @@ const helpTopics: Record<string, HelpTopic> = {
     ],
     usage: 'ttr lists [list|use|create|update] [id] [options]',
   },
-  login: {
-    description:
-      'Creates a dedicated Tuturuuu CLI session. Use --copy when a browser callback is not available.',
-    examples: [
-      'ttr login',
-      'ttr login --copy',
-      'ttr login --token <cli-token> --base-url http://localhost:7803',
-    ],
-    options: [
-      '--copy                       print a login URL and read the copied token from stdin',
-      '--token <token>              exchange an existing short-lived CLI token',
-      '--base-url <url>             login against another Tuturuuu origin',
-    ],
-    usage: 'ttr login [--copy] [--token <token>] [--base-url <url>]',
-  },
-  logout: {
-    description: 'Clears the saved Tuturuuu CLI session and selected context.',
-    examples: ['ttr logout'],
-    usage: 'ttr logout',
-  },
+  ...authHelp,
   upgrade: upgradeHelp,
   projects: {
     commands: [

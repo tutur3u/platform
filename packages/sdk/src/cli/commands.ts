@@ -1,3 +1,4 @@
+import { getMfaFreshness, stepUpCliSession } from './mfa';
 import type {
   ListWorkspaceTasksOptions,
   SearchWorkspaceTasksPayload,
@@ -14,12 +15,7 @@ import {
   parseArgs,
   parseCsv,
 } from './args';
-import {
-  buildLoginUrl,
-  exchangeCliToken,
-  readTokenFromStdin,
-  receiveTokenFromBrowser,
-} from './auth';
+import { login } from './login-command';
 import { runBoardKeyCliCommand } from './board-key-command';
 import { getBoardListStatus } from './board-list-status';
 import {
@@ -56,7 +52,6 @@ import {
   DEFAULT_BASE_URL,
   getDefaultConfigPath,
   normalizeHostBaseUrl,
-  resolveCliTasksBaseUrl,
   writeCliConfig,
 } from './config';
 import { isDelegatedCommand, runDelegatedCommand } from './delegated-commands';
@@ -671,84 +666,6 @@ export async function searchTasksForCli(
     },
     workspaceName,
   };
-}
-
-async function saveSession(config: CliConfig, token: string) {
-  const payload = await exchangeCliToken({
-    baseUrl: config.baseUrl,
-    token,
-  });
-  const session = {
-    accessToken: payload.session.access_token,
-    expiresAt: payload.session.expires_at,
-    refreshExpiresAt: payload.session.refresh_expires_at,
-    refreshToken: payload.session.refresh_token,
-    tokenType: payload.session.token_type,
-  };
-  const nextConfig: CliConfig = {
-    ...config,
-    currentBoardId: undefined,
-    currentLabelId: undefined,
-    currentListId: undefined,
-    currentProjectId: undefined,
-    currentTaskId: undefined,
-    currentWorkspaceId: 'personal',
-    session,
-  };
-  await writeCliConfig(nextConfig);
-
-  const email =
-    payload.email ??
-    (await new TuturuuuUserClient({
-      accessToken: session.accessToken,
-      baseUrl: nextConfig.baseUrl,
-      expiresAt: session.expiresAt,
-      refreshToken: session.refreshToken,
-      tasksBaseUrl:
-        nextConfig.tasksBaseUrl ?? resolveCliTasksBaseUrl(nextConfig.baseUrl),
-    }).users
-      .profile()
-      .then((profile) => profile.email)
-      .catch(() => null));
-
-  process.stdout.write(
-    `${[
-      email
-        ? `Logged in as ${email}.`
-        : 'Logged in with your Tuturuuu account.',
-      'Session: Tuturuuu CLI',
-      'Current workspace: personal',
-      `Config: ${getDefaultConfigPath()}`,
-    ].join('\n')}\n`
-  );
-}
-
-async function login(flags: Record<string, FlagValue>, config: CliConfig) {
-  config.baseUrl = normalizeHostBaseUrl(
-    getFlag(flags, 'base-url') || config.baseUrl
-  );
-  const directToken = getFlag(flags, 'token');
-
-  if (directToken) {
-    await saveSession(config, directToken);
-    return;
-  }
-
-  if (flags.copy) {
-    const state = crypto.randomUUID();
-    const url = buildLoginUrl({
-      baseUrl: config.baseUrl,
-      mode: 'copy',
-      state,
-    });
-    process.stdout.write(
-      `Open this URL, copy the token, then paste it below:\n${url}\n`
-    );
-    await saveSession(config, await readTokenFromStdin());
-    return;
-  }
-
-  await saveSession(config, await receiveTokenFromBrowser(config.baseUrl));
 }
 
 export function getTaskTemplatePayloadFromFlags(
@@ -1903,6 +1820,12 @@ export async function runCli(argv = process.argv.slice(2)) {
     return;
   }
 
+  if (group === 'auth' && action === 'step-up') {
+    const updated = await stepUpCliSession(config);
+    render({ mfa: getMfaFreshness(updated.session.accessToken) }, { json });
+    return;
+  }
+
   if (group === 'logout') {
     await writeCliConfig({ baseUrl: config.baseUrl || DEFAULT_BASE_URL });
     process.stdout.write('Logged out.\n');
@@ -1956,6 +1879,7 @@ export async function runCli(argv = process.argv.slice(2)) {
         currentWorkspaceId: config.currentWorkspaceId || 'personal',
         defaultWorkspace,
         loggedIn,
+        mfa: getMfaFreshness(config.session?.accessToken),
         session: config.session ? 'Tuturuuu CLI' : null,
         user: profile,
       },

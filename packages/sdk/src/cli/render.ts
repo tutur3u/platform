@@ -1,15 +1,25 @@
 import { inspect } from 'node:util';
+import {
+  asArray,
+  asRecord,
+  asString,
+  color,
+  colorize,
+  type ColorCode,
+  supportsColor,
+  type RenderableRecord,
+} from './render-format';
 import { escapeTerminalText } from './select';
+
 import { getDateParts, inferUserTimeZone } from './timezone';
 
-type RenderableRecord = Record<string, unknown>;
+export { renderWhoami } from './render-whoami';
+
 type TableCellStyle = (input: {
   column: string;
   row: RenderableRecord;
   value: string;
 }) => string;
-
-type ColorCode = 1 | 2 | 22 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 90;
 
 export interface RenderOptions {
   calendarResource?: string;
@@ -22,45 +32,6 @@ export interface RenderOptions {
   showTaskScore?: boolean;
   workspaceName?: string;
 }
-
-function asRecord(value: unknown): RenderableRecord {
-  return value && typeof value === 'object' ? (value as RenderableRecord) : {};
-}
-
-function asArray(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function asString(value: unknown, fallback = '') {
-  return typeof value === 'string' && value.trim() ? value : fallback;
-}
-
-function asTerminalString(value: unknown, fallback = '') {
-  return escapeTerminalText(asString(value, fallback));
-}
-
-function supportsColor() {
-  return (
-    process.stdout.isTTY &&
-    process.env.NO_COLOR === undefined &&
-    process.env.TERM !== 'dumb'
-  );
-}
-
-function colorize(code: ColorCode, value: string) {
-  return supportsColor() ? `\x1b[${code}m${value}\x1b[0m` : value;
-}
-
-const color = {
-  blue: (value: string) => colorize(34, value),
-  bold: (value: string) => colorize(1, value),
-  cyan: (value: string) => colorize(36, value),
-  dim: (value: string) => colorize(2, value),
-  green: (value: string) => colorize(32, value),
-  magenta: (value: string) => colorize(35, value),
-  red: (value: string) => colorize(31, value),
-  yellow: (value: string) => colorize(33, value),
-};
 
 const ansiPattern = new RegExp(['\\u001B', '\\[[0-9;]*m'].join(''), 'g');
 
@@ -1258,45 +1229,6 @@ function renderTasks(data: unknown, options: RenderOptions) {
 
   renderTable(getTaskRows(tasks, options), { styleCell: styleTaskCell });
   renderTaskPagination(record);
-}
-
-export function renderWhoami(data: unknown, json = false) {
-  if (json) {
-    process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
-    return;
-  }
-
-  const record = asRecord(data);
-  const user = asRecord(record.user);
-  const currentWorkspace = asRecord(record.currentWorkspace);
-  const defaultWorkspace = asRecord(record.defaultWorkspace);
-  const userEmail = asTerminalString(user.email, 'unknown');
-  const currentWorkspaceId = asTerminalString(currentWorkspace.id);
-  const defaultWorkspaceId = asTerminalString(defaultWorkspace.id);
-
-  process.stdout.write(
-    `${[
-      color.bold(color.cyan('Tuturuuu CLI')),
-      `Status: ${
-        record.loggedIn
-          ? color.green('logged in')
-          : color.yellow('not logged in')
-      }`,
-      `User: ${color.bold(asTerminalString(user.display_name, userEmail))}`,
-      `Email: ${color.cyan(userEmail)}`,
-      `User ID: ${color.dim(asTerminalString(user.id, 'unknown'))}`,
-      `Base URL: ${color.cyan(asTerminalString(record.baseUrl))}`,
-      `Config: ${color.dim(asTerminalString(record.configPath))}`,
-      `Current workspace: ${color.bold(asTerminalString(currentWorkspace.name, 'none'))}${currentWorkspace.id ? color.dim(` (${currentWorkspaceId})`) : ''}`,
-      `Current board: ${color.dim(asTerminalString(record.currentBoardId, 'none'))}`,
-      `Current list: ${color.dim(asTerminalString(record.currentListId, 'none'))}`,
-      `Current task: ${color.dim(asTerminalString(record.currentTaskId, 'none'))}`,
-      `Current label: ${color.dim(asTerminalString(record.currentLabelId, 'none'))}`,
-      `Current project: ${color.dim(asTerminalString(record.currentProjectId, 'none'))}`,
-      `Default workspace: ${color.bold(asTerminalString(defaultWorkspace.name, 'none'))}${defaultWorkspace.id ? color.dim(` (${defaultWorkspaceId})`) : ''}`,
-      `Session: ${color.magenta(asTerminalString(record.session, 'none'))}`,
-    ].join('\n')}\n`
-  );
 }
 
 export function render(data: unknown, options: RenderOptions = {}) {

@@ -397,6 +397,15 @@ async function createCliAppSessionResponse(
   validation: CrossAppTokenValidation,
   options: CreatePostOptions
 ) {
+  if (
+    validation.mfa &&
+    Math.floor(Date.now() / 1000) - validation.mfa.verifiedAt > 600
+  ) {
+    return jsonNoStore(
+      { code: 'MFA_STALE', error: 'Run ttr login --fresh-mfa.' },
+      { status: 403 }
+    );
+  }
   const policy = await options.resolveCliSessionPolicy?.();
   const cliSession = createCliAppSession({
     accessExpiresInSeconds: policy?.cliAccessTtlSeconds,
@@ -489,7 +498,10 @@ export function createRefreshPOST(
 export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
   return async function POST(request: NextRequest) {
     try {
-      const body = (await request.json()) as { token?: unknown };
+      const body = (await request.json()) as {
+        token?: unknown;
+        codeVerifier?: unknown;
+      };
       const token = typeof body.token === 'string' ? body.token : null;
 
       if (!token) {
@@ -497,6 +509,18 @@ export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
           { error: 'Missing required parameter: token' },
           { status: 400 }
         );
+      }
+
+      const codeVerifier =
+        options.sessionKind === 'cli-app-session'
+          ? body.codeVerifier
+          : undefined;
+      if (
+        codeVerifier !== undefined &&
+        (typeof codeVerifier !== 'string' ||
+          !/^[A-Za-z0-9_-]{43}$/u.test(codeVerifier))
+      ) {
+        return jsonNoStore({ error: 'Invalid code verifier' }, { status: 400 });
       }
 
       const validation = options.verificationBaseUrl
@@ -507,6 +531,7 @@ export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
           })
         : await validateCrossAppTokenWithClient({
             supabase: (await createClient()) as TypedSupabaseClient,
+            codeVerifier,
             targetApp: appName,
             token,
           });

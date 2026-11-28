@@ -5,6 +5,7 @@ import { getClient } from '../account-group';
 import { CLI_EXIT, CliError } from '../cli-contracts';
 import { resolveTuturuuuOrigins } from '../cli-env';
 import { readCliConfig } from '../config';
+import { getMfaFreshness, mfaRequiredError, stepUpCliSession } from '../mfa';
 
 const egressEndpoints = [
   { family: 4, url: 'https://api.ipify.org' },
@@ -123,7 +124,7 @@ export async function runIpOperator(
   )
     throw usage();
 
-  const config = await readCliConfig();
+  let config = await readCliConfig();
   if (
     !config.session?.accessToken ||
     !config.session.refreshToken ||
@@ -156,12 +157,49 @@ export async function runIpOperator(
   )
     throw usage();
 
-  const { fetch: send } = getClient(config).getClientOptions(origin);
+  let offeredStepUp = false;
+  const offerStepUp = async () => {
+    if (
+      offeredStepUp ||
+      flags.has('json') ||
+      !process.stdin.isTTY ||
+      !process.stdout.isTTY ||
+      !process.stderr.isTTY
+    ) {
+      throw mfaRequiredError();
+    }
+    offeredStepUp = true;
+    const prompt = createInterface({
+      input: process.stdin,
+      output: process.stderr,
+    });
+    let answer: string;
+    try {
+      answer = await prompt.question(
+        'Open the browser to verify MFA now? [y/N] '
+      );
+    } finally {
+      prompt.close();
+    }
+    if (!/^y(?:es)?$/iu.test(answer.trim())) throw mfaRequiredError();
+    config = await stepUpCliSession(config);
+  };
+  if (
+    writeAction &&
+    !getMfaFreshness(config.session?.accessToken)?.freshForWrites
+  ) {
+    await offerStepUp();
+  }
   const print = (result: unknown) =>
     write(
       `${JSON.stringify(result, null, flags.has('json') ? undefined : 2)}\n`
     );
-  const request = async (mode: string, address?: string, mutation = false) => {
+  const request = async (
+    mode: string,
+    address?: string,
+    mutation = false
+  ): Promise<unknown> => {
+    const { fetch: send } = getClient(config).getClientOptions(origin);
     const params = new URLSearchParams({ mode });
     if (address !== undefined) params.set('ip', address);
     let response: Response;
@@ -219,20 +257,16 @@ export async function runIpOperator(
       const mfaRequired =
         body !== null &&
         typeof body === 'object' &&
-        (('code' in body && body.code === 'IP_OPERATOR_MFA_REQUIRED') ||
+        (('code' in body &&
+          ['IP_OPERATOR_MFA_REQUIRED', 'MFA_REQUIRED', 'MFA_STALE'].includes(
+            String(body.code)
+          )) ||
           ('message' in body &&
             body.message ===
               'Recent MFA verification required. Sign in again.'));
       if (mfaRequired) {
-        const stepUp = new URL(
-          '/login?mfa=fresh-totp&nextUrl=%2F',
-          configured.origin
-        );
-        throw new CliError({
-          code: 'IP_OPERATOR_MFA_REQUIRED',
-          message: `Open ${stepUp.href} in your signed-in browser, complete MFA, then run ttr login using that browser and retry.`,
-          exitCode: CLI_EXIT.auth,
-        });
+        await offerStepUp();
+        return request(mode, address, mutation);
       }
       throw new CliError({
         code: 'IP_OPERATOR_FORBIDDEN',

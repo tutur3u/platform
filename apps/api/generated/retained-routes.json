@@ -394,7 +394,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/cli/auth/start/route.ts",
-    "sourceSha256": "cbd8b37aacdfebae8803d7e14f5f6318403025ffbd7d1fcda3e3c3bf0458f83a",
+    "sourceSha256": "08f83bb4a5977836175ec680f45e271ae606045e61e8f8112ea5664e5c08d9d9",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

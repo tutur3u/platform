@@ -529,3 +529,19 @@ Auth absence and exact filtered alias lookups are required; alias-only tombstone
 are counted. Access JWT lifetime is recorded as UNKNOWN without reading auth
 configuration. See `scripts/auth-ops/fleet-qa-contract.md` for the exact CLI,
 source/ACK binding, one-shot browser consumer, restricted surfaces and mock limits.
+
+
+## CLI operator MFA freshness
+
+`ttr auth step-up` uses the signed-in browser to run a fresh Supabase
+authenticator app challenge, including when its session is already AAL2. The
+CLI rejects an account switch during step-up. `ttr login --fresh-mfa` asks for
+the same challenge when creating a session. Regular browser login asks for a
+challenge when its MFA proof is older than 10 minutes.
+
+The CLI verifies callback state and redeems the short-lived one-time handoff
+with its S256 PKCE verifier. Web derives verification time from verified
+Supabase claims. Refreshing the CLI session does not renew MFA. Infrastructure
+operator writes require proof that is at most 600 seconds old, and the operator
+API checks the proof, factor and permissions on each write. See the
+[CLI operator commands](/reference/packages/cli-infra).

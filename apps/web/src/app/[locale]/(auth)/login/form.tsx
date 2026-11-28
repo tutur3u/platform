@@ -73,6 +73,7 @@ import {
   getSafeLocalReturnPath,
   getStaticReturnApp,
   MANAGED_TUTURUUU_RETURN_APP,
+  navigateLoginReturn,
 } from './return-url-helpers';
 import { RequiredMfaEnrollment } from './required-mfa-enrollment';
 import {
@@ -603,9 +604,7 @@ export default function LoginForm({
 
       if (returnApp === 'web' || returnApp === 'platform') {
         if (localReturnPath) {
-          router.push(localReturnPath);
-          router.refresh();
-          return;
+          return navigateLoginReturn(router, localReturnPath);
         }
 
         const canonicalReturnUrl =
@@ -686,15 +685,10 @@ export default function LoginForm({
       return;
     }
 
-    const nextUrl = searchParams.get('nextUrl');
-
-    if (nextUrl) {
-      router.push(normalizeClientRedirectPath(nextUrl));
-    } else {
-      router.push('/');
-    }
-
-    router.refresh();
+    navigateLoginReturn(
+      router,
+      normalizeClientRedirectPath(searchParams.get('nextUrl'))
+    );
   }, [
     markReturnUrlValidationFailure,
     router,

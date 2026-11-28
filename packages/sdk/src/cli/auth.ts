@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { openBrowser } from './browser';
 import {
@@ -42,27 +42,36 @@ function getAuthBaseUrl(value: string) {
 }
 
 export async function exchangeCliToken({
+  codeVerifier,
   baseUrl,
   fetch = globalThis.fetch,
   token,
 }: {
   baseUrl: string;
+  codeVerifier?: string;
   fetch?: typeof globalThis.fetch;
   token: string;
 }) {
   const response = await fetch(
     `${getAuthBaseUrl(baseUrl)}/api/cli/auth/verify`,
     {
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, codeVerifier }),
       headers: {
         'Content-Type': 'application/json',
         'X-CLI-Session-Name': 'Tuturuuu CLI',
       },
       method: 'POST',
+      redirect: 'error',
     }
   );
 
   if (!response.ok) {
+    if (response.status === 403) {
+      const body = await response.json().catch(() => null);
+      if (body?.code === 'MFA_STALE') {
+        throw new Error('MFA expired during login. Run ttr login --fresh-mfa.');
+      }
+    }
     throw new Error(`CLI token exchange failed: ${response.status}`);
   }
 
@@ -116,16 +125,22 @@ export async function refreshCliSession({
 export function buildLoginUrl({
   baseUrl,
   mode,
+  codeChallenge,
+  freshMfa,
   redirectUri,
   state,
 }: {
   baseUrl: string;
   mode?: 'copy';
+  codeChallenge?: string;
+  freshMfa?: boolean;
   redirectUri?: string;
   state: string;
 }) {
   const url = new URL('/api/cli/auth/start', normalizeBaseUrl(baseUrl));
   url.searchParams.set('state', state);
+  if (codeChallenge) url.searchParams.set('code_challenge', codeChallenge);
+  if (freshMfa) url.searchParams.set('fresh_mfa', '1');
 
   if (mode) {
     url.searchParams.set('mode', mode);
@@ -150,34 +165,65 @@ export async function readTokenFromStdin() {
   throw new Error('No token was provided.');
 }
 
-export async function receiveTokenFromBrowser(baseUrl: string) {
+export function createCliPkce() {
+  const codeVerifier = randomBytes(32).toString('base64url');
+  const codeChallenge = createHash('sha256')
+    .update(codeVerifier)
+    .digest('base64url');
+  return { codeChallenge, codeVerifier };
+}
+
+export async function receiveTokenFromBrowser(
+  baseUrl: string,
+  freshMfa = false
+) {
   const state = randomBytes(24).toString('hex');
+  const { codeChallenge, codeVerifier } = createCliPkce();
 
-  return new Promise<string>((resolve, reject) => {
-    const server = createServer((request, response) => {
-      const url = new URL(request.url || '/', 'http://127.0.0.1');
-      const token = url.searchParams.get('token');
-      const returnedState = url.searchParams.get('state');
-      const email = url.searchParams.get('email');
-      const safeEmail = email ? escapeHtml(email) : null;
+  return new Promise<{ token: string; codeVerifier: string }>(
+    (resolve, reject) => {
+      const server = createServer((request, response) => {
+        const url = new URL(request.url || '/', 'http://127.0.0.1');
+        const token = url.searchParams.get('token');
+        const returnedState = url.searchParams.get('state');
+        const email = url.searchParams.get('email');
+        const safeEmail = email ? escapeHtml(email) : null;
 
-      if (url.pathname !== '/callback') {
-        response.writeHead(404);
-        response.end('Not found');
-        return;
-      }
+        if (url.pathname !== '/callback') {
+          response.writeHead(404);
+          response.end('Not found');
+          return;
+        }
 
-      if (!token || returnedState !== state) {
-        response.writeHead(400, { 'Content-Type': 'text/plain' });
-        response.end('Invalid CLI login callback.');
-        reject(new Error('Invalid CLI login callback.'));
-        server.close();
-        return;
-      }
+        if (request.method !== 'GET' || returnedState !== state) {
+          response.writeHead(400, { 'Content-Type': 'text/plain' });
+          response.end('Invalid CLI login callback.');
+          return;
+        }
 
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end(
-        `<!doctype html>
+        if (!token) {
+          const error = url.searchParams.get('error');
+          const message =
+            error === 'MFA_FACTOR_REQUIRED'
+              ? 'Enroll an authenticator app in account settings, then restart CLI login.'
+              : 'Fresh MFA verification did not complete. Restart CLI login.';
+          response.writeHead(403, {
+            'Content-Type': 'text/plain',
+            'Cache-Control': 'no-store',
+          });
+          response.end(message);
+          reject(new Error(message));
+          server.close();
+          return;
+        }
+
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+        });
+        response.end(
+          `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -230,31 +276,40 @@ export async function receiveTokenFromBrowser(baseUrl: string) {
     </main>
   </body>
 </html>`
-      );
-      resolve(token);
-      server.close();
-    });
-
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', async () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        reject(new Error('Could not start local login callback server.'));
+        );
+        resolve({ token, codeVerifier });
         server.close();
-        return;
-      }
-
-      const loginUrl = buildLoginUrl({
-        baseUrl,
-        redirectUri: `http://127.0.0.1:${address.port}/callback`,
-        state,
       });
 
-      process.stdout.write('Opening browser for Tuturuuu CLI login...\n');
-      const opened = await openBrowser(loginUrl);
-      if (!opened) {
-        process.stdout.write(`Open this URL to continue:\n${loginUrl}\n`);
-      }
-    });
-  });
+      const timeout = setTimeout(() => {
+        reject(new Error('Browser login timed out. Run ttr login again.'));
+        server.close();
+      }, 300_000);
+      timeout.unref();
+      server.once('close', () => clearTimeout(timeout));
+      server.on('error', reject);
+      server.listen(0, '127.0.0.1', async () => {
+        const address = server.address();
+        if (!address || typeof address === 'string') {
+          reject(new Error('Could not start local login callback server.'));
+          server.close();
+          return;
+        }
+
+        const loginUrl = buildLoginUrl({
+          baseUrl,
+          codeChallenge,
+          freshMfa,
+          redirectUri: `http://127.0.0.1:${address.port}/callback`,
+          state,
+        });
+
+        process.stdout.write('Opening browser for Tuturuuu CLI login...\n');
+        const opened = await openBrowser(loginUrl);
+        if (!opened) {
+          process.stdout.write(`Open this URL to continue:\n${loginUrl}\n`);
+        }
+      });
+    }
+  );
 }

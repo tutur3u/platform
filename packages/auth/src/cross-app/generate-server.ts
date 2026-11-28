@@ -17,7 +17,8 @@ export async function generateAssuredCrossAppToken(
   supabase: TypedSupabaseClient,
   targetApp: string,
   originApp: string,
-  expirySeconds = 300
+  expirySeconds = 300,
+  cli?: { codeChallenge?: string; minimumMfaTime?: number }
 ): Promise<string | null> {
   if (requiresWorkerRedeemProof(targetApp)) return null;
   const { data, error } = await supabase.auth.getUser();
@@ -39,13 +40,20 @@ export async function generateAssuredCrossAppToken(
     (claims.data?.claims?.sub === data.user.id && !claims.error
       ? mfaProofFromVerifiedClaims(claims.data.claims)
       : null);
+  if (
+    cli &&
+    ((proof && proof.verifiedAt < Math.floor(Date.now() / 1000) - 600) ||
+      (cli.minimumMfaTime !== undefined &&
+        (!proof || proof.verifiedAt < cli.minimumMfaTime)))
+  )
+    return null;
   const mfaTransfer = createMfaTransfer(data.user.id, targetApp, proof);
   const aiConsentTransfer = aiConsentBrowserOriginTransferFor(
     request,
     data.user.id,
     targetApp
   );
-  const result = await supabase.rpc('generate_cross_app_token', {
+  const args = {
     p_user_id: data.user.id,
     p_origin_app: originApp,
     p_target_app: targetApp,
@@ -55,6 +63,13 @@ export async function generateAssuredCrossAppToken(
       email: data.user.email ?? null,
       ...(mfaTransfer ? { mfaTransfer } : {}),
     },
-  });
+  };
+  const result = cli?.codeChallenge
+    ? await supabase.rpc('generate_cross_app_token_pkce', {
+        ...args,
+        p_code_challenge: cli.codeChallenge,
+        p_code_challenge_method: 'S256',
+      })
+    : await supabase.rpc('generate_cross_app_token', args);
   return result.error ? null : result.data;
 }

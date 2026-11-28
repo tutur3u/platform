@@ -9,10 +9,12 @@ import { createPOST, createRefreshPOST } from './server';
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  redeemPkce: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
+    rpc: mocks.redeemPkce,
     auth: {
       admin: {
         getUserById: async (id: string) => ({
@@ -389,6 +391,29 @@ describe('cross-app server verification', () => {
     expect(response.headers.get('set-cookie')).toContain(
       'tuturuuu_app_session=ttr_app_'
     );
+  });
+
+  it('uses only the challenge-bound validator when a CLI verifier is supplied', async () => {
+    const verifier = 'v'.repeat(43);
+    mocks.redeemPkce.mockResolvedValue({ data: [], error: null });
+    const handler = createPOST('platform', { sessionKind: 'cli-app-session' });
+    const response = await handler(
+      new NextRequest('https://tuturuuu.com/api/cli/auth/verify', {
+        body: JSON.stringify({ token: 'handoff', codeVerifier: verifier }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(401);
+    expect(mocks.redeemPkce).toHaveBeenCalledExactlyOnceWith(
+      'validate_cross_app_token_with_session_pkce',
+      {
+        p_code_verifier: verifier,
+        p_target_app: 'platform',
+        p_token: 'handoff',
+      }
+    );
+    const client = await mocks.createClient.mock.results[0]?.value;
+    expect(client.rpc).not.toHaveBeenCalled();
   });
 
   it('returns Tuturuuu-managed app-session JWTs for CLI token exchange', async () => {

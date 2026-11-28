@@ -84,3 +84,15 @@ export function getStaticReturnApp(
     ? MANAGED_TUTURUUU_RETURN_APP
     : null;
 }
+
+export function navigateLoginReturn(
+  router: { push(path: string): void; refresh(): void },
+  path: string
+) {
+  if (path.startsWith('/api/cli/auth/start?')) {
+    window.location.assign(path);
+    return;
+  }
+  router.push(path);
+  router.refresh();
+}

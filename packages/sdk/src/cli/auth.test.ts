@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { openBrowserMock } = vi.hoisted(() => ({
@@ -169,7 +170,11 @@ describe('CLI browser login fallback', () => {
     );
 
     await completeBrowserLogin(loginUrl, 'browser-token');
-    await expect(tokenPromise).resolves.toBe('browser-token');
+    const handoff = await tokenPromise;
+    expect(handoff.token).toBe('browser-token');
+    expect(new URL(loginUrl).searchParams.get('code_challenge')).toBe(
+      createHash('sha256').update(handoff.codeVerifier).digest('base64url')
+    );
   });
 
   it('does not print the fallback after a successful spawn', async () => {
@@ -183,7 +188,11 @@ describe('CLI browser login fallback', () => {
 
     const loginUrl = openBrowserMock.mock.calls[0]?.[0] as string;
     await completeBrowserLogin(loginUrl, 'browser-token');
-    await expect(tokenPromise).resolves.toBe('browser-token');
+    const handoff = await tokenPromise;
+    expect(handoff.token).toBe('browser-token');
+    expect(new URL(loginUrl).searchParams.get('code_challenge')).toBe(
+      createHash('sha256').update(handoff.codeVerifier).digest('base64url')
+    );
 
     expect(stdout).not.toHaveBeenCalledWith(
       expect.stringContaining('Open this URL to continue:')

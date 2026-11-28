@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const send = vi.hoisted(() => vi.fn());
+const { send, mfaAge } = vi.hoisted(() => ({
+  send: vi.fn(),
+  mfaAge: { seconds: 0 },
+}));
 vi.mock('../config', () => ({
   readCliConfig: async () => ({
     baseUrl: 'https://tuturuuu.com',
-    session: { accessToken: 'fixture', refreshToken: 'fixture-refresh' },
+    session: {
+      accessToken: `ttr_app_header.${Buffer.from(
+        JSON.stringify({
+          mfa: { verifiedAt: Math.floor(Date.now() / 1000) - mfaAge.seconds },
+        })
+      ).toString('base64url')}.signature`,
+      refreshToken: 'fixture-refresh',
+    },
   }),
 }));
 vi.mock('../account-group', () => ({
@@ -16,6 +26,7 @@ import { runIpOperator } from './ip';
 describe('ttr infra IP operator', () => {
   beforeEach(() => {
     send.mockReset();
+    mfaAge.seconds = 0;
   });
 
   it('sends one hosted mounted request and refuses redirects', async () => {
@@ -69,10 +80,28 @@ describe('ttr infra IP operator', () => {
         runIpOperator(['ip', 'inspect', '203.0.113.10'], new Map(), vi.fn())
       ).rejects.toMatchObject({
         code: 'IP_OPERATOR_MFA_REQUIRED',
-        message: expect.stringMatching(/mfa=fresh-totp.*ttr login/u),
+        message: expect.stringMatching(
+          /ttr auth step-up.*ttr login --fresh-mfa/u
+        ),
       });
     }
   );
+
+  it('returns a typed remedy before sending a write with stale MFA', async () => {
+    mfaAge.seconds = 601;
+    await expect(
+      runIpOperator(
+        ['ip', 'unblock', '203.0.113.10'],
+        new Map<string, string | true>([
+          ['reason', 'Fixed prober'],
+          ['json', true],
+          ['yes', true],
+        ]),
+        vi.fn()
+      )
+    ).rejects.toMatchObject({ code: 'IP_OPERATOR_MFA_REQUIRED' });
+    expect(send).not.toHaveBeenCalled();
+  });
 
   it('requires explicit confirmation for JSON writes', async () => {
     await expect(

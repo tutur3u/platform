@@ -62,11 +62,17 @@ ttr infra ip unblock 203.0.113.10 2001:db8::10 --reason "Disabled the noisy prob
 ttr infra ip block 203.0.113.10 --reason "Confirmed abusive traffic" --ttl 900
 ```
 
-If the CLI reports `IP_OPERATOR_MFA_REQUIRED`, open the link it prints in your
-signed-in Tuturuuu browser, complete the authenticator challenge, and run
-`ttr login` in the same browser to transfer the fresh proof to the CLI. Retry
-the IP operation afterward. JSON errors distinguish this from
-`IP_OPERATOR_SIGN_IN_REQUIRED` and `IP_OPERATOR_FORBIDDEN`.
+Run `ttr auth step-up` to renew MFA for the current CLI account and keep your
+selected workspace. Complete the authenticator app challenge in the same
+account in your browser. Use `ttr login --fresh-mfa` to start a new CLI session
+with a fresh challenge. Regular browser login also challenges when the browser's
+MFA proof is older than 10 minutes.
+
+Run `ttr whoami` to check how much write time remains. Interactive operator
+commands offer browser step-up when freshness is missing. In scripts and with
+`--json`, the CLI returns `IP_OPERATOR_MFA_REQUIRED` with the command to run.
+Enroll an authenticator app in account settings if the browser reports that one
+is required. The operator API independently checks the proof and permissions.
 
 `self` and `unblock --self` discover IPv4 and IPv6 independently through
 [ipify](https://www.ipify.org/) with a three-second timeout and no Tuturuuu

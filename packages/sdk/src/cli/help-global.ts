@@ -15,6 +15,7 @@ export function getGlobalHelp() {
     '  git guard <install|status|allow-once|log>  refuse new remote branches and PRs on guarded repos',
     '  ieeai handbook stats --from <YYYY-MM-DD> --to <YYYY-MM-DD> | --fixture',
     '  whoami',
+    '  auth step-up              Refresh MFA in your browser',
     '  doctor [--env <env>] [--family all|upskii|infra|db|local] [--json]',
     '  env [current|list|use <prod|staging|sandbox|local>]',
     '  infra <cloudflare|workers|deploys|dns-readonly|runners|hosts|packet>  read-only infra inventory & Exact-ACK packets',
