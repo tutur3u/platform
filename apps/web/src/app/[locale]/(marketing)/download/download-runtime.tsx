@@ -13,6 +13,9 @@ import {
 import { getMobileStoreListings } from '@/lib/mobile-store-listings.server';
 import { buildDownloadContent } from './build-download-options';
 import { DownloadChooser } from './download-chooser';
+import { gridSpanClass } from './grid-span';
+import { PLATFORM_GRID_CLASS } from './other-platforms';
+import { getWebRelease } from './web-release';
 
 export async function DownloadRuntime() {
   await connection();
@@ -31,7 +34,8 @@ export async function DownloadRuntime() {
   const { labels, options } = await buildDownloadContent(
     desktop,
     mobile,
-    betaStatus
+    betaStatus,
+    getWebRelease()
   );
   // Phones scanning the code land on this page, which then leads with their
   // store, so one code serves both platforms.
@@ -55,6 +59,8 @@ export async function DownloadRuntime() {
   );
 }
 
+const SKELETON_PLATFORMS = DOWNLOAD_PLATFORMS.slice(0, -1);
+
 // Mirrors the rendered layout: the recommended card (with the QR panel on
 // wide screens), then the platform card grid.
 export function DownloadSkeleton() {
@@ -62,11 +68,11 @@ export function DownloadSkeleton() {
     <div aria-hidden="true">
       <div className="mt-10 h-[19rem] animate-pulse rounded-3xl border border-border/70 bg-muted/40 sm:h-[20rem]" />
       <div className="mt-12 h-5 w-32 rounded bg-muted/60" />
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {DOWNLOAD_PLATFORMS.slice(0, -1).map((platform) => (
+      <ul className={PLATFORM_GRID_CLASS}>
+        {SKELETON_PLATFORMS.map((platform, index, all) => (
           <li
             key={platform}
-            className="h-44 animate-pulse rounded-2xl border border-border/70 bg-muted/40"
+            className={`h-44 animate-pulse rounded-2xl border border-border/70 bg-muted/40 ${gridSpanClass(index, all.length)}`}
           />
         ))}
       </ul>

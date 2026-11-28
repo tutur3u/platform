@@ -21,7 +21,8 @@ import { MOBILE_CHANGELOG_URL } from './release-links';
 export async function buildDownloadContent(
   desktop: DesktopRelease | null,
   mobile: MobileStoreListings,
-  betaStatus: BetaReleaseStatuses
+  betaStatus: BetaReleaseStatuses,
+  webRelease: ReleaseVersion | null = null
 ): Promise<{
   labels: DownloadLabels;
   options: Record<DownloadPlatform, DownloadOption>;
@@ -198,7 +199,7 @@ export async function buildDownloadContent(
       name: t('web.name'),
       title: t('web.title'),
       beta: false,
-      meta: [t('web.meta')],
+      meta: [...version(webRelease), t('web.meta')],
       requirements: t('web.requirements'),
       action: {
         href: '/login',

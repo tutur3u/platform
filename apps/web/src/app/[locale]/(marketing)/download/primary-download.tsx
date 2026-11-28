@@ -1,7 +1,9 @@
 import { Download } from '@tuturuuu/icons/lucide-static';
-import { Badge } from '@tuturuuu/ui/badge';
+import { cn } from '@tuturuuu/utils/format';
+import { AccentBadge } from './accent-badge';
 import { ActionLink } from './action-link';
 import type { DownloadLabels, DownloadOption } from './download-option';
+import { PLATFORM_ACCENTS } from './platform-accent';
 import { PlatformIcon } from './platform-icon';
 
 const linkClass =
@@ -14,13 +16,25 @@ export function PrimaryDownload({
   option: DownloadOption;
   labels: DownloadLabels;
 }) {
+  const accent = PLATFORM_ACCENTS[option.platform];
   return (
     <section
       aria-labelledby="primary-download-title"
-      className="flex min-w-0 flex-col rounded-3xl border border-border/70 bg-background/80 p-6 shadow-sm backdrop-blur-sm sm:min-h-72 sm:p-8"
+      data-platform={option.platform}
+      className={cn(
+        'flex min-w-0 flex-col rounded-3xl border bg-background/80 bg-linear-to-br to-55% to-transparent p-6 shadow-sm backdrop-blur-sm sm:min-h-72 sm:p-8',
+        accent.hero
+      )}
     >
-      <p className="flex items-center gap-2 text-muted-foreground text-sm">
-        <PlatformIcon platform={option.platform} className="size-4" />
+      <p className="flex items-center gap-2.5 text-muted-foreground text-sm">
+        <span
+          className={cn(
+            'flex size-7 shrink-0 items-center justify-center rounded-lg',
+            accent.tile
+          )}
+        >
+          <PlatformIcon platform={option.platform} className="size-4" />
+        </span>
         {labels.recommended}
       </p>
       <h2
@@ -28,7 +42,9 @@ export function PrimaryDownload({
         className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-balance font-display font-semibold text-2xl tracking-tight sm:text-3xl"
       >
         {option.title}
-        {option.beta && <Badge variant="secondary">{labels.beta}</Badge>}
+        {option.beta && (
+          <AccentBadge platform={option.platform}>{labels.beta}</AccentBadge>
+        )}
       </h2>
       <p className="mt-2 text-muted-foreground text-sm">
         {option.meta.join(' · ')}

@@ -77,5 +77,18 @@ describe('desktop beta platform cards', () => {
     }
     expect(labels.unavailable).toBe('Coming soon');
     expect(options.web.action?.href).toBe('/login');
+    expect(options.web.meta).toEqual(['Nothing to install']);
+  });
+
+  it('shows the deployed web version like the other platform cards', async () => {
+    const { options } = await buildDownloadContent(null, mobile, status, {
+      version: '0.73.0',
+      build: 'e4c1644',
+    });
+
+    expect(options.web).toMatchObject({
+      meta: ['Version 0.73.0 (build e4c1644)', 'Nothing to install'],
+      requirements: 'A current version of Chrome, Edge, Firefox, or Safari',
+    });
   });
 });
