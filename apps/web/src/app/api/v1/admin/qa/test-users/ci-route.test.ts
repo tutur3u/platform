@@ -182,6 +182,23 @@ describe('QA admin routes for the GitHub OIDC principal', () => {
     audited(warn, 'delete', { outcome: 'invalid' });
   });
 
+  it.each(['a'.repeat(65), 'QA\u0000Host'])(
+    'rejects an invalid display name before reserving fixtures',
+    async (displayName) => {
+      const response = await POST(
+        json('', {
+          count: 1,
+          purpose: 'upskii-e2e',
+          ttlSeconds: 3600,
+          displayName,
+        })
+      );
+      expect(response.status).toBe(400);
+      expect(mocks.listUsers).not.toHaveBeenCalled();
+      expect(mocks.create).not.toHaveBeenCalled();
+    }
+  );
+
   it('creates a capped upskii-e2e run and audits it', async () => {
     mocks.create.mockResolvedValue({
       runId: 'abcd1234',
@@ -191,6 +208,7 @@ describe('QA admin routes for the GitHub OIDC principal', () => {
     const response = await POST(
       json('', {
         count: 2,
+        displayName: '𐐀'.repeat(64),
         purpose: 'upskii-e2e',
         ttlSeconds: 3600,
         workspace: true,
@@ -200,7 +218,11 @@ describe('QA admin routes for the GitHub OIDC principal', () => {
     expect(mocks.create).toHaveBeenCalledWith(
       {},
       OP,
-      expect.objectContaining({ count: 2, workspace: true })
+      expect.objectContaining({
+        count: 2,
+        workspace: true,
+        displayName: '𐐀'.repeat(64),
+      })
     );
     audited(info, 'create', { outcome: 'ok', qaRunId: 'abcd1234', created: 1 });
     expect(JSON.stringify(info.mock.calls)).not.toContain('secret-password');

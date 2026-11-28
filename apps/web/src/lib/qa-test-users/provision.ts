@@ -28,7 +28,7 @@ export async function completeQaOnboarding(
 }
 
 export interface QaProvisionDeps extends QaDeletionDeps {
-  admin: Pick<TypedSupabaseClient, 'auth' | 'from'>;
+  admin: Pick<TypedSupabaseClient, 'auth' | 'from' | 'rpc'>;
 }
 
 export interface CreatedQaUser {
@@ -58,7 +58,11 @@ export interface QaProvisionResult {
   }>;
 }
 
-export type QaProvisionStage = 'auth_create' | 'onboarding' | 'activate';
+export type QaProvisionStage =
+  | 'auth_create'
+  | 'profile'
+  | 'onboarding'
+  | 'activate';
 
 class QaProvisionStepError extends Error {
   constructor(
@@ -125,6 +129,8 @@ export async function createQaUsers(
   const [first, ...rest] = reservation.users;
   const provisionOne = async (user: (typeof reservation.users)[number]) => {
     const password = generateQaPassword();
+    const displayName =
+      input.displayName ?? `[QA] ${reservation.purpose} ${user.ordinal}`;
     let stage: QaProvisionStage = 'auth_create';
     try {
       const created = await deps.admin.auth.admin.createUser({
@@ -133,7 +139,7 @@ export async function createQaUsers(
         password,
         email_confirm: true,
         user_metadata: {
-          display_name: `[QA] ${reservation.purpose} ${user.ordinal}`,
+          display_name: displayName,
         },
         app_metadata: marker,
       });
@@ -143,6 +149,17 @@ export async function createQaUsers(
           created.error?.code ??
             (created.error?.status ? `http_${created.error.status}` : undefined)
         );
+      stage = 'profile';
+      const profile = await deps.admin.rpc('update_public_user_profile', {
+        p_user_id: user.userId,
+        p_patch: { display_name: displayName },
+      });
+      if (profile.error) {
+        throw new QaProvisionStepError(
+          'QA profile could not be saved',
+          profile.error.code
+        );
+      }
       stage = 'onboarding';
       await completeQaOnboarding(deps.admin, user.userId);
       stage = 'activate';

@@ -129,6 +129,10 @@ async function create(
     throw new Error(
       'A new run needs --purpose and --ttl (or pass --run <id>).'
     );
+  const displayName = getFlag(flags, 'display-name')?.trim();
+  if (flags['display-name'] !== undefined && !displayName) {
+    throw new Error('Pass a non-empty --display-name.');
+  }
   const requested = getFlag(flags, 'password-store');
   if (requested && requested !== 'keychain' && requested !== 'file')
     throw new Error('--password-store must be keychain or file.');
@@ -142,6 +146,7 @@ async function create(
 
   const result: CreateQaUsersResult = await options.client.qa.users.create({
     count,
+    ...(displayName ? { displayName } : {}),
     tier,
     staff: flags.staff === true,
     workspace: flags.workspace === true,
@@ -331,7 +336,7 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
   }
 
   const allowed = ['product', 'json'];
-  if (issue || mint) allowed.push('role', 'ttl', 'workspace');
+  if (issue || mint) allowed.push('role', 'ttl', 'workspace', 'display-name');
   if (mint) allowed.push('out');
   for (const key of Object.keys(flags)) {
     if (!allowed.includes(key) || (key !== 'json' && !getFlag(flags, key))) {
@@ -363,6 +368,9 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
         purpose: product === 'meet' ? 'fleet-meet' : 'fleet-tuturuuu',
         ttl,
         workspace: true,
+        ...(flags['display-name']
+          ? { 'display-name': flags['display-name'] }
+          : {}),
         'password-store': 'file',
       },
     },
@@ -413,7 +421,7 @@ export async function runQaCommand(
 export function qaHelp(action?: string) {
   const usage: Record<string, string> = {
     create:
-      'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--password-store keychain|file] [--json]',
+      'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--display-name <name>] [--password-store keychain|file] [--json]',
     list: 'ttr qa users list [--run <id>] [--include-deleted] [--json]',
     session:
       'ttr qa users session <user-id> [--origin <https-url>] [--format storage-state|tokens] [--out <path>] [--json]',
@@ -426,8 +434,8 @@ export function qaHelp(action?: string) {
       : Object.values(usage).map((line) => `  ${line}`);
   return `QA test users (root permission manage_qa_test_users)
 
-  ttr qa account issue --product <tuturuuu|meet> --role member [--ttl 2h] [--workspace qa] [--json]
-  ttr qa session --product <tuturuuu|meet> --role member --out <storageState.json> [--json]
+  ttr qa account issue --product <tuturuuu|meet> --role member [--ttl 2h] [--workspace qa] [--display-name <name>] [--json]
+  ttr qa session --product <tuturuuu|meet> --role member --out <storageState.json> [--display-name <name>] [--json]
   ttr qa account issue --product upskii --role <teacher|student> [--json]
   ttr qa session --product upskii --role <teacher|student> --out <storageState.json> [--json]
   ttr qa list [--product <tuturuuu|meet>] [--json]

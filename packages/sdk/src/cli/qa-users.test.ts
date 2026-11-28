@@ -178,13 +178,19 @@ describe('qa users', () => {
         client,
         json: true,
         positionals: ['session'],
-        flags: { product: 'meet', role: 'member', out: target },
+        flags: {
+          product: 'meet',
+          role: 'member',
+          out: target,
+          'display-name': ' QA Meet Host ',
+        },
       },
       d
     );
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
       purpose: 'fleet-meet',
+      displayName: 'QA Meet Host',
       ttlSeconds: 7200,
       workspace: true,
       staff: false,

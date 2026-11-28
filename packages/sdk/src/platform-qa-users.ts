@@ -25,6 +25,7 @@ export interface QaUser {
 
 export interface CreateQaUsersPayload {
   count: number;
+  displayName?: string;
   staff?: boolean;
   tier?: 'free' | 'plus' | 'pro';
   purpose?: string;
@@ -52,7 +53,7 @@ export interface CreateQaUsersResult {
   failed: Array<{
     userId: string;
     email: string;
-    /** Which step failed: auth_create, onboarding or activate. */
+    /** Which step failed: auth_create, profile, onboarding or activate. */
     stage?: string;
     /** Postgres, PostgREST or Auth error code, when reported. */
     code?: string;

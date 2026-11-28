@@ -21,6 +21,18 @@ export type QaTier = 'FREE' | 'PLUS' | 'PRO';
 export const createQaUsersSchema = z
   .object({
     count: z.number().int().min(1).max(QA_MAX_CREATE_COUNT),
+    // Match the persisted public.users display-name constraints.
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .refine(
+        (name) =>
+          [...name].length <= 64 &&
+          Buffer.byteLength(name, 'utf8') <= 256 &&
+          !/[\p{Cc}\p{Cs}]/u.test(name)
+      )
+      .optional(),
     staff: z.boolean().default(false),
     tier: z
       .enum(['free', 'plus', 'pro'])

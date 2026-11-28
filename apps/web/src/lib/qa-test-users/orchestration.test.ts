@@ -130,19 +130,26 @@ describe('createQaUsers', () => {
       error: null,
     }));
     const upsert = vi.fn(async () => ({ error: null }));
+    const profile = vi.fn<
+      (
+        name: string,
+        args: unknown
+      ) => Promise<{ error: { code: string } | null }>
+    >(async () => ({ error: null }));
     const deps = {
       ...deletionDeps(store),
       admin: {
         auth: { admin: { createUser } },
         from: vi.fn(() => ({ upsert })),
+        rpc: profile,
       },
     } as unknown as QaProvisionDeps;
-    return { deps, createUser };
+    return { deps, createUser, profile };
   }
 
   it('creates marked accounts with unique passwords and activates each', async () => {
     const store = fakeStore({ reserve: reserve(3) });
-    const { deps, createUser } = provisionDeps(store);
+    const { deps, createUser, profile } = provisionDeps(store);
     const input = createQaUsersSchema.parse({
       count: 3,
       purpose: 'meet-rehearsal',
@@ -161,7 +168,45 @@ describe('createQaUsers', () => {
         qa_owner: operator,
       });
     }
+    for (const user of result.users) {
+      expect(profile).toHaveBeenCalledWith('update_public_user_profile', {
+        p_user_id: user.userId,
+        p_patch: { display_name: `[QA] meet-rehearsal ${user.ordinal}` },
+      });
+    }
     expect(store.activate).toHaveBeenCalledTimes(3);
+  });
+
+  it('saves the supplied name and refuses activation when the profile update fails', async () => {
+    const store = fakeStore({ reserve: reserve(1) });
+    const { deps, createUser, profile } = provisionDeps(store);
+    profile.mockResolvedValueOnce({ error: { code: '40001' } });
+    const result = await createQaUsers(
+      deps,
+      operator,
+      createQaUsersSchema.parse({
+        count: 1,
+        purpose: 'meet',
+        ttlSeconds: 3600,
+        displayName: '  QA Rehearsal Host  ',
+      })
+    );
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_metadata: { display_name: 'QA Rehearsal Host' },
+      })
+    );
+    expect(profile).toHaveBeenCalledWith('update_public_user_profile', {
+      p_user_id: id(1),
+      p_patch: { display_name: 'QA Rehearsal Host' },
+    });
+    expect(store.activate).not.toHaveBeenCalled();
+    expect(result.users).toEqual([]);
+    expect(result.failed[0]).toMatchObject({
+      stage: 'profile',
+      code: '40001',
+      cleanup: 'deleted',
+    });
   });
 
   it('reports the activation step and its database error code', async () => {
