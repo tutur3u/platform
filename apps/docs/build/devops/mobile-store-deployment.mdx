@@ -467,6 +467,18 @@ existing iOS build without uploading a release. Both modes require enabled CI;
 publication additionally requires successful credential preflight. Other refs
 are excluded before credential jobs start. Vault OIDC validation continues to
 require the production branch for both push and manual events.
+For an approved iOS-only internal beta, dispatch on `production` with
+`mode=release_ios_internal` and `expected_sha` set to the approved full
+production commit and `internal_group` to the approved exact group name.
+Verify the intended tester account before dispatch. The protected job resolves
+and pins that group's ID and requires one internal tester and no other
+automatic internal group assignments. The export must carry Apple's Internal
+Only marker before upload. App Store Connect must confirm that audience before
+group assignment. Internal and ordinary releases reserve distinct build numbers
+in the same ledger, and ordinary release and review guards ignore internal
+allocations. It skips Android and macOS publishing and external review.
+A production push still runs the normal store release path.
+
 Configure the `mobile-store-beta` GitHub environment to allow only the
 `production` branch, and store the issued vault token as its
 `MOBILE_DEPLOYMENT_CI_TOKEN` secret. A missing token fails the run instead of

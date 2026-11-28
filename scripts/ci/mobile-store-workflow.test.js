@@ -107,9 +107,13 @@ test('mobile store deployment workflow is production-only beta delivery with ver
       'mobile-store-publish-gate',
       'mobile-credentials-preflight',
     ]);
+    const mode =
+      platform === 'ios'
+        ? "(inputs.mode == 'release' || inputs.mode == 'release_ios_internal')"
+        : "inputs.mode == 'release'";
     assert.equal(
       job.if,
-      "github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'"
+      `github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ${mode})) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'`
     );
     assert.equal(job.environment, 'mobile-store-beta');
     assert.equal(job.defaults.run['working-directory'], 'apps/mobile');
@@ -201,6 +205,21 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   assert.equal(
     betaStep.env.TESTFLIGHT_BETA_GROUPS,
     "${{ vars.TESTFLIGHT_BETA_GROUPS || '' }}"
+  );
+  assert.equal(
+    betaStep.env.TESTFLIGHT_INTERNAL_GROUP_ID,
+    '${{ steps.internal-group.outputs.id }}'
+  );
+  assert.match(
+    step(
+      parsed.jobs['mobile-store-publish-gate'],
+      'Require approved internal release SHA and group'
+    ).run,
+    /APPROVED_SHA.*GITHUB_SHA/
+  );
+  assert.match(
+    step(ios, 'Verify exported iOS signature and build identity').run,
+    /DTXcodeBuildDistribution.*TFInternalTestingOnly/
   );
   assert.equal(betaStep.env.GITHUB_TOKEN, '${{ github.token }}');
   assert.equal(betaStep.env.TESTFLIGHT_BETA_WHATS_NEW, undefined);
@@ -388,7 +407,11 @@ test('mobile store event guards separate new releases from review retries', () =
   assert.equal(input.default, 'release');
   assert.equal(input.type, 'choice');
   assert.equal(input.required, true);
-  assert.deepEqual(input.options, ['release', 'retry_ios_review']);
+  assert.deepEqual(input.options, [
+    'release',
+    'retry_ios_review',
+    'release_ios_internal',
+  ]);
   const force = parsed.true.workflow_dispatch.inputs.force;
   assert.equal(force.required, false);
   assert.equal(force.default, false);
@@ -474,7 +497,12 @@ test('mobile store event guards separate new releases from review retries', () =
       'refs/heads/main',
       'refs/tags/v1',
     ]) {
-      for (const mode of ['release', 'retry_ios_review', '']) {
+      for (const mode of [
+        'release',
+        'retry_ios_review',
+        'release_ios_internal',
+        '',
+      ]) {
         for (const enabled of ['true', 'false']) {
           for (const preflight of [
             'success',
@@ -500,10 +528,14 @@ test('mobile store event guards separate new releases from review retries', () =
               admitted &&
               (event === 'push' ||
                 (event === 'workflow_dispatch' && mode === 'release'));
+            const internal =
+              admitted &&
+              event === 'workflow_dispatch' &&
+              mode === 'release_ios_internal';
             const label = JSON.stringify(context);
             assert.equal(
               evaluate('mobile-credentials-preflight', context),
-              release,
+              release || internal,
               label
             );
             for (const job of [
@@ -512,7 +544,8 @@ test('mobile store event guards separate new releases from review retries', () =
             ])
               assert.equal(
                 evaluate(job, context),
-                release && preflight === 'success',
+                (release || (internal && job === 'publish-ios-testflight')) &&
+                  preflight === 'success',
                 `${job}: ${label}`
               );
             assert.equal(
@@ -544,7 +577,7 @@ test('mobile store event guards separate new releases from review retries', () =
             );
             assert.equal(
               evaluate('allocate-app-version', context),
-              release,
+              release || internal,
               `allocation: ${label}`
             );
             assert.equal(
@@ -554,7 +587,7 @@ test('mobile store event guards separate new releases from review retries', () =
             );
             assert.equal(
               evaluate('mobile-store-publish-gate', unchanged),
-              release,
+              release || internal,
               `dry run: ${label}`
             );
             for (const job of [

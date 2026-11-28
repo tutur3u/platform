@@ -22,6 +22,10 @@ flutter_args=(
   "--build-number=${build_number}"
 )
 
+if [[ "${TESTFLIGHT_INTERNAL_ONLY:-false}" == true ]]; then
+  plutil -replace testFlightInternalTestingOnly -bool true ios/ExportOptions.plist
+fi
+
 case "$mode" in
   manual)
     flutter build ipa "${flutter_args[@]}" --export-options-plist=ios/ExportOptions.plist

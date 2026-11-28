@@ -1,4 +1,12 @@
 #!/usr/bin/env node
+import {
+  internalTestFlightConfig,
+  runInternalTestFlightGroupCheck,
+  selectBetaGroups,
+  verifyInternalTestFlightGroup,
+  internalTestFlightCanAssign,
+} from './testflight-groups.mjs';
+export { selectBetaGroups } from './testflight-groups.mjs';
 import { sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -87,73 +95,6 @@ export function testFlightReady(build, betaDetail) {
     build.attributes.expired !== true &&
     betaDetail?.attributes?.internalBuildState === 'IN_BETA_TESTING'
   );
-}
-
-export function selectBetaGroups(
-  groups,
-  enabled,
-  configuredGroups = '',
-  externalGroups = ''
-) {
-  if (enabled === 'false') return [];
-  if (enabled !== 'true')
-    throw new Error('TESTFLIGHT_BETA_ENABLED must be true or false');
-  const externalNames = externalGroups
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean);
-  if (externalNames.some((name) => name.toLowerCase() === 'all')) {
-    throw new Error(
-      'TESTFLIGHT_EXTERNAL_BETA_GROUPS must name exact groups; all is forbidden'
-    );
-  }
-  const internal = groups.filter(
-    (group) => group.attributes?.isInternalGroup === true
-  );
-  const external = groups.filter(
-    (group) => group.attributes?.isInternalGroup === false
-  );
-  const names = configuredGroups.trim();
-  if (names && names !== 'all') {
-    for (const name of names
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean)) {
-      if (
-        !groups.some((group) =>
-          [group.id, group.attributes?.name].includes(name)
-        )
-      )
-        throw new Error(`Unknown TestFlight beta group: ${name}`);
-    }
-  }
-  const internalSelection =
-    !names || names === 'all'
-      ? internal
-      : internal.filter((group) =>
-          names
-            .split(',')
-            .some((name) =>
-              [group.id, group.attributes?.name].includes(name.trim())
-            )
-        );
-  for (const name of externalNames) {
-    if (
-      !external.some((group) =>
-        [group.id, group.attributes?.name].includes(name)
-      )
-    ) {
-      throw new Error(`Unknown external TestFlight beta group: ${name}`);
-    }
-  }
-  return [
-    ...internalSelection,
-    ...external.filter((group) =>
-      externalNames.some((name) =>
-        [group.id, group.attributes?.name].includes(name)
-      )
-    ),
-  ];
 }
 
 async function listAppleResources(apple, path) {
@@ -373,6 +314,7 @@ export async function submitExternalBetaReview(
 export function latestReadyTestFlightBuild(page) {
   for (const build of page.data ?? []) {
     if (
+      build.attributes?.buildAudienceType === 'INTERNAL_ONLY' ||
       build.attributes?.expired ||
       !/^\d+$/.test(build.attributes?.version ?? '')
     ) {
@@ -390,7 +332,9 @@ export function latestReadyTestFlightBuild(page) {
 }
 
 export function supersededTestFlightBuildIds(page, now = Date.now()) {
-  const builds = page.data ?? [];
+  const builds = (page.data ?? []).filter(
+    (build) => build.attributes?.buildAudienceType !== 'INTERNAL_ONLY'
+  );
   const reviews = new Map(
     (page.included ?? [])
       .filter((item) => item.type === 'betaAppReviewSubmissions')
@@ -465,6 +409,7 @@ export async function retryDeferredTestFlightReview(apple, appId, config) {
     'filter[processingState]': 'VALID',
     sort: '-uploadedDate',
     include: 'buildBetaDetail',
+    'filter[buildAudienceType]': 'APP_STORE_ELIGIBLE',
     limit: '200',
   });
   const page = await apple(`/v1/builds?${query}`);
@@ -613,6 +558,7 @@ function betaDistributionConfig(expectedBuildNumber) {
 }
 
 export async function verifyTestFlight(buildNumber) {
+  const internalOnly = process.env.TESTFLIGHT_INTERNAL_ONLY === 'true';
   const { apple, appId } = await connectApple();
   const query = new URLSearchParams({
     ...iosBuilds(appId),
@@ -620,7 +566,8 @@ export async function verifyTestFlight(buildNumber) {
     include: 'buildBetaDetail',
     limit: '2',
   });
-  const deadline = Date.now() + 30 * 60_000;
+  let deadline = Date.now() + 30 * 60_000;
+  let assigned = false;
   while (Date.now() < deadline) {
     const builds = await apple(`/v1/builds?${query}`);
     if (builds.data?.length > 1)
@@ -633,15 +580,36 @@ export async function verifyTestFlight(buildNumber) {
     const detail = builds.included?.find(
       (item) => item.type === 'buildBetaDetails' && item.id === detailId
     );
-    if (testFlightReady(build, detail)) {
-      await assertNewestIosBuild(apple, appId, buildNumber);
-      await distributeTestFlightBuild(
-        apple,
-        appId,
-        build.id,
-        betaDistributionConfig(buildNumber)
+    const ready = testFlightReady(build, detail);
+    if (
+      !internalOnly &&
+      build?.attributes?.buildAudienceType === 'INTERNAL_ONLY'
+    ) {
+      throw new Error(
+        'Ordinary release cannot distribute an internal-only build'
       );
-      await expireSupersededTestFlightBuilds(apple, appId);
+    }
+    if (ready || internalTestFlightCanAssign(build, detail)) {
+      const config = betaDistributionConfig(buildNumber);
+      if (internalOnly) internalTestFlightConfig(build, config);
+      if (!assigned) {
+        await assertNewestIosBuild(apple, appId, buildNumber, internalOnly);
+        if (internalOnly)
+          await verifyInternalTestFlightGroup(
+            apple,
+            appId,
+            listAppleResources,
+            { groupId: config.groups }
+          );
+        await distributeTestFlightBuild(apple, appId, build.id, config);
+        assigned = true;
+        deadline = Math.max(deadline, Date.now() + 60_000);
+      }
+      if (!ready) {
+        await delay(30_000);
+        continue;
+      }
+      if (!internalOnly) await expireSupersededTestFlightBuilds(apple, appId);
       console.log(
         `Verified TestFlight processing and internal testing for build ${buildNumber} (${build.id}).`
       );
@@ -668,14 +636,19 @@ if (
 ) {
   try {
     const [platform, buildNumber] = process.argv.slice(2);
-    if (platform === 'ios-pending' && buildNumber === undefined) {
+    if (platform === 'ios-internal-group' && buildNumber === undefined) {
+      await runInternalTestFlightGroupCheck(connectApple, listAppleResources);
+    } else if (platform === 'ios-pending' && buildNumber === undefined) {
       await retryLatestTestFlightReview();
     } else {
       if (!/^[1-9]\d*$/.test(buildNumber ?? ''))
         throw new Error('A numeric build number is required');
       if (platform === 'android') await verifyPlay(buildNumber);
       else if (platform === 'ios') await verifyTestFlight(buildNumber);
-      else throw new Error('Expected android, ios, or ios-pending');
+      else
+        throw new Error(
+          'Expected android, ios, ios-internal-group, or ios-pending'
+        );
     }
   } catch (error) {
     console.error(error.message);

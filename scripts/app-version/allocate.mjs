@@ -14,6 +14,8 @@ import {
   planAllocation,
   platformLabel,
   tagBuild,
+  BUILD_FLOOR,
+  BUILD_CEILING,
 } from './ledger.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -112,15 +114,17 @@ export function readLedger(run = gitOutput) {
       )
     : [];
   const entries = [];
+  const internalEntries = [];
   for (const ref of annotated) {
     const tag = objects.find(
       (item) => item.name === ref.name && item.target === ref.peeled
     );
     const entry = tag && parseEntry(ref.name, tag.message, ref.peeled);
-    if (entry) entries.push(entry);
+    if (entry) (entry.internalOnly ? internalEntries : entries).push(entry);
   }
   entries.sort((a, b) => b.build - a.build);
-  return { entries, reservedBuild };
+  internalEntries.sort((a, b) => b.build - a.build);
+  return { entries, internalEntries, reservedBuild };
 }
 
 function isShallowCheckout() {
@@ -231,26 +235,80 @@ export async function createEntry(request, entry) {
   });
 }
 
-export async function allocate({ request, sha, pubspec, git, reuseOnly }) {
+function planInternalAllocation({
+  entries,
+  internalEntries,
+  reservedBuild,
+  sha,
+  pubspec,
+  git,
+}) {
+  const latest = internalEntries[0];
+  if (latest && latest.sha !== sha && git.isAncestor(sha, latest.sha)) {
+    return { action: 'superseded', latest };
+  }
+  const publicPlan = planAllocation({
+    entries,
+    reservedBuild,
+    sha,
+    pubspec,
+    isAncestor: git.isAncestor,
+    changedFiles: git.changedFiles,
+  });
+  if (publicPlan.action === 'superseded') return publicPlan;
+  const existing = internalEntries.find((entry) => entry.sha === sha);
+  if (existing) return { action: 'reuse', entry: existing };
+  const build = Math.max(reservedBuild, BUILD_FLOOR - 1) + 1;
+  if (build > BUILD_CEILING) throw new Error('Build number ceiling reached');
+  return {
+    action: 'create',
+    entry: {
+      ...publicPlan.entry,
+      build,
+      internalOnly: true,
+      platforms: ['ios'],
+    },
+  };
+}
+
+export async function allocate({
+  request,
+  sha,
+  pubspec,
+  git,
+  reuseOnly,
+  internalOnly = false,
+}) {
   for (let attempt = 1; attempt <= CREATE_ATTEMPTS; attempt++) {
     git.fetchLedger({ shallow: Boolean(reuseOnly) });
-    const { entries, reservedBuild } = git.read();
+    const { entries, internalEntries = [], reservedBuild } = git.read();
     if (reuseOnly) {
-      const entry = entries.find((item) => item.sha === sha);
+      const entry = (internalOnly ? internalEntries : entries).find(
+        (item) => item.sha === sha
+      );
       if (!entry)
         throw new Error(
           'No release ledger entry for this commit; run the desktop or mobile release for it first'
         );
       return { action: 'reuse', entry };
     }
-    const plan = planAllocation({
-      entries,
-      reservedBuild,
-      sha,
-      pubspec,
-      isAncestor: git.isAncestor,
-      changedFiles: git.changedFiles,
-    });
+    const plan = internalOnly
+      ? planInternalAllocation({
+          entries,
+          internalEntries,
+          reservedBuild,
+          sha,
+          pubspec,
+          git,
+        })
+      : planAllocation({
+          entries,
+          reservedBuild,
+          sha,
+          pubspec,
+          isAncestor: git.isAncestor,
+          changedFiles: git.changedFiles,
+        });
     if (plan.action !== 'create') return plan;
     try {
       await createEntry(request, plan.entry);
@@ -268,12 +326,18 @@ export async function allocate({ request, sha, pubspec, git, reuseOnly }) {
  * failed-job rerun keeps its allocation). It needs no local history: GitHub's
  * compare API reports whether the newest entry's commit descends from `sha`.
  */
-export async function isStale({ request, sha, git }) {
+export async function isStale({ request, sha, git, internalOnly = false }) {
   git.fetchLedger({ shallow: true });
-  const { entries } = git.read();
-  const latest = entries[0];
-  if (!entries.some((entry) => entry.sha === sha))
+  const { entries, internalEntries = [] } = git.read();
+  const currentEntries = internalOnly ? internalEntries : entries;
+  if (internalOnly && (await staleAgainst(entries[0], sha, request)))
+    return true;
+  if (!currentEntries.some((entry) => entry.sha === sha))
     throw new Error('This commit has no release ledger entry');
+  return staleAgainst(currentEntries[0], sha, request);
+}
+
+async function staleAgainst(latest, sha, request) {
   if (!latest || latest.sha === sha) return false;
   const comparison = await request(
     `/repos/${REPOSITORY}/compare/${sha}...${latest.sha}`
@@ -315,12 +379,14 @@ if (
     // --assert-current: fail when a newer ledger entry exists (a publish step
     // must not run). --report-stale: only report it, for the job that then
     // releases the production head.
+    const internalOnly = process.env.TESTFLIGHT_INTERNAL_ONLY === 'true';
     const assertCurrent = process.argv.includes('--assert-current');
     if (assertCurrent || process.argv.includes('--report-stale')) {
       const stale = await isStale({
         request,
         sha: process.env.GITHUB_SHA,
         git: localGit,
+        internalOnly,
       });
       if (process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, `stale=${stale}\n`);
@@ -343,7 +409,13 @@ if (
             ),
         git: localGit,
         reuseOnly,
+        internalOnly,
       });
+      if (internalOnly && plan.action === 'superseded') {
+        throw new Error(
+          'A newer production source supersedes this internal upload'
+        );
+      }
       const lines = outputLines(plan);
       console.log(
         plan.action === 'superseded'

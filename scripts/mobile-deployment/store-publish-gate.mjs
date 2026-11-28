@@ -264,6 +264,8 @@ export async function loadRecordedTree({
   }
   const listed = await request(workflowRunsPath.replace('REPO', repo), token);
   for (const run of listed.workflow_runs ?? []) {
+    if (run.display_title === 'Mobile Store Deployment (release_ios_internal)')
+      continue;
     // Every attempt (a rerun's latest view can hide an earlier partial
     // delivery), across every page: reruns can push store jobs past page 1.
     const jobs = [];

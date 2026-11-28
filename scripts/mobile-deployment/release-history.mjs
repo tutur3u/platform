@@ -180,7 +180,11 @@ export async function releaseHistory({
     );
     const builds = response.data ?? [];
     const build = builds
-      .filter((item) => /^\d+$/u.test(item.attributes?.version ?? ''))
+      .filter(
+        (item) =>
+          item.attributes?.buildAudienceType !== 'INTERNAL_ONLY' &&
+          /^\d+$/u.test(item.attributes?.version ?? '')
+      )
       .sort(
         (a, b) => Number(b.attributes.version) - Number(a.attributes.version)
       )[0];

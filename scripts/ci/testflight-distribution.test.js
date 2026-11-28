@@ -25,6 +25,73 @@ test('default and legacy all select only explicitly internal groups', async () =
   assert.deepEqual(selectBetaGroups(groups, 'true', 'Customers'), []);
 });
 
+test('external review skips a newer TestFlight Internal Only build', async () => {
+  const { latestReadyTestFlightBuild } = await verifier();
+  const detail = {
+    type: 'buildBetaDetails',
+    id: 'detail',
+    attributes: { internalBuildState: 'IN_BETA_TESTING' },
+  };
+  const eligible = {
+    attributes: {
+      version: '100',
+      processingState: 'VALID',
+      buildAudienceType: 'APP_STORE_ELIGIBLE',
+    },
+    relationships: { buildBetaDetail: { data: { id: detail.id } } },
+  };
+  const internalOnly = {
+    ...eligible,
+    attributes: {
+      ...eligible.attributes,
+      version: '101',
+      buildAudienceType: 'INTERNAL_ONLY',
+    },
+  };
+  assert.equal(
+    latestReadyTestFlightBuild({
+      data: [internalOnly, eligible],
+      included: [detail],
+    }),
+    eligible
+  );
+});
+
+test('the approved group resolves once and a pinned group fails closed', async () => {
+  const { verifyInternalTestFlightGroup } =
+    await import('../mobile-deployment/testflight-groups.mjs');
+  const groupId = '00000000-0000-0000-0000-000000000001';
+  const target = {
+    id: groupId,
+    attributes: { name: 'Owner', isInternalGroup: true },
+  };
+  let groups = [target, external];
+  let testers = [{ id: 'owner' }];
+  const list = async (_, path) =>
+    path.includes('/betaTesters?') ? testers : groups;
+  const verify = (group) =>
+    verifyInternalTestFlightGroup(null, 'app', list, group);
+  assert.equal(await verify({ groupName: 'Owner' }), groupId);
+  await assert.rejects(
+    verify({ groupName: 'owner' }),
+    /exact TestFlight group/
+  );
+  await assert.rejects(
+    verify({ groupName: 'Customers' }),
+    /group ID|required|internal/
+  );
+  testers = [...testers, { id: 'other' }];
+  await assert.rejects(verify({ groupId }), /exactly one tester/);
+  groups = [
+    target,
+    {
+      ...internal,
+      attributes: { ...internal.attributes, hasAccessToAllBuilds: true },
+    },
+  ];
+  await assert.rejects(verify({ groupId }), /automatically/);
+});
+
 test('external all is rejected and exact external names or IDs opt in', async () => {
   const { selectBetaGroups } = await verifier();
   for (const value of ['all', ' ALL ', 'Customers,all']) {
@@ -110,18 +177,22 @@ test('review scheduler skips dispatch without repository opt-in', () => {
   }
 });
 
-test('upload and retry workflows pass the same external repository opt-in', () => {
+test('only unrestricted upload and review retry pass the external repository opt-in', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');
   for (const jobId of [
     'publish-ios-testflight',
     'retry-ios-testflight-review',
   ]) {
-    const step = workflow.jobs[jobId].steps.find((entry) =>
-      entry.run?.includes('verify-store.mjs')
+    const step = workflow.jobs[jobId].steps.find(
+      (entry) =>
+        entry.run?.includes('verify-store.mjs') &&
+        entry.env?.TESTFLIGHT_EXTERNAL_BETA_GROUPS
     );
     assert.equal(
       step.env.TESTFLIGHT_EXTERNAL_BETA_GROUPS,
-      "${{ vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS || '' }}"
+      jobId === 'publish-ios-testflight'
+        ? "${{ inputs.mode != 'release_ios_internal' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS || '' }}"
+        : "${{ vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS || '' }}"
     );
     assert.equal(
       step.env.TESTFLIGHT_BETA_GROUPS,
@@ -247,7 +318,10 @@ test('a superseded mobile commit releases the production head instead', () => {
   const dispatch = job.steps.find(
     (step) => step.name === 'Release the production head instead'
   );
-  assert.equal(dispatch.if, "steps.allocate.outputs.superseded == 'true'");
+  assert.equal(
+    dispatch.if,
+    "steps.allocate.outputs.superseded == 'true' && inputs.mode != 'release_ios_internal'"
+  );
   assert.match(
     dispatch.run,
     /mobile-deploy-stores\.yaml\/dispatches -f ref=production -f 'inputs\[mode\]=release'/

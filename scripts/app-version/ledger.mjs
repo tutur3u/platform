@@ -95,7 +95,11 @@ export function parseEntry(tagName, message, target) {
     !data ||
     typeof data !== 'object' ||
     Array.isArray(data) ||
-    Object.keys(data).sort().join() !== ENTRY_KEYS.join() ||
+    Object.keys(data).sort().join() !==
+      (data.internalOnly === true
+        ? [...ENTRY_KEYS, 'internalOnly'].sort()
+        : ENTRY_KEYS
+      ).join() ||
     data.build !== build ||
     !parseVersion(data.version) ||
     data.sha !== target ||
@@ -107,6 +111,7 @@ export function parseEntry(tagName, message, target) {
     return null;
   return {
     build,
+    ...(data.internalOnly === true ? { internalOnly: true } : {}),
     version: data.version,
     sha: target,
     shared: data.shared,
@@ -117,6 +122,7 @@ export function parseEntry(tagName, message, target) {
 export function entryMessage(entry) {
   return JSON.stringify({
     build: entry.build,
+    ...(entry.internalOnly === true ? { internalOnly: true } : {}),
     platforms: entry.platforms,
     sha: entry.sha,
     shared: entry.shared,

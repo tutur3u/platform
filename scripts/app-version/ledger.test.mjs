@@ -302,6 +302,44 @@ function fakeOrigin() {
   return { refs, git, request };
 }
 
+test('internal allocations reserve a unique number without superseding public releases', async () => {
+  const origin = fakeOrigin();
+  const args = {
+    request: origin.request,
+    pubspec: pubspec('0.27.0'),
+    git: origin.git({}),
+  };
+  const internal = await allocate({
+    ...args,
+    sha: sha('a'),
+    internalOnly: true,
+  });
+  const ordinary = await allocate({ ...args, sha: sha('a') });
+  assert.equal(internal.entry.internalOnly, true);
+  assert.equal(ordinary.entry.internalOnly, undefined);
+  assert.ok(ordinary.entry.build > internal.entry.build);
+  const retry = await allocate({ ...args, sha: sha('a'), internalOnly: true });
+  assert.deepEqual(retry.entry, internal.entry);
+  await allocate({ ...args, sha: sha('b'), internalOnly: true });
+  assert.equal(await isStale({ ...args, sha: sha('a') }), false);
+  assert.throws(
+    () =>
+      decideAppleUpload({
+        ...ordinary.entry,
+        trains: [],
+        trainBuilds: [],
+        storeStates: [],
+        exact: [
+          {
+            version: ordinary.entry.version,
+            buildAudienceType: 'INTERNAL_ONLY',
+          },
+        ],
+      }),
+    /different TestFlight audience/
+  );
+});
+
 test('a lost create race re-reads the ledger and reuses the winner', async () => {
   const origin = fakeOrigin();
   const first = await allocate({

@@ -172,9 +172,17 @@ const LEDGER_BUILD_FLOOR = 1_000_000;
  * Refuses to distribute a build after a newer iOS build was uploaded, for
  * example while this run waited for processing. Testers never move back.
  */
-export async function assertNewestIosBuild(apple, appId, buildNumber) {
+export async function assertNewestIosBuild(
+  apple,
+  appId,
+  buildNumber,
+  internalOnly = false
+) {
+  const buildAudienceType = internalOnly
+    ? 'INTERNAL_ONLY'
+    : 'APP_STORE_ELIGIBLE';
   const newest = await apple(
-    `/v1/builds?${new URLSearchParams({ ...iosBuilds(appId), sort: '-uploadedDate', limit: '1' })}`
+    `/v1/builds?${new URLSearchParams({ ...iosBuilds(appId), 'filter[buildAudienceType]': buildAudienceType, sort: '-uploadedDate', limit: '1' })}`
   );
   const number = Number(newest.data?.[0]?.attributes?.version);
   if (Number.isSafeInteger(number) && number > Number(buildNumber))
@@ -192,7 +200,8 @@ export async function assertNewestIosBuild(apple, appId, buildNumber) {
     const { github, isStale, localGit, readLedger } =
       await import('../app-version/allocate.mjs');
     localGit.fetchLedger({ shallow: true });
-    const entry = readLedger().entries.find(
+    const { entries, internalEntries } = readLedger();
+    const entry = (internalOnly ? internalEntries : entries).find(
       (item) => item.build === Number(buildNumber)
     );
     if (!entry)
@@ -203,11 +212,12 @@ export async function assertNewestIosBuild(apple, appId, buildNumber) {
         request: (path, options) => github(path, { ...options, token }),
         sha: entry.sha,
         git: localGit,
+        internalOnly,
       })
     ) {
       // Lets the workflow release the production head, which carries this
       // build's changes, instead of retrying a build that can never ship.
-      if (process.env.GITHUB_OUTPUT)
+      if (!internalOnly && process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, 'ledger_stale=true\n');
       throw new Error(
         `A newer production commit holds the release ledger; build ${buildNumber} is not distributed`
@@ -299,7 +309,8 @@ async function readLedgerBuildHistory(
           (item) =>
             item.head_branch === 'production' &&
             item.head_sha === entry.sha &&
-            !item.display_title?.endsWith('(retry_ios_review)')
+            !item.display_title?.endsWith('(retry_ios_review)') &&
+            !item.display_title?.endsWith('(release_ios_internal)')
         )
       );
       if (listed.length < 100) break;

@@ -32,6 +32,15 @@ on:
         options:
           - release
           - retry_ios_review
+          - release_ios_internal
+      expected_sha:
+        description: Approved full production SHA (required for release_ios_internal)
+        type: string
+        required: false
+      internal_group:
+        description: Exact approved App Store Connect internal tester group name
+        type: string
+        required: false
       force:
         description: Publish even when the mobile tree matches the last uploaded build
         required: false
@@ -59,12 +68,23 @@ jobs:
       contents: read
     name: Decide mobile store publish
     needs: [check-ci]
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && needs.check-ci.outputs.should_run == 'true'
+    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal'))) && needs.check-ci.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
       tree: ${{ steps.gate.outputs.tree }}
     steps:
+      - name: Require approved internal release SHA and group
+        if: inputs.mode == 'release_ios_internal'
+        shell: bash
+        env:
+          APPROVED_SHA: ${{ inputs.expected_sha }}
+          INTERNAL_GROUP: ${{ inputs.internal_group }}
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
+          [[ -n "${INTERNAL_GROUP//[[:space:]]/}" && "${#INTERNAL_GROUP}" -le 100 ]]
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +95,7 @@ jobs:
         id: gate
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FORCE_STORE_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.force == true }}
+          FORCE_STORE_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && (inputs.force == true || inputs.mode == 'release_ios_internal') }}
           MAC_APP_STORE_ENABLED: ${{ vars.MAC_APP_STORE_ENABLED == 'true' }}
           HEAD_SHA: ${{ github.sha }}
         run: node scripts/mobile-deployment/store-publish-gate.mjs
@@ -87,7 +107,7 @@ jobs:
       contents: write
     name: Allocate shared app version
     needs: [check-ci, mobile-store-publish-gate]
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true'
+    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal'))) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -107,6 +127,7 @@ jobs:
       - name: Allocate or reuse the ledger entry
         id: allocate
         env:
+          TESTFLIGHT_INTERNAL_ONLY: ${{ inputs.mode == 'release_ios_internal' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs
 
@@ -114,7 +135,7 @@ jobs:
       # runs this workflow) allocated first. That commit contains this one, so a
       # release of the production head carries these mobile changes forward.
       - name: Release the production head instead
-        if: steps.allocate.outputs.superseded == 'true'
+        if: steps.allocate.outputs.superseded == 'true' && inputs.mode != 'release_ios_internal'
         env:
           GH_TOKEN: ${{ github.token }}
         # force: the head may share this commit's mobile tree, and a store
@@ -129,7 +150,7 @@ jobs:
       id-token: write
     name: Check mobile deployment credentials
     needs: [check-ci, mobile-store-publish-gate, allocate-app-version]
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.allocate-app-version.outputs.superseded == 'false'
+    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal'))) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.allocate-app-version.outputs.superseded == 'false'
     runs-on: ubuntu-latest
     environment: mobile-store-beta
     outputs:
@@ -451,13 +472,14 @@ jobs:
       id-token: write
     name: Upload iOS to TestFlight
     needs: [check-ci, mobile-store-publish-gate, mobile-credentials-preflight]
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
+    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal'))) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
     runs-on: xcode-27
     timeout-minutes: 120
     environment: mobile-store-beta
     env:
       # manual: vault distribution identity + App Store profile. cloud: Xcode
       # manages signing with the vault App Store Connect API key (Admin role).
+      TESTFLIGHT_INTERNAL_ONLY: ${{ inputs.mode == 'release_ios_internal' }}
       IOS_SIGNING_MODE: ${{ vars.IOS_SIGNING_MODE == 'cloud' && 'cloud' || 'manual' }}
     defaults:
       run:
@@ -542,6 +564,13 @@ jobs:
             --platform ios \
             --bundle "$bundle_path" \
             --mobile-root "$PWD"
+
+      - name: Resolve the approved internal TestFlight group
+        id: internal-group
+        if: inputs.mode == 'release_ios_internal'
+        env:
+          TESTFLIGHT_INTERNAL_GROUP_NAME: ${{ inputs.internal_group }}
+        run: node ../../scripts/mobile-deployment/verify-store.mjs ios-internal-group
 
       - name: Check App Store Connect for this build
         id: existing
@@ -641,6 +670,9 @@ jobs:
               exit 1
             fi
           fi
+          if [ "$TESTFLIGHT_INTERNAL_ONLY" = true ]; then
+            test "$(/usr/libexec/PlistBuddy -c 'Print DTXcodeBuildDistribution' "$app_path/Info.plist")" = TFInternalTestingOnly
+          fi
           test ! -e "$app_path/PlugIns/LiveScreenBroadcast.appex"
           if [ "${MOBILE_WATCH_EMBEDDED:-false}" = true ]; then
             watch_app="$app_path/Watch/TuturuuuWatch.app"
@@ -672,7 +704,7 @@ jobs:
           compression-level: 0
 
       - name: Upload iOS IPA artifact
-        if: steps.existing.outputs.present != 'true'
+        if: inputs.mode != 'release_ios_internal' && steps.existing.outputs.present != 'true'
         # TestFlight uses the verified local IPA. GitHub artifact storage is
         # diagnostic only and must not block distribution when it times out.
         continue-on-error: true
@@ -698,6 +730,12 @@ jobs:
           LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
         run: node ../../scripts/app-version/apple-guard.mjs IOS "$LEDGER_VERSION" "$LEDGER_BUILD"
 
+      - name: Recheck pinned TestFlight group immediately before upload
+        if: inputs.mode == 'release_ios_internal' && steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
+        env:
+          TESTFLIGHT_INTERNAL_GROUP_ID: ${{ steps.internal-group.outputs.id }}
+        run: node ../../scripts/mobile-deployment/verify-store.mjs ios-internal-group
+
       - name: Upload iOS IPA to TestFlight
         if: steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
         shell: bash
@@ -721,12 +759,14 @@ jobs:
           LEDGER_RECHECK: "true"
           MOBILE_BUILD_NAME: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
           TESTFLIGHT_BETA_ENABLED: ${{ vars.TESTFLIGHT_BETA_ENABLED || 'true' }}
-          TESTFLIGHT_EXTERNAL_BETA_GROUPS: ${{ vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS || '' }}
+          TESTFLIGHT_EXTERNAL_BETA_GROUPS: ${{ inputs.mode != 'release_ios_internal' && vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS || '' }}
           TESTFLIGHT_BETA_GROUPS: ${{ vars.TESTFLIGHT_BETA_GROUPS || '' }}
+          TESTFLIGHT_INTERNAL_GROUP_ID: ${{ steps.internal-group.outputs.id }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node ../../scripts/mobile-deployment/verify-store.mjs ios "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
 
       - name: Add Vietnamese TestFlight notes
+        if: inputs.mode != 'release_ios_internal'
         continue-on-error: true
         run: node ../../scripts/mobile-deployment/testflight-vi-notes.mjs "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
 
@@ -987,7 +1027,7 @@ jobs:
       ]
     # A failed-job rerun keeps its old allocation. When a store step refused
     # because a newer commit holds the ledger, one head release carries the work.
-    if: always() && needs.allocate-app-version.outputs.superseded == 'false' && (needs.publish-android-internal.result == 'failure' || needs.publish-ios-testflight.result == 'failure' || needs.publish-macos-app-store.result == 'failure')
+    if: always() && inputs.mode != 'release_ios_internal' && needs.allocate-app-version.outputs.superseded == 'false' && (needs.publish-android-internal.result == 'failure' || needs.publish-ios-testflight.result == 'failure' || needs.publish-macos-app-store.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1048,7 +1088,7 @@ jobs:
       contents: write
     name: Report beta channel status
     needs: [allocate-app-version, publish-android-internal, publish-ios-testflight]
-    if: always() && (needs.publish-ios-testflight.result == 'success' || needs.publish-android-internal.result == 'success')
+    if: always() && inputs.mode != 'release_ios_internal' && (needs.publish-ios-testflight.result == 'success' || needs.publish-android-internal.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -1072,6 +1112,23 @@ jobs:
       - name: Report the Google Play beta
         if: always() && needs.publish-android-internal.result == 'success'
         run: node scripts/app-version/beta-status.mjs android google-play-internal
+
+  internal-testflight-receipt:
+    name: Report the dedicated internal TestFlight attempt
+    needs: [mobile-store-publish-gate, mobile-credentials-preflight, publish-ios-testflight]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.mode == 'release_ios_internal'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record exact source and job outcomes
+        env:
+          BUILD_NAME: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
+          GATE: ${{ needs.mobile-store-publish-gate.result }}
+          PREFLIGHT: ${{ needs.mobile-credentials-preflight.result }}
+          TESTFLIGHT: ${{ needs.publish-ios-testflight.result }}
+        run: |
+          printf '### Internal TestFlight\n\nSource `%s`\n\nVersion %s (%s)\n\nGate %s\n\nPreflight %s\n\nTestFlight %s\n' \
+            "$GITHUB_SHA" "$BUILD_NAME" "$BUILD_NUMBER" "$GATE" "$PREFLIGHT" "$TESTFLIGHT" >> "$GITHUB_STEP_SUMMARY"
 
   mobile-store-receipt:
     permissions:

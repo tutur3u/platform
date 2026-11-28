@@ -32,11 +32,20 @@ export function decideAppleUpload({
   exact,
   trainBuilds,
   storeStates,
+  internalOnly = false,
 }) {
   if (!parseVersion(version) || !Number.isSafeInteger(build))
     throw new Error('A ledger version and build are required');
   if (exact.length > 1) throw new Error(`Build ${build} is ambiguous`);
   if (exact.length === 1) {
+    const audience = exact[0].buildAudienceType;
+    if (
+      internalOnly ? audience !== 'INTERNAL_ONLY' : audience === 'INTERNAL_ONLY'
+    ) {
+      throw new Error(
+        `Build ${build} belongs to a different TestFlight audience`
+      );
+    }
     if (exact[0].version !== version)
       throw new Error(
         `Build ${build} already exists for version ${exact[0].version}`
@@ -101,12 +110,44 @@ export async function readAppleState(credentials, platform, version, build) {
   );
   const exact = (exactPage.data ?? []).map((item) => ({
     processingState: item.attributes?.processingState,
+    buildAudienceType: item.attributes?.buildAudienceType,
     version: exactPage.included?.find(
       (included) =>
         included.type === 'preReleaseVersions' &&
         included.id === item.relationships?.preReleaseVersion?.data?.id
     )?.attributes?.version,
   }));
+  if (
+    platform === 'IOS' &&
+    exact.some(
+      (item) =>
+        !['INTERNAL_ONLY', 'APP_STORE_ELIGIBLE'].includes(
+          item.buildAudienceType
+        )
+    )
+  ) {
+    throw new Error(
+      'App Store Connect did not identify the existing build audience'
+    );
+  }
+  const applicableTrains = [];
+  for (const train of trains) {
+    const candidate = train.attributes?.version;
+    if (!parseVersion(candidate) || compareVersions(candidate, version) <= 0)
+      continue;
+    if (platform === 'IOS') {
+      const query = new URLSearchParams({
+        'filter[app]': app,
+        'filter[preReleaseVersion.version]': candidate,
+        'filter[preReleaseVersion.platform]': platform,
+        'filter[buildAudienceType]': 'APP_STORE_ELIGIBLE',
+        limit: '1',
+      });
+      const eligible = await appleGet(`/v1/builds?${query}`, credentials);
+      if (!eligible.data?.length) continue;
+    }
+    applicableTrains.push(candidate);
+  }
   const trainBuilds = await pages(
     `/v1/builds?${new URLSearchParams({ 'filter[app]': app, 'filter[preReleaseVersion.version]': version, 'filter[preReleaseVersion.platform]': platform, limit: '200' })}`,
     credentials
@@ -116,9 +157,10 @@ export async function readAppleState(credentials, platform, version, build) {
     credentials
   );
   return {
-    trains: trains.map((item) => item.attributes?.version),
+    trains: applicableTrains,
     exact,
     trainBuilds: trainBuilds
+      .filter((item) => item.attributes?.buildAudienceType !== 'INTERNAL_ONLY')
       .map((item) => Number(item.attributes?.version))
       .filter(Number.isSafeInteger),
     storeStates: storeVersions.flatMap((item) => [
@@ -176,6 +218,7 @@ if (
       : decideAppleUpload({
           version,
           build,
+          internalOnly: process.env.TESTFLIGHT_INTERNAL_ONLY === 'true',
           ...(await readAppleState(credentials, platform, version, build)),
         });
     console.log(
