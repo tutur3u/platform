@@ -222,7 +222,7 @@ void main() {
           decoration.color,
           alignEnd ? theme.colorScheme.primaryContainer : Colors.transparent,
         );
-        expect(decoration.borderRadius, BorderRadius.circular(22));
+        expect(decoration.borderRadius, BorderRadius.circular(16));
         expect(tester.takeException(), isNull);
       },
     );

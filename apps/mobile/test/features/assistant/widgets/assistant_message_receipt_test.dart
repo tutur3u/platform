@@ -64,7 +64,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.text('09:07')).style!.fontWeight,
-        FontWeight.w300,
+        FontWeight.w400,
       );
       await mount([saved, answer]);
       expect(find.text(delivered), findsOneWidget);
