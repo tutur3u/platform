@@ -46,3 +46,15 @@ test('keeps a directory that has source next to its build output', (t) => {
     ['admin', 'tool']
   );
 });
+
+test('new generated pages get the required audit front matter', () => {
+  const { defaultPageMetadata } = require('./generate-docs-inventory');
+  assert.deepEqual(
+    defaultPageMetadata(
+      'reference/repository/routes/web-9.mdx',
+      new Date('2026-11-28T20:00:00Z')
+    ),
+    ['updatedAt: "2026-11-29"', 'audience: developers']
+  );
+  assert.deepEqual(defaultPageMetadata('../docs.json'), []);
+});
