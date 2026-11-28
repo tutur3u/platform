@@ -51,7 +51,25 @@ its QR code. The link can admit anonymous guests in every future session
 while the host keeps guest join and automatic admission enabled. Share it
 with that audience in mind.
 
-The permission page is
+The permission page is a focused consent screen in the sign-in layout, with
+no marketing chrome, only Privacy and Terms links. It shows Upskii and
+Tuturuuu Meet side by side, the signed-in account (with **Switch account**),
+the linked Upskii email, and two lists drawn from the grant's actual scope.
+Upskii will be able to create a Meet room for each class the teacher teaches,
+open it for guests on **Start live class**, and see whether the teacher is in
+the room so learners see **Join**. It won't be able to see other meetings,
+recordings, transcripts or chats, or join, record or end calls; the link's read
+scopes run the other way, from Meet into Upskii.
+
+Each state has its own view: loading, an inactive or mismatched link, an
+account that cannot host Meet, the decision (Cancel or Allow), already allowed
+(Revoke or Back to Upskii), and done. Done counts down five seconds and then
+returns to `https://app.upskii.com/settings/integrations?tuturuuu=updated`;
+Focus starts on **Stay here**, which stops the countdown, and a
+screen reader hears the confirmation once. Cancel and Back return with
+`?tuturuuu=cancelled`. The page never takes a return URL from the request.
+
+Its address is
 `/integrations/upskii/live-class-permission?link=<link id>` (Vietnamese under
 `/vi/`). The earlier `/upskii/live-class-permission` path, with or without a
 locale prefix, answers with a permanent 308 redirect that keeps the query, so
@@ -287,12 +305,16 @@ reason }`, with no emails or tokens. Revoked rows keep the history.
 
 ## Regression coverage
 
-- `apps/web/src/app/[locale]/(marketing)/integrations/upskii/live-class-permission/actions.test.ts`
-  and `permission-toggle.test.tsx`: the consent action takes only a link id and
-  a boolean (FormData is refused), re-checks the session, active link, link
-  access and hosting entitlement, and reports a store failure as a result. The
-  button sends no form, and a failed or blocked call stays on the page as a
-  retryable alert.
+- `apps/web/src/app/[locale]/(auth)/integrations/upskii/live-class-permission/actions.test.ts`:
+  the consent action takes only a link id and a boolean (FormData is refused),
+  re-checks the session, active link, link access and hosting entitlement, and
+  reports a store failure as a result.
+- `permission-card.test.tsx` and `consent-screen.test.tsx` beside it: every
+  page state renders its own view; Allow and Revoke send plain values and no
+  form; Cancel and Back leave without a change; a failed or blocked call stays
+  on the page with a retry; the countdown returns to Upskii, focus starts on
+  Stay here, which stops it, and each change is announced once;
+  both message bundles carry every key.
 - `apps/web/src/lib/integrations/upskii/link-service.test.ts`: idempotent
   relink, both `LINK_CONFLICT` sides, relink after disconnect, provider unlink
   limited to its own user and a valid link id, and read tokens refused when

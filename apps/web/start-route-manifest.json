@@ -59,6 +59,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/[locale]/integrations/upskii/live-class-permission",
+      "source": "apps/web/src/app/[locale]/(auth)/integrations/upskii/live-class-permission/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/[locale]/login",
       "source": "apps/web/src/app/[locale]/(auth)/login/page.tsx",
       "category": "page",
@@ -895,14 +903,6 @@
     {
       "pattern": "/[locale]/integrations",
       "source": "apps/web/src/app/[locale]/(marketing)/integrations/page.tsx",
-      "category": "page",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/[locale]/integrations/upskii/live-class-permission",
-      "source": "apps/web/src/app/[locale]/(marketing)/integrations/upskii/live-class-permission/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",

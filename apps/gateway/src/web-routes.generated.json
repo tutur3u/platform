@@ -4437,6 +4437,11 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/integrations/upskii/live-class-permission"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/docs"
     },
     {
@@ -4463,11 +4468,6 @@
       "family": "web-rest",
       "localized": true,
       "pattern": "/integrations"
-    },
-    {
-      "family": "web-rest",
-      "localized": true,
-      "pattern": "/integrations/upskii/live-class-permission"
     },
     {
       "family": "web-rest",
