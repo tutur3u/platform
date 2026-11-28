@@ -47,7 +47,7 @@ export async function POST(request: Request, { params }: Params) {
       await createClient(request)
     );
     if (!user || !(await hasAiDataConsent(user.id)))
-      return aiConsentRequiredResponse();
+      return aiConsentRequiredResponse(request);
   }
   const sbAdmin = await createAdminClient();
   const reportResult = await sbAdmin

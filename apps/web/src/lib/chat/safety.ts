@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isMissingChatDatabaseObject } from '@/lib/chat/missing-database-object';
 import { callPrivateChatRpc } from '@/lib/chat/private-rpc';
 
 export interface ChatBlockedUser {
@@ -22,12 +23,28 @@ export const CHAT_REPORT_REASONS = [
   'other',
 ] as const;
 
+async function readBlockList<T>(
+  fn: string,
+  args: Record<string, unknown>
+): Promise<T[]> {
+  try {
+    const rows = await callPrivateChatRpc<T[] | null>(fn, args);
+    return Array.isArray(rows) ? rows : [];
+  } catch (error) {
+    // The block functions ship with the table that stores blocks, so while
+    // they are absent no block can exist.
+    if (!isMissingChatDatabaseObject(error)) throw error;
+    console.warn('Chat block function unavailable; treating as no blocks', {
+      fn,
+    });
+    return [];
+  }
+}
+
 export async function listChatBlockedUsers(actorUserId: string) {
-  const blocks = await callPrivateChatRpc<ChatBlockedUser[] | null>(
-    'chat_list_blocked_users',
-    { p_actor_user_id: actorUserId }
-  );
-  return Array.isArray(blocks) ? blocks : [];
+  return readBlockList<ChatBlockedUser>('chat_list_blocked_users', {
+    p_actor_user_id: actorUserId,
+  });
 }
 
 /**
@@ -35,11 +52,11 @@ export async function listChatBlockedUsers(actorUserId: string) {
  * skipped. Throws when the lookup fails.
  */
 export async function getChatBlockerUserIds(userId: string) {
-  const blockers = await callPrivateChatRpc<string[] | null>(
-    'chat_list_blocker_user_ids',
-    { p_user_id: userId }
+  return new Set(
+    await readBlockList<string>('chat_list_blocker_user_ids', {
+      p_user_id: userId,
+    })
   );
-  return new Set(Array.isArray(blockers) ? blockers : []);
 }
 
 /**

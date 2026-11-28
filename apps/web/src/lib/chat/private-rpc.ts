@@ -9,6 +9,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import type { SessionAuthContext } from '@/lib/api-auth';
+import { isMissingChatDatabaseObject } from '@/lib/chat/missing-database-object';
 
 export type ChatConversationType = 'ai' | 'channel' | 'direct' | 'group';
 export type ChatMessageKind = 'assistant' | 'system' | 'user';
@@ -168,6 +169,8 @@ export function getChatRpcErrorStatus(error: unknown) {
   const rpcError = error as { code?: string; message?: string };
   const message = rpcError.message ?? '';
 
+  if (isMissingChatDatabaseObject(error)) return 503;
+
   if (
     rpcError.code === '42501' ||
     /forbidden|permission|required/u.test(message)
@@ -212,7 +215,12 @@ export function chatRpcErrorResponse(error: unknown, fallback: string) {
   return NextResponse.json(
     {
       code: rpcError.code,
-      message: status >= 500 ? fallback : rpcError.message || fallback,
+      message:
+        status === 503
+          ? 'Temporarily unavailable'
+          : status >= 500
+            ? fallback
+            : rpcError.message || fallback,
     },
     { status }
   );

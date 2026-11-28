@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  getChatBlockedUserIds,
+  getChatBlockerUserIds,
   hideBlockedMessageContent,
   hideBlockedPreviewAfterWrite,
   hideBlockedPreviews,
@@ -114,5 +116,27 @@ describe('write responses', () => {
       hideBlockedPreviewAfterWrite(conversation, blocked).latestMessage
         ?.reactions
     ).toEqual([{ count: 1, emoji: 'x', userIds: ['friend'] }]);
+  });
+});
+
+describe('block lookups before the block migration is applied', () => {
+  it.each(['PGRST202', '42883', '42P01'])(
+    'treats a missing function or table (%s) as no blocks',
+    async (code) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      callPrivateChatRpc.mockRejectedValueOnce({ code });
+      expect(await getChatBlockedUserIds('me')).toEqual(new Set());
+      callPrivateChatRpc.mockRejectedValueOnce({ code });
+      expect(await getChatBlockerUserIds('me')).toEqual(new Set());
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    }
+  );
+
+  it('still throws any other lookup failure', async () => {
+    callPrivateChatRpc.mockRejectedValueOnce({ code: '57014' });
+    await expect(getChatBlockedUserIds('me')).rejects.toEqual({
+      code: '57014',
+    });
   });
 });

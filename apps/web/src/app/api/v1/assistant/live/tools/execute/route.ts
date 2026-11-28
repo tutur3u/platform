@@ -52,7 +52,7 @@ export async function POST(request: Request) {
         ? tempAuth.context.user
         : (await resolveAuthenticatedSessionUser(supabase)).user;
     if (!user) return json({ error: 'Unauthorized' }, 401);
-    if (!(await hasAiDataConsent(user.id))) return aiConsentRequiredResponse();
+    if (!(await hasAiDataConsent(user.id))) return aiConsentRequiredResponse(request);
     if (tempAuth.status === 'valid')
       supabase = await createAdminClient({ noCookie: true });
     const principal = { id: user.id, email: user.email ?? null };
