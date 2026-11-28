@@ -301,8 +301,7 @@ describe('mobile Live token shared-allowance admission', () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
         code: 'ai_consent_required',
-        message:
-          'Update the Tuturuuu app and allow Mira to share data with Google Gemini to keep using Mira.',
+        message: 'ai_consent_required',
       });
       expect(mocks.createConstrainedLiveToken).not.toHaveBeenCalled();
       expect(mocks.rpc).not.toHaveBeenCalled();

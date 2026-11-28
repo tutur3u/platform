@@ -61,7 +61,10 @@ describe('Mira AI data consent gate', () => {
   it('answers in Vietnamese when the request prefers it', async () => {
     f.rpc.mockResolvedValue({ data: false, error: null });
     const request = new Request('https://example.test/api', {
-      headers: { Authorization: 'Bearer t', 'Accept-Language': 'vi-VN,vi;q=0.9' },
+      headers: {
+        Authorization: 'Bearer t',
+        'Accept-Language': 'vi-VN,vi;q=0.9',
+      },
     });
     const refusal = await enforceAiDataConsent(request, 'u1');
     expect(await refusal?.json()).toEqual({
