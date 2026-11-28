@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,17 +51,55 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+// UTC+0, UTC+14 and UTC-12, so "today" differs from the UTC date near midnight.
+const List<String> _zones = ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12'];
+
+// Instants around the November/December boundary. 29 Nov 2026 is a Sunday, so
+// a Sunday-first week starting that day spans both months.
+final List<(String, DateTime)> _monthEdges = [
+  ('Sunday 29 Nov in UTC+14', DateTime.utc(2026, 11, 28, 17)),
+  ('23:30 on 30 Nov in UTC+14', DateTime.utc(2026, 11, 30, 9, 30)),
+  ('00:30 on 1 Dec in UTC+14', DateTime.utc(2026, 11, 30, 10, 30)),
+  ('23:30 on 30 Nov in UTC-12', DateTime.utc(2026, 12, 1, 11, 30)),
+  ('00:30 on 1 Dec in UTC-12', DateTime.utc(2026, 12, 1, 12, 30)),
+];
+
 void main() {
-  for (final zone in ['UTC', 'Pacific/Kiritimati']) {
+  final midMonth = DateTime.utc(2026, 11, 15, 12);
+  for (final zone in _zones) {
     for (final (mode, preference) in [
       ...CalendarViewMode.values.map((mode) => (mode, FirstDayOfWeek.auto_)),
       (CalendarViewMode.week, FirstDayOfWeek.sunday),
       (CalendarViewMode.week, FirstDayOfWeek.monday),
       (CalendarViewMode.week, FirstDayOfWeek.saturday),
     ]) {
+      _reselect(zone, mode, preference, midMonth, 'mid-month');
+    }
+  }
+  for (final (label, instant) in _monthEdges) {
+    for (final zone in _zones) {
+      for (final (mode, preference) in [
+        (CalendarViewMode.agenda, FirstDayOfWeek.sunday),
+        (CalendarViewMode.agenda, FirstDayOfWeek.monday),
+        (CalendarViewMode.day, FirstDayOfWeek.sunday),
+        (CalendarViewMode.month, FirstDayOfWeek.sunday),
+      ]) {
+        _reselect(zone, mode, preference, instant, label);
+      }
+    }
+  }
+}
+
+void _reselect(
+  String zone,
+  CalendarViewMode mode,
+  FirstDayOfWeek preference,
+  DateTime instant,
+  String label,
+) {
       testWidgets(
-        'selected ${mode.name}/${preference.name}/$zone dock returns to current calendar date',
-        (tester) async {
+        'selected ${mode.name}/${preference.name}/$zone at $label dock returns to current calendar date',
+        (tester) => withClock(Clock.fixed(instant), () async {
           SharedPreferences.setMockInitialValues({});
           tester.view.physicalSize = const Size(390, 844);
           tester.view.devicePixelRatio = 1;
@@ -159,7 +198,7 @@ void main() {
           await _settle(tester);
           final context = tester.element(find.byType(MultiDayScheduleView));
           final cubit = context.read<CalendarCubit>();
-          final now = calendarWallDate(DateTime.now(), zone);
+          final now = calendarNow(zone);
           final past = DateTime.utc(now.year - 1, 1, 10);
           cubit.selectDate(past);
           await cubit.setViewMode(mode);
@@ -244,8 +283,6 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();
           expect(tester.takeException(), isNull);
-        },
+        }),
       );
-    }
-  }
 }

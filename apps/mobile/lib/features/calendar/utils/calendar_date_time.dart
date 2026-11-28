@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/utils/timezone_location.dart';
@@ -80,7 +81,26 @@ bool calendarTimedEventOverlapsDay(CalendarEvent event, DateTime day) {
       : calendarRangeOverlapsDay(start, end, day);
 }
 
-DateTime calendarNow(String? zone) => calendarWallDate(DateTime.now(), zone);
+/// Today's wall-clock instant in [zone], read from the ambient [clock] so
+/// tests can pin it with `withClock`.
+DateTime calendarNow(String? zone) => calendarWallDate(clock.now(), zone);
+
+/// The month a one-week strip starting at [weekStart] represents: the month
+/// of [selectedDate] when the week contains it, so a week that spans two
+/// months keeps the selected day's month in focus; otherwise the month of the
+/// week's midpoint.
+DateTime calendarWeekDisplayMonth(DateTime weekStart, DateTime selectedDate) {
+  final start = calendarDate(weekStart.year, weekStart.month, weekStart.day);
+  final day = calendarDate(
+    selectedDate.year,
+    selectedDate.month,
+    selectedDate.day,
+  );
+  final inWeek =
+      !day.isBefore(start) && day.isBefore(start.add(const Duration(days: 7)));
+  final anchor = inWeek ? day : start.add(const Duration(days: 3));
+  return calendarDate(anchor.year, anchor.month);
+}
 String? calendarZone(BuildContext context) {
   final state = context.read<TimezoneSettingsCubit?>()?.state;
   return state?.resolved == true ? state!.effective : null;

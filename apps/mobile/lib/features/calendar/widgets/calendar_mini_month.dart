@@ -88,9 +88,8 @@ class _CalendarMiniMonthState extends State<CalendarMiniMonth> {
                   widget.onMonthChanged(date);
                 } else {
                   setState(() => _weekPreview = date);
-                  final midweek = date.add(const Duration(days: 3));
                   widget.onMonthChanged(
-                    calendarDate(midweek.year, midweek.month),
+                    calendarWeekDisplayMonth(date, widget.selectedDate),
                   );
                 }
               },

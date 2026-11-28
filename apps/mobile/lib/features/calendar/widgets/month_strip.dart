@@ -201,11 +201,11 @@ class _MonthStripState extends State<MonthStrip> {
             child: PageView.builder(
               controller: _weekPageController,
               onPageChanged: (page) {
-                final weekStart = _weekStartForPage(page);
-                // Use mid-week (Wednesday) to determine the display month.
-                final midWeek = weekStart.add(const Duration(days: 3));
                 widget.onMonthChanged(
-                  calendarDate(midWeek.year, midWeek.month),
+                  calendarWeekDisplayMonth(
+                    _weekStartForPage(page),
+                    widget.selectedDate,
+                  ),
                 );
               },
               itemBuilder: (context, page) {
