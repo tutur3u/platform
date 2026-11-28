@@ -88,9 +88,7 @@ describe('Univer formula adapter', () => {
       },
       {
         name: 'Sales Data',
-        cells: [
-          { kind: 'formula', row: 1, column: 0, source: '=Totals!A1' },
-        ],
+        cells: [{ kind: 'formula', row: 1, column: 0, source: '=Totals!A1' }],
       },
     ]);
     expect(

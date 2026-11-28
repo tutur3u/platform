@@ -195,7 +195,8 @@ async function calculateSnapshot(
     );
     await completed;
     const cycles = api.getActiveWorkbook()?.getCircularReferences();
-    if (!cycles) throw new Error('Univer did not expose the workbook diagnostics');
+    if (!cycles)
+      throw new Error('Univer did not expose the workbook diagnostics');
     if (cycles.length) return { kind: 'cycles', cells: cycles };
 
     const results = formulas.map(({ id, sheet, row, column, source }) => {
@@ -259,7 +260,9 @@ export async function calculateFormulas(
 
   const recalculated = await calculateSnapshot(snapshot, formulas);
   if (recalculated.kind === 'cycles') {
-    throw new Error('Univer reported a cycle after replacing circular formulas');
+    throw new Error(
+      'Univer reported a cycle after replacing circular formulas'
+    );
   }
   return recalculated.results;
 }

@@ -12862,6 +12862,9 @@
     "workspace-invite-declined": "Đã từ chối lời mời",
     "yesterday": "Hôm qua"
   },
+  "office_sheets": {
+    "circular_reference": "Vòng lặp tham chiếu"
+  },
   "onboarding": {
     "account-info": "Thông tin tài khoản",
     "account-info-desc": "Chi tiết tài khoản và thông tin hồ sơ hiện tại của bạn.",

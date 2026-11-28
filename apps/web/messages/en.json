@@ -12862,6 +12862,9 @@
     "workspace-invite-declined": "Invite declined",
     "yesterday": "Yesterday"
   },
+  "office_sheets": {
+    "circular_reference": "Circular reference"
+  },
   "onboarding": {
     "account-info": "Account Information",
     "account-info-desc": "Your current account details and profile information.",

@@ -8,6 +8,7 @@ import { SheetFormulaBar } from './sheet-formula-bar';
 import { SheetGrid } from './sheet-grid';
 import { type SheetEditMove, selectionReference } from './sheet-reference';
 import { SheetTabs } from './sheet-tabs';
+import { SheetsCellValue } from './sheets-cell-display';
 import { SheetsSaveButton } from './sheets-save-button';
 import type { SheetCellAddress, SheetGridHandle } from './types';
 import { useSheetsSave } from './use-sheets-save';
@@ -159,14 +160,7 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
           onSelectionChange={book.changeSelection}
           labels={{ ...labels.grid, grid: sheet.name }}
           getCellText={(cell) => display(cell).text}
-          renderCell={({ cell }) => {
-            const shown = display(cell);
-            return shown.kind === 'error' ? (
-              <span className="text-destructive">{shown.text}</span>
-            ) : (
-              shown.text
-            );
-          }}
+          renderCell={({ cell }) => <SheetsCellValue value={display(cell)} />}
           onEditRequest={readOnly ? undefined : book.beginCellEdit}
           onClearRequest={readOnly ? undefined : book.clear}
           editor={
