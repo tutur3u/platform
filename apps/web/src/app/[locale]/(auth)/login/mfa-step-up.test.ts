@@ -74,6 +74,15 @@ describe('readMfaStepUpHint', () => {
 });
 
 describe('requiresLoginMfa', () => {
+  it('challenges a signed-in aal2 session when the operator requests fresh proof', async () => {
+    const { client } = fakeClient({ current: 'aal2', next: 'aal2' });
+    await expect(
+      requiresLoginMfa(client, {
+        stepUp: readMfaStepUpHint(new URLSearchParams('mfa=fresh-totp')),
+      })
+    ).resolves.toBe(true);
+  });
+
   it('challenges an aal1 session with a verified factor, with or without the hint', async () => {
     for (const stepUp of ['none', 'challenge', 'code'] as const) {
       const { client } = fakeClient({ current: 'aal1', next: 'aal2' });

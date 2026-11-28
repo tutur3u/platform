@@ -25,15 +25,26 @@ Operational detail for these controls is maintained internally and is not publis
 
 ## Recover a blocked fleet egress IP
 
-1. Run `ttr infra ip whoami --json` on the affected host to confirm its egress IP.
+1. Run `ttr infra ip self --json` on the affected host to check IPv4 and IPv6.
+   Use `whoami` to confirm the address seen by the platform.
 2. Run `ttr infra ip inspect <ip> --json` to review the active block, expiry, and
    recorded abuse events. Inspect can look up an edge-only block by its address.
 3. Stop or fix the noisy prober before clearing enforcement.
 4. With a recently MFA-verified staff session, run
    `ttr infra ip unblock <ip> --reason "Disabled the noisy prober"`.
-5. Rerun `whoami` to verify the block cleared. If a write returns an unconfirmed
+5. Rerun `self` to verify the block cleared. If a write returns an unconfirmed
    result, inspect the current state and reconcile the audit record before
    retrying.
 
 See the [CLI IP abuse commands](/reference/packages/cli-infra#ip-abuse-operations)
 for permissions, exit codes, and edge listing coverage.
+
+### Proposal for temporary fleet exemptions
+
+For recurring false positives, review exact egress addresses with their fleet
+owners before granting a time-limited exception to the affected automated
+control. Record the address, owner, reason, approver, expiry, and revocation in
+the audit log. Expire exemptions automatically and review any renewal against
+current egress ownership and recent traffic. Keep explicit blocks and other
+security controls enforceable. This proposal requires separate review and
+implementation.

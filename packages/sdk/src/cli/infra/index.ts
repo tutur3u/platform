@@ -45,8 +45,8 @@ export function infraHelp(): string {
     '  dns-readonly list --zone <id> [--type A|AAAA|CNAME|TXT|MX]',
     '  runners list|status [--watch [seconds]]',
     '  hosts list|status',
-    '  ip list [--ip <addr>] | inspect <addr> | whoami',
-    '  ip unblock <addr> --reason <text>',
+    '  ip list [--ip <addr>] | inspect <addr> | whoami | self',
+    '  ip unblock <addr> [<addr>...] | --self   --reason <text> [--yes]',
     '  ip block <addr> --reason <text> --ttl <seconds>',
     '  ratelimit status',
     '  packet create --provider <provider> --target <target> --action <action>',
@@ -63,7 +63,14 @@ export function infraHelp(): string {
   ].join('\n');
 }
 
-const BOOLEAN_FLAGS = new Set(['json', 'no-color', 'yes', 'dry-run', 'help']);
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'no-color',
+  'yes',
+  'dry-run',
+  'help',
+  'self',
+]);
 const GLOBAL_FLAGS = ['json', 'no-color', 'help', 'env', 'profile'];
 type Flags = Map<string, string | true>;
 
@@ -509,7 +516,8 @@ export async function runInfraCommand(
     }
     if (family === 'ip' || family === 'ratelimit') {
       const { runIpOperator } = await import('./ip.js');
-      await runIpOperator(positionals, flags, write);
+      const exitCode = await runIpOperator(positionals, flags, write);
+      if (exitCode) setExitCode(exitCode);
       return;
     }
     const explicitFlag = optionalText(flags, 'env');

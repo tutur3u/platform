@@ -18,10 +18,13 @@ import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 
-function deny(message: string, status: number) {
+function deny(message: string, status: number, code?: string) {
   return {
     ok: false as const,
-    response: NextResponse.json({ message }, { status }),
+    response: NextResponse.json(
+      { message, ...(code ? { code } : {}) },
+      { status }
+    ),
   };
 }
 
@@ -113,7 +116,11 @@ export async function authorizeIpOperator(request: Request, write = false) {
           providerSession || !policy.required
         )))
     )
-      return deny('Recent MFA verification required. Sign in again.', 403);
+      return deny(
+        'Recent MFA verification required. Sign in again.',
+        403,
+        'IP_OPERATOR_MFA_REQUIRED'
+      );
 
     return { ok: true as const, sbAdmin, user };
   } catch {

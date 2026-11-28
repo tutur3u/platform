@@ -16,7 +16,7 @@ type SearchParamsLike = Pick<URLSearchParams, 'get'>;
  * A hint can only add a requirement: it never skips sign-in, enrolment or a
  * challenge, and it never changes where the sign-in returns to.
  */
-export type MfaStepUpHint = 'none' | 'challenge' | 'code';
+export type MfaStepUpHint = 'none' | 'challenge' | 'code' | 'fresh-code';
 
 export function readMfaStepUpHint(
   searchParams: SearchParamsLike
@@ -26,6 +26,8 @@ export function readMfaStepUpHint(
       return 'challenge';
     case 'totp':
       return 'code';
+    case 'fresh-totp':
+      return 'fresh-code';
     default:
       return 'none';
   }
@@ -49,7 +51,7 @@ export async function requiresLoginMfa(
 ) {
   if (
     await requiresAccountMfa(client, {
-      acceptMobileApproval: stepUp !== 'code',
+      acceptMobileApproval: !needsAuthenticatorCode(stepUp),
     })
   ) {
     return true;
@@ -61,7 +63,18 @@ export async function requiresLoginMfa(
     await client.auth.mfa.getAuthenticatorAssuranceLevel();
   // A failed read throws, as the policy check does; it never skips ahead.
   if (error) throw error;
-  return data.currentLevel === 'aal1' && data.nextLevel === 'aal2';
+  return (
+    data.nextLevel === 'aal2' &&
+    (stepUp === 'fresh-code' || data.currentLevel === 'aal1')
+  );
+}
+
+function needsAuthenticatorCode(stepUp: MfaStepUpHint) {
+  return stepUp === 'code' || stepUp === 'fresh-code';
+}
+
+export function loginNeedsAuthenticatorCode(searchParams: SearchParamsLike) {
+  return needsAuthenticatorCode(readMfaStepUpHint(searchParams));
 }
 
 /** The login's MFA check, bound to the current step-up hint. */

@@ -52,15 +52,36 @@ Mutations also require root `manage_workspace_roles`, MFA verified within the
 last 10 minutes, and a reason recorded in the abuse audit log.
 
 ```sh
+ttr infra ip self --json
 ttr infra ip whoami --json
 ttr infra ip list --ip 203.0.113.10 --json
 ttr infra ip inspect 203.0.113.10 --json
 ttr infra ratelimit status --json
-ttr infra ip unblock 203.0.113.10 --reason "Disabled the noisy prober"
+ttr infra ip unblock --self --reason "Disabled the noisy prober"
+ttr infra ip unblock 203.0.113.10 2001:db8::10 --reason "Disabled the noisy prober" --yes
 ttr infra ip block 203.0.113.10 --reason "Confirmed abusive traffic" --ttl 900
 ```
 
-Block and unblock accept one IPv4 or IPv6 address. TTL is in seconds and can
+If the CLI reports `IP_OPERATOR_MFA_REQUIRED`, open the link it prints in your
+signed-in Tuturuuu browser, complete the authenticator challenge, and run
+`ttr login` in the same browser to transfer the fresh proof to the CLI. Retry
+the IP operation afterward. JSON errors distinguish this from
+`IP_OPERATOR_SIGN_IN_REQUIRED` and `IP_OPERATOR_FORBIDDEN`.
+
+`self` and `unblock --self` discover IPv4 and IPv6 independently through
+[ipify](https://www.ipify.org/) with a three-second timeout and no Tuturuuu
+credentials. An unavailable family appears with a null address. Routes and
+proxies can use a different egress address. Use `whoami` to see the address the
+platform observed for its own request. For `self`, a null block status means
+the platform could not confirm the absence of a block.
+
+Unblock prompts with the discovered or supplied addresses. Pass `--yes` after
+reviewing the targets for non-interactive or JSON commands. A batch or
+`--self` reports each result and exits nonzero if any request fails. Reconcile
+uncertain writes before retrying. The server applies its write limit to each
+address.
+
+Block accepts one IPv4 or IPv6 address. TTL is in seconds and can
 range from 1 to 2,592,000. Exit code 0 is success, 2 is a missing block or
 conflict, and 3 is an authorization failure. Exact-IP reads check live block
 stores and database rows. A broad list can include Redis-only blocks and sets

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const send = vi.hoisted(() => vi.fn());
 vi.mock('../config', () => ({
@@ -26,6 +26,7 @@ describe('ttr infra IP operator', () => {
       new Map([
         ['reason', 'Fixed prober'],
         ['json', true],
+        ['yes', true],
       ]),
       write
     );
@@ -51,6 +52,146 @@ describe('ttr infra IP operator', () => {
     await expect(
       runIpOperator(['ip', 'inspect', '203.0.113.10'], new Map(), vi.fn())
     ).rejects.toMatchObject({ exitCode });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { code: 'IP_OPERATOR_MFA_REQUIRED' },
+    { message: 'Recent MFA verification required. Sign in again.' },
+  ])(
+    'points an MFA denial to the browser challenge and CLI exchange',
+    async (body) => {
+      send.mockResolvedValue(Response.json(body, { status: 403 }));
+      await expect(
+        runIpOperator(['ip', 'inspect', '203.0.113.10'], new Map(), vi.fn())
+      ).rejects.toMatchObject({
+        code: 'IP_OPERATOR_MFA_REQUIRED',
+        message: expect.stringMatching(/mfa=fresh-totp.*ttr login/u),
+      });
+    }
+  );
+
+  it('requires explicit confirmation for JSON writes', async () => {
+    await expect(
+      runIpOperator(
+        ['ip', 'unblock', '203.0.113.10'],
+        new Map<string, string | true>([
+          ['reason', 'Fixed prober'],
+          ['json', true],
+        ]),
+        vi.fn()
+      )
+    ).rejects.toMatchObject({ code: 'IP_OPERATOR_CONFIRMATION_REQUIRED' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('reports partial batch failure and does not repeat addresses', async () => {
+    send
+      .mockResolvedValueOnce(
+        Response.json({ blocked: false, operationId: 'audit-1' })
+      )
+      .mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    const write = vi.fn();
+    await expect(
+      runIpOperator(
+        ['ip', 'unblock', '203.0.113.10', '2001:db8::10', '203.0.113.10'],
+        new Map<string, string | true>([
+          ['reason', 'Fixed prober'],
+          ['yes', true],
+        ]),
+        write
+      )
+    ).resolves.toBe(2);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(write.mock.calls[0]?.[0])).toMatchObject({
+      ok: false,
+      results: [
+        { ip: '203.0.113.10', ok: true, result: { operationId: 'audit-1' } },
+        {
+          ip: '2001:db8::10',
+          ok: false,
+          error: { code: 'IP_OPERATOR_NOT_FOUND' },
+        },
+      ],
+    });
+  });
+
+  it('checks both egress addresses without sending credentials to the resolver', async () => {
+    const probe = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('203.0.113.10\n'))
+      .mockResolvedValueOnce(new Response('2001:db8::10'));
+    vi.stubGlobal('fetch', probe);
+    send
+      .mockResolvedValueOnce(Response.json({ count: 1, edgeComplete: true }))
+      .mockResolvedValueOnce(Response.json({ count: 0, edgeComplete: false }));
+    const write = vi.fn();
+    await expect(runIpOperator(['ip', 'self'], new Map(), write)).resolves.toBe(
+      5
+    );
+    expect(probe.mock.calls).toEqual([
+      [
+        'https://api.ipify.org',
+        {
+          credentials: 'omit',
+          redirect: 'error',
+          signal: expect.any(AbortSignal),
+        },
+      ],
+      [
+        'https://api6.ipify.org',
+        {
+          credentials: 'omit',
+          redirect: 'error',
+          signal: expect.any(AbortSignal),
+        },
+      ],
+    ]);
+    expect(send.mock.calls.map(([url]) => url.searchParams.get('ip'))).toEqual([
+      '203.0.113.10',
+      '2001:db8::10',
+    ]);
+    expect(JSON.parse(write.mock.calls[0]?.[0])).toMatchObject({
+      results: [
+        { ip: '203.0.113.10', blocked: true },
+        { ip: '2001:db8::10', blocked: null },
+      ],
+    });
+  });
+
+  it('uses the discovered address and reports an unavailable family for self-unblock', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('203.0.113.10'))
+        .mockRejectedValueOnce(new Error('No IPv6 route'))
+    );
+    send.mockResolvedValueOnce(Response.json({ blocked: false }));
+    const write = vi.fn();
+    await expect(
+      runIpOperator(
+        ['ip', 'unblock'],
+        new Map<string, string | true>([
+          ['reason', 'Fixed prober'],
+          ['self', true],
+          ['yes', true],
+        ]),
+        write
+      )
+    ).resolves.toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0]?.[1].body)).toMatchObject({
+      ip_address: '203.0.113.10',
+      reason: 'Fixed prober',
+    });
+    expect(JSON.parse(write.mock.calls[0]?.[0]).egress).toEqual([
+      { family: 4, ip: '203.0.113.10' },
+      { family: 6, ip: null },
+    ]);
   });
 
   it('rejects a missing reason without reaching the API', async () => {

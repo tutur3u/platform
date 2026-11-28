@@ -65,7 +65,7 @@ import {
   processEmailInput,
 } from './login-email-mode';
 import { completeVerifiedMfaSignIn } from './mfa-navigation';
-import { readMfaStepUpHint, useLoginMfaCheck } from './mfa-step-up';
+import { loginNeedsAuthenticatorCode, useLoginMfaCheck } from './mfa-step-up';
 import { MfaChallengeStep } from './mfa-challenge-step';
 import {
   buildManagedTuturuuuCurrentReturnUrl,
@@ -522,8 +522,7 @@ export default function LoginForm({
     </div>
   );
 
-  // Only the SSO consent's step-up (mfa=totp) needs an authenticator code.
-  const mfaNeedsCode = readMfaStepUpHint(searchParams) === 'code';
+  const mfaNeedsCode = loginNeedsAuthenticatorCode(searchParams);
   const needsMFA = useLoginMfaCheck(supabase, searchParams);
 
   const prepareReturnAppConfirmation = useCallback(async () => {
