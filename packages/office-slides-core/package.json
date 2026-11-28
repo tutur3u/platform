@@ -1,0 +1,11 @@
+{
+  "name": "@tuturuuu/office-slides-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./markdown": "./markdown.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit"
+  }
+}
