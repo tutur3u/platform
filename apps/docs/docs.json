@@ -384,6 +384,8 @@
               "build/development-tools/cleaning-clone",
               "build/development-tools/worktree-disk-usage",
               "build/development-tools/documenting",
+              "build/development-tools/docs-realtime-coediting",
+              "build/development-tools/docs-to-wiki-import",
               "build/development-tools/mobile-state-regressions",
               "build/development-tools/web-design-system",
               "build/development-tools/mobile-design-system",
