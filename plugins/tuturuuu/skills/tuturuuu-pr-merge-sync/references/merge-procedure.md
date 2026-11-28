@@ -73,6 +73,10 @@ does not authorize promotion.
    failed.
 9. For main-only integration, skip production gates 10–11 and proceed to
    cleanup at gate 12 after main verification.
+   Require the promotion manifest to state `migrations: yes → dispatch at marker`
+   or `migrations: none`. For migration promotions, include the precomputed
+   40-hex `migration_patch_id` of the approved migration diff and confirm Web code
+   tolerates missing new database objects until apply.
    Run `bun git-sync` only with production authorization, after main is fully
    green and the exact promotion range is authorized. If main advanced with unrelated commits, obtain broader
    authorization or use the supported pinned-SHA sync path.
@@ -86,7 +90,14 @@ does not authorize promotion.
     the approved SHA. Report local refs
     separately if another checkout owns them or main has advanced.
 11. For authorized production delivery only, verify every `production` workflow
-    for that SHA is green.
+    for that SHA is green. For migration promotions, as soon as the exact-SHA
+    `cloudflare-production-web` deployment marker is recorded and the planner
+    concludes `success`, explicitly dispatch `supabase-production.yaml` on
+    `refs/heads/production` with the approved `user_ok_record_id` and
+    `migration_patch_id`. The `workflow_run` prerequisite evaluation skips the
+    apply job. Verify the apply job and the applied migration list, then
+    smoke-test the affected endpoints. See the
+    [production migration runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#production-migration-dispatch).
 12. After all required delivery gates pass, remove only the completed clean
     PR worktree and its local task branch.
 

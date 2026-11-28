@@ -2,7 +2,7 @@
 title: "How CI works"
 description: "Public validation, review and delivery evidence for contributors."
 audience: developers
-updatedAt: "2026-11-28"
+updatedAt: "2026-11-29"
 ---
 
 GitHub Actions selects relevant checks from the repository workflows. Detailed operator runbooks are maintained privately.
@@ -35,6 +35,32 @@ historical source by rerunning its original workflow run. Fresh operator,
 repository, run and current-policy checks still apply, so a policy change can
 deny a historical rerun. Source jobs use hosted runners and read-only permissions;
 this does not establish complete runtime-token isolation.
+
+## Production migration dispatch
+
+In the promotion of `12e368849d`, Web code that depended on new database
+objects went live before the migrations applied. In
+`supabase-production.yaml`, the `workflow_run` trigger evaluates prerequisites
+and intentionally skips **Migrate production database**. Applying migrations
+requires an explicit `workflow_dispatch` on `refs/heads/production` with
+`user_ok_record_id` and a 40-hex `migration_patch_id`.
+
+1. Before promotion, require the manifest to state
+   `migrations: yes → dispatch at marker` or `migrations: none`. For a migration
+   promotion, include the precomputed 40-hex `migration_patch_id` from
+   `git patch-id --stable` over the migration diff covered by the approval.
+2. As soon as the exact-SHA `cloudflare-production-web` deployment marker has
+   been recorded and the Production Deployment Planner concludes `success`,
+   dispatch `supabase-production.yaml` on `refs/heads/production` with the
+   approved `user_ok_record_id` and the manifest's `migration_patch_id`.
+3. Confirm the apply job succeeded, verify the applied migration list against
+   the manifest, and smoke-test the affected endpoints.
+
+Web changes that depend on new database objects must tolerate their absence
+between the Web deployment marker and migration apply. Keep unaffected paths
+working and handle expected missing-object errors explicitly. The chat
+regression test in `e38d3061d1` verifies a sanitized HTTP 503 when a required
+object is absent.
 
 ## Release bot sign-off for definer records
 

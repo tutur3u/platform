@@ -175,6 +175,15 @@ interleave with another request.
   admission never authorizes production activation, environment approval or
   route changes.
 
+### Web migration dependencies
+
+As a follow-up, Web deployment units that require a new migration should
+declare an explicit dependency edge on the `database` production lane. The
+coordinator should use the edge to surface the dependency and sequence
+promotion completion after migration apply while preserving the Web marker as
+an apply prerequisite. Web code still needs to tolerate missing objects during
+that interval, as covered by the chat regression test in `e38d3061d1`.
+
 ## API
 
 All responses are JSON with `Cache-Control: no-store`. Bodies are read as a
