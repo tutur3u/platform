@@ -10,6 +10,7 @@ export default defineConfig({
       'src/worker.test.ts',
       'src/components/**/*.test.{ts,tsx}',
       'src/i18n/**/*.test.ts',
+      'src/routes/**/*.test.tsx',
     ],
   },
 });

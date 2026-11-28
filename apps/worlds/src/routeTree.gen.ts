@@ -10,33 +10,141 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as LabsIndexRouteImport } from './routes/labs.index'
+import { Route as LabsRequestAccessRouteImport } from './routes/labs.request-access'
+import { Route as MindIndexRouteImport } from './routes/mind.index'
+import { Route as StudioIndexRouteImport } from './routes/studio.index'
+import { Route as StudioWsIdRouteImport } from './routes/studio.$wsId'
+import { Route as MindWsIdIndexRouteImport } from './routes/mind.$wsId.index'
+import { Route as MindWsIdBoardsBoardIdRouteImport } from './routes/mind.$wsId.boards.$boardId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExploreRoute = ExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabsIndexRoute = LabsIndexRouteImport.update({
+  id: '/labs/',
+  path: '/labs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabsRequestAccessRoute = LabsRequestAccessRouteImport.update({
+  id: '/labs/request-access',
+  path: '/labs/request-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MindIndexRoute = MindIndexRouteImport.update({
+  id: '/mind/',
+  path: '/mind/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioIndexRoute = StudioIndexRouteImport.update({
+  id: '/studio/',
+  path: '/studio/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioWsIdRoute = StudioWsIdRouteImport.update({
+  id: '/studio/$wsId',
+  path: '/studio/$wsId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MindWsIdIndexRoute = MindWsIdIndexRouteImport.update({
+  id: '/mind/$wsId/',
+  path: '/mind/$wsId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MindWsIdBoardsBoardIdRoute = MindWsIdBoardsBoardIdRouteImport.update({
+  id: '/mind/$wsId/boards/$boardId',
+  path: '/mind/$wsId/boards/$boardId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/explore': typeof ExploreRoute
+  '/labs/request-access': typeof LabsRequestAccessRoute
+  '/studio/$wsId': typeof StudioWsIdRoute
+  '/labs/': typeof LabsIndexRoute
+  '/mind/': typeof MindIndexRoute
+  '/studio/': typeof StudioIndexRoute
+  '/mind/$wsId/': typeof MindWsIdIndexRoute
+  '/mind/$wsId/boards/$boardId': typeof MindWsIdBoardsBoardIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/explore': typeof ExploreRoute
+  '/labs/request-access': typeof LabsRequestAccessRoute
+  '/studio/$wsId': typeof StudioWsIdRoute
+  '/labs': typeof LabsIndexRoute
+  '/mind': typeof MindIndexRoute
+  '/studio': typeof StudioIndexRoute
+  '/mind/$wsId': typeof MindWsIdIndexRoute
+  '/mind/$wsId/boards/$boardId': typeof MindWsIdBoardsBoardIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/explore': typeof ExploreRoute
+  '/labs/request-access': typeof LabsRequestAccessRoute
+  '/studio/$wsId': typeof StudioWsIdRoute
+  '/labs/': typeof LabsIndexRoute
+  '/mind/': typeof MindIndexRoute
+  '/studio/': typeof StudioIndexRoute
+  '/mind/$wsId/': typeof MindWsIdIndexRoute
+  '/mind/$wsId/boards/$boardId': typeof MindWsIdBoardsBoardIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/explore'
+    | '/labs/request-access'
+    | '/studio/$wsId'
+    | '/labs/'
+    | '/mind/'
+    | '/studio/'
+    | '/mind/$wsId/'
+    | '/mind/$wsId/boards/$boardId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/explore'
+    | '/labs/request-access'
+    | '/studio/$wsId'
+    | '/labs'
+    | '/mind'
+    | '/studio'
+    | '/mind/$wsId'
+    | '/mind/$wsId/boards/$boardId'
+  id:
+    | '__root__'
+    | '/'
+    | '/explore'
+    | '/labs/request-access'
+    | '/studio/$wsId'
+    | '/labs/'
+    | '/mind/'
+    | '/studio/'
+    | '/mind/$wsId/'
+    | '/mind/$wsId/boards/$boardId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ExploreRoute: typeof ExploreRoute
+  LabsRequestAccessRoute: typeof LabsRequestAccessRoute
+  StudioWsIdRoute: typeof StudioWsIdRoute
+  LabsIndexRoute: typeof LabsIndexRoute
+  MindIndexRoute: typeof MindIndexRoute
+  StudioIndexRoute: typeof StudioIndexRoute
+  MindWsIdIndexRoute: typeof MindWsIdIndexRoute
+  MindWsIdBoardsBoardIdRoute: typeof MindWsIdBoardsBoardIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +156,75 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/explore': {
+      id: '/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/labs/': {
+      id: '/labs/'
+      path: '/labs'
+      fullPath: '/labs/'
+      preLoaderRoute: typeof LabsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/labs/request-access': {
+      id: '/labs/request-access'
+      path: '/labs/request-access'
+      fullPath: '/labs/request-access'
+      preLoaderRoute: typeof LabsRequestAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mind/': {
+      id: '/mind/'
+      path: '/mind'
+      fullPath: '/mind/'
+      preLoaderRoute: typeof MindIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/': {
+      id: '/studio/'
+      path: '/studio'
+      fullPath: '/studio/'
+      preLoaderRoute: typeof StudioIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio/$wsId': {
+      id: '/studio/$wsId'
+      path: '/studio/$wsId'
+      fullPath: '/studio/$wsId'
+      preLoaderRoute: typeof StudioWsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mind/$wsId/': {
+      id: '/mind/$wsId/'
+      path: '/mind/$wsId'
+      fullPath: '/mind/$wsId/'
+      preLoaderRoute: typeof MindWsIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mind/$wsId/boards/$boardId': {
+      id: '/mind/$wsId/boards/$boardId'
+      path: '/mind/$wsId/boards/$boardId'
+      fullPath: '/mind/$wsId/boards/$boardId'
+      preLoaderRoute: typeof MindWsIdBoardsBoardIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ExploreRoute: ExploreRoute,
+  LabsRequestAccessRoute: LabsRequestAccessRoute,
+  StudioWsIdRoute: StudioWsIdRoute,
+  LabsIndexRoute: LabsIndexRoute,
+  MindIndexRoute: MindIndexRoute,
+  StudioIndexRoute: StudioIndexRoute,
+  MindWsIdIndexRoute: MindWsIdIndexRoute,
+  MindWsIdBoardsBoardIdRoute: MindWsIdBoardsBoardIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

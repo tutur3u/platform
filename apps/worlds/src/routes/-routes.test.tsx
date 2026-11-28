@@ -1,0 +1,251 @@
+// @vitest-environment happy-dom
+import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { labsCopy } from '../components/labs/surface-copy.ts';
+import { mindCopy } from '../components/mind/surface-copy.ts';
+import { renderForTest } from '../components/shell/render-for-test.tsx';
+import { toggleWorldsTheme } from '../components/shell/WorldsPreferenceControls.tsx';
+import { studioCopy } from '../components/studio/surface-copy.ts';
+import { createWorldsTranslator, WORLDS_LOCALES } from '../i18n/messages.ts';
+import {
+  getWorldsConsolidationGate,
+  resetWorldsConsolidationGateForTest,
+} from '../lib/consolidation-gate.ts';
+import { readWorldsConsolidationGate } from '../lib/consolidation-flag.ts';
+import {
+  validateWorldsSearch,
+  worldsSectionForRoute,
+} from '../lib/route-state.ts';
+import { WORLDS_THEME_INIT_SCRIPT } from '../lib/theme-script.ts';
+import {
+  provideWorldsData,
+  unavailableWorldsData,
+} from '../lib/worlds-data.ts';
+import { HomePage } from './index.tsx';
+import { LabsPage } from './labs.index.tsx';
+import { LabsAccessPage } from './labs.request-access.tsx';
+import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
+import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
+import { StudioPage } from './studio.$wsId.tsx';
+
+let cleanup: (() => void) | undefined;
+afterEach(() => {
+  cleanup?.();
+  cleanup = undefined;
+  resetWorldsConsolidationGateForTest();
+});
+
+function render(node: ReactNode) {
+  const view = renderForTest(node);
+  cleanup = view.unmount;
+  return view.container;
+}
+
+const heading = (container: HTMLElement) =>
+  container.querySelector('h1')?.textContent;
+const gated = (container: HTMLElement) =>
+  container.querySelector('[data-testid="worlds-flag-gate"]') !== null;
+const reject = () => Promise.reject(new Error('unused'));
+const noop = () => {};
+
+type Surface = (locale: 'en' | 'vi', enabled: boolean) => ReactNode;
+
+const surfaces: Record<string, Surface> = {
+  '/mind/$wsId': (locale, enabled) => (
+    <MindLibraryPage
+      locale={locale}
+      consolidationEnabled={enabled}
+      wsId="personal"
+      state={enabled ? { status: 'ready', boards: [] } : null}
+      onCreateBoard={reject}
+    />
+  ),
+  '/mind/$wsId/boards/$boardId': (locale, enabled) => (
+    <MindBoardPage
+      locale={locale}
+      consolidationEnabled={enabled}
+      wsId="personal"
+      detail={
+        enabled ? { board: { id: 'b1', title: 'Roadmap' }, patches: [] } : null
+      }
+      onProposePatch={reject}
+      onApplyPatch={noop}
+      onDiscardPatch={noop}
+    />
+  ),
+  '/labs': (locale, enabled) => (
+    <LabsPage
+      locale={locale}
+      consolidationEnabled={enabled}
+      workspace={
+        enabled
+          ? {
+              servers: [],
+              budget: null,
+              agents: [],
+              economy: null,
+              sessions: [],
+              importableBoards: [],
+            }
+          : null
+      }
+      selectedServerId={null}
+      onSelectServer={noop}
+      onImportBoard={reject}
+    />
+  ),
+  '/labs/request-access': (locale, enabled) => (
+    <LabsAccessPage
+      locale={locale}
+      consolidationEnabled={enabled}
+      status={enabled ? 'none' : null}
+      onSubmit={reject}
+      onRefresh={reject}
+    />
+  ),
+  '/studio/$wsId': (locale, enabled) => (
+    <StudioPage
+      locale={locale}
+      consolidationEnabled={enabled}
+      wsId="personal"
+      workspace={
+        enabled
+          ? { draft: { revision: 1, world: edufestHall }, canEdit: true }
+          : null
+      }
+      generation={{ status: 'idle' }}
+      onSaveDraft={reject}
+      onGenerate={noop}
+      onApplyPreview={reject}
+      onDiscardPreview={noop}
+    />
+  ),
+};
+
+const titles = {
+  '/mind/$wsId': (locale: 'en' | 'vi') => mindCopy[locale].libraryTitle,
+  '/mind/$wsId/boards/$boardId': () => 'Roadmap',
+  '/labs': (locale: 'en' | 'vi') => labsCopy[locale].title,
+  '/labs/request-access': (locale: 'en' | 'vi') => labsCopy[locale].accessTitle,
+  '/studio/$wsId': (locale: 'en' | 'vi') => studioCopy[locale].title,
+} satisfies Record<keyof typeof surfaces, (locale: 'en' | 'vi') => string>;
+
+describe.each(WORLDS_LOCALES)('Worlds routes in %s', (locale) => {
+  const t = createWorldsTranslator(locale);
+
+  it('shows the Explore hall at the root while consolidation is off', () => {
+    const container = render(
+      <HomePage locale={locale} consolidationEnabled={false} />
+    );
+    expect(heading(container)).toBe(t('explore.title'));
+    expect(
+      container.querySelector('[data-testid="explore-hall-map"]')
+    ).not.toBeNull();
+  });
+
+  it('shows the hub at the root while consolidation is on', () => {
+    const container = render(<HomePage locale={locale} consolidationEnabled />);
+    expect(heading(container)).toBe(t('hub.title'));
+  });
+
+  it.each(Object.keys(surfaces))(
+    'gates %s while consolidation is off',
+    (path) => {
+      const container = render(surfaces[path]?.(locale, false));
+      expect(gated(container)).toBe(true);
+      expect(heading(container)).toBe(t('shell.flag_gate.title'));
+    }
+  );
+
+  it.each(Object.keys(surfaces))(
+    'renders %s while consolidation is on',
+    (path) => {
+      const container = render(surfaces[path]?.(locale, true));
+      expect(gated(container)).toBe(false);
+      expect(heading(container)).toBe(
+        titles[path as keyof typeof titles](locale)
+      );
+    }
+  );
+});
+
+describe('consolidation gate', () => {
+  it('fails closed unless the Worker binding is exactly "true"', () => {
+    expect(readWorldsConsolidationGate(undefined)).toEqual({
+      consolidationEnabled: false,
+    });
+    expect(readWorldsConsolidationGate({})).toEqual({
+      consolidationEnabled: false,
+    });
+    expect(
+      readWorldsConsolidationGate({ WORLDS_CONSOLIDATION_ENABLED: 'TRUE' })
+    ).toEqual({ consolidationEnabled: false });
+    expect(
+      readWorldsConsolidationGate({ WORLDS_CONSOLIDATION_ENABLED: 'true' })
+    ).toEqual({ consolidationEnabled: true });
+  });
+
+  it('turns loader failures and malformed results into a closed gate', async () => {
+    await expect(
+      getWorldsConsolidationGate(() => Promise.reject(new Error('offline')))
+    ).resolves.toEqual({ consolidationEnabled: false });
+    resetWorldsConsolidationGateForTest();
+    await expect(
+      getWorldsConsolidationGate(() =>
+        Promise.resolve({ consolidationEnabled: 'yes' as unknown as boolean })
+      )
+    ).resolves.toEqual({ consolidationEnabled: false });
+  });
+
+  it('reads the gate once per browser page session', async () => {
+    const load = vi.fn(() => Promise.resolve({ consolidationEnabled: true }));
+    await getWorldsConsolidationGate(load);
+    await expect(getWorldsConsolidationGate(load)).resolves.toEqual({
+      consolidationEnabled: true,
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('route state', () => {
+  it('keeps only supported languages in search', () => {
+    expect(validateWorldsSearch({ lang: 'vi' })).toEqual({ lang: 'vi' });
+    expect(validateWorldsSearch({ lang: 'fr' })).toEqual({});
+  });
+
+  it('marks Explore active at the root while the hub is gated', () => {
+    expect(worldsSectionForRoute('/', false)).toBe('explore');
+    expect(worldsSectionForRoute('/', true)).toBe('hub');
+    expect(worldsSectionForRoute('/mind/$wsId/', false)).toBe('mind');
+    expect(worldsSectionForRoute('/studio/$wsId', true)).toBe('studio');
+  });
+
+  it('applies the stored theme before paint', () => {
+    const root = document.documentElement;
+    toggleWorldsTheme(root);
+    const stored = root.classList.contains('dark') ? 'dark' : 'light';
+    root.className = '';
+    new Function(WORLDS_THEME_INIT_SCRIPT)();
+    expect(root.classList.contains(stored)).toBe(true);
+    expect(root.style.colorScheme).toBe(stored);
+  });
+
+  it('loads Mind boards from the data source and fails to a retryable error', async () => {
+    await expect(loadMindLibrary('personal')).resolves.toEqual({
+      status: 'error',
+    });
+    const boards = [{ id: 'b1', title: 'Roadmap' }];
+    const listMindBoards = vi.fn(() => Promise.resolve(boards));
+    const restore = provideWorldsData({
+      ...unavailableWorldsData,
+      listMindBoards,
+    });
+    await expect(loadMindLibrary('ws-1')).resolves.toEqual({
+      status: 'ready',
+      boards,
+    });
+    expect(listMindBoards).toHaveBeenCalledWith('ws-1');
+    restore();
+  });
+});
