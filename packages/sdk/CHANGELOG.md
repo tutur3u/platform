@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.32.0](https://github.com/tutur3u/platform/compare/sdk-v0.31.0...sdk-v0.32.0) (2026-11-28)
+
+
+### Features
+
+* **agent-quota:** add fleet snapshots and seat selection ([be1b485](https://github.com/tutur3u/platform/commit/be1b485cf2dc399715ffde8797d551712b440d5c))
+* **cli:** add cached, deduplicated ttr ci status and wait ([c2b8dbd](https://github.com/tutur3u/platform/commit/c2b8dbdf2ca4305b8093159ad1d8b5e9e9c65af1))
+* **cli:** add product commands for QA accounts and sessions ([4b8a02c](https://github.com/tutur3u/platform/commit/4b8a02c8c528cadf40278fa28c21507e37729d77))
+* **cli:** add staff IP abuse operator commands ([17d04f8](https://github.com/tutur3u/platform/commit/17d04f8868929da36f1aef6b4fa3e9f4876bbb30))
+* **cli:** issue disposable Upskii QA accounts and sessions ([5f3723e](https://github.com/tutur3u/platform/commit/5f3723e3dac2f403005c2677dea50016c1ecc8e9))
+* **cli:** read IEEAI handbook statistics ([08b1d0d](https://github.com/tutur3u/platform/commit/08b1d0deb230dadb6c0b0ec06695ab4f0fb2f827))
+* **e2e:** wire ttr external upskii read-only pre-flight into Upskii production E2E harness ([7cb650d](https://github.com/tutur3u/platform/commit/7cb650d07d12d0951493768e203fc282c2138729))
+* **sdk:** add P2-P5 upskii subfamilies, ttr infra, ttr db, completions, and docs ([9c7a1ba](https://github.com/tutur3u/platform/commit/9c7a1ba98c3fa2148941d7a19cd3d096125ed94f))
+* **sdk:** add Phase 0 CLI foundation and P1 external upskii commands ([5c25d07](https://github.com/tutur3u/platform/commit/5c25d07783fe8d24fb8c22a9c2d5f3014f879907))
+
+
+### Bug Fixes
+
+* **agent-quota:** apply native run blocks before seating ([ad9b7b1](https://github.com/tutur3u/platform/commit/ad9b7b1f42a40125e9b0be2919706794cf7c66c7))
+* **agent-quota:** render fleet quota windows in the ledger ([317d8b8](https://github.com/tutur3u/platform/commit/317d8b89d892ac68493657edc35ed1866720fc08))
+* **agent-quota:** surface authentication and stale resets ([d1d9558](https://github.com/tutur3u/platform/commit/d1d95580d512af2a0dd472882d2698746e663b38))
+* **agent-quota:** verify native per-seat Antigravity usage ([8a92864](https://github.com/tutur3u/platform/commit/8a9286423326c56d844e9977a74acdfff1f907a0))
+* **cli:** fence fleet CI lock recovery and clarify help ([9e508fa](https://github.com/tutur3u/platform/commit/9e508fabf04407de1ad09cc1efb15baf6f44a442))
+* **cli:** satisfy IEEAI route and fixture checks ([62e8154](https://github.com/tutur3u/platform/commit/62e81545300f44a7ccc0e0c4e8ab91ddb459f1a4))
+* **sdk:** align ttr external upskii routes, prod cookie domain, and D1 telemetry with live prod ([f42316f](https://github.com/tutur3u/platform/commit/f42316f421021b41b0ad074a7538a10d195f7fa5))
+* **sdk:** fix live prod infra origin, Cloudflare edge cookies, and macOS db rls-check batching ([9db8eab](https://github.com/tutur3u/platform/commit/9db8eabc625dd345247e65381f73a38b35802a56))
+* **sdk:** name surviving owners in resources reclaim preview ([1515e2a](https://github.com/tutur3u/platform/commit/1515e2a33a2984c80dea995366defc5fb954a83e))
+* **sdk:** resolve CodeQL URL-check and fs-race findings in CLI tests ([a82404c](https://github.com/tutur3u/platform/commit/a82404c20c9fc4077a109b28c9d982d325e1aba4))
+
 ## [0.31.0](https://github.com/tutur3u/platform/compare/sdk-v0.30.0...sdk-v0.31.0) (2026-11-25)
 
 
