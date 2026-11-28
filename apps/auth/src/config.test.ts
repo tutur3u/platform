@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 
 // The auth Worker has no public ingress: every caller arrives through a
 // service binding to a named entry point.

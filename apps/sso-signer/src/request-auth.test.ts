@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { randomKey, randomToken } from './__tests__/harness';
 import { parseKeySet } from './key-set';
 import {

@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 import { LedgerCore, MAX_PENDING_WORK, memoryLedgerStore } from './ledger';
 
 it('refuses overflow atomically without evicting the oldest obligations', () => {

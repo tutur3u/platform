@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 
 // Every named export of the Worker module is a runtime class: an entry
 // point or a Durable Object. A new export is a new callable surface.

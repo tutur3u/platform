@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vitest';
 import { createOpCounter, OP_FLUSH_INTERVAL_MS } from './op-counter';
 
 describe('isolate operation counter', () => {

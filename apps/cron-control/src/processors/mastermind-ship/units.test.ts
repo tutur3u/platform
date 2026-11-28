@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 import { parseShipRepos, shipCatalog } from './catalog';
 import { readWorker } from './cloudflare';
 import {

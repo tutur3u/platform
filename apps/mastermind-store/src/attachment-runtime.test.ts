@@ -12,7 +12,7 @@ import {
 } from '@tuturuuu/utils/mastermind-store/reply-attachments';
 import { build } from 'esbuild';
 import type { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ACTOR,
   createBridgeTestRuntime,

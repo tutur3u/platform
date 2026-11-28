@@ -1,5 +1,5 @@
 import type { FenceSnapshot } from '@tuturuuu/session/control';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vitest';
 import { createFenceReader, FENCE_READ_INTERVAL_MS } from './fence-reader';
 
 function setup(floor: string | undefined = '') {

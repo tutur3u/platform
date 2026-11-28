@@ -1,7 +1,7 @@
 // Attendance retention through dispatch, the ledger fence and the processor.
 // The SQL contract is covered by
 // apps/database/scripts/meet-attendance-cloudflare-retention.test.mjs.
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { findJob, processorDeadlineMs } from './jobs';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';

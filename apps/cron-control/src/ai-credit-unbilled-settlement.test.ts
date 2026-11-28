@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { CRON_JOBS, DATABASE_MAINTENANCE_RPCS } from './jobs';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';

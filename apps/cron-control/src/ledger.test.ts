@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 import { LedgerCore, memoryLedgerStore } from './ledger';
 
 const SLOT = '2026-10-23T03:17:00.000Z';

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Fixture, fixture, serviceProvider } from '@tuturuuu/sso/testing';
 import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bundleWorker } from './__tests__/bundle';
 import {
   keyMapText,

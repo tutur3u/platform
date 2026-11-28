@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('.', import.meta.url).pathname;
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;

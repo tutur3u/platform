@@ -1,5 +1,5 @@
 import { createServer, type Server, type Socket } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabaseConfirmation } from './database-confirmation';
 import { hyperdriveQuery } from './hyperdrive-query';
 import type { SignInput } from './input';

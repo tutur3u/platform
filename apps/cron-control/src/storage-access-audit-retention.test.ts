@@ -1,6 +1,6 @@
 // Storage access audit retention shares the bounded maintenance RPC path
 // with cron history retention (processors/maintenance-rpc.ts).
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';
 

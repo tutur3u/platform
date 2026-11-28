@@ -3,6 +3,7 @@ import {
   createHash,
   createPrivateKey,
   createPublicKey,
+  generateKeyPairSync,
   sign,
   X509Certificate,
 } from 'node:crypto';
@@ -27,16 +28,16 @@ function appleFixture(
   const openssl = (...args: string[]) =>
     execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
   try {
-    for (const name of ['root', 'intermediate', 'leaf'])
-      openssl(
-        'ecparam',
-        '-name',
-        'prime256v1',
-        '-genkey',
-        '-noout',
-        '-out',
-        `${name}.key`
+    for (const name of ['root', 'intermediate', 'leaf']) {
+      const { privateKey } = generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+      });
+      writeFileSync(
+        join(dir, `${name}.key`),
+        privateKey.export({ format: 'pem', type: 'sec1' }),
+        { mode: 0o600 }
       );
+    }
     writeFileSync(
       join(dir, 'root.conf'),
       '[req]\ndistinguished_name=dn\nx509_extensions=v3_ca\n[dn]\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n'

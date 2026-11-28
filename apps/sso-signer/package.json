@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build && node scripts/check-build-output.mjs",
-    "test": "vp test",
+    "test": "vitest run",
     "type-check": "cf workers types && tsc --project tsconfig.json",
     "lint": "vp lint --config .oxlintrc.json src scripts vite.config.ts vitest.config.ts cloudflare.config.ts --deny-warnings",
     "format:check": "vp fmt --config .oxfmtrc.json src scripts vite.config.ts vitest.config.ts cloudflare.config.ts --check"

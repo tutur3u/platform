@@ -1,6 +1,6 @@
 // External-app exchange audit retention: bounded private purge pages through
 // the dispatch path (processors/external-app-exchange-audit-retention.ts).
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import {
   CRON_JOBS,

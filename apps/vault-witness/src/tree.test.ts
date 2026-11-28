@@ -5,7 +5,7 @@ import {
   utf8,
   verifyInclusion,
 } from '@tuturuuu/vault-crypto';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { buildLevels, levelsProof, levelsRoot } from './tree';
 
 describe('bottom-up RFC 9162 tree', () => {

@@ -1,7 +1,7 @@
 // Meet transcript retention through the real dispatch, ledger and processor,
 // against an in-memory model of the private purge RPCs. The SQL contract
 // itself is covered by apps/database/supabase/tests/meet-transcript-retention-purge.sql.
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';
 import {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import { WEB_CRON_PATHS } from '../../web/src/lib/cron/web-cron-fence';
 import { dispatchScheduledJobs } from './dispatch';
 import {

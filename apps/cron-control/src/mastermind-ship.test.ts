@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';
 import { handleShipCheck } from './ship-check';

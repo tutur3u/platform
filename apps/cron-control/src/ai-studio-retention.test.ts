@@ -1,7 +1,7 @@
 // AI Studio retention through the real dispatch, ledger and processor,
 // against an in-memory model of the private retention RPCs. The SQL contract
 // itself is covered by apps/database/supabase/tests/ai-studio-retention-schedule.sql.
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import {
   CRON_TRIGGERS,

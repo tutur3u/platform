@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { memorySql } from './__tests__/sqlite';
 import { randomKey, randomToken } from './__tests__/harness';
 import {

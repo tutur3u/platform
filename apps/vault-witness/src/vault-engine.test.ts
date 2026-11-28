@@ -9,7 +9,7 @@ import {
   verifyKeyLog,
   type WitnessHeadView,
 } from '@tuturuuu/vault-crypto';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { type Harness, harness } from './harness';
 import { LIMITS } from './meter';
 import { DEPLOYMENT, makeGenesis, party, record } from './test-support';

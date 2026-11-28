@@ -2,7 +2,7 @@
 // against an in-memory model of the private ingestion RPCs and fake provider
 // APIs. The SQL contract is covered by
 // apps/database/supabase/tests/observability-ingestion.sql.
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import {
   CRON_TRIGGERS,

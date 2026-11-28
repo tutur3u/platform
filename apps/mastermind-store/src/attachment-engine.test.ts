@@ -4,7 +4,7 @@ import {
   ATTACHMENT_LIMITS,
   type AttachmentReserve,
 } from '@tuturuuu/utils/mastermind-store/reply-attachments';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { createAttachmentEngine } from './attachment-engine';
 import { BridgeError, createBridgeEngine } from './bridge-engine';
 import type { SqlLike } from './engine';

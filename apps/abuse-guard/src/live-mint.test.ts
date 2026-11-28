@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { ParsedGuardCommand } from '@tuturuuu/utils/abuse-guard/protocol';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import {
   createGuardEngine,
   REQUEST_PURGE_LIMIT,

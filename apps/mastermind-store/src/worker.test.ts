@@ -8,7 +8,7 @@ import {
 } from '@tuturuuu/utils/mastermind-store/client';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const TOKEN = 'service-token-'.padEnd(48, 's');
 const NEXT = 'service-next-'.padEnd(48, 'n');

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { resolveFamilyBudgets } from './fence';
 
 const resolve = (total?: string, split?: string) =>

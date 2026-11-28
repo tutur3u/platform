@@ -1,6 +1,6 @@
 // The devbox unauthorized-run sweep shares the bounded maintenance RPC path
 // with the retention jobs (processors/maintenance-rpc.ts).
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';
 

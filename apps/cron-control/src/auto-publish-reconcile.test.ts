@@ -2,7 +2,7 @@
 // and processor, against fake GitHub, Cloudflare, build-info and alert RPC
 // endpoints. No network and no real credentials.
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import {
   CRON_JOBS,

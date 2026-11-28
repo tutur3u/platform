@@ -1,5 +1,5 @@
 import { fixture } from '@tuturuuu/sso/testing';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { CLIENT, KID, keyMapText } from './__tests__/harness';
 import { signingKeySecretName } from './input';
 import { MAX_BOUND_KIDS, parseKeyMap, resolveSigningKey } from './key-binding';

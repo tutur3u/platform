@@ -1,5 +1,5 @@
 import { fixture } from '@tuturuuu/sso/testing';
-import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   AUDIENCE,
   permitKeyPair,

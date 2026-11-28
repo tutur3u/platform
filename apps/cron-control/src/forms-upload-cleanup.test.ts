@@ -1,7 +1,7 @@
 // Forms upload cleanup through dispatch, the ledger fence and the processor.
 // The SQL claim and storage write fence are covered by the Forms migrations'
 // pgTAP suites; these cases count every request a slot makes.
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { findJob } from './jobs';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';

@@ -572,6 +572,29 @@
       "legacy": false
     },
     {
+      "key": "ENABLE_WIKI",
+      "family": "workspace-secret",
+      "kind": "workspace-gate",
+      "scope": "workspace",
+      "description": "Enables workspace Wiki access.",
+      "owner": "wiki",
+      "createdAt": "2026-11-29",
+      "apps": ["web"],
+      "appsComplete": true,
+      "sources": [
+        "packages/utils/src/feature-flags/data.ts",
+        "apps/web/src/lib/wiki/http.ts",
+        "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/layout.tsx"
+      ],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false
+    },
+    {
       "key": "ENABLE_DRIVE",
       "family": "workspace-secret",
       "kind": "workspace-gate",

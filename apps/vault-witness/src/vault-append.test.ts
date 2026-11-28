@@ -1,5 +1,5 @@
 import { randomBytes, recordHash } from '@tuturuuu/vault-crypto';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { harness } from './harness';
 import { CHALLENGE_TTL_MS } from './vault-engine';
 import { CAPS } from './vault-state';

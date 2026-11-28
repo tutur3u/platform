@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite-plus';
+import { defineConfig } from 'vitest/config';
 
 // Unit tests must not start the Vite Worker development plugin or scheduled work.
 export default defineConfig({

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { PRODUCTION_DEFINES } from './build-defines';
 
 // The signer has no public ingress: every caller arrives through a service

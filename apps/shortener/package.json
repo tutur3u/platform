@@ -12,7 +12,7 @@
     "start": "vp preview --host 127.0.0.1 --port ${PORT:-3002}",
     "preview": "vp preview --host 127.0.0.1 --port ${PORT:-3002}",
     "build:cloudflare": "vp build",
-    "test": "vp test run --config vitest.config.ts",
+    "test": "vitest run --config vitest.config.ts",
     "test:runtime": "node --test cloudflare/native-built-worker.test.mjs",
     "stop": "cd ../database && bun sb:stop",
     "sb:status": "cd ../database && bun sb:status",

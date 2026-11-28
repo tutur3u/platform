@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import { handleControlRequest } from './control';
 import { CRON_JOBS, MAX_CONSECUTIVE_FAILURES } from './jobs';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';

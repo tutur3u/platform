@@ -2,7 +2,7 @@
 // this scheduler: account-level failures must never spend the job's failure
 // budget, while a run that genuinely failed still does. The envelope builder
 // is the real Calendar module the route returns.
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import type { CalendarOAuthProvider } from '../../calendar/src/lib/calendar/oauth-failure';
 import type { CalendarTokenOutcomeEntry } from '../../calendar/src/lib/calendar/oauth-token-health';
 import {

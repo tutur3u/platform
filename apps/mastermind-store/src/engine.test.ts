@@ -3,7 +3,7 @@ import {
   MASTERMIND_STORE_LIMITS,
   type ParsedStoreOp,
 } from '@tuturuuu/utils/mastermind-store/protocol';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { createEngine, type SqlLike, StoreError } from './engine';
 
 const NOW = Date.UTC(2026, 10, 20, 5, 0, 0);

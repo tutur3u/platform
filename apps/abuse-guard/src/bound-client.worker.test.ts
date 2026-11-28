@@ -9,14 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-} from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const SECRET = 'bound-test-secret-'.padEnd(48, 'x');
 const PEPPER = 'bound-test-pepper-'.padEnd(48, 'z');

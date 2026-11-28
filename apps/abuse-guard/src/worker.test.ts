@@ -10,7 +10,7 @@ import {
 import { hashGuardValue } from '@tuturuuu/utils/abuse-guard/crypto';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const SECRET = 'test-secret-'.padEnd(48, 'x');
 const OPERATOR = 'test-operator-'.padEnd(48, 'y');

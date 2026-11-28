@@ -1,6 +1,6 @@
 // Attendance erasure through the processor. The SQL contract is covered by
 // apps/database/scripts/meet-attendance-erasure-rooms.test.mjs.
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 import { CRON_JOBS, DATABASE_MAINTENANCE_RPCS } from './jobs';
 import {
   MEET_ATTENDANCE_ACK_RPC,

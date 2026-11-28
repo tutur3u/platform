@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite-plus';
+import { defineConfig } from 'vitest/config';
 import { PRODUCTION_DEFINES } from './src/build-defines';
 
 // Unit tests run the stores and the sign handler over node:sqlite and

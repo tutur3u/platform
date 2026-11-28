@@ -18,7 +18,7 @@ import {
 } from '@tuturuuu/vault-crypto';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEPLOYMENT,
   descriptor,

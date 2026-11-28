@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {

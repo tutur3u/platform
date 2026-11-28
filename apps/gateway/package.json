@@ -5,7 +5,7 @@
   "packageManager": "bun@1.4.3",
   "scripts": {
     "build": "vp build",
-    "test": "vp test",
+    "test": "vitest run",
     "type-check": "tsc --project tsconfig.json",
     "lint": "vp lint --config .oxlintrc.json src --deny-warnings",
     "format:check": "vp fmt --config .oxfmtrc.json src --check",

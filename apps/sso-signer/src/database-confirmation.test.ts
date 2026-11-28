@@ -1,6 +1,6 @@
 import { fieldsHash } from '@tuturuuu/sso/signer-permit';
 import { serviceProvider } from '@tuturuuu/sso/testing';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vitest';
 import { signerHarness, signInput } from './__tests__/harness';
 import {
   type ConfirmedFields,

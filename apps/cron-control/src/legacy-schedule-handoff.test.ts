@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from './dispatch';
 import { parseEnabledJobs } from './jobs';
 import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';

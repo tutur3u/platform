@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite-plus';
+import { defineConfig } from 'vitest/config';
 
 // Unit tests run the service over injected database and key fakes with
 // throwaway keys; they never start the Vite plugin or reach a network.

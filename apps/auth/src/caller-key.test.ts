@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { keyOf } from './__tests__/sqlite';
 import { checkCallerKey, parseCallerKeySecret } from './caller-key';
 

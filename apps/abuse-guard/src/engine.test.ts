@@ -4,7 +4,7 @@ import {
   GUARD_OPERATION_RETENTION_MS,
   type ParsedGuardCommand,
 } from '@tuturuuu/utils/abuse-guard/protocol';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import {
   ALARM_PURGE_LIMIT,
   createGuardEngine,

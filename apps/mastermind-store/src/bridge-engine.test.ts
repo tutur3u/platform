@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { BRIDGE_LIMITS } from '@tuturuuu/utils/mastermind-store/bridge-protocol';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import {
   BridgeError,
   type BridgeReplyInput,

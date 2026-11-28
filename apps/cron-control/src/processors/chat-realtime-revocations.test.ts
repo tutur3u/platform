@@ -2,7 +2,7 @@ import {
   chatRealtimeBodyDigest,
   verifyChatRealtimeTicket,
 } from '@tuturuuu/realtime/chat/ticket';
-import { expect, it, vi } from 'vite-plus/test';
+import { expect, it, vi } from 'vitest';
 import { dispatchScheduledJobs } from '../dispatch';
 import { LedgerCore, localLedger, memoryLedgerStore } from '../ledger';
 

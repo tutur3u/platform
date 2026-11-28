@@ -14,7 +14,7 @@ import type {
 import { createPasswordAttemptLimiter } from '@tuturuuu/utils/abuse-protection/password-attempt-limits';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SECRET = 'fairness-test-secret'.padEnd(48, 's');
 const PEPPER = 'fairness-test-pepper'.padEnd(48, 'p');

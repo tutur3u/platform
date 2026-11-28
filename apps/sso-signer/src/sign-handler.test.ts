@@ -1,7 +1,7 @@
 import { SAML } from '@tuturuuu/sso';
 import { fixture, serviceProvider } from '@tuturuuu/sso/testing';
 import { DOMParser } from '@xmldom/xmldom';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   keyMapText,
   randomToken,

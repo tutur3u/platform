@@ -8,7 +8,7 @@ import {
   signKeyringHead,
   verifyKeyringAttestation,
 } from '@tuturuuu/vault-crypto';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it } from 'vitest';
 import { createKeyringEngine, type KeyringPending } from './keyring-engine';
 import { DEPLOYMENT, signer, sqlite } from './test-support';
 

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite-plus';
+import { defineConfig } from 'vitest/config';
 
 // Unit tests run the stores and handlers over node:sqlite without a Workers
 // runtime; nothing here starts the Vite plugin.

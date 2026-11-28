@@ -14,14 +14,7 @@ import {
 } from '@tuturuuu/utils/abuse-guard/client';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-} from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const SECRET = 'live-test-secret-'.padEnd(48, 'x');
 const OPERATOR = 'live-test-operator-'.padEnd(48, 'y');

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vitest';
 import { keyOf } from './__tests__/sqlite';
 import {
   type ControlPort,

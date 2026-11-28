@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vitest';
 import { LedgerCore, memoryLedgerStore } from '../ledger';
 import {
   EXPIRY_BATCH_SIZE,
