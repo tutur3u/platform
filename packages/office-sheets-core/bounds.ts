@@ -1,8 +1,8 @@
 export const MAX_COLUMN_INDEX = 3_817_158_266_467_285;
 export const MAX_ROW_INDEX = Number.MAX_SAFE_INTEGER - 1;
-export const fail = (message: string): never => {
+export function fail(message: string): never {
   throw new RangeError(message);
-};
+}
 export function assertSafe(value: number, label: string): void {
   if (!Number.isSafeInteger(value)) fail(`${label} must be a safe integer`);
 }
