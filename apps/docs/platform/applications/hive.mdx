@@ -1,13 +1,22 @@
 ---
 title: Hive
-description: Voxel research playground for CRDT worlds, farming simulation, NPC economies, and manual or autonomous society experiments.
-updatedAt: '2026-10-26'
+description: Worlds Labs research surface for CRDT worlds, farming simulation, NPC economies, and manual or autonomous society experiments.
+updatedAt: '2026-11-29'
 audience: users
 ---
 
-Hive is the Tuturuuu research satellite app at `https://hive.tuturuuu.com`.
-It uses the centralized Tuturuuu login handoff. Protected product APIs live in
-`apps/hive/src/app/api/v1/hive`; unmatched API paths fall back to `apps/web`.
+Hive research capabilities are Tuturuuu Worlds Labs at
+`https://tuturuuu.com/worlds/labs`. `/worlds/hive` and `/worlds/hive/...`
+resolve to `/worlds/labs` and `/worlds/labs/...`. The Worlds shell renders
+Labs when `WORLDS_CONSOLIDATION_ENABLED` is exactly `true`. Dashboard
+`/{wsId}/hive` redirects to Labs when the `worlds_consolidation` feature
+flag is on for the workspace, including staff-mode rules, or when the Worlds
+app mount is on. While that dashboard gate is closed, `/{wsId}/hive` opens
+the Hive satellite origin at `https://hive.tuturuuu.com`.
+
+The satellite host uses the centralized Tuturuuu login handoff. Protected
+product APIs live in `apps/hive/src/app/api/v1/hive`; unmatched API paths fall
+back to `apps/web`.
 The native Cloudflare plan records the
 target architecture and delivery gates. The separately approved
 maintenance Worker returns bilingual
@@ -35,21 +44,38 @@ Local Hive API handlers retain precedence. Regression coverage lives in
 `apps/hive/src/next-config.test.ts`. The `/realtime/*` rewrite remains
 separate and continues to target the Hive realtime service.
 
-## Dual-Host Parity
+## Worlds Labs
 
-Hive is available through both the standalone satellite host and the main web
-dashboard. The standalone route shape stays `/` and `/not-whitelisted`. Inside
-`apps/web`, the route shape is `/{wsId}/hive` and
-`/{wsId}/hive/not-whitelisted`; the `wsId` segment is only the surrounding web
-dashboard context and must not filter Hive servers, snapshots, realtime
-membership, or world data.
+Labs is the Hive research surface on the Worlds mount. Canonical paths are
+`/worlds/labs` and `/worlds/labs/...`. `packages/worlds` owns the section
+contract (`WORLDS_SECTIONS`, `WORLDS_LEGACY_SECTION_REDIRECTS`,
+`resolveCanonicalWorldsPath`). Regression coverage is
+`packages/worlds/src/sections.test.ts`. A workspace id on a dashboard Hive
+route is only the surrounding web context. It must not filter Labs servers,
+snapshots, realtime membership, or world data.
 
-Both hosts must render the same shared Studio UI, engine, realtime client, data
-hooks, and access-request card from `@tuturuuu/hive-ui`. Keep `apps/hive` and
-the `apps/web` Hive routes as thin host wrappers for auth, access resolution,
-build metadata, and forwarded API context only. Future Hive feature work belongs
-in `packages/hive-ui`, `@tuturuuu/realtime/hive`, or the owning Hive APIs
-so the standalone app and web-hosted app stay 1:1.
+Labs state lives in `private.worlds_labs_*`. Every Labs table enables and
+forces row level security, and table grants are service-role only. Copy from
+a `hive_*` source table is gated: record progress on
+`private.worlds_labs_migration_cursors`, and copy a table only after an
+operator acknowledgement that the source and destination row counts match.
+The global row in `private.worlds_labs_stop_fences` starts closed.
+
+`LabsRoom` (`apps/worlds/src/labs-realtime/labs-room.ts`) is the Cloudflare
+Durable Object for one Labs server. Join and stop require a bearer admission
+for that room. Stop writes a durable fence and closes sockets; a stopped room
+rejects new joins. The simulation scheduler
+(`apps/worlds/src/labs-simulation/simulation-scheduler.ts`) bounds servers,
+actions, LLM spend, and retries, and checks the server fence and the global
+fence before dispatch. A missing fence is closed. Coverage is
+`apps/worlds/src/labs-realtime/labs-room.test.ts` and
+`apps/worlds/src/labs-simulation/simulation-scheduler.test.ts`.
+
+Shared Studio UI, the engine, the realtime client, data hooks, and the
+access-request card stay in `@tuturuuu/hive-ui`. Feature work belongs in
+`packages/hive-ui`, `@tuturuuu/realtime/hive`, the Worlds Labs room, or the
+owning Hive APIs. Access, export, and timeline rules below remain the Hive
+API contracts those Labs tables and the research timeline read.
 
 ## Access Model
 

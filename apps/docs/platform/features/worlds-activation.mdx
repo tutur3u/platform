@@ -1,22 +1,38 @@
 ---
 title: Worlds hostname activation
-description: Production cutover and rollback for the exact Worlds viewer hostname.
+description: Hold and cutover rules for the Tuturuuu Worlds mount and off-apex published worlds.
 ---
 
 ## Decision and scope
 
-**Hold activation.** Iris owns the release decision and supplies the approved
-provider target and artifact receipt. Automations rechecks the receipt and
-executes the authorized changes using a scoped identity.
+**Hold activation** through the EduFest workshop on 5 December 2026 and the
+gateway freeze on 2–5 December 2026. Iris owns the release decision and
+supplies the approved provider target and artifact receipt. Automations
+rechecks the receipt and executes the authorized changes using a scoped
+identity.
 
-Attach only `worlds.tuturuuu.com`, the Worlds namespace apex, to the
-`tuturuuu-worlds` Worker as a Cloudflare Workers Custom Domain. The DNS zone to
-confirm is `tuturuuu.com`. The Worker is the origin, and Cloudflare manages the
-attachment's DNS record and edge certificate. This plan omits a zone Workers
-Route, origin DNS placeholders, wildcard records and routes, preview hostnames,
-and customer domains. A competing route can still intercept a Custom Domain,
-so inventory must cover all matching route patterns.
+The product shell is the `/worlds` mount at `https://tuturuuu.com/worlds`.
+That mount is the viewer, Mind, Labs, and Studio entry. Do not attach
+`worlds.tuturuuu.com` as the apex viewer. The DNS zone to confirm for any
+later published-host attachment is `tuturuuu.com`. Omit a zone Workers Route,
+origin DNS placeholders, wildcard records and routes, and preview hostnames.
+A competing route can still intercept a Custom Domain, so inventory must
+cover all matching route patterns.
 [Cloudflare Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+
+Published user worlds stay off the apex. Their only hosts are
+`<label>.worlds.tuturuuu.com` and verified custom domains.
+`isOffApexPublishedWorldHost` in `packages/worlds` rejects `tuturuuu.com`,
+`www.tuturuuu.com`, names ending in `.internal`, `localhost`, and IP
+literals. A published world never shares an origin with `tuturuuu.com`.
+Regression coverage is `packages/worlds/src/sections.test.ts`.
+
+`WorldRoom` and `LabsRoom` each need a reviewed Durable Object migration
+acknowledgement before that class takes production traffic. Some class
+migrations cannot roll back to a version on the other side of the change.
+Keep the prior immutable Worker version until that acknowledgement is
+recorded.
+[Cloudflare Durable Object class exports](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)
 
 ## Preflight evidence
 
@@ -62,20 +78,23 @@ bindings for its release scope.
    `workers.dev` and previews disabled. Reuse the approved version if it is
    already active. Confirm version and bindings by provider readback before
    attaching the hostname. Keep unrelated Worker versions and ingress intact.
-4. Attach the Worker Domain with `PUT /accounts/{account_id}/workers/domains`
-   using the approved `zone_id`, `hostname: worlds.tuturuuu.com`,
-   `service: tuturuuu-worlds`, `enabled: true` and
+4. Leave `worlds.tuturuuu.com` unattached. The `/worlds` mount ships on the
+   `tuturuuu.com` origin. Attach a Worker Domain only for an approved
+   off-apex published host, with `PUT /accounts/{account_id}/workers/domains`
+   using the approved `zone_id`, the exact `<label>.worlds.tuturuuu.com` or
+   custom hostname, `service: tuturuuu-worlds`, `enabled: true` and
    `previews_enabled: false`. Use the default production service environment
    confirmed by inventory. Capture the returned domain ID and certificate ID
    when present, and read back the exact attachment. This operation provisions
    DNS and TLS through Cloudflare. The API call can start ingress before the
-   final probes, so attach only after staging acceptance and rollback rehearsal.
+   final probes, so attach only after staging acceptance, the `WorldRoom` and
+   `LabsRoom` migration acknowledgements, and rollback rehearsal.
    [Attach Worker Domain API](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/)
 5. Verify the exact domain, zone and service association and the deployed
    version. Query A, AAAA and CNAME from both authoritative servers and an
    independent resolver. Allow for negative caching within the approved
    deadline. Verify the SNI handshake, certificate SAN, chain and dates using
-   the real public hostname. Fetch `https://worlds.tuturuuu.com/` without
+   the real public hostname. Fetch `https://tuturuuu.com/worlds` without
    certificate overrides. Check the viewer marker and expected first-party
    assets against the staging baseline and tie probes to the deployed version.
    Verify that a spoofed forwarding header cannot change the result and that
@@ -121,10 +140,10 @@ while retaining room state. [Cloudflare Durable Object class exports](https://de
 
 ## Later hostname phases
 
-Treat `<label>.worlds.tuturuuu.com` as a separate managed namespace rollout with
-explicit workspace and world assignments, TLS coverage at that depth, and an
-HTTP adapter that resolves trusted request hostnames. The viewer apex
-attachment grants no published-world binding.
+`<label>.worlds.tuturuuu.com` and verified custom domains are only for
+off-apex published worlds. Assign each default hostname to one workspace and
+world, cover TLS at that depth, and resolve the trusted request hostname.
+The `/worlds` mount on `tuturuuu.com` grants no published-world binding.
 
 For customer-managed domains, approve Cloudflare for SaaS onboarding separately.
 Confirm the active fallback origin or exact custom origin and the customer DNS

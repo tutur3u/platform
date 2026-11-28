@@ -5,10 +5,23 @@ description: Hostname ownership, published-world routing, and the Automations de
 
 ## Public hostname policy
 
-The viewer entry point is `worlds.tuturuuu.com`. The proposed default namespace
-for published worlds is `<label>.worlds.tuturuuu.com`. A default hostname must
-be assigned explicitly to a workspace and world. The namespace apex stays
-available for the viewer, and the entire namespace is reserved for the platform.
+The product shell is `https://tuturuuu.com/worlds`. Published user worlds never
+run on that origin. The only published hosts are `<label>.worlds.tuturuuu.com`
+and verified custom domains. A default hostname must be assigned explicitly to
+a workspace and world. `worlds.tuturuuu.com` is the namespace apex, not a
+published world and not the product shell. The `tuturuuu.com` zone, including
+`www.tuturuuu.com`, stays reserved for the platform.
+
+`packages/worlds` classifies that boundary.
+`isOffApexPublishedWorldHost` returns true for one DNS label under
+`worlds.tuturuuu.com` or for a valid custom domain, and false for
+`tuturuuu.com`, `www.tuturuuu.com`, `worlds.tuturuuu.com`, other
+`*.tuturuuu.com` names, names ending in `.internal`, `localhost`, and IP
+literals. `resolveCanonicalWorldsPath` keeps `/worlds/{explore|mind|labs|studio}`
+and rewrites `/worlds/hive` to `/worlds/labs`. It rejects `..`, `.`, `//`,
+`\`, control characters, and paths outside `/worlds`. Regression coverage is
+`packages/worlds/src/sections.test.ts` and
+`apps/worlds/src/hosting/hosting.test.ts`.
 
 The same public routing rule applies to default and custom hosts. Resolve the
 host to its exact binding, then resolve the binding to the current immutable

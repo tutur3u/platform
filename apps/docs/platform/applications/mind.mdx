@@ -1,13 +1,20 @@
 ---
 title: Mind
-description: Mindboard satellite app for long-horizon planning, knowledge graphs, and AI-aided graph patches.
-updatedAt: "2026-08-10"
+description: Worlds Mind boards for long-horizon planning, knowledge graphs, and AI-aided graph patches.
+updatedAt: "2026-11-29"
 audience: users
 ---
 
-Mind lives in `apps/mind`, runs locally on port `7816`, and is served in
-production from `https://mind.tuturuuu.com`. Local development should use
-Portless at `https://mind.tuturuuu.localhost`; the legacy direct fallback is
+Mind boards are Tuturuuu Worlds Mind at
+`https://tuturuuu.com/worlds/mind/{wsId}` and
+`https://tuturuuu.com/worlds/mind/{wsId}/boards/{boardId}`. `apps/web` owns
+the canonical Mind REST and AI APIs. Worlds and other clients call them
+through `@tuturuuu/internal-api`. Product tables stay `private.mind_*`.
+
+The Mind satellite in `apps/mind` runs locally on port `7816` and is served
+from `https://mind.tuturuuu.com` while `worlds_consolidation` is closed for
+that workspace. Local development should use Portless at
+`https://mind.tuturuuu.localhost`; the direct fallback is
 `http://localhost:7816`.
 
 Mind is available to signed-in Tuturuuu users, not only internal
@@ -40,18 +47,21 @@ server-side search and "load more" pages. Do not reintroduce first-page-only
 catalog fetches or local-only filtering; matching models must remain reachable
 even when they are outside the initial response.
 
-## Dual-Host Parity
+## Worlds Mind
 
-Mind is available through both the standalone satellite host and the main web
-dashboard. The standalone route shape stays `/{wsId}` and
-`/{wsId}/boards/{boardId}`. Inside `apps/web`, the route shape is
-`/{wsId}/mind` and `/{wsId}/mind/boards/{boardId}`.
+The consolidated routes are `/worlds/mind/{wsId}` for the board library and
+`/worlds/mind/{wsId}/boards/{boardId}` for the studio. `/worlds/mind` with no
+workspace opens `/worlds/mind/personal`. The Worlds shell renders Mind when
+`WORLDS_CONSOLIDATION_ENABLED` is exactly `true`. Dashboard `/{wsId}/mind`
+and `/{wsId}/mind/boards/{boardId}` redirect to those Worlds paths when the
+`worlds_consolidation` feature flag is on for the workspace, or when the
+Worlds app mount is on. While that dashboard gate is closed, those routes
+open the Mind satellite at `/{wsId}` and `/{wsId}/boards/{boardId}` on
+`https://mind.tuturuuu.com`.
 
-Both hosts must render the same shared UI and use the same client logic from
-`@tuturuuu/mind-ui`. Keep `apps/mind` and the `apps/web` Mind routes as thin
-host wrappers for auth, workspace resolution, and route prefixing only. Future
-Mind feature work belongs in `packages/mind-ui` or the centralized Mind APIs so
-the standalone app and web-hosted app stay 1:1.
+`@tuturuuu/mind-ui` supplies the shared board UI. `apps/web` owns the
+canonical Mind handlers. Worlds renders the library and studio against those
+APIs. Feature work belongs in `packages/mind-ui` or the web Mind APIs.
 
 Board route-segment layouts that render Mind board routes must load
 `@xyflow/react/dist/style.css`, and the shared Mind shell must keep a concrete
@@ -64,8 +74,11 @@ embedded dashboard routes.
 
 The workspace index route is a **board library**, not the canvas studio:
 
-- **Web**: `/{wsId}/mind` lists boards (search, create, pick). Selecting or
-  creating a board navigates to `/{wsId}/mind/boards/{boardId}` for the studio.
+- **Worlds**: `/worlds/mind/{wsId}` lists boards. Selecting or creating a
+  board navigates to `/worlds/mind/{wsId}/boards/{boardId}` for the studio.
+- **Web, gate closed**: `/{wsId}/mind` lists boards and
+  `/{wsId}/mind/boards/{boardId}` is the studio route that redirects to the
+  satellite.
 - **Satellite**: `/{wsId}` is the same board library; `/{wsId}/boards/{boardId}`
   is the studio.
 
@@ -77,7 +90,9 @@ return to the index instead of showing an infinite loading state.
 
 ## API Ownership
 
-`apps/mind` owns its protected Mind product handlers:
+`apps/web` owns the canonical Mind REST and AI handlers. Clients, including
+Worlds Mind, call them through `@tuturuuu/internal-api`. Product rows stay in
+`private.mind_*`:
 
 - `/api/v1/workspaces/:wsId/mind/boards`
 - `/api/v1/workspaces/:wsId/mind/boards/:boardId`
@@ -87,7 +102,8 @@ return to the index instead of showing an infinite loading state.
 - `/api/v1/workspaces/:wsId/mind/ai/patches/:patchId/apply`
 - `/api/ai/mind`
 
-Exact local handlers win before the `/api/*` fallback rewrite. All remaining
+Worlds Mind does not keep a second write path. On the Mind satellite, an
+exact local handler wins before the `/api/*` fallback rewrite. All remaining
 API requests go to `apps/web` with their paths intact, including the shared
 workspace selector's `/api/workspaces/invitations` and `/api/workspaces/:wsId`
 reads. These unversioned routes still belong to Web; forwarding only `/api/v1/*`

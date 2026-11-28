@@ -50,3 +50,13 @@ export function objectsAt(world: World, point: Point): WorldObject[] {
     );
   });
 }
+
+export {
+  WORLDS_BASE_PATH,
+  WORLDS_LEGACY_SECTION_REDIRECTS,
+  WORLDS_SECTIONS,
+  isOffApexPublishedWorldHost,
+  resolveCanonicalWorldsPath,
+  type WorldsLegacySection,
+  type WorldsSection,
+} from './sections.ts';
