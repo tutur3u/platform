@@ -1,0 +1,58 @@
+name: Worlds Labs read-only inventory
+
+on:
+  workflow_dispatch:
+    inputs:
+      ack_id:
+        description: Approval record ID
+        type: string
+        required: true
+      include_hive_postgres:
+        description: Include Hive dedicated Postgres when a read-only credential is available
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worlds-labs-readonly-inventory
+  cancel-in-progress: false
+
+jobs:
+  readonly-inventory:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: worlds-labs-readonly-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Run read-only inventory
+        run: node scripts/worlds/run-readonly-inventory.mjs
+        env:
+          INVENTORY_ACK_ID: ${{ inputs.ack_id }}
+          INCLUDE_HIVE_POSTGRES: ${{ inputs.include_hive_postgres }}
+          WORLDS_LABS_READONLY_PRODUCTION_OIDC_EXCHANGE_URL: ${{ vars.WORLDS_LABS_READONLY_PRODUCTION_OIDC_EXCHANGE_URL }}
+          WORLDS_LABS_READONLY_PRODUCTION_OIDC_AUDIENCE: ${{ vars.WORLDS_LABS_READONLY_PRODUCTION_OIDC_AUDIENCE }}
+          WORLDS_LABS_READONLY_PRODUCTION_SUPABASE_DB_URL: ${{ secrets.WORLDS_LABS_READONLY_PRODUCTION_SUPABASE_DB_URL }}
+          WORLDS_LABS_READONLY_PRODUCTION_HIVE_DB_URL: ${{ secrets.WORLDS_LABS_READONLY_PRODUCTION_HIVE_DB_URL }}
+          WORLDS_LABS_READONLY_PRODUCTION_DB_CA_CERT: ${{ vars.WORLDS_LABS_READONLY_PRODUCTION_DB_CA_CERT }}
+          INVENTORY_OUTPUT_DIR: ${{ runner.temp }}/worlds-labs-inventory
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: worlds-labs-readonly-inventory
+          path: |
+            ${{ runner.temp }}/worlds-labs-inventory/inventory-summary.json
+            ${{ runner.temp }}/worlds-labs-inventory/inventory-summary.md
+          retention-days: 7
+          if-no-files-found: error

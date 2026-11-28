@@ -193,5 +193,6 @@
   "whiteboards-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "whiteboards-worker-secrets.yaml": ["always"],
   "workspace-cloudflare.yaml": ["path-filters"],
-  "workspace-permission-scope-contract.yaml": ["path-filters"]
+  "workspace-permission-scope-contract.yaml": ["path-filters"],
+  "worlds-labs-readonly-inventory.yaml": ["always"]
 }
