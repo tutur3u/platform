@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIMITS } from './core';
 import { type Operation, runOperation } from './environment-service';
 import type { EnvironmentName } from './projects';
+import { QUALIFIED_QUEUE_LIMIT } from './qualification';
 import { SqlEnvironmentStore } from './sql-store';
 import { meteredSql } from './test-support';
 
@@ -21,7 +22,10 @@ const WEIGHT: Record<string, number> = {
 
 const T0 = Date.UTC(2026, 10, 20, 12);
 
-function metered(environment: EnvironmentName = 'production') {
+function metered(
+  environment: EnvironmentName = 'production',
+  project = 'calendar'
+) {
   const { sql, meter } = meteredSql(WEIGHT);
   const store = new SqlEnvironmentStore(sql);
   let counter = 0;
@@ -33,7 +37,7 @@ function metered(environment: EnvironmentName = 'production') {
     const result = runOperation(
       store,
       (work) => work(),
-      { project: 'calendar', environment },
+      { project, environment },
       operation,
       now,
       newId
@@ -46,7 +50,7 @@ function metered(environment: EnvironmentName = 'production') {
       {
         op: 'create',
         input: {
-          project: 'calendar',
+          project,
           environment,
           lane,
           kind: 'deploy',
@@ -54,7 +58,14 @@ function metered(environment: EnvironmentName = 'production') {
           ref: 'refs/heads/production',
           plan: null,
           sourceDeploymentId: null,
-          artifact: null,
+          artifact:
+            project === 'upskii'
+              ? {
+                  kind: 'actions',
+                  id: 'fixture',
+                  digest: `sha256:${'a'.repeat(64)}`,
+                }
+              : null,
           logsUrl: null,
           actor: 'github:ci',
           runId,
@@ -124,6 +135,47 @@ describe('rows written per call', () => {
     expect(m.run({ op: 'stop', actor: 'op', reason: 'x' }, T0 + 5).rows).toBe(
       1
     );
+  });
+
+  it('bounds ready reads and the largest Upskii supersession', () => {
+    const m = metered('production', 'upskii');
+    let id = '';
+    for (let run = 1; run <= QUALIFIED_QUEUE_LIMIT; run++)
+      id = m.create(run, T0).value.deployment.id;
+    const ready = m.run({ op: 'ready' }, T0);
+    expect(ready.rows).toBe(1);
+    const liveSha = 'f'.repeat(40);
+    const claim = m.run(
+      {
+        op: 'claim',
+        id,
+        workerId: 'worker',
+        runId: QUALIFIED_QUEUE_LIMIT,
+        proof: {
+          liveSha,
+          ancestors: [liveSha, ...ready.value.queuedShas],
+          coveredByLive: false,
+        },
+      },
+      T0
+    );
+    expect(claim.rows).toBe(6);
+    const complete = m.run(
+      {
+        op: 'complete',
+        id,
+        runId: QUALIFIED_QUEUE_LIMIT,
+        input: {
+          grant: claim.value.grant,
+          outcome: 'succeeded',
+          url: null,
+          artifact: null,
+          failureReason: null,
+        },
+      },
+      T0
+    );
+    expect(complete.rows).toBe(6 + (QUALIFIED_QUEUE_LIMIT - 1) * 5);
   });
 
   it('pins resolving a marker', () => {

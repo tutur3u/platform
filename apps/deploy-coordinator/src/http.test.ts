@@ -150,13 +150,24 @@ describe('router', () => {
     ).toBe(403);
     expect(calls).toEqual([]);
 
-    const created = await request(path, { token, body: {} });
+    const liveSha = 'b'.repeat(40);
+    const body = {
+      artifact: {
+        kind: 'actions',
+        id: '1001',
+        digest: `sha256:${'c'.repeat(64)}`,
+      },
+    };
+    const created = await request(path, { token, body });
     expect(created.status).toBe(200);
     const { deployment } = await created.json();
     const claim = (credential: string) =>
       request(`${path}/${deployment.id}/claim`, {
         token: credential,
-        body: { workerId: 'upskii-test' },
+        body: {
+          workerId: 'upskii-test',
+          proof: { liveSha, ancestors: [liveSha], coveredByLive: false },
+        },
       });
     expect(
       (await claim(await signer.sign({ ...claims, run_attempt: '2' }))).status

@@ -1,3 +1,4 @@
+import { QUALIFIED_QUEUE_LIMIT } from './qualification';
 import type { Artifact, PlanRef } from './types';
 
 export const MAX_BODY_BYTES = 8_192;
@@ -125,6 +126,22 @@ export function artifact(value: unknown): Artifact | null {
       ),
     };
   });
+}
+
+export function qualificationProof(value: unknown) {
+  const input = object(value, 'proof');
+  const ancestors = input.ancestors;
+  if (
+    !Array.isArray(ancestors) ||
+    ancestors.length > QUALIFIED_QUEUE_LIMIT + 1 ||
+    typeof input.coveredByLive !== 'boolean'
+  )
+    throw new InvalidInput('Invalid qualification proof');
+  return {
+    liveSha: sha(input.liveSha),
+    ancestors: ancestors.map(sha),
+    coveredByLive: input.coveredByLive,
+  };
 }
 
 export function grant(value: unknown) {

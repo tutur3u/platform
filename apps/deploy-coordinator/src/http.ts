@@ -89,6 +89,17 @@ export async function handle(request: Request, env: RouterEnv) {
       }));
     if (rest.length === 1 && rest[0] === 'status' && method === 'GET')
       return await operatorCall(request, env, target, () => ({ op: 'status' }));
+    if (
+      rest.length === 1 &&
+      rest[0] === 'ready' &&
+      method === 'GET' &&
+      project.id === 'upskii'
+    ) {
+      if (environment !== 'production') return NOT_FOUND();
+      const claims = await ci(request, env, target);
+      if (claims instanceof Response) return claims;
+      return invoke(env, target, { op: 'ready' }, false);
+    }
     if (rest[0] !== 'deployments' && rest.length === 1 && method === 'POST') {
       if (rest[0] === 'stop')
         return await operatorCall(request, env, target, async (actor) => ({
@@ -308,7 +319,15 @@ async function ciAction(
   const runId = Number(claims.run_id);
   let operation: Operation;
   if (action === 'claim')
-    operation = { op: 'claim', id, workerId: v.workerId(body.workerId), runId };
+    operation = {
+      op: 'claim',
+      id,
+      workerId: v.workerId(body.workerId),
+      runId,
+      ...(target.project.id === 'upskii' && {
+        proof: v.qualificationProof(body.proof),
+      }),
+    };
   else if (action === 'heartbeat' || action === 'check')
     operation = { op: action, id, grant: v.grant(body.grant), runId };
   else if (action === 'skip')
@@ -324,6 +343,9 @@ async function ciAction(
         outcome,
         url: body.url == null ? null : v.httpsUrl(body.url),
         artifact: v.artifact(body.artifact),
+        ...(target.project.id === 'upskii' && {
+          failureSafe: body.failureSafe === true,
+        }),
         failureReason:
           body.failureReason == null ? null : v.code(body.failureReason),
       },

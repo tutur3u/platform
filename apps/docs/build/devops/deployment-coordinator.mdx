@@ -126,6 +126,32 @@ The flag ships off. Keep it off until the Upskii workflow reports immutable
 candidates and runs its production writes under a coordinator grant. Operators
 can inspect the lane through the existing authenticated snapshot endpoint.
 
+### Upskii qualified queue
+
+A qualified Upskii registration must carry an immutable artifact ID and
+digest. Failed build gates never register. An authenticated CI caller reads
+`GET /v1/projects/upskii/environments/production/ready` for the recorded live
+SHA and pending SHAs. The protected workflow checks the source and ancestry in
+its full Git checkout and sends the independently verified live provider SHA,
+the queue SHAs included in its commit, and whether its commit is already
+covered by live in the claim's `proof` object.
+
+The grant transaction compares that proof against the lane's current SHA and
+all ready entries. A candidate waits while a ready commit it does not contain
+is still queued. A successful publish supersedes only queued commits proven
+included at claim time. A failure verified to have left or restored the
+previous release passes `failureSafe: true` at completion and leaves older
+qualified releases eligible. An unverified failure or lease lapse stops the
+lane durably until an operator reconciles provider state. The queue admits up
+to 20 entries and retains each only until the configured queue deadline. A
+ready read costs one budget row. A completion that supersedes all 19 other
+entries from its grant snapshot writes at most 101 rows on a lane below the
+retention threshold.
+
+The trust flag stays off until the Upskii producer and executor implement
+this protocol. The existing protected workflow identity authenticates the
+ancestry report. A GitHub run number carries no ancestry evidence.
+
 ### Upskii enforcement criteria
 
 Keep `DEPLOY_COORDINATOR_UPSKII_ENABLED` off until the Upskii workflow sends

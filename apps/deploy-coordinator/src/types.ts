@@ -43,7 +43,14 @@ export type Grant = {
   leaseDeadline: string;
 };
 
+export type QualificationProof = {
+  liveSha: string;
+  ancestors: string[];
+  coveredByLive: boolean;
+};
+
 export type Attempt = Grant & {
+  coveredDeploymentIds?: string[];
   startedAt: number;
   leaseDeadlineMs: number;
 };
@@ -119,6 +126,7 @@ export type CompleteInput = {
   url: string | null;
   artifact: Artifact | null;
   failureReason: string | null;
+  failureSafe?: boolean;
 };
 
 export type ClaimDecision =

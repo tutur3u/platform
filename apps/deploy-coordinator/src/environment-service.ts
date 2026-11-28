@@ -1,3 +1,4 @@
+import { deploymentStatus } from './status';
 import { EnvironmentCore, type GrantRef } from './core';
 import { isEnvironment } from './projects';
 import type { EnvironmentStore } from './store';
@@ -6,6 +7,7 @@ import {
   CoordinatorError,
   type CreateInput,
   type Deployment,
+  type QualificationProof,
   type Result,
 } from './types';
 
@@ -16,10 +18,16 @@ export type CallContext = {
 };
 
 export type Operation =
-  | { op: 'snapshot' | 'status' }
+  | { op: 'snapshot' | 'status' | 'ready' }
   | { op: 'get'; id: string }
   | { op: 'create'; input: CreateInput }
-  | { op: 'claim'; id: string; workerId: string; runId: number | null }
+  | {
+      op: 'claim';
+      id: string;
+      workerId: string;
+      runId: number | null;
+      proof?: QualificationProof;
+    }
   | {
       op: 'heartbeat' | 'check';
       id: string;
@@ -58,10 +66,23 @@ const EXEMPT = new Set<Operation['op']>([
 
 export type Transact = <T>(work: () => T) => T;
 
-function dispatch(core: EnvironmentCore, operation: Operation, now: number) {
+function dispatch(
+  core: EnvironmentCore,
+  store: EnvironmentStore,
+  operation: Operation,
+  now: number
+) {
   switch (operation.op) {
+    case 'ready':
+      return {
+        currentSha: store.current('default')?.sha ?? null,
+        queuedShas: store
+          .queued('default')
+          .filter((item) => item.kind === 'deploy')
+          .map((item) => item.sha),
+      };
     case 'status':
-      return core.status();
+      return deploymentStatus(store);
     case 'snapshot':
       return core.snapshot();
     case 'get':
@@ -69,7 +90,13 @@ function dispatch(core: EnvironmentCore, operation: Operation, now: number) {
     case 'create':
       return core.create(operation.input, now);
     case 'claim':
-      return core.claim(operation.id, operation.workerId, operation.runId, now);
+      return core.claim(
+        operation.id,
+        operation.workerId,
+        operation.runId,
+        now,
+        operation.proof
+      );
     case 'check':
       return core.check(operation.id, operation.grant, operation.runId, now);
     case 'heartbeat':
@@ -138,7 +165,10 @@ export function runOperation(
         )
           throw new CoordinatorError('NOT_FOUND');
       }
-      return { ok: true as const, value: dispatch(core, operation, now) };
+      return {
+        ok: true as const,
+        value: dispatch(core, store, operation, now),
+      };
     });
   } catch (error) {
     if (error instanceof CoordinatorError)

@@ -27,7 +27,8 @@
       "DEPLOY_COORDINATOR_CI_ENABLED": "false",
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
-      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722"
+      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
+      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
     },
     "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
     "durableObjects": {
@@ -66,7 +67,8 @@
     "vars": {
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
-      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722"
+      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
+      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
     },
     "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
     "durableObjects": {

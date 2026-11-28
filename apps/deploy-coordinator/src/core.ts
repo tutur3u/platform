@@ -1,4 +1,5 @@
 import type { EnvironmentName } from './projects';
+import { assertQualifiedCapacity, checkQualification } from './qualification';
 import { defaultMeta, type EnvironmentStore } from './store';
 import {
   type ClaimDecision,
@@ -10,6 +11,7 @@ import {
   type EnvironmentSnapshot,
   type Grant,
   type Lane,
+  type QualificationProof,
 } from './types';
 
 export const LIMITS = {
@@ -46,6 +48,10 @@ export class EnvironmentCore {
     private readonly newId: () => string
   ) {}
 
+  #qualifiedQueue() {
+    return this.project === 'upskii' && this.environment === 'production';
+  }
+
   // Counts the call against the durable daily budget before any other work.
   // An exhausted budget rejects without writing. Exempt calls (operator stop,
   // resume and reads) are neither counted nor rejected, so they write no rows.
@@ -59,12 +65,16 @@ export class EnvironmentCore {
     if (used === null) fail('BUDGET_EXHAUSTED');
   }
 
-  // Applies lease lapses and queue expiry. Runs at the start of every call so
-  // nothing needs to be scheduled.
   settle(now: number) {
     for (const deployment of this.store.publishing()) {
       const attempt = deployment.attempt;
       if (!attempt || now <= attempt.leaseDeadlineMs + LIMITS.graceMs) continue;
+      if (this.#qualifiedQueue())
+        this.stop(
+          'coordinator',
+          'Publish lease lapsed; reconcile provider state',
+          now
+        );
       deployment.status = 'unknown';
       deployment.failureReason = 'LEASE_LAPSED';
       this.#finish(deployment, now);
@@ -91,6 +101,8 @@ export class EnvironmentCore {
         fail('CONFLICT', 'Idempotency key reused with a different body');
       return { deployment: existing, created: false };
     }
+    if (this.#qualifiedQueue() && input.kind === 'deploy')
+      assertQualifiedCapacity(input, this.store);
     const lane = this.#lane(input.lane, now);
     const laneIsOpen =
       lane.lockDeploymentId !== null ||
@@ -132,7 +144,7 @@ export class EnvironmentCore {
       finishedAt: null,
     };
 
-    if (input.kind === 'deploy') {
+    if (input.kind === 'deploy' && !this.#qualifiedQueue()) {
       const newest = this.store.maxDeployRunId(input.lane);
       if (input.runId !== null && newest !== null && input.runId < newest) {
         deployment.status = 'superseded';
@@ -152,7 +164,13 @@ export class EnvironmentCore {
     return { deployment, created: true };
   }
 
-  claim(id: string, workerId: string, runId: number | null, now: number) {
+  claim(
+    id: string,
+    workerId: string,
+    runId: number | null,
+    now: number,
+    proof?: QualificationProof
+  ) {
     const deployment = this.#owned(id, runId);
     const lane = this.#lane(deployment.lane, now);
     const meta = this.store.readMeta();
@@ -194,16 +212,41 @@ export class EnvironmentCore {
         retryAfterSeconds: wait,
         blockedBy: lane.lockDeploymentId,
       } satisfies ClaimDecision;
-    // Oldest claimable first. Promotion and rollback markers are resolved by
-    // operators rather than claimed by CI, so a queued marker never holds a
-    // deploy behind it; resolving a marker requires a free lane instead.
-    const first = this.store
-      .queued(deployment.lane)
-      .find(
+    const queue = this.store.queued(deployment.lane);
+    let coveredDeploymentIds: string[] | undefined;
+    let first: Deployment | undefined;
+    if (this.#qualifiedQueue() && deployment.kind === 'deploy') {
+      if (!proof || !deployment.artifact?.digest)
+        fail(
+          'INVALID_STATE',
+          'Qualified deploy requires ancestry and sealed artifact'
+        );
+      const current = this.store.current(lane.lane);
+      const qualification = checkQualification(
+        deployment,
+        queue,
+        current,
+        proof
+      );
+      if (qualification.coveredByLive) {
+        deployment.status = 'superseded';
+        deployment.supersededBy = current?.id ?? null;
+        deployment.failureReason = 'ALREADY_COVERED_BY_LIVE';
+        this.#finish(deployment, now);
+        return {
+          decision: 'superseded',
+          supersededBy: deployment.supersededBy,
+        } satisfies ClaimDecision;
+      }
+      first = qualification.blockedBy;
+      coveredDeploymentIds = qualification.coveredDeploymentIds;
+    } else {
+      first = queue.find(
         (queued) =>
           !(lane.held && queued.kind === 'deploy') &&
           (deployment.kind !== 'deploy' || queued.kind === 'deploy')
       );
+    }
     if (first && first.id !== deployment.id)
       return {
         decision: 'wait',
@@ -226,6 +269,7 @@ export class EnvironmentCore {
       leaseDeadline: new Date(leaseDeadlineMs).toISOString(),
       startedAt: now,
       leaseDeadlineMs,
+      ...(coveredDeploymentIds && { coveredDeploymentIds }),
     };
     deployment.updatedAt = now;
     this.store.writeLane(lane);
@@ -271,10 +315,33 @@ export class EnvironmentCore {
     now: number
   ) {
     const deployment = this.#owned(id, runId);
+    if (
+      this.#qualifiedQueue() &&
+      (deployment.status === 'publishing' || deployment.status === 'unknown') &&
+      input.outcome === 'failed' &&
+      !input.failureSafe
+    ) {
+      this.#matching(deployment, input.grant);
+      if (deployment.status === 'unknown') return deployment;
+      this.stop(
+        'coordinator',
+        'Publish outcome needs provider reconciliation',
+        now
+      );
+      deployment.status = 'unknown';
+      deployment.failureReason = 'PUBLISH_OUTCOME_UNKNOWN';
+      this.#finish(deployment, now);
+      return deployment;
+    }
     if (deployment.status === 'publishing') {
       this.#matching(deployment, input.grant);
       this.#applyOutcome(deployment, input);
       this.#finish(deployment, now);
+      if (
+        input.outcome === 'succeeded' &&
+        deployment.attempt?.coveredDeploymentIds
+      )
+        this.#supersedeQueuedDeploys(deployment.lane, deployment, now);
       return deployment;
     }
     if (
@@ -291,6 +358,12 @@ export class EnvironmentCore {
       deployment.reconciled = true;
       deployment.updatedAt = now;
       this.store.writeDeployment(deployment);
+      if (
+        input.outcome === 'succeeded' &&
+        deployment.attempt?.coveredDeploymentIds &&
+        this.store.current(deployment.lane)?.id === deployment.id
+      )
+        this.#supersedeQueuedDeploys(deployment.lane, deployment, now);
       return deployment;
     }
     fail('STALE_GRANT');
@@ -458,34 +531,6 @@ export class EnvironmentCore {
     return next;
   }
 
-  status() {
-    const summary = (deployment: Deployment) => ({
-      sha: deployment.sha,
-      status: deployment.status,
-      reason: deployment.failureReason,
-      logsUrl: deployment.logsUrl,
-    });
-    return {
-      stopped: this.store.readMeta().stopped,
-      lanes: this.store.listLanes().map((lane) => {
-        const active = lane.lockDeploymentId
-          ? this.store.readDeployment(lane.lockDeploymentId)
-          : null;
-        const queued = this.store.queued(lane.lane);
-        const failure = this.store.lastFailure(lane.lane);
-        return {
-          lane: lane.lane,
-          held: lane.held,
-          currentSha: this.store.current(lane.lane)?.sha ?? null,
-          inFlight: active ? summary(active) : null,
-          queuedCount: queued.length,
-          queued: queued.slice(0, LIMITS.snapshotPerLane).map(summary),
-          lastFailure: failure ? summary(failure) : null,
-        };
-      }),
-    };
-  }
-
   snapshot(): EnvironmentSnapshot {
     return {
       meta: this.store.readMeta(),
@@ -501,6 +546,7 @@ export class EnvironmentCore {
     const {
       startedAt: _started,
       leaseDeadlineMs: _ms,
+      coveredDeploymentIds: _covered,
       ...grant
     } = deployment.attempt ?? fail('INVALID_STATE');
     return {
@@ -582,10 +628,12 @@ export class EnvironmentCore {
     for (const queued of this.store.queued(lane)) {
       if (queued.kind !== 'deploy') continue;
       if (
-        by.kind === 'deploy' &&
-        by.runId !== null &&
-        queued.runId !== null &&
-        queued.runId > by.runId
+        by.attempt?.coveredDeploymentIds
+          ? !by.attempt.coveredDeploymentIds.includes(queued.id)
+          : by.kind === 'deploy' &&
+            by.runId !== null &&
+            queued.runId !== null &&
+            queued.runId > by.runId
       )
         continue;
       queued.status = 'superseded';
