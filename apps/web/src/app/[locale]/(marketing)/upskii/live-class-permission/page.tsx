@@ -12,9 +12,9 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { canUserLinkUpskii } from '@/lib/integrations/upskii/access';
-import { auditLinkEvent } from '@/lib/integrations/upskii/link-service';
 import { createExternalAccountLinkStore } from '@/lib/integrations/upskii/link-store';
 import { liveClassStore } from '@/lib/integrations/upskii/live-class-store';
+import { LiveClassPermissionToggle } from './permission-toggle';
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -27,38 +27,6 @@ function consentPath(locale: string, linkId: string) {
 
 async function currentSession() {
   return resolveAuthenticatedSessionUser(await createClient());
-}
-
-async function changePermission(
-  locale: string,
-  expectedLinkId: string,
-  granted: boolean
-) {
-  'use server';
-  const { user } = await currentSession();
-  if (!user) redirect(consentPath(locale, expectedLinkId));
-
-  const admin = await createAdminClient({ noCookie: true });
-  const link = await createExternalAccountLinkStore(admin).findActiveByUser(
-    user.id
-  );
-  if (!link || link.id !== expectedLinkId)
-    redirect(consentPath(locale, expectedLinkId));
-  if (
-    granted &&
-    (!(await canUserLinkUpskii(admin, user.id, {
-      upskiiEmail: link.external_email,
-    })) ||
-      !(await canVerifiedAccountHostMeeting(user.id, user)))
-  )
-    redirect(consentPath(locale, expectedLinkId));
-
-  await liveClassStore(admin).setGrant(link.id, granted);
-  auditLinkEvent(granted ? 'meet-consent-granted' : 'meet-consent-revoked', {
-    linkId: link.id,
-    userId: user.id,
-  });
-  redirect(consentPath(locale, expectedLinkId));
 }
 
 type Props = {
@@ -127,16 +95,17 @@ async function PermissionContent({ params, searchParams }: Props) {
             </p>
           )}
           {link && (granted || entitled) && (
-            <form
-              action={changePermission.bind(null, locale, link.id, !granted)}
-            >
-              <p className="mb-3 text-sm text-muted-foreground" role="status">
-                {t(granted ? 'granted' : 'not_granted')}
-              </p>
-              <Button type="submit" variant={granted ? 'outline' : 'default'}>
-                {t(granted ? 'revoke' : 'allow')}
-              </Button>
-            </form>
+            <LiveClassPermissionToggle
+              granted={granted}
+              labels={{
+                allow: t('allow'),
+                failed: t('update_failed'),
+                granted: t('granted'),
+                notGranted: t('not_granted'),
+                revoke: t('revoke'),
+              }}
+              linkId={link.id}
+            />
           )}
           <Button asChild variant="link">
             <a href="https://app.upskii.com/settings/integrations">

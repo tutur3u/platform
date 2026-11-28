@@ -22036,7 +22036,8 @@
     "not_granted": "Cần cấp quyền.",
     "not_linked": "Trước tiên, hãy liên kết tài khoản Tuturuuu này trong phần tích hợp Upskii.",
     "revoke": "Thu hồi quyền",
-    "title": "Quyền mở lớp trực tuyến trên Upskii"
+    "title": "Quyền mở lớp trực tuyến trên Upskii",
+    "update_failed": "Không thể cập nhật quyền. Hãy kiểm tra kết nối và thử lại."
   },
   "usage": {
     "ai_automation": "AI & Tự động hóa",

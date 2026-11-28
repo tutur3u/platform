@@ -22029,7 +22029,8 @@
     "not_granted": "Permission required.",
     "not_linked": "Link this Tuturuuu account in Upskii integrations first.",
     "revoke": "Revoke permission",
-    "title": "Upskii live class permission"
+    "title": "Upskii live class permission",
+    "update_failed": "Could not update the permission. Check your connection and try again."
   },
   "usage": {
     "ai_automation": "AI & Automation",

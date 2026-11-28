@@ -51,6 +51,18 @@ its QR code. The link can admit anonymous guests in every future session
 while the host keeps guest join and automatic admission enabled. Share it
 with that audience in mind.
 
+The permission page (`/upskii/live-class-permission?link=<link id>`) calls its
+server action with plain values (the link id and the target state), never as a
+form submission. A FormData action call sends a multipart body that the
+`tuturuuu.com` zone's Cloudflare OWASP Core Ruleset can score past
+`949110: Inbound Anomaly Score Exceeded`, more often with a signed-in cookie
+set. The edge then answers with its HTML 403 block page before the gateway, so
+Web logs show no POST, no grant row is written, and an unhandled action error
+would surface as the Tuturuuu error page. If the action is blocked or fails, the page
+keeps the error inline with a retry. Diagnose a repeat by its Ray ID in
+Security Analytics, as described under
+[Edge WAF exception for media uploads](/platform/features/external-project-studio#edge-waf-exception-for-media-uploads).
+
 The Supabase room initializer serializes starts per class and binds the mapping
 to the original teacher. The Meet realtime Worker owns first-use settings and
 the connected-host check. The integration tests cover strict request fields,
@@ -271,6 +283,12 @@ reason }`, with no emails or tokens. Revoked rows keep the history.
 
 ## Regression coverage
 
+- `apps/web/src/app/[locale]/(marketing)/upskii/live-class-permission/actions.test.ts`
+  and `permission-toggle.test.tsx`: the consent action takes only a link id and
+  a boolean (FormData is refused), re-checks the session, active link, link
+  access and hosting entitlement, and reports a store failure as a result. The
+  button sends no form, and a failed or blocked call stays on the page as a
+  retryable alert.
 - `apps/web/src/lib/integrations/upskii/link-service.test.ts`: idempotent
   relink, both `LINK_CONFLICT` sides, relink after disconnect, provider unlink
   limited to its own user and a valid link id, and read tokens refused when
