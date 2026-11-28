@@ -12,6 +12,7 @@ import {
   CLI_LOGIN_START_PATH,
 } from './src/lib/auth/cli-login-page-headers';
 import { nativeIntegrityFramablePaths } from './src/lib/native-integrity/frame-policy';
+import { createUpskiiLiveClassPermissionRedirects } from './src/lib/integrations/upskii/live-class-permission-path';
 import { createProductMarketingRedirects } from './src/lib/product-marketing-redirects';
 import { createSatelliteApiRewrites } from './src/lib/satellite-api-rewrites';
 
@@ -173,7 +174,10 @@ export function createWebNextConfig({
       ],
     },
     async redirects() {
-      return createProductMarketingRedirects();
+      return [
+        ...createProductMarketingRedirects(),
+        ...createUpskiiLiveClassPermissionRedirects(),
+      ];
     },
     async headers() {
       return [

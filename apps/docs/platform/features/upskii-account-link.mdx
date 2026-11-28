@@ -51,8 +51,12 @@ its QR code. The link can admit anonymous guests in every future session
 while the host keeps guest join and automatic admission enabled. Share it
 with that audience in mind.
 
-The permission page (`/upskii/live-class-permission?link=<link id>`) calls its
-server action with plain values (the link id and the target state), never as a
+The permission page is
+`/integrations/upskii/live-class-permission?link=<link id>` (Vietnamese under
+`/vi/`). The earlier `/upskii/live-class-permission` path, with or without a
+locale prefix, answers with a permanent 308 redirect that keeps the query, so
+links already sent from Upskii keep working. The page calls its server action
+with plain values (the link id and the target state), never as a
 form submission. A FormData action call sends a multipart body that the
 `tuturuuu.com` zone's Cloudflare OWASP Core Ruleset can score past
 `949110: Inbound Anomaly Score Exceeded`, more often with a signed-in cookie
@@ -283,7 +287,7 @@ reason }`, with no emails or tokens. Revoked rows keep the history.
 
 ## Regression coverage
 
-- `apps/web/src/app/[locale]/(marketing)/upskii/live-class-permission/actions.test.ts`
+- `apps/web/src/app/[locale]/(marketing)/integrations/upskii/live-class-permission/actions.test.ts`
   and `permission-toggle.test.tsx`: the consent action takes only a link id and
   a boolean (FormData is refused), re-checks the session, active link, link
   access and hosting entitlement, and reports a store failure as a result. The

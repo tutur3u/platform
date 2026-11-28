@@ -12,7 +12,9 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { canUserLinkUpskii } from '@/lib/integrations/upskii/access';
+import { isLinkId } from '@/lib/integrations/upskii/link-service';
 import { createExternalAccountLinkStore } from '@/lib/integrations/upskii/link-store';
+import { upskiiLiveClassPermissionPath } from '@/lib/integrations/upskii/live-class-permission-path';
 import { liveClassStore } from '@/lib/integrations/upskii/live-class-store';
 import { LiveClassPermissionToggle } from './permission-toggle';
 
@@ -20,10 +22,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };
-
-function consentPath(locale: string, linkId: string) {
-  return `/${locale === 'vi' ? 'vi/' : ''}upskii/live-class-permission?link=${encodeURIComponent(linkId)}`;
-}
 
 async function currentSession() {
   return resolveAuthenticatedSessionUser(await createClient());
@@ -51,13 +49,11 @@ async function PermissionContent({ params, searchParams }: Props) {
     getTranslations('upskii-live-class-permission'),
   ]);
   const expectedLinkId =
-    typeof search.link === 'string' && /^[0-9a-f-]{36}$/iu.test(search.link)
-      ? search.link
-      : '';
+    typeof search.link === 'string' && isLinkId(search.link) ? search.link : '';
   if (!user && expectedLinkId) {
     const localePrefix = locale === 'vi' ? '/vi' : '';
     redirect(
-      `${localePrefix}/login?nextUrl=${encodeURIComponent(consentPath(locale, expectedLinkId))}`
+      `${localePrefix}/login?nextUrl=${encodeURIComponent(upskiiLiveClassPermissionPath(locale, expectedLinkId))}`
     );
   }
 
