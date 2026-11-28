@@ -50,8 +50,7 @@ export const HARD_FILE_LIMITS: FileLimits = Object.freeze({
 export function resolveFileLimits(override?: Partial<FileLimits>): FileLimits {
   const limits: FileLimits = {
     maxInputBytes: override?.maxInputBytes ?? HARD_FILE_LIMITS.maxInputBytes,
-    maxOutputBytes:
-      override?.maxOutputBytes ?? HARD_FILE_LIMITS.maxOutputBytes,
+    maxOutputBytes: override?.maxOutputBytes ?? HARD_FILE_LIMITS.maxOutputBytes,
     maxExpandedBytes:
       override?.maxExpandedBytes ?? HARD_FILE_LIMITS.maxExpandedBytes,
     maxSheets: override?.maxSheets ?? HARD_FILE_LIMITS.maxSheets,
@@ -62,7 +61,11 @@ export function resolveFileLimits(override?: Partial<FileLimits>): FileLimits {
     maxCellChars: override?.maxCellChars ?? HARD_FILE_LIMITS.maxCellChars,
     maxZipEntries: override?.maxZipEntries ?? HARD_FILE_LIMITS.maxZipEntries,
   };
-  assertLimit(limits.maxInputBytes, HARD_FILE_LIMITS.maxInputBytes, 'maxInputBytes');
+  assertLimit(
+    limits.maxInputBytes,
+    HARD_FILE_LIMITS.maxInputBytes,
+    'maxInputBytes'
+  );
   assertLimit(
     limits.maxOutputBytes,
     HARD_FILE_LIMITS.maxOutputBytes,
@@ -77,9 +80,21 @@ export function resolveFileLimits(override?: Partial<FileLimits>): FileLimits {
   assertLimit(limits.maxRows, HARD_FILE_LIMITS.maxRows, 'maxRows');
   assertLimit(limits.maxColumns, HARD_FILE_LIMITS.maxColumns, 'maxColumns');
   assertLimit(limits.maxCells, HARD_FILE_LIMITS.maxCells, 'maxCells');
-  assertLimit(limits.maxGridCells, HARD_FILE_LIMITS.maxGridCells, 'maxGridCells');
-  assertLimit(limits.maxCellChars, HARD_FILE_LIMITS.maxCellChars, 'maxCellChars');
-  assertLimit(limits.maxZipEntries, HARD_FILE_LIMITS.maxZipEntries, 'maxZipEntries');
+  assertLimit(
+    limits.maxGridCells,
+    HARD_FILE_LIMITS.maxGridCells,
+    'maxGridCells'
+  );
+  assertLimit(
+    limits.maxCellChars,
+    HARD_FILE_LIMITS.maxCellChars,
+    'maxCellChars'
+  );
+  assertLimit(
+    limits.maxZipEntries,
+    HARD_FILE_LIMITS.maxZipEntries,
+    'maxZipEntries'
+  );
   return limits;
 }
 

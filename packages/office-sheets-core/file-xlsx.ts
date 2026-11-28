@@ -87,7 +87,10 @@ export function inspectXlsxDeclaredExpansion(
     throw archive('XLSX input must be bytes');
   }
   if (input.byteLength > limits.maxInputBytes) {
-    throw new SheetFileError('input-bytes', 'XLSX input exceeds the byte limit');
+    throw new SheetFileError(
+      'input-bytes',
+      'XLSX input exceeds the byte limit'
+    );
   }
   const eocd = findEocd(input);
   if (eocd >= 20 && readU32(input, eocd - 20) === ZIP64_LOCATOR) {
@@ -177,7 +180,11 @@ interface CentralEntry {
   readonly next: number;
 }
 
-function readCentral(bytes: Uint8Array, cursor: number, eocd: number): CentralEntry {
+function readCentral(
+  bytes: Uint8Array,
+  cursor: number,
+  eocd: number
+): CentralEntry {
   if (readU32(bytes, cursor) !== CENTRAL) {
     throw archive('bad central directory signature');
   }
@@ -195,7 +202,12 @@ function readCentral(bytes: Uint8Array, cursor: number, eocd: number): CentralEn
   const extraStart = nameStart + nameLength;
   const commentStart = extraStart + extraLength;
   const next = commentStart + commentLength;
-  if (nameStart > eocd || extraStart > eocd || commentStart > eocd || next > eocd) {
+  if (
+    nameStart > eocd ||
+    extraStart > eocd ||
+    commentStart > eocd ||
+    next > eocd
+  ) {
     throw archive('central directory entry is truncated');
   }
   assertFlags(flags);
@@ -292,7 +304,10 @@ function assertName(name: Uint8Array): void {
     const atEnd = index === name.length;
     const byte = atEnd ? 0x2f : name[index];
     if (byte === undefined) throw archive('ZIP entry name is not portable');
-    if (!atEnd && (byte === 0 || byte < 0x20 || byte === 0x7f || byte === 0x3a)) {
+    if (
+      !atEnd &&
+      (byte === 0 || byte < 0x20 || byte === 0x7f || byte === 0x3a)
+    ) {
       throw archive('ZIP entry name is not portable');
     }
     if (byte === 0x5c) throw archive('ZIP entry name is not portable');

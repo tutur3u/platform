@@ -13,7 +13,10 @@ import {
 } from './file-csv.js';
 
 const text = (value: string) => ({ kind: 'string' as const, text: value });
-const formula = (value: string) => ({ kind: 'formula' as const, formula: value });
+const formula = (value: string) => ({
+  kind: 'formula' as const,
+  formula: value,
+});
 const cell = (
   column: number,
   row: number,
@@ -117,6 +120,14 @@ describe('CSV formula boundary', () => {
     expect(formulaCell?.value).toEqual(formula('=SUM(A1)'));
   });
 
+  it('bounds encoded output including punctuation and multibyte text', () => {
+    const source = book([cell(0, 0, text('é')), cell(0, 1, text('x'))]);
+    expect(exportCsv(source, { maxOutputBytes: 8 })).toBe('"é","x"');
+    expect(capture(() => exportCsv(source, { maxOutputBytes: 7 })).code).toBe(
+      'output-bytes'
+    );
+  });
+
   it('imports every field as a string, including formula-looking text', () => {
     const imported = importCsv('=1+1,"\'=SUM(A1)"\r\n"-2",x', parser);
     expect(imported.sheets).toEqual([
@@ -130,9 +141,9 @@ describe('CSV formula boundary', () => {
         ],
       },
     ]);
-    expect(imported.sheets[0]?.cells.some((item) => item.value.kind === 'formula')).toBe(
-      false
-    );
+    expect(
+      imported.sheets[0]?.cells.some((item) => item.value.kind === 'formula')
+    ).toBe(false);
   });
 
   it('round-trips safe text and keeps the export guard on a second pass', () => {
@@ -151,7 +162,9 @@ describe('CSV formula boundary', () => {
     ]);
     expect(exportCsv(imported)).toBe(csv);
     expect(exportCsv(book([]))).toBe('');
-    expect(importCsv('', parser).sheets).toEqual([{ name: 'Sheet1', cells: [] }]);
+    expect(importCsv('', parser).sheets).toEqual([
+      { name: 'Sheet1', cells: [] },
+    ]);
   });
 });
 
@@ -181,9 +194,9 @@ describe('injected PapaParse', () => {
     const failing: PapaParseLike = {
       parse: () => ({ data: [], errors: [{ message: 'bad row' }] }),
     };
-    expect(capture(() => importCsv('x', csvParserFromPapa(failing))).message).toBe(
-      'bad row'
-    );
+    expect(
+      capture(() => importCsv('x', csvParserFromPapa(failing))).message
+    ).toBe('bad row');
     const typed: PapaParseLike = {
       parse: () => ({ data: [[1]], errors: [] }),
     };
@@ -202,21 +215,25 @@ describe('CSV bounds', () => {
         return parseCsv(value);
       },
     };
-    expect(capture(() => importCsv('hello', counting, { maxInputBytes: 4 })).code).toBe(
-      'input-bytes'
-    );
-    expect(calls).toBe(0);
-    expect(capture(() => importCsv('éé', counting, { maxInputBytes: 3 })).code).toBe(
-      'input-bytes'
-    );
     expect(
-      capture(() => importCsv('é', counting, { maxInputBytes: HARD_FILE_LIMITS.maxInputBytes + 1 }))
-        .code
+      capture(() => importCsv('hello', counting, { maxInputBytes: 4 })).code
+    ).toBe('input-bytes');
+    expect(calls).toBe(0);
+    expect(
+      capture(() => importCsv('éé', counting, { maxInputBytes: 3 })).code
+    ).toBe('input-bytes');
+    expect(
+      capture(() =>
+        importCsv('é', counting, {
+          maxInputBytes: HARD_FILE_LIMITS.maxInputBytes + 1,
+        })
+      ).code
     ).toBe('dimensions');
     expect(calls).toBe(0);
     expect(capture(() => importCsv('\uD800', counting)).code).toBe('csv-parse');
     expect(
-      capture(() => importCsv(Uint8Array.of(0xff, 0xfe, 0x61, 0x00), counting)).code
+      capture(() => importCsv(Uint8Array.of(0xff, 0xfe, 0x61, 0x00), counting))
+        .code
     ).toBe('csv-parse');
     expect(capture(() => importCsv(Uint8Array.of(0xff), counting)).code).toBe(
       'csv-parse'
@@ -229,21 +246,22 @@ describe('CSV bounds', () => {
     ]);
     expect(calls).toBe(1);
 
-    expect(capture(() => importCsv('a\nb\nc', parser, { maxRows: 2 })).code).toBe(
-      'dimensions'
-    );
-    expect(capture(() => importCsv('a,b,c', parser, { maxColumns: 2 })).code).toBe(
-      'dimensions'
-    );
+    expect(
+      capture(() => importCsv('a\nb\nc', parser, { maxRows: 2 })).code
+    ).toBe('dimensions');
+    expect(
+      capture(() => importCsv('a,b,c', parser, { maxColumns: 2 })).code
+    ).toBe('dimensions');
     expect(capture(() => importCsv('a,b', parser, { maxCells: 1 })).code).toBe(
       'dimensions'
     );
-    expect(capture(() => importCsv('abcd', parser, { maxCellChars: 3 })).code).toBe(
-      'value'
-    );
     expect(
-      capture(() => importCsv('a,b,c\nd,e,f\ng,h,i', parser, { maxGridCells: 8 }))
-        .message
+      capture(() => importCsv('abcd', parser, { maxCellChars: 3 })).code
+    ).toBe('value');
+    expect(
+      capture(() =>
+        importCsv('a,b,c\nd,e,f\ng,h,i', parser, { maxGridCells: 8 })
+      ).message
     ).toMatch(/rectangle/);
     expect(capture(() => importCsv('a\0b', parser)).code).toBe('value');
     expect(
@@ -259,10 +277,14 @@ describe('CSV bounds', () => {
     expect(
       capture(() => exportCsv(book([cell(20, 60_000, text('x'))]))).message
     ).toMatch(/rectangle/);
-    expect(capture(() => exportCsv(book([cell(0, 0, { kind: 'number', value: Infinity })]))).code).toBe(
-      'value'
+    expect(
+      capture(() =>
+        exportCsv(book([cell(0, 0, { kind: 'number', value: Infinity })]))
+      ).code
+    ).toBe('value');
+    expect(exportCsv(book([cell(0, 0, { kind: 'number', value: -0 })]))).toBe(
+      '"0"'
     );
-    expect(exportCsv(book([cell(0, 0, { kind: 'number', value: -0 })]))).toBe('"0"');
     expect(exportCsv(book([cell(0, 0, { kind: 'number', value: 1e21 })]))).toBe(
       `"${String(1e21)}"`
     );

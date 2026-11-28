@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type SheetFileWorkbook,
-  SheetFileError,
-} from './file-values.js';
+import { SheetFileError } from './file-limits.js';
+import type { SheetFileWorkbook } from './file-values.js';
 import {
   HARD_FILE_LIMITS,
   inspectXlsxDeclaredExpansion,
@@ -14,7 +12,10 @@ import {
 import * as xlsx from './file-xlsx.js';
 
 const text = (value: string) => ({ kind: 'string' as const, text: value });
-const formula = (value: string) => ({ kind: 'formula' as const, formula: value });
+const formula = (value: string) => ({
+  kind: 'formula' as const,
+  formula: value,
+});
 
 function capture(run: () => unknown): SheetFileError {
   try {
@@ -140,7 +141,13 @@ describe('XLSX license and closed import', () => {
     expect(XLSX_IMPORT.reason).toMatch(/Apache-2\.0/);
     expect(XLSX_IMPORT.reason).toMatch(/usz/);
     expect(XLSX_IMPORT.reason).toMatch(/does not authorize XLSX\.read/);
-    for (const name of ['importXlsx', 'readXlsx', 'parseXlsx', 'read', 'parse']) {
+    for (const name of [
+      'importXlsx',
+      'readXlsx',
+      'parseXlsx',
+      'read',
+      'parse',
+    ]) {
       expect(name in xlsx).toBe(false);
     }
   });
@@ -171,90 +178,112 @@ describe('declared XLSX expansion', () => {
       [
         {
           name: 'a.txt',
-          data: [0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          data: [
+            0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0,
+          ],
         },
       ],
       [1, 2, 3, 4]
     );
-    expect(inspectXlsxDeclaredExpansion(embedded).declaredUncompressedBytes).toBe(22);
+    expect(
+      inspectXlsxDeclaredExpansion(embedded).declaredUncompressedBytes
+    ).toBe(22);
   });
 
   it('rejects input size, declared expansion, and archives it cannot bound', () => {
     expect(
-      capture(() => inspectXlsxDeclaredExpansion(stored, { maxInputBytes: 8 })).code
+      capture(() => inspectXlsxDeclaredExpansion(stored, { maxInputBytes: 8 }))
+        .code
     ).toBe('input-bytes');
     const bomb = buildZip([
       { name: 'xl/sharedStrings.xml', data: [0], method: 8, usz: 101 },
     ]);
     expect(
-      capture(() => inspectXlsxDeclaredExpansion(bomb, { maxExpandedBytes: 100 })).message
+      capture(() =>
+        inspectXlsxDeclaredExpansion(bomb, { maxExpandedBytes: 100 })
+      ).message
     ).toMatch(/declared uncompressed size exceeds/);
     const pair = buildZip([
       { name: 'xl/a.xml', data: [0], method: 8, usz: 60 },
       { name: 'xl/b.xml', data: [0], method: 8, usz: 60 },
     ]);
     expect(
-      capture(() => inspectXlsxDeclaredExpansion(pair, { maxExpandedBytes: 100 })).message
-    ).toMatch(/declared uncompressed size exceeds/);
-    expect(capture(() => inspectXlsxDeclaredExpansion(Uint8Array.of(1, 2, 3))).message).toMatch(
-      /end record/
-    );
-    expect(
       capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [0], method: 8, usz: 0xffffffff }])
-        ).message
+        inspectXlsxDeclaredExpansion(pair, { maxExpandedBytes: 100 })
+      ).message
+    ).toMatch(/declared uncompressed size exceeds/);
+    expect(
+      capture(() => inspectXlsxDeclaredExpansion(Uint8Array.of(1, 2, 3)))
+        .message
+    ).toMatch(/end record/);
+    expect(
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([
+              { name: 'xl/a.xml', data: [0], method: 8, usz: 0xffffffff },
+            ])
+          ).message
       )
     ).toMatch(/ZIP64/);
     expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 1 }])
-        ).message
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 1 }])
+          ).message
       )
     ).toMatch(/ZIP flags/);
     expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 8 }])
-        ).message
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1, 2], flags: 8 }])
+          ).message
       )
     ).toMatch(/ZIP flags/);
     expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1, 2], method: 12, usz: 2 }])
-        ).message
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1, 2], method: 12, usz: 2 }])
+          ).message
       )
     ).toMatch(/compression method/);
     expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1, 2], usz: 9 }])
-        ).message
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1, 2], usz: 9 }])
+          ).message
       )
     ).toMatch(/stored entry sizes/);
     expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1, 2], localUsz: 4 }])
-        ).message
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1, 2], localUsz: 4 }])
+          ).message
       )
     ).toMatch(/local header disagrees/);
     expect(
-      capture(() => inspectXlsxDeclaredExpansion(buildZip([{ name: '../a.xml', data: [1] }])))
-        .message
-    ).toMatch(/not portable/);
-    expect(
-      capture(() =>
-        inspectXlsxDeclaredExpansion(pair, { maxZipEntries: 1 })
-      ).message
-    ).toMatch(/ZIP entry limit/);
-    expect(
       capture(() =>
         inspectXlsxDeclaredExpansion(
-          buildZip([{ name: 'xl/a.xml', data: [1], extra: [1, 0, 0, 0] }])
-        ).message
+          buildZip([{ name: '../a.xml', data: [1] }])
+        )
+      ).message
+    ).toMatch(/not portable/);
+    expect(
+      capture(() => inspectXlsxDeclaredExpansion(pair, { maxZipEntries: 1 }))
+        .message
+    ).toMatch(/ZIP entry limit/);
+    expect(
+      capture(
+        () =>
+          inspectXlsxDeclaredExpansion(
+            buildZip([{ name: 'xl/a.xml', data: [1], extra: [1, 0, 0, 0] }])
+          ).message
       )
     ).toMatch(/ZIP64 extras/);
     expect(
@@ -291,7 +320,14 @@ describe('typed XLSX write model', () => {
     expect(
       capture(() =>
         writeXlsx(
-          { sheets: [{ name: 'Data', cells: [{ column: 0, row: 0, value: formula('SUM') }] }] },
+          {
+            sheets: [
+              {
+                name: 'Data',
+                cells: [{ column: 0, row: 0, value: formula('SUM') }],
+              },
+            ],
+          },
           {
             write() {
               called = true;
@@ -313,7 +349,11 @@ describe('typed XLSX write model', () => {
     expect(seen).toEqual([formula('=SUM(A1)')]);
     expect(
       capture(() =>
-        writeXlsx(workbook, { write: () => new Uint8Array(30) }, { maxOutputBytes: 8 })
+        writeXlsx(
+          workbook,
+          { write: () => new Uint8Array(30) },
+          { maxOutputBytes: 8 }
+        )
       ).code
     ).toBe('output-bytes');
     expect(

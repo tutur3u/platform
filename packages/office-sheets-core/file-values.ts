@@ -83,7 +83,11 @@ function normalizeSheet(
   let previous: SheetFileCell | undefined;
   const clean: SheetFileCell[] = [];
   for (const cell of cells) {
-    if (!cell || typeof cell.column !== 'number' || typeof cell.row !== 'number') {
+    if (
+      !cell ||
+      typeof cell.column !== 'number' ||
+      typeof cell.row !== 'number'
+    ) {
       throw new SheetFileError('value', 'cell address is missing');
     }
     assertIndex(cell.column, limits.maxColumns, 'column');
@@ -118,7 +122,10 @@ function normalizeSheet(
   return { name: sheet.name, cells: clean };
 }
 
-function normalizeValue(value: SheetFileValue, limits: FileLimits): SheetFileValue {
+function normalizeValue(
+  value: SheetFileValue,
+  limits: FileLimits
+): SheetFileValue {
   if (!value || typeof value !== 'object') {
     throw new SheetFileError('value', 'cell value is missing');
   }

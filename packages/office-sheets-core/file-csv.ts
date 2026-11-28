@@ -83,13 +83,14 @@ export function exportCsv(
   workbook: SheetFileWorkbook,
   override?: Partial<FileLimits>
 ): string {
-  const normalized = normalizeSheetWorkbook(workbook, override);
+  const limits = resolveFileLimits(override);
+  const normalized = normalizeSheetWorkbook(workbook, limits);
   if (normalized.sheets.length > 1) {
     throw new SheetFileError('dimensions', 'CSV holds one sheet');
   }
   const sheet = normalized.sheets[0];
   if (!sheet || sheet.cells.length === 0) return '';
-  return renderSheet(sheet.cells);
+  return renderSheet(sheet.cells, limits.maxOutputBytes);
 }
 
 export function csvParserFromPapa(papa: PapaParseLike): CsvFieldParser {
@@ -108,7 +109,7 @@ export function csvParserFromPapa(papa: PapaParseLike): CsvFieldParser {
 /** Prefix text a spreadsheet would treat as a formula. Other text is unchanged. */
 export function guardCsvText(text: string): string {
   const head = text.trimStart();
-  const trigger = head.length > 0 && FORMULA_TRIGGERS.includes(head[0] ?? '');
+  const trigger = /^[ \f\v]*[\t\r]/.test(text) || FORMULA_TRIGGERS.includes(head[0] ?? '\0');
   return trigger ? `'${text}` : text;
 }
 
@@ -123,7 +124,8 @@ function decodeCsv(input: string | Uint8Array, maxInputBytes: number): string {
       'CSV input must be UTF-8 text or bytes'
     );
   }
-  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+  const bytes =
+    typeof input === 'string' ? new TextEncoder().encode(input) : input;
   if (bytes.byteLength > maxInputBytes) {
     throw new SheetFileError('input-bytes', 'CSV input exceeds the byte limit');
   }
@@ -146,7 +148,7 @@ function assertScalars(text: string): void {
     const code = text.charCodeAt(index);
     if (code >= 0xd800 && code <= 0xdbff) {
       const next = text.charCodeAt(index + 1);
-      if (next < 0xdc00 || next > 0xdfff) {
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
         throw new SheetFileError('csv-parse', 'CSV text has a lone surrogate');
       }
       index += 1;
@@ -164,7 +166,8 @@ function parseFields(
     return stringRows(parser.parse(text));
   } catch (error) {
     if (error instanceof SheetFileError) throw error;
-    const message = error instanceof Error ? error.message : 'CSV parser failed';
+    const message =
+      error instanceof Error ? error.message : 'CSV parser failed';
     throw new SheetFileError('csv-parse', message);
   }
 }
@@ -234,28 +237,42 @@ function workbookFromRows(
       cells.push({ column, row, value: { kind: 'string', text } });
     }
   }
-  return normalizeSheetWorkbook({
-    sheets: [{ name: CSV_SHEET, cells }],
-  }, limits);
+  return normalizeSheetWorkbook(
+    {
+      sheets: [{ name: CSV_SHEET, cells }],
+    },
+    limits
+  );
 }
 
-function renderSheet(cells: readonly SheetFileCell[]): string {
+function renderSheet(
+  cells: readonly SheetFileCell[],
+  maxOutputBytes: number
+): string {
   let maxColumn = 0;
   let maxRow = 0;
   for (const cell of cells) {
     if (cell.column > maxColumn) maxColumn = cell.column;
     if (cell.row > maxRow) maxRow = cell.row;
   }
+  const encoder = new TextEncoder();
   const lines: string[] = [];
   let index = 0;
+  let bytes = maxRow * 2 + (maxRow + 1) * maxColumn;
   for (let row = 0; row <= maxRow; row += 1) {
     const fields: string[] = [];
     for (let column = 0; column <= maxColumn; column += 1) {
       const cell = cells[index];
+      let field = '""';
       if (cell && cell.row === row && cell.column === column) {
-        fields.push(quoteCsvField(csvText(cell.value)));
+        field = quoteCsvField(csvText(cell.value));
         index += 1;
-      } else fields.push('""');
+      }
+      bytes += encoder.encode(field).byteLength;
+      if (bytes > maxOutputBytes) {
+        throw new SheetFileError('output-bytes', 'CSV output exceeds the byte limit');
+      }
+      fields.push(field);
     }
     lines.push(fields.join(','));
   }
