@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
-import { consumeStream, type LanguageModelUsage } from 'ai';
-import { after } from 'next/server';
+import type { LanguageModelUsage } from 'ai';
 import {
   type ChatCreditBudget,
   createChatReservationSettlement,
 } from '../chat/google/route-credits';
+import { createPersistingSseStreamConsumer } from '../chat/google/stream-lifetime';
 import {
   deductAiCredits,
   recordUnbilledAiCharge,
@@ -117,29 +117,19 @@ export function createMindCreditSettlement(params: {
 }
 
 /**
- * Consumes the UI message SSE stream after disconnect, extends serverless/Worker
- * lifetime via `after()`, and runs `onFinalize` so async pre-stream or mid-stream
- * errors always settle or release any active credit reservation.
+ * Consumes the UI message SSE stream after disconnect and runs `onFinalize` so
+ * async pre-stream or mid-stream errors always settle or release any active
+ * credit reservation. Lifetime extension reuses the request-scoped
+ * `createPersistingSseStreamConsumer` (Next `after()` / Worker `ctx.waitUntil`),
+ * so this module adds no detached background owner of its own.
  */
 export function createMindSseStreamConsumer(
   onFinalize: () => Promise<void>,
-  register: RegisterRequestWork = after
+  register?: RegisterRequestWork
 ) {
-  return ({ stream }: { stream: ReadableStream }) => {
-    const consumption = consumeStream({ stream }).finally(async () => {
-      await onFinalize().catch((error) => {
-        console.error('Mind AI stream credit finalization failed:', error);
-      });
+  return createPersistingSseStreamConsumer(register, async () => {
+    await onFinalize().catch((error) => {
+      console.error('Mind AI stream credit finalization failed:', error);
     });
-    try {
-      register(consumption);
-    } catch (error) {
-      // Outside a request scope (or without a waitUntil binding) the stream and
-      // credit finalization still run; only lifetime extension is unavailable.
-      console.warn('Mind AI stream persistence could not extend the request.', {
-        error,
-      });
-    }
-    return consumption;
-  };
+  });
 }

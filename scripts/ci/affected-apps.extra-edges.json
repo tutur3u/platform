@@ -65,8 +65,10 @@
     "apps/cron-control",
     "apps/database",
     "apps/admin",
+    "apps/gateway",
     "packages/offline",
-    "packages/sdk"
+    "packages/sdk",
+    "packages/ui"
   ],
   "apps/web/cloudflare/opennext/": ["apps/deploy-coordinator"],
   "apps/web/e2e/helpers/": ["apps/inventory", "apps/lettin"],
@@ -97,7 +99,7 @@
   "packages/realtime/src/": ["apps/chat-realtime"],
   "packages/satellite/src/": ["packages/users-core"],
   "packages/satellite/src/components/command-launcher/": ["packages/ui"],
-  "packages/sdk/src/cli/": ["packages/education-core"],
+  "packages/sdk/src/cli/": ["packages/education-core", "packages/wiki-core"],
   "packages/start-bridge/src/": ["packages/internal-api"],
   "packages/start-bridge/src/next/": ["packages/hive-ui"],
   "packages/supabase/src/": ["apps/storefront", "apps/tools"],
@@ -110,7 +112,8 @@
     "apps/gateway",
     "apps/meet-realtime",
     "apps/roadmap",
-    "packages/roadmap-core"
+    "packages/roadmap-core",
+    "packages/wiki-core"
   ],
   "packages/utils/src/internal-accounts/": ["apps/database"]
 }

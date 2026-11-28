@@ -15,10 +15,16 @@ type RegisterRequestWork = (work: Promise<unknown>) => void;
  * once the response stream closes.
  */
 export function createPersistingSseStreamConsumer(
-  register: RegisterRequestWork = after
+  register: RegisterRequestWork = after,
+  onSettled?: () => Promise<void>
 ) {
   return ({ stream }: { stream: ReadableStream }) => {
-    const consumption = consumeStream({ stream });
+    // `onSettled` runs inside the same registered request lifetime, so
+    // finalization (for example releasing a credit reservation) is covered by
+    // the same bounded `waitUntil` as the stream consumption itself.
+    const consumption = onSettled
+      ? consumeStream({ stream }).finally(onSettled)
+      : consumeStream({ stream });
     try {
       register(consumption);
     } catch (error) {

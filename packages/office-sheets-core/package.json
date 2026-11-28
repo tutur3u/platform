@@ -19,5 +19,8 @@
     "@univerjs/sheets": "1.6.2",
     "@univerjs/sheets-formula": "1.6.2",
     "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
   }
 }

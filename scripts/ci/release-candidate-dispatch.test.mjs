@@ -8,7 +8,9 @@ import { createGitHub, nominate, status } from './release-candidate.mjs';
 // it as not dispatchable, keeps dispatching the rest, and the workflow's
 // evidence comes from the main push.
 const SHA = 'a'.repeat(40);
-const OLD = 'docs-seo-check.yaml';
+// main-fast-checks.yaml is the newest dispatched workflow, so it is the one an
+// older candidate commit realistically cannot dispatch.
+const OLD = 'main-fast-checks.yaml';
 
 test('a 422 dispatch reports not dispatchable; other failures still refuse', async () => {
   const answers = {

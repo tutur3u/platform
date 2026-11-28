@@ -8,11 +8,30 @@ const steps = job.steps;
 const groupIndex = steps.findIndex((step) => step.parallel);
 
 test('plugin pilot preserves its triggers, switchboard and required check', () => {
+  // Protected branch pushes reach the plugin check only through the
+  // consolidated Main Fast Checks caller; PR updates through Cheap PR Checks.
   assert.deepEqual(workflow.on, {
     workflow_call: null,
-    push: { branches: ['main', 'production', 'release-please--branches--**'] },
     workflow_dispatch: null,
   });
+  const mainFast = readWorkflow('main-fast-checks.yaml');
+  assert.deepEqual(mainFast.on.push.branches, ['main', 'production']);
+  assert.equal(
+    mainFast.jobs.plugin.uses,
+    './.github/workflows/codex-plugin.yaml'
+  );
+  assert.ok(mainFast.jobs.gate.needs.includes('plugin'));
+  const prChecks = readWorkflow('pr-checks.yaml');
+  assert.ok(
+    prChecks.on.pull_request,
+    'Cheap PR Checks must run on pull_request'
+  );
+  assert.ok(
+    Object.values(prChecks.jobs).some(
+      (prJob) => prJob.uses === './.github/workflows/codex-plugin.yaml'
+    ),
+    'Cheap PR Checks must call the plugin check'
+  );
   assert.deepEqual(Object.keys(workflow.jobs), ['check-ci', 'validate']);
   assert.deepEqual(workflow.jobs['check-ci'], {
     permissions: { actions: 'read', contents: 'read', deployments: 'read' },

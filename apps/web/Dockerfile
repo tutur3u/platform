@@ -118,6 +118,8 @@ COPY packages/multiplayer/package.json ./packages/multiplayer/package.json
 COPY packages/mind-core/package.json ./packages/mind-core/package.json
 COPY packages/mind-ui/package.json ./packages/mind-ui/package.json
 COPY packages/mira-runtime/package.json ./packages/mira-runtime/package.json
+COPY packages/office-sheets-core/package.json ./packages/office-sheets-core/package.json
+COPY packages/office-slides-core/package.json ./packages/office-slides-core/package.json
 COPY packages/offline/package.json ./packages/offline/package.json
 COPY packages/payment/package.json ./packages/payment/package.json
 COPY packages/realtime/package.json ./packages/realtime/package.json

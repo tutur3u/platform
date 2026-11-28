@@ -3655,9 +3655,15 @@
         "@univerjs/sheets-formula": "1.6.2",
         "rxjs": "7.8.2",
       },
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
     },
     "packages/office-slides-core": {
       "name": "@tuturuuu/office-slides-core",
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
     },
     "packages/offline": {
       "name": "@tuturuuu/offline",

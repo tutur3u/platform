@@ -7,7 +7,13 @@ const { UNADMITTED_GROUP_SUFFIX } = require('./pr-label-gate');
 
 test('translation checks run once per PR update and still cover both protected branches and forks', () => {
   const workflow = readWorkflow('i18n-check.yaml');
-  assert.deepEqual(workflow.on.push.branches, ['main', 'production']);
+  // Protected branch pushes reach this workflow only through the consolidated
+  // Main Fast Checks caller, which still covers both protected branches.
+  assert.equal(Object.hasOwn(workflow.on, 'push'), false);
+  const mainFast = readWorkflow('main-fast-checks.yaml');
+  assert.deepEqual(mainFast.on.push.branches, ['main', 'production']);
+  assert.equal(mainFast.jobs.i18n.uses, './.github/workflows/i18n-check.yaml');
+  assert.ok(mainFast.jobs.gate.needs.includes('i18n'));
   // PR updates reach this workflow only through the consolidated Cheap PR
   // Checks caller, so a PR update never starts a second translation run.
   assert.ok(Object.hasOwn(workflow.on, 'workflow_call'));
