@@ -14,7 +14,10 @@ import {
  * Query roots whose data belongs to the session actor. They are cancelled
  * and removed whenever the authenticated actor changes or the scope unmounts.
  */
-export const ACTOR_SCOPED_QUERY_ROOTS = ['live-eligibility'] as const;
+export const ACTOR_SCOPED_QUERY_ROOTS = [
+  'live-eligibility',
+  'mira-ai-data-consent',
+] as const;
 
 export const miraSoulKeys = {
   detail: (actorId: string | null) => ['mira-soul', 'detail', actorId] as const,

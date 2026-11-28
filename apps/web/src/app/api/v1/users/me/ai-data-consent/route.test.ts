@@ -27,10 +27,14 @@ vi.mock('@/lib/api-auth', () => ({
 import { GET, PUT } from './route';
 
 const url = 'https://test/api/v1/users/me/ai-data-consent';
-const put = (body: unknown) =>
+const put = (
+  body: unknown,
+  headers: Record<string, string> = { Authorization: 'Bearer test' }
+) =>
   PUT(
     new Request(url, {
       method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }) as never,
     {} as never
@@ -48,6 +52,7 @@ describe('/api/v1/users/me/ai-data-consent', () => {
     const response = await GET(new Request(url) as never, {} as never);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
+      userId: f.actor,
       granted: false,
       provider: 'google_gemini',
       policyVersion: null,
@@ -56,6 +61,37 @@ describe('/api/v1/users/me/ai-data-consent', () => {
     });
     expect(f.rpc).toHaveBeenCalledWith('get_ai_data_consent', {
       p_user_id: f.actor,
+    });
+  });
+
+  it('refuses a stale web actor before writing consent', async () => {
+    const response = await put(
+      { granted: true, source: 'web_settings', policyVersion: '2026-11-28' },
+      { Origin: 'https://test', 'X-Tuturuuu-Consent-Actor': 'stale-account' }
+    );
+    expect(response.status).toBe(403);
+    expect(f.rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a cross-origin cookie request even with a mobile source', async () => {
+    const response = await put(
+      { granted: true, source: 'mobile_settings', policyVersion: '2026-11-28' },
+      { Origin: 'https://other.test', 'Sec-Fetch-Site': 'cross-site' }
+    );
+    expect(response.status).toBe(403);
+    expect(f.rpc).not.toHaveBeenCalled();
+  });
+
+  it('records a same-origin web decision for the expected actor', async () => {
+    f.rpc.mockResolvedValue({ data: [{ granted: true }], error: null });
+    const response = await put(
+      { granted: true, source: 'web_settings', policyVersion: '2026-11-28' },
+      { Origin: 'https://test', 'X-Tuturuuu-Consent-Actor': f.actor }
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      userId: f.actor,
+      granted: true,
     });
   });
 

@@ -12199,8 +12199,8 @@
     }
   },
   "mira-data-consent": {
-    "disclosure": "Cho phép Mira trên thiết bị di động gửi nội dung văn bản, giọng nói, camera hoặc màn hình bạn chia sẻ đến Google Gemini để phản hồi. Bạn có thể tắt bất cứ lúc nào.",
-    "label": "Cho phép Mira dùng dữ liệu của bạn",
+    "disclosure": "Cho phép các tính năng AI được hỗ trợ trên thiết bị di động và ứng dụng đã kết nối gửi văn bản, tệp, giọng nói, nội dung camera hoặc màn hình bạn chia sẻ đến Google Gemini để phản hồi hoặc thực hiện tác vụ AI bạn yêu cầu. Lựa chọn này áp dụng cho ứng dụng di động và ứng dụng đã kết nối có yêu cầu đồng ý. Lựa chọn này không kiểm soát việc sử dụng AI trong phiên trình duyệt web đã đăng nhập. Bạn có thể tắt bất cứ lúc nào. <privacy>Chính sách quyền riêng tư</privacy>",
+    "label": "Cho phép chia sẻ dữ liệu AI trên thiết bị di động và ứng dụng đã kết nối",
     "retry": "Không tải được lựa chọn của bạn. Thử lại",
     "save_error": "Không lưu được lựa chọn của bạn.",
     "title": "Quyền riêng tư dữ liệu của Mira"

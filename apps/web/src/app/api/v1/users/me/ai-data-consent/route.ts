@@ -1,4 +1,5 @@
 import { AI_DATA_CONSENT_POLICY_VERSION } from '@tuturuuu/ai/chat/ai-data-consent';
+import { checkCsrf } from '@tuturuuu/auth/csrf';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { revokeUserAiTempAuthTokens } from '@tuturuuu/utils/ai-temp-auth';
 import { NextResponse } from 'next/server';
@@ -44,8 +45,9 @@ async function privateRpc() {
   ).schema('private');
 }
 
-function toResponseBody(row: ConsentRow | null | undefined) {
+function toResponseBody(row: ConsentRow | null | undefined, userId: string) {
   return {
+    userId,
     granted: row?.granted === true,
     provider: 'google_gemini',
     policyVersion: row?.policy_version ?? null,
@@ -61,7 +63,18 @@ const authOptions = {
 // The verified user's Mira AI data consent (Google Gemini). Mira routes refuse
 // native-app requests without it; see
 // apps/docs/platform/chat-safety-and-ai-consent.mdx.
-export const GET = withSessionAuth(async (_req, { user }) => {
+function rejectConsentRequest() {
+  return NextResponse.json(
+    { message: 'Consent request refused' },
+    { status: 403, headers }
+  );
+}
+
+export const GET = withSessionAuth(async (req, { user }) => {
+  const expectedActor = req.headers.get('x-tuturuuu-consent-actor');
+  if (expectedActor !== null && expectedActor !== user.id) {
+    return rejectConsentRequest();
+  }
   const { data, error } = await (
     await privateRpc()
   ).rpc('get_ai_data_consent', { p_user_id: user.id });
@@ -73,10 +86,26 @@ export const GET = withSessionAuth(async (_req, { user }) => {
     );
   }
   const row = Array.isArray(data) ? (data[0] as ConsentRow) : null;
-  return NextResponse.json(toResponseBody(row), { headers });
+  return NextResponse.json(toResponseBody(row, user.id), { headers });
 }, authOptions);
 
 export const PUT = withSessionAuth(async (req, { user }) => {
+  const origin = new URL(req.url).origin;
+  const csrf = checkCsrf({
+    allowedOrigins: [origin],
+    bearerRequiresNoSessionCookie: true,
+    requireOriginWithoutSessionCookie: true,
+    headers: req.headers,
+    method: req.method,
+    pathname: ROUTE,
+  });
+  if (
+    !csrf.ok ||
+    req.headers.get('content-type')?.split(';')[0]?.trim() !==
+      'application/json'
+  ) {
+    return rejectConsentRequest();
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -98,6 +127,15 @@ export const PUT = withSessionAuth(async (req, { user }) => {
       { message: 'Invalid request data' },
       { status: 400, headers }
     );
+  }
+
+  if (
+    (parsed.data.source === 'web_settings' ||
+      parsed.data.source === 'web_mira_prompt') &&
+    (req.headers.get('x-tuturuuu-consent-actor') !== user.id ||
+      req.headers.get('origin') !== origin)
+  ) {
+    return rejectConsentRequest();
   }
 
   const { data, error } = await (
@@ -123,5 +161,5 @@ export const PUT = withSessionAuth(async (req, { user }) => {
   }
 
   const row = Array.isArray(data) ? (data[0] as ConsentRow) : null;
-  return NextResponse.json(toResponseBody(row), { headers });
+  return NextResponse.json(toResponseBody(row, user.id), { headers });
 }, authOptions);

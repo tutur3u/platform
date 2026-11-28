@@ -12199,8 +12199,8 @@
     }
   },
   "mira-data-consent": {
-    "disclosure": "Allow Mira on mobile to send the text, voice, camera or screen content you share with it to Google Gemini so it can respond. Turn this off at any time.",
-    "label": "Allow Mira to use your data",
+    "disclosure": "Allow supported mobile and connected app AI features to send the text, files, voice, camera or screen content you share to Google Gemini to respond or complete the AI action you request. This choice applies to mobile and connected apps that require consent. It does not control AI use in signed-in web browser sessions. You can turn it off at any time. <privacy>Privacy Policy</privacy>",
+    "label": "Allow AI data sharing on mobile and connected apps",
     "retry": "Could not load your choice. Retry",
     "save_error": "Could not save your choice.",
     "title": "Mira data privacy"

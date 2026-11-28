@@ -1,29 +1,48 @@
 import { getInternalApiClient } from './client';
 
 interface CurrentUserAiDataConsent {
+  userId: string;
   granted: boolean;
   policyVersion: string | null;
 }
 
 const userAiDataConsentPath = '/api/v1/users/me/ai-data-consent';
 
-export function getCurrentUserAiDataConsent() {
-  return getInternalApiClient().json<CurrentUserAiDataConsent>(
-    userAiDataConsentPath,
-    { cache: 'no-store' }
-  );
+function requestConsent(
+  actorId: string,
+  signal: AbortSignal,
+  input?: { granted: boolean; policyVersion: string }
+) {
+  return getInternalApiClient()
+    .json<CurrentUserAiDataConsent>(userAiDataConsentPath, {
+      method: input ? 'PUT' : 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Tuturuuu-Consent-Actor': actorId,
+      },
+      body: input && JSON.stringify({ ...input, source: 'web_settings' }),
+    })
+    .then((decision) => {
+      if (decision.userId !== actorId)
+        throw new Error('Consent receipt owner mismatch');
+      return decision;
+    });
 }
 
-export function updateCurrentUserAiDataConsent(input: {
-  granted: boolean;
-  policyVersion: string;
-}) {
-  return getInternalApiClient().json<CurrentUserAiDataConsent>(
-    userAiDataConsentPath,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...input, source: 'web_settings' }),
-    }
-  );
+export function getCurrentUserAiDataConsent(
+  actorId: string,
+  signal: AbortSignal
+) {
+  return requestConsent(actorId, signal);
+}
+
+export function updateCurrentUserAiDataConsent(
+  actorId: string,
+  signal: AbortSignal,
+  input: { granted: boolean; policyVersion: string }
+) {
+  return requestConsent(actorId, signal, input);
 }
