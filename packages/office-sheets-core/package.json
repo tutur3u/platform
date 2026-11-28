@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./file-csv": "./file-csv.ts",
+    "./file-xlsx": "./file-xlsx.ts",
     "./formula": "./formula.ts",
     "./grid": "./grid.ts"
   },
