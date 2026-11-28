@@ -7932,6 +7932,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetReviewUnpriced => 'Some requests are not included in this estimate.';
 
   @override
+  String get meetRoomMiraNoticeBody => 'When someone asks Mira, Google Gemini may read this room\'s chat messages to answer.';
+
+  @override
+  String meetRoomMiraNoticeBy(String name) {
+    return 'Mira is on, turned on by $name';
+  }
+
+  @override
+  String get meetRoomMiraNoticeDetails => 'Details';
+
+  @override
+  String get meetRoomMiraNoticeDetailsBody => 'Mira answers when someone asks it in the room chat with @mira. To answer, it sends recent room chat messages, which can include other participants\' messages, to Google Gemini. The meeting\'s workspace decides how Mira is used, Tuturuuu runs Mira for it, and Google Gemini can process data outside Vietnam. Only the person who asks needs to allow sharing with Google Gemini. Please don\'t share sensitive personal information in the room chat.';
+
+  @override
+  String get meetRoomMiraNoticeDetailsTitle => 'Mira in this meeting';
+
+  @override
+  String get meetRoomMiraNoticeOn => 'Mira is on in this meeting';
+
+  @override
   String get meetSaveChat => 'Save room chat';
 
   @override

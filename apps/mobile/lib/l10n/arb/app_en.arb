@@ -829,6 +829,13 @@
       }
     }
   },
+  "@meetRoomMiraNoticeBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@meetScreenFixtureFrames": {
     "placeholders": {
       "count": {
@@ -4290,6 +4297,12 @@
   "meetReviewUnavailable": "Meeting details are temporarily unavailable.",
   "meetReviewUnknownSpeaker": "Unknown speaker",
   "meetReviewUnpriced": "Some requests are not included in this estimate.",
+  "meetRoomMiraNoticeBody": "When someone asks Mira, Google Gemini may read this room's chat messages to answer.",
+  "meetRoomMiraNoticeBy": "Mira is on, turned on by {name}",
+  "meetRoomMiraNoticeDetails": "Details",
+  "meetRoomMiraNoticeDetailsBody": "Mira answers when someone asks it in the room chat with @mira. To answer, it sends recent room chat messages, which can include other participants' messages, to Google Gemini. The meeting's workspace decides how Mira is used, Tuturuuu runs Mira for it, and Google Gemini can process data outside Vietnam. Only the person who asks needs to allow sharing with Google Gemini. Please don't share sensitive personal information in the room chat.",
+  "meetRoomMiraNoticeDetailsTitle": "Mira in this meeting",
+  "meetRoomMiraNoticeOn": "Mira is on in this meeting",
   "meetSaveChat": "Save room chat",
   "meetScheduleMeeting": "Schedule a meeting",
   "meetScheduleMeetingHint": "Choose a name and time for your calendar",

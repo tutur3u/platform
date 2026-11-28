@@ -6409,6 +6409,7 @@
       "report_minor": "Báo có người dưới 18 tuổi",
       "report_minor_confirm": "Xác nhận báo cáo",
       "report_minor_hint": "Thao tác này tắt Mira cho mọi người trong cuộc họp.",
+      "room_notice": "Khi có người hỏi Mira, Google Gemini có thể đọc tin nhắn trò chuyện của phòng này để trả lời.",
       "save_failed": "Không lưu được lựa chọn Mira của bạn",
       "start_with_mira": "Bật Mira cho cuộc họp này và bắt đầu chép lời",
       "status_by": "Đang bật · do {name} bật",

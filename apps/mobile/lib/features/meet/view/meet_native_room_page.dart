@@ -16,6 +16,7 @@ import 'package:mobile/features/meet/view/meet_media_status_banner.dart';
 import 'package:mobile/features/meet/view/meet_participant_tile.dart';
 import 'package:mobile/features/meet/view/meet_room_content_header.dart';
 import 'package:mobile/features/meet/view/meet_room_exit_actions.dart';
+import 'package:mobile/features/meet/view/meet_room_mira_notice.dart';
 import 'package:mobile/features/meet/view/meet_room_notices.dart';
 import 'package:mobile/features/meet/view/meet_room_sheets.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
@@ -393,6 +394,11 @@ class _MeetNativeRoomPageState extends State<MeetNativeRoomPage>
                       trailing: Text('${_call.waiting.length}'),
                       onTap: () =>
                           unawaited(showMeetParticipantsSheet(context, _call)),
+                    ),
+                  if (joined && !_call.ended)
+                    MeetRoomMiraNotice(
+                      active: _call.roomMira.active,
+                      acceptorName: _call.roomMira.acceptorName,
                     ),
                   Expanded(
                     child: _checkingRoom

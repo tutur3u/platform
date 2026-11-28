@@ -1,6 +1,6 @@
 ---
 title: Mira host consent in meetings
-updatedAt: '2026-11-24'
+updatedAt: '2026-11-28'
 description: The meeting host turns Mira on once for the meeting; every participant sees that Mira is on and chooses, with one click, whether Mira processes their own audio and messages.
 audience: users
 ---
@@ -223,6 +223,54 @@ coverage:
 16. Someone in the lobby or waiting room sees that Mira is on without the acceptor's name, and a read before admission returns only the open revision, the workspace default and the caller's own last choice.
 17. A rejoin in a new acceptance starts the box unticked when the caller's own durable last choice in the meeting was off, and an unknown lookup starts it unticked.
 18. A Mira on has no effect until the server confirms it after storing its evidence; a confirm for another room, account or notice, or one that expired or was superseded, changes nothing; an off cancels a pending on; and a pending on is dropped when it expires, when the room restarts and when it is restored (`apps/meet-realtime/src/room-do-mira-pending.test.ts`).
+
+## Room Mira notice and the asker's own consent
+
+Decision (28 November 2026). Status: implemented.
+
+When someone asks room Mira, the room chat context Mira sends to Google Gemini
+can include other participants' messages. The room Mira notice covers those
+participants. Only the person asking needs their own
+[Mira AI data consent](/platform/chat-safety-and-ai-consent#mira-ai-data-consent),
+which the server checks on native callers. The context rules above, which
+decide whose content is included, still apply.
+
+Scope: room Mira (room chat **@mira**) in Meet and Parley meetings, on every
+client that can join a meeting room.
+
+Default: whenever room Mira is on in a meeting, every admitted participant,
+guests and late joiners included, sees the notice in English or Vietnamese. It
+names who turned Mira on, says that Google Gemini may read the room's chat
+messages when someone asks Mira, and points to the details.
+
+| Surface | How the notice appears |
+| --- | --- |
+| Web Meet (`MEET_UX_V2`) | A non-blocking notice once per acceptance in a browser session, with an **About Mira** action that opens the Mira control. A participant on the auto-on path gets the same line on the auto-on notice instead of a second one; someone confirming their account sees it after the confirmation dialog closes. The Mira control repeats it in its popover and in its accessible description. |
+| Web Meet (original flow) and Parley | The persistent **Mira is on, turned on by {name}** control, whose popover opens on its own until the person chooses and shows the notice under that line. |
+| Mobile (iOS, Android) | A banner below the room header (`ValueKey('meet-room-mira-notice')`) for as long as room Mira is on, with **Details** opening the full explanation. It follows the room's `mira.on` and `mira.off` chat lines, which the room replays on admission, so a late joiner sees it too. |
+
+The lobby and waiting room keep the unnamed **Mira is on in this meeting**
+line described above.
+
+Exceptions:
+
+- The notice informs; it is not a choice. It records no evidence and does not
+  change who is included in Mira's context.
+- Mobile reads the room's retained chat (the latest 500 messages). When more
+  than 500 messages follow the room's `mira.on` line, a mobile participant who
+  joins later does not see the banner until the next `mira.on`.
+
+Regression coverage:
+`packages/meet-core/src/features/call/components/room-mira-popover.test.tsx`
+(a guest who never asks gets the notice once per acceptance, the control keeps
+it, and the auto-on notice carries it instead of a second notice),
+`packages/meet-core/src/features/call/components/room-mira-notice.test.tsx`
+(the original flow shows it to a participant who is off, and the EN and VI copy
+ships in Meet and Parley) and
+`apps/mobile/test/features/meet/view/meet_room_mira_notice_test.dart` (the
+banner shows while room Mira is on and hides when it is off, replayed lines
+leave the latest state in effect, and a participant message cannot imitate a
+Mira line).
 
 ## Rollout fence for the two-phase Mira on
 

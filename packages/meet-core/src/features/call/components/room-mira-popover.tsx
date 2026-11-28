@@ -15,6 +15,10 @@ import { MiraConfirmDialog } from './mira-confirm-dialog';
 import { MiraPrivateEntry } from './mira-private-entry';
 import { ReportMinor } from './mira-report-minor';
 import { RoomMiraChip } from './room-mira-chip';
+import {
+  RoomMiraRoomNotice,
+  useRoomMiraFirstJoinNotice,
+} from './room-mira-room-notice';
 import { useMiraAutoOn } from './use-mira-auto-on';
 import { roomMiraConsentKey, useRoomMira } from './use-room-mira';
 
@@ -63,11 +67,17 @@ export function RoomMiraPopover({
   }, [acceptanceEventId, meetingId, queryClient]);
 
   const { mutate: choose } = mira.choose;
-  useMiraAutoOn({
+  const autoOnNotice = useMiraAutoOn({
     meetingId,
     accountId,
     mira,
     deferred: dismissed || !!intent,
+  });
+  useRoomMiraFirstJoinNotice({
+    meetingId,
+    acceptance: active,
+    waiting: prompted || intent !== null || autoOnNotice,
+    onAbout: () => setOpen(true),
   });
 
   const confirm = useMutation({
@@ -115,6 +125,7 @@ export function RoomMiraPopover({
       <RoomMiraChip
         state={on ? 'on' : busy ? 'pausing' : 'off'}
         title={live('title')}
+        description={active ? `${label}. ${t('room_notice')}` : undefined}
         open={open}
         onOpenChange={setOpen}
         triggerRef={trigger}
@@ -139,6 +150,7 @@ export function RoomMiraPopover({
             </Badge>
           )}
         </div>
+        {active && <RoomMiraRoomNotice />}
         {active && (
           <label
             htmlFor={choiceId}

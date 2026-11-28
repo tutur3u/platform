@@ -7852,6 +7852,26 @@ class AppLocalizationsVi extends AppLocalizations {
   String get meetReviewUnpriced => 'Một số yêu cầu chưa được tính trong ước tính này.';
 
   @override
+  String get meetRoomMiraNoticeBody => 'Khi có người hỏi Mira, Google Gemini có thể đọc tin nhắn trò chuyện của phòng này để trả lời.';
+
+  @override
+  String meetRoomMiraNoticeBy(String name) {
+    return 'Mira đang bật, do $name bật';
+  }
+
+  @override
+  String get meetRoomMiraNoticeDetails => 'Chi tiết';
+
+  @override
+  String get meetRoomMiraNoticeDetailsBody => 'Mira trả lời khi có người hỏi trong phần trò chuyện của phòng bằng @mira. Để trả lời, Mira gửi các tin nhắn gần đây của phòng, có thể gồm tin nhắn của người tham gia khác, đến Google Gemini. Không gian làm việc của cuộc họp quyết định cách dùng Mira, Tuturuuu vận hành Mira cho không gian đó, và Google Gemini có thể xử lý dữ liệu ngoài Việt Nam. Chỉ người đặt câu hỏi cần cho phép chia sẻ với Google Gemini. Vui lòng không chia sẻ thông tin cá nhân nhạy cảm trong phần trò chuyện của phòng.';
+
+  @override
+  String get meetRoomMiraNoticeDetailsTitle => 'Mira trong cuộc họp này';
+
+  @override
+  String get meetRoomMiraNoticeOn => 'Mira đang bật trong cuộc họp này';
+
+  @override
   String get meetSaveChat => 'Lưu trò chuyện của phòng';
 
   @override

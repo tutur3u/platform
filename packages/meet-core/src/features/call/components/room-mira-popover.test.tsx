@@ -61,7 +61,7 @@ const base = {
 
 type View = Extract<RoomMiraConsent, { available: true }>;
 
-function show(view: View, meetingId = 'room') {
+function show(view: View, meetingId = 'room', guest = false) {
   api.read.mockResolvedValue(view);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -69,7 +69,10 @@ function show(view: View, meetingId = 'room') {
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <RoomMiraNotice meetingId={meetingId} accountId="account" />
+        <RoomMiraNotice
+          meetingId={meetingId}
+          accountId={guest ? undefined : 'account'}
+        />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -233,4 +236,63 @@ it('defers on Escape without auto-on, an auto-on notice or a durable opt-out', a
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(api.choose).not.toHaveBeenCalled();
   expect(api.confirm).not.toHaveBeenCalled();
+});
+
+it('tells a guest who never asks Mira that Google Gemini may read the room chat', async () => {
+  const guest: View = { ...base, accountConfirmation: 'guest' };
+  const update = show(guest, 'guest-room', true);
+  const statement = m.indicator_on.replace('{name}', 'Lan');
+  await waitFor(() =>
+    expect(api.notice).toHaveBeenCalledWith(
+      statement,
+      expect.objectContaining({
+        description: m.room_notice,
+        action: { label: m.about, onClick: expect.any(Function) },
+      })
+    )
+  );
+  expect(m.room_notice).toMatch(/Google Gemini.*chat messages/);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.choose).not.toHaveBeenCalled();
+  // The control keeps the notice for assistive tech while it is closed.
+  const control = screen.getByRole('button', {
+    name: messages.meet.live.title,
+  });
+  expect(control.textContent).toContain(m.room_notice);
+  expect(screen.queryByText(m.room_notice)).toBeNull();
+  // About Mira on the notice opens the control, which shows it too.
+  act(() => api.notice.mock.calls[0]?.[1].action.onClick());
+  expect(await screen.findByText(m.room_notice)).toBeTruthy();
+  // Another read of the same acceptance never repeats it; a new one does.
+  update({ ...guest, status: { active: true, included: 1, admitted: 3 } });
+  expect(api.notice).toHaveBeenCalledOnce();
+  update({ ...guest, acceptance: { ...base.acceptance, revision: 2 } });
+  await waitFor(() => expect(api.notice).toHaveBeenCalledTimes(2));
+  expect(sessionStorage.getItem('mira-room-notice:guest-room')).toBe('2');
+});
+
+it('carries the room notice on the auto-on notice instead of showing two', async () => {
+  const confirmed: View = { ...base, accountConfirmation: 'confirmed' };
+  api.choose.mockResolvedValue({
+    ...confirmed,
+    choice: 'on',
+    lastChoice: 'on',
+  });
+  show(confirmed, 'auto-on-room');
+  await waitFor(() =>
+    expect(api.notice).toHaveBeenCalledWith(
+      m.indicator_on.replace('{name}', 'Lan'),
+      expect.objectContaining({
+        description: m.room_notice,
+        action: { label: m.turn_off_for_me, onClick: expect.any(Function) },
+      })
+    )
+  );
+  await waitFor(() =>
+    expect(api.choose).toHaveBeenCalledWith(
+      'auto-on-room',
+      expect.objectContaining({ source: 'auto_on' })
+    )
+  );
+  expect(api.notice).toHaveBeenCalledOnce();
 });

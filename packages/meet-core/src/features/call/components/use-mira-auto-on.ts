@@ -3,6 +3,7 @@
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef } from 'react';
+import { rememberRoomMiraNotice } from './room-mira-room-notice';
 import type { useRoomMira } from './use-room-mira';
 
 const notices = new Map<string, string>();
@@ -73,6 +74,8 @@ export function useMiraAutoOn({
     if (shown === undefined && rememberedNotice(meetingId)) return;
     if (shown === undefined) {
       toast.message(text, {
+        // Display only: the attested notice text stays the indicator line.
+        description: t('room_notice'),
         duration: 15_000,
         action: {
           label: t('turn_off_for_me'),
@@ -88,6 +91,7 @@ export function useMiraAutoOn({
       });
       notices.set(scope, text);
       rememberNotice(meetingId);
+      rememberRoomMiraNotice(meetingId, acceptance.revision);
     }
     // A later revision can use the notice already shown only if its text
     // still matches. A different acceptor or locale needs an explicit choice.
@@ -124,4 +128,19 @@ export function useMiraAutoOn({
     t,
     turningOn,
   ]);
+
+  // Whether this hook is about to show its own notice, so the room notice
+  // waits for it instead of showing a second one.
+  return (
+    !!scope &&
+    !deferred &&
+    data?.accountConfirmation === 'confirmed' &&
+    !!data.acceptance?.accountConfirmationRequired &&
+    data.lastChoice !== 'off' &&
+    !data.pausing &&
+    !data.autoJoinBlocked &&
+    (data.choice === null || data.choice === 'on') &&
+    !notices.has(scope) &&
+    !rememberedNotice(meetingId)
+  );
 }

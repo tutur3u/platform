@@ -10,6 +10,7 @@ import 'package:mobile/features/meet/data/meet_native_media.dart';
 import 'package:mobile/features/meet/data/meet_personal_chat.dart';
 import 'package:mobile/features/meet/data/meet_room_assistant.dart';
 import 'package:mobile/features/meet/data/meet_room_audio.dart';
+import 'package:mobile/features/meet/data/meet_room_mira_status.dart';
 import 'package:mobile/features/meet/data/meet_signaling.dart';
 
 class MeetCallController extends ChangeNotifier {
@@ -60,6 +61,9 @@ class MeetCallController extends ChangeNotifier {
   final approved = <Map<String, dynamic>>[];
   final reactions = <Map<String, dynamic>>[];
   String? liveAssistantOwnerId;
+
+  /// Room Mira as the room announces it; drives the in-room Mira notice.
+  final roomMira = MeetRoomMiraStatus();
   String recordingState = 'idle';
   bool ended = false;
   bool requiresDeviceChoice = false;
@@ -282,6 +286,7 @@ class MeetCallController extends ChangeNotifier {
       case 'chat.message':
         final id = message['id'] as String?;
         if (id != null && !messages.any((entry) => entry['id'] == id)) {
+          roomMira.apply(message);
           messages.add(message);
           if (messages.length > 100) messages.removeAt(0);
         }
@@ -316,6 +321,7 @@ class MeetCallController extends ChangeNotifier {
         title = message['title'] as String?;
       case 'room.ended':
         ended = true;
+        roomMira.clear();
         unawaited(_signaling.close());
       case 'error':
         error = message['error'] as String?;

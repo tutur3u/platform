@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import vi_messages from '../../../../../../apps/meet/messages/vi.json';
+import parley_en from '../../../../../../apps/parley/messages/en.json';
+import parley_vi from '../../../../../../apps/parley/messages/vi.json';
 
 const f = vi.hoisted(() => ({
   read: vi.fn(),
@@ -342,6 +344,26 @@ it('gives people who are not the host no turn-off for everyone', async () => {
       messages.meet.live.phase_private_indicator.replace('{name}', '')
     )
   ).toBeNull();
+});
+
+it('tells a participant who never asks Mira that Google Gemini may read the room chat', async () => {
+  f.read.mockResolvedValue({ ...accepted, choice: 'off' });
+  show();
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: m.indicator_on.replace('{name}', 'Lan'),
+    })
+  );
+  expect(await screen.findByText(m.room_notice)).toBeTruthy();
+  expect(f.choose).not.toHaveBeenCalled();
+});
+
+it('ships the room notice in English and Vietnamese for Meet and Parley', () => {
+  const vm = vi_messages.meet.mira_consent;
+  expect(m.room_notice).toMatch(/Google Gemini.*chat messages/);
+  expect(vm.room_notice).toMatch(/Google Gemini.*tin nhắn trò chuyện/);
+  expect(parley_en.meet.mira_consent.room_notice).toBe(m.room_notice);
+  expect(parley_vi.meet.mira_consent.room_notice).toBe(vm.room_notice);
 });
 
 it('ships the About Mira, dismiss and off-line copy in English and Vietnamese', () => {

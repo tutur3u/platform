@@ -14899,6 +14899,42 @@ abstract class AppLocalizations {
   /// **'Some requests are not included in this estimate.'**
   String get meetReviewUnpriced;
 
+  /// No description provided for @meetRoomMiraNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When someone asks Mira, Google Gemini may read this room\'s chat messages to answer.'**
+  String get meetRoomMiraNoticeBody;
+
+  /// No description provided for @meetRoomMiraNoticeBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Mira is on, turned on by {name}'**
+  String meetRoomMiraNoticeBy(String name);
+
+  /// No description provided for @meetRoomMiraNoticeDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get meetRoomMiraNoticeDetails;
+
+  /// No description provided for @meetRoomMiraNoticeDetailsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Mira answers when someone asks it in the room chat with @mira. To answer, it sends recent room chat messages, which can include other participants\' messages, to Google Gemini. The meeting\'s workspace decides how Mira is used, Tuturuuu runs Mira for it, and Google Gemini can process data outside Vietnam. Only the person who asks needs to allow sharing with Google Gemini. Please don\'t share sensitive personal information in the room chat.'**
+  String get meetRoomMiraNoticeDetailsBody;
+
+  /// No description provided for @meetRoomMiraNoticeDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mira in this meeting'**
+  String get meetRoomMiraNoticeDetailsTitle;
+
+  /// No description provided for @meetRoomMiraNoticeOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Mira is on in this meeting'**
+  String get meetRoomMiraNoticeOn;
+
   /// No description provided for @meetSaveChat.
   ///
   /// In en, this message translates to:

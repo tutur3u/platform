@@ -15,6 +15,7 @@ import { MiraPrivateEntry } from './mira-private-entry';
 import { ReportMinor } from './mira-report-minor';
 import { RoomMiraChip, type RoomMiraChipState } from './room-mira-chip';
 import { RoomMiraPopover } from './room-mira-popover';
+import { RoomMiraRoomNotice } from './room-mira-room-notice';
 import {
   type RoomMiraAvailable,
   roomMiraConsentKey,
@@ -194,6 +195,7 @@ function LegacyRoomMiraNotice({
       onCloseAutoFocus={closeFocus}
     >
       <p className="font-medium">{label}</p>
+      <RoomMiraRoomNotice />
       <ParticipantChoice
         key={`${data.acceptance.revision}:${data.choice}:${mira.noticeStale}`}
         data={data}
