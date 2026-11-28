@@ -1,27 +1,46 @@
 import type { VisibleSpan } from './axis.js';
-import { assertColumn, assertRow, assertSafe, fail, MAX_COLUMN_INDEX, MAX_ROW_INDEX, safeProduct } from './bounds.js';
+import {
+  assertColumn,
+  assertRow,
+  assertSafe,
+  fail,
+  MAX_COLUMN_INDEX,
+  MAX_ROW_INDEX,
+  safeProduct,
+} from './bounds.js';
 
 export { AxisModel, type AxisOverride, type VisibleSpan } from './axis.js';
 export { MAX_COLUMN_INDEX, MAX_ROW_INDEX } from './bounds.js';
 
-export interface CellAddress { readonly column: number; readonly row: number }
-export interface Span { readonly start: number; readonly end: number }
+export interface CellAddress {
+  readonly column: number;
+  readonly row: number;
+}
+export interface Span {
+  readonly start: number;
+  readonly end: number;
+}
 export interface ParsedAddress extends CellAddress {
-  readonly columnAbsolute: boolean; readonly rowAbsolute: boolean;
+  readonly columnAbsolute: boolean;
+  readonly rowAbsolute: boolean;
 }
 export type GridRange = Readonly<{ columns: Span | null; rows: Span | null }>;
 export interface CellSelection {
-  readonly anchor: CellAddress; readonly focus: CellAddress;
+  readonly anchor: CellAddress;
+  readonly focus: CellAddress;
 }
 export interface OccupiedCell<T> {
-  readonly column: number; readonly row: number; readonly value: T;
+  readonly column: number;
+  readonly row: number;
+  readonly value: T;
 }
 type Maybe = Span | null;
 type Flags = Partial<ParsedAddress>;
 type Read = (label: string) => number | null;
 type VS = VisibleSpan;
 function assertCell(cell: CellAddress): CellAddress {
-  assertColumn(cell.column); assertRow(cell.row);
+  assertColumn(cell.column);
+  assertRow(cell.row);
   return { column: cell.column, row: cell.row };
 }
 function copySpan(span: Span, assertIndex: (value: number) => void): Span {
@@ -114,7 +133,8 @@ export function parseAddress(input: string): ParsedAddress | null {
   const row = parseRow(match[4]);
   if (column === null || row === null) return null;
   return {
-    column, row,
+    column,
+    row,
     columnAbsolute: match[1] === '$',
     rowAbsolute: match[3] === '$',
   };
@@ -227,7 +247,8 @@ export function moveSelection(
 ): CellSelection {
   const anchor = assertCell(selection.anchor);
   const focus = assertCell(selection.focus);
-  assertSafe(columnDelta, 'column delta'); assertSafe(rowDelta, 'row delta');
+  assertSafe(columnDelta, 'column delta');
+  assertSafe(rowDelta, 'row delta');
   const next = {
     column: clampIndex(focus.column, columnDelta, MAX_COLUMN_INDEX),
     row: clampIndex(focus.row, rowDelta, MAX_ROW_INDEX),
@@ -237,7 +258,9 @@ export function moveSelection(
 export class SparseGrid<T> {
   private readonly rows = new Map<number, Map<number, T>>();
   private occupied = 0;
-  get size(): number { return this.occupied; }
+  get size(): number {
+    return this.occupied;
+  }
   set(address: CellAddress, value: T): void {
     if (value === undefined) fail('cell value must be defined');
     const cell = assertCell(address);

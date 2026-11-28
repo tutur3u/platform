@@ -1,10 +1,22 @@
-import { assertBound, assertColumn, assertRow, assertSafe, fail, safeProduct } from './bounds.js';
+import {
+  assertBound,
+  assertColumn,
+  assertRow,
+  assertSafe,
+  fail,
+  safeProduct,
+} from './bounds.js';
 
 export interface VisibleSpan {
-  readonly start: number; readonly end: number;
-  readonly startOffset: number; readonly endOffset: number;
+  readonly start: number;
+  readonly end: number;
+  readonly startOffset: number;
+  readonly endOffset: number;
 }
-export interface AxisOverride { readonly index: number; readonly size: number }
+export interface AxisOverride {
+  readonly index: number;
+  readonly size: number;
+}
 
 export class AxisModel {
   readonly defaultSize: number;
@@ -82,7 +94,10 @@ export class AxisModel {
       const startOffset = past ? this.sheetEnd : this.offset(start);
       const edge = past ? this.sheetEnd : startOffset;
       return {
-        start, end: past ? endIndex : start, startOffset, endOffset: edge,
+        start,
+        end: past ? endIndex : start,
+        startOffset,
+        endOffset: edge,
       };
     }
     const start = this.indexAt(scroll);

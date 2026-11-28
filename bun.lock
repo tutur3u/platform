@@ -3635,6 +3635,9 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/office-sheets-core": {
+      "name": "@tuturuuu/office-sheets-core",
+    },
     "packages/office-slides-core": {
       "name": "@tuturuuu/office-slides-core",
     },
@@ -6628,6 +6631,8 @@
     "@tuturuuu/multiplayer": ["@tuturuuu/multiplayer@workspace:packages/multiplayer"],
 
     "@tuturuuu/nova": ["@tuturuuu/nova@workspace:apps/nova"],
+
+    "@tuturuuu/office-sheets-core": ["@tuturuuu/office-sheets-core@workspace:packages/office-sheets-core"],
 
     "@tuturuuu/office-slides-core": ["@tuturuuu/office-slides-core@workspace:packages/office-slides-core"],
 

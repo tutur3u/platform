@@ -35,7 +35,8 @@ const columnsOf = (
   defaultSize: number,
   overrides?: { index: number; size: number }[]
 ) => new AxisModel({ axis: 'column', defaultSize, maxIndex, overrides });
-const show = (range: NonNullable<ReturnType<typeof intersectRanges>>) => formatRange(range);
+const show = (range: NonNullable<ReturnType<typeof intersectRanges>>) =>
+  formatRange(range);
 
 describe('addresses', () => {
   it.each([
@@ -73,7 +74,9 @@ describe('addresses', () => {
       rowAbsolute: true,
     });
     expect(parsed && formatAddress(parsed, parsed)).toBe('$B$2');
-    expect(parseRange('$B$2:$A$1') && show(parseRange('$B$2:$A$1')!)).toBe('A1:B2');
+    expect(parseRange('$B$2:$A$1') && show(parseRange('$B$2:$A$1')!)).toBe(
+      'A1:B2'
+    );
     expect(show(parseRange('aa1')!)).toBe('AA1');
     expect(show(parseRange('b:c')!)).toBe('B:C');
     expect(show(parseRange('$b:$c')!)).toBe('B:C');
@@ -115,29 +118,47 @@ describe('ranges', () => {
     expect(show(columnRange(2, 0))).toBe('A:C');
     expect(cellCount(rectRange(at(0, 0), at(1, 2)))).toBe(6);
     expect(cellCount(columnRange(0, 1))).toBeNull();
-    expect(cellCount(rectRange(at(0, 0), at(MAX_COLUMN_INDEX, MAX_ROW_INDEX)))).toBeNull();
+    expect(
+      cellCount(rectRange(at(0, 0), at(MAX_COLUMN_INDEX, MAX_ROW_INDEX)))
+    ).toBeNull();
     expect(cellCount({ columns: null, rows: null })).toBeNull();
   });
 
   it('intersects columns, rows, edges, and the unbounded sheet', () => {
-    expect(show(intersectRanges(columnRange(1, 2), rowRange(2, 4))!)).toBe('B3:C5');
-    expect(show(intersectRanges(columnRange(0, 2), columnRange(2, 4))!)).toBe('C:C');
+    expect(show(intersectRanges(columnRange(1, 2), rowRange(2, 4))!)).toBe(
+      'B3:C5'
+    );
+    expect(show(intersectRanges(columnRange(0, 2), columnRange(2, 4))!)).toBe(
+      'C:C'
+    );
     expect(intersectRanges(columnRange(0, 1), columnRange(3, 4))).toBeNull();
     expect(intersectRanges(block, rectRange(at(2, 0), at(3, 1)))).toBeNull();
-    expect(show(intersectRanges(block, rectRange(at(1, 1), at(2, 2)))!)).toBe('B2');
-    expect(show(intersectRanges({ columns: null, rows: null }, block)!)).toBe('A1:B2');
-    expect(rangeContainsCell({ columns: null, rows: null }, at(4, 9))).toBe(true);
+    expect(show(intersectRanges(block, rectRange(at(1, 1), at(2, 2)))!)).toBe(
+      'B2'
+    );
+    expect(show(intersectRanges({ columns: null, rows: null }, block)!)).toBe(
+      'A1:B2'
+    );
+    expect(rangeContainsCell({ columns: null, rows: null }, at(4, 9))).toBe(
+      true
+    );
     expect(rangeContainsCell(block, at(1, 1))).toBe(true);
     expect(rangeContainsCell(block, at(2, 2))).toBe(false);
   });
 
   it('throws for a reversed span or the whole sheet', () => {
-    expect(() => formatRange({ columns: { start: 2, end: 0 }, rows: null })).toThrow(RangeError);
-    expect(() => formatRange({ columns: null, rows: null })).toThrow(/whole sheet/);
+    expect(() =>
+      formatRange({ columns: { start: 2, end: 0 }, rows: null })
+    ).toThrow(RangeError);
+    expect(() => formatRange({ columns: null, rows: null })).toThrow(
+      /whole sheet/
+    );
     expect(() => rectRange(at(-1, 0), at(0, 0))).toThrow(RangeError);
     expect(() => columnRange(1.5, 1)).toThrow(RangeError);
     expect(() =>
-      formatRange({ columns: undefined, rows: null } as unknown as ReturnType<typeof columnRange>)
+      formatRange({ columns: undefined, rows: null } as unknown as ReturnType<
+        typeof columnRange
+      >)
     ).toThrow(RangeError);
   });
 });
@@ -163,7 +184,9 @@ describe('axis viewports', () => {
       { index: 0, size: 3 },
     ]);
     expect(ragged.sheetEnd).toBe(27);
-    expect([0, 1, 2, 3].map((index) => ragged.offset(index))).toEqual([0, 3, 13, 17]);
+    expect([0, 1, 2, 3].map((index) => ragged.offset(index))).toEqual([
+      0, 3, 13, 17,
+    ]);
     expect(ragged.size(0)).toBe(3);
     expect(ragged.size(2)).toBe(4);
     expect(ragged.indexAt(2)).toBe(0);
@@ -172,7 +195,9 @@ describe('axis viewports', () => {
     expect(ragged.indexAt(17)).toBe(3);
     expect(ragged.visibleSpan(13, 4)).toEqual(view(2, 3, 13, 17));
     const gap = columnsOf(3, 10, [{ index: 1, size: 1 }]);
-    expect([0, 1, 2, 3].map((index) => gap.offset(index))).toEqual([0, 10, 11, 21]);
+    expect([0, 1, 2, 3].map((index) => gap.offset(index))).toEqual([
+      0, 10, 11, 21,
+    ]);
     expect(gap.sheetEnd).toBe(31);
     expect(gap.visibleSpan(10, 1)).toEqual(view(1, 2, 10, 11));
   });
@@ -185,9 +210,12 @@ describe('axis viewports', () => {
     expect(only.visibleSpan(0, 0)).toEqual(view(0, 0, 0, 0));
     expect(() => columnsOf(1, Number.MAX_SAFE_INTEGER)).toThrow(RangeError);
     expect(() => columnsOf(3, 0)).toThrow(RangeError);
-    expect(() => columnsOf(3, 10, [{ index: 1, size: 2 }, { index: 1, size: 3 }])).toThrow(
-      RangeError
-    );
+    expect(() =>
+      columnsOf(3, 10, [
+        { index: 1, size: 2 },
+        { index: 1, size: 3 },
+      ])
+    ).toThrow(RangeError);
     expect(() => columnsOf(3, 10, [{ index: 4, size: 2 }])).toThrow(RangeError);
     expect(() => uniform.visibleSpan(-1, 1)).toThrow(RangeError);
     const rows = new AxisModel({
@@ -197,7 +225,12 @@ describe('axis viewports', () => {
     });
     expect(rows.sheetEnd).toBe(MAX_COLUMN_INDEX + 2);
     expect(
-      () => new AxisModel({ axis: 'column', defaultSize: 1, maxIndex: MAX_COLUMN_INDEX + 1 })
+      () =>
+        new AxisModel({
+          axis: 'column',
+          defaultSize: 1,
+          maxIndex: MAX_COLUMN_INDEX + 1,
+        })
     ).toThrow(RangeError);
   });
 });
@@ -209,7 +242,9 @@ describe('selection', () => {
     const extended = moveSelection(origin, 2, 1, true);
     expect(extended).toEqual({ anchor: at(0, 0), focus: at(2, 1) });
     expect(show(selectionRange(extended))).toBe('A1:C2');
-    expect(moveSelection(extended, -100, 0, false)).toEqual(selectCell(at(0, 1)));
+    expect(moveSelection(extended, -100, 0, false)).toEqual(
+      selectCell(at(0, 1))
+    );
     const edge = selectCell(at(MAX_COLUMN_INDEX - 1, MAX_ROW_INDEX));
     expect(moveSelection(edge, 5, 5, true)).toEqual({
       anchor: at(MAX_COLUMN_INDEX - 1, MAX_ROW_INDEX),
@@ -218,15 +253,25 @@ describe('selection', () => {
   });
 
   it('clips a selection and header ranges to the visible window', () => {
-    const block = selectionRange(moveSelection(selectCell(at(0, 0)), 2, 2, true));
+    const block = selectionRange(
+      moveSelection(selectCell(at(0, 0)), 2, 2, true)
+    );
     expect(show(block)).toBe('A1:C3');
-    expect(show(clipRangeToViewport(block, view(2, 4), view(0, 2))!)).toBe('C1:C2');
-    expect(show(clipRangeToViewport(block, view(0, 2), view(0, 2))!)).toBe('A1:B2');
+    expect(show(clipRangeToViewport(block, view(2, 4), view(0, 2))!)).toBe(
+      'C1:C2'
+    );
+    expect(show(clipRangeToViewport(block, view(0, 2), view(0, 2))!)).toBe(
+      'A1:B2'
+    );
     const lone = rectRange(at(2, 0), at(2, 0));
     expect(clipRangeToViewport(lone, view(0, 2), view(0, 1))).toBeNull();
     expect(show(clipRangeToViewport(lone, view(2, 3), view(0, 1))!)).toBe('C1');
-    expect(show(clipRangeToViewport(columnRange(1, 2), view(0, 4), view(10, 12))!)).toBe('B11:C12');
-    expect(clipRangeToViewport(columnRange(25, 25), view(0, 3), view(0, 1))).toBeNull();
+    expect(
+      show(clipRangeToViewport(columnRange(1, 2), view(0, 4), view(10, 12))!)
+    ).toBe('B11:C12');
+    expect(
+      clipRangeToViewport(columnRange(25, 25), view(0, 3), view(0, 1))
+    ).toBeNull();
     expect(viewportRange(view(0, 0), view(0, 2))).toBeNull();
     expect(() => viewportRange(view(2, 1), view(0, 1))).toThrow(RangeError);
   });
@@ -257,7 +302,9 @@ describe('sparse cells', () => {
     grid.delete(at(4, 4));
     expect(grid.size).toBe(0);
     expect(grid.usedRange()).toBeNull();
-    expect(() => grid.set(at(0, 0), undefined as unknown as string)).toThrow(RangeError);
+    expect(() => grid.set(at(0, 0), undefined as unknown as string)).toThrow(
+      RangeError
+    );
   });
 
   it('yields occupied cells in row then column order', () => {
@@ -275,7 +322,9 @@ describe('sparse cells', () => {
     sheet.set(at(0, 0), 'in');
     sheet.set(at(1, 5), 'below');
     sheet.set(at(10, 1), 'right');
-    expect([...sheet.cellsIn(window!)]).toEqual([{ column: 0, row: 0, value: 'in' }]);
+    expect([...sheet.cellsIn(window!)]).toEqual([
+      { column: 0, row: 0, value: 'in' },
+    ]);
   });
 
   it('scans occupied keys across a domain-sized row span', () => {
@@ -285,15 +334,16 @@ describe('sparse cells', () => {
     grid.set(at(4, 0), 'far-col');
     grid.set(at(1, MAX_ROW_INDEX), 'bottom');
     grid.set(at(MAX_COLUMN_INDEX, 2), 'edge');
-    expect([...grid.cellsIn(columnRange(0, 1))].map((cell) => cell.value)).toEqual([
+    expect(
+      [...grid.cellsIn(columnRange(0, 1))].map((cell) => cell.value)
+    ).toEqual(['origin', 'bottom']);
+    const wide = rectRange(at(0, 0), at(1, MAX_ROW_INDEX));
+    expect([...grid.cellsIn(wide)].map((cell) => cell.value)).toEqual([
       'origin',
       'bottom',
     ]);
-    const wide = rectRange(at(0, 0), at(1, MAX_ROW_INDEX));
-    expect([...grid.cellsIn(wide)].map((cell) => cell.value)).toEqual(['origin', 'bottom']);
-    expect([...grid.cellsIn(columnRange(1, 3))].map((cell) => cell.value)).toEqual([
-      'mid',
-      'bottom',
-    ]);
+    expect(
+      [...grid.cellsIn(columnRange(1, 3))].map((cell) => cell.value)
+    ).toEqual(['mid', 'bottom']);
   });
 });
