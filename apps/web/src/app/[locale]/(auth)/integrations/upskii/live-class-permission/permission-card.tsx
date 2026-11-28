@@ -16,8 +16,11 @@ import {
   UPSKII_RETURN_URL,
 } from './consent-model';
 
-/** Seconds before a granted page returns to Upskii on its own. */
-export const RETURN_COUNTDOWN_SECONDS = 5;
+/**
+ * Seconds before a granted page returns to Upskii on its own. Twenty seconds
+ * leaves time to reach Stay here (WCAG 2.2.1); Return to Upskii is immediate.
+ */
+export const RETURN_COUNTDOWN_SECONDS = 20;
 
 type PanelState =
   | { kind: 'idle' }
