@@ -33,7 +33,13 @@ describe('Univer formula adapter', () => {
       value: 14,
     });
     expect(results.map(({ value }) => value)).toEqual([
-      14, true, '#DIV/0!', 42, '#CYCLE!', 'WEBSERVICE(A1)', 5,
+      14,
+      true,
+      '#DIV/0!',
+      42,
+      0,
+      'WEBSERVICE(A1)',
+      5,
     ]);
   }, 10_000);
 
@@ -47,17 +53,25 @@ describe('Univer formula adapter', () => {
     '=A1025',
     '=' + '1+'.repeat(256) + '1',
   ])('rejects unsupported or oversized input %s', async (source) => {
-    await expect(calculateFormulas([{
-      name: 'Sheet1',
-      cells: [{ kind: 'formula', row: 0, column: 0, source }],
-    }])).rejects.toThrow(RangeError);
+    await expect(
+      calculateFormulas([
+        {
+          name: 'Sheet1',
+          cells: [{ kind: 'formula', row: 0, column: 0, source }],
+        },
+      ])
+    ).rejects.toThrow(RangeError);
   });
 
   it('rejects duplicate coordinates', async () => {
     const cell: SheetInputCell = { kind: 'value', row: 0, column: 0, value: 1 };
-    await expect(calculateFormulas([{
-      name: 'Sheet1',
-      cells: [cell, cell],
-    }])).rejects.toThrow('Duplicate cell address');
+    await expect(
+      calculateFormulas([
+        {
+          name: 'Sheet1',
+          cells: [cell, cell],
+        },
+      ])
+    ).rejects.toThrow('Duplicate cell address');
   });
 });

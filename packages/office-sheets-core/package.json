@@ -3,9 +3,19 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./formula": "./formula.ts",
     "./grid": "./grid.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@univerjs/core": "1.6.2",
+    "@univerjs/docs": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/engine-render": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "rxjs": "7.8.2"
   }
 }

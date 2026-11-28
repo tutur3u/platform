@@ -57,12 +57,21 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
     sheets: {},
   };
   const names = new Set<string>();
-  const formulas: { sheet: string; id: string; row: number; column: number; source: string }[] = [];
+  const formulas: {
+    sheet: string;
+    id: string;
+    row: number;
+    column: number;
+    source: string;
+  }[] = [];
   let cells = 0;
   let referenceCost = 0;
   for (const { name, cells: sheetCells } of sheets) {
-    if (!/^[A-Z_][A-Z0-9_. ]{0,30}$/i.test(name) ||
-      name !== name.trim() || names.has(name.toUpperCase())) {
+    if (
+      !/^[A-Z_][A-Z0-9_. ]{0,30}$/i.test(name) ||
+      name !== name.trim() ||
+      names.has(name.toUpperCase())
+    ) {
       throw new RangeError('Expected a unique bounded sheet name');
     }
     names.add(name.toUpperCase());
@@ -83,8 +92,14 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
     };
     for (const cell of sheetCells) {
       const { row, column } = cell;
-      if (!Number.isInteger(row) || row < 0 || row >= FORMULA_LIMITS.rows ||
-        !Number.isInteger(column) || column < 0 || column >= FORMULA_LIMITS.columns) {
+      if (
+        !Number.isInteger(row) ||
+        row < 0 ||
+        row >= FORMULA_LIMITS.rows ||
+        !Number.isInteger(column) ||
+        column < 0 ||
+        column >= FORMULA_LIMITS.columns
+      ) {
         throw new RangeError('Cell exceeds sheet bounds');
       }
       const rowData = (cellData[row] ??= {});
@@ -92,8 +107,10 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
 
       if (cell.kind === 'formula') {
         referenceCost += formulaReferenceCost(cell.source);
-        if (formulas.length >= FORMULA_LIMITS.formulas ||
-          referenceCost > FORMULA_LIMITS.referencedCells) {
+        if (
+          formulas.length >= FORMULA_LIMITS.formulas ||
+          referenceCost > FORMULA_LIMITS.referencedCells
+        ) {
           throw new RangeError('Workbook exceeds formula limits');
         }
         formulas.push({ sheet: name, id, row, column, source: cell.source });
@@ -102,19 +119,29 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
       }
 
       const { value } = cell;
-      if ((typeof value === 'number' && !Number.isFinite(value)) ||
-        (typeof value === 'string' && value.length > FORMULA_LIMITS.textLength)) {
+      if (
+        (typeof value === 'number' && !Number.isFinite(value)) ||
+        (typeof value === 'string' && value.length > FORMULA_LIMITS.textLength)
+      ) {
         throw new RangeError('Cell value exceeds limits');
       }
-      const t = typeof value === 'string' ? CellValueType.STRING :
-        typeof value === 'number' ? CellValueType.NUMBER : CellValueType.BOOLEAN;
+      const t =
+        typeof value === 'string'
+          ? CellValueType.STRING
+          : typeof value === 'number'
+            ? CellValueType.NUMBER
+            : CellValueType.BOOLEAN;
       rowData[column] = { t, v: value };
     }
   }
   return { snapshot, formulas };
 }
 
-/** Recalculate a fresh snapshot. Coordinates are zero-based. */
+/**
+ * Recalculate a fresh snapshot. Coordinates are zero-based.
+ * Circular formulas use Univer's non-iterative default, which returns zero
+ * for cycles without a cached value.
+ */
 export async function calculateFormulas(
   sheets: readonly FormulaSheet[]
 ): Promise<FormulaResult[]> {

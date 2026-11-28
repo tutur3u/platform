@@ -13,8 +13,19 @@ export const FORMULA_LIMITS = {
 } as const;
 
 const functions = new Set([
-  'ABS', 'AND', 'AVERAGE', 'COUNT', 'COUNTA', 'IF', 'IFERROR',
-  'MAX', 'MIN', 'NOT', 'OR', 'ROUND', 'SUM',
+  'ABS',
+  'AND',
+  'AVERAGE',
+  'COUNT',
+  'COUNTA',
+  'IF',
+  'IFERROR',
+  'MAX',
+  'MIN',
+  'NOT',
+  'OR',
+  'ROUND',
+  'SUM',
 ]);
 
 /**
@@ -23,13 +34,16 @@ const functions = new Set([
  * dynamic references, whole-column ranges, or non-allowlisted function calls.
  */
 export function formulaReferenceCost(source: string): number {
-  if (!source.startsWith('=') ||
+  if (
+    !source.startsWith('=') ||
     source.length > FORMULA_LIMITS.formulaLength ||
-    !source.slice(1).trim()) {
+    !source.slice(1).trim()
+  ) {
     throw new RangeError('Expected a bounded formula beginning with =');
   }
 
-  const token = /[ \t]+|"(?:[^"\r\n]|"")*"|([A-Z][A-Z0-9]*)[ \t]*(?=\()|(?:(?:[A-Z_][A-Z0-9_.]*|'[A-Z_][A-Z0-9_. ]{0,30}')!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?::(\$?[A-Z]{1,3}\$?[1-9][0-9]*))?(?![A-Z0-9_.])|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?|(?:TRUE|FALSE)(?![A-Z0-9_.])|[()+*/^%,=<>-]/iy;
+  const token =
+    /[ \t]+|"(?:[^"\r\n]|"")*"|([A-Z][A-Z0-9]*)[ \t]*(?=\()|(?:(?:[A-Z_][A-Z0-9_.]*|'[A-Z_][A-Z0-9_. ]{0,30}')!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?::(\$?[A-Z]{1,3}\$?[1-9][0-9]*))?(?![A-Z0-9_.])|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?|(?:TRUE|FALSE)(?![A-Z0-9_.])|[()+*/^%,=<>-]/iy;
   let offset = 1;
   let cost = 0;
   while (offset < source.length) {
@@ -45,12 +59,16 @@ export function formulaReferenceCost(source: string): number {
     if (!start) continue;
     const first = parseAddress(start);
     const last = end ? parseAddress(end) : first;
-    if (!first || !last ||
+    if (
+      !first ||
+      !last ||
       Math.max(first.row, last.row) >= FORMULA_LIMITS.rows ||
-      Math.max(first.column, last.column) >= FORMULA_LIMITS.columns) {
+      Math.max(first.column, last.column) >= FORMULA_LIMITS.columns
+    ) {
       throw new RangeError('Formula reference exceeds sheet bounds');
     }
-    const area = (Math.abs(first.row - last.row) + 1) *
+    const area =
+      (Math.abs(first.row - last.row) + 1) *
       (Math.abs(first.column - last.column) + 1);
     if (area > FORMULA_LIMITS.rangeCells) {
       throw new RangeError('Formula range exceeds cell limit');
