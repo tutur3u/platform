@@ -7,10 +7,8 @@ export const MAX_SCANNED_CANDIDATE_REFS = 5;
 // Same set as REQUIRED_WORKFLOWS in scripts/ci/release-candidate-core.mjs;
 // scripts/ci/release-candidate.test.mjs keeps the two lists equal.
 export const REQUIRED_WORKFLOW_FILES = [
-  'codex-plugin.yaml',
   'cron-control-cloudflare.yaml',
-  'docs-seo-check.yaml',
-  'i18n-check.yaml',
+  'main-fast-checks.yaml',
   'oxc-check.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',

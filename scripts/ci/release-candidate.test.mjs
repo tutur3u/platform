@@ -67,13 +67,13 @@ test('candidate refs must name their own 40-hex SHA', () => {
 });
 
 test('only main pushes and dispatches on the own candidate ref are evidence', () => {
-  assert.equal(isEvidenceRun(run('i18n-check.yaml'), SHA, REPO_ID), true);
+  assert.equal(isEvidenceRun(run('main-fast-checks.yaml'), SHA, REPO_ID), true);
   const dispatched = {
     event: 'workflow_dispatch',
     head_branch: `release-candidate/${SHA}`,
   };
   assert.equal(
-    isEvidenceRun(run('i18n-check.yaml', dispatched), SHA, REPO_ID),
+    isEvidenceRun(run('main-fast-checks.yaml', dispatched), SHA, REPO_ID),
     true
   );
   for (const bad of [
@@ -85,7 +85,7 @@ test('only main pushes and dispatches on the own candidate ref are evidence', ()
     { head_repository: { id: 7 } },
   ])
     assert.equal(
-      isEvidenceRun(run('i18n-check.yaml', bad), SHA, REPO_ID),
+      isEvidenceRun(run('main-fast-checks.yaml', bad), SHA, REPO_ID),
       false
     );
 });
@@ -139,11 +139,11 @@ test('classification and verdicts', () => {
 test('recovery reruns a cancelled run once and dispatches missing candidates', () => {
   const runs = allGreen()
     .map((r) => {
-      if (r.path.endsWith('i18n-check.yaml'))
+      if (r.path.endsWith('main-fast-checks.yaml'))
         return { ...r, conclusion: 'cancelled', id: 11 };
-      if (r.path.endsWith('codex-plugin.yaml'))
+      if (r.path.endsWith('security-checks.yaml'))
         return { ...r, conclusion: 'cancelled', id: 12, run_attempt: 2 };
-      if (r.path.endsWith('docs-seo-check.yaml'))
+      if (r.path.endsWith('required-account-mfa-contract.yaml'))
         return { ...r, conclusion: 'cancelled', id: 13, run_attempt: 2 };
       return r;
     })
@@ -153,9 +153,9 @@ test('recovery reruns a cancelled run once and dispatches missing candidates', (
   );
   assert.deepEqual(plan.rerun, [11]);
   assert.deepEqual(plan.dispatch.sort(), [
-    'codex-plugin.yaml',
     'cron-control-cloudflare.yaml',
-    'docs-seo-check.yaml',
+    'required-account-mfa-contract.yaml',
+    'security-checks.yaml',
   ]);
 });
 
@@ -358,13 +358,13 @@ test('nominate refuses commits outside main before writing anything', async () =
 
 test('status reruns once and never dispatches without the candidate ref', async () => {
   const runs = {
-    [SHA]: [run('i18n-check.yaml', { conclusion: 'cancelled', id: 5 })],
+    [SHA]: [run('main-fast-checks.yaml', { conclusion: 'cancelled', id: 5 })],
   };
   const github = fakeGitHub({ runs });
   const { summary } = await status({ github, sha: SHA });
   assert.equal(summary.verdict, 'pending');
   assert.deepEqual(github.calls, [['rerun', 5]]);
-  assert.match(renderSummary(summary), /i18n-check\.yaml \| cancelled/);
+  assert.match(renderSummary(summary), /main-fast-checks\.yaml \| cancelled/);
 });
 
 test('the GitHub client is pinned to this repository and checks ancestry via compare', async () => {

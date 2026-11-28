@@ -130,7 +130,9 @@ describe('summarizeCandidateRuns', () => {
       'red'
     );
     const cancelled = allRequired().map((r) =>
-      r.path.endsWith('i18n-check.yaml') ? { ...r, conclusion: 'cancelled' } : r
+      r.path.endsWith('main-fast-checks.yaml')
+        ? { ...r, conclusion: 'cancelled' }
+        : r
     );
     expect(
       summarizeCandidateRuns(sha, { workflow_runs: cancelled }).verdict

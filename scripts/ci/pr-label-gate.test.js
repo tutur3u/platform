@@ -61,7 +61,7 @@ const PROTECTED_TRIGGERS = {
   'desktop-beta.yaml': '3d1e23b37a961485',
   'devbox-control-cloudflare.yaml': 'bdd013d87e7c6568',
   'discord-python-ci.yml': 'df10679b45d420bb',
-  'docs-seo-check.yaml': '78c7f5ff99020ac9',
+  'docs-seo-check.yaml': '3a4d66edbee91618',
   'e2e-framework-report-only.yaml': '828cd174e48c89fe',
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
@@ -71,7 +71,7 @@ const PROTECTED_TRIGGERS = {
   'finance-cloudflare.yaml': 'a3040abd943a2f59',
   'forms-cloudflare.yaml': '0e554fe52a0af9c8',
   'gateway-cloudflare.yaml': '115ed9d5a84c7391',
-  'i18n-check.yaml': '78c7f5ff99020ac9',
+  'i18n-check.yaml': '3a4d66edbee91618',
   'inventory-cloudflare.yaml': 'bfed38cfa78d596b',
   'inventory-offline-contract.yaml': '0a3cc2c97958f5cd',
   'lettin-cloudflare.yaml': 'd043498fabfde801',
@@ -98,7 +98,7 @@ const PROTECTED_TRIGGERS = {
   'programming-database-contract.yaml': '0a3cc2c97958f5cd',
   'public-schema-guard.yaml': '966a703a0bb0ee75',
   'report-review-receipts-contract.yaml': '433352a4fb0e56e6',
-  'required-account-mfa-contract.yaml': 'f803778bc2859492',
+  'required-account-mfa-contract.yaml': 'c074d6e10496eb3a',
   'roadmap-cloudflare.yaml': '1fc57e40e73eed75',
   'sdk-package-qualification.yaml': '0a3cc2c97958f5cd',
   'security-egress-contract.yaml': '0a3cc2c97958f5cd',
@@ -524,7 +524,7 @@ test('reported build push selectors preserve protected refs and release branches
     events(workflows['programming-app-builds.yaml']).push,
     undefined
   );
-  assert.deepEqual(events(workflows['i18n-check.yaml']).push.branches, [
+  assert.deepEqual(events(workflows['main-fast-checks.yaml']).push.branches, [
     'main',
     'production',
   ]);

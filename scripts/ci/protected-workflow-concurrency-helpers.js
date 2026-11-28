@@ -84,6 +84,7 @@ const mainExceptions = {
 const queuedMainBaselines = new Set([
   'e2e-smoke-report-only.yaml',
   'mail-e2e-report-only.yaml',
+  'main-fast-checks.yaml',
   'oxc-check.yaml',
   'supabase-staging.yaml',
   'turbo-unit-tests.yaml',

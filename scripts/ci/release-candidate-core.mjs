@@ -22,10 +22,8 @@ export const MAX_AUTOMATIC_ATTEMPT = 1;
 // its producer. scripts/ci/release-candidate.test.mjs keeps this list equal
 // to every always-on main workflow that a later push may supersede.
 export const DISPATCHED_WORKFLOWS = Object.freeze([
-  'codex-plugin.yaml',
   'cron-control-cloudflare.yaml',
-  'docs-seo-check.yaml',
-  'i18n-check.yaml',
+  'main-fast-checks.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
 ]);

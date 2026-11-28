@@ -6,16 +6,6 @@ concurrency:
 
 on:
   workflow_call:
-  push:
-    branches: [main]
-    paths:
-      - "apps/mobile/lib/core/config/api_config.dart"
-      - "apps/*/src/app/api/**"
-      - "apps/web/src/legacy-api-routes/**"
-      - "apps/tanstack-web/migration/route-manifest.json"
-      - "packages/sdk/src/**"
-      - "scripts/check-mobile-api-mappings.*"
-      - ".github/workflows/mobile-api-mappings.yaml"
   workflow_dispatch:
 
 permissions:

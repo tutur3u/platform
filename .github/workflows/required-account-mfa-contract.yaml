@@ -14,6 +14,16 @@ on:
       - '.github/workflows/required-account-mfa-contract.yaml'
   push:
     branches: [main]
+    paths:
+      - 'apps/database/supabase/migrations/**'
+      - 'apps/database/supabase/config.toml'
+      - 'apps/database/supabase/tests/required-account-mfa.sql'
+      - 'apps/database/scripts/verify-required-account-mfa-contract.mjs'
+      - 'apps/database/scripts/programming-database-tap.mjs'
+      - 'apps/database/scripts/run-supabase*.js'
+      - '.github/actions/cache-supabase-images/**'
+      - 'scripts/ci/supabase-image-cache*'
+      - '.github/workflows/required-account-mfa-contract.yaml'
   merge_group:
   workflow_dispatch:
 permissions:

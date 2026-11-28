@@ -1,8 +1,6 @@
 name: Documentation and SEO contracts
 on:
   workflow_call:
-  push:
-    branches: [main, production]
   workflow_dispatch:
 permissions:
   contents: read

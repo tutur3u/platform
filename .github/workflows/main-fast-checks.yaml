@@ -1,0 +1,134 @@
+name: Main Fast Checks
+
+on:
+  push:
+    branches: [main, production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-fast-checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--'))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--') }}
+
+jobs:
+  scope:
+    name: Select fast branch checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      # The string false stays false. A missing result or workflow_dispatch selects the check.
+      i18n: ${{ steps.paths.outputs.i18n || 'true' }}
+      docs: ${{ steps.paths.outputs.docs || 'true' }}
+      migrations: ${{ steps.paths.outputs.migrations || 'true' }}
+      mobile: ${{ steps.paths.outputs.mobile || 'true' }}
+      plugin: ${{ steps.paths.outputs.plugin || 'true' }}
+    steps:
+      - name: Read the shared check map
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/check-map.js
+            /scripts/ci/check-map.json
+      - name: Project the shared map for CI
+        id: map
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: node scripts/ci/check-map.js --ci-filters
+      - name: Select affected checks
+        id: paths
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: ${{ steps.map.outputs.filters }}
+
+  i18n:
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.i18n == 'true')
+    uses: ./.github/workflows/i18n-check.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: write
+
+  docs:
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.docs == 'true')
+    uses: ./.github/workflows/docs-seo-check.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+
+  plugin:
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.plugin == 'true')
+    uses: ./.github/workflows/codex-plugin.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+
+  mobile:
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.mobile == 'true') && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/mobile-api-mappings.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+
+  migration-timestamps:
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.migrations == 'true')
+    uses: ./.github/workflows/check-migration-timestamps.yml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+
+  gate:
+    name: Main Fast Checks
+    if: "!cancelled()"
+    needs: [scope, i18n, docs, plugin, mobile, migration-timestamps]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Require successful selected checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          REF_NAME: ${{ github.ref }}
+        run: |
+          node - <<'NODE'
+          const results = JSON.parse(process.env.RESULTS);
+          const scopeOk = results.scope.result === 'success';
+          const scope = results.scope.outputs ?? {};
+          const selected = {
+            scope: true,
+            i18n: !scopeOk || scope.i18n === 'true',
+            docs: !scopeOk || scope.docs === 'true',
+            plugin: !scopeOk || scope.plugin === 'true',
+            mobile:
+              (!scopeOk || scope.mobile === 'true') &&
+              process.env.REF_NAME === 'refs/heads/main',
+            'migration-timestamps': !scopeOk || scope.migrations === 'true',
+          };
+          for (const [name, job] of Object.entries(results)) {
+            if (job.result === 'success') continue;
+            if (job.result === 'skipped' && selected[name] === false) continue;
+            console.error(`${name}: ${job.result}`);
+            process.exitCode = 1;
+          }
+          NODE
