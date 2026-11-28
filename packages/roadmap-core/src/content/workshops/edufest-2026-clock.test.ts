@@ -121,9 +121,8 @@ describe('EduFest public page: staff-only content stays off it', () => {
       new URL('components/workshop/program.tsx', root),
       'utf8'
     );
-    assert.match(
-      program,
-      /https:\/\/tuturuuu\.com\/workshops\/edufest-2026\/prep/
+    assert.ok(
+      program.includes("'https://tuturuuu.com/workshops/edufest-2026/prep'")
     );
   });
 });
