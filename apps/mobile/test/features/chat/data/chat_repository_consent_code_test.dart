@@ -39,44 +39,43 @@ void main() {
     return null;
   }
 
-  test('a consent refusal is recognised by its code, whatever the message', () async {
-    when(
-      () => api.sendJsonStream(
-        any(),
-        any(),
-        any(),
-        accept: any(named: 'accept'),
-      ),
-    ).thenAnswer(
-      (_) async => _refusal({
-        'code': miraAiConsentRequiredCode,
-        'message': 'Update the app to keep using Mira.',
-      }),
-    );
+  test(
+    'a consent refusal is recognised by its code, whatever the message',
+    () async {
+      when(
+        () => api.sendJsonStream(
+          any(),
+          any(),
+          any(),
+          accept: any(named: 'accept'),
+        ),
+      ).thenAnswer(
+        (_) async => _refusal({
+          'code': miraAiConsentRequiredCode,
+          'message': 'Update the app to keep using Mira.',
+        }),
+      );
 
-    final error = await sendAndCatch();
+      final error = await sendAndCatch();
 
-    expect(error, isA<ApiException>());
-    final exception = error! as ApiException;
-    expect(exception.statusCode, 403);
-    expect(exception.code, miraAiConsentRequiredCode);
-    expect(isMiraAiConsentRequired(exception), isTrue);
-  });
+      expect(error, isA<ApiException>());
+      final exception = error! as ApiException;
+      expect(exception.statusCode, 403);
+      expect(exception.code, miraAiConsentRequiredCode);
+      expect(isMiraAiConsentRequired(exception), isTrue);
+    },
+  );
 
   test('another 403 keeps its message and no consent code', () async {
     when(
-      () => api.sendJsonStream(
-        any(),
-        any(),
-        any(),
-        accept: any(named: 'accept'),
-      ),
+      () =>
+          api.sendJsonStream(any(), any(), any(), accept: any(named: 'accept')),
     ).thenAnswer((_) async => _refusal({'message': 'Forbidden'}));
 
     final error = await sendAndCatch() as ApiException?;
 
     expect(error?.message, 'Forbidden');
     expect(error?.code, isNull);
-    expect(isMiraAiConsentRequired(error!), isFalse);
+    expect(isMiraAiConsentRequired(error), isFalse);
   });
 }
