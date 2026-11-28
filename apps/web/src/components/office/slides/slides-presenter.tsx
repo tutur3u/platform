@@ -8,7 +8,11 @@ import { SlidesPresenterControls } from './slides-presenter-controls';
 import { SlidesPresenterTimer } from './slides-presenter-timer';
 import { SlidesSlidePreview } from './slides-slide-preview';
 import { SlidesSpeakerNotes } from './slides-speaker-notes';
-import type { SlidesDeckSlide, SlidesPresenterLabels, SlidesSlideRenderer } from './types';
+import type {
+  SlidesDeckSlide,
+  SlidesPresenterLabels,
+  SlidesSlideRenderer,
+} from './types';
 import type { SlidesPresenterTimerController } from './use-slides-presenter-timer';
 
 export interface SlidesPresenterProps {
@@ -46,7 +50,8 @@ export function SlidesPresenter({
   const go = (target: number) => onIndexChange(clampIndex(target, total));
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.target !== event.currentTarget && isInteractive(event.target)) return;
+    if (event.target !== event.currentTarget && isInteractive(event.target))
+      return;
     if (nextKeys.has(event.key)) go(index + 1);
     else if (previousKeys.has(event.key)) go(index - 1);
     else if (event.key === 'Home') go(0);
@@ -89,7 +94,9 @@ export function SlidesPresenter({
             labels={labels.timer}
           />
           <section aria-label={labels.next} className="flex flex-col gap-2">
-            <p className="font-medium text-muted-foreground text-sm">{labels.next}</p>
+            <p className="font-medium text-muted-foreground text-sm">
+              {labels.next}
+            </p>
             {next ? (
               <SlidesSlidePreview
                 slide={next}
@@ -123,5 +130,9 @@ export function SlidesPresenter({
 }
 
 function isInteractive(target: EventTarget): boolean {
-  return target instanceof HTMLElement && target.closest('button, input, textarea, select, a, [contenteditable]') !== null;
+  return (
+    target instanceof HTMLElement &&
+    target.closest('button, input, textarea, select, a, [contenteditable]') !==
+      null
+  );
 }

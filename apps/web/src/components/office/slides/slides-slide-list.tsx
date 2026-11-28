@@ -5,7 +5,11 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { cn } from '@tuturuuu/utils/format';
 import { type KeyboardEvent, useRef } from 'react';
 import { SlidesSlideFrame } from './slides-slide-frame';
-import type { SlidesDeckSlide, SlidesSlideListLabels, SlidesSlideRenderer } from './types';
+import type {
+  SlidesDeckSlide,
+  SlidesSlideListLabels,
+  SlidesSlideRenderer,
+} from './types';
 
 export interface SlidesSlideListProps {
   slides: readonly SlidesDeckSlide[];
@@ -33,7 +37,13 @@ export function SlidesSlideList({
   if (slides.length === 0) {
     return (
       <nav aria-label={labels.label} className={className}>
-        <Empty compact dashed icon={Presentation} title={labels.emptyTitle} description={labels.emptyDescription} />
+        <Empty
+          compact
+          dashed
+          icon={Presentation}
+          title={labels.emptyTitle}
+          description={labels.emptyDescription}
+        />
       </nav>
     );
   }
@@ -44,7 +54,10 @@ export function SlidesSlideList({
     itemRefs.current[next]?.focus();
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  function handleKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
     const previousKey = vertical ? 'ArrowUp' : 'ArrowLeft';
     const nextKey = vertical ? 'ArrowDown' : 'ArrowRight';
     const target =
@@ -65,10 +78,11 @@ export function SlidesSlideList({
   return (
     <nav aria-label={labels.label} className={cn('min-h-0 min-w-0', className)}>
       <ol
-        aria-orientation={orientation}
         className={cn(
           'flex gap-3 p-1',
-          vertical ? 'flex-col overflow-y-auto' : 'snap-x flex-row overflow-x-auto'
+          vertical
+            ? 'flex-col overflow-y-auto'
+            : 'snap-x flex-row overflow-x-auto'
         )}
       >
         {slides.map((slide, index) => {
@@ -76,8 +90,17 @@ export function SlidesSlideList({
           const position = labels.slidePosition(index + 1, slides.length);
           return (
             // Slides have no stable id; position is their identity in a deck.
-            <li key={index} className={cn('flex gap-2', vertical ? 'flex-row' : 'w-40 shrink-0 snap-start flex-col')}>
-              <span aria-hidden className="w-5 shrink-0 pt-1 text-right text-muted-foreground text-xs tabular-nums">
+            <li
+              key={index}
+              className={cn(
+                'flex gap-2',
+                vertical ? 'flex-row' : 'w-40 shrink-0 snap-start flex-col'
+              )}
+            >
+              <span
+                aria-hidden
+                className="w-5 shrink-0 pt-1 text-right text-muted-foreground text-xs tabular-nums"
+              >
                 {index + 1}
               </span>
               <button

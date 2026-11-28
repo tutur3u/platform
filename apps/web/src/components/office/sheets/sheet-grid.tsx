@@ -6,24 +6,22 @@ import {
   axisPanes,
   defaultColumnLabel,
   MAX_SCROLL_EXTENT,
-  type PaneSpan,
+  isTrackRendered,
   scrollToReveal,
   selectionBounds,
 } from './geometry';
+import { SheetGridCorner } from './sheet-grid-corner';
 import { SheetHeaderStrip } from './sheet-grid-headers';
 import { handleSheetKeyDown } from './sheet-grid-keyboard';
 import { cellId, SheetGridPane } from './sheet-grid-pane';
 import { useSheetGridPointer } from './sheet-grid-pointer';
-import type { SheetCellAddress, SheetGridHandle, SheetGridProps } from './types';
+import type {
+  SheetCellAddress,
+  SheetGridHandle,
+  SheetGridProps,
+} from './types';
 import { useSheetViewport } from './use-sheet-viewport';
 
-const rendered = (pane: { frozen: PaneSpan; scrolling: PaneSpan }, index: number) =>
-  [pane.frozen, pane.scrolling].some((part) => part.tracks.some((t) => t.index === index));
-
-/**
- * Controlled, virtualized spreadsheet grid with sticky headers and frozen
- * panes. Only cells inside the viewport (plus a small overscan) are mounted.
- */
 export function SheetGrid({
   ref,
   columns,
@@ -58,8 +56,20 @@ export function SheetGrid({
     const width = element.clientWidth - rowHeaderWidth;
     const height = element.clientHeight - columnHeaderHeight;
     element.scrollTo({
-      left: scrollToReveal(columns, cell.column, frozenColumns, element.scrollLeft, width),
-      top: scrollToReveal(rows, cell.row, frozenRows, element.scrollTop, height),
+      left: scrollToReveal(
+        columns,
+        cell.column,
+        frozenColumns,
+        element.scrollLeft,
+        width
+      ),
+      top: scrollToReveal(
+        rows,
+        cell.row,
+        frozenRows,
+        element.scrollTop,
+        height
+      ),
     });
   };
   const focusGrid = () => elementRef.current?.focus({ preventScroll: true });
@@ -80,9 +90,18 @@ export function SheetGrid({
 
   const frozenWidth = columnPanes.frozen.extent;
   const frozenHeight = rowPanes.frozen.extent;
-  const paneProps = { gridId, columns, rows, bounds, focus, getCellText, renderCell, editor };
+  const paneProps = {
+    gridId,
+    columns,
+    rows,
+    bounds,
+    focus,
+    getCellText,
+    renderCell,
+    editor,
+  };
   const activeId =
-    rendered(columnPanes, focus.column) && rendered(rowPanes, focus.row)
+    isTrackRendered(columnPanes, focus.column) && isTrackRendered(rowPanes, focus.row)
       ? cellId(gridId, focus)
       : undefined;
 
@@ -118,24 +137,28 @@ export function SheetGrid({
         className="relative"
         style={{
           width: Math.min(rowHeaderWidth + columns.sheetEnd, MAX_SCROLL_EXTENT),
-          height: Math.min(columnHeaderHeight + rows.sheetEnd, MAX_SCROLL_EXTENT),
+          height: Math.min(
+            columnHeaderHeight + rows.sheetEnd,
+            MAX_SCROLL_EXTENT
+          ),
         }}
       >
         <div
           className="sticky top-0 left-0 overflow-hidden"
           style={{ width: viewport.width, height: viewport.height }}
         >
-          {[columnPanes.frozen, columnPanes.scrolling].flatMap((columnPane, x) =>
-            [rowPanes.frozen, rowPanes.scrolling].map((rowPane, y) => (
-              <SheetGridPane
-                key={`${x}-${y}`}
-                {...paneProps}
-                columnPane={columnPane}
-                rowPane={rowPane}
-                left={rowHeaderWidth + (x ? frozenWidth : 0)}
-                top={columnHeaderHeight + (y ? frozenHeight : 0)}
-              />
-            ))
+          {[columnPanes.frozen, columnPanes.scrolling].flatMap(
+            (columnPane, x) =>
+              [rowPanes.frozen, rowPanes.scrolling].map((rowPane, y) => (
+                <SheetGridPane
+                  key={`${x}-${y}`}
+                  {...paneProps}
+                  columnPane={columnPane}
+                  rowPane={rowPane}
+                  left={rowHeaderWidth + (x ? frozenWidth : 0)}
+                  top={columnHeaderHeight + (y ? frozenHeight : 0)}
+                />
+              ))
           )}
           {[columnPanes.frozen, columnPanes.scrolling].map((pane, x) => (
             <SheetHeaderStrip
@@ -159,28 +182,13 @@ export function SheetGrid({
               label={(row) => String(row + 1)}
             />
           ))}
-          <button
-            type="button"
-            tabIndex={-1}
-            data-select-all
-            aria-label={labels.selectAll}
-            className="absolute top-0 left-0 border-border border-r border-b bg-muted hover:bg-accent"
-            style={{ width: rowHeaderWidth, height: columnHeaderHeight }}
+          <SheetGridCorner
+            columnHeaderHeight={columnHeaderHeight}
+            frozenHeight={frozenHeight}
+            frozenWidth={frozenWidth}
+            rowHeaderWidth={rowHeaderWidth}
+            selectAllLabel={labels.selectAll}
           />
-          {frozenWidth > 0 ? (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-border"
-              style={{ left: rowHeaderWidth + frozenWidth - 1 }}
-            />
-          ) : null}
-          {frozenHeight > 0 ? (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute right-0 left-0 h-0.5 bg-border"
-              style={{ top: columnHeaderHeight + frozenHeight - 1 }}
-            />
-          ) : null}
         </div>
       </div>
     </div>

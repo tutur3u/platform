@@ -2,7 +2,11 @@
 
 import type { ReactNode } from 'react';
 import { type Bounds, isInBounds, type PaneSpan, paneRect } from './geometry';
-import type { SheetAxis, SheetCellAddress, SheetCellRenderProps } from './types';
+import type {
+  SheetAxis,
+  SheetCellAddress,
+  SheetCellRenderProps,
+} from './types';
 
 export const cellId = (gridId: string, cell: SheetCellAddress) =>
   `${gridId}-r${cell.row}-c${cell.column}`;
@@ -38,12 +42,18 @@ export function SheetGridPane({
   editor,
 }: SheetGridPaneProps) {
   if (columnPane.extent <= 0 || rowPane.extent <= 0) return null;
-  const selectionX = paneRect(columns, columnPane, bounds.firstColumn, bounds.lastColumn);
+  const selectionX = paneRect(
+    columns,
+    columnPane,
+    bounds.firstColumn,
+    bounds.lastColumn
+  );
   const selectionY = paneRect(rows, rowPane, bounds.firstRow, bounds.lastRow);
   const activeX = paneRect(columns, columnPane, focus.column, focus.column);
   const activeY = paneRect(rows, rowPane, focus.row, focus.row);
   const multiple =
-    bounds.firstColumn !== bounds.lastColumn || bounds.firstRow !== bounds.lastRow;
+    bounds.firstColumn !== bounds.lastColumn ||
+    bounds.firstRow !== bounds.lastRow;
 
   return (
     <div
@@ -61,7 +71,8 @@ export function SheetGridPane({
           {columnPane.tracks.map((columnTrack) => {
             const cell = { column: columnTrack.index, row: rowTrack.index };
             const selected = isInBounds(bounds, cell);
-            const active = cell.column === focus.column && cell.row === focus.row;
+            const active =
+              cell.column === focus.column && cell.row === focus.row;
             return (
               <div
                 key={columnTrack.index}
@@ -72,9 +83,15 @@ export function SheetGridPane({
                 data-column={cell.column}
                 data-row={cell.row}
                 className="absolute inset-y-0 truncate border-border border-r border-b bg-background px-1.5 text-foreground text-xs tabular-nums"
-                style={{ left: columnTrack.start, width: columnTrack.size, lineHeight: `${rowTrack.size - 1}px` }}
+                style={{
+                  left: columnTrack.start,
+                  width: columnTrack.size,
+                  lineHeight: `${rowTrack.size - 1}px`,
+                }}
               >
-                {renderCell ? renderCell({ cell, selected, active }) : getCellText(cell)}
+                {renderCell
+                  ? renderCell({ cell, selected, active })
+                  : getCellText(cell)}
               </div>
             );
           })}
@@ -95,9 +112,16 @@ export function SheetGridPane({
       {activeX && activeY ? (
         <div
           className="pointer-events-none absolute border-2 border-primary group-focus-visible:ring-2 group-focus-visible:ring-ring/40"
-          style={{ left: activeX.start, top: activeY.start, width: activeX.size, height: activeY.size }}
+          style={{
+            left: activeX.start,
+            top: activeY.start,
+            width: activeX.size,
+            height: activeY.size,
+          }}
         >
-          {editor ? <div className="pointer-events-auto absolute inset-0">{editor}</div> : null}
+          {editor ? (
+            <div className="pointer-events-auto absolute inset-0">{editor}</div>
+          ) : null}
         </div>
       ) : null}
     </div>

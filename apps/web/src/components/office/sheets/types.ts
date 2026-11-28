@@ -68,7 +68,10 @@ export interface SheetGridProps {
   readonly rowHeaderWidth?: number;
   readonly columnHeaderHeight?: number;
   /** Enter or F2, or a printable key with its text, on the active cell. */
-  readonly onEditRequest?: (cell: SheetCellAddress, initialText?: string) => void;
+  readonly onEditRequest?: (
+    cell: SheetCellAddress,
+    initialText?: string
+  ) => void;
   /** Delete or Backspace over the selection. */
   readonly onClearRequest?: (selection: SheetSelection) => void;
   /** In-cell editor drawn over the active cell while the caller is editing. */

@@ -35,10 +35,26 @@ export function useSlidesPresenterTimer(
     return () => window.clearInterval(interval);
   }, [state.kind]);
 
-  const start = useCallback(() => dispatch({ type: 'start', at: Date.now() }), []);
-  const pause = useCallback(() => dispatch({ type: 'pause', at: Date.now() }), []);
-  const resume = useCallback(() => dispatch({ type: 'resume', at: Date.now() }), []);
+  const start = useCallback(
+    () => dispatch({ type: 'start', at: Date.now() }),
+    []
+  );
+  const pause = useCallback(
+    () => dispatch({ type: 'pause', at: Date.now() }),
+    []
+  );
+  const resume = useCallback(
+    () => dispatch({ type: 'resume', at: Date.now() }),
+    []
+  );
   const reset = useCallback(() => dispatch({ type: 'reset' }), []);
 
-  return { state, elapsedMs: slidesTimerElapsedMs(state, now), start, pause, resume, reset };
+  return {
+    state,
+    elapsedMs: slidesTimerElapsedMs(state, now),
+    start,
+    pause,
+    resume,
+    reset,
+  };
 }

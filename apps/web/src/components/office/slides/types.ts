@@ -11,7 +11,11 @@ export interface SlidesDeckSlide {
 }
 
 /** Where a slide is being drawn, so a renderer can scale or simplify. */
-export type SlidesRenderSurface = 'thumbnail' | 'preview' | 'presenter-current' | 'presenter-next';
+export type SlidesRenderSurface =
+  | 'thumbnail'
+  | 'preview'
+  | 'presenter-current'
+  | 'presenter-next';
 
 export interface SlidesRenderContext {
   index: number;
@@ -22,10 +26,16 @@ export interface SlidesRenderContext {
  * Draws one slide. Injected by the caller so Markdown rendering, sanitising
  * and theming stay outside these components.
  */
-export type SlidesSlideRenderer = (slide: SlidesDeckSlide, context: SlidesRenderContext) => ReactNode;
+export type SlidesSlideRenderer = (
+  slide: SlidesDeckSlide,
+  context: SlidesRenderContext
+) => ReactNode;
 
 /** Formats a 1-based position, for example "Slide 2 of 8". */
-export type SlidesPositionFormatter = (position: number, total: number) => string;
+export type SlidesPositionFormatter = (
+  position: number,
+  total: number
+) => string;
 
 export interface SlidesSourceEditorLabels {
   label: string;

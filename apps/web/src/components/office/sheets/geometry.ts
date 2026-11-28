@@ -61,7 +61,9 @@ export function moveFocus(
     column: clamp(target.column, 0, columns.maxIndex),
     row: clamp(target.row, 0, rows.maxIndex),
   };
-  return extend ? { anchor: selection.anchor, focus } : { anchor: focus, focus };
+  return extend
+    ? { anchor: selection.anchor, focus }
+    : { anchor: focus, focus };
 }
 
 export function defaultColumnLabel(column: number): string {
@@ -79,10 +81,19 @@ export function frozenExtent(axis: SheetAxis, count: number): number {
   return count > axis.maxIndex ? axis.sheetEnd : axis.offset(count);
 }
 
-function tracksBetween(axis: SheetAxis, start: number, end: number, origin: number) {
+function tracksBetween(
+  axis: SheetAxis,
+  start: number,
+  end: number,
+  origin: number
+) {
   const tracks: Track[] = [];
   for (let index = start; index < end; index += 1) {
-    tracks.push({ index, start: axis.offset(index) - origin, size: axis.size(index) });
+    tracks.push({
+      index,
+      start: axis.offset(index) - origin,
+      size: axis.size(index),
+    });
   }
   return tracks;
 }
@@ -112,7 +123,13 @@ export function axisPanes(
     const end = Math.min(axis.maxIndex + 1, span.end + OVERSCAN_TRACKS);
     tracks = tracksBetween(axis, start, end, origin);
   }
-  const scrolling = { extent, origin, firstIndex: frozenEnd, endIndex: axis.maxIndex + 1, tracks };
+  const scrolling = {
+    extent,
+    origin,
+    firstIndex: frozenEnd,
+    endIndex: axis.maxIndex + 1,
+    tracks,
+  };
   return { frozen, scrolling };
 }
 
@@ -127,7 +144,10 @@ export function paneRect(
   const to = Math.min(last, pane.endIndex - 1);
   if (from > to) return null;
   const start = axis.offset(from);
-  return { start: start - pane.origin, size: axis.offset(to) + axis.size(to) - start };
+  return {
+    start: start - pane.origin,
+    size: axis.offset(to) + axis.size(to) - start,
+  };
 }
 
 /** Scroll offset that keeps a track fully inside the scrolling pane. */
@@ -152,3 +172,11 @@ export function scrollToReveal(
 export function pageStep(axis: SheetAxis, viewport: number): number {
   return Math.max(1, Math.floor(viewport / Math.max(1, axis.size(0))) - 1);
 }
+
+export const isTrackRendered = (
+  pane: { frozen: PaneSpan; scrolling: PaneSpan },
+  index: number
+) =>
+  [pane.frozen, pane.scrolling].some((part) =>
+    part.tracks.some((t) => t.index === index)
+  );

@@ -6,7 +6,11 @@ import { SlidesSlideList } from './slides-slide-list';
 import { SlidesSlidePreview } from './slides-slide-preview';
 import { SlidesSourceEditor } from './slides-source-editor';
 import { SlidesSpeakerNotes } from './slides-speaker-notes';
-import type { SlidesDeckSlide, SlidesEditorLabels, SlidesSlideRenderer } from './types';
+import type {
+  SlidesDeckSlide,
+  SlidesEditorLabels,
+  SlidesSlideRenderer,
+} from './types';
 
 export interface SlidesEditorProps {
   /** Whole-deck Markdown source. */
@@ -46,7 +50,11 @@ export function SlidesEditor({
 
   return (
     <div className={cn('flex min-h-0 flex-col gap-4', className)}>
-      {toolbar ? <div className="flex flex-wrap items-center justify-end gap-2">{toolbar}</div> : null}
+      {toolbar ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {toolbar}
+        </div>
+      ) : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
         <SlidesSlideList
           slides={slides}
@@ -73,8 +81,17 @@ export function SlidesEditor({
           className="order-last lg:order-none"
         />
         <div className="flex min-h-0 min-w-0 flex-col gap-4">
-          <SlidesSlidePreview slide={slide} index={index} renderSlide={renderSlide} labels={labels.preview} />
-          <SlidesSpeakerNotes notes={slide?.speakerNotes} labels={labels.notes} className="min-h-32 flex-1" />
+          <SlidesSlidePreview
+            slide={slide}
+            index={index}
+            renderSlide={renderSlide}
+            labels={labels.preview}
+          />
+          <SlidesSpeakerNotes
+            notes={slide?.speakerNotes}
+            labels={labels.notes}
+            className="min-h-32 flex-1"
+          />
         </div>
       </div>
     </div>

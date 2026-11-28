@@ -15,7 +15,10 @@ export type SlidesTimerEvent =
 
 export const initialSlidesTimerState: SlidesTimerState = { kind: 'idle' };
 
-export function slidesTimerElapsedMs(state: SlidesTimerState, now: number): number {
+export function slidesTimerElapsedMs(
+  state: SlidesTimerState,
+  now: number
+): number {
   switch (state.kind) {
     case 'idle':
       return 0;
@@ -31,16 +34,32 @@ export function slidesTimerElapsedMs(state: SlidesTimerState, now: number): numb
 }
 
 /** Admits only events that are valid in the current state. */
-export function slidesTimerReducer(state: SlidesTimerState, event: SlidesTimerEvent): SlidesTimerState {
+export function slidesTimerReducer(
+  state: SlidesTimerState,
+  event: SlidesTimerEvent
+): SlidesTimerState {
   if (event.type === 'reset') return initialSlidesTimerState;
 
   switch (state.kind) {
     case 'idle':
-      return event.type === 'start' ? { kind: 'running', startedAt: event.at, accumulatedMs: 0 } : state;
+      return event.type === 'start'
+        ? { kind: 'running', startedAt: event.at, accumulatedMs: 0 }
+        : state;
     case 'running':
-      return event.type === 'pause' ? { kind: 'paused', accumulatedMs: slidesTimerElapsedMs(state, event.at) } : state;
+      return event.type === 'pause'
+        ? {
+            kind: 'paused',
+            accumulatedMs: slidesTimerElapsedMs(state, event.at),
+          }
+        : state;
     case 'paused':
-      return event.type === 'resume' ? { kind: 'running', startedAt: event.at, accumulatedMs: state.accumulatedMs } : state;
+      return event.type === 'resume'
+        ? {
+            kind: 'running',
+            startedAt: event.at,
+            accumulatedMs: state.accumulatedMs,
+          }
+        : state;
     default: {
       const unreachable: never = state;
       return unreachable;
@@ -54,5 +73,7 @@ export function formatSlidesTimer(elapsedMs: number): string {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
+    : `${minutes}:${seconds}`;
 }

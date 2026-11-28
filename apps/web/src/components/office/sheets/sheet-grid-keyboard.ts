@@ -8,7 +8,10 @@ export interface SheetKeyboardContext {
   readonly selection: SheetSelection;
   readonly cellAreaHeight: number;
   readonly select: (selection: SheetSelection) => void;
-  readonly onEditRequest?: (cell: SheetCellAddress, initialText?: string) => void;
+  readonly onEditRequest?: (
+    cell: SheetCellAddress,
+    initialText?: string
+  ) => void;
   readonly onClearRequest?: (selection: SheetSelection) => void;
 }
 
@@ -55,7 +58,10 @@ function target(
  * Spreadsheet keys on the focused grid. Tab is left to the browser so focus
  * can always leave the grid.
  */
-export function handleSheetKeyDown(event: KeyboardEvent, context: SheetKeyboardContext) {
+export function handleSheetKeyDown(
+  event: KeyboardEvent,
+  context: SheetKeyboardContext
+) {
   // Keys typed into an in-cell editor bubble here; the editor owns them.
   if (event.target !== event.currentTarget) return;
   const { selection, columns, rows } = context;
@@ -82,7 +88,15 @@ export function handleSheetKeyDown(event: KeyboardEvent, context: SheetKeyboardC
   if (event.key === 'Enter') {
     event.preventDefault();
     const row = selection.focus.row + (event.shiftKey ? -1 : 1);
-    context.select(moveFocus(selection, { column: selection.focus.column, row }, false, columns, rows));
+    context.select(
+      moveFocus(
+        selection,
+        { column: selection.focus.column, row },
+        false,
+        columns,
+        rows
+      )
+    );
     return;
   }
   if (event.key === 'F2' && context.onEditRequest) {
@@ -90,7 +104,10 @@ export function handleSheetKeyDown(event: KeyboardEvent, context: SheetKeyboardC
     context.onEditRequest(selection.focus);
     return;
   }
-  if ((event.key === 'Delete' || event.key === 'Backspace') && context.onClearRequest) {
+  if (
+    (event.key === 'Delete' || event.key === 'Backspace') &&
+    context.onClearRequest
+  ) {
     event.preventDefault();
     context.onClearRequest(selection);
     return;

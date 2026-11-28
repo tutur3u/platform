@@ -2,7 +2,11 @@
 
 import { ChevronLeft, ChevronRight, X } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import { FloatingBar, FloatingBarGroup, FloatingBarSeparator } from '@tuturuuu/ui/floating-bar';
+import {
+  FloatingBar,
+  FloatingBarGroup,
+  FloatingBarSeparator,
+} from '@tuturuuu/ui/floating-bar';
 import type { SlidesPresenterControlsLabels } from './types';
 
 export interface SlidesPresenterControlsProps {
@@ -38,7 +42,10 @@ export function SlidesPresenterControls({
         >
           <ChevronLeft className="size-4" />
         </Button>
-        <span aria-live="polite" className="min-w-16 px-2 text-center text-sm tabular-nums">
+        <span
+          aria-live="polite"
+          className="min-w-16 px-2 text-center text-sm tabular-nums"
+        >
           {position}
         </span>
         <Button
@@ -56,7 +63,13 @@ export function SlidesPresenterControls({
         <>
           <FloatingBarSeparator />
           <FloatingBarGroup>
-            <Button type="button" size="icon" variant="ghost" aria-label={labels.exit} onClick={onExit}>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={labels.exit}
+              onClick={onExit}
+            >
               <X className="size-4" />
             </Button>
           </FloatingBarGroup>

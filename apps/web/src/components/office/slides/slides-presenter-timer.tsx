@@ -3,7 +3,10 @@
 import { Pause, Play, RotateCcw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
-import { formatSlidesTimer, type SlidesTimerState } from './presenter-timer-state';
+import {
+  formatSlidesTimer,
+  type SlidesTimerState,
+} from './presenter-timer-state';
 import type { SlidesPresenterTimerLabels } from './types';
 
 export interface SlidesPresenterTimerProps {
@@ -35,7 +38,11 @@ export function SlidesPresenterTimer({
   const PrimaryIcon = primary.icon;
 
   return (
-    <div role="group" aria-label={labels.label} className={cn('flex items-center gap-2', className)}>
+    <div
+      role="group"
+      aria-label={labels.label}
+      className={cn('flex items-center gap-2', className)}
+    >
       {/* The clock is not a live region: announcing every second is noise. */}
       <time
         dateTime={`PT${Math.floor(elapsedMs / 1000)}S`}
@@ -43,7 +50,13 @@ export function SlidesPresenterTimer({
       >
         {formatSlidesTimer(elapsedMs)}
       </time>
-      <Button type="button" size="icon" variant="secondary" aria-label={primary.label} onClick={primary.onClick}>
+      <Button
+        type="button"
+        size="icon"
+        variant="secondary"
+        aria-label={primary.label}
+        onClick={primary.onClick}
+      >
         <PrimaryIcon className="size-4" />
       </Button>
       <Button

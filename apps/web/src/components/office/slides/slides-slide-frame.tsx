@@ -7,7 +7,10 @@ export interface SlidesSlideFrameProps {
 }
 
 /** 16:9 slide surface that clips rendered content to the slide bounds. */
-export function SlidesSlideFrame({ children, className }: SlidesSlideFrameProps) {
+export function SlidesSlideFrame({
+  children,
+  className,
+}: SlidesSlideFrameProps) {
   return (
     <div
       className={cn(

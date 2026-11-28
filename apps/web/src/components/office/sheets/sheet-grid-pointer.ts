@@ -8,7 +8,10 @@ interface PointerOptions {
   readonly rows: SheetAxis;
   readonly selection: SheetSelection;
   readonly onSelectionChange: (selection: SheetSelection) => void;
-  readonly onEditRequest?: (cell: SheetCellAddress, initialText?: string) => void;
+  readonly onEditRequest?: (
+    cell: SheetCellAddress,
+    initialText?: string
+  ) => void;
   readonly focusGrid: () => void;
 }
 
@@ -18,7 +21,8 @@ type Hit =
   | { readonly kind: 'row'; readonly index: number }
   | { readonly kind: 'all' };
 
-const SELECTOR = '[data-row],[data-header-column],[data-header-row],[data-select-all]';
+const SELECTOR =
+  '[data-row],[data-header-column],[data-header-row],[data-select-all]';
 
 function hitTest(target: EventTarget | null): Hit | null {
   if (!(target instanceof Element)) return null;
@@ -28,7 +32,8 @@ function hitTest(target: EventTarget | null): Hit | null {
   if (row !== undefined && column !== undefined) {
     return { kind: 'cell', cell: { column: Number(column), row: Number(row) } };
   }
-  if (headerColumn !== undefined) return { kind: 'column', index: Number(headerColumn) };
+  if (headerColumn !== undefined)
+    return { kind: 'column', index: Number(headerColumn) };
   if (headerRow !== undefined) return { kind: 'row', index: Number(headerRow) };
   return selectAll !== undefined ? { kind: 'all' } : null;
 }
@@ -53,7 +58,10 @@ export function useSheetGridPointer(options: PointerOptions) {
     const extend = event.shiftKey;
     const anchor = selection.anchor;
     if (hit.kind === 'cell') {
-      onSelectionChange({ anchor: extend ? anchor : hit.cell, focus: hit.cell });
+      onSelectionChange({
+        anchor: extend ? anchor : hit.cell,
+        focus: hit.cell,
+      });
       dragging.current = event.pointerType === 'mouse';
       if (dragging.current) {
         const stop = () => {

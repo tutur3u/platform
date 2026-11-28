@@ -55,8 +55,18 @@ export function SheetHeaderStrip({
             )}
             style={
               isColumn
-                ? { left: track.start, top: 0, width: track.size, height: thickness }
-                : { left: 0, top: track.start, width: thickness, height: track.size }
+                ? {
+                    left: track.start,
+                    top: 0,
+                    width: track.size,
+                    height: thickness,
+                  }
+                : {
+                    left: 0,
+                    top: track.start,
+                    width: thickness,
+                    height: track.size,
+                  }
             }
           >
             {label(track.index)}
