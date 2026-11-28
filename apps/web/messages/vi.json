@@ -23449,6 +23449,57 @@
     },
     "preview": "Xem trước hội trường EduFest"
   },
+  "worlds_marketing": {
+    "description": "Cùng dạo hội trường sự kiện, sắp xếp ý tưởng trên bảng, chạy mô phỏng tác tử và xuất bản thế giới của riêng bạn.",
+    "explore": {
+      "name": "Khám phá",
+      "open": "Mở Khám phá",
+      "points": {
+        "hall": "55 gian hàng và một sân khấu theo đúng tỉ lệ",
+        "nearby": "Những người ở gần hiện ra khi bạn di chuyển",
+        "rooms": "Phòng trực tiếp tối đa 60 người, luôn đồng bộ"
+      },
+      "summary": "Dạo hội trường B10 của EduFest cùng mọi người trong phòng."
+    },
+    "hall": {
+      "booths": "{count} gian hàng",
+      "dimensions": "{width} × {depth} m",
+      "entrance": "Lối vào",
+      "label": "Sơ đồ hội trường B10 của EduFest với {booths} gian hàng và một sân khấu",
+      "stage": "Sân khấu"
+    },
+    "labs": {
+      "name": "Labs",
+      "open": "Mở Labs",
+      "points": {
+        "bridge": "Biến một bảng Mind thành các tác tử",
+        "budget": "Giới hạn lượt mô phỏng và chi phí AI mỗi ngày, tự dừng khi chạm ngưỡng",
+        "economy": "Ví của tác tử, nhà kho và giao dịch đang mở"
+      },
+      "summary": "Xã hội voxel nơi các tác tử làm nông, giao thương và nghiên cứu."
+    },
+    "mind": {
+      "name": "Mind",
+      "open": "Mở Mind",
+      "points": {
+        "graph": "Nút có phân loại, nhóm và liên kết có hướng",
+        "patches": "AI đề xuất thay đổi để bạn xem lại và áp dụng"
+      },
+      "summary": "Bảng trực quan cho mục tiêu, hệ thống và cột mốc của không gian làm việc."
+    },
+    "studio": {
+      "boundary": "Thế giới đã xuất bản không bao giờ chạy trên tuturuuu.com, nên đăng nhập và cookie luôn tách biệt.",
+      "name": "Studio",
+      "open": "Mở Studio",
+      "points": {
+        "editor": "Trình chỉnh sửa bản nháp có căn lưới và kiểm tra trực tiếp",
+        "generate": "Tạo thế giới từ câu lệnh hoặc hình ảnh",
+        "publish": "Xuất bản tại {host} hoặc tên miền riêng"
+      },
+      "summary": "Chỉnh sửa hình học của thế giới và xuất bản."
+    },
+    "title": "Tuturuuu Worlds"
+  },
   "ws_post_details": {
     "approval_locked": "Không thể gỡ phê duyệt vì đã có ít nhất một email được gửi.",
     "approval_revocable": "Có thể gỡ phê duyệt vì chưa có email nào được gửi.",

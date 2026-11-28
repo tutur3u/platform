@@ -23442,6 +23442,57 @@
     },
     "preview": "Preview EduFest hall"
   },
+  "worlds_marketing": {
+    "description": "Walk an event hall with others, map ideas on boards, run agent simulations, and publish worlds of your own.",
+    "explore": {
+      "name": "Explore",
+      "open": "Open Explore",
+      "points": {
+        "hall": "55 booths and a stage at true scale",
+        "nearby": "People near you appear as you move",
+        "rooms": "Live rooms of up to 60 people, kept in sync"
+      },
+      "summary": "Walk the EduFest B10 hall together with everyone in the room."
+    },
+    "hall": {
+      "booths": "{count} booths",
+      "dimensions": "{width} × {depth} m",
+      "entrance": "Entrance",
+      "label": "EduFest B10 hall plan with {booths} booths and a stage",
+      "stage": "Stage"
+    },
+    "labs": {
+      "name": "Labs",
+      "open": "Open Labs",
+      "points": {
+        "bridge": "Turn a Mind board into agents",
+        "budget": "Daily tick and AI spend limits with an automatic stop",
+        "economy": "Agent wallets, warehouses and open trades"
+      },
+      "summary": "Voxel societies where agents farm, trade and research."
+    },
+    "mind": {
+      "name": "Mind",
+      "open": "Open Mind",
+      "points": {
+        "graph": "Typed nodes, groups and directed links",
+        "patches": "AI proposes changes for you to review and apply"
+      },
+      "summary": "Visual boards for a workspace's goals, systems and milestones."
+    },
+    "studio": {
+      "boundary": "Published worlds never run on tuturuuu.com, so their sign-in and cookies stay separate.",
+      "name": "Studio",
+      "open": "Open Studio",
+      "points": {
+        "editor": "Draft editor with snapping and live validation",
+        "generate": "Generate a world from a prompt or an image",
+        "publish": "Publish at {host} or your own domain"
+      },
+      "summary": "Edit world geometry and publish it."
+    },
+    "title": "Tuturuuu Worlds"
+  },
   "ws_post_details": {
     "approval_locked": "Approval is locked because at least one email has already been sent.",
     "approval_revocable": "Approval can still be removed because no email has been sent yet.",
