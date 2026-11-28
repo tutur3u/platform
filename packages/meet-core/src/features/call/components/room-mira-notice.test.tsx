@@ -270,9 +270,7 @@ it('is one compact control: a short label, a status dot and the full statement a
       name,
       description: `${m.you_on} ${m.room_notice}`,
     })
-  ).toBe(
-    control
-  );
+  ).toBe(control);
   // The popover opens with the same full statement.
   fireEvent.click(control);
   expect(
