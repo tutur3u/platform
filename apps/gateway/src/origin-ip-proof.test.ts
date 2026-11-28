@@ -120,7 +120,7 @@ describe('origin IP proof parity with @tuturuuu/utils', () => {
 describe('gateway origin proof', () => {
   it('signs the edge cf-connecting-ip on web-rest family requests', async () => {
     const { seen, handle } = setup();
-    await handle(await spoofedRequest('/api/v1/anything'), ENV);
+    await handle(await spoofedRequest('/api/v1/workspaces'), ENV);
     expect(seen).toHaveLength(1);
     const proof = seen[0]?.headers.get(ORIGIN_AUTH_HEADER) ?? null;
     expect(verify(proof)).toBe(VISITOR);
@@ -202,7 +202,7 @@ describe('gateway origin proof', () => {
   it('forwards the calling Worker zone only beside its own proof', async () => {
     const { seen, handle } = setup();
     const fromWorker = (extra: Record<string, string>) =>
-      new Request('https://tuturuuu.com/api/v1/x', {
+      new Request('https://tuturuuu.com/api/v1/workspaces', {
         method: 'POST',
         headers: {
           'cf-connecting-ip': '2a06:98c0:3600::103',

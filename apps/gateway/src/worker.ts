@@ -1,3 +1,4 @@
+import { createApiPathAdmission } from './api-path-admission';
 import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
 import { mastermindRedirect } from './mastermind-redirect';
@@ -497,6 +498,8 @@ export function createHandler(deps: HandlerDeps) {
     }
   }
 
+  const admitApiPath = createApiPathAdmission(deps.now);
+
   async function handle(request: Request, env: Env, ctx?: WaitUntil) {
     if (request.headers.has(HOP_HEADER)) {
       return plain(508, 'gateway loop detected');
@@ -553,6 +556,8 @@ export function createHandler(deps: HandlerDeps) {
     // Mounted apps own their paths (repository files in a code viewer can
     // end in `.sql` or `.env`); only Web and Marketing paths are filtered.
     if (isScannerProbe(pathname)) return scannerProbeResponse();
+    const rejected = admitApiPath(request, pathname);
+    if (rejected) return rejected;
     const match = matchRoute(pathname, deps.manifest);
     const chosen = chooseOrigin(env, deps.manifest, match, request);
     const origin = chosen.url;

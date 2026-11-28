@@ -684,3 +684,18 @@ Each gateway path has one owner. Alias collisions are rejected at manifest
 validation. A one-action rollback restores all affected surfaces, including
 bare-query fallback paths. Mounted app traffic bypasses the gateway cache and
 forwarding headers are stripped.
+
+## API path admission
+
+The gateway and Vinext Worker entry reject malformed `/api/v1` paths before
+dispatching to Web handlers. Workspace identifiers must have UUID or workspace
+handle syntax, which also admits `personal` and `internal`. Unknown top-level
+families return a static 404. The gateway route table supplies the family list,
+and the admission tests exercise both checked-in route inventories.
+
+Each Worker isolate allows 120 malformed requests per minute per
+`CF-Connecting-IP`, then returns 429. The counter stays in bounded isolate
+memory, and rejection bodies are precomputed. Responses use `no-store` so an
+HTTP cache cannot serve a stale throttle result. Valid-shaped requests still
+enter the existing rate limits. The burst regression checks zero downstream
+dispatch, guard RPCs and database calls for malformed requests.

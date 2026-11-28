@@ -144,22 +144,43 @@ export function buildGatewayRouteTable(): GatewayRouteTable {
   };
 }
 
+const API_PATH_FAMILIES_FILE = fileURLToPath(
+  new URL(
+    '../../../gateway/src/api-path-families.generated.json',
+    import.meta.url
+  )
+);
+
 function main(argv: string[]) {
-  const text = `${JSON.stringify(buildGatewayRouteTable(), null, 2)}\n`;
-  if (argv[0] === '--check') {
-    let current = '';
-    try {
-      current = readFileSync(GATEWAY_ROUTES_FILE, 'utf8');
-    } catch {}
-    if (current !== text) {
-      console.error(
-        'apps/gateway/src/web-routes.generated.json is stale; run bun apps/web/cloudflare/vinext/gateway-routes.ts'
-      );
-      return 1;
+  const table = buildGatewayRouteTable();
+  const apiFamilies = Array.from(
+    new Set(
+      table.routes.flatMap(({ pattern }) =>
+        pattern.startsWith('/api/v1/') ? [pattern.split('/')[3]] : []
+      )
+    )
+  ).sort();
+  const files = [
+    [GATEWAY_ROUTES_FILE, table],
+    [API_PATH_FAMILIES_FILE, apiFamilies],
+  ] as const;
+  for (const [file, value] of files) {
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    if (argv[0] === '--check') {
+      let current = '';
+      try {
+        current = readFileSync(file, 'utf8');
+      } catch {}
+      if (current !== text) {
+        console.error(
+          `${path.basename(file)} is stale; run bun apps/web/cloudflare/vinext/gateway-routes.ts`
+        );
+        return 1;
+      }
+    } else {
+      writeFileSync(file, text);
     }
-    return 0;
   }
-  writeFileSync(GATEWAY_ROUTES_FILE, text);
   return 0;
 }
 

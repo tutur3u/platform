@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-export const WORKSPACE_HANDLE_REGEX = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
+import { WORKSPACE_HANDLE_REGEX } from './workspace-handle-pattern';
+
+export { WORKSPACE_HANDLE_REGEX } from './workspace-handle-pattern';
 
 export const workspaceHandleSchema = z
   .string()

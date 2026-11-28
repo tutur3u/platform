@@ -288,7 +288,7 @@ describe('gateway → Web robots on the canonical host', () => {
   it.each([
     '/login',
     '/dashboard',
-    '/api/v1/test',
+    '/api/v1/workspaces',
     '/tasks',
     '/unknown',
     '/pricing-extra',

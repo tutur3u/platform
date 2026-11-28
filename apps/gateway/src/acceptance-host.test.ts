@@ -53,7 +53,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('acceptance host without Vercel', () => {
   it('serves through the web-rest family with no bypass secret or header', async () => {
     const t = setup();
-    const response = await t.call(`https://${ACCEPTANCE}/api/v1/test`, {
+    const response = await t.call(`https://${ACCEPTANCE}/api/v1/workspaces`, {
       headers: { [BYPASS]: 'client-value', [COOKIE]: 'true' },
     });
     expect(response.status).toBe(200);
@@ -96,7 +96,7 @@ describe('acceptance host search-engine exclusion', () => {
 
   it.each([
     '/about',
-    '/api/v1/test',
+    '/api/v1/workspaces',
     '/dashboard',
     '/some/unknown/page',
     '/robots.txt/extra',

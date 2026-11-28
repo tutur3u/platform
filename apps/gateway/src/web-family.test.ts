@@ -434,11 +434,12 @@ describe('web family matching', () => {
       '/API/V1/USERS/me/Password',
       '/api/v1/users/me/%70assword',
       '/api/v1/users/me/%2fpassword',
-      '/api/v1/users/me/%',
     ]) {
       expect(await (await t.call(path)).text()).toBe('web');
     }
     expect(t.family).not.toHaveBeenCalled();
+
+    expect((await t.call('/api/v1/users/me/%')).status).toBe(400);
 
     const path = '/API/V1/USERS/me/Profile';
     expect(await (await t.call(path)).text()).toBe('family');
