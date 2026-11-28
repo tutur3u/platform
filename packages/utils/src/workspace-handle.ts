@@ -68,6 +68,7 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'track',
   'whiteboards',
   'workspace',
+  'worlds',
 ];
 
 const RESERVED_WORKSPACE_HANDLE_SET = new Set(RESERVED_WORKSPACE_HANDLES);

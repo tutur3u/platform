@@ -56,6 +56,7 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   track: '/track',
   whiteboards: '/whiteboards',
   workspace: '/workspace',
+  worlds: '/worlds',
 } as const;
 
 export type MountableAppName = keyof typeof ONE_ORIGIN_APP_BASE_PATHS;

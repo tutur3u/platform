@@ -1,9 +1,20 @@
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { getHiveAppOrigin } from '@/lib/hive-app-url';
+import { getWorldsLabsUrl } from '@/lib/worlds-app-url';
+import { isWorldsConsolidationActive } from '@/lib/worlds-consolidation-flag';
 
-// The hive experience has moved to the dedicated, workspace-agnostic hive app
-// (apps/hive). This route redirects there to preserve existing links; the hive
-// app enforces its own whitelist/access control.
-export default function HiveRedirectPage() {
+interface PageProps {
+  params: Promise<{ wsId: string }>;
+}
+
+export default async function HiveRedirectPage({ params }: PageProps) {
+  await connection();
+  const { wsId } = await params;
+
+  if (await isWorldsConsolidationActive(wsId)) {
+    redirect(getWorldsLabsUrl());
+  }
+
   redirect(getHiveAppOrigin());
 }

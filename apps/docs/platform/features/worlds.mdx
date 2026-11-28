@@ -3,6 +3,32 @@ title: Tuturuuu Worlds
 description: Architecture for building, publishing, and exploring shared worlds.
 ---
 
+## Consolidation architecture (Worlds + Mind + Labs)
+
+Tuturuuu Worlds unifies world exploration, spatial Mind boards, voxel and simulation Labs, and world authoring under a single first-party mount at `tuturuuu.com/worlds`. `worlds` is reserved as a workspace handle (`packages/utils/src/workspace-handle.ts`) and registered in `ONE_ORIGIN_APP_BASE_PATHS` (`packages/utils/src/app-mounts.ts`) alongside `hive` and `mind` while `APEX_MIGRATION_ACTIVE` remains `false` prior to full apex cutover.
+
+### Target URL map
+
+| Surface | Canonical path on `tuturuuu.com` | Scope and behavior |
+| --- | --- | --- |
+| Worlds hub | `/worlds` | Entry point for consolidated Worlds navigation and active sessions |
+| Explore | `/worlds/explore` | Catalog of published worlds and featured experiences |
+| Mind | `/worlds/mind/{wsId}` and `/worlds/mind/{wsId}/boards/{boardId}` | Workspace-scoped spatial boards and node graphs |
+| Labs | `/worlds/labs` | Canonical simulation and experimentation surface; `/worlds/hive` redirects to `/worlds/labs` |
+| Studio | `/worlds/studio/{wsId}` | Workspace world authoring, draft revisions, generation, and domain binding |
+
+### API, storage, and realtime ownership
+
+- **`apps/web` API ownership and `@tuturuuu/internal-api`**: `apps/web` owns canonical REST endpoints, including workspace Mind routes under `/api/v1/workspaces/{wsId}/mind/**` (`boards`, `boards/{boardId}`, `boards/{boardId}/graph`, `boards/{boardId}/patches`, `search`, and `ai/patches/{patchId}/apply`), Worlds draft persistence, and generation routes. Handlers authenticate through `resolveSessionAuthContext` (supporting both platform cookies and verified satellite app sessions) and enforce workspace membership before delegating to domain packages such as `@tuturuuu/mind-core`. First-party surfaces call platform endpoints through `@tuturuuu/internal-api` rather than raw client API fetches or direct client database queries.
+- **Labs data migration (`private.worlds_labs_*`)**: Labs persistence targets `private.worlds_labs_*` relations behind server-owned APIs. Production data migration from Hive tables is gated on read-only row-count verification and explicit release-authority approval prior to copying any production rows, and original Hive records are never deleted until the replacement store is durably confirmed.
+- **Cloudflare-first realtime and Durable Objects**: Live world rooms, spatial interest filtering, and simulation ticks run on Cloudflare Workers and SQLite-backed Durable Objects (`tuturuuu-worlds` / `WorldRoom`) with bounded message rates, bounded per-tick work, WebSocket hibernation recovery, and durable stop fences.
+
+### Rollout gating, redirects, and off-apex UGC boundary
+
+- **Feature-flag and mount gating**: Consolidation redirects in `apps/web` (`/{wsId}/mind`, `/{wsId}/mind/boards/{boardId}`, and `/{wsId}/hive`) evaluate `await connection()` and gate behind `isFeatureEnabled('worlds_consolidation', { workspaceId })` or `isAppMounted('worlds')`. The runtime flag defaults to off and fails closed when absent or unavailable, supporting staff-only and workspace-scoped rollout before broad enablement.
+- **Redirect preservation**: When `worlds_consolidation` and the `worlds` mount are off, dashboard routes keep redirecting to `mind.tuturuuu.com` and `hive.tuturuuu.com`. When enabled, `/{wsId}/mind` redirects to `/worlds/mind/{wsId}`, `/{wsId}/mind/boards/{boardId}` redirects to `/worlds/mind/{wsId}/boards/{boardId}`, and `/{wsId}/hive` redirects to `/worlds/labs`. Within Worlds, `/worlds/hive` redirects to `/worlds/labs`, and `hive` and `mind` remain reserved handles and mount entries until legacy host retirement.
+- **Off-apex UGC boundary**: First-party management, Mind, Labs, and Studio surfaces run on `tuturuuu.com/worlds`, whereas user-published worlds and untrusted scene runtime surfaces stay isolated off the `tuturuuu.com` cookie apex on `<label>.worlds.tuturuuu.com` or verified custom domains. Off-apex hosts authenticate via a top-level Tuturuuu sign-in handoff with a one-use code bound to the verified origin and short-lived room admission grants, keeping session cookies scoped to the receiving host.
+
 ## World revisions
 
 Store each map as an immutable, versioned document. A workspace can own many

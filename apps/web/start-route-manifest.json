@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 919,
+    "total": 925,
     "categories": {
-      "api": 714,
+      "api": 720,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 907 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 913 }
   },
   "routes": [
     {
@@ -5624,6 +5624,54 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/members",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/members/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/ai/patches/[patchId]/apply",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/ai/patches/[patchId]/apply/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/boards/[boardId]/patches",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/[boardId]/patches/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/boards/[boardId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/[boardId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/boards",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/mind/search",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mind/search/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

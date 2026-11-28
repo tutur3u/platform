@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  APEX_MIGRATION_ACTIVE,
   getAppBasePath,
   getAppProductionBaseUrl,
   isAppMounted,
@@ -17,10 +18,57 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('app mount registry', () => {
   it('maps storefront to its Worker base and other apps to /<app>', () => {
+    expect(APEX_MIGRATION_ACTIVE).toBe(false);
     expect(getAppBasePath('storefront')).toBe('/storefront');
     expect(getAppBasePath('tasks')).toBe('/tasks');
+    expect(getAppBasePath('worlds')).toBe('/worlds');
+    expect(getAppBasePath('mind')).toBe('/mind');
+    expect(getAppBasePath('hive')).toBe('/hive');
     expect(getAppBasePath('platform')).toBeNull();
     expect(getAppBasePath('constructor')).toBeNull();
+  });
+
+  it('registers worlds alongside legacy hive and mind mounts', () => {
+    expect(
+      getAppProductionBaseUrl('worlds', 'https://worlds.tuturuuu.com', NONE)
+    ).toBe('https://worlds.tuturuuu.com');
+    expect(
+      getAppProductionBaseUrl(
+        'worlds',
+        'https://worlds.tuturuuu.com',
+        mounts('worlds')
+      )
+    ).toBe('https://tuturuuu.com/worlds');
+    expect(
+      getAppProductionBaseUrl(
+        'mind',
+        'https://mind.tuturuuu.com',
+        mounts('mind')
+      )
+    ).toBe('https://tuturuuu.com/mind');
+    expect(
+      getAppProductionBaseUrl(
+        'hive',
+        'https://hive.tuturuuu.com',
+        mounts('hive')
+      )
+    ).toBe('https://tuturuuu.com/hive');
+    expect(
+      resolveMountedAppFromUrl(
+        'https://tuturuuu.com/worlds/mind/personal',
+        mounts('worlds')
+      )
+    ).toEqual({
+      app: 'worlds',
+      basePath: '/worlds',
+      appPath: '/mind/personal',
+    });
+    expect(
+      resolveMountedAppFromUrl(
+        'https://tuturuuu.com/worlds-preview',
+        mounts('worlds')
+      )
+    ).toBeNull();
   });
 
   it('keeps the existing infra app identity under the Admin mount', () => {
