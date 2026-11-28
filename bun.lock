@@ -3635,6 +3635,9 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/office-slides-core": {
+      "name": "@tuturuuu/office-slides-core",
+    },
     "packages/offline": {
       "name": "@tuturuuu/offline",
       "version": "0.2.2",
@@ -6625,6 +6628,8 @@
     "@tuturuuu/multiplayer": ["@tuturuuu/multiplayer@workspace:packages/multiplayer"],
 
     "@tuturuuu/nova": ["@tuturuuu/nova@workspace:apps/nova"],
+
+    "@tuturuuu/office-slides-core": ["@tuturuuu/office-slides-core@workspace:packages/office-slides-core"],
 
     "@tuturuuu/offline": ["@tuturuuu/offline@workspace:packages/offline"],
 
