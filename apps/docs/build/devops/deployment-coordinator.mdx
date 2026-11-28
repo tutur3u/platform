@@ -1,7 +1,7 @@
 ---
 title: 'Deployment coordinator'
 description: 'Design of the Tuturuuu-hosted deployment authority: projects, environments and deployments on a Cloudflare Worker with one Durable Object per project environment, serialized publishes, supersession, promotion and rollback markers, a durable stop fence and a bounded cost ceiling.'
-updatedAt: '2026-11-26'
+updatedAt: '2026-11-28'
 audience: developers
 ---
 
@@ -333,8 +333,10 @@ listed under [coverage](#production-publish-coverage):
 | Enforce-capable: begin, publish steps gated on `publish`, check before the first provider effect, finish | Colab, Coordination, Cron Control, Devbox Control, Lettin and Parley `deploy` jobs; the wave-1 production `publish` job (`wave1-native-production.yaml`); the serving Worker publisher (`serving-worker-publish.yaml`); the Mastermind `deploy` job; each Web OpenNext `family` matrix job (registered after the build, so the lane is held only for `wrangler deploy`); the Supabase production `deploy` job (`db push` and its marker) | `vars.DEPLOY_COORDINATOR_MODE` |
 | Observe-only: begin and finish under `continue-on-error` and a 5-minute step timeout, no gating | the Meet (`meet-worker`), Tasks and gateway (`web-opennext.yaml`) publishers, which keep their own release admission and rollback; the Android, iOS and macOS store publishes | `observe` whenever the variable is `observe` or `enforce` |
 
-A Meet release dispatch of another commit (`release: true` with a
-`source_sha`) does not report, because the token names the dispatching commit.
+A standalone Meet `main` release dispatch (`release: true` with a `source_sha`)
+cannot publish while `meet-cloudflare-production` and `meet-production` enforce
+a `production`-only deployment branch policy, and would not report even if
+enabled because the token names the dispatching commit and ref.
 The gateway reports as the `gateway` project and each store publish as its own
 `mobile-android`, `mobile-ios` or `mobile-macos` project, because those jobs run
 in parallel in one run and would otherwise wait on one lane.
@@ -362,7 +364,7 @@ dispatch that applied nothing never looks green.
 | `deploy-coordinator-cloudflare.yaml` | no | the coordinator does not coordinate its own publish |
 | `web-cloudflare-production.yaml` | not a publisher | verifies serving and records the Web marker |
 | `playground-execution-production.yaml` | no | its build runs on `refs/heads/main`, which a production token cannot carry |
-| Meet `release: true` dispatch of another commit | no | the token names the dispatching commit |
+| Meet standalone `main` `release: true` dispatch | no (unavailable) | blocked by the `production`-only environment branch policy; even if enabled, the token names the dispatching commit and ref |
 | `wave1-native-publish.yaml` (staging) | no | listed in the catalog for `apps`, `calendar` and `mail` staging but never calls the coordinator: dead catalog wiring until staging is wired |
 | Apps with only `native-start-app.yaml` (build-only `--dry-run`): AI, Chat, CMS, Contacts, Forms, Git, Hive, Infrastructure, Inventory, Marketing, Mind, Pay, Playground, Rewise, Shortener, Storefront, Track, Whiteboards, Workspace and others | no | no CI production publisher; production is a manual `cf`/`wrangler` deploy |
 | Manual `cf deploy` / `wrangler deploy` / `wrangler versions deploy` by agents or operators (runbooks in `web-vinext-families`, `marketing-start-void`, `workspace-start-void`, `mastermind-store`, `chat-realtime-runbook`, `playground-execution`, `serving-workers-publication` rollback, `workspace-domains-runbook`, event-day deploys) | no | see below |

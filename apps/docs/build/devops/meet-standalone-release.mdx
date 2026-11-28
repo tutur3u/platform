@@ -3,10 +3,16 @@ title: Meet standalone Cloudflare release
 description: Qualify and publish an exact main commit with a captured rollback pair.
 ---
 
-Meet can publish independently through `meet-cloudflare.yaml`. A release dispatch
-must use the `main` ref and supply its full 40-character commit as `source_sha`.
-The workflow rejects a mismatch between that input and `github.sha`; a moving
-branch cannot silently select another release candidate.
+The supported way to release Meet is the normal `production`-ref promotion: the
+`production` `meet-cloudflare.yaml` `deploy` job deploys signaling
+(`meet-realtime`) before the frontend (`tuturuuu-meet`) in the same job.
+
+`meet-cloudflare.yaml` also defines a standalone `main` release dispatch
+(`--ref main -f release=true -f source_sha=<40-char SHA>`). The workflow rejects
+a mismatch between `source_sha` and `github.sha` so a moving branch cannot
+silently select another release candidate. That standalone dispatch is
+**unavailable for publishing** while the active production environments allow
+only the `production` branch (see [Dispatch and approve](#dispatch-and-approve)).
 
 Build identity acceptance requires the Meet app name, exact source SHA, production
 environment, and production ref name. A mismatch reports only allowlisted identity
@@ -18,22 +24,26 @@ release authorization before another dispatch or rerun.
 
 ## Prepare the release
 
-The existing `meet-production` GitHub environment must permit exactly the
-`production` and `main` branches and require approval by `vhpx` before dispatch.
-Both the train and standalone deploy jobs use this protected environment. Its
-existing secrets remain unchanged. Environment policy changes require the release
-authority's approval and execution by the credential custodian. Verify the policy
-readback before dispatch; a missing environment must never be auto-created by a
-release run. Never copy secret values into logs, command arguments, review packets
-or run artifacts.
+Repository variable `MEET_DEDICATED_PRODUCTION_ENV_READY` is `true`, so the
+Meet `deploy` job uses the dedicated `meet-cloudflare-production` GitHub
+environment instead of `meet-production` (which Parley also deploys through).
+Both `meet-cloudflare-production` and `meet-production` currently enforce a
+custom deployment branch policy allowing **only** the `production` branch, with
+no required reviewers.
 
-When the repository variable `MEET_DEDICATED_PRODUCTION_ENV_READY` is `true`, both
-deploy paths use the dedicated `meet-cloudflare-production` environment instead,
-because Parley also deploys through `meet-production`. It needs the same branch
-policy and reviewer, plus `MEET_DEDICATED_CLOUDFLARE_API_TOKEN`,
+Because both environments are `production`-only, only a normal `production`-ref
+promotion can run the `deploy` job today. The `meet-cloudflare-production`
+environment holds `MEET_DEDICATED_CLOUDFLARE_API_TOKEN`,
 `MEET_REALTIME_TOKEN_SECRET` and `PRODUCTION_SUPABASE_SECRET_KEY`; the dedicated
-path has no shared or account-level Cloudflare token fallback. Approve that
-environment's pending deployment in the steps below while the variable is set.
+path has no shared or account-level Cloudflare token fallback.
+
+Historically, standalone `main` dispatches assumed an environment permitting
+both `production` and `main` with `vhpx` as a required reviewer. The release
+authority decided not to widen either environment to `main`. Enabling standalone
+`main` dispatches later would require the release authority's policy change and
+execution plus policy readback verification by the credential custodian; a
+missing environment must never be auto-created by a release run. Never copy
+secret values into logs, command arguments, review packets or run artifacts.
 
 Record the exact candidate, live-to-candidate source-range review, current release
 holds and provider authorization. The candidate must include the accepted startup
@@ -73,25 +83,44 @@ checks and production-input provenance.
 
 ## Dispatch and approve
 
-After the exact commit is on main and the release packet is approved:
+**Current status: unavailable for publishing.** With
+`MEET_DEDICATED_PRODUCTION_ENV_READY=true`, the Meet `deploy` job targets
+`meet-cloudflare-production`. Both `meet-cloudflare-production` and
+`meet-production` have a custom deployment branch policy allowing only the
+`production` branch, with no required reviewers. A standalone `main` dispatch
+passes `validate` and `restored-artifact` acceptance, but GitHub Actions rejects
+its `deploy` job before any step runs (`Branch main is not allowed to deploy to
+meet-cloudflare-production due to environment protection rules`).
+
+**Supported release path:** promote Meet through normal `production`-ref
+promotion. The `production` Meet `deploy` job runs under the `production` branch
+policy and deploys signaling (`meet-realtime`) before the frontend
+(`tuturuuu-meet`) in the same job.
+
+The standalone `main` dispatch procedure below remains documented as unavailable
+until the release authority changes the environment branch policy (and adds any
+required reviewer):
 
 ```sh
+# Unavailable while meet-cloudflare-production and meet-production are production-only:
 gh workflow run meet-cloudflare.yaml --ref main \
   -f release=true -f source_sha="$SOURCE_SHA"
 ```
 
-Record the resulting run ID and confirm its `head_sha` matches the approved
-candidate. The reviewer approves only that run's pending
-`meet-production` deployment, after the release authority issues a provider ACK
-naming that run ID and the reviewer checks the candidate. If main advances before dispatch, the SHA equality guard stops the
-run; qualify the new candidate instead of changing the input silently.
+If the release authority later widens the active environment to allow `main`
+with a required reviewer, record the resulting run ID, confirm its `head_sha`
+matches the approved candidate, and approve only that run's pending environment
+deployment after the release authority issues a provider ACK naming that run ID
+and the reviewer checks the candidate. If `main` advances before dispatch, the
+SHA equality guard stops the run; qualify the new candidate instead of changing
+the input silently.
 
 Both release paths use the fixed `meet-cloudflare-production-deploy` concurrency
 group. Admission repeats inside that group before provider operations. For a
-production-ref run, live equal to or descended from the source is a successful
+`production`-ref run, live equal to or descended from the source is a successful
 no-op with `MEET_RELEASE_SUPERSEDED`; it performs no deployment or success-marker
 write. Divergent sources stop with `MEET_RELEASE_DIVERGENT`. A stale standalone
-dispatch stops rather than replacing a newer live release.
+dispatch (when enabled) stops rather than replacing a newer live release.
 
 ## Per-speaker transcription flag
 
