@@ -38,6 +38,24 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 class AdmissionBlocked extends Error {}
 
+const claimDecisions = new Set([
+  'granted',
+  'superseded',
+  'terminal',
+  'held',
+  'stopped',
+  'wait',
+]);
+
+function validGrant(grant, now) {
+  return (
+    typeof grant?.attemptId === 'string' &&
+    grant.attemptId.length > 0 &&
+    Number.isSafeInteger(grant.epoch) &&
+    Date.parse(grant.leaseDeadline) > now
+  );
+}
+
 function warnBypass(log, reason) {
   const escaped = String(reason)
     .replaceAll('%', '%25')
@@ -52,6 +70,7 @@ export function readConfig(env) {
     : 'off';
   const defaultWait = env.DC_ENVIRONMENT === 'production' ? 60 : 30;
   const maxWait = Number.parseInt(env.DC_MAX_WAIT_MINUTES, 10);
+  const workerId = `${env.GITHUB_RUN_ID || 'local'}:${env.GITHUB_RUN_ATTEMPT || '1'}:${env.GITHUB_JOB || 'job'}`;
   return {
     mode,
     origin: (env.DEPLOY_COORDINATOR_ORIGIN || '').replace(/\/+$/, ''),
@@ -78,8 +97,8 @@ export function readConfig(env) {
       : null,
     stateFile:
       env.DC_STATE_FILE ||
-      `${env.RUNNER_TEMP || '/tmp'}/deploy-coordinator-${env.DC_PROJECT}-${env.DC_ENVIRONMENT}.json`,
-    workerId: `${env.GITHUB_RUN_ID || 'local'}:${env.GITHUB_RUN_ATTEMPT || '1'}:${env.GITHUB_JOB || 'job'}`,
+      `${env.RUNNER_TEMP || '/tmp'}/deploy-coordinator-${env.DC_PROJECT}-${env.DC_ENVIRONMENT}-${encodeURIComponent(workerId)}.json`,
+    workerId,
   };
 }
 
@@ -170,7 +189,8 @@ export async function begin(
     body.lane = config.lane;
   }
   const created = await post('/deployments', body);
-  if (!created.ok) return proceed(`registration failed (${describe(created)})`);
+  if (!created.ok || typeof created.body?.deployment?.id !== 'string')
+    return proceed(`registration failed (${describe(created)})`);
   const deployment = created.body.deployment;
   const id = deployment.id;
   log(`Deploy coordinator: registered ${id} (${deployment.status}).`);
@@ -196,8 +216,10 @@ export async function begin(
   let backoffSeconds = LIMITS.minPollSeconds;
   let sawBusy = false;
   const block = async (reason) => {
-    const skipped = await post(`/deployments/${id}/skip`, { reason });
-    if (skipped.body?.status === 'superseded')
+    const skipped = await post(`/deployments/${id}/skip`, { reason }).catch(
+      () => null
+    );
+    if (skipped?.body?.status === 'superseded')
       return skip('superseded by a newer run');
     throw new AdmissionBlocked(reason);
   };
@@ -205,18 +227,25 @@ export async function begin(
     const claimed = await post(`/deployments/${id}/claim`, {
       workerId: config.workerId,
     });
-    if (!claimed.ok) {
+    if (!claimed.ok || !claimDecisions.has(claimed.body?.decision)) {
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
-      return proceed(`claim failed (${describe(claimed)})`, id);
+      return uncoordinated(`claim failed (${describe(claimed)})`);
     }
     const answer = claimed.body;
     if (answer.decision === 'granted') {
-      writeState({
-        deploymentId: id,
-        grant: answer.grant,
-        base: config.origin,
-      });
-      startHeartbeat();
+      try {
+        if (!validGrant(answer.grant, now())) throw new Error('Invalid grant');
+        writeState({
+          deploymentId: id,
+          grant: answer.grant,
+          base: config.origin,
+        });
+        await startHeartbeat();
+      } catch (error) {
+        if (enforce)
+          throw new AdmissionBlocked('LEASE_SETUP_FAILED', { cause: error });
+        return proceed('lease setup failed', id);
+      }
       log(
         `Deploy coordinator: granted epoch ${answer.grant.epoch} until ${answer.grant.leaseDeadline}.`
       );
@@ -236,9 +265,12 @@ export async function begin(
     if (strictQueue && answer.decision === 'wait') sawBusy = true;
     // wait or stopped
     if (!enforce) return uncoordinated(`lane busy (${answer.decision})`);
+    const retryAfter = Number.isFinite(answer.retryAfterSeconds)
+      ? answer.retryAfterSeconds
+      : 0;
     const delay =
       clamp(
-        Math.max(answer.retryAfterSeconds ?? 0, backoffSeconds),
+        Math.max(retryAfter, backoffSeconds),
         LIMITS.minPollSeconds,
         LIMITS.maxPollSeconds
       ) * 1000;
@@ -265,7 +297,10 @@ export async function heartbeat(client, { now, sleep, readState, markFenced }) {
     await sleep(delaySeconds * 1000);
     const state = readState();
     if (!state) return 'finished';
-    if (now() - started > LIMITS.maxHeartbeatMinutes * 60_000) return 'ceiling';
+    if (now() - started >= LIMITS.maxHeartbeatMinutes * 60_000) {
+      markFenced('MAX_ATTEMPT_REACHED');
+      return 'ceiling';
+    }
     const response = await client.post(
       `/deployments/${state.deploymentId}/heartbeat`,
       {
@@ -294,7 +329,7 @@ export async function finish(
   const state = readState();
   stopHeartbeat(state);
   removeState();
-  if (!state) return null;
+  if (!state?.grant) return null;
   const outcome =
     client.config.jobStatus === 'success' ? 'succeeded' : 'failed';
   const response = await client.post(
@@ -338,7 +373,7 @@ async function main(phase) {
       sleep,
       writeState: (state) =>
         writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }),
-      startHeartbeat: () => {
+      startHeartbeat: async () => {
         const child = spawn(
           process.execPath,
           [fileURLToPath(import.meta.url), 'heartbeat'],
@@ -348,6 +383,10 @@ async function main(phase) {
             env,
           }
         );
+        await new Promise((resolve, reject) => {
+          child.once('spawn', resolve);
+          child.once('error', reject);
+        });
         child.unref();
         const state = readState();
         writeFileSync(stateFile, JSON.stringify({ ...state, pid: child.pid }), {
@@ -355,6 +394,8 @@ async function main(phase) {
         });
       },
     });
+    if (client.config.mode === 'enforce' && result.publish && !result.grant)
+      writeFileSync(stateFile, JSON.stringify({ bypass: true }), { mode: 0o600 });
     output('publish', String(result.publish));
     output('deployment-id', result.deploymentId);
   } else if (phase === 'heartbeat') {
@@ -365,8 +406,28 @@ async function main(phase) {
       markFenced: (code) => writeFileSync(fencedFile, code),
     });
   } else if (phase === 'check') {
-    if (!existsSync(fencedFile)) return;
-    const code = readFileSync(fencedFile, 'utf8');
+    let code = existsSync(fencedFile) ? readFileSync(fencedFile, 'utf8') : null;
+    if (!code && client.config.mode === 'enforce') {
+      const state = readState();
+      if (state?.grant) {
+        const { attemptId, epoch } = state.grant;
+        const response = await client.post(
+          `/deployments/${state.deploymentId}/check`,
+          { grant: { attemptId, epoch } }
+        );
+        const confirmed = response.body;
+        if (
+          !response.ok ||
+          !validGrant(confirmed, Date.now()) ||
+          confirmed.attemptId !== attemptId ||
+          confirmed.epoch !== epoch
+        )
+          code = confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';
+      } else if (state?.bypass !== true) {
+        code = 'LEASE_STATE_MISSING';
+      }
+    }
+    if (!code) return;
     const message = `Deploy coordinator refused the lease (${code}); do not start a provider effect.`;
     if (client.config.mode === 'enforce') {
       console.error(message);
@@ -395,17 +456,17 @@ async function main(phase) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main(process.argv[2]).catch((error) => {
-    if (error instanceof AdmissionBlocked) {
+    const phase = process.argv[2];
+    const enforce = process.env.DEPLOY_COORDINATOR_MODE === 'enforce';
+    if (
+      error instanceof AdmissionBlocked ||
+      ((phase === 'begin' || phase === 'check') && enforce)
+    ) {
+      if (phase === 'begin' && process.env.GITHUB_OUTPUT)
+        appendFileSync(process.env.GITHUB_OUTPUT, 'publish=false\n');
       console.error(error.message);
       process.exitCode = 1;
       return;
-    }
-    if (
-      process.argv[2] === 'begin' &&
-      process.env.DEPLOY_COORDINATOR_MODE === 'enforce' &&
-      process.env.DC_ENVIRONMENT === 'production'
-    ) {
-      warnBypass(console.log, 'Coordinator client failed; inspect the deploy job');
     }
     console.log(`Deploy coordinator client error: ${error?.message ?? error}`);
     if (process.argv[2] === 'begin' && process.env.GITHUB_OUTPUT)

@@ -53,7 +53,7 @@ type Target = {
   name: string;
 };
 
-const CI_ACTIONS = new Set(['claim', 'heartbeat', 'complete', 'skip']);
+const CI_ACTIONS = new Set(['claim', 'heartbeat', 'check', 'complete', 'skip']);
 const OPERATOR_ACTIONS = new Set(['cancel', 'resolve', 'promote', 'rollback']);
 
 export async function handle(request: Request, env: RouterEnv) {
@@ -297,8 +297,8 @@ async function ciAction(
   let operation: Operation;
   if (action === 'claim')
     operation = { op: 'claim', id, workerId: v.workerId(body.workerId), runId };
-  else if (action === 'heartbeat')
-    operation = { op: 'heartbeat', id, grant: v.grant(body.grant), runId };
+  else if (action === 'heartbeat' || action === 'check')
+    operation = { op: action, id, grant: v.grant(body.grant), runId };
   else if (action === 'skip')
     operation = { op: 'skip', id, runId, reason: v.code(body.reason) };
   else {

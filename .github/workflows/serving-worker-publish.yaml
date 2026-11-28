@@ -115,9 +115,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"
       - name: Record an unpublished leg
-        if: always() && (steps.coordinator.outputs.publish == 'false' || steps.restore.outcome == 'failure')
+        if: always() && ((steps.coordinator.outcome == 'success' && steps.coordinator.outputs.publish == 'false') || steps.restore.outcome == 'failure')
         env:
-          COORDINATOR_SKIPPED: ${{ steps.coordinator.outputs.publish == 'false' }}
+          COORDINATOR_SKIPPED: ${{ steps.coordinator.outcome == 'success' && steps.coordinator.outputs.publish == 'false' }}
         run: |
           outcome=coordinator-skipped
           step=coordinator-skipped

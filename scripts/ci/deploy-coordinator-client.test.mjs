@@ -299,6 +299,7 @@ describe('deploy coordinator client', () => {
     for (const [responses, minutes, reason] of [
       [[wait], '2', 'PRODUCTION_QUEUE_TIMEOUT'],
       [[wait, unavailable], '10', 'QUEUE_CLAIM_UNAVAILABLE'],
+      [[wait, { body: null }], '10', 'QUEUE_CLAIM_UNAVAILABLE'],
     ]) {
       const h = run(
         { DC_MAX_WAIT_MINUTES: minutes },
@@ -312,6 +313,22 @@ describe('deploy coordinator client', () => {
       assert.equal(h.state.heartbeats, 0);
       assert.ok(h.server.calls.some((call) => call.path.endsWith('/skip')));
       assert.doesNotMatch(h.logs.join('\n'), /publishing without/);
+    }
+  });
+
+  test('blocks unusable grants and runner state failures', async () => {
+    for (const payload of [{ ...grant, epoch: null }, grant]) {
+      const h = run({}, {
+        [`POST ${PROD}/deployments`]: [created()],
+        [`POST ${PROD}/deployments/:id/claim`]: [
+          { body: { decision: 'granted', grant: payload } },
+        ],
+      });
+      await assert.rejects(begin(h.client, {
+        ...h.deps,
+        writeState: () => { throw new Error('write failed'); },
+      }), /LEASE_SETUP_FAILED/);
+      assert.equal(h.state.heartbeats, 0);
     }
   });
 

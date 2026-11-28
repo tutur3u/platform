@@ -233,16 +233,27 @@ export class EnvironmentCore {
     return this.#granted(deployment);
   }
 
-  heartbeat(id: string, grant: GrantRef, runId: number | null, now: number) {
+  #activeLease(id: string, grant: GrantRef, runId: number | null, now: number) {
     const deployment = this.#owned(id, runId);
     if (deployment.status === 'unknown') fail('LEASE_EXPIRED');
     if (deployment.status !== 'publishing') fail('INVALID_STATE');
     const attempt = this.#matching(deployment, grant);
     if (
-      now > attempt.leaseDeadlineMs ||
+      now >= attempt.leaseDeadlineMs ||
       now - attempt.startedAt >= LIMITS.maxAttemptMs
     )
       fail('LEASE_EXPIRED');
+    return { deployment, attempt };
+  }
+
+  check(id: string, grant: GrantRef, runId: number | null, now: number) {
+    const { deployment } = this.#activeLease(id, grant, runId, now);
+    if (this.store.readMeta().stopped) fail('STOPPED');
+    return this.#granted(deployment).grant;
+  }
+
+  heartbeat(id: string, grant: GrantRef, runId: number | null, now: number) {
+    const { deployment, attempt } = this.#activeLease(id, grant, runId, now);
     attempt.leaseDeadlineMs = Math.min(
       now + LIMITS.leaseMs,
       attempt.startedAt + LIMITS.maxAttemptMs

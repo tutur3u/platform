@@ -16,7 +16,7 @@ export type Operation =
   | { op: 'get'; id: string }
   | { op: 'create'; input: CreateInput }
   | { op: 'claim'; id: string; workerId: string; runId: number | null }
-  | { op: 'heartbeat'; id: string; grant: GrantRef; runId: number | null }
+  | { op: 'heartbeat' | 'check'; id: string; grant: GrantRef; runId: number | null }
   | {
       op: 'complete';
       id: string;
@@ -53,6 +53,8 @@ function dispatch(core: EnvironmentCore, operation: Operation, now: number) {
       return core.create(operation.input, now);
     case 'claim':
       return core.claim(operation.id, operation.workerId, operation.runId, now);
+    case 'check':
+      return core.check(operation.id, operation.grant, operation.runId, now);
     case 'heartbeat':
       return core.heartbeat(
         operation.id,

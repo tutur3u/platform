@@ -188,6 +188,7 @@ every string field has a length bound. Unknown routes return `404`.
 | `GET /v1/projects/:p/environments/:e`                     | operator     | Lanes, locks, hold and stop state, recent deployments |
 | `POST /v1/projects/:p/environments/:e/deployments`        | CI           | Register a deployment |
 | `POST …/deployments/:id/claim`                            | CI, same run | `granted`, `wait`, `held`, `stopped`, `superseded` or `terminal` |
+| `POST …/deployments/:id/check` | CI, same run | Verify the grant is current and the environment is accepting new effects |
 | `POST …/deployments/:id/heartbeat`                        | CI, same run | Extend the lease |
 | `POST …/deployments/:id/complete`                         | CI, same run | Record `succeeded` or `failed` with URL and artifact |
 | `POST …/deployments/:id/skip`                             | CI, same run | Cancel its own queued deployment |
@@ -296,8 +297,8 @@ job:
 1. `phase: begin`, before the publish steps: registers the deployment, waits
    for a grant, and starts a bounded background heartbeat for the job.
 2. `phase: check`, immediately before each provider effect: in `enforce`,
-   fails the step when the heartbeat was refused, so a fenced job never starts
-   an effect after its lease (the self-fence in rule 5).
+   confirms the lease and stop state with the coordinator before allowing the
+   provider effect. Roll out the Worker endpoint before enabling enforce.
 3. `phase: finish`, with `if: always()`: stops the heartbeat and reports
    `succeeded` or `failed` from the `job-status` input (`job.status`).
 

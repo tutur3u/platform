@@ -144,6 +144,16 @@ describe('router', () => {
     expect(
       (await request(`${path}/heartbeat`, { token, body: { grant } })).status
     ).toBe(200);
+    expect(
+      (await request(`${path}/check`, { token, body: { grant } })).status
+    ).toBe(200);
+    expect(
+      (await request(`${path}/check`, { token: otherRun, body: { grant } }))
+        .status
+    ).toBe(403);
+    await request(`${PROD}/stop`, { ...op, body: { reason: 'maintenance' } });
+    const stopped = await request(`${path}/check`, { token, body: { grant } });
+    expect(await stopped.json()).toMatchObject({ error: 'STOPPED' });
     const done = await request(`${path}/complete`, {
       token,
       body: {
