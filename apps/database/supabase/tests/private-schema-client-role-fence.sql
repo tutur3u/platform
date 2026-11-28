@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(12);
+select plan(13);
 
 select ok(
   not has_schema_privilege(role_name, 'private', 'USAGE'),
@@ -129,7 +129,8 @@ select ok(
   'service_role retains private schema usage'
 );
 
--- SR-924: service_role reached these functions through the PUBLIC grant before the revoke; it must keep it.
+-- SR-924: preserve the service-role grants from the fence, except for the
+-- catch-all trigger function whose direct EXECUTE was revoked by 20261126163548.
 select is(
   (
     select count(*)::int
@@ -142,7 +143,6 @@ select is(
   ('private.compute_abuse_risk_tier(integer,integer)'),
   ('private.disable_capacity_rule_for_removed_selector()'),
   ('private.enforce_ai_report_review()'),
-  ('private.enforce_mail_domain_catch_all_target()'),
   ('private.enforce_mailbox_domain()'),
   ('private.enforce_task_capacity()'),
   ('private.enforce_task_description_chunk_storage_limit()'),
@@ -187,7 +187,16 @@ select is(
        or not has_function_privilege('service_role', to_regprocedure(t.signature), 'EXECUTE')
   ),
   0,
-  'service_role retains EXECUTE on the 48 formerly PUBLIC private functions'
+  'service_role retains EXECUTE on the 47 remaining formerly PUBLIC private functions'
+);
+
+select ok(
+  not has_function_privilege(
+    'service_role',
+    'private.enforce_mail_domain_catch_all_target()',
+    'EXECUTE'
+  ),
+  'service_role cannot directly execute the mail domain catch-all trigger function'
 );
 
 -- SR-924: every client-reachable keep-list function pins its search_path.

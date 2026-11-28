@@ -188,7 +188,8 @@ insert into contract_json_check_exempt_columns (table_name, column_name) values
 -- Text-heavy tables with intentional client access: their permissive
 -- policies are scoped to the row owner, workspace membership, a workspace
 -- permission or a Hive role, and the privileges are what authenticated holds.
--- notifications and workspace_calendar_events keep policies without grants.
+-- Notifications, calendar events, time tracking categories and whiteboards
+-- keep scoped policies without authenticated CRUD grants.
 create temporary table contract_client_access_tables (
   table_name text primary key,
   privileges text[] not null
@@ -208,7 +209,9 @@ insert into contract_client_access_tables (table_name, privileges) values
   ('task_progress_goals', array['delete', 'insert', 'select', 'update']),
   ('task_progress_metrics', array['delete', 'insert', 'select', 'update']),
   ('task_templates', array['delete', 'insert', 'select', 'update']),
+  ('time_tracking_categories', array[]::text[]),
   ('workspace_calendar_events', array[]::text[]),
+  ('workspace_whiteboards', array[]::text[]),
   (
     'workspace_external_project_field_definitions',
     array['delete', 'insert', 'select', 'update']
@@ -255,10 +258,18 @@ insert into contract_client_policies (table_name, policy_name, command) values
   ('task_templates', 'task_templates_insert_member', 'INSERT'),
   ('task_templates', 'task_templates_select_accessible', 'SELECT'),
   ('task_templates', 'task_templates_update_owner', 'UPDATE'),
+  ('time_tracking_categories', 'Workspace members can read time tracking categories', 'SELECT'),
+  ('time_tracking_categories', 'Workspace members can insert time tracking categories', 'INSERT'),
+  ('time_tracking_categories', 'Workspace managers can update time tracking categories', 'UPDATE'),
+  ('time_tracking_categories', 'Workspace managers can delete time tracking categories', 'DELETE'),
   ('workspace_calendar_events', 'Calendar managers can delete workspace events', 'DELETE'),
   ('workspace_calendar_events', 'Calendar managers can insert workspace events', 'INSERT'),
   ('workspace_calendar_events', 'Calendar managers can select workspace events', 'SELECT'),
   ('workspace_calendar_events', 'Calendar managers can update workspace events', 'UPDATE'),
+  ('workspace_whiteboards', 'Workspace members can read whiteboards', 'SELECT'),
+  ('workspace_whiteboards', 'Workspace members can insert whiteboards', 'INSERT'),
+  ('workspace_whiteboards', 'Workspace members can update whiteboards', 'UPDATE'),
+  ('workspace_whiteboards', 'Creators or workspace managers can delete whiteboards', 'DELETE'),
   ('workspace_external_project_field_definitions', 'Workspace external project managers can mutate field definition', 'ALL'),
   ('workspace_external_project_field_definitions', 'Workspace external project publishers can read field definition', 'SELECT');
 

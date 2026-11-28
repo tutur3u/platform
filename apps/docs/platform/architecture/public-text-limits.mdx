@@ -84,6 +84,8 @@ review before it ships. Other predicate edits rely on code review.
 | `task_progress_achievements` | select | Task progress workspace members; the Tasks service writes the catalog |
 | `task_templates` | select, insert, update, delete | The creator, plus workspace members for workspace-visible templates |
 | `workspace_external_project_field_definitions` | select, insert, update, delete | External project managers and publishers |
+| `time_tracking_categories` | none | Active members can read and insert under RLS. Updates and deletes require workspace settings or time tracking request management permission. Access goes through the server API. |
+| `workspace_whiteboards` | none | Active members can read, create their own boards and save canvas snapshots under RLS. Metadata changes and deletion require the creator or a workspace settings manager. Access goes through the server API. |
 | `notifications`, `workspace_calendar_events` | none | Policies exist without grants, so clients cannot reach the rows |
 
 ## Approved legacy-sized limits
