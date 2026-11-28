@@ -15,6 +15,8 @@ export default defineConfig({
     include: [
       'src/session/**/*.test.ts',
       'src/multiplayer/room{,-upgrade}.test.ts',
+      'src/labs-realtime/**/*.test.ts',
+      'src/labs-simulation/**/*.test.ts',
       'src/worker.test.ts',
       'src/components/**/*.test.{ts,tsx}',
       'src/i18n/**/*.test.ts',

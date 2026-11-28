@@ -1,5 +1,23 @@
 import handler from '@tanstack/react-start/server-entry';
 import {
+  createLabsRoom,
+  LABS_ROOM_PATH,
+  LABS_STOP_PATH,
+  type LabsPersistence,
+} from './labs-realtime/labs-room.ts';
+import {
+  handleLabsRoomUpgrade,
+  LABS_ROOM_INTERNAL_URL,
+  LABS_SOCKET_PATH,
+  type LabsAccessVerifier,
+  type LabsUpgradeEnv,
+} from './labs-realtime/labs-upgrade.ts';
+import {
+  handleLabsScheduledTick,
+  type LabsScheduleEnv,
+  type LabsSimulationDependencies,
+} from './labs-simulation/scheduled-handler.ts';
+import {
   WORLDS_APEX_ORIGIN,
   WORLDS_BASE_PATH,
   WORLDS_CALLBACK_PATH,
@@ -12,35 +30,105 @@ import {
   handleRoomUpgrade,
   type WorldsRoomEnv,
 } from './multiplayer/room-upgrade.ts';
-import { handleWorldsSession } from './session/session.ts';
+import {
+  handleWorldsSession,
+  isWorldsConsolidationEnabled,
+  type WorldsSessionEnv,
+} from './session/session.ts';
 
 export { WorldRoom } from './multiplayer/room.ts';
 
-export default {
-  fetch(request: Request, env: WorldsRoomEnv) {
-    const { origin, pathname, search } = new URL(request.url);
+const LabsRoomImplementation = createLabsRoom();
+type RoomContext = ConstructorParameters<typeof LabsRoomImplementation>[0];
+type RoomEnv = ConstructorParameters<typeof LabsRoomImplementation>[1];
+type LabsRoomEnv = Omit<
+  RoomEnv,
+  'WORLDS_LABS_PERSISTENCE' | 'WORLDS_LABS_ORIGIN'
+> &
+  WorldsSessionEnv & { WORLDS_LABS_PERSISTENCE?: LabsPersistence };
+
+async function unavailablePersistence(): Promise<never> {
+  throw new Error('Labs persistence is unavailable');
+}
+
+export class LabsRoom extends LabsRoomImplementation {
+  constructor(
+    ctx: RoomContext,
+    private readonly workerEnv: LabsRoomEnv
+  ) {
+    super(ctx, {
+      WORLDS_LABS_ORIGIN: workerEnv.WORLDS_VIEWER_ORIGIN,
+      WORLDS_LABS_ADMISSION_SECRET: workerEnv.WORLDS_LABS_ADMISSION_SECRET,
+      WORLDS_LABS_STOP_SECRET: workerEnv.WORLDS_LABS_STOP_SECRET,
+      WORLDS_LABS_ROOMS: workerEnv.WORLDS_LABS_ROOMS,
+      WORLDS_LABS_PERSISTENCE: workerEnv.WORLDS_LABS_PERSISTENCE ?? {
+        loadSnapshot: unavailablePersistence,
+        appendUpdate: unavailablePersistence,
+      },
+    });
+  }
+
+  override async fetch(request: Request) {
+    const url = new URL(request.url);
+    if (url.pathname === LABS_STOP_PATH) return super.fetch(request);
     if (
-      pathname === WORLDS_LOGIN_PATH ||
-      pathname === WORLDS_CALLBACK_PATH ||
-      pathname === WORLDS_LOGOUT_PATH ||
-      (origin === env.WORLDS_VIEWER_ORIGIN &&
-        origin !== WORLDS_APEX_ORIGIN &&
-        (pathname === '/login' || pathname === '/verify-token'))
-    )
-      return handleWorldsSession(request, env);
-    if (pathname === ROOM_SOCKET_PATH) return handleRoomUpgrade(request, env);
-    if (pathname === `${WORLDS_BASE_PATH}/api/build-info`) {
-      return Response.json(
-        { app: 'worlds', basePath: WORLDS_BASE_PATH, ok: true },
-        { headers: { 'Cache-Control': 'no-store' } }
-      );
-    }
-    const labsPath = worldsLabsRedirect(pathname);
-    if (labsPath)
+      !isWorldsConsolidationEnabled(this.workerEnv) ||
+      url.href !== LABS_ROOM_INTERNAL_URL
+    ) {
       return new Response(null, {
-        status: 308,
-        headers: { Location: labsPath + search },
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
       });
-    return handler.fetch(request);
-  },
+    }
+    url.pathname = LABS_ROOM_PATH;
+    return super.fetch(new Request(url, request));
+  }
+}
+
+type WorldsWorkerEnv = WorldsRoomEnv & LabsUpgradeEnv & LabsScheduleEnv;
+type LabsWorkerDependencies = {
+  verifyAccess?: LabsAccessVerifier;
+  simulation?: LabsSimulationDependencies;
 };
+
+export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
+  return {
+    fetch(request: Request, env: WorldsWorkerEnv) {
+      const { origin, pathname, search } = new URL(request.url);
+      if (
+        pathname === WORLDS_LOGIN_PATH ||
+        pathname === WORLDS_CALLBACK_PATH ||
+        pathname === WORLDS_LOGOUT_PATH ||
+        (origin === env.WORLDS_VIEWER_ORIGIN &&
+          origin !== WORLDS_APEX_ORIGIN &&
+          (pathname === '/login' || pathname === '/verify-token'))
+      )
+        return handleWorldsSession(request, env);
+      if (pathname === ROOM_SOCKET_PATH) return handleRoomUpgrade(request, env);
+      if (pathname === LABS_SOCKET_PATH)
+        return handleLabsRoomUpgrade(request, env, deps.verifyAccess);
+      if (pathname === `${WORLDS_BASE_PATH}/api/build-info`) {
+        return Response.json(
+          { app: 'worlds', basePath: WORLDS_BASE_PATH, ok: true },
+          { headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      const labsPath = worldsLabsRedirect(pathname);
+      if (labsPath)
+        return new Response(null, {
+          status: 308,
+          headers: { Location: labsPath + search },
+        });
+      return handler.fetch(request);
+    },
+    scheduled(
+      controller: { scheduledTime: number },
+      env: WorldsWorkerEnv,
+      ctx: { waitUntil(promise: Promise<unknown>): void }
+    ) {
+      ctx.waitUntil(handleLabsScheduledTick(controller, env, deps.simulation));
+    },
+  };
+}
+
+export default createWorldsWorker();
