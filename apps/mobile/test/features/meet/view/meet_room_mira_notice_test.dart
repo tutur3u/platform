@@ -7,9 +7,9 @@ import '../../../helpers/helpers.dart';
 
 const ValueKey<String> _noticeKey = ValueKey<String>('meet-room-mira-notice');
 
-Map<String, dynamic> _miraLine(String kind, {String? by}) => {
+Map<String, dynamic> _miraLine(String kind, {String? by, String? id}) => {
   'type': 'chat.message',
-  'id': '$kind-${by ?? ''}',
+  'id': id ?? '$kind-${by ?? ''}',
   'userId': '00000000-0000-4000-8000-000000000001',
   'displayName': 'Mira',
   'assistant': true,
@@ -101,13 +101,32 @@ void main() {
 
   test('replayed room chat leaves the latest Mira line in effect', () {
     final status = MeetRoomMiraStatus()
-      ..apply(_miraLine('mira.on', by: 'Lan'))
-      ..apply(_miraLine('mira.off'))
-      ..apply(_miraLine('mira.on', by: 'Minh'));
+      ..apply(_miraLine('mira.on', by: 'Lan', id: 'm1'))
+      ..apply(_miraLine('mira.off', id: 'm2'))
+      ..apply(_miraLine('mira.on', by: 'Minh', id: 'm3'));
     expect(status.active, isTrue);
     expect(status.acceptorName, 'Minh');
-    expect(status.apply(_miraLine('mira.off')), isTrue);
+    expect(status.apply(_miraLine('mira.off', id: 'm4')), isTrue);
     expect(status.active, isFalse);
+  });
+
+  test('a reconnect replay of older Mira lines keeps the latest state', () {
+    final on = _miraLine('mira.on', by: 'Lan', id: 'm1');
+    final off = _miraLine('mira.off', id: 'm2');
+    final status = MeetRoomMiraStatus()
+      ..apply(on)
+      ..apply(off);
+    expect(status.apply(on), isFalse);
+    expect(status.apply(off), isFalse);
+    expect(status.active, isFalse);
+  });
+
+  test('a room end forgets applied lines for the next room', () {
+    final on = _miraLine('mira.on', by: 'Lan', id: 'm1');
+    final status = MeetRoomMiraStatus()..apply(on);
+    status.reset();
+    expect(status.active, isFalse);
+    expect(status.apply(on), isTrue);
   });
 
   test('ignores a participant message that imitates a Mira line', () {

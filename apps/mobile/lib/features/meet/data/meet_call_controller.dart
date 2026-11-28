@@ -285,8 +285,10 @@ class MeetCallController extends ChangeNotifier {
         }
       case 'chat.message':
         final id = message['id'] as String?;
+        // Room Mira status keeps its own record of applied lines, so it does
+        // not depend on what the 100-message chat buffer still holds.
+        roomMira.apply(message);
         if (id != null && !messages.any((entry) => entry['id'] == id)) {
-          roomMira.apply(message);
           messages.add(message);
           if (messages.length > 100) messages.removeAt(0);
         }
@@ -321,7 +323,7 @@ class MeetCallController extends ChangeNotifier {
         title = message['title'] as String?;
       case 'room.ended':
         ended = true;
-        roomMira.clear();
+        roomMira.reset();
         unawaited(_signaling.close());
       case 'error':
         error = message['error'] as String?;

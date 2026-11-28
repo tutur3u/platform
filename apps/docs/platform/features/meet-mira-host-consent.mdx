@@ -246,8 +246,8 @@ messages when someone asks Mira, and points to the details.
 | Surface | How the notice appears |
 | --- | --- |
 | Web Meet (`MEET_UX_V2`) | A non-blocking notice once per acceptance in a browser session, with an **About Mira** action that opens the Mira control. A participant on the auto-on path gets the same line on the auto-on notice instead of a second one; someone confirming their account sees it after the confirmation dialog closes. The Mira control repeats it in its popover and in its accessible description. |
-| Web Meet (original flow) and Parley | The persistent **Mira is on, turned on by {name}** control, whose popover opens on its own until the person chooses and shows the notice under that line. |
-| Mobile (iOS, Android) | A banner below the room header (`ValueKey('meet-room-mira-notice')`) for as long as room Mira is on, with **Details** opening the full explanation. It follows the room's `mira.on` and `mira.off` chat lines, which the room replays on admission, so a late joiner sees it too. |
+| Web Meet (original flow) and Parley | The persistent **Mira is on, turned on by {name}** control, whose popover opens on its own until the person chooses and shows the notice under that line; the control's accessible description carries it too. Someone whose join already recorded a choice, or who rejoins under the same acceptance, gets the same non-blocking notice once per acceptance in a browser session. |
+| Mobile (iOS, Android) | A banner below the room header (`ValueKey('meet-room-mira-notice')`) for as long as room Mira is on, with **Details** opening the full explanation. It follows the room's `mira.on` and `mira.off` chat lines, which the room replays on admission, so a late joiner sees it too; lines already applied are not re-applied, so a reconnect replay cannot bring back an older state. |
 
 The lobby and waiting room keep the unnamed **Mira is on in this meeting**
 line described above.

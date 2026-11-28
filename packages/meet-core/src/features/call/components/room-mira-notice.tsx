@@ -15,7 +15,10 @@ import { MiraPrivateEntry } from './mira-private-entry';
 import { ReportMinor } from './mira-report-minor';
 import { RoomMiraChip, type RoomMiraChipState } from './room-mira-chip';
 import { RoomMiraPopover } from './room-mira-popover';
-import { RoomMiraRoomNotice } from './room-mira-room-notice';
+import {
+  RoomMiraRoomNotice,
+  useRoomMiraFirstJoinNotice,
+} from './room-mira-room-notice';
 import {
   type RoomMiraAvailable,
   roomMiraConsentKey,
@@ -89,6 +92,14 @@ function LegacyRoomMiraNotice({
   };
   const session = useLiveSession(meetingId, accountId);
   const trigger = useRef<HTMLButtonElement>(null);
+  // Everyone admitted while room Mira is on is told once per acceptance,
+  // including people whose join already recorded a choice.
+  useRoomMiraFirstJoinNotice({
+    meetingId,
+    acceptance: data?.acceptance,
+    waiting: (open ?? asking) === true,
+    onAbout: () => setOpen(true),
+  });
   // The assistant's dialog takes focus, so the popover must not take it back.
   const closeFocus = (event: Event) => {
     if (restoreFocus.current) return;
@@ -185,6 +196,7 @@ function LegacyRoomMiraNotice({
                 ? 'you_off'
                 : 'you_choose'
         ),
+        t('room_notice'),
         privateNote,
       ]
         .filter(Boolean)

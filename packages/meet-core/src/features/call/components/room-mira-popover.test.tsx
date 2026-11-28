@@ -236,6 +236,13 @@ it('defers on Escape without auto-on, an auto-on notice or a durable opt-out', a
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(api.choose).not.toHaveBeenCalled();
   expect(api.confirm).not.toHaveBeenCalled();
+  // Dismissing the dialog still leaves the participant informed.
+  await waitFor(() =>
+    expect(api.notice).toHaveBeenCalledWith(
+      m.indicator_on.replace('{name}', 'Lan'),
+      expect.objectContaining({ description: m.room_notice })
+    )
+  );
 });
 
 it('tells a guest who never asks Mira that Google Gemini may read the room chat', async () => {

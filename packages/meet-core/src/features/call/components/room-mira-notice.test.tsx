@@ -17,7 +17,9 @@ const f = vi.hoisted(() => ({
   report: vi.fn(),
   transcript: vi.fn(),
   transcriptRead: vi.fn(),
+  notice: vi.fn(),
 }));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { message: f.notice } }));
 vi.mock('@tuturuuu/internal-api', () => ({
   readRoomMiraConsent: f.read,
   setRoomMiraChoice: f.choose,
@@ -357,6 +359,34 @@ it('tells a participant who never asks Mira that Google Gemini may read the room
   expect(await screen.findByText(m.room_notice)).toBeTruthy();
   expect(f.choose).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['off', 41],
+  ['on', 42],
+] as const)(
+  'tells a participant whose join recorded %s without opening the control',
+  async (choice, revision) => {
+    f.read.mockResolvedValue({
+      ...accepted,
+      acceptance: { ...accepted.acceptance, revision },
+      choice,
+    });
+    show();
+    await vi.waitFor(() =>
+      expect(f.notice).toHaveBeenCalledWith(
+        m.indicator_on.replace('{name}', 'Lan'),
+        expect.objectContaining({ description: m.room_notice })
+      )
+    );
+    const chip = await screen.findByRole('button', {
+      name: m.indicator_on.replace('{name}', 'Lan'),
+    });
+    expect(
+      document.getElementById(chip.getAttribute('aria-describedby') ?? '')
+        ?.textContent
+    ).toContain(m.room_notice);
+  }
+);
 
 it('ships the room notice in English and Vietnamese for Meet and Parley', () => {
   const vm = vi_messages.meet.mira_consent;
