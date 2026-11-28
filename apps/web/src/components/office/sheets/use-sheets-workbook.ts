@@ -1,0 +1,170 @@
+'use client';
+
+import { rectRange } from '@tuturuuu/office-sheets-core/grid';
+import { useRef, useState } from 'react';
+import {
+  referenceSelection,
+  type SheetEditMove,
+  stepSelection,
+} from './sheet-reference';
+import type { SheetCellAddress, SheetSelection } from './types';
+import {
+  activeWorksheet,
+  addWorksheet,
+  cellSource,
+  clearRange,
+  createWorksheet,
+  type SheetsWorkbook,
+  type SheetsWorksheetBounds,
+  setActiveWorksheet,
+  setCellSource,
+} from './workbook-model';
+
+export interface SheetsEditing {
+  readonly sheetId: string;
+  readonly cell: SheetCellAddress;
+  readonly draft: string;
+  /** Where typing happens: the in-cell editor or the formula bar. */
+  readonly origin: 'cell' | 'formula';
+}
+
+export type SheetsWorkbookSource =
+  | {
+      readonly value: SheetsWorkbook;
+      readonly onChange: (workbook: SheetsWorkbook) => void;
+      readonly initialValue?: never;
+    }
+  | {
+      readonly initialValue: SheetsWorkbook;
+      readonly onChange?: (workbook: SheetsWorkbook) => void;
+      readonly value?: never;
+    };
+
+export interface UseSheetsWorkbookOptions {
+  readonly source: SheetsWorkbookSource;
+  readonly readOnly: boolean;
+  readonly createSheetId: () => string;
+  readonly newSheetName: (position: number) => string;
+  readonly newSheetBounds?: SheetsWorksheetBounds;
+}
+
+const ORIGIN: SheetSelection = {
+  anchor: { column: 0, row: 0 },
+  focus: { column: 0, row: 0 },
+};
+
+/** Workbook document plus per-sheet selection and the pending cell edit. */
+export function useSheetsWorkbook(options: UseSheetsWorkbookOptions) {
+  const { source, readOnly } = options;
+  const [inner, setInner] = useState(source.initialValue);
+  const workbook = source.value ?? inner;
+  if (!workbook) throw new RangeError('workbook value is required');
+  const sheet = activeWorksheet(workbook);
+  const [selections, setSelections] = useState<Record<string, SheetSelection>>(
+    {}
+  );
+  const [editing, setEditingState] = useState<SheetsEditing | null>(null);
+  // Mirrors `editing` so a blur after Enter cannot commit the same edit twice.
+  const editingRef = useRef<SheetsEditing | null>(null);
+  const setEditing = (next: SheetsEditing | null) => {
+    editingRef.current = next;
+    setEditingState(next);
+  };
+
+  const raw = selections[sheet.id] ?? ORIGIN;
+  const inBounds = (cell: SheetCellAddress) =>
+    cell.column < sheet.columnCount && cell.row < sheet.rowCount;
+  const selection = inBounds(raw.anchor) && inBounds(raw.focus) ? raw : ORIGIN;
+
+  const update = (next: SheetsWorkbook) => {
+    if (next === workbook) return;
+    if (source.value === undefined) setInner(next);
+    source.onChange?.(next);
+  };
+  const select = (next: SheetSelection, sheetId = sheet.id) =>
+    setSelections((current) => ({ ...current, [sheetId]: next }));
+
+  /** Ends the pending edit and returns `base` with its draft stored. */
+  const flush = (base: SheetsWorkbook) => {
+    const pending = editingRef.current;
+    if (!pending) return base;
+    setEditing(null);
+    return setCellSource(base, pending.sheetId, pending.cell, pending.draft);
+  };
+
+  /** Stores the pending edit, then returns the moved selection, if any. */
+  const commit = (move: SheetEditMove): SheetSelection | null => {
+    const pending = editingRef.current;
+    update(flush(workbook));
+    if (move === 'none' || (pending && pending.sheetId !== sheet.id)) {
+      return null;
+    }
+    const next = stepSelection(pending?.cell ?? selection.focus, move, sheet);
+    select(next);
+    return next;
+  };
+
+  const beginEdit = (
+    cell: SheetCellAddress,
+    origin: SheetsEditing['origin'],
+    draft = cellSource(sheet, cell)
+  ) => {
+    if (readOnly) return;
+    setEditing({ sheetId: sheet.id, cell, draft, origin });
+  };
+
+  return {
+    workbook,
+    finishEdit: () => {
+      const next = flush(workbook);
+      update(next);
+      return next;
+    },
+    sheet,
+    selection,
+    editing,
+    formulaText:
+      editing?.sheetId === sheet.id
+        ? editing.draft
+        : cellSource(sheet, selection.focus),
+    changeSelection: (next: SheetSelection) => {
+      update(flush(workbook));
+      select(next);
+    },
+    navigate: (reference: string) => {
+      const next = referenceSelection(reference, sheet);
+      if (!next) return null;
+      update(flush(workbook));
+      select(next);
+      return next;
+    },
+    beginCellEdit: (cell: SheetCellAddress, initialText?: string) =>
+      beginEdit(cell, 'cell', initialText),
+    changeDraft: (draft: string) => {
+      const pending = editingRef.current;
+      if (pending) setEditing({ ...pending, draft });
+      else beginEdit(selection.focus, 'formula', draft);
+    },
+    commit,
+    cancel: () => setEditing(null),
+    clear: (target: SheetSelection) => {
+      if (readOnly) return;
+      const range = rectRange(target.anchor, target.focus);
+      update(clearRange(workbook, sheet.id, range));
+    },
+    selectSheet: (sheetId: string) => {
+      update(setActiveWorksheet(flush(workbook), sheetId));
+    },
+    addSheet: readOnly
+      ? undefined
+      : () => {
+          const name = options.newSheetName(workbook.sheets.length + 1);
+          const created = createWorksheet(
+            options.createSheetId(),
+            name,
+            options.newSheetBounds
+          );
+          update(addWorksheet(flush(workbook), created));
+        },
+  };
+}
