@@ -9,7 +9,11 @@ import {
 } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { UniverDocsPlugin } from '@univerjs/docs';
-import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import {
+  ErrorType,
+  FormulaExecutedStateType,
+  UniverFormulaEnginePlugin,
+} from '@univerjs/engine-formula';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import {
@@ -17,7 +21,10 @@ import {
   UniverSheetsFormulaPlugin,
 } from '@univerjs/sheets-formula';
 import '@univerjs/engine-formula/facade';
+import '@univerjs/sheets-formula/facade';
 import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.js';
+
+export const CIRCULAR_REFERENCE_ERROR = '#CIRC!';
 
 export { FORMULA_LIMITS } from './formula-policy.js';
 
@@ -45,6 +52,7 @@ export interface FormulaResult {
   readonly source: string;
   /** Univer exposes spreadsheet errors and text through the same string field. */
   readonly value: Scalar | null;
+  readonly error?: typeof CIRCULAR_REFERENCE_ERROR;
 }
 
 function prepareWorkbook(sheets: readonly FormulaSheet[]) {
@@ -127,7 +135,9 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
       }
       const t =
         typeof value === 'string'
-          ? CellValueType.STRING
+          ? value === ErrorType.CYCLE
+            ? CellValueType.FORCE_STRING
+            : CellValueType.STRING
           : typeof value === 'number'
             ? CellValueType.NUMBER
             : CellValueType.BOOLEAN;
@@ -137,21 +147,29 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
   return { snapshot, formulas };
 }
 
-/**
- * Recalculate a fresh snapshot. Coordinates are zero-based.
- * Circular formulas use Univer's non-iterative default, which returns zero
- * for cycles without a cached value.
- */
-export async function calculateFormulas(
-  sheets: readonly FormulaSheet[]
-): Promise<FormulaResult[]> {
-  const { snapshot, formulas } = prepareWorkbook(sheets);
-  if (!formulas.length) return [];
+type PreparedWorkbook = ReturnType<typeof prepareWorkbook>;
+type FormulaCoordinate = Pick<
+  PreparedWorkbook['formulas'][number],
+  'row' | 'column'
+> & { readonly sheetId: string };
 
+function coordinateKey({ sheetId, row, column }: FormulaCoordinate): string {
+  return `${sheetId}:${row}:${column}`;
+}
+
+async function calculateSnapshot(
+  snapshot: PreparedWorkbook['snapshot'],
+  formulas: PreparedWorkbook['formulas']
+): Promise<
+  | { kind: 'results'; results: FormulaResult[] }
+  | { kind: 'cycles'; cells: FormulaCoordinate[] }
+> {
   const univer = new Univer({
     locale: LocaleType.EN_US,
     locales: { [LocaleType.EN_US]: {} },
   });
+  let completionTimer: ReturnType<typeof setTimeout> | undefined;
+  let completionListener: { dispose(): void } | undefined;
   try {
     univer.registerPlugin(UniverRenderEnginePlugin);
     univer.registerPlugin(UniverFormulaEnginePlugin);
@@ -161,20 +179,87 @@ export async function calculateFormulas(
       initialFormulaComputing: CalculationMode.FORCED,
     });
     const api = FUniver.newAPI(univer);
+    // The end notification publishes cycle diagnostics after applying cell values.
+    const completed = new Promise<void>((resolve, reject) => {
+      completionTimer = setTimeout(
+        () => reject(new Error('Univer did not complete formula calculation')),
+        5000
+      );
+      completionListener = api.getFormula().calculationEnd((state) => {
+        if (state === FormulaExecutedStateType.SUCCESS) resolve();
+      });
+    });
     const workbook = univer.createUnit<IWorkbookData, Workbook>(
       UniverInstanceType.UNIVER_SHEET,
       snapshot
     );
-    await api.getFormula().onCalculationResultApplied(5000);
-    return formulas.map(({ id, sheet, row, column, source }) => {
+    await completed;
+    const cycles = api.getActiveWorkbook()?.getCircularReferences();
+    if (!cycles) throw new Error('Univer did not expose the workbook diagnostics');
+    if (cycles.length) return { kind: 'cycles', cells: cycles };
+
+    const results = formulas.map(({ id, sheet, row, column, source }) => {
       const cell = workbook.getSheetBySheetId(id)?.getCellRaw(row, column);
       if (!cell || cell.v === undefined) {
         throw new Error('Univer did not apply a formula result');
       }
+      if (cell.v === ErrorType.CYCLE && cell.t !== CellValueType.FORCE_STRING) {
+        return {
+          sheet,
+          row,
+          column,
+          source,
+          value: CIRCULAR_REFERENCE_ERROR,
+          error: CIRCULAR_REFERENCE_ERROR,
+        } satisfies FormulaResult;
+      }
       const value = cell.t === CellValueType.BOOLEAN ? Boolean(cell.v) : cell.v;
       return { sheet, row, column, source, value };
     });
+    return { kind: 'results', results };
   } finally {
+    clearTimeout(completionTimer);
+    completionListener?.dispose();
     univer.dispose();
   }
+}
+
+/** Recalculate a fresh snapshot. Coordinates are zero-based. */
+export async function calculateFormulas(
+  sheets: readonly FormulaSheet[]
+): Promise<FormulaResult[]> {
+  const { snapshot, formulas } = prepareWorkbook(sheets);
+  if (!formulas.length) return [];
+
+  const initial = await calculateSnapshot(structuredClone(snapshot), formulas);
+  if (initial.kind === 'results') return initial.results;
+
+  // Univer records cycle membership separately from its calculated cell values.
+  // Replace the cycle members with native errors before evaluating dependents.
+  const cycleKeys = new Set(initial.cells.map(coordinateKey));
+  for (const { id, row, column } of formulas) {
+    if (!cycleKeys.has(coordinateKey({ sheetId: id, row, column }))) continue;
+    const cell = snapshot.sheets[id]?.cellData?.[row]?.[column];
+    if (!cell) throw new Error('Univer reported an unknown circular cell');
+    delete cell.f;
+    cell.t = CellValueType.STRING;
+    cell.v = ErrorType.CYCLE;
+  }
+
+  if (cycleKeys.size === formulas.length) {
+    return formulas.map(({ sheet, row, column, source }) => ({
+      sheet,
+      row,
+      column,
+      source,
+      value: CIRCULAR_REFERENCE_ERROR,
+      error: CIRCULAR_REFERENCE_ERROR,
+    }));
+  }
+
+  const recalculated = await calculateSnapshot(snapshot, formulas);
+  if (recalculated.kind === 'cycles') {
+    throw new Error('Univer reported a cycle after replacing circular formulas');
+  }
+  return recalculated.results;
 }

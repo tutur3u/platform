@@ -12,7 +12,7 @@ describe('Univer formula adapter', () => {
           { kind: 'formula', row: 1, column: 0, source: '=A1>10' },
           { kind: 'formula', row: 2, column: 0, source: '=1/0' },
           { kind: 'formula', row: 3, column: 0, source: '=IFERROR(A3,42)' },
-          { kind: 'formula', row: 4, column: 0, source: '=A5' },
+          { kind: 'formula', row: 4, column: 0, source: '=B5' },
           { kind: 'formula', row: 5, column: 0, source: '="WEBSERVICE(A1)"' },
         ],
       },
@@ -40,6 +40,64 @@ describe('Univer formula adapter', () => {
       0,
       'WEBSERVICE(A1)',
       5,
+    ]);
+  }, 10_000);
+
+  it('reports self and range cycles and preserves error handling', async () => {
+    const results = await calculateFormulas([
+      {
+        name: 'Sheet1',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=$A$1' },
+          { kind: 'formula', row: 1, column: 0, source: '=SUM(A1:A2)' },
+          { kind: 'formula', row: 2, column: 0, source: '=A1+1' },
+          { kind: 'formula', row: 3, column: 0, source: '=IFERROR(A3,42)' },
+          { kind: 'formula', row: 4, column: 0, source: '=SUM(A1:A3)' },
+          { kind: 'formula', row: 5, column: 0, source: '="#CIRC!"' },
+          { kind: 'formula', row: 6, column: 0, source: '="#CYCLE!"' },
+          { kind: 'formula', row: 7, column: 0, source: '=IFERROR(A7,42)' },
+        ],
+      },
+    ]);
+
+    expect(results.map(({ value, error }) => [value, error])).toEqual([
+      ['#CIRC!', '#CIRC!'],
+      ['#CIRC!', '#CIRC!'],
+      ['#CIRC!', '#CIRC!'],
+      [42, undefined],
+      ['#CIRC!', '#CIRC!'],
+      ['#CIRC!', undefined],
+      ['#CYCLE!', undefined],
+      ['#CYCLE!', undefined],
+    ]);
+    expect(results[0]).toMatchObject({ source: '=$A$1' });
+  }, 15_000);
+
+  it('reports mutual cycles across sheets', async () => {
+    const results = await calculateFormulas([
+      {
+        name: 'Totals',
+        cells: [
+          {
+            kind: 'formula',
+            row: 0,
+            column: 0,
+            source: "=SUM('Sales Data'!A1:A2)",
+          },
+        ],
+      },
+      {
+        name: 'Sales Data',
+        cells: [
+          { kind: 'formula', row: 1, column: 0, source: '=Totals!A1' },
+        ],
+      },
+    ]);
+    expect(
+      results.map(({ sheet, row, value, error }) => [sheet, row, value, error])
+    ).toEqual([
+      ['Totals', 0, '#CIRC!', '#CIRC!'],
+      ['Sales Data', 1, '#CIRC!', '#CIRC!'],
     ]);
   }, 10_000);
 
