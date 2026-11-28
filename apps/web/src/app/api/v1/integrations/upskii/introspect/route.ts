@@ -7,6 +7,8 @@ import {
 import { introspectUpskiiReadToken } from '@/lib/integrations/upskii/link-service';
 import { createExternalAccountLinkStore } from '@/lib/integrations/upskii/link-store';
 
+import { introspectUpskiiQaProof } from '@/lib/integrations/upskii/qa-proof';
+
 const introspectSchema = z.object({
   token: z.string().min(1).max(4096),
 });
@@ -29,6 +31,9 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+
+  const proof = await introspectUpskiiQaProof(auth.admin, parsed.data.token);
+  if (proof) return jsonNoStore(proof);
 
   return jsonNoStore(
     await introspectUpskiiReadToken(

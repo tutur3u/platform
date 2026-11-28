@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   host: vi.fn(),
   meeting: vi.fn(),
   profile: vi.fn(),
+  join: vi.fn(),
 }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: mocks.scenario,
@@ -48,7 +49,9 @@ beforeEach(() => {
   const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: mocks.meeting };
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
+  mocks.join.mockResolvedValue({ data: true, error: null });
   mocks.admin.mockResolvedValue({
+    rpc: mocks.join,
     from: (table: string) => {
       if (table !== 'users') return query;
       const profileQuery = {
@@ -84,6 +87,25 @@ beforeEach(() => {
     },
     error: null,
   });
+});
+
+it('denies an expired QA class before checking workspace access', async () => {
+  mocks.join.mockResolvedValue({ data: false, error: null });
+  await expect(getMeetCallAccess(meetingId, 'Guest')).rejects.toMatchObject({
+    status: 403,
+  });
+  expect(mocks.join).toHaveBeenCalledWith('can_join_upskii_qa_live_class', {
+    p_meeting_id: meetingId,
+  });
+  expect(mocks.membership).not.toHaveBeenCalled();
+});
+
+it('fails closed when the QA entitlement lookup fails', async () => {
+  mocks.join.mockRejectedValueOnce(new Error('unavailable'));
+  await expect(getMeetCallAccess(meetingId, 'Guest')).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(mocks.membership).not.toHaveBeenCalled();
 });
 
 it('allows an external signed-in invitee without granting workspace access', async () => {

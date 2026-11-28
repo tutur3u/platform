@@ -403,6 +403,55 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
   }
 }
 
+async function grantLinkedUpskiiClass(
+  options: QaCliOptions,
+  deps: QaCliDeps,
+  userId: string | undefined
+) {
+  const operationId = getFlag(options.flags, 'operation-id')?.toLowerCase();
+  const classId = getFlag(options.flags, 'class-id')?.toLowerCase();
+  const upskiiUserId = getFlag(options.flags, 'upskii-user-id')?.toLowerCase();
+  const linkId = getFlag(options.flags, 'link-id')?.toLowerCase();
+  userId = userId?.toLowerCase();
+  if (
+    !userId ||
+    !USER_ID.test(userId) ||
+    !operationId ||
+    !USER_ID.test(operationId) ||
+    !classId ||
+    !USER_ID.test(classId) ||
+    !upskiiUserId ||
+    !USER_ID.test(upskiiUserId) ||
+    !linkId ||
+    !USER_ID.test(linkId)
+  )
+    throw new Error(
+      'Provide the QA host, disposable teacher, class, link and operation UUIDs.'
+    );
+
+  const grant = await options.client.qa.users.grantUpskiiLiveClass(userId, {
+    operationId,
+    classId,
+    upskiiUserId,
+    linkId,
+  });
+  if (
+    grant.operationId !== operationId ||
+    grant.classId !== classId ||
+    grant.linkId !== linkId ||
+    grant.upskiiUserId !== upskiiUserId ||
+    grant.tuturuuuUserId !== userId ||
+    !(Date.parse(grant.expiresAt) > deps.now())
+  )
+    throw new Error('QA grant response did not match the active operation.');
+
+  deps.write(
+    options.json
+      ? `${JSON.stringify(grant)}\n`
+      : `QA grant for class ${classId} expires ${grant.expiresAt}.\n`
+  );
+}
+
 /** `ttr qa users <create|list|session|delete|cleanup>`; positionals start after `qa`. */
 export async function runQaCommand(
   options: QaCliOptions,
@@ -415,6 +464,8 @@ export async function runQaCommand(
   if (action === 'session') return session(options, deps, id);
   if (action === 'delete') return remove(options, deps, id);
   if (action === 'cleanup') return cleanup(options, deps);
+  if (action === 'grant-upskii-class')
+    return grantLinkedUpskiiClass(options, deps, id);
   throw new Error(`Unknown qa users action: ${action}`);
 }
 
@@ -422,6 +473,8 @@ export function qaHelp(action?: string) {
   const usage: Record<string, string> = {
     create:
       'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--display-name <name>] [--password-store keychain|file] [--json]',
+    'grant-upskii-class':
+      'ttr qa users grant-upskii-class <host-id> --upskii-user-id <teacher-id> --class-id <class-id> --link-id <link-id> --operation-id <uuid> [--json]',
     list: 'ttr qa users list [--run <id>] [--include-deleted] [--json]',
     session:
       'ttr qa users session <user-id> [--origin <https-url>] [--format storage-state|tokens] [--out <path>] [--json]',

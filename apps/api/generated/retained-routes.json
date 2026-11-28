@@ -820,6 +820,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/admin/qa/test-users/{userId}/upskii-live-class",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/admin/qa/test-users/[userId]/upskii-live-class/route.ts",
+    "sourceSha256": "ae1b0bcccae4da2727d92ef0a30b0380ab5dcc8213959db3a732c1c9bb47d960",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/admin/qa/test-users/cleanup",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -1984,7 +1994,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/integrations/upskii/introspect/route.ts",
-    "sourceSha256": "99969237ac1825c06c56794edc2fc4d370a3f82b360d0bff9b1f991f7dff305d",
+    "sourceSha256": "4ecf08e4f19fc5b171cf772601439855eb731793e3417cb775cd4cb825c8afdc",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -2014,7 +2024,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/integrations/upskii/live-class/route.ts",
-    "sourceSha256": "6bcd9774d75b3a8619e700f13730573b2bc3ca93620691501628e8de6921db3f",
+    "sourceSha256": "5bd2d99365cac75a8d7d89fbf2066861b2372bedbec74a9cc32a3a0ec040ad57",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5024,7 +5034,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token/route.ts",
-    "sourceSha256": "3f49d77db90bb739f8b32dc7123e99a73fc53ae2dff70ff9acce2fff65fa8caa",
+    "sourceSha256": "75b97bd38cca9f9d8f726640ab1975ee25f27c382c85198a10adf6390c1751ee",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

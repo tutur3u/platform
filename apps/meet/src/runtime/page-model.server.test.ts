@@ -69,6 +69,7 @@ vi.mock('@tuturuuu/satellite/workspace-layout-helpers', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     from: mocks.from,
+    rpc: async () => ({ data: true, error: null }),
     auth: { admin: { getUserById: mocks.hostIdentity } },
   }),
 }));

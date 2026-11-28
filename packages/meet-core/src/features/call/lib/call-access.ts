@@ -6,6 +6,7 @@ import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
+import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 
@@ -80,6 +81,13 @@ export async function getMeetCallAccessForUser(
     throw new MeetCallAccessError(404, 'Scenario session not found');
   if (parleySession && MEETING_APP !== 'parley')
     throw new MeetCallAccessError(403, 'Open this scenario in Parley');
+  if (!parleySession) {
+    const entitlement = await checkMeetQaEntitlement(meeting.id, db);
+    if (entitlement === 'unavailable')
+      throw new MeetCallAccessError(503, 'Meeting entitlement unavailable');
+    if (entitlement === 'denied')
+      throw new MeetCallAccessError(403, 'Meeting access has expired');
+  }
   const membership = await verifyWorkspaceMembershipType({
     supabase: db,
     userId: user.id,

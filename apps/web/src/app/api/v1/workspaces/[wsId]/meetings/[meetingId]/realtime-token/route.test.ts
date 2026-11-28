@@ -25,6 +25,7 @@ function createRouteMocks() {
     },
     duration: vi.fn().mockResolvedValue(36000),
     capacity: vi.fn().mockResolvedValue({}),
+    entitlement: vi.fn().mockResolvedValue('allowed'),
     parley: vi.fn().mockResolvedValue(false),
     normalizeWorkspaceId: vi.fn(),
     resolveSessionAuthContext: vi.fn(),
@@ -34,6 +35,10 @@ function createRouteMocks() {
     verifyWorkspaceMembershipType: vi.fn(),
   };
 }
+
+vi.mock('@tuturuuu/utils/meet-qa-entitlement', () => ({
+  checkMeetQaEntitlement: (id: string) => mocks.entitlement(id),
+}));
 
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: (id: string) => mocks.parley(id),
@@ -141,6 +146,20 @@ describe('Meet realtime token route', () => {
     });
     mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
   });
+
+  it.each([
+    ['denied', 403],
+    ['unavailable', 503],
+  ])(
+    'withholds a token when the QA entitlement is %s',
+    async (result, status) => {
+      mocks.entitlement.mockResolvedValueOnce(result);
+      const response = await requestToken({ mode: 'call' });
+      expect(response.status).toBe(status);
+      expect(await response.json()).not.toHaveProperty('token');
+      expect(mocks.entitlement).toHaveBeenCalledWith(MEETING_ID);
+    }
+  );
 
   it('uses conservative limits without signing an app claim when classification is unavailable', async () => {
     mocks.parley.mockRejectedValueOnce(new Error('classification unavailable'));

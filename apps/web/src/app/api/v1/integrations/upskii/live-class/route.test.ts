@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fixtures = vi.hoisted(() => ({
   findLink: vi.fn(),
+  checkGrant: vi.fn(),
   hasGrant: vi.fn(),
   findRoom: vi.fn(),
   openRoom: vi.fn(),
@@ -21,9 +22,21 @@ vi.mock('@/lib/integrations/upskii/access', () => ({
 vi.mock('@/lib/integrations/upskii/link-store', () => ({
   createExternalAccountLinkStore: () => ({ findById: fixtures.findLink }),
 }));
-vi.mock('@/lib/integrations/upskii/live-class-store', () => ({
-  liveClassStore: () => fixtures,
-}));
+vi.mock(
+  '@/lib/integrations/upskii/live-class-store',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/lib/integrations/upskii/live-class-store')
+      >();
+    return {
+      liveClassStore: (admin: Parameters<typeof actual.liveClassStore>[0]) => ({
+        ...fixtures,
+        hasClassGrant: actual.liveClassStore(admin).hasClassGrant,
+      }),
+    };
+  }
+);
 vi.mock('@/lib/integrations/upskii/live-class-meet', () => ({
   initializeLiveClassRoom: fixtures.initializeRoom,
   isLiveClassRoomOpen: fixtures.isLive,
@@ -79,6 +92,8 @@ describe('Upskii live class integration', () => {
     fixtures.credentials.mockResolvedValue({
       ok: true,
       admin: {
+        schema: () => ({}),
+        rpc: fixtures.checkGrant,
         auth: { admin: { getUserById: async () => ({ data: { user: {} } }) } },
         from: () => ({
           select: () => ({
@@ -88,6 +103,7 @@ describe('Upskii live class integration', () => {
       },
     });
     fixtures.findLink.mockResolvedValue(link);
+    fixtures.checkGrant.mockResolvedValue({ data: true, error: null });
     fixtures.hasGrant.mockResolvedValue(true);
     fixtures.canHost.mockResolvedValue(true);
     fixtures.findRoom.mockResolvedValue({
@@ -99,6 +115,43 @@ describe('Upskii live class integration', () => {
     fixtures.openRoom.mockResolvedValue({ kind: 'room', meetingId });
     fixtures.isLive.mockResolvedValue(true);
     fixtures.initializeRoom.mockResolvedValue(true);
+  });
+
+  it('checks grant status through the service RPC with the exact class or null', async () => {
+    const classId = 'c4b88000-cafe-4000-8000-000000000002';
+    const input = { action: 'grant-status', linkId, upskiiUserId: subject };
+    fixtures.checkGrant.mockImplementation(async (_rpc, args) => ({
+      data: args.p_class_id === classId,
+      error: null,
+    }));
+    expect(await (await send(input)).json()).toEqual({
+      granted: false,
+      entitled: true,
+    });
+    expect(await (await send({ ...input, classId })).json()).toEqual({
+      granted: true,
+      entitled: true,
+    });
+    expect(fixtures.checkGrant.mock.calls).toEqual([
+      [
+        'can_open_upskii_live_class',
+        {
+          p_class_id: null,
+          p_link_id: linkId,
+          p_owner_id: 'owner',
+          p_subject: subject,
+        },
+      ],
+      [
+        'can_open_upskii_live_class',
+        {
+          p_class_id: classId,
+          p_link_id: linkId,
+          p_owner_id: 'owner',
+          p_subject: subject,
+        },
+      ],
+    ]);
   });
 
   it('returns the canonical Meet URL using only the transactional room ID', async () => {
@@ -126,7 +179,7 @@ describe('Upskii live class integration', () => {
   it('requires the active linked subject, separate grant and hosting entitlement', async () => {
     fixtures.findLink.mockResolvedValueOnce({ ...link, revoked_at: 'now' });
     expect((await send(start)).status).toBe(403);
-    fixtures.hasGrant.mockResolvedValueOnce(false);
+    fixtures.checkGrant.mockResolvedValueOnce({ data: false, error: null });
     expect((await send(start)).status).toBe(403);
     fixtures.canHost.mockResolvedValueOnce(false);
     expect((await send(start)).status).toBe(403);

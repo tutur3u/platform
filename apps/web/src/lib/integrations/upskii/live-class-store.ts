@@ -49,6 +49,24 @@ export function liveClassStore(admin: TypedSupabaseClient) {
   const grants = () => privateDb.from('upskii_live_class_grants');
 
   return {
+    async hasClassGrant(
+      input: Omit<OpenInput, 'p_class_id' | 'p_name' | 'p_ws_id'> & {
+        p_class_id: string | null;
+      }
+    ) {
+      const rpc = admin as unknown as {
+        rpc(
+          name: 'can_open_upskii_live_class',
+          args: typeof input
+        ): PromiseLike<QueryResult>;
+      };
+      const { data, error } = await rpc.rpc(
+        'can_open_upskii_live_class',
+        input
+      );
+      if (error) throw new Error('Could not check class consent');
+      return data === true;
+    },
     async hasGrant(linkId: string) {
       const { data, error } = await grants()
         .select('link_id')
@@ -75,12 +93,12 @@ export function liveClassStore(admin: TypedSupabaseClient) {
     async openRoom(input: OpenInput) {
       const rpc = admin as unknown as {
         rpc(
-          name: 'open_upskii_live_class_room',
+          name: 'open_upskii_live_class_room_with_qa_grant',
           args: OpenInput
         ): PromiseLike<QueryResult>;
       };
       const { data, error } = await rpc.rpc(
-        'open_upskii_live_class_room',
+        'open_upskii_live_class_room_with_qa_grant',
         input
       );
       if (error) throw new Error('Could not open the live class room');

@@ -22,7 +22,8 @@ export type QaCiOperation =
   | 'create'
   | 'session'
   | 'delete'
-  | 'cleanup';
+  | 'cleanup'
+  | 'grant-upskii-class';
 
 export interface QaCiRefusal {
   status: 403 | 404 | 429 | 503;

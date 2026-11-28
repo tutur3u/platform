@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const eventRpc = vi.hoisted(() => vi.fn());
+const { entitlementRpc, eventRpc } = vi.hoisted(() => ({
+  entitlementRpc: vi.fn(),
+  eventRpc: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('../server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
@@ -15,7 +18,12 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
   readMeetingRoomPolicy: vi.fn(),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc: eventRpc }),
+  createAdminClient: async () => ({
+    rpc: (name: string, args: unknown) =>
+      name === 'can_join_upskii_qa_live_class'
+        ? entitlementRpc(name, args)
+        : eventRpc(name, args),
+  }),
 }));
 vi.mock('@tuturuuu/utils/meet-hosting', () => ({
   canVerifiedAccountHostMeeting: vi.fn(),
@@ -63,7 +71,10 @@ function sources(
   };
 }
 
-beforeEach(() => invalidateMeetGuestHostCache(meetingId));
+beforeEach(() => {
+  invalidateMeetGuestHostCache(meetingId);
+  entitlementRpc.mockReset().mockResolvedValue({ data: true, error: null });
+});
 
 describe('resolveMeetGuestJoin', () => {
   beforeEach(() => {
@@ -76,6 +87,23 @@ describe('resolveMeetGuestJoin', () => {
       meeting,
     });
   });
+
+  it.each([
+    { data: false, error: null },
+    { data: null, error: new Error('unavailable') },
+  ])(
+    'rechecks the entitlement after a positive host cache result',
+    async (result) => {
+      const input = sources();
+      expect((await resolveMeetGuestJoin(meetingId, input)).kind).toBe(
+        'available'
+      );
+      entitlementRpc.mockResolvedValueOnce(result);
+      expect((await resolveMeetGuestJoin(meetingId, input)).kind).toBe(
+        'unavailable'
+      );
+    }
+  );
 
   it.each([
     ['guest join is off by default', sources({ settings: {} })],

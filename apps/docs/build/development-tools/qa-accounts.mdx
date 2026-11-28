@@ -43,3 +43,30 @@ issuing a replacement.
 Tuturuuu's unattended CI uses a workflow-bound GitHub OIDC token. The QA CLI
 does not read the reported M4 Tuturuuu fleet-smoke Keychain item because the
 documented QA endpoint has no authentication contract for that item.
+
+### Grant a linked QA teacher access to host a live class
+
+Use an active `upskii-e2e` Tuturuuu QA host and an active disposable Upskii
+teacher. Complete account-link consent through the normal Upskii integration
+flow. The class must be the private, invite-disabled class tied to the
+teacher's release smoke reservation.
+
+```sh
+ttr qa users grant-upskii-class <host-id> \
+  --upskii-user-id <teacher-id> --class-id <class-id> \
+  --link-id <link-id> --operation-id <operation-uuid>
+```
+
+Reuse the operation UUID when retrying the same tuple. The grant retains its
+recorded expiry unless fresh proof shortens it. The command returns grant
+metadata. Use the session commands for each product to write its separately
+verified browser state to a private output directory.
+
+The grant expires by the earlier of the host and teacher expiries. Live-class
+status, room creation, and new Meet admission for signed-in participants and
+anonymous guests require an active class grant and link. Workspace realtime
+token issuance uses the same check. The admission binding survives removal of
+the link or class mapping. Reopening the same class after relinking requires a
+fresh grant for the replacement link and the same owner and teacher. For early teardown, revoke the linked account before purging the
+Upskii teacher to close admission immediately. The QA grant route and
+`upskii-qa-live-class-grants.sql` cover operation replay and admission.

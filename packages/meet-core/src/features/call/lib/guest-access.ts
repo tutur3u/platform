@@ -8,6 +8,7 @@ import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
+import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import { meetEventClientIp } from '../server/guest-event-network';
 import { assessMeetGuestUnverifiedJoin } from '../server/guest-unverified-risk';
 import { getMeetRealtimeTokenSecret } from './call-session';
@@ -119,6 +120,9 @@ export async function resolveMeetGuestJoin(
       invalidateMeetGuestHostCache(meetingId);
       return { kind: 'unavailable' };
     }
+    // Recheck every admission, including positive host-cache hits.
+    if ((await checkMeetQaEntitlement(meeting.id)) !== 'allowed')
+      return { kind: 'unavailable' };
     const eventExpiresAt = activeMeetEvent(settings.eventModeExpiresAt);
     return {
       kind: 'available',

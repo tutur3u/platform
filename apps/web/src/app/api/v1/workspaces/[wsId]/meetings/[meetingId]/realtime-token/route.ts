@@ -8,6 +8,7 @@ import type {
   MeetRealtimeRoomMode,
 } from '@tuturuuu/realtime/meet';
 import { getHostMeetingDurationSeconds } from '@tuturuuu/utils/meet-duration';
+import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -161,6 +162,20 @@ export async function POST(request: Request, { params }: Params) {
       console.warn('Meet room capacity classification unavailable');
       return undefined;
     });
+    if (classification !== true) {
+      const entitlement = await checkMeetQaEntitlement(meetingId);
+      if (entitlement !== 'allowed') {
+        return NextResponse.json(
+          {
+            error:
+              entitlement === 'denied'
+                ? 'Meeting access has expired'
+                : 'Meeting entitlement unavailable',
+          },
+          { status: entitlement === 'denied' ? 403 : 503 }
+        );
+      }
+    }
     const parley = classification !== false;
     const capacity = await getMeetRoomCapacityLimits({
       meetingId,

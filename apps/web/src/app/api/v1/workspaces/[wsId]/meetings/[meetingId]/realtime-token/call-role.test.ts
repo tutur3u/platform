@@ -15,6 +15,11 @@ vi.mock('@tuturuuu/utils/meet-classroom-policy', () => ({
   getMeetRoomCapacityLimits: async () => ({}),
   MeetClassroomPolicyError: class extends Error {},
 }));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    rpc: async () => ({ data: true, error: null }),
+  }),
+}));
 vi.mock('@tuturuuu/utils/meet-duration', () => ({
   getHostMeetingDurationSeconds: async () => 7200,
 }));

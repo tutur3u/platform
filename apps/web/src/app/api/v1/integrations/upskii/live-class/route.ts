@@ -34,9 +34,16 @@ const linkIdentity = {
   linkId: z.uuid(),
   upskiiUserId: z.string().min(1).max(128),
 };
-const classId = z.string().refine(isUpskiiClassId);
+const classId = z
+  .string()
+  .refine(isUpskiiClassId)
+  .transform((id) => (z.uuid().safeParse(id).success ? id.toLowerCase() : id));
 const bodySchema = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('grant-status'), ...linkIdentity }),
+  z.strictObject({
+    action: z.literal('grant-status'),
+    ...linkIdentity,
+    classId: classId.optional(),
+  }),
   z.strictObject({ action: z.literal('status'), classId }),
   z.strictObject({
     action: z.literal('start'),
@@ -81,6 +88,19 @@ async function canHost(
   return canVerifiedAccountHostMeeting(link.user_id, data.user);
 }
 
+function classGrant(
+  store: ReturnType<typeof liveClassStore>,
+  link: ExternalAccountLinkRow,
+  classId: string | null
+) {
+  return store.hasClassGrant({
+    p_class_id: classId,
+    p_link_id: link.id,
+    p_owner_id: link.user_id,
+    p_subject: link.external_subject,
+  });
+}
+
 async function statusForClass(admin: TypedSupabaseClient, id: string) {
   const limited = await limitLiveClassStatus(id);
   if (limited) return limited;
@@ -93,7 +113,7 @@ async function statusForClass(admin: TypedSupabaseClient, id: string) {
   if (
     !link ||
     link.user_id !== mapping.owner_id ||
-    !(await store.hasGrant(link.id)) ||
+    !(await classGrant(store, link, id)) ||
     !(await canHost(admin, link))
   )
     return closed();
@@ -114,7 +134,7 @@ async function statusForClass(admin: TypedSupabaseClient, id: string) {
   if (
     !live ||
     !(await activeLink(admin, link.id, mapping.owner_subject)) ||
-    !(await store.hasGrant(link.id))
+    !(await classGrant(store, link, id))
   )
     return closed();
   return jsonNoStore({
@@ -140,7 +160,7 @@ async function linkedAction(
   const link = await activeLink(admin, input.linkId, input.upskiiUserId);
   if (!link) return refusal('NOT_LINKED', 403);
   const entitled = await canHost(admin, link);
-  const granted = await store.hasGrant(link.id);
+  const granted = await classGrant(store, link, input.classId ?? null);
   if (input.action === 'grant-status')
     return jsonNoStore({ granted, entitled });
   if (!entitled) return refusal('HOSTING_UNAVAILABLE', 403);
@@ -160,7 +180,7 @@ async function linkedAction(
 
   if (
     !(await activeLink(admin, link.id, link.external_subject)) ||
-    !(await store.hasGrant(link.id))
+    !(await classGrant(store, link, input.classId))
   )
     return refusal('START_DENIED', 403);
 
@@ -173,7 +193,7 @@ async function linkedAction(
   // Restore can finish before revocation, but this check withholds the URL.
   if (
     !(await activeLink(admin, link.id, link.external_subject)) ||
-    !(await store.hasGrant(link.id))
+    !(await classGrant(store, link, input.classId))
   )
     return refusal('START_DENIED', 403);
 

@@ -164,6 +164,41 @@ function expectNoSecrets(text: string) {
 }
 
 describe('qa users', () => {
+  it('posts the exact linked class tuple and requires a matching active response', async () => {
+    const tuple = {
+      operationId: '11111111-2222-4333-8444-555555555551',
+      classId: '11111111-2222-4333-8444-555555555552',
+      upskiiUserId: '11111111-2222-4333-8444-555555555553',
+      linkId: '11111111-2222-4333-8444-555555555554',
+    };
+    const grant = {
+      ...tuple,
+      tuturuuuUserId: USER,
+      expiresAt: created.expiresAt,
+    };
+    const { client, fetch } = fixture(() => Response.json(grant));
+    const { deps: d, out } = deps();
+    const options = {
+      client,
+      json: true,
+      positionals: ['users', 'grant-upskii-class', USER],
+      flags: {
+        'operation-id': tuple.operationId,
+        'class-id': tuple.classId,
+        'upskii-user-id': tuple.upskiiUserId,
+        'link-id': tuple.linkId,
+      },
+    };
+    await runQaCommand(options, d);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining(`/test-users/${USER}/upskii-live-class`),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(tuple) })
+    );
+    expect(JSON.parse(out.join(''))).toEqual(grant);
+    grant.classId = USER;
+    await expect(runQaCommand(options, d)).rejects.toThrow('did not match');
+  });
+
   it('issues a QA-only workspace and writes a Meet browser session', async () => {
     const target = join(home, 'storageState.json');
     const origin = 'https://meet.tuturuuu.com';

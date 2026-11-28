@@ -167,6 +167,23 @@ export class QaUsersAdminClient {
     );
   }
 
+  grantUpskiiLiveClass(
+    userId: string,
+    tuple: {
+      operationId: string;
+      classId: string;
+      upskiiUserId: string;
+      linkId: string;
+    }
+  ) {
+    return this.api.json<
+      typeof tuple & { tuturuuuUserId: string; expiresAt: string }
+    >(
+      `${BASE}/${encodePathSegment(userId)}/upskii-live-class`,
+      jsonInit('POST', tuple)
+    );
+  }
+
   cleanup(target: { runId: string } | { expired: true }) {
     return this.api.json<QaCleanupResult>(
       `${BASE}/cleanup`,

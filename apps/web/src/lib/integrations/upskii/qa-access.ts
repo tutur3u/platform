@@ -40,7 +40,7 @@ function markerIsLive(identity: QaIdentity, now: number) {
 }
 
 /** The ledger agrees: the account is active, not deleting or deleted, and unexpired. */
-async function ledgerIsLive(
+async function ledgerExpiry(
   admin: TypedSupabaseClient,
   identity: QaIdentity,
   now: number
@@ -51,14 +51,25 @@ async function ledgerIsLive(
       false
     );
     const row = rows.find((candidate) => candidate.userId === identity.id);
-    return (
-      row?.state === 'active' &&
-      row.purpose === UPSKII_QA_PURPOSE &&
-      Date.parse(row.expiresAt) > now
-    );
+    if (row?.state !== 'active' || row.purpose !== UPSKII_QA_PURPOSE)
+      return null;
+    const expiresAt = Date.parse(row.expiresAt);
+    return expiresAt > now ? expiresAt : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function getUpskiiQaExpiry(
+  admin: TypedSupabaseClient,
+  identity: QaIdentity,
+  now = Date.now()
+): Promise<number | null> {
+  if (!markerIsLive(identity, now)) return null;
+  const ledger = await ledgerExpiry(admin, identity, now);
+  const marker = identity.app_metadata?.qa_expires_at;
+  if (ledger === null || typeof marker !== 'string') return null;
+  return Math.min(ledger, Date.parse(marker));
 }
 
 /**
@@ -72,11 +83,7 @@ export async function checkUpskiiQaAccess(
   upskiiEmail: string | null | undefined,
   now = Date.now()
 ): Promise<UpskiiQaRefusal | null> {
-  if (
-    !markerIsLive(identity, now) ||
-    !(await ledgerIsLive(admin, identity, now))
-  )
-    return 'qa_run';
+  if ((await getUpskiiQaExpiry(admin, identity, now)) === null) return 'qa_run';
   if (
     upskiiEmail !== undefined &&
     !UPSKII_QA_FLEET_EMAIL.test(upskiiEmail ?? '')

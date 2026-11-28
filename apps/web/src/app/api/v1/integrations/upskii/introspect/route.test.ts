@@ -1,3 +1,4 @@
+import { createExternalLinkReadToken } from '@tuturuuu/utils/app-coordination-token';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +31,8 @@ vi.mock('@/lib/app-coordination/external-apps', () => ({
 vi.mock('@/lib/integrations/upskii/link-store', () => ({
   createExternalAccountLinkStore: () => ({}),
 }));
+vi.mock('@/lib/integrations/upskii/content', () => ({}));
+vi.mock('@/lib/integrations/upskii/qa-access', () => ({}));
 vi.mock('@/lib/integrations/upskii/link-service', () => ({
   introspectUpskiiReadToken: mocks.introspect,
 }));
@@ -69,6 +72,28 @@ describe('POST /api/v1/integrations/upskii/introspect', () => {
     const response = await POST(request({ token: 'ttr_app_x' }));
     expect(response.status).toBe(429);
     expect(mocks.verifySecret).not.toHaveBeenCalled();
+  });
+
+  it('returns an inactive QA proof without falling through to ordinary linking', async () => {
+    vi.stubEnv(
+      'TUTURUUU_APP_COORDINATION_SECRET',
+      'fixture-only-coordination-key'
+    );
+    try {
+      const { token } = createExternalLinkReadToken({
+        userId: '23000000-0000-4000-8000-000000000003',
+        scopes: ['qa.live-class.proof'],
+        targetApp: 'upskii',
+        expiresInSeconds: 60,
+      });
+      const response = await POST(request({ token }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.json()).toEqual({ active: false });
+      expect(mocks.introspect).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns the link answer without caching', async () => {
