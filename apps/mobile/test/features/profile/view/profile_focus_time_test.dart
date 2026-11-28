@@ -43,6 +43,33 @@ void main() {
     expect(seeAll, 1);
   });
 
+  // USER feedback (2026-11-29): three big 0m figures read as bloat.
+  testWidgets('Focus Time collapses to one row when nothing was tracked', (
+    tester,
+  ) async {
+    var seeAll = 0;
+    await tester.pumpApp(
+      Align(
+        alignment: Alignment.topCenter,
+        child: ProfileFocusTimeCard(
+          stats: const TimeTrackerStats(),
+          onSeeAll: () => seeAll++,
+        ),
+      ),
+    );
+    expect(find.text('Focus Time'), findsOneWidget);
+    expect(find.text('No time tracked'), findsOneWidget);
+    expect(find.text('0m'), findsNothing);
+    final row = find.byKey(const ValueKey('profile-focus-time'));
+    expect(tester.getSize(row).height, lessThanOrEqualTo(56));
+    await tester.tap(find.text('No time tracked'));
+    expect(seeAll, 1);
+
+    await tester.pumpApp(ProfileFocusTimeCard(stats: null, onSeeAll: () {}));
+    expect(find.text('Focus Time'), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
+  });
+
   testWidgets('dock re-select reloads Focus Time', (tester) async {
     final auth = _Auth();
     final workspace = _Workspace();

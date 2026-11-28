@@ -146,9 +146,18 @@ class _ShellSidebarDrawer extends StatelessWidget {
 /// from [shellSidebarDrawerMinWindowWidth] on root pages without header
 /// actions of their own, except Mira.
 class ShellSidebarDrawerButton extends StatelessWidget {
-  const ShellSidebarDrawerButton({required this.matchedLocation, super.key});
+  const ShellSidebarDrawerButton({
+    required this.matchedLocation,
+    this.showAccountAvatar = true,
+    super.key,
+  });
 
   final String matchedLocation;
+
+  /// False beside the workspace picker, whose avatar would otherwise repeat
+  /// the account's (a personal workspace shows the same photo). The header
+  /// carries one avatar at most.
+  final bool showAccountAvatar;
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +196,7 @@ class ShellSidebarDrawerButton extends StatelessWidget {
       excludeSemantics: true,
       child: ShellTopBarButton(
         key: shellSidebarDrawerButtonKey,
-        icon: identity == null
+        icon: identity == null || !showAccountAvatar
             ? const Icon(LucideIcons.panelLeft)
             : AccountAvatar(identity: identity, size: 28),
         tooltip: label,

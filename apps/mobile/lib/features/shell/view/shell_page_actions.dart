@@ -16,7 +16,10 @@ class _ShellTrailingActions extends StatelessWidget {
     children: [
       ShellInjectedActionsHost(matchedLocation: matchedLocation),
       if (showsWorkspacePicker) ...[
-        ShellSidebarDrawerButton(matchedLocation: matchedLocation),
+        ShellSidebarDrawerButton(
+          matchedLocation: matchedLocation,
+          showAccountAvatar: false,
+        ),
         const ShellWorkspacePicker(),
       ],
     ],

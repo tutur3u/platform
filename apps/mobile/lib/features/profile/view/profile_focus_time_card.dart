@@ -16,9 +16,11 @@ String profileTrackedDuration(AppLocalizations l10n, int seconds) {
   return l10n.profileDurationHoursMinutes(hours, rest);
 }
 
-/// Focus Time on Profile: today, this week and this month side by side, with
-/// See all opening the Timer statistics. Null [stats] shows static
-/// placeholders; [onRetry] replaces the figures after a failed load.
+/// Focus Time on Profile. With tracked time it shows today, this week and
+/// this month side by side, with See all opening the Timer statistics.
+/// While loading, or when every figure is 0m, it is one compact
+/// row that opens the same statistics. [onRetry] replaces the figures after
+/// a failed load.
 class ProfileFocusTimeCard extends StatelessWidget {
   const ProfileFocusTimeCard({
     required this.stats,
@@ -36,6 +38,21 @@ class ProfileFocusTimeCard extends StatelessWidget {
     final l10n = context.l10n;
     final stats = this.stats;
     final onRetry = this.onRetry;
+    // A week can start last month, so every figure must round to 0m.
+    final nothingTracked =
+        stats != null &&
+        [
+          stats.todayTime,
+          stats.weekTime,
+          stats.monthTime,
+        ].every((seconds) => seconds < 60);
+    if (onRetry == null && (stats == null || nothingTracked)) {
+      return _FocusTimeRow(
+        key: const ValueKey('profile-focus-time'),
+        loading: stats == null,
+        onTap: onSeeAll,
+      );
+    }
     return DecoratedBox(
       key: const ValueKey('profile-focus-time'),
       decoration: profileCardDecoration(context),
@@ -140,14 +157,51 @@ class _Figure extends StatelessWidget {
               profileTrackedDuration(l10n, seconds),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: type.heading.copyWith(
+              style: type.large.copyWith(
                 color: c.foreground,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Focus Time as a single row: loading, or nothing tracked yet.
+class _FocusTimeRow extends StatelessWidget {
+  const _FocusTimeRow({required this.loading, required this.onTap, super.key});
+
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final c = AppTokens.of(context).colorScheme;
+    return ProfileCard(
+      children: [
+        AppGroupedRow(
+          leading: const Icon(LucideIcons.timer, size: 20),
+          title: Text(l10n.profileFocusTime),
+          trailing: loading
+              ? Container(
+                  width: 48,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: c.muted,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                )
+              : Text(l10n.profileFocusTimeNone),
+          semanticLabel: loading
+              ? '${l10n.profileFocusTime}: ${l10n.commonLoading}'
+              : '${l10n.profileFocusTime}: ${l10n.profileFocusTimeNone}',
+          showChevron: true,
+          onTap: onTap,
+        ),
+      ],
     );
   }
 }

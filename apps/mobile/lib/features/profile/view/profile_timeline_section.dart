@@ -9,6 +9,7 @@ import 'package:mobile/core/ui/kit/app_section_header.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
+import 'package:mobile/features/notifications/widgets/notifications_relative_time.dart';
 import 'package:mobile/features/profile/personal_profile_workspace.dart';
 import 'package:mobile/features/profile/profile_timeline_access.dart';
 import 'package:mobile/features/profile/profile_timeline_repository.dart';
@@ -421,13 +422,40 @@ class ProfileTimelineSectionState extends State<ProfileTimelineSection> {
                     : null,
               )
             else ...[
+              // Dense rows: the icon names the source, so the title keeps
+              // one line and the time sits at the end.
               for (final item in items)
-                AppGroupedRow(
-                  key: ValueKey((item.type, item.id)),
-                  leading: Icon(item.kindIcon),
-                  title: Text(item.trimmedTitle ?? item.kindLabel(context)),
-                  subtitle: Text(item.kindLabel(context)),
-                  onTap: item.canOpen ? () => _open(item) : null,
+                Builder(
+                  builder: (context) {
+                    final kind = item.kindLabel(context);
+                    final title = item.trimmedTitle ?? kind;
+                    final time = formatNotificationRelativeTime(
+                      context,
+                      item.createdAt,
+                      now: widget.now,
+                    );
+                    return AppGroupedRow(
+                      key: ValueKey((item.type, item.id)),
+                      leading: Icon(item.kindIcon, size: 20),
+                      title: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        time,
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      semanticLabel: [
+                        title,
+                        if (title != kind) kind,
+                        time,
+                      ].join(', '),
+                      onTap: item.canOpen ? () => _open(item) : null,
+                    );
+                  },
                 ),
               if (_partial)
                 AppStateMessage.inline(

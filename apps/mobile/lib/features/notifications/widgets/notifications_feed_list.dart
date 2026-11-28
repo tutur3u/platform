@@ -198,12 +198,10 @@ class _NotificationsFeedListState extends State<NotificationsFeedList> {
         message(
           AppStateMessage(
             key: const ValueKey('notifications-empty'),
+            // A small icon tile keeps the empty feed calm.
             icon: widget.tab == NotificationsTab.archive
                 ? LucideIcons.inbox
                 : LucideIcons.bellCheck,
-            illustration: const AppIllustration(
-              AppIllustrationKind.notificationsClear,
-            ),
             title: switch (widget.tab) {
               NotificationsTab.all => l10n.notificationsAllEmptyTitle,
               NotificationsTab.inbox => l10n.notificationsAllCaughtUp,

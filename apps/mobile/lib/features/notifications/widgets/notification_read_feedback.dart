@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/notifications/cubit/notifications_cubit.dart';
 import 'package:mobile/features/notifications/data/notification_read_cleanup.dart';
 import 'package:mobile/l10n/l10n.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 /// Read acceptance is retained; warn without encouraging another read mutation.
+/// Uses the app toast, which sits above the floating dock.
 void showNotificationReadFeedback(
   BuildContext context,
   NotificationReadResult result, {
@@ -19,12 +20,7 @@ void showNotificationReadFeedback(
     _ => null,
   };
   if (message == null) return;
-  final toastContext = Navigator.of(context, rootNavigator: true).context;
-  if (!toastContext.mounted) return;
-  shad.showToast(
-    context: toastContext,
-    builder: (context, overlay) => shad.Alert(content: Text(message)),
-  );
+  showAppToast(context, message: message);
 }
 
 /// Scope-safe feedback for the same accepted read action used by both surfaces.
@@ -40,13 +36,10 @@ Future<void> performNotificationRead(
     showNotificationReadFeedback(context, result, isCurrent: current);
   } on Object {
     if (!context.mounted || !current()) return;
-    final toastContext = Navigator.of(context, rootNavigator: true).context;
-    if (!toastContext.mounted) return;
-    shad.showToast(
-      context: toastContext,
-      builder: (context, overlay) => shad.Alert.destructive(
-        content: Text(context.l10n.notificationsReadError),
-      ),
+    showAppToast(
+      context,
+      message: context.l10n.notificationsReadError,
+      variant: AppAlertVariant.destructive,
     );
   }
 }

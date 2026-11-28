@@ -6,6 +6,13 @@ import 'package:mobile/core/cache/cached_resource_record.dart';
 import 'package:mobile/core/cache/offline_network.dart';
 import 'package:mobile/data/sources/api_client.dart';
 
+/// A revalidating read whose cache key was invalidated while it was in
+/// flight, usually by a write's own replay. A newer read can succeed, so
+/// callers may retry. It stays a [StateError] for existing callers.
+class CacheReadInvalidatedError extends StateError {
+  CacheReadInvalidatedError() : super('Response invalidated during refresh.');
+}
+
 /// Returns the last encrypted, account-scoped response immediately while
 /// revalidating it in the background. Uncached requests still await the API.
 Future<Map<String, dynamic>> readThroughJson({
@@ -104,7 +111,7 @@ Future<({Map<String, dynamic> data, bool fromCache})> readThroughJsonResult({
     ),
   );
   if ((forceRefresh || CacheStore.awaitingRevalidation) && !result.hasValue) {
-    throw StateError('Response invalidated during refresh.');
+    throw CacheReadInvalidatedError();
   }
   checkScope();
   return (

@@ -17011,6 +17011,12 @@ abstract class AppLocalizations {
   /// **'Focus Time'**
   String get profileFocusTime;
 
+  /// No description provided for @profileFocusTimeNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No time tracked'**
+  String get profileFocusTimeNone;
+
   /// No description provided for @profileFullName.
   ///
   /// In en, this message translates to:
@@ -26398,19 +26404,19 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsReadCleanupUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Read accepted. Some system notifications could not be dismissed.'**
+  /// **'Marked as read. Some system alerts couldn\'t be cleared.'**
   String get notificationsReadCleanupUnavailable;
 
   /// No description provided for @notificationsReadRefreshUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Read accepted. The inbox could not refresh. Pull to refresh.'**
+  /// **'Couldn\'t refresh. Pull to retry.'**
   String get notificationsReadRefreshUnavailable;
 
   /// No description provided for @notificationsReadError.
   ///
   /// In en, this message translates to:
-  /// **'Could not accept the read action. Try again.'**
+  /// **'Couldn\'t mark as read. Try again.'**
   String get notificationsReadError;
 
   /// No description provided for @notesLocalAiTitle.

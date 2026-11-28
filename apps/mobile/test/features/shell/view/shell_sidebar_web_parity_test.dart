@@ -7,6 +7,7 @@ import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/settings/cubit/locale_cubit.dart';
 import 'package:mobile/features/settings/cubit/theme_cubit.dart';
+import 'package:mobile/features/shell/view/account_presentation.dart';
 import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -219,6 +220,11 @@ void main() {
     final button = find.byKey(shellSidebarDrawerButtonKey);
     expect(find.byType(ShellNavigationRail), findsNothing);
     expect(button, findsOneWidget);
+    // The workspace picker carries the header's only avatar.
+    expect(
+      find.descendant(of: button, matching: find.byType(AccountAvatar)),
+      findsNothing,
+    );
     // The top bar row carries no Back control; the dock below owns it.
     final barBottom = tester.getRect(button).bottom;
     final backLabels = find.text(l10n.navBack);

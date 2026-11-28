@@ -8959,6 +8959,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get profileFocusTime => 'Thời gian tập trung';
 
   @override
+  String get profileFocusTimeNone => 'Chưa có thời gian theo dõi';
+
+  @override
   String get profileFullName => 'Tên đầy đủ';
 
   @override
@@ -13955,13 +13958,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get assistantMemorySaveChanges => 'Lưu thay đổi của tôi';
 
   @override
-  String get notificationsReadCleanupUnavailable => 'Đã tiếp nhận thao tác đọc. Không thể xóa một số thông báo hệ thống.';
+  String get notificationsReadCleanupUnavailable => 'Đã đánh dấu là đã đọc. Không thể xóa một số thông báo hệ thống.';
 
   @override
-  String get notificationsReadRefreshUnavailable => 'Đã tiếp nhận thao tác đọc. Không thể làm mới hộp thư. Kéo để làm mới.';
+  String get notificationsReadRefreshUnavailable => 'Không thể làm mới. Kéo xuống để thử lại.';
 
   @override
-  String get notificationsReadError => 'Không thể tiếp nhận thao tác đọc. Vui lòng thử lại.';
+  String get notificationsReadError => 'Không thể đánh dấu là đã đọc. Hãy thử lại.';
 
   @override
   String get notesLocalAiTitle => 'Tóm tắt trên thiết bị';

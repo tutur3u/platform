@@ -27,7 +27,7 @@ class ProfileIdentityHeader extends StatelessWidget {
     super.key,
   });
 
-  static const double avatarSize = 56;
+  static const double avatarSize = 44;
 
   final UserProfile? profile;
   final bool loading;
@@ -67,10 +67,10 @@ class ProfileIdentityHeader extends StatelessWidget {
       decoration: profileCardDecoration(context),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.md + 2,
-          AppSpacing.md + 2,
+          AppSpacing.md,
+          AppSpacing.sm,
           AppSpacing.xs,
-          AppSpacing.md + 2,
+          AppSpacing.sm,
         ),
         child: Row(
           children: [
@@ -97,8 +97,8 @@ class ProfileIdentityHeader extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          bar(140, 18),
-                          const SizedBox(height: AppSpacing.sm),
+                          bar(140, 16),
+                          const SizedBox(height: AppSpacing.xs),
                           bar(180, 12),
                         ],
                       ),
@@ -108,11 +108,11 @@ class ProfileIdentityHeader extends StatelessWidget {
                       children: [
                         Text(
                           name,
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: type.heading.copyWith(
+                          style: type.large.copyWith(
                             color: c.foreground,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         if (email != null && email != name)
@@ -129,7 +129,7 @@ class ProfileIdentityHeader extends StatelessWidget {
                           Text(
                             bio,
                             key: const ValueKey('profile-identity-bio'),
-                            maxLines: 3,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: type.bodySm.copyWith(color: c.foreground),
                           ),

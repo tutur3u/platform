@@ -9070,6 +9070,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileFocusTime => 'Focus Time';
 
   @override
+  String get profileFocusTimeNone => 'No time tracked';
+
+  @override
   String get profileFullName => 'Full name';
 
   @override
@@ -14115,13 +14118,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantMemorySaveChanges => 'Save my changes';
 
   @override
-  String get notificationsReadCleanupUnavailable => 'Read accepted. Some system notifications could not be dismissed.';
+  String get notificationsReadCleanupUnavailable => 'Marked as read. Some system alerts couldn\'t be cleared.';
 
   @override
-  String get notificationsReadRefreshUnavailable => 'Read accepted. The inbox could not refresh. Pull to refresh.';
+  String get notificationsReadRefreshUnavailable => 'Couldn\'t refresh. Pull to retry.';
 
   @override
-  String get notificationsReadError => 'Could not accept the read action. Try again.';
+  String get notificationsReadError => 'Couldn\'t mark as read. Try again.';
 
   @override
   String get notesLocalAiTitle => 'Summarize on device';

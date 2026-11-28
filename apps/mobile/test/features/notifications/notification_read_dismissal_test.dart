@@ -617,9 +617,8 @@ void main() {
         expect(
           find.text(
             locale.languageCode == 'en'
-                ? 'Read accepted. Some system notifications '
-                      'could not be dismissed.'
-                : 'Đã tiếp nhận thao tác đọc. '
+                ? "Marked as read. Some system alerts couldn't be cleared."
+                : 'Đã đánh dấu là đã đọc. '
                       'Không thể xóa một số thông báo hệ thống.',
           ),
           findsOneWidget,

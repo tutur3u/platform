@@ -14,10 +14,14 @@ activity with anyone else.
 
 Scope: the mobile app's Profile root tab (`/profile`). Profile is one of the
 two screens whose top bar carries the workspace picker; Home is the other.
+The top bar carries one avatar at most: beside the workspace picker, the
+sidebar button shows a menu icon instead of the account avatar, which a
+personal workspace would repeat (decided 2026-11-29).
 
 From top to bottom, Profile shows:
 
-- **Identity.** The avatar, the display name, the email and the bio, with an
+- **Identity.** A compact card: a 44 pt avatar, the display name on one
+  line, the email and up to two lines of bio, with an
   **Edit profile** button that opens the profile editor
   (`/settings/profile`). Identity from a previous account is never shown
   while the current one loads. Signed or private avatar URLs are never
@@ -26,7 +30,13 @@ From top to bottom, Profile shows:
   month in compact units ("1h 5m", "45m"), with **See all** opening the
   Timer statistics. It loads from the user's verified personal workspace
   only and never requests a workspace-wide aggregate. A failed load shows an
-  inline message with **Retry**.
+  inline message with **Retry**. While loading, or when every figure is 0m,
+  it is a single row reading "No time tracked" that opens the same
+  statistics (decided 2026-11-29).
+- **Timeline preview.** The five latest activities as dense rows: the source
+  icon, the title on one line and the relative time. The icon names the
+  source, so rows carry no separate type label. **See all** opens
+  `/timeline`.
 - **Switch account.** The most recent other saved accounts and the newest
   one's email. It opens the account switcher, which also adds and manages
   accounts.
@@ -75,7 +85,10 @@ dock shows Back, All and Today; Back is not counted among the dock's items.
   sign-out confirmation, the account-deletion row and the switch-account
   preview.
 - `test/features/profile/view/profile_focus_time_test.dart`: Focus Time
-  figures, See all, reload on dock re-select, and the bio.
+  figures, the single-row empty state, See all, reload on dock re-select,
+  and the bio.
+- `test/features/shell/view/shell_sidebar_web_parity_test.dart`: the phone
+  top bar's sidebar button carries no second avatar.
 - `test/features/profile/view/profile_timeline_view_test.dart` and
   `profile_timeline_coverage_test.dart`: day grouping across UTC and DST
   boundaries, pinned headers, incremental deduplicated paging, filtered

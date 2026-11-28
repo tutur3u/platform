@@ -6,6 +6,7 @@ import 'package:mobile/core/cache/cache_context.dart';
 import 'package:mobile/core/cache/cache_key.dart';
 import 'package:mobile/core/cache/cache_policy.dart';
 import 'package:mobile/core/cache/cache_store.dart';
+import 'package:mobile/core/cache/offline_read_through.dart';
 import 'package:mobile/core/startup/foreground_refresh.dart';
 import 'package:mobile/data/models/app_notification.dart';
 import 'package:mobile/data/models/workspace.dart';
@@ -16,6 +17,7 @@ import 'package:mobile/features/notifications/data/notifications_unread_count.da
 import 'package:mobile/features/notifications/push/delivered_inbox_notifications.dart';
 
 part 'notifications_cache_codec.dart';
+part 'notifications_refresh.dart';
 part 'notifications_state.dart';
 
 class NotificationsCubit extends Cubit<NotificationsState> {
@@ -172,8 +174,8 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     final workspaceId = state.scopeWorkspaceId;
     emit(state.copyWith(isUnreadCountLoading: true));
     try {
-      final unreadCount = await _notificationsRepository.fetchUnreadCount(
-        wsId: workspaceId,
+      final unreadCount = await _readFresh(
+        () => _notificationsRepository.fetchUnreadCount(wsId: workspaceId),
       );
       if (!_isCurrentScope(epoch, userId)) return false;
       final changed = state.unreadCount != unreadCount;
@@ -186,7 +188,8 @@ class NotificationsCubit extends Cubit<NotificationsState> {
         NotificationsUnreadCount.instance.publish(unreadCount);
       }
       return _isCurrentScope(epoch, userId);
-    } on Exception {
+    } on Object catch (error) {
+      if (!_isRecoverableRead(error)) rethrow;
       if (_isCurrentScope(epoch, userId)) {
         emit(state.copyWith(isUnreadCountLoading: false));
       }
@@ -245,11 +248,13 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     );
 
     try {
-      final page = await _notificationsRepository.fetchNotifications(
-        wsId: workspaceId,
-        unreadOnly: tab == NotificationsTab.inbox,
-        readOnly: tab == NotificationsTab.archive,
-        limit: feed.pageSize,
+      final page = await _readFresh(
+        () => _notificationsRepository.fetchNotifications(
+          wsId: workspaceId,
+          unreadOnly: tab == NotificationsTab.inbox,
+          readOnly: tab == NotificationsTab.archive,
+          limit: feed.pageSize,
+        ),
       );
       if (!current()) {
         return false;
@@ -267,7 +272,8 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       );
       await _persistCurrentState();
       return current();
-    } on Exception catch (error) {
+    } on Object catch (error) {
+      if (!_isRecoverableRead(error)) rethrow;
       if (!current()) {
         return false;
       }
@@ -611,62 +617,25 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     }
   }
 
-  Future<bool> _refreshLoadedTabs({
-    NotificationsTab? preferredTab,
-    bool Function()? isCurrent,
-  }) async {
-    final epoch = _scopeEpoch;
-    final actor = _currentUserId();
-    bool current() =>
-        _isCurrentScope(epoch, actor) && isCurrent?.call() != false;
-    if (!current()) return false;
-    // Invalidate pre-write publication before awaiting either count or feed.
-    final previousTabs = Map<NotificationsTab, Future<bool>>.of(_tabRefreshes);
-    for (final tab in NotificationsTab.values) {
-      _tabGenerations[tab] = (_tabGenerations[tab] ?? 0) + 1;
-    }
-    for (final previous in previousTabs.values) {
-      try {
-        await previous;
-      } on Object {
-        // The receipt is the fresh post-write request, not the old flight.
-      }
-      if (!current()) return false;
-    }
-    // A completed mutation needs a count requested after the write.
-    await _unreadRefresh;
-    if (!current()) return false;
-    var succeeded = await _refreshUnreadCountResult();
-    if (!current()) return false;
-
-    final loadedTabs = [
-      for (final tab in NotificationsTab.values)
-        if (state.feedFor(tab).hasLoadedOnce) tab,
-    ];
-    for (final tab in loadedTabs) {
-      succeeded = await _loadTabResult(tab, refresh: true) && succeeded;
-      if (!current()) return false;
-    }
-    if (loadedTabs.isEmpty && preferredTab != null) {
-      succeeded =
-          await _loadTabResult(preferredTab, refresh: true) && succeeded;
-    }
-    return succeeded;
-  }
-
+  /// Best effort: the emitted state is authoritative. A write fenced off by
+  /// a concurrent invalidation must not turn a fresh read into a failure.
   Future<void> _persistCurrentState() async {
     if (currentCacheUserId() == null) return;
-    await CacheStore.instance.write(
-      key: _cacheKey(wsId: state.scopeWorkspaceId),
-      policy: _cachePolicy,
-      payload: _notificationsStateToCacheJson(state),
-      tags: [
-        _cacheTag,
-        if (state.scopeWorkspaceId != null)
-          'workspace:${state.scopeWorkspaceId}',
-        'module:notifications',
-      ],
-    );
+    try {
+      await CacheStore.instance.write(
+        key: _cacheKey(wsId: state.scopeWorkspaceId),
+        policy: _cachePolicy,
+        payload: _notificationsStateToCacheJson(state),
+        tags: [
+          _cacheTag,
+          if (state.scopeWorkspaceId != null)
+            'workspace:${state.scopeWorkspaceId}',
+          'module:notifications',
+        ],
+      );
+    } on Object {
+      // The next successful read persists a fresh snapshot.
+    }
   }
 
   String? _resolveScopeWorkspaceId(Workspace? workspace) {

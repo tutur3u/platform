@@ -8,9 +8,10 @@ audience: users
 The Inbox root tab lists notifications for the current workspace (personal
 scope when the personal workspace is active).
 
-- **Filters**: All (default), Unread (with the unread count) and Read chips
-  above the feed. Each filter is its own server-paged feed; the
-  `/notifications/archive` deep link opens Read.
+- **Filters**: Unread (default, with the unread count), All and Read in one
+  compact segmented track above the feed: a 36 pt track whose segments keep
+  the full minimum tap target (decided 2026-11-29). Each filter is its own
+  server-paged feed; the `/notifications/archive` deep link opens Read.
 - **Feed**: rows group under sticky Today, Yesterday and Earlier headers by
   the device's local calendar day. A row shows the source tile, title, a
   one-line body, relative time and an unread dot. Cached rows render first,
@@ -27,10 +28,17 @@ scope when the personal workspace is active).
   notification settings action that opens Reminders. Notifications cannot be
   deleted or archived separately from read state; the API has no such action.
 - **Invites**: open workspace invites show Accept and Decline in the row.
-- **States**: skeleton rows on first load; "You're all caught up" (All),
-  "No unread notifications" (Unread) or "No read notifications" (Read) when
-  empty; an offline or error message with Retry when nothing is cached; an
-  inline banner with Retry over cached rows when a refresh fails.
+- **States**: skeleton rows on first load; a small icon tile and one line
+  when empty: "You're all caught up" (Unread), "No notifications yet" (All) or
+  "No read notifications" (Read), with no illustration (decided 2026-11-29);
+  an offline or error message with Retry when nothing is cached; an inline
+  banner with Retry over cached rows when a refresh fails.
+- **Refresh after a read**: a read reloads the unread count and every loaded
+  filter. A reload invalidated by the read's own offline replay is retried
+  once, and a reload superseded by a newer read's reload waits for that one
+  instead of failing. Only a reload that still fails shows the short toast
+  "Couldn't refresh. Pull to retry." Read feedback uses the app toast, which
+  sits above the floating dock.
 - **Badges**: every notifications cubit publishes its unread count to
   `NotificationsUnreadCount`, and in-app reads emit an archive-changed push
   event so the top-bar bell refreshes.
@@ -81,6 +89,8 @@ Regression coverage: `notifications_inbox_test.dart` (filters, open, missing
 target, swipe and Undo, states), `notification_open_plan_test.dart` (target
 routing and fallbacks), `notification_day_groups_test.dart` (midnight and
 time-zone grouping), `notifications_inbox_read_test.dart` (optimistic read,
-mark all read, badge count, offline) and `notifications_inbox_goldens_test.dart`.
+mark all read, badge count, offline), `notification_read_refresh_recovery_test.dart`
+(invalidated and superseded post-read reloads), `notifications_empty_state_test.dart`
+(calm empty state) and `notifications_inbox_goldens_test.dart`.
 
 Server access rules are in [Notification access](/platform/features/notification-access).
