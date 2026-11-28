@@ -47,13 +47,17 @@ const claimDecisions = new Set([
   'wait',
 ]);
 
-function validGrant(grant, now) {
+function validGrantRef(grant) {
   return (
     typeof grant?.attemptId === 'string' &&
     grant.attemptId.length > 0 &&
     Number.isSafeInteger(grant.epoch) &&
-    Date.parse(grant.leaseDeadline) > now
+    grant.epoch >= 1
   );
+}
+
+function validGrant(grant, now) {
+  return validGrantRef(grant) && Date.parse(grant.leaseDeadline) > now;
 }
 
 function warnBypass(log, reason) {
@@ -136,7 +140,7 @@ export function createClient({ env, fetch, sleep, log }) {
           body = null;
         }
         last = { ok: response.ok, status: response.status, body };
-        if (response.status < 500) return last;
+        if (response.status < 500 || body?.error === 'STOPPED') return last;
       } catch (error) {
         last = { ok: false, status: 0, body: { error: String(error) } };
       }
@@ -233,6 +237,7 @@ export async function begin(
     }
     const answer = claimed.body;
     if (answer.decision === 'granted') {
+      let stateWritten = false;
       try {
         if (!validGrant(answer.grant, now())) throw new Error('Invalid grant');
         writeState({
@@ -240,8 +245,19 @@ export async function begin(
           grant: answer.grant,
           base: config.origin,
         });
+        stateWritten = true;
         await startHeartbeat();
       } catch (error) {
+        if (enforce && !stateWritten && validGrantRef(answer.grant)) {
+          const { attemptId, epoch } = answer.grant;
+          const abandoned = await post(`/deployments/${id}/complete`, {
+            grant: { attemptId, epoch },
+            outcome: 'failed',
+            failureReason: 'LEASE_SETUP_FAILED',
+          }).catch(() => null);
+          if (!abandoned?.ok)
+            log('Deploy coordinator: failed to release the unused lease.');
+        }
         if (enforce)
           throw new AdmissionBlocked('LEASE_SETUP_FAILED', { cause: error });
         return proceed('lease setup failed', id);

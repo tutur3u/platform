@@ -309,7 +309,7 @@ jobs:
     if: ${{ !cancelled() && inputs['release-artifact'] != true && github.ref == 'refs/heads/production' && needs.production-policy.result == 'success' && needs.production-policy.outputs.allowed == 'true' && needs.qualify.result == 'success' && needs.restored.result == 'success' }}
     runs-on: ubuntu-latest
     environment: wave1-${{ inputs.app }}-production
-    # The 5-minute coordinator wait, setup, preflight, the 25-minute upload
+    # The 60-minute coordinator wait, setup, preflight, the 25-minute upload
     # step, recovery and verify.
     timeout-minutes: 105
     # id-token reports this upload to the deployment coordinator with GitHub
@@ -334,7 +334,7 @@ jobs:
           persist-credentials: false
       # Lane lock and stop fence: enforce mode skips the upload for a
       # superseded or held lane and waits out a stop for at most 5 minutes;
-      # observe and failures fall open.
+      # Observe mode records admission while allowing publication.
       - name: Register with the deployment coordinator
         id: coordinator
         if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'

@@ -283,29 +283,37 @@ jobs:
           project: mastermind
           environment: production
       - uses: ./.github/actions/setup-bun-with-retry
+        if: steps.coordinator.outputs.publish != 'false'
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.coordinator.outputs.publish != 'false'
         with:
           node-version: 24.22.0
       - name: Install frozen dependencies without lifecycle scripts
+        if: steps.coordinator.outputs.publish != 'false'
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.coordinator.outputs.publish != 'false'
         with:
           name: mastermind-cutover-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/mastermind-cutover
       - name: Restore and verify the sealed exact-source artifact
+        if: steps.coordinator.outputs.publish != 'false'
         run: |
           python3 scripts/ci/mastermind-native-artifact.py restore apps/mastermind --archive "$RUNNER_TEMP/mastermind-cutover/mastermind-native.tar.gz" --receipt "$RUNNER_TEMP/mastermind-native-artifact.json"
           python3 scripts/ci/mastermind-native-artifact.py verify apps/mastermind --receipt "$RUNNER_TEMP/mastermind-native-artifact.json"
       - name: Locate the restored emitted config
+        if: steps.coordinator.outputs.publish != 'false'
         id: output
         run: python3 scripts/ci/mastermind-native-artifact.py config apps/mastermind
       - name: Convert to cf Build Output without rebuilding
+        if: steps.coordinator.outputs.publish != 'false'
         env:
           EMITTED_CONFIG: ${{ steps.output.outputs.config }}
         run: node scripts/ci/void-cf-output.mjs --config "$EMITTED_CONFIG" --out "$RUNNER_TEMP/mastermind-cf" --sha "$SOURCE_SHA"
       - name: Require the Worker runtime secret names
+        if: steps.coordinator.outputs.publish != 'false'
         id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
@@ -507,4 +515,4 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production
-          job-status: ${{ job.status }}
+          job-status: ${{ steps.publish.outputs.assigned == 'true' && job.status || 'failure' }}

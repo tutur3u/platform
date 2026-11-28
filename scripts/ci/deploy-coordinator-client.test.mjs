@@ -316,19 +316,40 @@ describe('deploy coordinator client', () => {
     }
   });
 
-  test('blocks unusable grants and runner state failures', async () => {
+  test('blocks lease setup failure and releases a usable grant', async () => {
     for (const payload of [{ ...grant, epoch: null }, grant]) {
-      const h = run({}, {
-        [`POST ${PROD}/deployments`]: [created()],
-        [`POST ${PROD}/deployments/:id/claim`]: [
-          { body: { decision: 'granted', grant: payload } },
-        ],
-      });
-      await assert.rejects(begin(h.client, {
-        ...h.deps,
-        writeState: () => { throw new Error('write failed'); },
-      }), /LEASE_SETUP_FAILED/);
+      const h = run(
+        {},
+        {
+          [`POST ${PROD}/deployments`]: [created()],
+          [`POST ${PROD}/deployments/:id/claim`]: [
+            { body: { decision: 'granted', grant: payload } },
+          ],
+          [`POST ${PROD}/deployments/:id/complete`]: [{ body: {} }],
+        }
+      );
+      await assert.rejects(
+        begin(h.client, {
+          ...h.deps,
+          writeState: () => {
+            throw new Error('write failed');
+          },
+        }),
+        /LEASE_SETUP_FAILED/
+      );
       assert.equal(h.state.heartbeats, 0);
+      const completion = h.server.calls.find((call) =>
+        call.path.endsWith('/complete')
+      );
+      if (payload.epoch === null) {
+        assert.equal(completion, undefined);
+      } else {
+        assert.deepEqual(JSON.parse(completion.init.body), {
+          grant: { attemptId: grant.attemptId, epoch: grant.epoch },
+          outcome: 'failed',
+          failureReason: 'LEASE_SETUP_FAILED',
+        });
+      }
     }
   });
 
