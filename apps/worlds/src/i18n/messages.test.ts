@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { labsCopy, resolveLabsCopy } from '../components/labs/surface-copy.ts';
+import { mindCopy, resolveMindCopy } from '../components/mind/surface-copy.ts';
+import {
+  resolveStudioCopy,
+  studioCopy,
+} from '../components/studio/surface-copy.ts';
 import {
   createWorldsTranslator,
   flattenWorldsMessages,
@@ -68,5 +74,57 @@ describe('createWorldsTranslator', () => {
   it('falls back to English for unknown locales', () => {
     expect(resolveWorldsLocale('fr')).toBe('en');
     expect(resolveWorldsLocale('vi')).toBe('vi');
+  });
+});
+
+describe('surface copy backed by the message bundles', () => {
+  const surfaces = [
+    ['mind', resolveMindCopy, mindCopy],
+    ['labs', resolveLabsCopy, labsCopy],
+    ['studio', resolveStudioCopy, studioCopy],
+  ] as const;
+
+  it.each(surfaces)('%s.surface keeps EN and VI key parity', (surface) => {
+    const keys = (locale: (typeof WORLDS_LOCALES)[number]) =>
+      Object.keys(flat[locale])
+        .filter((key) => key.startsWith(`${surface}.surface.`))
+        .sort();
+    expect(keys('en').length).toBeGreaterThan(0);
+    expect(keys('vi')).toEqual(keys('en'));
+  });
+
+  it.each(surfaces)(
+    '%s copy resolves the bundle values and honors overrides',
+    (surface, resolve, table) => {
+      for (const locale of WORLDS_LOCALES) {
+        const bundle = getWorldsMessages(locale)[surface].surface;
+        expect(resolve(locale)).toEqual(bundle);
+        expect(table[locale]).toEqual(bundle);
+        const [firstKey] = Object.keys(bundle);
+        expect(
+          (resolve as (l: typeof locale, o: object) => Record<string, string>)(
+            locale,
+            { [firstKey as string]: 'Override' }
+          )[firstKey as string]
+        ).toBe('Override');
+      }
+    }
+  );
+
+  it('localizes every surface placeholder in both languages', () => {
+    for (const [surface] of surfaces) {
+      const keys = Object.keys(getWorldsMessages('en')[surface].surface).filter(
+        (key) => key.endsWith('Placeholder')
+      );
+      expect(keys.length, surface).toBeGreaterThan(0);
+      for (const key of keys) {
+        const path = `${surface}.surface.${key}`;
+        expect(String(flat.en[path]).trim(), path).not.toBe('');
+        expect(String(flat.vi[path]).trim(), path).not.toBe('');
+      }
+    }
+    expect(flat.vi['mind.surface.searchPlaceholder']).not.toBe(
+      flat.en['mind.surface.searchPlaceholder']
+    );
   });
 });
