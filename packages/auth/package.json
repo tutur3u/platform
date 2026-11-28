@@ -47,7 +47,7 @@
     "@types/react-dom": "~19.2.7",
     "fast-check": "^4.10.2",
     "typescript": "7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "packageManager": "bun@1.4.4"
 }
