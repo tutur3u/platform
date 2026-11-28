@@ -458,6 +458,34 @@ export class EnvironmentCore {
     return next;
   }
 
+  status() {
+    const summary = (deployment: Deployment) => ({
+      sha: deployment.sha,
+      status: deployment.status,
+      reason: deployment.failureReason,
+      logsUrl: deployment.logsUrl,
+    });
+    return {
+      stopped: this.store.readMeta().stopped,
+      lanes: this.store.listLanes().map((lane) => {
+        const active = lane.lockDeploymentId
+          ? this.store.readDeployment(lane.lockDeploymentId)
+          : null;
+        const queued = this.store.queued(lane.lane);
+        const failure = this.store.lastFailure(lane.lane);
+        return {
+          lane: lane.lane,
+          held: lane.held,
+          currentSha: this.store.current(lane.lane)?.sha ?? null,
+          inFlight: active ? summary(active) : null,
+          queuedCount: queued.length,
+          queued: queued.slice(0, LIMITS.snapshotPerLane).map(summary),
+          lastFailure: failure ? summary(failure) : null,
+        };
+      }),
+    };
+  }
+
   snapshot(): EnvironmentSnapshot {
     return {
       meta: this.store.readMeta(),

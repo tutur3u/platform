@@ -6,6 +6,29 @@ const T0 = Date.UTC(2026, 10, 20, 12);
 const MIN = 60_000;
 
 describe.each(STORES)('environment state machine (%s store)', (_, store) => {
+  it('reports active and failed deployments outside the recent history window', () => {
+    const h = harness(store);
+    const live = h.deploy(100, T0);
+    h.complete(live.id, h.claim(live.id, T0 + 1).grant, T0 + 2);
+    const failure = h.deploy(101, T0 + 3);
+    h.complete(failure.id, h.claim(failure.id, T0 + 4).grant, T0 + 5, 'failed');
+    const active = h.deploy(102, T0 + 6);
+    h.claim(active.id, T0 + 7);
+    for (let run = 103; run < 128; run++) h.deploy(run, T0 + run);
+    expect(h.call({ op: 'status' }, T0 + 128)).toMatchObject({
+      stopped: false,
+      lanes: [
+        {
+          currentSha: live.sha,
+          inFlight: { sha: active.sha, status: 'publishing' },
+          queuedCount: 1,
+          queued: [{ sha: '7f'.padStart(40, '0') }],
+          lastFailure: { sha: failure.sha, status: 'failed' },
+        },
+      ],
+    });
+  });
+
   it('grants one publisher per lane and frees it on completion', () => {
     const h = harness(store);
     const first = h.deploy(100, T0);

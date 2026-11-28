@@ -87,6 +87,8 @@ export async function handle(request: Request, env: RouterEnv) {
       return await operatorCall(request, env, target, () => ({
         op: 'snapshot',
       }));
+    if (rest.length === 1 && rest[0] === 'status' && method === 'GET')
+      return await operatorCall(request, env, target, () => ({ op: 'status' }));
     if (rest[0] !== 'deployments' && rest.length === 1 && method === 'POST') {
       if (rest[0] === 'stop')
         return await operatorCall(request, env, target, async (actor) => ({
@@ -168,7 +170,9 @@ async function operatorCall(
   const actor = await operator(request, env);
   if (actor instanceof Response) return actor;
   const operation = await build(actor);
-  const exempt = ['snapshot', 'get', 'stop', 'resume'].includes(operation.op);
+  const exempt = ['snapshot', 'status', 'get', 'stop', 'resume'].includes(
+    operation.op
+  );
   return invoke(env, target, operation, exempt);
 }
 

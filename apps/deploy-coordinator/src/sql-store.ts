@@ -144,6 +144,16 @@ export class SqlEnvironmentStore implements EnvironmentStore {
       )[0] ?? null
     );
   }
+  lastFailure(lane: string) {
+    return (
+      this.#rows<Deployment>(
+        `SELECT data FROM deployments
+         WHERE lane = ? AND status IN ('failed', 'unknown')
+         ORDER BY json_extract(data, '$.finishedAt') DESC, seq DESC LIMIT 1`,
+        lane
+      )[0] ?? null
+    );
+  }
   maxDeployRunId(lane: string) {
     const row = this.sql
       .exec<{ max_run: number | null }>(

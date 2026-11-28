@@ -119,6 +119,7 @@ describe('rows written per call', () => {
 
     // Operator reads, stop and resume are not counted against the budget.
     expect(m.run({ op: 'snapshot' }, T0 + 5).rows).toBe(0);
+    expect(m.run({ op: 'status' }, T0 + 5).rows).toBe(0);
     expect(m.run({ op: 'get', id }, T0 + 5).rows).toBe(0);
     expect(m.run({ op: 'stop', actor: 'op', reason: 'x' }, T0 + 5).rows).toBe(
       1

@@ -16,7 +16,7 @@ export type CallContext = {
 };
 
 export type Operation =
-  | { op: 'snapshot' }
+  | { op: 'snapshot' | 'status' }
   | { op: 'get'; id: string }
   | { op: 'create'; input: CreateInput }
   | { op: 'claim'; id: string; workerId: string; runId: number | null }
@@ -48,12 +48,20 @@ export type Operation =
   | { op: 'resume' };
 
 // Operator stop, resume and reads stay available after the budget runs out.
-const EXEMPT = new Set<Operation['op']>(['snapshot', 'get', 'stop', 'resume']);
+const EXEMPT = new Set<Operation['op']>([
+  'snapshot',
+  'status',
+  'get',
+  'stop',
+  'resume',
+]);
 
 export type Transact = <T>(work: () => T) => T;
 
 function dispatch(core: EnvironmentCore, operation: Operation, now: number) {
   switch (operation.op) {
+    case 'status':
+      return core.status();
     case 'snapshot':
       return core.snapshot();
     case 'get':

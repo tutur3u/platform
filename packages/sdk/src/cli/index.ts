@@ -9,23 +9,28 @@ const local = args[0] === 'backlog' || args[0] === 'operational-memory';
 const externalUpskii = args[0] === 'external' && args[1] === 'upskii';
 const separator = args.indexOf('--');
 const globalArgs = separator >= 0 ? args.slice(0, separator) : args;
-const run =
-  args[0] !== 'quota' &&
-  args[0] !== 'ieeai' &&
-  args[0] !== 'fleet' &&
-  args[0] !== 'resources' &&
-  args[0] !== 'storage' &&
-  !ci &&
-  args[0] !== 'balancer' &&
-  args[0] !== 'git' &&
-  args[0] !== 'doctor' &&
-  args[0] !== 'env' &&
-  args[0] !== 'infra' &&
-  args[0] !== 'db' &&
-  args[0] !== 'completions' &&
-  !externalUpskii &&
-  !local &&
-  (globalArgs.includes('--version') || globalArgs.includes('-v'))
+const deploy =
+  args[0] === 'deploy' || (args[0] === 'help' && args[1] === 'deploy');
+const run = deploy
+  ? import('./deploy-status.js').then(({ runDeployStatusCommand }) =>
+      runDeployStatusCommand(args[0] === 'help' ? ['--help'] : args.slice(1))
+    )
+  : args[0] !== 'quota' &&
+      args[0] !== 'ieeai' &&
+      args[0] !== 'fleet' &&
+      args[0] !== 'resources' &&
+      args[0] !== 'storage' &&
+      !ci &&
+      args[0] !== 'balancer' &&
+      args[0] !== 'git' &&
+      args[0] !== 'doctor' &&
+      args[0] !== 'env' &&
+      args[0] !== 'infra' &&
+      args[0] !== 'db' &&
+      args[0] !== 'completions' &&
+      !externalUpskii &&
+      !local &&
+      (globalArgs.includes('--version') || globalArgs.includes('-v'))
     ? Promise.resolve().then(() => {
         process.stdout.write(`${installedBuildIdentity().version}\n`);
       })

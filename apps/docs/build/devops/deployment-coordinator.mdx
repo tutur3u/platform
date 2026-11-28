@@ -100,6 +100,21 @@ queued ──claim──▶ publishing ──complete──▶ succeeded | faile
 lane. `unknown` still accepts one reconciling completion from the same
 attempt; that record never becomes the current deployment over a newer epoch.
 
+## Operator status
+
+Run `ttr deploy status upskii` or pass another catalog project ID. The
+command reads the authenticated `/v1/projects/<project>/environments/<environment>/status`
+endpoint. It shows the last recorded live SHA, any active publish, the queue
+count and first 20 queued deployments, and the latest retained failure or
+unreconciled attempt. An empty current SHA means the coordinator has no
+successful publish recorded. Compare the recorded SHA with provider readback
+during observe mode.
+
+Set `DEPLOY_COORDINATOR_OPERATOR_TOKEN` and `DEPLOY_COORDINATOR_OPERATOR_ACTOR`
+through the approved operator credential workflow. The command defaults to
+`https://deploy.tuturuuu.com`; override using `DEPLOY_COORDINATOR_ORIGIN`
+only for a trusted coordinator. Use `--json` for automation.
+
 ## Upskii CI authentication
 
 The `upskii` production lane accepts GitHub OIDC from `upskii/platform`

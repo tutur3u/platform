@@ -99,6 +99,16 @@ describe('router', () => {
     expect(calls).toEqual([]);
   });
 
+  it('keeps deployment status on the operator route', async () => {
+    const path = `${PROD}/status`;
+    expect((await request(path, { token: await signer.sign() })).status).toBe(
+      404
+    );
+    const response = await request(path, op);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ stopped: false, lanes: [] });
+  });
+
   it('isolates Upskii CI by flag, repository, workflow, ref, SHA and attempt', async () => {
     const path = '/v1/projects/upskii/environments/production/deployments';
     const workflow =

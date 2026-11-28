@@ -12,6 +12,7 @@ export function getGlobalHelp() {
     '  check  build-free check:changed; refuses the M4 hub',
     '  storage <status|analyze|suggest|prune|fleet>  disk headroom, ranked consumers and safe cleanup',
     '  ci <status|wait|rate-limit>  cached, deduplicated GitHub CI status (use instead of gh run polling)',
+    '  deploy status <project> [--environment production|staging|preview] [--json]',
     '  git guard <install|status|allow-once|log>  refuse new remote branches and PRs on guarded repos',
     '  ieeai handbook stats --from <YYYY-MM-DD> --to <YYYY-MM-DD> | --fixture',
     '  whoami',

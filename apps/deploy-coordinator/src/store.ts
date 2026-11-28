@@ -21,6 +21,7 @@ export interface EnvironmentStore {
   queuedBefore(cutoff: number): Deployment[];
   // Succeeded deployment with the highest publish epoch: what the lane serves.
   current(lane: string): Deployment | null;
+  lastFailure(lane: string): Deployment | null;
   // Highest run id of a queued, publishing or succeeded deploy in the lane.
   maxDeployRunId(lane: string): number | null;
   nextSeq(): number;
@@ -140,6 +141,17 @@ export class MemoryStore implements EnvironmentStore {
       .filter((d) => d.status === 'succeeded')
       .sort((a, b) => (b.attempt?.epoch ?? 0) - (a.attempt?.epoch ?? 0));
     return latest ? structuredClone(latest) : null;
+  }
+  lastFailure(lane: string) {
+    const [failure] = this.#lane(lane)
+      .filter(
+        (deployment) =>
+          deployment.status === 'failed' || deployment.status === 'unknown'
+      )
+      .sort(
+        (a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0) || b.seq - a.seq
+      );
+    return failure ? structuredClone(failure) : null;
   }
   maxDeployRunId(lane: string) {
     let max: number | null = null;
