@@ -171,6 +171,22 @@ and hashes match the last published family inventory in
 fail closure. Review any inventory changes against production evidence before
 updating the baseline.
 
+### Compare CI output with a manual packet
+
+After verifying CI artifact provenance, extract the manual and CI sealed family
+directories for the same full commit SHA. Pass exactly the families in the
+approved comparison scope:
+
+```bash
+node scripts/ci/web-vinext-seal-parity.mjs "$SHA" "$MANUAL_SEALED" "$CI_SEALED" \
+  api-core api-ops public-auth dashboard dashboard-apps web-rest
+```
+
+The comparison verifies both seals before comparing deployable file content.
+It reports the seal digests and every changed, added or removed path. Build
+host reports may differ. Exit 1 indicates byte drift and exit 2 indicates an
+invalid input or seal. This offline check uses no provider credentials.
+
 ### Build environment
 
 The `build` jobs use the GitHub environment `web-vinext-build`. Create it,
