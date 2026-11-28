@@ -1,0 +1,157 @@
+{
+  "common": {
+    "clear_search": "Xóa tìm kiếm",
+    "close": "Đóng",
+    "english": "English",
+    "home": "Trang chủ",
+    "language": "Ngôn ngữ",
+    "open": "Mở",
+    "personal_workspace": "Không gian cá nhân",
+    "search": "Tìm kiếm",
+    "sign_in": "Đăng nhập",
+    "staff_preview": "Bản xem trước nội bộ",
+    "theme_toggle": "Chuyển giữa giao diện sáng và tối",
+    "vietnamese": "Tiếng Việt",
+    "workspace": "Không gian làm việc"
+  },
+  "explore": {
+    "booth": "Gian {number}",
+    "booth_matches": "{count}/{total} gian phù hợp",
+    "booth_search_label": "Tìm gian",
+    "booth_search_placeholder": "Số gian, ví dụ 23",
+    "booths": "Các gian",
+    "drawer": {
+      "area": "Diện tích",
+      "area_value": "{area} m²",
+      "description": "Gian trưng bày trong hội trường EduFest.",
+      "distance": "Khoảng cách tới bạn",
+      "distance_value": "{distance} m",
+      "elevation": "Độ cao",
+      "elevation_value": "{elevation} m",
+      "heading": "Góc quay",
+      "heading_value": "{degrees}°",
+      "position": "Vị trí",
+      "position_value": "Ngang {x} m, sâu {z} m",
+      "size": "Kích thước",
+      "size_value": "{width} × {depth} m"
+    },
+    "entrance": "Lối vào",
+    "hud": {
+      "blocked": "Bị chặn bởi {name}.",
+      "blocked_wall": "Bước đi này ra khỏi hội trường.",
+      "directions": {
+        "east": "Đi về phía đông",
+        "north": "Đi về phía bắc",
+        "south": "Đi về phía nam",
+        "west": "Đi về phía tây"
+      },
+      "join": "Vào phòng",
+      "keyboard_hint": "Dùng WASD hoặc phím mũi tên để di chuyển.",
+      "leave": "Rời phòng",
+      "movement_label": "Di chuyển",
+      "nearby": "{count} người ở gần",
+      "retry": "Thử lại",
+      "sign_in": "Đăng nhập Worlds",
+      "status": {
+        "expired": "Phiên phòng đã hết hạn. Hãy đăng nhập lại nếu cần.",
+        "idle": "Chưa vào phòng",
+        "joined": "Đã vào phòng",
+        "joining": "Đang vào phòng…",
+        "unavailable": "Không thể vào hoặc duy trì kết nối. Hãy kiểm tra phiên Worlds của bạn và thử lại."
+      },
+      "title": "Phòng"
+    },
+    "map_label": "Sơ đồ hội trường",
+    "no_booth_matches": "Không có gian nào phù hợp.",
+    "peer": "Người chơi ở gần",
+    "self": "Bạn",
+    "stage": "Sân khấu",
+    "title": "Hội trường EduFest"
+  },
+  "hub": {
+    "capabilities": {
+      "ai": "Tạo bằng AI",
+      "boards": "Bảng",
+      "live": "Trực tiếp",
+      "multiplayer": "Nhiều người chơi",
+      "preview": "Xem trước",
+      "simulations": "Mô phỏng"
+    },
+    "destinations": {
+      "explore": {
+        "description": "Dạo quanh hội trường EduFest, tìm gian và gặp người ở gần.",
+        "title": "Hội trường EduFest"
+      },
+      "labs": {
+        "description": "Chạy và so sánh các mô phỏng tương tác.",
+        "title": "Labs"
+      },
+      "mind": {
+        "description": "Sắp xếp ý tưởng trên các bảng dùng chung.",
+        "title": "Bảng Mind"
+      },
+      "studio": {
+        "description": "Tạo và chỉnh sửa thế giới từ một câu lệnh.",
+        "title": "World Studio"
+      }
+    },
+    "destinations_label": "Điểm đến",
+    "no_results": "Không có kết quả phù hợp.",
+    "recent": {
+      "empty_description": "Thế giới, bảng và mô phỏng bạn mở sẽ xuất hiện ở đây.",
+      "empty_title": "Chưa mở mục nào",
+      "kinds": {
+        "board": "Bảng",
+        "simulation": "Mô phỏng",
+        "world": "Thế giới"
+      },
+      "title": "Gần đây"
+    },
+    "search_label": "Tìm trong Worlds",
+    "title": "Tổng quan"
+  },
+  "labs": {
+    "description": "Chạy và so sánh các mô phỏng tương tác.",
+    "filter_placeholder": "Lọc theo môn học",
+    "prompt_placeholder": "Mô tả mô phỏng cần chạy",
+    "search_placeholder": "Tìm mô phỏng",
+    "title": "Labs",
+    "title_placeholder": "Tên mô phỏng"
+  },
+  "mind": {
+    "board_title_placeholder": "Đặt tên cho bảng",
+    "description": "Sắp xếp ý tưởng trên các bảng dùng chung.",
+    "filter_placeholder": "Lọc bảng theo người sở hữu",
+    "node_placeholder": "Viết một ý tưởng",
+    "prompt_placeholder": "Mô tả nội dung cần sắp xếp",
+    "search_placeholder": "Tìm bảng",
+    "title": "Mind"
+  },
+  "shell": {
+    "brand": "Worlds",
+    "flag_gate": {
+      "description": "Phần này của Worlds đang mở cho nhân viên trong lúc chuẩn bị. Hội trường EduFest mở cho mọi người.",
+      "explore_cta": "Mở hội trường EduFest",
+      "title": "Bản xem trước nội bộ"
+    },
+    "menu_close": "Đóng điều hướng",
+    "menu_open": "Mở điều hướng",
+    "nav_label": "Các mục Worlds",
+    "search_placeholder": "Tìm thế giới, bảng và mô phỏng",
+    "tabs": {
+      "explore": "Khám phá",
+      "hub": "Tổng quan",
+      "labs": "Labs",
+      "mind": "Mind",
+      "studio": "Studio"
+    }
+  },
+  "studio": {
+    "description": "Tạo và chỉnh sửa thế giới từ một câu lệnh.",
+    "prompt_placeholder": "Mô tả thế giới cần tạo",
+    "search_placeholder": "Tìm mẫu",
+    "style_placeholder": "Chọn phong cách",
+    "title": "Studio",
+    "title_placeholder": "Tên thế giới"
+  }
+}

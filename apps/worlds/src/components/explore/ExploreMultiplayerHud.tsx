@@ -1,0 +1,155 @@
+import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
+import { Button } from '@tuturuuu/ui/button';
+import type { RoomState } from '../../multiplayer/room-client.ts';
+import type { WorldsTranslator } from '../../i18n/messages.ts';
+import {
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  UsersIcon,
+} from '../shell/icons.tsx';
+import { EXPLORE_MOVE_STEP } from './explore-model.ts';
+
+const MOVES = [
+  {
+    id: 'north',
+    dx: 0,
+    dz: -EXPLORE_MOVE_STEP,
+    Icon: ArrowUpIcon,
+    area: 'col-start-2',
+  },
+  {
+    id: 'west',
+    dx: -EXPLORE_MOVE_STEP,
+    dz: 0,
+    Icon: ArrowLeftIcon,
+    area: 'col-start-1',
+  },
+  {
+    id: 'south',
+    dx: 0,
+    dz: EXPLORE_MOVE_STEP,
+    Icon: ArrowDownIcon,
+    area: 'col-start-2',
+  },
+  {
+    id: 'east',
+    dx: EXPLORE_MOVE_STEP,
+    dz: 0,
+    Icon: ArrowRightIcon,
+    area: 'col-start-3',
+  },
+] as const;
+
+type ExploreMultiplayerHudProps = {
+  t: WorldsTranslator;
+  room: RoomState;
+  loginHref: string;
+  /** Why the last move was not sent, if it was blocked. */
+  notice?: string | null;
+  onJoin: () => void;
+  onLeave: () => void;
+  onMove: (dx: number, dz: number) => void;
+};
+
+export function ExploreMultiplayerHud({
+  t,
+  room,
+  loginHref,
+  notice,
+  onJoin,
+  onLeave,
+  onMove,
+}: ExploreMultiplayerHudProps) {
+  const inRoom = room.status === 'joining' || room.status === 'joined';
+  return (
+    <section
+      aria-labelledby="explore-hud-title"
+      data-room-status={room.status}
+      className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-elevation-1"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="explore-hud-title"
+          className="font-semibold text-base tracking-tight"
+        >
+          {t('explore.hud.title')}
+        </h2>
+        {room.status === 'joined' && (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground text-sm">
+            <UsersIcon className="size-4" />
+            {t('explore.hud.nearby', { count: room.peers.length })}
+          </span>
+        )}
+      </div>
+
+      {room.status === 'expired' || room.status === 'unavailable' ? (
+        <Alert variant={room.status === 'expired' ? 'warning' : 'destructive'}>
+          <AlertDescription>
+            {t(`explore.hud.status.${room.status}`)}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t(`explore.hud.status.${room.status}`)}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {!inRoom && (
+          <Button asChild variant="outline" size="sm">
+            <a href={loginHref}>{t('explore.hud.sign_in')}</a>
+          </Button>
+        )}
+        {inRoom ? (
+          <Button type="button" variant="secondary" size="sm" onClick={onLeave}>
+            {t('explore.hud.leave')}
+          </Button>
+        ) : (
+          <Button type="button" size="sm" onClick={onJoin}>
+            {room.status === 'unavailable'
+              ? t('explore.hud.retry')
+              : t('explore.hud.join')}
+          </Button>
+        )}
+      </div>
+
+      {room.status === 'joined' && (
+        <fieldset className="space-y-2">
+          <legend className="font-medium text-sm">
+            {t('explore.hud.movement_label')}
+          </legend>
+          <div className="grid w-fit grid-cols-3 gap-1">
+            {MOVES.map(({ id, dx, dz, Icon, area }) => (
+              <Button
+                key={id}
+                type="button"
+                variant="outline"
+                size="icon"
+                className={area}
+                aria-label={t(`explore.hud.directions.${id}`)}
+                title={t(`explore.hud.directions.${id}`)}
+                onClick={() => onMove(dx, dz)}
+              >
+                <Icon />
+              </Button>
+            ))}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t('explore.hud.keyboard_hint')}
+          </p>
+          {notice && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-sm text-warning"
+            >
+              {notice}
+            </p>
+          )}
+        </fieldset>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,157 @@
+{
+  "common": {
+    "clear_search": "Clear search",
+    "close": "Close",
+    "english": "English",
+    "home": "Home",
+    "language": "Language",
+    "open": "Open",
+    "personal_workspace": "Personal workspace",
+    "search": "Search",
+    "sign_in": "Sign in",
+    "staff_preview": "Staff preview",
+    "theme_toggle": "Switch between light and dark theme",
+    "vietnamese": "Tiếng Việt",
+    "workspace": "Workspace"
+  },
+  "explore": {
+    "booth": "Booth {number}",
+    "booth_matches": "{count} of {total} booths match",
+    "booth_search_label": "Search booths",
+    "booth_search_placeholder": "Booth number, e.g. 23",
+    "booths": "Booths",
+    "drawer": {
+      "area": "Area",
+      "area_value": "{area} m²",
+      "description": "Exhibitor booth on the EduFest hall floor.",
+      "distance": "Distance from you",
+      "distance_value": "{distance} m",
+      "elevation": "Elevation",
+      "elevation_value": "{elevation} m",
+      "heading": "Heading",
+      "heading_value": "{degrees}°",
+      "position": "Position",
+      "position_value": "{x} m across, {z} m deep",
+      "size": "Footprint",
+      "size_value": "{width} × {depth} m"
+    },
+    "entrance": "Entrance",
+    "hud": {
+      "blocked": "Blocked by {name}.",
+      "blocked_wall": "That move leaves the hall.",
+      "directions": {
+        "east": "Move east",
+        "north": "Move north",
+        "south": "Move south",
+        "west": "Move west"
+      },
+      "join": "Join room",
+      "keyboard_hint": "Use WASD or the arrow keys to move.",
+      "leave": "Leave room",
+      "movement_label": "Movement",
+      "nearby": "{count} nearby",
+      "retry": "Try again",
+      "sign_in": "Sign in to Worlds",
+      "status": {
+        "expired": "Room session expired. Sign in again if needed.",
+        "idle": "Not in a room",
+        "joined": "In room",
+        "joining": "Joining room…",
+        "unavailable": "Could not join or stay connected. Check your Worlds session and try again."
+      },
+      "title": "Room"
+    },
+    "map_label": "Hall floor plan",
+    "no_booth_matches": "No booth matches that search.",
+    "peer": "Nearby player",
+    "self": "You",
+    "stage": "Stage",
+    "title": "EduFest hall"
+  },
+  "hub": {
+    "capabilities": {
+      "ai": "AI generation",
+      "boards": "Boards",
+      "live": "Live",
+      "multiplayer": "Multiplayer",
+      "preview": "Preview",
+      "simulations": "Simulations"
+    },
+    "destinations": {
+      "explore": {
+        "description": "Walk the EduFest hall, find booths and meet people nearby.",
+        "title": "EduFest hall"
+      },
+      "labs": {
+        "description": "Run and compare interactive simulations.",
+        "title": "Labs"
+      },
+      "mind": {
+        "description": "Map ideas on shared boards.",
+        "title": "Mind boards"
+      },
+      "studio": {
+        "description": "Generate and edit worlds from a prompt.",
+        "title": "World Studio"
+      }
+    },
+    "destinations_label": "Destinations",
+    "no_results": "Nothing matches that search.",
+    "recent": {
+      "empty_description": "Worlds, boards and simulations you open appear here.",
+      "empty_title": "Nothing opened yet",
+      "kinds": {
+        "board": "Board",
+        "simulation": "Simulation",
+        "world": "World"
+      },
+      "title": "Recent"
+    },
+    "search_label": "Search Worlds",
+    "title": "Overview"
+  },
+  "labs": {
+    "description": "Run and compare interactive simulations.",
+    "filter_placeholder": "Filter by subject",
+    "prompt_placeholder": "Describe a simulation to run",
+    "search_placeholder": "Search simulations",
+    "title": "Labs",
+    "title_placeholder": "Simulation title"
+  },
+  "mind": {
+    "board_title_placeholder": "Name your board",
+    "description": "Map ideas on shared boards.",
+    "filter_placeholder": "Filter boards by owner",
+    "node_placeholder": "Write an idea",
+    "prompt_placeholder": "Describe what to map",
+    "search_placeholder": "Search boards",
+    "title": "Mind"
+  },
+  "shell": {
+    "brand": "Worlds",
+    "flag_gate": {
+      "description": "This part of Worlds is open to staff while it is prepared. The EduFest hall is open to everyone.",
+      "explore_cta": "Open the EduFest hall",
+      "title": "Staff preview"
+    },
+    "menu_close": "Close navigation",
+    "menu_open": "Open navigation",
+    "nav_label": "Worlds sections",
+    "search_placeholder": "Search worlds, boards and simulations",
+    "tabs": {
+      "explore": "Explore",
+      "hub": "Overview",
+      "labs": "Labs",
+      "mind": "Mind",
+      "studio": "Studio"
+    }
+  },
+  "studio": {
+    "description": "Generate and edit worlds from a prompt.",
+    "prompt_placeholder": "Describe the world to generate",
+    "search_placeholder": "Search templates",
+    "style_placeholder": "Choose a style",
+    "title": "Studio",
+    "title_placeholder": "World name"
+  }
+}

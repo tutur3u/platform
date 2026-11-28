@@ -37,6 +37,7 @@ const APPS = [
   { name: 'apps/workspace', dir: 'apps/workspace' },
   { name: 'apps/lms', dir: 'apps/lms' },
   { name: 'apps/mastermind', dir: 'apps/mastermind' },
+  { name: 'apps/worlds', dir: 'apps/worlds' },
 ];
 
 module.exports = { APPS, SHARED_PACKAGES };

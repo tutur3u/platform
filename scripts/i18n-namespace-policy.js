@@ -62,6 +62,10 @@ const APP_SHARED_PACKAGE_SCOPES = new Map([
   // shell structure) and resolves copy through its own translator, so no shared
   // package namespaces apply.
   ['apps/mastermind', new Set()],
+  // apps/worlds renders only namespace-free primitives from packages/ui
+  // (alert, badge, button, empty, input and the status page) and resolves copy
+  // through its own translator, so no shared package namespaces apply.
+  ['apps/worlds', new Set()],
 ]);
 
 // Bare root-qualified keys in shared packages need app-level rollout scopes:
