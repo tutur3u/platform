@@ -40,10 +40,12 @@ On every push to `production`:
    selected app. Every leg needs every build, so all legs wait on the
    `cloudflare-release-production` reviewer gate at the same moment, and one
    approval (one `pending_deployments` call for the run) admits the whole round.
-   A build that failed or was skipped leaves its leg to fail at the artifact
-   download, and the fleet summary reports that app as `FAILED`.
-   `serving-worker-publish.yaml` runs one app at a time per
-   `serving-worker-publish-<app>` concurrency group. It restores the sealed
+   A failed or skipped build cannot enter its publisher. The fleet summary
+   reports that app as `FAILED`.
+   `serving-worker-publish.yaml` serializes each app in its own
+   `serving-worker-publish-<app>` group. GitHub keeps up to 100 waiting
+   publishes per app in arrival order, alongside independent app publishes.
+   The publisher restores the sealed
    archive, reruns the seal verifier and converts the archive's own emitted
    config to cf Build Output with `void-cf-output.mjs`. Cron triggers stay
    configured on the Worker and are never part of a version, so they are left

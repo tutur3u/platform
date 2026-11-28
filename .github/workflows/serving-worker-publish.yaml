@@ -36,6 +36,7 @@ jobs:
     concurrency:
       group: serving-worker-publish-${{ inputs.app }}
       cancel-in-progress: false
+      queue: max
     # id-token reports the publication to the deployment coordinator with
     # GitHub OIDC; serving-workers-production.yaml grants it to each caller.
     permissions:

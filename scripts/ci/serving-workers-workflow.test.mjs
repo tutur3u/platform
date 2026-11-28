@@ -46,6 +46,14 @@ test('the publisher reads its token from the release environment', () => {
   );
 });
 
+test('qualified publishes wait in an app-scoped queue without replacing pending work', () => {
+  assert.match(
+    jobs(publisher).publish,
+    /^ {4}concurrency:\n {6}group: serving-worker-publish-\$\{\{ inputs\.app \}\}\n {6}cancel-in-progress: false\n {6}queue: max$/m
+  );
+  assert.match(caller.publish, /^ {6}fail-fast: false$/m);
+});
+
 test('one publish matrix needs every build and hands the token over', () => {
   const publish = caller.publish;
   assert.ok(publish, 'publish exists');
