@@ -1,29 +1,26 @@
-/** EduFest workshop page: the run of show, each step with its readiness and open bugs. */
-import { ArrowRight } from '@tuturuuu/icons';
-import { useMemo } from 'react';
-import { VERDICTS } from '../../content/workshops/edufest-2026-readiness';
+/**
+ * EduFest workshop page: the public run of show. Each step shows its slot,
+ * duration, seat, lead and products; a live clock and a 45-minute timeline
+ * sit above it. Readiness, owners and fallbacks are staff-only and live in
+ * the workshop preparation hub, never on this page.
+ */
+import { ArrowRight, Lock } from '@tuturuuu/icons';
+import { timelineSegments } from '../../content/workshops/edufest-2026-clock';
 import {
   type Lead,
   type Product,
   RUN_OF_SHOW,
   type RunStep,
-  shortDate,
-  stepReadiness,
-  vietnamDay,
+  SESSION_MINUTES,
   workshopTime,
 } from '../../content/workshops/edufest-2026-run';
-import { type BugFeed, groupBugs } from '../../live/edufest-bugs';
-import type { Lang } from '../shared';
-import { StepReady } from './run-readiness';
-import {
-  type EduMessages,
-  fill,
-  type Statuses,
-  UpskiiMark,
-  UpskiiText,
-} from './shared';
+import { WsSessionClock } from './session-clock';
+import { type EduMessages, fill, UpskiiMark, UpskiiText } from './shared';
 
 export const HOST_EVENT_URL = 'https://ieeai.net/edufest';
+
+/** The signed-in workshop preparation hub (apps/web; staff only). */
+export const PREP_URL = 'https://tuturuuu.com/workshops/edufest-2026/prep';
 
 function ProductMark({ product, t }: { product: Product; t: EduMessages }) {
   return product === 'upskii' ? (
@@ -56,86 +53,99 @@ function StepTime({ step, t }: { step: RunStep; t: EduMessages }) {
   );
 }
 
-export function WsAgenda({
-  t,
-  lang,
-  statuses,
-  now,
-  bugs,
-}: {
-  t: EduMessages;
-  lang: Lang;
-  statuses: Statuses;
-  now: number;
-  bugs: BugFeed;
-}) {
-  const grouped = useMemo(() => groupBugs(bugs), [bugs]);
-  // The newest of the rehearsal checks and the bug list's observation.
-  const updated = [
-    ...Object.values(VERDICTS).map((verdict) => vietnamDay(verdict.checkedAt)),
-    bugs.state === 'observed' ? Date.parse(bugs.observedAt) : 0,
-  ].reduce((a, b) => Math.max(a, b), 0);
+/** The 45 minutes as one bar, a segment per step (doors excluded). */
+function Timeline({ t }: { t: EduMessages }) {
   return (
-    <section className="section ws-run" aria-labelledby="ws-agenda">
-      <header className="section-head">
-        <h2 id="ws-agenda">{t.agenda.title}</h2>
-        <p>
-          <UpskiiText text={t.agenda.subtitle} />
-        </p>
-        <p className="ws-run-meta">
-          <a href={HOST_EVENT_URL} target="_blank" rel="noopener noreferrer">
-            {t.agenda.host}
-          </a>
-          <span>{t.agenda.timesNote}</span>
-          {updated ? (
-            <span>
-              {fill(t.agenda.updated, {
-                date: shortDate(new Date(updated).toISOString(), lang),
-              })}
+    <figure className="ws-timeline">
+      <figcaption>{t.agenda.timeline}</figcaption>
+      <ol>
+        {timelineSegments().map((segment) => (
+          <li
+            key={segment.id}
+            className={`ws-timeline-seg ${segment.seat}`}
+            style={{ flexGrow: segment.minutes }}
+          >
+            <a href={`#ws-step-${segment.id}`}>
+              <span>{segment.id.toUpperCase()}</span>
+              <span className="ws-timeline-len">
+                {fill(t.agenda.time.duration, { n: segment.minutes })}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <div className="ws-timeline-axis" aria-hidden>
+        <span>{workshopTime(0)}</span>
+        <span>{workshopTime(SESSION_MINUTES)}</span>
+      </div>
+    </figure>
+  );
+}
+
+function StepCard({ step, t }: { step: RunStep; t: EduMessages }) {
+  const id = step.id;
+  return (
+    <li id={`ws-step-${id}`} className="ws-run-step" data-step={id}>
+      <StepTime step={step} t={t} />
+      <div className="ws-run-card">
+        <div className="ws-run-tags">
+          <span className={`ws-seat ${step.seat}`}>
+            {t.agenda.seats[step.seat]}
+          </span>
+          {step.products.map((product) => (
+            <ProductMark key={product} product={product} t={t} />
+          ))}
+          {step.handover ? (
+            <span className="ws-run-handover">
+              {t.agenda.handover}
+              <span>{t.tools.names[step.handover.from]}</span>
+              <ArrowRight size={13} aria-hidden />
+              <span>{t.tools.names[step.handover.to]}</span>
             </span>
           ) : null}
+        </div>
+        <h3>
+          <UpskiiText text={t.agenda.items[id].title} />
+        </h3>
+        <StepLead step={step} t={t} />
+        <p>
+          <UpskiiText text={t.agenda.items[id].body} />
         </p>
+      </div>
+    </li>
+  );
+}
+
+export function WsAgenda({ t, now }: { t: EduMessages; now: number }) {
+  return (
+    <section className="section ws-run" aria-labelledby="ws-agenda">
+      <header className="section-head ws-run-head">
+        <div>
+          <h2 id="ws-agenda">{t.agenda.title}</h2>
+          <p>
+            <UpskiiText text={t.agenda.subtitle} />
+          </p>
+          <p className="ws-run-meta">
+            <a href={HOST_EVENT_URL} target="_blank" rel="noopener noreferrer">
+              {t.agenda.host}
+            </a>
+            <span>{t.agenda.timesNote}</span>
+          </p>
+          <p className="ws-run-prep">
+            <a href={PREP_URL} rel="nofollow">
+              <Lock size={14} aria-hidden />
+              {t.agenda.prep.label}
+            </a>
+            <span>{t.agenda.prep.note}</span>
+          </p>
+        </div>
+        <WsSessionClock t={t} initialNow={now} />
       </header>
+      <Timeline t={t} />
       <ol className="ws-run-list">
-        {RUN_OF_SHOW.map((step) => {
-          const id = step.id;
-          return (
-            <li key={id} className="ws-run-step" data-step={id}>
-              <StepTime step={step} t={t} />
-              <div className="ws-run-card">
-                <div className="ws-run-tags">
-                  <span className={`ws-seat ${step.seat}`}>
-                    {t.agenda.seats[step.seat]}
-                  </span>
-                  {step.products.map((product) => (
-                    <ProductMark key={product} product={product} t={t} />
-                  ))}
-                  {step.handover ? (
-                    <span className="ws-run-handover">
-                      {t.agenda.handover}
-                      <span>{t.tools.names[step.handover.from]}</span>
-                      <ArrowRight size={13} aria-hidden />
-                      <span>{t.tools.names[step.handover.to]}</span>
-                    </span>
-                  ) : null}
-                </div>
-                <h3>
-                  <UpskiiText text={t.agenda.items[id].title} />
-                </h3>
-                <StepLead step={step} t={t} />
-                <p>
-                  <UpskiiText text={t.agenda.items[id].body} />
-                </p>
-                <StepReady
-                  t={t}
-                  lang={lang}
-                  readiness={stepReadiness(step, VERDICTS[id], statuses, now)}
-                  bugs={grouped[id]}
-                />
-              </div>
-            </li>
-          );
-        })}
+        {RUN_OF_SHOW.map((step) => (
+          <StepCard key={step.id} step={step} t={t} />
+        ))}
       </ol>
     </section>
   );

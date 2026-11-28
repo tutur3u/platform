@@ -1,0 +1,56 @@
+---
+title: EduFest workshop hub
+updatedAt: '2026-11-29'
+description: Public EduFest 2026 workshop agenda with a live session clock, and the staff-only demo readiness board.
+audience: developers
+---
+
+The EduFest 2026 Workshop 4 material is split into three surfaces by audience.
+
+| Surface | Where | Who | What |
+| --- | --- | --- | --- |
+| Public workshop page | `https://tuturuuu.com/roadmap/workshops/edufest-2026` (roadmap Worker, `packages/roadmap-core`) | Everyone | Overview, the S0–S7 run of show with start, end and duration, a 45-minute timeline, a live session clock and public feature highlights |
+| Staff readiness board | `/{root workspace}/edufest-2026` in `apps/web` (shown in the sidebar as **EduFest 2026**) | Verified `@tuturuuu.com` staff who are root workspace members | Each demo feature with status (ready, at risk, pending fix, new feature), owner lane, last verified time, blocker, fallback and evidence links |
+| Workshop preparation | `https://tuturuuu.com/workshops/edufest-2026/prep` (Tuturuuu Wiki space `edufest-2026-workshop`) | Signed-in workshop team | Scripts (what to say, show and click), speaker notes, walkthroughs, fallbacks and the pre-show checklist |
+
+## Product rules
+
+- **Default:** the public page carries no owners, readiness verdicts, blockers,
+  fallbacks or internal evidence. It links to workshop preparation instead.
+  The roadmap Worker has no accounts and its proxy drops cookies, so it cannot
+  check staff itself; staff content lives only behind `apps/web` auth.
+- **Staff gate:** `resolveEdufestStaffAccess` (`apps/web/src/lib/edufest-2026/staff-access.ts`)
+  allows a viewer only from the root workspace, with a session that passes
+  `isVerifiedTuturuuuStaffSession` (exact `@tuturuuu.com`, confirmed, never a
+  QA account) and root workspace membership. Every other viewer, signed out
+  included, gets `notFound()`, and no readiness data is rendered.
+- **Session clock:** before doors it counts down to 09:40 ICT; during S0–S7 it
+  names the current step and the whole minutes left; 10:45–11:00 reads as the
+  overrun buffer; after 11:00 it reads "ended". The first render uses the
+  page's data time so server and hydration agree, then it ticks every second.
+- **Stale checks:** a readiness item last verified 24 hours ago or more shows
+  "Re-check due".
+- **Open source:** the readiness data module is public on GitHub. Keep it to
+  team or lane names, public links and neutral wording ("release hold"); never
+  security or incident detail, people, tokens or contact data. The test
+  `readiness-data.test.ts` enforces this.
+
+## Updating readiness
+
+Edit `apps/web/src/lib/edufest-2026/readiness-data.ts` after each signed-in
+check on production: set `status`, `lastVerifiedAt` (ISO with `+07:00`),
+`blocker` (`null` once cleared) and add `evidence` links. The board's counts,
+ordering (by step, then urgency) and filters (`?status=at_risk`,
+`?status=stale`) follow automatically.
+
+## Regression coverage
+
+- `apps/web/src/app/[locale]/(dashboard)/[wsId]/edufest-2026/page.test.tsx`:
+  anonymous, non-staff, non-member and non-root viewers get `notFound()` with
+  nothing rendered; staff see every item with its blocker, fallback and
+  evidence; the status filter.
+- `apps/web/src/lib/edufest-2026/staff-access.test.ts`: the gate's denial
+  reasons, including look-alike domains and unconfirmed email.
+- `packages/roadmap-core/src/content/workshops/edufest-2026-clock.test.ts`: the
+  clock phases, and that no public workshop module imports readiness or the
+  bug feed and the public messages carry no staff fields.

@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 918,
+    "total": 919,
     "categories": {
       "api": 714,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 173,
+      "page": 174,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 906 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 907 }
   },
   "routes": [
     {
@@ -453,6 +453,14 @@
     {
       "pattern": "/[locale]/[wsId]/documents",
       "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/documents/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/edufest-2026",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/edufest-2026/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",

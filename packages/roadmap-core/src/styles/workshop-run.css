@@ -1,7 +1,8 @@
-/* EduFest workshop: the run of show. Each step shows its minutes, what
-   happens, and how ready it is: the roadmap status, the rehearsal verdict
-   and its open bugs. One column on phones; from 1024px the readiness sits
-   beside the step. Colours come from the --rm-* tokens only. */
+/* EduFest workshop: the run of show. A live session clock and a 45-minute
+   timeline sit above the steps; each step shows its slot, duration, seat,
+   lead and products. One column on phones; from 1024px the clock sits
+   beside the heading. Colours come from the --rm-* tokens only. Readiness
+   is staff-only and never styled here. */
 
 .ws-run-meta {
   display: flex;
@@ -94,120 +95,169 @@
   font-weight: 600;
 }
 
-.ws-run-ready {
+/* Heading with the clock beside it from 1024px. */
+.ws-run-head {
   display: grid;
-  align-content: start;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rm-line);
+  gap: 16px;
 }
-.ws-run-status {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-.ws-run-status > div {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-}
-.ws-run-status dt {
-  color: var(--rm-muted);
-  font-size: var(--rm-text-xs);
-  font-weight: 600;
-}
-.ws-run-status dd {
+.ws-run-prep {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.ws-run-note {
+  gap: 4px 12px;
+  margin-top: 10px;
   color: var(--rm-muted);
-  font-size: var(--rm-text-xs);
-}
-
-/* Rehearsal verdicts: icon and label carry the meaning, colour adds to it. */
-.badge.ws-verdict.ready {
-  color: var(--rm-live-text);
-  background: var(--rm-live-fill);
-}
-.badge.ws-verdict.at_risk {
-  color: var(--rm-progress-text);
-  background: var(--rm-progress-fill);
-}
-.badge.ws-verdict.blocked {
-  color: var(--rm-progress-text);
-  background: var(--rm-progress-fill);
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.badge.ws-verdict.missing {
-  color: var(--rm-muted);
-  background: var(--rm-planned-fill);
-}
-.badge.ws-verdict.stale {
-  color: var(--rm-muted);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--rm-line);
-}
-
-.ws-run-left {
-  display: grid;
-  gap: 2px;
-  margin: 0;
   font-size: var(--rm-text-sm);
-  line-height: 1.5;
 }
-.ws-run-owner {
-  color: var(--rm-muted);
-  font-size: var(--rm-text-xs);
-  font-weight: 600;
-}
-
-.ws-run-bugs {
-  display: flex;
+.ws-run-prep a {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 0;
-  color: var(--rm-muted);
-  font-size: var(--rm-text-sm);
-}
-.ws-run-bugs a {
-  color: inherit;
-  text-underline-offset: 3px;
-}
-.ws-run-bugs.has-bugs {
-  display: grid;
-  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--rm-soft);
   color: var(--rm-ink);
+  font-weight: 600;
+  text-decoration: none;
 }
-.ws-run-bugs.has-bugs > p {
-  display: flex;
+.ws-run-prep a:hover {
+  background: var(--rm-line);
+}
+.ws-run-prep a:focus-visible,
+.ws-timeline-seg a:focus-visible {
+  outline: 2px solid var(--rm-ring);
+  outline-offset: 2px;
+}
+
+/* The session clock card. */
+.ws-clock {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--rm-line);
+  border-radius: var(--rm-radius);
+  background: var(--rm-panel);
+  box-shadow: var(--rm-shadow);
+}
+.ws-clock p {
+  margin: 0;
+}
+.ws-clock-label {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 0;
+  color: var(--rm-muted);
+  font-size: var(--rm-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ws-clock-kicker {
+  color: var(--rm-muted);
+  font-size: var(--rm-text-sm);
+}
+.ws-clock-big {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.ws-clock-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--rm-soft);
+}
+.ws-clock-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--rm-ink);
+}
+.ws-clock-now {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: var(--rm-text-md);
+}
+.ws-clock-now > span,
+.ws-clock-note {
+  color: var(--rm-muted);
+  font-size: var(--rm-text-sm);
+}
+.ws-clock[data-phase="live"] {
+  border-color: var(--rm-mark);
+}
+
+/* The 45-minute timeline: one segment per step, sized by its minutes. */
+.ws-timeline {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.ws-timeline figcaption {
+  color: var(--rm-muted);
+  font-size: var(--rm-text-sm);
   font-weight: 600;
 }
-.ws-run-bugs ul {
-  display: grid;
-  gap: 2px;
+.ws-timeline ol {
+  display: flex;
+  gap: 3px;
   margin: 0;
-  padding-left: 20px;
+  padding: 0;
+  list-style: none;
 }
-.ws-run-bugs li a {
-  display: inline-block;
-  padding-block: 3px;
-  overflow-wrap: anywhere;
+.ws-timeline-seg {
+  flex-basis: 0;
+  min-width: 0;
 }
-.ws-run-issue {
+.ws-timeline-seg a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: var(--rm-radius-sm);
+  background: var(--rm-soft);
+  color: var(--rm-ink);
+  font-size: var(--rm-text-xs);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ws-timeline-seg.student a {
+  background: color-mix(in oklab, var(--rm-sync) 16%, transparent);
+  color: var(--rm-sync-text);
+}
+.ws-timeline-seg.teacher a {
+  background: color-mix(in oklab, var(--rm-merge) 16%, transparent);
+  color: var(--rm-merge-text);
+}
+.ws-timeline-len {
+  font-weight: 500;
+  opacity: 0.85;
+}
+.ws-timeline-axis {
+  display: flex;
+  justify-content: space-between;
   color: var(--rm-muted);
+  font-size: var(--rm-text-xs);
   font-variant-numeric: tabular-nums;
 }
+.ws-run-step {
+  scroll-margin-top: calc(var(--shell-nav-offset, 64px) + 12px);
+}
 
+@media (max-width: 639px) {
+  /* Short steps keep their code only; the duration is in the list below. */
+  .ws-timeline-len {
+    display: none;
+  }
+}
 @media (min-width: 768px) {
   .ws-run-step {
     grid-template-columns: 92px minmax(0, 1fr);
@@ -215,21 +265,12 @@
   }
 }
 @media (min-width: 1024px) {
+  .ws-run-head {
+    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+    align-items: end;
+    gap: 32px;
+  }
   .ws-run-card {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    column-gap: 24px;
-    align-items: start;
     padding: 16px 20px;
-  }
-  .ws-run-card > :not(.ws-run-ready) {
-    grid-column: 1;
-  }
-  .ws-run-ready {
-    grid-column: 2;
-    grid-row: 1 / span 4;
-    margin: 0;
-    padding: 0 0 0 20px;
-    border-top: 0;
-    border-left: 1px solid var(--rm-line);
   }
 }

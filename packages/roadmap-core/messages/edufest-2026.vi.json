@@ -105,39 +105,21 @@
       "duration": "{n} phút"
     },
     "handover": "Chuyển tiếp",
-    "ready": {
-      "label": "Mức sẵn sàng",
-      "roadmap": "Lộ trình",
-      "rehearsal": "Diễn tập",
-      "noProduct": "Không cần sản phẩm",
-      "readiness": {
-        "ready": "Sẵn sàng",
-        "at_risk": "Có rủi ro",
-        "blocked": "Bị chặn",
-        "missing": "Chưa xây dựng"
-      },
-      "stale": "Cần kiểm tra lại",
-      "unchecked": "Chưa kiểm tra",
-      "overdue": "Quá hạn",
-      "next": "Hạn tiếp theo {date}",
-      "checked": "Kiểm tra {date}",
-      "lastChecked": "Kiểm tra lần cuối {date}",
-      "teams": {
-        "upskii": "Nhóm Upskii",
-        "meet": "Nhóm Meet",
-        "platform": "Nhóm Nền tảng",
-        "workshop": "Nhóm Workshop"
-      }
+    "clock": {
+      "label": "Đồng hồ buổi học",
+      "before": "Mở cửa sau",
+      "now": "Đang diễn ra",
+      "left": "Còn {n} phút ở phần này",
+      "buffer": "Thời gian dự phòng và hỏi đáp thêm, còn {n} phút đến 11:00",
+      "ended": "Buổi học đã kết thúc. Cảm ơn bạn đã tham gia.",
+      "unscheduled": "Thời gian buổi học sẽ được thông báo.",
+      "progress": "{done}/{total} phút"
     },
-    "bugs": {
-      "none": "Không có lỗi đang mở",
-      "one": "1 lỗi đang mở",
-      "many": "{n} lỗi đang mở",
-      "more": "+{n} lỗi khác",
-      "unavailable": "Không tải được danh sách lỗi",
-      "all": "Tất cả lỗi EduFest"
-    },
-    "updated": "Cập nhật {date}"
+    "timeline": "Toàn cảnh 45 phút",
+    "prep": {
+      "label": "Chuẩn bị workshop",
+      "note": "Dành cho nhóm tổ chức; cần đăng nhập."
+    }
   },
   "capabilities": {
     "title": "Mọi tính năng, kèm trạng thái",

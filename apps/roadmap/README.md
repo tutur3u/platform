@@ -209,22 +209,22 @@ security incidents, operational notes or tokens to content.
 ### EduFest run of show
 
 The EduFest workshop page lists the session's steps S0–S7
-(`content/workshops/edufest-2026-run.ts`, copy in `messages/edufest-2026.*.json`).
-Each step shows three independent signals:
+(`content/workshops/edufest-2026-run.ts`, copy in `messages/edufest-2026.*.json`)
+with each step's slot, duration, seat, lead and products, a 45-minute timeline
+bar and a live session clock (`content/workshops/edufest-2026-clock.ts`,
+`components/workshop/session-clock.tsx`). The clock counts down to doors,
+names the current step and its minutes left, then the 10:45–11:00 buffer and
+"ended"; its first render uses the page's data time so hydration matches.
 
-- **Roadmap**: the worst status of the deliverables the step depends on,
-  derived like every other status above.
-- **Rehearsal**: the latest signed-in check on production, curated in
-  `content/workshops/edufest-2026-readiness.ts` (readiness, check day, owning
-  team, next latest-by date and what is left, EN and VI). Name teams, never
-  people. A check older than three days reads as "Re-check due" and drops its
-  readiness, so an old "Ready" never stands in for a new check.
-- **Open bugs**: public issues labelled `edufest-2026` plus `edufest:s0` to
-  `edufest:s7`, read once at build time and refreshed in the browser
-  (`live/edufest-bugs.ts`). Only numbers and titles are shown. A failed,
-  rate-limited or capped search reads as "Bug list unavailable", never as zero
-  bugs. Never label security issues for EduFest; any issue with a security
-  label is dropped.
+Readiness verdicts, owners, blockers, fallbacks and open bugs are staff-only
+and are not on this page: the Worker has no accounts. They live on the
+`apps/web` staff readiness board and the workshop preparation space; the page
+links to `https://tuturuuu.com/workshops/edufest-2026/prep`. See
+`apps/docs/platform/features/edufest-workshop-hub.mdx`.
+`content/workshops/edufest-2026-clock.test.ts` fails if a public workshop
+module imports readiness or the bug feed. `scripts/generate-roadmap-data.mjs`
+still reads the public bug feed (`live/edufest-bugs.ts`) into `.generated/`,
+but no build define embeds it and the page does not render it.
 
 ## Timeline and full history
 

@@ -14,6 +14,7 @@ import '@tuturuuu/roadmap-core/live/regressions.test.ts';
 import '@tuturuuu/roadmap-core/content/workshops/edufest-2026.test.ts';
 import '@tuturuuu/roadmap-core/content/workshops/edufest-2026-demos.test.ts';
 import '@tuturuuu/roadmap-core/content/workshops/edufest-2026-run.test.ts';
+import '@tuturuuu/roadmap-core/content/workshops/edufest-2026-clock.test.ts';
 import '@tuturuuu/roadmap-core/live/initial-data.test.ts';
 import '@tuturuuu/roadmap-core/live/runtime-refresh.test.ts';
 import '@tuturuuu/roadmap-core/live/pulse.test.ts';

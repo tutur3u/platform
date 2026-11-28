@@ -1,10 +1,8 @@
 /**
- * EduFest 2026 workshop: the 45-minute run of show and how ready each step
- * is. Text lives in messages/edufest-2026.{en,vi}.json (agenda.items); the
- * curated rehearsal verdicts live in edufest-2026-readiness.ts. The derived
- * status always comes from the roadmap deliverables a step depends on.
+ * EduFest 2026 workshop: the 45-minute run of show. Text lives in
+ * messages/edufest-2026.{en,vi}.json (agenda.items). Readiness, owners and
+ * fallbacks are staff-only and never part of this public package.
  */
-import type { WorkshopStatus } from './edufest-2026.ts';
 
 export const RUN_STEPS = [
   's0',
@@ -141,111 +139,9 @@ export const RUN_OF_SHOW: readonly RunStep[] = [
 
 export const SESSION_MINUTES = 45;
 
-const RANK: Record<WorkshopStatus, number> = {
-  planned: 0,
-  in_progress: 1,
-  live: 2,
-};
-
-/**
- * A step is only as ready as its least ready deliverable. An unknown
- * deliverable counts as planned; a step without any has no derived status.
- */
-export function worstOf(
-  ids: readonly string[],
-  statuses: ReadonlyMap<string, WorkshopStatus>
-): WorkshopStatus | null {
-  let worst: WorkshopStatus | null = null;
-  for (const id of ids) {
-    const status = statuses.get(id) ?? 'planned';
-    if (worst === null || RANK[status] < RANK[worst]) worst = status;
-  }
-  return worst;
-}
-
-export const READINESS = ['ready', 'at_risk', 'blocked', 'missing'] as const;
-export type Readiness = (typeof READINESS)[number];
-
-export const TEAMS = ['upskii', 'meet', 'platform', 'workshop'] as const;
-export type Team = (typeof TEAMS)[number];
-
-/** One curated rehearsal check of a step. Dates are YYYY-MM-DD, Vietnam time. */
-export type Verdict = {
-  readiness: Readiness;
-  checkedAt: string;
-  owner: Team;
-  nextEta: string | null;
-  left: { en: string; vi: string };
-};
-
-/** A verdict older than this many days is stale and never reads as ready. */
-export const STALE_AFTER_DAYS = 3;
-
-/**
- * What a step shows. A stale verdict keeps its owner and what is left but
- * drops its readiness, so an old "ready" can never stand in for a re-check.
- */
-export type StepReadiness =
-  | {
-      kind: 'checked';
-      derived: WorkshopStatus | null;
-      verdict: Verdict;
-      overdue: boolean;
-    }
-  | {
-      kind: 'stale';
-      derived: WorkshopStatus | null;
-      verdict: Verdict;
-      ageDays: number;
-    }
-  | { kind: 'unchecked'; derived: WorkshopStatus | null };
-
-const DAY_MS = 86_400_000;
-/** Midnight of a YYYY-MM-DD day in Vietnam (UTC+7), as epoch ms. */
-export function vietnamDay(isoDate: string): number {
-  return Date.parse(`${isoDate}T00:00:00+07:00`);
-}
-
-/** Whole Vietnam calendar days from `isoDate` to `now`. */
-export function daysSince(isoDate: string, now: number): number {
-  return Math.floor((now - vietnamDay(isoDate)) / DAY_MS);
-}
-
-export function stepReadiness(
-  step: Pick<RunStep, 'deliverables'>,
-  verdict: Verdict | undefined,
-  statuses: ReadonlyMap<string, WorkshopStatus>,
-  now: number
-): StepReadiness {
-  const derived = worstOf(step.deliverables, statuses);
-  if (!verdict) return { kind: 'unchecked', derived };
-  const ageDays = daysSince(verdict.checkedAt, now);
-  if (ageDays > STALE_AFTER_DAYS)
-    return { kind: 'stale', derived, verdict, ageDays };
-  const overdue =
-    verdict.readiness !== 'ready' &&
-    verdict.nextEta !== null &&
-    daysSince(verdict.nextEta, now) >= 1;
-  return { kind: 'checked', derived, verdict, overdue };
-}
-
 /** Local workshop time in ICT, relative to the 10:00 start. */
 export function workshopTime(offset: number): string {
   const minutes = 10 * 60 + offset;
   const hour = Math.floor(minutes / 60);
   return `${String(hour).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-}
-
-/** A short date in Vietnam time: "24 Nov" in English, "24/11" in Vietnamese. */
-export function shortDate(iso: string, lang: 'en' | 'vi'): string {
-  const time = /^\d{4}-\d{2}-\d{2}$/.test(iso)
-    ? vietnamDay(iso)
-    : Date.parse(iso);
-  const local = new Date(time + 7 * 3_600_000);
-  const day = local.getUTCDate();
-  const month = local.getUTCMonth();
-  if (lang === 'vi')
-    return `${String(day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}`;
-  const names = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-  return `${day} ${names[month]}`;
 }

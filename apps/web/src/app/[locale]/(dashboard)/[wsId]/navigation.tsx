@@ -171,7 +171,31 @@ export async function WorkspaceNavigationLinks({
     withoutPermission,
   });
 
+  // Same server gate as the page: verified staff session, never a QA
+  // account, and root workspace membership.
+  const edufestStaff =
+    isMailUser && resolvedWorkspaceId === ROOT_WORKSPACE_ID
+      ? (
+          await (
+            await import('@/lib/edufest-2026/staff-access')
+          ).resolveEdufestStaffAccess(resolvedWorkspaceId)
+        ).ok
+      : false;
+
   return [
+    ...(edufestStaff
+      ? [
+          {
+            id: 'edufest-2026',
+            title: t('edufest-readiness.nav_title'),
+            href: `/${personalOrWsId}/edufest-2026`,
+            aliases: [`/${personalOrWsId}/edufest-2026`],
+            icon: createDashboardNavigationIcon('CalendarClock', 'h-5 w-5'),
+            children: [],
+            matchExact: true,
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
     ...(feedbackStaff
       ? [
           {

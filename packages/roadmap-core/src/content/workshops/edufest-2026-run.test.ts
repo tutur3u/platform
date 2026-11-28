@@ -14,20 +14,12 @@ import {
 } from '../../live/edufest-bugs.ts';
 import { isRateLimited } from '../../live/use-live-data.ts';
 import { tracks } from '../tracks.ts';
-import type { WorkshopStatus } from './edufest-2026.ts';
-import { VERDICTS } from './edufest-2026-readiness.ts';
 import {
   LEADS,
-  READINESS,
   RUN_OF_SHOW,
   RUN_STEPS,
   SESSION_MINUTES,
-  shortDate,
-  stepReadiness,
-  TEAMS,
-  type Verdict,
   workshopTime,
-  worstOf,
 } from './edufest-2026-run.ts';
 
 const deliverables = new Map(
@@ -108,7 +100,7 @@ describe('EduFest run of show: structure', () => {
     }
   });
 
-  it('every step has EN and VI copy; verdicts name teams, never people', () => {
+  it('every step has EN and VI copy and a named lead', () => {
     for (const messages of [en, vi])
       for (const id of RUN_STEPS) {
         assert.ok(messages.agenda.items[id].title, id);
@@ -116,18 +108,6 @@ describe('EduFest run of show: structure', () => {
       }
     for (const messages of [en, vi])
       for (const lead of LEADS) assert.ok(messages.agenda.leads[lead], lead);
-    for (const [id, verdict] of Object.entries(VERDICTS)) {
-      assert.ok(READINESS.includes(verdict.readiness), id);
-      assert.ok(TEAMS.includes(verdict.owner), id);
-      assert.match(verdict.checkedAt, /^\d{4}-\d{2}-\d{2}$/, id);
-      if (verdict.nextEta) assert.match(verdict.nextEta, /^\d{4}-\d{2}-\d{2}$/);
-      assert.ok(verdict.left.en.trim() && verdict.left.vi.trim(), id);
-      assert.doesNotMatch(
-        JSON.stringify(verdict),
-        /\b(Atlas|Iris|Rex|Selene|Claude|Codex|lane|E\d)\b/i,
-        id
-      );
-    }
   });
 
   it('shows ICT slot times from doors to the 10:45 close', () => {
@@ -136,109 +116,6 @@ describe('EduFest run of show: structure', () => {
       ['09:40', '10:00', '10:03', '10:13', '10:18', '10:20', '10:34', '10:40']
     );
     assert.equal(workshopTime(SESSION_MINUTES), '10:45');
-    assert.equal(shortDate('2026-11-24', 'en'), '24 Nov');
-    assert.equal(shortDate('2026-11-24', 'vi'), '24/11');
-    // 20:00 UTC is already the next day in Vietnam.
-    assert.equal(shortDate('2026-11-23T20:00:00.000Z', 'en'), '24 Nov');
-  });
-});
-
-describe('EduFest run of show: derived status is the worst of its deliverables', () => {
-  const statuses = new Map<string, WorkshopStatus>([
-    ['a', 'live'],
-    ['b', 'in_progress'],
-    ['c', 'planned'],
-  ]);
-
-  it('takes the least ready deliverable; unknown counts as planned', () => {
-    assert.equal(worstOf(['a'], statuses), 'live');
-    assert.equal(worstOf(['a', 'b'], statuses), 'in_progress');
-    assert.equal(worstOf(['a', 'b', 'c'], statuses), 'planned');
-    assert.equal(worstOf(['a', 'missing-id'], statuses), 'planned');
-    assert.equal(worstOf([], statuses), null);
-    // Broken variant: a best-of would call a half-built step live.
-    const bestOf = (ids: string[]) =>
-      ids.map((id) => statuses.get(id)).includes('live') ? 'live' : 'planned';
-    assert.notEqual(bestOf(['a', 'c']), worstOf(['a', 'c'], statuses));
-  });
-});
-
-describe('EduFest run of show: the readiness union', () => {
-  const verdict = (readiness: Verdict['readiness'], checkedAt: string) =>
-    ({
-      readiness,
-      checkedAt,
-      owner: 'meet',
-      nextEta: '2026-11-25',
-      left: { en: 'x', vi: 'x' },
-    }) satisfies Verdict;
-  const planned = new Map<string, WorkshopStatus>();
-  const step = { deliverables: ['meet-follow-me'] };
-  const at = (day: string) => Date.parse(`${day}T12:00:00+07:00`);
-
-  it('a recent check shows its verdict beside the derived status', () => {
-    const shown = stepReadiness(
-      step,
-      verdict('at_risk', '2026-11-23'),
-      planned,
-      at('2026-11-24')
-    );
-    assert.equal(shown.kind, 'checked');
-    assert.equal(shown.derived, 'planned');
-    if (shown.kind === 'checked') assert.equal(shown.overdue, false);
-  });
-
-  it('a check older than three days is stale and never reads as ready', () => {
-    const shown = stepReadiness(
-      step,
-      verdict('ready', '2026-11-20'),
-      planned,
-      at('2026-11-24')
-    );
-    assert.equal(shown.kind, 'stale');
-    assert.equal(shown.derived, 'planned');
-    if (shown.kind === 'stale') assert.equal(shown.ageDays, 4);
-    // Three days old is still a current check.
-    assert.equal(
-      stepReadiness(
-        step,
-        verdict('ready', '2026-11-21'),
-        planned,
-        at('2026-11-24')
-      ).kind,
-      'checked'
-    );
-  });
-
-  it('an open verdict past its next date is overdue; ready never is', () => {
-    const late = stepReadiness(
-      step,
-      verdict('blocked', '2026-11-24'),
-      planned,
-      at('2026-11-26')
-    );
-    assert.ok(late.kind === 'checked' && late.overdue);
-    const done = stepReadiness(
-      step,
-      verdict('ready', '2026-11-24'),
-      planned,
-      at('2026-11-26')
-    );
-    assert.ok(done.kind === 'checked' && !done.overdue);
-  });
-
-  it('a step with no check says so; one without products has no derived status', () => {
-    assert.deepEqual(
-      stepReadiness(step, undefined, planned, at('2026-11-24')),
-      {
-        kind: 'unchecked',
-        derived: 'planned',
-      }
-    );
-    assert.equal(
-      stepReadiness({ deliverables: [] }, undefined, planned, 0).derived,
-      null
-    );
   });
 });
 

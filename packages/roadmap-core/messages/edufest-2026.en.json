@@ -105,39 +105,21 @@
       "duration": "{n} min"
     },
     "handover": "Handover",
-    "ready": {
-      "label": "Readiness",
-      "roadmap": "Roadmap",
-      "rehearsal": "Rehearsal",
-      "noProduct": "No product needed",
-      "readiness": {
-        "ready": "Ready",
-        "at_risk": "At risk",
-        "blocked": "Blocked",
-        "missing": "Not built yet"
-      },
-      "stale": "Re-check due",
-      "unchecked": "Not checked yet",
-      "overdue": "Overdue",
-      "next": "Next by {date}",
-      "checked": "Checked {date}",
-      "lastChecked": "Last checked {date}",
-      "teams": {
-        "upskii": "Upskii team",
-        "meet": "Meet team",
-        "platform": "Platform team",
-        "workshop": "Workshop team"
-      }
+    "clock": {
+      "label": "Session clock",
+      "before": "Doors open in",
+      "now": "Now",
+      "left": "{n} min left in this step",
+      "buffer": "Overrun and extra questions, {n} min to the 11:00 hard stop",
+      "ended": "This session has ended. Thank you for joining.",
+      "unscheduled": "The session time will be announced.",
+      "progress": "{done} of {total} min"
     },
-    "bugs": {
-      "none": "No open bugs",
-      "one": "1 open bug",
-      "many": "{n} open bugs",
-      "more": "+{n} more",
-      "unavailable": "Bug list unavailable",
-      "all": "All EduFest bugs"
-    },
-    "updated": "Updated {date}"
+    "timeline": "The 45 minutes at a glance",
+    "prep": {
+      "label": "Workshop preparation",
+      "note": "For the workshop team; sign-in required."
+    }
   },
   "capabilities": {
     "title": "Every capability, with its status",

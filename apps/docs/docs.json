@@ -158,6 +158,7 @@
               "platform/features/worlds",
               "platform/features/worlds-hosting",
               "platform/features/worlds-activation",
+              "platform/features/edufest-workshop-hub",
               "platform/features/meet-short-links",
               "platform/features/meet-media-quality",
               "platform/features/native-calendar-recurrence",

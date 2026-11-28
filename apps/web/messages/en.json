@@ -7999,6 +7999,47 @@
   "dworkspace-mail": {
     "destination-addresses": "Destination Addresses"
   },
+  "edufest-readiness": {
+    "blocker": "Blocker",
+    "columns": {
+      "details": "Blocker, fallback and evidence",
+      "feature": "Feature",
+      "owner": "Owner",
+      "status": "Status",
+      "step": "Step",
+      "verified": "Last verified"
+    },
+    "description": "Staff only. Each demo feature with its status, owner, last check, blocker and fallback.",
+    "empty": "No demo features match this filter.",
+    "evidence": "Evidence",
+    "fallback": "If it fails live",
+    "filter_all": "All",
+    "filter_label": "Filter by status",
+    "filter_stale": "Re-check due",
+    "nav_title": "EduFest 2026",
+    "no_blocker": "No blocker",
+    "no_evidence": "No evidence linked yet",
+    "prep": "Workshop preparation",
+    "products": {
+      "booth": "Booth hall",
+      "meet": "Meet",
+      "mira": "Mira",
+      "platform": "Platform",
+      "tasks": "Tasks",
+      "upskii": "Upskii"
+    },
+    "public_page": "Public workshop page",
+    "recheck_due": "Re-check due",
+    "side_demo": "Side demo",
+    "status": {
+      "at_risk": "At risk",
+      "new_feature": "New feature",
+      "pending_fix": "Pending fix",
+      "ready": "Ready"
+    },
+    "title": "EduFest 2026 demo readiness",
+    "updated": "Latest check {date}"
+  },
   "email_service": {
     "emails_already_sent": "Emails were already sent to these recipients.",
     "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",

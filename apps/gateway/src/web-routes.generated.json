@@ -4337,6 +4337,11 @@
     {
       "family": "dashboard",
       "localized": true,
+      "pattern": "/[wsId]/edufest-2026"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
       "pattern": "/[wsId]/external-projects"
     },
     {

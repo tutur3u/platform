@@ -7999,6 +7999,47 @@
   "dworkspace-mail": {
     "destination-addresses": "Địa chỉ đích"
   },
+  "edufest-readiness": {
+    "blocker": "Vướng mắc",
+    "columns": {
+      "details": "Vướng mắc, dự phòng và bằng chứng",
+      "feature": "Tính năng",
+      "owner": "Phụ trách",
+      "status": "Trạng thái",
+      "step": "Phần",
+      "verified": "Kiểm tra gần nhất"
+    },
+    "description": "Chỉ dành cho nhân sự. Từng tính năng demo với trạng thái, người phụ trách, lần kiểm tra gần nhất, vướng mắc và phương án dự phòng.",
+    "empty": "Không có tính năng demo nào khớp bộ lọc này.",
+    "evidence": "Bằng chứng",
+    "fallback": "Nếu lỗi khi trình diễn",
+    "filter_all": "Tất cả",
+    "filter_label": "Lọc theo trạng thái",
+    "filter_stale": "Cần kiểm tra lại",
+    "nav_title": "EduFest 2026",
+    "no_blocker": "Không có vướng mắc",
+    "no_evidence": "Chưa gắn bằng chứng",
+    "prep": "Chuẩn bị workshop",
+    "products": {
+      "booth": "Gian triển lãm",
+      "meet": "Meet",
+      "mira": "Mira",
+      "platform": "Nền tảng",
+      "tasks": "Tasks",
+      "upskii": "Upskii"
+    },
+    "public_page": "Trang workshop công khai",
+    "recheck_due": "Cần kiểm tra lại",
+    "side_demo": "Demo phụ",
+    "status": {
+      "at_risk": "Có rủi ro",
+      "new_feature": "Tính năng mới",
+      "pending_fix": "Chờ sửa",
+      "ready": "Sẵn sàng"
+    },
+    "title": "Mức sẵn sàng demo EduFest 2026",
+    "updated": "Kiểm tra gần nhất {date}"
+  },
   "email_service": {
     "emails_already_sent": "Email đã được gửi đến những người nhận này.",
     "emails_blocked_count": "Đã chặn {count} email. Có thể áp dụng giới hạn tần suất.",
