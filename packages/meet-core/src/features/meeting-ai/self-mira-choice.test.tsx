@@ -33,7 +33,9 @@ vi.mock('@tuturuuu/internal-api', () => ({
   uploadMeetAiChunk: f.upload,
 }));
 vi.mock('./self-engine', () => ({ createSelfEngine: f.engine }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: vi.fn(), message: vi.fn() },
+}));
 
 import { RoomMiraSelfChoice } from '../call/components/room-mira-notice';
 import { useRoomMira } from '../call/components/use-room-mira';
