@@ -41,25 +41,9 @@ export async function hasAiDataConsent(
   return lookupAiDataConsent(userId, admin);
 }
 
-const AI_CONSENT_REQUIRED_MESSAGE = {
-  en: 'Update the Tuturuuu app and allow Mira to share data with Google Gemini to keep using Mira.',
-  vi: 'Hãy cập nhật ứng dụng Tuturuuu và cho phép Mira chia sẻ dữ liệu với Google Gemini để tiếp tục dùng Mira.',
-} as const;
-
-/**
- * The refusal for a request without Mira AI data consent. Apps that ask for
- * consent key on `code`; `message` is a readable sentence, in Vietnamese when
- * the request prefers it, for app versions that only show the server text.
- */
-export function aiConsentRequiredResponse(request?: Pick<Request, 'headers'>) {
-  const prefersVietnamese = /^\s*vi\b/iu.test(
-    request?.headers.get('accept-language') ?? ''
-  );
+export function aiConsentRequiredResponse() {
   return NextResponse.json(
-    {
-      code: AI_CONSENT_REQUIRED_CODE,
-      message: AI_CONSENT_REQUIRED_MESSAGE[prefersVietnamese ? 'vi' : 'en'],
-    },
+    { code: AI_CONSENT_REQUIRED_CODE, message: AI_CONSENT_REQUIRED_CODE },
     { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
   );
 }
@@ -75,5 +59,5 @@ export async function enforceAiDataConsent(
 ): Promise<NextResponse | null> {
   if (!requiresAiDataConsent(request)) return null;
   if (await hasAiDataConsent(userId, admin)) return null;
-  return aiConsentRequiredResponse(request);
+  return aiConsentRequiredResponse();
 }

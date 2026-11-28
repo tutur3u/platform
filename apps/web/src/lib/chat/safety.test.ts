@@ -120,18 +120,37 @@ describe('write responses', () => {
 });
 
 describe('block lookups before the block migration is applied', () => {
-  it.each(['PGRST202', '42883', '42P01'])(
-    'treats a missing function or table (%s) as no blocks',
-    async (code) => {
+  it.each([
+    ['PGRST202', 'Could not find the function private.chat_list_blocked_users'],
+    ['42883', 'function private.chat_list_blocked_users(uuid) does not exist'],
+    ['42P01', 'relation "private.chat_user_blocks" does not exist'],
+  ])(
+    'treats the missing block function or table (%s) as no blocks',
+    async (code, message) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      callPrivateChatRpc.mockRejectedValueOnce({ code });
+      callPrivateChatRpc.mockRejectedValueOnce({ code, message });
       expect(await getChatBlockedUserIds('me')).toEqual(new Set());
-      callPrivateChatRpc.mockRejectedValueOnce({ code });
+      callPrivateChatRpc.mockRejectedValueOnce({
+        code,
+        message: message.replace(
+          'chat_list_blocked_users',
+          'chat_list_blocker_user_ids'
+        ),
+      });
       expect(await getChatBlockerUserIds('me')).toEqual(new Set());
       expect(warn).toHaveBeenCalled();
       warn.mockRestore();
     }
   );
+
+  it('still throws when another object is missing', async () => {
+    const error = {
+      code: '42883',
+      message: 'function private.chat_display_name(uuid) does not exist',
+    };
+    callPrivateChatRpc.mockRejectedValueOnce(error);
+    await expect(getChatBlockedUserIds('me')).rejects.toEqual(error);
+  });
 
   it('still throws any other lookup failure', async () => {
     callPrivateChatRpc.mockRejectedValueOnce({ code: '57014' });

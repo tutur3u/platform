@@ -23,6 +23,12 @@ export const CHAT_REPORT_REASONS = [
   'other',
 ] as const;
 
+function isMissingBlockObject(error: unknown, fn: string) {
+  if (!isMissingChatDatabaseObject(error)) return false;
+  const message = String((error as { message?: unknown }).message ?? '');
+  return message.includes(fn) || message.includes('chat_user_blocks');
+}
+
 async function readBlockList<T>(
   fn: string,
   args: Record<string, unknown>
@@ -31,9 +37,11 @@ async function readBlockList<T>(
     const rows = await callPrivateChatRpc<T[] | null>(fn, args);
     return Array.isArray(rows) ? rows : [];
   } catch (error) {
-    // The block functions ship with the table that stores blocks, so while
-    // they are absent no block can exist.
-    if (!isMissingChatDatabaseObject(error)) throw error;
+    // The block functions ship in one migration with the table that stores
+    // blocks, so while this function or that table is absent no block can
+    // exist. Any other missing object (an overload or a dependency inside the
+    // function) still throws, so a real block is never silently dropped.
+    if (!isMissingBlockObject(error, fn)) throw error;
     console.warn('Chat block function unavailable; treating as no blocks', {
       fn,
     });

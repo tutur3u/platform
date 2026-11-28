@@ -53,24 +53,7 @@ describe('Mira AI data consent gate', () => {
     expect(refusal?.status).toBe(403);
     expect(await refusal?.json()).toEqual({
       code: 'ai_consent_required',
-      message:
-        'Update the Tuturuuu app and allow Mira to share data with Google Gemini to keep using Mira.',
-    });
-  });
-
-  it('answers in Vietnamese when the request prefers it', async () => {
-    f.rpc.mockResolvedValue({ data: false, error: null });
-    const request = new Request('https://example.test/api', {
-      headers: {
-        Authorization: 'Bearer t',
-        'Accept-Language': 'vi-VN,vi;q=0.9',
-      },
-    });
-    const refusal = await enforceAiDataConsent(request, 'u1');
-    expect(await refusal?.json()).toEqual({
-      code: 'ai_consent_required',
-      message:
-        'Hãy cập nhật ứng dụng Tuturuuu và cho phép Mira chia sẻ dữ liệu với Google Gemini để tiếp tục dùng Mira.',
+      message: 'ai_consent_required',
     });
   });
 

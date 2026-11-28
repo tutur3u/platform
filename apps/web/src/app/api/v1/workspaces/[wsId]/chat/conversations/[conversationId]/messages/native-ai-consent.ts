@@ -34,7 +34,5 @@ export async function nativeAiConversationConsentRefusal({
       { status: 503, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
-  return conversation?.type === 'ai'
-    ? aiConsentRequiredResponse(request)
-    : null;
+  return conversation?.type === 'ai' ? aiConsentRequiredResponse() : null;
 }

@@ -74,8 +74,7 @@ describe('chat message route safety gates', () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
       code: 'ai_consent_required',
-      message:
-        'Update the Tuturuuu app and allow Mira to share data with Google Gemini to keep using Mira.',
+      message: 'ai_consent_required',
     });
     expect(consentRpc).toHaveBeenCalledWith('has_ai_data_consent', {
       p_user_id: 'user-1',

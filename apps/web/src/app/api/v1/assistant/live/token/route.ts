@@ -215,8 +215,7 @@ export async function POST(request: Request) {
     }
 
     // Mira Live streams voice, camera and screen to Gemini: consent first.
-    if (!(await hasAiDataConsent(user.id)))
-      return aiConsentRequiredResponse(request);
+    if (!(await hasAiDataConsent(user.id))) return aiConsentRequiredResponse();
     const billingWsId = await resolveMobileLiveBillingWorkspace(user.id);
     eligibility = await timing.measure('eligibility', () =>
       resolveLiveEligibility({ userId: actor.id, billingWsId })
