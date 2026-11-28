@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
+import 'package:clock/clock.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/cache/cache_context.dart';
@@ -33,7 +34,7 @@ class CalendarCubit extends Cubit<CalendarState> {
        super(
          initialState?.hasSelectedView == true
              ? initialState!
-             : (initialState ?? CalendarState(selectedDate: DateTime.now()))
+             : (initialState ?? CalendarState(selectedDate: clock.now()))
                    .copyWith(viewMode: defaultViewMode),
        ) {
     OfflineMutationQueue.instance.syncRevision.addListener(_onSynchronized);
@@ -161,7 +162,7 @@ class CalendarCubit extends Cubit<CalendarState> {
     required String wsId,
     bool forceRefresh = false,
   }) async {
-    final center = DateTime.now();
+    final center = clock.now();
     final targetRange = _targetRangeFor(center, CalendarViewMode.agenda);
     final start = targetRange.start;
     final end = targetRange.end;

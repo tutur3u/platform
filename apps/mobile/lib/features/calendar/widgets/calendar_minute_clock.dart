@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/features/calendar/utils/calendar_date_time.dart';
@@ -22,7 +23,7 @@ class _CalendarMinuteClockState extends State<CalendarMinuteClock> {
     _schedule();
   }
 
-  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+  DateTime _now() => widget.clock?.call() ?? clock.now();
 
   void _schedule() {
     final now = _now();

@@ -97,122 +97,162 @@ void _reselect(
   DateTime instant,
   String label,
 ) {
-      testWidgets(
-        'selected ${mode.name}/${preference.name}/$zone at $label dock returns to current calendar date',
-        (tester) => withClock(Clock.fixed(instant), () async {
-          SharedPreferences.setMockInitialValues({});
-          tester.view.physicalSize = const Size(390, 844);
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-          final auth = _Auth();
-          final workspace = _Workspaces();
-          final profile = _Profile();
-          final settings = _CalendarSettings();
-          final timezone = _Timezone();
-          whenListen(
-            timezone,
-            const Stream<TimezoneSettingsState>.empty(),
-            initialState: TimezoneSettingsState(
-              personal: zone,
-              resolved: true,
-              loading: false,
+  testWidgets(
+    'selected ${mode.name}/${preference.name}/$zone at $label dock returns to current calendar date',
+    (tester) => withClock(Clock.fixed(instant), () async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _Auth();
+      final workspace = _Workspaces();
+      final profile = _Profile();
+      final settings = _CalendarSettings();
+      final timezone = _Timezone();
+      whenListen(
+        timezone,
+        const Stream<TimezoneSettingsState>.empty(),
+        initialState: TimezoneSettingsState(
+          personal: zone,
+          resolved: true,
+          loading: false,
+        ),
+      );
+      whenListen(
+        settings,
+        const Stream<CalendarSettingsState>.empty(),
+        initialState: CalendarSettingsState(userPreference: preference),
+      );
+      whenListen(
+        auth,
+        const Stream<AuthState>.empty(),
+        initialState: const AuthState.unauthenticated(),
+      );
+      whenListen(
+        workspace,
+        const Stream<WorkspaceState>.empty(),
+        initialState: const WorkspaceState(),
+      );
+      whenListen(
+        profile,
+        const Stream<ShellProfileState>.empty(),
+        initialState: const ShellProfileState(),
+      );
+      final apps = AppTabCubit(settingsRepository: SettingsRepository());
+      final router = GoRouter(
+        initialLocation: Routes.calendar,
+        routes: [
+          ShellRoute(
+            builder: (_, state, child) => ShellPage(
+              matchedLocation: state.uri.path,
+              enableDebugLogs: false,
+              child: child,
             ),
-          );
-          whenListen(
-            settings,
-            const Stream<CalendarSettingsState>.empty(),
-            initialState: CalendarSettingsState(userPreference: preference),
-          );
-          whenListen(
-            auth,
-            const Stream<AuthState>.empty(),
-            initialState: const AuthState.unauthenticated(),
-          );
-          whenListen(
-            workspace,
-            const Stream<WorkspaceState>.empty(),
-            initialState: const WorkspaceState(),
-          );
-          whenListen(
-            profile,
-            const Stream<ShellProfileState>.empty(),
-            initialState: const ShellProfileState(),
-          );
-          final apps = AppTabCubit(settingsRepository: SettingsRepository());
-          final router = GoRouter(
-            initialLocation: Routes.calendar,
             routes: [
-              ShellRoute(
-                builder: (_, state, child) => ShellPage(
-                  matchedLocation: state.uri.path,
-                  enableDebugLogs: false,
-                  child: child,
-                ),
-                routes: [
-                  GoRoute(
-                    path: Routes.calendar,
-                    builder: (_, _) => const CalendarPage(),
-                  ),
-                ],
+              GoRoute(
+                path: Routes.calendar,
+                builder: (_, _) => const CalendarPage(),
               ),
             ],
-          );
-          addTearDown(() async {
-            router.dispose();
-            await auth.close();
-            await workspace.close();
-            await profile.close();
-            await settings.close();
-            await timezone.close();
-            await apps.close();
-          });
-          await tester.pumpWidget(
-            MultiBlocProvider(
-              providers: [
-                BlocProvider<AuthCubit>.value(value: auth),
-                BlocProvider<WorkspaceCubit>.value(value: workspace),
-                BlocProvider<ShellProfileCubit>.value(value: profile),
-                BlocProvider.value(value: apps),
-                BlocProvider(create: (_) => AssistantChromeCubit()),
-                BlocProvider(create: (_) => ShellMiniNavCubit()),
-                BlocProvider(create: (_) => ShellTitleOverrideCubit()),
-                BlocProvider(create: (_) => ShellChromeActionsCubit()),
-                BlocProvider<CalendarSettingsCubit>.value(value: settings),
-                BlocProvider<TimezoneSettingsCubit>.value(value: timezone),
-              ],
-              child: shad.ShadcnApp.router(
-                theme: const shad.ThemeData(
-                  colorScheme: shad.ColorSchemes.lightZinc,
-                ),
-                localizationsDelegates: const [
-                  ...AppLocalizations.localizationsDelegates,
-                  shad.ShadcnLocalizations.delegate,
-                ],
-                supportedLocales: AppLocalizations.supportedLocales,
-                builder: ShadcnMaterialBridge.appBuilder,
-                routerConfig: router,
-              ),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        router.dispose();
+        await auth.close();
+        await workspace.close();
+        await profile.close();
+        await settings.close();
+        await timezone.close();
+        await apps.close();
+      });
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthCubit>.value(value: auth),
+            BlocProvider<WorkspaceCubit>.value(value: workspace),
+            BlocProvider<ShellProfileCubit>.value(value: profile),
+            BlocProvider.value(value: apps),
+            BlocProvider(create: (_) => AssistantChromeCubit()),
+            BlocProvider(create: (_) => ShellMiniNavCubit()),
+            BlocProvider(create: (_) => ShellTitleOverrideCubit()),
+            BlocProvider(create: (_) => ShellChromeActionsCubit()),
+            BlocProvider<CalendarSettingsCubit>.value(value: settings),
+            BlocProvider<TimezoneSettingsCubit>.value(value: timezone),
+          ],
+          child: shad.ShadcnApp.router(
+            theme: const shad.ThemeData(
+              colorScheme: shad.ColorSchemes.lightZinc,
             ),
-          );
-          await _settle(tester);
-          final context = tester.element(find.byType(MultiDayScheduleView));
-          final cubit = context.read<CalendarCubit>();
-          final now = calendarNow(zone);
-          final past = DateTime.utc(now.year - 1, 1, 10);
-          cubit.selectDate(past);
-          await cubit.setViewMode(mode);
-          await _settle(tester);
-          final id = switch (mode) {
-            CalendarViewMode.agenda => 'agenda',
-            CalendarViewMode.year => 'year',
-            _ => 'calendar',
-          };
-          expect(cubit.state.viewMode, mode);
-          final button = find.byKey(
-            ValueKey('injected-mini-nav-calendar-view-modes-$id'),
-          );
-          expect(button, findsOneWidget);
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              shad.ShadcnLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: ShadcnMaterialBridge.appBuilder,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await _settle(tester);
+      final context = tester.element(find.byType(MultiDayScheduleView));
+      final cubit = context.read<CalendarCubit>();
+      final now = calendarNow(zone);
+      final past = DateTime.utc(now.year - 1, 1, 10);
+      cubit.selectDate(past);
+      await cubit.setViewMode(mode);
+      await _settle(tester);
+      final id = switch (mode) {
+        CalendarViewMode.agenda => 'agenda',
+        CalendarViewMode.year => 'year',
+        _ => 'calendar',
+      };
+      expect(cubit.state.viewMode, mode);
+      final button = find.byKey(
+        ValueKey('injected-mini-nav-calendar-view-modes-$id'),
+      );
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await _settle(tester);
+      expect(cubit.state.viewMode, mode);
+      expect(
+        cubit.state.effectiveSelectedDate,
+        DateTime.utc(now.year, now.month, now.day),
+      );
+      expect(
+        cubit.state.effectiveFocusedMonth,
+        DateTime.utc(now.year, now.month),
+      );
+      if (mode == CalendarViewMode.week) {
+        final week = tester.widget<WeekView>(find.byType(WeekView));
+        expect(week.firstDayOfWeek, settings.state.resolvedFirstDayIndex('en'));
+      }
+      if (mode == CalendarViewMode.year) {
+        final yearScroll = find.descendant(
+          of: find.byType(YearView),
+          matching: find.byType(Scrollable),
+        );
+        tester.state<ScrollableState>(yearScroll).position.jumpTo(400);
+        await tester.tap(button);
+        await _settle(tester);
+        expect(tester.state<ScrollableState>(yearScroll).position.pixels, 0);
+        expect(cubit.state.viewMode, CalendarViewMode.year);
+      }
+      if ([
+        CalendarViewMode.day,
+        CalendarViewMode.threeDays,
+        CalendarViewMode.week,
+      ].contains(mode)) {
+        final original = tester.state(find.byType(MultiDayScheduleView));
+        final viewport = tester.widget<TimelineZoomViewport>(
+          find.byType(TimelineZoomViewport),
+        );
+        final vertical = viewport.verticalController.offset;
+        final horizontal = viewport.horizontalControllers.last.offset;
+        for (var repeat = 0; repeat < 3; repeat++) {
+          viewport.verticalController.jumpTo(vertical == 0 ? 100 : 0);
+          viewport.horizontalControllers.last.jumpTo(horizontal + 100);
           await tester.tap(button);
           await _settle(tester);
           expect(cubit.state.viewMode, mode);
@@ -220,69 +260,20 @@ void _reselect(
             cubit.state.effectiveSelectedDate,
             DateTime.utc(now.year, now.month, now.day),
           );
+          expect(viewport.verticalController.offset, closeTo(vertical, 0.1));
           expect(
-            cubit.state.effectiveFocusedMonth,
-            DateTime.utc(now.year, now.month),
+            viewport.horizontalControllers.last.offset,
+            closeTo(horizontal, 0.1),
           );
-          if (mode == CalendarViewMode.week) {
-            final week = tester.widget<WeekView>(find.byType(WeekView));
-            expect(
-              week.firstDayOfWeek,
-              settings.state.resolvedFirstDayIndex('en'),
-            );
-          }
-          if (mode == CalendarViewMode.year) {
-            final yearScroll = find.descendant(
-              of: find.byType(YearView),
-              matching: find.byType(Scrollable),
-            );
-            tester.state<ScrollableState>(yearScroll).position.jumpTo(400);
-            await tester.tap(button);
-            await _settle(tester);
-            expect(
-              tester.state<ScrollableState>(yearScroll).position.pixels,
-              0,
-            );
-            expect(cubit.state.viewMode, CalendarViewMode.year);
-          }
-          if ([
-            CalendarViewMode.day,
-            CalendarViewMode.threeDays,
-            CalendarViewMode.week,
-          ].contains(mode)) {
-            final original = tester.state(find.byType(MultiDayScheduleView));
-            final viewport = tester.widget<TimelineZoomViewport>(
-              find.byType(TimelineZoomViewport),
-            );
-            final vertical = viewport.verticalController.offset;
-            final horizontal = viewport.horizontalControllers.last.offset;
-            for (var repeat = 0; repeat < 3; repeat++) {
-              viewport.verticalController.jumpTo(vertical == 0 ? 100 : 0);
-              viewport.horizontalControllers.last.jumpTo(horizontal + 100);
-              await tester.tap(button);
-              await _settle(tester);
-              expect(cubit.state.viewMode, mode);
-              expect(
-                cubit.state.effectiveSelectedDate,
-                DateTime.utc(now.year, now.month, now.day),
-              );
-              expect(
-                viewport.verticalController.offset,
-                closeTo(vertical, 0.1),
-              );
-              expect(
-                viewport.horizontalControllers.last.offset,
-                closeTo(horizontal, 0.1),
-              );
-              expect(
-                tester.state(find.byType(MultiDayScheduleView)),
-                same(original),
-              );
-            }
-          }
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-        }),
-      );
+          expect(
+            tester.state(find.byType(MultiDayScheduleView)),
+            same(original),
+          );
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }),
+  );
 }

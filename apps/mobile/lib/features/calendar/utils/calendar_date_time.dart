@@ -101,6 +101,7 @@ DateTime calendarWeekDisplayMonth(DateTime weekStart, DateTime selectedDate) {
   final anchor = inWeek ? day : start.add(const Duration(days: 3));
   return calendarDate(anchor.year, anchor.month);
 }
+
 String? calendarZone(BuildContext context) {
   final state = context.read<TimezoneSettingsCubit?>()?.state;
   return state?.resolved == true ? state!.effective : null;
