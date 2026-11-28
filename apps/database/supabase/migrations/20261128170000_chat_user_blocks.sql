@@ -52,7 +52,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select exists (
     select 1
@@ -73,7 +73,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select
     p_target_user_id <> p_actor_user_id
@@ -99,7 +99,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select exists (
     select 1
@@ -122,7 +122,7 @@ create function private.chat_guard_blocked_direct_message()
 returns trigger
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   -- Updates that add no words pass: the soft delete written by
@@ -177,7 +177,7 @@ create function private.chat_guard_blocked_direct_reaction()
 returns trigger
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 declare
   v_conversation_id uuid;
@@ -215,7 +215,7 @@ create function private.chat_guard_blocked_direct_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   if exists (
@@ -251,7 +251,7 @@ create function private.chat_guard_blocked_friend_request()
 returns trigger
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   if not private.chat_users_blocked(new.requester_user_id, new.recipient_user_id) then
@@ -287,7 +287,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select p_actor_user_id is distinct from p_target_user_id
     and (
@@ -318,7 +318,7 @@ create function private.chat_block_user(
 returns jsonb
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   if p_actor_user_id is null or p_target_user_id is null then
@@ -392,7 +392,7 @@ create function private.chat_unblock_user(
 returns jsonb
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   if p_actor_user_id is null or p_target_user_id is null then
@@ -420,7 +420,7 @@ returns uuid[]
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select coalesce(array_agg(b.blocker_user_id), '{}'::uuid[])
   from private.chat_user_blocks b
@@ -438,7 +438,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select coalesce(
     jsonb_agg(
@@ -470,7 +470,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 declare
   conversation_json jsonb;
@@ -563,7 +563,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
   select jsonb_build_object(
     'id', c.id,

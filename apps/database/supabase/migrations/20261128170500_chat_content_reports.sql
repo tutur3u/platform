@@ -96,7 +96,7 @@ create function private.chat_submit_content_report(
 returns jsonb
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 declare
   v_message record;
@@ -324,7 +324,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   -- The canonical verified-staff check (active infrastructure employee).
@@ -378,7 +378,7 @@ create function private.chat_review_content_report(
 returns jsonb
 language plpgsql
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 declare
   v_id uuid;

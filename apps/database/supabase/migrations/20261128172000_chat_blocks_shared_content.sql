@@ -22,7 +22,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = private, public, pg_temp
+set search_path = pg_catalog, private, public, pg_temp
 as $$
 begin
   if private.chat_get_conversation(
