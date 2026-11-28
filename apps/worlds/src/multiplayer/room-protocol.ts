@@ -1,1 +1,3 @@
-export const ROOM_SOCKET_PATH = '/api/worlds/room';
+import { WORLDS_BASE_PATH } from '../mount.ts';
+
+export const ROOM_SOCKET_PATH = `${WORLDS_BASE_PATH}/api/room`;

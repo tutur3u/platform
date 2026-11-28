@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import type { World } from '@tuturuuu/worlds';
+import { test } from 'vitest';
 import {
   issueRoomAdmission,
   roomName,
@@ -307,7 +307,14 @@ test('durably closes admission and stops fan-out across a restart', async () => 
   assert.equal(f.writes(), 1);
   assert.equal(f.sockets[0]?.code, 1001);
   const woke = f.wake();
-  assert.equal((await woke.fetch(f.request(token))).status, 503);
+  const freshGrant = await f.mint('another-account');
+  assert.ok(freshGrant);
+  assert.equal((await woke.fetch(f.request(freshGrant))).status, 503);
+  await woke.webSocketMessage(f.sockets[0], '{"type":"move","x":1,"z":0}');
+  assert.deepEqual(
+    f.sockets[0]?.events.map(({ type }) => type),
+    ['ready']
+  );
   await woke.stop();
   assert.equal(f.writes(), 1);
   assert.equal(f.sockets.length, 1);

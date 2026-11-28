@@ -3,8 +3,10 @@ import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite-plus';
+import { WORLDS_BASE_PATH } from './src/mount.ts';
 
 export default defineConfig({
+  base: `${WORLDS_BASE_PATH}/`,
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },

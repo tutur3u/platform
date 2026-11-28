@@ -1,5 +1,8 @@
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
-import { resolveWorldsSession } from '../session/session.ts';
+import {
+  resolveWorldsActor,
+  type WorldsSessionEnv,
+} from '../session/session.ts';
 import { issueRoomAdmission, roomName } from './admission.ts';
 import { ROOM_SOCKET_PATH } from './room-protocol.ts';
 import { EDUFEST_HALL_REVISION } from './room.ts';
@@ -8,9 +11,7 @@ export { ROOM_SOCKET_PATH };
 export const MAX_SHARD_ATTEMPTS = 4;
 
 type ObjectId = { toString(): string };
-export type WorldsRoomEnv = {
-  WORLDS_VIEWER_ORIGIN?: string;
-  TUTURUUU_APP_COORDINATION_SECRET?: string;
+export type WorldsRoomEnv = WorldsSessionEnv & {
   WORLDS_ROOM_ADMISSION_SECRET?: string;
   WORLDS_ROOMS?: {
     idFromName(name: string): ObjectId;
@@ -53,7 +54,7 @@ export async function handleRoomUpgrade(
     return reject(503);
 
   // The bundled hall admits authenticated Worlds accounts to its fixed revision.
-  const actor = resolveWorldsSession(request, sessionSecret, clock());
+  const actor = resolveWorldsActor(request, env, clock());
   if (!actor) return reject(401);
 
   try {

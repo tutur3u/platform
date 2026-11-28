@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { objectBounds } from '@tuturuuu/worlds';
 import { edufestHall as world } from '@tuturuuu/worlds/edufest-hall';
 import { useEffect, useRef, useState } from 'react';
+import { WORLDS_LOGIN_PATH } from '../mount.ts';
 import { connectRoom, type RoomState } from '../multiplayer/room-client.ts';
 import { ROOM_SOCKET_PATH } from '../multiplayer/room-protocol.ts';
 
@@ -90,7 +91,9 @@ function Hall() {
         </nav>
       </header>
       <p>
-        {!inRoom && <a href={`/login?lang=${lang}`}>{labels.signIn}</a>}{' '}
+        {!inRoom && (
+          <a href={`${WORLDS_LOGIN_PATH}?lang=${lang}`}>{labels.signIn}</a>
+        )}{' '}
         {inRoom ? (
           <button type="button" onClick={() => connection.current?.leave()}>
             {labels.leave}

@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { StatusPage } from '@tuturuuu/ui/custom/status-page';
 import type { ReactNode } from 'react';
+import { WORLDS_BASE_PATH } from '../mount.ts';
 import styles from '../worlds.css?url';
 
 export const Route = createRootRoute({
@@ -52,7 +53,7 @@ function WorldsNotFound() {
       variant="not-found"
       locale={useWorldsLocale()}
       appName="Worlds"
-      appHref="/"
+      appHref={WORLDS_BASE_PATH}
     />
   );
 }
@@ -63,7 +64,7 @@ function WorldsError({ reset }: ErrorComponentProps) {
       variant="error"
       locale={useWorldsLocale()}
       appName="Worlds"
-      appHref="/"
+      appHref={WORLDS_BASE_PATH}
       onRetry={reset}
     />
   );

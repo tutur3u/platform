@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'bun:test';
 import { createAppSessionToken } from '@tuturuuu/auth/app-session-core';
+import { test } from 'vitest';
 import { WORLDS_SESSION_COOKIE } from '../session/session.ts';
 import { verifyRoomAdmission } from './admission.ts';
 import {
@@ -9,7 +9,7 @@ import {
   ROOM_SOCKET_PATH,
 } from './room-upgrade.ts';
 
-const origin = 'https://worlds.example.test';
+const origin = 'https://tuturuuu.com';
 const sessionSecret = 'synthetic-worlds-session-fixture-key';
 const roomSecret = 'synthetic-worlds-room-fixture-key-32-bytes';
 const now = Date.now();
@@ -59,6 +59,24 @@ function fixture(statuses: number[] = []) {
   };
 }
 
+test('only upgrades the exact mounted room path', async () => {
+  const { env, calls } = fixture();
+  assert.equal(ROOM_SOCKET_PATH, '/worlds/api/room');
+  for (const path of [
+    '/api/worlds/room',
+    '/worlds/api/room/',
+    '/worlds/api/other',
+  ]) {
+    const response = await handleRoomUpgrade(
+      request(session(), {}, origin + path),
+      env,
+      clock
+    );
+    assert.equal(response.status, 404);
+  }
+  assert.equal(calls.length, 0);
+});
+
 test('rejects missing, foreign, and lookalike origins before touching a room', async () => {
   const { env, calls } = fixture();
   for (const value of [
@@ -100,6 +118,7 @@ test('requires a live Worlds cookie and honors the logout fence', async () => {
     request(session('worlds', now - 121_000)),
     request(undefined, { authorization: 'Bearer ' + session() }),
     request(undefined, { cookie: 'tuturuuu_app_session=' + session() }),
+    request(undefined, { cookie: '__Host-worlds_session=' + session() }),
     request(undefined, {
       cookie: `${WORLDS_SESSION_COOKIE}=${session()}; ${WORLDS_SESSION_COOKIE}=${session()}`,
     }),
@@ -138,6 +157,7 @@ test('overflows only on capacity and forwards a scoped grant without browser cre
     assert.ok(grant);
     assert.equal(grant.shard, shard);
     assert.equal(grant.actorId, 'actor-1');
+    assert.equal(grant.expiresAt, Math.floor(now / 1000) + 30);
     assert.equal(grant.leaseUntil, Math.floor(now / 1000) + 120);
   }
 });

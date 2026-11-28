@@ -4,18 +4,25 @@ import {
   createAppRedeemProof,
 } from '@tuturuuu/auth/app-redeem-proof';
 import {
-  APP_LOGOUT_COOKIE_NAME,
   hasAppLogoutFence,
   verifyAppSessionToken,
 } from '@tuturuuu/auth/app-session-core';
+import {
+  WORLDS_APEX_ORIGIN,
+  WORLDS_BASE_PATH,
+  WORLDS_CALLBACK_PATH,
+  WORLDS_LOGIN_PATH,
+  WORLDS_LOGOUT_PATH,
+  worldsLabsRedirect,
+} from '../mount.ts';
 import { isActorId, isRecord } from '../multiplayer/admission.ts';
 
 const TARGET = 'worlds';
-const WEB_ORIGIN = 'https://tuturuuu.com';
-const STATE_COOKIE = '__Host-worlds_login_state';
-export const WORLDS_SESSION_COOKIE = '__Host-worlds_session';
+const STATE_COOKIE = '__Secure-worlds_login_state';
+export const WORLDS_SESSION_COOKIE = '__Secure-worlds_session';
 
-type SessionEnv = {
+export type WorldsSessionEnv = {
+  WORLDS_CONSOLIDATION_ENABLED?: string;
   WORLDS_VIEWER_ORIGIN?: string;
   TUTURUUU_APP_COORDINATION_SECRET?: string;
 };
@@ -28,23 +35,66 @@ function readCookie(request: Request, name: string) {
   return matches.length === 1 ? matches[0]?.slice(name.length + 1) : undefined;
 }
 
-export function resolveWorldsSession(
+function verifyWorldsActor(token: string, secret: string, now: number) {
+  const result = verifyAppSessionToken(token, {
+    targetApp: TARGET,
+    secret,
+    now: new Date(now),
+  });
+  if (!result.ok) return null;
+  const { sub, exp, iat } = result.claims;
+  if (!isActorId(sub) || iat * 1000 > now || exp * 1000 <= now) return null;
+  return { id: sub, sessionExpiresAt: exp };
+}
+
+export function resolveWorldsActor(
   request: Request,
-  secret: string,
-  now: number
+  env: WorldsSessionEnv,
+  now = Date.now()
 ) {
+  const { origin, pathname } = new URL(request.url);
+  const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
+  if (
+    !secret ||
+    origin !== env.WORLDS_VIEWER_ORIGIN ||
+    (pathname !== WORLDS_BASE_PATH &&
+      !pathname.startsWith(`${WORLDS_BASE_PATH}/`)) ||
+    hasAppLogoutFence(request)
+  )
+    return null;
   const token = readCookie(request, WORLDS_SESSION_COOKIE);
-  if (!token || hasAppLogoutFence(request)) return null;
+  if (!token) return null;
   try {
-    const result = verifyAppSessionToken(token, {
-      targetApp: TARGET,
-      secret,
-      now: new Date(now),
-    });
-    if (!result.ok) return null;
-    const { sub, exp, iat } = result.claims;
-    if (!isActorId(sub) || iat * 1000 > now || exp * 1000 <= now) return null;
-    return { id: sub, sessionExpiresAt: exp };
+    return verifyWorldsActor(token, secret, now);
+  } catch {
+    return null;
+  }
+}
+
+export function isWorldsConsolidationEnabled(env: WorldsSessionEnv) {
+  return env.WORLDS_CONSOLIDATION_ENABLED === 'true';
+}
+
+function parseNextUrl(value: string | null, origin: string) {
+  if (!value) return null;
+  try {
+    const decoded = decodeURIComponent(value);
+    const unsafe = (input: string) =>
+      /%(?:25|2f|5c)|[\\#\p{Cc}]|\.\.|\/\//iu.test(input);
+    if (unsafe(value) || unsafe(decoded)) return null;
+    const [pathname] = value.split('?', 1);
+    if (
+      !pathname ||
+      !/^\/worlds(?:\/(?:explore|(?:mind|labs|hive|studio)(?:\/.*)?))?$/.test(
+        pathname
+      )
+    )
+      return null;
+    const next = new URL(value, origin);
+    // URL parsing can normalize encoded dot segments.
+    if (next.pathname !== pathname) return null;
+    next.pathname = worldsLabsRedirect(pathname) ?? pathname;
+    return next;
   } catch {
     return null;
   }
@@ -65,11 +115,14 @@ function setCookie(
 ) {
   headers.append(
     'Set-Cookie',
-    `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`
+    `${name}=${value}; Path=${WORLDS_BASE_PATH}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`
   );
 }
 
-export async function handleWorldsSession(request: Request, env: SessionEnv) {
+export async function handleWorldsSession(
+  request: Request,
+  env: WorldsSessionEnv
+) {
   const url = new URL(request.url);
   const headers = privateHeaders();
   const reject = (status: number) => new Response(null, { status, headers });
@@ -83,24 +136,54 @@ export async function handleWorldsSession(request: Request, env: SessionEnv) {
     (origin !== null && origin !== url.origin)
   )
     return reject(403);
-  if (request.method !== 'GET') return reject(405);
   if (request.headers.has('purpose') || request.headers.has('sec-purpose'))
     return reject(403);
+
+  const { pathname } = url;
+  const legacyPath =
+    url.origin !== WORLDS_APEX_ORIGIN &&
+    (pathname === '/login' || pathname === '/verify-token');
+  if (pathname === WORLDS_LOGOUT_PATH) {
+    if (request.method !== 'POST') return reject(405);
+    if (origin !== url.origin) return reject(403);
+    setCookie(headers, WORLDS_SESSION_COOKIE, '', 0);
+    setCookie(headers, STATE_COOKIE, '', 0);
+    return redirect(WORLDS_BASE_PATH);
+  }
+  if (
+    !legacyPath &&
+    pathname !== WORLDS_LOGIN_PATH &&
+    pathname !== WORLDS_CALLBACK_PATH
+  )
+    return reject(404);
+  if (request.method !== 'GET') return reject(405);
+  if (legacyPath)
+    return redirect(`${WORLDS_BASE_PATH}${pathname}${url.search}`);
+
   const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
   if (!secret) return reject(503);
 
-  if (url.pathname === '/login') {
+  if (pathname === WORLDS_LOGIN_PATH) {
     const nonce = randomBytes(16).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
-    const next = new URL('/', url.origin);
+    const nextPath = url.searchParams.get('nextUrl');
+    const next =
+      nextPath !== null
+        ? parseNextUrl(nextPath, url.origin)
+        : new URL(WORLDS_BASE_PATH, url.origin);
+    if (!next) return reject(400);
     next.searchParams.set('state', nonce);
-    next.searchParams.set(
-      'lang',
-      url.searchParams.get('lang') === 'vi' ? 'vi' : 'en'
+    if (url.searchParams.get('lang') === 'vi')
+      next.searchParams.set('lang', 'vi');
+    // The Web issuer unwraps the root callback used by the legacy viewer.
+    const callback = new URL(
+      url.origin === WORLDS_APEX_ORIGIN
+        ? WORLDS_CALLBACK_PATH
+        : '/verify-token',
+      url.origin
     );
-    const callback = new URL('/verify-token', url.origin);
     callback.searchParams.set('nextUrl', next.pathname + next.search);
-    const login = new URL('/api/v1/auth/cross-app-return', WEB_ORIGIN);
+    const login = new URL('/api/v1/auth/cross-app-return', WORLDS_APEX_ORIGIN);
     login.searchParams.set('returnUrl', callback.href);
     login.searchParams.set(
       'code_challenge',
@@ -112,11 +195,7 @@ export async function handleWorldsSession(request: Request, env: SessionEnv) {
   }
 
   const token = url.searchParams.get('token');
-  const nextPath = url.searchParams.get('nextUrl');
-  const next =
-    nextPath && /^\/\?[^#]*$/.test(nextPath)
-      ? new URL(nextPath, url.origin)
-      : null;
+  const next = parseNextUrl(url.searchParams.get('nextUrl'), url.origin);
   const [nonce, verifier, extra] = (
     readCookie(request, STATE_COOKIE) ?? ''
   ).split('.');
@@ -124,12 +203,14 @@ export async function handleWorldsSession(request: Request, env: SessionEnv) {
     !token ||
     !/^[a-f0-9]{64}$/.test(token) ||
     url.searchParams.get('targetApp') !== TARGET ||
+    hasAppLogoutFence(request) ||
     !nonce ||
     !/^[A-Za-z0-9_-]{22}$/.test(nonce) ||
     !verifier ||
     !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
     extra !== undefined ||
     !next ||
+    next.searchParams.getAll('state').length !== 1 ||
     next.searchParams.get('state') !== nonce
   )
     return reject(401);
@@ -137,24 +218,27 @@ export async function handleWorldsSession(request: Request, env: SessionEnv) {
   setCookie(headers, STATE_COOKIE, '', 0);
   try {
     const response = await fetch(
-      new Request(new URL('/api/v1/auth/cross-app-token/verify', WEB_ORIGIN), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          [APP_REDEEM_PROOF_HEADER]: createAppRedeemProof(
-            TARGET,
+      new Request(
+        new URL('/api/v1/auth/cross-app-token/verify', WORLDS_APEX_ORIGIN),
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            [APP_REDEEM_PROOF_HEADER]: createAppRedeemProof(
+              TARGET,
+              token,
+              secret
+            ),
+          },
+          body: JSON.stringify({
+            targetApp: TARGET,
             token,
-            secret
-          ),
-        },
-        body: JSON.stringify({
-          targetApp: TARGET,
-          token,
-          codeVerifier: verifier,
-        }),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(8000),
-      })
+            codeVerifier: verifier,
+          }),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(8000),
+        }
+      )
     );
     if (!response.ok) return reject(response.status >= 500 ? 503 : 401);
     const body: unknown = await response.json();
@@ -165,27 +249,16 @@ export async function handleWorldsSession(request: Request, env: SessionEnv) {
     )
       return reject(401);
     const now = Date.now();
-    const session = verifyAppSessionToken(body.appSessionToken, {
-      targetApp: TARGET,
-      secret,
-      now: new Date(now),
-    });
-    if (
-      !session.ok ||
-      session.claims.sub !== body.userId ||
-      !isActorId(session.claims.sub) ||
-      session.claims.iat * 1000 > now ||
-      session.claims.exp * 1000 <= now
-    )
-      return reject(401);
+    const actor = verifyWorldsActor(body.appSessionToken, secret, now);
+    if (!actor || actor.id !== body.userId) return reject(401);
     setCookie(
       headers,
       WORLDS_SESSION_COOKIE,
       body.appSessionToken,
-      session.claims.exp - Math.floor(now / 1000)
+      actor.sessionExpiresAt - Math.floor(now / 1000)
     );
-    setCookie(headers, APP_LOGOUT_COOKIE_NAME, '', 0);
-    return redirect(next.searchParams.get('lang') === 'vi' ? '/?lang=vi' : '/');
+    next.searchParams.delete('state');
+    return redirect(next.pathname + next.search);
   } catch {
     return reject(503);
   }

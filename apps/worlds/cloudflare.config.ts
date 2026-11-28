@@ -9,7 +9,8 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     env: {
-      WORLDS_VIEWER_ORIGIN: bindings.text('https://worlds.tuturuuu.com'),
+      WORLDS_VIEWER_ORIGIN: bindings.text('https://tuturuuu.com'),
+      WORLDS_CONSOLIDATION_ENABLED: bindings.text('false'),
       TUTURUUU_APP_COORDINATION_SECRET: bindings.secret(),
       WORLDS_ROOM_ADMISSION_SECRET: bindings.secret(),
       WORLDS_ROOMS: bindings.durableObject({

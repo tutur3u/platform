@@ -605,6 +605,11 @@
       "types": "./dist/notification-popover.d.ts",
       "import": "./dist/notification-popover.js",
       "require": "./dist/notification-popover.js"
+    },
+    "./worlds": {
+      "types": "./dist/worlds.d.ts",
+      "import": "./dist/worlds.js",
+      "require": "./dist/worlds.js"
     }
   },
   "devDependencies": {
