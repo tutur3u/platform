@@ -123,10 +123,11 @@ extension AssistantFirstMessageOperations on AssistantRepository {
         return;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.stream.drain<void>();
+        final body = await response.stream.bytesToString();
         throw ApiException(
           message: 'First message was not acknowledged',
           statusCode: response.statusCode,
+          code: apiErrorCodeFromBody(body),
         );
       }
       final encoded = response.headers['x-mira-chat-creation'];

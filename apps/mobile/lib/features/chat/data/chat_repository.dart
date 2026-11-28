@@ -14,6 +14,7 @@ import 'package:mobile/core/cache/pending_collection_overlay.dart';
 import 'package:mobile/core/cache/pending_mutation_record.dart';
 import 'package:mobile/core/utils/timezone.dart';
 import 'package:mobile/data/sources/api_client.dart';
+import 'package:mobile/data/sources/api_error_code.dart';
 import 'package:mobile/features/assistant/bridge/assistant_client_actions.dart';
 import 'package:mobile/features/chat/data/chat_creation_receipt.dart';
 import 'package:mobile/features/chat/data/chat_stream_completion.dart';
@@ -449,6 +450,7 @@ class ChatRepository {
       throw ApiException(
         message: _errorFromBody(body, 'Failed to send chat message'),
         statusCode: response.statusCode,
+        code: apiErrorCodeFromBody(body),
       );
     }
 
