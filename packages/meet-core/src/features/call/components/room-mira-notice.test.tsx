@@ -265,7 +265,12 @@ it('is one compact control: a short label, a status dot and the full statement a
   expect(control.querySelector('[data-state="on"]')).toBeTruthy();
   expect(control.getAttribute('aria-label')).toBe(name);
   // The dot's meaning is part of its description for assistive tech.
-  expect(screen.getByRole('button', { name, description: m.you_on })).toBe(
+  expect(
+    screen.getByRole('button', {
+      name,
+      description: `${m.you_on} ${m.room_notice}`,
+    })
+  ).toBe(
     control
   );
   // The popover opens with the same full statement.

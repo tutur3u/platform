@@ -123,8 +123,9 @@ void main() {
 
   test('a room end forgets applied lines for the next room', () {
     final on = _miraLine('mira.on', by: 'Lan', id: 'm1');
-    final status = MeetRoomMiraStatus()..apply(on);
-    status.reset();
+    final status = MeetRoomMiraStatus()
+      ..apply(on)
+      ..reset();
     expect(status.active, isFalse);
     expect(status.apply(on), isTrue);
   });
