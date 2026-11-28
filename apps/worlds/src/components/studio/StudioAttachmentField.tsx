@@ -1,0 +1,114 @@
+import { Button } from '@tuturuuu/ui/button';
+import { Label } from '@tuturuuu/ui/label';
+import { type ChangeEvent, type DragEvent, useId, useState } from 'react';
+import {
+  type AttachmentKind,
+  attachmentAccept,
+  attachmentMegabytes,
+  checkAttachment,
+  isUtf8,
+} from './studio-state.ts';
+import { fill, type StudioCopy } from './surface-copy.ts';
+
+export type StudioAttachment = { file: File; kind: AttachmentKind };
+
+type AttachmentError =
+  | 'attachmentType'
+  | 'attachmentSize'
+  | 'attachmentEncoding';
+
+/** Validates type, size and UTF-8 text in the browser before any upload. */
+export async function readAttachment(
+  file: File
+): Promise<StudioAttachment | AttachmentError> {
+  const check = checkAttachment(file);
+  if (check.status !== 'ok') {
+    return check.status === 'type' ? 'attachmentType' : 'attachmentSize';
+  }
+  if (
+    check.kind === 'file' &&
+    !isUtf8(new Uint8Array(await file.arrayBuffer()))
+  ) {
+    return 'attachmentEncoding';
+  }
+  return { file, kind: check.kind };
+}
+
+export function StudioAttachmentField({
+  copy,
+  value,
+  disabled,
+  onChange,
+}: {
+  copy: StudioCopy;
+  value: StudioAttachment | null;
+  disabled: boolean;
+  onChange: (attachment: StudioAttachment | null) => void;
+}) {
+  const id = useId();
+  const [error, setError] = useState<AttachmentError | null>(null);
+
+  async function accept(file: File) {
+    const result = await readAttachment(file);
+    if (typeof result === 'string') {
+      setError(result);
+      return;
+    }
+    setError(null);
+    onChange(result);
+  }
+
+  function pick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file) void accept(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const file = event.dataTransfer.files[0];
+    if (file && !disabled && !value) void accept(file);
+  }
+
+  return (
+    <div
+      className="grid gap-2 rounded-lg border border-border border-dashed p-3"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={drop}
+    >
+      <Label htmlFor={`${id}-file`}>{copy.attachmentLabel}</Label>
+      <p className="text-muted-foreground text-xs">
+        {fill(copy.attachmentHint, { size: attachmentMegabytes })}
+      </p>
+      {value ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="min-w-0 truncate">{value.file.name}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => onChange(null)}
+          >
+            {copy.attachmentRemove}
+          </Button>
+        </div>
+      ) : (
+        <input
+          id={`${id}-file`}
+          type="file"
+          accept={attachmentAccept}
+          disabled={disabled}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={pick}
+          className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-secondary-foreground"
+        />
+      )}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-destructive text-sm">
+          {fill(copy[error], { size: attachmentMegabytes })}
+        </p>
+      )}
+    </div>
+  );
+}
