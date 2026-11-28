@@ -8,11 +8,12 @@ import 'package:mobile/features/assistant/widgets/assistant_mode_title.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+
 import 'compact_model_header_harness.dart';
 
 void main() {
   for (final departure in ['actor', 'workspace']) {
-    testWidgets('Conversations rejects a retained $departure action', (
+    testWidgets('Overflow menu rejects a retained $departure action', (
       tester,
     ) async {
       final h = CompactModelHeaderHarness();
@@ -21,7 +22,7 @@ void main() {
       await h.mount(tester, actualNavbar: true);
       final retained = h.actions.state
           .resolveForLocation('/assistant')
-          .singleWhere((action) => action.id == 'assistant-conversations')
+          .singleWhere((action) => action.id == 'assistant-more')
           .onPressed!;
       if (departure == 'actor') {
         h.auth.change(const AuthState.unauthenticated());
@@ -36,6 +37,10 @@ void main() {
       retained();
       await tester.pumpAndSettle();
       expect(h.router!.routeInformationProvider.value.uri.path, '/assistant');
+      expect(
+        find.byKey(const ValueKey('assistant-more-conversations')),
+        findsNothing,
+      );
       expect(find.byType(TextField), findsOneWidget);
       expect(h.repository.starts, 0);
       expect(tester.takeException(), isNull);
@@ -48,6 +53,10 @@ void main() {
       addTearDown(() => h.dispose(tester));
       await h.mount(tester, actualNavbar: true);
       final before = h.actions.state.resolveForLocation('/assistant');
+      expect(
+        before.map((action) => action.id),
+        containsAll(['assistant-new-conversation', 'assistant-more']),
+      );
       h.chrome.toggleComposerNavigation();
       await tester.pumpAndSettle();
       final stable = h.actions.state.resolveForLocation('/assistant');
@@ -57,8 +66,8 @@ void main() {
       final more = before.singleWhere(
         (action) => action.id == 'assistant-more',
       );
-      final conversations = before.singleWhere(
-        (action) => action.id == 'assistant-conversations',
+      final newChat = before.singleWhere(
+        (action) => action.id == 'assistant-new-conversation',
       );
       h.chrome.enterLiveMode();
       await tester.pumpAndSettle();
@@ -86,7 +95,7 @@ void main() {
       h.auth.change(actor);
       await tester.pumpAndSettle();
       more.onPressed!();
-      conversations.onPressed!();
+      newChat.onPressed!();
       await tester.pumpAndSettle();
       expect(h.chrome.state.isLiveMode, isFalse);
       expect(

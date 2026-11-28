@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:mobile/core/router/mobile_link_launcher.dart';
+import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/assistant/widgets/assistant_mermaid_diagram.dart';
 
 class AssistantMarkdownBody extends StatelessWidget {
@@ -11,16 +12,19 @@ class AssistantMarkdownBody extends StatelessWidget {
     required this.data,
     this.subdued = false,
     this.selectable = true,
+    this.compact = false,
     super.key,
   });
 
   final String data;
   final bool subdued;
   final bool selectable;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
 
     return MarkdownBody(
       data: data,
@@ -33,7 +37,12 @@ class AssistantMarkdownBody extends StatelessWidget {
         }
         unawaited(_openMarkdownLink(context, href));
       },
-      styleSheet: assistantMarkdownStyle(theme, subdued: subdued),
+      styleSheet: assistantMarkdownStyle(
+        theme,
+        subdued: subdued,
+        compact: compact,
+        tokens: tokens,
+      ),
     );
   }
 }
@@ -41,15 +50,16 @@ class AssistantMarkdownBody extends StatelessWidget {
 MarkdownStyleSheet assistantMarkdownStyle(
   ThemeData theme, {
   required bool subdued,
+  bool compact = false,
+  AppTokens? tokens,
 }) {
   final textTheme = theme.textTheme;
   final bodyColor = subdued
       ? theme.colorScheme.onSurfaceVariant
       : theme.colorScheme.onSurface;
-  final baseTextStyle = textTheme.bodyMedium?.copyWith(
-    color: bodyColor,
-    height: 1.45,
-  );
+  final baseTextStyle = compact && tokens != null
+      ? tokens.typography.small.copyWith(color: bodyColor, height: 1.4)
+      : textTheme.bodyMedium?.copyWith(color: bodyColor, height: 1.45);
 
   return MarkdownStyleSheet.fromTheme(theme).copyWith(
     p: baseTextStyle,

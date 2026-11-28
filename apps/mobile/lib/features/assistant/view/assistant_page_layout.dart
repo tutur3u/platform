@@ -238,8 +238,6 @@ extension _AssistantPageLayout on _AssistantPageState {
                           return false;
                         }
 
-                        final keyboardVisible =
-                            MediaQuery.viewInsetsOf(context).bottom > 0;
                         context.watch<AssistantLiveEligibilityCubit>();
                         final hasLiveAccess =
                             !localLane && _hasLiveAccess(shellState);
@@ -444,8 +442,6 @@ extension _AssistantPageLayout on _AssistantPageState {
                                             removeComposerAttachment,
                                         retryComposerAttachment:
                                             retryComposerAttachment,
-                                        showControls:
-                                            keyboardVisible || !showTranscript,
                                       ),
                                     _localHeader(shellState, local),
                                     ShellChromeActions(

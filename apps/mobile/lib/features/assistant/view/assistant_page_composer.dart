@@ -15,7 +15,6 @@ extension _AssistantPageComposer on _AssistantPageState {
     required bool Function() messageActionsCurrent,
     required Future<void> Function(String) removeComposerAttachment,
     required Future<void> Function(String) retryComposerAttachment,
-    required bool showControls,
   }) {
     final primary = AssistantComposerPrimaryAction(
       key: const ValueKey('assistant-dock-primary'),
@@ -63,6 +62,11 @@ extension _AssistantPageComposer on _AssistantPageState {
       bottomInset: 0,
       isPersonalWorkspace: isPersonalWorkspace,
       onModelSelected: _selectRemoteModel,
+      onThinkingModeChanged: _thinkingModeAvailable(shellState, localLane)
+          ? _selectThinkingMode
+          : null,
+      modeEnabled: _thinkingModeIdle(chatState) && _shellCubit.settingsReady,
+      modelEnabled: _shellCubit.settingsReady,
       onOpenCreditSourceSheet: () => _showCreditSourceSheet(
         context,
         shellState: shellState,
@@ -80,34 +84,6 @@ extension _AssistantPageComposer on _AssistantPageState {
     );
     return AssistantComposerPanel(
       onHeightChanged: _setComposerHeight,
-      controls: showControls
-          ? AssistantComposerControls(
-              shellState: shellState,
-              localModelLabel: localLane
-                  ? _localModelLabel(local.selectedModelId) ??
-                        context.l10n.assistantLocalModeAction
-                  : null,
-              onOpenModels: localLane
-                  ? _showLiveSettings
-                  : shellState.availableModels.isEmpty ||
-                        !_shellCubit.settingsReady
-                  ? null
-                  : () => showAssistantModelPicker(
-                      context,
-                      shellState: shellState,
-                      repository: _repository,
-                      onModelSelected: _selectRemoteModel,
-                    ),
-              onThinkingModeChanged:
-                  _thinkingModeAvailable(shellState, localLane)
-                  ? _selectThinkingMode
-                  : null,
-              // The controls wait while a session's settings load or after
-              // they failed, so no change is built from stale settings.
-              modeEnabled:
-                  _thinkingModeIdle(chatState) && _shellCubit.settingsReady,
-            )
-          : null,
       child: composer,
     );
   }

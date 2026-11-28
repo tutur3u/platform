@@ -24,6 +24,7 @@ import 'package:mobile/features/chat/models/chat_initial_ai_settings.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/floating_shell_dock.dart';
 import 'package:mobile/features/shell/view/shell_dock_slot.dart';
+import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -310,18 +311,23 @@ class BackgroundReplyHarness {
         ],
         child: ShellDockScope(
           controller: dock,
-          child: FloatingShellDock(
-            location: '/assistant',
-            bottomInset: 68,
-            navigation: const SizedBox(height: 52),
-            child: assistantPageWithReducedMotion(
-              AssistantPage(
-                repository: repository,
-                preferences: AssistantPreferences(
-                  currentUserId: () => auth.state.user?.id,
+          child: Builder(
+            builder: (context) => FloatingShellDock(
+              location: '/assistant',
+              bottomInset: 68,
+              hideIdleNavigation:
+                  shellNavigationModeFor(MediaQuery.sizeOf(context)) !=
+                  ShellNavigationMode.dock,
+              navigation: const SizedBox(height: 52),
+              child: assistantPageWithReducedMotion(
+                AssistantPage(
+                  repository: repository,
+                  preferences: AssistantPreferences(
+                    currentUserId: () => auth.state.user?.id,
+                  ),
+                  currentActor: () => auth.state.user?.id,
+                  aiConsent: aiConsent,
                 ),
-                currentActor: () => auth.state.user?.id,
-                aiConsent: aiConsent,
               ),
             ),
           ),

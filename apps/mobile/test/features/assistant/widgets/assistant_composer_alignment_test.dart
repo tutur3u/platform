@@ -144,12 +144,11 @@ void main() {
       );
       final mic = find.byTooltip('Record');
       final send = find.byTooltip('Send message');
-      final attach = find.byTooltip('Add attachments');
       final tools = find.byTooltip('Composer tools');
       final editable = find.byType(EditableText);
 
       void expectAlignment(Finder action) {
-        for (final button in [attach, tools, action]) {
+        for (final button in [tools, action]) {
           expect(
             tester.getCenter(button).dy,
             closeTo(tester.getCenter(editable).dy, 0.5),
@@ -158,7 +157,7 @@ void main() {
       }
 
       expectAlignment(mic);
-      for (final button in [attach, tools, mic]) {
+      for (final button in [tools, mic]) {
         final hitTarget = find
             .descendant(of: button, matching: find.byType(AppTapTarget))
             .first;

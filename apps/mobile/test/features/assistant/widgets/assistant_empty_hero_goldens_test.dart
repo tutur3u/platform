@@ -52,7 +52,7 @@ void main() {
         );
         await tester.pump();
         expect(find.text("Hi, I'm Mira"), findsOneWidget);
-        expect(find.text('Good morning'), findsOneWidget);
+        expect(find.text('Good morning'), findsNothing);
         // Linux owns the raster baselines.
         if (Platform.isLinux) {
           await expectLater(

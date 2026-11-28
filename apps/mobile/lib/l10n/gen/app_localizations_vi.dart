@@ -1148,6 +1148,18 @@ class AppLocalizationsVi extends AppLocalizations {
   String get assistantQueuedPrefix => 'Đang xếp hàng:';
 
   @override
+  String get assistantQuickLabelCalendar => 'Lịch hôm nay';
+
+  @override
+  String get assistantQuickLabelExpense => 'Ghi chi tiêu';
+
+  @override
+  String get assistantQuickLabelFocus => 'Khối tập trung';
+
+  @override
+  String get assistantQuickLabelTasks => 'Việc khẩn cấp';
+
+  @override
   String get assistantQuickPromptCalendar => 'Tóm tắt lịch hôm nay của tôi';
 
   @override

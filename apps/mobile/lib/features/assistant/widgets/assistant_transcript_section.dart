@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/features/assistant/cubit/assistant_chat_cubit.dart';
 import 'package:mobile/features/assistant/cubit/assistant_live_cubit.dart';
 import 'package:mobile/features/assistant/models/assistant_models.dart';
@@ -134,7 +135,7 @@ class _AssistantTranscriptSectionState
                 widget.chatState.chat?.id ?? widget.chatState.fallbackChatId,
                 message.clientRequestId ?? message.id,
               )),
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: AssistantTranscriptBubble(
                 documentLayout: widget.documentLayout,
                 reactions: message.reactions,

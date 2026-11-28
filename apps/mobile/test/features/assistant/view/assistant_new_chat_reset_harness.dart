@@ -280,10 +280,17 @@ class _ResetHarness {
   }
 
   Future<void> openHistory(WidgetTester tester) async {
-    actions.state
-        .resolveForLocation('/assistant')
-        .singleWhere((a) => a.id == 'assistant-conversations')
-        .onPressed!();
+    final resolved = actions.state.resolveForLocation('/assistant');
+    final direct = resolved.where((a) => a.id == 'assistant-conversations');
+    if (direct.isNotEmpty) {
+      direct.single.onPressed!();
+    } else {
+      resolved.singleWhere((a) => a.id == 'assistant-more').onPressed!();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('assistant-more-conversations')),
+      );
+    }
     await tester.pumpAndSettle();
     expect(find.byType(AssistantConversations), findsOneWidget);
   }

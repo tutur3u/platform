@@ -34,6 +34,7 @@ export 'package:mobile/core/ui/components/app_text_form_field.dart';
 export 'package:mobile/core/ui/components/app_time_picker.dart';
 export 'package:mobile/core/ui/components/app_toast.dart';
 export 'package:mobile/core/ui/components/app_toggle_row.dart';
+export 'package:mobile/core/ui/format/app_relative_time.dart';
 export 'package:mobile/core/ui/icons/app_icons.dart';
 export 'package:mobile/core/ui/overlays/app_action_sheet.dart';
 export 'package:mobile/core/ui/overlays/app_async_confirm_dialog.dart';

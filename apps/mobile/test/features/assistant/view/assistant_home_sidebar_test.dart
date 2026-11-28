@@ -147,7 +147,13 @@ void main() {
     );
     expect(find.byKey(_sidebar), findsNothing);
     expect(find.byKey(_recent), findsOneWidget);
-    await tester.tap(find.byTooltip('Conversations'));
+    await tester.tap(
+      find.byKey(const ValueKey('shell-action-button-assistant-more')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('assistant-more-conversations')),
+    );
     await tester.pumpAndSettle();
     expect(
       router.routeInformationProvider.value.uri.path,
@@ -257,7 +263,13 @@ void main() {
       );
       expect(find.byKey(_sidebar), shown ? findsOneWidget : findsNothing);
       if (!shown) {
-        await tester.tap(find.byTooltip('Conversations'));
+        await tester.tap(
+          find.byKey(const ValueKey('shell-action-button-assistant-more')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('assistant-more-conversations')),
+        );
         await tester.pumpAndSettle();
         expect(
           router.routeInformationProvider.value.uri.path,
@@ -287,8 +299,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(_sidebar), findsNothing);
     expect(find.byKey(_recent), findsOneWidget);
-    // The history action opens the Conversations page instead.
-    await tester.tap(find.byTooltip('Conversations'));
+    // The overflow menu opens the Conversations page instead.
+    await tester.tap(
+      find.byKey(const ValueKey('shell-action-button-assistant-more')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('assistant-more-conversations')),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(AssistantConversations), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -7,11 +7,13 @@ class AssistantMessageText extends StatefulWidget {
   const AssistantMessageText({
     required this.data,
     required this.collapsible,
+    this.compact = false,
     super.key,
   });
 
   final String data;
   final bool collapsible;
+  final bool compact;
 
   @override
   State<AssistantMessageText> createState() => _AssistantMessageTextState();
@@ -33,22 +35,34 @@ class _AssistantMessageTextState extends State<AssistantMessageText> {
   @override
   Widget build(BuildContext context) {
     if (!widget.collapsible) {
-      return AssistantMarkdownBody(data: widget.data, selectable: false);
+      return AssistantMarkdownBody(
+        data: widget.data,
+        selectable: false,
+        compact: widget.compact,
+      );
     }
 
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     final l10n = context.l10n;
-    final markdownStyle = assistantMarkdownStyle(theme, subdued: false);
+    final markdownStyle = assistantMarkdownStyle(
+      theme,
+      subdued: false,
+      compact: widget.compact,
+      tokens: tokens,
+    );
     final baseStyle =
-        markdownStyle.p ??
-        theme.textTheme.bodyMedium?.copyWith(height: 1.45) ??
-        const TextStyle(fontSize: 14, height: 1.45);
+        markdownStyle.p ?? tokens.typography.small.copyWith(height: 1.4);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final plainText = _markdownPlainText(widget.data);
         if (plainText.isEmpty) {
-          return AssistantMarkdownBody(data: widget.data, selectable: false);
+          return AssistantMarkdownBody(
+            data: widget.data,
+            selectable: false,
+            compact: widget.compact,
+          );
         }
         final painter = TextPainter(
           text: TextSpan(text: plainText, style: baseStyle),
@@ -58,14 +72,22 @@ class _AssistantMessageTextState extends State<AssistantMessageText> {
         final shouldCollapse = painter.didExceedMaxLines;
 
         if (!shouldCollapse) {
-          return AssistantMarkdownBody(data: widget.data, selectable: false);
+          return AssistantMarkdownBody(
+            data: widget.data,
+            selectable: false,
+            compact: widget.compact,
+          );
         }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_expanded)
-              AssistantMarkdownBody(data: widget.data, selectable: false)
+              AssistantMarkdownBody(
+                data: widget.data,
+                selectable: false,
+                compact: widget.compact,
+              )
             else
               Text(
                 plainText,

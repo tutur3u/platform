@@ -1148,6 +1148,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantQueuedPrefix => 'Queued:';
 
   @override
+  String get assistantQuickLabelCalendar => 'My calendar';
+
+  @override
+  String get assistantQuickLabelExpense => 'Log expense';
+
+  @override
+  String get assistantQuickLabelFocus => 'Focus block';
+
+  @override
+  String get assistantQuickLabelTasks => 'Urgent tasks';
+
+  @override
   String get assistantQuickPromptCalendar => 'Summarize my calendar for today';
 
   @override

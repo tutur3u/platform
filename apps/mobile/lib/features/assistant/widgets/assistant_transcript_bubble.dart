@@ -185,9 +185,14 @@ class _AssistantTranscriptBubbleState extends State<AssistantTranscriptBubble> {
       child: AnimatedContainer(
         key: const ValueKey('assistant-message-content'),
         duration: duration,
-        padding: alignEnd || message != null
-            ? const EdgeInsets.all(14)
-            : const EdgeInsets.symmetric(vertical: 4),
+        padding: alignEnd
+            ? const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              )
+            : message != null
+            ? const EdgeInsets.all(AppSpacing.md)
+            : const EdgeInsets.symmetric(vertical: AppSpacing.xs),
         decoration: BoxDecoration(
           color:
               message?.background ??
@@ -195,7 +200,7 @@ class _AssistantTranscriptBubbleState extends State<AssistantTranscriptBubble> {
                   ? theme.colorScheme.primaryContainer
                   : Colors.transparent),
           borderRadius: BorderRadius.circular(
-            widget.documentLayout ? tokens.shapes.card : 22,
+            widget.documentLayout ? tokens.shapes.card : AppRadius.md,
           ),
           border: Border.all(
             color: _selected ? theme.colorScheme.primary : Colors.transparent,
@@ -229,8 +234,9 @@ class _AssistantTranscriptBubbleState extends State<AssistantTranscriptBubble> {
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
-              (MediaQuery.sizeOf(context).width * (alignEnd ? 0.85 : 1) - 32)
-                  .clamp(0, 620)
+              (MediaQuery.sizeOf(context).width * (alignEnd ? 0.78 : 1) -
+                      AppSpacing.xxxl)
+                  .clamp(0, alignEnd ? 520 : 620)
                   .toDouble(),
         ),
         child: Semantics(
@@ -289,6 +295,7 @@ class _AssistantTranscriptBubbleState extends State<AssistantTranscriptBubble> {
                           AssistantMessageText(
                             data: text.trim(),
                             collapsible: alignEnd && !isDraft,
+                            compact: alignEnd,
                           ),
                         if (inlineImageParts.isNotEmpty) ...[
                           if (text.trim().isNotEmpty)

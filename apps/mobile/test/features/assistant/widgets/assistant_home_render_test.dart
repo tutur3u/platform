@@ -129,26 +129,15 @@ void main() {
           'Summarize my calendar for today',
         );
 
-        // One prompt surface: no starter chips; the model control and the
-        // response mode, which defaults to Fast and switches to Thinking.
+        // Single-row composer: no starter chips and no second toolbar row.
+        // Model and Fast/Thinking controls live inside the compact + sheet.
         expect(
           find.byKey(const ValueKey('assistant-starter-prompts')),
           findsNothing,
         );
         expect(
-          find.byKey(const ValueKey('assistant-composer-model')),
-          findsOneWidget,
-        );
-        final mode = find.byKey(const ValueKey('assistant-composer-mode'));
-        expect(
-          find.descendant(of: mode, matching: find.text('Fast')),
-          findsOneWidget,
-        );
-        await tester.tap(mode);
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: mode, matching: find.text('Thinking')),
-          findsOneWidget,
+          find.byKey(const ValueKey('assistant-composer-controls')),
+          findsNothing,
         );
         final composer = tester.getRect(
           find.descendant(
@@ -156,10 +145,35 @@ void main() {
             matching: find.byType(AppCard),
           ),
         );
-        final controls = tester.getRect(
-          find.byKey(const ValueKey('assistant-composer-controls')),
+        final optionsButton = find.byKey(
+          const ValueKey('assistant-composer-options'),
         );
-        expect(controls.bottom, lessThanOrEqualTo(composer.bottom));
+        expect(optionsButton, findsOneWidget);
+        expect(
+          tester.getRect(optionsButton).bottom,
+          lessThanOrEqualTo(composer.bottom),
+        );
+        await tester.tap(optionsButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('assistant-composer-model')),
+          findsOneWidget,
+        );
+        final mode = find.byKey(const ValueKey('assistant-composer-mode'));
+        expect(
+          find.descendant(of: mode, matching: find.textContaining('Fast')),
+          findsOneWidget,
+        );
+        await tester.tap(mode);
+        await tester.pumpAndSettle();
+        await tester.tap(optionsButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: mode, matching: find.textContaining('Thinking')),
+          findsOneWidget,
+        );
+        Navigator.of(tester.element(mode)).pop();
+        await tester.pumpAndSettle();
 
         // The composer card carries its own outline colour.
         final outline = tester.widget<AppCard>(

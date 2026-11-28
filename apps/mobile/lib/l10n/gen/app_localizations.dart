@@ -2269,6 +2269,30 @@ abstract class AppLocalizations {
   /// **'Queued:'**
   String get assistantQueuedPrefix;
 
+  /// No description provided for @assistantQuickLabelCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'My calendar'**
+  String get assistantQuickLabelCalendar;
+
+  /// No description provided for @assistantQuickLabelExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'Log expense'**
+  String get assistantQuickLabelExpense;
+
+  /// No description provided for @assistantQuickLabelFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus block'**
+  String get assistantQuickLabelFocus;
+
+  /// No description provided for @assistantQuickLabelTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent tasks'**
+  String get assistantQuickLabelTasks;
+
   /// No description provided for @assistantQuickPromptCalendar.
   ///
   /// In en, this message translates to:

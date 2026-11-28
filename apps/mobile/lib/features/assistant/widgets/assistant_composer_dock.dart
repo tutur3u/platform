@@ -42,6 +42,9 @@ class AssistantComposerDock extends StatelessWidget {
     required this.onSend,
     required this.onRemoveAttachment,
     this.onRetryAttachment,
+    this.onThinkingModeChanged,
+    this.modeEnabled = true,
+    this.modelEnabled = true,
     this.repository,
     this.chatCubit,
     this.voiceCapture,
@@ -95,6 +98,9 @@ class AssistantComposerDock extends StatelessWidget {
   final Future<void> Function() onSend;
   final Future<void> Function(String attachmentId) onRemoveAttachment;
   final Future<void> Function(String attachmentId)? onRetryAttachment;
+  final Future<void> Function(AssistantThinkingMode)? onThinkingModeChanged;
+  final bool modeEnabled;
+  final bool modelEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -143,17 +149,7 @@ class AssistantComposerDock extends StatelessWidget {
     final row = AppComposerRow(
       minHeight: rowHeight,
       leading: [
-        if (inPage && !localOnly)
-          AppIconButton(
-            tooltip: context.l10n.assistantAttachFilesAction,
-            onPressed: () {
-              focusNode.unfocus();
-              unawaited(onOpenAttachments());
-            },
-            icon: const Icon(LucideIcons.paperclip),
-          ),
         AssistantComposerOptions(
-          hasDirectAttachment: inPage,
           localOnly: localOnly,
           localModelLabel: localModelLabel,
           onOpenLocalModels: onOpenLocalModels,
@@ -163,6 +159,9 @@ class AssistantComposerDock extends StatelessWidget {
           repository: repository,
           onOpenAttachments: onOpenAttachments,
           onModelSelected: onModelSelected,
+          onThinkingModeChanged: onThinkingModeChanged,
+          modeEnabled: modeEnabled,
+          modelEnabled: modelEnabled,
           onOpenCreditSourceSheet: onOpenCreditSourceSheet,
           onRemoveAttachment: onRemoveAttachment,
           onCloseComposer: onCloseComposer,

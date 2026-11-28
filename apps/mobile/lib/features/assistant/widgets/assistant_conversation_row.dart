@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/assistant/models/assistant_models.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -32,6 +33,8 @@ class AssistantConversationRow extends StatelessWidget {
     required this.selected,
     required this.period,
     required this.onTap,
+    this.compact = false,
+    this.now,
     super.key,
   });
 
@@ -40,7 +43,15 @@ class AssistantConversationRow extends StatelessWidget {
   final AssistantConversationPeriod period;
   final VoidCallback onTap;
 
-  String _formatActivity(BuildContext context, DateTime date) {
+  /// Dense single-line presentation for the home recent-chats preview.
+  final bool compact;
+
+  /// Optional clock for relative time formatting; tests pin it.
+  final DateTime? now;
+
+  String _normalize(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  String _formatPeriodActivity(BuildContext context, DateTime date) {
     final material = MaterialLocalizations.of(context);
     return switch (period) {
       AssistantConversationPeriod.today => material.formatTimeOfDay(
@@ -59,13 +70,30 @@ class AssistantConversationRow extends StatelessWidget {
     final tokens = AppTokens.of(context);
     final colors = tokens.colorScheme;
     final type = tokens.typography;
-    final tone = tokens.infoTone;
     final l10n = context.l10n;
     final activity = chat.activityDate?.toLocal();
     final muted = colors.mutedForeground;
     final ink = selected ? tokens.selectionTone.ink : colors.foreground;
-    final title = chat.title?.trim() ?? '';
-    final preview = chat.preview?.trim() ?? '';
+    final rawTitle = _normalize(chat.title ?? '');
+    final displayTitle = rawTitle.isEmpty
+        ? l10n.assistantUntitledChat
+        : rawTitle;
+    final rawPreview = _normalize(chat.preview ?? '');
+    final showPreview =
+        !compact &&
+        rawPreview.isNotEmpty &&
+        rawPreview.toLowerCase() != displayTitle.toLowerCase();
+    final activityLabel = activity == null
+        ? null
+        : compact
+        ? formatAppRelativeTime(context, activity, now: now)
+        : _formatPeriodActivity(context, activity);
+    final timeStyle = type.caption.copyWith(
+      color: muted,
+      fontWeight: FontWeight.w400,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
     return Semantics(
       button: true,
       selected: selected,
@@ -74,26 +102,30 @@ class AssistantConversationRow extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
+            constraints: BoxConstraints(
+              minHeight: compact
+                  ? AppLayout.rowCompactMinHeight
+                  : AppLayout.rowMinHeight,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.rowHorizontalPadding,
+                vertical: AppSpacing.sm,
+              ),
               child: Row(
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: tone.fill,
+                  if (compact)
+                    Icon(
+                      LucideIcons.messageSquare,
+                      size: 18,
+                      color: selected ? tokens.selectionTone.ink : muted,
+                    )
+                  else
+                    const AppIconTile(
+                      icon: LucideIcons.sparkles,
+                      tone: AppTone.info,
                     ),
-                    child: SizedBox.square(
-                      dimension: 40,
-                      child: Icon(
-                        LucideIcons.sparkles,
-                        size: 20,
-                        color: tone.ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppLayout.rowLeadingGap),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -103,33 +135,33 @@ class AssistantConversationRow extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                title.isEmpty
-                                    ? l10n.assistantUntitledChat
-                                    : title,
-                                style: type.body
-                                    .merge(type.bold)
-                                    .copyWith(color: ink),
+                                displayTitle,
+                                style:
+                                    (compact
+                                            ? type.bodySm.copyWith(
+                                                fontWeight: FontWeight.w500,
+                                              )
+                                            : type.ui)
+                                        .copyWith(color: ink),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (activity != null) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                _formatActivity(context, activity),
-                                style: type.numeric.copyWith(color: muted),
-                              ),
+                            if (activityLabel != null) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(activityLabel, style: timeStyle),
                             ],
                           ],
                         ),
-                        Text(
-                          preview.isEmpty
-                              ? l10n.assistantConversationNoPreview
-                              : preview.replaceAll(RegExp(r'\s+'), ' '),
-                          style: type.bodySm.copyWith(color: muted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        if (showPreview) ...[
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            rawPreview,
+                            style: type.bodySm.copyWith(color: muted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ],
                     ),
                   ),

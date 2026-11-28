@@ -268,6 +268,7 @@ class _AssistantConversationsState extends State<AssistantConversations> {
       chat: chat,
       selected: selected,
       period: period,
+      now: widget.now,
       onTap: () => widget.onSelect(chat),
     );
     return AppGroupedSlice(

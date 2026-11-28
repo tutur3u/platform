@@ -150,7 +150,13 @@ void main() {
       repository: AssistantShellFixtureRepository(),
     );
     await tester.enterText(find.byType(TextField), 'Launch update draft');
-    await tester.tap(find.byTooltip('Conversations'));
+    await tester.tap(
+      find.byKey(const ValueKey('shell-action-button-assistant-more')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('assistant-more-conversations')),
+    );
     await tester.pumpAndSettle();
     expect(
       router.routeInformationProvider.value.uri.path,

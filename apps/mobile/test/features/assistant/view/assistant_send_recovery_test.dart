@@ -252,7 +252,9 @@ void main() {
     addTearDown(() => h.dispose(tester));
     await h.mount(tester, initialPreferences: legacy);
     expect(h.chat.state.creationOutcomeUnknown, isTrue);
-    await tester.tap(find.byTooltip('Add attachments'));
+    await tester.tap(find.byKey(const ValueKey('assistant-composer-options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add attachments'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();

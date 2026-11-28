@@ -29,6 +29,7 @@ extension _AssistantPageChrome on _AssistantPageState {
       epoch,
       wsId,
       isLiveMode,
+      _historySidebarFits,
       widget.shellLocation,
       l10n,
       material,
@@ -72,16 +73,17 @@ extension _AssistantPageChrome on _AssistantPageState {
           ),
         ),
       if (!isLiveMode) ...[
-        ShellActionSpec(
-          id: 'assistant-conversations',
-          icon: LucideIcons.history,
-          tooltip: l10n.assistantConversationsTitle,
-          onPressed: guarded(
-            () => unawaited(
-              _openConversations(context, wsId, toggleSidebar: true),
+        if (_historySidebarFits)
+          ShellActionSpec(
+            id: 'assistant-conversations',
+            icon: LucideIcons.history,
+            tooltip: l10n.assistantConversationsTitle,
+            onPressed: guarded(
+              () => unawaited(
+                _openConversations(context, wsId, toggleSidebar: true),
+              ),
             ),
           ),
-        ),
         ShellActionSpec(
           id: 'assistant-new-conversation',
           icon: LucideIcons.messageSquarePlus,
@@ -95,7 +97,7 @@ extension _AssistantPageChrome on _AssistantPageState {
         id: 'assistant-more',
         icon: LucideIcons.ellipsis,
         tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-        callbackToken: (_localScope(), isLiveMode),
+        callbackToken: (_localScope(), isLiveMode, _historySidebarFits),
         onPressed: guarded(() => unawaited(_showAssistantMore(isLiveMode))),
       ),
       if (isLiveMode)
@@ -128,6 +130,13 @@ extension _AssistantPageChrome on _AssistantPageState {
       actions: [
         if (!isLiveMode)
           AppSheetAction(
+            key: const ValueKey('assistant-more-conversations'),
+            icon: LucideIcons.history,
+            label: l10n.assistantConversationsTitle,
+            value: 'conversations',
+          ),
+        if (!isLiveMode)
+          AppSheetAction(
             key: const ValueKey('assistant-more-live'),
             icon: LucideIcons.audioLines,
             label: l10n.commonLive,
@@ -149,6 +158,13 @@ extension _AssistantPageChrome on _AssistantPageState {
       ],
     );
     if (!mounted || scope != _localScope()) return;
+    if (choice == 'conversations') {
+      await _openConversations(
+        context,
+        _loadedWorkspaceId!,
+        toggleSidebar: true,
+      );
+    }
     if (choice == 'live') await _handleMicrophoneTap(_loadedWorkspaceId!);
     if (choice == 'settings') await _showLiveSettings();
     if (choice == 'appearance') await _showChatTheme();

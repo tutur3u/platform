@@ -65,19 +65,38 @@ class AssistantRecentConversations extends StatelessWidget {
           actionLabel: history.isEmpty ? null : l10n.homeSeeAll,
           actionKey: const ValueKey('assistant-recent-see-all'),
           onAction: history.isEmpty ? null : onSeeAll,
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
         ),
         body,
       ],
     );
   }
 
+  List<AssistantChatRecord> _deduplicatedHistory(BuildContext context) {
+    final fallback = context.l10n.assistantUntitledChat.trim().toLowerCase();
+    final seen = <String>{};
+    final visible = <AssistantChatRecord>[];
+    for (final chat in history) {
+      final raw = chat.title?.trim() ?? '';
+      final normalized = (raw.isEmpty ? fallback : raw)
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .toLowerCase();
+      if (seen.add(normalized)) {
+        visible.add(chat);
+        if (visible.length == limit) break;
+      }
+    }
+    return visible;
+  }
+
   Widget _rows(BuildContext context) {
     final clock = now ?? DateTime.now();
     final firstDay = MaterialLocalizations.of(context).firstDayOfWeekIndex;
     return AppGroupedCard(
+      dividerInset:
+          AppLayout.rowHorizontalPadding + 18 + AppLayout.rowLeadingGap,
       children: [
-        for (final chat in history.take(limit))
+        for (final chat in _deduplicatedHistory(context))
           AssistantConversationRow(
             key: ValueKey('assistant-recent-${chat.id}'),
             chat: chat,
@@ -87,6 +106,8 @@ class AssistantRecentConversations extends StatelessWidget {
               now: clock,
               firstDayOfWeekIndex: firstDay,
             ),
+            compact: true,
+            now: clock,
             onTap: () => onSelect(chat),
           ),
       ],

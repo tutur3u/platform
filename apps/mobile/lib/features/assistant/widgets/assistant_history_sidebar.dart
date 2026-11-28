@@ -138,6 +138,7 @@ class AssistantHistorySidebar extends StatelessWidget {
                     chat: chat,
                     selected: chat.id == activeChatId,
                     period: period,
+                    now: clock,
                     onTap: () => onSelect(chat),
                   ),
                 ),

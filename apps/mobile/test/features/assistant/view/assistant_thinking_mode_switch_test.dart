@@ -58,13 +58,21 @@ class _CreationRepository extends ReplyRepository {
   }
 }
 
+const ValueKey<String> _options = ValueKey('assistant-composer-options');
 const ValueKey<String> _mode = ValueKey('assistant-composer-mode');
+const ValueKey<String> _model = ValueKey('assistant-composer-model');
 
-Future<void> _showControls(WidgetTester tester) async {
-  // In a thread the controls show under the prompt while typing.
-  tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-  addTearDown(tester.view.resetViewInsets);
-  await tester.pump();
+Future<void> _openOptions(WidgetTester tester) async {
+  await tester.tap(find.byKey(_options));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeOptions(WidgetTester tester) async {
+  final sheet = find.byType(AppSheetScaffold);
+  if (sheet.evaluate().isNotEmpty) {
+    Navigator.of(tester.element(sheet)).pop();
+    await tester.pumpAndSettle();
+  }
 }
 
 AssistantShellCubit _shell(BackgroundReplyHarness h) =>
@@ -80,8 +88,9 @@ void main() {
     await h.mount(tester);
     expect(_shell(h).state.thinkingMode, AssistantThinkingMode.fast);
 
+    await _openOptions(tester);
     await tester.tap(find.byKey(_mode));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(_shell(h).state.thinkingMode, AssistantThinkingMode.thinking);
     // A new chat has no conversation to update yet.
     expect(repository.api.patches, isEmpty);
@@ -102,7 +111,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.chat.state.isBusy, isFalse);
 
-    await _showControls(tester);
+    await _openOptions(tester);
     await tester.tap(find.byKey(_mode));
     await tester.pumpAndSettle();
     expect(repository.api.patches.single['thinkingMode'], 'thinking');
@@ -117,9 +126,9 @@ void main() {
     await h.send(tester);
     expect(h.chat.state.isBusy, isTrue);
 
-    await _showControls(tester);
-    final toggle = tester.widget<AppButton>(find.byKey(_mode));
-    expect(toggle.onPressed, isNull);
+    await _openOptions(tester);
+    final toggle = tester.widget<AppOptionTile>(find.byKey(_mode));
+    expect(toggle.onTap, isNull);
     await tester.tap(find.byKey(_mode), warnIfMissed: false);
     await tester.pump();
     // The reply keeps streaming and nothing changes until it settles.
@@ -127,10 +136,13 @@ void main() {
     expect(h.chat.state.isBusy, isTrue);
     expect(repository.api.patches, isEmpty);
     expect(_shell(h).state.thinkingMode, AssistantThinkingMode.fast);
+    await _closeOptions(tester);
 
     unawaited(h.repository.stream.close());
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    await _closeOptions(tester);
   });
 
   testWidgets('the mode waits while messages are queued', (tester) async {
@@ -139,20 +151,26 @@ void main() {
     addTearDown(() => h.dispose(tester));
     await h.mount(tester);
     expect(h.chat.state.isBusy, isFalse);
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    await _closeOptions(tester);
 
     // A queued message with no reply in flight still holds the mode.
     h.chat.emit(h.chat.state.copyWith(queuedMessages: const ['Next']));
     await tester.pumpAndSettle();
     expect(h.chat.state.isBusy, isFalse);
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNull);
     await tester.tap(find.byKey(_mode), warnIfMissed: false);
     await tester.pump();
     expect(_shell(h).state.thinkingMode, AssistantThinkingMode.fast);
+    await _closeOptions(tester);
 
     h.chat.emit(h.chat.state.copyWith(queuedMessages: const []));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    await _closeOptions(tester);
   });
 
   testWidgets('a legacy conversation switches the mode without a write', (
@@ -169,16 +187,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _openOptions(tester);
     final mode = find.byKey(_mode);
-    expect(tester.widget<AppButton>(mode).onPressed, isNotNull);
+    expect(tester.widget<AppOptionTile>(mode).onTap, isNotNull);
 
     await tester.tap(mode);
     await tester.pumpAndSettle();
     expect(_shell(h).state.thinkingMode, AssistantThinkingMode.thinking);
+    await _openOptions(tester);
     expect(
-      find.descendant(of: mode, matching: find.text('Thinking')),
+      find.descendant(of: mode, matching: find.textContaining('Thinking')),
       findsOneWidget,
     );
+    await _closeOptions(tester);
     expect(repository.api.patches, isEmpty);
   });
 
@@ -190,8 +211,10 @@ void main() {
     );
     addTearDown(() => h.dispose(tester));
     await h.mount(tester);
-    final model = find.byKey(const ValueKey('assistant-composer-model'));
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
+    final model = find.byKey(_model);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    await _closeOptions(tester);
 
     final shell = _shell(h);
     final loaded = shell.state.copyWith(
@@ -205,17 +228,23 @@ void main() {
     );
     shell.emit(loaded);
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(model).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNotNull);
+    await _closeOptions(tester);
 
     shell.emit(loaded.copyWith(status: AssistantShellStatus.loading));
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNull);
-    expect(tester.widget<AppButton>(model).onPressed, isNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNull);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNull);
+    await _closeOptions(tester);
 
     shell.emit(loaded);
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
-    expect(tester.widget<AppButton>(model).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNotNull);
+    await _closeOptions(tester);
   });
 
   testWidgets('model and mode controls follow settings readiness', (
@@ -227,7 +256,7 @@ void main() {
     addTearDown(() => h.dispose(tester));
     await h.mount(tester);
     final shell = _shell(h);
-    final model = find.byKey(const ValueKey('assistant-composer-model'));
+    final model = find.byKey(_model);
     final loaded = shell.state.copyWith(
       availableModels: const [
         AssistantGatewayModel(
@@ -240,18 +269,24 @@ void main() {
     shell.emit(loaded);
     await tester.pumpAndSettle();
     expect(shell.settingsReady, isTrue);
-    expect(tester.widget<AppButton>(model).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNotNull);
+    await _closeOptions(tester);
 
     // A failed settings load or change is not ready.
     shell.emit(loaded.copyWith(status: AssistantShellStatus.error));
     await tester.pumpAndSettle();
     expect(shell.settingsReady, isFalse);
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNull);
-    expect(tester.widget<AppButton>(model).onPressed, isNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNull);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNull);
+    await _closeOptions(tester);
 
     shell.emit(loaded);
     await tester.pumpAndSettle();
-    expect(tester.widget<AppButton>(find.byKey(_mode)).onPressed, isNotNull);
-    expect(tester.widget<AppButton>(model).onPressed, isNotNull);
+    await _openOptions(tester);
+    expect(tester.widget<AppOptionTile>(find.byKey(_mode)).onTap, isNotNull);
+    expect(tester.widget<AppOptionTile>(model).onTap, isNotNull);
+    await _closeOptions(tester);
   });
 }

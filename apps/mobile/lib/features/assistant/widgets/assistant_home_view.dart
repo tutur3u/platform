@@ -49,7 +49,7 @@ class AssistantHomeView extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: maxWidth),
         child: Padding(
-          padding: EdgeInsets.symmetric(vertical: compact ? 0 : AppSpacing.lg),
+          padding: EdgeInsets.symmetric(vertical: compact ? 0 : AppSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,16 +60,16 @@ class AssistantHomeView extends StatelessWidget {
                 listening: listening,
                 now: now,
                 characterSize: availableHeight < tinyHeight
-                    ? 56
+                    ? 32
                     : compact
-                    ? 64
-                    : 104,
+                    ? 36
+                    : 44,
                 dense: compact,
               ),
-              SizedBox(height: compact ? AppSpacing.md : AppSpacing.xl),
+              SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
               AssistantQuickActionGrid(onSelected: onPromptSelected),
               if (recent case final recent?) ...[
-                SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xxl),
+                SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xl),
                 recent,
               ],
             ],

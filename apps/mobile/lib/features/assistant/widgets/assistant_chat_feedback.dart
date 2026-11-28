@@ -51,22 +51,24 @@ class AssistantChatFeedback extends StatelessWidget {
       final tokens = AppTokens.of(context);
       final colors = tokens.colorScheme;
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
         child: DecoratedBox(
           key: const ValueKey('assistant-reply-failure-card'),
           decoration: BoxDecoration(
-            color: colors.destructive.withValues(alpha: 0.06),
-            border: Border.all(
-              color: colors.destructive.withValues(alpha: 0.3),
+            color: colors.destructive.withValues(
+              alpha: colors.isDark ? 0.1 : 0.06,
             ),
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: colors.destructive.withValues(alpha: 0.25),
+            ),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
               AppSpacing.md,
-              AppSpacing.xs + 2,
               AppSpacing.xs,
-              AppSpacing.xs + 2,
+              AppSpacing.xs,
+              AppSpacing.xs,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,7 +79,7 @@ class AssistantChatFeedback extends StatelessWidget {
                     Icon(
                       isDenial ? LucideIcons.lock : LucideIcons.circleAlert,
                       color: colors.destructive,
-                      size: 18,
+                      size: 16,
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -90,7 +92,7 @@ class AssistantChatFeedback extends StatelessWidget {
                         key: ValueKey(
                           'assistant-reply-failure-${failure.name}',
                         ),
-                        style: tokens.typography.uiSm.copyWith(
+                        style: tokens.typography.bodySm.copyWith(
                           color: colors.foreground,
                         ),
                       ),
@@ -99,6 +101,8 @@ class AssistantChatFeedback extends StatelessWidget {
                       InternalDiagnosticsCopy(diagnostics: diagnostics),
                     if (onRetry != null)
                       AppIconButton(
+                        size: AppButtonSize.small,
+                        density: AppButtonDensity.iconDense,
                         onPressed: onRetry,
                         tooltip: context.l10n.commonRetry,
                         icon: const Icon(LucideIcons.refreshCw),
@@ -117,6 +121,7 @@ class AssistantChatFeedback extends StatelessWidget {
                             'assistant-reply-failure-upgrade',
                           ),
                           size: AppButtonSize.small,
+                          density: AppButtonDensity.dense,
                           onPressed: onOpenBilling,
                           child: Text(
                             context.l10n.assistantReplyDeniedUpgradeAction,
@@ -128,6 +133,7 @@ class AssistantChatFeedback extends StatelessWidget {
                             'assistant-reply-failure-learn-more',
                           ),
                           size: AppButtonSize.small,
+                          density: AppButtonDensity.dense,
                           onPressed: () => onLearnMore!(failure),
                           child: Text(
                             context.l10n.assistantReplyDeniedLearnMoreAction,

@@ -12,7 +12,7 @@ import 'package:mobile/features/assistant/widgets/assistant_attachment_preview.d
 import 'package:mobile/features/assistant/widgets/assistant_model_picker_sheet.dart';
 import 'package:mobile/l10n/l10n.dart';
 
-enum _ComposerOption { attach, model, local, source, close }
+enum _ComposerOption { attach, model, mode, local, source, close }
 
 /// Opens the gateway model picker and applies the chosen model.
 Future<void> showAssistantModelPicker(
@@ -37,7 +37,8 @@ Future<void> showAssistantModelPicker(
   if (choice != null) await onModelSelected(choice);
 }
 
-/// Secondary controls share a sheet so Back returns to the prompt.
+/// Secondary controls share a sheet so the composer stays a single compact row
+/// and Back returns to the prompt.
 class AssistantComposerOptions extends StatelessWidget {
   const AssistantComposerOptions({
     required this.chatState,
@@ -47,6 +48,9 @@ class AssistantComposerOptions extends StatelessWidget {
     required this.onOpenCreditSourceSheet,
     required this.onRemoveAttachment,
     required this.onCloseComposer,
+    this.onThinkingModeChanged,
+    this.modeEnabled = true,
+    this.modelEnabled = true,
     this.repository,
     this.chatCubit,
     this.onDismissKeyboard,
@@ -68,6 +72,9 @@ class AssistantComposerOptions extends StatelessWidget {
   final AssistantRepository? repository;
   final Future<void> Function() onOpenAttachments;
   final Future<void> Function(AssistantGatewayModel) onModelSelected;
+  final Future<void> Function(AssistantThinkingMode)? onThinkingModeChanged;
+  final bool modeEnabled;
+  final bool modelEnabled;
   final Future<void> Function() onOpenCreditSourceSheet;
   final Future<void> Function(String) onRemoveAttachment;
 
@@ -82,12 +89,22 @@ class AssistantComposerOptions extends StatelessWidget {
       case _ComposerOption.source:
         if (!localOnly) await onOpenCreditSourceSheet();
       case _ComposerOption.model:
-        await showAssistantModelPicker(
-          context,
-          shellState: shellState,
-          repository: repository,
-          onModelSelected: onModelSelected,
-        );
+        if (localOnly) {
+          await onOpenLocalModels?.call();
+        } else {
+          await showAssistantModelPicker(
+            context,
+            shellState: shellState,
+            repository: repository,
+            onModelSelected: onModelSelected,
+          );
+        }
+      case _ComposerOption.mode:
+        final nextMode =
+            shellState.thinkingMode == AssistantThinkingMode.thinking
+            ? AssistantThinkingMode.fast
+            : AssistantThinkingMode.thinking;
+        await onThinkingModeChanged?.call(nextMode);
     }
   }
 
@@ -100,9 +117,11 @@ class AssistantComposerOptions extends StatelessWidget {
     final modelLabel =
         '${l10n.assistantModelLabel}: '
         '${localModelLabel ?? shellState.selectedModel.label}';
-    final title = hasDirectAttachment
-        ? l10n.assistantComposerTools
-        : l10n.assistantSettingsTitle;
+    final thinking = shellState.thinkingMode == AssistantThinkingMode.thinking;
+    final modeLabel =
+        '${l10n.assistantResponseModeLabel}: '
+        '${thinking ? l10n.assistantModeThinking : l10n.assistantModeFast}';
+    final title = l10n.assistantComposerTools;
     return AppIconButton(
       key: const ValueKey('assistant-composer-options'),
       tooltip: title,
@@ -120,8 +139,10 @@ class AssistantComposerOptions extends StatelessWidget {
                 _ComposerOption value,
                 IconData icon,
                 String title, {
+                Key? key,
                 bool enabled = true,
               }) => AppOptionTile(
+                key: key,
                 title: title,
                 leading: Icon(icon),
                 onTap: enabled
@@ -154,11 +175,23 @@ class AssistantComposerOptions extends StatelessWidget {
                     ],
                     option(
                       _ComposerOption.model,
-                      LucideIcons.sparkles,
+                      localOnly ? LucideIcons.cpu : LucideIcons.sparkles,
                       modelLabel,
-                      enabled: shellState.availableModels.isNotEmpty,
+                      key: const ValueKey('assistant-composer-model'),
+                      enabled: localOnly
+                          ? onOpenLocalModels != null
+                          : modelEnabled &&
+                                shellState.availableModels.isNotEmpty,
                     ),
-                    if (onOpenLocalModels != null)
+                    if (onThinkingModeChanged != null)
+                      option(
+                        _ComposerOption.mode,
+                        thinking ? LucideIcons.sparkles : LucideIcons.zap,
+                        modeLabel,
+                        key: const ValueKey('assistant-composer-mode'),
+                        enabled: modeEnabled,
+                      ),
+                    if (!localOnly && onOpenLocalModels != null)
                       option(
                         _ComposerOption.local,
                         LucideIcons.cpu,
