@@ -2,7 +2,7 @@ import 'server-only';
 
 import { wikiSourcePathSchema } from '@tuturuuu/wiki-core/source';
 import { NextResponse } from 'next/server';
-import { type Locale, supportedLocales } from '@/i18n/routing';
+import type { Locale } from '@/i18n/routing';
 import { wikiDb } from './db';
 import { publicWikiHeaders } from './public-share-policy';
 import {
@@ -43,7 +43,7 @@ async function lookupShare(spaceRef: string) {
       .maybeSingle();
     if (!error) return data;
   } catch {
-    // The request URL and upstream errors can carry credentials.
+    // Upstream errors may contain credentials.
   }
   console.error('Public wiki share lookup failed');
   return null;
@@ -52,33 +52,22 @@ async function lookupShare(spaceRef: string) {
 export async function exchangePublicWikiShare({
   locale,
   token,
-  path: segments = [],
 }: {
-  locale: string;
+  locale: Locale;
   token: string;
-  path?: string[];
 }) {
   const spaceRef = wikiShareTokenSpaceRef(token);
-  const path = parseWikiReaderPath(segments);
-  if (
-    !supportedLocales.includes(locale as Locale) ||
-    !spaceRef ||
-    path === null
-  )
-    return publicWikiNotFound();
+  if (!spaceRef) return publicWikiNotFound();
 
   const space = await lookupShare(spaceRef);
   if (!wikiShareTokenMatches(space?.share_token ?? null, token))
     return publicWikiNotFound();
 
   const base = wikiReaderBase(locale, spaceRef);
-  const response = new NextResponse(null, {
-    status: 303,
-    headers: {
-      ...publicWikiHeaders,
-      Location: path ? `${base}/${path}` : base,
-    },
-  });
+  const response = NextResponse.json(
+    { href: base },
+    { headers: publicWikiHeaders }
+  );
   response.cookies.set(WIKI_READER_COOKIE, wikiReaderGrant(token), {
     httpOnly: true,
     secure: true,

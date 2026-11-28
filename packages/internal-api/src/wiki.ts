@@ -297,3 +297,28 @@ export function workspaceWiki(
     starred: () => json<{ pages: WikiStarredPage[] }>('/starred'),
   };
 }
+
+/** Exchanges a browser-only fragment capability for a scoped reader cookie. */
+export async function exchangeWikiShareLink(
+  token: string,
+  locale: string,
+  origin: string
+) {
+  const response = await getInternalApiClient({ baseUrl: origin }).fetch(
+    '/api/v1/wiki/share/exchange',
+    {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      // CORS mode keeps Origin populated with a no-referrer policy.
+      mode: 'cors',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, locale }),
+    }
+  );
+  if (!response.ok) return null;
+  const data = (await response.json()) as { href?: unknown };
+  return typeof data.href === 'string' ? data.href : null;
+}

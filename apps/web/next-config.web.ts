@@ -214,13 +214,16 @@ export function createWebNextConfig({
           source,
           headers: privateAuthShellHeaders,
         })),
-        {
-          source: '/:locale(en|vi)?/wiki/:mode(s|p)/:path*',
+        ...[
+          '/:locale(en|vi)?/wiki/:mode(s|p)/:path*',
+          '/api/v1/wiki/share/exchange',
+        ].map((source) => ({
+          source,
           headers: Object.entries(publicWikiHeaders).map(([key, value]) => ({
             key,
             value,
           })),
-        },
+        })),
         ...['/:locale?/sso/consent'].map((source) => ({
           source,
           headers: [

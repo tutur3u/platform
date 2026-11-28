@@ -23113,6 +23113,12 @@
       "title_placeholder": "Tiêu đề trang",
       "unsaved": "Chưa lưu"
     },
+    "public_share": {
+      "javascript_required": "Cần bật JavaScript để mở liên kết chia sẻ Wiki này.",
+      "opening": "Đang mở Wiki được chia sẻ…",
+      "title": "Wiki được chia sẻ",
+      "unavailable": "Liên kết chia sẻ này không khả dụng."
+    },
     "reader": {
       "backlinks": "Liên kết đến trang này",
       "edit": "Chỉnh sửa",

@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 951,
+    "total": 952,
     "categories": {
-      "api": 740,
+      "api": 741,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 179,
-      "route": 5,
+      "page": 180,
+      "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 939 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 940 }
   },
   "routes": [
     {
@@ -1398,14 +1398,6 @@
       "cronOwner": null
     },
     {
-      "pattern": "/[locale]/wiki/s/[token]/[[...path]]",
-      "source": "apps/web/src/app/[locale]/(marketing)/wiki/s/[token]/[[...path]]/route.ts",
-      "category": "route",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
       "pattern": "/[locale]/women-in-tech/opengraph-image.jpg",
       "source": "apps/web/src/app/[locale]/(marketing)/women-in-tech/opengraph-image.jpg",
       "category": "metadata",
@@ -1432,6 +1424,14 @@
     {
       "pattern": "/[locale]/worlds",
       "source": "apps/web/src/app/[locale]/(marketing)/worlds/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/wiki/s",
+      "source": "apps/web/src/app/[locale]/(public-wiki-entry)/wiki/s/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4296,6 +4296,14 @@
     {
       "pattern": "/api/v1/webhooks/sepay/[token]",
       "source": "apps/web/src/app/api/v1/webhooks/sepay/[token]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/wiki/share/exchange",
+      "source": "apps/web/src/app/api/v1/wiki/share/exchange/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

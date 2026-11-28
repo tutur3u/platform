@@ -47,22 +47,21 @@ lives in `apps/database/supabase/tests/wiki-page-write-repair.sql`.
 ## Public share links
 
 Space managers create, copy, regenerate and revoke links in the Wiki share dialog.
-A link at `/{locale}/wiki/s/{token}` can include a page path. Web exchanges the
-token for a Secure, HttpOnly, SameSite=Lax session cookie and sends a 303 to
-`/{locale}/wiki/p/{space-ref}` with the same page path. The space reference is
-an opaque ID. A token-free reader URL requires its space-scoped cookie.
+A link at `https://tuturuuu.com/{locale}/wiki/s#<token>` keeps the token in
+the browser fragment. JavaScript clears the fragment and sends the token in
+a same-origin JSON POST. Web sets a Secure, HttpOnly, SameSite=Lax session
+cookie and the browser opens `/{locale}/wiki/p/{space-ref}`. The space reference
+is an opaque ID. The reader URL requires its space-scoped cookie. Old
+token-bearing paths return 404 without a lookup.
 
 The reader checks the grant against the space's current token on every request.
 Revoking or regenerating the link, archiving the space, or changing its visibility
 away from `public` invalidates the old grant. Legacy API-only tokens need to be
-regenerated before opening a public reader link. The capability URL and reader
+regenerated before opening a public reader link. The entry, exchange and reader
 responses use `Referrer-Policy: no-referrer` and `Cache-Control: private, no-store`.
-Anonymous navigation coverage lives in `apps/web/src/lib/wiki/public-share.test.tsx`.
-
-For rollout, verify that ingress, Worker invocation logs, origin logs and
-telemetry exclude or redact requests to `/{locale}/wiki/s/*` before distributing
-live links. Use a disposable synthetic token and confirm its absence from logged
-request URLs, redirects, and Referer values.
+The exchange follows the standard API ingress limits. The token stays out of
+request URLs, and exchange responses and errors omit it. Anonymous navigation
+coverage lives in `apps/web/src/lib/wiki/public-share.test.tsx`.
 
 ## Rendering safety
 

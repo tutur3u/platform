@@ -92,8 +92,9 @@ describe('web next config headers', () => {
 
 describe('Wiki capability response headers', () => {
   it.each([
-    '/en/wiki/s/example-token',
+    '/en/wiki/s',
     '/vi/wiki/s/example-token/guides/start',
+    '/api/v1/wiki/share/exchange',
     '/wiki/p/example-ref',
   ])(
     'keeps %s private and suppresses referrers and indexing',

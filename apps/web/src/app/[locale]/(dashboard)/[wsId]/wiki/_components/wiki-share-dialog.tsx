@@ -51,9 +51,7 @@ export function WikiShareDialog({
   const hasLink = shareLink.data?.has_share_link ?? space.hasShareLink;
   const token = shareLink.data?.share_token;
   const linkUrl =
-    open && token && typeof window !== 'undefined'
-      ? `${window.location.origin}/${locale}/wiki/s/${token}`
-      : null;
+    open && token ? `https://tuturuuu.com/${locale}/wiki/s#${token}` : null;
 
   const update = useMutation({
     mutationFn: (payload: {

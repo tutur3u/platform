@@ -15,8 +15,10 @@ export async function handlePublicWikiRequest(request: NextRequest) {
   if (!match) return null;
 
   const [, mode, ref] = match;
-  if (!ref) return publicWikiNotFound();
+  if (mode === 's' && (ref || request.nextUrl.searchParams.has('token')))
+    return publicWikiNotFound();
   if (mode === 'p') {
+    if (!ref) return publicWikiNotFound();
     const grant = request.cookies.get(WIKI_READER_COOKIE)?.value;
     // Reject before a streaming shell can commit a 200 response.
     if (!(await authorizePublicWikiReader(ref, grant)))

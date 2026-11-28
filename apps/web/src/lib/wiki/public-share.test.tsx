@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicWikiReader } from '../../app/[locale]/(marketing)/wiki/_components/public-wiki-reader';
-import { GET } from '../../app/[locale]/(marketing)/wiki/s/[token]/[[...path]]/route';
+import { POST } from '../../app/api/v1/wiki/share/exchange/route';
 import {
   authorizePublicWikiReader,
   publicWikiNotFound,
@@ -74,15 +74,21 @@ const page = {
   icon: null,
 };
 
-function exchange(candidate = token, path?: string[]) {
-  const url = new URL(`https://tuturuuu.com/en/wiki/s/${candidate}`);
-  return GET(new Request(url), {
-    params: Promise.resolve({
-      locale: 'en',
-      token: candidate,
-      ...(path && { path }),
-    }),
-  });
+const origin = 'https://tuturuuu.com';
+const exchangeUrl = `${origin}/api/v1/wiki/share/exchange`;
+
+function exchange(candidate = token, from = origin, type = 'application/json') {
+  return POST(
+    new NextRequest(exchangeUrl, {
+      method: 'POST',
+      headers: {
+        Origin: from,
+        'Content-Type': type,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body: JSON.stringify({ token: candidate, locale: 'en' }),
+    })
+  );
 }
 
 function readerRequest(grant: string | undefined, pathname = base) {
@@ -121,13 +127,13 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('anonymous public Wiki share', () => {
-  it('uses a scoped session cookie and a token-free 303 before rendering', async () => {
-    const response = await exchange(token, ['guides', 'setup']);
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(`${base}/guides/setup`);
+  it('sets a scoped session cookie and returns a token-free reader URL', async () => {
+    const response = await exchange();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(await response.json()).toEqual({ href: base });
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(await response.text()).toBe('');
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(String(mocks.fetch.mock.calls[0]?.[0])).not.toContain(token);
 
@@ -168,9 +174,35 @@ describe('anonymous public Wiki share', () => {
     await expectSame404(await exchange(createWikiShareToken(otherId)));
     await expectSame404(await exchange(createWikiShareToken(id)));
     await expectSame404(await exchange('malformed'));
-    await expectSame404(await exchange(token, ['guides/setup']));
     expect(mocks.getWikiPage).not.toHaveBeenCalled();
     expect(mocks.listWikiPages).not.toHaveBeenCalled();
+  });
+
+  it('rejects cross-origin and non-JSON posts before accessing the database', async () => {
+    expect((await exchange(token, 'https://other.example')).status).toBe(403);
+    expect((await exchange(token, 'null')).status).toBe(403);
+    expect((await exchange(token, origin, 'text/plain')).status).toBe(415);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('serves the fragment landing page and rejects legacy URLs without a lookup', async () => {
+    const landing = await proxyPublicPageRequest(
+      readerRequest(undefined, '/en/wiki/s')
+    );
+    expect(landing?.status).toBe(200);
+    expect(landing?.headers.get('referrer-policy')).toBe('no-referrer');
+    for (const path of [
+      `/en/wiki/s/${token}`,
+      `/en/wiki/s/${token}/guides/setup`,
+      `/en/wiki/s?token=${token}`,
+    ]) {
+      const response = await proxyPublicPageRequest(
+        readerRequest(undefined, path)
+      );
+      expect(response).not.toBeNull();
+      if (response) await expectSame404(response);
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it.each([

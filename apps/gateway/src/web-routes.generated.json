@@ -1767,6 +1767,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/wiki/share/exchange"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspace-domains/resolve"
     },
     {
@@ -4637,17 +4642,17 @@
     {
       "family": "web-rest",
       "localized": true,
-      "pattern": "/wiki/s/[token]/[[...path]]"
-    },
-    {
-      "family": "web-rest",
-      "localized": true,
       "pattern": "/workshops/edufest-2026/prep/[[...path]]"
     },
     {
       "family": "web-rest",
       "localized": true,
       "pattern": "/worlds"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
+      "pattern": "/wiki/s"
     },
     {
       "family": "web-rest",

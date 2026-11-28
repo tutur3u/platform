@@ -23106,6 +23106,12 @@
       "title_placeholder": "Page title",
       "unsaved": "Unsaved changes"
     },
+    "public_share": {
+      "javascript_required": "JavaScript is needed to open this Wiki share link.",
+      "opening": "Opening shared Wiki…",
+      "title": "Shared Wiki",
+      "unavailable": "This share link is unavailable."
+    },
     "reader": {
       "backlinks": "Linked from",
       "edit": "Edit",
