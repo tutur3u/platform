@@ -3,6 +3,11 @@ const { test } = require('node:test');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const GUARD = "steps.no-downgrade.outputs.deploy == 'true'";
+const LIVE = "vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'";
+const PUBLISH = "steps.coordinator.outputs.publish != 'false'";
+const WRITE = `${PUBLISH} && ${GUARD} && ${LIVE}`;
+const COORDINATED =
+  "(vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')";
 
 test('gateway uploads only through cf when GATEWAY_CF_VERSION_UPLOAD_LIVE', () => {
   const workflow = readWorkflow('web-opennext.yaml');
@@ -17,10 +22,7 @@ test('gateway uploads only through cf when GATEWAY_CF_VERSION_UPLOAD_LIVE', () =
   assert.equal(uploads.length, 1);
   const [cfUpload] = uploads;
   assert.ok(cfUpload.name.includes('cf prebuilt'));
-  assert.equal(
-    cfUpload.if,
-    `${GUARD} && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'`
-  );
+  assert.equal(cfUpload.if, WRITE);
   assert.ok(cfUpload.run.includes('GATEWAY_VERSION_ID=$version'));
   // One account source: the workflow-level CLOUDFLARE_ACCOUNT_ID.
   assert.equal(cfUpload.env.CLOUDFLARE_ACCOUNT_ID, undefined);
@@ -34,10 +36,7 @@ test('gateway traffic moves only through cf', () => {
   );
   assert.equal(traffic.length, 1);
   // CI never moves gateway traffic unless the cf flag is explicitly set.
-  assert.equal(
-    traffic[0].if,
-    `${GUARD} && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'`
-  );
+  assert.equal(traffic[0].if, WRITE);
   assert.ok(traffic[0].run.includes('assert-current'));
   // Only the retryable exit code (75) repeats the request.
   assert.match(traffic[0].run, /test "\$status" -ne 75/);
@@ -101,9 +100,17 @@ test('the no-downgrade guard runs after capture and gates every write', () => {
         s.run?.includes('gateway-cf-publication.mjs serve ')
     );
   assert.equal(writes.length, 2);
+  const begin = index((s) => s.id === 'coordinator');
+  assert.ok(begin > guard && begin < writes[0].i);
+  assert.equal(steps[begin].with.phase, 'begin');
+  assert.equal(steps[begin].if, `${GUARD} && ${LIVE} && ${COORDINATED}`);
   for (const { s, i } of writes) {
     assert.ok(i > guard, s.name);
-    assert.ok(s.if?.startsWith(`${GUARD} && `), s.name);
+    assert.equal(s.if, WRITE, s.name);
+    const check = steps[i - 1];
+    assert.equal(check.uses, './.github/actions/deploy-coordinator');
+    assert.equal(check.with.phase, 'check');
+    assert.equal(check.if, `${WRITE} && ${COORDINATED}`);
     // Existing preimage assertions stay in place.
     assert.ok(s.run.includes('assert-current'), s.name);
   }
