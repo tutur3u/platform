@@ -5,6 +5,7 @@ import {
   createClient,
   finish,
   heartbeat,
+  qualifiedAncestry,
   readConfig,
 } from './deploy-coordinator-client.mjs';
 
@@ -48,6 +49,25 @@ const PROD = '/v1/projects/calendar/environments/production';
 const created = (status = 'queued') => ({
   body: { deployment: { id: ID, status }, created: true },
 });
+const candidateSha = 'a'.repeat(40);
+const liveSha = 'b'.repeat(40);
+const queuedSha = 'c'.repeat(40);
+const upskiiEnv = {
+  DC_PROJECT: 'upskii',
+  GITHUB_SHA: candidateSha,
+  DC_UPSKII_LIVE_SHA: liveSha,
+  DC_ARTIFACT_KIND: 'actions',
+  DC_ARTIFACT_ID: 'receipt',
+  DC_ARTIFACT_DIGEST: `sha256:${'d'.repeat(64)}`,
+};
+const readyQueue = { body: { currentSha: liveSha, queuedShas: [queuedSha] } };
+function upskiiGit(args) {
+  if (args[1] === 'HEAD') return { status: 0, stdout: candidateSha };
+  if (args[1] === '--is-shallow-repository')
+    return { status: 0, stdout: 'false' };
+  return { status: args[2] === candidateSha && args[3] === liveSha ? 1 : 0 };
+}
+
 const grant = {
   jobId: ID,
   attemptId: 'attempt-1',
@@ -58,7 +78,7 @@ const grant = {
   leaseDeadline: '2026-11-20T12:05:00.000Z',
 };
 
-function run(env, routes) {
+function run(env, routes, git) {
   const server = fakeServer(routes);
   const logs = [];
   const slept = [];
@@ -70,6 +90,7 @@ function run(env, routes) {
   const client = createClient({
     env: { ...ENV, ...env },
     fetch: server.fetch,
+    git,
     sleep,
     log: (line) => logs.push(line),
   });
@@ -233,7 +254,7 @@ describe('deploy coordinator client', () => {
 
   test('Upskii production enforce requires a grant even before the first wait', async () => {
     const upskii = PROD.replace('/calendar/', '/upskii/');
-    const env = { DC_PROJECT: 'upskii' };
+    const env = upskiiEnv;
     for (const [registration, claim, reason] of [
       [
         { status: 503, body: { error: 'COORDINATOR_OFF' } },
@@ -251,16 +272,89 @@ describe('deploy coordinator client', () => {
         /claim failed/,
       ],
     ]) {
-      const h = run(env, {
-        [`POST ${upskii}/deployments`]: [registration],
-        ...(claim && { [`POST ${upskii}/deployments/:id/claim`]: [claim] }),
-      });
+      const h = run(
+        env,
+        {
+          [`POST ${upskii}/deployments`]: [registration],
+          ...(claim && {
+            [`GET ${upskii}/ready`]: [readyQueue],
+            [`POST ${upskii}/deployments/:id/claim`]: [claim],
+          }),
+        },
+        upskiiGit
+      );
       await assert.rejects(begin(h.client, h.deps), reason);
       assert.equal(h.state.value, null);
       assert.equal(h.state.heartbeats, 0);
-      assert.ok(h.server.calls.length <= 7);
+      assert.ok(h.server.calls.length <= 8);
       assert.ok(!h.server.calls.some((call) => call.path.endsWith('/skip')));
     }
+  });
+
+  test('Upskii submits only sealed qualification and computed ancestry', async () => {
+    const upskii = PROD.replace('/calendar/', '/upskii/');
+    const h = run(
+      upskiiEnv,
+      {
+        [`POST ${upskii}/deployments`]: [created()],
+        [`GET ${upskii}/ready`]: [readyQueue],
+        [`POST ${upskii}/deployments/:id/claim`]: [
+          {
+            body: {
+              decision: 'granted',
+              grant: { ...grant, targetLockId: 'upskii:production:default' },
+            },
+          },
+        ],
+      },
+      upskiiGit
+    );
+    const result = await begin(h.client, h.deps);
+    assert.equal(result.publish, true);
+    const calls = h.server.calls.filter((call) => call.path.startsWith(upskii));
+    assert.deepEqual(
+      calls.map((call) => call.init.method),
+      ['POST', 'GET', 'POST']
+    );
+    assert.deepEqual(JSON.parse(calls[0].init.body).artifact, {
+      kind: 'actions',
+      id: 'receipt',
+      digest: upskiiEnv.DC_ARTIFACT_DIGEST,
+    });
+    assert.deepEqual(JSON.parse(calls[2].init.body).proof, {
+      liveSha,
+      ancestors: [liveSha, queuedSha],
+      coveredByLive: false,
+    });
+    assert.equal(calls[2].init.redirect, 'error');
+  });
+
+  test('qualification rejects stale live readback and incomplete history', () => {
+    const input = {
+      candidateSha,
+      liveSha,
+      recordedSha: liveSha,
+      queuedShas: [queuedSha],
+    };
+    assert.throws(
+      () => qualifiedAncestry({ ...input, recordedSha: queuedSha }, upskiiGit),
+      /LIVE_SHA_NEEDS_RECONCILIATION/
+    );
+    assert.throws(
+      () =>
+        qualifiedAncestry(input, (args) =>
+          args[1] === '--is-shallow-repository'
+            ? { status: 0, stdout: 'true' }
+            : upskiiGit(args)
+        ),
+      /QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT/
+    );
+    assert.deepEqual(
+      qualifiedAncestry(input, (args) =>
+        args[0] === 'merge-base' ? { status: 0 } : upskiiGit(args)
+      ),
+      { liveSha, ancestors: [], coveredByLive: true }
+    );
   });
 
   test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {

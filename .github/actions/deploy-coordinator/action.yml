@@ -53,16 +53,24 @@ inputs:
     description: finish only; the published deployment URL
     required: false
     default: ''
+  upskii-live-sha:
+    description: Upskii production begin only; SHA from fresh production readback
+    required: false
+    default: ''
+  upskii-failure-safe:
+    description: Upskii production finish only; true only after confirmed unchanged or restored state
+    required: false
+    default: 'false'
   artifact-kind:
-    description: finish only; artifact kind, for example worker-version
+    description: Upskii begin or finish; artifact kind, for example worker-version
     required: false
     default: ''
   artifact-id:
-    description: finish only; provider artifact or version id
+    description: Upskii begin or finish; sealed artifact or provider version id
     required: false
     default: ''
   artifact-digest:
-    description: finish only; sha256 digest of the artifact, when known
+    description: Upskii begin or finish; sha256 digest of the artifact, when known
     required: false
     default: ''
 outputs:
@@ -87,6 +95,7 @@ runs:
         DC_ENVIRONMENT: ${{ inputs.environment }}
         DC_LANE: ${{ inputs.lane }}
         DC_SHA: ${{ inputs.sha }}
+        DC_UPSKII_LIVE_SHA: ${{ inputs.upskii-live-sha }}
         DC_PLAN_DIGEST: ${{ inputs.plan-digest }}
         DC_PLAN_URL: ${{ inputs.plan-url }}
         DC_MAX_WAIT_MINUTES: ${{ inputs.max-wait-minutes }}
@@ -96,7 +105,7 @@ runs:
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
       run: |
-        node "${GITHUB_WORKSPACE}/scripts/ci/deploy-coordinator-client.mjs" begin
+        node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" begin
     - if: inputs.phase == 'check'
       shell: bash
       env:
@@ -114,7 +123,7 @@ runs:
         DC_ARTIFACT_KIND: ${{ inputs.artifact-kind }}
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
-      run: node "${GITHUB_WORKSPACE}/scripts/ci/deploy-coordinator-client.mjs" check
+      run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" check
     - if: inputs.phase == 'finish'
       shell: bash
       env:
@@ -123,6 +132,7 @@ runs:
         DC_PROJECT: ${{ inputs.project }}
         DC_ENVIRONMENT: ${{ inputs.environment }}
         DC_LANE: ${{ inputs.lane }}
+        DC_UPSKII_FAILURE_SAFE: ${{ inputs.upskii-failure-safe }}
         DC_SHA: ${{ inputs.sha }}
         DC_PLAN_DIGEST: ${{ inputs.plan-digest }}
         DC_PLAN_URL: ${{ inputs.plan-url }}
@@ -132,7 +142,7 @@ runs:
         DC_ARTIFACT_KIND: ${{ inputs.artifact-kind }}
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
-      run: node "${GITHUB_WORKSPACE}/scripts/ci/deploy-coordinator-client.mjs" finish || true
+      run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" finish || true
     - if: inputs.phase != 'begin' && inputs.phase != 'check' && inputs.phase != 'finish'
       shell: bash
       env:

@@ -6,7 +6,7 @@
 //   heartbeat internal background loop started by begin
 // DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce. Production enforce blocks a known
 // stop or busy lane and warns on coordinator errors before a queue is known.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -70,6 +70,58 @@ function warnBypass(log, reason) {
   );
 }
 
+const isUpskiiProduction = (config) =>
+  config.project === 'upskii' && config.environment === 'production';
+
+const commitSha = /^[0-9a-f]{40}$/;
+
+export function qualifiedAncestry(
+  { candidateSha, liveSha, recordedSha, queuedShas },
+  git = (args) => spawnSync('git', args, { encoding: 'utf8', timeout: 10_000 })
+) {
+  if (
+    !commitSha.test(candidateSha) ||
+    !commitSha.test(liveSha) ||
+    !Array.isArray(queuedShas) ||
+    queuedShas.length > 20 ||
+    queuedShas.some((sha) => typeof sha !== 'string' || !commitSha.test(sha))
+  )
+    throw new AdmissionBlocked('INVALID_QUALIFICATION_ANCHORS');
+  if (recordedSha !== null && recordedSha !== liveSha)
+    throw new AdmissionBlocked('LIVE_SHA_NEEDS_RECONCILIATION');
+
+  const head = git(['rev-parse', 'HEAD']);
+  const shallow = git(['rev-parse', '--is-shallow-repository']);
+  if (
+    head.status !== 0 ||
+    head.stdout.trim() !== candidateSha ||
+    shallow.status !== 0 ||
+    shallow.stdout.trim() !== 'false'
+  )
+    throw new AdmissionBlocked('QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT');
+
+  const includes = (ancestor, descendant) => {
+    const result = git(['merge-base', '--is-ancestor', ancestor, descendant]);
+    if (result.status !== 0 && result.status !== 1)
+      throw new AdmissionBlocked('QUALIFICATION_ANCESTRY_UNAVAILABLE');
+    return result.status === 0;
+  };
+  if (!includes(candidateSha, 'origin/main'))
+    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_OFF_MAIN');
+  const coveredByLive = includes(candidateSha, liveSha);
+  if (coveredByLive) return { liveSha, ancestors: [], coveredByLive };
+  if (!includes(liveSha, candidateSha))
+    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_DIVERGED');
+
+  const needed = new Set(queuedShas);
+  needed.delete(liveSha);
+  const ancestors = [
+    liveSha,
+    ...[...needed].filter((sha) => includes(sha, candidateSha)),
+  ];
+  return { liveSha, ancestors, coveredByLive };
+}
+
 export function readConfig(env) {
   const mode = ['observe', 'enforce'].includes(env.DEPLOY_COORDINATOR_MODE)
     ? env.DEPLOY_COORDINATOR_MODE
@@ -84,6 +136,9 @@ export function readConfig(env) {
     environment: env.DC_ENVIRONMENT || '',
     lane: env.DC_LANE || '',
     sha: env.DC_SHA || '',
+    candidateSha: env.GITHUB_SHA || '',
+    liveSha: env.DC_UPSKII_LIVE_SHA || '',
+    failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
     plan: env.DC_PLAN_DIGEST
       ? {
           source: env.DC_PLAN_SOURCE || 'affected-planner',
@@ -109,7 +164,7 @@ export function readConfig(env) {
   };
 }
 
-export function createClient({ env, fetch, sleep, log }) {
+export function createClient({ env, fetch, sleep, log, git }) {
   const config = readConfig(env);
   const base = `${config.origin}/v1/projects/${encodeURIComponent(config.project)}/environments/${encodeURIComponent(config.environment)}`;
 
@@ -134,6 +189,7 @@ export function createClient({ env, fetch, sleep, log }) {
         const response = await fetch(url, {
           ...init,
           signal: AbortSignal.timeout(15_000),
+          redirect: 'error',
         });
         const text = await response.text();
         let body = null;
@@ -152,20 +208,38 @@ export function createClient({ env, fetch, sleep, log }) {
     return last;
   }
 
-  async function post(path, body) {
+  async function ciRequest(path, init) {
     const token = await idToken();
     if (!token) return { ok: false, status: 0, body: { error: 'NO_ID_TOKEN' } };
     return request(`${base}${path}`, {
-      method: 'POST',
+      ...init,
       headers: {
         Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+        ...(init.body && { 'Content-Type': 'application/json' }),
       },
-      body: JSON.stringify(body),
     });
   }
 
-  return { config, post, log };
+  async function proof() {
+    const ready = await ciRequest('/ready', { method: 'GET' });
+    if (!ready.ok)
+      throw new AdmissionBlocked(
+        `Qualification lookup failed (${describe(ready)})`
+      );
+    return qualifiedAncestry(
+      {
+        candidateSha: config.candidateSha,
+        liveSha: config.liveSha,
+        recordedSha: ready.body?.currentSha,
+        queuedShas: ready.body?.queuedShas,
+      },
+      git
+    );
+  }
+
+  const post = (path, body) =>
+    ciRequest(path, { method: 'POST', body: JSON.stringify(body) });
+  return { config, post, proof, log };
 }
 
 const describe = (response) =>
@@ -174,11 +248,7 @@ const describe = (response) =>
 // Returns { publish, deploymentId, grant }. publish is false only in enforce
 // mode when the coordinator durably answered superseded, held or terminal.
 function requiresGrant(config) {
-  return (
-    config.mode === 'enforce' &&
-    config.environment === 'production' &&
-    config.project === 'upskii'
-  );
+  return config.mode === 'enforce' && isUpskiiProduction(config);
 }
 
 export async function begin(
@@ -200,7 +270,15 @@ export async function begin(
     return proceed('DEPLOY_COORDINATOR_ORIGIN is not an https origin');
   if (!config.project || !config.environment)
     return proceed('project and environment inputs are required');
-  const body = { plan: config.plan };
+  const qualified = isUpskiiProduction(config);
+  if (qualified && !/^sha256:[0-9a-f]{64}$/.test(config.artifact?.digest ?? ''))
+    return proceed(
+      'Upskii qualification requires an exact sealed artifact digest'
+    );
+  const body = {
+    plan: config.plan,
+    ...(qualified && { artifact: config.artifact }),
+  };
   if (config.environment === 'preview') {
     body.sha = config.sha;
     body.lane = config.lane;
@@ -242,8 +320,17 @@ export async function begin(
     throw new AdmissionBlocked(reason);
   };
   for (;;) {
+    let proof;
+    if (qualified) {
+      try {
+        proof = await client.proof();
+      } catch (error) {
+        return uncoordinated(error.message);
+      }
+    }
     const claimed = await post(`/deployments/${id}/claim`, {
       workerId: config.workerId,
+      ...(proof && { proof }),
     });
     if (!claimed.ok || !claimDecisions.has(claimed.body?.decision)) {
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
@@ -253,7 +340,14 @@ export async function begin(
     if (answer.decision === 'granted') {
       let stateWritten = false;
       try {
-        if (!validGrant(answer.grant, now())) throw new Error('Invalid grant');
+        if (
+          !validGrant(answer.grant, now()) ||
+          (qualified &&
+            (answer.grant.jobId !== id ||
+              answer.grant.targetLockId !== 'upskii:production:default' ||
+              answer.grant.workerId !== config.workerId))
+        )
+          throw new Error('Invalid grant');
         writeState({
           deploymentId: id,
           grant: answer.grant,
@@ -370,11 +464,14 @@ export async function finish(
       url: client.config.url,
       artifact: client.config.artifact,
       failureReason: outcome === 'failed' ? 'JOB_FAILED' : null,
+      ...(isUpskiiProduction(client.config) && {
+        failureSafe: client.config.failureSafe,
+      }),
     }
   );
   client.log(
     response.ok
-      ? `Deploy coordinator: recorded ${outcome}.`
+      ? `Deploy coordinator: recorded ${response.body?.status ?? outcome}.`
       : `Deploy coordinator: completion not recorded (${describe(response)}).`
   );
   return outcome;

@@ -152,6 +152,20 @@ The trust flag stays off until the Upskii producer and executor implement
 this protocol. The existing protected workflow identity authenticates the
 ancestry report. A GitHub run number carries no ancestry evidence.
 
+### Upskii action inputs
+
+The Upskii publisher passes its immutable build receipt as `artifact-kind`,
+`artifact-id` and `artifact-digest` to the coordinator action's `begin` phase.
+It passes a freshly verified provider SHA as `upskii-live-sha` and uses a full
+checkout of the run SHA with an updated `origin/main`. The action reads the
+ready queue and computes ancestry for that snapshot before submitting a claim.
+If the recorded live SHA changes, refresh provider readback before retrying.
+
+At `finish`, set `upskii-failure-safe` to `true` only when readback proves the
+previous release remained live or was restored. An uncertain result leaves
+the coordinator stopped for reconciliation. Pin the reusable action by commit
+from an external repository.
+
 ### Upskii enforcement criteria
 
 Keep `DEPLOY_COORDINATOR_UPSKII_ENABLED` off until the Upskii workflow sends
