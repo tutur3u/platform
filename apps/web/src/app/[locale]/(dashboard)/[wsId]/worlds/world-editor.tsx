@@ -1,22 +1,21 @@
 'use client';
 
-import { Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import type { World, WorldObject } from '@tuturuuu/worlds';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WorldDraft } from '@/lib/worlds/draft-geometry';
 import { saveWorldDraft } from './draft-actions';
+import { WorldFloorPlanPreview } from './world-floor-plan-preview';
+import { WorldGenerationPanel } from './world-generation-panel';
+import { WorldHostingNotice } from './world-hosting-notice';
+import { selectClass, WorldObjectForm } from './world-object-form';
 import {
-  geometryFields,
-  headings,
-  validateObjectGeometry,
-} from '@/lib/worlds/object-geometry';
-
-const selectClass =
-  'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring';
+  isSaveLocked,
+  type SaveState,
+  WorldSaveStatus,
+} from './world-save-status';
 
 export function DraftLoadError() {
   const t = useTranslations('worlds.editor');
@@ -34,18 +33,6 @@ export function DraftLoadError() {
   );
 }
 
-type SaveState =
-  | {
-      kind:
-        | 'idle'
-        | 'saving'
-        | 'saved'
-        | 'invalid'
-        | 'unavailable'
-        | 'forbidden';
-    }
-  | { kind: 'stale'; latest: WorldDraft };
-
 export function WorldEditor({
   wsId,
   initial,
@@ -60,13 +47,17 @@ export function WorldEditor({
   const [selectedId, setSelectedId] = useState(
     initial.world.objects[0]?.id ?? ''
   );
+  const [review, setReview] = useState<World | null>(null);
   const inFlight = useRef(false);
   const { world } = draft;
   const selected = world.objects.find(({ id }) => id === selectedId);
-  const locked =
-    state.kind === 'saving' ||
-    state.kind === 'stale' ||
-    state.kind === 'forbidden';
+  const locked = isSaveLocked(state);
+
+  function select(id: string) {
+    if (locked) return;
+    setSelectedId(id);
+    setState({ kind: 'idle' });
+  }
 
   async function save(next: WorldObject) {
     if (locked || inFlight.current) return;
@@ -100,179 +91,94 @@ export function WorldEditor({
   return (
     <section
       aria-label={t('title')}
-      className="mx-auto w-full max-w-3xl space-y-6 pb-8"
+      className="mx-auto w-full max-w-6xl space-y-4 pb-8"
     >
-      <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">{t('sample')}</h2>
-          <p className="text-muted-foreground text-sm">
-            {t('bounds', {
-              width: world.bounds.width,
-              depth: world.bounds.depth,
-            })}
-          </p>
-        </div>
-        {selected ? (
-          <>
-            <div className="grid gap-2">
-              <Label htmlFor="world-object">{t('object')}</Label>
-              <select
-                id="world-object"
-                className={selectClass}
-                disabled={locked}
-                value={selectedId}
-                onChange={(event) => {
-                  setSelectedId(event.target.value);
-                  setState({ kind: 'idle' });
-                }}
+      <WorldHostingNotice />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6 lg:col-span-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold">
+              {review ? t('review_title') : t('sample')}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              {t('bounds', {
+                width: (review ?? world).bounds.width,
+                depth: (review ?? world).bounds.depth,
+              })}
+            </p>
+          </div>
+          {review && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dynamic-orange/30 bg-dynamic-orange/10 px-3 py-2 text-sm">
+              <p>{t('review_unsaved')}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setReview(null)}
               >
-                {world.objects.map(({ id }) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
+                {t('review_exit')}
+              </Button>
             </div>
-            <ObjectForm
-              key={loadedRevision + ':' + selected.id}
-              object={selected}
-              bounds={world.bounds}
-              disabled={locked}
-              saving={state.kind === 'saving'}
-              onEdit={() => setState({ kind: 'idle' })}
-              onSave={save}
-            />
-          </>
-        ) : (
-          <p className="text-muted-foreground text-sm">{t('empty')}</p>
-        )}
-        {state.kind === 'saved' && <p role="status">{t('saved')}</p>}
-        {state.kind === 'invalid' && <p role="alert">{t('invalid_draft')}</p>}
-        {state.kind === 'unavailable' && <p role="alert">{t('save_failed')}</p>}
-        {state.kind === 'forbidden' && (
-          <p role="alert">{t('save_forbidden')}</p>
-        )}
-        {state.kind === 'stale' && (
-          <div className="space-y-2">
-            <p role="alert">{t('stale')}</p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setDraft(state.latest);
-                setLoadedRevision(state.latest.revision);
+          )}
+          <WorldFloorPlanPreview
+            key={review ? 'review' : 'draft'}
+            world={review ?? world}
+            selectedId={review ? undefined : selectedId}
+            disabled={locked}
+            preview={Boolean(review)}
+            onSelect={review ? undefined : select}
+          />
+        </div>
+        <div className="space-y-4">
+          <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
+            {selected ? (
+              <>
+                <div className="grid gap-2">
+                  <Label htmlFor="world-object">{t('object')}</Label>
+                  <select
+                    id="world-object"
+                    className={selectClass}
+                    disabled={locked}
+                    value={selectedId}
+                    onChange={(event) => select(event.target.value)}
+                  >
+                    {world.objects.map(({ id }) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <WorldObjectForm
+                  key={loadedRevision + ':' + selected.id}
+                  object={selected}
+                  bounds={world.bounds}
+                  disabled={locked}
+                  saving={state.kind === 'saving'}
+                  onEdit={() => setState({ kind: 'idle' })}
+                  onSave={save}
+                />
+              </>
+            ) : (
+              <p className="text-muted-foreground text-sm">{t('empty')}</p>
+            )}
+            <WorldSaveStatus
+              state={state}
+              onLoadLatest={(latest) => {
+                setDraft(latest);
+                setLoadedRevision(latest.revision);
                 setState({ kind: 'idle' });
               }}
-            >
-              {t('load_latest')}
-            </Button>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function ObjectForm({
-  object,
-  bounds,
-  disabled,
-  saving,
-  onEdit,
-  onSave,
-}: {
-  object: WorldObject;
-  bounds: World['bounds'];
-  disabled: boolean;
-  saving: boolean;
-  onEdit: () => void;
-  onSave: (object: WorldObject) => void;
-}) {
-  const t = useTranslations('worlds.editor');
-  const [status, setStatus] = useState<
-    'idle' | 'invalid_numbers' | 'outside_bounds'
-  >('idle');
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const result = validateObjectGeometry(
-      new FormData(event.currentTarget),
-      object,
-      bounds
-    );
-    if (result.status !== 'valid') {
-      setStatus(result.status);
-      return;
-    }
-
-    onSave(result.object);
-    setStatus('idle');
-  }
-
-  const invalid = status === 'invalid_numbers' || status === 'outside_bounds';
-
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={handleSubmit}
-      onChange={() => {
-        setStatus('idle');
-        onEdit();
-      }}
-      aria-busy={saving}
-      noValidate
-    >
-      <fieldset
-        disabled={disabled}
-        aria-describedby={invalid ? 'world-geometry-status' : undefined}
-        className="grid grid-cols-2 gap-4 sm:grid-cols-3"
-      >
-        <legend className="sr-only">{t('geometry')}</legend>
-        {geometryFields.map((field) => (
-          <div key={field} className="min-w-0 space-y-2">
-            <Label htmlFor={`world-${field}`}>{t(field)}</Label>
-            <Input
-              id={`world-${field}`}
-              name={field}
-              type="number"
-              step="any"
-              defaultValue={object[field]}
             />
           </div>
-        ))}
-        <div className="min-w-0 space-y-2">
-          <Label htmlFor="world-heading">{t('heading')}</Label>
-          <select
-            id="world-heading"
-            name="heading"
-            className={selectClass}
-            defaultValue={object.heading}
-          >
-            {headings.map((heading) => (
-              <option key={heading} value={heading}>
-                {heading}°
-              </option>
-            ))}
-          </select>
+          <WorldGenerationPanel
+            wsId={wsId}
+            reviewing={Boolean(review)}
+            onReview={setReview}
+            onDiscard={() => setReview(null)}
+          />
         </div>
-      </fieldset>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={disabled}>
-          {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {t('save')}
-        </Button>
-        <p
-          id="world-geometry-status"
-          role="status"
-          className={
-            invalid
-              ? 'text-destructive text-sm'
-              : 'text-muted-foreground text-sm'
-          }
-        >
-          {status !== 'idle' && t(status)}
-        </p>
       </div>
-    </form>
+    </section>
   );
 }

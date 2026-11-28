@@ -20,15 +20,26 @@ async function EditorSkeleton() {
   const t = await getTranslations('worlds.editor');
   return (
     <LoadingRegion srLabel={t('loading')}>
-      <div className="mx-auto max-w-3xl space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-9 w-full" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          {['x', 'z', 'width', 'depth', 'elevation', 'heading'].map((field) => (
-            <Skeleton key={field} className="h-14 w-full" />
-          ))}
+      <div className="mx-auto w-full max-w-6xl space-y-4">
+        <Skeleton className="h-10 w-full" />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6 lg:col-span-2">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="aspect-video w-full" />
+          </div>
+          <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
+            <Skeleton className="h-9 w-full" />
+            <div className="grid grid-cols-2 gap-4">
+              {['x', 'z', 'width', 'depth', 'elevation', 'heading'].map(
+                (field) => (
+                  <Skeleton key={field} className="h-14 w-full" />
+                )
+              )}
+            </div>
+            <Skeleton className="h-9 w-28" />
+          </div>
         </div>
-        <Skeleton className="h-9 w-28" />
       </div>
     </LoadingRegion>
   );
