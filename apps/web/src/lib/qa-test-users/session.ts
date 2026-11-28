@@ -27,12 +27,62 @@ export interface QaSessionResult {
 }
 
 export interface QaSessionDeps {
-  store: QaStore;
+  store: Pick<QaStore, 'recordSession'>;
   admin: Pick<TypedSupabaseClient, 'auth'>;
   supabaseUrl: string;
   publishableKey: string;
   cookieOptions: (origin: string) => CookieOptions & { name?: string };
   fetch?: typeof fetch;
+}
+
+export class QaAuthRateLimitError extends Error {
+  constructor(readonly retryAfter: number) {
+    super('QA Auth verification is rate limited');
+  }
+}
+
+function sessionFailure(
+  stage: 'generateLink' | 'verifyOtp' | 'cookie',
+  error?: { status?: number; code?: string } | null,
+  retryAfter?: string | null
+): never {
+  const status = retryAfter !== undefined ? 429 : error?.status;
+  const providerStatus =
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 400 &&
+    status <= 599
+      ? status
+      : null;
+  const code = error?.code;
+  const providerCode =
+    code === 'over_request_rate_limit' ||
+    code === 'over_email_send_rate_limit' ||
+    code === 'otp_expired' ||
+    code === 'user_not_found' ||
+    code === 'unexpected_failure'
+      ? code
+      : null;
+  console.warn('QA auth session mint failed', {
+    stage,
+    providerStatus,
+    providerCode,
+  });
+  if (providerStatus === 429) {
+    const delay =
+      retryAfter && /^\d+$/.test(retryAfter)
+        ? Math.max(1, Number(retryAfter))
+        : retryAfter
+          ? Math.max(
+              1,
+              Math.ceil((Date.parse(retryAfter) - Date.now()) / 1_000)
+            )
+          : NaN;
+    throw new QaAuthRateLimitError(
+      Number.isSafeInteger(delay) && delay > 0 ? delay : 300
+    );
+  }
+  throw new QaStoreError('Unable to mint a QA session', 503);
 }
 
 function sameSite(
@@ -64,13 +114,14 @@ export async function mintQaSession(
   });
   const tokenHash = link.data?.properties?.hashed_token;
   if (link.error || link.data?.user?.id !== userId || !tokenHash)
-    throw new QaStoreError('Unable to mint a QA session', 503);
+    sessionFailure('generateLink', link.error);
 
   const jar = new Map<
     string,
     { name: string; value: string; options: CookieOptions }
   >();
   const options = deps.cookieOptions(origin);
+  let retryAfter: string | null | undefined;
   const client = createServerClient(deps.supabaseUrl, deps.publishableKey, {
     cookieOptions: options,
     cookies: {
@@ -83,8 +134,15 @@ export async function mintQaSession(
       },
     },
     global: {
-      fetch: (url, init) =>
-        (deps.fetch ?? fetch)(url, { ...init, redirect: 'error' }),
+      fetch: async (url, init) => {
+        const response = await (deps.fetch ?? fetch)(url, {
+          ...init,
+          redirect: 'error',
+        });
+        if (response.status === 429)
+          retryAfter = response.headers.get('Retry-After');
+        return response;
+      },
     },
   });
   const verified = await client.auth.verifyOtp({
@@ -93,14 +151,16 @@ export async function mintQaSession(
   });
   const session = verified.data.session;
   if (
+    retryAfter !== undefined ||
     verified.error ||
     verified.data.user?.id !== userId ||
     verified.data.user.app_metadata?.qa_test !== true ||
-    !session ||
-    jar.size === 0
+    !session
   ) {
-    throw new QaStoreError('Unable to mint a QA session', 503);
+    sessionFailure('verifyOtp', verified.error, retryAfter);
   }
+
+  if (jar.size === 0) sessionFailure('cookie');
 
   return {
     userId,

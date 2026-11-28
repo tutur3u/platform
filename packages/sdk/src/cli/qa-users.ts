@@ -1,4 +1,6 @@
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import type {
   CreateQaUsersResult,
   QaSessionResult,
@@ -215,10 +217,23 @@ async function session(options: QaCliOptions, deps: QaCliDeps, id?: string) {
   if (format !== 'storage-state' && format !== 'tokens')
     throw new Error('--format must be storage-state or tokens.');
   const origin = getFlag(options.flags, 'origin');
-  const result = await options.client.qa.users.session(
-    userId,
-    origin ? { origin } : {}
-  );
+  const mint = () =>
+    options.client.qa.users.session(userId, origin ? { origin } : {});
+  const result = await mint().catch(async (error: unknown) => {
+    if (
+      !(error instanceof InternalApiError) ||
+      error.status !== 429 ||
+      error.code !== 'QA_AUTH_RATE_LIMITED' ||
+      typeof error.retryAfter !== 'number' ||
+      !Number.isFinite(error.retryAfter) ||
+      error.retryAfter <= 0 ||
+      error.retryAfter > 300
+    ) {
+      throw error;
+    }
+    await delay(Math.ceil(error.retryAfter) * 1_000);
+    return mint();
+  });
   if (result.userId !== userId || !RUN_ID.test(result.runId))
     throw new Error('Unexpected QA session response.');
   const out = getFlag(options.flags, 'out');

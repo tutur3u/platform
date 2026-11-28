@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { qaErrorResponse } from './http';
+import { QaAuthRateLimitError } from './session';
 import { QaStoreError } from './store';
 
 describe('qaErrorResponse', () => {
@@ -15,6 +16,17 @@ describe('qaErrorResponse', () => {
     );
     expect(response.status).toBe(409);
     expect(error).not.toHaveBeenCalled();
+  });
+
+  it('returns an actionable, uncached Auth rate limit', async () => {
+    const response = qaErrorResponse(new QaAuthRateLimitError(300), 'session');
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('300');
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'QA_AUTH_RATE_LIMITED',
+      retryAfter: 300,
+    });
   });
 
   it('logs only the fixed error code for an opaque 503', async () => {

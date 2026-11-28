@@ -321,6 +321,30 @@ describe('qa users', () => {
     ]);
   });
 
+  it('retries only once when the QA Auth provider is rate limited', async () => {
+    const { client, fetch } = fixture(() =>
+      Response.json(
+        {
+          error: 'QA Auth verification is rate limited',
+          code: 'QA_AUTH_RATE_LIMITED',
+        },
+        { status: 429, headers: { 'Retry-After': '1' } }
+      )
+    );
+    await expect(
+      runQaCommand(
+        {
+          client,
+          json: false,
+          positionals: ['users', 'session', USER],
+          flags: {},
+        },
+        deps().deps
+      )
+    ).rejects.toMatchObject({ status: 429, code: 'QA_AUTH_RATE_LIMITED' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('shows the run, failed step and rollback when every account fails (503)', async () => {
     const { client } = fixture(() =>
       Response.json(

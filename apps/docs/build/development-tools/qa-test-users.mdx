@@ -177,6 +177,11 @@ output. Passwords go to the macOS Keychain (service `tuturuuu-qa`, account =
 address) or, elsewhere or with `--password-store file`, to
 `~/.tuturuuu/qa/<run>/credentials.json`. Sessions go to
 `~/.tuturuuu/qa/<run>/<userId>.storage-state.json` (or `.tokens.json`).
+
+When the Auth provider returns `QA_AUTH_RATE_LIMITED`, the CLI waits for
+`Retry-After` and retries once. Delays over five minutes are reported to the
+caller instead.
+
 Directories are `0700`, files `0600`, and symlinked targets are refused.
 `TUTURUUU_QA_HOME` overrides the root for tests. Delete and cleanup remove the
 local files and Keychain items of deleted accounts.
