@@ -210,6 +210,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/ai/mind",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/ai/mind/route.ts",
+    "sourceSha256": "f4fd13d5c59cf57f163bad3bc050bac9f82e7fd036465a642b6bd21b744404f5",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/ai/objects/year-plan",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -1054,7 +1064,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/auth/cross-app-return/route.ts",
-    "sourceSha256": "137e4b3eb0d31c147055956234de021949e5af837c1009918e08ff777a897477",
+    "sourceSha256": "26a5d0f58fe49840ca8b1fdce00d5aada773e9bbd147a2bd3a76135faddb74f6",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

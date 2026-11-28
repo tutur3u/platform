@@ -3,13 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
+  createChatReservationSettlement: vi.fn(),
   deductAiCredits: vi.fn(),
+  estimateProcessedMessagesInputTokens: vi.fn(),
   gateway: vi.fn(),
   getPermissions: vi.fn(),
   google: vi.fn(),
+  hasExhaustedChatCreditBudget: vi.fn(),
   performCreditPreflight: vi.fn(),
   prepareProcessedMessages: vi.fn(),
+  recordUnbilledAiCharge: vi.fn(),
+  releaseReservation: vi.fn(),
   resolvePlanModel: vi.fn(),
+  settleReservation: vi.fn(),
   stepCountIs: vi.fn(),
   streamText: vi.fn(),
 }));
@@ -50,6 +56,15 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 }));
 
 vi.mock('../chat/google/route-credits', () => ({
+  createChatReservationSettlement: (
+    ...args: Parameters<typeof mocks.createChatReservationSettlement>
+  ) => mocks.createChatReservationSettlement(...args),
+  estimateProcessedMessagesInputTokens: (
+    ...args: Parameters<typeof mocks.estimateProcessedMessagesInputTokens>
+  ) => mocks.estimateProcessedMessagesInputTokens(...args),
+  hasExhaustedChatCreditBudget: (
+    ...args: Parameters<typeof mocks.hasExhaustedChatCreditBudget>
+  ) => mocks.hasExhaustedChatCreditBudget(...args),
   performCreditPreflight: (
     ...args: Parameters<typeof mocks.performCreditPreflight>
   ) => mocks.performCreditPreflight(...args),
@@ -64,6 +79,9 @@ vi.mock('../chat/google/route-message-preparation', () => ({
 vi.mock('../credits/check-credits', () => ({
   deductAiCredits: (...args: Parameters<typeof mocks.deductAiCredits>) =>
     mocks.deductAiCredits(...args),
+  recordUnbilledAiCharge: (
+    ...args: Parameters<typeof mocks.recordUnbilledAiCharge>
+  ) => mocks.recordUnbilledAiCharge(...args),
 }));
 
 vi.mock('../credits/resolve-plan-model', async (importOriginal) => {
@@ -130,11 +148,21 @@ describe('mind route payload validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.createAdminClient.mockResolvedValue({});
+    mocks.releaseReservation.mockResolvedValue(undefined);
+    mocks.settleReservation.mockResolvedValue(undefined);
+    mocks.createChatReservationSettlement.mockReturnValue({
+      release: mocks.releaseReservation,
+      settle: undefined,
+    });
+    mocks.estimateProcessedMessagesInputTokens.mockReturnValue(42);
+    mocks.hasExhaustedChatCreditBudget.mockReturnValue(false);
     mocks.deductAiCredits.mockResolvedValue({
       creditsDeducted: 1,
       error: null,
       remainingCredits: 999,
+      success: true,
     });
+    mocks.recordUnbilledAiCharge.mockResolvedValue(true);
     mocks.google.mockImplementation((modelId: string) => ({
       modelId,
       provider: 'google',
@@ -420,6 +448,200 @@ describe('mind route payload validation', () => {
       reasoningTokens: 3,
       userId: 'user-1',
       wsId: 'personal-workspace-1',
+    });
+  });
+
+  it('reserves credits before persisting user messages, settles on abort, releases on stream start error, and sanitizes stream errors', async () => {
+    const persistMessage = vi.fn(async () => {});
+    mocks.performCreditPreflight.mockResolvedValueOnce({
+      error: new Response('denied', { status: 403 }),
+    });
+    const deniedRoute = createPOST({
+      ...createAcceptedCallbacks(),
+      persistMessage,
+    });
+    const deniedRes = await deniedRoute(
+      createRequest({
+        boardId: null,
+        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
+        model: 'google/gemini-2.5-flash',
+        threadId: '00000000-0000-4000-8000-000000000001',
+        wsId: 'workspace-1',
+      })
+    );
+    expect(deniedRes.status).toBe(403);
+    expect(persistMessage).not.toHaveBeenCalled();
+
+    mocks.createChatReservationSettlement.mockReturnValue({
+      release: mocks.releaseReservation,
+      settle: mocks.settleReservation,
+    });
+    let capturedOnError: ((err: unknown) => string) | undefined;
+    mocks.streamText.mockReturnValueOnce({
+      toUIMessageStreamResponse: (opts: {
+        onError?: (err: unknown) => string;
+      }) => {
+        capturedOnError = opts.onError;
+        return new Response('stream ok');
+      },
+    });
+    const activeRoute = createPOST(createAcceptedCallbacks());
+    await activeRoute(
+      createRequest({
+        boardId: null,
+        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
+        model: 'google/gemini-2.5-flash',
+        threadId: '00000000-0000-4000-8000-000000000001',
+        wsId: 'workspace-1',
+      })
+    );
+    expect(mocks.performCreditPreflight).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        estimatedInputTokens: 42,
+        reserveCredits: true,
+      })
+    );
+    const streamOptions = mocks.streamText.mock.calls[0]?.[0];
+    await streamOptions?.onAbort?.({
+      steps: [
+        {
+          usage: {
+            inputTokens: 12,
+            outputTokenDetails: { reasoningTokens: 2 },
+            outputTokens: 8,
+          },
+        },
+      ],
+    });
+    expect(mocks.settleReservation).toHaveBeenCalledWith({
+      inputTokens: 12,
+      outputTokens: 8,
+      reasoningTokens: 2,
+      searchCount: 0,
+    });
+    expect(capturedOnError?.(new Error('internal_rpc_secret_detail'))).toBe(
+      'Mind AI could not finish this request.'
+    );
+
+    mocks.streamText.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const failedRes = await activeRoute(
+      createRequest({
+        boardId: null,
+        messages: [],
+        model: 'google/gemini-2.5-flash',
+        threadId: '00000000-0000-4000-8000-000000000001',
+        wsId: 'workspace-1',
+      })
+    );
+    expect(failedRes.status).toBe(500);
+    expect(mocks.releaseReservation).toHaveBeenCalled();
+  });
+
+  it('releases reservations on async pre-stream errors and settles completed steps on mid-stream stream termination without double-charging', async () => {
+    mocks.createChatReservationSettlement.mockReturnValue({
+      release: mocks.releaseReservation,
+      settle: mocks.settleReservation,
+    });
+
+    // Case 1: async pre-stream provider error (0 completed steps) releases once
+    let preStreamConsumer:
+      | ((input: { stream: ReadableStream }) => Promise<void>)
+      | undefined;
+    mocks.streamText.mockReturnValueOnce({
+      toUIMessageStreamResponse: (opts: {
+        consumeSseStream?: (input: { stream: ReadableStream }) => Promise<void>;
+      }) => {
+        preStreamConsumer = opts.consumeSseStream;
+        return new Response('stream ok');
+      },
+    });
+    const route = createPOST(createAcceptedCallbacks());
+    await route(
+      createRequest({
+        boardId: null,
+        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
+        model: 'google/gemini-2.5-flash',
+        threadId: '00000000-0000-4000-8000-000000000001',
+        wsId: 'workspace-1',
+      })
+    );
+    const preStreamOpts = mocks.streamText.mock.calls[0]?.[0];
+    await preStreamOpts?.onError?.({ error: new Error('provider_429') });
+    await preStreamConsumer?.({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      }),
+    });
+    expect(mocks.releaseReservation).toHaveBeenCalledTimes(1);
+    expect(mocks.settleReservation).not.toHaveBeenCalled();
+
+    // Case 2: mid-stream error after step 1 finishes settles step 1 once via consumeSseStream.finally
+    vi.clearAllMocks();
+    mocks.createAdminClient.mockResolvedValue({});
+    mocks.resolvePlanModel.mockResolvedValue({
+      creditSource: 'workspace',
+      modelId: 'google/gemini-2.5-flash',
+    });
+    mocks.prepareProcessedMessages.mockResolvedValue({
+      processedMessages: [{ content: 'hello', role: 'user' }],
+    });
+    mocks.estimateProcessedMessagesInputTokens.mockReturnValue(42);
+    mocks.performCreditPreflight.mockResolvedValue({
+      cappedMaxOutput: 2048,
+      effectiveMaxOutput: 2048,
+      remainingCredits: 1000,
+    });
+    mocks.createChatReservationSettlement.mockReturnValue({
+      release: mocks.releaseReservation,
+      settle: mocks.settleReservation,
+    });
+    let midStreamConsumer:
+      | ((input: { stream: ReadableStream }) => Promise<void>)
+      | undefined;
+    mocks.streamText.mockReturnValueOnce({
+      toUIMessageStreamResponse: (opts: {
+        consumeSseStream?: (input: { stream: ReadableStream }) => Promise<void>;
+      }) => {
+        midStreamConsumer = opts.consumeSseStream;
+        return new Response('stream ok');
+      },
+    });
+    await route(
+      createRequest({
+        boardId: null,
+        clientRunId: 'run-mid-stream-1',
+        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
+        model: 'google/gemini-2.5-flash',
+        threadId: '00000000-0000-4000-8000-000000000001',
+        wsId: 'workspace-1',
+      })
+    );
+    const midStreamOpts = mocks.streamText.mock.calls[0]?.[0];
+    midStreamOpts?.onStepFinish?.({
+      usage: {
+        inputTokens: 15,
+        outputTokenDetails: { reasoningTokens: 1 },
+        outputTokens: 9,
+      },
+    });
+    await midStreamConsumer?.({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      }),
+    });
+    await midStreamOpts?.onError?.({ error: new Error('late_error') });
+    expect(mocks.settleReservation).toHaveBeenCalledTimes(1);
+    expect(mocks.settleReservation).toHaveBeenCalledWith({
+      inputTokens: 15,
+      outputTokens: 9,
+      reasoningTokens: 1,
+      searchCount: 0,
     });
   });
 });

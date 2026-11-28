@@ -382,6 +382,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/ai/mind"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/ai/objects/year-plan"
     },
     {

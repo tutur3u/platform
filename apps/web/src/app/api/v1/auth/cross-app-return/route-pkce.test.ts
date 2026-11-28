@@ -1,11 +1,16 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { POST } from './route';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET, POST } from './route';
 
 const mocks = vi.hoisted(() => ({
   getExternalAppByReturnUrl: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   rpc: vi.fn(),
+}));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: async () => undefined,
 }));
 
 vi.mock('@tuturuuu/satellite/auth', () => ({
@@ -46,6 +51,11 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
 
 const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const callbackUrl = 'https://fysh.example/auth/callback?state=s1';
+const worldsApex = 'https://tuturuuu.com/worlds';
+const worldsNext = '/worlds/labs/workspace?state=fixture&lang=vi';
+const worldsCallback = `${worldsApex}/verify-token?${new URLSearchParams({
+  nextUrl: worldsNext,
+})}`;
 
 function registerApp({
   callbackPaths = [] as string[],
@@ -74,10 +84,15 @@ function post(body: Record<string, unknown>) {
 describe('cross-app return PKCE binding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_SHARED_COOKIE_DOMAIN', '');
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_INTERNAL_APP_DOMAINS', '');
+    mocks.getExternalAppByReturnUrl.mockResolvedValue(null);
+    mocks.getSatelliteAppSessionUser.mockResolvedValue({ id: 'user-1' });
     mocks.rpc.mockResolvedValue({ data: 'handoff-token', error: null });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it('mints a challenge-bound Worlds handoff for the verified Web actor', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue({ id: 'user-1' });
@@ -100,9 +115,120 @@ describe('cross-app return PKCE binding', () => {
     );
     const callback = new URL((await response.json()).returnUrl);
     expect(callback.origin).toBe('https://worlds.tuturuuu.com');
+    expect(callback.pathname).toBe('/verify-token');
     expect(callback.searchParams.get('nextUrl')).toBe('/?state=fixture');
     expect(callback.searchParams.get('targetApp')).toBe('worlds');
   });
+
+  it.each([worldsApex, worldsCallback])(
+    'rejects an apex return while Worlds is unmounted (%s)',
+    async (returnUrl) => {
+      expect(
+        (
+          await post({
+            returnUrl,
+            codeChallenge: challenge,
+            codeChallengeMethod: 'S256',
+          })
+        ).status
+      ).toBe(400);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [worldsApex, '/worlds'],
+    [`https://tuturuuu.com${worldsNext}`, worldsNext],
+    [worldsCallback, worldsNext],
+  ])(
+    'mints a PKCE handoff on the Worlds mount for %s',
+    async (returnUrl, nextUrl) => {
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+      const response = await post({
+        returnUrl,
+        codeChallenge: challenge,
+        codeChallengeMethod: 'S256',
+      });
+      expect(response.status).toBe(200);
+      const callback = new URL((await response.json()).returnUrl);
+      expect(callback.origin).toBe('https://tuturuuu.com');
+      expect(callback.pathname).toBe('/worlds/verify-token');
+      expect(callback.searchParams.get('nextUrl')).toBe(nextUrl);
+      expect(callback.searchParams.get('targetApp')).toBe('worlds');
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'generate_cross_app_token_pkce',
+        expect.objectContaining({
+          p_target_app: 'worlds',
+          p_code_challenge: challenge,
+        })
+      );
+    }
+  );
+
+  it('continues the signed-in Worlds Worker navigation with its state intact', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+    const params = new URLSearchParams({
+      returnUrl: worldsCallback,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    });
+    const response = await GET(
+      new NextRequest(
+        `https://tuturuuu.com/api/v1/auth/cross-app-return?${params}`,
+        {
+          headers: {
+            'sec-fetch-dest': 'document',
+            'sec-fetch-mode': 'navigate',
+          },
+        }
+      )
+    );
+    expect(response.status).toBe(303);
+    const callback = new URL(response.headers.get('location') ?? 'about:blank');
+    expect(callback.origin + callback.pathname).toBe(
+      `${worldsApex}/verify-token`
+    );
+    expect(callback.searchParams.get('nextUrl')).toBe(worldsNext);
+    expect(callback.searchParams.get('token')).toBe('handoff-token');
+  });
+
+  it.each([
+    '/other',
+    '/worlds-team',
+    '/worlds/%2e%2e/other',
+    'https://evil.com/worlds',
+  ])('rejects a destination outside the Worlds mount (%s)', async (nextUrl) => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+    const returnUrl = `${worldsApex}/verify-token?${new URLSearchParams({ nextUrl })}`;
+    expect(
+      (
+        await post({
+          returnUrl,
+          codeChallenge: challenge,
+          codeChallengeMethod: 'S256',
+        })
+      ).status
+    ).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'plain'])(
+    'requires S256 on the apex (%s)',
+    async (method) => {
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+      const response = await post({
+        returnUrl: worldsCallback,
+        ...(method
+          ? { codeChallenge: challenge, codeChallengeMethod: method }
+          : {}),
+      });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({
+        code: method ? 'INVALID_CODE_CHALLENGE' : 'PKCE_REQUIRED',
+      });
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
 
   it('denies Worlds minting for a mismatched actor or missing challenge', async () => {
     const returnUrl = 'https://worlds.tuturuuu.com/verify-token';
@@ -119,9 +245,10 @@ describe('cross-app return PKCE binding', () => {
   });
 
   it('refuses a Worlds handoff to a foreign registry origin', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
     registerApp({ id: 'worlds' });
     const response = await post({
-      returnUrl: callbackUrl,
+      returnUrl: 'https://evil.com/worlds',
       codeChallenge: challenge,
       codeChallengeMethod: 'S256',
     });

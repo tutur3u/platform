@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 947,
+    "total": 948,
     "categories": {
-      "api": 738,
+      "api": 739,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 935 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 936 }
   },
   "routes": [
     {
@@ -1680,6 +1680,14 @@
     {
       "pattern": "/api/ai/meetings/transcription",
       "source": "apps/web/src/app/api/ai/meetings/transcription/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/ai/mind",
+      "source": "apps/web/src/app/api/ai/mind/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
