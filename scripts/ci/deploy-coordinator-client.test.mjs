@@ -231,7 +231,7 @@ describe('deploy coordinator client', () => {
     });
   });
 
-  test('falls open on outages, budgets and a bounded wait', async () => {
+  test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {
     const outage = run(
       {},
       {
@@ -239,6 +239,7 @@ describe('deploy coordinator client', () => {
       }
     );
     assert.equal((await begin(outage.client, outage.deps)).publish, true);
+    assert.match(outage.logs.join('\n'), /::warning title=Deployment coordinator bypass::/);
     // Three bounded attempts with backoff, then fall open.
     assert.equal(
       outage.server.calls.filter((call) => call.path.endsWith('/deployments'))
@@ -277,7 +278,7 @@ describe('deploy coordinator client', () => {
         [`POST ${PROD}/deployments/:id/skip`]: [{ body: {} }],
       }
     );
-    assert.equal((await begin(stopped.client, stopped.deps)).publish, true);
+    await assert.rejects(begin(stopped.client, stopped.deps), /PRODUCTION_STOPPED/);
     assert.ok(stopped.server.calls.some((call) => call.path.endsWith('/skip')));
     assert.equal(
       stopped.slept.reduce((sum, ms) => sum + ms, 0) <= 120_000,
@@ -290,6 +291,28 @@ describe('deploy coordinator client', () => {
     );
     assert.equal((await begin(noToken.client, noToken.deps)).publish, true);
     assert.match(noToken.logs.join('\n'), /NO_ID_TOKEN/);
+  });
+
+  test('blocks a busy production lane at the deadline or on loss of contact', async () => {
+    const wait = { body: { decision: 'wait', retryAfterSeconds: 180 } };
+    const unavailable = { status: 503, body: { error: 'UNAVAILABLE' } };
+    for (const [responses, minutes, reason] of [
+      [[wait], '2', 'PRODUCTION_QUEUE_TIMEOUT'],
+      [[wait, unavailable], '10', 'QUEUE_CLAIM_UNAVAILABLE'],
+    ]) {
+      const h = run(
+        { DC_MAX_WAIT_MINUTES: minutes },
+        {
+          [`POST ${PROD}/deployments`]: [created()],
+          [`POST ${PROD}/deployments/:id/claim`]: responses,
+          [`POST ${PROD}/deployments/:id/skip`]: [{ body: {} }],
+        }
+      );
+      await assert.rejects(begin(h.client, h.deps), { message: reason });
+      assert.equal(h.state.heartbeats, 0);
+      assert.ok(h.server.calls.some((call) => call.path.endsWith('/skip')));
+      assert.doesNotMatch(h.logs.join('\n'), /publishing without/);
+    }
   });
 
   test('heartbeat fences itself once failures outlast the lease', async () => {

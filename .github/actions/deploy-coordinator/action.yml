@@ -4,7 +4,7 @@ description: >-
   effects on its lease and report the outcome. Composite actions have no post
   step, so a job uses it with phase begin before publishing, check before each
   provider effect and finish under if: always(). The job needs id-token: write.
-  Mode off skips everything; observe and every coordinator failure fall open.
+  Mode off skips everything. Production enforce blocks a known stop or busy lane.
 inputs:
   phase:
     description: begin, check or finish
@@ -42,9 +42,9 @@ inputs:
     required: false
     default: ''
   max-wait-minutes:
-    description: Enforce-mode bound on waiting for the lane, 1 to 60
+    description: Enforce-mode wait bound, 1 to 60 minutes; defaults to 60 in production and 30 elsewhere
     required: false
-    default: '30'
+    default: ''
   job-status:
     description: finish only; pass job.status
     required: false
@@ -96,10 +96,7 @@ runs:
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
       run: |
-        # Fall open: a client that cannot start never blocks publishing.
-        if ! node "${GITHUB_WORKSPACE}/scripts/ci/deploy-coordinator-client.mjs" begin; then
-          echo 'publish=true' >> "$GITHUB_OUTPUT"
-        fi
+        node "${GITHUB_WORKSPACE}/scripts/ci/deploy-coordinator-client.mjs" begin
     - if: inputs.phase == 'check'
       shell: bash
       env:

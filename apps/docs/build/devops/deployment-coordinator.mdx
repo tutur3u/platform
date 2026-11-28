@@ -343,11 +343,11 @@ in parallel in one run and would otherwise wait on one lane.
 
 The shared publishers pass `project: ${{ inputs.app }}` (wave-1 and serving
 Workers) or `web-${{ matrix.family }}`, and wait at most 5 minutes for the
-lane, budgeted into their job timeouts ahead of the rollback headroom; their
-own concurrency groups already serialize uploads per app. In `enforce`, a
-lane still `stopped` or busy after that wait publishes uncoordinated, like
-every other wired job, so a stop holds these publishers for at most 5
-minutes; only `superseded` and `held` skip. A skip writes a warning and a
+lane, within their job timeouts. In production enforce mode, a stop fails
+the admission step immediately. A busy lane waits up to its configured bound.
+If the bound expires, admission fails and releases the queued record. A newer
+registration can supersede a waiting deployment, which exits without publishing.
+A skip writes a warning and a
 step-summary line, and the Supabase job fails instead, so a USER-OK migration
 dispatch that applied nothing never looks green.
 
@@ -398,15 +398,11 @@ The repository variable `DEPLOY_COORDINATOR_MODE` selects:
 | `observe`   | Register and report; `publish` is always `true` and every error falls open. |
 | `enforce`   | Wait for a grant, bounded by `max-wait-minutes`; skip publishing when superseded or held. |
 
-In `enforce`, an unreachable coordinator, an exhausted budget or the bounded
-wait running out still falls open so an outage cannot block a release; GitHub
-concurrency groups keep their serialization. The consequence is explicit: a
-rollback hold is advisory to CI while the coordinator is unreachable, and the
-environment stop fence is advisory to CI both then and once the bounded wait
-runs out on a reachable `stopped` answer. A job that publishes without a grant
-first skips its deployment with `PUBLISHED_UNCOORDINATED`, so the dashboard
-never shows it queued. Making the coordinator a required authority is a
-separate reviewed change.
+In production enforce mode, the client emits a **Deployment coordinator bypass**
+GitHub warning when it falls open on an outage or API error before observing a
+busy lane. After observing a busy lane, loss of contact fails the admission
+step. This policy relies on GitHub concurrency groups during a bypass and
+cannot guarantee that an unreachable coordinator's stop is honored.
 
 ## Dashboard
 
@@ -553,7 +549,7 @@ actions are plain `POST`s on the API above for scripts.
 | ---- | ------ |
 | Turn reporting on or change mode | `gh variable set DEPLOY_COORDINATOR_ORIGIN --body https://deploy.tuturuuu.com` once, then `gh variable set DEPLOY_COORDINATOR_MODE --body observe` or `enforce`. The next deploy job picks it up |
 | Stop all CI traffic (kill switch) | `gh variable set DEPLOY_COORDINATOR_MODE --body off`: every coordinator step is skipped and CI publishes exactly as without it |
-| Pause publishes in one environment | **Stop** on the environment (`POST …/stop` with a reason). In `enforce`, claims answer `stopped` and jobs wait, then fall open after `max-wait-minutes`; publishes in progress finish. **Resume** clears it |
+| Pause publishes in one environment | **Stop** on the environment (`POST …/stop` with a reason). In `enforce`, production claims answer `stopped` and fail admission. Publishes in progress finish. **Resume** clears it |
 | Promote a staging commit | **Promote** on a succeeded staging deployment queues a production `promotion` marker. Release that commit with the owning production tooling, then **Resolve** the marker as succeeded or failed |
 | Roll back | **Roll back** on an earlier succeeded deployment queues a `rollback` marker and holds the lane, so enforce-capable deploys skip in `enforce`; observe-only publishers (Vercel, Meet, Tasks, gateway, stores) still publish and can overwrite it, so pause their workflow too. Restore that version with the owning tooling (for a cf Worker, `cf workers deployments create` naming its version), **Resolve** the marker, then **Release hold** when automatic deploys may resume |
 | Abandon a rollback or promotion | **Cancel** the queued marker; cancelling a rollback releases its hold |

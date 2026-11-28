@@ -4,8 +4,8 @@
 //   check     before a provider effect: fail in enforce mode if the lease lapsed
 //   finish    stop the heartbeat and report the job outcome
 //   heartbeat internal background loop started by begin
-// DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce. Every
-// coordinator failure falls open: publishing proceeds as without it.
+// DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce. Production enforce blocks a known
+// stop or busy lane and warns on coordinator errors before a queue is known.
 import { spawn } from 'node:child_process';
 import {
   appendFileSync,
@@ -36,11 +36,22 @@ export const LIMITS = {
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+class AdmissionBlocked extends Error {}
+
+function warnBypass(log, reason) {
+  const escaped = String(reason)
+    .replaceAll('%', '%25')
+    .replaceAll('\r', '%0D')
+    .replaceAll('\n', '%0A');
+  log(`::warning title=Deployment coordinator bypass::${escaped}; publishing without a grant.`);
+}
+
 export function readConfig(env) {
   const mode = ['observe', 'enforce'].includes(env.DEPLOY_COORDINATOR_MODE)
     ? env.DEPLOY_COORDINATOR_MODE
     : 'off';
-  const maxWait = Number.parseInt(env.DC_MAX_WAIT_MINUTES || '30', 10);
+  const defaultWait = env.DC_ENVIRONMENT === 'production' ? 60 : 30;
+  const maxWait = Number.parseInt(env.DC_MAX_WAIT_MINUTES, 10);
   return {
     mode,
     origin: (env.DEPLOY_COORDINATOR_ORIGIN || '').replace(/\/+$/, ''),
@@ -55,7 +66,7 @@ export function readConfig(env) {
           url: env.DC_PLAN_URL || null,
         }
       : null,
-    maxWaitMs: clamp(Number.isFinite(maxWait) ? maxWait : 30, 1, 60) * 60_000,
+    maxWaitMs: clamp(Number.isFinite(maxWait) ? maxWait : defaultWait, 1, 60) * 60_000,
     jobStatus: env.DC_JOB_STATUS || '',
     url: env.DC_URL || null,
     artifact: env.DC_ARTIFACT_ID
@@ -141,8 +152,11 @@ export async function begin(
   { now, sleep, startHeartbeat, writeState }
 ) {
   const { config, post, log } = client;
+  const enforce = config.mode === 'enforce';
+  const strictQueue = enforce && config.environment === 'production';
   const proceed = (reason, deploymentId = '') => {
-    if (reason) log(`Deploy coordinator: ${reason}; publishing without it.`);
+    if (reason && strictQueue) warnBypass(log, reason);
+    else if (reason) log(`Deploy coordinator: ${reason}; publishing without it.`);
     return { publish: true, deploymentId, grant: null };
   };
   if (config.mode === 'off') return proceed('');
@@ -150,8 +164,6 @@ export async function begin(
     return proceed('DEPLOY_COORDINATOR_ORIGIN is not an https origin');
   if (!config.project || !config.environment)
     return proceed('project and environment inputs are required');
-  const enforce = config.mode === 'enforce';
-
   const body = { plan: config.plan };
   if (config.environment === 'preview') {
     body.sha = config.sha;
@@ -182,11 +194,21 @@ export async function begin(
 
   const deadline = now() + config.maxWaitMs;
   let backoffSeconds = LIMITS.minPollSeconds;
+  let sawBusy = false;
+  const block = async (reason) => {
+    const skipped = await post(`/deployments/${id}/skip`, { reason });
+    if (skipped.body?.status === 'superseded')
+      return skip('superseded by a newer run');
+    throw new AdmissionBlocked(reason);
+  };
   for (;;) {
     const claimed = await post(`/deployments/${id}/claim`, {
       workerId: config.workerId,
     });
-    if (!claimed.ok) return proceed(`claim failed (${describe(claimed)})`, id);
+    if (!claimed.ok) {
+      if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
+      return proceed(`claim failed (${describe(claimed)})`, id);
+    }
     const answer = claimed.body;
     if (answer.decision === 'granted') {
       writeState({
@@ -209,6 +231,9 @@ export async function begin(
       await post(`/deployments/${id}/skip`, { reason: 'SKIPPED_HELD' });
       return skip('lane is held after a rollback');
     }
+    if (strictQueue && answer.decision === 'stopped')
+      return block('PRODUCTION_STOPPED');
+    if (strictQueue && answer.decision === 'wait') sawBusy = true;
     // wait or stopped
     if (!enforce) return uncoordinated(`lane busy (${answer.decision})`);
     const delay =
@@ -218,8 +243,10 @@ export async function begin(
         LIMITS.maxPollSeconds
       ) * 1000;
     backoffSeconds = Math.min(backoffSeconds * 2, LIMITS.maxPollSeconds);
-    if (now() + delay > deadline)
+    if (now() + delay > deadline) {
+      if (strictQueue) return block('PRODUCTION_QUEUE_TIMEOUT');
       return uncoordinated(`still ${answer.decision} after the wait limit`);
+    }
     log(
       `Deploy coordinator: ${answer.decision}; retrying in ${delay / 1000}s.`
     );
@@ -368,7 +395,18 @@ async function main(phase) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main(process.argv[2]).catch((error) => {
-    // Fall open: a coordinator client failure never fails the deploy job.
+    if (error instanceof AdmissionBlocked) {
+      console.error(error.message);
+      process.exitCode = 1;
+      return;
+    }
+    if (
+      process.argv[2] === 'begin' &&
+      process.env.DEPLOY_COORDINATOR_MODE === 'enforce' &&
+      process.env.DC_ENVIRONMENT === 'production'
+    ) {
+      warnBypass(console.log, 'Coordinator client failed; inspect the deploy job');
+    }
     console.log(`Deploy coordinator client error: ${error?.message ?? error}`);
     if (process.argv[2] === 'begin' && process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
