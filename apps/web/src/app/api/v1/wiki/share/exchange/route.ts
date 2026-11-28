@@ -1,7 +1,9 @@
+import { resolveCanonicalRequestOrigin } from '@tuturuuu/auth/proxy';
 import { guardApiProxyBody } from '@tuturuuu/utils/api-proxy-body';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supportedLocales } from '@/i18n/routing';
+import { WEB_APP_URL } from '@/lib/web-app-origin';
 import {
   exchangePublicWikiShare,
   publicWikiNotFound,
@@ -16,9 +18,13 @@ const exchangeBody = z.strictObject({
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');
   const fetchSite = request.headers.get('sec-fetch-site');
+  const canonicalOrigin = resolveCanonicalRequestOrigin(request, WEB_APP_URL, [
+    WEB_APP_URL,
+  ]);
   if (
-    origin !== request.nextUrl.origin ||
-    (fetchSite && fetchSite !== 'same-origin')
+    !canonicalOrigin ||
+    origin !== canonicalOrigin ||
+    (fetchSite !== null && fetchSite !== 'same-origin')
   ) {
     return new NextResponse(null, { status: 403, headers: publicWikiHeaders });
   }

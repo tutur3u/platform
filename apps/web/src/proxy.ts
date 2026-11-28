@@ -81,6 +81,7 @@ import { isRoadmapPublicPath } from './lib/roadmap-public-proxy';
 import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
 import { proxyPublicPageRequest } from './lib/public-page-proxy';
+import { getRuntimePublicEnvValue, WEB_APP_URL } from './lib/web-app-origin';
 import { withWebProxyGuards } from './lib/web-identity-abuse-guard';
 import {
   isUnknownRouteShape,
@@ -92,41 +93,6 @@ import {
   hasRequiredWorkspaceRoutePermission,
 } from './lib/workspace-route-permissions';
 
-const isDev = process.env.NODE_ENV !== 'production';
-const NEXT_PUBLIC_ENV_PREFIX = 'NEXT_PUBLIC';
-function getRuntimePublicEnvValue(name: string) {
-  return process.env[`${NEXT_PUBLIC_ENV_PREFIX}_${name}`];
-}
-function resolveConfiguredOrigin(value?: string) {
-  if (!value) {
-    return null;
-  }
-  const [firstValue] = value
-    .split(/[,\n]/u)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-
-  if (!firstValue) {
-    return null;
-  }
-  const normalized = /^[a-z]+:\/\//iu.test(firstValue)
-    ? firstValue
-    : `https://${firstValue}`;
-  try {
-    return new URL(normalized).origin;
-  } catch {
-    return null;
-  }
-}
-
-const WEB_APP_URL = isDev
-  ? BASE_URL
-  : resolveConfiguredOrigin(process.env.WEB_APP_URL) ||
-    resolveConfiguredOrigin(getRuntimePublicEnvValue('WEB_APP_URL')) ||
-    resolveConfiguredOrigin(getRuntimePublicEnvValue('APP_URL')) ||
-    resolveConfiguredOrigin(process.env.COOLIFY_URL) ||
-    resolveConfiguredOrigin(process.env.COOLIFY_FQDN) ||
-    'https://tuturuuu.com';
 const OFFLINE_FALLBACK_PATH = '/~offline';
 const BROWSER_STATE_RECOVERY_PATH = '/~recover-browser-state';
 const RESERVED_ROOT_SEGMENT_PREFIX = '~';
