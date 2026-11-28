@@ -198,13 +198,27 @@ export function authorizeForEnvironment(
   project: ProjectEntry,
   environment: EnvironmentName
 ): OidcFailure | null {
-  const ref = requiredRef(environment);
+  const repository = project.externalRepository;
+  if (
+    repository &&
+    (claims.repository !== repository.name ||
+      claims.repository_id !== repository.id)
+  )
+    return 'BAD_REPOSITORY';
+  if (
+    repository &&
+    claims.event_name !== 'push' &&
+    claims.event_name !== 'workflow_dispatch'
+  )
+    return 'BAD_EVENT';
+  const ref = repository ? 'refs/heads/main' : requiredRef(environment);
   if (claims.ref !== ref) return 'BAD_REF';
   const at = (file: string) =>
     `${claims.repository}/.github/workflows/${file}@${ref}`;
   const allowed = allowedWorkflows(project, environment).some((rule) =>
     typeof rule === 'string'
-      ? claims.job_workflow_ref === at(rule)
+      ? claims.job_workflow_ref === at(rule) &&
+        (!repository || claims.workflow_ref === at(rule))
       : claims.job_workflow_ref === at(rule.reusable) &&
         claims.workflow_ref === at(rule.caller)
   );

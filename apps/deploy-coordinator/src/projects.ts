@@ -15,6 +15,7 @@ export type WorkflowRule = string | { reusable: string; caller: string };
 export type ProjectEntry = {
   id: string;
   provider: Provider;
+  externalRepository?: { name: string; id: string };
   // Workflows whose jobs publish each environment. An empty list means CI
   // cannot report for that environment.
   workflows: Readonly<Record<EnvironmentName, readonly WorkflowRule[]>>;
@@ -175,6 +176,16 @@ export const PROJECTS: readonly ProjectEntry[] = [
     provider: 'supabase',
     workflows: {
       production: ['supabase-production.yaml'],
+      staging: [],
+      preview: [],
+    },
+  },
+  {
+    id: 'upskii',
+    provider: 'cloudflare',
+    externalRepository: { name: 'upskii/platform', id: '1231045458' },
+    workflows: {
+      production: ['cloudflare-deploy.yml'],
       staging: [],
       preview: [],
     },

@@ -32,6 +32,7 @@ export type RouterEnv = {
   ciEnabled: boolean;
   audience: string;
   repositoryId: string;
+  upskiiEnabled?: boolean;
   operatorToken: string | undefined;
   keys: KeySource;
   now: () => number;
@@ -134,14 +135,19 @@ async function invoke(
   env: RouterEnv,
   target: Target,
   operation: Operation,
-  exempt: boolean
+  exempt: boolean,
+  ciIdentity?: CallContext['ciIdentity']
 ) {
   const today = utcDay(env.now());
   if (!exempt && exhausted.get(target.name) === today)
     return error(429, 'BUDGET_EXHAUSTED');
   const result = await env.call(
     target.name,
-    { project: target.project.id, environment: target.environment },
+    {
+      project: target.project.id,
+      environment: target.environment,
+      ...(ciIdentity && { ciIdentity }),
+    },
     operation
   );
   if (result.ok) return json(result.value);
@@ -216,12 +222,14 @@ async function operatorAction(
 }
 
 async function ci(request: Request, env: RouterEnv, target: Target) {
-  if (!env.enabled) return error(503, 'COORDINATOR_OFF');
+  const repository = target.project.externalRepository;
+  if (!env.enabled || (repository && !env.upskiiEnabled))
+    return error(503, 'COORDINATOR_OFF');
   const header = request.headers.get('authorization') ?? '';
   if (!header.startsWith('Bearer ')) return error(401, 'UNAUTHORIZED');
   const verified = await verifyGithubToken(header.slice(7), {
     audience: env.audience,
-    repositoryId: env.repositoryId,
+    repositoryId: repository?.id ?? env.repositoryId,
     keys: env.keys,
     nowSeconds: Math.floor(env.now() / 1000),
   });
@@ -245,7 +253,7 @@ async function createDeployment(
   const body = await v.readJson(request);
   const preview = target.environment === 'preview';
   // Staging and production deploy the token's own commit.
-  const sha = preview ? v.sha(body.sha) : claims.sha;
+  const sha = preview ? v.sha(body.sha) : v.sha(claims.sha);
   if (!preview && body.sha !== undefined && body.sha !== claims.sha)
     return error(400, 'INVALID_INPUT', 'sha must match the token');
   const lane = preview ? v.lane(body.lane) : 'default';
@@ -317,7 +325,19 @@ async function ciAction(
       },
     };
   }
-  return invoke(env, target, operation, false);
+  return invoke(
+    env,
+    target,
+    operation,
+    false,
+    target.project.externalRepository
+      ? {
+          id,
+          sha: v.sha(claims.sha),
+          idempotencyKey: `ci:${claims.run_id}:${claims.run_attempt}:default`,
+        }
+      : undefined
+  );
 }
 
 export function resetExhaustedForTests() {

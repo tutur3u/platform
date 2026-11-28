@@ -100,6 +100,17 @@ queued ──claim──▶ publishing ──complete──▶ succeeded | faile
 lane. `unknown` still accepts one reconciling completion from the same
 attempt; that record never becomes the current deployment over a newer epoch.
 
+## Upskii CI authentication
+
+The `upskii` production lane accepts GitHub OIDC from `upskii/platform`
+(repository ID `1231045458`) only when `DEPLOY_COORDINATOR_UPSKII_ENABLED`
+is `true` and the global CI stop is open. Both workflow claims must identify
+`cloudflare-deploy.yml` at `refs/heads/main`, with a push or manual dispatch.
+Only the SHA and run attempt that created a deployment may act on it.
+The flag ships off. Keep it off until the Upskii workflow reports immutable
+candidates and runs its production writes under a coordinator grant. Operators
+can inspect the lane through the existing authenticated snapshot endpoint.
+
 ## Serialization rules
 
 Each environment Durable Object keeps its lanes in SQLite. A call reads and
@@ -470,7 +481,7 @@ calls, well inside its budget; a budget that runs out falls open in CI, so it
 never blocks a release. The hard ceiling, with every catalog environment
 pinned at its budget every day:
 
-- 51 projects × 3 environments × 500 calls ≈ 76,500 calls a day, about 2.3
+- 52 projects × 3 environments × 500 calls ≈ 78,000 calls a day, about 2.3
   million a month.
 - Worker requests: inside the 10 million included, so nothing extra.
 - Durable Object requests above the 1 million included: about $0.20.

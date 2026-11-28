@@ -10,9 +10,11 @@ let signer: Awaited<ReturnType<typeof githubSigner>>;
 let stores: Map<string, MemoryStore>;
 let calls: string[];
 let enabled: boolean;
+let upskiiEnabled: boolean;
 
 const env = (): RouterEnv => ({
   enabled,
+  upskiiEnabled,
   ciEnabled: false,
   audience: AUDIENCE,
   repositoryId: REPOSITORY_ID,
@@ -72,6 +74,7 @@ beforeEach(() => {
   stores = new Map();
   calls = [];
   enabled = true;
+  upskiiEnabled = false;
   resetExhaustedForTests();
 });
 
@@ -94,6 +97,65 @@ describe('router', () => {
     expect((await listed.json()).projects.length).toBeGreaterThan(30);
     // The catalog listing never touches a Durable Object.
     expect(calls).toEqual([]);
+  });
+
+  it('isolates Upskii CI by flag, repository, workflow, ref, SHA and attempt', async () => {
+    const path = '/v1/projects/upskii/environments/production/deployments';
+    const workflow =
+      'upskii/platform/.github/workflows/cloudflare-deploy.yml@refs/heads/main';
+    const claims = {
+      repository: 'upskii/platform',
+      repository_id: '1231045458',
+      ref: 'refs/heads/main',
+      job_workflow_ref: workflow,
+      workflow_ref: workflow,
+    };
+    const token = await signer.sign(claims);
+    expect((await request(path, { token, body: {} })).status).toBe(503);
+    expect(calls).toEqual([]);
+
+    upskiiEnabled = true;
+    for (const change of [
+      { repository: 'other/platform' },
+      { repository_id: REPOSITORY_ID },
+      { ref: 'refs/heads/production' },
+      { job_workflow_ref: 'other' },
+      { workflow_ref: 'other' },
+      { event_name: 'schedule' },
+    ]) {
+      const invalid = await signer.sign({ ...claims, ...change });
+      const response = await request(path, { token: invalid, body: {} });
+      expect([401, 403]).toContain(response.status);
+    }
+    expect(
+      (await request(`${PROD}/deployments`, { token, body: {} })).status
+    ).toBe(401);
+    expect(
+      (
+        await request(path.replace('/production/', '/staging/'), {
+          token,
+          body: {},
+        })
+      ).status
+    ).toBe(403);
+    expect(calls).toEqual([]);
+
+    const created = await request(path, { token, body: {} });
+    expect(created.status).toBe(200);
+    const { deployment } = await created.json();
+    const claim = (credential: string) =>
+      request(`${path}/${deployment.id}/claim`, {
+        token: credential,
+        body: { workerId: 'upskii-test' },
+      });
+    expect(
+      (await claim(await signer.sign({ ...claims, run_attempt: '2' }))).status
+    ).toBe(404);
+    expect(
+      (await claim(await signer.sign({ ...claims, sha: 'b'.repeat(40) })))
+        .status
+    ).toBe(404);
+    expect((await (await claim(token)).json()).decision).toBe('granted');
   });
 
   it('runs the CI lifecycle with run-bound OIDC tokens', async () => {

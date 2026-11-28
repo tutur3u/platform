@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(51);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(51);
+    expect(PROJECTS).toHaveLength(52);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(52);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -39,8 +39,8 @@ describe('project catalog', () => {
     expect(source).toContain('node scripts/ci/ci-register.mjs');
   });
 
-  it('allowlists only workflow files that exist', () => {
-    for (const project of PROJECTS)
+  it('allowlists only local workflow files that exist', () => {
+    for (const project of PROJECTS.filter((entry) => !entry.externalRepository))
       for (const environment of ENVIRONMENTS)
         for (const rule of project.workflows[environment])
           for (const workflow of workflowFiles(rule))
@@ -66,8 +66,8 @@ describe('project catalog', () => {
     expect(bound).toBe(3);
   });
 
-  it('lists production publishers only, and each one reports', () => {
-    for (const project of PROJECTS)
+  it('lists local production publishers only, and each one reports', () => {
+    for (const project of PROJECTS.filter((entry) => !entry.externalRepository))
       for (const rule of project.workflows.production) {
         const file = typeof rule === 'string' ? rule : rule.reusable;
         const source = read(file);

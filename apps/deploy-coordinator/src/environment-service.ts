@@ -9,7 +9,11 @@ import {
   type Result,
 } from './types';
 
-export type CallContext = { project: string; environment: string };
+export type CallContext = {
+  project: string;
+  environment: string;
+  ciIdentity?: { id: string; sha: string; idempotencyKey: string };
+};
 
 export type Operation =
   | { op: 'snapshot' }
@@ -116,10 +120,18 @@ export function runOperation(
   try {
     transact(() => core.charge(now, EXEMPT.has(operation.op)));
     transact(() => core.settle(now));
-    return transact(() => ({
-      ok: true as const,
-      value: dispatch(core, operation, now),
-    }));
+    return transact(() => {
+      if (context.ciIdentity) {
+        const identity = context.ciIdentity;
+        const deployment = core.get(identity.id);
+        if (
+          deployment.sha !== identity.sha ||
+          deployment.idempotencyKey !== identity.idempotencyKey
+        )
+          throw new CoordinatorError('NOT_FOUND');
+      }
+      return { ok: true as const, value: dispatch(core, operation, now) };
+    });
   } catch (error) {
     if (error instanceof CoordinatorError)
       return { ok: false, code: error.code, message: error.message };

@@ -8,6 +8,7 @@ export { DeployEnvironment };
 type Env = {
   DEPLOY_COORDINATOR_ENABLED?: string;
   DEPLOY_COORDINATOR_CI_ENABLED?: string;
+  DEPLOY_COORDINATOR_UPSKII_ENABLED?: string;
   DEPLOY_COORDINATOR_OIDC_AUDIENCE: string;
   DEPLOY_COORDINATOR_REPOSITORY_ID: string;
   DEPLOY_COORDINATOR_OPERATOR_TOKEN?: string;
@@ -30,6 +31,7 @@ export default {
       return await handle(request, {
         enabled: env.DEPLOY_COORDINATOR_ENABLED === 'true',
         ciEnabled: env.DEPLOY_COORDINATOR_CI_ENABLED === 'true',
+        upskiiEnabled: env.DEPLOY_COORDINATOR_UPSKII_ENABLED === 'true',
         audience: env.DEPLOY_COORDINATOR_OIDC_AUDIENCE,
         repositoryId: env.DEPLOY_COORDINATOR_REPOSITORY_ID,
         operatorToken: env.DEPLOY_COORDINATOR_OPERATOR_TOKEN,
