@@ -17,8 +17,13 @@ type PlatformSession = Awaited<
   ReturnType<typeof listHiveResearchSessions>
 >['sessions'][number];
 
-/** Mind boards offered for import come from the personal workspace. */
 export const labsImportWorkspaceId = 'personal';
+
+function resolveMindWorkspaceId(mindWs?: string | null): string {
+  return mindWs && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(mindWs)
+    ? mindWs
+    : labsImportWorkspaceId;
+}
 
 export function toLabsAgent(npc: PlatformNpc): LabsNpcAgent {
   const status =
@@ -64,10 +69,10 @@ async function loadServerDetail(serverId: string) {
  * because the Hive API reports neither tick usage nor circulating supply.
  */
 export const labsWorldsData = {
-  async getLabsWorkspace(serverId) {
+  async getLabsWorkspace(serverId, mindWs) {
     const [{ servers }, { boards }] = await Promise.all([
       listHiveServers(),
-      listMindBoards({ workspaceId: labsImportWorkspaceId }),
+      listMindBoards({ workspaceId: resolveMindWorkspaceId(mindWs) }),
     ]);
     const selected = servers.find((server) => server.id === serverId);
     const detail = selected
@@ -81,11 +86,11 @@ export const labsWorldsData = {
       ...detail,
     };
   },
-  async importMindBoard(serverId, boardId) {
+  async importMindBoard(serverId, boardId, mindWs) {
     if (!serverId) throw new WorldsDataRequestError(400);
     await createHiveMindSimulation(serverId, {
       boardId,
-      workspaceId: labsImportWorkspaceId,
+      workspaceId: resolveMindWorkspaceId(mindWs),
     });
   },
   async getLabsAccess() {

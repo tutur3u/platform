@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
-import type { ReactNode } from 'react';
+import { act, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { labsCopy } from '../components/labs/surface-copy.ts';
-import { mindCopy } from '../components/mind/surface-copy.ts';
+import { labsHandoffHref, mindCopy } from '../components/mind/surface-copy.ts';
 import { renderForTest } from '../components/shell/render-for-test.tsx';
 import { toggleWorldsTheme } from '../components/shell/WorldsPreferenceControls.tsx';
 import { studioCopy } from '../components/studio/surface-copy.ts';
@@ -23,7 +30,7 @@ import {
   unavailableWorldsData,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import { LabsPage } from './labs.index.tsx';
+import { LabsPage, Route as LabsRoute } from './labs.index.tsx';
 import { LabsAccessPage } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
@@ -248,4 +255,69 @@ describe('route state', () => {
     expect(listMindBoards).toHaveBeenCalledWith('ws-1');
     restore();
   });
+});
+
+describe('Mind handoff to Labs', () => {
+  it.each([undefined, 'team_workspace-1'])(
+    'loads and imports the preselected board for workspace %j',
+    async (mindWs) => {
+      const href = mindWs
+        ? labsHandoffHref(mindWs, 'b1')
+        : '/worlds/labs?mindBoard=b1';
+      const url = new URL(href, 'https://worlds.test');
+      url.searchParams.set('server', 's1');
+      const root = createRootRoute({
+        validateSearch: validateWorldsSearch,
+        beforeLoad: () => Promise.resolve({ consolidationEnabled: true }),
+      });
+      const { validateSearch, loaderDeps, loader, component } =
+        LabsRoute.options;
+      const labs = createRoute({
+        validateSearch,
+        loaderDeps,
+        loader,
+        component,
+        getParentRoute: () => root,
+        path: '/labs/',
+      });
+      const router = createRouter({
+        basepath: '/worlds',
+        history: createMemoryHistory({
+          initialEntries: [url.pathname + url.search],
+        }),
+        routeTree: root.addChildren([labs]),
+      });
+      const getLabsWorkspace = vi.fn(async () => ({
+        servers: [{ id: 's1', name: 'Alpha' }],
+        budget: null,
+        agents: [],
+        economy: null,
+        sessions: [],
+        importableBoards: [{ id: 'b1', title: 'Roadmap' }],
+      }));
+      const importMindBoard = vi.fn(async () => {});
+      const restore = provideWorldsData({
+        ...unavailableWorldsData,
+        getLabsWorkspace,
+        importMindBoard,
+      });
+      try {
+        await router.load();
+        render(<RouterProvider router={router} />);
+        expect(getLabsWorkspace).toHaveBeenCalledWith('s1', mindWs ?? null);
+        const confirm = document.querySelector<HTMLButtonElement>(
+          '[role="dialog"] button[type="submit"]'
+        );
+        expect(confirm?.disabled).toBe(false);
+        await act(async () => confirm?.click());
+        expect(importMindBoard).toHaveBeenCalledExactlyOnceWith(
+          's1',
+          'b1',
+          mindWs
+        );
+      } finally {
+        restore();
+      }
+    }
+  );
 });

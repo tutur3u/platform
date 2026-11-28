@@ -67,8 +67,15 @@ export type WorldsDataSource = {
   ): Promise<void>;
   applyMindPatch(wsId: string, patchId: string): Promise<void>;
   discardMindPatch(wsId: string, patchId: string): Promise<void>;
-  getLabsWorkspace(serverId: string | null): Promise<LabsWorkspaceSnapshot>;
-  importMindBoard(serverId: string | null, boardId: string): Promise<void>;
+  getLabsWorkspace(
+    serverId: string | null,
+    mindWs?: string | null
+  ): Promise<LabsWorkspaceSnapshot>;
+  importMindBoard(
+    serverId: string | null,
+    boardId: string,
+    mindWs?: string | null
+  ): Promise<void>;
   getLabsAccess(): Promise<LabsAccessStatus>;
   requestLabsAccess(note: string): Promise<void>;
   getStudioWorkspace(wsId: string): Promise<StudioWorkspace>;

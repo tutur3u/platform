@@ -8,22 +8,25 @@ import {
 } from '../lib/route-state.ts';
 import { type LabsWorkspaceSnapshot, worldsData } from '../lib/worlds-data.ts';
 
-type LabsSearch = { server?: string; mindBoard?: string };
+type LabsSearch = { server?: string; mindBoard?: string; mindWs?: string };
 
 const optionalText = (value: unknown) =>
   typeof value === 'string' && value ? value : undefined;
 
 export const Route = createFileRoute('/labs/')({
-  // `mindBoard` is the Mind handoff that preselects a board to import.
   validateSearch: (search: Record<string, unknown>): LabsSearch => ({
     server: optionalText(search.server),
     mindBoard: optionalText(search.mindBoard),
+    mindWs: optionalText(search.mindWs),
   }),
-  loaderDeps: ({ search }) => ({ server: search.server ?? null }),
+  loaderDeps: ({ search }) => ({
+    server: search.server ?? null,
+    mindWs: search.mindWs ?? null,
+  }),
   ssr: false,
   loader: ({ context, deps }) =>
     context.consolidationEnabled
-      ? worldsData().getLabsWorkspace(deps.server)
+      ? worldsData().getLabsWorkspace(deps.server, deps.mindWs)
       : null,
   component: LabsRoute,
 });
@@ -54,7 +57,7 @@ export function LabsPage({
 }
 
 function LabsRoute() {
-  const { server, mindBoard } = Route.useSearch();
+  const { server, mindBoard, mindWs } = Route.useSearch();
   const navigate = Route.useNavigate();
   const router = useRouter();
   const selectedServerId = server ?? null;
@@ -69,7 +72,7 @@ function LabsRoute() {
         void navigate({ search: (prev) => ({ ...prev, server: next }) })
       }
       onImportBoard={async (boardId) => {
-        await worldsData().importMindBoard(selectedServerId, boardId);
+        await worldsData().importMindBoard(selectedServerId, boardId, mindWs);
         await router.invalidate();
       }}
     />

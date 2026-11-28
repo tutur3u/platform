@@ -203,6 +203,35 @@ describe('Labs adapter', () => {
     });
   });
 
+  it.each([
+    ['../evil', 'personal'],
+    ['%2e%2e', 'personal'],
+    [' ', 'personal'],
+    ['workspace\n', 'personal'],
+    ['team_workspace-1', 'team_workspace-1'],
+    [
+      '443beda5-06cd-4cc5-ab03-fa865f371c41',
+      '443beda5-06cd-4cc5-ab03-fa865f371c41',
+    ],
+  ])(
+    'uses the resolved Mind workspace for listing and importing (%j)',
+    async (mindWs, workspaceId) => {
+      await data.getLabsWorkspace(null, mindWs);
+      expect(mind.listMindBoards).toHaveBeenCalledExactlyOnceWith({
+        workspaceId,
+      });
+
+      await data.importMindBoard('s1', 'b1', mindWs);
+      expect(hive.createHiveMindSimulation).toHaveBeenCalledExactlyOnceWith(
+        's1',
+        {
+          boardId: 'b1',
+          workspaceId,
+        }
+      );
+    }
+  );
+
   it('reports access status and submits trimmed notes', async () => {
     hive.getMyHiveAccessRequestStatus.mockResolvedValueOnce({
       hasAccess: true,
