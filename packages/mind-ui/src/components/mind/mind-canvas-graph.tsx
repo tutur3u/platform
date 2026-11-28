@@ -28,7 +28,7 @@ import {
   type SnapGrid,
 } from '@xyflow/react';
 import { useTranslations } from 'next-intl';
-import { useTheme } from 'next-themes';
+import { useMindHostAdapter } from '../../host-adapter';
 import { memo, useCallback, useMemo, useState } from 'react';
 import type {
   MindEdgeObstacle,
@@ -108,10 +108,10 @@ export function MindCanvasGraph({
   selectedNodeId,
   onSelectionChange,
 }: Props) {
-  const { resolvedTheme } = useTheme();
+  const { theme } = useMindHostAdapter();
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const colorMode: ColorMode = resolvedTheme === 'light' ? 'light' : 'dark';
+  const colorMode: ColorMode = theme;
   const focusedEdgeId = hoveredEdgeId ?? selectedEdgeId;
   const focusedNodeId = hoveredNodeId ?? selectedNodeId;
   const routingNodes = useDebouncedValue(nodes, ROUTING_OBSTACLE_DEBOUNCE_MS);

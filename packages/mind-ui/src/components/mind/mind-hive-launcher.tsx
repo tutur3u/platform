@@ -24,8 +24,8 @@ import {
 } from '@tuturuuu/ui/select';
 import { LoadingRegion, SkeletonLine } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useMindHostAdapter } from '../../host-adapter';
 import { useEffect, useMemo, useState } from 'react';
 
 type MindHiveLauncherProps = {
@@ -42,7 +42,7 @@ export function MindHiveLauncher({
   workspaceId,
 }: MindHiveLauncherProps) {
   const t = useTranslations('mind.hiveLauncher');
-  const router = useRouter();
+  const adapter = useMindHostAdapter();
   const [open, setOpen] = useState(false);
   const [serverId, setServerId] = useState('');
   const serversQuery = useQuery({
@@ -77,7 +77,7 @@ export function MindHiveLauncher({
         })
       );
       setOpen(false);
-      router.push(
+      adapter.push(
         buildHiveTargetHref(hiveHref, {
           panel: 'workflows',
           serverId,

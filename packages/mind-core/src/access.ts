@@ -2,12 +2,10 @@ import 'server-only';
 
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
-import {
-  normalizeWorkspaceId,
-  verifyWorkspaceMembershipType,
-} from '@tuturuuu/utils/workspace-helper';
+import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { verifyMindWorkspaceAccess } from './access-core';
 
 /**
  * Minimal authenticated-session shape mind-core needs. Structurally compatible
@@ -37,51 +35,25 @@ export async function requireMindAccess({
       response: NextResponse;
     }
 > {
-  let normalizedWsId: string;
-  try {
-    const nextRequest =
-      'nextUrl' in request ? (request as NextRequest) : undefined;
-    normalizedWsId = await normalizeWorkspaceId(
-      wsId,
-      context.supabase,
-      nextRequest
-    );
-  } catch {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: 'Invalid workspace identifier' },
-        { status: 422 }
-      ),
-    };
-  }
-
-  const membership = await verifyWorkspaceMembershipType({
-    requiredType: 'MEMBER',
+  const nextRequest =
+    'nextUrl' in request ? (request as NextRequest) : undefined;
+  const access = await verifyMindWorkspaceAccess({
+    normalizeWorkspaceId: (id, supabase) =>
+      normalizeWorkspaceId(id, supabase, nextRequest),
     supabase: context.supabase,
     userId: context.user.id,
-    wsId: normalizedWsId,
+    wsId,
   });
 
-  if (membership.error === 'membership_lookup_failed') {
+  if (!access.ok) {
     return {
       ok: false,
       response: NextResponse.json(
-        { error: 'Internal error verifying workspace access' },
-        { status: 500 }
+        { error: access.error },
+        { status: access.status }
       ),
     };
   }
 
-  if (!membership.ok) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: 'Workspace access denied' },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { normalizedWsId, ok: true };
+  return { normalizedWsId: access.normalizedWsId, ok: true };
 }

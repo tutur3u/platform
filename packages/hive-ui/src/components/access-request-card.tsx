@@ -14,9 +14,13 @@ import {
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import {
+  joinHiveApiPath,
+  normalizeHiveLocalPath,
+  useHiveHostAdapter,
+} from '../host-adapter';
 
 const HIVE_ACCESS_STATUS_QUERY_KEY = ['hive-access-request-status'];
 
@@ -29,7 +33,8 @@ export function AccessRequestCard({
   email?: string | null;
   showLogout?: boolean;
 }) {
-  const router = useRouter();
+  const adapter = useHiveHostAdapter();
+  const { apiBasePath, replace } = adapter;
   const queryClient = useQueryClient();
   const t = useTranslations('auth');
   const [note, setNote] = useState('');
@@ -53,8 +58,10 @@ export function AccessRequestCard({
   const isPending = status === 'pending';
 
   useEffect(() => {
-    if (hasAccess) router.replace(approvedRedirectPath);
-  }, [approvedRedirectPath, hasAccess, router]);
+    if (hasAccess) {
+      replace(normalizeHiveLocalPath(approvedRedirectPath, '/'));
+    }
+  }, [approvedRedirectPath, hasAccess, replace]);
 
   return (
     <section className="w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl shadow-background/40 sm:p-8">
@@ -142,7 +149,10 @@ export function AccessRequestCard({
               {isPending ? t('requestAccessWaiting') : t('requestAccessCta')}
             </Button>
             {showLogout ? (
-              <form action="/api/auth/logout" method="get">
+              <form
+                action={joinHiveApiPath(apiBasePath, '/api/auth/logout')}
+                method="get"
+              >
                 <Button type="submit" variant="outline">
                   {t('logout')}
                 </Button>

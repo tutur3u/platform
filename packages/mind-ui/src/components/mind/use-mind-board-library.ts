@@ -2,21 +2,23 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createMindBoard, listMindBoards } from '@tuturuuu/internal-api/mind';
-import { useRouter } from 'next/navigation';
+import { useMindHostAdapter } from '../../host-adapter';
 import { buildMindBoardHref } from '../../routes';
 
 type UseMindBoardLibraryOptions = {
+  basePath?: string;
   mindPrefix?: string;
   workspaceSlug: string;
   wsId: string;
 };
 
 export function useMindBoardLibrary({
+  basePath,
   mindPrefix,
   workspaceSlug,
   wsId,
 }: UseMindBoardLibraryOptions) {
-  const router = useRouter();
+  const adapter = useMindHostAdapter();
   const queryClient = useQueryClient();
 
   const boardsQuery = useQuery({
@@ -25,7 +27,14 @@ export function useMindBoardLibrary({
   });
 
   const navigateToBoard = (boardId: string) => {
-    router.push(buildMindBoardHref({ boardId, mindPrefix, workspaceSlug }));
+    adapter.push(
+      buildMindBoardHref({
+        basePath: basePath ?? adapter.basePath,
+        boardId,
+        mindPrefix,
+        workspaceSlug,
+      })
+    );
   };
 
   const createBoardMutation = useMutation({

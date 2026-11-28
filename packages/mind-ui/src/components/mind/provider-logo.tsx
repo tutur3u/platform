@@ -2,8 +2,8 @@
 
 import { Sparkles } from '@tuturuuu/icons';
 import { cn } from '@tuturuuu/utils/format';
-import Image from 'next/image';
 import { useState } from 'react';
+import { useMindHostAdapter } from '../../host-adapter';
 
 const LOGOS_BASE = 'https://models.dev/logos';
 
@@ -23,6 +23,7 @@ export function ProviderLogo({
   provider: string;
   size?: number;
 }) {
+  const ImageComponent = useMindHostAdapter().Image;
   const [error, setError] = useState(false);
 
   if (error) {
@@ -35,7 +36,7 @@ export function ProviderLogo({
   }
 
   return (
-    <Image
+    <ImageComponent
       alt=""
       className={cn('shrink-0 dark:invert', className)}
       height={size}

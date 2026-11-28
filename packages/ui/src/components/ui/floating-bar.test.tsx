@@ -27,7 +27,7 @@ const BAR_SURFACES = [
   '../../../../hive-ui/src/components/hive/panels/tool-dock.tsx',
   '../../../../hive-ui/src/components/hive/hive-top-right-toolbar.tsx',
   '../../../../mind-ui/src/components/mind/mind-canvas-toolbar.tsx',
-  '../../../../mind-ui/src/components/mind/mind-dashboard.tsx',
+  '../../../../mind-ui/src/components/mind/mind-dashboard-view.tsx',
   '../../../../mind-ui/src/components/mind/mind-auto-save-island.tsx',
   '../../../../../apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/drive-selection-bar.tsx',
   '../../../../../apps/mail/src/app/[locale]/(dashboard)/[wsId]/thread-detail.tsx',

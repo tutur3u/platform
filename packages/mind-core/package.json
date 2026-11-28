@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./access": "./src/access.ts"
+    "./access": "./src/access.ts",
+    "./access-core": "./src/access-core.ts"
   },
   "license": "MIT",
   "scripts": {

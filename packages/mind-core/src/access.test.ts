@@ -143,4 +143,34 @@ describe('requireMindAccess', () => {
       });
     }
   });
+
+  it('forwards a Next request into workspace normalization', async () => {
+    const supabase = { from: vi.fn() };
+    const request = new Request(
+      'https://mind.tuturuuu.com/api/v1/workspaces/personal/mind/boards'
+    );
+    Object.defineProperty(request, 'nextUrl', {
+      value: new URL(request.url),
+    });
+    mocks.normalizeWorkspaceId.mockResolvedValue('personal-ws-id');
+
+    const access = await requireMindAccess({
+      context: {
+        supabase: supabase as never,
+        user: {
+          email: 'agent@tuturuuu.com',
+          id: 'user-1',
+        } as SupabaseUser,
+      },
+      request,
+      wsId: 'personal',
+    });
+
+    expect(access).toEqual({ normalizedWsId: 'personal-ws-id', ok: true });
+    expect(mocks.normalizeWorkspaceId).toHaveBeenCalledWith(
+      'personal',
+      supabase,
+      request
+    );
+  });
 });
