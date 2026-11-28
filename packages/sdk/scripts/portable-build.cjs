@@ -64,6 +64,7 @@ const portableFiles = new Set([
   'wiki-core/source/access.ts',
   'wiki-core/source/files.ts',
   'wiki-core/source/headings.ts',
+  'wiki-core/source/scan.ts',
   'wiki-core/source/schemas.ts',
   'wiki-core/source/text.ts',
   'wiki-core/source/wikilinks.ts',
