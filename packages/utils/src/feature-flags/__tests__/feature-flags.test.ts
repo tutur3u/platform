@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { FEATURE_GROUPS } from '../core';
+import { describe, expect, it, vi } from 'vitest';
+import { verifySecret } from '../../workspace-helper';
+import { FEATURE_GROUPS, getFeatureFlags } from '../core';
 import { FEATURE_FLAGS } from '../data';
 import { DEFAULT_FEATURE_FLAGS } from '../default';
 import type { FeatureFlag, FeatureFlagMap } from '../types';
+
+vi.mock('../../workspace-helper', () => ({ verifySecret: vi.fn() }));
 
 describe('FEATURE_FLAGS', () => {
   describe('AI-related flags', () => {
@@ -42,6 +45,10 @@ describe('FEATURE_FLAGS', () => {
       expect(FEATURE_FLAGS.ENABLE_WIKI).toBe('ENABLE_WIKI');
       expect(DEFAULT_FEATURE_FLAGS.ENABLE_WIKI).toBe(false);
     });
+    it('keeps Sheets off by default', () => {
+      expect(FEATURE_FLAGS.ENABLE_SHEETS).toBe('ENABLE_SHEETS');
+      expect(DEFAULT_FEATURE_FLAGS.ENABLE_SHEETS).toBe(false);
+    });
     it('should have ENABLE_DOCS flag', () => {
       expect(FEATURE_FLAGS.ENABLE_DOCS).toBe('ENABLE_DOCS');
     });
@@ -52,6 +59,20 @@ describe('FEATURE_FLAGS', () => {
 
     it('should have ENABLE_SLIDES flag', () => {
       expect(FEATURE_FLAGS.ENABLE_SLIDES).toBe('ENABLE_SLIDES');
+    });
+  });
+
+  it('reads the Sheets setting from the owning workspace with the other flags', async () => {
+    const wsId = 'test-workspace';
+    vi.mocked(verifySecret).mockImplementation(
+      async ({ name }) => name === 'ENABLE_SHEETS'
+    );
+    expect((await getFeatureFlags(wsId)).ENABLE_SHEETS).toBe(true);
+    expect(verifySecret).toHaveBeenCalledWith({
+      wsId,
+      name: 'ENABLE_SHEETS',
+      value: 'true',
+      forceAdmin: true,
     });
   });
 
@@ -82,9 +103,9 @@ describe('FEATURE_FLAGS', () => {
   });
 
   describe('flag count and structure', () => {
-    it('should have exactly 18 feature flags', () => {
+    it('should have exactly 19 feature flags', () => {
       const flags = Object.keys(FEATURE_FLAGS);
-      expect(flags).toHaveLength(18);
+      expect(flags).toHaveLength(19);
     });
 
     it('should have ENABLE_JOURNAL_MOOD_TRACKING flag', () => {
@@ -215,6 +236,7 @@ describe('FeatureFlagMap type', () => {
       ENABLE_WIKI: false,
       ENABLE_DRIVE: false,
       ENABLE_SLIDES: false,
+      ENABLE_SHEETS: false,
       DISABLE_INVITE: false,
       PREVENT_WORKSPACE_DELETION: true,
       ENABLE_AVATAR: true,
@@ -254,6 +276,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_WIKI: false,
         ENABLE_DRIVE: true,
         ENABLE_SLIDES: true,
+        ENABLE_SHEETS: false,
         DISABLE_INVITE: false,
         PREVENT_WORKSPACE_DELETION: false,
         ENABLE_AVATAR: true,
@@ -285,6 +308,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_WIKI: false,
         ENABLE_DRIVE: false,
         ENABLE_SLIDES: false,
+        ENABLE_SHEETS: false,
         DISABLE_INVITE: false,
         PREVENT_WORKSPACE_DELETION: false,
         ENABLE_AVATAR: false,

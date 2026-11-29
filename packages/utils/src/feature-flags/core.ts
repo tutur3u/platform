@@ -43,6 +43,7 @@ export async function getFeatureFlags(
     ENABLE_WIKI,
     ENABLE_DRIVE,
     ENABLE_SLIDES,
+    ENABLE_SHEETS,
     DISABLE_INVITE,
     PREVENT_WORKSPACE_DELETION,
     ENABLE_AVATAR,
@@ -125,6 +126,12 @@ export async function getFeatureFlags(
     verifySecret({
       forceAdmin,
       wsId,
+      name: FEATURE_FLAGS.ENABLE_SHEETS,
+      value: 'true',
+    }),
+    verifySecret({
+      forceAdmin,
+      wsId,
       name: FEATURE_FLAGS.DISABLE_INVITE,
       value: 'true',
     }),
@@ -173,6 +180,7 @@ export async function getFeatureFlags(
     ENABLE_WIKI,
     ENABLE_DRIVE,
     ENABLE_SLIDES,
+    ENABLE_SHEETS,
     DISABLE_INVITE,
     PREVENT_WORKSPACE_DELETION,
     ENABLE_AVATAR,

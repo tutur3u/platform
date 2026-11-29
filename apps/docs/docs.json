@@ -107,6 +107,7 @@
               "platform/features/command-center-dashboard",
               "platform/features/document-hierarchy",
               "platform/features/docs-markdown",
+              "platform/features/office-items",
               "platform/personal-journal",
               "platform/features/assistant-live",
               "platform/features/mira-web-phone-layout",

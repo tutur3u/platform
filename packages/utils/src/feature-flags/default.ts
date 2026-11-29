@@ -13,6 +13,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagMap = {
   ENABLE_WIKI: false,
   ENABLE_DRIVE: false,
   ENABLE_SLIDES: false,
+  ENABLE_SHEETS: false,
   DISABLE_INVITE: false,
   PREVENT_WORKSPACE_DELETION: false,
   ENABLE_AVATAR: false,

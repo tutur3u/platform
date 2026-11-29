@@ -1,3 +1,4 @@
+import { officeContentRequestLimit } from '@tuturuuu/utils/office-request-policy';
 import { isTrustedRealtimeServiceRequest } from '@tuturuuu/utils/realtime-service-ticket';
 import {
   MAX_WIKI_IMPORT_BYTES,
@@ -13,6 +14,8 @@ export function webProxyPayloadLimit(
   req: Pick<NextRequest, 'headers' | 'method' | 'nextUrl'>
 ) {
   const { pathname } = req.nextUrl;
+  const officeLimit = officeContentRequestLimit(req);
+  if (officeLimit !== undefined) return officeLimit;
   const wikiAction =
     /^\/api\/v1\/workspaces\/[^/]+\/wiki\/spaces\/[a-z0-9][a-z0-9-]{1,62}\/(pages|import)\/?$/.exec(
       pathname

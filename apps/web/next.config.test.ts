@@ -49,6 +49,20 @@ async function finalConfigHeaders(pathname: string, cookie?: string) {
 }
 
 describe('web next config headers', () => {
+  it('keeps Office API responses private, including framework responses', async () => {
+    const office = await finalConfigHeaders(
+      '/api/v1/workspaces/internal/office/items',
+      ''
+    );
+    expect(office.get('cache-control')).toBe('private, no-store');
+    expect(office.get('cdn-cache-control')).toBe('no-store');
+    const sibling = await finalConfigHeaders(
+      '/api/v1/workspaces/internal/documents',
+      ''
+    );
+    expect(sibling.get('cache-control')).toBeUndefined();
+  });
+
   it('serves the CLI login start route sandboxed despite the anti-framing default', async () => {
     const headers = await finalConfigHeaders('/api/cli/auth/start');
 

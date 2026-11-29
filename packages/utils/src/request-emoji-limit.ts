@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { whiteboardSaveByteLimit } from './whiteboard-request-policy';
+import { readRequestContentBody } from './request-content-body';
 
 export const MAX_EMOJIS_PER_FIELD = 10;
 export const MAX_SHORT_TEXT_FIELD_GRAPHEMES = 280;
@@ -307,51 +307,13 @@ export async function getRequestContentViolationForRequest(
     return null;
   }
 
-  const whiteboardLimit = whiteboardSaveByteLimit(request);
-  const maxContentBytes = whiteboardLimit ?? MAX_CONTENT_BYTES;
-  let rawBody = '';
-  try {
-    const body = request.clone().body;
-    if (!body) return null;
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let bytes = 0;
-    try {
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        bytes += chunk.value.byteLength;
-        if (bytes > maxContentBytes) {
-          void reader.cancel().catch(() => {});
-          return complexityViolation(bytes, maxContentBytes);
-        }
-        rawBody += decoder.decode(chunk.value, { stream: true });
-      }
-      rawBody += decoder.decode();
-    } finally {
-      reader.releaseLock();
-    }
-  } catch {
-    return null;
-  }
-
-  if (!rawBody.trim()) {
-    return null;
-  }
+  const body = await readRequestContentBody(request, MAX_CONTENT_BYTES);
+  if (!body) return null;
+  if (body.kind === 'oversize')
+    return complexityViolation(body.bytes, body.maxBytes);
 
   try {
-    let parsedBody: unknown = JSON.parse(rawBody);
-    if (
-      whiteboardLimit !== undefined &&
-      parsedBody &&
-      typeof parsedBody === 'object' &&
-      !Array.isArray(parsedBody)
-    ) {
-      parsedBody = Object.fromEntries(
-        Object.entries(parsedBody).filter(([key]) => key !== 'snapshot')
-      );
-    }
-
+    const parsedBody = body.value;
     if (
       options?.allowDescriptionYjsState === true &&
       parsedBody &&
@@ -390,7 +352,7 @@ export async function getRequestContentViolationForRequest(
       skipValidationForFields: options?.skipValidationForFields,
     });
   } catch {
-    // Let route handlers keep their own invalid JSON behavior.
+    // Leave validation errors the content walker cannot classify to the route.
     return null;
   }
 }

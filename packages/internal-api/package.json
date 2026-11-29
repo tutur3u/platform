@@ -26,6 +26,11 @@
     "type-check": "tsc --project tsconfig.typecheck.json"
   },
   "exports": {
+    "./office": {
+      "types": "./dist/office.d.ts",
+      "import": "./dist/office.js",
+      "require": "./dist/office.js"
+    },
     "./wiki": {
       "types": "./dist/wiki.d.ts",
       "import": "./dist/wiki.js",

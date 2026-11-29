@@ -12898,6 +12898,20 @@
   "office_sheets": {
     "circular_reference": "Vòng lặp tham chiếu"
   },
+  "office-api": {
+    "folder_not_empty": "Hãy di chuyển hoặc lưu trữ các mục trong thư mục trước khi lưu trữ thư mục.",
+    "forbidden": "Bạn không có quyền thực hiện thao tác này.",
+    "invalid_folder": "Hãy chọn thư mục không tạo vòng lặp và giữ cây thư mục trong giới hạn 16 cấp.",
+    "invalid_kind": "Thư mục không có phiên bản nội dung.",
+    "invalid_member": "Không thể thêm tài khoản này.",
+    "invalid_request": "Yêu cầu Office không hợp lệ.",
+    "invalid_share_link": "Đặt chế độ hiển thị thành công khai để bật liên kết chia sẻ.",
+    "kind_disabled": "Loại mục Office này chưa được bật trong không gian làm việc.",
+    "not_found": "Không tìm thấy mục Office.",
+    "payload_too_large": "Yêu cầu Office vượt quá giới hạn dung lượng.",
+    "request_failed": "Yêu cầu Office không thành công.",
+    "unauthorized": "Đăng nhập để tiếp tục."
+  },
   "onboarding": {
     "account-info": "Thông tin tài khoản",
     "account-info-desc": "Chi tiết tài khoản và thông tin hồ sơ hiện tại của bạn.",

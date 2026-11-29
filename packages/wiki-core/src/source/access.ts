@@ -1,5 +1,5 @@
 /**
- * Wiki space access decisions. The server computes the viewer facts and this
+ * Shared Office item and Wiki space access decisions. The server computes the viewer facts and this
  * pure function decides; API routes and server pages must call it for every
  * read and write (the private.wiki_* tables are deny-all for client roles).
  *
@@ -31,7 +31,7 @@ export interface WikiViewerFacts {
   workspaceMember: boolean;
   /** The viewer holds `manage_documents` in the space's workspace. */
   canManageDocuments: boolean;
-  /** Explicit role from private.wiki_space_members, if any. */
+  /** Explicit role on the item or space, if any. */
   spaceRole: WikiSpaceRole | null;
   /** The request presented this space's valid share token. */
   viaShareToken?: boolean;
@@ -49,7 +49,7 @@ const none: WikiSpaceAccess = {
   canManage: false,
 };
 
-export function resolveWikiSpaceAccess(
+export function resolveOfficeAccess(
   visibility: WikiSpaceVisibility,
   viewer: WikiViewerFacts
 ): WikiSpaceAccess {
@@ -83,3 +83,5 @@ export function resolveWikiSpaceAccess(
   if (!canRead) return none;
   return { canRead, canEdit, canManage };
 }
+
+export const resolveWikiSpaceAccess = resolveOfficeAccess;

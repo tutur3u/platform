@@ -60,10 +60,13 @@ const authShellHeaders = [
   },
 ];
 
-const privateAuthShellHeaders = [
+const privateResponseHeaders = [
   { key: 'Cache-Control', value: 'private, no-store' },
   { key: 'CDN-Cache-Control', value: 'no-store' },
   { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
+];
+const privateAuthShellHeaders = [
+  ...privateResponseHeaders,
   { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
 ];
 // A Supabase or Web app session cookie: the locale layout then renders the
@@ -185,6 +188,10 @@ export function createWebNextConfig({
     },
     async headers() {
       return [
+        {
+          source: '/api/v1/workspaces/:wsId/office/:path*',
+          headers: privateResponseHeaders,
+        },
         {
           source: '/.well-known/apple-app-site-association',
           headers: [{ key: 'Content-Type', value: 'application/json' }],

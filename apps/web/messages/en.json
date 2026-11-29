@@ -12898,6 +12898,20 @@
   "office_sheets": {
     "circular_reference": "Circular reference"
   },
+  "office-api": {
+    "folder_not_empty": "Move or archive the folder’s items before archiving it.",
+    "forbidden": "You do not have permission to do this.",
+    "invalid_folder": "Choose a folder that keeps the tree within 16 levels and does not create a cycle.",
+    "invalid_kind": "Folders do not have content revisions.",
+    "invalid_member": "This account could not be added.",
+    "invalid_request": "The Office request is invalid.",
+    "invalid_share_link": "Set visibility to public to turn on a share link.",
+    "kind_disabled": "This Office item type is disabled in the workspace.",
+    "not_found": "Office item not found.",
+    "payload_too_large": "The Office request exceeds the size limit.",
+    "request_failed": "The Office request failed.",
+    "unauthorized": "Sign in to continue."
+  },
   "onboarding": {
     "account-info": "Account Information",
     "account-info-desc": "Your current account details and profile information.",
