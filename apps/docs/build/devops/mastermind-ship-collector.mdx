@@ -1,7 +1,7 @@
 ---
 title: Mastermind ship collector
 description: The Cron Control job that records what is live per app and environment for the Mastermind Ship screen, with its credentials, request budget, stop fence and operation envelope.
-updatedAt: "2026-11-22"
+updatedAt: "2026-11-30"
 ---
 
 The Ship screen ([web and mobile](/platform/features/mobile-mastermind#ship))
@@ -124,6 +124,51 @@ Cloudflare API reads and 1,440 store row writes a day (of the store's 50,000
 daily write budget). Check now adds at most one run per 30 seconds. The
 failure case is capped by the request budget per run and the five-slot
 failure stop.
+
+## Rotate the Cloudflare token
+
+`MASTERMIND_SHIP_CLOUDFLARE_TOKEN` is set out of band on
+`tuturuuu-cron-control` and is not declared in
+`apps/cron-control/cloudflare.config.ts`; deploys keep undeclared secrets.
+The collector only issues `GET` requests for
+`accounts/<id>/workers/scripts/<script>/deployments` and
+`.../versions/<id>`, so the token needs a single permission:
+Account, Workers Scripts Read, on account `e8912e2867beecc673d171907bf09649`.
+
+1. Mint an account token with only that permission and an `expires_on`
+   date. Keep the value in a mode 0600 file, never in shell history or chat.
+2. Check it before the write. Both requests answer `200`:
+
+   ```bash
+   A=e8912e2867beecc673d171907bf09649
+   H="Authorization: Bearer $(cat "$TOKEN_FILE")"
+   curl -sS -o /dev/null -w '%{http_code}\n' -H "$H" \
+     "https://api.cloudflare.com/client/v4/accounts/$A/tokens/verify"
+   curl -sS -o /dev/null -w '%{http_code}\n' -H "$H" \
+     "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts/tuturuuu-cron-control/deployments"
+   ```
+
+3. Confirm that no Cron Control deploy holds the coordinator lane and that
+   the active deployment is one version at 100%: `wrangler secret put`
+   publishes a new version at once. Then write the secret from the file:
+
+   ```bash
+   bunx wrangler secret put MASTERMIND_SHIP_CLOUDFLARE_TOKEN \
+     --name tuturuuu-cron-control < "$TOKEN_FILE"
+   ```
+
+4. Press **Check now** on the Ship screen. It answers `checked`, and the
+   Cloudflare source shows a fresh `okAt` with no `problem`. Wait one more
+   scheduled slot (two minutes) and check again.
+5. Revoke the previous token by the id recorded in the private secrets
+   ledger. After revocation, one more slot must still read the Cloudflare
+   source as `ok`.
+
+If step 4 fails, the old token is still valid until step 5: fix the new
+token's scope and repeat from step 2. A Cloudflare source failure beside a
+working GitHub source marks slots `degraded`, not `failed`, so it does not
+spend the failure budget. Record the new token's expiry in the private
+secrets ledger.
 
 ## Enable
 
