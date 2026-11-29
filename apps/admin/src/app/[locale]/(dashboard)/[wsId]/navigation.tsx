@@ -1,3 +1,4 @@
+import { aiProviderAdminEnabled } from '@/lib/infrastructure/ai-provider-admin-flag';
 import {
   Activity,
   BarChart3,
@@ -339,11 +340,15 @@ function getTopLevelNavigation({
           icon: icon(Settings),
           title: t('infrastructure-tabs.ai_studio'),
         },
-        {
-          href: href(wsId, '/ai/providers'),
-          icon: icon(KeyRound),
-          title: t('infrastructure-tabs.ai_providers'),
-        },
+        ...(aiProviderAdminEnabled()
+          ? [
+              {
+                href: href(wsId, '/ai/providers'),
+                icon: icon(KeyRound),
+                title: t('infrastructure-tabs.ai_providers'),
+              },
+            ]
+          : []),
         {
           href: href(wsId, '/ai/whitelist/emails'),
           icon: icon(Mail),

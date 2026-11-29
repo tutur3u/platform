@@ -75,6 +75,12 @@ The registry and envelope contracts are covered by
 requires the Admin and inference bindings before production activation. The
 Security Desk approves production imports.
 
+The Admin provider-credentials page and its navigation entry are hidden by
+default. Only the server setting `ADMIN_AI_PROVIDERS_ENABLED=true` exposes them.
+Enable it after the credential endpoints and empty managed-slot metadata are
+available. Root workspace permissions still apply. The Admin navigation tests
+cover unset, disabled and enabled settings.
+
 ### Feature registry
 
 `AI_FEATURE_REGISTRY` lists every feature key with its capability, default

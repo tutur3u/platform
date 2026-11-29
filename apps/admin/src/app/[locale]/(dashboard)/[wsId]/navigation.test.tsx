@@ -26,6 +26,28 @@ describe('Infrastructure navigation', () => {
     mocks.getTranslations.mockResolvedValue((key: string) => `t:${key}`);
   });
 
+  it.each([
+    [undefined, false],
+    ['false', false],
+    ['true', true],
+  ] as const)(
+    'gates provider credentials navigation for flag %s',
+    async (value, visible) => {
+      vi.stubEnv('ADMIN_AI_PROVIDERS_ENABLED', value);
+      try {
+        const { getNavigationLinks } = await import('./navigation');
+        const links = flattenLinks(
+          await getNavigationLinks({ personalOrWsId: 'internal' })
+        );
+        expect(
+          links.some((link) => link.href === '/internal/ai/providers')
+        ).toBe(visible);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it('returns the expected full top-level operator groups', async () => {
     const { getNavigationLinks } = await import('./navigation');
 

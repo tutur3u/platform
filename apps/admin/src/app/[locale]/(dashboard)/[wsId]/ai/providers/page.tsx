@@ -1,3 +1,4 @@
+import { aiProviderAdminEnabled } from '@/lib/infrastructure/ai-provider-admin-flag';
 import { KeyRound } from '@tuturuuu/icons';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { Separator } from '@tuturuuu/ui/separator';
@@ -21,6 +22,7 @@ interface Props {
 
 export default async function InfrastructureAiProvidersPage({ params }: Props) {
   await connection();
+  if (!aiProviderAdminEnabled()) notFound();
 
   const { wsId } = await params;
   await enforceInfrastructureRootWorkspace(wsId);
