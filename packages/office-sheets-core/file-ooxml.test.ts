@@ -1,8 +1,8 @@
 import { DOMParser } from '@xmldom/xmldom';
 import { expect, it } from 'vitest';
-import { resolveFileLimits } from './file-limits.js';
-import { createOoxmlEntryParser } from './file-ooxml.js';
-import { MAIN, OFFICE, RELS, TYPES } from './file-ooxml-xml.js';
+import { resolveFileLimits } from './file-limits.ts';
+import { createOoxmlEntryParser } from './file-ooxml.ts';
+import { MAIN, OFFICE, RELS, TYPES } from './file-ooxml-xml.ts';
 
 const parser = createOoxmlEntryParser(
   new DOMParser({

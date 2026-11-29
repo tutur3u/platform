@@ -1,4 +1,4 @@
-import { type FileLimits, SheetFileError } from './file-limits.js';
+import { type FileLimits, SheetFileError } from './file-limits.ts';
 
 const END = 0x06054b50;
 const CENTRAL = 0x02014b50;

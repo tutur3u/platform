@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { importXlsx, type XlsxEntryParser } from './file-xlsx-import.js';
+import { importXlsx, type XlsxEntryParser } from './file-xlsx-import.ts';
 
 const encoder = new TextEncoder();
 const sheetName = 'xl/worksheets/sheet1.xml';

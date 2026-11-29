@@ -1,28 +1,28 @@
-import { safeProduct } from './bounds.js';
+import { safeProduct } from './bounds.ts';
 import {
   type FileLimits,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 import {
   normalizeSheetWorkbook,
   type SheetFileCell,
   type SheetFileValue,
   type SheetFileWorkbook,
-} from './file-values.js';
+} from './file-values.ts';
 
 export {
   HARD_FILE_LIMITS,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 export {
   normalizeSheetWorkbook,
   type SheetFileCell,
   type SheetFileSheet,
   type SheetFileValue,
   type SheetFileWorkbook,
-} from './file-values.js';
+} from './file-values.ts';
 
 /**
  * PapaParse 5.7.0 is the MIT CSV parser already used by apps/web and

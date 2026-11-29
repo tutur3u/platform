@@ -1,6 +1,6 @@
+import { Extension } from '@tiptap/core';
 import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Extension } from '@tiptap/react';
 import {
   collapseExcessBlankLines,
   serializeClipboardText,

@@ -21,7 +21,7 @@ import {
   selectCell,
   selectionRange,
   viewportRange,
-} from './grid.js';
+} from './grid.ts';
 
 const at = (column: number, row: number) => ({ column, row });
 const view = (start: number, end: number, startOffset = 0, endOffset = 0) => ({

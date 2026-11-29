@@ -113,11 +113,20 @@ it.skipIf(process.env.DOCS_REALTIME_PROXY_DRILL !== '1')(
           outgoing.writeHead(admitted.status).end();
           return;
         }
+        let fixtureUrl: string;
+        switch (url.pathname) {
+          case '/api/v1/realtime/docs/publish':
+            fixtureUrl = 'http://127.0.0.1:8795/api/v1/realtime/docs/publish';
+            break;
+          case '/api/v1/realtime/docs/stop':
+            fixtureUrl = 'http://127.0.0.1:8795/api/v1/realtime/docs/stop';
+            break;
+          default:
+            outgoing.writeHead(404).end();
+            return;
+        }
         forwarded++;
-        const fixture = await fetch(
-          new URL(url.pathname, 'http://127.0.0.1:8795'),
-          init
-        );
+        const fixture = await fetch(fixtureUrl, { ...init, redirect: 'error' });
         outgoing.writeHead(fixture.status).end();
       } catch (error) {
         console.error(error);

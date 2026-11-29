@@ -1,4 +1,4 @@
-import { SheetFileError } from './file-limits.js';
+import { SheetFileError } from './file-limits.ts';
 
 export const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 export const OFFICE =

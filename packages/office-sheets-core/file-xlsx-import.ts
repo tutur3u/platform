@@ -1,14 +1,14 @@
-import { expandEntry } from './file-archive-expand.js';
-import { archiveError, readArchive } from './file-archive.js';
+import { expandEntry } from './file-archive-expand.ts';
+import { archiveError, readArchive } from './file-archive.ts';
 import {
   type FileLimits,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 import {
   normalizeSheetWorkbook,
   type SheetFileWorkbook,
-} from './file-values.js';
+} from './file-values.ts';
 
 export interface XlsxImportOptions {
   readonly limits?: Partial<FileLimits>;

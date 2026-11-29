@@ -1,4 +1,4 @@
-import type { VisibleSpan } from './axis.js';
+import type { VisibleSpan } from './axis.ts';
 import {
   assertColumn,
   assertRow,
@@ -7,10 +7,10 @@ import {
   MAX_COLUMN_INDEX,
   MAX_ROW_INDEX,
   safeProduct,
-} from './bounds.js';
+} from './bounds.ts';
 
-export { AxisModel, type AxisOverride, type VisibleSpan } from './axis.js';
-export { MAX_COLUMN_INDEX, MAX_ROW_INDEX } from './bounds.js';
+export { AxisModel, type AxisOverride, type VisibleSpan } from './axis.ts';
+export { MAX_COLUMN_INDEX, MAX_ROW_INDEX } from './bounds.ts';
 
 export interface CellAddress {
   readonly column: number;

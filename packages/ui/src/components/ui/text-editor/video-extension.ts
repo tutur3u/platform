@@ -1,6 +1,6 @@
+import { Node, nodeInputRule } from '@tiptap/core';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { Node, nodeInputRule } from '@tiptap/react';
 import { toast } from '../sonner';
 import { getVideoDimensions, MAX_VIDEO_SIZE } from './media-utils';
 import {

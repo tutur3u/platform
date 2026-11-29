@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateFormulas, type SheetInputCell } from './formula.js';
+import { calculateFormulas, type SheetInputCell } from './formula.ts';
 
 describe('Univer formula adapter', () => {
   it('recalculates local and cross-sheet references and preserves source', async () => {

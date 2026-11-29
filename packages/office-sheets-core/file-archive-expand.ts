@@ -1,4 +1,4 @@
-import { type ArchiveEntry, archiveError } from './file-archive.js';
+import { type ArchiveEntry, archiveError } from './file-archive.ts';
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
   let crc = index;

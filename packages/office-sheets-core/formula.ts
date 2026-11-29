@@ -22,11 +22,11 @@ import {
 } from '@univerjs/sheets-formula';
 import '@univerjs/engine-formula/facade';
 import '@univerjs/sheets-formula/facade';
-import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.js';
+import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.ts';
 
 export const CIRCULAR_REFERENCE_ERROR = '#CIRC!';
 
-export { FORMULA_LIMITS } from './formula-policy.js';
+export { FORMULA_LIMITS } from './formula-policy.ts';
 
 type Scalar = boolean | number | string;
 

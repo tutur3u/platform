@@ -1,5 +1,4 @@
-import { InputRule } from '@tiptap/core';
-import { Extension } from '@tiptap/react';
+import { Extension, InputRule } from '@tiptap/core';
 import { TEXT_REPLACEMENT_RULES } from './text-replacements';
 
 const escapeForRegex = (value: string) =>

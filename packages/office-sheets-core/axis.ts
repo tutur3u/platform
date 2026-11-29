@@ -5,7 +5,7 @@ import {
   assertSafe,
   fail,
   safeProduct,
-} from './bounds.js';
+} from './bounds.ts';
 
 export interface VisibleSpan {
   readonly start: number;

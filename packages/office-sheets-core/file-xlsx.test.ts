@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SheetFileError } from './file-limits.js';
-import type { SheetFileWorkbook } from './file-values.js';
+import { SheetFileError } from './file-limits.ts';
+import type { SheetFileWorkbook } from './file-values.ts';
 import {
   HARD_FILE_LIMITS,
   inspectXlsxDeclaredExpansion,
@@ -8,8 +8,8 @@ import {
   toXlsxWriteModel,
   writeXlsx,
   XLSX_IMPORT,
-} from './file-xlsx.js';
-import * as xlsx from './file-xlsx.js';
+} from './file-xlsx.ts';
+import * as xlsx from './file-xlsx.ts';
 
 const text = (value: string) => ({ kind: 'string' as const, text: value });
 const formula = (value: string) => ({

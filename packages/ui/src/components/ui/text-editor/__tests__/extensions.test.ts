@@ -179,6 +179,41 @@ describe('text editor extensions', () => {
     );
   });
 
+  it('serializes mention avatar icons as SVG children', () => {
+    const extensions = getEditorExtensions();
+    const html = generateHTML(
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'mention',
+                attrs: { entityType: 'project', displayName: 'Roadmap' },
+              },
+            ],
+          },
+        ],
+      },
+      extensions
+    );
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = html;
+
+    const mention = wrapper.querySelector('[data-mention="true"]');
+    expect(mention?.querySelector('svg path')?.namespaceURI).toBe(
+      'http://www.w3.org/2000/svg'
+    );
+    expect(mention?.textContent).toBe('@Roadmap');
+    expect(
+      generateJSON(html, extensions).content?.[0]?.content?.[0]
+    ).toMatchObject({
+      type: 'mention',
+      attrs: { entityType: 'project', displayName: 'Roadmap' },
+    });
+  });
+
   it('round-trips task mention workspace metadata through HTML attrs', () => {
     const renderOutput = (Mention.config as any).renderHTML({
       HTMLAttributes: {

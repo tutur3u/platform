@@ -1,9 +1,9 @@
-import { safeProduct } from './bounds.js';
+import { safeProduct } from './bounds.ts';
 import {
   type FileLimits,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 
 /**
  * A cell value. `formula` is the only formula form. A string may start with

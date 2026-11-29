@@ -1,5 +1,5 @@
-import { type FileLimits, SheetFileError } from './file-limits.js';
-import { readPackage } from './file-ooxml-package.js';
+import { type FileLimits, SheetFileError } from './file-limits.ts';
+import { readPackage } from './file-ooxml-package.ts';
 import {
   attribute,
   children,
@@ -8,18 +8,18 @@ import {
   OFFICE,
   type OoxmlDomParser,
   type XmlElement,
-} from './file-ooxml-xml.js';
+} from './file-ooxml-xml.ts';
 import {
   assertSheetName,
   type SheetFileCell,
   type SheetFileSheet,
   type SheetFileValue,
-} from './file-values.js';
-import type { XlsxEntryParser } from './file-xlsx-import.js';
-import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.js';
-import { parseAddress } from './grid.js';
+} from './file-values.ts';
+import type { XlsxEntryParser } from './file-xlsx-import.ts';
+import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.ts';
+import { parseAddress } from './grid.ts';
 
-export type { OoxmlDomParser } from './file-ooxml-xml.js';
+export type { OoxmlDomParser } from './file-ooxml-xml.ts';
 
 export function createOoxmlEntryParser(
   parser: OoxmlDomParser

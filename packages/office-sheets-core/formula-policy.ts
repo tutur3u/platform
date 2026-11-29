@@ -1,4 +1,4 @@
-import { parseAddress } from './grid.js';
+import { parseAddress } from './grid.ts';
 
 export const FORMULA_LIMITS = Object.freeze({
   sheets: 8,

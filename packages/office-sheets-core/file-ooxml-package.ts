@@ -13,7 +13,7 @@ import {
   RELS,
   TYPES,
   type XmlElement,
-} from './file-ooxml-xml.js';
+} from './file-ooxml-xml.ts';
 
 const spreadsheetType =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.';

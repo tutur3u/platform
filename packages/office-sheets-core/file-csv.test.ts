@@ -10,7 +10,7 @@ import {
   type PapaParseLike,
   SheetFileError,
   type SheetFileWorkbook,
-} from './file-csv.js';
+} from './file-csv.ts';
 
 const text = (value: string) => ({ kind: 'string' as const, text: value });
 const formula = (value: string) => ({

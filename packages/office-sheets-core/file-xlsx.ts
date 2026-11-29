@@ -2,24 +2,24 @@ import {
   type FileLimits,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 import {
   normalizeSheetWorkbook,
   type SheetFileWorkbook,
-} from './file-values.js';
+} from './file-values.ts';
 
 export {
   HARD_FILE_LIMITS,
   resolveFileLimits,
   SheetFileError,
-} from './file-limits.js';
+} from './file-limits.ts';
 export {
   normalizeSheetWorkbook,
   type SheetFileCell,
   type SheetFileSheet,
   type SheetFileValue,
   type SheetFileWorkbook,
-} from './file-values.js';
+} from './file-values.ts';
 
 /**
  * SheetJS Community Edition 0.20.3, vendored at

@@ -1,15 +1,11 @@
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { Editor } from '@tiptap/react';
-import { Node } from '@tiptap/react';
+import { type Editor, Node } from '@tiptap/core';
 import {
-  Box,
-  BriefcaseBusiness,
-  Calendar,
-  CircleCheck,
-  User,
-} from '@tuturuuu/icons';
+  type DOMOutputSpec,
+  DOMSerializer,
+  type Node as ProseMirrorNode,
+} from '@tiptap/pm/model';
 import { getInitials } from '@tuturuuu/utils/name-helper';
-import { renderToString } from 'react-dom/server';
+import { mentionIconShapes } from './mention-icon-shapes';
 
 export interface TaskMentionNodeView {
   dom: HTMLElement;
@@ -34,7 +30,7 @@ interface MentionVisualMeta {
   pillClass: string;
   avatarClass: string;
   fallback: string;
-  icon?: string;
+  icon?: keyof typeof mentionIconShapes;
 }
 
 const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
@@ -47,11 +43,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-orange/30 bg-dynamic-orange/20 text-dynamic-orange',
         fallback: 'W',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <BriefcaseBusiness className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'BriefcaseBusiness',
       };
     case 'project':
       return {
@@ -61,11 +53,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-cyan/30 bg-dynamic-cyan/20 text-dynamic-cyan',
         fallback: 'P',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <Box className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'Box',
       };
     case 'task':
       return {
@@ -75,11 +63,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-blue/30 bg-dynamic-blue/20 text-dynamic-blue',
         fallback: '#',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <CircleCheck className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'CircleCheck',
       };
     case 'date':
       return {
@@ -89,11 +73,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-pink/30 bg-dynamic-pink/20 text-dynamic-pink',
         fallback: 'D',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <Calendar className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'Calendar',
       };
     case 'event':
     case 'meeting':
@@ -102,11 +82,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         pillClass: 'border-border bg-muted text-foreground',
         avatarClass: 'border-border bg-background text-foreground',
         fallback: 'E',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <Calendar className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'Calendar',
       };
     case 'finance':
     case 'note':
@@ -115,11 +91,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         pillClass: 'border-border bg-muted text-foreground',
         avatarClass: 'border-border bg-background text-foreground',
         fallback: entityType === 'finance' ? 'F' : 'N',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <Box className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'Box',
       };
     case 'external-user':
       return {
@@ -129,11 +101,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-gray/30 bg-dynamic-gray/20 text-dynamic-gray',
         fallback: '@',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <User className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'User',
       };
     case 'user':
       return {
@@ -143,11 +111,7 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
         avatarClass:
           'border-dynamic-green/30 bg-dynamic-green/20 text-dynamic-green',
         fallback: '@',
-        icon: renderToString(
-          <span className="flex h-full w-full items-center justify-center">
-            <User className="h-3 w-3" />
-          </span>
-        ),
+        icon: 'User',
       };
     default:
       return {
@@ -158,6 +122,27 @@ const getMentionVisualMeta = (entityType?: string): MentionVisualMeta => {
       };
   }
 };
+
+function mentionIcon(icon: keyof typeof mentionIconShapes): DOMOutputSpec {
+  return [
+    'span',
+    { class: 'flex h-full w-full items-center justify-center' },
+    [
+      'http://www.w3.org/2000/svg svg',
+      {
+        class: 'h-3 w-3',
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      },
+      ...mentionIconShapes[icon],
+    ],
+  ];
+}
 
 /**
  * Helper function to update avatar wrapper with appropriate content
@@ -178,7 +163,12 @@ const updateAvatarContent = (
     avatarWrapper.textContent = '';
     avatarWrapper.appendChild(img);
   } else if (visuals.icon) {
-    avatarWrapper.innerHTML = visuals.icon;
+    avatarWrapper.replaceChildren(
+      DOMSerializer.renderSpec(
+        avatarWrapper.ownerDocument,
+        mentionIcon(visuals.icon)
+      ).dom
+    );
   } else {
     avatarWrapper.textContent =
       entityType === 'user' || entityType === 'external-user'
@@ -344,8 +334,8 @@ export const Mention = Node.create({
             'span',
             {
               class: `relative -ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center self-center rounded-full border ${visuals.avatarClass}`,
-              innerHTML: visuals.icon,
             },
+            mentionIcon(visuals.icon),
           ]
         : [
             'span',
