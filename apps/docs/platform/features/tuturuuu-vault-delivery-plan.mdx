@@ -40,16 +40,26 @@ the current item version. The challenge derivation alone grants no authority.
 
 ## Keeper challenge persistence
 
-The inactive Keeper lifecycle in `apps/auth/src/keeper-challenge.ts` uses
-the Auth Worker's SQLite storage interface. It stores the nonce and deadline,
-re-derives the challenge from the requested scope, and checks the exact live
-Vault user, session ID and generation before assertion verification. A
-conditional SQLite delete checks expiry at consumption and admits one winner.
-The winner must pass another live session and deadline check before returning
-success. The regressions in `apps/auth/src/keeper-challenge.test.ts` exercise
-this path with real SQLite and injected verifier and session adapters.
+The inactive Keeper lifecycle in `apps/auth/src/keeper-challenge.ts` expects
+the SQLite storage of one Keeper authority per environment. It checks the
+exact live Vault user, session ID and generation before assertion verification.
+A conditional SQLite update erases the nonce and admits one winner. The
+winner checks session liveness, the durable stop fence and the deadline before
+returning success.
 
-Activation requires a Keeper-owned SQLite binding, admitted issuance limits,
+Across a rolling two-minute window the Keeper admits up to four challenges per actor and
+session, eight per actor across sessions, and 256 globally. Actor and session
+identifiers are limited to 256 UTF-16 code units. Consumed rows
+count until expiry, and expired rows count toward the global storage cap
+until removed. Each issuance attempt that reaches storage removes up to 16
+expired rows. Trusted Keeper maintenance can run the same bounded cleanup
+after a stop. The lifecycle schedules no alarms or retries. The stop fence
+persists across restarts and denies both issuance and consumption. The
+SQLite regressions in `apps/auth/src/keeper-challenge.test.ts` cover these limits,
+concurrent callers, expiry, and storage failure.
+
+Activation requires a dedicated Keeper-owned SQLite binding with singleton
+routing, release-approved limits, an authenticated operator control path,
 an authoritative uncached Vault child-session reader, and a witnessed Vault
 credential log and verifier. The verifier must check the credential owner, signature,
 challenge, relying party, origin, user presence and user verification, and

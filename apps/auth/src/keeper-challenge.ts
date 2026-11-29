@@ -9,9 +9,15 @@ type Scope = Parameters<typeof deriveVaultChallenge>[1];
 type Session = Pick<Scope, 'vaultUserId' | 'sessionId' | 'sessionGeneration'>;
 
 const TTL_MS = 120_000;
+const SESSION_LIMIT = 4;
+const ACTOR_LIMIT = 8;
+const GLOBAL_LIMIT = 256;
+const CLEANUP_LIMIT = 16;
+const MAX_ID_LENGTH = 256;
 
 export function createKeeperChallenges<Assertion>(input: {
-  sql: SqlRunner;
+  /** SQLite storage of the single Keeper authority for this environment. */
+  keeperStorage: { sql: SqlRunner };
   now: () => number;
   /** Read the authoritative Vault child session without caching. */
   readLiveSession: (sessionId: string) => Promise<Session | null>;
@@ -25,17 +31,52 @@ export function createKeeperChallenges<Assertion>(input: {
     requireUserVerification: true;
   }) => Promise<boolean>;
 }) {
-  const { sql, now } = input;
+  const {
+    keeperStorage: { sql },
+    now,
+  } = input;
   sql
     .exec(
-      'CREATE TABLE IF NOT EXISTS keeper_challenges (challenge TEXT PRIMARY KEY NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL)'
+      `CREATE TABLE IF NOT EXISTS keeper_challenge_ledger (
+        challenge TEXT PRIMARY KEY NOT NULL,
+        nonce TEXT,
+        actor_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`
     )
     .toArray();
   sql
     .exec(
-      'CREATE INDEX IF NOT EXISTS keeper_challenges_expiry ON keeper_challenges (expires_at)'
+      'CREATE INDEX IF NOT EXISTS keeper_challenge_ledger_expiry ON keeper_challenge_ledger (expires_at)'
     )
     .toArray();
+
+  sql
+    .exec(
+      'CREATE TABLE IF NOT EXISTS keeper_challenge_stop (id INTEGER PRIMARY KEY CHECK (id = 1))'
+    )
+    .toArray();
+
+  function stopped() {
+    return (
+      firstRow(sql, 'SELECT id FROM keeper_challenge_stop WHERE id = 1') !==
+      undefined
+    );
+  }
+
+  function cleanup(at: number) {
+    sql
+      .exec(
+        `DELETE FROM keeper_challenge_ledger WHERE rowid IN (
+        SELECT rowid FROM keeper_challenge_ledger WHERE expires_at <= ?
+        ORDER BY expires_at LIMIT ?
+      )`,
+        at,
+        CLEANUP_LIMIT
+      )
+      .toArray();
+  }
 
   async function isLive(session: Session) {
     const current = await input.readLiveSession(session.sessionId);
@@ -47,28 +88,65 @@ export function createKeeperChallenges<Assertion>(input: {
   }
 
   return {
+    /** Trusted Keeper control only. The fence is durable and idempotent. */
+    stop() {
+      sql
+        .exec('INSERT OR IGNORE INTO keeper_challenge_stop (id) VALUES (1)')
+        .toArray();
+    },
+
+    cleanupExpired() {
+      cleanup(now());
+    },
+
     async issue(scope: Scope) {
+      if (stopped()) return null;
       const bound = { ...scope };
+      if (
+        typeof bound.vaultUserId !== 'string' ||
+        bound.vaultUserId.length > MAX_ID_LENGTH ||
+        typeof bound.sessionId !== 'string' ||
+        bound.sessionId.length > MAX_ID_LENGTH
+      ) {
+        return null;
+      }
       const nonce = crypto.getRandomValues(new Uint8Array(32));
       const challenge = await deriveVaultChallenge(nonce, bound);
       if (!challenge || !(await isLive(bound))) return null;
       const issuedAt = now();
       const expiresAt = issuedAt + TTL_MS;
-      sql
-        .exec(
-          'DELETE FROM keeper_challenges WHERE rowid IN (SELECT rowid FROM keeper_challenges WHERE expires_at <= ? ORDER BY expires_at LIMIT 16)',
-          issuedAt
-        )
-        .toArray();
-      sql
-        .exec(
-          'INSERT INTO keeper_challenges (challenge, nonce, expires_at) VALUES (?, ?, ?)',
-          challenge,
-          btoa(String.fromCharCode(...nonce)),
-          expiresAt
-        )
-        .toArray();
-      return { challenge, expiresAt };
+      if (stopped()) return null;
+      cleanup(issuedAt);
+
+      // Spent rows count until their deadline. The insert admits against the
+      // same SQLite snapshot it writes, across concurrent callers.
+      const admitted = firstRow(
+        sql,
+        `INSERT INTO keeper_challenge_ledger
+          (challenge, nonce, actor_id, session_id, expires_at)
+        SELECT ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM keeper_challenge_stop)
+          AND (SELECT count(*) FROM keeper_challenge_ledger) < ?
+          AND (SELECT count(*) FROM keeper_challenge_ledger
+               WHERE actor_id = ? AND expires_at > ?) < ?
+          AND (SELECT count(*) FROM keeper_challenge_ledger
+               WHERE actor_id = ? AND session_id = ? AND expires_at > ?) < ?
+        RETURNING challenge`,
+        challenge,
+        btoa(String.fromCharCode(...nonce)),
+        bound.vaultUserId,
+        bound.sessionId,
+        expiresAt,
+        GLOBAL_LIMIT,
+        bound.vaultUserId,
+        issuedAt,
+        ACTOR_LIMIT,
+        bound.vaultUserId,
+        bound.sessionId,
+        issuedAt,
+        SESSION_LIMIT
+      );
+      return admitted ? { challenge, expiresAt } : null;
     },
 
     async consume({
@@ -83,7 +161,9 @@ export function createKeeperChallenges<Assertion>(input: {
       const bound = { ...scope };
       const row = firstRow(
         sql,
-        'SELECT nonce FROM keeper_challenges WHERE challenge = ? AND expires_at > ?',
+        `SELECT nonce FROM keeper_challenge_ledger
+       WHERE challenge = ? AND expires_at > ?
+         AND NOT EXISTS (SELECT 1 FROM keeper_challenge_stop)`,
         challenge,
         now()
       );
@@ -94,7 +174,7 @@ export function createKeeperChallenges<Assertion>(input: {
       );
       if ((await deriveVaultChallenge(nonce, bound)) !== challenge)
         return false;
-      if (!(await isLive(bound))) return false;
+      if (!(await isLive(bound)) || stopped()) return false;
       const verified = await input.verifyAssertion({
         assertion,
         vaultUserId: bound.vaultUserId,
@@ -107,7 +187,10 @@ export function createKeeperChallenges<Assertion>(input: {
 
       const consumed = firstRow(
         sql,
-        'DELETE FROM keeper_challenges WHERE challenge = ? AND nonce = ? AND expires_at > ? RETURNING expires_at',
+        `UPDATE keeper_challenge_ledger SET nonce = NULL
+        WHERE challenge = ? AND nonce = ? AND expires_at > ?
+          AND NOT EXISTS (SELECT 1 FROM keeper_challenge_stop)
+        RETURNING expires_at`,
         challenge,
         row.nonce,
         now()
@@ -116,6 +199,7 @@ export function createKeeperChallenges<Assertion>(input: {
       return (
         typeof expiresAt === 'number' &&
         (await isLive(bound)) &&
+        !stopped() &&
         now() < expiresAt
       );
     },
