@@ -47,11 +47,6 @@
     {
       "family": "api-ops",
       "localized": false,
-      "pattern": "/api/cron/ai/sync-models"
-    },
-    {
-      "family": "api-ops",
-      "localized": false,
       "pattern": "/api/cron/discord/daily-report"
     },
     {
@@ -588,6 +583,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/admin/accounts/tests"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/admin/ai-model-catalog"
     },
     {
       "family": "api-core",

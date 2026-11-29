@@ -65,6 +65,7 @@ export default defineConfig({
       // Read by the observability-cloudflare collector with the optional
       // CLOUDFLARE_ANALYTICS_API_TOKEN secret (Account Analytics Read).
       CLOUDFLARE_ACCOUNT_ID: bindings.text('e8912e2867beecc673d171907bf09649'),
+      AI_GATEWAY_API_KEY: bindings.secret(),
       SUPABASE_URL: bindings.secret(),
       SUPABASE_SECRET_KEY: bindings.secret(),
       CRON_CONTROL_DELIVERY_TOKEN: bindings.secret(),

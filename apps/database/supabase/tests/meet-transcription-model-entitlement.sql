@@ -6,7 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(14);
+select plan(16);
 
 insert into public.users (id, display_name)
 values ('84600000-0000-4000-8000-000000000001', 'Meet entitlement owner')
@@ -149,15 +149,15 @@ select ok(
   'clients still cannot call the credit allowance check'
 );
 
--- The Meet AI model must exist and be enabled in the gateway catalog, as in
--- production; fresh resets do not sync the catalog.
-insert into private.ai_gateway_models (
-  id, name, provider, type, max_tokens, input_price_per_token, output_price_per_token, is_enabled
-) values (
-  'google/gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite', 'google', 'language', 8192,
-  0.00000025, 0.0000015, true
-)
-on conflict (id) do update set is_enabled = true;
+select ok(exists (
+  select from private.ai_gateway_models
+  where id = 'google/gemini-3.1-flash-lite' and is_enabled
+), 'the Meet AI model is enabled by catalog migrations');
+
+select ok((
+  select cardinality(default_models) = 0 or 'google/gemini-3.1-flash-lite' = any(default_models)
+  from private.ai_studio_global_settings where singleton
+), 'AI Studio global policy admits the Meet AI model');
 
 -- AI Studio reservation gate: first-party root use passes the plan gate,
 -- an API key never inherits the internal allowance.

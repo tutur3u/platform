@@ -623,6 +623,7 @@
     "apps/cron-control": {
       "name": "@tuturuuu/cron-control",
       "dependencies": {
+        "@tuturuuu/ai": "workspace:*",
         "@tuturuuu/realtime": "workspace:*",
       },
       "devDependencies": {

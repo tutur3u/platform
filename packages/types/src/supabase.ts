@@ -711,6 +711,7 @@ export type Database = {
           context_window: number | null;
           created_at: string;
           description: string | null;
+          gateway_missing_since: string | null;
           id: string;
           image_gen_price: number | null;
           input_price_per_token: number;
@@ -736,6 +737,7 @@ export type Database = {
           context_window?: number | null;
           created_at?: string;
           description?: string | null;
+          gateway_missing_since?: string | null;
           id: string;
           image_gen_price?: number | null;
           input_price_per_token?: number;
@@ -760,6 +762,7 @@ export type Database = {
           context_window?: number | null;
           created_at?: string;
           description?: string | null;
+          gateway_missing_since?: string | null;
           id?: string;
           image_gen_price?: number | null;
           input_price_per_token?: number;
@@ -1156,6 +1159,65 @@ export type Database = {
           created_at?: string;
           id?: string;
           name?: string;
+        };
+        Relationships: [];
+      };
+      ai_model_catalog_audit: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          after_state: NonNullable<Json>;
+          before_state: Json | null;
+          created_at: string;
+          id: number;
+          subject: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          after_state: NonNullable<Json>;
+          before_state?: Json | null;
+          created_at?: string;
+          id?: never;
+          subject?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          after_state?: NonNullable<Json>;
+          before_state?: Json | null;
+          created_at?: string;
+          id?: never;
+          subject?: string | null;
+        };
+        Relationships: [];
+      };
+      ai_model_catalog_runs: {
+        Row: {
+          last_run: Json | null;
+          lease_until: string | null;
+          next_run_at: string;
+          run_id: string | null;
+          singleton: boolean;
+          stopped: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          last_run?: Json | null;
+          lease_until?: string | null;
+          next_run_at?: string;
+          run_id?: string | null;
+          singleton?: boolean;
+          stopped?: boolean;
+        };
+        Update: {
+          last_run?: Json | null;
+          lease_until?: string | null;
+          next_run_at?: string;
+          run_id?: string | null;
+          singleton?: boolean;
+          stopped?: boolean;
         };
         Relationships: [];
       };
@@ -1727,6 +1789,7 @@ export type Database = {
           default_models: string[];
           globally_enabled: boolean;
           metadata_retention_days: number;
+          preferred_model: string | null;
           singleton: boolean;
           updated_at: string;
           updated_by: string | null;
@@ -1739,6 +1802,7 @@ export type Database = {
           default_models?: string[];
           globally_enabled?: boolean;
           metadata_retention_days?: number;
+          preferred_model?: string | null;
           singleton?: boolean;
           updated_at?: string;
           updated_by?: string | null;
@@ -1750,12 +1814,20 @@ export type Database = {
           default_models?: string[];
           globally_enabled?: boolean;
           metadata_retention_days?: number;
+          preferred_model?: string | null;
           singleton?: boolean;
           updated_at?: string;
           updated_by?: string | null;
           workspace_default_enabled?: boolean;
         };
         Relationships: [
+          {
+            foreignKeyName: 'ai_studio_global_settings_preferred_model_fkey';
+            columns: ['preferred_model'];
+            isOneToOne: false;
+            referencedRelation: 'ai_gateway_models';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'ai_studio_global_settings_updated_by_fkey';
             columns: ['updated_by'];
@@ -30088,6 +30160,39 @@ export type Database = {
       ai_internal_payer_allows_model: {
         Args: { p_feature: string; p_model_id: string; p_ws_id: string };
         Returns: boolean;
+      };
+      ai_model_catalog_entitlements: {
+        Args: { p_model: string };
+        Returns: Json;
+      };
+      ai_model_catalog_mutate: {
+        Args: {
+          p_action: string;
+          p_actor: string;
+          p_dry_run?: boolean;
+          p_id: string;
+          p_tier?: string;
+        };
+        Returns: Json;
+      };
+      ai_model_catalog_read: {
+        Args: {
+          p_after?: string;
+          p_id?: string;
+          p_limit?: number;
+          p_query?: string;
+        };
+        Returns: Json;
+      };
+      ai_model_catalog_sync: {
+        Args: {
+          p_action: string;
+          p_actor?: string;
+          p_dry_run?: boolean;
+          p_rows?: Json;
+          p_run?: string;
+        };
+        Returns: Json;
       };
       ai_studio_metadata_cutoff: {
         Args: { p_now: string; p_retention_days: number };

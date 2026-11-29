@@ -1,3 +1,4 @@
+import { reconcileAiModelCatalog } from './ai-model-catalog';
 import { purgeAccountsAudit } from './accounts-audit-retention';
 import { RECONCILE_JOB, reconcileAutoPublish } from './auto-publish-reconcile';
 import type { WorkerProcessorId } from '../jobs';
@@ -39,6 +40,7 @@ export const WORKER_PROCESSORS: Record<
   'accounts-audit-retention': purgeAccountsAudit,
   'ai-credit-unbilled-settlement': settleUnbilledAiCharges,
   'ai-studio-retention': purgeAiStudioRetention,
+  'ai-model-catalog-sync': reconcileAiModelCatalog,
   'chat-realtime-revocations': recoverChatRevocations,
   'checkout-expiry': expireCheckouts,
   'cron-history-retention': pruneCronHistory,

@@ -12,8 +12,8 @@ SELECT results_eq(
 SELECT results_eq(
   $$SELECT count(*)::bigint FROM private.ai_gateway_models
     WHERE id IN ('google/gemini-3.8-live', 'google/gemini-3.8-live-extended-thinking')
-      AND type = 'audio' AND max_tokens = 65536$$,
-  ARRAY[2::bigint], 'Both models are registered with audio capability'
+      AND is_enabled AND type = 'audio' AND max_tokens = 65536$$,
+  ARRAY[2::bigint], 'Both models are enabled with audio capability'
 );
 SELECT is_empty(
   $$SELECT id FROM public.ai_credit_plan_allocations

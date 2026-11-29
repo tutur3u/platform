@@ -2,6 +2,7 @@ import type { DeliveredAuditEvent, RunOutcome } from '../ledger';
 import type { MeetAttendanceErasureBinding } from './meet-attendance-erasure';
 
 export interface ProcessorEnv {
+  AI_GATEWAY_API_KEY?: string;
   /** Read-only billing collector credentials; a source runs only when set. */
   COST_GITHUB_ORG?: string;
   COST_GITHUB_TOKEN?: string;

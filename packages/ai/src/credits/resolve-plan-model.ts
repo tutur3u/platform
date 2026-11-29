@@ -40,7 +40,7 @@ export class PlanModelResolutionError extends Error {
 export interface EffectivePlanModel {
   allocationId: string;
   modelId: string;
-  source: 'plan_default' | 'requested';
+  source: 'global_default' | 'plan_default' | 'requested';
   tier: AllocationRow['tier'];
 }
 
@@ -76,6 +76,7 @@ export function selectEffectivePlanModel(args: {
   allocation: AllocationRow;
   capability: PlanModelCapability;
   modelsById: Map<string, GatewayModelRow>;
+  globalDefault?: string | null;
   requestedModel?: string | null;
 }): EffectivePlanModel {
   const { allocation, capability, modelsById } = args;
@@ -98,6 +99,27 @@ export function selectEffectivePlanModel(args: {
         allocationId: allocation.id,
         modelId: requestedModel,
         source: 'requested',
+        tier: allocation.tier,
+      };
+    }
+  }
+
+  const globalDefault = args.globalDefault;
+  if (
+    capability === 'language' &&
+    !allocation.default_language_model &&
+    globalDefault
+  ) {
+    const globalRow = modelsById.get(globalDefault);
+    if (
+      globalRow?.is_enabled &&
+      globalRow.type === capability &&
+      matchesAllowedModel(globalDefault, allocation.allowed_models)
+    ) {
+      return {
+        allocationId: allocation.id,
+        modelId: globalDefault,
+        source: 'global_default',
         tier: allocation.tier,
       };
     }
@@ -180,6 +202,21 @@ export async function resolvePlanModel(args: {
     );
   }
 
+  let globalDefault: string | null = null;
+  if (args.capability === 'language' && !allocation.default_language_model) {
+    const { data, error } = await privateDb
+      .from('ai_studio_global_settings')
+      .select('preferred_model')
+      .eq('singleton', true)
+      .maybeSingle();
+    // The schema and the consuming Worker can be rolled out independently.
+    // Retain the built-in fallback if the preference is unavailable.
+    if (error && error.code !== '42703') {
+      console.error('Failed to load global AI model preference:', error.code);
+    }
+    globalDefault = data?.preferred_model ?? null;
+  }
+
   const candidateIds = new Set<string>([
     normalizeStableModelId(
       allocation.default_language_model ??
@@ -190,6 +227,8 @@ export async function resolvePlanModel(args: {
         getFallbackPlanModelId(allocation.tier, 'image')
     ),
   ]);
+
+  if (globalDefault) candidateIds.add(globalDefault);
 
   if (args.requestedModel?.trim()) {
     candidateIds.add(resolveGatewayModelId(args.requestedModel));
@@ -218,6 +257,7 @@ export async function resolvePlanModel(args: {
     allocation,
     capability: args.capability,
     modelsById,
+    globalDefault,
     requestedModel: args.requestedModel,
   });
 }

@@ -24,6 +24,7 @@ export type WorkerProcessorId =
   | 'accounts-audit-retention'
   | 'ai-credit-unbilled-settlement'
   | 'ai-studio-retention'
+  | 'ai-model-catalog-sync'
   | 'chat-realtime-revocations'
   | 'checkout-expiry'
   | 'cron-history-retention'
@@ -58,6 +59,7 @@ export const DATABASE_MAINTENANCE_RPCS: Partial<
   // chat message and bounded to five attempts per charge.
   'ai-credit-unbilled-settlement': 'settle_unbilled_ai_charges',
   'ai-studio-retention': 'cleanup_ai_studio_retention_batch',
+  'ai-model-catalog-sync': 'ai_model_catalog_sync',
   'cron-history-retention': 'prune_cron_history',
   'devbox-unauthorized-run-sweep': 'cancel_unauthorized_devbox_runs',
   'external-app-exchange-audit-retention': 'purge_external_app_exchange_events',
@@ -261,6 +263,18 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
   ),
   // Daily at 02:43 GMT+7 (19:43 UTC), the low-traffic window. Counts only
   // until AI_STUDIO_RETENTION_MODE is 'delete'; 'off' is the kill switch.
+  job(
+    'ai-model-catalog-sync',
+    '43 19 * * *',
+    'web',
+    '/rest/v1/rpc/ai_model_catalog_sync',
+    'claim-fenced',
+    {
+      method: 'POST',
+      workerProcessor: 'ai-model-catalog-sync',
+      timeoutMs: 40_000,
+    }
+  ),
   job(
     'ai-studio-retention',
     '43 19 * * *',
@@ -524,6 +538,7 @@ export function maxAttempts(cronJob: CronJob) {
   return isWebJob(cronJob.id) ||
     cronJob.overlap === 'handover' ||
     cronJob.id === 'fleet-access-consumer' ||
+    cronJob.id === 'ai-model-catalog-sync' ||
     cronJob.id === TASKS_RECURRENCE_JOB
     ? 1
     : 2;

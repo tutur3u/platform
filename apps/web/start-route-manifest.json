@@ -1926,14 +1926,6 @@
       "cronOwner": null
     },
     {
-      "pattern": "/api/cron/ai/sync-models",
-      "source": "apps/web/src/app/api/cron/ai/sync-models/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
       "pattern": "/api/cron/discord/daily-report",
       "source": "apps/web/src/app/api/cron/discord/daily-report/route.ts",
       "category": "api",
@@ -2176,6 +2168,14 @@
     {
       "pattern": "/api/v1/admin/accounts/tests",
       "source": "apps/web/src/app/api/v1/admin/accounts/tests/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/admin/ai-model-catalog",
+      "source": "apps/web/src/app/api/v1/admin/ai-model-catalog/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

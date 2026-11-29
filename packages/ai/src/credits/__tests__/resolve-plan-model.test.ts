@@ -22,6 +22,65 @@ const baseAllocation = {
 };
 
 describe('selectEffectivePlanModel', () => {
+  it('uses the global language fallback only when the plan allows it and has no default', () => {
+    const globalDefault = 'google/model-preferred';
+    const modelsById = new Map([
+      [
+        globalDefault,
+        { id: globalDefault, type: 'language' as const, is_enabled: true },
+      ],
+      [
+        'google/gemini-3.1-flash-lite',
+        {
+          id: 'google/gemini-3.1-flash-lite',
+          type: 'language' as const,
+          is_enabled: true,
+        },
+      ],
+    ]);
+    const allocation = {
+      ...baseAllocation,
+      default_language_model: null,
+      allowed_models: [globalDefault, 'google/gemini-3.1-flash-lite'],
+    };
+    expect(
+      selectEffectivePlanModel({
+        capability: 'language',
+        allocation,
+        modelsById,
+        globalDefault,
+      })
+    ).toMatchObject({ modelId: globalDefault, source: 'global_default' });
+    expect(
+      selectEffectivePlanModel({
+        capability: 'language',
+        allocation: {
+          ...allocation,
+          allowed_models: ['google/gemini-3.1-flash-lite'],
+        },
+        modelsById,
+        globalDefault,
+      })
+    ).toMatchObject({
+      modelId: 'google/gemini-3.1-flash-lite',
+      source: 'plan_default',
+    });
+    expect(
+      selectEffectivePlanModel({
+        capability: 'language',
+        allocation: {
+          ...allocation,
+          default_language_model: 'google/gemini-3.1-flash-lite',
+        },
+        modelsById,
+        globalDefault,
+      })
+    ).toMatchObject({
+      modelId: 'google/gemini-3.1-flash-lite',
+      source: 'plan_default',
+    });
+  });
+
   it('preserves an allowed requested model', () => {
     const result = selectEffectivePlanModel({
       allocation: baseAllocation,
