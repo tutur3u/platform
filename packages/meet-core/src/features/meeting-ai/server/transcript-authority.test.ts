@@ -1,12 +1,18 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ authority: vi.fn(), context: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  authority: vi.fn(),
+  context: vi.fn(),
+  tier: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.context,
 }));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));
-vi.mock('@tuturuuu/supabase/next/server', () => ({}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({ rpc: mocks.tier }),
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({}));
 vi.mock('../../live-assistant/server/demo-authority', () => ({
   readMiraDemoAuthority: mocks.authority,
@@ -21,6 +27,7 @@ const input = { userId: host, wsId: meetingWs, meetingId: 'meeting' };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.tier.mockResolvedValue({ data: 'PRO', error: null });
   mocks.context.mockResolvedValue({ env: { MEET_AI_DISABLED: 'false' } });
 });
 
@@ -30,6 +37,7 @@ it('bills staff to the Tuturuuu root workspace', async () => {
     payer: 'tuturuuu',
     billingWorkspaceId: ROOT_WORKSPACE_ID,
   });
+  expect(mocks.tier).not.toHaveBeenCalled();
   expect(mocks.authority).toHaveBeenCalledWith({
     accountId: host,
     workspaceId: meetingWs,
@@ -45,6 +53,18 @@ it('bills a paid host to the meeting workspace', async () => {
   expect(await requireMeetTranscriptPayer(input)).toEqual({
     payer: 'account',
     billingWorkspaceId: meetingWs,
+  });
+});
+
+it('refuses a paid account when the meeting workspace plan is Free', async () => {
+  mocks.authority.mockResolvedValue({ allowed: true, payer: 'account' });
+  mocks.tier.mockResolvedValue({ data: 'FREE', error: null });
+  await expect(requireMeetTranscriptPayer(input)).rejects.toMatchObject({
+    status: 402,
+    code: 'MEET_AI_MODEL_NOT_ON_PLAN',
+  });
+  expect(mocks.tier).toHaveBeenCalledWith('_resolve_workspace_tier', {
+    p_ws_id: meetingWs,
   });
 });
 

@@ -2,6 +2,7 @@ import 'server-only';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
 import { miraBillingWorkspaceId } from '../../live-assistant/mira-entitlement';
 import { MeetAiError } from './access';
+import { resolveMeetingWorkspaceTier } from './meeting-workspace-tier';
 import { meetAiGateEnv } from './workspace-gate';
 
 /**
@@ -39,6 +40,23 @@ export async function requireMeetTranscriptPayer(input: {
           'Meet AI is temporarily unavailable',
           'MEET_AI_WORKSPACE_NOT_ENABLED'
         );
+  if (authority.payer === 'account') {
+    const { plan } = await resolveMeetingWorkspaceTier({
+      ws_id: input.wsId,
+    }).catch(() => {
+      throw new MeetAiError(
+        503,
+        'Meeting workspace tier unavailable',
+        'MEET_AI_CREDIT_CHECK_FAILED'
+      );
+    });
+    if (!plan.features.liveTranscription)
+      throw new MeetAiError(
+        402,
+        'The meeting workspace plan does not include live transcription',
+        'MEET_AI_MODEL_NOT_ON_PLAN'
+      );
+  }
   return {
     payer: authority.payer,
     billingWorkspaceId: miraBillingWorkspaceId(authority.payer, input.wsId),

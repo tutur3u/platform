@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import { formsEndpoints } from './forms-registry';
-import { meetAiSelfEndpoints } from './meet-ai-self-registry';
+import { meetTranscriptEndpoints } from './meet-ai-self-registry';
 import { meetRecordEndpoints } from './meet-record-registry';
 import {
   matchRoute,
@@ -48,8 +48,6 @@ const apiGuestQaSession = () =>
 const apiPolls = () => import('../app/api/meet-call/[meetingId]/polls/route');
 const apiMiraRoom = () =>
   import('../app/api/meet-call/[meetingId]/mira-room/route');
-const apiTranscriptConsent = () =>
-  import('../app/api/meet-call/[meetingId]/transcript-consent/route');
 const apiMiraActivityDraft = () =>
   import('../app/api/meet-call/[meetingId]/live-activities/mira-draft/route');
 const apiQuizArena = () =>
@@ -82,7 +80,7 @@ export interface Endpoint {
 export const meetEndpoints: Endpoint[] = [
   ...formsEndpoints,
   ...meetRecordEndpoints,
-  ...meetAiSelfEndpoints,
+  ...meetTranscriptEndpoints,
   {
     pattern: '/api/auth/logout',
     methods: {
@@ -344,23 +342,6 @@ export const meetEndpoints: Endpoint[] = [
         }),
       POST: async (request, params) =>
         (await apiMiraRoom()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
-  {
-    pattern: '/api/meet-call/[meetingId]/transcript-consent',
-    methods: {
-      GET: async (request, params) =>
-        (await apiTranscriptConsent()).GET(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-      POST: async (request, params) =>
-        (await apiTranscriptConsent()).POST(request, {
           params: Promise.resolve({
             meetingId: routeParam(params, 'meetingId'),
           }),

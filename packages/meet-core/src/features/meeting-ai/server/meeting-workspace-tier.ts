@@ -1,0 +1,33 @@
+import 'server-only';
+import type { MeetingWorkspaceTier } from '@tuturuuu/internal-api';
+import { MEET_LIVE_ASSESSMENT_ENABLED } from '@tuturuuu/realtime/meet';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { isMiraPaidTier } from '../../live-assistant/mira-entitlement';
+
+/**
+ * Takes the workspace link from an authorized meeting record. The database
+ * resolver includes workspace plan grants and uses the same tier as billing.
+ */
+export async function resolveMeetingWorkspaceTier(meeting: {
+  ws_id: string;
+}): Promise<{ workspaceId: string; plan: MeetingWorkspaceTier }> {
+  const workspaceId = meeting.ws_id;
+  const db = await createAdminClient({ noCookie: true });
+  const { data: tier, error } = await db.rpc('_resolve_workspace_tier', {
+    p_ws_id: workspaceId,
+  });
+  if (error || !tier) throw new Error('Meeting workspace tier unavailable');
+
+  const paid = isMiraPaidTier(tier);
+  return {
+    workspaceId,
+    plan: {
+      tier: tier === 'MAX' || tier === 'ULTRA' ? 'PRO' : tier,
+      features: {
+        liveTranscription: paid,
+        mira: paid,
+        liveAssessments: MEET_LIVE_ASSESSMENT_ENABLED,
+      },
+    },
+  };
+}

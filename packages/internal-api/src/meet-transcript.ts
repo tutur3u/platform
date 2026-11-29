@@ -48,3 +48,24 @@ export function setMeetTranscriptChoice(
     }
   );
 }
+
+/** Meeting workspace plan information suitable for invited participants. */
+export type MeetingWorkspaceTier = {
+  tier: 'FREE' | 'PLUS' | 'PRO' | 'ENTERPRISE';
+  /** Included features. Individual access and room controls apply separately. */
+  features: {
+    liveTranscription: boolean;
+    mira: boolean;
+    liveAssessments: boolean;
+  };
+};
+
+export function getMeetingWorkspaceTier(
+  meetingId: string,
+  signal?: AbortSignal
+) {
+  return getInternalApiClient().json<MeetingWorkspaceTier>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/workspace-tier`,
+    { cache: 'no-store', signal }
+  );
+}

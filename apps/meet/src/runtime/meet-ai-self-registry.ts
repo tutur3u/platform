@@ -9,6 +9,10 @@ const apiSelfOpen = () =>
   import('../app/api/meet-ai/[wsId]/[meetingId]/self/open/route');
 const apiSelfRenew = () =>
   import('../app/api/meet-ai/[wsId]/[meetingId]/self/renew/route');
+const apiTranscriptConsent = () =>
+  import('../app/api/meet-call/[meetingId]/transcript-consent/route');
+const apiWorkspaceTier = () =>
+  import('../app/api/meet-call/[meetingId]/workspace-tier/route');
 const apiSelfOutbox = () => import('../app/api/meet-ai/self/outbox/route');
 
 const meetingParams = (params: RouteParams) => ({
@@ -18,12 +22,32 @@ const meetingParams = (params: RouteParams) => ({
   }),
 });
 
+const callParams = (params: RouteParams) => ({
+  params: Promise.resolve({ meetingId: routeParam(params, 'meetingId') }),
+});
+
 /**
- * Per-speaker transcription endpoints. The outbox route is static, so the
+ * Meeting workspace and transcription endpoints. The outbox route is static, so the
  * dispatcher's static-first ordering keeps it from matching
  * `/api/meet-ai/[wsId]/[meetingId]`.
  */
-export const meetAiSelfEndpoints: Endpoint[] = [
+export const meetTranscriptEndpoints: Endpoint[] = [
+  {
+    pattern: '/api/meet-call/[meetingId]/transcript-consent',
+    methods: {
+      GET: async (request, params) =>
+        (await apiTranscriptConsent()).GET(request, callParams(params)),
+      POST: async (request, params) =>
+        (await apiTranscriptConsent()).POST(request, callParams(params)),
+    },
+  },
+  {
+    pattern: '/api/meet-call/[meetingId]/workspace-tier',
+    methods: {
+      GET: async (request, params) =>
+        (await apiWorkspaceTier()).GET(request, callParams(params)),
+    },
+  },
   {
     pattern: '/api/meet-ai/self/outbox',
     methods: {

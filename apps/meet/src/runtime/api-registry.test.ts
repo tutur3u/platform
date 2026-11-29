@@ -218,6 +218,19 @@ it('dispatches /api/meet-call/[meetingId]/transcript-consent for GET and POST on
   ).toBe(405);
 });
 
+it('registers the workspace tier route as read-only', async () => {
+  const url =
+    'https://meet.test/api/meet-call/7f2a528e-3bff-40ee-bfda-5b944ad03ed8/workspace-tier';
+  const options = await dispatchMeetEndpoint(
+    new NextRequest(url, { method: 'OPTIONS' })
+  );
+  expect(options?.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+  const write = await dispatchMeetEndpoint(
+    new NextRequest(url, { method: 'POST' })
+  );
+  expect(write?.status).toBe(405);
+});
+
 it('dispatches the per-speaker POST routes inside the Meet worker', async () => {
   const id = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
   const outbox = await dispatchMeetEndpoint(
