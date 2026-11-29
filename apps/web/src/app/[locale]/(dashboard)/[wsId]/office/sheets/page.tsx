@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { OfficeItemList } from '../_components/office-item-list';
 import { requireOfficeKind } from '../_lib/office-server';
@@ -11,6 +12,8 @@ export default async function OfficeSheetsPage({
   params,
   searchParams,
 }: Props) {
+  await connection();
+
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId }) => {

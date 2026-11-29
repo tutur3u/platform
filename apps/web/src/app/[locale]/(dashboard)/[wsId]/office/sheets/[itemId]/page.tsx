@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { getTranslations } from 'next-intl/server';
 import { createWorksheet } from '@/components/office/sheets/workbook-model';
@@ -20,6 +21,8 @@ interface Props {
 }
 
 export default async function OfficeSheetsItemPage({ params }: Props) {
+  await connection();
+
   return (
     <WorkspaceWrapper<{ wsId: string; itemId: string }> params={params}>
       {async ({ wsId, itemId }) => {

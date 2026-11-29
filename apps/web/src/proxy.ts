@@ -82,7 +82,7 @@ import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
 import { proxyPublicPageRequest } from './lib/public-page-proxy';
 import { getRuntimePublicEnvValue, WEB_APP_URL } from './lib/web-app-origin';
-import { withWebProxyGuards } from './lib/web-identity-abuse-guard';
+import { withWebProxyGuards } from './lib/web-proxy-guards';
 import {
   isUnknownRouteShape,
   KNOWN_ROOT_ROUTE_SEGMENTS,

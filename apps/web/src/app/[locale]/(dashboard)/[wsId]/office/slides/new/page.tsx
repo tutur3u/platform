@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { OfficeNewItemForm } from '../../_components/office-new-item-form';
@@ -8,6 +9,8 @@ interface Props {
 }
 
 export default async function OfficeNewSlidesPage({ params }: Props) {
+  await connection();
+
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId }) => {

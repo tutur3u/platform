@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { MonitorPlay } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import Link from 'next/link';
@@ -21,6 +22,8 @@ interface Props {
 }
 
 export default async function OfficeSlidesItemPage({ params }: Props) {
+  await connection();
+
   return (
     <WorkspaceWrapper<{ wsId: string; itemId: string }> params={params}>
       {async ({ wsId, itemId }) => {

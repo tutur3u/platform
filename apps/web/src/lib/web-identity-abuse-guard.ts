@@ -3,8 +3,6 @@ import type { AbuseGuardBinding } from '@tuturuuu/utils/abuse-guard/client';
 import { configureAbuseGuardRuntime } from '@tuturuuu/utils/abuse-guard/select';
 import type { WorkspaceSecretsBinding } from '@tuturuuu/utils/workspace-secrets/protocol';
 import { configureWorkspaceSecretsRuntime } from '@tuturuuu/utils/workspace-secrets/runtime';
-import { type NextRequest, NextResponse } from 'next/server';
-import { withStagingOriginProof } from './staging-origin-proof';
 
 declare global {
   interface CloudflareEnv {
@@ -50,21 +48,5 @@ export function configureWebIdentityAbuseGuard() {
           timeoutMs: env.ABUSE_GUARD_TIMEOUT_MS,
         }
       : null
-  );
-}
-
-export function withWebProxyGuards(
-  proxy: (request: NextRequest) => Promise<NextResponse>
-) {
-  return withStagingOriginProof(
-    async (request: NextRequest) => {
-      configureWebIdentityAbuseGuard();
-      return proxy(request);
-    },
-    () =>
-      new NextResponse('Forbidden', {
-        status: 403,
-        headers: { 'Cache-Control': 'no-store' },
-      })
   );
 }

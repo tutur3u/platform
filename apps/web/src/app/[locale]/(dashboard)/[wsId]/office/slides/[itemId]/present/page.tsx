@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { Presentation } from '@tuturuuu/icons';
 import { parseMarkdownDeck } from '@tuturuuu/office-slides-core/markdown';
 import { Button } from '@tuturuuu/ui/button';
@@ -33,6 +34,8 @@ export default async function OfficeSlidesPresentPage({
   params,
   searchParams,
 }: Props) {
+  await connection();
+
   return (
     <WorkspaceWrapper<{ wsId: string; itemId: string }> params={params}>
       {async ({ wsId, itemId }) => {

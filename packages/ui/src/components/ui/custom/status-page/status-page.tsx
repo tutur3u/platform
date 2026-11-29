@@ -25,6 +25,8 @@ export interface StatusPageProps {
   helpHref?: string;
   /** Where Back goes without history; defaults to `appHref`, then home. */
   backHref?: string;
+  /** Emit an ordinary back link when the response does not hydrate. */
+  backNavigation?: 'history' | 'href';
   /** Home destination; defaults to https://tuturuuu.com. */
   homeHref?: string;
   /**
@@ -92,6 +94,7 @@ export function StatusPage({
   searchHref,
   helpHref,
   backHref,
+  backNavigation = 'history',
   homeHref = TUTURUUU_HOME_URL,
   signInHref,
   onRetry,
@@ -109,6 +112,13 @@ export function StatusPage({
   const showAppLink = Boolean(appHref && appHref !== homeHref);
   const showSignIn = variant === 'not-found' && Boolean(signInHref);
 
+  const backTarget = backHref ?? appHref ?? homeHref;
+  const backLabel = (
+    <>
+      <ArrowLeftIcon />
+      {copy.back}
+    </>
+  );
   const message: ReactNode = (
     <div className="ttr-sp__panel">
       <p aria-hidden="true" className="ttr-sp__code">
@@ -125,10 +135,13 @@ export function StatusPage({
             {copy.retry}
           </StatusRetryButton>
         ) : null}
-        <StatusBackLink href={backHref ?? appHref ?? homeHref}>
-          <ArrowLeftIcon />
-          {copy.back}
-        </StatusBackLink>
+        {backNavigation === 'history' ? (
+          <StatusBackLink href={backTarget}>{backLabel}</StatusBackLink>
+        ) : (
+          <a className="ttr-sp__btn" data-action="back" href={backTarget}>
+            {backLabel}
+          </a>
+        )}
         {showSignIn ? (
           <a
             className="ttr-sp__btn"
