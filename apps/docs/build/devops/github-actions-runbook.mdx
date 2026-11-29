@@ -165,34 +165,31 @@ ordered publication.
 
 ## Main-push supersession
 
-On 29 November 2026, 940 main push runs for 40 commits were sampled in about four
-hours. Queue p90 for the slowest job passed two hours, and superseded runs were
-cancelled by hand before a release could proceed. The pure build-and-test
-workflows listed in `scripts/ci/main-supersession.json` therefore share one
-`main` concurrency group per workflow with `cancel-in-progress`: a newer main
-push cancels the older run.
+Validation workflows in `scripts/ci/main-supersession.json` share one group
+per workflow for ordinary main pushes. A newer push cancels an older run.
+Every workflow that can run on a main push must appear in that list or have a
+reason in `scripts/ci/main-supersession-exemptions.json`. The inventory test
+covers branch and path-filtered triggers and rejects missing or duplicate
+entries.
 
-- **Range.** A push run's `before..after` covers only its own push, so a
-  superseding run would leave cancelled pushes unchecked. A listed workflow's
-  main push instead diffs from the newest commit whose main push run of that
-  workflow ended green. A dispatch never counts, because it can skip push-only
-  jobs (`scripts/ci/main-supersession.mjs`, one Actions API read through
-  `ci-check.yml` or `ci-plan.yaml`, which hold `actions: read`). When that
-  commit cannot be read, the range is unknown and every check runs. During a
-  continuous push stream a listed workflow may finish only on the newest head.
-- **Kept runs.** Production, generated release branches, reruns and manual
-  dispatches keep their own groups and never cancel. A cutover that needs a
-  listed workflow's artifact at a superseded SHA reruns that run, or dispatches
-  the workflow on a
-  [release candidate](/build/devops/release-candidates) ref.
-- **Never listed.** Test, TypeScript Type Check and Oxc keep a run per main SHA
-  for release pins. Workflows that publish, deploy, migrate, release or write,
-  hold a GitHub Environment, are called by another workflow or start a
-  `workflow_run` consumer also stay per SHA.
-  `scripts/ci/main-supersession-workflows.test.js` checks every listed file.
-
-Add a pure CI workflow to the list when its main runs need no per-SHA evidence;
-leave it off when a later job or person pins its main run.
+- **Range.** A push's `before..after` range omits changes from cancelled
+  pushes. Incremental validation compares the new head to the last green
+  main push for the same workflow. Full-snapshot validation checks the new
+  head directly. When the lookup cannot establish a range, affected checks
+  run in full where possible. Security Checks requires a base for its trusted
+  policies and audit diff. Main Fast Checks requires a base to check docs
+  deletion markers for each commit in the range.
+- **Pinned evidence.** Dispatches, production pushes, generated Release
+  Please refs, and reruns keep isolated groups. Pin a source through a
+  [release candidate](/build/devops/release-candidates) ref or restore a
+  cancelled push with an exact-SHA rerun. The ordinary main push group is
+  chosen at run creation, so a later pin cannot change it. Reusable
+  artifact producers apply supersession only to direct main pushes.
+- **Exemptions.** Publication, migration, release, and repository mutation
+  workflows retain their existing locks. Oxc's branch cleanup closes PRs
+  and deletes refs under a serialized job lock. CodeQL keeps its running
+  audit and coalesces pending pushes. Exact-artifact consumers and paused
+  or specialized workflows have individual reasons in the inventory.
 
 ## Draft PR runner admission
 

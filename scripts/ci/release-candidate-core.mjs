@@ -17,22 +17,18 @@ export const MAX_CANDIDATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // One automatic rerun per cancelled run; reruns take a unique group.
 export const MAX_AUTOMATIC_ATTEMPT = 1;
 
-// Main pushes coalesce these into one shared pending run, so an earlier
-// commit rarely keeps one. Cron Control is path-filtered: dispatch forces
-// its producer. scripts/ci/release-candidate.test.mjs keeps this list equal
-// to every always-on main workflow that a later push may supersede.
+// Shared main groups can lose runs for an earlier commit. Cron Control and
+// the MFA contract are path-filtered, so dispatch supplies exact-SHA evidence.
 export const DISPATCHED_WORKFLOWS = Object.freeze([
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
-]);
-// Each main SHA already keeps its own non-cancelling run of these.
-export const OBSERVED_WORKFLOWS = Object.freeze([
-  'oxc-check.yaml',
   'turbo-unit-tests.yaml',
   'type-check.yaml',
 ]);
+// Each main SHA already keeps its own non-cancelling run of these.
+export const OBSERVED_WORKFLOWS = Object.freeze(['oxc-check.yaml']);
 export const REQUIRED_WORKFLOWS = Object.freeze(
   [...DISPATCHED_WORKFLOWS, ...OBSERVED_WORKFLOWS].sort()
 );

@@ -82,13 +82,8 @@ const mainExceptions = {
 // cancel-in-progress is false, so the proof tests require distinct groups.
 // Oxc keeps job-level mutation locks outside a shared group.
 const queuedMainBaselines = new Set([
-  'e2e-smoke-report-only.yaml',
-  'mail-e2e-report-only.yaml',
-  'main-fast-checks.yaml',
   'oxc-check.yaml',
   'supabase-staging.yaml',
-  'turbo-unit-tests.yaml',
-  'type-check.yaml',
 ]);
 const boundedMainProducers = new Set();
 // Main pushes may still supersede these: their newest run is the only signal.
@@ -105,10 +100,17 @@ function mainRunCancels(file) {
   return !queuedMainBaselines.has(file) && !boundedMainProducers.has(file);
 }
 const workflows = readAllWorkflows();
+const filesByWorkflowName = new Map(
+  Object.entries(workflows).map(([file, workflow]) => [workflow.name, file])
+);
 function pushesMain(workflow) {
   if (!Object.hasOwn(events(workflow), 'push')) return false;
   const push = events(workflow).push;
+  // GitHub patterns with repetition or escaping do not use Node glob
+  // semantics. Require a disposition for such filters conservatively.
+  const unsupported = (pattern) => /[+?\\]/u.test(pattern);
   if (push?.branches) {
+    if (push.branches.some(unsupported)) return true;
     return push.branches.reduce((included, pattern) => {
       const negated = pattern.startsWith('!');
       return matchesGlob('main', negated ? pattern.slice(1) : pattern)
@@ -117,8 +119,8 @@ function pushesMain(workflow) {
     }, false);
   }
   if (push?.['branches-ignore']) {
-    return !push['branches-ignore'].some((pattern) =>
-      matchesGlob('main', pattern)
+    return !push['branches-ignore'].some(
+      (pattern) => !unsupported(pattern) && matchesGlob('main', pattern)
     );
   }
   return !(push?.tags || push?.['tags-ignore']);
@@ -189,6 +191,7 @@ function expression(source, github) {
     source.replaceAll('labels.*.name', 'labelNames'),
     {
       github: {
+        workflow_ref: `tutur3u/platform/.github/workflows/${filesByWorkflowName.get(github.workflow)}@${github.ref}`,
         ...github,
         event: {
           ...github.event,
@@ -203,6 +206,7 @@ function expression(source, github) {
       inputs: {},
       contains: (items, item) => items.includes(item),
       startsWith: (value, prefix) => value.startsWith(prefix),
+      endsWith: (value, suffix) => value.endsWith(suffix),
       format: (template, ...values) =>
         template.replace(/\{([0-9]+)\}/g, (_, index) => values[index]),
     },

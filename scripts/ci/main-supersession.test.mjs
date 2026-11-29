@@ -42,12 +42,7 @@ const answer =
   };
 answer.calls = [];
 
-test('the list names only existing workflow files and excludes per-SHA Test and Type Check', () => {
-  assert.equal(
-    SUPERSEDING_MAIN_WORKFLOWS.includes('turbo-unit-tests.yaml'),
-    false
-  );
-  assert.equal(SUPERSEDING_MAIN_WORKFLOWS.includes('type-check.yaml'), false);
+test('the supersession list is sorted', () => {
   assert.deepEqual([...SUPERSEDING_MAIN_WORKFLOWS].sort(), [
     ...SUPERSEDING_MAIN_WORKFLOWS,
   ]);

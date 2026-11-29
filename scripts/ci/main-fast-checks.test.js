@@ -33,6 +33,14 @@ test('main-fast-checks uses pinned paths-filter with full history and fail-open 
   assert.equal(checkout.with.filter, 'blob:none');
   const pathsStep = workflow.jobs.scope.steps.find((s) => s.id === 'paths');
   assert.match(pathsStep.uses, /^dorny\/paths-filter@[a-f0-9]{40}$/u);
+  assert.equal(pathsStep.with.base, '${{ steps.main_base.outputs.base }}');
+  assert.match(pathsStep.if, /steps\.main_base\.outputs\.base != ''/u);
+  const deletions = workflow.jobs.scope.steps.find((s) =>
+    s.run?.includes('check-docs-deletions.js')
+  );
+  assert.equal(deletions.env.BASE_SHA, pathsStep.with.base);
+  assert.match(deletions.run, /--range "\$BASE_SHA\.\.\$GITHUB_SHA"/u);
+  assert.match(deletions.run, /exit 1/u);
 
   const script = workflow.jobs.gate.steps[0].run
     .replace("node - <<'NODE'\n", '')

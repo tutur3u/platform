@@ -505,12 +505,15 @@ test('feature branches and main supersede while production and manual attempts s
     });
   assert.equal(group({}), group({ sha: 'latest', run_id: 2 }));
   assert.equal(cancel({}), true);
-  // Main pushes keep independent per-SHA runs so release pins retain
-  // exact-SHA Type Check evidence.
-  assert.equal(cancel({ ref: 'refs/heads/main' }), false);
-  assert.notEqual(
+  assert.equal(cancel({ ref: 'refs/heads/main' }), true);
+  assert.equal(
     group({ ref: 'refs/heads/main' }),
     group({ ref: 'refs/heads/main', sha: 'latest', run_id: 2 })
+  );
+  assert.equal(cancel({ ref: 'refs/heads/main', run_attempt: 2 }), false);
+  assert.notEqual(
+    group({ ref: 'refs/heads/main' }),
+    group({ ref: 'refs/heads/main', run_attempt: 2 })
   );
   assert.equal(cancel({ ref: 'refs/heads/main-spoof' }), true);
   assert.equal(

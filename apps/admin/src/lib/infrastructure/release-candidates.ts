@@ -22,6 +22,8 @@ export const DISPATCHED_WORKFLOW_FILES = [
   'main-fast-checks.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
+  'turbo-unit-tests.yaml',
+  'type-check.yaml',
 ] as const;
 // The producer whose artifact the Cron Control verifiers accept only from a
 // main push (apps/docs/build/devops/release-candidates.mdx#evidence-rule).

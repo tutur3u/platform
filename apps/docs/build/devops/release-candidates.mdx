@@ -19,13 +19,12 @@ where no main push can cancel them.
 
 | Group | Workflows | Why |
 | --- | --- | --- |
-| Dispatched on the candidate ref | Main fast checks, MFA contract, Security Checks | Main pushes share one `latest` concurrency group, so a later push drops the pending run. |
-| Dispatched on the candidate ref | Cron Control producer | It is path-filtered, so most commits have no producer run. Dispatch ignores path filters. |
-| Observed from the main push | Oxc, Test, Type Check | Each main SHA keeps its own non-cancelling group. |
+| Dispatched on the candidate ref | Main Fast Checks, Security Checks, Test, TypeScript Type Check | Main pushes share a group and an ordinary run can be superseded. |
+| Dispatched on the candidate ref | Cron Control producer, MFA contract | Dispatch ignores the push path filters. |
+| Observed from the main push | Oxc Check | Its validation jobs keep exact-SHA groups and its mutations serialize separately. |
 
-`scripts/ci/release-candidate.test.mjs` fails when a new always-on main
-workflow uses a shared main group but is missing from the dispatched list, or
-when an observed workflow loses its per-SHA group.
+`scripts/ci/release-candidate.test.mjs` checks dispatch coverage for always-on
+workflows with shared main groups and checks the observed Oxc policies.
 
 A dispatched Security Checks run uses its `workflow_dispatch` mode, so it also
 runs CodeQL and the findings register. The register fails while confirmed

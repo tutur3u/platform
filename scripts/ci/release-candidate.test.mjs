@@ -212,7 +212,7 @@ test('pruning keeps the newest three and drops week-old candidates', () => {
   );
 });
 
-test('always-on main workflow attempts survive subsequent pushes', () => {
+test('shared always-on main workflows dispatch isolated candidate evidence', () => {
   const shared = [];
   for (const [file, workflow] of Object.entries(helpers.workflows)) {
     if (!helpers.pushesMain(workflow) || helpers.mainExceptions[file]) continue;
@@ -230,7 +230,14 @@ test('always-on main workflow attempts survive subsequent pushes', () => {
     );
     if (first === next) shared.push(file);
   }
-  assert.deepEqual(shared.sort(), []);
+  assert.deepEqual(shared.sort(), [
+    'main-fast-checks.yaml',
+    'security-checks.yaml',
+    'turbo-unit-tests.yaml',
+    'type-check.yaml',
+  ]);
+  for (const file of shared)
+    assert.ok(DISPATCHED_WORKFLOWS.includes(file), file);
   for (const file of OBSERVED_WORKFLOWS) {
     const workflow = helpers.workflows[file];
     // Oxc keeps its locks on jobs. A `queue: max` lock never drops a pending

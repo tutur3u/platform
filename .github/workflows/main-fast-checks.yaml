@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: main-fast-checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--'))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}
-  cancel-in-progress: ${{ !(github.run_attempt > 1) && github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--') }}
+  group: main-fast-checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'push' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--'))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && github.event_name == 'push' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--') }}
 
 jobs:
   scope:
@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
     outputs:
       # The string false stays false. A missing result or workflow_dispatch selects the check.
@@ -37,8 +38,19 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/check-docs-deletions.js
             /scripts/ci/check-map.js
             /scripts/ci/check-map.json
+            /scripts/ci/main-supersession.json
+            /scripts/ci/main-supersession.mjs
+      - name: Find the last green main push
+        id: main_base
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAIN_SUPERSESSION_CHECK: 'true'
+        run: node scripts/ci/main-supersession.mjs --github-output "$GITHUB_OUTPUT"
       - name: Project the shared map for CI
         id: map
         if: github.event_name == 'push'
@@ -46,11 +58,23 @@ jobs:
         run: node scripts/ci/check-map.js --ci-filters
       - name: Select affected checks
         id: paths
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && (github.ref != 'refs/heads/main' || steps.main_base.outputs.base != '')
         continue-on-error: true
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          base: ${{ steps.main_base.outputs.base }}
+          ref: ${{ steps.main_base.outputs.base != '' && github.sha || '' }}
           filters: ${{ steps.map.outputs.filters }}
+      - name: Check docs deletion markers across the main range
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BASE_SHA: ${{ steps.main_base.outputs.base }}
+        run: |
+          if [ -z "$BASE_SHA" ]; then
+            echo "::error::Cannot establish the main range for docs deletion markers."
+            exit 1
+          fi
+          node scripts/check-docs-deletions.js --range "$BASE_SHA..$GITHUB_SHA"
 
   i18n:
     needs: scope

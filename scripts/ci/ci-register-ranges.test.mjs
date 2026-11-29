@@ -22,7 +22,7 @@ test('workflows real CI diffs from another commit are marked, not decided', () =
   );
   assert.equal(
     uncomputedRange('type-check.yaml', SUPERSEDING_MAIN_WORKFLOWS),
-    null
+    'last green main run'
   );
   assert.equal(
     uncomputedRange('oxc-check.yaml', SUPERSEDING_MAIN_WORKFLOWS),
