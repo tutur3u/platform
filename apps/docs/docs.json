@@ -162,6 +162,7 @@
               "platform/features/forms-studio-layouts",
               "platform/features/chat-realtime",
               "platform/features/meet-calls",
+              "platform/features/meet-event-rooms",
               "platform/features/worlds",
               "platform/features/worlds-hosting",
               "platform/features/worlds-activation",

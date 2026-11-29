@@ -1,0 +1,46 @@
+---
+title: Meet event rooms
+description: Operate persistent Meet links for platform events.
+---
+
+A platform admin can reserve a Meet link for an event and choose how attendees join. Event rooms have no tier-based call duration or idle timeout. Each room has its own participant limit, 100 by default. Standard meetings retain their existing limits. The platform owns infrastructure costs for event rooms.
+
+The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's role-management permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
+
+## API contract
+
+Admin requests go to `/api/v1/admin/meet/event-rooms` on Web. Use a same-origin admin browser session or a CLI app-session Bearer token. Browser mutations require a trusted Origin. Responses use `Cache-Control: private, no-store`. Error bodies have an `error` machine code.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /` | Optional UUID `after` query parameter | `200 { rooms, nextCursor }` |
+| `POST /` | Create fields below | `201 { room }` |
+| `GET /{slug}` | Stable event slug | `200 { room }` |
+| `PATCH /{slug}` | Partial mutable fields | `200 { room }` |
+| `POST /{slug}/archive` | No body | `200 { room }` |
+| `DELETE /{slug}` | No body | `204` |
+
+Create requires `slug`, `title`, and `hostIds` (one or more UUIDs). The remaining fields are optional.
+
+| Field | Type and default |
+| --- | --- |
+| `slug` | Immutable lowercase kebab-case, 3–64 characters. Reserved words include `admin`, `api`, `auth`, `e`, `help`, `login`, `meet`, `new`, `r`, `settings`, and `support`. |
+| `title` | 1–160 characters after trimming |
+| `hostIds`, `coHostIds` | Account UUID arrays, at most 20 each. Co-hosts default to empty. |
+| `accessMode` | `link`, `signed_in`, or `allowlist`. Default `signed_in`. |
+| `allowlistUserIds` | Up to 100 account UUIDs. Default empty. Listed hosts and co-hosts can always enter active rooms. |
+| `waitingRoom` | Boolean, default true |
+| `recording`, `transcription`, `mira`, `pinnedQr` | Booleans, default false |
+| `defaultActivities` | Array of activity keys, default empty. Supported keys are `polls`, `forms`, `timer`, and `whiteboard`. |
+| `capacity` | Integer from 1 to 100, default 100 |
+| `enabled` | Boolean, default true |
+| `shortSlug` | Immutable alias, lowercase kebab-case, 3–32 characters. Defaults to the room slug when it fits. |
+| `shortLinkMode` | Create-only. `ensure` creates a missing alias or adopts a matching alias. `adopt` requires an existing matching alias. Default `ensure`. |
+
+PATCH accepts only `title`, `hostIds`, `coHostIds`, `accessMode`, `allowlistUserIds`, `waitingRoom`, `recording`, `transcription`, `mira`, `pinnedQr`, `defaultActivities`, `capacity`, and `enabled`. The room includes those fields, `id`, `slug`, `shortSlug`, `shortUrl`, `joinUrl`, `meetingId`, `archivedAt`, `createdAt`, `updatedAt`, `createdBy`, and `updatedBy`. Use `shortUrl` as the admin QR destination.
+
+Admin errors include `invalid_input` (400), `unauthorized` (401), `forbidden`, `csrf_rejected`, and `mfa_required` (403), `not_found` and `alias_not_found` (404), `slug_taken`, `alias_conflict`, and `room_archived` (409), `feature_disabled` and `unavailable` (503). The API may also return a rate limit response. Add `?dryRun=1` to a mutation to validate and preview it without writing. A successful preview returns `200 { dryRun: true }`.
+
+### Join resolution
+
+Meet's shareable path is `https://tuturuuu.com/meet/e/{slug}`. The join page uses `GET /api/v1/meet/event-rooms/{slug}/join`. Success returns `200 { slug, title, accessMode, meetingId, callPath }` with `callPath` relative to the Meet app root. The endpoint returns `sign_in_required` (401), `access_denied` (403), `not_found` (404), `room_archived` or `room_disabled` (410), and `feature_disabled` or `unavailable` (503). The call and token endpoint repeat the access check for direct meeting links. Link access uses Meet's guest identity and verification flow.
