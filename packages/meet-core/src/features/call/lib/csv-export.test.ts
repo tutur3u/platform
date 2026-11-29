@@ -37,9 +37,13 @@ describe('CSV export', () => {
     [' \rHello', '"\' \rHello"'],
     [' \n\t\r =1', '"\' \n\t\r =1"'],
     ['=HYPERLINK("a","b")', '"\'=HYPERLINK(""a"",""b"")"'],
-    [-42, "'-42"],
+    // Numbers and booleans stay numeric, as in @tuturuuu/utils/csv-safe;
+    // only text can carry a formula.
+    [-42, '-42'],
+    [-0.5, '-0.5'],
     [42, '42'],
     [false, 'false'],
+    ['-42', "'-42"],
     [' cost - 42', ' cost - 42'],
   ] as const)('serializes %j as %j', (cell, expected) => {
     expect(escapeCsvCell(cell)).toBe(expected);

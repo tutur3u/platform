@@ -1,4 +1,4 @@
-import { isSpreadsheetFormula } from '@tuturuuu/utils/csv-safe';
+import { escapeSpreadsheetFormula } from '@tuturuuu/utils/csv-safe';
 
 export type CsvCell = string | number | boolean | null | undefined;
 
@@ -6,9 +6,11 @@ const windowsDeviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const maxFilenameStemBytes = 116;
 
 export function escapeCsvCell(cell: CsvCell): string {
-  const value = cell == null ? '' : String(cell);
-  // Quoting a CSV field does not prevent spreadsheets from evaluating it.
-  const safeValue = isSpreadsheetFormula(value) ? "'".concat(value) : value;
+  // Quoting a CSV field does not prevent spreadsheets from evaluating it, so
+  // formula-leading text gets an apostrophe. Numbers and booleans stay
+  // numeric (-42 is written as -42), as in the shared helper.
+  const escaped = escapeSpreadsheetFormula(cell);
+  const safeValue = escaped == null ? '' : String(escaped);
 
   return /[",\r\n]/.test(safeValue)
     ? '"'.concat(safeValue.replaceAll('"', '""'), '"')

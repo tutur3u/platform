@@ -85,6 +85,27 @@ describe('room poll privacy and exports', () => {
     );
   });
 
+  it('escapes formula text answers but keeps numeric ratings numeric', () => {
+    const rating = {
+      ...poll,
+      type: 'rating',
+      min: 1,
+      max: 5,
+      anonymous: false,
+      question: '-1 or +1?',
+      responses: [
+        {
+          userId: 'voter-alice',
+          displayName: '-Alice',
+          response: { type: 'rating', rating: 4 },
+        },
+      ],
+    } satisfies RoomPoll;
+    const csv = exportPollCsv(rating);
+    expect(csv).toContain(`"'-1 or +1?"`);
+    expect(csv).toContain(`"'-Alice","4"`);
+  });
+
   it.each([
     ...['=cmd', '+cmd', '-cmd', '@cmd', '\tcmd', '\rcmd', '  =cmd'],
     ...['\u00a0=cmd', '\ufeff+cmd', '\u200b@cmd', '\uff1dcmd', '\uff0bcmd'],
