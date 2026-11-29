@@ -62,7 +62,7 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
   const snapshot: Pick<IWorkbookData, 'name' | 'sheetOrder' | 'sheets'> = {
     name: 'Formula workbook',
     sheetOrder: [],
-    sheets: {},
+    sheets: Object.create(null),
   };
   const names = new Set<string>();
   const formulas: {
@@ -89,7 +89,9 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
     }
 
     const id = `sheet-${snapshot.sheetOrder.length + 1}`;
-    const cellData: Record<number, Record<number, ICellData>> = {};
+    const cellData: Record<number, Record<number, ICellData>> = Object.create(
+      null
+    );
     snapshot.sheetOrder.push(id);
     snapshot.sheets[id] = {
       id,
@@ -110,8 +112,10 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
       ) {
         throw new RangeError('Cell exceeds sheet bounds');
       }
-      const rowData = (cellData[row] ??= {});
-      if (rowData[column]) throw new RangeError('Duplicate cell address');
+      const rowData = (cellData[row] ??= Object.create(null));
+      if (Object.hasOwn(rowData, column)) {
+        throw new RangeError('Duplicate cell address');
+      }
 
       if (cell.kind === 'formula') {
         referenceCost += formulaReferenceCost(cell.source);

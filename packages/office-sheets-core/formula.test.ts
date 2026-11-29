@@ -130,4 +130,52 @@ describe('Univer formula adapter', () => {
       ])
     ).rejects.toThrow('Duplicate cell address');
   });
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects %s as a row or column without changing Object.prototype',
+    async (key) => {
+      const prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+      const coordinate = key as unknown as number;
+      for (const [row, column] of [
+        [coordinate, 0],
+        [0, coordinate],
+      ] as const) {
+        await expect(
+          calculateFormulas([
+            {
+              name: 'Sheet1',
+              cells: [{ kind: 'value', row, column, value: 1 }],
+            },
+          ])
+        ).rejects.toThrow('Cell exceeds sheet bounds');
+      }
+      expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(
+        prototype
+      );
+    }
+  );
+
+  it('ignores inherited entries at valid row and column coordinates', async () => {
+    const sheets = [
+      {
+        name: 'Sheet1',
+        cells: [{ kind: 'value', row: 17, column: 17, value: 1 }],
+      },
+    ] as const;
+
+    Object.defineProperty(Object.prototype, '17', {
+      configurable: true,
+      get() {
+        throw new Error('Read an inherited cell entry');
+      },
+    });
+    let result: ReturnType<typeof calculateFormulas>;
+    try {
+      // Snapshot preparation runs synchronously before formula evaluation.
+      result = calculateFormulas(sheets);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, '17');
+    }
+    await expect(result).resolves.toEqual([]);
+  });
 });
