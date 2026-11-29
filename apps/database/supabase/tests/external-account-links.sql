@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(21);
+select plan(23);
 
 select has_table(
   'private',
@@ -101,6 +101,21 @@ select throws_ok(
   'an Upskii account holds one active Tuturuuu link'
 );
 
+select lives_ok(
+  $$
+    update private.external_account_links
+    set scopes = array[
+      'upskii:classes:read',
+      'upskii:meet:join',
+      'upskii:meet:start',
+      'upskii:meet:submit',
+      'upskii:meet:approve'
+    ]
+    where id = 'e3a10000-0000-4000-9000-000000000001'
+  $$,
+  'relinking can store all four Meet consent scopes'
+);
+
 select throws_ok(
   $$
     insert into private.external_account_links (user_id, provider, external_subject, scopes)
@@ -108,7 +123,22 @@ select throws_ok(
   $$,
   '23514',
   null,
-  'links grant only the read scopes'
+  'links reject unapproved provider write scopes'
+);
+
+select throws_ok(
+  $$
+    insert into private.external_account_links (user_id, provider, external_subject, scopes)
+    values (
+      'e3a10000-0000-4000-8000-00000000000b',
+      'upskii',
+      'upskii-user-9',
+      array['upskii:meet:join', 'upskii-link:write']
+    )
+  $$,
+  '23514',
+  null,
+  'links cannot store the scope that authorizes writing the link'
 );
 
 select throws_ok(
@@ -178,10 +208,18 @@ where id = 'e3a10000-0000-4000-9000-000000000001';
 
 select lives_ok(
   $$
-    insert into private.external_account_links (user_id, provider, external_subject)
-    values ('e3a10000-0000-4000-8000-00000000000b', 'upskii', 'upskii-user-1')
+    insert into private.external_account_links (user_id, provider, external_subject, scopes)
+    values (
+      'e3a10000-0000-4000-8000-00000000000b',
+      'upskii',
+      'upskii-user-1',
+      array[
+        'upskii:assessments:read', 'upskii:classes:read', 'upskii:lessons:read',
+        'upskii:meet:join', 'upskii:meet:start', 'upskii:meet:submit', 'upskii:meet:approve'
+      ]
+    )
   $$,
-  'a revoked link frees both sides for a new link'
+  'revocation frees both sides for a new link with all supported scopes'
 );
 
 select is(

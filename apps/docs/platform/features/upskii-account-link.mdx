@@ -197,8 +197,12 @@ Tuturuuu stores `private.external_account_links`
 (migration `20261124052100_external_account_links.sql`), one row per link:
 `id`, `user_id` (references `auth.users` with `on delete cascade`), `provider`
 (`upskii` only), `external_subject` (the Upskii user id), `external_email`,
-`scopes` (read scopes only), `linked_at`, `revoked_at`, `revoked_by` (`user`,
-`provider` or `admin`). Partial unique indexes on `(user_id, provider)` and
+`scopes` (read scopes and separately consented `upskii:meet:*` mutation
+scopes), `linked_at`, `revoked_at`, `revoked_by` (`user`, `provider` or
+`admin`). The migration `20261130060000_external_account_link_meet_scopes.sql`
+allows exactly `join`, `start`, `submit`, and `approve` alongside the three
+read scopes. An existing link gains a Meet mutation scope only through a new
+consented link exchange. Partial unique indexes on `(user_id, provider)` and
 `(provider, external_subject)` apply only while `revoked_at` is null; a plain
 index on `user_id` keeps account deletion from scanning revoked history. The
 migration runs with a 5-second lock timeout so it never queues sign-ins behind
@@ -377,7 +381,7 @@ applies to fail-open callers of the same family.
   mapping, and a route that reads only for the session user.
 - `apps/database/supabase/tests/external-account-links.sql`: RLS, no `anon` or
   `authenticated` access, no `service_role` delete, unique-active indexes,
-  read-only scopes, and the account-deletion cascade.
+  the stored scope allowlist, and the account-deletion cascade.
 - `packages/satellite/src/components/account-settings/account-integrations-panel.test.tsx`:
   the connect hand-off, coming soon, retry, and disconnect after confirmation.
 - Upskii: tampered or expired cookie, state mismatch,
