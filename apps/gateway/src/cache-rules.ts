@@ -45,8 +45,7 @@ export type BypassReason =
 
 /**
  * Why a request must skip the cache, or null when it may be served from it.
- * Static assets ignore session cookies (their bytes never vary per user) but
- * still bypass on credentials headers.
+ * Session-bearing requests bypass both page and asset entries.
  */
 export function bypassReason(
   request: Request,
@@ -65,7 +64,7 @@ export function bypassReason(
   ) {
     return 'rsc';
   }
-  if (match.cache === 'page' && hasAuthCookie(request.headers.get('cookie'))) {
+  if (hasAuthCookie(request.headers.get('cookie'))) {
     return 'auth-cookie';
   }
   return null;

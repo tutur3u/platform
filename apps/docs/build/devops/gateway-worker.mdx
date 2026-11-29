@@ -60,9 +60,9 @@ change that makes its config compliant.
   share an entry; tracking query parameters (`utm_*`, `fbclid`, `gclid`,
   `msclkid`) are not part of the key.
 - **Bypass:** non-`GET`/`HEAD` methods, `Authorization`, `Range`, RSC requests
-  (`RSC`, `Next-Router-*`, `Next-Action` headers or `_rsc` parameter) and, for
-  pages, any session-like cookie (`sb-*`, names containing `session`, `auth` or
-  `token`, `tuturuuu*`, `__Secure-`/`__Host-`). Static assets ignore cookies.
+  (`RSC`, `Next-Router-*`, `Next-Action` headers or `_rsc` parameter). Any
+  session-like cookie (`sb-*`, names containing `session`, `auth` or `token`,
+  `tuturuuu*`, `__Secure-`/`__Host-`) bypasses the cache for pages and assets.
   Bypassed requests are forwarded with method, headers, body and cookies
   untouched; redirects are not followed and `Set-Cookie` is returned as sent.
 - **Redirects:** a Marketing `Location` that points at the Marketing origin host

@@ -146,6 +146,50 @@ describe('upstream cost per request', () => {
     expect(work).toHaveLength(0);
   });
 
+  it('keeps signed-in Marketing asset requests outside the shared cache', async () => {
+    const { handle, upstream, cache, work, ctx } = setup();
+    upstream.mockImplementation(
+      async (request) =>
+        new Response(
+          request.headers.has('cookie') ? 'session asset' : 'public asset'
+        )
+    );
+    const url = 'https://tuturuuu.com/assets/fixture.js';
+    const signedIn = () =>
+      handle(
+        new Request(url, { headers: { cookie: 'sb-x-auth-token=fixture' } }),
+        MARKETING_ENV,
+        ctx
+      );
+
+    const cold = await signedIn();
+    expect(cache.match).toHaveBeenCalledTimes(0);
+    expect(cache.put).toHaveBeenCalledTimes(0);
+    expect(work).toHaveLength(0);
+    expect(cold.headers.get('x-gateway-bypass')).toBe('auth-cookie');
+    expect(await cold.text()).toBe('session asset');
+    expect(upstream).toHaveBeenCalledTimes(1);
+
+    const miss = await handle(new Request(url), MARKETING_ENV, ctx);
+    expect(miss.headers.get('x-gateway-cache')).toBe('MISS');
+    expect(await miss.text()).toBe('public asset');
+    await Promise.all(work);
+    const hit = await handle(new Request(url), MARKETING_ENV, ctx);
+    expect(hit.headers.get('x-gateway-cache')).toBe('HIT');
+    expect(await hit.text()).toBe('public asset');
+    expect(cache.match).toHaveBeenCalledTimes(2);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
+
+    const warm = await signedIn();
+    expect(warm.headers.get('x-gateway-bypass')).toBe('auth-cookie');
+    expect(await warm.text()).toBe('session asset');
+    expect(cache.match).toHaveBeenCalledTimes(2);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+    expect(work).toHaveLength(1);
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
+
   it('schedules one failed stale refresh and keeps the cached response', async () => {
     const { handle, upstream, cache, work, ctx } = setup();
     cache.match.mockResolvedValueOnce(
