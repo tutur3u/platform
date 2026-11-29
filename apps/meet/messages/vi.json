@@ -6728,6 +6728,49 @@
       "loading_recording": "Đang tải bản ghi",
       "too_large": "Bản ghi này quá lớn để phiên âm trực tiếp. Bản ghi đã lưu vẫn còn khả dụng.",
       "unsupported_type": "Định dạng bản ghi này chưa thể được phiên âm trực tiếp. Bản ghi đã lưu vẫn còn khả dụng."
+    },
+    "workspace_settings": {
+      "choose": "Chọn một tùy chọn",
+      "description": "Mọi cuộc họp trong không gian làm việc này bắt đầu với các thiết lập này. Người tổ chức vẫn có thể thay đổi chúng trong cuộc gọi.",
+      "fields": {
+        "allowAnonymousGuests": "Cho phép khách không có tài khoản",
+        "allowAnonymousGuests_hint": "Khách tham gia sau bước xác minh người dùng. Người tổ chức cần gói trả phí.",
+        "allowParticipantRecording": "Người tham gia có thể ghi",
+        "camerasLocked": "Khóa camera",
+        "maxParticipants": "Số người tối đa",
+        "micsLocked": "Khóa micrô",
+        "participantNavigation": "Người tham gia có thể theo dõi và mời nhau",
+        "publicLinkPreview": "Hiển thị thông tin cuộc họp trên liên kết mời",
+        "roomMiraEnabled": "Mira cho cả phòng",
+        "roomMiraEnabled_hint": "Tắt: không ai có thể bật Mira cho cả cuộc họp.",
+        "saveChat": "Giữ trò chuyện sau cuộc họp",
+        "screensLocked": "Khóa chia sẻ màn hình",
+        "shareNotes": "Chia sẻ ghi chú với người tham gia",
+        "shareNotesAfterMeeting": "Chia sẻ ghi chú sau khi cuộc họp kết thúc",
+        "shareRecordings": "Chia sẻ bản ghi với người tham gia",
+        "skipLobby": "Cho mọi người vào mà không qua phòng chờ",
+        "viewersByDefault": "Người tham gia mới vào với vai trò người xem",
+        "viewersByDefault_hint": "Chỉ dành cho gói lớp học."
+      },
+      "forbidden": "Chỉ người quản lý cài đặt không gian làm việc mới có thể thay đổi mặc định cuộc họp.",
+      "load_failed": "Không thể tải mặc định cuộc họp.",
+      "loading": "Đang tải mặc định cuộc họp…",
+      "people": "{count} người",
+      "plan_limit": "Theo giới hạn gói",
+      "reset": "Dùng mặc định của nền tảng",
+      "retry": "Thử lại",
+      "save": "Lưu",
+      "save_failed": "Không thể lưu mặc định cuộc họp. Vui lòng thử lại.",
+      "saved": "Đã lưu mặc định cuộc họp",
+      "saving": "Đang lưu…",
+      "sections": {
+        "activities": "Hoạt động và Mira",
+        "joining": "Tham gia",
+        "media": "Micrô, camera và màn hình",
+        "media_hint": "Chỉ người tổ chức và người đồng tổ chức mới có thể bật những gì đã khóa.",
+        "records": "Trò chuyện, ghi chú và bản ghi"
+      },
+      "title": "Mặc định cuộc họp"
     }
   },
   "meet_workspace": {

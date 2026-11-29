@@ -275,12 +275,28 @@ async function workspaceModel(id: string) {
     await userPromise;
     throw error;
   });
+  // Only workspace settings managers see and open the Meet defaults page.
+  // The meeting detail reuses this one permissions read.
+  const permissions = getPermissions({
+    user: context.user,
+    wsId: context.wsId,
+  });
+  permissions.catch(() => undefined);
+  const canManageMeetSettings = permissions
+    .then(
+      (permissions) =>
+        !!permissions &&
+        !permissions.withoutPermission('manage_workspace_settings')
+    )
+    .catch(() => false);
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
   const user = await userPromise;
   return {
     kind: 'workspace' as const,
     ...context,
+    canManageMeetSettings: await canManageMeetSettings,
+    permissions,
     user: { id: context.user.id },
     profile: user,
     behavior,
@@ -304,7 +320,11 @@ async function hostingModel(accountId: string) {
 }
 
 async function detailModel(
-  workspace: { wsId: string; user: { id: string } },
+  workspace: {
+    wsId: string;
+    user: { id: string };
+    permissions: ReturnType<typeof getPermissions>;
+  },
   meetingId: string
 ) {
   const { wsId, user } = workspace;
@@ -320,7 +340,7 @@ async function detailModel(
   // Policy, permissions, the calendar link and the duration limit are
   // independent reads; they resolve together. Errors keep their old order:
   // policy first, then permissions, calendar event and duration.
-  const permissionsPromise = getPermissions({ user, wsId });
+  const permissionsPromise = workspace.permissions;
   const calendarPromise = permissionsPromise.then((permissions) =>
     loadMeetingCalendarEvent({ supabase, permissions, wsId, meetingId })
   );
@@ -510,7 +530,12 @@ async function loadResolvedPageModel(url: URL) {
     throw redirect({
       href: `${locale === 'vi' ? '/vi' : ''}/${workspaceId}/meetings`,
     });
-  if (segments[1] !== 'meetings' && segments[1] !== 'plans') throw notFound();
+  if (
+    segments[1] !== 'meetings' &&
+    segments[1] !== 'plans' &&
+    segments[1] !== 'settings'
+  )
+    throw notFound();
   // Hosting eligibility only depends on the actor, so it resolves alongside
   // the workspace instead of after it.
   const hostingPromise =
@@ -518,14 +543,20 @@ async function loadResolvedPageModel(url: URL) {
       ? timeMeetPhase('hosting', hostingModel(actor.id))
       : Promise.resolve({ canCreate: false, unavailable: false });
   hostingPromise.catch(() => undefined);
-  const workspace = await workspaceModel(workspaceId).catch(
+  const loaded = await workspaceModel(workspaceId).catch(
     async (error: unknown) => {
       await hostingPromise.catch(() => undefined);
       throw error;
     }
   );
-  if (workspace.kind === 'invitation')
-    return { ...common, kind: 'workspace-invitation' as const, workspace };
+  if (loaded.kind === 'invitation')
+    return {
+      ...common,
+      kind: 'workspace-invitation' as const,
+      workspace: loaded,
+    };
+  // The permissions read stays on the server; the page gets its answers.
+  const { permissions, ...workspace } = loaded;
   if (segments[1] === 'plans' && segments.length === 2) {
     const paging = pagination(url, 9);
     return {
@@ -542,12 +573,17 @@ async function loadResolvedPageModel(url: URL) {
       }),
     };
   }
+  if (segments[1] === 'settings') {
+    if (segments.length !== 2 || !workspace.canManageMeetSettings)
+      throw notFound();
+    return { ...common, kind: 'meet-settings' as const, workspace };
+  }
   if (segments[1] === 'meetings' && segments[2])
     return {
       ...common,
       kind: 'meeting' as const,
       workspace,
-      detail: await detailModel(workspace, segments[2]),
+      detail: await detailModel({ ...workspace, permissions }, segments[2]),
     };
   if (segments[1] === 'meetings') {
     const paging = pagination(url, 10);

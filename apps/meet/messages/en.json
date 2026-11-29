@@ -6728,6 +6728,49 @@
       "loading_recording": "Loading recording",
       "too_large": "This recording is too large for inline transcription. The saved recording remains available.",
       "unsupported_type": "This recording format cannot be transcribed inline yet. The saved recording remains available."
+    },
+    "workspace_settings": {
+      "choose": "Choose an option",
+      "description": "Every meeting in this workspace starts with these. Hosts can still change them in a call.",
+      "fields": {
+        "allowAnonymousGuests": "Allow guests without an account",
+        "allowAnonymousGuests_hint": "They join after a human check. Hosts need a paid plan.",
+        "allowParticipantRecording": "Participants can record",
+        "camerasLocked": "Lock cameras",
+        "maxParticipants": "Room size",
+        "micsLocked": "Lock microphones",
+        "participantNavigation": "Participants can follow and summon each other",
+        "publicLinkPreview": "Show meeting details on invite links",
+        "roomMiraEnabled": "Room Mira",
+        "roomMiraEnabled_hint": "Off: no one can turn Mira on for a whole meeting.",
+        "saveChat": "Keep chat after the meeting",
+        "screensLocked": "Lock screen sharing",
+        "shareNotes": "Share notes with participants",
+        "shareNotesAfterMeeting": "Share notes after the meeting ends",
+        "shareRecordings": "Share recordings with participants",
+        "skipLobby": "Admit people without the waiting room",
+        "viewersByDefault": "New participants join as viewers",
+        "viewersByDefault_hint": "Class plans only."
+      },
+      "forbidden": "Only workspace settings managers can change meeting defaults.",
+      "load_failed": "Could not load meeting defaults.",
+      "loading": "Loading meeting defaults…",
+      "people": "{count} people",
+      "plan_limit": "Plan limit",
+      "reset": "Use platform defaults",
+      "retry": "Try again",
+      "save": "Save",
+      "save_failed": "Could not save meeting defaults. Try again.",
+      "saved": "Meeting defaults saved",
+      "saving": "Saving…",
+      "sections": {
+        "activities": "Activities and Mira",
+        "joining": "Joining",
+        "media": "Microphones, cameras and screens",
+        "media_hint": "Only hosts and co-hosts can turn on what is locked.",
+        "records": "Chat, notes and recordings"
+      },
+      "title": "Meeting defaults"
     }
   },
   "meet_workspace": {

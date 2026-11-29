@@ -434,6 +434,32 @@ describe('workspace pages', () => {
     expect(mocks.invitation).toHaveBeenCalledTimes(1);
   });
 
+  it('opens Meet defaults only for workspace settings managers', async () => {
+    signIn('member');
+    const model = await loadPageModel('/workspace/settings');
+    expect(model).toMatchObject({
+      kind: 'meet-settings',
+      workspace: { wsId: 'workspace', canManageMeetSettings: true },
+    });
+    expect(model).not.toHaveProperty('workspace.permissions');
+    mocks.permissions.mockResolvedValue({
+      withoutPermission: (permission: string) =>
+        permission === 'manage_workspace_settings',
+    });
+    await expect(loadPageModel('/workspace/settings')).rejects.toBeTruthy();
+    await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
+      workspace: { canManageMeetSettings: false },
+    });
+    // A failed permissions read hides the page instead of failing the shell.
+    mocks.permissions.mockRejectedValue(new Error('permissions down'));
+    await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
+      workspace: { canManageMeetSettings: false },
+    });
+    await expect(
+      loadPageModel('/workspace/settings/extra')
+    ).rejects.toBeTruthy();
+  });
+
   it('renders personal meetings without an invitation lookup', async () => {
     signIn('member');
     mocks.invitation.mockRejectedValue(new Error('Invite service unavailable'));

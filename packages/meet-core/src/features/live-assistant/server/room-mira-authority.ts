@@ -11,6 +11,7 @@ import {
   isMeetAiEnabledForWorkspace,
   meetAiGateEnv,
 } from '../../meeting-ai/server/workspace-gate';
+import { readWorkspaceMeetSettings } from '../../workspace-settings/server';
 import { miraBillingWorkspaceId } from '../mira-entitlement';
 import { hasMiraAdultAttestation } from '../participant-consent';
 import {
@@ -114,8 +115,10 @@ export async function requireRoomMiraFence(access: SignedInMeetCallAccess) {
 
 /**
  * Whether room Mira could run in this meeting at all, independent of the
- * viewer's own plan: deployment on, workspace gate open, workspace attested
- * and a provider configured. Participants are asked to choose only then.
+ * viewer's own plan: deployment on, workspace gate open, workspace attested,
+ * room Mira left on in the workspace's Meet settings and a provider
+ * configured. Participants are asked to choose only then. Any failed lookup
+ * reads as unavailable.
  */
 export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
   try {
@@ -125,6 +128,7 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
       (env?.MEET_AI_DISABLED === 'false' || env?.MEET_AI_DISABLED === '0') &&
       !!env.GOOGLE_GENERATIVE_AI_API_KEY &&
       isMeetAiEnabledForWorkspace(workspaceId, env) &&
+      (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled &&
       (await attested(workspaceId))
     );
   } catch {

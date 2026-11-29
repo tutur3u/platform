@@ -75,6 +75,10 @@ export interface MeetRoomSnapshot
   mediaQuality?: import('./room-media-quality').RoomMediaQuality;
   approved?: Record<string, MeetApprovedParticipant>;
   settings?: MeetRoomSettings;
+  /** Presets a host changed in this room; workspace defaults skip them. */
+  settingsOverrides?: import('./room-defaults-schema').MeetWorkspaceRoomDefaultKey[];
+  /** The workspace defaults revision this room applied, and the presets it set. */
+  settingsDefaults?: import('./room-workspace-defaults').MeetRoomDefaultsState;
   /** Only waiting-room decisions can use proof from an early-closed event. */
   earlyClosedEventExpiresAt?: number;
   eventActivationAudit?: MeetEventAdmissionAudit[];

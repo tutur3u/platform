@@ -1,4 +1,4 @@
-import { Calendar, Sparkles, Video } from '@tuturuuu/icons';
+import { Calendar, Settings, Sparkles, Video } from '@tuturuuu/icons';
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
 import UserNavClient, {
   SatelliteSettingsDialogHost,
@@ -15,7 +15,7 @@ import { MeetSidebarSettings } from './sidebar-settings';
 
 type WorkspaceModel = Extract<
   MeetPageModel,
-  { kind: 'meetings' | 'meeting' | 'workspace-plans' }
+  { kind: 'meetings' | 'meeting' | 'workspace-plans' | 'meet-settings' }
 >['workspace'];
 
 export function WorkspaceView({
@@ -91,6 +91,16 @@ export function WorkspaceView({
               href: `/${workspaceSlug}/meetings`,
               icon: <Video className="h-4 w-4" />,
             },
+            // Meet defaults are a workspace settings permission.
+            ...(workspace.canManageMeetSettings
+              ? [
+                  {
+                    title: t('sidebar_tabs.settings'),
+                    href: `/${workspaceSlug}/settings`,
+                    icon: <Settings className="h-4 w-4" />,
+                  },
+                ]
+              : []),
           ]}
           notificationPopover={notificationPopover}
           userPopover={userPopover}

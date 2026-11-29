@@ -50,6 +50,7 @@ import {
   scheduleRoomFollowUps,
   wakeAttendanceCopies,
 } from './room-maintenance';
+import { roomDefaults } from './room-defaults';
 import { handleMeetRoomState } from './room-state-request';
 import { handleMeetRoomDevice } from './room-device-request';
 import { MiraShareStorage } from './mira-share-storage';
@@ -254,6 +255,15 @@ export class MeetRoomDurableObject implements DurableObject {
         body
       );
       if (owned) return owned;
+      const loaded = this.snapshot;
+      const defaults = roomDefaults(
+        loaded,
+        token,
+        this.env,
+        new Date().toISOString()
+      );
+      this.snapshot = defaults.state;
+      if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
       const result = roomService(
         this.snapshot,
         token,
@@ -261,7 +271,7 @@ export class MeetRoomDurableObject implements DurableObject {
         meetClassFeatures(this.env),
         { ...this.env, connectedUsers: this.delivery.connectedUsers() }
       );
-      const changed = this.snapshot !== result.state;
+      const changed = loaded !== result.state;
       this.snapshot = result.state;
       // Refusals can carry state too (a spent token, a queued ending).
       if (
@@ -349,10 +359,15 @@ export class MeetRoomDurableObject implements DurableObject {
     } satisfies MeetRoomSocketAttachment);
     this.state.acceptWebSocket(server);
 
+    const joinedAt = new Date().toISOString();
+    // The workspace's Meet defaults settle before admission, so a lobby or
+    // capacity preset already holds for the person connecting.
+    const defaults = roomDefaults(this.snapshot, token, this.env, joinedAt);
+    this.snapshot = defaults.state;
     const outcome = admitOrHold(
       this.snapshot,
       token,
-      new Date().toISOString(),
+      joinedAt,
       meetClassFeatures(this.env)
     );
     this.snapshot = outcome.state;
@@ -388,6 +403,7 @@ export class MeetRoomDurableObject implements DurableObject {
           (this.snapshot.usage.limitedReports ?? 0) + 1;
     await this.persist();
 
+    if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
     this.delivery.notifyJoin(server, outcome, this.broadcast);
 
     // A newly admitted participant needs the tracks published before they

@@ -677,7 +677,13 @@
     "./features/meeting-record/meeting-record-panel": "./src/features/meeting-record/meeting-record-panel.tsx",
     "./features/meeting-record/server/since-last-time": "./src/features/meeting-record/server/since-last-time.ts",
     "./routes/api/meet-record/[wsId]/[meetingId]/since/route.ts": "./src/routes/api/meet-record/[wsId]/[meetingId]/since/route.ts",
-    "./features/meeting-record/meeting-record-section": "./src/features/meeting-record/meeting-record-section.tsx"
+    "./features/meeting-record/meeting-record-section": "./src/features/meeting-record/meeting-record-section.tsx",
+    "./features/workspace-settings/settings": "./src/features/workspace-settings/settings.ts",
+    "./features/workspace-settings/settings.ts": "./src/features/workspace-settings/settings.ts",
+    "./features/workspace-settings/server": "./src/features/workspace-settings/server.ts",
+    "./features/workspace-settings/server.ts": "./src/features/workspace-settings/server.ts",
+    "./features/workspace-settings/workspace-meet-settings-page": "./src/features/workspace-settings/workspace-meet-settings-page.tsx",
+    "./features/workspace-settings/workspace-meet-settings-page.tsx": "./src/features/workspace-settings/workspace-meet-settings-page.tsx"
   },
   "scripts": {
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.cloudflare.json",

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetRoomDefaultsTokenSchema } from './room-defaults-schema';
 import { MEET_CAMERA_RID_VALUES } from './simulcast-layers';
 import { meetStreamEntitlementSchema } from './stream-tiers';
 
@@ -141,6 +142,8 @@ export const meetRealtimeTokenPayloadSchema = z.object({
   mode: meetRealtimeRoomModeSchema.default('call'),
   role: meetRealtimeRoleSchema,
   roomId: z.string().trim().min(1).max(180),
+  /** The workspace's Meet defaults, applied to presets the host keeps. */
+  roomDefaults: meetRoomDefaultsTokenSchema.optional(),
   scopes: z.array(z.string().trim().min(1)).default([]),
   userId: z.string().uuid(),
   wsId: z.string().uuid(),

@@ -260,3 +260,46 @@ export async function transcribeWorkspaceMeetingAudio<T>(
     { body, cache: 'no-store', method: 'POST' }
   );
 }
+
+/**
+ * Workspace-wide Meet defaults: room presets for every meeting in the
+ * workspace and whether room Mira may be turned on. A missing preset follows
+ * the platform default; a meeting host can still change any preset in a call.
+ */
+export type WorkspaceMeetSettingsPayload = {
+  roomDefaults: Record<string, boolean | number | string>;
+  roomMiraEnabled: boolean;
+  revision: number;
+  updatedAt: string | null;
+};
+
+const workspaceMeetSettingsPath = (workspaceId: string) =>
+  `/api/v1/workspaces/${encodePathSegment(workspaceId)}/meet/settings`;
+
+export function getWorkspaceMeetSettings(
+  workspaceId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<WorkspaceMeetSettingsPayload>(
+    workspaceMeetSettingsPath(workspaceId),
+    { cache: 'no-store' }
+  );
+}
+
+export function updateWorkspaceMeetSettings(
+  workspaceId: string,
+  payload: Pick<
+    WorkspaceMeetSettingsPayload,
+    'roomDefaults' | 'roomMiraEnabled'
+  >,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<WorkspaceMeetSettingsPayload>(
+    workspaceMeetSettingsPath(workspaceId),
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }
+  );
+}

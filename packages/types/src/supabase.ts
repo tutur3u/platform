@@ -28097,6 +28097,52 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_meet_settings: {
+        Row: {
+          created_at: string;
+          revision: number;
+          room_defaults: NonNullable<Json>;
+          room_mira_enabled: boolean;
+          updated_at: string;
+          updated_by: string | null;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          revision?: number;
+          room_defaults?: NonNullable<Json>;
+          room_mira_enabled?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          created_at?: string;
+          revision?: number;
+          room_defaults?: NonNullable<Json>;
+          room_mira_enabled?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workspace_meet_settings_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_meet_settings_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       workspace_mira_audience_attestations: {
         Row: {
           attested_at: string;

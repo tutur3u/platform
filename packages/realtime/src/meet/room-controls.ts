@@ -29,6 +29,7 @@ import {
 } from './room-join-qr';
 import type { MeetApprovedParticipant, MeetRoomSettings } from './room-options';
 import { publicationCleanupKey } from './room-tracks';
+import { recordRoomSettingOverrides } from './room-workspace-defaults';
 import { meetClassFeatures } from './class-features';
 import { endMeetRoom } from './room-ending';
 import { denied, outcome } from './room-outcome';
@@ -388,9 +389,19 @@ export function applyMeetRoomSettings(
   state: MeetRoomSnapshot,
   settings: MeetRoomSettings,
   token: MeetRealtimeTokenPayload,
-  now: string
+  now: string,
+  /** Workspace defaults are not a host choice, so they record no override. */
+  source: 'host' | 'workspace-defaults' = 'host'
 ) {
-  const next = { ...state, settings };
+  const settingsOverrides =
+    source === 'host'
+      ? recordRoomSettingOverrides(state, settings)
+      : state.settingsOverrides;
+  const next = {
+    ...state,
+    settings,
+    ...(settingsOverrides ? { settingsOverrides } : {}),
+  };
   const messages: MeetRealtimeServerMessage[] = [
     roomSettingsMessage(next, now),
   ];

@@ -4,6 +4,17 @@ vi.mock('server-only', () => ({}));
 
 const limits = vi.hoisted(() => vi.fn(async () => ({ maxParticipants: 50 })));
 vi.mock('./classroom-policy', () => ({ getMeetRoomCapacityLimits: limits }));
+const workspaceSettings = vi.hoisted(() =>
+  vi.fn(async () => ({
+    roomDefaults: {},
+    roomMiraEnabled: true,
+    revision: 0,
+    updatedAt: null,
+  }))
+);
+vi.mock('../../workspace-settings/server', () => ({
+  readWorkspaceMeetSettings: workspaceSettings,
+}));
 import { getMeetCallSession, meetDeviceIdentity } from './call-session';
 
 it('binds a stable device identity to both account and device', async () => {
@@ -69,4 +80,44 @@ it('gives a member without a device id a stable connection id that is not the ac
   // A guest id is already a per-meeting pseudonym and stays as issued.
   const guest = await read({ guest: true });
   expect(guest?.userId).toBe(account);
+});
+
+it('signs the workspace Meet defaults into every token once a workspace saves them', async () => {
+  process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
+  const { verifyMeetRealtimeToken } =
+    await import('@tuturuuu/realtime/meet/token');
+  const id = '55555555-5555-4555-8555-555555555555';
+  const person = {
+    displayName: 'Minh',
+    isHost: true,
+    meetingId: id,
+    userId: id,
+    wsId: id,
+  };
+  const read = async (service = false) =>
+    verifyMeetRealtimeToken(
+      (await getMeetCallSession({ ...person, service })).token,
+      'call-session-secret'
+    );
+  expect((await read())?.roomDefaults).toBeUndefined();
+  workspaceSettings.mockResolvedValue({
+    roomDefaults: { skipLobby: true, micsLocked: true },
+    roomMiraEnabled: true,
+    revision: 4,
+    updatedAt: '2026-11-29T03:00:00.000Z',
+  } as never);
+  const expected = {
+    revision: '4',
+    settings: { skipLobby: true, micsLocked: true },
+  };
+  expect((await read())?.roomDefaults).toEqual(expected);
+  expect((await read(true))?.roomDefaults).toEqual(expected);
+  // A failed read never blocks joining; the room keeps what it holds.
+  workspaceSettings.mockRejectedValue(new Error('down'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect((await read())?.roomDefaults).toBeUndefined();
+  expect(warn).toHaveBeenCalledWith('Meet workspace defaults unavailable', {
+    name: 'Error',
+  });
+  warn.mockRestore();
 });

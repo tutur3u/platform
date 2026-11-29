@@ -19,6 +19,25 @@ import { getMeetRealtimeTokenSecret } from './realtime-token-secret';
 
 const TOKEN_TTL_MS = 10 * 60_000;
 
+/**
+ * A failed read leaves the room on the presets it already holds; joining
+ * never waits on workspace defaults.
+ */
+async function workspaceRoomDefaults(wsId: string) {
+  try {
+    const { readWorkspaceMeetSettings } =
+      await import('../../workspace-settings/server');
+    const { roomDefaultsToken } =
+      await import('../../workspace-settings/settings');
+    return roomDefaultsToken(await readWorkspaceMeetSettings(wsId));
+  } catch (error) {
+    console.warn('Meet workspace defaults unavailable', {
+      name: error instanceof Error ? error.name : 'unknown',
+    });
+    return undefined;
+  }
+}
+
 export function getMeetRealtimeUrl() {
   return resolveMeetRealtimeUrl(
     process.env.NEXT_PUBLIC_MEET_REALTIME_URL || process.env.MEET_REALTIME_URL,
@@ -87,12 +106,16 @@ export async function getMeetCallSession({
   userId: string;
   wsId: string;
 }) {
+  // The workspace's Meet defaults ride in every token, so the room applies
+  // them on the first connection or service call, whoever makes it.
+  const defaultsPromise = workspaceRoomDefaults(wsId);
   const capacity =
     service || readRoomState
       ? {}
       : await (
           await import('./classroom-policy')
         ).getMeetRoomCapacityLimits(meetingId, wsId);
+  const roomDefaults = await defaultsPromise;
   // A member's connection id never equals the account id, which the call
   // socket would show to guests. Without a device id it is the account's keyed
   // room id, so reconnects and service calls keep one identity. A guest id is
@@ -135,6 +158,7 @@ export async function getMeetCallSession({
     mode: 'call',
     role,
     roomId: `${wsId}:${meetingId}`,
+    ...(roomDefaults ? { roomDefaults } : {}),
     scopes: [
       ...getMeetRealtimeScopesForRole(role),
       ...(coHost && role !== 'host' ? ['class:cohost'] : []),

@@ -1,0 +1,221 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getWorkspaceMeetSettings,
+  InternalApiError,
+  updateWorkspaceMeetSettings,
+  type WorkspaceMeetSettingsPayload,
+} from '@tuturuuu/internal-api';
+import { Button } from '@tuturuuu/ui/button';
+import {
+  SettingsSection,
+  SettingsSectionFooter,
+  SettingsSectionMessage,
+} from '@tuturuuu/ui/custom/settings-section';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useState } from 'react';
+import {
+  effectiveRoomDefaults,
+  PLATFORM_ROOM_DEFAULTS,
+  storedRoomDefaults,
+} from './settings';
+import {
+  ActivityVisibilitySelect,
+  MEET_SETTINGS_SECTIONS,
+  type MeetSettingsValues,
+  PresetSwitch,
+  RoomSizeSelect,
+} from './workspace-meet-settings-fields';
+
+const key = (wsId: string) => ['meet-workspace-settings', wsId];
+
+type Draft = { revision: number; values: MeetSettingsValues };
+
+function valuesOf(settings: WorkspaceMeetSettingsPayload): MeetSettingsValues {
+  return {
+    roomDefaults: effectiveRoomDefaults(settings.roomDefaults),
+    roomMiraEnabled: settings.roomMiraEnabled,
+  };
+}
+
+const PLATFORM_VALUES: MeetSettingsValues = {
+  roomDefaults: { ...PLATFORM_ROOM_DEFAULTS },
+  roomMiraEnabled: true,
+};
+
+function isForbidden(error: unknown) {
+  return (
+    error instanceof InternalApiError &&
+    (error as { status?: unknown }).status === 403
+  );
+}
+
+const same = (a: MeetSettingsValues, b: MeetSettingsValues) =>
+  JSON.stringify([storedRoomDefaults(a.roomDefaults), a.roomMiraEnabled]) ===
+  JSON.stringify([storedRoomDefaults(b.roomDefaults), b.roomMiraEnabled]);
+
+/**
+ * Workspace-wide Meet defaults. Every meeting starts from these presets; a
+ * host's change in a call wins for that meeting. Only workspace settings
+ * managers reach this page, and the API checks the same permission.
+ */
+export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
+  const t = useTranslations('meet.workspace_settings');
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: key(wsId),
+    queryFn: () => getWorkspaceMeetSettings(wsId),
+    retry: false,
+  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const save = useMutation({
+    mutationFn: (values: MeetSettingsValues) =>
+      updateWorkspaceMeetSettings(wsId, {
+        roomDefaults: storedRoomDefaults(values.roomDefaults),
+        roomMiraEnabled: values.roomMiraEnabled,
+      }),
+    onSuccess: (next) => {
+      client.setQueryData(key(wsId), next);
+      setDraft(null);
+      toast.success(t('saved'));
+    },
+    onError: () => toast.error(t('save_failed')),
+  });
+
+  const header = (
+    <div className="space-y-1">
+      <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
+      <p className="text-muted-foreground text-sm">{t('description')}</p>
+    </div>
+  );
+  const frame = (body: ReactNode) => (
+    <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 md:px-10 md:py-10">
+      {header}
+      {body}
+    </div>
+  );
+
+  if (query.isPending)
+    return frame(
+      <SettingsSection>
+        <SettingsSectionMessage>{t('loading')}</SettingsSectionMessage>
+      </SettingsSection>
+    );
+  const forbidden = isForbidden(query.error);
+  if (query.isError)
+    return frame(
+      <SettingsSection>
+        <SettingsSectionMessage
+          tone="error"
+          action={
+            forbidden ? undefined : (
+              <Button variant="outline" onClick={() => void query.refetch()}>
+                {t('retry')}
+              </Button>
+            )
+          }
+        >
+          {t(forbidden ? 'forbidden' : 'load_failed')}
+        </SettingsSectionMessage>
+      </SettingsSection>
+    );
+
+  const saved = valuesOf(query.data);
+  const values =
+    draft && draft.revision === query.data.revision ? draft.values : saved;
+  const pending = save.isPending;
+  const set = (next: Partial<MeetSettingsValues['roomDefaults']>) =>
+    setDraft({
+      revision: query.data.revision,
+      values: { ...values, roomDefaults: { ...values.roomDefaults, ...next } },
+    });
+  const presetSwitch = (
+    name: (typeof MEET_SETTINGS_SECTIONS)[keyof typeof MEET_SETTINGS_SECTIONS][number]
+  ) => (
+    <PresetSwitch
+      key={name}
+      name={name}
+      checked={values.roomDefaults[name]}
+      disabled={pending}
+      onChange={(checked) => set({ [name]: checked })}
+    />
+  );
+
+  return frame(
+    <form
+      className="space-y-8"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!pending && !same(values, saved)) save.mutate(values);
+      }}
+    >
+      <SettingsSection title={t('sections.joining')}>
+        {MEET_SETTINGS_SECTIONS.joining.map(presetSwitch)}
+        <PresetSwitch
+          name="viewersByDefault"
+          checked={values.roomDefaults.viewersByDefault}
+          disabled={pending}
+          onChange={(viewersByDefault) => set({ viewersByDefault })}
+        />
+        <RoomSizeSelect
+          value={values.roomDefaults.maxParticipants}
+          disabled={pending}
+          onChange={(maxParticipants) => set({ maxParticipants })}
+        />
+      </SettingsSection>
+      <SettingsSection
+        title={t('sections.media')}
+        description={t('sections.media_hint')}
+      >
+        {MEET_SETTINGS_SECTIONS.media.map(presetSwitch)}
+      </SettingsSection>
+      <SettingsSection title={t('sections.activities')}>
+        <ActivityVisibilitySelect
+          value={values.roomDefaults.advancedTools}
+          disabled={pending}
+          onChange={(advancedTools) => set({ advancedTools })}
+        />
+        <PresetSwitch
+          name="participantNavigation"
+          checked={values.roomDefaults.participantNavigation}
+          disabled={pending}
+          onChange={(participantNavigation) => set({ participantNavigation })}
+        />
+        <PresetSwitch
+          name="roomMiraEnabled"
+          checked={values.roomMiraEnabled}
+          disabled={pending}
+          onChange={(roomMiraEnabled) =>
+            setDraft({
+              revision: query.data.revision,
+              values: { ...values, roomMiraEnabled },
+            })
+          }
+        />
+      </SettingsSection>
+      <SettingsSection title={t('sections.records')}>
+        {MEET_SETTINGS_SECTIONS.records.map(presetSwitch)}
+        <SettingsSectionFooter>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pending || same(values, PLATFORM_VALUES)}
+            onClick={() =>
+              setDraft({
+                revision: query.data.revision,
+                values: PLATFORM_VALUES,
+              })
+            }
+          >
+            {t('reset')}
+          </Button>
+          <Button type="submit" disabled={pending || same(values, saved)}>
+            {t(pending ? 'saving' : 'save')}
+          </Button>
+        </SettingsSectionFooter>
+      </SettingsSection>
+    </form>
+  );
+}

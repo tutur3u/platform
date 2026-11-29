@@ -8,6 +8,7 @@ const f = vi.hoisted(() => ({
   room: vi.fn(),
   workspace: vi.fn(),
   getUserById: vi.fn(),
+  meetSettings: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -19,6 +20,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   })),
 }));
 vi.mock('./demo-authority', () => ({ readMiraDemoAuthority: f.authority }));
+vi.mock('../../workspace-settings/server', () => ({
+  readWorkspaceMeetSettings: f.meetSettings,
+}));
 vi.mock('./mira-attestation', () => ({
   readMiraAdultAttestation: f.attestation,
 }));
@@ -70,6 +74,7 @@ beforeEach(() => {
     error: null,
   });
   f.attestation.mockResolvedValue(stored);
+  f.meetSettings.mockResolvedValue({ roomMiraEnabled: true });
   f.authority.mockResolvedValue({
     allowed: true,
     authority: 'workspace-admin',
@@ -170,6 +175,12 @@ it('offers the notice only when the deployment, gate, attestation and provider a
   f.attestation.mockResolvedValueOnce(null);
   expect(await readRoomMiraAvailability(access)).toBe(false);
   f.attestation.mockRejectedValueOnce(new Error('synthetic'));
+  expect(await readRoomMiraAvailability(access)).toBe(false);
+  // A workspace that turned room Mira off in its Meet settings offers none,
+  // and an unreadable setting reads as off.
+  f.meetSettings.mockResolvedValueOnce({ roomMiraEnabled: false });
+  expect(await readRoomMiraAvailability(access)).toBe(false);
+  f.meetSettings.mockRejectedValueOnce(new Error('synthetic'));
   expect(await readRoomMiraAvailability(access)).toBe(false);
   for (const env of [
     { MEET_AI_DISABLED: 'true', GOOGLE_GENERATIVE_AI_API_KEY: 'k' },
