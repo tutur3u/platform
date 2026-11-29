@@ -25,7 +25,10 @@ import {
   reserveLiveMint,
 } from '@/lib/live/mint-cap';
 import { createConstrainedLiveToken } from '@/lib/live/token-builder';
-import { resolveBillingWorkspace } from '@/lib/live/web-billing';
+import {
+  resolveBillingWorkspace,
+  selectWebLiveAccessWorkspace,
+} from '@/lib/live/web-billing';
 import {
   type LiveEligibility,
   liveBlockedResponse,
@@ -71,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (consentRefusal) return consentRefusal;
 
     const accessWsId = await normalizeWorkspaceId(
-      parsed.data.wsId,
+      selectWebLiveAccessWorkspace(parsed.data),
       supabase,
       request
     );

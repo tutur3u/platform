@@ -1,5 +1,25 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { PERSONAL_WORKSPACE_SLUG } from '@tuturuuu/utils/constants';
 import { LiveBillingError } from './billing';
+
+/**
+ * Workspace credits selected from the Personal dashboard use that workspace
+ * as the access context too. Callers must verify membership in the result.
+ */
+export function selectWebLiveAccessWorkspace({
+  wsId,
+  creditSource,
+  creditWsId,
+}: {
+  wsId: string;
+  creditSource: 'personal' | 'workspace';
+  creditWsId?: string;
+}) {
+  return creditSource === 'workspace' &&
+    wsId.toLowerCase() === PERSONAL_WORKSPACE_SLUG
+    ? (creditWsId ?? wsId)
+    : wsId;
+}
 
 /**
  * Web Live bills the actor's personal workspace or the access workspace,
@@ -17,8 +37,8 @@ export async function resolveBillingWorkspace({
   creditWsId?: string;
   userId: string;
 }) {
-  const sbAdmin = await createAdminClient({ noCookie: true });
   if (creditSource === 'personal') {
+    const sbAdmin = await createAdminClient({ noCookie: true });
     const { data, error } = await sbAdmin
       .from('workspaces')
       .select('id, workspace_members!inner(user_id)')

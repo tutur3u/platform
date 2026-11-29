@@ -20,9 +20,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => mocks);
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => mocks);
 vi.mock('@tuturuuu/utils/workspace-helper', () => mocks);
 vi.mock('@/lib/live/mira-prompt', () => mocks);
-vi.mock('@/lib/live/billing', () => ({
-  ...mocks,
-  LiveBillingError: class extends Error {},
+vi.mock('@/lib/live/billing', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/live/billing')>()),
+  beginLiveBillingSession: mocks.beginLiveBillingSession,
+  abortLiveBillingSession: mocks.abortLiveBillingSession,
 }));
 vi.mock('@/lib/live/token-builder', () => mocks);
 // Route tests run the real eligibility decision over the mocked tier and
@@ -188,6 +189,58 @@ describe('web Live mint cap integration', () => {
       isFree: false,
       config,
     });
+  });
+
+  it('authorizes and bills the selected workspace when access was sent as Personal', async () => {
+    mocks.normalizeWorkspaceId.mockImplementation(async (wsId: string) =>
+      wsId === 'personal' ? billingWs : wsId
+    );
+    mocks.getWorkspaceTier.mockResolvedValue('PRO');
+
+    const response = await POST(
+      request({
+        wsId: 'personal',
+        creditSource: 'workspace',
+        creditWsId: accessWs,
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.verifyWorkspaceMembershipType).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: actor, wsId: accessWs })
+    );
+    expect(mocks.beginLiveBillingSession).toHaveBeenCalledWith(
+      expect.objectContaining({ accessWsId: accessWs, billingWsId: accessWs })
+    );
+    expect(mocks.buildLiveMiraPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: accessWs })
+    );
+  });
+
+  it('refuses to mint or reserve credits for a selected workspace without membership', async () => {
+    mocks.normalizeWorkspaceId.mockImplementation(async (wsId: string) =>
+      wsId === 'personal' ? billingWs : wsId
+    );
+    mocks.verifyWorkspaceMembershipType.mockImplementation(
+      async ({ wsId }) => ({
+        ok: wsId === billingWs,
+      })
+    );
+
+    const response = await POST(
+      request({
+        wsId: 'personal',
+        creditSource: 'workspace',
+        creditWsId: accessWs,
+      })
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ reason: 'role_not_allowed' });
+    expect(mocks.getWorkspaceTier).not.toHaveBeenCalled();
+    expect(mocks.reserveLiveMint).not.toHaveBeenCalled();
+    expect(mocks.beginLiveBillingSession).not.toHaveBeenCalled();
+    expect(mocks.createConstrainedLiveToken).not.toHaveBeenCalled();
   });
 
   it('releases the slot after a provider failure without retrying admission', async () => {

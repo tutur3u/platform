@@ -366,6 +366,13 @@ Regression coverage: `assistant_live_reconnect_backoff_test.dart`.
 Scope: Mira Live voice on Web (`/api/v1/live/token`) and mobile
 (`/api/v1/assistant/live/token`). Default: Live is for paid plans only.
 
+Web Live eligibility and token mint use the selected workspace as the access
+context when a Personal dashboard request explicitly selects workspace credits.
+Both verify full membership there before checking or reserving credits. When
+a request names a concrete access workspace, its workspace credit selection
+must match it. Personal credits continue to bill the actor's Personal workspace.
+The Web Live eligibility and token route tests cover each case.
+
 - One server decision, `resolveLiveEligibility`
   (`apps/web/src/lib/live/eligibility.ts`), decides for the **billed**
   workspace, never the workspace on screen. Mobile always bills the actor's

@@ -1,7 +1,10 @@
 import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import { connection, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { resolveBillingWorkspace } from '@/lib/live/web-billing';
+import {
+  resolveBillingWorkspace,
+  selectWebLiveAccessWorkspace,
+} from '@/lib/live/web-billing';
 import { liveEligibilityResponse } from './shared';
 
 const querySchema = z.object({
@@ -25,7 +28,7 @@ export async function GET(request: NextRequest) {
   const { wsId, creditSource, creditWsId } = parsed.data;
   return liveEligibilityResponse({
     request,
-    wsId,
+    wsId: selectWebLiveAccessWorkspace({ wsId, creditSource, creditWsId }),
     resolveBillingWsId: async ({ accessWsId, supabase, userId }) =>
       resolveBillingWorkspace({
         accessWsId,
