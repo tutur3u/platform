@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 989,
+    "total": 990,
     "categories": {
-      "api": 771,
+      "api": 772,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 977 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 978 }
   },
   "routes": [
     {
@@ -5728,6 +5728,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/meet/plans",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meet/plans/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/meet/settings",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

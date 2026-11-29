@@ -14,6 +14,7 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/meetings/[meetingId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/[linkId]` | DELETE, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/short-links/%5BlinkId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/short-links/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/stream` | GET, HEAD, PATCH, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/stream/route.ts) |
@@ -193,6 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/users/reports/[reportId]/logs` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/logs/route.ts) |
 | `/api/v1/workspaces/[wsId]/users/reports/[reportId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/users/reports/groups/[groupId]/bulk-export` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/groups/%5BgroupId%5D/bulk-export/route.ts) |
-| `/api/v1/workspaces/[wsId]/users/reports/groups/[groupId]/dashboard` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/groups/%5BgroupId%5D/dashboard/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

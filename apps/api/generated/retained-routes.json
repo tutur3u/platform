@@ -5180,6 +5180,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/meet/settings",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings/route.ts",
+    "sourceSha256": "59c6be9378490ca8959f3530094cec742c94583b3111d6d0aadb10c03c0986a7",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/meetings/{meetingId}/assistant/personal",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -5304,7 +5314,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/route.ts",
-    "sourceSha256": "fa356af3666c7a39ba3372e9591f8186f62dc85e5127f5e28765c90ffec68cad",
+    "sourceSha256": "db2a1c7335df0ea6c7b24a119af821c2c5fac4d7a5083823b3be03cac6fe74a9",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
