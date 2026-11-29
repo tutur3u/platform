@@ -11,6 +11,7 @@ import {
   SIGNATURE_HEADER,
   signAssertion,
 } from '../src/protocol.ts';
+import { boardRuntimeFixtures } from './board-runtime-fixtures.mjs';
 
 const user = '11111111-1111-4111-8111-111111111111';
 const gateway = 'runtime-fixture-only-gateway-value-at-least-43-chars';
@@ -76,6 +77,7 @@ before(async () => {
     root: fileURLToPath(new URL('..', import.meta.url)),
     mode: 'source',
     secrets: {
+      ...boardRuntimeFixtures,
       OPS_HUB_GATEWAY_SECRET: gateway,
       OPS_HUB_PUBLISHER_PUBLIC_KEY: base64(
         await crypto.subtle.exportKey('raw', keys.publicKey)
