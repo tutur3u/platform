@@ -1,11 +1,11 @@
 ---
 title: Meet event rooms
-updatedAt: '2026-11-29'
+updatedAt: '2026-11-30'
 description: Operate persistent Meet links for platform events.
 audience: users
 ---
 
-A platform admin can reserve a Meet link for an event and choose how attendees join. Event rooms have no tier-based call duration or idle timeout. Each room has its own participant limit, 100 by default. Standard meetings retain their existing limits. The platform owns infrastructure costs for event rooms.
+A platform admin can reserve a Meet link for an event and choose how attendees join. Event rooms have no tier-based call duration or idle timeout. Each room has its own participant limit, 100 by default. Standard meetings retain their existing limits. The platform owns infrastructure costs for event rooms. Meet AI uses the root workspace as the staff payer.
 
 Keep the feature off during deployment and apply the event-room database migration before enabling it. The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's `admin` permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
 
@@ -22,11 +22,12 @@ Admin requests go to `/api/v1/admin/meet/event-rooms` on Web. Use a same-origin 
 | `POST /{slug}/archive` | No body | `200 { room }` |
 | `DELETE /{slug}` | No body | `204` |
 
-Create requires `slug`, `title`, and `hostIds` (one or more UUIDs). The remaining fields are optional.
+Create requires `slug`, `wsId`, `title`, and `hostIds` (one or more UUIDs). The remaining fields are optional.
 
 | Field | Type and default |
 | --- | --- |
 | `slug` | Immutable lowercase kebab-case, 3–64 characters. Reserved words include `admin`, `api`, `auth`, `e`, `help`, `login`, `meet`, `new`, `r`, `settings`, and `support`. |
+| `wsId` | UUID of an existing owning workspace. Fixed at creation. The backing meeting and any replacement meetings belong to this workspace. |
 | `title` | 1–160 characters after trimming |
 | `hostIds`, `coHostIds` | Account UUID arrays, at most 20 each. Co-hosts default to empty. |
 | `accessMode` | `link`, `signed_in`, or `allowlist`. Default `signed_in`. |
@@ -39,7 +40,7 @@ Create requires `slug`, `title`, and `hostIds` (one or more UUIDs). The remainin
 | `shortSlug` | Immutable alias, lowercase kebab-case, 3–32 characters. Defaults to the room slug when it fits. |
 | `shortLinkMode` | Create-only. `ensure` creates a missing alias or adopts a matching alias. `adopt` requires an existing matching alias. Default `ensure`. |
 
-PATCH accepts only `title`, `hostIds`, `coHostIds`, `accessMode`, `allowlistUserIds`, `waitingRoom`, `recording`, `transcription`, `mira`, `pinnedQr`, `defaultActivities`, `capacity`, and `enabled`. The room includes those fields, `id`, `slug`, `shortSlug`, `shortUrl`, `joinUrl`, `meetingId`, `archivedAt`, `createdAt`, `updatedAt`, `createdBy`, and `updatedBy`. Use `shortUrl` as the admin QR destination.
+PATCH accepts only `title`, `hostIds`, `coHostIds`, `accessMode`, `allowlistUserIds`, `waitingRoom`, `recording`, `transcription`, `mira`, `pinnedQr`, `defaultActivities`, `capacity`, and `enabled`. The room includes those fields, `id`, `slug`, `wsId`, `shortSlug`, `shortUrl`, `joinUrl`, `meetingId`, `archivedAt`, `createdAt`, `updatedAt`, `createdBy`, and `updatedBy`. Use `shortUrl` as the admin QR destination.
 
 Admin errors include `invalid_input` (400), `unauthorized` (401), `forbidden`, `csrf_rejected`, and `mfa_required` (403), `not_found` and `alias_not_found` (404), `slug_taken`, `alias_conflict`, and `room_archived` (409), `feature_disabled` and `unavailable` (503). The API may also return a rate limit response. Add `?dryRun=1` to a mutation to validate and preview it without writing. A successful preview returns `200 { dryRun: true }`.
 
@@ -51,10 +52,11 @@ Meet's shareable path is `https://tuturuuu.com/meet/e/{slug}`. The join page use
 
 Sign in to `ttr` with a platform-admin session. Use `--json` for scripts and `--dry-run` to check a proposed mutation. Every committed change records the acting account and action in the event room audit table.
 
-For the EduFest seed, set the CLI environment to the intended validation environment and resolve the host account UUIDs there. Set `EVENT_HOST_IDS` to the comma-separated list. Run the command with `--dry-run` before provisioning.
+Pass the owning workspace UUID with `--workspace`. The EduFest seed uses the IEEAI workspace. Set the CLI environment to the intended validation environment and resolve the host account UUIDs there. Set `EVENT_HOST_IDS` to the comma-separated list. Run the command with `--dry-run` before provisioning.
 
 ```sh
 ttr meet rooms create edufest-2026-workshop-4 \
+  --workspace a65cebd7-3a8c-4883-a3d9-82f9703d652f \
   --title 'EduFest 2026 — Workshop 4' \
   --host-ids "${EVENT_HOST_IDS:?Resolve host account UUIDs first}" \
   --access signed_in \
@@ -73,6 +75,7 @@ Recording, transcription, and Mira settings gate eligibility for those features.
 
 ## Regression coverage
 
-- [Database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)
+- [Workspace ownership, database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)
 - [Admin authorization and feature flag](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/route.test.ts)
+- [Workspace-scoped event tokens and tier-limit policy](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/realtime-token/route.test.ts)
 - [Realtime duration, capacity, and stop fences](https://github.com/tutur3u/platform/blob/main/apps/meet-realtime/src/room-do-empty-lifecycle.test.ts)

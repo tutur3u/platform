@@ -58,6 +58,7 @@ const eventRoomSettings = z.strictObject(flags);
 export const createEventRoom = eventRoomSettings
   .extend({
     slug: eventRoomSlug,
+    wsId: z.uuid().transform((id) => id.toLowerCase()),
     shortSlug: shortSlug.optional(),
     shortLinkMode: z.enum(['ensure', 'adopt']).default('ensure'),
     coHostIds: flags.coHostIds.default([]),
@@ -92,6 +93,7 @@ export type EventRoomUpdate = z.infer<typeof updateEventRoom>;
 
 const eventRoomRow = z.object({
   id: z.uuid(),
+  ws_id: z.uuid(),
   slug: eventRoomSlug,
   short_slug: shortSlug,
   meeting_id: z.uuid(),

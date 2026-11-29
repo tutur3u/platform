@@ -38,6 +38,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () => adminClient(),
 }));
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: async () => null,
+}));
 
 beforeEach(() => {
   process.env.MEET_REALTIME_TOKEN_SECRET = 'test-meet-review-secret';

@@ -16592,6 +16592,7 @@ export type Database = {
           updated_at: string;
           updated_by: string;
           waiting_room: boolean;
+          ws_id: string;
         };
         ComputedFields: never;
         Insert: {
@@ -16619,6 +16620,7 @@ export type Database = {
           updated_at?: string;
           updated_by: string;
           waiting_room?: boolean;
+          ws_id: string;
         };
         Update: {
           access_mode?: string;
@@ -16645,6 +16647,7 @@ export type Database = {
           updated_at?: string;
           updated_by?: string;
           waiting_room?: boolean;
+          ws_id?: string;
         };
         Relationships: [];
       };

@@ -8,7 +8,7 @@ import { getFlag, isDryRun, parseArgs, parseCsv } from './args';
 const path = '/api/v1/admin/meet/event-rooms';
 export const MEET_ROOMS_HELP = `ttr meet rooms
   list [--after <cursor>]
-  create <slug> --title <title> --host-ids <uuid,...> [--access <mode>]
+  create <slug> --workspace <wsId> --title <title> --host-ids <uuid,...> [--access <mode>]
     [--short-slug <alias>] [--short-link-mode ensure|adopt] [--settings <json>]
   update <slug> --settings <json>
   archive <slug>
@@ -46,6 +46,7 @@ export function parseMeetRoomsCommand(argv: string[]) {
   if (action === 'create')
     allowedFlags.push(
       'title',
+      'workspace',
       'host-ids',
       'access',
       'short-slug',
@@ -95,9 +96,12 @@ export function parseMeetRoomsCommand(argv: string[]) {
 
   if (!settings || typeof settings !== 'object' || Array.isArray(settings))
     throw new Error('--settings must be a JSON object.');
+  const wsId = getFlag(flags, 'workspace');
+  if (!wsId) throw new Error('Pass a workspace UUID with --workspace.');
   const input = createEventRoom.parse({
     ...settings,
     slug,
+    wsId,
     title: getFlag(flags, 'title'),
     hostIds: parseCsv(getFlag(flags, 'host-ids')),
     accessMode: getFlag(flags, 'access'),

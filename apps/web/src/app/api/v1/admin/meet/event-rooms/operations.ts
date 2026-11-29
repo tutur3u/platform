@@ -35,6 +35,7 @@ export function withEventRoomAdmin<T = unknown>(
 function roomResponse(room: EventRoomRow) {
   return {
     id: room.id,
+    wsId: room.ws_id,
     slug: room.slug,
     meetingId: room.meeting_id,
     shortSlug: room.short_slug,
@@ -129,7 +130,10 @@ export async function mutateRoom(
       slug = input.data.slug;
       alias = input.data.shortSlug;
       adoptsAlias = input.data.shortLinkMode === 'adopt';
-      fields = eventRoomWriteFields(input.data);
+      fields = {
+        ...eventRoomWriteFields(input.data),
+        ws_id: input.data.wsId,
+      };
     } else {
       const input = updateEventRoom.safeParse(body?.value);
       if (!input.success) return json({ error: 'invalid_input' }, 400);

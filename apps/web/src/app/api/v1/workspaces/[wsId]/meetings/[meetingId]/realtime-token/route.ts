@@ -5,7 +5,6 @@ import {
   eventRoomTokenPolicy,
 } from '@tuturuuu/utils/meet-event-room-contract';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
   getMeetRoomCapacityLimits,
@@ -107,9 +106,11 @@ export async function POST(request: Request, { params }: Params) {
     }
     const body = parsed.data;
     const wsId = await normalizeWorkspaceId(rawWsId, auth.supabase);
-    if (wsId === ROOT_WORKSPACE_ID && z.uuid().safeParse(meetingId).success) {
+    if (z.uuid().safeParse(meetingId).success) {
       const room = await readMeetEventRoomForCall(meetingId);
       if (room) {
+        if (room.ws_id !== wsId.toLowerCase())
+          return NextResponse.json({ error: 'not_found' }, { status: 404 });
         const refusal = eventRoomRefusal(
           room,
           meetingId,
@@ -125,7 +126,11 @@ export async function POST(request: Request, { params }: Params) {
           return NextResponse.json({ error: 'access_denied' }, { status: 403 });
         const userId = body.deviceId
           ? await meetDeviceIdentity(auth.user.id, body.deviceId)
-          : await meetAccountDeviceIdentity(auth.user.id, wsId, meetingId);
+          : await meetAccountDeviceIdentity(
+              auth.user.id,
+              room.ws_id,
+              meetingId
+            );
         const signed = signMeetJoinToken({
           accountId: auth.user.id,
           admission:
@@ -140,7 +145,7 @@ export async function POST(request: Request, { params }: Params) {
           role: access === 'host' ? 'host' : 'speaker',
           participantKind: access === 'participant' ? 'guest' : 'member',
           userId,
-          wsId,
+          wsId: room.ws_id,
         });
         return await finishToken(signed, body);
       }

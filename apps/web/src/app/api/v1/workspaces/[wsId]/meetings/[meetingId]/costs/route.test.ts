@@ -10,6 +10,7 @@ const SECRET = 'test-meet-cost-secret';
 let actor = HOST_ID;
 let membership = { ok: true };
 const originalFetch = globalThis.fetch;
+const eventRoom = vi.fn();
 const meetingQuery = {
   select: vi.fn(),
   eq: vi.fn(),
@@ -33,8 +34,12 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async () => WS_ID,
   verifyWorkspaceMembershipType: async () => membership,
 }));
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: (id: string) => eventRoom(id),
+}));
 
 beforeEach(() => {
+  eventRoom.mockReset().mockResolvedValue(null);
   actor = HOST_ID;
   membership = { ok: true };
   process.env.MEET_REALTIME_TOKEN_SECRET = SECRET;
@@ -42,6 +47,19 @@ beforeEach(() => {
     data: { creator_id: HOST_ID, id: MEETING_ID, ws_id: WS_ID },
     error: null,
   });
+});
+
+it('keeps event costs out of the workspace cost endpoint', async () => {
+  eventRoom.mockResolvedValue({ meeting_id: MEETING_ID, ws_id: WS_ID });
+  const fetchRoom = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('Unexpected room service request'));
+
+  const response = await readCosts();
+
+  expect(response.status).toBe(404);
+  expect(eventRoom).toHaveBeenCalledWith(MEETING_ID);
+  expect(fetchRoom).not.toHaveBeenCalled();
 });
 
 afterEach(() => {

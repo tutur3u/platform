@@ -1,4 +1,3 @@
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { canMeetRealtimePublish } from '@tuturuuu/realtime/meet';
 import { verifyMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -156,9 +155,9 @@ describe('Meet realtime token route', () => {
 
   it('signs unlimited duration and capacity from the stored event room', async () => {
     vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
-    mocks.normalizeWorkspaceId.mockResolvedValue(ROOT_WORKSPACE_ID);
     mocks.eventRoom.mockResolvedValue({
       meeting_id: MEETING_ID,
+      ws_id: WORKSPACE_ID,
       host_ids: [MEMBER_ID],
       co_host_ids: [],
       enabled: true,
@@ -180,12 +179,24 @@ describe('Meet realtime token route', () => {
     expect(payload).toMatchObject({
       mode: 'call',
       role: 'host',
+      wsId: WORKSPACE_ID,
       eventRoom: { pinnedQr: true },
       limits: { maxParticipants: 100, maxPublishers: 100, maxViewers: 100 },
     });
     expect(payload?.limits.maxRoomDurationSeconds).toBeUndefined();
     expect(mocks.duration).not.toHaveBeenCalled();
     expect(mocks.capacity).not.toHaveBeenCalled();
+    expect(mocks.verifyWorkspaceMembershipType).not.toHaveBeenCalled();
+  });
+
+  it('rejects an event meeting requested through a different workspace', async () => {
+    mocks.eventRoom.mockResolvedValue({
+      meeting_id: MEETING_ID,
+      ws_id: '8ea00000-0000-4000-8000-000000000003',
+    });
+    const response = await requestToken({});
+    expect(response.status).toBe(404);
+    expect(mocks.verifyWorkspaceMembershipType).not.toHaveBeenCalled();
   });
 
   it('ignores a client-supplied event-room claim for an ordinary call', async () => {

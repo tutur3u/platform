@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   membership: vi.fn(),
   host: vi.fn(),
   meeting: vi.fn(),
+  eventRoom: vi.fn(),
   profile: vi.fn(),
   join: vi.fn(),
 }));
@@ -26,7 +27,7 @@ vi.mock('@tuturuuu/meet-core/runtime', () => ({
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
-  readMeetEventRoomForCall: async () => null,
+  readMeetEventRoomForCall: mocks.eventRoom,
 }));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.user,
@@ -48,6 +49,7 @@ beforeEach(() => {
   mocks.app = 'meet';
   vi.resetAllMocks();
   mocks.scenario.mockResolvedValue(false);
+  mocks.eventRoom.mockResolvedValue(null);
   mocks.tier.mockResolvedValue('FREE');
   const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: mocks.meeting };
   query.select.mockReturnValue(query);
@@ -90,6 +92,29 @@ beforeEach(() => {
     },
     error: null,
   });
+});
+
+it('uses event admission for an external attendee in a non-root workspace', async () => {
+  vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+  mocks.eventRoom.mockResolvedValue({
+    meeting_id: meetingId,
+    ws_id: 'workspace',
+    enabled: true,
+    archived_at: null,
+    host_ids: ['host'],
+    co_host_ids: [],
+    access_mode: 'signed_in',
+    allowlist_user_ids: [],
+    waiting_room: true,
+  });
+  await expect(getMeetCallAccess(meetingId, 'Guest')).resolves.toMatchObject({
+    meeting: { ws_id: 'workspace' },
+    eventRoom: { meeting_id: meetingId },
+    admission: 'lobby',
+    canReadWorkspace: false,
+  });
+  expect(mocks.membership).not.toHaveBeenCalled();
+  expect(mocks.tier).not.toHaveBeenCalled();
 });
 
 it('denies an expired QA class before checking workspace access', async () => {

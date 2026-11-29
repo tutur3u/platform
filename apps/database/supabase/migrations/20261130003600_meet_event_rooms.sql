@@ -25,6 +25,10 @@ create trigger guard_meet_event_room_marker
 before insert or update of is_event_room on public.workspace_meetings
 for each row execute function private.guard_meet_event_room_marker();
 
+create policy meet_event_room_meeting_update on public.workspace_meetings
+as restrictive for update to authenticated
+using (not is_event_room) with check (not is_event_room);
+
 create table private.meet_event_rooms (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique check (
@@ -32,6 +36,7 @@ create table private.meet_event_rooms (
     and slug not in ('admin','api','auth','e','help','login','meet','new','r','settings','support')
   ),
   title text not null check (length(btrim(title)) between 1 and 160),
+  ws_id uuid not null references public.workspaces(id) on delete restrict,
   meeting_id uuid not null unique references public.workspace_meetings(id) on delete restrict,
   short_link_id uuid not null unique references public.shortened_links(id) on delete restrict,
   short_slug text not null unique check (
@@ -175,6 +180,9 @@ begin
     return jsonb_build_object('error', 'room_archived');
   end if;
 
+  if p_action = 'update' and p_fields ? 'ws_id' then
+    return jsonb_build_object('error', 'invalid_input');
+  end if;
   proposed := jsonb_populate_record(current_room, p_fields);
   if p_action in ('create', 'update') and exists (
     select 1 from unnest(proposed.host_ids || proposed.co_host_ids || proposed.allowlist_user_ids) as attendee(user_id)
@@ -184,6 +192,10 @@ begin
   end if;
 
   if p_action = 'create' then
+    perform 1 from public.workspaces where id = proposed.ws_id for key share;
+    if not found then
+      return jsonb_build_object('error', 'invalid_input');
+    end if;
     if proposed.short_slug is null or proposed.short_slug = 'edufest' then
       return jsonb_build_object('error', 'invalid_input');
     end if;
@@ -215,16 +227,16 @@ begin
 
   if p_action = 'create' or (p_action = 'update' and proposed.enabled) then
     insert into public.workspace_meetings (creator_id, name, ws_id, is_event_room)
-    values (p_actor_id, proposed.title, root_id, true) returning id into active_call_id;
+    values (p_actor_id, proposed.title, proposed.ws_id, true) returning id into active_call_id;
   end if;
 
   if p_action = 'create' then
     insert into private.meet_event_rooms (
-      slug, title, meeting_id, short_link_id, short_slug, host_ids, co_host_ids, access_mode,
+      slug, title, ws_id, meeting_id, short_link_id, short_slug, host_ids, co_host_ids, access_mode,
       allowlist_user_ids, waiting_room, recording, transcription, mira, pinned_qr, default_activities,
       capacity, enabled, created_by, updated_by
     ) values (
-      p_slug, proposed.title, active_call_id, alias_id, proposed.short_slug, proposed.host_ids,
+      p_slug, proposed.title, proposed.ws_id, active_call_id, alias_id, proposed.short_slug, proposed.host_ids,
       proposed.co_host_ids, proposed.access_mode, proposed.allowlist_user_ids, proposed.waiting_room,
       proposed.recording, proposed.transcription, proposed.mira, proposed.pinned_qr, proposed.default_activities,
       proposed.capacity, proposed.enabled, p_actor_id, p_actor_id

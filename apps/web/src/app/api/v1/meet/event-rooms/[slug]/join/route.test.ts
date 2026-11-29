@@ -20,6 +20,7 @@ const outsider = '8ea00000-0000-4000-8000-000000000003';
 const meeting = '8ea00000-0000-4000-8000-000000000004';
 const room: EventRoomRow = {
   id: '8ea00000-0000-4000-8000-000000000005',
+  ws_id: '8ea00000-0000-4000-8000-000000000006',
   slug: 'event-room',
   short_slug: 'event-alias',
   meeting_id: meeting,

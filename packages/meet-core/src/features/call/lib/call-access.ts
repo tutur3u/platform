@@ -4,7 +4,7 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import 'server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { ROOT_WORKSPACE_ID, toWorkspaceSlug } from '@tuturuuu/utils/constants';
+import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import {
@@ -80,15 +80,12 @@ export async function getMeetCallAccessForUser(
   if (error) throw new MeetCallAccessError(500, 'Meeting lookup failed');
   if (!meeting?.creator_id)
     throw new MeetCallAccessError(404, 'Meeting not found');
-  const eventRoom =
-    meeting.ws_id === ROOT_WORKSPACE_ID
-      ? await readMeetEventRoomForCall(meetingId)
-      : null;
+  const eventRoom = await readMeetEventRoomForCall(meetingId);
   let isHost: boolean;
   let canReadWorkspace: boolean;
   let admission: 'open' | 'lobby';
   if (eventRoom) {
-    if (MEETING_APP !== 'meet')
+    if (MEETING_APP !== 'meet' || eventRoom.ws_id !== meeting.ws_id)
       throw new MeetCallAccessError(404, 'Meeting not found');
     const refusal = eventRoomRefusal(
       eventRoom,

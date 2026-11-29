@@ -38,10 +38,12 @@ import { POST } from './route';
 
 const endpoint = 'https://tuturuuu.com/api/v1/admin/meet/event-rooms';
 const slug = 'edufest-2026-workshop-4';
+const wsId = '8ea00000-0000-4000-8000-000000000003';
 const payload = {
   title: 'EduFest 2026 — Workshop 4',
   hostIds: ['8ea00000-0000-4000-8000-000000000002'],
   slug,
+  wsId,
   shortSlug: 'edufest-meet',
 };
 const routeContext = { params: Promise.resolve({ slug }) };
@@ -90,6 +92,31 @@ describe('event room administration', () => {
     expect(mocks.write).not.toHaveBeenCalled();
   });
 
+  it('requires a valid workspace UUID on create and fixes ownership at creation', async () => {
+    mocks.permissions.mockResolvedValue({
+      membershipType: 'MEMBER',
+      containsPermission: () => true,
+    });
+    const responses = await Promise.all([
+      POST(request('POST', { ...payload, wsId: undefined })),
+      POST(request('POST', { ...payload, wsId: 'example' })),
+      PATCH(request('PATCH', { wsId }), routeContext),
+    ]);
+    expect(responses.map(({ status }) => status)).toEqual([400, 400, 400]);
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('includes the owning workspace in the created room response', async () => {
+    mocks.permissions.mockResolvedValue({
+      membershipType: 'MEMBER',
+      containsPermission: () => true,
+    });
+    mocks.write.mockResolvedValue({ room: { ws_id: wsId, slug } });
+    const response = await POST(request('POST', payload));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ room: { wsId } });
+  });
+
   it('blocks event provisioning with the global flag off and permits dry runs', async () => {
     vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', '');
     mocks.permissions.mockResolvedValue({
@@ -108,7 +135,10 @@ describe('event room administration', () => {
       expect.objectContaining({
         p_adopt: false,
         p_dry_run: true,
-        p_fields: expect.objectContaining({ short_slug: 'edufest-meet' }),
+        p_fields: expect.objectContaining({
+          short_slug: 'edufest-meet',
+          ws_id: wsId,
+        }),
       })
     );
   });

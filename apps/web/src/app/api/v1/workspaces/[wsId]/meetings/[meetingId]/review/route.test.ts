@@ -10,6 +10,7 @@ const originalFetch = globalThis.fetch;
 const verifyMembership = vi.fn();
 const rpc = vi.fn();
 const adminClient = vi.fn();
+const eventRoom = vi.fn();
 const meetingQuery = {
   select: vi.fn(),
   eq: vi.fn(),
@@ -37,8 +38,12 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () => adminClient(),
 }));
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: (id: string) => eventRoom(id),
+}));
 
 beforeEach(() => {
+  eventRoom.mockReset().mockResolvedValue(null);
   rpc.mockReset().mockResolvedValue({ data: false, error: null });
   adminClient.mockReset().mockImplementation(() => {
     throw new Error('Private notes must not be read');
@@ -50,6 +55,19 @@ beforeEach(() => {
     error: null,
   });
   globalThis.fetch = originalFetch;
+});
+
+it('keeps event calls out of the workspace review endpoint', async () => {
+  eventRoom.mockResolvedValue({ meeting_id: MEETING_ID, ws_id: WS_ID });
+  const fetchRoom = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('Unexpected room service request'));
+
+  const response = await readReview();
+
+  expect(response.status).toBe(404);
+  expect(eventRoom).toHaveBeenCalledWith(MEETING_ID);
+  expect(fetchRoom).not.toHaveBeenCalled();
 });
 
 it.each([
