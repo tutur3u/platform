@@ -398,6 +398,7 @@ test('catalog coverage runs a single named Vitest file', () => {
     'src/catalog.test.ts',
   ]);
   assert.deepEqual(step.explicitVitestTests, ['src/catalog.test.ts']);
+  assert.deepEqual(step.inputPaths, ['config', catalogSource]);
   assert.ok(
     !plan('packages/feature-flags/src/catalog.test.ts').some(
       ({ id }) => id === 'vitest:packages/feature-flags'

@@ -525,7 +525,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
             ? ['scripts', 'plugins', '.github/actions']
             : []),
           ...steps.map((step) => step.typeCheck?.workspace ?? step.cwd),
-          ...steps.flatMap((step) => step.inputDirectories ?? []),
+          ...steps.flatMap((step) => step.inputPaths ?? []),
           ...steps
             .filter((step) => step.id === 'script-tests')
             .flatMap((step) => step.args.filter((arg) => !arg.startsWith('-')))

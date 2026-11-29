@@ -231,7 +231,7 @@ function addGuardSteps({
       label: 'Codex plugin packaging and documentation',
       command: 'python3',
       args: ['plugins/tuturuuu/scripts/validate_plugin.py'],
-      inputDirectories: [
+      inputPaths: [
         'plugins/tuturuuu',
         '.agents/plugins',
         '.claude-plugin',

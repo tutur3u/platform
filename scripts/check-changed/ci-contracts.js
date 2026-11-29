@@ -202,11 +202,11 @@ function featureFlagCatalogStep(files, context) {
     label: 'feature flag catalog coverage',
     cwd: 'packages/feature-flags',
     tests: ['src/catalog.test.ts'],
-    inputDirectories: ['config', ...sourcePaths],
+    inputPaths: ['config', ...sourcePaths],
   });
 }
 
-function vitestStep({ id, label, cwd, tests, inputDirectories }) {
+function vitestStep({ id, label, cwd, tests, inputPaths }) {
   return {
     id,
     label,
@@ -214,7 +214,7 @@ function vitestStep({ id, label, cwd, tests, inputDirectories }) {
     command: 'bun',
     args: ['x', '--no-install', 'vitest', 'run', '--maxWorkers=2', ...tests],
     explicitVitestTests: tests,
-    inputDirectories,
+    inputPaths,
     heavy: true,
   };
 }

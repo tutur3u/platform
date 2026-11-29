@@ -63,7 +63,7 @@ test('Meet durable room tests follow Worker, dependency and workflow changes', (
       'packages/supabase/dist/index.d.ts',
       'packages/supabase/dist/index.js',
     ]);
-    assert.deepEqual(step.inputDirectories, [
+    assert.deepEqual(step.inputPaths, [
       'apps/meet-realtime',
       'packages/realtime',
       'packages/utils',

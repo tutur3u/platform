@@ -208,11 +208,7 @@ function addRepositoryTests({
       temporaryCwd: true,
       requiredFiles: MEET_DIST_FILES,
       missingFilesHint: `build workspace deps first: ${MEET_BUILD_COMMAND}`,
-      inputDirectories: [
-        'apps/meet-realtime',
-        'packages/realtime',
-        'packages/utils',
-      ],
+      inputPaths: ['apps/meet-realtime', 'packages/realtime', 'packages/utils'],
       heavy: true,
     });
   }
