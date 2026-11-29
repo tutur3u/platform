@@ -1,6 +1,12 @@
 import 'server-only';
 
 import net from 'node:net';
+import {
+  isBlockedLocalHostname,
+  isIpLiteral,
+  isPrivateOrReservedIp,
+  normalizeHostname,
+} from '@tuturuuu/utils/public-url-policy';
 import parser from 'cron-parser';
 import { z } from 'zod';
 
@@ -168,7 +174,11 @@ export function normalizeManagedCronDomain(input: string) {
     throw new Error('Invalid domain');
   }
 
-  if (net.isIP(domain) !== 0 || isBlockedHostname(domain)) {
+  if (
+    isIpLiteral(domain) ||
+    net.isIP(domain) !== 0 ||
+    isBlockedHostname(domain)
+  ) {
     throw new Error('Managed cron domains must be public hostnames');
   }
 
@@ -215,8 +225,16 @@ export function validateManagedCronEndpointUrl(
     return { ok: false, message: 'Endpoint URL cannot include credentials.' };
   }
 
-  const hostname = url.hostname.toLowerCase();
-  if (net.isIP(hostname) !== 0 || isBlockedHostname(hostname)) {
+  if (url.port === '0') {
+    return { ok: false, message: 'Endpoint URL port is invalid.' };
+  }
+
+  const hostname = normalizeHostname(url.hostname);
+  if (
+    isIpLiteral(url.hostname) ||
+    net.isIP(hostname) !== 0 ||
+    isBlockedHostname(hostname)
+  ) {
     return {
       ok: false,
       message: 'Endpoint URL must use a public whitelisted hostname.',
@@ -284,36 +302,8 @@ export function resolveManagedCronRequestHeaders({
 }
 
 function isBlockedHostname(hostname: string) {
-  const normalized = hostname.toLowerCase();
-
-  if (
-    normalized === 'localhost' ||
-    normalized === '0.0.0.0' ||
-    normalized.endsWith('.localhost') ||
-    normalized.endsWith('.local')
-  ) {
-    return true;
-  }
-
-  if (
-    normalized === '::1' ||
-    normalized.startsWith('fc') ||
-    normalized.startsWith('fd')
-  ) {
-    return true;
-  }
-
-  const parts = normalized.split('.').map((part) => Number.parseInt(part, 10));
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) {
-    return false;
-  }
-
-  const [first = 0, second = 0] = parts;
   return (
-    first === 10 ||
-    first === 127 ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 169 && second === 254) ||
-    (first === 192 && second === 168)
+    isBlockedLocalHostname(hostname) ||
+    isPrivateOrReservedIp(hostname, { allowMappedPublicIpv4: true })
   );
 }

@@ -276,7 +276,10 @@ async function executeManagedCronJob({
           redirect: 'manual',
           signal: abortController.signal,
         });
-        text = await response.text();
+        text = await readBoundedResponseText(
+          response,
+          MANAGED_CRON_MAX_RESPONSE_CHARS
+        );
       } finally {
         await closeManagedCronDispatcher(dispatcher);
       }
@@ -411,6 +414,34 @@ function buildConfigurationError({
     status: 'configuration_error',
     url,
   };
+}
+
+async function readBoundedResponseText(response: Response, maxChars: number) {
+  if (!response.body) return (await response.text()).slice(0, maxChars);
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const maxBytes = maxChars * 4;
+  let text = '';
+  let bytes = 0;
+
+  try {
+    while (text.length < maxChars && bytes < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remainingBytes = maxBytes - bytes;
+      const slice =
+        value.byteLength > remainingBytes
+          ? value.subarray(0, remainingBytes)
+          : value;
+      bytes += slice.byteLength;
+      text += decoder.decode(slice, { stream: true });
+    }
+    text += decoder.decode();
+    return text.slice(0, maxChars);
+  } finally {
+    await reader.cancel().catch(() => null);
+  }
 }
 
 function isAbortError(error: unknown) {

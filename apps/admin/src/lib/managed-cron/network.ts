@@ -3,6 +3,11 @@ import 'server-only';
 import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import {
+  isBlockedLocalHostname,
+  isPrivateOrReservedIp,
+  normalizeIpLiteral,
+} from '@tuturuuu/utils/public-url-policy';
 import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
 import type { ManagedCronHttpMethod } from './validation';
 
@@ -66,6 +71,14 @@ export async function resolveSafeManagedCronAddress(
     throw new Error('Managed cron endpoint must use HTTPS.');
   }
 
+  if (url.username || url.password) {
+    throw new Error('Managed cron endpoint cannot include credentials.');
+  }
+
+  if (url.port === '0') {
+    throw new Error('Managed cron endpoint port is invalid.');
+  }
+
   if (isBlockedManagedCronHostname(url.hostname)) {
     throw new Error('Managed cron endpoint must use a public hostname.');
   }
@@ -75,7 +88,14 @@ export async function resolveSafeManagedCronAddress(
     throw new Error('Managed cron endpoint resolved to no usable address.');
   }
 
-  if (records.some((record) => isPrivateManagedCronIp(record.address))) {
+  if (
+    records.some((record) =>
+      isPrivateOrReservedIp(record.address, {
+        allowMappedPublicIpv4: true,
+        failClosedOnNonIp: true,
+      })
+    )
+  ) {
     throw new Error(
       'Managed cron endpoint resolved to a private network address.'
     );
@@ -89,30 +109,7 @@ export async function closeManagedCronDispatcher(dispatcher: Dispatcher) {
 }
 
 export function isPrivateManagedCronIp(value: string) {
-  const ip = normalizeIpLiteral(value);
-  const mappedIpv4 = getIpv4FromMappedIpv6(ip);
-  if (mappedIpv4) return isPrivateIpv4(mappedIpv4);
-
-  const ipVersion = net.isIP(ip);
-  if (ipVersion === 0) return false;
-
-  if (ipVersion === 6) {
-    const normalized = ip.toLowerCase();
-    return (
-      normalized === '::' ||
-      normalized === '::1' ||
-      normalized.startsWith('fc') ||
-      normalized.startsWith('fd') ||
-      normalized.startsWith('fe8') ||
-      normalized.startsWith('fe9') ||
-      normalized.startsWith('fea') ||
-      normalized.startsWith('feb') ||
-      normalized.startsWith('ff') ||
-      normalized.startsWith('2001:db8')
-    );
-  }
-
-  return isPrivateIpv4(ip);
+  return isPrivateOrReservedIp(value, { allowMappedPublicIpv4: true });
 }
 
 async function resolveManagedCronHost(hostname: string) {
@@ -136,13 +133,17 @@ function createManagedCronPinnedDispatcher(record: LookupAddress) {
     connect: {
       lookup: ((
         _hostname: string,
-        _options: unknown,
+        options: { all?: boolean } | number | undefined,
         callback: (
           error: NodeJS.ErrnoException | null,
-          address: string,
-          family: number
+          address: string | LookupAddress[],
+          family?: number
         ) => void
       ) => {
+        if (typeof options === 'object' && options?.all) {
+          callback(null, [record]);
+          return;
+        }
         callback(null, record.address, record.family);
       }) as never,
     },
@@ -150,60 +151,5 @@ function createManagedCronPinnedDispatcher(record: LookupAddress) {
 }
 
 function isBlockedManagedCronHostname(hostname: string) {
-  const normalized = hostname.toLowerCase();
-  return (
-    normalized === 'localhost' ||
-    normalized.endsWith('.localhost') ||
-    normalized.endsWith('.local') ||
-    normalized.endsWith('.internal') ||
-    isPrivateManagedCronIp(normalized)
-  );
-}
-
-function normalizeIpLiteral(value: string) {
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.startsWith('[') && trimmed.endsWith(']')
-    ? trimmed.slice(1, -1)
-    : trimmed;
-}
-
-function getIpv4FromMappedIpv6(value: string) {
-  const normalized = normalizeIpLiteral(value);
-  const dotted = normalized.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/u)?.[1];
-  if (dotted && net.isIP(dotted) === 4) return dotted;
-
-  const hex = normalized.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u);
-  if (!hex) return null;
-
-  const high = Number.parseInt(hex[1] as string, 16);
-  const low = Number.parseInt(hex[2] as string, 16);
-  if (!Number.isFinite(high) || !Number.isFinite(low)) return null;
-
-  return [(high >> 8) & 255, high & 255, (low >> 8) & 255, low & 255].join('.');
-}
-
-function isPrivateIpv4(value: string) {
-  const parts = value.split('.').map((part) => Number(part));
-  const [a, b] = parts;
-  if (
-    parts.length !== 4 ||
-    parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255) ||
-    a === undefined ||
-    b === undefined
-  ) {
-    return true;
-  }
-
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
+  return isBlockedLocalHostname(hostname) || isPrivateManagedCronIp(hostname);
 }
