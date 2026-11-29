@@ -5,6 +5,7 @@ import {
   SHARED_APP_ORIGIN,
 } from './app-mounts';
 import { toWorkspaceSlug } from './constants';
+import { mountedDocsTarget } from './launchable-docs-target';
 import { getTuturuuuPortlessAppOrigin } from './portless';
 
 export const LAUNCHABLE_APP_CATEGORIES = [
@@ -653,26 +654,17 @@ export function resolveLaunchableAppUrl({
 }) {
   const resolvedEnvironment =
     environment === 'auto' ? getAutoEnvironment(currentOrigin) : environment;
-  const production = resolvedEnvironment === 'production';
-  // Docs serves production only at tuturuuu.com/docs; Web's Documents pages
-  // stay the target until that mount is active.
-  const docsApp = app.slug === 'documents';
-  const legacyDocs = docsApp && production && !isAppMounted('docs-app');
-  let origin = legacyDocs
-    ? SHARED_APP_ORIGIN
-    : docsApp && production
-      ? getAppProductionBaseUrl('docs-app', app.productionUrl)
-      : getLaunchableAppOrigin(app, {
-          currentOrigin,
-          environment: resolvedEnvironment,
-        });
+  let origin = getLaunchableAppOrigin(app, {
+    currentOrigin,
+    environment: resolvedEnvironment,
+  });
   let resolvedPath = resolveLaunchableAppPath({
     app,
     path,
     workspace,
     workspacePathResolver,
   });
-  if (app.slug === 'wiki' && production) {
+  if (app.slug === 'wiki' && resolvedEnvironment === 'production') {
     if (!isAppMounted('wiki')) {
       origin = SHARED_APP_ORIGIN;
       resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`;
@@ -681,10 +673,10 @@ export function resolveLaunchableAppUrl({
       resolvedPath = `/en${resolvedPath}`;
     }
   }
-  if (legacyDocs) {
-    resolvedPath =
-      workspace || path ? `${trimTrailingSlashes(resolvedPath)}/documents` : '/docs';
-  }
+  [origin, resolvedPath] = mountedDocsTarget(app, origin, resolvedPath, {
+    environment: resolvedEnvironment,
+    target: Boolean(workspace || path),
+  });
   const url = new URL(origin);
   url.pathname =
     resolvedPath === '/'

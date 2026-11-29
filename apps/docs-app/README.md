@@ -14,7 +14,11 @@ client run in the browser against Web's `/api/v1/**`. The Markdown codec and
 hierarchy rules come from `@tuturuuu/docs-core`. The public document reader,
 share links and the realtime checkpoint stay in Web. The mounted app uses the
 apex account session, while the subdomain uses the centralized verify-token
-flow.
+flow. Workspace storage admits only Drive and Finance app sessions, so image
+upload on the subdomain needs the apex mount.
+
+The proxy runs for every mounted path except emitted assets and fixed static
+files, so dotted workspace handles still pass session checks.
 
 ## Validation
 

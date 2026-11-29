@@ -62,6 +62,7 @@ function setup(options: {
   bound?: boolean;
   family?: FamilyFetch;
   source?: Manifest;
+  env?: Partial<Env>;
 }) {
   const cache = new MemoryCache();
   const web = vi.fn(async (_input: Request) => new Response('web'));
@@ -80,6 +81,7 @@ function setup(options: {
           WEB_FAMILY_API_IDENTITY: { fetch: family },
           WEB_FAMILY_PUBLIC_DOCS: { fetch: family },
         }),
+    ...options.env,
   } as unknown as Env;
   const handle = createHandler({
     cache: () => cache,
@@ -411,7 +413,30 @@ describe('web family matching', () => {
     );
   });
 
-  it('routes the Documents app entry to the dashboard web, not the public-docs family', async () => {
+  it('routes the Documents app entry to the admitted Docs satellite, not the public-docs family', async () => {
+    const satellite = vi.fn(async (_request: Request) => new Response('docs'));
+    const t = setup({
+      flags: 'public-docs',
+      env: {
+        GATEWAY_MOUNTED_PATHS: '/docs,/docs/*',
+        MOUNT_DOCS: { fetch: satellite },
+      } as Partial<Env>,
+    });
+    for (const path of ['/docs', '/docs?x=1', '/docs/en', '/docs/vi/acme']) {
+      expect(await (await t.call(path)).text(), path).toBe('docs');
+    }
+    for (const locale of ['en', 'vi']) {
+      const alias = await t.call(`/${locale}/docs`);
+      expect(alias.status).toBe(308);
+      expect(alias.headers.get('Location')).toBe(
+        `https://tuturuuu.com/docs/${locale}`
+      );
+    }
+    expect(t.family).not.toHaveBeenCalled();
+    expect(t.web).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Documents app entry on the dashboard web until the Docs mount is admitted', async () => {
     const t = setup({ flags: 'public-docs' });
     for (const path of ['/docs', '/en/docs', '/vi/docs', '/docs?x=1']) {
       expect(await (await t.call(path)).text(), path).toBe('web');

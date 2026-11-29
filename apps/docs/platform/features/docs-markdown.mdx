@@ -23,8 +23,12 @@ key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
   `/api/v1/workspaces/{wsId}/documents/**`; `documents/context` resolves the
   workspace handle and the `ENABLE_DOCUMENT_HIERARCHY` flag, and the document
   read reports whether the live co-editing room is offered. Web accepts a
-  verified `docs-app` app session on these routes. Under that session, owner
-  names are limited to current members of the workspace.
+  verified `docs-app` app session on these routes, on the Cite routes and on
+  the shared current-user routes, and refuses a suspended account. Under that
+  session, owner names are limited to current members of the workspace.
+  Workspace storage admits only Drive and Finance app sessions, so on
+  `docs-app.tuturuuu.com` image upload and signed image links need the apex
+  mount's account session.
 - **Denied reads render not-found.** A non-member, a caller without
   `manage_documents` or a missing document gets the satellite's 404 before any
   document data renders.
@@ -84,8 +88,11 @@ table rows. Saving as PDF uses the browser's print destination.
 Codec, sanitization and round-trip tests are in
 `packages/docs-core/src/markdown/*.test.ts`, shared by Web and the satellite.
 Admission and not-found mapping are in `apps/docs-app/src/lib/docs-api.test.ts`;
-the Web context and app-session gate in
+the Web context, app-session and suspension gates in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.test.ts`;
+the Cite and current-user audiences in
+`apps/web/src/lib/api-auth-audiences.test.ts`; request-time entry in
+`apps/docs-app/src/app/[locale]/page.test.ts`;
 owner scoping in `apps/web/src/lib/documents/owners.test.ts`; legacy redirects
 in `apps/web/src/lib/office-legacy-redirect.test.ts`; and gateway routing for
 `/docs`, `/en/docs` and `/vi/docs` in `apps/gateway/src/office-mount.test.ts`

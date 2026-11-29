@@ -17,6 +17,13 @@ const advanced: ComparisonFeature[] = [
     values: ['preview', 'preview', 'preview', 'preview'],
   },
   {
+    id: 'docsApp_0',
+    app: 'docs-app',
+    category: 'work',
+    detail: 'standard',
+    values: ['preview', 'preview', 'preview', 'preview'],
+  },
+  {
     id: 'docsRealtime',
     app: 'docs-realtime',
     category: 'internal',

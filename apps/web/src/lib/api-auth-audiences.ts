@@ -7,6 +7,7 @@ export const ALL_SATELLITE_APP_SESSION_TARGETS = [
   'chat',
   'cms',
   'contacts',
+  'docs-app',
   'drive',
   'finance',
   'forms',
@@ -47,6 +48,11 @@ const APP_SESSION_ROUTE_AUDIENCE_RULES: readonly {
     targetApp: ALL_SATELLITE_APP_SESSION_TARGETS,
   },
   { pattern: /^\/api\/v1\/ai\/chats(?:\/|$)/u, targetApp: 'rewise' },
+  {
+    // Docs inserts and formats citations from its subdomain session.
+    pattern: /^\/api\/v1\/(?:workspaces\/[^/]+\/)?cite(?:\/|$)/u,
+    targetApp: ['platform', 'docs-app'],
+  },
   { pattern: /^\/api\/v1\/cms(?:\/|$)/u, targetApp: 'cms' },
   { pattern: /^\/api\/v1\/nova(?:\/|$)/u, targetApp: 'nova' },
   {

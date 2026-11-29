@@ -20,6 +20,7 @@ export default defineBridgeAppConfig({
     mountHosts: profile.mountHosts,
     basePath: '/docs',
     isolation: { ownedCookies: ['NEXT_LOCALE'] },
+    proxyAllMountedPaths: true,
     unknownHost: 'reject',
   },
   worker: { workersDev: false },

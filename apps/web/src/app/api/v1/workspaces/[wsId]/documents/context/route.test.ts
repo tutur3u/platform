@@ -25,6 +25,16 @@ describe('Docs workspace context', () => {
     }
   );
 
+  it('denies a suspended caller before resolving the workspace', async () => {
+    mocks.suspended = true;
+    const response = await read();
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      message: 'Account suspended',
+    });
+    expect(mocks.normalizeWorkspaceId).not.toHaveBeenCalled();
+  });
+
   it('returns the resolved workspace and hierarchy flag', async () => {
     mocks.enabled = true;
     const response = await read();

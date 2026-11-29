@@ -4,6 +4,7 @@ import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import type { Database } from '@tuturuuu/types/db';
+import { checkUserSuspension } from '@tuturuuu/utils/abuse-protection/user-suspension';
 import { NextResponse } from 'next/server';
 import {
   getPermissions,
@@ -51,6 +52,8 @@ export async function authorizeDocumentsRequest(
     : await resolveAuthenticatedSessionUser(supabase);
 
   if (authError || !user) return json('Unauthorized', 401);
+  if ((await checkUserSuspension(user.id)).suspended)
+    return json('Account suspended', 403);
 
   const wsId = await normalizeWorkspaceId(wsIdParam, supabase);
   const membership = await verifyWorkspaceMembershipType({

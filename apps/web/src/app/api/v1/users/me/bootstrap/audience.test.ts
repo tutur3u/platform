@@ -113,13 +113,14 @@ describe('bootstrap app-session audience', () => {
     expect(Object.keys(BOOTSTRAP_APP_SESSION_AUTH)).toEqual(['targetApp']);
   });
 
-  it('excludes parley, cli and git and includes Wiki in shared bootstrap', () => {
-    expect(targets).toHaveLength(25);
+  it('excludes parley, cli and git and includes Wiki and Docs in shared bootstrap', () => {
+    expect(targets).toHaveLength(26);
     for (const excluded of ['parley', 'cli', 'git']) {
       expect(targets).not.toContain(excluded);
     }
     expect(targets).toContain('meet');
     expect(targets).toContain('wiki');
+    expect(targets).toContain('docs-app');
     for (const target of targets) {
       expect(ALL_SATELLITE_APP_SESSION_TARGETS as readonly string[]).toContain(
         target

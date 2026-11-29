@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   permission: true,
   enabled: false,
   user: true,
+  suspended: false,
   query: {
     select: vi.fn(),
     eq: vi.fn(),
@@ -35,6 +36,9 @@ vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: async () => ({ from: mocks.viewerFrom }),
   createAdminClient: async () => ({ from: mocks.from }),
+}));
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: async () => ({ suspended: mocks.suspended }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: mocks.normalizeWorkspaceId,
@@ -67,6 +71,7 @@ beforeEach(() => {
   mocks.permission = true;
   mocks.enabled = false;
   mocks.user = true;
+  mocks.suspended = false;
   mocks.from.mockReturnValue(mocks.query);
   mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
   mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);

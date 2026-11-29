@@ -20,7 +20,7 @@ describe('shared app-session API audiences', () => {
       ).targetApp
     ).toBe('platform');
   });
-  it('includes Meet and Wiki in current-user API access', () => {
+  it('includes Meet, Wiki and Docs in current-user API access', () => {
     expect(
       getDefaultAppSessionVerificationOptions(
         'http://localhost:3000/api/v1/users/me/profile'
@@ -32,6 +32,7 @@ describe('shared app-session API audiences', () => {
         'chat',
         'cms',
         'contacts',
+        'docs-app',
         'drive',
         'finance',
         'forms',
@@ -81,5 +82,27 @@ describe('shared app-session API audiences', () => {
         '/api/v1/workspaces/ws-1/mail/bootstrap'
       ).targetApp
     ).toBe('mail');
+  });
+  it('adds Docs to Cite without widening other workspace APIs', () => {
+    for (const path of [
+      '/api/v1/cite/lookup',
+      '/api/v1/cite/ai/fix-ref',
+      '/api/v1/workspaces/ws-1/cite/library',
+      '/api/v1/workspaces/ws-1/cite/library/item-1',
+    ]) {
+      expect(getDefaultAppSessionVerificationOptions(path).targetApp).toEqual([
+        'platform',
+        'docs-app',
+      ]);
+    }
+    for (const path of [
+      '/api/v1/citex',
+      '/api/v1/workspaces/ws-1/storage/upload-url',
+      '/api/v1/workspaces/ws-1/citations',
+    ]) {
+      expect(
+        getDefaultAppSessionVerificationOptions(path).targetApp
+      ).not.toContain('docs-app');
+    }
   });
 });
