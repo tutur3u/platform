@@ -11,6 +11,7 @@ import {
 } from './abuse-protection/edge-trust';
 import { abuseSubject } from './abuse-protection/abuse-subject';
 import { trustLookupKeys } from './api-proxy-trust-keys';
+import { AUTH_PROXY_ROUTE_POLICIES } from './api-proxy-auth-policies';
 import { guardApiProxyBody } from './api-proxy-body';
 import {
   edgeTrustEnabled,
@@ -83,6 +84,10 @@ export type ProxyRoutePolicy = {
   key: string;
   matches: (req: NextRequest) => boolean;
   rateLimits: RateLimitProfile;
+  /** Keep only the address aggregate when a shared egress has no caller zone. */
+  sharedEgressAggregate?: number;
+  /** Enforces a source budget even with a verified actor or unknown IP. */
+  resolveRateLimitIp?: (headers: Headers) => string;
 };
 
 export type { TrustedProxyBypassRule } from './api-proxy-bypass-rules';
@@ -243,20 +248,6 @@ const CRON_RATE_LIMITS: RateLimitProfile = {
   ],
 };
 
-const CROSS_APP_RETURN_RATE_LIMITS: RateLimitProfile = {
-  get: NO_READ_RATE_LIMITS,
-  mutate: [
-    createConfig(
-      'minute',
-      '1 m',
-      180,
-      'API_PROXY_CROSS_APP_RETURN_LIMIT_MINUTE'
-    ),
-    createConfig('hour', '1 h', 2000, 'API_PROXY_CROSS_APP_RETURN_LIMIT_HOUR'),
-    createConfig('day', '1 d', 10_000, 'API_PROXY_CROSS_APP_RETURN_LIMIT_DAY'),
-  ],
-};
-
 const HIGH_FANOUT_RATE_LIMITS: RateLimitProfile = {
   get: NO_READ_RATE_LIMITS,
   mutate: [
@@ -386,6 +377,7 @@ function isRateLimitAppealSubmission(req: NextRequest) {
 }
 
 const DEFAULT_ROUTE_POLICIES: ProxyRoutePolicy[] = [
+  ...AUTH_PROXY_ROUTE_POLICIES,
   {
     key: 'rate-limit-appeal',
     matches: isRateLimitAppealSubmission,
@@ -433,12 +425,6 @@ const DEFAULT_ROUTE_POLICIES: ProxyRoutePolicy[] = [
     matches: (req) =>
       /^\/api\/v1\/auth\/recovery\/consume(?:\/|$)/.test(req.nextUrl.pathname),
     rateLimits: AUTH_RECOVERY_CODE_RATE_LIMITS,
-  },
-  {
-    key: 'cross-app-return',
-    matches: (req) =>
-      /^\/api\/v1\/auth\/cross-app-return(?:\/|$)/.test(req.nextUrl.pathname),
-    rateLimits: CROSS_APP_RETURN_RATE_LIMITS,
   },
   {
     key: 'form-submission',
@@ -945,23 +931,26 @@ export async function guardApiProxyRequest(
       req.method
     )
   ) {
-    // Credential presence alone never grants an authenticated budget: only an
-    // actor the assurance check verified with the provider or app-token signer.
-    const callerClass: CallerClass = 'anonymous';
-    const ip = extractIPFromRequest(req.headers);
-    const identity = await resolveProxyIdentity(req, ip);
     const routePolicy = getRoutePolicy(req, routePolicies);
+    const ingressIp = extractIPFromRequest(req.headers);
+    const resolveRateLimitIp = routePolicy.resolveRateLimitIp;
+    const ip = resolveRateLimitIp?.(req.headers) ?? ingressIp;
+    const identity = await resolveProxyIdentity(req, ip);
     const abuseProtectionControls = await readEdgeAbuseProtectionControls();
     const isRead = req.method === 'GET' || req.method === 'HEAD';
     // The trust read overlaps the IP block check; a block discards it.
     const pendingTrust =
-      abuseProtectionControls.rateLimitsEnabled && edgeTrustEnabled()
+      abuseProtectionControls.rateLimitsEnabled &&
+      !resolveRateLimitIp &&
+      edgeTrustEnabled()
         ? getCachedTrustEntries(trustLookupKeys(identity, ip, isRead))
         : null;
     pendingTrust?.catch(() => {});
 
     if (abuseProtectionControls.ipBlockingEnabled) {
-      const blockInfo = await isIPBlockedEdge(abuseSubject(req.headers, ip));
+      const blockInfo = await isIPBlockedEdge(
+        abuseSubject(req.headers, ingressIp)
+      );
       if (blockInfo) {
         const hasTemporaryRelief =
           routePolicy.key === 'rate-limit-appeal' ||
@@ -1023,10 +1012,9 @@ export async function guardApiProxyRequest(
       }
     }
 
-    // A verified guest has its own budget; every other caller is unchanged.
     const guest = await resolveGuestActor(req, options.resolveGuestActor, {
       routeKey: routePolicy.key,
-      hasActor: !!authenticatedActor || sessionScoped,
+      hasActor: !!resolveRateLimitIp || !!authenticatedActor || sessionScoped,
     });
     if (abuseProtectionControls.rateLimitsEnabled && guest) {
       const rejection = await enforceGuestBudget(req, guest, {
@@ -1040,17 +1028,22 @@ export async function guardApiProxyRequest(
       if (rejection) return rejection;
     }
 
-    const limiterId = guest
-      ? null
-      : authenticatedActor
-        ? `user:${authenticatedActor}`
-        : sessionScoped && identity.sessionKey
-          ? identity.sessionKey
-          : identity.ipKey;
+    const limiterId = resolveRateLimitIp
+      ? (identity.ipKey ?? 'ip:unknown')
+      : guest
+        ? null
+        : authenticatedActor
+          ? `user:${authenticatedActor}`
+          : sessionScoped && identity.sessionKey
+            ? identity.sessionKey
+            : (identity.ipKey ??
+              (routePolicy.sharedEgressAggregate ? 'ip:unknown' : null));
 
     if (abuseProtectionControls.rateLimitsEnabled && limiterId) {
       const effectiveCallerClass: CallerClass =
-        authenticatedActor || sessionScoped ? 'authenticated' : callerClass;
+        !resolveRateLimitIp && (authenticatedActor || sessionScoped)
+          ? 'authenticated'
+          : 'anonymous';
       const baseRateLimits = getEffectiveRateLimits(
         routePolicy,
         effectiveCallerClass
@@ -1067,7 +1060,14 @@ export async function guardApiProxyRequest(
       );
       // A verified actor or session keeps its own bucket on any address.
       const subjects = (limiterId === identity.ipKey
-        ? await sharedEgressSubjects(req, ip, limiterPrefix, rateLimits)
+        ? await sharedEgressSubjects(
+            req,
+            ip,
+            limiterPrefix,
+            rateLimits,
+            undefined,
+            routePolicy.sharedEgressAggregate
+          )
         : null) ?? [{ id: limiterId, prefix: limiterPrefix, rateLimits }];
       const rejection = await enforceLimiterSubjects(req, subjects, {
         callerClass: effectiveCallerClass,

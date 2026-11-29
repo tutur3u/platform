@@ -1,3 +1,4 @@
+import { isCloudflareIp } from './cloudflare-ip-ranges';
 import { normalizeClientIp } from './ip-address';
 import { verifyOriginClientIpProof } from './origin-ip-proof';
 
@@ -24,6 +25,7 @@ export const TRUSTED_PROXY_HOPS_ENV = 'TRUSTED_PROXY_HOPS';
 export const TRUSTED_PROXY_ORIGIN_SECRET_ENV = 'TRUSTED_PROXY_ORIGIN_SECRET';
 /** Request header carrying the origin secret or a versioned signed client-IP proof. */
 export const CLOUDFLARE_ORIGIN_AUTH_HEADER = 'x-tuturuuu-origin-auth';
+export const ORIGIN_WORKER_HEADER = 'x-tuturuuu-origin-worker';
 const MIN_ORIGIN_SECRET_LENGTH = 32;
 
 export const TRUSTED_PROXY_MODES = [
@@ -303,4 +305,34 @@ export function resolveClientIp(
   config: ClientIpConfig = resolveTrustedProxyConfig()
 ): string {
   return resolveForMode(headers, config) ?? UNKNOWN_CLIENT_IP;
+}
+
+/**
+ * External app callers may be Workers. Native same-zone Worker subrequests
+ * can supply x-real-ip, so their CF-Connecting-IP cannot partition admission
+ * or failure pacing. A signed gateway proof can identify the browser source
+ * when the gateway did not receive the request from another Worker.
+ */
+export function resolveAppCredentialClientIp(
+  headers: ClientIpHeaders,
+  config: ClientIpConfig = resolveTrustedProxyConfig()
+): string {
+  const ip =
+    config.mode === 'cloudflare-origin'
+      ? verifyOriginClientIpProof({
+          proof: readHeader(headers, CLOUDFLARE_ORIGIN_AUTH_HEADER),
+          secret: config.originAuthSecret,
+        })
+      : resolveClientIp(headers, config);
+  const workerHeader =
+    config.mode === 'cloudflare-origin'
+      ? ORIGIN_WORKER_HEADER
+      : config.mode === 'cloudflare'
+        ? 'cf-worker'
+        : null;
+  return !ip ||
+    isCloudflareIp(ip) ||
+    (workerHeader && readHeader(headers, workerHeader))
+    ? UNKNOWN_CLIENT_IP
+    : ip;
 }

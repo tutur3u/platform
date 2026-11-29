@@ -8,7 +8,7 @@ import {
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
+import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
 import { getAppDomainMap } from '@tuturuuu/utils/internal-domains';
 import { isRequiredMfaProofAllowed } from '@tuturuuu/utils/required-mfa-app-session';
 import type { MfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
@@ -226,11 +226,12 @@ async function exchangeAppToken(
   // Admitted per app+secret before the secret check; failures 429 past per-app
   // and per-IP limits. Refresh also keeps its own per-family pre-limit.
   const exchangeAppId = appId ?? targetApp;
+  const ip = resolveAppCredentialClientIp(request.headers);
   const exchange = exchangeAppId
     ? {
         appId: exchangeAppId,
         appSecret,
-        ip: extractIPFromRequest(request.headers),
+        ip,
       }
     : null;
   if (exchange) {
@@ -316,7 +317,7 @@ async function exchangeAppToken(
       admin: sbAdmin,
       app: resolvedTarget.app,
       familyTtlSeconds: policy.internalAppRefreshTtlSeconds,
-      ip: extractIPFromRequest(request.headers),
+      ip,
       replayGraceSeconds: policy.externalAppRefreshReplayGraceSeconds,
       refreshToken,
       targetApp: resolvedTarget.targetApp,

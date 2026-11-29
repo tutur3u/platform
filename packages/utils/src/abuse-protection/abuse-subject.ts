@@ -7,6 +7,7 @@
  */
 import {
   CLOUDFLARE_ORIGIN_AUTH_HEADER,
+  ORIGIN_WORKER_HEADER,
   type ClientIpConfig,
   type ClientIpHeaders,
   readHeader as header,
@@ -16,7 +17,7 @@ import { isCloudflareIp } from './cloudflare-ip-ranges';
 import { verifyOriginClientIpProof } from './origin-ip-proof';
 
 export { isCloudflareIp };
-export const ORIGIN_WORKER_HEADER = 'x-tuturuuu-origin-worker';
+export { ORIGIN_WORKER_HEADER } from './client-ip';
 const ZONE = /^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/u;
 // The platform's own Workers name its zone; that says nothing about a caller.
 const OWN_ZONE = /(?:^|\.)tuturuuu\.com$/u;

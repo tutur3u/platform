@@ -196,6 +196,7 @@ describe('forwarded request hygiene (N13, V2a, V1c)', () => {
           'true-client-ip': '192.0.2.1',
           'x-tuturuuu-runtime': 'native',
           'x-tuturuuu-origin-auth': `hmac-v1;1999999999;192.0.2.1;${'0'.repeat(64)}`,
+          'x-tuturuuu-origin-worker': 'forged.example',
           'x-tuturuuu-app-base': '/meet',
           'x-tuturuuu-integrity-proof': 'forged',
           'x-tuturuuu-staging-supabase-ref': stagingProfile.supabaseRef,
@@ -217,6 +218,7 @@ describe('forwarded request hygiene (N13, V2a, V1c)', () => {
       'x-forwarded-prefix',
       'true-client-ip',
       'x-tuturuuu-runtime',
+      'x-tuturuuu-origin-worker',
       'x-tuturuuu-app-base',
       'x-tuturuuu-integrity-proof',
       'x-tuturuuu-staging-supabase-ref',
@@ -233,6 +235,27 @@ describe('forwarded request hygiene (N13, V2a, V1c)', () => {
     const proof = headers.get('x-tuturuuu-origin-auth');
     expect(proof).not.toContain('192.0.2.1');
     expect(verifyOriginClientIpProof({ proof, secret })).toBe('203.0.113.10');
+  });
+
+  it('forwards only ingress-observed Worker provenance with the proof', async () => {
+    const { handler, fetcher } = setup();
+    await handler(
+      request('/api/v1/x', {
+        headers: {
+          'cf-worker': 'tuturuuu.com',
+          'x-tuturuuu-origin-worker': 'forged.example',
+        },
+      }),
+      env
+    );
+    const headers = sent(fetcher).headers;
+    expect(headers.get('x-tuturuuu-origin-worker')).toBe('tuturuuu.com');
+    expect(
+      verifyOriginClientIpProof({
+        proof: headers.get('x-tuturuuu-origin-auth'),
+        secret,
+      })
+    ).toBe('203.0.113.10');
   });
 
   it('forwards only the two allowlisted client headers, and only bounded values', async () => {

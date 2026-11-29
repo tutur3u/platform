@@ -75,15 +75,18 @@ export async function sharedEgressSubjects(
   ip: string,
   prefix: string,
   rateLimits: RateLimitProfile,
-  config?: ClientIpConfig
+  config?: ClientIpConfig,
+  aggregateOnlyMultiplier?: number
 ): Promise<LimiterSubject[] | null> {
   if (!isCloudflareIp(ip)) return null;
   const zone = cloudflareWorkerZone(req.headers, ip, config);
   const caller = zone ? `worker:${zone}` : `egress:${ip}`;
+  const multiplier =
+    aggregateOnlyMultiplier ?? SHARED_EGRESS_AGGREGATE_MULTIPLIER;
   const aggregate: LimiterSubject = {
     id: caller,
-    prefix: `${prefix}:${zone ? 'worker' : 'egress'}-x${SHARED_EGRESS_AGGREGATE_MULTIPLIER}`,
-    rateLimits: scaleProfile(rateLimits, SHARED_EGRESS_AGGREGATE_MULTIPLIER),
+    prefix: `${prefix}:${zone ? 'worker' : 'egress'}-x${multiplier}`,
+    rateLimits: scaleProfile(rateLimits, multiplier),
   };
   const site = cmsDeliverySite(req);
   if (site) {
@@ -96,7 +99,7 @@ export async function sharedEgressSubjects(
       aggregate,
     ];
   }
-  if (zone) return [aggregate];
+  if (zone || aggregateOnlyMultiplier) return [aggregate];
   const client = await digest(
     [
       req.headers.get('user-agent') ?? '',

@@ -9,6 +9,8 @@ import {
   getSecurityBudgetPolicy,
   scaledSecurityBudgetLimit,
 } from '@tuturuuu/storage-core/security-budget-policy';
+import { isCloudflareIp } from '@tuturuuu/utils/abuse-protection/cloudflare-ip-ranges';
+import { AUTH_PROXY_ROUTE_POLICIES } from '@tuturuuu/utils/api-proxy-auth-policies';
 import { extractIPFromHeaders } from '@tuturuuu/utils/abuse-protection';
 import { resolveWorkspaceId } from '@tuturuuu/utils/constants';
 import type { NextRequest } from 'next/server';
@@ -95,19 +97,38 @@ export async function guardApiCost(request: NextRequest) {
       keys.push(`api-cost:v1:free-family:${family}:${minute}`);
       limits.push(configuredLimit('API_FREE_REQUESTS_PER_MINUTE', 2000));
     }
+    const authPolicy = AUTH_PROXY_ROUTE_POLICIES.find((policy) =>
+      policy.matches(request)
+    );
+    const kind =
+      request.method === 'GET' || request.method === 'HEAD' ? 'get' : 'mutate';
+    const sourceIp =
+      authPolicy?.resolveRateLimitIp?.(request.headers) ??
+      extractIPFromHeaders(request.headers);
     const subject = createHash('sha256')
       .update(
         userId
           ? `user:${userId}`
           : identity.keyId
             ? `key:${identity.keyId}`
-            : `ip:${extractIPFromHeaders(request.headers)}`
+            : `ip:${sourceIp}`
       )
       .digest('hex');
-    keys.push(`api-cost:v1:subject:${family}:${subject}:${minute}`);
+    const subjectFamily = authPolicy ? `${authPolicy.key}:${kind}` : family;
+    keys.push(`api-cost:v1:subject:${subjectFamily}:${subject}:${minute}`);
+    const routeLimit =
+      authPolicy?.rateLimits[kind].find((config) => config.window === 'minute')
+        ?.limit ?? 0;
+    const egressMultiplier =
+      !userId && !identity.keyId && isCloudflareIp(sourceIp)
+        ? (authPolicy?.sharedEgressAggregate ?? 1)
+        : 1;
     limits.push(
       scaledSecurityBudgetLimit(
-        configuredLimit('API_ACCOUNT_REQUESTS_PER_MINUTE', 120),
+        Math.max(
+          configuredLimit('API_ACCOUNT_REQUESTS_PER_MINUTE', 120),
+          routeLimit * egressMultiplier
+        ),
         accountPolicy
       )
     );

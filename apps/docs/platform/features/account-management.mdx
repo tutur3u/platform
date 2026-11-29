@@ -120,3 +120,85 @@ Rollback:
   current path. It bans sign-in and leaves the mailbox in place.
 - Mailbox retirement: pending. No route or CLI retires an employee's mailbox
   yet.
+
+## Sign-ins from a shared network
+
+Web admits OAuth callback, login-view and cross-app continuation reads at
+600 per minute, 3,600 per hour and 15,000 per day per trusted IP for each
+route. This budget is independent of general anonymous
+API traffic. A verified session making a cross-app return has its own user
+bucket. The shared-network capacity assumes traffic stays within the minute
+ceilings as well as the longer windows.
+
+For external app token operations, the proxy applies coarse per-operation
+budgets to the trusted visitor source, or to one shared fallback when no
+visitor source can be established. Exchange, userinfo and introspection each
+allow 1,200 per minute, 12,000 per hour and 40,000 per day. Revocation allows
+240 per minute, 2,400 per hour and 8,000 per day. The exchange handler still
+enforces 600 attempts per minute per app and keyed secret digest, 600 initial
+exchanges per minute per verified app, and 30 failures per minute per app and
+source for each failure type. Refreshes also pass the refresh-family limiter.
+If the route's required counter store is unavailable, the route returns 503.
+When security egress enforcement is enabled, the Web API cost guard uses the
+same route-specific source ceilings as its minimum caller budgets and retains
+the global and free auth-family caps.
+
+### Client IP trust
+
+Native Cloudflare ingress uses the edge-supplied address for visitor requests.
+A same-zone Worker can influence that address through its subrequest, so
+external app token operations place Worker traffic and Cloudflare egress in the
+shared fallback. At a signed HTTP origin, these operations require the existing
+short-lived HMAC to use a visitor address. The signing ingress strips caller
+forwarding claims and carries its observed Worker provenance alongside the
+proof. Requests marked as Worker traffic use the shared fallback even with a
+valid proof. Raw forwarding claims, presented app IDs and unverified secrets
+cannot select the proxy bucket. Ambient browser sessions do not partition the
+ingress budget on app-credential routes. Existing IP and Worker-zone block
+checks still run. Review the ingress sanitization and origin
+access boundary together before configuring an additional proof signer.
+See [Cloudflare HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip).
+
+Other shared egress handling continues to recognize external Worker zones. The
+platform's own zone does not identify a caller for block or escalation purposes.
+For the narrowly matched handoff routes below, traffic on recognized shared
+egress uses a fixed address aggregate, independent of user-agent and language
+headers. The handoff routes keep their 30 per minute, 120 per hour and 600 per
+day direct-source budgets and apply the existing 20-fold multiplier on
+Cloudflare egress. Credential guessing, recovery and MFA endpoints retain
+their existing tighter policies.
+
+### Web auth API audit
+
+Paths in the second column are relative to the prefix in the first column.
+The inventory includes live wrappers around legacy handlers.
+
+| Prefix | Route paths | Applicable controls |
+| --- | --- | --- |
+| `/api/auth` | `/callback` | Dedicated OAuth GET and HEAD budget. The handler checks the provider exchange code and return destination. |
+| `/api/auth` | `/verify-app-token` | Bounded handoff aggregate for POST. The handler validates the handoff token and its target. |
+| `/api/auth` | `/dev-login`, `/dev-session` | Default proxy budgets and development-session admission checks. |
+| `/api/auth` | `/generate-app-tokens`, `/logout`, `/me` | Default proxy budgets and session handling. Verified actors can use their own proxy buckets. |
+| `/api/auth` | `/mfa/totp/assurance-level`, `/mfa/totp/challenge`, `/mfa/totp/challenge/verify`, `/mfa/totp/factors`, `/mfa/totp/factors/[factorId]`, `/mfa/totp/factors/[factorId]/verify` | Existing MFA policy and session or factor checks. The MFA policy limits mutations to 3/min, 12/hr and 30/day. |
+| `/api/v1/auth` | `/cross-app-return` | Dedicated continuation read budget and per-verified-user mutation budget. Target, session and applicable PKCE checks govern token issuance. |
+| `/api/v1/auth` | `/colab/verify`, `/cross-app-token/verify`, `/cross-app-session/refresh` | Separate bounded POST handoff aggregates. The handlers validate handoff or refresh credentials, with Worker redemption proof where required. |
+| `/api/v1/auth` | `/app-token/exchange`, `/app-token/introspect`, `/app-token/userinfo`, `/app-token/revoke` | Dedicated operation-and-source budgets plus handler-side fail-closed credential and verified-app limits. |
+| `/api/v1/auth` | `/app-token/invitation-decision` | Default mutation budget and invitation-action credential checks. |
+| `/api/v1/auth` | `/accounts`, `/accounts/[accountId]`, `/accounts/current`, `/accounts/logout`, `/accounts/logout-all`, `/accounts/switch` | Default budgets and account-session checks. Verified actors can use their own proxy buckets. |
+| `/api/v1/auth` | `/mfa/devices`, `/mfa/mobile/approvals`, `/mfa/mobile/challenges`, `/mfa/mobile/challenges/[challengeId]`, `/mfa/mobile/challenges/[challengeId]/approve` | Default budgets and existing enrollment, session or challenge checks. |
+| `/api/v1/auth` | `/mobile/client-credential` | Default proxy budget and route-side IP or user budget. |
+| `/api/v1/auth` | `/password-login`, `/mobile/password-login` | Dedicated password budgets and handler-side authentication abuse controls. |
+| `/api/v1/auth` | `/otp/send`, `/mobile/send-otp` | Dedicated OTP-send budgets and handler-side abuse controls. |
+| `/api/v1/auth` | `/otp/verify`, `/mobile/verify-otp` | Dedicated OTP-verify budgets and handler-side credential checks. |
+| `/api/v1/auth` | `/otp/settings`, `/recovery/consume` | Existing settings and recovery-code policies and route-side checks. |
+| `/api/v1/auth` | `/qr-login/challenges`, `/qr-login/challenges/[challengeId]`, `/qr-login/challenges/[challengeId]/approve` | Default proxy budgets and existing challenge creation, polling and approval checks. |
+| `/api/v1/auth` | `/login-view` | Dedicated shared-network read budget and session-sensitive, private response. |
+| `/api/v1/auth` | `/external-app-logo/[appId]/[version]`, `/fleet-smoke` | Default proxy budgets for asset and smoke paths. |
+
+The Web regression in
+`apps/web/src/app/api/v1/auth/app-token/exchange/route-venue-nat.test.ts`
+covers 1,000 venue arrivals spread across ten minutes, callback and verified
+return bucket selection, static Worker headers on handoff routes, and the
+exchange handler with in-memory counters. It also exercises rejection on excess
+traffic and verifies that forged forwarding claims do not partition those
+counters.

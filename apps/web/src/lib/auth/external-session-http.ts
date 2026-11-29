@@ -1,6 +1,6 @@
 import { verifyAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
+import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
 import { wasIssuedBeforeSecretRotation } from '@tuturuuu/utils/external-app-registry-policy';
 import { isRequiredMfaProofAllowed } from '@tuturuuu/utils/required-mfa-app-session';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -119,7 +119,7 @@ async function externalSessionResponse(
   const source = {
     appId,
     appSecret,
-    ip: extractIPFromRequest(request.headers),
+    ip: resolveAppCredentialClientIp(request.headers),
   };
   const refusal = await admitExternalAppExchange(source);
   if (refusal) return noStore(refusal);

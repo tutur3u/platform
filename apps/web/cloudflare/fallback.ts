@@ -3,6 +3,7 @@ import {
   forwardToCentralApi,
   HOP_BY_HOP_HEADERS,
 } from '@tuturuuu/start-bridge/api-forward';
+import { ORIGIN_WORKER_HEADER } from '@tuturuuu/utils/abuse-protection/client-ip';
 import { createOriginClientIpProof } from '@tuturuuu/utils/abuse-protection/origin-ip-proof';
 import { stagingProfile } from './profile';
 import {
@@ -34,6 +35,8 @@ export async function proxyNext(
   stripConnectionHeaders(headers);
   sanitizeForwardHeaders(headers);
   headers.set('x-tuturuuu-origin-auth', proof);
+  const worker = request.headers.get('cf-worker');
+  if (worker) headers.set(ORIGIN_WORKER_HEADER, worker);
   headers.set('x-forwarded-for', ip);
   headers.set('x-real-ip', ip);
   headers.set('x-forwarded-host', stagingProfile.host);
