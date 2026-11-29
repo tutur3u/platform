@@ -3,6 +3,7 @@
 import { Play, Plus, Save, Sparkles, X } from '@tuturuuu/icons';
 import {
   type PollDefinition,
+  type ProjectedPoll,
   pollDefinitionSchema,
 } from '@tuturuuu/realtime/meet/room-polls';
 import { Input } from '@tuturuuu/ui/input';
@@ -33,28 +34,43 @@ export function PollComposer({
   busy,
   locale,
   onSubmit,
+  draft,
+  onCancel,
 }: {
   busy: boolean;
   locale: 'en' | 'vi';
   onSubmit: (action: PollAction) => Promise<PollActionResult>;
+  draft?: ProjectedPoll;
+  onCancel?: () => void;
 }) {
   const t = useTranslations('meet.call.polls');
   const id = useId();
-  const nextKey = useRef(2);
-  const [mode, setMode] = useState<'manual' | 'mira'>();
-  const [type, setType] = useState<PollDefinition['type']>('single_choice');
-  const [question, setQuestion] = useState('');
-  const [choices, setChoices] = useState<Choice[]>([
-    { key: 0, label: '' },
-    { key: 1, label: '' },
-  ]);
-  const [limit, setLimit] = useState(2);
-  const [scale, setScale] = useState(5);
-  const [anonymous, setAnonymous] = useState(false);
+  const draftOptions = draft && 'options' in draft ? draft.options : undefined;
+  const nextKey = useRef(draftOptions?.length ?? 2);
+  const [mode, setMode] = useState<'manual' | 'mira' | undefined>(
+    draft ? 'manual' : undefined
+  );
+  const [type, setType] = useState<PollDefinition['type']>(
+    draft?.type ?? 'single_choice'
+  );
+  const [question, setQuestion] = useState(draft?.question ?? '');
+  const [choices, setChoices] = useState<Choice[]>(
+    () =>
+      draftOptions?.map(({ label }, key) => ({ key, label })) ?? [
+        { key: 0, label: '' },
+        { key: 1, label: '' },
+      ]
+  );
+  const [limit, setLimit] = useState(
+    draft?.type === 'multiple_choice' ? draft.maxChoices : 2
+  );
+  const [scale, setScale] = useState(draft?.type === 'rating' ? draft.max : 5);
+  const [anonymous, setAnonymous] = useState(draft?.anonymous ?? false);
   const [invalid, setInvalid] = useState(false);
   const withChoices = type === 'single_choice' || type === 'multiple_choice';
 
   const reset = () => {
+    onCancel?.();
     setMode(undefined);
     setQuestion('');
     setChoices([
@@ -81,16 +97,23 @@ export function PollComposer({
   };
   const submit = async (start: boolean) => {
     if (mode === 'mira') {
-      if (!question.trim()) return setInvalid(true);
+      if (
+        !question.trim() ||
+        (type === 'multiple_choice' &&
+          (!Number.isInteger(limit) || limit < 1 || limit > MAX_CHOICES))
+      )
+        return setInvalid(true);
       setInvalid(false);
       try {
-        await onSubmit({
+        const result = await onSubmit({
           action: 'mira_draft',
           prompt: question,
+          format:
+            type === 'multiple_choice' ? { type, maxChoices: limit } : { type },
           anonymous,
           locale,
         });
-        reset();
+        if (result.pollId) reset();
       } catch {
         // The mutation keeps the error; the form keeps the inputs.
       }
@@ -100,14 +123,24 @@ export function PollComposer({
     if (!parsed.success) return setInvalid(true);
     setInvalid(false);
     try {
+      if (draft) {
+        await onSubmit({
+          action: 'edit',
+          pollId: draft.id,
+          definition: parsed.data,
+          anonymous,
+        });
+        reset();
+        return;
+      }
       const created = await onSubmit({
         action: 'create',
         definition: parsed.data,
         anonymous,
       });
+      reset();
       if (start && created.pollId)
         await onSubmit({ action: 'launch', pollId: created.pollId });
-      reset();
     } catch {
       // The mutation keeps the error; the form keeps the inputs.
     }
@@ -141,28 +174,26 @@ export function PollComposer({
       }}
       className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm"
     >
-      {mode === 'manual' && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-type`}>{t('format')}</Label>
-          <select
-            id={`${id}-type`}
-            className={pollSelectClass}
-            value={type}
-            onChange={(event) => {
-              const selected = types.find(
-                (value) => value === event.target.value
-              );
-              if (selected) setType(selected);
-            }}
-          >
-            {types.map((value) => (
-              <option key={value} value={value}>
-                {t(value)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-type`}>{t('format')}</Label>
+        <select
+          id={`${id}-type`}
+          className={pollSelectClass}
+          value={type}
+          onChange={(event) => {
+            const selected = types.find(
+              (value) => value === event.target.value
+            );
+            if (selected) setType(selected);
+          }}
+        >
+          {types.map((value) => (
+            <option key={value} value={value}>
+              {t(value)}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-question`}>
           {t(mode === 'manual' ? 'question' : 'mira_topic')}
@@ -229,7 +260,7 @@ export function PollComposer({
           )}
         </fieldset>
       )}
-      {mode === 'manual' && type === 'multiple_choice' && (
+      {type === 'multiple_choice' && (
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-limit`}>{t('max_choices')}</Label>
           <Input
@@ -251,7 +282,7 @@ export function PollComposer({
             id={`${id}-scale`}
             className={pollSelectClass}
             value={scale}
-            onChange={(event) => setScale(Number(event.target.value))}
+            onChange={(event) => setScale(event.target.value === '10' ? 10 : 5)}
           >
             <option value={5}>{t('range', { min: 1, max: 5 })}</option>
             <option value={10}>{t('range', { min: 1, max: 10 })}</option>
@@ -274,13 +305,15 @@ export function PollComposer({
       <div className="flex flex-wrap gap-2">
         {mode === 'manual' ? (
           <>
-            <ToolAction
-              type="submit"
-              variant="default"
-              icon={Play}
-              label={t('start')}
-              busy={busy}
-            />
+            {!draft && (
+              <ToolAction
+                type="submit"
+                variant="default"
+                icon={Play}
+                label={t('start')}
+                busy={busy}
+              />
+            )}
             <ToolAction
               icon={Save}
               label={t('save_draft')}

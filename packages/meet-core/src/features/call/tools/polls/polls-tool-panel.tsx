@@ -51,7 +51,10 @@ export function PollsToolPanel() {
         });
         return;
       }
-      if (action.action === 'mira_draft') setDraftFallback(!!result.fallback);
+      if (action.action === 'mira_draft' && result.fallback) {
+        setDraftFallback(true);
+        return;
+      }
       notifyPollMutation(meetingId);
       return queryClient.invalidateQueries({
         queryKey: pollsKey(meetingId, accountId),
@@ -103,7 +106,7 @@ export function PollsToolPanel() {
       )}
       {draftFallback && (
         <p role="status" className="text-muted-foreground text-sm">
-          {t('draft_fallback')}
+          {t('draft_retry')}
         </p>
       )}
       {canManage && (
@@ -126,6 +129,7 @@ export function PollsToolPanel() {
           canManage={canManage}
           meetingId={meetingId}
           onAction={mutation.mutate}
+          onSave={mutation.mutateAsync}
           locale={locale}
           summary={summary?.pollId === poll.id ? summary.text : undefined}
         />

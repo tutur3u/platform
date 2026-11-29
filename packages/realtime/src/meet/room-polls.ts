@@ -74,10 +74,13 @@ const pollId = z.uuid();
 const vote = { pollId, response: responseSchema };
 const create = { definition: pollDefinitionSchema, anonymous: z.boolean() };
 const visibility = { pollId, resultsVisible: z.boolean() };
+const edit = { pollId, ...create };
 
 export const pollMutationSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('create'), ...create }),
+  z.strictObject({ action: z.literal('edit'), ...edit }),
   z.strictObject({ action: z.literal('launch'), pollId }),
+  z.strictObject({ action: z.literal('reopen'), pollId }),
   z.strictObject({ action: z.literal('vote'), ...vote }),
   z.strictObject({ action: z.literal('close'), pollId }),
   z.strictObject({ action: z.literal('visibility'), ...visibility }),
@@ -87,7 +90,9 @@ export const pollMutationSchema = z.discriminatedUnion('action', [
 export const pollRoomCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('poll.list') }),
   z.strictObject({ action: z.literal('poll.create'), ...create }),
+  z.strictObject({ action: z.literal('poll.edit'), ...edit }),
   z.strictObject({ action: z.literal('poll.launch'), pollId }),
+  z.strictObject({ action: z.literal('poll.reopen'), pollId }),
   z.strictObject({ action: z.literal('poll.vote'), ...vote }),
   z.strictObject({ action: z.literal('poll.close'), pollId }),
   z.strictObject({ action: z.literal('poll.visibility'), ...visibility }),
@@ -157,6 +162,7 @@ function responseFits(poll: RoomPoll, response: PollResponse) {
     case 'multiple_choice':
       return (
         poll.type === response.type &&
+        response.optionIds.length > 0 &&
         response.optionIds.length <= poll.maxChoices &&
         new Set(response.optionIds).size === response.optionIds.length &&
         response.optionIds.every((id) =>
@@ -172,6 +178,26 @@ function responseFits(poll: RoomPoll, response: PollResponse) {
     default:
       return poll.type === response.type;
   }
+}
+
+// Preserve IDs for retained labels when editing a draft.
+function storedQuestion(
+  definition: PollDefinition,
+  previous?: RoomPoll
+): PollQuestion {
+  if (!('options' in definition)) return definition;
+  const previousOptions =
+    previous && 'options' in previous ? previous.options : [];
+  const ids = new Map(
+    previousOptions.map(({ id, label }) => [wordKey(label), id])
+  );
+  return {
+    ...definition,
+    options: definition.options.map((label) => ({
+      id: ids.get(wordKey(label)) ?? crypto.randomUUID(),
+      label,
+    })),
+  };
 }
 
 function pollResults(poll: RoomPoll): PollResults {
@@ -297,8 +323,11 @@ export function exportPollCsv(poll: RoomPoll) {
   const { responseCount, tally, average, answers } = pollResults(poll);
   const rows: Array<Array<string | number>> = [
     ['question', poll.question],
+    ['type', poll.type],
     ['responses', responseCount],
   ];
+  if (poll.type === 'multiple_choice')
+    rows.push(['max_choices', poll.maxChoices]);
   if (average !== undefined) rows.push(['average', average]);
   if (tally.length)
     rows.push(
@@ -319,7 +348,7 @@ export function exportPollCsv(poll: RoomPoll) {
         response.type === 'single_choice'
           ? label(response.optionId)
           : response.type === 'multiple_choice'
-            ? response.optionIds.map(label).join(', ')
+            ? JSON.stringify(response.optionIds.map(label))
             : response.type === 'rating'
               ? response.rating
               : response.text;
@@ -399,7 +428,10 @@ export function applyRoomPolls(
     (command.action === 'poll.list' ||
       command.action === 'poll.authorize' ||
       command.action === 'poll.create' ||
+      command.action === 'poll.edit' ||
       command.action === 'poll.launch' ||
+      command.action === 'poll.reopen' ||
+      command.action === 'poll.summary' ||
       command.action === 'poll.vote')
   )
     return fail('Meeting has ended', 409);
@@ -408,23 +440,12 @@ export function applyRoomPolls(
     return { state: snapshot, body: { ok: true } };
   if (command.action === 'poll.create') {
     if (polls.length >= MAX_POLLS) return fail('Room poll limit reached', 409);
-    const { definition } = command;
-    const question =
-      'options' in definition
-        ? {
-            ...definition,
-            options: definition.options.map((label) => ({
-              id: crypto.randomUUID(),
-              label,
-            })),
-          }
-        : definition;
     const id = crypto.randomUUID();
     return save(
       [
         ...polls,
         {
-          ...question,
+          ...storedQuestion(command.definition),
           id,
           kind: 'poll',
           status: 'draft',
@@ -447,6 +468,26 @@ export function applyRoomPolls(
       messages
     );
   switch (command.action) {
+    case 'poll.edit':
+      if (poll.status !== 'draft' || (poll.kind && poll.kind !== 'poll'))
+        return fail('Only poll drafts can be edited', 409);
+      return update({
+        ...storedQuestion(command.definition, poll),
+        id: poll.id,
+        kind: 'poll',
+        status: 'draft',
+        anonymous: command.anonymous,
+        resultsVisible: poll.resultsVisible,
+        responses: [],
+      });
+    case 'poll.reopen':
+      if (poll.status === 'draft' || (poll.kind && poll.kind !== 'poll'))
+        return fail('Only closed polls can be reopened', 409);
+      if (poll.status === 'active')
+        return { state: snapshot, body: { ok: true } };
+      return update({ ...poll, status: 'active' }, [
+        { type: 'polls.changed', pollId: poll.id, status: 'active' },
+      ]);
     case 'poll.launch':
       if (poll.status === 'active')
         return { state: snapshot, body: { ok: true } };

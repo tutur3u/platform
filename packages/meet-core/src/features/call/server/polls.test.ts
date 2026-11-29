@@ -208,3 +208,57 @@ it('summarizes the projected aggregate without including identifying fields or u
     responseCount: 1,
   });
 });
+
+it.each([
+  ['single_choice', { type: 'single_choice' }],
+  ['multiple_choice', { type: 'multiple_choice', maxChoices: 2 }],
+] as const)(
+  'keeps the requested %s draft format and never launches it',
+  async (type, format) => {
+    const definition = {
+      ...format,
+      question: 'Which next?',
+      options: ['A', 'B', 'C'],
+    };
+    mocks.answer.mockResolvedValue({ text: JSON.stringify(definition) });
+    mocks.room
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ pollId: id });
+    await expect(
+      runPollAction(access, { ...draftAction, format })
+    ).resolves.toEqual({
+      pollId: id,
+      fallback: false,
+    });
+    expect(mocks.answer.mock.calls[0]?.[2]).toContain(JSON.stringify(format));
+    expect(mocks.room.mock.calls.map(([, command]) => command)).toEqual([
+      { action: 'poll.authorize' },
+      {
+        action: 'poll.create',
+        definition: { ...definition, type },
+        anonymous: true,
+      },
+    ]);
+  }
+);
+
+it.each([
+  { type: 'single_choice', options: ['A', 'B'] },
+  { type: 'multiple_choice', options: ['A', 'B', 'C'], maxChoices: 3 },
+  { type: 'multiple_choice', options: ['A', 'B', 'C'], maxChoices: 4 },
+])(
+  'does not save a draft when Mira returns a different format or selection limit: %j',
+  async (wrong) => {
+    mocks.answer.mockResolvedValue({
+      text: JSON.stringify({ question: 'Which next?', ...wrong }),
+    });
+    mocks.room.mockResolvedValueOnce({ ok: true });
+    await expect(
+      runPollAction(access, {
+        ...draftAction,
+        format: { type: 'multiple_choice', maxChoices: 2 },
+      })
+    ).resolves.toEqual({ fallback: true });
+    expect(mocks.room).toHaveBeenCalledOnce();
+  }
+);

@@ -418,6 +418,171 @@ describe('anonymous guest poll voting', () => {
     ).toBeUndefined();
   });
 
+  it('accepts exactly unique in-range multiple-choice selections and tallies per voter', () => {
+    const options = ['A, plus', 'B', 'C'].map((label) => ({
+      id: crypto.randomUUID(),
+      label,
+    }));
+    const ids = options.map(({ id }) => id);
+    const unknown = crypto.randomUUID();
+
+    for (const maxChoices of [1, 2, 3]) {
+      const multiple = {
+        ...poll,
+        type: 'multiple_choice',
+        options,
+        maxChoices,
+      } satisfies RoomPoll;
+      const state = { ...snapshot, polls: [multiple] };
+      const voter = { ...token, roomId: `vote-property-${maxChoices}` };
+      const subsets = Array.from({ length: 8 }, (_, mask) =>
+        ids.filter((_, index) => Boolean(mask & (1 << index)))
+      );
+      for (const optionIds of [...subsets, [ids[0]!, ids[0]!], [unknown]]) {
+        const valid =
+          optionIds.length > 0 &&
+          optionIds.length <= maxChoices &&
+          optionIds.every((id) => ids.includes(id)) &&
+          new Set(optionIds).size === optionIds.length;
+        const vote = applyRoomPolls(state, voter, {
+          action: 'poll.vote',
+          pollId: multiple.id,
+          response: { type: 'multiple_choice', optionIds },
+        });
+        expect(vote.status).toBe(valid ? undefined : 400);
+        if (!valid) {
+          expect(vote.state).toBe(state);
+          continue;
+        }
+        const stored = vote.state.polls![0]!;
+        const lateViewer = projectPollsForUser([stored], 'late', false)[0];
+        expect(lateViewer).toMatchObject({
+          type: 'multiple_choice',
+          maxChoices,
+          myResponse: null,
+          results: {
+            responseCount: 1,
+            tally: options.map(({ id, label }) => ({
+              label,
+              count: Number(optionIds.includes(id)),
+            })),
+          },
+        });
+        expect(exportPollJson(stored)).toMatchObject({
+          type: 'multiple_choice',
+          maxChoices,
+          results: lateViewer?.results,
+          responses: [{ response: { type: 'multiple_choice', optionIds } }],
+        });
+        expect(exportPollCsv(stored)).toContain(
+          `"max_choices","${maxChoices}"`
+        );
+        if (
+          optionIds.length === 2 &&
+          optionIds.includes(ids[0]!) &&
+          optionIds.includes(ids[1]!)
+        )
+          expect(exportPollCsv(stored)).toContain('"[""A, plus"",""B""]"');
+      }
+      expect(
+        applyRoomPolls(state, voter, {
+          action: 'poll.vote',
+          pollId: multiple.id,
+          response: { type: 'single_choice', optionId: ids[0]! },
+        }).status
+      ).toBe(400);
+    }
+  });
+
+  it('edits drafts and reopens closed polls with the original ballots and option IDs', () => {
+    const hostId = '11111111-1111-4111-8111-111111111111';
+    const host = meetRealtimeTokenPayloadSchema.parse({
+      ...token,
+      role: 'host',
+      admission: 'open',
+      guest: undefined,
+      guestTurnstileVerified: undefined,
+      userId: hostId,
+      accountId: hostId,
+    });
+    const voter = { ...token, roomId: 'poll-edit-reopen' };
+    const edit = {
+      action: 'poll.edit',
+      pollId: poll.id,
+      anonymous: true,
+      definition: {
+        type: 'multiple_choice',
+        question: poll.question,
+        maxChoices: 2,
+        options: ['A', 'B', 'C'],
+      },
+    } as const;
+    const command = {
+      ...edit,
+      definition: { ...edit.definition, options: [...edit.definition.options] },
+    };
+    const draft = {
+      ...snapshot,
+      polls: [{ ...poll, status: 'draft' as const }],
+    };
+    expect(applyRoomPolls(draft, token, command).status).toBe(403);
+    expect(applyRoomPolls(snapshot, host, command).status).toBe(409);
+    const edited = applyRoomPolls(draft, host, command);
+    expect(edited.state.polls?.[0]).toMatchObject({
+      type: 'multiple_choice',
+      maxChoices: 2,
+      status: 'draft',
+      anonymous: true,
+      options: [...poll.options, expect.objectContaining({ label: 'C' })],
+    });
+    const launched = applyRoomPolls(edited.state, host, {
+      action: 'poll.launch',
+      pollId: poll.id,
+    });
+    const response = {
+      type: 'multiple_choice' as const,
+      optionIds: poll.options.map(({ id }) => id),
+    };
+    const voted = applyRoomPolls(launched.state, voter, {
+      action: 'poll.vote',
+      pollId: poll.id,
+      response,
+    });
+    const closed = applyRoomPolls(voted.state, host, {
+      action: 'poll.close',
+      pollId: poll.id,
+    });
+    const reopen = { action: 'poll.reopen', pollId: poll.id } as const;
+    expect(applyRoomPolls(closed.state, token, reopen).status).toBe(403);
+    expect(
+      applyRoomPolls({ ...closed.state, ended: true }, host, reopen).status
+    ).toBe(409);
+    expect(applyRoomPolls(closed.state, host, command).status).toBe(409);
+    const reopened = applyRoomPolls(closed.state, host, reopen);
+    expect(reopened.messages).toEqual([
+      { type: 'polls.changed', pollId: poll.id, status: 'active' },
+    ]);
+    expect(
+      projectPollsForUser(reopened.state.polls ?? [], guestId, false)[0]
+    ).toMatchObject({
+      status: 'active',
+      type: 'multiple_choice',
+      maxChoices: 2,
+      myResponse: response,
+      results: {
+        responseCount: 1,
+        tally: [
+          { label: 'A', count: 1 },
+          { label: 'B', count: 1 },
+          { label: 'C', count: 0 },
+        ],
+      },
+    });
+    expect(applyRoomPolls(reopened.state, host, reopen).state).toBe(
+      reopened.state
+    );
+  });
+
   it('broadcasts polls.changed on lifecycle transitions to admitted guests only and short-circuits idempotent or closed visibility writes', () => {
     const hostId = '11111111-1111-4111-8111-111111111111';
     const host = meetRealtimeTokenPayloadSchema.parse({

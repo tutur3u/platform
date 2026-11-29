@@ -157,3 +157,103 @@ it('closes from the panel header', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Close polls panel' }));
   expect(close).toHaveBeenCalled();
 });
+
+it('requests a multiple-choice Mira draft and retains the topic if no draft is created', async () => {
+  send.mockResolvedValue({ fallback: true });
+  renderPanel({ canManage: true, polls: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Draft with Mira' }));
+  fireEvent.change(screen.getByRole('combobox'), {
+    target: { value: 'multiple_choice' },
+  });
+  const topic = screen.getByRole('textbox');
+  fireEvent.change(topic, { target: { value: 'Lunch ideas' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Draft with Mira' }));
+  await screen.findByText(en.meet.call.polls.draft_retry);
+  expect(send).toHaveBeenCalledExactlyOnceWith('meeting', {
+    action: 'mira_draft',
+    prompt: 'Lunch ideas',
+    format: { type: 'multiple_choice', maxChoices: 2 },
+    anonymous: false,
+    locale: 'en',
+  });
+  expect(topic).toHaveProperty('value', 'Lunch ideas');
+});
+
+it('limits a multiple-choice ballot and submits selected IDs', async () => {
+  send.mockResolvedValue({});
+  renderPanel({
+    canManage: false,
+    polls: [
+      {
+        ...activePoll,
+        type: 'multiple_choice',
+        maxChoices: 2,
+        options: [...activePoll.options, { id: 'choice-c', label: 'Third' }],
+      },
+    ],
+  });
+  expect(screen.queryByRole('radio')).toBeNull();
+  for (const name of ['First', 'Second'])
+    fireEvent.click(screen.getByRole('checkbox', { name }));
+  expect(screen.getByRole('checkbox', { name: 'Third' })).toHaveProperty(
+    'disabled',
+    true
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'First' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Third' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit response' }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith('meeting', {
+      action: 'vote',
+      pollId: activePoll.id,
+      response: {
+        type: 'multiple_choice',
+        optionIds: ['choice-b', 'choice-c'],
+      },
+    })
+  );
+});
+
+it('edits a saved draft’s format and reopens a separate closed poll', async () => {
+  send.mockResolvedValue({});
+  renderPanel({
+    canManage: true,
+    polls: [
+      { ...activePoll, status: 'draft' },
+      { ...activePoll, id: 'closed', status: 'closed' },
+    ],
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.edit_draft })
+  );
+  expect(screen.getByLabelText('Choice 1')).toHaveProperty('value', 'First');
+  fireEvent.change(screen.getByRole('combobox'), {
+    target: { value: 'multiple_choice' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.save_draft })
+  );
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith('meeting', {
+      action: 'edit',
+      pollId: activePoll.id,
+      definition: {
+        type: 'multiple_choice',
+        question: activePoll.question,
+        options: ['First', 'Second'],
+        maxChoices: 2,
+      },
+      anonymous: false,
+    })
+  );
+  await screen.findByRole('button', { name: en.meet.call.polls.edit_draft });
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.reopen })
+  );
+  await waitFor(() =>
+    expect(send).toHaveBeenLastCalledWith('meeting', {
+      action: 'reopen',
+      pollId: 'closed',
+    })
+  );
+});

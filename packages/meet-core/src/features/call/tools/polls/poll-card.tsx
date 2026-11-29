@@ -4,6 +4,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Pencil,
   Play,
   Sparkles,
   Square,
@@ -16,10 +17,11 @@ import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { MiraAdultNotice } from '../../../live-assistant/mira-adult-notice';
-import { pollExportUrl } from '../../lib/polls-client';
+import { type PollActionResult, pollExportUrl } from '../../lib/polls-client';
 import type { PollAction } from '../../server/polls';
 import { ToolAction, toolActionClass } from '../tool-ui';
 import { PollBallot } from './poll-ballot';
+import { PollComposer } from './poll-composer';
 import { PollResults } from './poll-results';
 
 export function PollCard({
@@ -28,6 +30,7 @@ export function PollCard({
   busy,
   canManage,
   onAction,
+  onSave,
   locale,
   summary,
 }: {
@@ -36,13 +39,27 @@ export function PollCard({
   busy: boolean;
   canManage: boolean;
   onAction: (action: PollAction) => void;
+  onSave: (action: PollAction) => Promise<PollActionResult>;
   locale: 'en' | 'vi';
   summary?: string;
 }) {
   const t = useTranslations('meet.call.polls');
   const adultNoticeId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { id: pollId } = poll;
+  const regularPoll = !poll.kind || poll.kind === 'poll';
+  if (editing && canManage && regularPoll && poll.status === 'draft') {
+    return (
+      <PollComposer
+        busy={busy}
+        draft={poll}
+        locale={locale}
+        onSubmit={onSave}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
   return (
     <article className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-sm">
       <div className="flex flex-col gap-2">
@@ -100,6 +117,22 @@ export function PollCard({
               label={t('launch')}
               disabled={busy}
               onClick={() => onAction({ action: 'launch', pollId })}
+            />
+          )}
+          {regularPoll && poll.status === 'draft' && (
+            <ToolAction
+              icon={Pencil}
+              label={t('edit_draft')}
+              disabled={busy}
+              onClick={() => setEditing(true)}
+            />
+          )}
+          {regularPoll && poll.status === 'closed' && (
+            <ToolAction
+              icon={Play}
+              label={t('reopen')}
+              disabled={busy}
+              onClick={() => onAction({ action: 'reopen', pollId })}
             />
           )}
           {poll.status === 'active' && (
