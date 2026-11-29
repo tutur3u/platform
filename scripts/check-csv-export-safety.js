@@ -20,9 +20,10 @@
  *   through it (see `unescapedCsvSignals`).
  *
  * Packages without workspace runtime dependencies keep a verbatim copy of the
- * trigger pattern (MIRRORS); the guard fails when a copy drifts. ALLOWLIST
- * entries are exempt, each states why, and an entry that no longer exports
- * CSV/XLSX fails as stale.
+ * trigger pattern (MIRRORS); the guard fails unless the mirror's
+ * `const SPREADSHEET_FORMULA_TRIGGER = ...` assignment, outside comments, holds
+ * that exact literal. ALLOWLIST entries are exempt, each states why, and an
+ * entry that no longer exports CSV/XLSX fails as stale.
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -309,12 +310,17 @@ function unescapedCsvSignals(file, source, files) {
   return signals.sort((a, b) => a[1] - b[1]);
 }
 
-function triggerLiteral(helperSource) {
-  const match =
-    /export const SPREADSHEET_FORMULA_TRIGGER\s*=\s*(\/.+\/[a-z]*);/.exec(
-      helperSource ?? ''
-    );
-  return match?.[1];
+/** Literal assigned to `SPREADSHEET_FORMULA_TRIGGER` outside comments. */
+function triggerLiteral(source, exported = false) {
+  const prefix = exported ? String.raw`export\s+` : String.raw`(?:export\s+)?`;
+  const pattern = new RegExp(
+    String.raw`(?:^|[;\n])\s*${prefix}const\s+SPREADSHEET_FORMULA_TRIGGER\s*(?::[^=;]+)?=\s*(\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*)\s*;`,
+    'g'
+  );
+  const literals = [...stripComments(source ?? '').matchAll(pattern)].map(
+    (match) => match[1]
+  );
+  return literals.length === 1 ? literals[0] : undefined;
 }
 
 /** `[rule, line]` pairs for each CSV/XLSX export signal in `source`. */
@@ -360,7 +366,7 @@ const BLOCKING_MESSAGES = {
  */
 function findCsvExportViolations(files) {
   const violations = [];
-  const trigger = triggerLiteral(files.get(HELPER_PATH));
+  const trigger = triggerLiteral(files.get(HELPER_PATH), true);
   if (!trigger) {
     violations.push({
       file: HELPER_PATH,
@@ -395,12 +401,12 @@ function findCsvExportViolations(files) {
       continue;
     }
     if (MIRRORS.includes(file)) {
-      if (trigger && !source.includes(trigger)) {
+      if (trigger && triggerLiteral(source) !== trigger) {
         violations.push({
           file,
           line: 1,
           rule: 'mirror',
-          message: `must contain the shared trigger ${trigger} verbatim`,
+          message: `must assign the shared trigger ${trigger} to one const SPREADSHEET_FORMULA_TRIGGER`,
         });
       }
       continue;

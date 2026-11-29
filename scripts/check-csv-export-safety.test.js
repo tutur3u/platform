@@ -289,6 +289,34 @@ test('accepts CSV built through the helper, local wrappers and modules', () => {
   );
 });
 
+test('a mirror must assign the trigger outside comments', () => {
+  const [lineComment, blockComment] = MIRRORS;
+  assert.deepEqual(
+    rules({
+      [lineComment]: [
+        `// const SPREADSHEET_FORMULA_TRIGGER = ${TRIGGER};`,
+        'const SPREADSHEET_FORMULA_TRIGGER = /^[=+\\-@]/u;',
+      ].join('\n'),
+      [blockComment]: [
+        `/* const SPREADSHEET_FORMULA_TRIGGER = ${TRIGGER}; */`,
+        'const SPREADSHEET_FORMULA_TRIGGER = /^=/;',
+      ].join('\n'),
+    }),
+    [`${lineComment}:mirror`, `${blockComment}:mirror`]
+  );
+  assert.deepEqual(
+    rules({
+      [lineComment]: [
+        '// Mirrors SPREADSHEET_FORMULA_TRIGGER in packages/utils.',
+        'const SPREADSHEET_FORMULA_TRIGGER =',
+        `  ${TRIGGER};`,
+        'export const csvCell = (text) => SPREADSHEET_FORMULA_TRIGGER.test(text);',
+      ].join('\n'),
+    }),
+    []
+  );
+});
+
 test('every CSV and XLSX export in apps and packages uses the helper', () => {
   assert.deepEqual(findCsvExportViolations(loadRepoFiles()), []);
 });
