@@ -8,6 +8,9 @@ import {
 import { InternalApiError } from '@tuturuuu/internal-api';
 import {
   type AiProviderCredentialAction,
+  type AiProviderCredentialListPage,
+  type AiProviderCredentialPage,
+  type AiProviderCredentialAuditEvent,
   type AiProviderCredentialMutationResult,
   type AiProviderCredentialSummary,
   listAiProviderCredentialEvents,
@@ -75,7 +78,7 @@ export function getOutcomeFeedbackKind(
 
 export function useProviderCredentialList() {
   return useInfiniteQuery({
-    getNextPageParam: (page) => page.nextCursor,
+    getNextPageParam: (page: AiProviderCredentialListPage) => page.nextCursor,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       listAiProviderCredentials({ cursor: pageParam }),
@@ -87,7 +90,9 @@ export function useProviderCredentialList() {
 export function useProviderCredentialEvents(id: string | null) {
   return useInfiniteQuery({
     enabled: id !== null,
-    getNextPageParam: (page) => page.nextCursor,
+    getNextPageParam: (
+      page: AiProviderCredentialPage<AiProviderCredentialAuditEvent>
+    ) => page.nextCursor,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       listAiProviderCredentialEvents(id ?? '', { cursor: pageParam }),
