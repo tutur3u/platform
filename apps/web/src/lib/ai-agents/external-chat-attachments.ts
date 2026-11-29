@@ -1,12 +1,23 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
+import type { LookupAddress } from 'node:dns';
+import { lookup } from 'node:dns/promises';
+import net from 'node:net';
 import type { Message as SdkMessage, SentMessage } from '@tuturuuu/ai/chat-sdk';
 import { uploadWorkspaceStorageFileDirect } from '@tuturuuu/storage-core/workspace-storage-provider';
+import {
+  isBlockedLocalHostname,
+  isPrivateOrReservedIp,
+  normalizeIpLiteral,
+} from '@tuturuuu/utils/public-url-policy';
 import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
+import { Agent, fetch as undiciFetch } from 'undici';
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS_PER_MESSAGE = 10;
+const MAX_ATTACHMENT_REDIRECTS = 3;
+const ATTACHMENT_FETCH_TIMEOUT_MS = 30_000;
 
 export interface MirroredExternalAttachment {
   contentType: string | null;
@@ -108,18 +119,104 @@ export async function readAttachmentBytes(
   }
   if (!attachment.url) return null;
 
-  const response = await fetch(attachment.url, {
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) {
-    throw new Error(`external_attachment_fetch_failed_${response.status}`);
+  return fetchSafeExternalAttachmentBytes(attachment.url);
+}
+
+async function resolveSafeAttachmentAddress(url: URL): Promise<LookupAddress> {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('external_attachment_url_forbidden');
+  }
+  if (url.username || url.password || url.port === '0') {
+    throw new Error('external_attachment_url_forbidden');
   }
 
-  return readBoundedResponseBytes({
-    response,
-    maxBytes: MAX_ATTACHMENT_BYTES,
-    tooLargeMessage: 'external_attachment_too_large',
+  const host = normalizeIpLiteral(url.hostname);
+  if (isBlockedLocalHostname(host) || isPrivateOrReservedIp(host)) {
+    throw new Error('external_attachment_url_forbidden');
+  }
+
+  const ipVersion = net.isIP(host);
+  const records: LookupAddress[] = ipVersion
+    ? [{ address: host, family: ipVersion }]
+    : await lookup(host, { all: true, verbatim: true });
+
+  if (
+    records.length === 0 ||
+    records.some((record) =>
+      isPrivateOrReservedIp(record.address, {
+        allowMappedPublicIpv4: true,
+        failClosedOnNonIp: true,
+      })
+    )
+  ) {
+    throw new Error('external_attachment_network_forbidden');
+  }
+
+  return records[0] as LookupAddress;
+}
+
+function createPinnedAttachmentDispatcher(record: LookupAddress) {
+  return new Agent({
+    connect: {
+      lookup: ((
+        _hostname: string,
+        options: { all?: boolean } | number | undefined,
+        callback: (
+          error: NodeJS.ErrnoException | null,
+          address: string | LookupAddress[],
+          family?: number
+        ) => void
+      ) => {
+        if (typeof options === 'object' && options?.all) {
+          callback(null, [record]);
+          return;
+        }
+        callback(null, record.address, record.family);
+      }) as never,
+    },
   });
+}
+
+async function fetchSafeExternalAttachmentBytes(sourceUrl: string) {
+  let current = new URL(sourceUrl);
+
+  for (let hop = 0; hop <= MAX_ATTACHMENT_REDIRECTS; hop += 1) {
+    const address = await resolveSafeAttachmentAddress(current);
+    const dispatcher = createPinnedAttachmentDispatcher(address);
+
+    try {
+      const response = (await undiciFetch(current, {
+        dispatcher,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(ATTACHMENT_FETCH_TIMEOUT_MS),
+      })) as unknown as Response;
+
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => null);
+        const location = response.headers.get('location');
+        if (!location || hop === MAX_ATTACHMENT_REDIRECTS) {
+          throw new Error('external_attachment_redirect_limit');
+        }
+        current = new URL(location, current);
+        continue;
+      }
+
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => null);
+        throw new Error(`external_attachment_fetch_failed_${response.status}`);
+      }
+
+      return await readBoundedResponseBytes({
+        response,
+        maxBytes: MAX_ATTACHMENT_BYTES,
+        tooLargeMessage: 'external_attachment_too_large',
+      });
+    } finally {
+      await dispatcher.close().catch(() => null);
+    }
+  }
+
+  throw new Error('external_attachment_redirect_limit');
 }
 
 function buildStoragePath({

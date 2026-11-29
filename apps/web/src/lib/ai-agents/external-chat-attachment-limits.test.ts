@@ -1,13 +1,34 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  undiciFetch: vi.fn(),
+}));
 
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
   uploadWorkspaceStorageFileDirect: vi.fn(),
 }));
+vi.mock('node:dns/promises', () => ({
+  lookup: (...args: unknown[]) => mocks.lookup(...args),
+}));
+vi.mock('undici', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('undici')>();
+  return {
+    ...actual,
+    fetch: (...args: unknown[]) => mocks.undiciFetch(...args),
+  };
+});
 
 import { readAttachmentBytes } from './external-chat-attachments';
 
 const maxBytes = 25 * 1024 * 1024;
+
+beforeEach(() => {
+  mocks.lookup.mockReset();
+  mocks.undiciFetch.mockReset();
+  mocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,10 +80,7 @@ describe('external attachment actual-byte limits', () => {
       );
       const headers = new Headers();
       if (header !== undefined) headers.set('content-length', header);
-      const fetchMock = vi
-        .fn<typeof fetch>()
-        .mockResolvedValue(new Response(body, { headers }));
-      vi.stubGlobal('fetch', fetchMock);
+      mocks.undiciFetch.mockResolvedValueOnce(new Response(body, { headers }));
       const timeout = vi.spyOn(AbortSignal, 'timeout');
       await expect(
         readAttachmentBytes({
@@ -78,11 +96,8 @@ describe('external attachment actual-byte limits', () => {
   );
 
   it('retains generic response-status rejection', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn<typeof fetch>()
-        .mockResolvedValue(new Response(null, { status: 403 }))
+    mocks.undiciFetch.mockResolvedValueOnce(
+      new Response(null, { status: 403 })
     );
     await expect(
       readAttachmentBytes({
@@ -99,10 +114,7 @@ describe('external attachment actual-byte limits', () => {
         fetchData: async () => Buffer.from([2, 4, 6]),
       })
     ).toEqual(new Uint8Array([2, 4, 6]));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockResolvedValue(new Response(null))
-    );
+    mocks.undiciFetch.mockResolvedValueOnce(new Response(null));
     expect(
       await readAttachmentBytes({
         type: 'file',
