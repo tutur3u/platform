@@ -6,7 +6,7 @@ import { generateRandomUUID } from '@tuturuuu/utils/uuid-helper';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { ExternalProjectImportJob, Json } from '@tuturuuu/types';
-import { fetch as undiciFetch } from 'undici';
+import { type Dispatcher, fetch as undiciFetch } from 'undici';
 import { invalidateWorkspaceExternalProjectCache } from './cache';
 import {
   MAX_MANAGED_ASSET_IMPORT_JOB_ASSETS,
@@ -15,6 +15,7 @@ import {
 import {
   closeManagedAssetDispatcher,
   createManagedAssetPinnedDispatcher,
+  type ManagedAssetResolver,
   resolveSafeManagedAssetAddress,
 } from './managed-asset-url-policy';
 import {
@@ -50,15 +51,42 @@ function isAllowedContentType(value: string) {
   );
 }
 
-async function fetchManagedAsset(sourceUrl: string) {
+export interface ManagedAssetFetchDependencies {
+  createDispatcher?: typeof createManagedAssetPinnedDispatcher;
+  fetchImpl?: (
+    input: URL,
+    init: {
+      dispatcher: Dispatcher;
+      headers: Record<string, string>;
+      redirect: 'manual';
+      signal: AbortSignal;
+    }
+  ) => Promise<Pick<Response, 'body' | 'headers' | 'ok' | 'status'>>;
+  resolveHost?: ManagedAssetResolver;
+}
+
+export async function fetchManagedAsset(
+  sourceUrl: string,
+  dependencies: ManagedAssetFetchDependencies = {}
+) {
   let current = new URL(sourceUrl);
+  const createDispatcher =
+    dependencies.createDispatcher ?? createManagedAssetPinnedDispatcher;
+  const fetchImpl =
+    dependencies.fetchImpl ??
+    (undiciFetch as unknown as NonNullable<
+      ManagedAssetFetchDependencies['fetchImpl']
+    >);
 
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const address = await resolveSafeManagedAssetAddress(current);
-    const dispatcher = createManagedAssetPinnedDispatcher(address);
+    const address = await resolveSafeManagedAssetAddress(
+      current,
+      dependencies.resolveHost
+    );
+    const dispatcher = createDispatcher(address);
 
     try {
-      const response = await undiciFetch(current, {
+      const response = await fetchImpl(current, {
         dispatcher,
         headers: { Accept: 'image/*,audio/*,video/*,application/octet-stream' },
         redirect: 'manual',
@@ -102,9 +130,7 @@ async function fetchManagedAsset(sourceUrl: string) {
   throw new Error('Asset source exceeded the redirect limit');
 }
 
-async function readLimitedAssetBody(
-  response: Awaited<ReturnType<typeof undiciFetch>>
-) {
+async function readLimitedAssetBody(response: Pick<Response, 'body'>) {
   if (!response.body) throw new Error('Asset source returned an empty body');
 
   const reader = response.body.getReader();
