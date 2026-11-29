@@ -82,8 +82,10 @@ The regression belongs alongside the Documents entry test in
    `cloudflare/native-built-worker.runtime.mjs` for the codemod's runtime
    launcher. Use the same pinned Miniflare dependency as Wiki. Exercise the
    emitted JavaScript in Workerd with the profile's hosts, local asset bytes,
-   disposable auth bindings and a closed outbound boundary. The only catch-all is Start's document
-   adapter and the feature's bounded nested item route. A catch-all under
+   disposable auth bindings and a closed outbound boundary. Keep the
+   `RUNTIME_HEADER` marker in the app-owned response policy so the acceptance
+   check can identify the native Worker. Use Start's document adapter and
+   bound any nested item catch-all to its feature path. A catch-all under
    the workspace root can capture API requests in a Next satellite.
 
 ## Registers and legacy routes
