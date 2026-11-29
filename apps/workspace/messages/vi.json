@@ -14250,7 +14250,7 @@
         },
         "rewise": {
           "description": "Nơi tổng hợp các model AI hàng đầu từ OpenAI, Gemini và Anthropic, chuyển mỗi yêu cầu tới model xử lý nó tốt nhất.",
-          "title": "Rewise, trí tuệ tập thể"
+          "title": "Mira, trợ lý AI cá nhân của bạn"
         },
         "subtitle": "Mỗi phần làm một việc, còn bạn chỉ cần nói chuyện với một trong số đó.",
         "title": "Thứ đang thật sự chạy bên dưới"
@@ -16709,7 +16709,6 @@
       "product_native_chat": "Chat native",
       "product_object_generation": "Tạo đối tượng",
       "product_playground": "Playground",
-      "product_rewise": "Rewise",
       "product_tasks": "Nhiệm vụ",
       "product_teach": "Teach",
       "search_memories": "Tìm ký ức",

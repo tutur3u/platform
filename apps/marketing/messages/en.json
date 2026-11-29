@@ -4889,7 +4889,7 @@
         },
         "rewise": {
           "description": "An aggregator of leading AI models from OpenAI, Gemini and Anthropic, routing each request to the one that handles it best.",
-          "title": "Rewise, the collective mind"
+          "title": "Mira, your personal AI assistant"
         },
         "subtitle": "Each part does one job, and you only ever address one of them.",
         "title": "What is actually running"

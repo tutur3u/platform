@@ -4,6 +4,22 @@ import {
   type InternalApiClientOptions,
 } from './client';
 
+/**
+ * Memory products whose items belong to another product's surface. Chats that
+ * run outside Mira mode store memories under `rewise`, the stable id of the
+ * product now named Mira, so Mira's controls cover both.
+ */
+export const AI_MEMORY_PRODUCT_ALIASES: Readonly<
+  Record<string, readonly string[]>
+> = {
+  mira: ['rewise'],
+};
+
+/** Every stored memory product a surface for `product` covers. */
+export function aiMemoryProductsFor(product: string): string[] {
+  return [product, ...(AI_MEMORY_PRODUCT_ALIASES[product] ?? [])];
+}
+
 export interface AiMemorySettingsResponse {
   enabled: boolean;
   productEnabled: boolean;

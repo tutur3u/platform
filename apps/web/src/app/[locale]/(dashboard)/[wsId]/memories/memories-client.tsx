@@ -11,6 +11,7 @@ import {
 } from '@tuturuuu/icons';
 import {
   type AiMemoryItem,
+  aiMemoryProductsFor,
   createWorkspaceAiMemoryItem,
   deleteWorkspaceAiMemoryItem,
   exportWorkspaceAiMemoryItems,
@@ -50,8 +51,9 @@ const MEMORY_PRODUCTS = [
   'live_assistant',
   'object_generation',
   'playground',
-  'rewise',
 ] as const;
+
+type StoredMemoryItem = AiMemoryItem & { storedProduct: string };
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -110,13 +112,24 @@ export function MemoriesClient({ wsId }: { wsId: string }) {
   const memoriesQuery = useQuery({
     enabled: Boolean(wsId),
     queryKey,
-    queryFn: () =>
-      listWorkspaceAiMemoryItems(wsId, {
-        category: category || undefined,
-        limit: parsedLimit,
-        product,
-        q: activeQuery || undefined,
-      }),
+    queryFn: async () => {
+      const lists = await Promise.all(
+        aiMemoryProductsFor(product).map(async (storedProduct) => {
+          const { items } = await listWorkspaceAiMemoryItems(wsId, {
+            category: category || undefined,
+            limit: parsedLimit,
+            product: storedProduct,
+            q: activeQuery || undefined,
+          });
+          return items.map((item) => ({ ...item, storedProduct }));
+        })
+      );
+      const items: StoredMemoryItem[] = lists
+        .flat()
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, parsedLimit);
+      return { items };
+    },
   });
 
   const createMutation = useMutation({
@@ -145,8 +158,10 @@ export function MemoriesClient({ wsId }: { wsId: string }) {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (memoryId: string) =>
-      deleteWorkspaceAiMemoryItem(wsId, memoryId, { product }),
+    mutationFn: (item: StoredMemoryItem) =>
+      deleteWorkspaceAiMemoryItem(wsId, item.id, {
+        product: item.storedProduct,
+      }),
     onSuccess: () => {
       toast.success(t('memory_deleted'));
       queryClient.invalidateQueries({
@@ -157,7 +172,14 @@ export function MemoriesClient({ wsId }: { wsId: string }) {
   });
 
   const exportMutation = useMutation({
-    mutationFn: () => exportWorkspaceAiMemoryItems(wsId, { product }),
+    mutationFn: async () => {
+      const exports = await Promise.all(
+        aiMemoryProductsFor(product).map((storedProduct) =>
+          exportWorkspaceAiMemoryItems(wsId, { product: storedProduct })
+        )
+      );
+      return exports.length === 1 ? exports[0] : { exports, product };
+    },
     onSuccess: (exported) => {
       const blob = new Blob([JSON.stringify(exported, null, 2)], {
         type: 'application/json',
@@ -404,7 +426,7 @@ export function MemoriesClient({ wsId }: { wsId: string }) {
                       variant="ghost"
                       size="sm"
                       className="gap-2"
-                      onClick={() => deleteMutation.mutate(item.id)}
+                      onClick={() => deleteMutation.mutate(item)}
                       disabled={deleteMutation.isPending}
                     >
                       <Trash2 className="h-4 w-4" />

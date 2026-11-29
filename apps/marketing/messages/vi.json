@@ -4889,7 +4889,7 @@
         },
         "rewise": {
           "description": "Nơi tổng hợp các model AI hàng đầu từ OpenAI, Gemini và Anthropic, chuyển mỗi yêu cầu tới model xử lý nó tốt nhất.",
-          "title": "Rewise, trí tuệ tập thể"
+          "title": "Mira, trợ lý AI cá nhân của bạn"
         },
         "subtitle": "Mỗi phần làm một việc, còn bạn chỉ cần nói chuyện với một trong số đó.",
         "title": "Thứ đang thật sự chạy bên dưới"
