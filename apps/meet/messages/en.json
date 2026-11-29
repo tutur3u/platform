@@ -6437,10 +6437,11 @@
     },
     "mira_consent": {
       "about": "About Mira",
-      "account_not_confirmed": "You haven’t confirmed Mira for this account.",
       "account_statement": "I’m 18 or older and agree that Mira may listen to and transcribe meetings when it’s on to help with captions, notes, and answers.",
       "account_title": "Confirm for Mira",
       "adults": "Mira is for people 18 or older. Under 18? Untick the box.",
+      "allow_in_meetings": "Allow Mira in my meetings",
+      "allow_in_meetings_description": "Applies to your account across all Meet workspaces",
       "box_label": "Mira, our AI assistant, may be turned on in this meeting to provide a helpful experience (notes, captions, answers).",
       "confirm": "Confirm",
       "confirm_transcript_mode": "Confirm transcript change",

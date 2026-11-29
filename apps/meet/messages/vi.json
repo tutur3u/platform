@@ -6437,10 +6437,11 @@
     },
     "mira_consent": {
       "about": "Giới thiệu về Mira",
-      "account_not_confirmed": "Bạn chưa xác nhận Mira cho tài khoản này.",
       "account_statement": "Tôi từ đủ 18 tuổi và đồng ý cho Mira nghe và chép lời cuộc họp khi được bật để hỗ trợ tạo phụ đề, ghi chú và trả lời câu hỏi.",
       "account_title": "Xác nhận để dùng Mira",
       "adults": "Mira dành cho người từ 18 tuổi trở lên. Dưới 18 tuổi? Hãy bỏ chọn ô này.",
+      "allow_in_meetings": "Cho phép Mira trong cuộc họp của tôi",
+      "allow_in_meetings_description": "Áp dụng cho tài khoản của bạn trong mọi không gian làm việc trên Meet",
       "box_label": "Mira, trợ lý AI của chúng tôi, có thể được bật trong cuộc họp này để mang lại trải nghiệm hữu ích (ghi chú, phụ đề, trả lời).",
       "confirm": "Xác nhận",
       "confirm_transcript_mode": "Xác nhận thay đổi cách chép lời",

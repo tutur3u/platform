@@ -283,6 +283,8 @@
     "./features/call/components/room-countdown.tsx": "./src/features/call/components/room-countdown.tsx",
     "./features/call/components/call-settings": "./src/features/call/components/call-settings.tsx",
     "./features/call/components/call-settings.tsx": "./src/features/call/components/call-settings.tsx",
+    "./features/call/components/mira-confirm-dialog": "./src/features/call/components/mira-confirm-dialog.tsx",
+    "./features/call/components/mira-confirm-dialog.tsx": "./src/features/call/components/mira-confirm-dialog.tsx",
     "./features/call/components/mira-audio-status": "./src/features/call/components/mira-audio-status.tsx",
     "./features/call/components/mira-audio-status.tsx": "./src/features/call/components/mira-audio-status.tsx",
     "./features/call/components/control-bar": "./src/features/call/components/control-bar.tsx",

@@ -13,6 +13,8 @@ import {
   type MiraConfirmationLocale,
 } from '../account-confirmation';
 import { hashMiraNotice } from '../mira-notice-hash';
+
+export { miraConfirmationLocale } from '../account-confirmation';
 import { MiraTtlCache } from '../mira-ttl-cache';
 
 type ConfirmationStatus = 'confirmed' | 'required' | 'unavailable';
@@ -120,7 +122,7 @@ function requireMiraAccountActor(
 }
 
 export async function confirmMiraAccount(
-  access: MeetCallRouteAccess,
+  access: AccountActor,
   expectedActorId: string,
   locale: MiraConfirmationLocale
 ) {

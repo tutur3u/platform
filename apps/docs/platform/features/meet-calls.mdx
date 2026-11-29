@@ -3368,9 +3368,16 @@ default applies to the original flow, including Parley.
   caller's active Private Mira sessions in that meeting. Meet retries once if
   either of the last two steps fails. Use **Try again** if the withdrawal
   still needs to finish. Outside a call, **Meet Settings → Account → Mira**
-  offers the same account action. It removes the account record and asks the
-  Live service to stop the account’s Private Mira sessions and revoke their
-  shared tutor chat access.
+  shows the confirmation as the **Allow Mira in my meetings** switch.
+  Turning it off withdraws without a further prompt, because withdrawing
+  must be as easy as confirming: the switch turns off at once, the account
+  record is removed, and the Live service stops the account’s Private Mira
+  sessions and revokes their shared tutor chat access. If the withdrawal
+  fails, the switch turns back on and an error toast appears. Turning it on
+  opens the same account statement dialog as a call. The switch turns on
+  only after the server stores the confirmation with the same version,
+  locale and text hash as the in-call path. The switch cannot turn on while
+  `MEET_UX_V2` is off.
   Successful reads used to authorize Mira are
   cached for up to 60 seconds. Withdrawal clears the serving isolate's entry
   immediately. Other Meet isolates and the live Worker can use a cached
@@ -3426,7 +3433,8 @@ default applies to the original flow, including Parley.
 
 Regression coverage includes
 [account withdrawal with the workspace switch on or off](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-settings-mira.test.tsx),
-[withdrawal from Meet account settings](https://github.com/tutur3u/platform/blob/main/apps/meet/src/runtime/mira-settings.test.tsx),
+[the account settings switch: withdrawal, rollback and confirmation](https://github.com/tutur3u/platform/blob/main/apps/meet/src/runtime/mira-settings.test.tsx),
+[the account settings route](https://github.com/tutur3u/platform/blob/main/apps/meet/src/app/api/meet-mira/account/route.test.ts),
 [the host-on and join-while-on notices, deferral and the opt-out action](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/room-mira-popover.test.tsx),
 [auto-on evidence, withdrawal, and acceptance refusals](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/routes/api/meet-call/%5BmeetingId%5D/mira-room/route-account.test.ts),
 [the evidence source constraint](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-mira-host-consent.sql),

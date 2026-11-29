@@ -54,8 +54,11 @@ export function WorkspaceView({
         <SatelliteSettingsDialogHost
           accountSettingsTab={{
             content: <MiraSettings accountId={user.id} />,
-            description: t('meet.mira_consent.withdraw_account_description'),
+            // The switch row names the setting and its scope; the breadcrumb
+            // names the page.
+            hideContentHeader: true,
             icon: Sparkles,
+            keywords: [t('meet.mira_consent.allow_in_meetings')],
             label: t('meet.mira_adults.settings_tab'),
             name: 'mira',
           }}

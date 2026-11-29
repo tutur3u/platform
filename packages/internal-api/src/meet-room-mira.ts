@@ -130,11 +130,33 @@ export function withdrawMeetMiraAccount(
 
 const miraAccountPath = '/api/meet-mira/account';
 
+export interface MeetMiraAccountConfirmation {
+  accountId: string;
+  confirmed: boolean;
+  /** Whether this account can confirm outside a call. */
+  confirmable?: boolean;
+}
+
 export function readMeetMiraAccountConfirmation(signal?: AbortSignal) {
-  return getInternalApiClient().json<{ accountId: string; confirmed: boolean }>(
+  return getInternalApiClient().json<MeetMiraAccountConfirmation>(
     miraAccountPath,
     { cache: 'no-store', signal }
   );
+}
+
+/**
+ * Records the account confirmation after the person accepts the account
+ * statement in the Mira confirmation dialog.
+ */
+export function confirmMeetMiraAccountFromSettings(
+  expectedActorId: string,
+  locale: string
+) {
+  return getInternalApiClient().json<{ ok: true }>(miraAccountPath, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'confirm', expectedActorId, locale }),
+  });
 }
 
 export function withdrawMeetMiraAccountFromSettings(expectedActorId: string) {
