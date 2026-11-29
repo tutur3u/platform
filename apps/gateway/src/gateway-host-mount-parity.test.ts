@@ -4,6 +4,10 @@ import redirectWorker from './subdomain-redirect-worker';
 import gatewayWorker from './worker';
 
 const navigation = { accept: 'text/html', 'sec-fetch-mode': 'navigate' };
+const worldsRedirectPaths: Record<string, string> = {
+  hive: '/worlds/labs',
+  mind: '/worlds/mind',
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -34,7 +38,9 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
       legacyEnv
     );
     expect(redirect.status).toBe(301);
-    expect(redirect.headers.get('location')).toBe(canonical);
+    expect(redirect.headers.get('location')).toBe(
+      `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
+    );
     expect(redirect.headers.get('cache-control')).toBe('no-store');
     expect(await redirect.text()).toBe('');
     expect(fetch).toHaveBeenCalledTimes(0);
