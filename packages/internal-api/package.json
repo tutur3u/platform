@@ -541,6 +541,11 @@
       "import": "./dist/realtime.js",
       "require": "./dist/realtime.js"
     },
+    "./meet-ai": {
+      "types": "./dist/meet-ai.d.ts",
+      "import": "./dist/meet-ai.js",
+      "require": "./dist/meet-ai.js"
+    },
     "./meet-call": {
       "types": "./dist/meet-call.d.ts",
       "import": "./dist/meet-call.js",
