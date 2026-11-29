@@ -14804,8 +14804,10 @@
     },
     "categories": {
       "ai": "AI & experimentation",
+      "knowledge": "Knowledge Base",
       "learning": "Learning & development",
       "miscellaneous": "Tools & infrastructure",
+      "office": "Office",
       "operations": "Business operations",
       "productivity": "Work & collaboration"
     },
