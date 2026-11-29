@@ -1,11 +1,7 @@
 import { getAppDomainMap } from '@tuturuuu/utils/internal-domains';
-import {
-  isUpskiiMeetMutationScope,
-  UPSKII_APP_ID,
-  UPSKII_LINK_WRITE_SCOPE,
-} from '@/lib/integrations/upskii/constants';
 import { getAllowedAppTokenScopesWithWorkspaceSession } from './exchange-scopes';
 import { verifyExternalAppSecret } from './external-apps';
+import { filterUpskiiMeetExchangeScopes } from './link-only-scopes';
 
 function isConfiguredApp(targetApp: string) {
   return getAppDomainMap().some((domain) => domain.name === targetApp);
@@ -64,20 +60,17 @@ export async function resolveExchangeTarget({
       app: verification.app,
       maxBearerTtlSeconds: verification.app.maxBearerTtlSeconds,
       requirePkce: verification.app.requirePkce === true,
-      scopes: getAllowedAppTokenScopesWithWorkspaceSession({
-        allowedScopes: verification.app.allowedScopes,
-        identitySignInAppId: signIn ? verification.app.id : undefined,
-        allowedWorkspaceIds: verification.app.allowedWorkspaceIds,
+      scopes: filterUpskiiMeetExchangeScopes(
+        getAllowedAppTokenScopesWithWorkspaceSession({
+          allowedScopes: verification.app.allowedScopes,
+          identitySignInAppId: signIn ? verification.app.id : undefined,
+          allowedWorkspaceIds: verification.app.allowedWorkspaceIds,
+          requestedScopes,
+          workspaceId,
+        }),
         requestedScopes,
-        workspaceId,
-      }).filter(
-        (scope) =>
-          !isUpskiiMeetMutationScope(scope) ||
-          (verification.app.id === UPSKII_APP_ID &&
-            verification.app.requirePkce === true &&
-            signIn &&
-            requestedScopes.includes(UPSKII_LINK_WRITE_SCOPE) &&
-            requestedScopes.includes(scope))
+        verification.app,
+        signIn
       ),
       targetApp: verification.app.id,
     } as const;

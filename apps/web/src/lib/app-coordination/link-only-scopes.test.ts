@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { verifyAppSessionToken } from '@tuturuuu/auth/app-session';
+import { DEFAULT_APP_COORDINATION_SESSION_POLICY } from '@tuturuuu/auth/app-session-policy';
 import { createAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,7 +11,10 @@ import {
   CURRENT_USER_PROFILE_WRITE_APP_SESSION_AUTH,
 } from '@/legacy-api-routes/v1/users/me/session-auth';
 import { verifyConfiguredAppSessionRequest } from '@/lib/api-auth-app-session';
+import { createExchangeTokenBody } from '@/lib/auth/external-app-exchange-response';
 import { appTokenHasRequiredScope } from '@/lib/external-projects/access-mode';
+import { UPSKII_MEET_MUTATION_SCOPES } from '@/lib/integrations/upskii/constants';
+import { LINK_ONLY_SCOPES } from './link-only-scopes';
 
 const adminClient = vi.hoisted(() => vi.fn());
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -19,12 +23,23 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 const webSrc = join(__dirname, '../..');
 
-// The only sources that may name the link-write scope: its definition, the
-// exchange rule that shortens its bearers, and the one route that accepts it.
+const LINK_WRITE_SCOPE = 'upskii-link:write';
+const MEET_SCOPES = [
+  'upskii:meet:join',
+  'upskii:meet:start',
+  'upskii:meet:submit',
+  'upskii:meet:approve',
+] as const;
+const scopes = [LINK_WRITE_SCOPE, ...MEET_SCOPES];
+
 const ALLOWED_SOURCES = new Set([
   'app/api/v1/integrations/upskii/link/route.ts',
   'lib/app-coordination/link-only-scopes.ts',
   'lib/integrations/upskii/constants.ts',
+]);
+const MEET_SCOPE_SOURCES = new Set([
+  ...ALLOWED_SOURCES,
+  'lib/integrations/upskii/native-meet.ts',
 ]);
 
 function sourceFiles(dir: string): string[] {
@@ -37,9 +52,10 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe('link-only bearers', () => {
+describe.each(scopes)('link-only bearer %s', (scope) => {
   beforeEach(() => {
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
+    adminClient.mockClear();
   });
 
   afterEach(() => {
@@ -49,7 +65,7 @@ describe('link-only bearers', () => {
   const bearer = () =>
     createAppCoordinationToken({
       expiresInSeconds: 120,
-      scopes: ['upskii-link:write'],
+      scopes: [scope],
       targetApp: 'upskii',
       userId: 'user-1',
     });
@@ -93,15 +109,61 @@ describe('link-only bearers', () => {
     }
   });
 
-  it('is named only by the link route and its definitions', () => {
-    const offenders = sourceFiles(webSrc)
-      .filter((file) =>
-        /upskii-link:write|UPSKII_LINK_WRITE_SCOPE|LINK_ONLY_SCOPES/u.test(
-          readFileSync(file, 'utf8')
-        )
-      )
-      .map((file) => relative(webSrc, file).split('\\').join('/'))
-      .filter((file) => !ALLOWED_SOURCES.has(file));
-    expect(offenders).toEqual([]);
+  it('issues a scoped bearer with a 120-second ceiling and no refresh', () => {
+    const body = createExchangeTokenBody({
+      email: null,
+      mfa: null,
+      policy: DEFAULT_APP_COORDINATION_SESSION_POLICY,
+      scopes: [scope, 'users:profile:read', 'external-projects:read'],
+      targetApp: 'upskii',
+      userId: 'user-1',
+      userProfile: {
+        id: 'user-1',
+        email: null,
+        name: null,
+        avatarUrl: null,
+        avatar_url: null,
+        displayName: null,
+        display_name: null,
+        fullName: null,
+        full_name: null,
+      },
+    });
+    expect(body.scopes).toEqual([scope]);
+    expect(body.expiresIn).toBe(120);
+    expect(body.refreshEarlySeconds).toBe(0);
+    expect(body).not.toHaveProperty('refreshToken');
+    expect(body).not.toHaveProperty('refreshExpiresAt');
+    expect(body).not.toHaveProperty('refreshExpiresIn');
   });
+});
+
+describe('link-only scope inventory', () => {
+  it('covers every declared Meet grant', () => {
+    expect(Object.values(UPSKII_MEET_MUTATION_SCOPES)).toEqual(MEET_SCOPES);
+    expect(LINK_ONLY_SCOPES).toEqual(scopes);
+  });
+
+  it.each([
+    {
+      name: 'link-write',
+      pattern: /upskii-link:write|UPSKII_LINK_WRITE_SCOPE|LINK_ONLY_SCOPES/u,
+      allowed: ALLOWED_SOURCES,
+    },
+    {
+      name: 'Meet mutation',
+      pattern:
+        /upskii:meet:|UPSKII_MEET_MUTATION_SCOPES|UPSKII_LINK_SCOPES|isUpskiiMeetMutationScope/u,
+      allowed: MEET_SCOPE_SOURCES,
+    },
+  ])(
+    'restricts $name scope references to their owners',
+    ({ pattern, allowed }) => {
+      const offenders = sourceFiles(webSrc)
+        .filter((file) => pattern.test(readFileSync(file, 'utf8')))
+        .map((file) => relative(webSrc, file).split('\\').join('/'))
+        .filter((file) => !allowed.has(file));
+      expect(offenders).toEqual([]);
+    }
+  );
 });

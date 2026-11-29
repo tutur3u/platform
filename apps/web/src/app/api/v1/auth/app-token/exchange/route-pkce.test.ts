@@ -1,5 +1,10 @@
 import './route-test-support';
+import { verifyAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  UPSKII_LINK_WRITE_SCOPE,
+  UPSKII_MEET_MUTATION_SCOPES,
+} from '@/lib/integrations/upskii/constants';
 import { POST } from './route';
 import {
   createAdminClientMock,
@@ -105,6 +110,54 @@ describe('app token exchange PKCE verification', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Invalid or expired token',
     });
+  });
+
+  it('issues only a short Upskii link grant after PKCE redemption', async () => {
+    const scopes = [
+      UPSKII_LINK_WRITE_SCOPE,
+      ...Object.values(UPSKII_MEET_MUTATION_SCOPES),
+    ];
+    mockRegisteredApp(scopes, 'upskii');
+    const registered = await mocks.verifyExternalAppSecret();
+    mocks.verifyExternalAppSecret.mockResolvedValue({
+      ...registered,
+      app: { ...registered.app, requirePkce: true },
+    });
+    const adminRpc = useAdminRpc();
+    const exchangeBody = {
+      appId: 'upskii',
+      requestedScopes: scopes,
+      workspaceId: undefined,
+    };
+    const missingVerifier = await exchange(exchangeBody);
+    expect(missingVerifier.status).toBe(400);
+    await expect(missingVerifier.json()).resolves.toMatchObject({
+      code: 'PKCE_REQUIRED',
+    });
+    expect(adminRpc).not.toHaveBeenCalled();
+
+    const issued = await exchange({ ...exchangeBody, codeVerifier: verifier });
+    expect(issued.status).toBe(200);
+    expect(adminRpc).toHaveBeenCalledExactlyOnceWith(
+      'validate_cross_app_token_with_session_pkce',
+      {
+        p_code_verifier: verifier,
+        p_target_app: 'upskii',
+        p_token: 'handoff-token',
+      }
+    );
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    const body = await issued.json();
+    expect(body).toMatchObject({ expiresIn: 120, refreshEarlySeconds: 0 });
+    expect(body).not.toHaveProperty('refreshToken');
+    expect(verifyAppCoordinationToken(body.accessToken)).toMatchObject({
+      ok: true,
+      claims: {
+        target_app: 'upskii',
+        scopes: expect.arrayContaining(scopes),
+      },
+    });
+    expect(body.scopes).toHaveLength(scopes.length);
   });
 
   it.each([

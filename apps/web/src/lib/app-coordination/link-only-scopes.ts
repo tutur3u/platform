@@ -1,4 +1,6 @@
 import {
+  isUpskiiMeetMutationScope,
+  UPSKII_APP_ID,
   UPSKII_LINK_WRITE_SCOPE,
   UPSKII_MEET_MUTATION_SCOPES,
 } from '@/lib/integrations/upskii/constants';
@@ -22,4 +24,23 @@ export function isLinkOnlyScope(scope: string) {
 
 export function hasLinkOnlyScope(scopes: readonly string[]) {
   return scopes.some(isLinkOnlyScope);
+}
+
+export function filterUpskiiMeetExchangeScopes(
+  scopes: string[],
+  requestedScopes: readonly string[],
+  app: { id: string; requirePkce?: boolean | null },
+  signIn: boolean
+) {
+  const canGrantMeetConsent =
+    app.id === UPSKII_APP_ID &&
+    app.requirePkce === true &&
+    signIn &&
+    requestedScopes.includes(UPSKII_LINK_WRITE_SCOPE);
+
+  return scopes.filter(
+    (scope) =>
+      !isUpskiiMeetMutationScope(scope) ||
+      (canGrantMeetConsent && requestedScopes.includes(scope))
+  );
 }
