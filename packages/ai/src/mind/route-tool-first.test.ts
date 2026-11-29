@@ -153,6 +153,17 @@ function createAcceptedCallbacks({
   };
 }
 
+const stubTools = (tools: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.keys(tools).map((name) => [
+      name,
+      tool({
+        inputSchema: z.object({}).passthrough(),
+        execute: async () => ({ ok: true }),
+      }),
+    ])
+  );
+
 const tierPolicies = readPlanTierPolicies();
 const tiers: PlanTier[] = ['FREE', 'PLUS', 'PRO'];
 const cases = tiers.flatMap((tier) =>
@@ -222,15 +233,7 @@ describe('Mind tool-first turns under each plan hold', () => {
       const options = mocks.streamText.mock.calls[0]![0];
       expect(options.maxOutputTokens).toBe(hold.cappedMaxOutput);
 
-      const tools = Object.fromEntries(
-        Object.keys(options.tools).map((name) => [
-          name,
-          tool({
-            inputSchema: z.object({}).passthrough(),
-            execute: async () => ({ ok: true }),
-          }),
-        ])
-      );
+      const tools = stubTools(options.tools);
       const languageModel = createToolFirstModel({
         toolName: 'search_mind_nodes',
         firstStepInputTokens,
@@ -251,9 +254,73 @@ describe('Mind tool-first turns under each plan hold', () => {
       ]);
       const finalCall = languageModel.doStreamCalls.at(-1)!;
       expect(finalCall.tools ?? []).toEqual([]);
-      expect(finalCall.maxOutputTokens).toBeLessThan(
+      expect(finalCall.maxOutputTokens).toBeLessThanOrEqual(
         hold.cappedMaxOutput ?? Number.POSITIVE_INFINITY
       );
+      expect(settledTurnCredits(steps, hold)).toBeLessThanOrEqual(
+        hold.reservedCredits
+      );
+    }
+  );
+
+  it.each(
+    tiers.flatMap((tier) =>
+      readPlanDefaultModels().flatMap((model) =>
+        (['hold', 'payg'] as const).map((path) => ({ tier, model, path }))
+      )
+    )
+  )(
+    '$tier $model.id ($path) runs a three-tool chain, then answers within the hold',
+    async ({ tier, model, path }) => {
+      const hold = preflightHoldBudget(model, tierPolicies[tier], 50);
+      mocks.resolvePlanModel.mockResolvedValue({
+        allocationId: 'allocation',
+        modelId: model.id,
+        source: 'requested',
+        tier,
+      });
+      mocks.performCreditPreflight.mockResolvedValue({
+        ...hold,
+        tier,
+        ...(path === 'hold' ? { reservationId: 'reservation-1' } : {}),
+      });
+
+      const response = await createPOST(createAcceptedCallbacks())(
+        createRequest({
+          boardId: null,
+          messages: [{ parts: [{ text: 'hi', type: 'text' }], role: 'user' }],
+          model: model.id,
+          threadId: '00000000-0000-4000-8000-000000000001',
+          wsId: 'personal',
+        })
+      );
+      expect(response.status).toBe(200);
+      const options = mocks.streamText.mock.calls[0]![0];
+      const script = [
+        'search_mind_nodes',
+        'get_mindboard_snapshot',
+        'load_mind_neighborhood',
+      ];
+      const languageModel = createToolFirstModel({
+        toolName: 'search_mind_nodes',
+        firstStepInputTokens: 8_000,
+        script,
+      });
+      const result = realStreamText({
+        model: languageModel,
+        messages: [{ role: 'user', content: 'hi' }],
+        maxOutputTokens: options.maxOutputTokens,
+        tools: stubTools(options.tools),
+        stopWhen: options.stopWhen,
+        prepareStep: options.prepareStep,
+      });
+
+      expect((await result.text).length).toBeGreaterThan(0);
+      const steps = await result.steps;
+      expect(steps.map((step) => step.toolCalls[0]?.toolName)).toEqual([
+        ...script,
+        undefined,
+      ]);
       expect(settledTurnCredits(steps, hold)).toBeLessThanOrEqual(
         hold.reservedCredits
       );

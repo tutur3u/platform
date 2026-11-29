@@ -385,7 +385,9 @@ export function createPOST(callbacks: MindRouteCallbacks) {
       type PrepareStep = NonNullable<
         NonNullable<Parameters<typeof streamText>[0]>['prepareStep']
       >;
-      const creditStepGuard = createChatCreditStepGuard(creditPreflight);
+      const creditStepGuard = createChatCreditStepGuard(creditPreflight, {
+        maxSteps: 8,
+      });
       const selectMindStepTools = (stepNumber: number) => {
         if (stepNumber === 0) {
           return {

@@ -100,7 +100,9 @@ describe('resolveNextChatStepBudget', () => {
         const decision = resolveNextChatStepBudget([step], budget);
         if (decision.kind === 'stop') continue;
         const cap =
-          decision.kind === 'final' ? decision.maxOutputTokens : FREE_CAP;
+          decision.kind === 'final' || decision.kind === 'tool'
+            ? decision.maxOutputTokens
+            : FREE_CAP;
         // Worst case: the next prompt is the estimated replay and the model
         // spends the whole cap on both output and reasoning.
         const nextInput =

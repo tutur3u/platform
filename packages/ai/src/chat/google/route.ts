@@ -4,7 +4,7 @@ import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
-import { type LanguageModel, stepCountIs, streamText } from 'ai';
+import { type LanguageModel, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { normalizeStableModelId } from '../../credits/model-mapping';
 import type { CreatePostOptions } from './create-post-options';
@@ -22,6 +22,7 @@ import { systemInstruction } from './default-system-instruction';
 import { miraReplyTransforms } from './mira-empty-reply';
 import {
   buildMiraStepPolicyBase,
+  createMiraToolLoop,
   prepareMiraToolStep,
 } from './mira-step-preparation';
 import { createGoogleChatProviderOptions } from './provider-options';
@@ -31,7 +32,6 @@ import {
   createAiPersistenceFinisher,
   releaseAiPersistenceRequest,
 } from './request-persistence-lease';
-import { createChatCreditStepGuard } from './chat-step-budget';
 import {
   authorizeAiWorkspace,
   isInternalTuturuuuAiUser,
@@ -582,14 +582,14 @@ export function createPOST(_options: CreatePostOptions = {}) {
       type PrepareStep = NonNullable<
         NonNullable<Parameters<typeof streamText>[0]>['prepareStep']
       >;
-      const creditStepGuard = createChatCreditStepGuard(creditPreflight);
+      const miraToolLoop = createMiraToolLoop(creditPreflight);
       const prepareStep: PrepareStep = async ({ steps }) => {
         stepsRef.current = steps;
         const policy = prepareMiraToolStep({ ...stepPolicyBase, steps });
         const step = prepareMiraDiscoveryStep
           ? await prepareMiraDiscoveryStep(policy)
           : policy;
-        return creditStepGuard.limitStep(steps, step);
+        return miraToolLoop.limitStep(steps, step);
       };
 
       const { lease: claimedLease, response: leaseResponse } =
@@ -658,7 +658,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
             }),
         ...(miraTools
           ? {
-              stopWhen: [stepCountIs(25), creditStepGuard.stopWhen],
+              stopWhen: miraToolLoop.stopWhen,
               toolChoice: 'auto' as const,
               prepareStep,
             }

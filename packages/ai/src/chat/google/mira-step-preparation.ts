@@ -1,4 +1,5 @@
 import { DEV_MODE } from '@tuturuuu/utils/constants';
+import { stepCountIs } from 'ai';
 import { shouldPresentWorkspaceArtifact } from '../mira-artifact-intent';
 import {
   buildActiveToolsFromSelected,
@@ -18,6 +19,24 @@ import {
   wasToolEverSelectedInSteps,
 } from '../mira-render-ui-policy';
 import { getMiraToolLoopReason } from '../mira-tool-loop-guard';
+import {
+  type ChatStepCreditBudget,
+  createChatCreditStepGuard,
+} from './chat-step-budget';
+
+const MIRA_MAX_STEPS = 25;
+
+/**
+ * Mira's tool-loop stop conditions and per-step credit limits. The loop ends
+ * after 25 steps, and its last allowed step is always a text answer.
+ */
+export function createMiraToolLoop(budget: ChatStepCreditBudget) {
+  const guard = createChatCreditStepGuard(budget, { maxSteps: MIRA_MAX_STEPS });
+  return {
+    stopWhen: [stepCountIs(MIRA_MAX_STEPS), guard.stopWhen],
+    limitStep: guard.limitStep,
+  };
+}
 
 export function buildMiraStepPolicyBase(
   processedMessages: Parameters<typeof shouldPresentWorkspaceArtifact>[0],

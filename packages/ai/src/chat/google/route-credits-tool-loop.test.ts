@@ -38,7 +38,11 @@ vi.mock('@tuturuuu/ai/credits/reservations', () => ({
 
 import { stepCountIs, streamText, tool } from 'ai';
 import { z } from 'zod';
-import { TOOL_LOOP_PROMPT_OVERHEAD_TOKENS } from './chat-step-budget';
+import {
+  FINAL_ANSWER_RESERVE_TOKENS,
+  TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+  TOOL_RESULT_ALLOWANCE_TOKENS,
+} from './chat-step-budget';
 import {
   createToolFirstModel,
   preflightHoldBudget,
@@ -87,7 +91,7 @@ describe('tool-loop preflight hold', () => {
   });
 
   it.each(readPlanDefaultModels())(
-    'holds the $id final-answer replay without changing the output cap',
+    'holds the $id final-answer reserve without changing the output cap',
     async (model) => {
       mocks.prices.mockResolvedValue({
         inputPricePerToken: model.inputPricePerToken,
@@ -107,14 +111,21 @@ describe('tool-loop preflight hold', () => {
       if ('error' in single || 'error' in toolLoop) throw new Error('denied');
 
       expect(toolLoop.cappedMaxOutput).toBe(single.cappedMaxOutput);
+      // Final-answer reserve after a first step at the 4,096-token cap: the
+      // replayed prompt with that step's output and tool results, plus the
+      // reserved answer's output and reasoning.
       const replay =
-        ((history + 2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS) *
-          model.inputPricePerToken) /
+        ((history +
+          2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS +
+          2 * 4096 +
+          TOOL_RESULT_ALLOWANCE_TOKENS) *
+          model.inputPricePerToken +
+          2 * FINAL_ANSWER_RESERVE_TOKENS * model.outputPricePerToken) /
         0.0001;
-      expect(toolLoop.reservedCredits! - single.reservedCredits!).toBeCloseTo(
-        replay,
-        0
-      );
+      // Each hold is rounded up to whole credits on its own.
+      expect(
+        Math.abs(toolLoop.reservedCredits! - single.reservedCredits! - replay)
+      ).toBeLessThanOrEqual(1);
       expect(mocks.reserve).toHaveBeenLastCalledWith(
         expect.objectContaining({ amount: toolLoop.reservedCredits }),
         preflightArgs.sbAdmin
@@ -169,7 +180,8 @@ describe('tools-disabled final answer settlement', () => {
       });
       expect((await result.text).length).toBeGreaterThan(0);
       const steps = await result.steps;
-      expect(steps).toHaveLength(2);
+      expect(steps.length).toBeGreaterThanOrEqual(2);
+      expect(steps.at(-1)?.toolCalls).toEqual([]);
 
       const totals = {
         inputTokens: steps.reduce(

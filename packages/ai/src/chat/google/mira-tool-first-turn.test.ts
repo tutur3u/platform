@@ -300,4 +300,56 @@ describe('Mira tool-first turns under each plan hold', () => {
       );
     }
   );
+
+  it.each(
+    tiers.flatMap((tier) =>
+      readPlanDefaultModels().flatMap((model) =>
+        (['hold', 'payg'] as const).map((path) => ({ tier, model, path }))
+      )
+    )
+  )(
+    '$tier $model.id ($path) runs a three-tool chain, then answers within the hold',
+    async ({ tier, model, path }) => {
+      const hold = preflightHoldBudget(model, tierPolicies[tier], 50);
+      mocks.resolvePlanModel.mockResolvedValue({
+        allocationId: 'allocation',
+        modelId: model.id,
+        source: 'requested',
+        tier,
+      });
+      mocks.creditPreflight.mockResolvedValue({
+        ...hold,
+        tier,
+        allowNativeSearch: false,
+        ...(path === 'hold' ? { reservationId: 'reservation-1' } : {}),
+      });
+
+      const options = await captureMiraStreamOptions();
+      const script = ['search_tools', 'select_tools', 'search_tools'];
+      const languageModel = createToolFirstModel({
+        toolName: 'search_tools',
+        firstStepInputTokens: 8_000,
+        script,
+      });
+      const result = realStreamText({
+        model: languageModel,
+        messages: [{ role: 'user', content: 'hi' }],
+        maxOutputTokens: options.maxOutputTokens,
+        tools: options.tools,
+        toolChoice: options.toolChoice,
+        stopWhen: options.stopWhen,
+        prepareStep: options.prepareStep,
+      });
+
+      expect((await result.text).length).toBeGreaterThan(0);
+      const steps = await result.steps;
+      expect(steps.map((step) => step.toolCalls[0]?.toolName)).toEqual([
+        ...script,
+        undefined,
+      ]);
+      expect(settledTurnCredits(steps, hold)).toBeLessThanOrEqual(
+        hold.reservedCredits
+      );
+    }
+  );
 });

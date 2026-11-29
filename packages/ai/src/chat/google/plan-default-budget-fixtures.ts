@@ -14,7 +14,9 @@ import {
 } from '../../test-fixtures/tool-first';
 import {
   type ChatStepCreditBudget,
+  FINAL_ANSWER_RESERVE_TOKENS,
   TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+  TOOL_RESULT_ALLOWANCE_TOKENS,
 } from './chat-step-budget';
 
 const tierAllocations = readFileSync(
@@ -108,8 +110,8 @@ export type PreflightHoldBudget = ChatStepCreditBudget & {
 /**
  * The hold `performCreditPreflight` takes for a tool-loop turn with ample
  * credits: estimated message input plus the tier output cap for both output
- * and reasoning, plus the final answer's prompt replay and the per-step
- * prompt overhead (`toolLoopAnswer: false` drops that tool-loop allowance).
+ * and reasoning, plus the final-answer reserve that a first step at the full
+ * cap must leave (`toolLoopAnswer: false` takes a single-step hold).
  */
 export function preflightHoldBudget(
   model: PlanDefaultModel,
@@ -122,22 +124,29 @@ export function preflightHoldBudget(
     outputPricePerToken: model.outputPricePerToken,
     markupMultiplier: policy.markupMultiplier,
   };
+  const cap = policy.maxOutputTokens;
+  const finalTokens = Math.min(cap, FINAL_ANSWER_RESERVE_TOKENS);
   const reservedCredits = Math.ceil(
     estimateTokenCredits({
       inputTokens: estimatedInputTokens,
-      outputTokens: policy.maxOutputTokens,
-      reasoningTokens: policy.maxOutputTokens,
+      outputTokens: cap,
+      reasoningTokens: cap,
       ...price,
     }) +
       (toolLoopAnswer
         ? estimateTokenCredits({
             inputTokens:
-              estimatedInputTokens + 2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+              estimatedInputTokens +
+              2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS +
+              2 * cap +
+              TOOL_RESULT_ALLOWANCE_TOKENS,
+            outputTokens: finalTokens,
+            reasoningTokens: finalTokens,
             ...price,
           })
         : 0)
   );
-  return { cappedMaxOutput: policy.maxOutputTokens, reservedCredits, ...price };
+  return { cappedMaxOutput: cap, reservedCredits, ...price };
 }
 
 type MockStreamPart =
@@ -164,44 +173,58 @@ function usageOf(input: number, output: number, reasoning: number) {
 }
 
 /**
- * A model that opens with a tool call (step 1 is only `toolName`) and keeps
- * calling a tool whenever any is offered. When a step offers no tools it
- * answers in text and spends its whole output cap on both output and
- * reasoning, the worst case the credit hold must absorb.
+ * A model whose first step is only a tool call. Without `script` it calls a
+ * tool (`toolName` when offered) whenever any may be called; with `script` it
+ * calls those tools in order and then answers. Text steps, and tool steps with
+ * `worstCaseToolSteps`, spend the whole output cap on both output and
+ * reasoning: the worst case the credit hold must absorb.
  */
 export function createToolFirstModel({
   toolName,
   firstStepInputTokens,
+  script,
+  worstCaseToolSteps = false,
 }: {
   toolName: string;
   firstStepInputTokens: number;
+  script?: readonly string[];
+  worstCaseToolSteps?: boolean;
 }) {
   let nextInputTokens = firstStepInputTokens;
+  let round = 0;
   return new MockLanguageModelV3({
     doStream: async (options) => {
       const inputTokens = nextInputTokens;
-      const offered = (options.tools ?? []).map((tool) => tool.name);
-      if (offered.length > 0) {
-        const name = offered.includes(toolName) ? toolName : offered[0]!;
-        nextInputTokens = inputTokens + 240 + 200 + 50;
+      const cap = options.maxOutputTokens ?? AI_REQUEST_MAX_OUTPUT_TOKENS;
+      const offered =
+        options.toolChoice?.type === 'none'
+          ? []
+          : (options.tools ?? []).map((tool) => tool.name);
+      const wanted = script ? script[round] : toolName;
+      if (offered.length > 0 && wanted) {
+        const name = offered.includes(wanted) ? wanted : offered[0]!;
+        const [output, reasoning] = worstCaseToolSteps
+          ? [cap, cap]
+          : [240, 200];
+        nextInputTokens = inputTokens + output + reasoning + 30;
+        round += 1;
         return {
           stream: streamOf([
             { type: 'stream-start', warnings: [] },
             {
               type: 'tool-call',
-              toolCallId: `call-${inputTokens}`,
+              toolCallId: `call-${round}`,
               toolName: name,
-              input: JSON.stringify({ reason: 'Pure conversational response' }),
+              input: JSON.stringify({ reason: 'Tool round', round }),
             },
             {
               type: 'finish',
               finishReason: { unified: 'tool-calls', raw: 'STOP' },
-              usage: usageOf(inputTokens, 240, 200),
+              usage: usageOf(inputTokens, output, reasoning),
             },
           ]),
         };
       }
-      const cap = options.maxOutputTokens ?? AI_REQUEST_MAX_OUTPUT_TOKENS;
       return {
         stream: streamOf([
           { type: 'stream-start', warnings: [] },

@@ -15,7 +15,11 @@ import {
   reserveFixedAiCredits,
 } from '@tuturuuu/ai/credits/reservations';
 import type { SupabaseClient } from '@tuturuuu/supabase';
-import { TOOL_LOOP_PROMPT_OVERHEAD_TOKENS } from './chat-step-budget';
+import {
+  FINAL_ANSWER_RESERVE_TOKENS,
+  TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+  TOOL_RESULT_ALLOWANCE_TOKENS,
+} from './chat-step-budget';
 
 export {
   createChatCreditStepGuard,
@@ -301,12 +305,23 @@ export async function performCreditPreflight({
     };
   }
 
-  // A tool loop's final answer replays the prompt, and both of its steps carry
-  // system instructions and tool schemas the message estimate leaves out.
+  // A tool loop must still afford its final answer after a first step at the
+  // full cap: the answer replays the prompt with that step's output and tool
+  // results, and both steps carry system instructions and tool schemas the
+  // message estimate leaves out.
+  const finalAnswerReserveTokens = Math.min(
+    preliminaryCap,
+    FINAL_ANSWER_RESERVE_TOKENS
+  );
   const toolLoopAnswerCredits = reserveToolLoopAnswer
     ? estimateTokenCredits({
         inputTokens:
-          estimatedInputTokens + 2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+          estimatedInputTokens +
+          2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS +
+          2 * preliminaryCap +
+          TOOL_RESULT_ALLOWANCE_TOKENS,
+        outputTokens: finalAnswerReserveTokens,
+        reasoningTokens: finalAnswerReserveTokens,
         inputPricePerToken,
         outputPricePerToken,
         markupMultiplier,
