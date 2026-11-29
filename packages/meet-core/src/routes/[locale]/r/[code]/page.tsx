@@ -109,7 +109,7 @@ export default async function RoomPage({
           if (info) return { publicInvite: info, returnTo: invite };
           return { accountRequired: invite };
         }
-        if (error.status === 403 || error.status === 404) notFound();
+        if ([403, 404, 410].includes(error.status)) notFound();
       }
       throw error;
     }
@@ -156,6 +156,7 @@ export default async function RoomPage({
     meetingId,
     wsId,
     userId: user.id,
+    eventRoom: access.eventRoom,
     isHost,
   });
   if (policy.ended)

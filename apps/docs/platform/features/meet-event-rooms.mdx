@@ -5,7 +5,7 @@ description: Operate persistent Meet links for platform events.
 
 A platform admin can reserve a Meet link for an event and choose how attendees join. Event rooms have no tier-based call duration or idle timeout. Each room has its own participant limit, 100 by default. Standard meetings retain their existing limits. The platform owns infrastructure costs for event rooms.
 
-The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's role-management permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
+Apply the event-room database migration before updating Web and Meet. The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's `admin` permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
 
 ## API contract
 
@@ -44,3 +44,33 @@ Admin errors include `invalid_input` (400), `unauthorized` (401), `forbidden`, `
 ### Join resolution
 
 Meet's shareable path is `https://tuturuuu.com/meet/e/{slug}`. The join page uses `GET /api/v1/meet/event-rooms/{slug}/join`. Success returns `200 { slug, title, accessMode, meetingId, callPath }` with `callPath` relative to the Meet app root. The endpoint returns `sign_in_required` (401), `access_denied` (403), `not_found` (404), `room_archived` or `room_disabled` (410), and `feature_disabled` or `unavailable` (503). The call and token endpoint repeat the access check for direct meeting links. Link access uses Meet's guest identity and verification flow.
+
+## Operate an event room
+
+Sign in to `ttr` with a platform-admin session. Use `--json` for scripts and `--dry-run` to check a proposed mutation. Every committed change records the acting account and action in the event room audit table.
+
+For the EduFest seed, set the CLI environment to the intended validation environment and resolve the host account UUIDs there. Set `EVENT_HOST_IDS` to the comma-separated list. Run the command with `--dry-run` before provisioning.
+
+```sh
+ttr meet rooms create edufest-2026-workshop-4 \
+  --title 'EduFest 2026 — Workshop 4' \
+  --host-ids "${EVENT_HOST_IDS:?Resolve host account UUIDs first}" \
+  --access signed_in \
+  --short-slug edufest-meet \
+  --short-link-mode ensure \
+  --json
+```
+
+The alias `edufest-meet` is created if free and adopted if it already points to the same event URL. An alias with a different destination, a password, or an expiry conflicts. The `edufest` alias belongs to the Upskii class and is reserved from Meet event alias allocation.
+
+Use `ttr meet rooms update <slug> --settings '{"enabled":false}'` to stop one room. Archive is permanent and keeps the slug reserved. Use `MEET_EVENT_ROOMS_ENABLED=false` on Meet Realtime and Web to stop all event rooms. Set `MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN` on Meet Realtime to the matching Web origin and configure the existing shared `MEET_REALTIME_TOKEN_SECRET` on all three services.
+
+An occupied event call renews its policy lease at most once a minute. An explicit denial or a failed renewal closes its sockets, persists the stop, and queues media cleanup under Meet's existing bounded retry policy. A stopped call can be replaced by disabling and re-enabling its event room. Updating settings for an enabled event room also creates a fresh call behind the same event link. Empty rooms stop renewing and the meeting link can be reused when people return. If a host manually ends a call, a platform admin can resume the event with the same disable and re-enable operation.
+
+Recording, transcription, and Mira settings gate eligibility for those features. Existing consent requirements, provider limits, and feature-specific flags still apply. Rooms start with the first configured default activity and can open the remaining activities from the call tools. Anonymous users in link mode still complete Meet's guest verification. The participant limit includes the waiting room and reserves space for a host.
+
+## Regression coverage
+
+- [Database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)
+- [Admin authorization and feature flag](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/route.test.ts)
+- [Realtime duration, capacity, and stop fences](https://github.com/tutur3u/platform/blob/main/apps/meet-realtime/src/room-do-event-rooms.test.ts)

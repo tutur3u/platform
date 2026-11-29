@@ -19,6 +19,12 @@ import {
   isMeetQaGuestSessionActive,
   resolveMeetGuestVerificationPolicy,
 } from '../server/guest-verification-override';
+import {
+  type EventRoomRow,
+  eventRoomEnabled,
+  eventRoomRefusal,
+} from '@tuturuuu/utils/meet-event-room-contract';
+import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { getMeetRealtimeTokenSecret } from './call-session';
 import { assertMeetGuestAdmissionAllowed } from './guest-admission';
 import { verifyMeetGuestSession } from './guest-session';
@@ -50,6 +56,7 @@ export type MeetGuestJoinState =
       kind: 'available';
       meeting: GuestMeeting;
       eventExpiresAt?: number;
+      eventRoom?: EventRoomRow;
       guestVerificationOverride?: GuestVerificationActiveOverride;
     }
   | { kind: 'unavailable' };
@@ -97,6 +104,17 @@ export async function resolveMeetGuestJoin(
     if (MEETING_APP !== 'meet') return { kind: 'unavailable' };
     if (!(sources.turnstileConfigured ?? isMeetGuestTurnstileConfigured)())
       return { kind: 'unavailable' };
+    const eventRoom = await readMeetEventRoomForCall(meetingId);
+    if (
+      eventRoom &&
+      (eventRoomRefusal(
+        eventRoom,
+        meetingId,
+        eventRoomEnabled(process.env.MEET_EVENT_ROOMS_ENABLED)
+      ) ||
+        eventRoom.access_mode !== 'link')
+    )
+      return { kind: 'unavailable' };
     const meeting = await readMeetGuestHost(meetingId, async () => {
       const parley = sources.isParleySession
         ? await sources.isParleySession()
@@ -112,7 +130,10 @@ export async function resolveMeetGuestJoin(
             .eq('id', meetingId)
             .maybeSingle();
       if (error || !data?.creator_id || data.id !== meetingId) return null;
-      if (!(await (sources.hostCanHost ?? defaultHostCanHost)(data)))
+      if (
+        !eventRoom &&
+        !(await (sources.hostCanHost ?? defaultHostCanHost)(data))
+      )
         return null;
       return {
         id: data.id,
@@ -122,14 +143,16 @@ export async function resolveMeetGuestJoin(
       };
     });
     if (!meeting) return { kind: 'unavailable' };
-    const policy = await (sources.hostPolicy
-      ? sources.hostPolicy(meeting)
-      : readMeetingRoomPolicy({
-          meetingId,
-          wsId: meeting.ws_id,
-          userId: meeting.creator_id,
-          isHost: true,
-        }));
+    const policy = eventRoom
+      ? { ended: false, settings: { allowAnonymousGuests: true } }
+      : await (sources.hostPolicy
+          ? sources.hostPolicy(meeting)
+          : readMeetingRoomPolicy({
+              meetingId,
+              wsId: meeting.ws_id,
+              userId: meeting.creator_id,
+              isHost: true,
+            }));
     const settings = policy.settings as
       | { allowAnonymousGuests?: boolean; eventModeExpiresAt?: number }
       | undefined;
@@ -155,6 +178,7 @@ export async function resolveMeetGuestJoin(
     return {
       kind: 'available',
       meeting,
+      ...(eventRoom ? { eventRoom } : {}),
       ...(eventExpiresAt ? { eventExpiresAt } : {}),
       ...(activeOverride ? { guestVerificationOverride: activeOverride } : {}),
     };
@@ -170,6 +194,7 @@ export type MeetGuestCallAccess = {
   guest: true;
   turnstileVerified?: true;
   eventProof?: number;
+  eventRoom?: EventRoomRow;
   eventExpiresAt?: number;
   guestVerificationOverride?: GuestVerificationActiveOverride;
   qaTest?: true;
@@ -260,6 +285,7 @@ export async function getMeetGuestCallAccess(
       : {}),
     user: { id: session.guestId },
     meeting: state.meeting,
+    ...(state.eventRoom ? { eventRoom: state.eventRoom } : {}),
     isHost: false,
     displayName: session.displayName,
     avatarUrl: undefined,

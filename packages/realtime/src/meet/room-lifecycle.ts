@@ -16,7 +16,7 @@ export interface MeetRoomLifecycle {
 }
 export function emptyRoomDeadline(state: MeetRoomSnapshot) {
   const since = state.lifecycle?.emptySince;
-  return !state.ended && since !== undefined
+  return !state.ended && !state.eventRoom && since !== undefined
     ? since + MEET_EMPTY_ROOM_TIMEOUT_MS
     : undefined;
 }
@@ -47,6 +47,7 @@ export function observeRoomConnections<T extends MeetRoomSnapshot>(
     }
   } else if (
     !state.ended &&
+    !state.eventRoom &&
     next.hadConnection &&
     next.emptySince === undefined
   ) {
@@ -141,7 +142,8 @@ export function applyRoomRestore(
   if (
     !state.budget ||
     state.budget.historicalUsageUnknown ||
-    now >= state.budget.expiresAt
+    state.eventRoom?.stopped ||
+    (state.budget.expiresAt !== undefined && now >= state.budget.expiresAt)
   )
     return fail('Room resource allowance exhausted', 409);
   const version = (state.lifecycle?.version ?? 0) + 1;
@@ -165,7 +167,7 @@ export function applyRoomRestore(
       version,
       hadConnection: true,
       ownerAccountId: accountId,
-      emptySince: now,
+      emptySince: state.eventRoom ? undefined : now,
     },
   };
   delete restored.endedAt;

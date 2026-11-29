@@ -12,6 +12,8 @@ import {
   type MeetStreamTier,
 } from '@tuturuuu/realtime/meet';
 import { MEET_CLASSROOM_TOOLS_SCOPE } from '@tuturuuu/realtime/meet/classroom-tools-schema';
+import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
+import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { signMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
 
 export { getMeetRealtimeTokenSecret } from './realtime-token-secret';
@@ -86,6 +88,7 @@ export async function getMeetCallSession({
   excludeBilling,
   eventHost,
   sameRoomAudioStaff,
+  eventRoom,
   coHost = false,
   participantKind,
   isHost,
@@ -117,6 +120,7 @@ export async function getMeetCallSession({
   eventHost?: true;
   /** Issued only after live verified Tuturuuu staff Auth check. */
   sameRoomAudioStaff?: true;
+  eventRoom?: EventRoomRow | null;
   /** Workspace admins who are not the meeting creator. */
   coHost?: boolean;
   participantKind?: 'member' | 'guest';
@@ -132,8 +136,13 @@ export async function getMeetCallSession({
   const defaultsPromise = readRoomState
     ? undefined
     : workspaceRoomDefaults(wsId);
-  const capacity =
-    service || readRoomState
+  const capacity = eventRoom
+    ? {
+        maxParticipants: eventRoom.capacity,
+        maxViewers: eventRoom.capacity,
+        maxPublishers: eventRoom.capacity,
+      }
+    : service || readRoomState
       ? {}
       : await (
           await import('./classroom-policy')
@@ -152,7 +161,11 @@ export async function getMeetCallSession({
           `${wsId}:${meetingId}`,
           userId
         );
-  const role: MeetRealtimeRole = isHost && !guest ? 'host' : 'speaker';
+  const host = eventRoom ? eventRoom.host_ids.includes(userId) : isHost;
+  const managesAsCoHost = eventRoom
+    ? eventRoom.co_host_ids.includes(userId)
+    : coHost;
+  const role: MeetRealtimeRole = host && !guest ? 'host' : 'speaker';
   const payload = meetRealtimeTokenPayloadSchema.parse({
     admission: role === 'host' ? 'open' : guest ? 'lobby' : admission,
     ...(guest ? { guest: true, guestTurnstileVerified, guestEventProof } : {}),
@@ -160,8 +173,9 @@ export async function getMeetCallSession({
     ...(qaTag ? { qaTag } : {}),
     ...(excludeAnalytics ? { excludeAnalytics } : {}),
     ...(excludeBilling ? { excludeBilling } : {}),
-    ...(role === 'host' && eventHost ? { eventHost } : {}),
     ...(sameRoomAudioStaff ? { sameRoomAudioStaff } : {}),
+    ...(role === 'host' && eventHost && !eventRoom ? { eventHost } : {}),
+    ...(eventRoom ? { eventRoom: eventRoomTokenPolicy(eventRoom) } : {}),
     ...(participantKind ? { participantKind } : {}),
     avatarUrl,
     displayName,
@@ -171,7 +185,7 @@ export async function getMeetCallSession({
         1000
     ),
     limits: {
-      maxRoomDurationSeconds,
+      maxRoomDurationSeconds: eventRoom ? undefined : maxRoomDurationSeconds,
       ...capacity,
       stream: meetStreamEntitlement(guest ? 'free' : streamTier),
       video: {
@@ -192,7 +206,7 @@ export async function getMeetCallSession({
       ...(role === 'host' && authorizeNotesSharing
         ? ['meet:notes-sharing']
         : []),
-      ...(coHost && role !== 'host' ? ['class:cohost'] : []),
+      ...(managesAsCoHost && !guest && role !== 'host' ? ['class:cohost'] : []),
       ...(service && classroomTools ? [MEET_CLASSROOM_TOOLS_SCOPE] : []),
       ...(service
         ? ['meet:server', ...(workspaceMember ? ['meet:workspace-member'] : [])]

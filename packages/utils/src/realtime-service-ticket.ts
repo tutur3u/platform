@@ -27,6 +27,10 @@ const SERVICE_ROUTES: Record<
     kinds: new Set(['playground-export']),
     playground: true,
   },
+  '/api/v1/realtime/meet/event-room-policy': {
+    audience: 'tuturuuu.meet.event-room-policy',
+    kinds: new Set(['event-room-policy']),
+  },
   '/api/v1/realtime/documents/checkpoint': {
     audience: 'tuturuuu.channels',
     kinds: new Set(['document-checkpoint']),

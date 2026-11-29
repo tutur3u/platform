@@ -369,7 +369,8 @@ export function applyLiveActivities(
     state.ended ||
     !state.presence[participantId] ||
     state.waiting[participantId] ||
-    (state.budget && timestamp >= state.budget.expiresAt)
+    (state.budget?.expiresAt !== undefined &&
+      timestamp >= state.budget.expiresAt)
   )
     return denied(state, 'awaiting_admission', requestId);
   const manager = canMeetRealtimeRunActivities(token);

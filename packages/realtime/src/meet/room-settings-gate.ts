@@ -2,6 +2,7 @@ import {
   passesMeetAiOperatorControls,
   type MeetAiGateEnv,
 } from './ai-workspace-gate';
+import { changesEventRoomPolicy } from './event-room-controls';
 import { meetClassFeatures } from './class-features';
 import type { MeetRealtimeClientMessage } from './messages';
 import { canEnableMeetClassViewers } from './permissions';
@@ -26,6 +27,10 @@ export function resolveRoomSettingsPatch(
   env: MeetAiGateEnv
 ): MeetRoomSettings | Response {
   if (token.role !== 'host') return new Response('Forbidden', { status: 403 });
+  if (body && typeof body === 'object' && changesEventRoomPolicy(token, body))
+    return new Response('Event room policy is managed by platform admins', {
+      status: 403,
+    });
   const patch = parseMeetRoomSettingsPatch(body, current);
   if (!patch.success) return new Response('Invalid settings', { status: 400 });
   if (

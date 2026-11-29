@@ -1,4 +1,5 @@
 import 'server-only';
+import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { isMeetingNotesAdmin } from './notes-admin';
@@ -11,6 +12,7 @@ export async function readMeetingRoomPolicy(
     wsId: string;
     userId: string;
     isHost?: boolean;
+    eventRoom?: EventRoomRow | null;
   },
   settings?: {
     shareNotes?: boolean;

@@ -49,9 +49,10 @@ export function buildReady(
       : {}),
     tracks: admission === 'admitted' ? Object.values(state.tracks) : [],
     expiresAt: new Date(token.exp * 1000).toISOString(),
-    roomExpiresAt: state.budget
-      ? new Date(state.budget.expiresAt).toISOString()
-      : undefined,
+    roomExpiresAt:
+      state.budget?.expiresAt !== undefined
+        ? new Date(state.budget.expiresAt).toISOString()
+        : undefined,
     limits: {
       ...token.limits,
       maxParticipants:

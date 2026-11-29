@@ -69,3 +69,17 @@ function recoveredPublicationClosures(
       tracks: [track],
     }));
 }
+
+export function prepareRoomSnapshotForRestart(snapshot: RoomServiceState) {
+  const seenAt = new Date().toISOString();
+  snapshot.presence = Object.fromEntries(
+    Object.values(snapshot.presence).map((person) => [
+      person.userId,
+      { ...person, lastSeenAt: seenAt },
+    ])
+  );
+  const choices = snapshot.miraPrivate?.choices;
+  if (choices)
+    for (const [accountId, choice] of Object.entries(choices))
+      if (choice?.accountId !== accountId) delete choices[accountId];
+}

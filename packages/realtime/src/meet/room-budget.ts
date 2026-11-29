@@ -21,7 +21,7 @@ export const MEET_MEDIA_CLEANUP_BASE_DELAY_MS = 10_000;
 export const MEET_MEDIA_CLEANUP_MAX_DELAY_MS = 15 * 60_000;
 export interface RoomBudget {
   historicalUsageUnknown?: boolean;
-  expiresAt: number;
+  expiresAt?: number;
   accountedAt: number;
   participantMilliseconds: number;
   /** Room presence is a shadow estimate until SFU connection and bitrate evidence is available. */
@@ -121,11 +121,15 @@ export function startRoomBudget(
   return {
     ...state,
     budget: {
-      expiresAt:
-        now +
-        (token.limits.maxRoomDurationSeconds ??
-          MEET_MAX_ROOM_DURATION_MS / 1000) *
-          1000,
+      ...(state.eventRoom
+        ? {}
+        : {
+            expiresAt:
+              now +
+              (token.limits.maxRoomDurationSeconds ??
+                MEET_MAX_ROOM_DURATION_MS / 1000) *
+                1000,
+          }),
       accountedAt: now,
       participantMilliseconds: 0,
       largeRoomPresenceMilliseconds: 0,
@@ -166,7 +170,7 @@ export function accountRoomTime(
   }
   const budget = state.budget;
   if (!budget || now <= budget.accountedAt) return state;
-  const until = Math.min(now, budget.expiresAt);
+  const until = Math.min(now, budget.expiresAt ?? now);
   if (until <= budget.accountedAt) return state;
   const elapsed = until - budget.accountedAt;
   const participants = Object.keys(state.presence).length;
@@ -241,7 +245,12 @@ export function expireRoomBudget(
   _features: MeetClassFeatures = meetClassFeatures()
 ) {
   const accounted = accountRoomTime(state, now);
-  if (accounted.ended || !accounted.budget || now < accounted.budget.expiresAt)
+  if (
+    accounted.ended ||
+    accounted.eventRoom ||
+    accounted.budget?.expiresAt === undefined ||
+    now < accounted.budget.expiresAt
+  )
     return null;
   const leftAt = new Date(now).toISOString();
   const attendance = closeOpenAttendanceIntervals(accounted.attendance, leftAt);

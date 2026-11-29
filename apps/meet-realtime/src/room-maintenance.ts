@@ -298,7 +298,7 @@ export async function scheduleRoomFollowUps(input: {
     input.scheduleSweep,
     input.mediaCleanupDisabled
   );
-  if (input.snapshot.budget && !input.snapshot.ended)
+  if (input.snapshot.budget?.expiresAt !== undefined && !input.snapshot.ended)
     await input.scheduleSweep(
       expiryDeadline(input.snapshot.budget.expiresAt, input.now)
     );

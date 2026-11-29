@@ -79,6 +79,7 @@ export interface MeetRoomSnapshot
   lifecycle?: import('./room-lifecycle').MeetRoomLifecycle;
   liveAssistant?: import('./room-live').RoomLiveState;
   budget?: RoomBudget;
+  eventRoom?: { roomId: string; checkedUntil: number; stopped?: true };
   attachments?: Record<string, RoomAttachment>;
   usage?: RoomUsage;
   mediaQuality?: import('./room-media-quality').RoomMediaQuality;

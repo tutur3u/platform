@@ -133,10 +133,11 @@ export function applyRoomUpskiiNative(
     body: { error: 'Upskii access denied' },
     status: 403,
   };
+  const expiresAt = state.budget?.expiresAt;
   if (
     !token.scopes.includes('meet:server') ||
     state.ended ||
-    (state.budget && now >= state.budget.expiresAt)
+    (expiresAt !== undefined && now >= expiresAt)
   )
     return denied;
 

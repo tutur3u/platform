@@ -119,9 +119,16 @@ const run = deploy
                                           ({ runAiModelsCli }) =>
                                             runAiModelsCli(args)
                                         )
-                                      : import('./commands.js').then(
-                                          ({ runCli }) => runCli()
-                                        );
+                                      : args[0] === 'meet' ||
+                                          (args[0] === 'help' &&
+                                            args[1] === 'meet')
+                                        ? import('./meet-rooms.js').then(
+                                            ({ runMeetRoomsCli }) =>
+                                              runMeetRoomsCli(args)
+                                          )
+                                        : import('./commands.js').then(
+                                            ({ runCli }) => runCli()
+                                          );
 run.catch((error) => {
   process.stderr.write(`${cliErrorMessage(error)}\n`);
   process.exitCode = error instanceof InvalidFlagError ? error.exitCode : 1;

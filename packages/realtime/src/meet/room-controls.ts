@@ -1,3 +1,4 @@
+import { changesEventRoomPolicy } from './event-room-controls';
 import { activeMeetEvent, MEET_EVENT_DURATION_MS } from './event-admission';
 import type {
   MeetRealtimeClientMessage,
@@ -202,6 +203,8 @@ export function applyRoomControl(
     );
   }
   if (message.type === 'room.settings.update') {
+    if (changesEventRoomPolicy(token, message.settings))
+      return denied(state, 'permission_denied', message.requestId);
     const { eventMode, ...patch } = message.settings;
     if (eventMode && (!token.eventHost || !state.presence[token.userId]))
       return denied(state, 'permission_denied', message.requestId);

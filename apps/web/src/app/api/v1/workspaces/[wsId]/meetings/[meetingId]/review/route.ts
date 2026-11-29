@@ -1,3 +1,5 @@
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { meetNotesSchema } from '@tuturuuu/ai/meetings/gemini';
 import {
   readTranscriptChunk,
@@ -71,6 +73,14 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const canManage = meeting.creator_id === auth.user.id;
+    if (
+      wsId === ROOT_WORKSPACE_ID &&
+      (await readMeetEventRoomForCall(meetingId))
+    )
+      return NextResponse.json(
+        { error: 'not_found' },
+        { status: 404, headers }
+      );
     const signed = signMeetJoinToken({
       meetingId,
       mode: 'call',

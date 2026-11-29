@@ -1,3 +1,4 @@
+import { eventRoomAllowsOperation } from '../../../packages/realtime/src/meet/event-room-controls';
 import {
   type MeetClassFeatures,
   meetClassFeatures,
@@ -59,6 +60,16 @@ export function roomService(
   features: MeetClassFeatures = meetClassFeatures(),
   formsEnv: RoomServiceEnv = {}
 ): RoomServiceResult {
+  const action =
+    input && typeof input === 'object' && 'action' in input
+      ? input.action
+      : null;
+  if (typeof action === 'string' && !eventRoomAllowsOperation(token, action))
+    return {
+      state,
+      status: 403,
+      body: { error: 'event_room_feature_disabled' },
+    };
   const externalClass = applyExternalClassRoom(
     state,
     token,

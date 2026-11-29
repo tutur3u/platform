@@ -108,7 +108,8 @@ export function applyPenboard(
     state.ended ||
     !state.presence[userId] ||
     state.waiting[userId] ||
-    (state.budget && timestamp >= state.budget.expiresAt)
+    (state.budget?.expiresAt !== undefined &&
+      timestamp >= state.budget.expiresAt)
   )
     return denied(state, 'awaiting_admission', requestId);
   const board = state.penboard ?? EMPTY_BOARD;

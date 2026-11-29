@@ -4,9 +4,15 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import 'server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
+import { ROOT_WORKSPACE_ID, toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
+import {
+  eventRoomAccess,
+  eventRoomEnabled,
+  eventRoomRefusal,
+} from '@tuturuuu/utils/meet-event-room-contract';
+import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 
@@ -74,49 +80,86 @@ export async function getMeetCallAccessForUser(
   if (error) throw new MeetCallAccessError(500, 'Meeting lookup failed');
   if (!meeting?.creator_id)
     throw new MeetCallAccessError(404, 'Meeting not found');
-  const parleySession = sources.isParleySession
-    ? await sources.isParleySession(MEETING_APP === 'parley')
-    : await isParleySession(meetingId, MEETING_APP === 'parley');
-  if (MEETING_APP === 'parley' && !parleySession)
-    throw new MeetCallAccessError(404, 'Scenario session not found');
-  if (parleySession && MEETING_APP !== 'parley')
-    throw new MeetCallAccessError(403, 'Open this scenario in Parley');
-  if (!parleySession) {
-    const entitlement = await checkMeetQaEntitlement(meeting.id, db);
-    if (entitlement === 'unavailable')
-      throw new MeetCallAccessError(503, 'Meeting entitlement unavailable');
-    if (entitlement === 'denied')
-      throw new MeetCallAccessError(403, 'Meeting access has expired');
-  }
-  const membership = await verifyWorkspaceMembershipType({
-    supabase: db,
-    userId: user.id,
-    wsId: meeting.ws_id,
-    requiredType: 'ANY',
-  });
-  if (membership.error === 'membership_lookup_failed')
-    throw new MeetCallAccessError(500, 'Membership lookup failed');
-  const isHost = meeting.creator_id === user.id;
-  if (isHost && (!membership.ok || membership.membershipType !== 'MEMBER'))
-    throw new MeetCallAccessError(403, 'Workspace access denied');
-  if (!membership.ok) {
-    const { data: identity, error: identityError } =
-      await db.auth.admin.getUserById(meeting.creator_id);
-    if (identityError)
-      throw new MeetCallAccessError(500, 'Meeting host lookup failed');
-    const canHost = parleySession
-      ? await hasParleyAccess(meeting.creator_id)
-      : await canVerifiedAccountHostMeeting(
-          meeting.creator_id,
-          identity.user
-        ).catch(() => {
-          throw new MeetCallAccessError(
-            503,
-            'Meeting host entitlement unavailable'
-          );
-        });
-    if (!canHost)
-      throw new MeetCallAccessError(403, 'Guest access is unavailable');
+  const eventRoom =
+    meeting.ws_id === ROOT_WORKSPACE_ID
+      ? await readMeetEventRoomForCall(meetingId)
+      : null;
+  let isHost: boolean;
+  let canReadWorkspace: boolean;
+  let admission: 'open' | 'lobby';
+  if (eventRoom) {
+    if (MEETING_APP !== 'meet')
+      throw new MeetCallAccessError(404, 'Meeting not found');
+    const refusal = eventRoomRefusal(
+      eventRoom,
+      meetingId,
+      eventRoomEnabled(process.env.MEET_EVENT_ROOMS_ENABLED)
+    );
+    if (refusal)
+      throw new MeetCallAccessError(
+        refusal === 'feature_disabled' ? 503 : 410,
+        'Event room unavailable',
+        refusal
+      );
+    const access = eventRoomAccess(eventRoom, user.id);
+    if (access === 'access_denied' || access === 'sign_in_required')
+      throw new MeetCallAccessError(
+        403,
+        'Event room access denied',
+        'access_denied'
+      );
+    isHost = access === 'host';
+    canReadWorkspace = false;
+    admission =
+      access === 'participant' && eventRoom.waiting_room ? 'lobby' : 'open';
+  } else {
+    const parleySession = sources.isParleySession
+      ? await sources.isParleySession(MEETING_APP === 'parley')
+      : await isParleySession(meetingId, MEETING_APP === 'parley');
+    if (MEETING_APP === 'parley' && !parleySession)
+      throw new MeetCallAccessError(404, 'Scenario session not found');
+    if (parleySession && MEETING_APP !== 'parley')
+      throw new MeetCallAccessError(403, 'Open this scenario in Parley');
+    if (!parleySession) {
+      const entitlement = await checkMeetQaEntitlement(meeting.id, db);
+      if (entitlement === 'unavailable')
+        throw new MeetCallAccessError(503, 'Meeting entitlement unavailable');
+      if (entitlement === 'denied')
+        throw new MeetCallAccessError(403, 'Meeting access has expired');
+    }
+    const membership = await verifyWorkspaceMembershipType({
+      supabase: db,
+      userId: user.id,
+      wsId: meeting.ws_id,
+      requiredType: 'ANY',
+    });
+    if (membership.error === 'membership_lookup_failed')
+      throw new MeetCallAccessError(500, 'Membership lookup failed');
+    const creator = meeting.creator_id === user.id;
+    if (creator && (!membership.ok || membership.membershipType !== 'MEMBER'))
+      throw new MeetCallAccessError(403, 'Workspace access denied');
+    if (!membership.ok) {
+      const { data: identity, error: identityError } =
+        await db.auth.admin.getUserById(meeting.creator_id);
+      if (identityError)
+        throw new MeetCallAccessError(500, 'Meeting host lookup failed');
+      const canHost = parleySession
+        ? await hasParleyAccess(meeting.creator_id)
+        : await canVerifiedAccountHostMeeting(
+            meeting.creator_id,
+            identity.user
+          ).catch(() => {
+            throw new MeetCallAccessError(
+              503,
+              'Meeting host entitlement unavailable'
+            );
+          });
+      if (!canHost)
+        throw new MeetCallAccessError(403, 'Guest access is unavailable');
+    }
+    isHost = creator;
+    canReadWorkspace = membership.ok && membership.membershipType === 'MEMBER';
+    admission = membership.ok ? 'open' : 'lobby';
   }
   const { data: profile, error: profileError } = await Promise.resolve(
     db
@@ -163,8 +206,9 @@ export async function getMeetCallAccessForUser(
     ),
     needsDisplayName: !savedDisplayName && !profileError,
     suggestedDisplayName: displayName?.trim() ?? '',
-    admission: membership.ok ? ('open' as const) : ('lobby' as const),
-    canReadWorkspace: membership.ok && membership.membershipType === 'MEMBER',
+    admission,
+    canReadWorkspace,
+    ...(eventRoom ? { eventRoom } : {}),
     workspaceSlug: toWorkspaceSlug(meeting.ws_id, {
       personal: !!meeting.workspaces?.personal,
     }),

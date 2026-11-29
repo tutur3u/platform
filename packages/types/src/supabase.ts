@@ -16509,6 +16509,145 @@ export type Database = {
         };
         Relationships: [];
       };
+      meet_event_room_audit: {
+        Row: {
+          action: string;
+          actor_id: string;
+          event_room_id: string;
+          happened_at: string;
+          id: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id: string;
+          event_room_id: string;
+          happened_at?: string;
+          id?: never;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string;
+          event_room_id?: string;
+          happened_at?: string;
+          id?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'meet_event_room_audit_event_room_id_fkey';
+            columns: ['event_room_id'];
+            isOneToOne: false;
+            referencedRelation: 'meet_event_rooms';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      meet_event_room_calls: {
+        Row: {
+          event_room_id: string;
+          meeting_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          event_room_id: string;
+          meeting_id: string;
+        };
+        Update: {
+          event_room_id?: string;
+          meeting_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'meet_event_room_calls_event_room_id_fkey';
+            columns: ['event_room_id'];
+            isOneToOne: false;
+            referencedRelation: 'meet_event_rooms';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      meet_event_rooms: {
+        Row: {
+          access_mode: string;
+          allowlist_user_ids: string[];
+          archived_at: string | null;
+          capacity: number;
+          co_host_ids: string[];
+          created_at: string;
+          created_by: string;
+          default_activities: string[];
+          deleted_at: string | null;
+          enabled: boolean;
+          host_ids: string[];
+          id: string;
+          meeting_id: string;
+          mira: boolean;
+          pinned_qr: boolean;
+          recording: boolean;
+          short_link_id: string;
+          short_slug: string;
+          slug: string;
+          title: string;
+          transcription: boolean;
+          updated_at: string;
+          updated_by: string;
+          waiting_room: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          access_mode?: string;
+          allowlist_user_ids?: string[];
+          archived_at?: string | null;
+          capacity?: number;
+          co_host_ids?: string[];
+          created_at?: string;
+          created_by: string;
+          default_activities?: string[];
+          deleted_at?: string | null;
+          enabled?: boolean;
+          host_ids: string[];
+          id?: string;
+          meeting_id: string;
+          mira?: boolean;
+          pinned_qr?: boolean;
+          recording?: boolean;
+          short_link_id: string;
+          short_slug: string;
+          slug: string;
+          title: string;
+          transcription?: boolean;
+          updated_at?: string;
+          updated_by: string;
+          waiting_room?: boolean;
+        };
+        Update: {
+          access_mode?: string;
+          allowlist_user_ids?: string[];
+          archived_at?: string | null;
+          capacity?: number;
+          co_host_ids?: string[];
+          created_at?: string;
+          created_by?: string;
+          default_activities?: string[];
+          deleted_at?: string | null;
+          enabled?: boolean;
+          host_ids?: string[];
+          id?: string;
+          meeting_id?: string;
+          mira?: boolean;
+          pinned_qr?: boolean;
+          recording?: boolean;
+          short_link_id?: string;
+          short_slug?: string;
+          slug?: string;
+          title?: string;
+          transcription?: boolean;
+          updated_at?: string;
+          updated_by?: string;
+          waiting_room?: boolean;
+        };
+        Relationships: [];
+      };
       meet_form_creation_intents: {
         Row: {
           actor_id: string;
@@ -35522,6 +35661,21 @@ export type Database = {
       meet_attendance_erasure_ready: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      meet_event_rooms_read: {
+        Args: { p_after?: string; p_meeting_id?: string; p_slug?: string };
+        Returns: Json;
+      };
+      meet_event_rooms_write: {
+        Args: {
+          p_action: string;
+          p_actor_id: string;
+          p_adopt: boolean;
+          p_dry_run: boolean;
+          p_fields: Json;
+          p_slug: string;
+        };
+        Returns: Json;
       };
       meet_form_creation: {
         Args: { p_operation: string; p_scope: Json; p_value: Json };

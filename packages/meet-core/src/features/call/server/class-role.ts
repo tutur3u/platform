@@ -1,10 +1,12 @@
 import 'server-only';
+import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { isMeetingNotesAdmin } from '@tuturuuu/meet-core/features/meeting-ai/server/notes-admin';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 
 type ClassAccess = {
   isHost: boolean;
+  eventRoom?: EventRoomRow | null;
   canReadWorkspace: boolean;
   user: { id: string };
   meeting: { ws_id: string };
@@ -14,6 +16,14 @@ export async function resolveMeetClassRole(
   access: ClassAccess,
   options?: { required?: boolean }
 ) {
+  if (access.eventRoom) {
+    const coHost =
+      !access.isHost && access.eventRoom.co_host_ids.includes(access.user.id);
+    return {
+      coHost,
+      participantKind: access.isHost || coHost ? 'member' : 'guest',
+    } as const;
+  }
   const participantKind =
     access.isHost || access.canReadWorkspace ? 'member' : 'guest';
   if (access.isHost || !access.canReadWorkspace)

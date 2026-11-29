@@ -39,6 +39,7 @@ import {
   handleAttendanceDirectoryRequest,
   publishStoredAttendance,
 } from './attendance-directory-request';
+import { closeRoomSockets, EventRoomFence } from './event-room-fence';
 import { handleMeetClassServiceRequest } from './room-class-service';
 import {
   armRoomAlarm,
@@ -57,7 +58,10 @@ import { handleMeetRoomState } from './room-state-request';
 import { handleMeetRoomDevice } from './room-device-request';
 import { MiraShareStorage } from './mira-share-storage';
 import { privateRoomStorage } from './private-room-storage';
-import { restoreRoomSnapshot } from './restore-room-snapshot';
+import {
+  prepareRoomSnapshotForRestart,
+  restoreRoomSnapshot,
+} from './restore-room-snapshot';
 import {
   type RoomServiceState,
   roomService,
@@ -65,6 +69,7 @@ import {
 } from './room-service';
 import { runRoomSfuIntent } from './room-sfu-intent';
 import type { MeetRoomEnv } from './room-env';
+import { readForwardedRoomToken } from './token';
 import { selfOutbox } from './room-self-outbox';
 export type { MeetRoomEnv };
 const SNAPSHOT_KEY = 'snapshot';
@@ -92,10 +97,24 @@ export class MeetRoomDurableObject implements DurableObject {
       isSameRoomAudioTokenEligible(meetClassFeatures(this.env), token),
   });
   private broadcast = this.delivery.broadcast;
+  private readonly eventFence: EventRoomFence;
 
   constructor(state: DurableObjectState, env: MeetRoomEnv) {
     this.env = env;
     this.state = state;
+    this.eventFence = new EventRoomFence({
+      env,
+      read: () => this.snapshot,
+      commit: async (snapshot) => {
+        this.snapshot = snapshot;
+        await this.persist();
+        await this.scheduleMediaCleanup();
+      },
+      disconnect: () => {
+        this.broadcast([{ type: 'room.ended' }]);
+        closeRoomSockets(this.sockets(), 1000, 'event room stopped');
+      },
+    });
     state.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair('meet:ping', 'meet:pong')
     );
@@ -162,21 +181,9 @@ export class MeetRoomDurableObject implements DurableObject {
 
   async prepareForRestart() {
     await this.load();
-    const seenAt = new Date().toISOString();
-    this.snapshot.presence = Object.fromEntries(
-      Object.values(this.snapshot.presence).map((person) => [
-        person.userId,
-        { ...person, lastSeenAt: seenAt },
-      ])
-    );
-    const choices = this.snapshot.miraPrivate?.choices;
-    if (choices)
-      for (const [accountId, choice] of Object.entries(choices))
-        if (choice?.accountId !== accountId) delete choices[accountId];
+    prepareRoomSnapshotForRestart(this.snapshot);
     await this.persist();
-    for (const socket of this.sockets())
-      if (socket.readyState === WebSocket.OPEN)
-        socket.close(1012, 'service restart');
+    closeRoomSockets(this.sockets(), 1012, 'service restart');
   }
 
   private sockets = () => this.state.getWebSockets();
@@ -197,6 +204,8 @@ export class MeetRoomDurableObject implements DurableObject {
   private async scheduleEmptyRoom() {
     const deadline = selfOutbox.wakeAt(this.snapshot, this.env);
     if (deadline !== undefined) await this.scheduleSweep(deadline);
+    const policy = this.eventFence.deadline(this.sockets());
+    if (policy !== undefined) await this.scheduleSweep(policy);
   }
 
   private sfuClient() {
@@ -222,33 +231,30 @@ export class MeetRoomDurableObject implements DurableObject {
       );
 
     if (url.pathname === '/class-service')
-      return handleMeetClassServiceRequest({
-        request,
-        secret: this.env.MEET_REALTIME_TOKEN_SECRET,
-        features: meetClassFeatures(this.env),
-        snapshot: this.snapshot,
-        now: new Date().toISOString(),
-        existed: this.snapshotStored,
-        commit: async (snapshot, broadcast) => {
-          this.snapshot = snapshot;
-          await this.persist();
-          if (broadcast.length) this.broadcast(broadcast);
-        },
-        rememberRoom: (roomId) => {
-          this.roomName = roomId;
-        },
-      });
+      return this.snapshot.eventRoom
+        ? new Response(null, { status: 403 })
+        : handleMeetClassServiceRequest({
+            request,
+            secret: this.env.MEET_REALTIME_TOKEN_SECRET,
+            features: meetClassFeatures(this.env),
+            snapshot: this.snapshot,
+            now: new Date().toISOString(),
+            existed: this.snapshotStored,
+            commit: async (snapshot, broadcast) => {
+              this.snapshot = snapshot;
+              await this.persist();
+              if (broadcast.length) this.broadcast(broadcast);
+            },
+            rememberRoom: (roomId) => {
+              this.roomName = roomId;
+            },
+          });
 
-    const rawToken = request.headers.get('x-meet-token');
-    if (!rawToken) return new Response('Unauthorized', { status: 401 });
-
-    let token: MeetRealtimeTokenPayload;
-    try {
-      token = JSON.parse(rawToken) as MeetRealtimeTokenPayload;
-    } catch {
-      return new Response('Unauthorized', { status: 401 });
-    }
+    const token = readForwardedRoomToken(request.headers);
+    if (!token) return new Response('Unauthorized', { status: 401 });
     this.roomName = token.roomId;
+    const policy = this.eventFence.check(token);
+    if (policy && !(await policy)) return new Response(null, { status: 410 });
 
     if (url.pathname === '/room-service') {
       if (!token.scopes.includes('meet:server'))
@@ -258,6 +264,8 @@ export class MeetRoomDurableObject implements DurableObject {
         );
       const body = await request.json().catch(() => null);
       const action = (body as { action?: string } | null)?.action;
+      if (this.snapshot.eventRoom?.stopped)
+        return new Response(null, { status: 410 });
       const owned = await privateRoomStorage(
         this.state.storage,
         this.snapshot,
@@ -394,7 +402,7 @@ export class MeetRoomDurableObject implements DurableObject {
     this.snapshot = this.connectionState(undefined, token);
     const now = Date.now();
     await this.scheduleMediaCleanup(now);
-    if (this.snapshot.budget && !this.snapshot.ended)
+    if (this.snapshot.budget?.expiresAt !== undefined && !this.snapshot.ended)
       await this.scheduleSweep(
         expiryDeadline(this.snapshot.budget.expiresAt, now)
       );
@@ -411,6 +419,7 @@ export class MeetRoomDurableObject implements DurableObject {
     await this.persist();
 
     if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
+    if (this.snapshot.eventRoom) await this.scheduleEmptyRoom();
     this.delivery.notifyJoin(server, outcome, this.broadcast);
 
     this.delivery.sendJoinSnapshot(server, token);
@@ -430,6 +439,8 @@ export class MeetRoomDurableObject implements DurableObject {
       return;
     }
 
+    const policy = this.eventFence.check(token);
+    if (policy && !(await policy)) return;
     if (!isMeetMessageWithinLimit(raw)) {
       this.delivery.sendTo(socket, {
         error: 'message_too_large',
@@ -582,6 +593,8 @@ export class MeetRoomDurableObject implements DurableObject {
   async alarm() {
     await this.load(true);
     const now = Date.now();
+    if (this.eventFence.deadline(this.sockets()) !== undefined)
+      await this.eventFence.check();
     if (
       await wakeAttendanceCopies({
         env: this.env,

@@ -1,3 +1,11 @@
+import {
+  eventRoomAccess,
+  eventRoomEnabled,
+  eventRoomRefusal,
+  eventRoomTokenPolicy,
+} from '@tuturuuu/utils/meet-event-room-contract';
+import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
   getMeetRoomCapacityLimits,
@@ -99,6 +107,44 @@ export async function POST(request: Request, { params }: Params) {
     }
     const body = parsed.data;
     const wsId = await normalizeWorkspaceId(rawWsId, auth.supabase);
+    if (wsId === ROOT_WORKSPACE_ID && z.uuid().safeParse(meetingId).success) {
+      const room = await readMeetEventRoomForCall(meetingId);
+      if (room) {
+        const refusal = eventRoomRefusal(
+          room,
+          meetingId,
+          eventRoomEnabled(process.env.MEET_EVENT_ROOMS_ENABLED)
+        );
+        if (refusal)
+          return NextResponse.json(
+            { error: refusal },
+            { status: refusal === 'feature_disabled' ? 503 : 410 }
+          );
+        const access = eventRoomAccess(room, auth.user.id);
+        if (access === 'access_denied' || access === 'sign_in_required')
+          return NextResponse.json({ error: 'access_denied' }, { status: 403 });
+        const userId = body.deviceId
+          ? await meetDeviceIdentity(auth.user.id, body.deviceId)
+          : await meetAccountDeviceIdentity(auth.user.id, wsId, meetingId);
+        const signed = signMeetJoinToken({
+          accountId: auth.user.id,
+          admission:
+            access === 'participant' && room.waiting_room ? 'lobby' : 'open',
+          coHost: access === 'cohost',
+          displayName: getDisplayName(auth.user),
+          eventRoom: eventRoomTokenPolicy(room),
+          maxParticipants: room.capacity,
+          meetingApp: 'meet',
+          meetingId,
+          mode: 'call',
+          role: access === 'host' ? 'host' : 'speaker',
+          participantKind: access === 'participant' ? 'guest' : 'member',
+          userId,
+          wsId,
+        });
+        return await finishToken(signed, body);
+      }
+    }
     const membership = await verifyWorkspaceMembershipType({
       supabase: auth.supabase,
       userId: auth.user.id,
@@ -205,50 +251,7 @@ export async function POST(request: Request, { params }: Params) {
       wsId,
     });
 
-    if (body.deviceId && body.joinMode !== 'additional') {
-      const endpoint = new URL(getMeetRealtimeUrl());
-      endpoint.protocol = endpoint.protocol === 'wss:' ? 'https:' : 'http:';
-      endpoint.pathname = '/room-device';
-      endpoint.search = '';
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${signed.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ mode: body.joinMode }),
-        signal: AbortSignal.timeout(5000),
-      }).catch((error: unknown) => {
-        console.warn('Meet device connection check unavailable', {
-          kind: error instanceof Error ? error.name : 'unknown',
-        });
-        return null;
-      });
-      if (!response?.ok) {
-        return NextResponse.json(
-          { error: 'Meeting connection unavailable' },
-          { status: 503, headers: { 'Retry-After': '2' } }
-        );
-      }
-      const policy = (await response.json()) as { otherDeviceCount: number };
-      if (!body.joinMode && policy.otherDeviceCount) {
-        return NextResponse.json({
-          requiresDeviceChoice: true,
-          otherDeviceCount: policy.otherDeviceCount,
-        });
-      }
-    }
-
-    return NextResponse.json({
-      requiresDeviceChoice: false,
-      expiresAt: signed.expiresAt.toISOString(),
-      limits: signed.payload.limits,
-      mode: signed.payload.mode,
-      realtimeUrl: getMeetRealtimeUrl(),
-      role: signed.payload.role,
-      roomId: signed.payload.roomId,
-      token: signed.token,
-    });
+    return await finishToken(signed, body);
   } catch (error) {
     if (error instanceof MeetClassroomPolicyError)
       return NextResponse.json(
@@ -265,4 +268,54 @@ export async function POST(request: Request, { params }: Params) {
       { status: 500 }
     );
   }
+}
+
+async function finishToken(
+  signed: ReturnType<typeof signMeetJoinToken>,
+  body: z.infer<typeof requestSchema>
+) {
+  if (body.deviceId && body.joinMode !== 'additional') {
+    const endpoint = new URL(getMeetRealtimeUrl());
+    endpoint.protocol = endpoint.protocol === 'wss:' ? 'https:' : 'http:';
+    endpoint.pathname = '/room-device';
+    endpoint.search = '';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${signed.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ mode: body.joinMode }),
+      signal: AbortSignal.timeout(5000),
+    }).catch((error: unknown) => {
+      console.warn('Meet device connection check unavailable', {
+        kind: error instanceof Error ? error.name : 'unknown',
+      });
+      return null;
+    });
+    if (!response?.ok) {
+      return NextResponse.json(
+        { error: 'Meeting connection unavailable' },
+        { status: 503, headers: { 'Retry-After': '2' } }
+      );
+    }
+    const policy = (await response.json()) as { otherDeviceCount: number };
+    if (!body.joinMode && policy.otherDeviceCount) {
+      return NextResponse.json({
+        requiresDeviceChoice: true,
+        otherDeviceCount: policy.otherDeviceCount,
+      });
+    }
+  }
+
+  return NextResponse.json({
+    requiresDeviceChoice: false,
+    expiresAt: signed.expiresAt.toISOString(),
+    limits: signed.payload.limits,
+    mode: signed.payload.mode,
+    realtimeUrl: getMeetRealtimeUrl(),
+    role: signed.payload.role,
+    roomId: signed.payload.roomId,
+    token: signed.token,
+  });
 }

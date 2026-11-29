@@ -202,6 +202,7 @@ describe('isTrustedRealtimeServiceRequest', () => {
       EXPORT,
       SOURCE,
       DOCUMENT,
+      '/api/v1/realtime/meet/event-room-policy',
       PROGRAMMING,
       WHITEBOARD,
     ]);

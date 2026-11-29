@@ -232,7 +232,8 @@ export function applyUpskiiPresentation(
     state.ended ||
     !state.presence[userId] ||
     state.waiting[userId] ||
-    (state.budget && timestamp >= state.budget.expiresAt)
+    (state.budget?.expiresAt !== undefined &&
+      timestamp >= state.budget.expiresAt)
   )
     return denied(state, 'awaiting_admission', requestId);
   if (message.type === 'upskii.present.read')

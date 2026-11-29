@@ -1,3 +1,4 @@
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { canMeetRealtimePublish } from '@tuturuuu/realtime/meet';
 import { verifyMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ function createRouteMocks() {
     },
     duration: vi.fn().mockResolvedValue(36000),
     capacity: vi.fn().mockResolvedValue({}),
+    eventRoom: vi.fn(),
     entitlement: vi.fn().mockResolvedValue('allowed'),
     parley: vi.fn().mockResolvedValue(false),
     normalizeWorkspaceId: vi.fn(),
@@ -35,6 +37,10 @@ function createRouteMocks() {
     verifyWorkspaceMembershipType: vi.fn(),
   };
 }
+
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: (id: string) => mocks.eventRoom(id),
+}));
 
 vi.mock('@tuturuuu/utils/meet-qa-entitlement', () => ({
   checkMeetQaEntitlement: (id: string) => mocks.entitlement(id),
@@ -127,6 +133,7 @@ async function requestToken(body: unknown) {
 describe('Meet realtime token route', () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    vi.unstubAllEnvs();
   });
   beforeEach(() => {
     globalThis.fetch = originalFetch;
@@ -145,6 +152,53 @@ describe('Meet realtime token route', () => {
       user: { email: 'member@example.com', id: MEMBER_ID },
     });
     mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
+  });
+
+  it('signs unlimited duration and capacity from the stored event room', async () => {
+    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+    mocks.normalizeWorkspaceId.mockResolvedValue(ROOT_WORKSPACE_ID);
+    mocks.eventRoom.mockResolvedValue({
+      meeting_id: MEETING_ID,
+      host_ids: [MEMBER_ID],
+      co_host_ids: [],
+      enabled: true,
+      capacity: 100,
+      waiting_room: true,
+      access_mode: 'signed_in',
+      recording: false,
+      transcription: false,
+      mira: false,
+      pinned_qr: true,
+      default_activities: [],
+    });
+    const response = await requestToken({ mode: 'webinar', role: 'viewer' });
+    expect(response.status).toBe(200);
+    const payload = verifyMeetRealtimeToken(
+      (await response.json()).token,
+      TOKEN_SECRET
+    );
+    expect(payload).toMatchObject({
+      mode: 'call',
+      role: 'host',
+      eventRoom: { pinnedQr: true },
+      limits: { maxParticipants: 100, maxPublishers: 100, maxViewers: 100 },
+    });
+    expect(payload?.limits.maxRoomDurationSeconds).toBeUndefined();
+    expect(mocks.duration).not.toHaveBeenCalled();
+    expect(mocks.capacity).not.toHaveBeenCalled();
+  });
+
+  it('ignores a client-supplied event-room claim for an ordinary call', async () => {
+    const response = await requestToken({
+      mode: 'call',
+      eventRoom: { pinnedQr: true },
+    });
+    const payload = verifyMeetRealtimeToken(
+      (await response.json()).token,
+      TOKEN_SECRET
+    );
+    expect(payload?.eventRoom).toBeUndefined();
+    expect(payload?.limits.maxRoomDurationSeconds).toBe(36000);
   });
 
   it.each([

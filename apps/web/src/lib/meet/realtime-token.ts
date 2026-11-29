@@ -42,6 +42,11 @@ export function signMeetJoinToken(input: {
   maxParticipants?: number;
   maxPublishers?: number;
   maxViewers?: number;
+  eventRoom?: ReturnType<
+    typeof import('@tuturuuu/utils/meet-event-room-contract').eventRoomTokenPolicy
+  >;
+  coHost?: boolean;
+  participantKind?: 'member' | 'guest';
   displayName?: string;
   meetingApp?: 'meet' | 'parley';
   meetingId: string;
@@ -55,6 +60,8 @@ export function signMeetJoinToken(input: {
     // Hosts never wait; everyone else defaults to the room's lobby policy.
     admission: input.role === 'host' ? 'open' : (input.admission ?? 'open'),
     displayName: input.displayName,
+    eventRoom: input.eventRoom,
+    participantKind: input.participantKind,
     exp: Math.floor(expiresAt.getTime() / 1000),
     limits: {
       maxRoomDurationSeconds: input.maxRoomDurationSeconds,
@@ -81,6 +88,7 @@ export function signMeetJoinToken(input: {
     roomId: `${input.wsId}:${input.meetingId}`,
     scopes: [
       ...getMeetRealtimeScopesForRole(input.role),
+      ...(input.coHost && input.role !== 'host' ? ['class:cohost'] : []),
       ...(input.service ? ['meet:server'] : []),
     ],
     userId: input.userId,

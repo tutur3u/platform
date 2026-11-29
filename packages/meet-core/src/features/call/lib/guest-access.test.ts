@@ -5,6 +5,9 @@ const { entitlementRpc, eventRpc } = vi.hoisted(() => ({
   eventRpc: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: async () => null,
+}));
 vi.mock('../server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('fixture-ip') ?? undefined,

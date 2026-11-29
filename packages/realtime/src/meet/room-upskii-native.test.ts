@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
 import { createMeetPresence, createMeetRoomSnapshot } from './room';
+import { startRoomBudget } from './room-budget';
 import type { RoomServiceState } from './room-service';
 import {
   applyRoomUpskiiNative,
@@ -106,6 +107,28 @@ describe('native Upskii room authorization', () => {
         canReview: true,
       }
     );
+  });
+
+  it('honors finite budgets and allows an event room without a budget expiry', () => {
+    const time = Date.parse(now);
+    const timed = startRoomBudget(snapshot, host, time);
+    const event = startRoomBudget(
+      { ...snapshot, eventRoom: { roomId: host.roomId, checkedUntil: time } },
+      host,
+      time
+    );
+    const expiresAt = timed.budget?.expiresAt;
+    if (expiresAt === undefined)
+      throw new Error('Expected a finite room budget');
+    expect(
+      run(student, context, timed, connected, undefined, expiresAt)?.status
+    ).toBe(403);
+    expect(event.budget?.expiresAt).toBeUndefined();
+    expect(
+      run(student, context, event, connected, undefined, expiresAt)?.body
+    ).toMatchObject({
+      itemId: 'assessment-1',
+    });
   });
 
   it('notifies the host about a request and only the selected learner about approval', () => {

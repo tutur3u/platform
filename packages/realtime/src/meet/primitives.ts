@@ -120,6 +120,19 @@ export const meetRealtimeTokenPayloadSchema = z.object({
   eventHost: z.literal(true).optional(),
   /** Issued only to a verified Tuturuuu staff session for staff-gated trials. */
   sameRoomAudioStaff: z.literal(true).optional(),
+  eventRoom: z
+    .object({
+      waitingRoom: z.boolean(),
+      allowAnonymousGuests: z.boolean(),
+      recording: z.boolean(),
+      transcription: z.boolean(),
+      mira: z.boolean(),
+      pinnedQr: z.boolean(),
+      defaultActivity: z
+        .enum(['polls', 'forms', 'timer', 'whiteboard'])
+        .optional(),
+    })
+    .optional(),
   /** Browser proof bound to the event expiry. It carries no auto-admit authority. */
   guestEventProof: z.number().int().positive().optional(),
   guestTurnstileVerified: z.literal(true).optional(),

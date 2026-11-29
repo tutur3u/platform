@@ -117,12 +117,12 @@ declare
   destination constant text := 'https://tuturuuu.com/meet/e/' || p_slug;
   current_room private.meet_event_rooms;
   proposed private.meet_event_rooms;
-  alias public.shortened_links;
+  link_row public.shortened_links;
   alias_id uuid;
   active_call_id uuid;
 begin
   if not public.is_org_member(p_actor_id, root_id)
-    or not public.has_workspace_permission(root_id, p_actor_id, 'manage_workspace_roles')
+    or not public.has_workspace_permission(root_id, p_actor_id, 'admin')
   then
     return jsonb_build_object('error', 'forbidden');
   end if;
@@ -159,24 +159,27 @@ begin
   end if;
 
   if p_action = 'create' then
-    select * into alias from public.shortened_links where slug = proposed.short_slug for update;
-    if alias.id is null and p_adopt then
+    if proposed.short_slug is null or proposed.short_slug = 'edufest' then
+      return jsonb_build_object('error', 'invalid_input');
+    end if;
+    select * into link_row from public.shortened_links where slug = proposed.short_slug for update;
+    if link_row.id is null and p_adopt then
       return jsonb_build_object('error', 'alias_not_found');
     end if;
-    if alias.id is null and not p_dry_run then
+    if link_row.id is null and not p_dry_run then
       insert into public.shortened_links (slug, link, domain, ws_id, creator_id)
       values (proposed.short_slug, destination, 'tuturuuu.com', root_id, p_actor_id)
       on conflict (slug) do nothing;
-      select * into strict alias from public.shortened_links where slug = proposed.short_slug for update;
+      select * into strict link_row from public.shortened_links where slug = proposed.short_slug for update;
     end if;
-    if alias.id is not null and (
-      alias.link <> destination or alias.expires_at is not null
-      or alias.password_hash is not null or alias.meet_meeting_id is not null
-      or exists (select 1 from private.meet_event_rooms where short_link_id = alias.id)
+    if link_row.id is not null and (
+      link_row.link <> destination or link_row.expires_at is not null
+      or link_row.password_hash is not null or link_row.meet_meeting_id is not null
+      or exists (select 1 from private.meet_event_rooms where short_link_id = link_row.id)
     ) then
       return jsonb_build_object('error', 'alias_conflict');
     end if;
-    alias_id := alias.id;
+    alias_id := link_row.id;
   end if;
 
   if p_dry_run then return jsonb_build_object('dryRun', true); end if;

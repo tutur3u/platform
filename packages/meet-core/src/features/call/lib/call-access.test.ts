@@ -25,6 +25,9 @@ vi.mock('@tuturuuu/meet-core/runtime', () => ({
   },
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: async () => null,
+}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.user,
 }));

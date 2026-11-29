@@ -10,6 +10,7 @@ async function readGuestRemovalStatus(
 ): Promise<RemovalStatus> {
   const session = await getMeetCallSession({
     guest: true,
+    eventRoom: access.eventRoom,
     displayName: access.displayName,
     isHost: false,
     admission: access.admission,

@@ -37,6 +37,7 @@ export function getGlobalHelp() {
     '  accounts <command>          manage staff and disposable fleet accounts',
     '  qa <account issue|session|list|cleanup|users>  disposable QA accounts and sessions',
     '  ai models                  list, inspect, and manage AI models',
+    '  meet rooms                 manage persistent Meet event rooms (platform admins)',
     '  employees create <address> --name <name>  staff account with a mailbox',
     '  calendar <events|schedule|sources|calendars|categories|accounts|auth|provider-calendars|connections>',
     '  finance <wallets|checkpoints|transactions|transfers|categories|tags|budgets|recurring>',

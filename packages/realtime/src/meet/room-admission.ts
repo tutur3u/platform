@@ -1,8 +1,5 @@
-import {
-  acceptsMeetGuestProof,
-  activeMeetEvent,
-  MEET_EVENT_GUEST_LIMIT,
-} from './event-admission';
+import { roomJoinCapacityReached } from './event-room-controls';
+import { acceptsMeetGuestProof, activeMeetEvent } from './event-admission';
 import {
   attendanceIdentity,
   attendancePatch,
@@ -137,33 +134,7 @@ export function admitOrHold(
       features
     );
 
-  if (event && token.guest) {
-    const occupied = [
-      ...Object.values(state.presence),
-      ...Object.values(state.waiting),
-    ];
-    if (
-      occupied.some(
-        (person) =>
-          person.guest &&
-          person.userId !== token.userId &&
-          (person.accountId ?? person.userId) === accountId
-      )
-    )
-      return outcome(state, {
-        reply: [{ type: 'error', error: 'participant_limit_reached' }],
-        disconnect: [token.userId],
-      });
-  }
-  if (
-    event &&
-    token.guest &&
-    !state.presence[token.userId] &&
-    !state.waiting[token.userId] &&
-    Object.values(state.presence).filter((person) => person.guest).length +
-      Object.values(state.waiting).filter((person) => person.guest).length >=
-      MEET_EVENT_GUEST_LIMIT
-  )
+  if (roomJoinCapacityReached(state, token, event))
     return outcome(state, {
       reply: [{ type: 'error', error: 'participant_limit_reached' }],
       disconnect: [token.userId],
@@ -406,6 +377,17 @@ function decideParticipant(
   }
 
   if (state.budget) state = startRoomBudget(state, token, nowMs);
+  if (
+    state.eventRoom &&
+    !state.waiting[token.userId] &&
+    !state.presence[token.userId] &&
+    Object.keys(state.waiting).length + Object.keys(state.presence).length >=
+      (token.limits.maxParticipants ?? 0)
+  )
+    return outcome(state, {
+      reply: [{ type: 'error', error: 'participant_limit_reached' }],
+      disconnect: [token.userId],
+    });
   const role = pending.role;
   if (!role) return denied(state, 'awaiting_admission', requestId);
   const capacityError = roomCapacityError(state, token, targetId, role);
@@ -477,9 +459,10 @@ function decideParticipant(
       {
         message: {
           admitted: true,
-          roomExpiresAt: next.budget
-            ? new Date(next.budget.expiresAt).toISOString()
-            : undefined,
+          roomExpiresAt:
+            next.budget?.expiresAt !== undefined
+              ? new Date(next.budget.expiresAt).toISOString()
+              : undefined,
           decidedBy: userId,
           ...(role === 'viewer' ? { role } : {}),
           type: 'admission.result',

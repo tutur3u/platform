@@ -1,3 +1,4 @@
+import { eventRoomAllowsOperation } from './event-room-controls';
 import {
   attendanceIdentity,
   attendancePatch,
@@ -112,6 +113,12 @@ function dispatchMeetRoomCommand(
   if (sealed !== state.attendance)
     state = { ...state, attendance: sealed ?? [] };
   state = accountRoomTime(state, Date.parse(now));
+  if (!eventRoomAllowsOperation(token, message.type))
+    return denied(
+      state,
+      'permission_denied',
+      'requestId' in message ? message.requestId : undefined
+    );
   const expired = expireRoomBudget(state, Date.parse(now), classFeatures);
   if (expired) return expired;
   if (state.ended)

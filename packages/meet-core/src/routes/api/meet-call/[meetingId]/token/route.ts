@@ -58,15 +58,16 @@ export async function POST(
       });
     const { user, meeting, isHost, admission, displayName, avatarUrl, guest } =
       resolved;
+    const eventRoom = resolved.eventRoom;
     const eventGuest = resolved.guest && Boolean(resolved.eventExpiresAt);
     const deviceId = eventGuest ? undefined : requestedDeviceId;
     const classRole = await resolveMeetClassRole(resolved);
     // Both plan lookups run together; the participant's is bounded.
     const [maxRoomDurationSeconds, streamTier] = await Promise.all([
-      getHostMeetingDurationSeconds(meeting.creator_id),
+      eventRoom ? undefined : getHostMeetingDurationSeconds(meeting.creator_id),
       guest ? ('free' as const) : getParticipantStreamTier(user.id),
     ]);
-    const canHostEvent = isHost && MEETING_APP === 'meet';
+    const canHostEvent = !eventRoom && isHost && MEETING_APP === 'meet';
     const verifiedStaff =
       !resolved.guest &&
       (canHostEvent || isMeetSameRoomAudioEnabled()) &&
@@ -107,6 +108,7 @@ export async function POST(
       ...(guest && 'turnstileVerified' in resolved && resolved.turnstileVerified
         ? { guestTurnstileVerified: true as const }
         : {}),
+      eventRoom,
       coHost: classRole.coHost,
       participantKind: classRole.participantKind,
       maxRoomDurationSeconds,
@@ -168,6 +170,9 @@ export async function POST(
   } catch (error) {
     return Response.json(
       {
+        ...(error instanceof MeetCallAccessError && error.code
+          ? { code: error.code }
+          : {}),
         error:
           error instanceof MeetCallAccessError
             ? error.message
