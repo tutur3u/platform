@@ -28,6 +28,7 @@ import {
 import { createLiveQaClient } from '../../src/features/call/tools/live-activities/qa/qa-store';
 import { PresenceSceneFixture } from './presence-scene';
 import { PrivateAppsFixtureScene } from './private-apps-scene';
+import { StageOverlayScene } from './stage-overlay-scene';
 
 const SettingsScene = lazy(() =>
   import('./settings-scene').then((module) => ({
@@ -308,7 +309,9 @@ createRoot(document.getElementById('root')!).render(
         timeZone="UTC"
       >
         <TooltipProvider>
-          {scene === 'mira-draft' ? (
+          {scene === 'stage-overlay' ? (
+            <StageOverlayScene params={params} />
+          ) : scene === 'mira-draft' ? (
             <MiraDraftScene role={isHost ? 'host' : 'guest'} />
           ) : scene === 'settings' ? (
             <Suspense fallback={null}>
