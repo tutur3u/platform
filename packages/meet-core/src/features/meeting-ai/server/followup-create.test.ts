@@ -18,7 +18,9 @@ vi.mock('@tuturuuu/utils/ai-data-consent-store', () => ({
 vi.mock('./followup-event', () => ({
   prepareCalendarFollowup: mock.prepareEvent,
 }));
-vi.mock('./workspace-gate', () => ({ meetAiAvailable: mock.gate }));
+vi.mock('./transcription-availability', () => ({
+  readMeetTranscriptionAvailability: mock.gate,
+}));
 vi.mock('./followup-context', () => ({ followupAccess: mock.access }));
 vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
   createMeetWorkspaceTools: mock.tools,
@@ -76,8 +78,8 @@ const request = (body: unknown = input, origin = 'https://meet.tuturuuu.com') =>
     }
   );
 beforeEach(() => {
-  vi.clearAllMocks();
-  mock.gate.mockResolvedValue(true);
+  vi.resetAllMocks();
+  mock.gate.mockResolvedValue({ available: true });
   mock.access.mockResolvedValue({
     db: {},
     user: { id: userId },
@@ -116,7 +118,7 @@ it('uses the verified actor and reviewed destination, then stores a private rece
   );
 });
 it('denies follow-up creation outside the Meet AI workspace gate before any write', async () => {
-  mock.gate.mockResolvedValue(false);
+  mock.gate.mockResolvedValue({ available: false, reason: 'audience' });
   await expect(createFollowup(request(), params)).rejects.toMatchObject({
     status: 403,
   });
@@ -257,8 +259,8 @@ it('prepares the reviewed UTC event for the primary calendar and saves it only a
   expect(result.url).toBe(`https://calendar.tuturuuu.com/${wsId}`);
 });
 
-it('lets the Meet host create a manual task outside the notes pilot with a canonical backlink', async () => {
-  mock.gate.mockResolvedValue(false);
+it('lets the Meet host create a manual task without Meet AI workspace acceptance with a canonical backlink', async () => {
+  mock.gate.mockResolvedValue({ available: false, reason: 'audience' });
   const access = await mock.access();
   mock.access.mockResolvedValue({ ...access, canManage: true });
   await createFollowup(request({ ...input, source: 'manual' }), params);

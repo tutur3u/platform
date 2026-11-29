@@ -227,7 +227,7 @@ it('still shows the line when session storage is blocked', () => {
   set.mockRestore();
 });
 
-it('names the workspace 18+ setting, not a generic refusal, when @mira is off for the workspace', async () => {
+it('shows a neutral refusal to participants when Room Mira is off for the workspace', async () => {
   f.ask.mockRejectedValue(
     Object.assign(new Error('Room Mira needs the workspace 18+ setting'), {
       status: 403,
@@ -244,8 +244,10 @@ it('names the workspace 18+ setting, not a generic refusal, when @mira is off fo
   });
   fireEvent.click(screen.getByRole('button', { name: call.send }));
   const alert = await screen.findByRole('alert');
-  await waitFor(() => expect(alert.textContent).toContain(adults.ask_owner));
   expect(alert.textContent).toContain(adults.workspace_off);
+  expect(
+    screen.queryByRole('button', { name: adults.accept_workspace_terms })
+  ).toBeNull();
   expect(alert.textContent).not.toContain(call.assistant_private_only);
   // Private Mira needs the same setting, so it is not offered as a way out.
   expect(screen.queryByRole('button', { name: call.personal_chat })).toBeNull();

@@ -33,7 +33,8 @@ export const phaseAModules = {
     MeetCallAccessError: class extends Error {
       constructor(
         public status: number,
-        message: string
+        message: string,
+        public code?: string
       ) {
         super(message);
       }
@@ -66,7 +67,10 @@ export const phaseAModules = {
         );
       } catch (error) {
         return Response.json(
-          { error: (error as Error).message },
+          {
+            error: (error as Error).message,
+            code: (error as { code?: string }).code,
+          },
           { status: (error as { status?: number }).status ?? 500 }
         );
       }

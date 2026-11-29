@@ -1502,21 +1502,21 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "04ed68c4645e8f34e8475674eae40027defb7398479dadbf1fd326cf1041ee85",
+      "digest": "2d799b9f15bd538b9a1ba3ad03e8efd7d55788818a972d306cb01da0af924be6",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/d7931246ed55a9067673429c41c477bc11b56c8f",
-        "reason": "Meet Realtime adds the MEET_MEDIA_CLEANUP_DISABLED stop fence variable alongside existing bindings and vars so operators can halt room media cleanup retries and alarms. Wrangler usage counts and the publication path are unchanged."
+        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
+        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "9260c87bad1e33caa06b1dff0cd62f5a42c3c8609e809cc07854ca139fe2eff6",
+      "digest": "5e51e92b05b641011e532150d3e1e26eee993b336ef6f9ef72b69c5257a6b555",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/d7931246ed55a9067673429c41c477bc11b56c8f",
-        "reason": "Meet Realtime staging adds the MEET_MEDIA_CLEANUP_DISABLED stop fence variable in parity with production. Wrangler usage counts and the publication path are unchanged."
+        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
+        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
       }
     },
     "apps/meet/.gitignore": {
@@ -1552,11 +1552,11 @@
     "apps/meet/wrangler.legacy.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "5723ede9b6a7252b8815d737686f9d12fccdb84c133730c7f4df4281ee54733f",
+      "digest": "aedfba1a4eddff1d910ed4bea57027accb2ee83ce125efb14cdac8e8f9625542",
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/03c2c12af601f2bd50ae21f83b2f8ba6209b6e9f",
-        "reason": "The committed class timer flag changes from false to true. The existing tool, target and number of occurrences are unchanged."
+        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
+        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
       }
     },
     "apps/mind/.gitignore": {

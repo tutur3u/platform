@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
 
 import { getCloudflareContext } from '@opennextjs/cloudflare';
@@ -13,6 +14,7 @@ const ws = '00000000-0000-4000-8000-0000000000aa';
 const other = '00000000-0000-4000-8000-0000000000bb';
 const on = {
   MEET_AI_DISABLED: 'false',
+  MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
   MEET_AI_PER_SPEAKER: 'true',
   MEET_AI_PER_SPEAKER_WORKSPACES: ` ${ws.toUpperCase()} , ${other}`,
 };

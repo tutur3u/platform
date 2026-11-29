@@ -116,6 +116,24 @@ it('does not admit an unattested team or guest even when a choice exists', async
   ).toBe(403);
   expect(f.fetch).not.toHaveBeenCalled();
 });
+it.each([
+  { action: 'start', mode: 'personal', timezone: 'UTC' },
+  { action: 'resume', sessionId },
+])(
+  'returns the stable workspace refusal if Live detects a withdrawal during $action',
+  async (action) => {
+    f.fetch.mockResolvedValueOnce(
+      Response.json({ code: 'MIRA_WORKSPACE_UNAVAILABLE' }, { status: 403 })
+    );
+    const response = await call(live, action);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: 'MIRA_WORKSPACE_UNAVAILABLE',
+    });
+    expect(f.sign).not.toHaveBeenCalled();
+  }
+);
+
 it('records mute only after private stop succeeds, and never mints a token for a choice', async () => {
   f.sessions = [sessionId];
   const response = await call(live, {

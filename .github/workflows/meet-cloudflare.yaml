@@ -5,7 +5,6 @@ on:
     paths:
       - 'scripts/safe-fs.js'
       - 'scripts/check-meet-ai-containment*'
-      - 'scripts/meet-ai-env-guard.test.js'
       - 'apps/meet/**'
       - 'apps/meet-realtime/**'
       - 'apps/web/src/lib/meet/**'
@@ -47,7 +46,6 @@ on:
     paths:
       - 'scripts/safe-fs.js'
       - 'scripts/check-meet-ai-containment*'
-      - 'scripts/meet-ai-env-guard.test.js'
       - 'apps/meet/**'
       - 'apps/meet-realtime/**'
       - 'apps/web/src/lib/meet/**'
@@ -180,7 +178,7 @@ jobs:
         run: bun run --silent scripts/ci/generate-build-metadata.ts
       - name: Enforce SR-919 Meet AI containment
         run: |
-          node --test scripts/check-meet-ai-containment.test.js scripts/meet-ai-env-guard.test.js
+          node --test scripts/check-meet-ai-containment.test.js scripts/check-meet-ai-containment-env.test.js
           node scripts/check-meet-ai-containment.js
       - name: Test build identity and workflow ordering
         run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs

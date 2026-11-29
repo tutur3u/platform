@@ -51,7 +51,10 @@ it('refuses a native start or resume without Mira AI data consent before any Liv
   for (const body of [start, { action: 'resume', sessionId }]) {
     const response = await send(body, true);
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'ai_consent_required' });
+    expect(await response.json()).toEqual({
+      error: 'ai_consent_required',
+      code: 'ai_consent_required',
+    });
   }
   expect(consent.lookup).toHaveBeenCalledWith(actorId, undefined);
   expect(f.cloudflare).not.toHaveBeenCalled();

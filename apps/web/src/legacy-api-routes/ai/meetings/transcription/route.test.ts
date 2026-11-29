@@ -25,9 +25,6 @@ vi.mock('@ai-sdk/google', () => ({
   createGoogleGenerativeAI: mocks.googleProvider,
 }));
 vi.mock('ai', () => ({ generateText: mocks.generateText }));
-vi.mock('../transcription/meet-ai-gate', () => ({
-  isMeetAiEnabledOnWeb: mocks.isMeetAiEnabledOnWeb,
-}));
 vi.mock('../transcription/meet-ai-usage-limit', () => ({
   limitMeetAiUsageOnWeb: mocks.limitMeetAiUsageOnWeb,
 }));

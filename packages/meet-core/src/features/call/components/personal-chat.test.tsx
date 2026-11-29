@@ -174,7 +174,9 @@ it('sends the workspace owner to the Mira settings when the workspace has not de
     attestedByCurrentUser: false,
   });
   refuseForWorkspace();
-  fireEvent.click(await screen.findByRole('button', { name: 'open_settings' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'accept_workspace_terms' })
+  );
   expect(openSettings).toHaveBeenCalledExactlyOnceWith('mira');
   expect(readAudience).toHaveBeenCalledWith('workspace');
   expect(screen.getByRole('alert').textContent).toContain('workspace_off');
@@ -184,12 +186,14 @@ it('sends the workspace owner to the Mira settings when the workspace has not de
   expect(setChoice).not.toHaveBeenCalled();
 });
 
-it('tells a member to ask the workspace owner when the workspace has not declared 18+', async () => {
+it('shows a member a neutral refusal when workspace acceptance is missing', async () => {
   readAudience.mockRejectedValue(new InternalApiError('Denied', 403));
   refuseForWorkspace();
-  await screen.findByText('ask_owner');
+  await screen.findByText('workspace_off');
   expect(screen.getByRole('alert').textContent).toContain('workspace_off');
-  expect(screen.queryByRole('button', { name: 'open_settings' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'accept_workspace_terms' })
+  ).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
   expect(openSettings).not.toHaveBeenCalled();
   expect(setChoice).not.toHaveBeenCalled();

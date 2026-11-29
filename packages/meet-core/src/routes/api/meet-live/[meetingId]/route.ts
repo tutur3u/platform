@@ -26,6 +26,7 @@ import {
 import { requireMeetAiDataConsent } from '../../../../features/call/server/ai-data-consent';
 import { canDraftMiraActivity } from '../../../../features/call/server/live-activities/mira-activity-draft-permission';
 import { readMiraDemoAuthority } from '../../../../features/live-assistant/server/demo-authority';
+import { MIRA_WORKSPACE_UNAVAILABLE } from '../../../../features/live-assistant/workspace-acceptance';
 import { privateMiraBillingWorkspace } from '../../../../features/live-assistant/server/mira-billing';
 import {
   readPrivateMiraChoice,
@@ -59,6 +60,24 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('stop'), sessionId: z.uuid() }),
   privateMiraShareCommand,
 ]);
+async function requireLiveResponse(
+  response: Pick<Response, 'ok' | 'status' | 'json'>,
+  status: number,
+  message: string
+) {
+  if (response.ok) return;
+  if (response.status === 403) {
+    const refusal = await response.json().catch(() => null);
+    if (refusal?.code === MIRA_WORKSPACE_UNAVAILABLE)
+      throw new MeetCallAccessError(
+        403,
+        'Meet AI is temporarily unavailable',
+        MIRA_WORKSPACE_UNAVAILABLE
+      );
+  }
+  throw new MeetCallAccessError(status, message);
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ meetingId: string }> }
@@ -184,7 +203,7 @@ export async function POST(
         403,
         'Meet AI is temporarily unavailable',
         authority?.reason === 'workspace'
-          ? 'MIRA_WORKSPACE_UNAVAILABLE'
+          ? MIRA_WORKSPACE_UNAVAILABLE
           : undefined
       );
     if (
@@ -221,11 +240,11 @@ export async function POST(
           action: command.action,
         }),
       });
-      if (!response.ok)
-        throw new MeetCallAccessError(
-          response.status,
-          'Assistant session unavailable'
-        );
+      await requireLiveResponse(
+        response,
+        response.status,
+        'Assistant session unavailable'
+      );
       if (command.action === 'stop') return { ok: true };
       const claims = (await response.json()) as LiveSessionClaims;
       if (
@@ -296,8 +315,11 @@ export async function POST(
           }),
         }
       );
-      if (!initialized.ok)
-        throw new MeetCallAccessError(503, 'Assistant session unavailable');
+      await requireLiveResponse(
+        initialized,
+        503,
+        'Assistant session unavailable'
+      );
       await callRoomService(access, {
         action: 'mira.private.register',
         sessionId: claims.sessionId,
@@ -328,8 +350,7 @@ export async function POST(
           action: 'resume',
         }),
       });
-      if (!ready.ok)
-        throw new MeetCallAccessError(409, 'Assistant start cancelled');
+      await requireLiveResponse(ready, 409, 'Assistant start cancelled');
     } catch (error) {
       await object
         .fetch('https://live.internal/control', {

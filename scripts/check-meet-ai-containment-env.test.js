@@ -18,7 +18,7 @@ test('retired Meet AI bindings do not occur in repository source or configuratio
       ...RETIRED_BINDINGS.flatMap((name) => ['-e', name]),
       '--',
       '.',
-      ':(exclude)scripts/meet-ai-env-guard.test.js',
+      ':(exclude)scripts/check-meet-ai-containment-env.test.js',
     ],
     { cwd: path.join(__dirname, '..'), encoding: 'utf8' }
   );
