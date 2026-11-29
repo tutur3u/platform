@@ -1,3 +1,7 @@
+import {
+  catalogPrices,
+  defaultsByTier,
+} from '../../../../../../../../packages/ai/test-fixtures/tool-first';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const ROOT = '00000000-0000-0000-0000-000000000000';
@@ -455,3 +459,112 @@ it('sets the reply language from the room conversation over the UI locale', asyn
   );
   expect(mocks.answer.mock.calls[0]?.at(-1)?.replyLanguage).toBe('English');
 });
+
+it.each(defaultsByTier)(
+  '$tier $modelId: publishes and meters a reply after a room tool',
+  async ({ tier, modelId }) => {
+    useToolFirstRoomModel(tier, modelId, 'There are two people.');
+    const response = await post({ messageId: 'message', timezone: 'UTC' });
+
+    expect(await response.json()).toEqual({ ok: true });
+    expectRoomToolResult(modelId);
+    expect(mocks.service).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'ai.finish',
+        body: 'There are two people.',
+      })
+    );
+    expectOneRoomCharge(modelId);
+  }
+);
+
+it('reports an error and settles once when room synthesis after a tool is empty', async () => {
+  const { tier, modelId } = defaultsByTier[0]!;
+  useToolFirstRoomModel(tier, modelId, '');
+
+  await expect(
+    post({ messageId: 'message', timezone: 'UTC' })
+  ).rejects.toMatchObject({
+    status: 503,
+    message: 'AI returned no answer. Please try again.',
+  });
+  expectRoomToolResult(modelId);
+  expectOneRoomCharge(modelId);
+});
+
+function useToolFirstRoomModel(tier: string, modelId: string, text: string) {
+  const providerModelId = modelId.split('/').at(-1)!;
+  const reply = (parts: unknown[]) =>
+    Response.json({
+      candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+    });
+  mocks.upstream
+    .mockResolvedValueOnce(
+      reply([
+        {
+          functionCall: { name: 'get_meeting_context', args: {} },
+          thoughtSignature: 'synthetic-signature',
+        },
+      ])
+    )
+    .mockResolvedValueOnce(reply(text ? [{ text }] : []));
+  mocks.model.mockResolvedValue({
+    id: modelId,
+    providerModelId,
+    inputPricePerToken: catalogPrices.input_price_per_token,
+    outputPricePerToken: catalogPrices.output_price_per_token,
+    cacheReadPricePerToken: catalogPrices.cache_read_price_per_token,
+    tieredPricing: false,
+  });
+  mocks.check.mockResolvedValue({
+    tier,
+    allowed: true,
+    remainingCredits: 100,
+    maxOutputTokens: 1024,
+  });
+  mocks.answer.mockImplementation(async (...args) => {
+    const { answerMeetChat } = await vi.importActual<
+      typeof import('@tuturuuu/ai/meetings/chat')
+    >('@tuturuuu/ai/meetings/chat');
+    return answerMeetChat(...(args as Parameters<typeof answerMeetChat>));
+  });
+}
+
+function expectRoomToolResult(modelId: string) {
+  expect(mocks.upstream).toHaveBeenCalledTimes(2);
+  const [url, request] = mocks.upstream.mock.calls[1]!;
+  expect(String(url)).toContain(
+    `/models/${modelId.split('/').at(-1)}:generateContent`
+  );
+  const body = JSON.parse(request.body);
+  expect(
+    body.contents.flatMap((message: { parts: unknown[] }) => message.parts)
+  ).toContainEqual({
+    functionResponse: expect.objectContaining({
+      name: 'get_meeting_context',
+      response: expect.objectContaining({
+        content: expect.objectContaining({ participantCount: 2 }),
+      }),
+    }),
+  });
+}
+
+function expectOneRoomCharge(modelId: string) {
+  expect(mocks.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      modelId,
+      workspaceId: MEETING_WS,
+      reservedCredits: expect.any(Number),
+    })
+  );
+  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: 'run',
+      actualCredits: 10,
+      inputTokens: 2,
+      outputTokens: 2,
+    })
+  );
+}

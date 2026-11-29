@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultsByTier, toolFirstModel } from '../../test-fixtures/tool-first';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
@@ -185,6 +186,58 @@ describe('mind route payload validation', () => {
       toUIMessageStreamResponse: () => new Response('stream ok'),
     });
   });
+
+  it.each(defaultsByTier)(
+    '$tier $modelId: streams, persists, and settles a post-tool reply',
+    async (plan) => {
+      const { modelId } = plan;
+      const sdk = await vi.importActual<typeof import('ai')>('ai');
+      const reply = 'The workspace has no active boards.';
+      const model = toolFirstModel({
+        modelId,
+        toolName: 'list_mindboards',
+        text: reply,
+      });
+      const persistMessage = vi.fn(async () => {});
+      mocks.google.mockReturnValueOnce(model);
+      mocks.stepCountIs.mockImplementationOnce(sdk.stepCountIs);
+      mocks.streamText.mockImplementationOnce(sdk.streamText);
+      mocks.resolvePlanModel.mockResolvedValueOnce(plan);
+      mocks.createChatReservationSettlement.mockReturnValueOnce({
+        release: mocks.releaseReservation,
+        settle: mocks.settleReservation,
+      });
+      const post = createPOST({ ...createAcceptedCallbacks(), persistMessage });
+      const response = await post(
+        createRequest({
+          boardId: null,
+          messages: [],
+          wsId: 'personal',
+        })
+      );
+
+      expect(await response.text()).toContain(reply);
+      expect(model.doStreamCalls).toHaveLength(2);
+      const result = model.doStreamCalls[1]?.prompt.find(
+        ({ role }) => role === 'tool'
+      );
+      expect(result?.content[0]).toMatchObject({
+        output: { type: 'json', value: { boards: [], ok: true } },
+      });
+      expect(persistMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'assistant', content: reply })
+      );
+      expect(mocks.performCreditPreflight).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ model: modelId, reserveCredits: true })
+      );
+      expect(mocks.settleReservation).toHaveBeenCalledExactlyOnceWith({
+        inputTokens: 2,
+        outputTokens: 2,
+        reasoningTokens: 0,
+        searchCount: 0,
+      });
+    }
+  );
 
   it('accepts legacy null board ids before resolving auth', async () => {
     const route = createPOST(createAuthRejectedCallbacks());
