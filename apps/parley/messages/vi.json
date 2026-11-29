@@ -4175,6 +4175,7 @@
       "failure_mira_consent": "Hãy nhờ mọi người mở Mira và chọn Xác nhận để lưu lựa chọn trước khi bắt đầu chép lời.",
       "failure_mira_off": "Chủ phòng cần bật Mira cho cả phòng trước khi bắt đầu chép lời.",
       "failure_mira_off_host": "Hãy bật Mira cho cả phòng trong menu Mira trước khi bắt đầu chép lời.",
+      "failure_model_unavailable": "Mô hình AI cho cuộc họp tạm thời không hoạt động. Hãy thử lại sau.",
       "failure_unavailable": "Tạm thời không thể xử lý AI. Hãy thử tạo ghi chú lại sau từ bản chép lời đã lưu.",
       "finish": "Dừng & tạo ghi chú",
       "followup_assign_me": "Giao công việc này cho tôi",

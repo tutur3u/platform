@@ -143,11 +143,11 @@ it('does not execute again when AI Hub rejects an existing attempt', async () =>
 });
 
 it.each([
-  ['insufficient_credits', 402, 'MEET_AI_CREDITS_EXHAUSTED'],
-  ['model_not_found', 404, 'MEET_AI_MODEL_NOT_ON_PLAN'],
+  ['insufficient_credits', 402, 402, 'MEET_AI_CREDITS_EXHAUSTED'],
+  ['model_not_found', 404, 503, 'MEET_AI_MODEL_UNAVAILABLE'],
 ] as const)(
-  'returns a terminal Meet billing refusal when reservation reports %s',
-  async (code, status, meetCode) => {
+  'classifies a reservation refusal of %s',
+  async (code, status, meetStatus, meetCode) => {
     f.begin.mockRejectedValue(
       new AiStudioError('AI Studio refusal', { code, status })
     );
@@ -158,7 +158,7 @@ it.each([
         actor
       )
     ).rejects.toMatchObject({
-      status: 402,
+      status: meetStatus,
       code: meetCode,
     });
     expect(f.generate).not.toHaveBeenCalled();

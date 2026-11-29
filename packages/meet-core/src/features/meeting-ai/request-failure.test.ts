@@ -12,6 +12,7 @@ describe('safe meeting AI failure guidance', () => {
     [409, 'MIRA_ROOM_CONSENT_REQUIRED', 'failure_mira_consent'],
     [502, 'MEET_AI_PROVIDER_LIMIT', 'failure_limit'],
     [503, undefined, 'failure_unavailable'],
+    [503, 'MEET_AI_MODEL_UNAVAILABLE', 'failure_model_unavailable'],
   ])(
     'classifies HTTP %s without raw response messages',
     (status, code, key) => {

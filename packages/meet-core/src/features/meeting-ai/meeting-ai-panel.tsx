@@ -93,9 +93,10 @@ export function MeetingAiPanel({
           {t('recovering', { count: ai.pendingChunks })}
         </p>
       ) : null}
-      {active && ai.captureError && !ai.creditFailure ? (
+      {ai.modelUnavailable ||
+      (active && ai.captureError && !ai.creditFailure) ? (
         <p role="alert" className="text-destructive text-sm">
-          {t('partial')}
+          {t(ai.modelUnavailable ? 'failure_model_unavailable' : 'partial')}
         </p>
       ) : null}
       {data && status.kind !== 'blocked' ? (

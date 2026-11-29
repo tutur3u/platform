@@ -101,7 +101,11 @@ export async function generateBilledMeetArtifact(
       if (error.code === 'insufficient_credits')
         throw meetCreditRefusal(workspaceId, 'CREDITS_EXHAUSTED');
       if (error.code === 'model_not_found')
-        throw meetCreditRefusal(workspaceId, 'MODEL_NOT_ALLOWED');
+        throw new MeetAiError(
+          503,
+          'The meeting AI model is temporarily unavailable',
+          'MEET_AI_MODEL_UNAVAILABLE'
+        );
     }
     throw error;
   });

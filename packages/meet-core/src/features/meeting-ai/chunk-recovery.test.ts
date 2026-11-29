@@ -110,3 +110,15 @@ it('does not advertise reconnecting when credits require user action', async () 
   expect(upload).toHaveBeenCalledTimes(1);
   expect(onRetry).not.toHaveBeenCalled();
 });
+
+it('does not retry a model-policy refusal even when the service returns 503', async () => {
+  const error = { status: 503, code: 'MEET_AI_MODEL_UNAVAILABLE' };
+  const upload = vi.fn().mockRejectedValue(error);
+  const onRetry = vi.fn();
+
+  await expect(
+    recoverMeetChunk(upload, { deadline: Date.now() + 1000, onRetry })
+  ).rejects.toEqual(error);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(onRetry).not.toHaveBeenCalled();
+});

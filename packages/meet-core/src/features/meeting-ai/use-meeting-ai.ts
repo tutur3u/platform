@@ -28,6 +28,7 @@ import {
   isTranscriptConsentRefusal,
   type MeetingAiCreditReason,
   meetingAiCreditReason,
+  meetingAiRequestFailure,
 } from './request-failure';
 
 /** The protocol of a session the server started, when it says. */
@@ -195,6 +196,7 @@ export function useMeetingAi(
   const [ownsSession, setOwnsSession] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState(false);
+  const [modelUnavailable, setModelUnavailable] = useState(false);
   const [creditFailure, setCreditFailure] =
     useState<MeetingAiCreditReason | null>(null);
   const [recovering, setRecovering] = useState(false);
@@ -229,6 +231,7 @@ export function useMeetingAi(
     setOwnsSession(false);
     setCapturing(false);
     setCaptureError(false);
+    setModelUnavailable(false);
     setCreditFailure(null);
     setRecovering(false);
     setPendingChunks(0);
@@ -269,6 +272,7 @@ export function useMeetingAi(
     });
     setBusy(true);
     setCaptureError(false);
+    setModelUnavailable(false);
     setCreditFailure(null);
     runtime.errorRef.current = false;
     runtime.autoFinishRequested.current = false;
@@ -352,13 +356,16 @@ export function useMeetingAi(
           // captured; the room dropped it, which is a pause, not a failure.
           if (isTranscriptConsentRefusal(error)) return;
           const credits = meetingAiCreditReason(error);
+          const modelDenied =
+            meetingAiRequestFailure(error).code === 'MEET_AI_MODEL_UNAVAILABLE';
           if (current() && runtime.mounted.current) {
             setCaptureError(true);
             if (credits) setCreditFailure(credits);
+            if (modelDenied) setModelUnavailable(true);
           }
           if (current()) runtime.errorRef.current = true;
-          // Billing refuses every later window too; stop instead of queueing more.
-          if (credits) overflow();
+          // Every later window hits the same reservation policy.
+          if (credits || modelDenied) overflow();
         } finally {
           if (current()) {
             runtime.pending.current--;
@@ -542,6 +549,7 @@ export function useMeetingAi(
     phase,
     capturing,
     captureError,
+    modelUnavailable,
     creditFailure,
     recovering,
     pendingChunks,

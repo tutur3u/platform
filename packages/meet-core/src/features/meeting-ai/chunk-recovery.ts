@@ -1,3 +1,5 @@
+import { meetingAiRequestFailure } from './request-failure';
+
 /** Retry the same chunk identity so lost responses cannot create duplicate charges. */
 export async function recoverMeetChunk<T extends { status: string }>(
   upload: (signal: AbortSignal) => Promise<T>,
@@ -30,12 +32,13 @@ export async function recoverMeetChunk<T extends { status: string }>(
       );
       if (result.status === 'completed') return result;
     } catch (error) {
-      const status =
-        typeof error === 'object' && error !== null && 'status' in error
-          ? Number(error.status)
-          : 0;
-      // Credit admission, authorization, invalid audio and ended sessions require user action.
-      if ([400, 401, 402, 403, 404, 409, 413].includes(status)) throw error;
+      const { status, code } = meetingAiRequestFailure(error);
+      // The same model policy applies to every attempt for this chunk.
+      if (
+        code === 'MEET_AI_MODEL_UNAVAILABLE' ||
+        [400, 401, 402, 403, 404, 409, 413].includes(status ?? 0)
+      )
+        throw error;
     } finally {
       clearTimeout(timeout);
     }

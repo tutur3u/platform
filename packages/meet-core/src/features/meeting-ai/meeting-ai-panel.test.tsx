@@ -85,6 +85,7 @@ function hook(over: Record<string, unknown> = {}) {
     capturing: false,
     captureError: false,
     creditFailure: null,
+    modelUnavailable: false,
     recovering: false,
     pendingChunks: 0,
     start: vi.fn(async () => {}),

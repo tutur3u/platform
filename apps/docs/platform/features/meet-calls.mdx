@@ -2517,6 +2517,14 @@ Checks run in this order, and the first failure wins:
    unattributed audio is refused. This runs before any limiter, credit, row or
    provider work.
 
+The transcription and notes model must be enabled in the gateway catalog and
+included in any configured AI Studio global model list before a billed artifact
+run can start. A reservation-level model refusal reports temporary model
+unavailability. Plan denials from the credit admission check still explain the
+plan restriction. The `meet-transcription-model-entitlement.sql` regression
+exercises reservation for funded Plus, Pro and staff workspaces and denial for
+Free using the migrated catalog.
+
 Parley stays off. Meet uses its own Worker key.
 
 Billing follows the room Mira model (decision 23 November 2026): a paid host's
