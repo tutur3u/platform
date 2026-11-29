@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 958,
+    "total": 978,
     "categories": {
-      "api": 747,
+      "api": 760,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 180,
+      "page": 187,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 946 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 966 }
   },
   "routes": [
     {
@@ -613,6 +613,62 @@
     {
       "pattern": "/[locale]/[wsId]/notifications",
       "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/notifications/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/sheets/[itemId]",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/sheets/[itemId]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/sheets/new",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/sheets/new/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/sheets",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/sheets/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/slides/[itemId]",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/slides/[itemId]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/slides/[itemId]/present",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/slides/[itemId]/present/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/slides/new",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/slides/new/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/[wsId]/office/slides",
+      "source": "apps/web/src/app/[locale]/(dashboard)/[wsId]/office/slides/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -3870,6 +3926,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/realtime/docs/[operation]",
+      "source": "apps/web/src/app/api/v1/realtime/docs/[operation]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/realtime/documents/checkpoint",
       "source": "apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts",
       "category": "api",
@@ -4856,6 +4920,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/deleted",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/deleted/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/documents/[documentId]/realtime",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/realtime/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -5936,6 +6008,70 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/notes/voice-jobs",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/notes/voice-jobs/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/assist/[id]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/assist/[id]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/content",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/content/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/members",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/members/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/restore",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/restore/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/revisions/[rev]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/revisions/[rev]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/revisions",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/revisions/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/[id]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/items",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -7118,6 +7254,22 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets/[sha256]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets/[sha256]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export/route.ts",
       "category": "api",
@@ -7144,6 +7296,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments/[comment]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments/[comment]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

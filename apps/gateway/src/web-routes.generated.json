@@ -1502,6 +1502,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/realtime/docs/[operation]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/realtime/documents/checkpoint"
     },
     {
@@ -2113,6 +2118,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/deleted"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/documents/[documentId]/realtime"
     },
     {
       "family": "api-core",
@@ -2788,6 +2798,46 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/notes/voice-jobs"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/assist/[id]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/content"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/members"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/restore"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/revisions/[rev]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]/revisions"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items/[id]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/office/items"
     },
     {
       "family": "api-core",
@@ -3527,6 +3577,16 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets/[sha256]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/export"
     },
     {
@@ -3543,6 +3603,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/archive"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/spaces/[space]/page/comments/[comment]"
     },
     {
       "family": "api-core",
@@ -4558,6 +4623,41 @@
       "family": "dashboard",
       "localized": true,
       "pattern": "/[wsId]/notifications"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/sheets/[itemId]"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/sheets/new"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/sheets"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/slides/[itemId]"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/slides/[itemId]/present"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/slides/new"
+    },
+    {
+      "family": "dashboard",
+      "localized": true,
+      "pattern": "/[wsId]/office/slides"
     },
     {
       "family": "dashboard",

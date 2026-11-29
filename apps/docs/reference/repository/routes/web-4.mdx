@@ -14,6 +14,14 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/webhooks/email/ses` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/email/ses/route.ts) |
+| `/api/v1/webhooks/sepay/[token]` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/sepay/%5Btoken%5D/route.ts) |
+| `/api/v1/wiki/share/exchange` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/wiki/share/exchange/route.ts) |
+| `/api/v1/workspace-domains/resolve` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspace-domains/resolve/route.ts) |
+| `/api/v1/workspace-domains/site` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspace-domains/site/route.ts) |
+| `/api/v1/workspaces/[wsId]/ai/credits` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/credits/route.ts) |
+| `/api/v1/workspaces/[wsId]/ai/memory/export` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/export/route.ts) |
+| `/api/v1/workspaces/[wsId]/ai/memory/items/[memoryId]` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/items/%5BmemoryId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai/memory/items` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/items/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai/memory/settings` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/settings/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai/model-favorites` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/model-favorites/route.ts) |
@@ -72,6 +80,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/datasets/[datasetId]/rows/sync` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/datasets/%5BdatasetId%5D/rows/sync/route.ts) |
 | `/api/v1/workspaces/[wsId]/datasets` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/datasets/route.ts) |
 | `/api/v1/workspaces/[wsId]/deleted` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/deleted/route.ts) |
+| `/api/v1/workspaces/[wsId]/documents/[documentId]/realtime` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/documents/%5BdocumentId%5D/realtime/route.ts) |
 | `/api/v1/workspaces/[wsId]/documents/[documentId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/documents/%5BdocumentId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/documents` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/documents/route.ts) |
 | `/api/v1/workspaces/[wsId]/domains/[domainId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/domains/%5BdomainId%5D/route.ts) |
@@ -185,14 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/Mention` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/Mention/route.ts) |
 | `/api/v1/workspaces/[wsId]/mind/ai/patches/[patchId]/apply` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/ai/patches/%5BpatchId%5D/apply/route.ts) |
 | `/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/graph/route.ts) |
-| `/api/v1/workspaces/[wsId]/mind/boards/[boardId]/patches` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/patches/route.ts) |
-| `/api/v1/workspaces/[wsId]/mind/boards/[boardId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/mind/boards` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/route.ts) |
-| `/api/v1/workspaces/[wsId]/mind/search` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/search/route.ts) |
-| `/api/v1/workspaces/[wsId]/mira/channels/[channel]/connect` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mira/channels/%5Bchannel%5D/connect/route.ts) |
-| `/api/v1/workspaces/[wsId]/mira/channels/[channel]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mira/channels/%5Bchannel%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/mira` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mira/route.ts) |
-| `/api/v1/workspaces/[wsId]/mira/settings` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mira/settings/route.ts) |
-| `/api/v1/workspaces/[wsId]/mira/stop` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mira/stop/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
