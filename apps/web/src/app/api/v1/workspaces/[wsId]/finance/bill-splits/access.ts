@@ -54,11 +54,21 @@ export async function authorize(
     };
   }
 
-  const wsId = await normalizeWorkspaceId(
-    rawWorkspaceId,
-    context.supabase,
-    request
-  );
+  let wsId: string;
+  try {
+    wsId = await normalizeWorkspaceId(
+      rawWorkspaceId,
+      context.supabase,
+      request
+    );
+  } catch {
+    return {
+      response: NextResponse.json(
+        { error: 'invalid_workspace' },
+        { status: 422, headers }
+      ),
+    };
+  }
   const membership = await verifyWorkspaceMembershipType({
     wsId,
     userId: context.user.id,
