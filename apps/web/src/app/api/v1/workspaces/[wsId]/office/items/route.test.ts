@@ -113,6 +113,64 @@ describe('workspace Office routes', () => {
     expect(wrongToken.status).toBe(404);
   });
 
+  it('denies a formerly valid share link after an admin revokes it', async () => {
+    rows.set(id, { ...item, visibility: 'public', share_token: token });
+    user.mockResolvedValue({ user: null, authError: null });
+    const read = () =>
+      getItem(call('GET', `/${id}`, undefined, token), context());
+    expect((await read()).status).toBe(200);
+
+    user.mockResolvedValue({ user: { id: actor }, authError: null });
+    roles.set(id, 'admin');
+    update.mockImplementation(async (values, row) => {
+      const data = { ...row, ...values };
+      rows.set(row.id, data);
+      return { data, error: null };
+    });
+    const revoked = await updateItem(
+      call('PATCH', `/${id}`, { share_link: false }),
+      context()
+    );
+    expect(revoked.status).toBe(200);
+    user.mockResolvedValue({ user: null, authError: null });
+    const staleLink = await read();
+    expect(staleLink.status).toBe(404);
+    expect(await revoked.json()).toMatchObject({
+      item: { visibility: 'public', has_share_link: false },
+      share_token: null,
+    });
+    expect(staleLink.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await staleLink.json()).toEqual({
+      code: 'not_found',
+      message: 'not_found',
+    });
+  });
+
+  it('returns an opaque 404 for a valid Slides share link when only Slides is disabled', async () => {
+    rows.set(id, {
+      ...item,
+      kind: 'slides',
+      visibility: 'public',
+      share_token: token,
+    });
+    user.mockResolvedValue({ user: null, authError: null });
+    getFlag.mockImplementation(
+      async (_workspace, flag) => flag !== 'ENABLE_SLIDES'
+    );
+
+    const response = await getItem(
+      call('GET', `/${id}`, undefined, token),
+      context()
+    );
+
+    expect(response.status).toBe(404);
+    expect(getFlag).toHaveBeenCalledExactlyOnceWith(wsId, 'ENABLE_SLIDES');
+    expect(await response.json()).toEqual({
+      code: 'not_found',
+      message: 'not_found',
+    });
+  });
+
   it('returns the current revision for a stale save', async () => {
     roles.set(id, 'editor');
     rpc.mockReturnValue({

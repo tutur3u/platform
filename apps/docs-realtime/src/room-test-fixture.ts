@@ -164,11 +164,13 @@ export async function roomFixture(
     return room;
   }
 
-  function request(operation: string) {
+  function request(operation: string, expiry = ticket.exp) {
     return new Request(
       `https://room.example/${operation}/${docsRoomKey(scope)}`,
       {
-        headers: { 'x-docs-ticket': JSON.stringify(ticket) },
+        headers: {
+          'x-docs-ticket': JSON.stringify({ ...ticket, exp: expiry }),
+        },
       }
     );
   }

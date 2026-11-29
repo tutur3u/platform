@@ -60,6 +60,22 @@ describe('CSV import', () => {
     expect(isLiteralCell(sheet, { column: 1, row: 1 })).toBe(false);
   });
 
+  it('round-trips decimal-comma text and leading zeros through the file adapters', async () => {
+    const sheet = await importCsvWorksheet(csv('"12,50","0012"'), {
+      id: 's1',
+      name: 'Amounts',
+    });
+    expect(sheet.cells).toEqual({ A1: '12,50', B1: '0012' });
+
+    const exported = exportWorksheetCsv(sheet, fallback);
+    expect(exported).toBe('"12,50","0012"');
+    const reopened = await importCsvWorksheet(csv(exported), {
+      id: 's2',
+      name: 'Reopened',
+    });
+    expect(reopened.cells).toEqual(sheet.cells);
+  });
+
   it('rejects an oversized file before reading it', async () => {
     const file = csv('a,b');
     const read = vi.spyOn(file, 'slice');

@@ -303,6 +303,43 @@ describe('SlidesWorkspace presenter flow and save lifecycle', () => {
     expect(screen.getByText('Note 2')).toBeInTheDocument();
   });
 
+  it('preserves reordered slides and notes when the saved deck reopens', async () => {
+    const opening = '# Opening\n<!-- notes -->\nOpening cue\n';
+    const closing = '# Closing\n<!-- notes -->\nClosing cue\n';
+    const reordered = closing + '---\n' + opening;
+    const save = vi.fn<(source: string) => Promise<void>>().mockResolvedValue();
+    const props = { labels: workspaceLabels, renderSlide: simpleRenderer };
+    const { unmount } = render(
+      <SlidesWorkspace
+        {...props}
+        initialSource={opening + '---\n' + closing}
+        saveAdapter={{ save }}
+      />
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Deck source' }), {
+      target: { value: reordered },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
+    expect(save).toHaveBeenCalledExactlyOnceWith(reordered);
+    unmount();
+
+    render(
+      <SlidesWorkspace {...props} initialSource={save.mock.calls[0]![0]} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Present' }));
+    expect(screen.getByTestId('slide-presenter-current')).toHaveTextContent(
+      '# Closing'
+    );
+    expect(screen.getByText('Closing cue')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
+    expect(screen.getByTestId('slide-presenter-current')).toHaveTextContent(
+      '# Opening'
+    );
+    expect(screen.getByText('Opening cue')).toBeInTheDocument();
+  });
+
   it('keeps save errors visible across edits until a retry succeeds and stays dirty for mid-save edits', async () => {
     let resolveSecondSave: (() => void) | undefined;
     const save = vi
