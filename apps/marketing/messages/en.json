@@ -4880,16 +4880,12 @@
         },
         "eyebrow": "The AI core",
         "mira": {
-          "description": "The assistant you talk to. Ask, and she plans, schedules, drafts and logs across your tasks, calendar, mail and finances.",
+          "description": "Your personal AI assistant and workspace partner. Ask, and she plans, schedules, drafts and logs across your tasks, calendar, mail and finances, remembering what matters to you.",
           "title": "Mira, your AI partner"
         },
         "nova": {
           "description": "The prompt-engineering platform that shapes how Mira reasons, so her behaviour is something you can inspect and change.",
           "title": "Nova, the conscience and forge"
-        },
-        "rewise": {
-          "description": "An aggregator of leading AI models from OpenAI, Gemini and Anthropic, routing each request to the one that handles it best.",
-          "title": "Mira, your personal AI assistant"
         },
         "subtitle": "Each part does one job, and you only ever address one of them.",
         "title": "What is actually running"

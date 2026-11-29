@@ -15300,16 +15300,12 @@
         },
         "eyebrow": "Lõi AI",
         "mira": {
-          "description": "Trợ lý bạn trò chuyện cùng. Bạn nhờ, Mira lên kế hoạch, xếp lịch, soạn thư và ghi chép trên task, lịch, email và tài chính của bạn.",
+          "description": "Trợ lý AI cá nhân và người bạn đồng hành trong workspace. Bạn nhờ, Mira lên kế hoạch, xếp lịch, soạn thư và ghi chép trên task, lịch, email và tài chính của bạn, ghi nhớ những điều quan trọng với bạn.",
           "title": "Mira, người bạn đồng hành AI"
         },
         "nova": {
           "description": "Nền tảng prompt engineering định hình cách Mira suy luận, để hành vi của cô ấy là thứ bạn xem được và đổi được.",
           "title": "Nova, lương tâm và lò rèn"
-        },
-        "rewise": {
-          "description": "Nơi tổng hợp các model AI hàng đầu từ OpenAI, Gemini và Anthropic, chuyển mỗi yêu cầu tới model xử lý nó tốt nhất.",
-          "title": "Mira, trợ lý AI cá nhân của bạn"
         },
         "subtitle": "Mỗi phần làm một việc, còn bạn chỉ cần nói chuyện với một trong số đó.",
         "title": "Thứ đang thật sự chạy bên dưới"

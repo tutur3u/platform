@@ -60,6 +60,8 @@ export interface ProductFeature {
   /** Key under `products.<slug>.features.*`. */
   key: string;
   icon: LucideIcon;
+  /** Makes the card a link to the product surface. */
+  href?: string;
 }
 
 export interface ProductUseCase {
@@ -159,6 +161,7 @@ export function ProductPage({ config }: { config: ProductPageConfig }) {
             <SurfaceCard
               accent={config.accent}
               description={t(`features.${feature.key}.description`)}
+              href={feature.href}
               icon={feature.icon}
               key={feature.key}
               title={t(`features.${feature.key}.title`)}
