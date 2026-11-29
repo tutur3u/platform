@@ -4,6 +4,7 @@ const test = require('node:test');
 test('root Vitest keeps Vitest projects and excludes native-runner Vite fallbacks', async () => {
   const { default: config } = await import('../vitest.config.ts');
   const projects = config.test.projects;
+  // roadmap has its own Vitest config and still stays off this list.
   for (const app of [
     'api',
     'cms-renderer',

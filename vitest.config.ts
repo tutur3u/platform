@@ -10,6 +10,10 @@ const apps = readdirSync(new URL('./apps', import.meta.url), {
       entry.isDirectory() && !['backend', 'tanstack-web'].includes(entry.name)
   )
   .filter((entry) => {
+    // The package test script runs roadmap's pulse Vitest files.
+    // Root discovery keeps the app out of the project list.
+    if (entry.name === 'roadmap') return false;
+
     const directory = new URL(`./apps/${entry.name}/`, import.meta.url);
     const files = readdirSync(directory);
     if (files.some((file) => /^vitest\.config\.[cm]?[jt]s$/.test(file)))
