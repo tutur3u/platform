@@ -1,0 +1,20 @@
+---
+title: Tuturuuu Vault delivery plan
+description: Implementation and release gates for the personal encrypted Vault and backup key custody.
+audience: developers
+---
+
+The [Vault architecture](/platform/features/tuturuuu-vault) defines personal ownership, protected and sealed items, passkey step-up, a separate key Keeper and a restore witness. The existing [workspace secrets vault](/platform/architecture/secrets-vault) serves workloads and workspace operators. The web account passkey UI and note recovery passkey claim are integration references. The `apps/vault-witness` Worker includes keyring routes that can be qualified for personal Vault use. A Vault rollout requires a dedicated personal app and an end-to-end custody proof.
+
+## Delivery phases
+
+1. **Qualify identity and custody.** Build a private web surface backed by Tuturuuu Auth and a Vault-scoped child session. Bind each sensitive operation to its action, session generation, item version and single-use challenge. Require user-verified passkeys for secret operations and sealed-item enrollment. Verify independent Keeper and witness deployment identities and protected origin policy. Prove supported WebAuthn PRF and recovery paths across the launch browser/device matrix before enrolling real items.
+2. **Ship the sealed item lifecycle.** Implement client-side encryption and the existing Keeper and witness protocols with reviewed cryptographic libraries. Encrypt item data and sensitive metadata and serve authenticated ciphertext through private storage. Bind cryptographic context to user, item and version. Provide create, list, reveal, download, update, delete and recovery. Deny cross-user access and server-side plaintext export. Keep secret content out of analytics, logs, crash reports, search, AI, caches and clipboard by default. Verify restored storage cannot bypass deletion or move the witness backwards.
+3. **Prove recovery with synthetic material.** Test enrollment and recovery with a second passkey and the independent recovery kit, then rehearse Keeper outage, compromised-session revocation, lost device, key rotation and encrypted restore. Write a custody procedure for both backup age identities using sealed items. Each backup must remain recoverable by an independently authorized holder using offline material. The Vault's own recovery kit and Keeper escrow must remain independently recoverable without those Vault items.
+4. **Admit a limited production cohort.** Require independent security review, resolved critical/high findings under repository policy, production-shaped restore evidence and release approval. Enroll real backup identities only after both offline recovery paths and a sample restore are independently verified. Record custody confirmation and restore outcome without handling private keys in CI or including them in receipts.
+
+## Acceptance, rollback and spend
+
+Require passkey freshness, replay and cross-item rejection, origin and relying-party verification, session revocation and cancellation, concurrent mutation conflict handling, witnessed tombstones and stale-backup refusal. Test owner-directed reveal and per-item recovery kit download and confirm storage, request traces and telemetry contain ciphertext or minimal operational metadata. Establish owner-visible recovery and deletion behavior before enrollment.
+
+Bound operations and bytes per account and across the service. Reserve capacity for authorized recovery and cleanup. Deduplicate Keeper, witness and storage operations and cap rotation batch size, fan-out, retries and retained ciphertext. A durable stop generation must block new unwraps, mutations and background scheduling across restart while preserving the witnessed state. Test that in-flight operations respect generation changes before committing or returning key material. Roll back the UI and API only to versions compatible with the latest committed key and witness formats. If compatibility is uncertain, freeze and recover through the approved offline procedure. Keep deletion fences and independent recovery material intact through rollback.
