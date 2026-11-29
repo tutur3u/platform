@@ -69,6 +69,7 @@ import {
   legacySettingsTab,
 } from './lib/legacy-settings-redirect';
 import { handleAuthShellLocale, handleLocale } from './lib/locale-proxy';
+import { legacyRewiseRedirect, miraPersonalRequest } from './lib/mira-route';
 import {
   hasMalformedAuthorizationHeader,
   isServerToServerAppCall,
@@ -841,52 +842,25 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
     return publicMarketingRedirectResponse;
   }
 
-  const mailAppRedirectResponse = handleMailAppRedirectRoute(req);
-  if (mailAppRedirectResponse) {
-    return mailAppRedirectResponse;
-  }
+  const legacyRewiseResponse = legacyRewiseRedirect(req);
+  if (legacyRewiseResponse) return legacyRewiseResponse;
 
-  const financeAppRedirectResponse = handleFinanceAppRedirectRoute(req);
-  if (financeAppRedirectResponse) {
-    return financeAppRedirectResponse;
-  }
-
-  const driveAppRedirectResponse = handleDriveAppRedirectRoute(req);
-  if (driveAppRedirectResponse) {
-    return driveAppRedirectResponse;
-  }
-
-  const chatAppRedirectResponse = handleChatAppRedirectRoute(req);
-  if (chatAppRedirectResponse) {
-    return chatAppRedirectResponse;
-  }
-
-  const trackAppRedirectResponse = handleTrackAppRedirectRoute(req);
-  if (trackAppRedirectResponse) {
-    return trackAppRedirectResponse;
-  }
-
-  const meetAppRedirectResponse = handleMeetAppRedirectRoute(req);
-  if (meetAppRedirectResponse) {
-    return meetAppRedirectResponse;
-  }
-
-  const contactsAppRedirectResponse = handleContactsAppRedirectRoute(req);
-  if (contactsAppRedirectResponse) {
-    return contactsAppRedirectResponse;
-  }
-
-  // Forms moved wholesale to forms.tuturuuu.com. Public shared-form links are
-  // redirected before the auth proxy runs so anonymous respondents and social
-  // crawlers are never bounced to /login.
-  const sharedFormRedirectResponse = handleSharedFormRedirectRoute(req);
-  if (sharedFormRedirectResponse) {
-    return sharedFormRedirectResponse;
-  }
-
-  const formsAppRedirectResponse = handleFormsAppRedirectRoute(req);
-  if (formsAppRedirectResponse) {
-    return formsAppRedirectResponse;
+  // Routes owned by satellite apps redirect before the auth proxy runs, so
+  // anonymous shared-form respondents and social crawlers are never bounced
+  // to /login (Forms lives wholly on forms.tuturuuu.com).
+  for (const satelliteRedirect of [
+    handleMailAppRedirectRoute,
+    handleFinanceAppRedirectRoute,
+    handleDriveAppRedirectRoute,
+    handleChatAppRedirectRoute,
+    handleTrackAppRedirectRoute,
+    handleMeetAppRedirectRoute,
+    handleContactsAppRedirectRoute,
+    handleSharedFormRedirectRoute,
+    handleFormsAppRedirectRoute,
+  ]) {
+    const response = satelliteRedirect(req);
+    if (response) return response;
   }
 
   // Handle authentication and MFA with the centralized middleware
@@ -896,6 +870,10 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   if (authRes.headers.has('Location')) {
     return authRes;
   }
+
+  // `/mira` serves the personal workspace home under its own address.
+  const miraRequest = miraPersonalRequest(req);
+  if (miraRequest) return handleLocaleWithAuthCookies(miraRequest, authRes);
 
   const pathSegments = req.nextUrl.pathname.split('/').filter(Boolean);
   const activeLocalePrefix =

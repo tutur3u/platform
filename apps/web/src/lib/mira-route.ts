@@ -1,0 +1,58 @@
+import { PERSONAL_WORKSPACE_SLUG } from '@tuturuuu/utils/constants';
+import { NextRequest, NextResponse } from 'next/server';
+import { supportedLocales } from '../i18n/routing';
+
+/**
+ * Mira's public address on Web. `tuturuuu.com/mira` renders the personal
+ * workspace home (the Mira assistant) while the address bar keeps `/mira`.
+ */
+export const MIRA_PATH = '/mira';
+
+/** Rewise is now Mira; its former apex path family redirects to Mira. */
+const LEGACY_REWISE_SEGMENT = 'rewise';
+
+function splitLocale(pathname: string) {
+  const segments = pathname.split('/').filter(Boolean);
+  const first = segments[0] ?? '';
+  const hasLocale = (supportedLocales as readonly string[]).includes(first);
+  return {
+    locale: hasLocale ? first : null,
+    segments: hasLocale ? segments.slice(1) : segments,
+  };
+}
+
+/** True for `/mira` and `/{locale}/mira` (a trailing slash is allowed). */
+export function isMiraPath(pathname: string): boolean {
+  const { segments } = splitLocale(pathname);
+  return segments.length === 1 && segments[0] === MIRA_PATH.slice(1);
+}
+
+/**
+ * The request Web serves for `/mira`: the same URL with the Mira segment
+ * replaced by the personal workspace slug, so the locale middleware rewrites
+ * to the personal workspace home. Returns null for any other path.
+ */
+export function miraPersonalRequest(req: NextRequest): NextRequest | null {
+  if (!isMiraPath(req.nextUrl.pathname)) return null;
+  const { locale } = splitLocale(req.nextUrl.pathname);
+  const url = req.nextUrl.clone();
+  url.pathname = locale
+    ? `/${locale}/${PERSONAL_WORKSPACE_SLUG}`
+    : `/${PERSONAL_WORKSPACE_SLUG}`;
+  return new NextRequest(url, { headers: req.headers, method: req.method });
+}
+
+/**
+ * `/rewise`, `/{locale}/rewise` and their subtrees answer a permanent redirect
+ * to `/mira`, keeping the locale prefix. Rewise conversation paths have no
+ * one-to-one Mira equivalent, so every legacy path lands on Mira's home.
+ */
+export function legacyRewiseRedirect(req: NextRequest): NextResponse | null {
+  const { locale, segments } = splitLocale(req.nextUrl.pathname);
+  if (segments[0] !== LEGACY_REWISE_SEGMENT) return null;
+  const target = new URL(
+    locale ? `/${locale}${MIRA_PATH}` : MIRA_PATH,
+    req.nextUrl
+  );
+  return NextResponse.redirect(target, 308);
+}

@@ -1,51 +1,24 @@
-import {
-  clearSupabaseAuthCookies,
-  getAppSessionClaimsFromRequest,
-  hasSupportedSupabaseAuthCookie,
-  hasWebAppSessionTokenFromRequest,
-} from '@tuturuuu/auth/app-session';
+import { clearSupabaseAuthCookies } from '@tuturuuu/auth/app-session';
 import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
 import {
   appSessionFailureResponse,
-  consumeVerifyTokenRequest,
-  createCentralizedAuthProxy,
-  getRequestHeadersWithResponseCookies,
   preserveMfaRecoveryCookies,
   propagateAuthCookies,
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
-import {
-  getCurrentUserDefaultWorkspace,
-  withForwardedInternalApiAuth,
-} from '@tuturuuu/internal-api';
-import { negotiateAcceptLanguage } from '@tuturuuu/satellite/accept-language';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { isPersonalWorkspace } from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import createIntlMiddleware from 'next-intl/middleware';
-import {
-  BASE_URL,
-  LOCALE_COOKIE_NAME,
-  PUBLIC_PATHS,
-  TTR_URL,
-} from './constants/common';
-import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
+import { BASE_URL, TTR_URL } from './constants/common';
+import { type Locale, supportedLocales } from './i18n/routing';
 
-// Create the centralized auth middleware
-// MFA is disabled because satellite apps delegate auth to the web app.
-// Sessions here are created via cross-app tokens that already require aal2 on web.
-const authProxy = createCentralizedAuthProxy({
-  canonicalOrigins: [BASE_URL],
-  appSession: { sessionMode: 'supabase-first', targetApp: 'rewise' },
-  webAppUrl: TTR_URL,
-  publicPaths: PUBLIC_PATHS,
-  skipApiRoutes: true,
-  excludeRootPath: true,
-  mfa: { enabled: false },
-});
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
+
+const getSupportedLocale = (locale: string): Locale | null => {
+  return supportedLocales.includes(locale as Locale)
+    ? (locale as Locale)
+    : null;
+};
 
 async function handleProxy(req: NextRequest): Promise<NextResponse> {
   if (req.nextUrl.pathname.startsWith('/api')) {
@@ -100,165 +73,17 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const verifyTokenResponse = await consumeVerifyTokenRequest(req, {
-    locales: supportedLocales,
-  });
-  if (verifyTokenResponse) {
-    return verifyTokenResponse;
-  }
+  // Rewise is now Mira on Web. Every page navigation lands on Mira's home;
+  // API routes above keep serving existing clients.
+  return miraRedirect(req);
+}
 
-  // Handle authentication and MFA with the centralized middleware
-  const authRes = await authProxy(req);
-  if (authRes.status >= 400) return authRes;
-
-  // If the auth middleware returned a redirect response, return it
-  if (authRes.headers.has('Location')) {
-    return authRes;
-  }
-
-  const authRequestHeaders = getRequestHeadersWithResponseCookies(req, authRes);
-  const authRequest = { headers: authRequestHeaders };
-  const appSession = getAppSessionClaimsFromRequest(authRequest, {
-    targetApp: 'rewise',
-  });
-  const hasWebAppSession = hasWebAppSessionTokenFromRequest(authRequest);
-  const hasSupabaseSession = hasSupportedSupabaseAuthCookie(authRequest);
-  const hasSatelliteSession =
-    hasSupabaseSession || Boolean(appSession && hasWebAppSession);
-
-  // Handle direct navigation to workspace IDs that are personal workspaces
-  // Check if the path matches /[locale]/[wsId] or /[wsId] pattern where wsId is a UUID
-  const pathSegments = req.nextUrl.pathname.split('/').filter(Boolean);
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-  let potentialWorkspaceId: string | null = null;
-  let hasLocaleInPath = false;
-
-  const isRootWorkspaceSegment = (segment?: string) =>
-    segment?.toLowerCase() === ROOT_WORKSPACE_ID.toLowerCase();
-
-  if (pathSegments.length >= 1) {
-    // Check if first segment is a locale
-    if (
-      pathSegments[0] &&
-      supportedLocales.includes(pathSegments[0] as Locale)
-    ) {
-      hasLocaleInPath = true;
-      // Check if second segment is a workspace ID
-      if (pathSegments.length >= 2 && pathSegments[1]) {
-        const candidate = pathSegments[1];
-        if (isRootWorkspaceSegment(candidate)) {
-          potentialWorkspaceId = ROOT_WORKSPACE_ID;
-        } else if (uuidRegex.test(candidate)) {
-          potentialWorkspaceId = candidate;
-        }
-      }
-    } else if (pathSegments[0]) {
-      // First segment is a workspace ID (no locale in path)
-      if (isRootWorkspaceSegment(pathSegments[0])) {
-        potentialWorkspaceId = ROOT_WORKSPACE_ID;
-      } else if (uuidRegex.test(pathSegments[0])) {
-        potentialWorkspaceId = pathSegments[0];
-      }
-    }
-  }
-
-  // Remap root workspace URL to the internal workspace slug for consistency
-  if (potentialWorkspaceId === ROOT_WORKSPACE_ID) {
-    const wsIdIndex = hasLocaleInPath ? 1 : 0;
-    const newPathSegments = [...pathSegments];
-
-    if (newPathSegments[wsIdIndex] !== 'internal') {
-      newPathSegments[wsIdIndex] = 'internal';
-      const redirectUrl = new URL(`/${newPathSegments.join('/')}`, req.nextUrl);
-      redirectUrl.search = req.nextUrl.search;
-
-      const rootRedirect = NextResponse.redirect(redirectUrl);
-      propagateAuthCookies(authRes, rootRedirect);
-      return rootRedirect;
-    }
-  }
-
-  // If we found a potential workspace ID, check if it's a personal workspace
-  if (potentialWorkspaceId) {
-    try {
-      if (hasSatelliteSession) {
-        const isPersonal = await isPersonalWorkspace(potentialWorkspaceId);
-
-        if (isPersonal) {
-          // Construct the redirect URL replacing the workspace ID with 'personal'
-          const newPathSegments = [...pathSegments];
-          const wsIdIndex = hasLocaleInPath ? 1 : 0;
-          newPathSegments[wsIdIndex] = 'personal';
-
-          const redirectUrl = new URL(
-            `/${newPathSegments.join('/')}`,
-            req.nextUrl
-          );
-          // Preserve query parameters
-          redirectUrl.search = req.nextUrl.search;
-
-          const personalRedirect = NextResponse.redirect(redirectUrl);
-          propagateAuthCookies(authRes, personalRedirect);
-          return personalRedirect;
-        }
-      }
-    } catch (error) {
-      console.error('Error checking personal workspace in middleware:', error);
-      // Continue with normal flow if there's an error
-    }
-  }
-
-  // Handle authenticated users accessing the root path or root with locale
-  // Redirect to their default workspace's new chat page
-  const isRootPath = req.nextUrl.pathname === '/';
-  const isLocaleRootPath =
-    pathSegments.length === 1 &&
-    supportedLocales.includes(pathSegments[0] as Locale);
-
-  const skipWorkspaceRedirect = req.nextUrl.searchParams.has('no-redirect');
-  const isHashNavigation = req.nextUrl.searchParams.has('hash-nav');
-  const isMultiAccountFlow = req.nextUrl.searchParams.has('multiAccount');
-
-  if (
-    (isRootPath || isLocaleRootPath) &&
-    !skipWorkspaceRedirect &&
-    !isHashNavigation &&
-    !isMultiAccountFlow &&
-    hasSatelliteSession
-  ) {
-    try {
-      const defaultWorkspace = await getCurrentUserDefaultWorkspace(
-        withForwardedInternalApiAuth(authRequestHeaders)
-      );
-
-      if (defaultWorkspace) {
-        const target = defaultWorkspace.personal
-          ? 'personal'
-          : defaultWorkspace.id === ROOT_WORKSPACE_ID
-            ? 'internal'
-            : defaultWorkspace.id;
-        const redirectUrl = new URL(`/${target}/new`, req.nextUrl);
-        const wsRedirect = NextResponse.redirect(redirectUrl);
-        propagateAuthCookies(authRes, wsRedirect);
-        return wsRedirect;
-      }
-
-      // Fallback to personal workspace if no default workspace found
-      const redirectUrl = new URL('/personal/new', req.nextUrl);
-      const fallbackRedirect = NextResponse.redirect(redirectUrl);
-      propagateAuthCookies(authRes, fallbackRedirect);
-      return fallbackRedirect;
-    } catch (error) {
-      console.error('Error handling root path redirect:', error);
-    }
-  }
-
-  // Continue with locale handling
-  const localeRes = handleLocale({ req });
-  propagateAuthCookies(authRes, localeRes);
-  return localeRes;
+/** Permanent redirect from any Rewise page to Mira on Web (`<web>/mira`). */
+function miraRedirect(req: NextRequest): NextResponse {
+  const target = new URL('/mira', TTR_URL);
+  const locale = getSupportedLocale(req.nextUrl.pathname.split('/')[1] ?? '');
+  if (locale) target.pathname = `/${locale}/mira`;
+  return NextResponse.redirect(target, 308);
 }
 
 const LOCALE_COOKIE_ORIGINS = {
@@ -296,92 +121,4 @@ export const config = {
     // asset folders, so protected routes can never bypass it via a suffix.
     '/((?!(?:_next/static|_next/image|monitoring)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest)$|(?:media)/.+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|pdf|gif|webp)$).*)',
   ],
-};
-
-const getSupportedLocale = (locale: string): Locale | null => {
-  return supportedLocales.includes(locale as Locale)
-    ? (locale as Locale)
-    : null;
-};
-
-const getExistingLocale = (
-  req: NextRequest
-): {
-  locale: Locale | null;
-  cookie: string | null;
-  pathname: string | null;
-} => {
-  // Get raw locale from pathname and cookie
-  const rawLocaleFromPathname = req.nextUrl.pathname.split('/')[1] || '';
-  const rawRocaleFromCookie = req.cookies.get(LOCALE_COOKIE_NAME)?.value || '';
-
-  // Get supported locale from pathname and cookie
-  const localeFromPathname = getSupportedLocale(rawLocaleFromPathname);
-  const localeFromCookie = getSupportedLocale(rawRocaleFromCookie);
-
-  const locale = localeFromPathname || localeFromCookie;
-
-  return {
-    locale,
-    cookie: localeFromCookie,
-    pathname: localeFromPathname,
-  };
-};
-
-const getDefaultLocale = (
-  req: NextRequest
-): {
-  locale: Locale;
-} => ({
-  locale: negotiateAcceptLanguage(
-    req.headers.get('accept-language'),
-    supportedLocales,
-    defaultLocale
-  ),
-});
-
-const getLocale = (
-  req: NextRequest
-): {
-  locale: string;
-  cookie: string | null;
-  pathname: string | null;
-  default: boolean;
-} => {
-  // Get locale from pathname and cookie
-  const { locale: existingLocale, cookie, pathname } = getExistingLocale(req);
-
-  // If locale is found, return it
-  if (existingLocale) {
-    return {
-      locale: existingLocale,
-      cookie,
-      pathname,
-      default: false,
-    };
-  }
-
-  // If locale is not found, return default locale
-  const { locale: defaultLocale } = getDefaultLocale(req);
-
-  return {
-    locale: defaultLocale,
-    cookie,
-    pathname,
-    default: true,
-  };
-};
-
-const handleLocale = ({ req }: { req: NextRequest }): NextResponse => {
-  // Get locale from cookie or browser languages
-  const { locale } = getLocale(req);
-
-  const nextIntlMiddleware = createIntlMiddleware({
-    locales: supportedLocales,
-    defaultLocale: locale as Locale,
-    localeDetection: false,
-    localePrefix: 'as-needed',
-  });
-
-  return nextIntlMiddleware(req);
 };

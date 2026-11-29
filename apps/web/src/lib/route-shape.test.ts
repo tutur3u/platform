@@ -86,6 +86,7 @@ describe('isUnknownRouteShape', () => {
       ['personal'],
       ['PERSONAL', 'tasks'],
       ['internal'],
+      ['mira'],
       ['acme-handle', 'tasks'],
       ['acme-handle', 'settings', 'members'],
       ['acme-handle', 'calendar'],
@@ -99,6 +100,7 @@ describe('isUnknownRouteShape', () => {
       ['acme-handle'],
       ['foo', 'bar'],
       ['foo', 'bar', 'tasks'],
+      ['mira', 'not-a-known-child'],
     ])
       expect(isUnknownRouteShape(segments), segments.join('/')).toBe(true);
   });

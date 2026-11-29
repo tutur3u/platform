@@ -90,7 +90,7 @@
               "platform/applications/track",
               "platform/applications/meet",
               "platform/applications/pay",
-              "platform/applications/rewise",
+              "platform/applications/mira",
               "platform/applications/parley",
               "platform/applications/infrastructure",
               "platform/applications/tools",
@@ -858,6 +858,10 @@
     }
   },
   "redirects": [
+    {
+      "source": "/platform/applications/rewise",
+      "destination": "/platform/applications/mira"
+    },
     {
       "source": "/reference/repository/routes/tasks",
       "destination": "/reference/repository/routes/tasks-1"

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TTR_URL } from './constants/common';
 import { proxy } from './proxy';
 
 const mocks = vi.hoisted(() => ({
@@ -9,34 +10,17 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tuturuuu/auth/app-session', () => ({
   clearSupabaseAuthCookies: (_req: unknown, res: unknown) => res,
-  getAppSessionClaimsFromRequest: vi.fn(),
-  hasSupportedSupabaseAuthCookie: vi.fn(),
-  hasWebAppSessionTokenFromRequest: vi.fn(),
 }));
 vi.mock('@tuturuuu/auth/proxy', () => ({
   appSessionFailureResponse: () =>
     new Response('unauthorized', { status: 401 }),
-  consumeVerifyTokenRequest: vi.fn(),
-  createCentralizedAuthProxy: () => vi.fn(),
-  getRequestHeadersWithResponseCookies: vi.fn(),
   preserveMfaRecoveryCookies: (_req: unknown, res: unknown) => res,
   propagateAuthCookies: vi.fn(),
   refreshAppSessionForRequest: mocks.refreshAppSessionForRequest,
 }));
-vi.mock('@tuturuuu/internal-api', () => ({
-  getCurrentUserDefaultWorkspace: vi.fn(),
-  withForwardedInternalApiAuth: vi.fn(),
-}));
-vi.mock('@tuturuuu/satellite/accept-language', () => ({
-  negotiateAcceptLanguage: vi.fn(),
-}));
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: mocks.guardApiProxyRequest,
 }));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  isPersonalWorkspace: vi.fn(),
-}));
-vi.mock('next-intl/middleware', () => ({ default: () => vi.fn() }));
 
 describe('rewise proxy build identity', () => {
   beforeEach(() => {
@@ -90,5 +74,18 @@ describe('rewise proxy build identity', () => {
     );
     expect(response.status).toBe(401);
     expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
+  });
+});
+
+describe('rewise proxy Mira redirect', () => {
+  it.each([
+    ['https://rewise.tuturuuu.com/', '/mira'],
+    ['https://rewise.tuturuuu.com/personal/c/chat-1?x=1', '/mira'],
+    ['https://rewise.tuturuuu.com/vi/personal/new', '/vi/mira'],
+  ])('sends the page %s to Mira on Web', async (url, path) => {
+    const response = await proxy(new NextRequest(url));
+    expect(response.status).toBe(308);
+    expect(response.headers.get('location')).toBe(new URL(path, TTR_URL).href);
+    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
   });
 });

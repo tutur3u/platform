@@ -138,6 +138,15 @@ export const WORKSPACE_CHILD_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'worlds',
 ]);
 
+/**
+ * Single-segment addresses the proxy rewrites onto a workspace route without a
+ * route file of their own: `/mira` serves the personal workspace home (see
+ * lib/mira-route.ts).
+ */
+export const WORKSPACE_ALIAS_ROOT_SEGMENTS: ReadonlySet<string> = new Set([
+  'mira',
+]);
+
 /** A workspace id that can only be a real workspace reference. */
 export function isWorkspaceReferenceSegment(segment: string): boolean {
   const normalized = segment.toLowerCase();
@@ -160,6 +169,8 @@ export function isUnknownRouteShape(segments: readonly string[]): boolean {
   if (/^[._~@]/u.test(first)) return false;
   if (KNOWN_ROOT_ROUTE_SEGMENTS.has(first)) return false;
   if (isWorkspaceReferenceSegment(first)) return false;
+  if (second === undefined && WORKSPACE_ALIAS_ROOT_SEGMENTS.has(first))
+    return false;
   if (second !== undefined && WORKSPACE_CHILD_ROUTE_SEGMENTS.has(second))
     return false;
   return true;
