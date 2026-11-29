@@ -152,8 +152,9 @@ describe('link-only scope inventory', () => {
     },
     {
       name: 'Meet mutation',
+      // The guest rate-limit key uses the same prefix as the mutation scopes.
       pattern:
-        /upskii:meet:|UPSKII_MEET_MUTATION_SCOPES|UPSKII_LINK_SCOPES|isUpskiiMeetMutationScope/u,
+        /upskii:meet:(?!guest:\$\{ip\})|UPSKII_MEET_MUTATION_SCOPES|UPSKII_LINK_SCOPES|isUpskiiMeetMutationScope/u,
       allowed: MEET_SCOPE_SOURCES,
     },
   ])(
