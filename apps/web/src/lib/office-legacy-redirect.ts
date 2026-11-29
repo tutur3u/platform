@@ -84,3 +84,53 @@ export function getLegacyDocsRedirect(url: URL, method: string) {
   location.pathname = target;
   return location;
 }
+
+const OFFICE_APP_SEGMENTS = { slides: 'slides', sheets: 'sheets' } as const;
+type OfficeAppMount = keyof typeof OFFICE_APP_SEGMENTS;
+
+/**
+ * Maps `/{locale?}/{wsId}/office/{slides|sheets}/**` to the app mount
+ * `/{app}/{locale?}/{wsId}/**`, keeping the tail (`new`, an item and its
+ * `present` view). Returns the app the target belongs to.
+ */
+export function officeLegacyRedirectPath(
+  pathname: string
+): { app: OfficeAppMount; path: string } | null {
+  const segments = pathname.slice(1).split('/');
+  const locale = supportedLocales.includes(segments[0] as Locale)
+    ? segments.shift()
+    : undefined;
+  const [workspace = '', section, product = '', ...tail] = segments;
+  if (section !== 'office' || !(product in OFFICE_APP_SEGMENTS)) return null;
+  let handle: string;
+  try {
+    handle = decodeURIComponent(workspace).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (!WORKSPACE_HANDLE_REGEX.test(handle) || handle === 'api') return null;
+  const app = product as OfficeAppMount;
+  const path = [
+    '',
+    OFFICE_APP_SEGMENTS[app],
+    ...(locale ? [locale] : []),
+    workspace,
+    ...tail,
+  ]
+    .join('/')
+    .replace(/\/$/u, '');
+  return { app, path };
+}
+
+export function getLegacyOfficeRedirect(url: URL, method: string) {
+  if (
+    (method !== 'GET' && method !== 'HEAD') ||
+    url.origin !== SHARED_APP_ORIGIN
+  )
+    return null;
+  const target = officeLegacyRedirectPath(url.pathname);
+  if (!target || !isAppMounted(target.app)) return null;
+  const location = new URL(url);
+  location.pathname = target.path;
+  return location;
+}

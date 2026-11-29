@@ -66,7 +66,11 @@ The regression belongs alongside the Documents entry test in
    Reject access before rendering and preserve 404s for missing/unreadable
    workspaces or items. Keep data and access checks in Web. For Docs use the
    Web documents APIs. For Slides and Sheets use the Web Office items API
-   and enforce the item kind. Keep existing share permissions and revision
+   and enforce the item kind. Admit the workspace with
+   `workspaceOffice(ws).getContext(kind)`, which answers 404 for a missing
+   session, non-member, disabled flag or other kind. Web's Office API scopes a
+   `slides` or `sheets` app session to its own kind. The editors, presenter
+   and labels are shared from `@tuturuuu/ui/office/*`. Keep existing share permissions and revision
    checks. Local endpoints are reserved for app auth and build information.
 5. Copy `cloudflare/profile.ts`, `start-bridge.config.ts` and
    `start-bridge.routes.json`, substituting the key, host, Web origin and

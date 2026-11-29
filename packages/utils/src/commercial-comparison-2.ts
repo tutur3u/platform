@@ -343,4 +343,18 @@ export const features2: ComparisonFeature[] = [
     values: ['included', 'included', 'included', 'included'],
     detail: 'standard',
   },
+  {
+    id: 'slides_0',
+    app: 'slides',
+    category: 'work',
+    values: ['preview', 'preview', 'preview', 'preview'],
+    detail: 'standard',
+  },
+  {
+    id: 'sheets_0',
+    app: 'sheets',
+    category: 'work',
+    values: ['preview', 'preview', 'preview', 'preview'],
+    detail: 'standard',
+  },
 ];

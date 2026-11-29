@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   getLegacyDocsRedirect,
+  getLegacyOfficeRedirect,
   getLegacyWikiRedirect,
 } from './office-legacy-redirect';
 import { proxyRoadmapPublicRequest } from './roadmap-public-proxy';
@@ -22,5 +23,10 @@ export async function proxyPublicPageRequest(request: NextRequest) {
     request.method
   );
   if (docsLocation) return NextResponse.redirect(docsLocation, 308);
+  const officeLocation = getLegacyOfficeRedirect(
+    new URL(request.nextUrl.href),
+    request.method
+  );
+  if (officeLocation) return NextResponse.redirect(officeLocation, 308);
   return proxyRoadmapPublicRequest(request);
 }

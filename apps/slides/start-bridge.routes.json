@@ -1,0 +1,39 @@
+{
+  "appDir": "src/app",
+  "api": {
+    "out": "src/start-bridge/api-registry.bridge.gen.ts",
+    "patternsOut": "src/start-bridge/api-patterns.bridge.gen.ts",
+    "lazy": true
+  },
+  "pages": {
+    "out": "src/start-bridge/page-registry.bridge.gen.ts"
+  },
+  "stripSegments": {
+    "[locale]": {
+      "locale": "en"
+    }
+  },
+  "owned": {},
+  "ignored": {},
+  "runtime": {
+    "/": {
+      "redirect": "https://web.tutur3u.com/login"
+    },
+    "/personal": {
+      "redirect": "https://web.tutur3u.com/login"
+    },
+    "/vi/personal": {
+      "redirect": "https://web.tutur3u.com/login"
+    }
+  },
+  "runtimeProbes": {
+    "page": {
+      "skip": "Slides pages require an admitted workspace session",
+      "fixture": "cloudflare/auth-redirect.runtime.mjs"
+    },
+    "notFound": {
+      "skip": "Unknown Slides paths require authentication before route resolution",
+      "fixture": "cloudflare/auth-redirect.runtime.mjs"
+    }
+  }
+}

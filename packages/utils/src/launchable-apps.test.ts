@@ -73,6 +73,40 @@ describe('launchable apps', () => {
     );
   });
 
+  it.each([
+    ['slides', 'office/slides'],
+    ['sheets', 'office/sheets'],
+  ])(
+    'opens %s in Web until its mount is active, then at the apex mount',
+    (slug, legacy) => {
+      const options = {
+        app: getLaunchableApp(slug)!,
+        environment: 'production' as const,
+        workspace: teamWorkspace,
+      };
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+      expect(resolveLaunchableAppUrl(options)).toBe(
+        `https://tuturuuu.com/team-workspace/${legacy}`
+      );
+      expect(resolveLaunchableAppUrl({ ...options, workspace: null })).toBe(
+        `https://tuturuuu.com/personal/${legacy}`
+      );
+      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', slug);
+      expect(resolveLaunchableAppUrl(options)).toBe(
+        `https://tuturuuu.com/${slug}/team-workspace`
+      );
+      // Only Wiki's public reader owns the bare p and s handles.
+      expect(resolveLaunchableAppUrl({ ...options, path: '/p' })).toBe(
+        `https://tuturuuu.com/${slug}/p`
+      );
+      expect(
+        resolveLaunchableAppUrl({ ...options, environment: 'localhost' })
+      ).toBe(
+        `http://localhost:${slug === 'slides' ? 7849 : 7850}/team-workspace`
+      );
+    }
+  );
+
   it('registers Documents at the apex /docs path, apart from the Docs site', () => {
     const documents = getLaunchableApp('documents');
     const docs = getLaunchableApp('docs');

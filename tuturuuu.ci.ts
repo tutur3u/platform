@@ -136,6 +136,8 @@ export const ci = {
   'whiteboards-cloudflare.yaml': true,
   'wiki-cloudflare.yaml': true,
   'docs-app-cloudflare.yaml': true,
+  'slides-cloudflare.yaml': true,
+  'sheets-cloudflare.yaml': true,
 };
 
 // Production planner deny-list, keyed by app id. A listed app resolves
@@ -281,6 +283,8 @@ export const productionPublicationPolicy = {
   whiteboards: { state: 'held', reason: 'held for wave-1 cutover' },
   wiki: { state: 'held', reason: 'held for wave-2 cutover' },
   'docs-app': { state: 'held', reason: 'held for wave-2 cutover' },
+  slides: { state: 'held', reason: 'held for wave-2 cutover' },
+  sheets: { state: 'held', reason: 'held for wave-2 cutover' },
 } satisfies ProductionPublicationPolicy;
 
 // Custom Domains and zone routes that already serve an admitted wave-1

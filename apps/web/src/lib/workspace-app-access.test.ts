@@ -14,7 +14,9 @@ function available(
       canUseMail: false,
       hasPermission: (permission) => grants.includes(permission),
       isAiEnabled: false,
+      isSheetsEnabled: false,
       isShortenerEnabled: false,
+      isSlidesEnabled: false,
       isWikiEnabled: false,
       ...policy,
     },
@@ -29,7 +31,9 @@ describe('workspace app availability', () => {
         canUseMail: true,
         hasPermission: () => true,
         isAiEnabled: true,
+        isSheetsEnabled: true,
         isShortenerEnabled: true,
+        isSlidesEnabled: true,
         isWikiEnabled: true,
       })
     ).toEqual(LAUNCHABLE_APPS.map(({ slug }) => slug));
@@ -49,7 +53,9 @@ describe('workspace app availability', () => {
       'forms',
       'inventory',
       'mail',
+      'sheets',
       'shortener',
+      'slides',
       'tasks',
       'wiki',
     ]) {

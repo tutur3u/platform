@@ -55,3 +55,16 @@ Use **Save** or the editor's keyboard shortcut to save the current draft. Each
 save identifies the version from which the editor started. If a newer revision
 exists, the editor keeps the local draft and offers a link to open the latest
 version in a separate tab. Use that tab to review and reapply the intended edits.
+
+## Where the editors open
+
+Slides opens at `tuturuuu.com/slides/{workspace}` and Sheets at
+`tuturuuu.com/sheets/{workspace}` once each app's mount is active; each app
+also serves its own subdomain. A deck presents at
+`/slides/{workspace}/{item}/present`, and `?slide=3` opens the third slide.
+Older links under `/{workspace}/office/slides` and `/{workspace}/office/sheets`
+open the same page, keeping the rest of the link. Until a mount is active,
+the editors stay in the workspace dashboard. Only workspace members can open
+either app, and only while the workspace flag is on; anything else shows
+**Not found**. The access and routing rules, with their tests, are listed in
+[Office items](/platform/features/office-items#slides-and-sheets-apps).

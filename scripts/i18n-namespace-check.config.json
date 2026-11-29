@@ -14,7 +14,10 @@
     "wallet-checkpoints",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/calendar": [
     "invoice-subscriptions",
@@ -24,7 +27,10 @@
     "wallet-checkpoints",
     "ws-board-templates",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/cms": [
     "invoice-subscriptions",
@@ -34,14 +40,20 @@
     "wallet-checkpoints",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/contacts": [
     "certificates",
     "inventory-finance-reconciliation",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/forms": [
     "invoice-subscriptions",
@@ -49,7 +61,10 @@
     "inventory-finance-reconciliation",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/drive": [
     "invoice-subscriptions",
@@ -59,7 +74,10 @@
     "wallet-checkpoints",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/whiteboards": [
     "invoice-subscriptions",
@@ -71,14 +89,20 @@
     "wallet-checkpoints",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/finance": [
     "certificates",
     "ws-board-templates",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/meet": [
     "invoice-subscriptions",
@@ -103,7 +127,10 @@
     "ws-tasks-labels",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/track": [
     "invoice-subscriptions",
@@ -114,7 +141,10 @@
     "ws-board-templates",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/nova": [
     "invoice-subscriptions",
@@ -145,7 +175,10 @@
     "calendar-list",
     "workspace-usage-meters",
     "account-integrations",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/rewise": [
     "invoice-subscriptions",
@@ -156,7 +189,10 @@
     "ws-board-templates",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/workspace": [
     "certificates",
@@ -164,7 +200,10 @@
     "satellite-account-settings",
     "calendar-list",
     "account-integrations",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "$keyExceptionsComment": "Key-level exceptions for shared package translation keys that specific apps do not need. Supports wildcards: 'namespace.*' skips all keys under a namespace. Remove entries as apps add the missing keys.",
   "keyExceptions": {
@@ -315,7 +354,10 @@
     "ws-settings",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ],
   "apps/parley": [
     "invoice-subscriptions",
@@ -340,6 +382,9 @@
     "ws-tasks-labels",
     "calendar-list",
     "workspace-usage-meters",
-    "wiki"
+    "wiki",
+    "office-api",
+    "office-workspace",
+    "office_sheets"
   ]
 }

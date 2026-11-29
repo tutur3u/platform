@@ -330,6 +330,8 @@ describe('Portless app origin registry', () => {
       'https://docs-app.tuturuuu.localhost',
       'https://drive.tuturuuu.localhost',
       'https://wiki.tuturuuu.localhost',
+      'https://slides.tuturuuu.localhost',
+      'https://sheets.tuturuuu.localhost',
       'https://external.tuturuuu.localhost',
       'https://finance.tuturuuu.localhost',
       'https://forms.tuturuuu.localhost',

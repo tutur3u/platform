@@ -1,4 +1,28 @@
 {
+  "account-integrations": {
+    "browse_all": "Xem tất cả tích hợp",
+    "calendar": "Lịch",
+    "calendar_description": "Google Calendar và Outlook Calendar",
+    "coming_soon": "Sắp ra mắt",
+    "description": "Các dịch vụ kết nối với tài khoản của bạn",
+    "mail": "Thư",
+    "mail_description": "Gmail và Outlook Mail",
+    "manage": "Quản lý",
+    "manage_label": "Quản lý {name}",
+    "title": "Tích hợp",
+    "upskii": "Upskii",
+    "upskii_description": "Lớp học, bài học và bài đánh giá của bạn",
+    "cancel": "Hủy",
+    "connect": "Kết nối",
+    "connected": "Đã kết nối",
+    "disconnect": "Ngắt kết nối",
+    "retry": "Thử lại",
+    "upskii_disconnect_description": "Tuturuuu sẽ ngừng đọc lớp học, bài học và bài đánh giá Upskii của bạn. Bạn có thể kết nối lại trong phần cài đặt Upskii.",
+    "upskii_disconnect_failed": "Không thể ngắt kết nối Upskii. Hãy thử lại.",
+    "upskii_disconnect_title": "Ngắt kết nối Upskii?",
+    "upskii_disconnected": "Đã ngắt kết nối Upskii",
+    "upskii_linked_as": "Đã liên kết với {email}"
+  },
   "account_switcher": {
     "account_added_error": "Không thể thêm tài khoản",
     "account_added_success": "Đã thêm tài khoản thành công!",
@@ -49,9 +73,6 @@
     "switch_failed_description": "Tài khoản này đã bị xóa. Vui lòng thêm lại để tiếp tục sử dụng.",
     "unknown_user": "Người dùng không xác định"
   },
-  "ai_chat": {
-    "incorrect": "không chính xác"
-  },
   "ai-credits": {
     "beta": "Beta",
     "error_credits_exhausted": "Đã dùng hết tín dụng AI hàng tháng. Nâng cấp gói để có thêm. Mua thêm tín dụng sẽ sớm ra mắt.",
@@ -65,6 +86,9 @@
     "tier_label": "Gói {tier}",
     "title": "Tín dụng AI",
     "usage_tooltip": "Đã dùng {used} / {total} tín dụng trong tháng này"
+  },
+  "ai_chat": {
+    "incorrect": "không chính xác"
   },
   "approvals": {
     "actions": {
@@ -1122,6 +1146,9 @@
       "task_link": "Công việc: {name}"
     }
   },
+  "calendar-sidebar": {
+    "ready": "Sẵn sàng"
+  },
   "calendar_category_reorder_pilot": {
     "cancel": "Đã trả {label} về vị trí {position} trên {total}.",
     "drop": "Đã thả {label} tại vị trí {position} trên {total}.",
@@ -1130,9 +1157,6 @@
     "invalid": "Tên danh mục phải duy nhất và không trống để sắp xếp.",
     "label": "Thứ tự danh mục",
     "move": "{label}, vị trí {position} trên {total}."
-  },
-  "calendar-sidebar": {
-    "ready": "Sẵn sàng"
   },
   "chat": {
     "accept_friend": "Chấp nhận",
@@ -1592,7 +1616,9 @@
       "pay": "Quản lý thanh toán, gói đăng ký và hoạt động chi trả.",
       "platform": "Quản lý không gian làm việc, cài đặt và toàn bộ nền tảng Tuturuuu.",
       "rewise": "Luyện tập, ôn tập và ghi nhớ kiến thức với AI.",
+      "sheets": "Tạo và tính toán bảng tính của không gian làm việc.",
       "shortener": "Tạo liên kết ngắn gọn và quản lý chuyển hướng.",
+      "slides": "Tạo và trình chiếu bài trình chiếu của không gian làm việc.",
       "storefront": "Bán sản phẩm qua cửa hàng trực tuyến dành cho khách hàng.",
       "tasks": "Lập kế hoạch dự án, giao việc và theo dõi tiến độ.",
       "teach": "Lập kế hoạch khóa học, quản lý lớp và hỗ trợ học viên.",
@@ -1628,7 +1654,9 @@
       "pay": "Thanh toán",
       "platform": "Nền tảng",
       "rewise": "Mira",
+      "sheets": "Bảng tính",
       "shortener": "Rút gọn liên kết",
+      "slides": "Bài trình chiếu",
       "storefront": "Cửa hàng",
       "tasks": "Công việc",
       "teach": "Giảng dạy",
@@ -4975,6 +5003,19 @@
     "undeliverable": "Không thể gửi",
     "view_post": "Xem bài viết"
   },
+  "public_profile": {
+    "copyFailed": "Không thể sao chép liên kết. Chọn liên kết bên dưới để sao chép thủ công.",
+    "copyLink": "Sao chép liên kết hồ sơ công khai",
+    "description": "Hồ sơ công khai trên Tuturuuu.",
+    "edit_profile": "Chỉnh sửa hồ sơ",
+    "linkCopied": "Đã sao chép liên kết công khai.",
+    "load_failed": "Không thể tải hồ sơ của bạn. Vui lòng thử lại sau.",
+    "manualCopyLink": "Liên kết hồ sơ công khai",
+    "no_username": "Chọn tên người dùng trong Hồ sơ để có liên kết hồ sơ công khai.",
+    "tab_description": "Xem hồ sơ của bạn như người khác thấy và chia sẻ liên kết.",
+    "tab_label": "Hồ sơ công khai",
+    "title": "Hồ sơ Tuturuuu"
+  },
   "qr": {
     "image_upload": {
       "browse": "duyệt tệp",
@@ -5733,151 +5774,6 @@
       "name": "Tên thư mục"
     }
   },
-  "task_project_detail": {
-    "common": {
-      "untitled_list": "Danh sách chưa đặt tên"
-    },
-    "configuration": {
-      "archive_description": "Dự án đã lưu trữ sẽ bị ẩn khỏi chế độ xem mặc định",
-      "archive_project": "Lưu trữ dự án",
-      "end_date_label": "Ngày kết thúc",
-      "health_status": {
-        "at_risk": "Có rủi ro",
-        "off_track": "Lệch tiến độ",
-        "on_track": "Đúng tiến độ"
-      },
-      "health_status_label": "Tình trạng sức khỏe",
-      "health_status_placeholder": "Chọn tình trạng sức khỏe",
-      "key_invalid": "Dùng 2–10 chữ cái in hoa hoặc chữ số, bắt đầu bằng chữ cái.",
-      "key_label": "Mã",
-      "key_preview": "Xem trước: {identifier}",
-      "priority": {
-        "critical": "Nghiêm trọng",
-        "high": "Cao",
-        "low": "Thấp",
-        "normal": "Bình thường"
-      },
-      "priority_label": "Mức độ ưu tiên",
-      "priority_placeholder": "Chọn mức độ ưu tiên",
-      "project_lead_label": "Trưởng dự án",
-      "start_date_label": "Ngày bắt đầu",
-      "status": {
-        "active": "Đang hoạt động",
-        "backlog": "Tồn đọng",
-        "cancelled": "Đã hủy",
-        "completed": "Hoàn thành",
-        "in_progress": "Đang thực hiện",
-        "in_review": "Đang xem xét",
-        "in_testing": "Đang kiểm tra",
-        "on_hold": "Tạm dừng",
-        "planned": "Đã lên kế hoạch"
-      },
-      "status_label": "Trạng thái",
-      "title": "Cấu hình dự án"
-    },
-    "documents_tab": {
-      "description": "{count} mục tham khảo được liên kết qua danh sách tài liệu.",
-      "document_list": "Danh sách tài liệu",
-      "documents": "tài liệu",
-      "empty_description": "Các nhiệm vụ trong danh sách tài liệu được liên kết vào dự án sẽ xuất hiện tại đây, tách khỏi công việc thực thi.",
-      "empty_title": "Chưa có tài liệu liên kết",
-      "title": "Tài liệu đã liên kết"
-    },
-    "header": {
-      "cancel": "Hủy",
-      "edit_name_aria": "Chỉnh sửa tên dự án",
-      "project_name_placeholder": "Tên dự án",
-      "save_changes": "Lưu thay đổi",
-      "saving": "Đang lưu..."
-    },
-    "lead_selector": {
-      "loading": "Đang tải...",
-      "no_lead": "Không có trưởng dự án",
-      "select_lead": "Chọn trưởng dự án"
-    },
-    "link_dialog": {
-      "description": "Tìm kiếm công việc hiện có để liên kết vào dự án này",
-      "no_tasks_found": "Không tìm thấy công việc nào phù hợp với \"{query}\"",
-      "search_placeholder": "Tìm kiếm công việc theo tiêu đề...",
-      "start_typing": "Bắt đầu nhập để tìm kiếm công việc",
-      "tip": "Mẹo: Tạo công việc mới trực tiếp trong tab Công việc và chúng sẽ tự động được liên kết vào dự án này.",
-      "title": "Liên kết công việc vào dự án"
-    },
-    "metadata": {
-      "page_description": "Xem và quản lý chi tiết dự án.",
-      "page_title": "Dự Án"
-    },
-    "overview": {
-      "describe_placeholder": "Mô tả dự án của bạn...",
-      "description": "Mô tả",
-      "document": "Tài liệu",
-      "document_list": "Danh sách tài liệu",
-      "done": "Hoàn thành",
-      "edit_description_aria": "Chỉnh sửa mô tả dự án",
-      "hide_configuration": "Ẩn cấu hình",
-      "link_tasks": "Liên kết công việc",
-      "linked_documents": "Tài Liệu Đã Liên Kết",
-      "linked_documents_description": "Mục tham khảo được tách khỏi số lượng nhiệm vụ.",
-      "linked_tasks": "Công việc đã liên kết",
-      "no_description": "Chưa có mô tả. Nhấp vào biểu tượng chỉnh sửa để thêm.",
-      "no_documents_linked": "Chưa liên kết tài liệu nào",
-      "no_tasks_linked": "Chưa liên kết công việc nào",
-      "no_updates_yet": "Chưa có cập nhật nào. Hãy chia sẻ cập nhật đầu tiên!",
-      "post_update": "Đăng cập nhật",
-      "recent_updates": "Cập nhật gần đây",
-      "rich_text_note": "Lưu ý: Trình soạn thảo văn bản sẽ được thêm trong bản cập nhật tương lai",
-      "show_configuration": "Hiện cấu hình",
-      "unknown_user": "Không xác định",
-      "view_all": "Xem tất cả"
-    },
-    "sidebar": {
-      "click_assign_lead": "Nhấp để chỉ định trưởng dự án",
-      "click_set_timeline": "Nhấp để đặt tiến độ",
-      "completed": "Đã hoàn thành",
-      "edit_lead_aria": "Chỉnh sửa trưởng dự án",
-      "edit_timeline_aria": "Chỉnh sửa tiến độ",
-      "end_date": "Ngày kết thúc",
-      "end_label": "Kết thúc:",
-      "in_progress": "Đang thực hiện",
-      "project_lead": "Trưởng dự án",
-      "project_stats": "Thống kê dự án",
-      "select_lead_label": "Chọn trưởng dự án",
-      "start_date": "Ngày bắt đầu",
-      "start_label": "Bắt đầu:",
-      "timeline": "Tiến độ",
-      "total_tasks": "Tổng công việc",
-      "unknown": "Không xác định"
-    },
-    "tabs": {
-      "documents": "Tài liệu",
-      "overview": "Tổng quan",
-      "tasks": "Công việc",
-      "updates": "Cập nhật"
-    },
-    "tasks_tab": {
-      "link_tasks": "Liên kết công việc",
-      "no_tasks_description": "Liên kết công việc hiện có hoặc tạo công việc mới để bắt đầu",
-      "no_tasks_title": "Chưa liên kết công việc nào"
-    },
-    "update_card": {
-      "actions_aria": "Hành động cập nhật",
-      "cancel": "Hủy",
-      "delete": "Xóa",
-      "edit": "Chỉnh sửa",
-      "edited_badge": "Đã chỉnh sửa",
-      "save": "Lưu",
-      "unknown_user": "Không xác định"
-    },
-    "updates_tab": {
-      "no_updates_description": "Hãy là người đầu tiên chia sẻ tiến độ cho dự án này!",
-      "no_updates_title": "Chưa có cập nhật nào",
-      "post_update": "Đăng cập nhật",
-      "posting": "Đang đăng...",
-      "rich_text_coming_soon": "Trình soạn thảo văn bản, phản ứng và tệp đính kèm sẽ sớm ra mắt",
-      "share_placeholder": "Chia sẻ tiến độ, kỷ niệm thành công hoặc thảo luận thách thức...",
-      "share_update": "Chia sẻ cập nhật"
-    }
-  },
   "task-drafts": {
     "board_view_description": "Bản nháp đã lưu",
     "cancel": "Hủy",
@@ -6263,6 +6159,151 @@
       "sort_priority": "Độ Ưu Tiên",
       "sort_status": "Trạng Thái",
       "sort_task_count": "Số Lượng Nhiệm Vụ"
+    }
+  },
+  "task_project_detail": {
+    "common": {
+      "untitled_list": "Danh sách chưa đặt tên"
+    },
+    "configuration": {
+      "archive_description": "Dự án đã lưu trữ sẽ bị ẩn khỏi chế độ xem mặc định",
+      "archive_project": "Lưu trữ dự án",
+      "end_date_label": "Ngày kết thúc",
+      "health_status": {
+        "at_risk": "Có rủi ro",
+        "off_track": "Lệch tiến độ",
+        "on_track": "Đúng tiến độ"
+      },
+      "health_status_label": "Tình trạng sức khỏe",
+      "health_status_placeholder": "Chọn tình trạng sức khỏe",
+      "key_invalid": "Dùng 2–10 chữ cái in hoa hoặc chữ số, bắt đầu bằng chữ cái.",
+      "key_label": "Mã",
+      "key_preview": "Xem trước: {identifier}",
+      "priority": {
+        "critical": "Nghiêm trọng",
+        "high": "Cao",
+        "low": "Thấp",
+        "normal": "Bình thường"
+      },
+      "priority_label": "Mức độ ưu tiên",
+      "priority_placeholder": "Chọn mức độ ưu tiên",
+      "project_lead_label": "Trưởng dự án",
+      "start_date_label": "Ngày bắt đầu",
+      "status": {
+        "active": "Đang hoạt động",
+        "backlog": "Tồn đọng",
+        "cancelled": "Đã hủy",
+        "completed": "Hoàn thành",
+        "in_progress": "Đang thực hiện",
+        "in_review": "Đang xem xét",
+        "in_testing": "Đang kiểm tra",
+        "on_hold": "Tạm dừng",
+        "planned": "Đã lên kế hoạch"
+      },
+      "status_label": "Trạng thái",
+      "title": "Cấu hình dự án"
+    },
+    "documents_tab": {
+      "description": "{count} mục tham khảo được liên kết qua danh sách tài liệu.",
+      "document_list": "Danh sách tài liệu",
+      "documents": "tài liệu",
+      "empty_description": "Các nhiệm vụ trong danh sách tài liệu được liên kết vào dự án sẽ xuất hiện tại đây, tách khỏi công việc thực thi.",
+      "empty_title": "Chưa có tài liệu liên kết",
+      "title": "Tài liệu đã liên kết"
+    },
+    "header": {
+      "cancel": "Hủy",
+      "edit_name_aria": "Chỉnh sửa tên dự án",
+      "project_name_placeholder": "Tên dự án",
+      "save_changes": "Lưu thay đổi",
+      "saving": "Đang lưu..."
+    },
+    "lead_selector": {
+      "loading": "Đang tải...",
+      "no_lead": "Không có trưởng dự án",
+      "select_lead": "Chọn trưởng dự án"
+    },
+    "link_dialog": {
+      "description": "Tìm kiếm công việc hiện có để liên kết vào dự án này",
+      "no_tasks_found": "Không tìm thấy công việc nào phù hợp với \"{query}\"",
+      "search_placeholder": "Tìm kiếm công việc theo tiêu đề...",
+      "start_typing": "Bắt đầu nhập để tìm kiếm công việc",
+      "tip": "Mẹo: Tạo công việc mới trực tiếp trong tab Công việc và chúng sẽ tự động được liên kết vào dự án này.",
+      "title": "Liên kết công việc vào dự án"
+    },
+    "metadata": {
+      "page_description": "Xem và quản lý chi tiết dự án.",
+      "page_title": "Dự Án"
+    },
+    "overview": {
+      "describe_placeholder": "Mô tả dự án của bạn...",
+      "description": "Mô tả",
+      "document": "Tài liệu",
+      "document_list": "Danh sách tài liệu",
+      "done": "Hoàn thành",
+      "edit_description_aria": "Chỉnh sửa mô tả dự án",
+      "hide_configuration": "Ẩn cấu hình",
+      "link_tasks": "Liên kết công việc",
+      "linked_documents": "Tài Liệu Đã Liên Kết",
+      "linked_documents_description": "Mục tham khảo được tách khỏi số lượng nhiệm vụ.",
+      "linked_tasks": "Công việc đã liên kết",
+      "no_description": "Chưa có mô tả. Nhấp vào biểu tượng chỉnh sửa để thêm.",
+      "no_documents_linked": "Chưa liên kết tài liệu nào",
+      "no_tasks_linked": "Chưa liên kết công việc nào",
+      "no_updates_yet": "Chưa có cập nhật nào. Hãy chia sẻ cập nhật đầu tiên!",
+      "post_update": "Đăng cập nhật",
+      "recent_updates": "Cập nhật gần đây",
+      "rich_text_note": "Lưu ý: Trình soạn thảo văn bản sẽ được thêm trong bản cập nhật tương lai",
+      "show_configuration": "Hiện cấu hình",
+      "unknown_user": "Không xác định",
+      "view_all": "Xem tất cả"
+    },
+    "sidebar": {
+      "click_assign_lead": "Nhấp để chỉ định trưởng dự án",
+      "click_set_timeline": "Nhấp để đặt tiến độ",
+      "completed": "Đã hoàn thành",
+      "edit_lead_aria": "Chỉnh sửa trưởng dự án",
+      "edit_timeline_aria": "Chỉnh sửa tiến độ",
+      "end_date": "Ngày kết thúc",
+      "end_label": "Kết thúc:",
+      "in_progress": "Đang thực hiện",
+      "project_lead": "Trưởng dự án",
+      "project_stats": "Thống kê dự án",
+      "select_lead_label": "Chọn trưởng dự án",
+      "start_date": "Ngày bắt đầu",
+      "start_label": "Bắt đầu:",
+      "timeline": "Tiến độ",
+      "total_tasks": "Tổng công việc",
+      "unknown": "Không xác định"
+    },
+    "tabs": {
+      "documents": "Tài liệu",
+      "overview": "Tổng quan",
+      "tasks": "Công việc",
+      "updates": "Cập nhật"
+    },
+    "tasks_tab": {
+      "link_tasks": "Liên kết công việc",
+      "no_tasks_description": "Liên kết công việc hiện có hoặc tạo công việc mới để bắt đầu",
+      "no_tasks_title": "Chưa liên kết công việc nào"
+    },
+    "update_card": {
+      "actions_aria": "Hành động cập nhật",
+      "cancel": "Hủy",
+      "delete": "Xóa",
+      "edit": "Chỉnh sửa",
+      "edited_badge": "Đã chỉnh sửa",
+      "save": "Lưu",
+      "unknown_user": "Không xác định"
+    },
+    "updates_tab": {
+      "no_updates_description": "Hãy là người đầu tiên chia sẻ tiến độ cho dự án này!",
+      "no_updates_title": "Chưa có cập nhật nào",
+      "post_update": "Đăng cập nhật",
+      "posting": "Đang đăng...",
+      "rich_text_coming_soon": "Trình soạn thảo văn bản, phản ứng và tệp đính kèm sẽ sớm ra mắt",
+      "share_placeholder": "Chia sẻ tiến độ, kỷ niệm thành công hoặc thảo luận thách thức...",
+      "share_update": "Chia sẻ cập nhật"
     }
   },
   "tasks": {
@@ -7296,6 +7337,49 @@
     "user": "Người tạo",
     "wallet": "Ví"
   },
+  "upgrade_dialog": {
+    "title": "Nâng cấp",
+    "search": "Tìm kiếm",
+    "description": "So sánh các gói và nâng cấp không gian làm việc này.",
+    "tab_plans": "Các gói",
+    "plans_description": "Chọn gói cho không gian làm việc này.",
+    "tab_compare": "So sánh gói",
+    "compare_description": "Xem song song những gì mỗi gói bao gồm.",
+    "tab_current": "Gói hiện tại",
+    "current_description": "Gói mà không gian làm việc này đang dùng.",
+    "billing_cycle": "Chu kỳ thanh toán",
+    "cycle_month": "Hàng tháng",
+    "cycle_year": "Hàng năm",
+    "free": "Miễn phí",
+    "price_month": "{price} mỗi tháng",
+    "price_year": "{price} mỗi năm",
+    "price_per_seat_month": "{price} mỗi chỗ mỗi tháng",
+    "price_per_seat_year": "{price} mỗi chỗ mỗi năm",
+    "seats_range": "Từ {min} đến {max} chỗ",
+    "seats_from": "Từ {min} chỗ",
+    "current_badge": "Gói hiện tại",
+    "your_plan": "Gói hiện tại của bạn",
+    "manage_in_billing": "Quản lý trong thanh toán",
+    "continue_to_checkout": "Tiếp tục thanh toán",
+    "checkout_note": "Trang thanh toán sẽ mở ra để bạn xác nhận số chỗ và thanh toán.",
+    "view_billing": "Xem toàn bộ thanh toán",
+    "compare_feature": "Tính năng",
+    "compare_price": "Giá",
+    "compare_seats": "Số chỗ",
+    "compare_includes": "Bao gồm",
+    "not_applicable": "Không áp dụng",
+    "free_plan_name": "Miễn phí",
+    "free_plan_body": "Không gian làm việc này đang dùng gói Miễn phí. Chọn gói trả phí để mở khóa thêm.",
+    "current_cycle": "Chu kỳ thanh toán",
+    "current_renews": "Gia hạn vào",
+    "current_ends": "Kết thúc vào",
+    "status_active": "Đang hoạt động",
+    "status_canceling": "Kết thúc cuối kỳ",
+    "loading": "Đang tải các gói",
+    "load_error": "Không thể tải các gói.",
+    "retry": "Thử lại",
+    "forbidden": "Chỉ thành viên có quyền quản lý gói đăng ký mới có thể nâng cấp không gian làm việc này."
+  },
   "user-data-table": {
     "activity_tab": "Hoạt động",
     "address": "Địa chỉ",
@@ -7898,25 +7982,6 @@
     "temporarily_archived": "Đã lưu trữ tạm thời",
     "topic_announcements": "Thông báo chủ đề",
     "tutoring": "Phụ đạo"
-  },
-  "ws_post_details": {
-    "bulk_update_error": "Không thể cập nhật trạng thái hoàn thành. Vui lòng thử lại.",
-    "check_all": "Đã kiểm tra tất cả",
-    "check_all_success": "Đã đánh dấu tất cả thành viên là hoàn thành",
-    "completed": "Hoàn thành",
-    "history": "Lịch sử",
-    "history_description": "Mọi thay đổi hoàn thành của bài đăng này, mới nhất trước.",
-    "history_empty": "Chưa ghi nhận thay đổi nào.",
-    "reset_check": "Đặt lại",
-    "reset_check_description": "Đưa thành viên này về trạng thái chưa xử lý (xóa dấu hoàn thành)",
-    "reset_check_error": "Không thể đặt lại trạng thái hoàn thành. Vui lòng thử lại.",
-    "reset_check_success": "Đã đặt lại trạng thái hoàn thành",
-    "status_pending": "Đang chờ",
-    "status_save_error": "Không thể lưu trạng thái hoàn thành. Vui lòng thử lại.",
-    "status_save_success": "Đã lưu trạng thái hoàn thành",
-    "uncheck_all": "Bỏ đánh dấu tất cả",
-    "uncheck_all_description": "Đưa tất cả thành viên về trạng thái chưa xử lý",
-    "uncheck_all_success": "Đã đưa tất cả thành viên về trạng thái chưa xử lý"
   },
   "ws-ai-workflows": {
     "include_module_content": "Bao gồm nội dung mô-đun",
@@ -11427,84 +11492,23 @@
     "wallet": "Phương thức thanh toán",
     "wallet_deleted": "Đã xóa ví thành công"
   },
-  "account-integrations": {
-    "browse_all": "Xem tất cả tích hợp",
-    "calendar": "Lịch",
-    "calendar_description": "Google Calendar và Outlook Calendar",
-    "coming_soon": "Sắp ra mắt",
-    "description": "Các dịch vụ kết nối với tài khoản của bạn",
-    "mail": "Thư",
-    "mail_description": "Gmail và Outlook Mail",
-    "manage": "Quản lý",
-    "manage_label": "Quản lý {name}",
-    "title": "Tích hợp",
-    "upskii": "Upskii",
-    "upskii_description": "Lớp học, bài học và bài đánh giá của bạn",
-    "cancel": "Hủy",
-    "connect": "Kết nối",
-    "connected": "Đã kết nối",
-    "disconnect": "Ngắt kết nối",
-    "retry": "Thử lại",
-    "upskii_disconnect_description": "Tuturuuu sẽ ngừng đọc lớp học, bài học và bài đánh giá Upskii của bạn. Bạn có thể kết nối lại trong phần cài đặt Upskii.",
-    "upskii_disconnect_failed": "Không thể ngắt kết nối Upskii. Hãy thử lại.",
-    "upskii_disconnect_title": "Ngắt kết nối Upskii?",
-    "upskii_disconnected": "Đã ngắt kết nối Upskii",
-    "upskii_linked_as": "Đã liên kết với {email}"
-  },
-  "public_profile": {
-    "copyFailed": "Không thể sao chép liên kết. Chọn liên kết bên dưới để sao chép thủ công.",
-    "copyLink": "Sao chép liên kết hồ sơ công khai",
-    "description": "Hồ sơ công khai trên Tuturuuu.",
-    "edit_profile": "Chỉnh sửa hồ sơ",
-    "linkCopied": "Đã sao chép liên kết công khai.",
-    "load_failed": "Không thể tải hồ sơ của bạn. Vui lòng thử lại sau.",
-    "manualCopyLink": "Liên kết hồ sơ công khai",
-    "no_username": "Chọn tên người dùng trong Hồ sơ để có liên kết hồ sơ công khai.",
-    "tab_description": "Xem hồ sơ của bạn như người khác thấy và chia sẻ liên kết.",
-    "tab_label": "Hồ sơ công khai",
-    "title": "Hồ sơ Tuturuuu"
-  },
-  "upgrade_dialog": {
-    "title": "Nâng cấp",
-    "search": "Tìm kiếm",
-    "description": "So sánh các gói và nâng cấp không gian làm việc này.",
-    "tab_plans": "Các gói",
-    "plans_description": "Chọn gói cho không gian làm việc này.",
-    "tab_compare": "So sánh gói",
-    "compare_description": "Xem song song những gì mỗi gói bao gồm.",
-    "tab_current": "Gói hiện tại",
-    "current_description": "Gói mà không gian làm việc này đang dùng.",
-    "billing_cycle": "Chu kỳ thanh toán",
-    "cycle_month": "Hàng tháng",
-    "cycle_year": "Hàng năm",
-    "free": "Miễn phí",
-    "price_month": "{price} mỗi tháng",
-    "price_year": "{price} mỗi năm",
-    "price_per_seat_month": "{price} mỗi chỗ mỗi tháng",
-    "price_per_seat_year": "{price} mỗi chỗ mỗi năm",
-    "seats_range": "Từ {min} đến {max} chỗ",
-    "seats_from": "Từ {min} chỗ",
-    "current_badge": "Gói hiện tại",
-    "your_plan": "Gói hiện tại của bạn",
-    "manage_in_billing": "Quản lý trong thanh toán",
-    "continue_to_checkout": "Tiếp tục thanh toán",
-    "checkout_note": "Trang thanh toán sẽ mở ra để bạn xác nhận số chỗ và thanh toán.",
-    "view_billing": "Xem toàn bộ thanh toán",
-    "compare_feature": "Tính năng",
-    "compare_price": "Giá",
-    "compare_seats": "Số chỗ",
-    "compare_includes": "Bao gồm",
-    "not_applicable": "Không áp dụng",
-    "free_plan_name": "Miễn phí",
-    "free_plan_body": "Không gian làm việc này đang dùng gói Miễn phí. Chọn gói trả phí để mở khóa thêm.",
-    "current_cycle": "Chu kỳ thanh toán",
-    "current_renews": "Gia hạn vào",
-    "current_ends": "Kết thúc vào",
-    "status_active": "Đang hoạt động",
-    "status_canceling": "Kết thúc cuối kỳ",
-    "loading": "Đang tải các gói",
-    "load_error": "Không thể tải các gói.",
-    "retry": "Thử lại",
-    "forbidden": "Chỉ thành viên có quyền quản lý gói đăng ký mới có thể nâng cấp không gian làm việc này."
+  "ws_post_details": {
+    "bulk_update_error": "Không thể cập nhật trạng thái hoàn thành. Vui lòng thử lại.",
+    "check_all": "Đã kiểm tra tất cả",
+    "check_all_success": "Đã đánh dấu tất cả thành viên là hoàn thành",
+    "completed": "Hoàn thành",
+    "history": "Lịch sử",
+    "history_description": "Mọi thay đổi hoàn thành của bài đăng này, mới nhất trước.",
+    "history_empty": "Chưa ghi nhận thay đổi nào.",
+    "reset_check": "Đặt lại",
+    "reset_check_description": "Đưa thành viên này về trạng thái chưa xử lý (xóa dấu hoàn thành)",
+    "reset_check_error": "Không thể đặt lại trạng thái hoàn thành. Vui lòng thử lại.",
+    "reset_check_success": "Đã đặt lại trạng thái hoàn thành",
+    "status_pending": "Đang chờ",
+    "status_save_error": "Không thể lưu trạng thái hoàn thành. Vui lòng thử lại.",
+    "status_save_success": "Đã lưu trạng thái hoàn thành",
+    "uncheck_all": "Bỏ đánh dấu tất cả",
+    "uncheck_all_description": "Đưa tất cả thành viên về trạng thái chưa xử lý",
+    "uncheck_all_success": "Đã đưa tất cả thành viên về trạng thái chưa xử lý"
   }
 }

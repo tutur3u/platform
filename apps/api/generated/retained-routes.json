@@ -3724,7 +3724,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.ts",
-    "sourceSha256": "bc22d8d7ead36fec7cbe1c3413dce94d8bc100bba906881c999162422a094229",
+    "sourceSha256": "893ebccac45002e3d1cb53fb23fed28e2dc35e0b9da95d09c950d5a844ddd36a",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5625,6 +5625,16 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/assist/[id]/route.ts",
     "sourceSha256": "52e388803b1ceec3e800d4814de9e41c6185ff9c8cf29bc069ffcb508d5559ab",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/office/context",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.ts",
+    "sourceSha256": "8149644f8d0016638d9ad6d8b75c26fe8574d7382c33a12b379841b01ca0465e",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

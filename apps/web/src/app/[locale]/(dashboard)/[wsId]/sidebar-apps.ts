@@ -92,6 +92,8 @@ export function createSidebarAppLinks(
     hasPermission: (permission) => !withoutPermission(permission),
     isAiEnabled: hasSecret('ENABLE_AI', 'true'),
     isWikiEnabled: hasSecret('ENABLE_WIKI', 'true'),
+    isSlidesEnabled: hasSecret('ENABLE_SLIDES', 'true'),
+    isSheetsEnabled: hasSecret('ENABLE_SHEETS', 'true'),
     isShortenerEnabled:
       resolvedWorkspaceId === rootWorkspaceId ||
       hasSecret('ENABLE_LINK_SHORTENER', 'true'),

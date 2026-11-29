@@ -28,6 +28,8 @@ const CURRENT_USER_APP_SESSION_TARGETS = [
   'track',
   'whiteboards',
   'wiki',
+  'slides',
+  'sheets',
   CLI_APP_TARGET_APP,
 ] as const;
 

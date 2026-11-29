@@ -362,6 +362,9 @@
       "yearly": "Yearly"
     }
   },
+  "calendar-sidebar": {
+    "ready": "Ready"
+  },
   "calendar_category_reorder_pilot": {
     "cancel": "Returned {label} to position {position} of {total}.",
     "drop": "Dropped {label} at position {position} of {total}.",
@@ -370,9 +373,6 @@
     "invalid": "Category names must be unique and nonempty to reorder.",
     "label": "Category order",
     "move": "{label}, position {position} of {total}."
-  },
-  "calendar-sidebar": {
-    "ready": "Ready"
   },
   "chat": {
     "first_activity": "First activity",
@@ -440,7 +440,9 @@
       "pay": "Manage billing, subscriptions, and payment activity.",
       "platform": "Manage your workspace, settings, and the full Tuturuuu platform.",
       "rewise": "Practice, review, and retain knowledge with AI.",
+      "sheets": "Build and calculate your workspace spreadsheets.",
       "shortener": "Create compact links and manage redirects.",
+      "slides": "Create and present your workspace decks.",
       "storefront": "Sell products through a customer-facing online store.",
       "tasks": "Plan projects, assign work, and track progress.",
       "teach": "Plan courses, manage classes, and support learners.",
@@ -476,7 +478,9 @@
       "pay": "Pay",
       "platform": "Platform",
       "rewise": "Mira",
+      "sheets": "Sheets",
       "shortener": "Shortener",
+      "slides": "Slides",
       "storefront": "Storefront",
       "tasks": "Tasks",
       "teach": "Teach",
@@ -771,6 +775,19 @@
     "no-workspaces": "You do not have billing access to any workspace. Ask a workspace administrator for billing access, or create or join a workspace on Tuturuuu.",
     "title": "Pay",
     "unnamed-workspace": "Unnamed workspace"
+  },
+  "public_profile": {
+    "copyFailed": "The link could not be copied. Select it below to copy manually.",
+    "copyLink": "Copy public profile link",
+    "description": "Public Tuturuuu profile.",
+    "edit_profile": "Edit profile",
+    "linkCopied": "Public link copied.",
+    "load_failed": "Your profile could not be loaded. Try again later.",
+    "manualCopyLink": "Public profile link",
+    "no_username": "Choose a username in Profile to get a public profile link.",
+    "tab_description": "See your profile as others see it and share its link.",
+    "tab_label": "Public profile",
+    "title": "Tuturuuu profile"
   },
   "quiz-set-data-table": {
     "linked_modules": "Linked Modules"
@@ -1828,18 +1845,5 @@
       "private": "Private",
       "workspace": "Workspace"
     }
-  },
-  "public_profile": {
-    "copyFailed": "The link could not be copied. Select it below to copy manually.",
-    "copyLink": "Copy public profile link",
-    "description": "Public Tuturuuu profile.",
-    "edit_profile": "Edit profile",
-    "linkCopied": "Public link copied.",
-    "load_failed": "Your profile could not be loaded. Try again later.",
-    "manualCopyLink": "Public profile link",
-    "no_username": "Choose a username in Profile to get a public profile link.",
-    "tab_description": "See your profile as others see it and share its link.",
-    "tab_label": "Public profile",
-    "title": "Tuturuuu profile"
   }
 }

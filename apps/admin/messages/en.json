@@ -466,6 +466,49 @@
       "override_revoked": "Override revoked"
     }
   },
+  "account-integrations": {
+    "browse_all": "Browse all integrations",
+    "calendar": "Calendar",
+    "calendar_description": "Google Calendar and Outlook Calendar",
+    "coming_soon": "Coming soon",
+    "description": "Services connected to your account",
+    "mail": "Mail",
+    "mail_description": "Gmail and Outlook Mail",
+    "manage": "Manage",
+    "manage_label": "Manage {name}",
+    "title": "Integrations",
+    "upskii": "Upskii",
+    "upskii_description": "Your classes, lessons and assessments",
+    "cancel": "Cancel",
+    "connect": "Connect",
+    "connected": "Connected",
+    "disconnect": "Disconnect",
+    "retry": "Retry",
+    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
+    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
+    "upskii_disconnect_title": "Disconnect Upskii?",
+    "upskii_disconnected": "Upskii disconnected",
+    "upskii_linked_as": "Linked to {email}"
+  },
+  "accountBenefits": {
+    "active": "Active",
+    "amount": "Credit amount",
+    "benefit": "Benefit type",
+    "credits": "Bonus AI credits",
+    "description": "Grant features, early access and bonus AI credits with an audited reason.",
+    "earlyAccess": "Early access",
+    "expired": "Expired",
+    "expiry": "Expires at (optional)",
+    "failed": "Benefit request failed. Try again.",
+    "feature": "Feature access",
+    "grant": "Grant benefit",
+    "key": "Benefit key",
+    "reason": "Reason",
+    "revoke": "Revoke",
+    "revoked": "Revoked",
+    "title": "Account benefits",
+    "userId": "Account ID"
+  },
   "account_switcher": {
     "account_added_error": "Failed to add account",
     "account_added_success": "Account added successfully!",
@@ -516,25 +559,6 @@
     "switch_failed_description": "This account has been removed. Please add it again to continue using it.",
     "unknown_user": "Unknown User"
   },
-  "accountBenefits": {
-    "active": "Active",
-    "amount": "Credit amount",
-    "benefit": "Benefit type",
-    "credits": "Bonus AI credits",
-    "description": "Grant features, early access and bonus AI credits with an audited reason.",
-    "earlyAccess": "Early access",
-    "expired": "Expired",
-    "expiry": "Expires at (optional)",
-    "failed": "Benefit request failed. Try again.",
-    "feature": "Feature access",
-    "grant": "Grant benefit",
-    "key": "Benefit key",
-    "reason": "Reason",
-    "revoke": "Revoke",
-    "revoked": "Revoked",
-    "title": "Account benefits",
-    "userId": "Account ID"
-  },
   "admin-holidays": {
     "actions": "Actions",
     "add": "Add",
@@ -571,82 +595,6 @@
     "save": "Save",
     "title": "Vietnamese Holidays",
     "year": "Year"
-  },
-  "ai_chat": {
-    "add_attachments": "Add attachments",
-    "ai_models": "AI Models",
-    "all_conversations": "All conversations",
-    "anonymous": "Anonymous",
-    "chat_notes": "Chat notes",
-    "chat_summary": "Chat summary",
-    "chat_updated": "Chat updated",
-    "chat_visibility": "Chat visibility",
-    "chat_visibility_description": "Choose who can view this chat.",
-    "chatbots": "Chatbots",
-    "chats": "Chats",
-    "copy_public_link": "Copy public link",
-    "correct": "correct",
-    "correct_answer_is_highlighed": "The correct answer is highlighted",
-    "created": "Created",
-    "creating_chat": "Creating chat...",
-    "default_chat": "Default chat",
-    "example_1": "Explain technical concepts",
-    "example_1_prompt": "What is quantum computing?",
-    "example_2": "Generate math problems",
-    "example_2_prompt": "Generate a list of hard but interesting math problems for undergraduates.",
-    "example_3": "Explain to a 5th grader",
-    "example_3_prompt": "Explain the following concepts like I'm a fifth grader: \n\n",
-    "example_4": "Summarize an article",
-    "example_4_prompt": "Summarize the following article for a 2nd grader: \n\n",
-    "example_5": "Draft an email",
-    "example_5_prompt": "Draft an email to my boss about the following: \n\n",
-    "example_6": "Generate a poem",
-    "example_6_prompt": "Generate a poem about the following: \n\n",
-    "experimental_disclaimer": "Disclaimer: AI-generated content may not be accurate or up-to-date, please verify the information before using it.",
-    "extra_options": "Extra options",
-    "flashcards": "Flashcards",
-    "incorrect": "incorrect",
-    "latest_messages": "Latest messages",
-    "microphone_permission_denied": "You have denied microphone permissions. Please enable microphone permissions in your browser settings to use this feature.",
-    "multi_choice_quiz": "Multiple Choice",
-    "multiple_choice": "Multiple choice",
-    "my_chatbots": "My Chatbots",
-    "my_chatbots_description": "Manage your custom chatbots with your own prompts and responses.",
-    "new_chat": "New chat",
-    "new_chatbot": "New chatbot",
-    "no_chats": "Start a new chat by sending a prompt.",
-    "notes": "Notes",
-    "only_me": "Only me",
-    "open_public_link": "Open public link",
-    "paragraph_answers": "Paragraph answers",
-    "paragraph_quiz": "Paragraph Answers",
-    "permission_denied": "Permission denied",
-    "prompt": "Enter a prompt to start chatting with Tuturuuu AI.",
-    "prompt_placeholder": "Type your prompt here...",
-    "public": "Public",
-    "quizzes": "Quizzes",
-    "recent_conversations": "Recent conversations",
-    "refresh_chat": "Refresh chat",
-    "regenerate_response": "Regenerate response",
-    "reset_chat": "Reset chat",
-    "response_language": "Response language",
-    "reveal_answer": "Reveal answer",
-    "send_message": "Send message",
-    "something_went_wrong": "Something went wrong.",
-    "stop_generating": "Stop generating",
-    "summarized": "Summarized",
-    "summary": "Summary",
-    "try_again_later": "Please try again later.",
-    "upload_file_description": "Choose files you want to upload to this chat.",
-    "upload_files": "Upload Files",
-    "view_conversation": "View conversation",
-    "visibility_updated_desc": "Chat visibility updated successfully.",
-    "voice_input": "Voice input",
-    "welcome_msg": "You can start a conversation here or try the following examples:",
-    "welcome_to": "Welcome to",
-    "which_is": "which is",
-    "you": "You",
-    "you_selected": "You selected"
   },
   "ai-agents-settings": {
     "actions": {
@@ -1342,6 +1290,82 @@
   "ai-whitelist": {
     "add_domain": "Add domain",
     "add_email": "Add email"
+  },
+  "ai_chat": {
+    "add_attachments": "Add attachments",
+    "ai_models": "AI Models",
+    "all_conversations": "All conversations",
+    "anonymous": "Anonymous",
+    "chat_notes": "Chat notes",
+    "chat_summary": "Chat summary",
+    "chat_updated": "Chat updated",
+    "chat_visibility": "Chat visibility",
+    "chat_visibility_description": "Choose who can view this chat.",
+    "chatbots": "Chatbots",
+    "chats": "Chats",
+    "copy_public_link": "Copy public link",
+    "correct": "correct",
+    "correct_answer_is_highlighed": "The correct answer is highlighted",
+    "created": "Created",
+    "creating_chat": "Creating chat...",
+    "default_chat": "Default chat",
+    "example_1": "Explain technical concepts",
+    "example_1_prompt": "What is quantum computing?",
+    "example_2": "Generate math problems",
+    "example_2_prompt": "Generate a list of hard but interesting math problems for undergraduates.",
+    "example_3": "Explain to a 5th grader",
+    "example_3_prompt": "Explain the following concepts like I'm a fifth grader: \n\n",
+    "example_4": "Summarize an article",
+    "example_4_prompt": "Summarize the following article for a 2nd grader: \n\n",
+    "example_5": "Draft an email",
+    "example_5_prompt": "Draft an email to my boss about the following: \n\n",
+    "example_6": "Generate a poem",
+    "example_6_prompt": "Generate a poem about the following: \n\n",
+    "experimental_disclaimer": "Disclaimer: AI-generated content may not be accurate or up-to-date, please verify the information before using it.",
+    "extra_options": "Extra options",
+    "flashcards": "Flashcards",
+    "incorrect": "incorrect",
+    "latest_messages": "Latest messages",
+    "microphone_permission_denied": "You have denied microphone permissions. Please enable microphone permissions in your browser settings to use this feature.",
+    "multi_choice_quiz": "Multiple Choice",
+    "multiple_choice": "Multiple choice",
+    "my_chatbots": "My Chatbots",
+    "my_chatbots_description": "Manage your custom chatbots with your own prompts and responses.",
+    "new_chat": "New chat",
+    "new_chatbot": "New chatbot",
+    "no_chats": "Start a new chat by sending a prompt.",
+    "notes": "Notes",
+    "only_me": "Only me",
+    "open_public_link": "Open public link",
+    "paragraph_answers": "Paragraph answers",
+    "paragraph_quiz": "Paragraph Answers",
+    "permission_denied": "Permission denied",
+    "prompt": "Enter a prompt to start chatting with Tuturuuu AI.",
+    "prompt_placeholder": "Type your prompt here...",
+    "public": "Public",
+    "quizzes": "Quizzes",
+    "recent_conversations": "Recent conversations",
+    "refresh_chat": "Refresh chat",
+    "regenerate_response": "Regenerate response",
+    "reset_chat": "Reset chat",
+    "response_language": "Response language",
+    "reveal_answer": "Reveal answer",
+    "send_message": "Send message",
+    "something_went_wrong": "Something went wrong.",
+    "stop_generating": "Stop generating",
+    "summarized": "Summarized",
+    "summary": "Summary",
+    "try_again_later": "Please try again later.",
+    "upload_file_description": "Choose files you want to upload to this chat.",
+    "upload_files": "Upload Files",
+    "view_conversation": "View conversation",
+    "visibility_updated_desc": "Chat visibility updated successfully.",
+    "voice_input": "Voice input",
+    "welcome_msg": "You can start a conversation here or try the following examples:",
+    "welcome_to": "Welcome to",
+    "which_is": "which is",
+    "you": "You",
+    "you_selected": "You selected"
   },
   "api-key-data-table": {
     "active": "Active",
@@ -3884,6 +3908,29 @@
     "year": "Year",
     "yesterday": "Yesterday"
   },
+  "calendar-sidebar": {
+    "collapse": "Collapse sidebar",
+    "due": "Due",
+    "expand": "Expand sidebar",
+    "habits-tab": "Habits",
+    "no-tasks": "No tasks assigned",
+    "priority-critical": "Critical Priority",
+    "priority-high": "High Priority",
+    "priority-low": "Low Priority",
+    "priority-normal": "Normal Priority",
+    "ready": "Ready",
+    "schedule-tab": "Schedule",
+    "search-tasks": "Search tasks...",
+    "tasks-tab": "Tasks",
+    "untitled-task": "Untitled task"
+  },
+  "calendar-tabs": {
+    "calendar": "Calendar",
+    "events": "Events",
+    "overview": "Overview",
+    "sync-dashboard": "Sync Dashboard",
+    "sync-history": "Sync History"
+  },
   "calendar_category_reorder_pilot": {
     "cancel": "Returned {label} to position {position} of {total}.",
     "drop": "Dropped {label} at position {position} of {total}.",
@@ -3927,29 +3974,6 @@
     "tuning": "Weight Tuning",
     "violations": "Violations",
     "visualization": "Visualization"
-  },
-  "calendar-sidebar": {
-    "collapse": "Collapse sidebar",
-    "due": "Due",
-    "expand": "Expand sidebar",
-    "habits-tab": "Habits",
-    "no-tasks": "No tasks assigned",
-    "priority-critical": "Critical Priority",
-    "priority-high": "High Priority",
-    "priority-low": "Low Priority",
-    "priority-normal": "Normal Priority",
-    "ready": "Ready",
-    "schedule-tab": "Schedule",
-    "search-tasks": "Search tasks...",
-    "tasks-tab": "Tasks",
-    "untitled-task": "Untitled task"
-  },
-  "calendar-tabs": {
-    "calendar": "Calendar",
-    "events": "Events",
-    "overview": "Overview",
-    "sync-dashboard": "Sync Dashboard",
-    "sync-history": "Sync History"
   },
   "changelog-data-table": {
     "category": "Category",
@@ -4426,7 +4450,9 @@
       "pay": "Manage billing, subscriptions, and payment activity.",
       "platform": "Manage your workspace, settings, and the full Tuturuuu platform.",
       "rewise": "Practice, review, and retain knowledge with AI.",
+      "sheets": "Build and calculate your workspace spreadsheets.",
       "shortener": "Create compact links and manage redirects.",
+      "slides": "Create and present your workspace decks.",
       "storefront": "Sell products through a customer-facing online store.",
       "tasks": "Plan projects, assign work, and track progress.",
       "teach": "Plan courses, manage classes, and support learners.",
@@ -4462,7 +4488,9 @@
       "pay": "Pay",
       "platform": "Platform",
       "rewise": "Mira",
+      "sheets": "Sheets",
       "shortener": "Shortener",
+      "slides": "Slides",
       "storefront": "Storefront",
       "tasks": "Tasks",
       "teach": "Teach",
@@ -6432,6 +6460,187 @@
     "vs": "vs.",
     "yesterday": "Yesterday"
   },
+  "deployments": {
+    "title": "Deployments",
+    "release_candidates": {
+      "title": "Release candidates",
+      "empty": "No release candidates yet. Nominate a main commit with:",
+      "unavailable": "Release candidates could not be read from GitHub.",
+      "counts": "{success} passed, {failed} failed, {cancelled} cancelled, {pending} pending",
+      "verdicts": {
+        "green": "Green",
+        "red": "Red",
+        "pending": "Pending",
+        "unknown": "Unknown"
+      },
+      "statuses": {
+        "success": "Passed",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "pending": "Pending"
+      },
+      "ref": "Candidate ref",
+      "open_run": "Open run",
+      "run_id": "Run {run} #{attempt}",
+      "closure_key": "Closure {key}",
+      "gates": {
+        "required_ci": "Required CI",
+        "cron_artifact": "Cron artifact"
+      },
+      "gate_states": {
+        "pass": "Passed",
+        "block": "Blocked",
+        "pending": "Pending"
+      },
+      "artifact": {
+        "main-push": "{file} run {run} #{attempt} from a main push",
+        "candidate-only": "{file} run {run} #{attempt} is candidate-only and not an approved source",
+        "missing": "No green {file} run"
+      },
+      "workflows": {
+        "summary": "{count, plural, one {# required workflow} other {# required workflows}}"
+      },
+      "groups": {
+        "dispatched": "Candidate ref",
+        "observed": "Main push"
+      },
+      "sources": {
+        "push": "main push run",
+        "dispatch": "candidate run",
+        "none": "no run"
+      },
+      "plan_entry": {
+        "run": "Planned to run",
+        "skip": "Plan skips it",
+        "none": "Not in plan"
+      },
+      "registration": {
+        "unconfigured": "Coordinator not configured.",
+        "unavailable": "Coordinator plan unavailable ({code}).",
+        "absent": "Not registered with the coordinator.",
+        "registered": "Coordinator registration run {run} #{attempt}, {at}."
+      },
+      "fence": {
+        "label": "CI registry",
+        "unconfigured": "not configured",
+        "unavailable": "unavailable ({code})",
+        "running": "running",
+        "stopped": "stopped",
+        "stopped_reason": "stopped: {reason}"
+      },
+      "controls": {
+        "title": "Controls",
+        "labels": {
+          "nominate": "Nominate or fill gaps",
+          "status_pass": "Status pass",
+          "promote": "Promote this pin",
+          "panel_dispatch": "Run from this panel",
+          "pin_record": "Coordinator pin"
+        },
+        "blocked": {
+          "required_ci": "Blocked until required CI is green.",
+          "cron_artifact": "Blocked until a main-push Cron producer run is green."
+        },
+        "missing": {
+          "git_sync_pin": "Unavailable: bun git-sync has no pinned-SHA input.",
+          "admin_dispatch": "Unavailable: the panel holds no GitHub write credential.",
+          "coordinator_pins": "Unavailable: coordinator pin records are not built."
+        }
+      }
+    },
+    "project": "Project",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "load_error": "Deployments could not be loaded.",
+    "no_projects": "The coordinator catalog has no projects.",
+    "no_deployments": "No deployments yet.",
+    "environment_error": "This environment could not be read ({code}).",
+    "action_success": "Recorded.",
+    "action_failed": "The coordinator refused the action ({code}).",
+    "current": "Current",
+    "held": "Held",
+    "stopped": "Stopped",
+    "stop_reason": "Reason",
+    "resolve_outcome": "Outcome",
+    "resolve_url": "Deployment URL",
+    "open_run": "Open the GitHub run",
+    "open_deployment": "Open the deployment",
+    "unconfigured": {
+      "title": "The deployment coordinator is not connected",
+      "description": "Set DEPLOY_COORDINATOR_ORIGIN and DEPLOY_COORDINATOR_OPERATOR_TOKEN for this app to show deployments."
+    },
+    "providers": {
+      "cloudflare": "Cloudflare Workers",
+      "store": "App stores",
+      "vercel": "Vercel"
+    },
+    "environments": {
+      "production": "Production",
+      "staging": "Staging",
+      "preview": "Preview"
+    },
+    "columns": {
+      "status": "Status",
+      "commit": "Commit",
+      "actor": "Actor",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "deploy": "Deploy",
+      "promotion": "Promotion",
+      "rollback": "Rollback"
+    },
+    "statuses": {
+      "queued": "Queued",
+      "publishing": "Publishing",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "superseded": "Superseded",
+      "cancelled": "Cancelled",
+      "unknown": "Unknown"
+    },
+    "actions": {
+      "promote": "Promote",
+      "rollback": "Roll back",
+      "cancel": "Cancel deployment",
+      "resolve": "Resolve",
+      "release-hold": "Release hold",
+      "stop": "Stop",
+      "resume": "Resume"
+    },
+    "confirm": {
+      "promote": {
+        "title": "Promote {subject} to production?",
+        "description": "Queues a production promotion marker for this commit. Production builds its own artifacts; perform the release with the owning tooling, then resolve the marker."
+      },
+      "rollback": {
+        "title": "Roll back to {subject}?",
+        "description": "Queues a rollback marker, supersedes queued deploys and holds the lane so the next merge does not overwrite it."
+      },
+      "cancel": {
+        "title": "Cancel {subject}?",
+        "description": "The queued deployment will not publish. Cancelling a rollback also releases its hold."
+      },
+      "resolve": {
+        "title": "Resolve {subject}",
+        "description": "Record the outcome of the release you performed for this marker."
+      },
+      "release-hold": {
+        "title": "Release the hold on {subject}?",
+        "description": "Automatic deploys resume with the next run. Skipped deploys are not replayed."
+      },
+      "stop": {
+        "title": "Stop {subject}?",
+        "description": "New publishes wait until resumed. A publish in progress may still finish."
+      },
+      "resume": {
+        "title": "Resume {subject}?",
+        "description": "Queued deployments may claim the lane again."
+      }
+    }
+  },
   "desktop-deployment": {
     "artifactMetadataOnly": "Release metadata and its checksum are available. This is not independent signature verification.",
     "configurationUnknown": "Provider identity and signed delivery are not verified by this page. Vault configuration alone does not establish artifact trust.",
@@ -6744,16 +6953,6 @@
   "dworkspace-mail": {
     "destination-addresses": "Destination Addresses"
   },
-  "email_service": {
-    "emails_already_sent": "Emails were already sent to these recipients.",
-    "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",
-    "emails_send_failed_count": "Failed to send {count} emails.",
-    "emails_sent_success": "Successfully sent {count} emails.",
-    "rate_limit_blocked": "Email sending blocked by rate limits.",
-    "rate_limit_exceeded_details": "Rate limit exceeded ({limitType}). Used {usage}/{limit}. Retry after {retryAfter}s.",
-    "send_failed": "Failed to send email.",
-    "unexpected_error": "An unexpected error occurred"
-  },
   "email-audit": {
     "description": "View and monitor all outgoing email communications from your workspace.",
     "failed_emails": "Failed Emails",
@@ -6927,6 +7126,16 @@
     "select_template": "Select Template",
     "template_props": "Template Properties",
     "title": "Email Templates"
+  },
+  "email_service": {
+    "emails_already_sent": "Emails were already sent to these recipients.",
+    "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",
+    "emails_send_failed_count": "Failed to send {count} emails.",
+    "emails_sent_success": "Successfully sent {count} emails.",
+    "rate_limit_blocked": "Email sending blocked by rate limits.",
+    "rate_limit_exceeded_details": "Rate limit exceeded ({limitType}). Used {usage}/{limit}. Retry after {retryAfter}s.",
+    "send_failed": "Failed to send email.",
+    "unexpected_error": "An unexpected error occurred"
   },
   "entity-creation-limits": {
     "actions": {
@@ -9428,6 +9637,75 @@
       }
     }
   },
+  "infrastructure-costs": {
+    "anomalies": {
+      "daily_spike": "{provider} billed {billed} on {day}, against a typical {baseline} a day.",
+      "month_growth": "{provider} is on track for {forecast} this month, up from {previous} last month.",
+      "title": "Anomalies"
+    },
+    "breakdown": {
+      "app": "App",
+      "empty": "No charges in this period.",
+      "environment": "Environment",
+      "forecast": "Forecast",
+      "partial": "partial",
+      "previous_month": "Last month",
+      "provider": "Provider",
+      "title": "Spend breakdown",
+      "to_date": "Month to date"
+    },
+    "coverage": {
+      "collected": "{days, plural, one {# day} other {# days}} collected, last {when}",
+      "exhausted": "{days, plural, one {# day} other {# days}} over budget",
+      "missing": "Not collected yet: {providers}",
+      "pending": "Collection started",
+      "title": "Data coverage"
+    },
+    "empty": {
+      "description": "Enable the provider cost collector or import a reviewed provider invoice to see spend here.",
+      "title": "No cost data yet"
+    },
+    "invoices": {
+      "amount": "Amount",
+      "app": "App",
+      "empty": "No reviewed provider invoices in this period.",
+      "finance": "Finance",
+      "issued": "Issued",
+      "open_transaction": "Open transaction",
+      "provider": "Provider",
+      "title": "Provider invoices",
+      "unposted": "Not posted"
+    },
+    "load_error": "Costs could not be loaded.",
+    "recorded": {
+      "amount": "Amount",
+      "app": "App",
+      "month": "Month",
+      "provider": "Provider",
+      "service": "Service",
+      "title": "Recorded provider costs"
+    },
+    "retry": "Retry",
+    "section_unavailable": "This section is unavailable right now.",
+    "summary": {
+      "basis": "Provider-reported charges for {month}, provisional until the invoice is reconciled.",
+      "forecast": "Forecast this month",
+      "incomplete": "Totals marked partial cover only the days collected so far.",
+      "label": "Spend summary",
+      "not_measured": "Not measured",
+      "partial": "(partial)",
+      "per_active_user": "Spend per monthly active user (estimate)",
+      "previous_month": "Last month",
+      "to_date": "Month to date",
+      "verification_unavailable": "Collection coverage could not be verified, so totals are not measured."
+    },
+    "title": "Costs",
+    "trend": {
+      "empty": "No daily charges collected yet.",
+      "label": "Daily billed spend by provider, in US dollars",
+      "title": "Daily spend by provider"
+    }
+  },
   "infrastructure-navigation": {
     "groups": {
       "ai_operations": {
@@ -11867,13 +12145,48 @@
       "untitled": "Untitled workspace"
     }
   },
-  "mobile_dock": {
-    "apps": "Apps",
-    "back": "Back",
-    "calendar": "Calendar",
-    "home": "Home",
-    "navigation": "Main navigation",
-    "tasks": "Tasks"
+  "mira-channels": {
+    "title": "Mira channels",
+    "load_failed": "Could not load. Retrying automatically.",
+    "global_stop": "Global stop",
+    "stopped": "Stopped",
+    "running": "Running",
+    "generation": "Generation {generation}",
+    "tenants": "Tenants",
+    "audit": "Audit",
+    "workspace": "Workspace",
+    "state": "State",
+    "channels": "Channels",
+    "channel_counts": "{total} bound, {stopped} stopped",
+    "last_error": "Last error",
+    "errors_7d": "Errors (7d)",
+    "p95_first_token": "p95 first token",
+    "cost_7d": "Cost (7d)",
+    "replies_7d": "Replies (7d)",
+    "metrics_unavailable": "Unavailable",
+    "milliseconds": "{value} ms",
+    "empty_tenants": "No tenants yet",
+    "empty_audit": "No audit events yet",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "none": "None",
+    "time": "Time",
+    "actor": "Actor",
+    "action": "Action",
+    "generation_change": "Generation",
+    "note": "Note",
+    "reasons": {
+      "tenant": "Tenant stop",
+      "operator": "Operator stop",
+      "billing": "Billing stop",
+      "cap": "Spend cap"
+    },
+    "actors": {
+      "tenant_manager": "Tenant manager",
+      "operator": "Operator",
+      "billing": "Billing",
+      "system": "System"
+    }
   },
   "mobile-deployment-settings": {
     "activate": "Activate draft",
@@ -12096,6 +12409,14 @@
       "description": "Control whether the marketing web login can use verification-code sign-in.",
       "title": "Web OTP"
     }
+  },
+  "mobile_dock": {
+    "apps": "Apps",
+    "back": "Back",
+    "calendar": "Calendar",
+    "home": "Home",
+    "navigation": "Main navigation",
+    "tasks": "Tasks"
   },
   "money-lover-import": {
     "amount": "Amount",
@@ -12408,6 +12729,80 @@
     "popover-unread-count": "{count} unread",
     "popover-updates": "{count} updates",
     "open-in": "Open in {app}"
+  },
+  "observability-health": {
+    "title": "Service health",
+    "last_run": "Last collection: {source}, {status}, {time}",
+    "no_runs": "No collection has run yet.",
+    "range_label": "Time range",
+    "ranges": {
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "load_error": "Health data could not be loaded. Refresh to try again.",
+    "empty": {
+      "title": "No health data yet",
+      "description": "Turn on the observability collectors in Cron Control and their source control rows to start collecting."
+    },
+    "columns": {
+      "service": "Service",
+      "status": "Status",
+      "rate": "Requests",
+      "errors": "Error rate",
+      "p95": "p95 latency",
+      "cpu": "CPU p99",
+      "do": "DO errors",
+      "coverage": "Coverage",
+      "deploy": "Latest deploy"
+    },
+    "status": {
+      "healthy": "Healthy",
+      "warning": "Degraded",
+      "critical": "Critical",
+      "unavailable": "No data"
+    },
+    "run_status": {
+      "done": "complete",
+      "budget_exhausted": "budget reached",
+      "stopped": "stopped",
+      "stale": "superseded",
+      "failed": "failed",
+      "unknown": "unconfirmed"
+    },
+    "none": "—",
+    "milliseconds": "{value} ms",
+    "per_minute": "{value}/min",
+    "deployed": "{sha}, {time}",
+    "deploys_in_range": "{count, plural, =0 {No deploys in range} one {# deploy in range} other {# deploys in range}}",
+    "series_error": "This service's series could not be loaded.",
+    "series_empty": "No traffic recorded for this service in the range.",
+    "charts": {
+      "requests": "Requests",
+      "errorRate": "Error rate",
+      "p95Ms": "p95 latency (ms)",
+      "cpuP99Ms": "CPU p99 (ms)"
+    },
+    "analytics": {
+      "title": "Product analytics",
+      "privacy": "Daily aggregates only. Groups of fewer than 10 people are hidden.",
+      "load_error": "Product analytics could not be loaded.",
+      "empty": "No product analytics yet.",
+      "day": "Day (UTC)",
+      "missing": "—",
+      "suppressed": "<10",
+      "metrics": {
+        "dau": "Daily active",
+        "wau": "Weekly active",
+        "signups": "Sign-ups",
+        "meet_minutes": "Meet minutes",
+        "meet_participants": "Meet participants",
+        "ai_requests": "AI requests",
+        "ai_users": "AI users"
+      }
+    },
+    "runs_unavailable": "The collection log could not be read.",
+    "deploys_unavailable": "Deploys unavailable"
   },
   "onboarding": {
     "account-info": "Account Information",
@@ -12910,6 +13305,19 @@
     "id": "ID",
     "name": "Name",
     "value": "Value"
+  },
+  "public_profile": {
+    "copyFailed": "The link could not be copied. Select it below to copy manually.",
+    "copyLink": "Copy public profile link",
+    "description": "Public Tuturuuu profile.",
+    "edit_profile": "Edit profile",
+    "linkCopied": "Public link copied.",
+    "load_failed": "Your profile could not be loaded. Try again later.",
+    "manualCopyLink": "Public profile link",
+    "no_username": "Choose a username in Profile to get a public profile link.",
+    "tab_description": "See your profile as others see it and share its link.",
+    "tab_label": "Public profile",
+    "title": "Tuturuuu profile"
   },
   "qr": {
     "image_upload": {
@@ -15324,151 +15732,6 @@
       }
     }
   },
-  "task_project_detail": {
-    "common": {
-      "untitled_list": "Untitled List"
-    },
-    "configuration": {
-      "archive_description": "Archived projects are hidden from default views",
-      "archive_project": "Archive Project",
-      "end_date_label": "End Date",
-      "health_status": {
-        "at_risk": "At Risk",
-        "off_track": "Off Track",
-        "on_track": "On Track"
-      },
-      "health_status_label": "Health Status",
-      "health_status_placeholder": "Select health status",
-      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
-      "key_label": "Key",
-      "key_preview": "Preview: {identifier}",
-      "priority": {
-        "critical": "Critical",
-        "high": "High",
-        "low": "Low",
-        "normal": "Normal"
-      },
-      "priority_label": "Priority",
-      "priority_placeholder": "Select priority",
-      "project_lead_label": "Project Lead",
-      "start_date_label": "Start Date",
-      "status": {
-        "active": "Active",
-        "backlog": "Backlog",
-        "cancelled": "Cancelled",
-        "completed": "Completed",
-        "in_progress": "In Progress",
-        "in_review": "In Review",
-        "in_testing": "In Testing",
-        "on_hold": "On Hold",
-        "planned": "Planned"
-      },
-      "status_label": "Status",
-      "title": "Project Configuration"
-    },
-    "documents_tab": {
-      "description": "{count} reference items linked through document lists.",
-      "document_list": "Document list",
-      "documents": "documents",
-      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
-      "empty_title": "No linked documents",
-      "title": "Linked documents"
-    },
-    "header": {
-      "cancel": "Cancel",
-      "edit_name_aria": "Edit project name",
-      "project_name_placeholder": "Project name",
-      "save_changes": "Save Changes",
-      "saving": "Saving..."
-    },
-    "lead_selector": {
-      "loading": "Loading...",
-      "no_lead": "No lead",
-      "select_lead": "Select lead"
-    },
-    "link_dialog": {
-      "description": "Search for existing tasks to link to this project",
-      "no_tasks_found": "No tasks found matching \"{query}\"",
-      "search_placeholder": "Search tasks by title...",
-      "start_typing": "Start typing to search for tasks",
-      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
-      "title": "Link Tasks to Project"
-    },
-    "metadata": {
-      "page_description": "View and manage project details.",
-      "page_title": "Project"
-    },
-    "overview": {
-      "describe_placeholder": "Describe your project...",
-      "description": "Description",
-      "document": "Document",
-      "document_list": "Document list",
-      "done": "Done",
-      "edit_description_aria": "Edit project description",
-      "hide_configuration": "Hide Configuration",
-      "link_tasks": "Link Tasks",
-      "linked_documents": "Linked Documents",
-      "linked_documents_description": "Reference items kept out of task counts.",
-      "linked_tasks": "Linked Tasks",
-      "no_description": "No description provided. Click the edit icon to add one.",
-      "no_documents_linked": "No documents linked yet",
-      "no_tasks_linked": "No tasks linked yet",
-      "no_updates_yet": "No updates yet. Share the first one!",
-      "post_update": "Post Update",
-      "recent_updates": "Recent Updates",
-      "rich_text_note": "Note: Rich text editing will be added in a future update",
-      "show_configuration": "Show Configuration",
-      "unknown_user": "Unknown",
-      "view_all": "View all"
-    },
-    "sidebar": {
-      "click_assign_lead": "Click to assign a lead",
-      "click_set_timeline": "Click to set timeline",
-      "completed": "Completed",
-      "edit_lead_aria": "Edit project lead",
-      "edit_timeline_aria": "Edit timeline",
-      "end_date": "End Date",
-      "end_label": "End:",
-      "in_progress": "In Progress",
-      "project_lead": "Project Lead",
-      "project_stats": "Project Stats",
-      "select_lead_label": "Select Lead",
-      "start_date": "Start Date",
-      "start_label": "Start:",
-      "timeline": "Timeline",
-      "total_tasks": "Total Tasks",
-      "unknown": "Unknown"
-    },
-    "tabs": {
-      "documents": "Documents",
-      "overview": "Overview",
-      "tasks": "Tasks",
-      "updates": "Updates"
-    },
-    "tasks_tab": {
-      "link_tasks": "Link Tasks",
-      "no_tasks_description": "Link existing tasks or create new ones to get started",
-      "no_tasks_title": "No tasks linked yet"
-    },
-    "update_card": {
-      "actions_aria": "Update actions",
-      "cancel": "Cancel",
-      "delete": "Delete",
-      "edit": "Edit",
-      "edited_badge": "Edited",
-      "save": "Save",
-      "unknown_user": "Unknown"
-    },
-    "updates_tab": {
-      "no_updates_description": "Be the first to share progress on this project!",
-      "no_updates_title": "No updates yet",
-      "post_update": "Post Update",
-      "posting": "Posting...",
-      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
-      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
-      "share_update": "Share an Update"
-    }
-  },
   "task-drafts": {
     "board_view_description": "Saved drafts",
     "cancel": "Cancel",
@@ -15876,6 +16139,151 @@
     "sub_tasks": "Sub-tasks",
     "task_created": "Task created successfully",
     "task_creation_failed": "Failed to create task"
+  },
+  "task_project_detail": {
+    "common": {
+      "untitled_list": "Untitled List"
+    },
+    "configuration": {
+      "archive_description": "Archived projects are hidden from default views",
+      "archive_project": "Archive Project",
+      "end_date_label": "End Date",
+      "health_status": {
+        "at_risk": "At Risk",
+        "off_track": "Off Track",
+        "on_track": "On Track"
+      },
+      "health_status_label": "Health Status",
+      "health_status_placeholder": "Select health status",
+      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
+      "key_label": "Key",
+      "key_preview": "Preview: {identifier}",
+      "priority": {
+        "critical": "Critical",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal"
+      },
+      "priority_label": "Priority",
+      "priority_placeholder": "Select priority",
+      "project_lead_label": "Project Lead",
+      "start_date_label": "Start Date",
+      "status": {
+        "active": "Active",
+        "backlog": "Backlog",
+        "cancelled": "Cancelled",
+        "completed": "Completed",
+        "in_progress": "In Progress",
+        "in_review": "In Review",
+        "in_testing": "In Testing",
+        "on_hold": "On Hold",
+        "planned": "Planned"
+      },
+      "status_label": "Status",
+      "title": "Project Configuration"
+    },
+    "documents_tab": {
+      "description": "{count} reference items linked through document lists.",
+      "document_list": "Document list",
+      "documents": "documents",
+      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
+      "empty_title": "No linked documents",
+      "title": "Linked documents"
+    },
+    "header": {
+      "cancel": "Cancel",
+      "edit_name_aria": "Edit project name",
+      "project_name_placeholder": "Project name",
+      "save_changes": "Save Changes",
+      "saving": "Saving..."
+    },
+    "lead_selector": {
+      "loading": "Loading...",
+      "no_lead": "No lead",
+      "select_lead": "Select lead"
+    },
+    "link_dialog": {
+      "description": "Search for existing tasks to link to this project",
+      "no_tasks_found": "No tasks found matching \"{query}\"",
+      "search_placeholder": "Search tasks by title...",
+      "start_typing": "Start typing to search for tasks",
+      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
+      "title": "Link Tasks to Project"
+    },
+    "metadata": {
+      "page_description": "View and manage project details.",
+      "page_title": "Project"
+    },
+    "overview": {
+      "describe_placeholder": "Describe your project...",
+      "description": "Description",
+      "document": "Document",
+      "document_list": "Document list",
+      "done": "Done",
+      "edit_description_aria": "Edit project description",
+      "hide_configuration": "Hide Configuration",
+      "link_tasks": "Link Tasks",
+      "linked_documents": "Linked Documents",
+      "linked_documents_description": "Reference items kept out of task counts.",
+      "linked_tasks": "Linked Tasks",
+      "no_description": "No description provided. Click the edit icon to add one.",
+      "no_documents_linked": "No documents linked yet",
+      "no_tasks_linked": "No tasks linked yet",
+      "no_updates_yet": "No updates yet. Share the first one!",
+      "post_update": "Post Update",
+      "recent_updates": "Recent Updates",
+      "rich_text_note": "Note: Rich text editing will be added in a future update",
+      "show_configuration": "Show Configuration",
+      "unknown_user": "Unknown",
+      "view_all": "View all"
+    },
+    "sidebar": {
+      "click_assign_lead": "Click to assign a lead",
+      "click_set_timeline": "Click to set timeline",
+      "completed": "Completed",
+      "edit_lead_aria": "Edit project lead",
+      "edit_timeline_aria": "Edit timeline",
+      "end_date": "End Date",
+      "end_label": "End:",
+      "in_progress": "In Progress",
+      "project_lead": "Project Lead",
+      "project_stats": "Project Stats",
+      "select_lead_label": "Select Lead",
+      "start_date": "Start Date",
+      "start_label": "Start:",
+      "timeline": "Timeline",
+      "total_tasks": "Total Tasks",
+      "unknown": "Unknown"
+    },
+    "tabs": {
+      "documents": "Documents",
+      "overview": "Overview",
+      "tasks": "Tasks",
+      "updates": "Updates"
+    },
+    "tasks_tab": {
+      "link_tasks": "Link Tasks",
+      "no_tasks_description": "Link existing tasks or create new ones to get started",
+      "no_tasks_title": "No tasks linked yet"
+    },
+    "update_card": {
+      "actions_aria": "Update actions",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "edit": "Edit",
+      "edited_badge": "Edited",
+      "save": "Save",
+      "unknown_user": "Unknown"
+    },
+    "updates_tab": {
+      "no_updates_description": "Be the first to share progress on this project!",
+      "no_updates_title": "No updates yet",
+      "post_update": "Post Update",
+      "posting": "Posting...",
+      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
+      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
+      "share_update": "Share an Update"
+    }
   },
   "tasks": {
     "board": "Board",
@@ -18071,6 +18479,49 @@
       "workspacePlaceholder": "Design Systems"
     }
   },
+  "upgrade_dialog": {
+    "title": "Upgrade",
+    "search": "Search",
+    "description": "Compare plans and upgrade this workspace.",
+    "tab_plans": "Plans",
+    "plans_description": "Choose a plan for this workspace.",
+    "tab_compare": "Compare plans",
+    "compare_description": "See what each plan includes side by side.",
+    "tab_current": "Current plan",
+    "current_description": "The plan this workspace is on today.",
+    "billing_cycle": "Billing cycle",
+    "cycle_month": "Monthly",
+    "cycle_year": "Yearly",
+    "free": "Free",
+    "price_month": "{price} per month",
+    "price_year": "{price} per year",
+    "price_per_seat_month": "{price} per seat per month",
+    "price_per_seat_year": "{price} per seat per year",
+    "seats_range": "{min} to {max} seats",
+    "seats_from": "From {min} seats",
+    "current_badge": "Current plan",
+    "your_plan": "Your current plan",
+    "manage_in_billing": "Manage in billing",
+    "continue_to_checkout": "Continue to checkout",
+    "checkout_note": "Checkout opens on the billing page, where you confirm seats and payment.",
+    "view_billing": "View full billing",
+    "compare_feature": "Feature",
+    "compare_price": "Price",
+    "compare_seats": "Seats",
+    "compare_includes": "Includes",
+    "not_applicable": "Not applicable",
+    "free_plan_name": "Free",
+    "free_plan_body": "This workspace is on the Free plan. Choose a paid plan to unlock more.",
+    "current_cycle": "Billing cycle",
+    "current_renews": "Renews on",
+    "current_ends": "Ends on",
+    "status_active": "Active",
+    "status_canceling": "Ends at period end",
+    "loading": "Loading plans",
+    "load_error": "Plans could not be loaded.",
+    "retry": "Retry",
+    "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
+  },
   "usage": {
     "ai_automation": "AI & Automation",
     "content_storage": "Content & Storage",
@@ -19024,6 +19475,20 @@
     "posts": "Posts",
     "send": "Send email"
   },
+  "workspace-manager-gaps": {
+    "title": "Workspaces without managers",
+    "description": "Workspaces with full members but nobody who can manage members.",
+    "col_name": "Name",
+    "col_id": "Workspace ID",
+    "col_creator_id": "Creator ID",
+    "col_full_members": "Full members",
+    "col_created_at": "Created",
+    "empty": "Every workspace with members has a manager.",
+    "load_failed": "Could not load workspaces. Try again later.",
+    "invalid_cursor": "This page link is invalid. Return to the first page.",
+    "first_page": "First page",
+    "next_page": "Next page"
+  },
   "workspace-migrations": {
     "schedule_migration_legacy": "Legacy class dates are migrated as user group sessions at 7:00-8:00 AM GMT+7. Class rows no longer keep the old sessions array.",
     "schedule_migration_title": "User group schedule migration",
@@ -19130,12 +19595,6 @@
     "title": "Workspace review access",
     "unavailable": "The grant could not be updated. Check the workspace or grant ID.",
     "workspaceId": "Workspace ID"
-  },
-  "ws_post_details": {
-    "approval_locked": "Approval is locked because at least one email has already been sent.",
-    "approval_revocable": "Approval can still be removed because no email has been sent yet.",
-    "check_all": "Check all",
-    "completed": "Completed"
   },
   "ws-activities": {
     "added": "Added",
@@ -24735,465 +25194,10 @@
     "wallet": "Payment Method",
     "wallet_deleted": "Wallet deleted successfully"
   },
-  "deployments": {
-    "title": "Deployments",
-    "release_candidates": {
-      "title": "Release candidates",
-      "empty": "No release candidates yet. Nominate a main commit with:",
-      "unavailable": "Release candidates could not be read from GitHub.",
-      "counts": "{success} passed, {failed} failed, {cancelled} cancelled, {pending} pending",
-      "verdicts": {
-        "green": "Green",
-        "red": "Red",
-        "pending": "Pending",
-        "unknown": "Unknown"
-      },
-      "statuses": {
-        "success": "Passed",
-        "failed": "Failed",
-        "cancelled": "Cancelled",
-        "pending": "Pending"
-      },
-      "ref": "Candidate ref",
-      "open_run": "Open run",
-      "run_id": "Run {run} #{attempt}",
-      "closure_key": "Closure {key}",
-      "gates": {
-        "required_ci": "Required CI",
-        "cron_artifact": "Cron artifact"
-      },
-      "gate_states": {
-        "pass": "Passed",
-        "block": "Blocked",
-        "pending": "Pending"
-      },
-      "artifact": {
-        "main-push": "{file} run {run} #{attempt} from a main push",
-        "candidate-only": "{file} run {run} #{attempt} is candidate-only and not an approved source",
-        "missing": "No green {file} run"
-      },
-      "workflows": {
-        "summary": "{count, plural, one {# required workflow} other {# required workflows}}"
-      },
-      "groups": {
-        "dispatched": "Candidate ref",
-        "observed": "Main push"
-      },
-      "sources": {
-        "push": "main push run",
-        "dispatch": "candidate run",
-        "none": "no run"
-      },
-      "plan_entry": {
-        "run": "Planned to run",
-        "skip": "Plan skips it",
-        "none": "Not in plan"
-      },
-      "registration": {
-        "unconfigured": "Coordinator not configured.",
-        "unavailable": "Coordinator plan unavailable ({code}).",
-        "absent": "Not registered with the coordinator.",
-        "registered": "Coordinator registration run {run} #{attempt}, {at}."
-      },
-      "fence": {
-        "label": "CI registry",
-        "unconfigured": "not configured",
-        "unavailable": "unavailable ({code})",
-        "running": "running",
-        "stopped": "stopped",
-        "stopped_reason": "stopped: {reason}"
-      },
-      "controls": {
-        "title": "Controls",
-        "labels": {
-          "nominate": "Nominate or fill gaps",
-          "status_pass": "Status pass",
-          "promote": "Promote this pin",
-          "panel_dispatch": "Run from this panel",
-          "pin_record": "Coordinator pin"
-        },
-        "blocked": {
-          "required_ci": "Blocked until required CI is green.",
-          "cron_artifact": "Blocked until a main-push Cron producer run is green."
-        },
-        "missing": {
-          "git_sync_pin": "Unavailable: bun git-sync has no pinned-SHA input.",
-          "admin_dispatch": "Unavailable: the panel holds no GitHub write credential.",
-          "coordinator_pins": "Unavailable: coordinator pin records are not built."
-        }
-      }
-    },
-    "project": "Project",
-    "refresh": "Refresh",
-    "retry": "Retry",
-    "cancel": "Cancel",
-    "load_error": "Deployments could not be loaded.",
-    "no_projects": "The coordinator catalog has no projects.",
-    "no_deployments": "No deployments yet.",
-    "environment_error": "This environment could not be read ({code}).",
-    "action_success": "Recorded.",
-    "action_failed": "The coordinator refused the action ({code}).",
-    "current": "Current",
-    "held": "Held",
-    "stopped": "Stopped",
-    "stop_reason": "Reason",
-    "resolve_outcome": "Outcome",
-    "resolve_url": "Deployment URL",
-    "open_run": "Open the GitHub run",
-    "open_deployment": "Open the deployment",
-    "unconfigured": {
-      "title": "The deployment coordinator is not connected",
-      "description": "Set DEPLOY_COORDINATOR_ORIGIN and DEPLOY_COORDINATOR_OPERATOR_TOKEN for this app to show deployments."
-    },
-    "providers": {
-      "cloudflare": "Cloudflare Workers",
-      "store": "App stores",
-      "vercel": "Vercel"
-    },
-    "environments": {
-      "production": "Production",
-      "staging": "Staging",
-      "preview": "Preview"
-    },
-    "columns": {
-      "status": "Status",
-      "commit": "Commit",
-      "actor": "Actor",
-      "created": "Created",
-      "actions": "Actions"
-    },
-    "kinds": {
-      "deploy": "Deploy",
-      "promotion": "Promotion",
-      "rollback": "Rollback"
-    },
-    "statuses": {
-      "queued": "Queued",
-      "publishing": "Publishing",
-      "succeeded": "Succeeded",
-      "failed": "Failed",
-      "superseded": "Superseded",
-      "cancelled": "Cancelled",
-      "unknown": "Unknown"
-    },
-    "actions": {
-      "promote": "Promote",
-      "rollback": "Roll back",
-      "cancel": "Cancel deployment",
-      "resolve": "Resolve",
-      "release-hold": "Release hold",
-      "stop": "Stop",
-      "resume": "Resume"
-    },
-    "confirm": {
-      "promote": {
-        "title": "Promote {subject} to production?",
-        "description": "Queues a production promotion marker for this commit. Production builds its own artifacts; perform the release with the owning tooling, then resolve the marker."
-      },
-      "rollback": {
-        "title": "Roll back to {subject}?",
-        "description": "Queues a rollback marker, supersedes queued deploys and holds the lane so the next merge does not overwrite it."
-      },
-      "cancel": {
-        "title": "Cancel {subject}?",
-        "description": "The queued deployment will not publish. Cancelling a rollback also releases its hold."
-      },
-      "resolve": {
-        "title": "Resolve {subject}",
-        "description": "Record the outcome of the release you performed for this marker."
-      },
-      "release-hold": {
-        "title": "Release the hold on {subject}?",
-        "description": "Automatic deploys resume with the next run. Skipped deploys are not replayed."
-      },
-      "stop": {
-        "title": "Stop {subject}?",
-        "description": "New publishes wait until resumed. A publish in progress may still finish."
-      },
-      "resume": {
-        "title": "Resume {subject}?",
-        "description": "Queued deployments may claim the lane again."
-      }
-    }
-  },
-  "infrastructure-costs": {
-    "anomalies": {
-      "daily_spike": "{provider} billed {billed} on {day}, against a typical {baseline} a day.",
-      "month_growth": "{provider} is on track for {forecast} this month, up from {previous} last month.",
-      "title": "Anomalies"
-    },
-    "breakdown": {
-      "app": "App",
-      "empty": "No charges in this period.",
-      "environment": "Environment",
-      "forecast": "Forecast",
-      "partial": "partial",
-      "previous_month": "Last month",
-      "provider": "Provider",
-      "title": "Spend breakdown",
-      "to_date": "Month to date"
-    },
-    "coverage": {
-      "collected": "{days, plural, one {# day} other {# days}} collected, last {when}",
-      "exhausted": "{days, plural, one {# day} other {# days}} over budget",
-      "missing": "Not collected yet: {providers}",
-      "pending": "Collection started",
-      "title": "Data coverage"
-    },
-    "empty": {
-      "description": "Enable the provider cost collector or import a reviewed provider invoice to see spend here.",
-      "title": "No cost data yet"
-    },
-    "invoices": {
-      "amount": "Amount",
-      "app": "App",
-      "empty": "No reviewed provider invoices in this period.",
-      "finance": "Finance",
-      "issued": "Issued",
-      "open_transaction": "Open transaction",
-      "provider": "Provider",
-      "title": "Provider invoices",
-      "unposted": "Not posted"
-    },
-    "load_error": "Costs could not be loaded.",
-    "recorded": {
-      "amount": "Amount",
-      "app": "App",
-      "month": "Month",
-      "provider": "Provider",
-      "service": "Service",
-      "title": "Recorded provider costs"
-    },
-    "retry": "Retry",
-    "section_unavailable": "This section is unavailable right now.",
-    "summary": {
-      "basis": "Provider-reported charges for {month}, provisional until the invoice is reconciled.",
-      "forecast": "Forecast this month",
-      "incomplete": "Totals marked partial cover only the days collected so far.",
-      "label": "Spend summary",
-      "not_measured": "Not measured",
-      "partial": "(partial)",
-      "per_active_user": "Spend per monthly active user (estimate)",
-      "previous_month": "Last month",
-      "to_date": "Month to date",
-      "verification_unavailable": "Collection coverage could not be verified, so totals are not measured."
-    },
-    "title": "Costs",
-    "trend": {
-      "empty": "No daily charges collected yet.",
-      "label": "Daily billed spend by provider, in US dollars",
-      "title": "Daily spend by provider"
-    }
-  },
-  "observability-health": {
-    "title": "Service health",
-    "last_run": "Last collection: {source}, {status}, {time}",
-    "no_runs": "No collection has run yet.",
-    "range_label": "Time range",
-    "ranges": {
-      "24h": "24 hours",
-      "7d": "7 days",
-      "30d": "30 days"
-    },
-    "load_error": "Health data could not be loaded. Refresh to try again.",
-    "empty": {
-      "title": "No health data yet",
-      "description": "Turn on the observability collectors in Cron Control and their source control rows to start collecting."
-    },
-    "columns": {
-      "service": "Service",
-      "status": "Status",
-      "rate": "Requests",
-      "errors": "Error rate",
-      "p95": "p95 latency",
-      "cpu": "CPU p99",
-      "do": "DO errors",
-      "coverage": "Coverage",
-      "deploy": "Latest deploy"
-    },
-    "status": {
-      "healthy": "Healthy",
-      "warning": "Degraded",
-      "critical": "Critical",
-      "unavailable": "No data"
-    },
-    "run_status": {
-      "done": "complete",
-      "budget_exhausted": "budget reached",
-      "stopped": "stopped",
-      "stale": "superseded",
-      "failed": "failed",
-      "unknown": "unconfirmed"
-    },
-    "none": "—",
-    "milliseconds": "{value} ms",
-    "per_minute": "{value}/min",
-    "deployed": "{sha}, {time}",
-    "deploys_in_range": "{count, plural, =0 {No deploys in range} one {# deploy in range} other {# deploys in range}}",
-    "series_error": "This service's series could not be loaded.",
-    "series_empty": "No traffic recorded for this service in the range.",
-    "charts": {
-      "requests": "Requests",
-      "errorRate": "Error rate",
-      "p95Ms": "p95 latency (ms)",
-      "cpuP99Ms": "CPU p99 (ms)"
-    },
-    "analytics": {
-      "title": "Product analytics",
-      "privacy": "Daily aggregates only. Groups of fewer than 10 people are hidden.",
-      "load_error": "Product analytics could not be loaded.",
-      "empty": "No product analytics yet.",
-      "day": "Day (UTC)",
-      "missing": "—",
-      "suppressed": "<10",
-      "metrics": {
-        "dau": "Daily active",
-        "wau": "Weekly active",
-        "signups": "Sign-ups",
-        "meet_minutes": "Meet minutes",
-        "meet_participants": "Meet participants",
-        "ai_requests": "AI requests",
-        "ai_users": "AI users"
-      }
-    },
-    "runs_unavailable": "The collection log could not be read.",
-    "deploys_unavailable": "Deploys unavailable"
-  },
-  "mira-channels": {
-    "title": "Mira channels",
-    "load_failed": "Could not load. Retrying automatically.",
-    "global_stop": "Global stop",
-    "stopped": "Stopped",
-    "running": "Running",
-    "generation": "Generation {generation}",
-    "tenants": "Tenants",
-    "audit": "Audit",
-    "workspace": "Workspace",
-    "state": "State",
-    "channels": "Channels",
-    "channel_counts": "{total} bound, {stopped} stopped",
-    "last_error": "Last error",
-    "errors_7d": "Errors (7d)",
-    "p95_first_token": "p95 first token",
-    "cost_7d": "Cost (7d)",
-    "replies_7d": "Replies (7d)",
-    "metrics_unavailable": "Unavailable",
-    "milliseconds": "{value} ms",
-    "empty_tenants": "No tenants yet",
-    "empty_audit": "No audit events yet",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "none": "None",
-    "time": "Time",
-    "actor": "Actor",
-    "action": "Action",
-    "generation_change": "Generation",
-    "note": "Note",
-    "reasons": {
-      "tenant": "Tenant stop",
-      "operator": "Operator stop",
-      "billing": "Billing stop",
-      "cap": "Spend cap"
-    },
-    "actors": {
-      "tenant_manager": "Tenant manager",
-      "operator": "Operator",
-      "billing": "Billing",
-      "system": "System"
-    }
-  },
-  "account-integrations": {
-    "browse_all": "Browse all integrations",
-    "calendar": "Calendar",
-    "calendar_description": "Google Calendar and Outlook Calendar",
-    "coming_soon": "Coming soon",
-    "description": "Services connected to your account",
-    "mail": "Mail",
-    "mail_description": "Gmail and Outlook Mail",
-    "manage": "Manage",
-    "manage_label": "Manage {name}",
-    "title": "Integrations",
-    "upskii": "Upskii",
-    "upskii_description": "Your classes, lessons and assessments",
-    "cancel": "Cancel",
-    "connect": "Connect",
-    "connected": "Connected",
-    "disconnect": "Disconnect",
-    "retry": "Retry",
-    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
-    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
-    "upskii_disconnect_title": "Disconnect Upskii?",
-    "upskii_disconnected": "Upskii disconnected",
-    "upskii_linked_as": "Linked to {email}"
-  },
-  "workspace-manager-gaps": {
-    "title": "Workspaces without managers",
-    "description": "Workspaces with full members but nobody who can manage members.",
-    "col_name": "Name",
-    "col_id": "Workspace ID",
-    "col_creator_id": "Creator ID",
-    "col_full_members": "Full members",
-    "col_created_at": "Created",
-    "empty": "Every workspace with members has a manager.",
-    "load_failed": "Could not load workspaces. Try again later.",
-    "invalid_cursor": "This page link is invalid. Return to the first page.",
-    "first_page": "First page",
-    "next_page": "Next page"
-  },
-  "public_profile": {
-    "copyFailed": "The link could not be copied. Select it below to copy manually.",
-    "copyLink": "Copy public profile link",
-    "description": "Public Tuturuuu profile.",
-    "edit_profile": "Edit profile",
-    "linkCopied": "Public link copied.",
-    "load_failed": "Your profile could not be loaded. Try again later.",
-    "manualCopyLink": "Public profile link",
-    "no_username": "Choose a username in Profile to get a public profile link.",
-    "tab_description": "See your profile as others see it and share its link.",
-    "tab_label": "Public profile",
-    "title": "Tuturuuu profile"
-  },
-  "upgrade_dialog": {
-    "title": "Upgrade",
-    "search": "Search",
-    "description": "Compare plans and upgrade this workspace.",
-    "tab_plans": "Plans",
-    "plans_description": "Choose a plan for this workspace.",
-    "tab_compare": "Compare plans",
-    "compare_description": "See what each plan includes side by side.",
-    "tab_current": "Current plan",
-    "current_description": "The plan this workspace is on today.",
-    "billing_cycle": "Billing cycle",
-    "cycle_month": "Monthly",
-    "cycle_year": "Yearly",
-    "free": "Free",
-    "price_month": "{price} per month",
-    "price_year": "{price} per year",
-    "price_per_seat_month": "{price} per seat per month",
-    "price_per_seat_year": "{price} per seat per year",
-    "seats_range": "{min} to {max} seats",
-    "seats_from": "From {min} seats",
-    "current_badge": "Current plan",
-    "your_plan": "Your current plan",
-    "manage_in_billing": "Manage in billing",
-    "continue_to_checkout": "Continue to checkout",
-    "checkout_note": "Checkout opens on the billing page, where you confirm seats and payment.",
-    "view_billing": "View full billing",
-    "compare_feature": "Feature",
-    "compare_price": "Price",
-    "compare_seats": "Seats",
-    "compare_includes": "Includes",
-    "not_applicable": "Not applicable",
-    "free_plan_name": "Free",
-    "free_plan_body": "This workspace is on the Free plan. Choose a paid plan to unlock more.",
-    "current_cycle": "Billing cycle",
-    "current_renews": "Renews on",
-    "current_ends": "Ends on",
-    "status_active": "Active",
-    "status_canceling": "Ends at period end",
-    "loading": "Loading plans",
-    "load_error": "Plans could not be loaded.",
-    "retry": "Retry",
-    "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
+  "ws_post_details": {
+    "approval_locked": "Approval is locked because at least one email has already been sent.",
+    "approval_revocable": "Approval can still be removed because no email has been sent yet.",
+    "check_all": "Check all",
+    "completed": "Completed"
   }
 }

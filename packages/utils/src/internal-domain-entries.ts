@@ -42,6 +42,8 @@ export const PRODUCTION_INTERNAL_APP_DOMAINS = [
   },
   { name: 'wiki', url: 'https://wiki.tuturuuu.com' },
   { name: 'docs-app', url: 'https://docs-app.tuturuuu.com' },
+  { name: 'slides', url: 'https://slides.tuturuuu.com' },
+  { name: 'sheets', url: 'https://sheets.tuturuuu.com' },
   {
     name: 'mail',
     url: 'https://mail.tuturuuu.com',
@@ -189,6 +191,8 @@ export const PORTLESS_INTERNAL_APP_DOMAINS = [
   },
   { name: 'wiki', url: getTuturuuuPortlessAppOrigin('wiki') },
   { name: 'docs-app', url: getTuturuuuPortlessAppOrigin('docs-app') },
+  { name: 'slides', url: getTuturuuuPortlessAppOrigin('slides') },
+  { name: 'sheets', url: getTuturuuuPortlessAppOrigin('sheets') },
   {
     name: 'mail',
     url: getTuturuuuPortlessAppOrigin('mail'),
@@ -309,6 +313,8 @@ export const LOCALHOST_INTERNAL_APP_DOMAINS = [
   },
   { name: 'wiki', url: 'http://localhost:7847' },
   { name: 'docs-app', url: 'http://localhost:7848' },
+  { name: 'slides', url: 'http://localhost:7849' },
+  { name: 'sheets', url: 'http://localhost:7850' },
   {
     name: 'mail',
     url: 'http://localhost:7820',

@@ -10,6 +10,7 @@ import { enabledOfficeKinds, serializeOfficeItem } from './access';
 import { officeDb } from './db';
 import {
   type OfficeItemRequest,
+  requireOfficeAppKind,
   requireOfficeDestination,
   requireOfficeFlag,
   requireOfficeParent,
@@ -40,6 +41,7 @@ export async function listOfficeItems(
     cursor?: string | undefined;
   }
 ) {
+  requireOfficeAppKind(context, kind ?? undefined);
   if (parent && parent !== 'root') await requireOfficeParent(context, parent);
 
   const kinds = await enabledOfficeKinds(context.wsId, kind);
@@ -68,6 +70,7 @@ export async function createOfficeItem(
   context: SignedOfficeRequest,
   input: OfficeItemCreate
 ) {
+  requireOfficeAppKind(context, input.kind);
   await requireOfficeDestination(context, input.parent_id);
   await requireOfficeFlag(context, input.kind);
   checkOfficeContentSize(input.content ?? null);

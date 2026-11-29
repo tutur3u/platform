@@ -287,8 +287,15 @@ export async function WorkspaceNavigationLinks({
           {
             id: 'slides',
             title: t('office-workspace.slides.title'),
-            href: `/${personalOrWsId}/office/slides`,
-            aliases: [`/${personalOrWsId}/office/slides/*`],
+            href: isAppMounted('slides')
+              ? `/slides/${personalOrWsId}`
+              : `/${personalOrWsId}/office/slides`,
+            aliases: [
+              `/${personalOrWsId}/office/slides/*`,
+              `/slides/${personalOrWsId}/*`,
+            ],
+            external: isAppMounted('slides'),
+            appSlug: 'slides',
             icon: createDashboardNavigationIcon('ScreenShare', 'h-5 w-5'),
             children: [],
             experimental: 'beta',
@@ -300,8 +307,15 @@ export async function WorkspaceNavigationLinks({
           {
             id: 'sheets',
             title: t('office-workspace.sheet.title'),
-            href: `/${personalOrWsId}/office/sheets`,
-            aliases: [`/${personalOrWsId}/office/sheets/*`],
+            href: isAppMounted('sheets')
+              ? `/sheets/${personalOrWsId}`
+              : `/${personalOrWsId}/office/sheets`,
+            aliases: [
+              `/${personalOrWsId}/office/sheets/*`,
+              `/sheets/${personalOrWsId}/*`,
+            ],
+            external: isAppMounted('sheets'),
+            appSlug: 'sheets',
             icon: createDashboardNavigationIcon('LayoutList', 'h-5 w-5'),
             children: [],
             experimental: 'beta',

@@ -11,6 +11,11 @@ reader and token exchange stay in Web. Docs (`apps/docs-app`) mounts at
 `/docs/{locale?}/{wsId}` and uses the Web documents API; the public document
 reader stays in Web. See [Office satellites](/build/devops/office-satellites).
 
+Slides and Sheets use the same template at `/slides/{locale?}/{wsId}` and
+`/sheets/{locale?}/{wsId}`. They read the Web Office API, which confines a
+`slides` or `sheets` app session to its own item kind. Their editors are shared
+with Web from `packages/ui/src/components/ui/office`.
+
 ## What a satellite is
 
 `apps/web` is the central platform app. A **satellite** is a separate Next app on

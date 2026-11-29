@@ -32,6 +32,8 @@ const REGISTERED_APPS = [
   'track',
   'whiteboards',
   'wiki',
+  'slides',
+  'sheets',
 ];
 const REGISTERED_APP_TARGETS = {
   ai: 'ai',
@@ -61,6 +63,8 @@ const REGISTERED_APP_TARGETS = {
   track: 'track',
   whiteboards: 'whiteboards',
   wiki: 'wiki',
+  slides: 'slides',
+  sheets: 'sheets',
 };
 const COMPATIBLE_SESSION_FALLBACK_FILES = new Set([
   'apps/calendar/src/lib/api-auth.ts',
@@ -444,6 +448,8 @@ const registeredProxyPaths = [
   'apps/whiteboards/src/proxy.ts',
   'apps/wiki/src/proxy.ts',
   'apps/docs-app/src/proxy.ts',
+  'apps/slides/src/proxy.ts',
+  'apps/sheets/src/proxy.ts',
 ];
 
 for (const proxyPath of registeredProxyPaths) {
@@ -464,6 +470,8 @@ const registeredAppConstantPaths = [
   ['apps/drive/src/constants/common.ts', REGISTERED_APP_TARGETS.drive],
   ['apps/wiki/src/constants/common.ts', REGISTERED_APP_TARGETS.wiki],
   ['apps/docs-app/src/constants/common.ts', REGISTERED_APP_TARGETS['docs-app']],
+  ['apps/slides/src/constants/common.ts', REGISTERED_APP_TARGETS.slides],
+  ['apps/sheets/src/constants/common.ts', REGISTERED_APP_TARGETS.sheets],
   ['apps/finance/src/constants/common.ts', REGISTERED_APP_TARGETS.finance],
   ['apps/forms/src/constants/common.ts', REGISTERED_APP_TARGETS.forms],
   ['apps/lettin/src/constants/common.ts', REGISTERED_APP_TARGETS.lettin],

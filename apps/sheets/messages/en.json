@@ -1,0 +1,223 @@
+{
+  "login": {
+    "back_to_email": "Back to email",
+    "captcha_error": "Security check failed. Retrying...",
+    "check_email": "Enter the 6-digit code sent to your email",
+    "choose_sign_in_method": "Choose your preferred sign-in method",
+    "continue": "Continue with Email",
+    "continue_with_apple": "Continue with Apple",
+    "continue_with_discord": "Continue with Discord",
+    "continue_with_github": "Continue with GitHub",
+    "continue_with_google": "Continue with Google",
+    "email": "Email",
+    "email_description": "We'll send a verification code to your email",
+    "email_placeholder": "Enter your email",
+    "email_username_placeholder": "Enter your email or username",
+    "enter_authenticator_code": "Enter your 6-digit verification code from your authenticator app",
+    "failed": "Failed",
+    "failed_to_send": "Failed to send verification code",
+    "failed_to_verify": "Failed to verify code",
+    "forgot_password": "Forgot your password?",
+    "invalid_credentials": "Invalid email or password",
+    "invalid_verification_code": "Invalid verification code",
+    "open_gmail": "Open Gmail",
+    "open_inbucket": "Open Inbucket",
+    "open_outlook": "Open Outlook",
+    "or": "or",
+    "or_continue_with": "Or continue with",
+    "otp_code": "Verification Code",
+    "otp_description": "Enter the code sent to your email",
+    "otp_sent": "Verification code sent to your email",
+    "otp_verified": "Your email address has been verified.",
+    "password": "Password",
+    "password_min_length": "Password must be at least 8 characters",
+    "password_placeholder": "Enter your password",
+    "passwordless": "Passwordless",
+    "powered-by": "Tuturuuu powers the authentication system behind {domain}.",
+    "processing": "Processing",
+    "resend": "Resend code",
+    "sign_in": "Sign In",
+    "sign_in_to_your_account": "Sign in to your account to continue",
+    "success": "Success",
+    "two_factor_authentication": "Two-Factor Authentication",
+    "verification_code": "Verification Code",
+    "verification_code_label": "Verification Code",
+    "verify": "Verify",
+    "verify_button": "Verify",
+    "welcome": "Welcome Back",
+    "will_send_to": "Will send verification code to",
+    "will_sign_in_as": "Will sign in as",
+    "with_password": "Password"
+  },
+  "office-api": {
+    "folder_not_empty": "Move or archive the folder’s items before archiving it.",
+    "forbidden": "You do not have permission to do this.",
+    "invalid_folder": "Choose a folder that keeps the tree within 16 levels and does not create a cycle.",
+    "invalid_kind": "Folders do not have content revisions.",
+    "invalid_member": "This account could not be added.",
+    "invalid_request": "The Office request is invalid.",
+    "invalid_share_link": "Set visibility to public to turn on a share link.",
+    "kind_disabled": "This Office item type is disabled in the workspace.",
+    "not_found": "Office item not found.",
+    "payload_too_large": "The Office request exceeds the size limit.",
+    "request_failed": "The Office request failed.",
+    "unauthorized": "Sign in to continue."
+  },
+  "office-workspace": {
+    "assist": {
+      "empty": "No suggestions yet.",
+      "failed": "Mira couldn’t generate a suggestion. Try again.",
+      "generate": "Generate suggestion",
+      "generating": "Generating…",
+      "sheets_description": "Copy the suggested formula into a cell to use it.",
+      "sheets_placeholder": "For example, sum the values in B2 through B12",
+      "sheets_prompt": "Describe the formula you need",
+      "slides_description": "Copy the suggested Markdown into your deck to use it.",
+      "slides_placeholder": "List the main points for your presentation",
+      "slides_prompt": "Slide outline",
+      "title": "Ask Mira"
+    },
+    "conflict": {
+      "description": "Your draft is still in this tab. Open the latest version before saving again.",
+      "open_latest": "Open latest version",
+      "title": "A newer version is available"
+    },
+    "item": {
+      "read_only": "Read only"
+    },
+    "new": {
+      "create": "Create",
+      "sheet_placeholder": "Enter a workbook title",
+      "slides_placeholder": "Enter a deck title",
+      "title_label": "Title"
+    },
+    "presenter_route": {
+      "back_to_deck": "Back to deck",
+      "empty_description": "Add slides to the deck to present it.",
+      "empty_title": "No slides to present",
+      "open": "Present"
+    },
+    "sheet": {
+      "empty_description": "Create a workbook to get started.",
+      "empty_title": "No workbooks yet",
+      "new": "New workbook",
+      "next_page": "More workbooks",
+      "title": "Sheets"
+    },
+    "sheets_editor": {
+      "cell_editor": "Edit cell",
+      "file": {
+        "errors": {
+          "csv_parse": "Could not read this CSV file.",
+          "dimensions": "The workbook exceeds the supported size.",
+          "input_bytes": "This file is too large to import.",
+          "output_bytes": "This workbook is too large to export.",
+          "unknown": "Could not complete the file action.",
+          "value": "A cell contains an unsupported value.",
+          "xlsx_archive": "This XLSX file uses an unsupported format or exceeds the import limits."
+        },
+        "export_csv": "Export CSV",
+        "export_xlsx": "Export XLSX",
+        "import_file": "Import CSV or XLSX",
+        "menu": "File",
+        "working": "Processing file…"
+      },
+      "formula_bar": {
+        "formula": "Cell contents",
+        "formula_placeholder": "Enter a value or formula",
+        "invalid_reference": "Invalid cell reference",
+        "name_box": "Cell reference",
+        "name_box_placeholder": "Enter a cell or range"
+      },
+      "grid": {
+        "select_all": "Select all cells"
+      },
+      "new_sheet_name": "Sheet {position}",
+      "save": {
+        "failed": "Could not save",
+        "save": "Save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "tabs": {
+        "add_sheet": "Add sheet",
+        "tab_list": "Worksheets"
+      }
+    },
+    "slides": {
+      "empty_description": "Create a deck to get started.",
+      "empty_title": "No decks yet",
+      "new": "New deck",
+      "next_page": "More decks",
+      "title": "Slides"
+    },
+    "slides_editor": {
+      "notes": {
+        "empty": "No speaker notes",
+        "label": "Speaker notes"
+      },
+      "presentation": {
+        "exit_fullscreen": "Exit fullscreen",
+        "fullscreen": "Enter fullscreen",
+        "fullscreen_unavailable": "Fullscreen is unavailable"
+      },
+      "presenter": {
+        "controls": {
+          "exit": "Exit presentation",
+          "label": "Presenter controls",
+          "next": "Next slide",
+          "previous": "Previous slide"
+        },
+        "current": "Current slide",
+        "end": "End of deck",
+        "next": "Next slide",
+        "timer": {
+          "label": "Timer",
+          "pause": "Pause",
+          "reset": "Reset",
+          "resume": "Resume",
+          "start": "Start"
+        }
+      },
+      "preview": {
+        "empty_title": "No slide to preview",
+        "label": "Preview"
+      },
+      "slide_position": "Slide {position} of {total}",
+      "slides": {
+        "empty_description": "Add Markdown to create a slide.",
+        "empty_title": "No slides yet",
+        "label": "Slides"
+      },
+      "source": {
+        "label": "Markdown source",
+        "placeholder": "Write your slides in Markdown"
+      },
+      "status": {
+        "dirty": "Unsaved changes",
+        "error": "Could not save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "toolbar": {
+        "label": "Deck actions",
+        "present": "Present",
+        "print": "Print",
+        "save": "Save"
+      }
+    },
+    "states": {
+      "error_description": "Something went wrong while loading. Try again.",
+      "error_title": "Couldn't load this page",
+      "loading": "Loading",
+      "retry": "Try again"
+    },
+    "unsupported": {
+      "description": "The editor does not support this content version.",
+      "title": "This file cannot be opened"
+    }
+  },
+  "office_sheets": {
+    "circular_reference": "Circular reference"
+  }
+}

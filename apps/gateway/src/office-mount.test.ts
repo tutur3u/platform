@@ -249,3 +249,132 @@ describe('Docs mount', () => {
     }
   });
 });
+
+const ITEM = '00000000-0000-4000-8000-000000000001';
+
+function setupOffice(admitted: readonly ('slides' | 'sheets')[]) {
+  const slides = vi.fn(async (_request: Request) => new Response('slides'));
+  const sheets = vi.fn(async (_request: Request) => new Response('sheets'));
+  const web = vi.fn(async (_request: Request) => new Response('web'));
+  vi.stubGlobal('fetch', web);
+  const env: Env = {
+    PUBLIC_HOST: 'tuturuuu.com',
+    ...withWebRest(),
+    GATEWAY_MOUNTED_PATHS: admitted
+      .flatMap((app) => [`/${app}`, `/${app}/*`])
+      .join(','),
+    ...(admitted.includes('slides') && { MOUNT_SLIDES: { fetch: slides } }),
+    ...(admitted.includes('sheets') && { MOUNT_SHEETS: { fetch: sheets } }),
+  };
+  const handle = createHandler({
+    cache: () => ({
+      async match() {
+        return undefined;
+      },
+      async put() {},
+    }),
+    manifest,
+    now: () => 0,
+  });
+  return {
+    slides,
+    sheets,
+    web,
+    request: (path: string) =>
+      handle(new Request(new URL(path, 'https://tuturuuu.com')), env),
+  };
+}
+
+describe('Slides and Sheets mounts', () => {
+  it.each([
+    ['slides', '/slides'],
+    ['slides', '/slides/acme'],
+    ['slides', '/slides/en/acme/new'],
+    ['slides', `/slides/vi/acme/${ITEM}/present`],
+    ['sheets', '/sheets'],
+    ['sheets', '/sheets/personal'],
+    ['sheets', `/sheets/vi/acme/${ITEM}`],
+  ] as const)('dispatches %s path %s to its binding', async (app, path) => {
+    const t = setupOffice(['slides', 'sheets']);
+    const suffix = `${path}?slide=2&ref=a%20b&ref=c`;
+    expect((await t.request(suffix)).headers.get('x-gateway-cache')).toBe(
+      'MOUNT'
+    );
+    expect(t[app].mock.lastCall?.[0].url).toBe(`https://tuturuuu.com${suffix}`);
+    expect(t[app === 'slides' ? 'sheets' : 'slides']).not.toHaveBeenCalled();
+    expect(t.web).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['slides', 'en'],
+    ['slides', 'vi'],
+    ['sheets', 'en'],
+    ['sheets', 'vi'],
+  ] as const)(
+    'canonicalizes the %s %s root alias before dispatch',
+    async (app, locale) => {
+      const t = setupOffice(['slides', 'sheets']);
+      const alias = await t.request(`/${locale}/${app}?ref=x&ref=y`);
+      expect(alias.status).toBe(308);
+      expect(alias.headers.get('Location')).toBe(
+        `https://tuturuuu.com/${app}/${locale}?ref=x&ref=y`
+      );
+      expect(
+        await (await t.request(alias.headers.get('Location')!)).text()
+      ).toBe(app);
+      expect(t.web).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    '/acme/office/slides',
+    `/vi/acme/office/slides/${ITEM}/present?slide=2`,
+    '/acme/office/sheets/new',
+    '/acme/slides',
+    '/api/v1/workspaces/acme/office/items',
+    '/api/v1/workspaces/acme/office/context?kind=slides',
+    '/api/v1/workspaces/acme/slides',
+    '/slides-team',
+    '/sheetsy',
+  ])('keeps %s in Web', async (path) => {
+    const t = setupOffice(['slides', 'sheets']);
+    expect(await (await t.request(path)).text()).toBe('web');
+    expect(t.slides).not.toHaveBeenCalled();
+    expect(t.sheets).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/en//slides',
+    '/EN/slides',
+    '/vi/slides//',
+    '/en//sheets',
+    '/VI/sheets',
+    '/%73lides/acme',
+    '/SLIDES/acme',
+    '/Sheets',
+    '/slides/%2e%2e/acme',
+  ])(
+    'never dispatches the ambiguous spelling %s to a satellite',
+    async (path) => {
+      const t = setupOffice(['slides', 'sheets']);
+      const response = await t.request(path);
+      expect(response.headers.get('Location')).toBeNull();
+      expect(t.slides).not.toHaveBeenCalled();
+      expect(t.sheets).not.toHaveBeenCalled();
+    }
+  );
+
+  it('requires each admitted binding before dispatch or canonicalization', async () => {
+    const t = setupOffice(['sheets']);
+    for (const path of [
+      '/slides',
+      '/slides/acme',
+      '/en/slides',
+      '/vi/slides',
+    ]) {
+      expect(await (await t.request(path)).text()).toBe('web');
+    }
+    expect(await (await t.request('/sheets/acme')).text()).toBe('sheets');
+    expect(t.slides).not.toHaveBeenCalled();
+  });
+});

@@ -32,6 +32,30 @@ const APP_NAMESPACE_ALLOWLIST = new Map([
     ]),
   ],
   [
+    'apps/slides',
+    new Set([
+      'command_launcher',
+      'common',
+      'mobile_dock',
+      'office-api',
+      'office-workspace',
+      'office_sheets',
+      'version-badge',
+    ]),
+  ],
+  [
+    'apps/sheets',
+    new Set([
+      'command_launcher',
+      'common',
+      'mobile_dock',
+      'office-api',
+      'office-workspace',
+      'office_sheets',
+      'version-badge',
+    ]),
+  ],
+  [
     'apps/git',
     new Set([
       'account_switcher',

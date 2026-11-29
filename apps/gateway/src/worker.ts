@@ -398,9 +398,8 @@ export function createHandler(deps: HandlerDeps) {
     }
     const requestUrl = new URL(request.url);
     const { pathname } = requestUrl;
-    const localizedMount = /^\/(en|vi)\/(docs|finance|wiki)\/?$/u.exec(
-      pathname
-    );
+    const localizedMount =
+      /^\/(en|vi)\/(docs|finance|wiki|slides|sheets)\/?$/u.exec(pathname);
     if (
       localizedMount &&
       (request.method === 'GET' || request.method === 'HEAD')

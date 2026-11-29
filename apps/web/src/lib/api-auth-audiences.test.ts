@@ -20,7 +20,7 @@ describe('shared app-session API audiences', () => {
       ).targetApp
     ).toBe('platform');
   });
-  it('includes Meet, Wiki and Docs in current-user API access', () => {
+  it('includes Meet, Wiki, Docs, Slides and Sheets in current-user API access', () => {
     expect(
       getDefaultAppSessionVerificationOptions(
         'http://localhost:3000/api/v1/users/me/profile'
@@ -54,6 +54,8 @@ describe('shared app-session API audiences', () => {
         'teach',
         'track',
         'wiki',
+        'slides',
+        'sheets',
       ],
     });
   });

@@ -495,6 +495,30 @@
       "override_revoked": "Override revoked"
     }
   },
+  "account-integrations": {
+    "browse_all": "Browse all integrations",
+    "calendar": "Calendar",
+    "calendar_description": "Google Calendar and Outlook Calendar",
+    "cancel": "Cancel",
+    "coming_soon": "Coming soon",
+    "connect": "Connect",
+    "connected": "Connected",
+    "description": "Services connected to your account",
+    "disconnect": "Disconnect",
+    "mail": "Mail",
+    "mail_description": "Gmail and Outlook Mail",
+    "manage": "Manage",
+    "manage_label": "Manage {name}",
+    "retry": "Retry",
+    "title": "Integrations",
+    "upskii": "Upskii",
+    "upskii_description": "Your classes, lessons and assessments",
+    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
+    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
+    "upskii_disconnect_title": "Disconnect Upskii?",
+    "upskii_disconnected": "Upskii disconnected",
+    "upskii_linked_as": "Linked to {email}"
+  },
   "account_switcher": {
     "account_added_error": "Failed to add account",
     "account_added_success": "Account added successfully!",
@@ -550,30 +574,6 @@
     "switch_failed_description": "This account has been removed. Please add it again to continue using it.",
     "unknown_user": "Unknown User"
   },
-  "account-integrations": {
-    "browse_all": "Browse all integrations",
-    "calendar": "Calendar",
-    "calendar_description": "Google Calendar and Outlook Calendar",
-    "cancel": "Cancel",
-    "coming_soon": "Coming soon",
-    "connect": "Connect",
-    "connected": "Connected",
-    "description": "Services connected to your account",
-    "disconnect": "Disconnect",
-    "mail": "Mail",
-    "mail_description": "Gmail and Outlook Mail",
-    "manage": "Manage",
-    "manage_label": "Manage {name}",
-    "retry": "Retry",
-    "title": "Integrations",
-    "upskii": "Upskii",
-    "upskii_description": "Your classes, lessons and assessments",
-    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
-    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
-    "upskii_disconnect_title": "Disconnect Upskii?",
-    "upskii_disconnected": "Upskii disconnected",
-    "upskii_linked_as": "Linked to {email}"
-  },
   "admin-holidays": {
     "actions": "Actions",
     "add": "Add",
@@ -610,82 +610,6 @@
     "save": "Save",
     "title": "Vietnamese Holidays",
     "year": "Year"
-  },
-  "ai_chat": {
-    "add_attachments": "Add attachments",
-    "ai_models": "AI Models",
-    "all_conversations": "All conversations",
-    "anonymous": "Anonymous",
-    "chat_notes": "Chat notes",
-    "chat_summary": "Chat summary",
-    "chat_updated": "Chat updated",
-    "chat_visibility": "Chat visibility",
-    "chat_visibility_description": "Choose who can view this chat.",
-    "chatbots": "Chatbots",
-    "chats": "Chats",
-    "copy_public_link": "Copy public link",
-    "correct": "correct",
-    "correct_answer_is_highlighed": "The correct answer is highlighted",
-    "created": "Created",
-    "creating_chat": "Creating chat...",
-    "default_chat": "Default chat",
-    "example_1": "Explain technical concepts",
-    "example_1_prompt": "What is quantum computing?",
-    "example_2": "Generate math problems",
-    "example_2_prompt": "Generate a list of hard but interesting math problems for undergraduates.",
-    "example_3": "Explain to a 5th grader",
-    "example_3_prompt": "Explain the following concepts like I'm a fifth grader: \n\n",
-    "example_4": "Summarize an article",
-    "example_4_prompt": "Summarize the following article for a 2nd grader: \n\n",
-    "example_5": "Draft an email",
-    "example_5_prompt": "Draft an email to my boss about the following: \n\n",
-    "example_6": "Generate a poem",
-    "example_6_prompt": "Generate a poem about the following: \n\n",
-    "experimental_disclaimer": "Disclaimer: AI-generated content may not be accurate or up-to-date, please verify the information before using it.",
-    "extra_options": "Extra options",
-    "flashcards": "Flashcards",
-    "incorrect": "incorrect",
-    "latest_messages": "Latest messages",
-    "microphone_permission_denied": "You have denied microphone permissions. Please enable microphone permissions in your browser settings to use this feature.",
-    "multi_choice_quiz": "Multiple Choice",
-    "multiple_choice": "Multiple choice",
-    "my_chatbots": "My Chatbots",
-    "my_chatbots_description": "Manage your custom chatbots with your own prompts and responses.",
-    "new_chat": "New chat",
-    "new_chatbot": "New chatbot",
-    "no_chats": "Start a new chat by sending a prompt.",
-    "notes": "Notes",
-    "only_me": "Only me",
-    "open_public_link": "Open public link",
-    "paragraph_answers": "Paragraph answers",
-    "paragraph_quiz": "Paragraph Answers",
-    "permission_denied": "Permission denied",
-    "prompt": "Enter a prompt to start chatting with Tuturuuu AI.",
-    "prompt_placeholder": "Type your prompt here...",
-    "public": "Public",
-    "quizzes": "Quizzes",
-    "recent_conversations": "Recent conversations",
-    "refresh_chat": "Refresh chat",
-    "regenerate_response": "Regenerate response",
-    "reset_chat": "Reset chat",
-    "response_language": "Response language",
-    "reveal_answer": "Reveal answer",
-    "send_message": "Send message",
-    "something_went_wrong": "Something went wrong.",
-    "stop_generating": "Stop generating",
-    "summarized": "Summarized",
-    "summary": "Summary",
-    "try_again_later": "Please try again later.",
-    "upload_file_description": "Choose files you want to upload to this chat.",
-    "upload_files": "Upload Files",
-    "view_conversation": "View conversation",
-    "visibility_updated_desc": "Chat visibility updated successfully.",
-    "voice_input": "Voice input",
-    "welcome_msg": "You can start a conversation here or try the following examples:",
-    "welcome_to": "Welcome to",
-    "which_is": "which is",
-    "you": "You",
-    "you_selected": "You selected"
   },
   "ai-agents-settings": {
     "actions": {
@@ -1184,6 +1108,82 @@
   "ai-whitelist": {
     "add_domain": "Add domain",
     "add_email": "Add email"
+  },
+  "ai_chat": {
+    "add_attachments": "Add attachments",
+    "ai_models": "AI Models",
+    "all_conversations": "All conversations",
+    "anonymous": "Anonymous",
+    "chat_notes": "Chat notes",
+    "chat_summary": "Chat summary",
+    "chat_updated": "Chat updated",
+    "chat_visibility": "Chat visibility",
+    "chat_visibility_description": "Choose who can view this chat.",
+    "chatbots": "Chatbots",
+    "chats": "Chats",
+    "copy_public_link": "Copy public link",
+    "correct": "correct",
+    "correct_answer_is_highlighed": "The correct answer is highlighted",
+    "created": "Created",
+    "creating_chat": "Creating chat...",
+    "default_chat": "Default chat",
+    "example_1": "Explain technical concepts",
+    "example_1_prompt": "What is quantum computing?",
+    "example_2": "Generate math problems",
+    "example_2_prompt": "Generate a list of hard but interesting math problems for undergraduates.",
+    "example_3": "Explain to a 5th grader",
+    "example_3_prompt": "Explain the following concepts like I'm a fifth grader: \n\n",
+    "example_4": "Summarize an article",
+    "example_4_prompt": "Summarize the following article for a 2nd grader: \n\n",
+    "example_5": "Draft an email",
+    "example_5_prompt": "Draft an email to my boss about the following: \n\n",
+    "example_6": "Generate a poem",
+    "example_6_prompt": "Generate a poem about the following: \n\n",
+    "experimental_disclaimer": "Disclaimer: AI-generated content may not be accurate or up-to-date, please verify the information before using it.",
+    "extra_options": "Extra options",
+    "flashcards": "Flashcards",
+    "incorrect": "incorrect",
+    "latest_messages": "Latest messages",
+    "microphone_permission_denied": "You have denied microphone permissions. Please enable microphone permissions in your browser settings to use this feature.",
+    "multi_choice_quiz": "Multiple Choice",
+    "multiple_choice": "Multiple choice",
+    "my_chatbots": "My Chatbots",
+    "my_chatbots_description": "Manage your custom chatbots with your own prompts and responses.",
+    "new_chat": "New chat",
+    "new_chatbot": "New chatbot",
+    "no_chats": "Start a new chat by sending a prompt.",
+    "notes": "Notes",
+    "only_me": "Only me",
+    "open_public_link": "Open public link",
+    "paragraph_answers": "Paragraph answers",
+    "paragraph_quiz": "Paragraph Answers",
+    "permission_denied": "Permission denied",
+    "prompt": "Enter a prompt to start chatting with Tuturuuu AI.",
+    "prompt_placeholder": "Type your prompt here...",
+    "public": "Public",
+    "quizzes": "Quizzes",
+    "recent_conversations": "Recent conversations",
+    "refresh_chat": "Refresh chat",
+    "regenerate_response": "Regenerate response",
+    "reset_chat": "Reset chat",
+    "response_language": "Response language",
+    "reveal_answer": "Reveal answer",
+    "send_message": "Send message",
+    "something_went_wrong": "Something went wrong.",
+    "stop_generating": "Stop generating",
+    "summarized": "Summarized",
+    "summary": "Summary",
+    "try_again_later": "Please try again later.",
+    "upload_file_description": "Choose files you want to upload to this chat.",
+    "upload_files": "Upload Files",
+    "view_conversation": "View conversation",
+    "visibility_updated_desc": "Chat visibility updated successfully.",
+    "voice_input": "Voice input",
+    "welcome_msg": "You can start a conversation here or try the following examples:",
+    "welcome_to": "Welcome to",
+    "which_is": "which is",
+    "you": "You",
+    "you_selected": "You selected"
   },
   "api-key-data-table": {
     "active": "Active",
@@ -4055,6 +4055,29 @@
     "year": "Year",
     "yesterday": "Yesterday"
   },
+  "calendar-sidebar": {
+    "collapse": "Collapse sidebar",
+    "due": "Due",
+    "expand": "Expand sidebar",
+    "habits-tab": "Habits",
+    "no-tasks": "No tasks assigned",
+    "priority-critical": "Critical Priority",
+    "priority-high": "High Priority",
+    "priority-low": "Low Priority",
+    "priority-normal": "Normal Priority",
+    "ready": "Ready",
+    "schedule-tab": "Schedule",
+    "search-tasks": "Search tasks...",
+    "tasks-tab": "Tasks",
+    "untitled-task": "Untitled task"
+  },
+  "calendar-tabs": {
+    "calendar": "Calendar",
+    "events": "Events",
+    "overview": "Overview",
+    "sync-dashboard": "Sync Dashboard",
+    "sync-history": "Sync History"
+  },
   "calendar_category_reorder_pilot": {
     "cancel": "Returned {label} to position {position} of {total}.",
     "drop": "Dropped {label} at position {position} of {total}.",
@@ -4098,29 +4121,6 @@
     "tuning": "Weight Tuning",
     "violations": "Violations",
     "visualization": "Visualization"
-  },
-  "calendar-sidebar": {
-    "collapse": "Collapse sidebar",
-    "due": "Due",
-    "expand": "Expand sidebar",
-    "habits-tab": "Habits",
-    "no-tasks": "No tasks assigned",
-    "priority-critical": "Critical Priority",
-    "priority-high": "High Priority",
-    "priority-low": "Low Priority",
-    "priority-normal": "Normal Priority",
-    "ready": "Ready",
-    "schedule-tab": "Schedule",
-    "search-tasks": "Search tasks...",
-    "tasks-tab": "Tasks",
-    "untitled-task": "Untitled task"
-  },
-  "calendar-tabs": {
-    "calendar": "Calendar",
-    "events": "Events",
-    "overview": "Overview",
-    "sync-dashboard": "Sync Dashboard",
-    "sync-history": "Sync History"
   },
   "capabilities": {
     "illustration": "Interactive product illustration · sample content",
@@ -4827,7 +4827,9 @@
       "pay": "Manage billing, subscriptions, and payment activity.",
       "platform": "Manage your workspace, settings, and the full Tuturuuu platform.",
       "rewise": "Practice, review, and retain knowledge with AI.",
+      "sheets": "Build and calculate your workspace spreadsheets.",
       "shortener": "Create compact links and manage redirects.",
+      "slides": "Create and present your workspace decks.",
       "storefront": "Sell products through a customer-facing online store.",
       "tasks": "Plan projects, assign work, and track progress.",
       "teach": "Plan courses, manage classes, and support learners.",
@@ -4863,7 +4865,9 @@
       "pay": "Pay",
       "platform": "Platform",
       "rewise": "Mira",
+      "sheets": "Sheets",
       "shortener": "Shortener",
+      "slides": "Slides",
       "storefront": "Storefront",
       "tasks": "Tasks",
       "teach": "Teach",
@@ -5264,8 +5268,10 @@
       "rewise_0": "Learning home and tools",
       "roadmap_0": "Public migration roadmap",
       "selfHosting": "Self-hosting and custom deployment",
+      "sheets_0": "Spreadsheet workbooks",
       "shortener_0": "Short links",
       "sla": "Service-level agreement",
+      "slides_0": "Presentation decks and presenter view",
       "ssoSigner": "SSO signing service",
       "storage": "Pooled storage",
       "storage-unzip-proxy_0": "Platform service and operations",
@@ -8092,16 +8098,6 @@
     "title": "EduFest 2026 demo readiness",
     "updated": "Latest check {date}"
   },
-  "email_service": {
-    "emails_already_sent": "Emails were already sent to these recipients.",
-    "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",
-    "emails_send_failed_count": "Failed to send {count} emails.",
-    "emails_sent_success": "Successfully sent {count} emails.",
-    "rate_limit_blocked": "Email sending blocked by rate limits.",
-    "rate_limit_exceeded_details": "Rate limit exceeded ({limitType}). Used {usage}/{limit}. Retry after {retryAfter}s.",
-    "send_failed": "Failed to send email.",
-    "unexpected_error": "An unexpected error occurred"
-  },
   "email-audit": {
     "description": "View and monitor all outgoing email communications from your workspace.",
     "failed_emails": "Failed Emails",
@@ -8275,6 +8271,16 @@
     "select_template": "Select Template",
     "template_props": "Template Properties",
     "title": "Email Templates"
+  },
+  "email_service": {
+    "emails_already_sent": "Emails were already sent to these recipients.",
+    "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",
+    "emails_send_failed_count": "Failed to send {count} emails.",
+    "emails_sent_success": "Successfully sent {count} emails.",
+    "rate_limit_blocked": "Email sending blocked by rate limits.",
+    "rate_limit_exceeded_details": "Rate limit exceeded ({limitType}). Used {usage}/{limit}. Retry after {retryAfter}s.",
+    "send_failed": "Failed to send email.",
+    "unexpected_error": "An unexpected error occurred"
   },
   "entity-creation-limits": {
     "actions": {
@@ -12299,14 +12305,6 @@
     "save_error": "Could not save your choice.",
     "title": "Mira data privacy"
   },
-  "mobile_dock": {
-    "apps": "Apps",
-    "back": "Back",
-    "calendar": "Calendar",
-    "home": "Home",
-    "navigation": "Main navigation",
-    "tasks": "Tasks"
-  },
   "mobile-deployment-settings": {
     "activate": "Activate draft",
     "activated": "Mobile deployment draft activated.",
@@ -12524,6 +12522,14 @@
       "description": "Control whether the marketing web login can use verification-code sign-in.",
       "title": "Web OTP"
     }
+  },
+  "mobile_dock": {
+    "apps": "Apps",
+    "back": "Back",
+    "calendar": "Calendar",
+    "home": "Home",
+    "navigation": "Main navigation",
+    "tasks": "Tasks"
   },
   "money-lover-import": {
     "amount": "Amount",
@@ -12915,9 +12921,6 @@
     "workspace-invite-declined": "Invite declined",
     "yesterday": "Yesterday"
   },
-  "office_sheets": {
-    "circular_reference": "Circular reference"
-  },
   "office-api": {
     "folder_not_empty": "Move or archive the folder’s items before archiving it.",
     "forbidden": "You do not have permission to do this.",
@@ -12930,6 +12933,7 @@
     "not_found": "Office item not found.",
     "payload_too_large": "The Office request exceeds the size limit.",
     "request_failed": "The Office request failed.",
+    "too_many_requests": "Too many Office requests. Try again shortly.",
     "unauthorized": "Sign in to continue."
   },
   "office-workspace": {
@@ -13085,6 +13089,9 @@
       "description": "The editor does not support this content version.",
       "title": "This file cannot be opened"
     }
+  },
+  "office_sheets": {
+    "circular_reference": "Circular reference"
   },
   "onboarding": {
     "account-info": "Account Information",
@@ -13475,6 +13482,17 @@
     "user_id": "User ID",
     "user_name": "Customer"
   },
+  "personal-workspace": {
+    "change_prompt": "You can change this later in Workspace settings",
+    "create_failed": "Failed to Create Workspace",
+    "create_new_personal_workspace": "Create a new personal workspace just for you",
+    "error_creating_workspace": "Unable to create workspace. Please try again.",
+    "error_marking_workspace": "Unable to mark workspace as personal. Please try again.",
+    "mark_failed": "Failed to Mark Workspace",
+    "workspace_created": "Workspace created successfully",
+    "workspace_limit_reached": "Workspace Limit Reached",
+    "workspace_marked": "Workspace marked as personal successfully"
+  },
   "personal_journal": {
     "body": "Your original words",
     "body_error": "Write at least one character.",
@@ -13540,17 +13558,6 @@
     "week": "Week starting Monday",
     "work": "Work",
     "year": "Year"
-  },
-  "personal-workspace": {
-    "change_prompt": "You can change this later in Workspace settings",
-    "create_failed": "Failed to Create Workspace",
-    "create_new_personal_workspace": "Create a new personal workspace just for you",
-    "error_creating_workspace": "Unable to create workspace. Please try again.",
-    "error_marking_workspace": "Unable to mark workspace as personal. Please try again.",
-    "mark_failed": "Failed to Mark Workspace",
-    "workspace_created": "Workspace created successfully",
-    "workspace_limit_reached": "Workspace Limit Reached",
-    "workspace_marked": "Workspace marked as personal successfully"
   },
   "pitch": {
     "advanced": "Advanced workflows",
@@ -14879,8 +14886,14 @@
       "rewise": {
         "description": "Knowledge review and learning tools"
       },
+      "sheets": {
+        "description": "Spreadsheets with formulas, CSV and XLSX import and export"
+      },
       "shortener": {
         "description": "Short links and link utilities"
+      },
+      "slides": {
+        "description": "Markdown slide decks with speaker notes and a presenter view"
       },
       "storefront": {
         "description": "Buyer-facing storefront experiences"
@@ -14899,6 +14912,9 @@
       },
       "whiteboards": {
         "description": "Real-time whiteboards for sketching and diagramming with your team"
+      },
+      "wiki": {
+        "description": "Workspace knowledge base with spaces, page history and comments"
       }
     },
     "ecosystem": "One ecosystem. Many ways in.",
@@ -19281,151 +19297,6 @@
       }
     }
   },
-  "task_project_detail": {
-    "common": {
-      "untitled_list": "Untitled List"
-    },
-    "configuration": {
-      "archive_description": "Archived projects are hidden from default views",
-      "archive_project": "Archive Project",
-      "end_date_label": "End Date",
-      "health_status": {
-        "at_risk": "At Risk",
-        "off_track": "Off Track",
-        "on_track": "On Track"
-      },
-      "health_status_label": "Health Status",
-      "health_status_placeholder": "Select health status",
-      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
-      "key_label": "Key",
-      "key_preview": "Preview: {identifier}",
-      "priority": {
-        "critical": "Critical",
-        "high": "High",
-        "low": "Low",
-        "normal": "Normal"
-      },
-      "priority_label": "Priority",
-      "priority_placeholder": "Select priority",
-      "project_lead_label": "Project Lead",
-      "start_date_label": "Start Date",
-      "status": {
-        "active": "Active",
-        "backlog": "Backlog",
-        "cancelled": "Cancelled",
-        "completed": "Completed",
-        "in_progress": "In Progress",
-        "in_review": "In Review",
-        "in_testing": "In Testing",
-        "on_hold": "On Hold",
-        "planned": "Planned"
-      },
-      "status_label": "Status",
-      "title": "Project Configuration"
-    },
-    "documents_tab": {
-      "description": "{count} reference items linked through document lists.",
-      "document_list": "Document list",
-      "documents": "documents",
-      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
-      "empty_title": "No linked documents",
-      "title": "Linked documents"
-    },
-    "header": {
-      "cancel": "Cancel",
-      "edit_name_aria": "Edit project name",
-      "project_name_placeholder": "Project name",
-      "save_changes": "Save Changes",
-      "saving": "Saving..."
-    },
-    "lead_selector": {
-      "loading": "Loading...",
-      "no_lead": "No lead",
-      "select_lead": "Select lead"
-    },
-    "link_dialog": {
-      "description": "Search for existing tasks to link to this project",
-      "no_tasks_found": "No tasks found matching \"{query}\"",
-      "search_placeholder": "Search tasks by title...",
-      "start_typing": "Start typing to search for tasks",
-      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
-      "title": "Link Tasks to Project"
-    },
-    "metadata": {
-      "page_description": "View and manage project details.",
-      "page_title": "Project"
-    },
-    "overview": {
-      "describe_placeholder": "Describe your project...",
-      "description": "Description",
-      "document": "Document",
-      "document_list": "Document list",
-      "done": "Done",
-      "edit_description_aria": "Edit project description",
-      "hide_configuration": "Hide Configuration",
-      "link_tasks": "Link Tasks",
-      "linked_documents": "Linked Documents",
-      "linked_documents_description": "Reference items kept out of task counts.",
-      "linked_tasks": "Linked Tasks",
-      "no_description": "No description provided. Click the edit icon to add one.",
-      "no_documents_linked": "No documents linked yet",
-      "no_tasks_linked": "No tasks linked yet",
-      "no_updates_yet": "No updates yet. Share the first one!",
-      "post_update": "Post Update",
-      "recent_updates": "Recent Updates",
-      "rich_text_note": "Note: Rich text editing will be added in a future update",
-      "show_configuration": "Show Configuration",
-      "unknown_user": "Unknown",
-      "view_all": "View all"
-    },
-    "sidebar": {
-      "click_assign_lead": "Click to assign a lead",
-      "click_set_timeline": "Click to set timeline",
-      "completed": "Completed",
-      "edit_lead_aria": "Edit project lead",
-      "edit_timeline_aria": "Edit timeline",
-      "end_date": "End Date",
-      "end_label": "End:",
-      "in_progress": "In Progress",
-      "project_lead": "Project Lead",
-      "project_stats": "Project Stats",
-      "select_lead_label": "Select Lead",
-      "start_date": "Start Date",
-      "start_label": "Start:",
-      "timeline": "Timeline",
-      "total_tasks": "Total Tasks",
-      "unknown": "Unknown"
-    },
-    "tabs": {
-      "documents": "Documents",
-      "overview": "Overview",
-      "tasks": "Tasks",
-      "updates": "Updates"
-    },
-    "tasks_tab": {
-      "link_tasks": "Link Tasks",
-      "no_tasks_description": "Link existing tasks or create new ones to get started",
-      "no_tasks_title": "No tasks linked yet"
-    },
-    "update_card": {
-      "actions_aria": "Update actions",
-      "cancel": "Cancel",
-      "delete": "Delete",
-      "edit": "Edit",
-      "edited_badge": "Edited",
-      "save": "Save",
-      "unknown_user": "Unknown"
-    },
-    "updates_tab": {
-      "no_updates_description": "Be the first to share progress on this project!",
-      "no_updates_title": "No updates yet",
-      "post_update": "Post Update",
-      "posting": "Posting...",
-      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
-      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
-      "share_update": "Share an Update"
-    }
-  },
   "task-collaboration": {
     "add": "Add",
     "add_link": "Add link",
@@ -20046,6 +19917,151 @@
     "sub_tasks": "Sub-tasks",
     "task_created": "Task created successfully",
     "task_creation_failed": "Failed to create task"
+  },
+  "task_project_detail": {
+    "common": {
+      "untitled_list": "Untitled List"
+    },
+    "configuration": {
+      "archive_description": "Archived projects are hidden from default views",
+      "archive_project": "Archive Project",
+      "end_date_label": "End Date",
+      "health_status": {
+        "at_risk": "At Risk",
+        "off_track": "Off Track",
+        "on_track": "On Track"
+      },
+      "health_status_label": "Health Status",
+      "health_status_placeholder": "Select health status",
+      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
+      "key_label": "Key",
+      "key_preview": "Preview: {identifier}",
+      "priority": {
+        "critical": "Critical",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal"
+      },
+      "priority_label": "Priority",
+      "priority_placeholder": "Select priority",
+      "project_lead_label": "Project Lead",
+      "start_date_label": "Start Date",
+      "status": {
+        "active": "Active",
+        "backlog": "Backlog",
+        "cancelled": "Cancelled",
+        "completed": "Completed",
+        "in_progress": "In Progress",
+        "in_review": "In Review",
+        "in_testing": "In Testing",
+        "on_hold": "On Hold",
+        "planned": "Planned"
+      },
+      "status_label": "Status",
+      "title": "Project Configuration"
+    },
+    "documents_tab": {
+      "description": "{count} reference items linked through document lists.",
+      "document_list": "Document list",
+      "documents": "documents",
+      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
+      "empty_title": "No linked documents",
+      "title": "Linked documents"
+    },
+    "header": {
+      "cancel": "Cancel",
+      "edit_name_aria": "Edit project name",
+      "project_name_placeholder": "Project name",
+      "save_changes": "Save Changes",
+      "saving": "Saving..."
+    },
+    "lead_selector": {
+      "loading": "Loading...",
+      "no_lead": "No lead",
+      "select_lead": "Select lead"
+    },
+    "link_dialog": {
+      "description": "Search for existing tasks to link to this project",
+      "no_tasks_found": "No tasks found matching \"{query}\"",
+      "search_placeholder": "Search tasks by title...",
+      "start_typing": "Start typing to search for tasks",
+      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
+      "title": "Link Tasks to Project"
+    },
+    "metadata": {
+      "page_description": "View and manage project details.",
+      "page_title": "Project"
+    },
+    "overview": {
+      "describe_placeholder": "Describe your project...",
+      "description": "Description",
+      "document": "Document",
+      "document_list": "Document list",
+      "done": "Done",
+      "edit_description_aria": "Edit project description",
+      "hide_configuration": "Hide Configuration",
+      "link_tasks": "Link Tasks",
+      "linked_documents": "Linked Documents",
+      "linked_documents_description": "Reference items kept out of task counts.",
+      "linked_tasks": "Linked Tasks",
+      "no_description": "No description provided. Click the edit icon to add one.",
+      "no_documents_linked": "No documents linked yet",
+      "no_tasks_linked": "No tasks linked yet",
+      "no_updates_yet": "No updates yet. Share the first one!",
+      "post_update": "Post Update",
+      "recent_updates": "Recent Updates",
+      "rich_text_note": "Note: Rich text editing will be added in a future update",
+      "show_configuration": "Show Configuration",
+      "unknown_user": "Unknown",
+      "view_all": "View all"
+    },
+    "sidebar": {
+      "click_assign_lead": "Click to assign a lead",
+      "click_set_timeline": "Click to set timeline",
+      "completed": "Completed",
+      "edit_lead_aria": "Edit project lead",
+      "edit_timeline_aria": "Edit timeline",
+      "end_date": "End Date",
+      "end_label": "End:",
+      "in_progress": "In Progress",
+      "project_lead": "Project Lead",
+      "project_stats": "Project Stats",
+      "select_lead_label": "Select Lead",
+      "start_date": "Start Date",
+      "start_label": "Start:",
+      "timeline": "Timeline",
+      "total_tasks": "Total Tasks",
+      "unknown": "Unknown"
+    },
+    "tabs": {
+      "documents": "Documents",
+      "overview": "Overview",
+      "tasks": "Tasks",
+      "updates": "Updates"
+    },
+    "tasks_tab": {
+      "link_tasks": "Link Tasks",
+      "no_tasks_description": "Link existing tasks or create new ones to get started",
+      "no_tasks_title": "No tasks linked yet"
+    },
+    "update_card": {
+      "actions_aria": "Update actions",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "edit": "Edit",
+      "edited_badge": "Edited",
+      "save": "Save",
+      "unknown_user": "Unknown"
+    },
+    "updates_tab": {
+      "no_updates_description": "Be the first to share progress on this project!",
+      "no_updates_title": "No updates yet",
+      "post_update": "Post Update",
+      "posting": "Posting...",
+      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
+      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
+      "share_update": "Share an Update"
+    }
   },
   "tasks": {
     "board": "Board",
@@ -24036,20 +24052,6 @@
       "summary": "Edit world geometry and publish it."
     },
     "title": "Tuturuuu Worlds"
-  },
-  "ws_post_details": {
-    "approval_locked": "Approval is locked because at least one email has already been sent.",
-    "approval_revocable": "Approval can still be removed because no email has been sent yet.",
-    "check_all": "Check all",
-    "completed": "Completed",
-    "history": "History",
-    "history_description": "Every completion change for this post, newest first.",
-    "history_empty": "No changes recorded yet.",
-    "reset_check": "Reset",
-    "reset_check_description": "Clear this member back to pending (removes the completion mark)",
-    "status_pending": "Pending",
-    "uncheck_all": "Uncheck all",
-    "uncheck_all_description": "Clear every member back to pending"
   },
   "ws-activities": {
     "added": "Added",
@@ -29940,5 +29942,19 @@
     "unnamed_wallet": "Unnamed Wallet",
     "wallet": "Payment Method",
     "wallet_deleted": "Wallet deleted successfully"
+  },
+  "ws_post_details": {
+    "approval_locked": "Approval is locked because at least one email has already been sent.",
+    "approval_revocable": "Approval can still be removed because no email has been sent yet.",
+    "check_all": "Check all",
+    "completed": "Completed",
+    "history": "History",
+    "history_description": "Every completion change for this post, newest first.",
+    "history_empty": "No changes recorded yet.",
+    "reset_check": "Reset",
+    "reset_check_description": "Clear this member back to pending (removes the completion mark)",
+    "status_pending": "Pending",
+    "uncheck_all": "Uncheck all",
+    "uncheck_all_description": "Clear every member back to pending"
   }
 }

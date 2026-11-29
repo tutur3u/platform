@@ -9,6 +9,18 @@
     "switch_account_error": "Không thể chuyển tài khoản. Vui lòng thử lại.",
     "unknown_user": "Người dùng không xác định"
   },
+  "ai-prompts-data-table": {
+    "created_at": "Ngày tạo",
+    "id": "Mã số",
+    "input": "Đầu vào",
+    "model": "Mô hình AI",
+    "name": "Tên",
+    "output": "Đầu ra"
+  },
+  "ai-whitelist": {
+    "add_domain": "Thêm tên miền",
+    "add_email": "Thêm email"
+  },
   "ai_chat": {
     "add_attachments": "Thêm tệp đính kèm",
     "ai_models": "Mô hình AI",
@@ -84,18 +96,6 @@
     "which_is": "đó là một câu trả lời",
     "you": "Bạn",
     "you_selected": "Bạn đã chọn"
-  },
-  "ai-prompts-data-table": {
-    "created_at": "Ngày tạo",
-    "id": "Mã số",
-    "input": "Đầu vào",
-    "model": "Mô hình AI",
-    "name": "Tên",
-    "output": "Đầu ra"
-  },
-  "ai-whitelist": {
-    "add_domain": "Thêm tên miền",
-    "add_email": "Thêm email"
   },
   "api-key-data-table": {
     "created_at": "Tạo lúc",
@@ -421,6 +421,11 @@
     },
     "week": "Tuần"
   },
+  "calendar-tabs": {
+    "calendar": "Lịch",
+    "events": "Sự kiện",
+    "overview": "Tổng quan"
+  },
   "calendar_category_reorder_pilot": {
     "cancel": "Đã trả {label} về vị trí {position} trên {total}.",
     "drop": "Đã thả {label} tại vị trí {position} trên {total}.",
@@ -429,11 +434,6 @@
     "invalid": "Tên danh mục phải duy nhất và không trống để sắp xếp.",
     "label": "Thứ tự danh mục",
     "move": "{label}, vị trí {position} trên {total}."
-  },
-  "calendar-tabs": {
-    "calendar": "Lịch",
-    "events": "Sự kiện",
-    "overview": "Tổng quan"
   },
   "chat": {
     "accept_friend": "Chấp nhận",
@@ -884,7 +884,9 @@
       "pay": "Quản lý thanh toán, gói đăng ký và hoạt động chi trả.",
       "platform": "Quản lý không gian làm việc, cài đặt và toàn bộ nền tảng Tuturuuu.",
       "rewise": "Luyện tập, ôn tập và ghi nhớ kiến thức với AI.",
+      "sheets": "Tạo và tính toán bảng tính của không gian làm việc.",
       "shortener": "Tạo liên kết ngắn gọn và quản lý chuyển hướng.",
+      "slides": "Tạo và trình chiếu bài trình chiếu của không gian làm việc.",
       "storefront": "Bán sản phẩm qua cửa hàng trực tuyến dành cho khách hàng.",
       "tasks": "Lập kế hoạch dự án, giao việc và theo dõi tiến độ.",
       "teach": "Lập kế hoạch khóa học, quản lý lớp và hỗ trợ học viên.",
@@ -920,7 +922,9 @@
       "pay": "Thanh toán",
       "platform": "Nền tảng",
       "rewise": "Mira",
+      "sheets": "Bảng tính",
       "shortener": "Rút gọn liên kết",
+      "slides": "Bài trình chiếu",
       "storefront": "Cửa hàng",
       "tasks": "Công việc",
       "teach": "Giảng dạy",
@@ -4425,9 +4429,6 @@
     "overview": "Tổng quan",
     "reports": "Báo cáo"
   },
-  "ws_post_details": {
-    "check_all": "Đã kiểm tra tất cả"
-  },
   "ws-activities": {
     "added": "Đã thêm",
     "change_address_from": "Thay đổi địa chỉ từ",
@@ -5764,5 +5765,8 @@
     "edit_description": "Sửa ví hiện có",
     "plural": "Ví",
     "singular": "Ví"
+  },
+  "ws_post_details": {
+    "check_all": "Đã kiểm tra tất cả"
   }
 }

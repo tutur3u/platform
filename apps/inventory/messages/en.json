@@ -1,14 +1,4 @@
 {
-  "account_switcher": {
-    "accounts": "Accounts",
-    "current_account": "Current Account",
-    "manage_accounts": "Manage Accounts",
-    "please_wait": "Please wait...",
-    "remove_account": "Remove account",
-    "switch_account": "Switch Account",
-    "switch_account_error": "Failed to switch account. Please try again.",
-    "unknown_user": "Unknown User"
-  },
   "account-integrations": {
     "browse_all": "Browse all integrations",
     "calendar": "Calendar",
@@ -32,6 +22,16 @@
     "upskii_disconnect_title": "Disconnect Upskii?",
     "upskii_disconnected": "Upskii disconnected",
     "upskii_linked_as": "Linked to {email}"
+  },
+  "account_switcher": {
+    "accounts": "Accounts",
+    "current_account": "Current Account",
+    "manage_accounts": "Manage Accounts",
+    "please_wait": "Please wait...",
+    "remove_account": "Remove account",
+    "switch_account": "Switch Account",
+    "switch_account_error": "Failed to switch account. Please try again.",
+    "unknown_user": "Unknown User"
   },
   "calendar": {
     "creation_recovery_notice": "The previous creation is unconfirmed. Retry the original request first; your edits will stay open to save after confirmation.",
@@ -195,7 +195,9 @@
       "pay": "Manage billing, subscriptions, and payment activity.",
       "platform": "Manage your workspace, settings, and the full Tuturuuu platform.",
       "rewise": "Practice, review, and retain knowledge with AI.",
+      "sheets": "Build and calculate your workspace spreadsheets.",
       "shortener": "Create compact links and manage redirects.",
+      "slides": "Create and present your workspace decks.",
       "storefront": "Sell products through a customer-facing online store.",
       "tasks": "Plan projects, assign work, and track progress.",
       "teach": "Plan courses, manage classes, and support learners.",
@@ -231,7 +233,9 @@
       "pay": "Pay",
       "platform": "Platform",
       "rewise": "Mira",
+      "sheets": "Sheets",
       "shortener": "Shortener",
+      "slides": "Slides",
       "storefront": "Storefront",
       "tasks": "Tasks",
       "teach": "Teach",

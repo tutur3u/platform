@@ -33,6 +33,8 @@ const protectedSurfaces = {
   contacts: ['frontend'],
   wiki: ['frontend'],
   'docs-app': ['frontend'],
+  slides: ['frontend'],
+  sheets: ['frontend'],
 } as const;
 
 type ProtectedApp = keyof typeof protectedSurfaces;

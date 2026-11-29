@@ -29,6 +29,8 @@ export const ALL_SATELLITE_APP_SESSION_TARGETS = [
   'teach',
   'track',
   'wiki',
+  'slides',
+  'sheets',
 ] as const;
 
 const APP_SESSION_ROUTE_AUDIENCE_RULES: readonly {

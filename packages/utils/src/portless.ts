@@ -18,6 +18,8 @@ export const TUTURUUU_PORTLESS_APP_ORIGINS = {
   'docs-app': `https://docs-app.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   drive: `https://drive.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   wiki: `https://wiki.${TUTURUUU_PORTLESS_ROOT_HOST}`,
+  slides: `https://slides.${TUTURUUU_PORTLESS_ROOT_HOST}`,
+  sheets: `https://sheets.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   external: `https://external.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   finance: `https://finance.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   forms: `https://forms.${TUTURUUU_PORTLESS_ROOT_HOST}`,

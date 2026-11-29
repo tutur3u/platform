@@ -6,6 +6,10 @@ import {
 } from './app-mounts';
 import { toWorkspaceSlug } from './constants';
 import { mountedDocsTarget } from './launchable-docs-target';
+import {
+  LEGACY_WEB_APP_SEGMENTS,
+  OFFICE_LAUNCHABLE_APPS,
+} from './launchable-apps-office';
 import { getTuturuuuPortlessAppOrigin } from './portless';
 
 export const LAUNCHABLE_APP_CATEGORIES = [
@@ -460,19 +464,7 @@ export const LAUNCHABLE_APPS = [
     slug: 'parley',
     title: 'Parley',
   },
-  {
-    aliases: ['Knowledge base', 'Handbook'],
-    appRoot: 'apps/wiki',
-    category: 'productivity',
-    defaultPath: '/personal',
-    localhostOrigin: 'http://localhost:7847',
-    packageName: '@tuturuuu/wiki',
-    portlessApp: 'wiki',
-    productionUrl: 'https://wiki.tuturuuu.com',
-    slug: 'wiki',
-    title: 'Wiki',
-    workspacePathResolver: workspaceRootPath,
-  },
+  ...OFFICE_LAUNCHABLE_APPS,
 ] as const satisfies readonly LaunchableApp[];
 
 export type LaunchableAppSlug = (typeof LAUNCHABLE_APPS)[number]['slug'];
@@ -664,11 +656,12 @@ export function resolveLaunchableAppUrl({
     workspace,
     workspacePathResolver,
   });
-  if (app.slug === 'wiki' && resolvedEnvironment === 'production') {
-    if (!isAppMounted('wiki')) {
+  const legacySegment = LEGACY_WEB_APP_SEGMENTS[app.slug];
+  if (legacySegment && resolvedEnvironment === 'production') {
+    if (!isAppMounted(app.slug)) {
       origin = SHARED_APP_ORIGIN;
-      resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`;
-    } else if (/^\/[ps](?:\/|$)/u.test(resolvedPath)) {
+      resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}${legacySegment}`;
+    } else if (app.slug === 'wiki' && /^\/[ps](?:\/|$)/u.test(resolvedPath)) {
       // An explicit locale keeps historical handles out of the public share paths.
       resolvedPath = `/en${resolvedPath}`;
     }

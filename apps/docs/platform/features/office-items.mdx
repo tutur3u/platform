@@ -76,3 +76,23 @@ a specific revision is requested.
 The Web Office route tests cover access denial, workspace scoping and conflict
 responses. The rolled-back `office-items.sql` database test covers service-role
 permissions, the folder constraints and revision coalescing.
+
+## Slides and Sheets apps
+
+Slides and Sheets are separate satellite apps. Their workspace editors live at
+`tuturuuu.com/slides` and `tuturuuu.com/sheets` once the gateway mount is
+active, and at `slides.tuturuuu.com` and `sheets.tuturuuu.com`. The apps render
+no data of their own. Every page reads the Web Office API.
+
+| Rule | Scope and default | Surfaces | Regression |
+| --- | --- | --- | --- |
+| Routes | `/{app}/{locale?}/{wsId}` lists, `/new` creates and `/{itemId}` edits. Slides adds `/{itemId}/present`, which opens `?slide=N` (1-based, default 1). | Slides, Sheets | `apps/slides/src/app/[locale]/(dashboard)/[wsId]/[itemId]/present/page.test.tsx`, `apps/gateway/src/office-mount.test.ts` |
+| Admission | `GET /api/v1/workspaces/{wsId}/office/context?kind=slides\|sheet` admits workspace members while the kind's flag is on. A missing session, non-member, disabled flag or other kind renders 404 before data loads. | Slides, Sheets, Web | `apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.test.ts`, `apps/{slides,sheets}/src/lib/office-api.test.ts` |
+| Creating | The new-item route renders only for workspace document managers. The Office API enforces folder edit rights. | Slides, Sheets | `apps/{slides,sheets}/src/lib/office-api.test.ts` |
+| App sessions | A `slides` or `sheets` app session uses its verified actor for membership and reaches only items of its own kind. Office API mutations through these sessions share a limit of 120 per minute per actor. Apex mounts use the account session. | Web Office API | `apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.test.ts` |
+| Legacy URLs | While an app's mount is active, `GET` and `HEAD` on `/{locale?}/{wsId}/office/{slides,sheets}/**` answer 308 to the mount, keeping the tail and full query. The Web editors stay as the rollback target until the mount is admitted. `/{wsId}/slides` is a separate product and is unaffected. | Web | `apps/web/src/lib/office-legacy-redirect.test.ts` |
+| Navigation | The apps picker lists Slides and Sheets when the workspace flag is on and the workspace is not AI-only. The Office sidebar category opens the mount once it is active. | Web, satellites | `apps/web/src/lib/workspace-app-access.test.ts` |
+
+The shared editors, presenter and labels live in
+`packages/ui/src/components/ui/office`, so Web and both apps render the same
+editing surface.

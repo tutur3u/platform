@@ -12,6 +12,7 @@ const statuses = {
   invalid_kind: 422,
   invalid_member: 422,
   invalid_share_link: 422,
+  too_many_requests: 429,
   request_failed: 500,
 } as const;
 

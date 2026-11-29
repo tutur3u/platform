@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   docsLegacyRedirectPath,
   getLegacyDocsRedirect,
+  getLegacyOfficeRedirect,
   getLegacyWikiRedirect,
+  officeLegacyRedirectPath,
   wikiLegacyRedirectPath,
 } from './office-legacy-redirect';
 
@@ -96,5 +98,68 @@ describe('Docs legacy URLs', () => {
         'GET'
       )
     ).toBeNull();
+  });
+});
+
+const ITEM = '00000000-0000-4000-8000-000000000001';
+
+describe('Slides and Sheets legacy URLs', () => {
+  it.each([
+    ['/acme/office/slides', 'slides', '/slides/acme'],
+    ['/acme/office/slides/', 'slides', '/slides/acme'],
+    ['/acme/office/slides/new', 'slides', '/slides/acme/new'],
+    [`/vi/acme/office/slides/${ITEM}`, 'slides', `/slides/vi/acme/${ITEM}`],
+    [
+      `/en/personal/office/slides/${ITEM}/present`,
+      'slides',
+      `/slides/en/personal/${ITEM}/present`,
+    ],
+    ['/personal/office/sheets', 'sheets', '/sheets/personal'],
+    ['/vi/acme/office/sheets/new', 'sheets', '/sheets/vi/acme/new'],
+    [`/acme/office/sheets/${ITEM}`, 'sheets', `/sheets/acme/${ITEM}`],
+  ])('maps %s to the %s mount', (before, app, path) => {
+    expect(officeLegacyRedirectPath(before)).toEqual({ app, path });
+  });
+
+  it.each([
+    '/acme/slides',
+    '/acme/slides/deck-1',
+    '/acme/office',
+    '/acme/office/docs',
+    '/api/office/slides',
+    '/slides/acme',
+    '/sheets/vi/acme/new',
+    '/%2f/office/sheets',
+  ])('leaves %s alone', (path) => {
+    expect(officeLegacyRedirectPath(path)).toBeNull();
+  });
+
+  it('preserves the presenter slide and every query value once the mount is live', () => {
+    const url = new URL(
+      `https://tuturuuu.com/vi/acme/office/slides/${ITEM}/present?slide=3&ref=a%2Fb&ref=c`
+    );
+    expect(getLegacyOfficeRedirect(url, 'GET')).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'slides');
+    expect(getLegacyOfficeRedirect(url, 'GET')?.href).toBe(
+      `https://tuturuuu.com/slides/vi/acme/${ITEM}/present?slide=3&ref=a%2Fb&ref=c`
+    );
+    expect(getLegacyOfficeRedirect(url, 'HEAD')).not.toBeNull();
+    expect(getLegacyOfficeRedirect(url, 'POST')).toBeNull();
+    expect(
+      getLegacyOfficeRedirect(
+        new URL(url.pathname + url.search, 'https://other.example'),
+        'GET'
+      )
+    ).toBeNull();
+  });
+
+  it('redirects each product only when its own mount is active', () => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'sheets');
+    const sheets = new URL('https://tuturuuu.com/acme/office/sheets?cursor=x');
+    const slides = new URL('https://tuturuuu.com/acme/office/slides');
+    expect(getLegacyOfficeRedirect(sheets, 'GET')?.href).toBe(
+      'https://tuturuuu.com/sheets/acme?cursor=x'
+    );
+    expect(getLegacyOfficeRedirect(slides, 'GET')).toBeNull();
   });
 });

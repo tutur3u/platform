@@ -7,13 +7,24 @@ const folder = 'f2000000-0000-4000-8000-000000000012';
 const actor = 'f2000000-0000-4000-8000-000000000001';
 const token = 'r'.repeat(43);
 
-const { rpc, from, adminSchema, getFlag, user, viewer } = vi.hoisted(() => ({
+const {
+  rpc,
+  from,
+  adminSchema,
+  getFlag,
+  user,
+  viewer,
+  verifyMembership,
+  getPermissions,
+} = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   adminSchema: vi.fn(),
   getFlag: vi.fn(),
   user: vi.fn(),
   viewer: vi.fn(),
+  verifyMembership: vi.fn(),
+  getPermissions: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -29,6 +40,9 @@ vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: user,
 }));
 vi.mock('@/lib/wiki/access', () => ({ loadWikiWorkspaceViewer: viewer }));
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: async () => ({ suspended: false }),
+}));
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: getFlag,
 }));
@@ -36,6 +50,8 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (workspace: string) => workspace,
   WorkspaceAuthError: class extends Error {},
   WorkspaceNotFoundError: class extends Error {},
+  verifyWorkspaceMembershipType: verifyMembership,
+  getPermissions,
 }));
 
 type ItemFixture = {
@@ -159,6 +175,7 @@ export {
   folder,
   from,
   getFlag,
+  getPermissions,
   id,
   item,
   lookups,
@@ -170,5 +187,7 @@ export {
   token,
   update,
   user,
+  verifyMembership,
+  viewer,
   wsId,
 };

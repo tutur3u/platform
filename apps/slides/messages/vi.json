@@ -1,0 +1,223 @@
+{
+  "login": {
+    "back_to_email": "Quay lại nhập email",
+    "captcha_error": "Kiểm tra bảo mật thất bại. Đang thử lại...",
+    "check_email": "Kiểm tra email của bạn",
+    "choose_sign_in_method": "Chọn phương thức đăng nhập ưa thích của bạn",
+    "continue": "Tiếp tục",
+    "continue_with_apple": "Tiếp tục với Apple",
+    "continue_with_discord": "Tiếp tục với Discord",
+    "continue_with_github": "Tiếp tục với GitHub",
+    "continue_with_google": "Tiếp tục với Google",
+    "email": "Email",
+    "email_description": "Nhập địa chỉ email của bạn để bắt đầu với Tuturuuu.",
+    "email_placeholder": "Nhập địa chỉ email của bạn",
+    "email_username_placeholder": "Nhập email hoặc tên người dùng của bạn",
+    "enter_authenticator_code": "Nhập mã xác thực 6 chữ số từ ứng dụng xác thực của bạn",
+    "failed": "Thất bại!",
+    "failed_to_send": "Không thể gửi mã xác thực.",
+    "failed_to_verify": "Không thể xác thực địa chỉ email của bạn.",
+    "forgot_password": "Quên mật khẩu?",
+    "invalid_credentials": "Email hoặc mật khẩu không đúng.",
+    "invalid_verification_code": "Mã xác thực không hợp lệ.",
+    "open_gmail": "Mở Gmail",
+    "open_inbucket": "Mở Inbucket",
+    "open_outlook": "Mở Outlook",
+    "or": "hoặc",
+    "or_continue_with": "Hoặc tiếp tục với",
+    "otp_code": "Mã xác thực",
+    "otp_description": "Nhập mã xác thực được gửi đến địa chỉ email của bạn.",
+    "otp_sent": "Chúng tôi đã gửi mã xác thực đến địa chỉ email của bạn.",
+    "otp_verified": "Địa chỉ email của bạn đã được xác thực.",
+    "password": "Mật khẩu",
+    "password_min_length": "Mật khẩu phải có ít nhất 8 ký tự",
+    "password_placeholder": "Nhập mật khẩu của bạn",
+    "passwordless": "Không mật khẩu",
+    "powered-by": "Tuturuuu cung cấp hệ thống xác thực phía sau {domain}.",
+    "processing": "Đang xử lý...",
+    "resend": "Gửi lại",
+    "sign_in": "Đăng nhập",
+    "sign_in_to_your_account": "Đăng nhập vào tài khoản của bạn để tiếp tục",
+    "success": "Thành công!",
+    "two_factor_authentication": "Xác thực hai yếu tố",
+    "verification_code": "Mã xác thực",
+    "verification_code_label": "Mã xác thực",
+    "verify": "Xác minh",
+    "verify_button": "Xác minh",
+    "welcome": "Chào mừng quay lại",
+    "will_send_to": "Sẽ gửi mã xác thực đến",
+    "will_sign_in_as": "Sẽ đăng nhập với tên người dùng",
+    "with_password": "Với mật khẩu"
+  },
+  "office-api": {
+    "folder_not_empty": "Hãy di chuyển hoặc lưu trữ các mục trong thư mục trước khi lưu trữ thư mục.",
+    "forbidden": "Bạn không có quyền thực hiện thao tác này.",
+    "invalid_folder": "Hãy chọn thư mục không tạo vòng lặp và giữ cây thư mục trong giới hạn 16 cấp.",
+    "invalid_kind": "Thư mục không có phiên bản nội dung.",
+    "invalid_member": "Không thể thêm tài khoản này.",
+    "invalid_request": "Yêu cầu Office không hợp lệ.",
+    "invalid_share_link": "Đặt chế độ hiển thị thành công khai để bật liên kết chia sẻ.",
+    "kind_disabled": "Loại mục Office này chưa được bật trong không gian làm việc.",
+    "not_found": "Không tìm thấy mục Office.",
+    "payload_too_large": "Yêu cầu Office vượt quá giới hạn dung lượng.",
+    "request_failed": "Yêu cầu Office không thành công.",
+    "unauthorized": "Đăng nhập để tiếp tục."
+  },
+  "office-workspace": {
+    "assist": {
+      "empty": "Chưa có gợi ý.",
+      "failed": "Mira chưa tạo được gợi ý. Hãy thử lại.",
+      "generate": "Tạo gợi ý",
+      "generating": "Đang tạo…",
+      "sheets_description": "Sao chép công thức được gợi ý vào ô để sử dụng.",
+      "sheets_placeholder": "Ví dụ: tính tổng các giá trị từ B2 đến B12",
+      "sheets_prompt": "Mô tả công thức bạn cần",
+      "slides_description": "Sao chép Markdown được gợi ý vào bài trình chiếu để sử dụng.",
+      "slides_placeholder": "Liệt kê các ý chính cho bài trình chiếu",
+      "slides_prompt": "Dàn ý bài trình chiếu",
+      "title": "Hỏi Mira"
+    },
+    "conflict": {
+      "description": "Bản nháp vẫn ở trong thẻ này. Hãy mở phiên bản mới nhất trước khi lưu lại.",
+      "open_latest": "Mở phiên bản mới nhất",
+      "title": "Đã có phiên bản mới hơn"
+    },
+    "item": {
+      "read_only": "Chỉ đọc"
+    },
+    "new": {
+      "create": "Tạo",
+      "sheet_placeholder": "Nhập tiêu đề bảng tính",
+      "slides_placeholder": "Nhập tiêu đề bài trình chiếu",
+      "title_label": "Tiêu đề"
+    },
+    "presenter_route": {
+      "back_to_deck": "Quay lại bài trình chiếu",
+      "empty_description": "Thêm trang vào bài để trình chiếu.",
+      "empty_title": "Chưa có trang nào để trình chiếu",
+      "open": "Trình chiếu"
+    },
+    "sheet": {
+      "empty_description": "Tạo một bảng tính để bắt đầu.",
+      "empty_title": "Chưa có bảng tính",
+      "new": "Bảng tính mới",
+      "next_page": "Xem thêm bảng tính",
+      "title": "Bảng tính"
+    },
+    "sheets_editor": {
+      "cell_editor": "Chỉnh sửa ô",
+      "file": {
+        "errors": {
+          "csv_parse": "Không thể đọc tệp CSV này.",
+          "dimensions": "Bảng tính vượt quá kích thước được hỗ trợ.",
+          "input_bytes": "Tệp quá lớn để nhập.",
+          "output_bytes": "Bảng tính quá lớn để xuất.",
+          "unknown": "Không thể hoàn tất thao tác với tệp.",
+          "value": "Một ô chứa giá trị không được hỗ trợ.",
+          "xlsx_archive": "Tệp XLSX dùng định dạng không được hỗ trợ hoặc vượt quá giới hạn nhập."
+        },
+        "export_csv": "Xuất CSV",
+        "export_xlsx": "Xuất XLSX",
+        "import_file": "Nhập CSV hoặc XLSX",
+        "menu": "Tệp",
+        "working": "Đang xử lý tệp…"
+      },
+      "formula_bar": {
+        "formula": "Nội dung ô",
+        "formula_placeholder": "Nhập giá trị hoặc công thức",
+        "invalid_reference": "Tham chiếu ô không hợp lệ",
+        "name_box": "Tham chiếu ô",
+        "name_box_placeholder": "Nhập ô hoặc vùng ô"
+      },
+      "grid": {
+        "select_all": "Chọn tất cả ô"
+      },
+      "new_sheet_name": "Trang tính {position}",
+      "save": {
+        "failed": "Không thể lưu",
+        "save": "Lưu",
+        "saved": "Đã lưu",
+        "saving": "Đang lưu…"
+      },
+      "tabs": {
+        "add_sheet": "Thêm trang tính",
+        "tab_list": "Trang tính"
+      }
+    },
+    "slides": {
+      "empty_description": "Tạo một bài trình chiếu để bắt đầu.",
+      "empty_title": "Chưa có bài trình chiếu",
+      "new": "Bài trình chiếu mới",
+      "next_page": "Xem thêm bài trình chiếu",
+      "title": "Bài trình chiếu"
+    },
+    "slides_editor": {
+      "notes": {
+        "empty": "Không có ghi chú thuyết trình",
+        "label": "Ghi chú thuyết trình"
+      },
+      "presentation": {
+        "exit_fullscreen": "Thoát toàn màn hình",
+        "fullscreen": "Mở toàn màn hình",
+        "fullscreen_unavailable": "Không thể mở toàn màn hình"
+      },
+      "presenter": {
+        "controls": {
+          "exit": "Thoát trình chiếu",
+          "label": "Điều khiển trình chiếu",
+          "next": "Trang tiếp theo",
+          "previous": "Trang trước"
+        },
+        "current": "Trang hiện tại",
+        "end": "Hết bài trình chiếu",
+        "next": "Trang tiếp theo",
+        "timer": {
+          "label": "Đồng hồ",
+          "pause": "Tạm dừng",
+          "reset": "Đặt lại",
+          "resume": "Tiếp tục",
+          "start": "Bắt đầu"
+        }
+      },
+      "preview": {
+        "empty_title": "Không có trang chiếu để xem trước",
+        "label": "Xem trước"
+      },
+      "slide_position": "Trang chiếu {position}/{total}",
+      "slides": {
+        "empty_description": "Thêm Markdown để tạo trang chiếu.",
+        "empty_title": "Chưa có trang chiếu",
+        "label": "Trang chiếu"
+      },
+      "source": {
+        "label": "Nguồn Markdown",
+        "placeholder": "Viết nội dung trình chiếu bằng Markdown"
+      },
+      "status": {
+        "dirty": "Thay đổi chưa lưu",
+        "error": "Không thể lưu",
+        "saved": "Đã lưu",
+        "saving": "Đang lưu…"
+      },
+      "toolbar": {
+        "label": "Thao tác bài trình chiếu",
+        "present": "Trình chiếu",
+        "print": "In",
+        "save": "Lưu"
+      }
+    },
+    "states": {
+      "error_description": "Đã xảy ra lỗi khi tải. Hãy thử lại.",
+      "error_title": "Không thể tải trang này",
+      "loading": "Đang tải",
+      "retry": "Thử lại"
+    },
+    "unsupported": {
+      "description": "Trình chỉnh sửa chưa hỗ trợ phiên bản nội dung này.",
+      "title": "Không thể mở tệp này"
+    }
+  },
+  "office_sheets": {
+    "circular_reference": "Vòng lặp tham chiếu"
+  }
+}

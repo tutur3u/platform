@@ -53,6 +53,8 @@ export const GET = withSessionAuth<{ wsId: string }>(
             hasPermission: permissions.containsPermission,
             isAiEnabled: hasFlag('ENABLE_AI'),
             isWikiEnabled: hasFlag('ENABLE_WIKI'),
+            isSlidesEnabled: hasFlag('ENABLE_SLIDES'),
+            isSheetsEnabled: hasFlag('ENABLE_SHEETS'),
             isShortenerEnabled:
               workspaceId === ROOT_WORKSPACE_ID ||
               hasFlag('ENABLE_LINK_SHORTENER'),

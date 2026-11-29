@@ -121,6 +121,8 @@ const HEAVY_PR_WORKFLOWS = [
   'web-start-candidate.yaml',
   'whiteboards-cloudflare.yaml',
   'wiki-cloudflare.yaml',
+  'slides-cloudflare.yaml',
+  'sheets-cloudflare.yaml',
   'workspace-cloudflare.yaml',
   'workspace-permission-scope-contract.yaml',
   'worlds-cloudflare.yaml',

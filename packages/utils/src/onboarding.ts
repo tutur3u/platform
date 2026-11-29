@@ -154,6 +154,8 @@ const MISSIONS = [
     ['board', 'draw', 'share'],
   ],
   ['wiki', 'collaborate', 'preview', ['spaces', 'find', 'read']],
+  ['slides', 'collaborate', 'reversible', ['deck', 'edit', 'present']],
+  ['sheets', 'operate', 'reversible', ['workbook', 'calculate', 'export']],
 ] as const satisfies readonly (readonly [
   OnboardingAppSlug,
   OnboardingGoal,
