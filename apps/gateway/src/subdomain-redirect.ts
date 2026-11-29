@@ -34,12 +34,6 @@ const LEGACY_MOUNT_APPS = new Map([
 
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
 
-/**
- * Subdomain paths reached by links an app sent earlier and by machines. Auth
- * return URLs land on `verify-token` and finish there; its follow-up
- * navigation then redirects. Include locale-prefixed forms since a callback
- * or asset can be reached through a localized legacy URL.
- */
 const MACHINE_PATH_PREFIXES = [
   '/api',
   '/assets',
@@ -129,30 +123,28 @@ export async function handleSubdomainRedirect(
       mode: 'on',
       redirectStatus: 301,
       basePathReady: true,
+      preserveTrailingSlash: target.app === 'tasks',
       machinePathPrefixes: [
         ...MACHINE_PATHS,
         ...(APP_MACHINE_PATHS.get(target.app) ?? []),
       ],
     });
     if (decision.action === 'redirect') {
-      // A stored 301 would outlive a rollback and also answer later
-      // non-navigation requests (fetches, webhook retries) to the same URL.
-      const response = new Response(null, decision.response);
-      const location = response.headers.get('Location');
-      if (target.app === 'tasks') {
-        const path = url.pathname === '/' ? '' : url.pathname;
+      const { response } = decision;
+      const mount = `${new URL(sharedOrigin).origin}${basePath}`;
+      if (target.app === 'tasks' && url.pathname.startsWith('//')) {
+        const path = url.pathname.replace(/^\/{2,}/u, '/');
         response.headers.set(
           'Location',
-          `${sharedOrigin}${basePath}${path}${url.search}`
+          `${mount}${path === '/' ? '' : path}${url.search}`
         );
-      } else if (location && /^\/en(?:\/|$)/u.test(url.pathname)) {
-        const mount = `${sharedOrigin}${basePath}`;
-        response.headers.set(
-          'Location',
-          mount + location.slice(mount.length + '/en'.length)
-        );
+      } else if (
+        target.app !== 'tasks' &&
+        /^\/en(?:\/|$)/u.test(url.pathname)
+      ) {
+        const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
+        response.headers.set('Location', `${mount}${path}${url.search}`);
       }
-      response.headers.set('Cache-Control', 'no-store');
       return response;
     }
   }

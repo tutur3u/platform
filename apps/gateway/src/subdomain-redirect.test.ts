@@ -171,29 +171,128 @@ describe('handleSubdomainRedirect', () => {
     }
   );
 
-  it.each([
-    '/en/',
-    '/en',
-    '/enigma',
-    '/vi/',
-    '/vi/ws/r%C3%A9sum%C3%A9/%2f/',
-    '//other.example/',
-  ])('preserves the Tasks path %s and raw query in HEAD', async (path) => {
-    const { env, fetch } = setup();
-    const query = '?x=%2f&x=a+b&x=a%20b&flag&empty=';
+  it('uses the bare English path for a non-Tasks mount', async () => {
+    const { env } = setup('mail', 'mail');
     const response = await handleSubdomainRedirect(
-      new Request(`https://tasks.tuturuuu.com${path}${query}`, {
-        method: 'HEAD',
+      new Request('https://mail.tuturuuu.com/en/personal/?tab=a&tab=b', {
         headers: navigation,
       }),
       env
     );
+
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe(
-      `https://tuturuuu.com/tasks${path}${query}`
+      'https://tuturuuu.com/mail/personal?tab=a&tab=b'
     );
+  });
+
+  it.each(['/en/', '/en', '/enigma', '/vi/', '/vi/ws/r%C3%A9sum%C3%A9/%2f/'])(
+    'preserves the Tasks path %s and raw query in HEAD',
+    async (path) => {
+      const { env, fetch } = setup();
+      const query = '?x=%2f&x=a+b&x=a%20b&flag&empty=';
+      const response = await handleSubdomainRedirect(
+        new Request(`https://tasks.tuturuuu.com${path}${query}`, {
+          method: 'HEAD',
+          headers: navigation,
+        }),
+        env
+      );
+      expect(response.status).toBe(301);
+      expect(response.headers.get('location')).toBe(
+        `https://tuturuuu.com/tasks${path}${query}`
+      );
+      expect(response.headers.get('vary')).toBe(
+        'Accept, Sec-Fetch-Mode, Upgrade'
+      );
+      expect(response.body).toBeNull();
+      expect(await response.text()).toBe('');
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['//fixture.invalid/', '/fixture.invalid/'],
+    ['///', ''],
+    ['/\\fixture.invalid/', '/fixture.invalid/'],
+    ['/%2F%5Cfixture.invalid/', '/%2F%5Cfixture.invalid/'],
+    ['//label@fixture.invalid/', '/label@fixture.invalid/'],
+    ['/board%0D%0Afixture%3Avalue', '/board%0D%0Afixture%3Avalue'],
+  ])(
+    'keeps a Tasks redirect for %s on the apex mount',
+    async (path, suffix) => {
+      const { env, fetch } = setup();
+      const response = await handleSubdomainRedirect(
+        new Request(`https://tasks.tuturuuu.com${path}`, {
+          headers: navigation,
+        }),
+        env
+      );
+
+      expect(response.status).toBe(301);
+      expect(response.headers.get('location')).toBe(
+        `https://tuturuuu.com/tasks${suffix}`
+      );
+      expect(response.headers.has('fixture')).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('redirects a Tasks navigation with a session without setting a cookie', async () => {
+    const { env, fetch } = setup();
+    const response = await handleSubdomainRedirect(
+      new Request('https://tasks.tuturuuu.com/en/workspace', {
+        headers: { ...navigation, Cookie: 'session=fixture' },
+      }),
+      env
+    );
+
+    expect(response.status).toBe(301);
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/tasks/en/workspace'
+    );
+    expect(response.headers.has('set-cookie')).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each(['/api', '/auth', '/verify-token'])(
+    'forwards Tasks credentials on %s',
+    async (path) => {
+      const { env, fetch } = setup();
+      const request = new Request(`https://tasks.tuturuuu.com${path}`, {
+        headers: {
+          ...navigation,
+          Cookie: 'session=fixture',
+          Authorization: 'Bearer fixture',
+        },
+      });
+
+      expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+      const forwarded = fetch.mock.calls[0]?.[0];
+      expect(forwarded?.headers.get('cookie')).toBe('session=fixture');
+      expect(forwarded?.headers.get('authorization')).toBe('Bearer fixture');
+    }
+  );
+
+  it.each([
+    [
+      '/api/v1/webhooks/fixture',
+      { method: 'POST', body: '{"event":"fixture"}' },
+    ],
+    ['/api/v1/workspaces/w/tasks', { headers: { accept: 'application/json' } }],
+  ] as const)(
+    'passes the integration request for %s through',
+    async (path, init) => {
+      const { env, fetch } = setup();
+      const request = new Request(`https://tasks.tuturuuu.com${path}`, init);
+      const response = await handleSubdomainRedirect(request, env);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.has('location')).toBe(false);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+    }
+  );
 
   it.each(['/?tab=board', '/vi/personal?tab=board'])(
     'routes the Tasks destination for %s to the apex binding without a loop',
@@ -274,24 +373,29 @@ describe('handleSubdomainRedirect', () => {
     expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
   });
 
-  it('passes non-navigation requests and mutations through', async () => {
+  it('passes non-navigation requests through', async () => {
     const { env, fetch } = setup();
-    await handleSubdomainRedirect(
-      new Request('https://tasks.tuturuuu.com/en/ws', {
-        headers: { 'sec-fetch-mode': 'cors' },
-      }),
-      env
-    );
-    const mutation = new Request('https://tasks.tuturuuu.com/en/ws', {
-      method: 'POST',
-      headers: navigation,
-      body: 'x',
+    const request = new Request('https://tasks.tuturuuu.com/en/ws', {
+      headers: { 'sec-fetch-mode': 'cors' },
     });
-    await handleSubdomainRedirect(mutation, env);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls[1]?.[0]).toBe(mutation);
-    expect(await mutation.text()).toBe('x');
+    expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
   });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'passes %s through',
+    async (method) => {
+      const { env, fetch } = setup();
+      const mutation = new Request('https://tasks.tuturuuu.com/en/ws', {
+        method,
+        headers: navigation,
+        body: 'x',
+      });
+      expect((await handleSubdomainRedirect(mutation, env)).status).toBe(200);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(mutation);
+      expect(await mutation.text()).toBe('x');
+    }
+  );
 
   it.each([
     ['tasks', 'apps'],
