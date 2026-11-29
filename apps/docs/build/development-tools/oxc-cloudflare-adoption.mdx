@@ -82,6 +82,24 @@ establish hosting cutover. Capture new Worker/app scope and compatibility
 findings before dispatching the next operation; avoid competing migration and
 product owners in the same files.
 
+### Colab preview checkpoint
+
+Colab already uses Vite+ for development, preview, build, tests, lint and format checks.
+Its preview command selects `vite.worker.config.ts`, and its release commands invoke
+Wrangler after a build. Coordination already uses Vite+ and generates binding
+declarations with `cf workers types`. These commands establish source adoption
+status. Runtime acceptance requires separate evidence.
+
+The next candidate is Colab's loopback Worker preview only. Before assigning it,
+confirm exclusive ownership of the preview command and config with the Colab and
+Void integration owners. Check the pinned toolchain's ability to reproduce the
+current [Colab Worker preview](/build/development-tools/cf-cli-wrangler-parity#colab-local-worker-preview).
+Reuse its CI fixtures for health, session, origin and UI asset checks, and compare
+SPA fallback and room Durable Object bindings in disposable state. Preserve the existing preview
+command as rollback until the candidate passes those checks and exact-commit CI.
+Use the existing [cf operation matrix](/build/development-tools/cf-cli-wrangler-parity)
+for release and binding generation decisions.
+
 ## Complete Worker migration scope
 
 The migration includes every active Worker-backed app/service, not only Lettin

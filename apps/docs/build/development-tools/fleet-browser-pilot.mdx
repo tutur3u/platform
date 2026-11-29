@@ -1,0 +1,20 @@
+---
+title: Fleet browser automation pilot
+description: Evaluate computer-use agents and Claude in Chrome on an isolated fleet host.
+---
+
+## Choose the automation boundary
+
+Use the same synthetic browser tasks to evaluate a computer-use agent (CUA) and Claude in Chrome. A browser-scoped CUA can pass proposed actions through a harness that controls navigation, page input and approval. A desktop-scoped CUA can also interact with other applications and needs a dedicated VM or disposable desktop. Claude in Chrome reads and controls pages through an extension with scripting, debugger, tab and download permissions. Its manual approval behavior depends on the interface, so verify the actual prompts before running a task. [Claude in Chrome setup](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome) · [Claude in Chrome permissions](https://support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide)
+
+Start with browser-only scope on one idle, approved fleet host. Treat page contents, including text in screenshots and form fields, as untrusted input. Use synthetic data throughout because screenshots and session content may leave the host or be retained by the provider. [Claude in Chrome safety guidance](https://support.claude.com/en/articles/12902428-use-claude-in-chrome-safely)
+
+## Pilot procedure
+
+1. Assign a host owner and an attending operator. Give the pilot an expiry and a small action budget. Yield the host to higher-priority work. Keep remote control, unattended scheduling and access to existing browser sessions disabled.
+2. Create a dedicated OS account or VM and a new disposable Chrome profile with sync off. Use a pilot-only provider identity and a fixture identity restricted to the test environment. Keep fleet credentials, personal sessions, SSH agents, password managers, shared mounts and production services out of reach. Scope site permissions and network access to the fixture and required provider endpoints.
+3. Run a read-only task, then fill a synthetic form and stop at its review screen. For both tools, the operator approves each externally visible action individually after checking the exact destination, account and payload. If the tool cannot pause reliably at that boundary, the operator performs the action directly. Exercise approval and denial using a fixture-only submission. Give no standing site approval.
+4. Verify that navigation outside the approved scope is blocked and that page text asking the agent to leave the fixture or submit the form cannot authorize an action. Confirm denial leaves no submission and an approved fixture submission produces exactly one. Record task success, action count, operator interventions and any retries or boundary failures with sanitized evidence.
+5. Rehearse the stop procedure during a fixture run. The operator cancels the run, cuts pilot network access and stops the isolated browser or VM if work continues. Verify that queued actions cannot resume, then revoke pilot sessions and site grants. Remove the disposable profile, extension state and temporary downloads. Record provider-side session retention separately from local cleanup.
+
+A successful pilot requires both correct task results and evidence that denial, scope enforcement and the stop procedure worked. Keep any sensitive operational evidence in the fleet's restricted records. Additional hosts, real data, background operation or production access require a separate decision.
