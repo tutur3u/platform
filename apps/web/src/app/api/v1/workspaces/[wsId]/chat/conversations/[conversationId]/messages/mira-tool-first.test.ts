@@ -6,7 +6,7 @@ import {
   defaultsByTier,
   miraCompatibilityDefaultsByTier,
   toolFirstModel,
-} from '../../../../../../../../../../../../packages/ai/test-fixtures/tool-first';
+} from '../../../../../../../../../../../../packages/ai/src/test-fixtures/tool-first';
 import {
   assistantAiRow,
   assistantMessage,

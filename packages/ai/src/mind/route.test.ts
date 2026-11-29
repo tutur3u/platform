@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultsByTier, toolFirstModel } from '../../test-fixtures/tool-first';
+import { defaultsByTier, toolFirstModel } from '../test-fixtures/tool-first';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { Constants } from '../../types/src/supabase';
+import { WORKSPACE_TIER_ORDER } from '@tuturuuu/utils/feature-tier-policy';
 import { MockLanguageModelV4 } from 'ai/test';
-import { GEMINI_31_FLASH_LITE_GATEWAY_MODEL } from '../src/credits/model-mapping';
+import { GEMINI_31_FLASH_LITE_GATEWAY_MODEL } from '../credits/model-mapping';
 
 const catalog = readFileSync(
   new URL(
-    '../../../apps/database/supabase/migrations/20261129140000_ai_default_gemini_35_flash_lite.sql',
+    '../../../../apps/database/supabase/migrations/20261129140000_ai_default_gemini_35_flash_lite.sql',
     import.meta.url
   ),
   'utf8'
@@ -23,9 +23,10 @@ if (!defaultModel || !priceRow) {
   );
 }
 
-export const defaultsByTier = Constants.public.Enums.workspace_product_tier.map(
-  (tier) => ({ tier, modelId: defaultModel })
-);
+export const defaultsByTier = WORKSPACE_TIER_ORDER.map((tier) => ({
+  tier,
+  modelId: defaultModel,
+}));
 export const catalogPrices = {
   input_price_per_token: Number(priceRow[1]),
   output_price_per_token: Number(priceRow[2]),
@@ -43,7 +44,7 @@ export const miraCompatibilityDefaultsByTier = defaultsByTier.map(
 
 const compatibilityCatalog = readFileSync(
   new URL(
-    '../../../apps/database/supabase/migrations/20261129134500_ai_model_catalog_admin.sql',
+    '../../../../apps/database/supabase/migrations/20261129134500_ai_model_catalog_admin.sql',
     import.meta.url
   ),
   'utf8'

@@ -1,7 +1,7 @@
 import {
   catalogPrices,
   defaultsByTier,
-} from '../../../../../../../../packages/ai/test-fixtures/tool-first';
+} from '../../../../../../../../packages/ai/src/test-fixtures/tool-first';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const ROOT = '00000000-0000-0000-0000-000000000000';
