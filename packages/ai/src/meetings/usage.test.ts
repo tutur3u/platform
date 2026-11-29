@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { measureMeetUsage } from './usage';
 
 describe('Meet Gemini usage', () => {
-  it('prices audio and text separately and includes thinking in output', () => {
+  it('uses Gemini 3.5 Flash Lite rates and includes thinking in output', () => {
     const result = measureMeetUsage({
       promptTokenCount: 1100,
       candidatesTokenCount: 200,
@@ -12,7 +12,8 @@ describe('Meet Gemini usage', () => {
         { modality: 'TEXT', tokenCount: 100 },
       ],
     });
-    expect(result.costUsd).toBeCloseTo(0.000975, 10);
+    expect(result.costUsd).toBeCloseTo(0.00108, 10);
+    expect(result.usage.model).toBe('gemini-3.5-flash-lite');
     expect(result.usage.outputTokens).toBe(300);
   });
   it('can price text-only notes when modality details are omitted', () => {
@@ -21,7 +22,7 @@ describe('Meet Gemini usage', () => {
         { promptTokenCount: 1000, candidatesTokenCount: 100 },
         'text'
       ).costUsd
-    ).toBeCloseTo(0.0004);
+    ).toBeCloseTo(0.00055);
   });
   it('does not silently price audio as text when modality details are missing', () => {
     expect(

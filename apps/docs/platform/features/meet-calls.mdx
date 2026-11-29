@@ -2686,10 +2686,10 @@ limit. Apply `20260909153000_meet_transcription_recovery.sql` before enabling se
 retries: row locks and attempt leases prevent overlapping provider calls and stale
 writes. Up to five provider attempts are allowed; uncertain prior costs remain unpriced.
 
-The default model is `gemini-3.1-flash-lite`. Costs are informational estimates in
-USD, computed on the server from Gemini usage metadata and a dated price snapshot:
-text input $0.25, audio input $0.50, and output including thinking $1.50 per million
-tokens (standard API pricing checked September 7, 2026). The panel separates
+The default model is `gemini-3.5-flash-lite`. Costs are informational estimates in
+USD, computed on the server from Gemini usage metadata and a dated price snapshot.
+Input costs $0.30 and output including thinking costs $2.50 per million tokens
+at standard API rates checked November 29, 2026. The panel separates
 transcription and notes costs, submitted audio minutes, and input/output tokens.
 Missing provider usage and interrupted attempts are shown explicitly; totals are
 not invoice totals and do not debit workspace AI credits. Review

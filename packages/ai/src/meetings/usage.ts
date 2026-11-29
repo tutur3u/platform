@@ -1,7 +1,9 @@
-export const MEET_AI_MODEL = 'gemini-3.1-flash-lite';
-// Standard paid API pricing, verified 2026-09-07. USD per million tokens.
-// https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite
-export const MEET_AI_PRICING = { text: 0.25, audio: 0.5, output: 1.5 };
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
+
+export const MEET_AI_MODEL = PLATFORM_LANGUAGE_MODEL_NAME;
+// Standard paid API pricing, verified 2026-11-29. USD per million tokens.
+// https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite
+export const MEET_AI_PRICING = { text: 0.3, audio: 0.3, output: 2.5 };
 
 export function measureMeetUsage(
   metadata: unknown,
@@ -59,7 +61,7 @@ export function measureMeetUsage(
       audioTokens: audioTokens ?? null,
       outputTokens,
       pricing: MEET_AI_PRICING,
-      pricingDate: '2026-09-07',
+      pricingDate: '2026-11-29',
       currency: 'USD',
     },
   };

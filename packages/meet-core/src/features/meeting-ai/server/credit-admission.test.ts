@@ -46,7 +46,7 @@ it('retries a transient credit check and admits once it recovers', async () => {
   expect(check).toHaveBeenCalledTimes(2);
   expect(check).toHaveBeenCalledWith(
     'meeting-workspace',
-    'google/gemini-3.1-flash-lite',
+    'google/gemini-3.5-flash-lite',
     'generate',
     { userId: 'actor' }
   );
@@ -109,7 +109,7 @@ it('admits the given payer workspace instead of the meeting workspace', async ()
   ).resolves.toEqual({ workspaceId: 'root-workspace', allowance: allowed });
   expect(check).toHaveBeenCalledWith(
     'root-workspace',
-    'google/gemini-3.1-flash-lite',
+    'google/gemini-3.5-flash-lite',
     'generate',
     { userId: 'actor' }
   );

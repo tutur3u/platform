@@ -66,7 +66,7 @@ it('bills a verified-staff host to the root workspace', async () => {
   ).resolves.toMatchObject({ workspaceId: ROOT_WORKSPACE_ID });
   expect(check).toHaveBeenCalledWith(
     ROOT_WORKSPACE_ID,
-    'google/gemini-3.1-flash-lite',
+    'google/gemini-3.5-flash-lite',
     'generate',
     { userId: staff.id }
   );
