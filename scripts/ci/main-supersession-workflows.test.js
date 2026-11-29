@@ -3,6 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper');
+const {
   context,
   events,
   mainSupersession,
@@ -21,6 +25,134 @@ const protectedCallers = {
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',
   'tools-cloudflare.yaml': 'serving-workers-production.yaml',
 };
+
+function concurrencyRun(policy, github, vars = {}) {
+  // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency
+  const options = { allowedContexts: ['github', 'inputs', 'vars'] };
+  const scope = { github, inputs: {}, vars };
+  return {
+    group: renderTemplate(policy.group, scope, options),
+    cancel: evaluateExpression(policy['cancel-in-progress'], scope, options),
+  };
+}
+
+function assertPromotionPinShield(file, policy, first) {
+  const next = { ...first, sha: 'b'.repeat(40), run_id: 12 };
+  const latest = concurrencyRun(policy, first);
+  assert.match(latest.group, /-latest$/u, file);
+  assert.equal(latest.cancel, true, file);
+  assert.deepEqual(
+    concurrencyRun(policy, next, { PROMOTION_PIN_SHAS: '' }),
+    latest,
+    file
+  );
+
+  const vars = { PROMOTION_PIN_SHAS: `${'c'.repeat(40)},${first.sha}` };
+  for (const github of [first, next, { ...next, sha: first.sha }]) {
+    const run = concurrencyRun(policy, github, vars);
+    assert.equal(run.cancel, false, file);
+    assert.ok(
+      run.group.endsWith(
+        `-${github.sha}-${github.run_id}-${github.run_attempt}`
+      ),
+      file
+    );
+    // A distinct group preserves both running and pending pre-seal runs.
+    assert.notEqual(run.group, latest.group, file);
+  }
+  // A pin already visible when its run starts also survives a newer push.
+  const pinned = concurrencyRun(policy, first, vars);
+  assert.notEqual(concurrencyRun(policy, next, vars).group, pinned.group, file);
+  for (const ref of [
+    'refs/heads/production',
+    'refs/heads/release-please--branches--production',
+  ]) {
+    const protectedRun = concurrencyRun(policy, { ...first, ref });
+    assert.deepEqual(
+      concurrencyRun(policy, { ...first, ref }, vars),
+      protectedRun,
+      file
+    );
+    assert.equal(protectedRun.cancel, false, file);
+    assert.notEqual(
+      concurrencyRun(policy, { ...next, ref }, vars).group,
+      protectedRun.group,
+      file
+    );
+  }
+}
+
+test('the concurrency contract rejects contexts unavailable at workflow level', () => {
+  const github = context('refs/heads/main');
+  for (const unavailable of ['env', 'secrets', 'needs', 'matrix', 'steps']) {
+    assert.throws(
+      () =>
+        concurrencyRun(
+          {
+            group: `ci-\${{ ${unavailable}.PIN }}`,
+            'cancel-in-progress': false,
+          },
+          github
+        ),
+      /Unavailable context/u
+    );
+  }
+  assert.throws(
+    () =>
+      concurrencyRun(
+        {
+          group: "${{ github.ref === 'refs/heads/main' }}",
+          'cancel-in-progress': false,
+        },
+        github
+      ),
+    SyntaxError
+  );
+});
+
+for (const file of mainSupersession) {
+  test(`${file} shields promotion pins sealed before or after run creation`, () => {
+    const workflow = workflows[file];
+    assertPromotionPinShield(file, workflow.concurrency, {
+      ...context('refs/heads/main', 'a'.repeat(40), 11),
+      workflow: workflow.name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+    });
+  });
+}
+
+test('generated superseding native callers shield promotion pins', async () => {
+  const { callerWorkflow } =
+    await import('../start-bridge-codemod/ci-templates.mjs');
+  const yaml = callerWorkflow({
+    app: 'infrastructure',
+    rootHost: 'tuturuuu.com',
+    packageName: '@tuturuuu/admin',
+    closure: [],
+    formatPaths: [],
+    hasTestScript: true,
+  });
+  const policy = {
+    group: yaml.match(/^  group: (.+)$/mu)[1],
+    'cancel-in-progress': yaml.match(/^  cancel-in-progress: (.+)$/mu)[1],
+  };
+  const file = 'infrastructure-cloudflare.yaml';
+  assert.deepEqual(policy, workflows[file].concurrency);
+  assertPromotionPinShield(`generated ${file}`, policy, {
+    ...context('refs/heads/main', 'a'.repeat(40), 11),
+    workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+  });
+  const called = {
+    ...context('refs/heads/main', 'a'.repeat(40), 11),
+    workflow_ref:
+      'tutur3u/platform/.github/workflows/other.yaml@refs/heads/main',
+  };
+  assert.equal(concurrencyRun(policy, called).cancel, false);
+  assert.notEqual(
+    concurrencyRun(policy, called).group,
+    concurrencyRun(policy, { ...called, run_id: 12 }).group
+  );
+});
 
 test('every main-push workflow has exactly one documented disposition', () => {
   const actual = Object.keys(workflows).filter((file) =>

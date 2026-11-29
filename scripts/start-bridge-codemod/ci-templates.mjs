@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { SUPERSEDING_MAIN_WORKFLOWS } from '../ci/main-supersession.mjs';
 import { GENERATED_MARKER, RUNTIME } from './contract.mjs';
 import { RUNTIME_GATE } from './runtime-outcome.mjs';
 import { defaultMounts, pascal } from './templates.mjs';
@@ -100,6 +101,10 @@ export function callerWorkflow({
     ...SHARED_CI_PATHS,
   ];
   const pathList = paths.map((entry) => `        ${quote(entry)},`).join('\n');
+  const workflowFile = `${app}-cloudflare.yaml`;
+  const preserveMain = SUPERSEDING_MAIN_WORKFLOWS.includes(workflowFile)
+    ? `github.ref == 'refs/heads/main' && (vars.PROMOTION_PIN_SHAS != '' || !endsWith(github.workflow_ref, '/.github/workflows/${workflowFile}@refs/heads/main'))`
+    : "github.ref == 'refs/heads/main'";
   const sameRepo =
     "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)";
   const unit = hasTestScript
@@ -125,8 +130,8 @@ ${pathList}
 permissions:
   contents: read
 concurrency:
-  group: ${app}-cloudflare-\${{ github.event_name }}-\${{ github.event.pull_request.number || github.ref }}-\${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}\${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
-  cancel-in-progress: \${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
+  group: ${app}-cloudflare-\${{ github.event_name }}-\${{ github.event.pull_request.number || github.ref }}-\${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || (${preserveMain}) || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}\${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: \${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && !(${preserveMain}) && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   affected-gate:
     # Pull requests only: skip the heavy jobs when ${app} is unaffected.

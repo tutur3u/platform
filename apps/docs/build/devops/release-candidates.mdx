@@ -6,12 +6,9 @@ audience: developers
 ---
 
 A production release needs one main commit with its whole required CI set
-green. Main moves every few minutes, and several always-on workflows coalesce
-main pushes into one shared pending run, so a newer push supersedes the pending
-run of the previous commit. Before release candidates, a release round needed
-a main merge freeze to get one green commit. A release candidate removes the
-freeze: the production owner pins a commit, and its runs live on their own ref
-where no main push can cancel them.
+green. A release candidate gives the production owner a dedicated ref for
+qualification runs. Automations can also preserve main-push evidence for the
+same SHA by [setting the promotion pin variable](/build/devops/github-actions-runbook#protect-a-promotion-pin).
 
 ## What gets pinned
 

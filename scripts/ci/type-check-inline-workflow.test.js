@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { labelExpressionToJs } = require('./pr-label-gate');
+const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const root = path.resolve(__dirname, '../..');
@@ -463,25 +466,6 @@ test('disabled configuration skips release detection even when its script is una
   assert.deepEqual(result.outputs.release_relevance, {});
 });
 
-function evaluateConcurrency(value, github) {
-  const evaluate = (body) =>
-    Function(
-      'github',
-      'startsWith',
-      'format',
-      `return (${labelExpressionToJs(body)});`
-    )(
-      github,
-      (text, prefix) => text.startsWith(prefix),
-      (pattern, ...args) =>
-        pattern.replace(/\{(\d+)\}/g, (_, index) => args[Number(index)])
-    );
-  const expressions = [...value.matchAll(/\$\{\{(.*?)\}\}/g)];
-  if (expressions.length === 1 && expressions[0][0] === value)
-    return evaluate(expressions[0][1]);
-  return value.replace(/\$\{\{(.*?)\}\}/g, (_, body) => String(evaluate(body)));
-}
-
 test('feature branches and main supersede while production and manual attempts stay independent', () => {
   assert.ok(
     workflow.concurrency,
@@ -497,11 +481,12 @@ test('feature branches and main supersede while production and manual attempts s
     run_attempt: 1,
   };
   const group = (extra) =>
-    evaluateConcurrency(workflow.concurrency.group, { ...context, ...extra });
+    renderTemplate(workflow.concurrency.group, {
+      github: { ...context, ...extra },
+    });
   const cancel = (extra) =>
-    evaluateConcurrency(workflow.concurrency['cancel-in-progress'], {
-      ...context,
-      ...extra,
+    evaluateExpression(workflow.concurrency['cancel-in-progress'], {
+      github: { ...context, ...extra },
     });
   assert.equal(group({}), group({ sha: 'latest', run_id: 2 }));
   assert.equal(cancel({}), true);

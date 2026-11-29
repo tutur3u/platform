@@ -814,7 +814,10 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   workflows still finish under frequent pushes. CodeQL uses this policy and
   scopes from its last successful push scan. The main-push inventory test
   requires each workflow to appear in `scripts/ci/main-supersession.json` or
-  `scripts/ci/main-supersession-exemptions.json` with its reason. Incremental
+  `scripts/ci/main-supersession-exemptions.json` with its reason. Listed workflows
+  isolate incoming main pushes while an
+  [active promotion pin](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#protect-a-promotion-pin)
+  is recorded. Preserve this behavior in the native caller generator. Incremental
   superseding checks diff from their last green main push. Security Checks
   requires that base for its trusted policy and audit diff. Reusable artifact
   producers apply main supersession only when the workflow itself is the

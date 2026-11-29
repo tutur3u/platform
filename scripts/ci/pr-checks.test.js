@@ -400,7 +400,7 @@ test('the consolidated branch check executes the existing policy with branch nam
   }
 });
 
-test('Security Checks bytes outside main grouping match the pinned workflow', () => {
+test('Security Checks bytes outside main concurrency match the pinned workflow', () => {
   // Includes the authenticated supplier accepted at 5e4bfbc4 / SOURCE 5817616989
   // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582.
   const { createHash } = require('node:crypto');
@@ -408,9 +408,19 @@ test('Security Checks bytes outside main grouping match the pinned workflow', ()
   const bytes = readFileSync(
     path.resolve(__dirname, '../../.github/workflows/security-checks.yaml'),
     'utf8'
-  ).replace(/^  group: .+$/m, (group) =>
-    group.replace("github.ref == 'refs/heads/main' || ", '')
-  );
+  )
+    .replace(/^  group: .+$/m, (group) =>
+      group.replace(
+        "(github.ref == 'refs/heads/main' && vars.PROMOTION_PIN_SHAS != '') || ",
+        ''
+      )
+    )
+    .replace(/^  cancel-in-progress: .+$/m, (cancel) =>
+      cancel.replace(
+        "(github.ref != 'refs/heads/main' || vars.PROMOTION_PIN_SHAS == '') && ",
+        ''
+      )
+    );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
     '9938bc372c31bbbb4b33369e1d6e1e9eb4ea6ff88a41abff0ad3ea55524af1fe'

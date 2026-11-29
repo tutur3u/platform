@@ -43,7 +43,7 @@ test('generated Cloudflare callers preserve pending main artifacts', async () =>
   const { callerWorkflow } =
     await import('../start-bridge-codemod/ci-templates.mjs');
   const yaml = callerWorkflow({
-    app: 'infrastructure',
+    app: 'example',
     rootHost: 'tuturuuu.com',
     packageName: '@tuturuuu/admin',
     closure: [],

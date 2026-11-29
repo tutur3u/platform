@@ -1,7 +1,7 @@
 // Main-push supersession for pure CI workflows.
 //
-// The workflows in main-supersession.json cancel an older main push run when a
-// newer one starts. A push run's own before..after range covers only its push,
+// The workflows in main-supersession.json cancel older main push runs outside
+// active promotion pin windows. A push run's before..after range covers only its push,
 // so a superseding run must diff from the newest commit this workflow already
 // validated green on main instead; otherwise the cancelled pushes' changes
 // would go unchecked. Every failure to establish that base fails open: the

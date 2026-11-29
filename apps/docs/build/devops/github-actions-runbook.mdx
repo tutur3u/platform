@@ -180,16 +180,40 @@ entries.
   policies and audit diff. Main Fast Checks requires a base to check docs
   deletion markers for each commit in the range.
 - **Pinned evidence.** Dispatches, production pushes, generated Release
-  Please refs, and reruns keep isolated groups. Pin a source through a
-  [release candidate](/build/devops/release-candidates) ref or restore a
-  cancelled push with an exact-SHA rerun. The ordinary main push group is
-  chosen at run creation, so a later pin cannot change it. Reusable
-  artifact producers apply supersession only to direct main pushes.
+  Please refs, and reruns keep isolated groups. Reusable artifact producers
+  apply supersession only to direct main pushes.
 - **Exemptions.** Publication, migration, release, and repository mutation
   workflows retain their existing locks. Oxc's branch cleanup closes PRs
   and deletes refs under a serialized job lock. CodeQL keeps its running
   audit and coalesces pending pushes. Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
+
+### Protect a promotion pin
+
+Automations sets the repository Actions variable `PROMOTION_PIN_SHAS` to the
+comma-separated full 40-hex SHAs of all active promotion pins, with no spaces.
+Serialize updates with the promotion owner so adding or removing a pin preserves
+the others. Set and read back the variable before allowing a newer main push,
+including when the pinned push has already started.
+
+A nonempty value makes every incoming main push in the supersession list use
+its own SHA, run ID and attempt group with cancellation disabled. This also
+protects an earlier push in the shared `latest` group. GitHub evaluates
+cancellation on the incoming run and can replace a pending run in a shared
+group even when active cancellation is disabled.
+
+Keep each SHA listed until its promotion is complete or abandoned. Delete the
+repository variable after the last pin is released to restore normal main
+supersession. For example, use the authorized repository settings surface or
+`gh variable set PROMOTION_PIN_SHAS -R tutur3u/platform --body "$pin_shas"`,
+then verify the value with
+`gh variable get PROMOTION_PIN_SHAS -R tutur3u/platform`. To clear the last pin,
+use `gh variable delete PROMOTION_PIN_SHAS -R tutur3u/platform`.
+
+An already cancelled run needs an exact-SHA rerun or
+[release-candidate](/build/devops/release-candidates) dispatch. The workflow
+contract in `scripts/ci/main-supersession-workflows.test.js` covers protection
+for pins recorded before and after run creation.
 
 ## Draft PR runner admission
 

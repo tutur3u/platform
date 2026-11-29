@@ -88,13 +88,12 @@ const queuedMainBaselines = new Set([
 const boundedMainProducers = new Set();
 // Main pushes may still supersede these: their newest run is the only signal.
 const mainSupersedeAllowed = {};
-// Pure CI checks that supersede on main. Each diffs from its last green main
-// run (scripts/ci/main-supersession.mjs), and a pinned SHA keeps evidence
-// through a release-candidate dispatch.
+// Pure CI checks that supersede on main outside active promotion windows.
+// Incremental checks diff from their last green main run.
 const mainSupersession = require('./main-supersession.json');
 for (const file of mainSupersession)
   mainSupersedeAllowed[file] =
-    'Pure CI check; the newest main run diffs from the last green main run';
+    'Pure CI check; ordinary main pushes supersede outside active promotion windows';
 
 function mainRunCancels(file) {
   return !queuedMainBaselines.has(file) && !boundedMainProducers.has(file);
@@ -204,6 +203,7 @@ function expression(source, github) {
         },
       },
       inputs: {},
+      vars: { PROMOTION_PIN_SHAS: '' },
       contains: (items, item) => items.includes(item),
       startsWith: (value, prefix) => value.startsWith(prefix),
       endsWith: (value, suffix) => value.endsWith(suffix),

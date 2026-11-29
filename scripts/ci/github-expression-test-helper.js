@@ -157,7 +157,7 @@ const FUNCTIONS = {
   toJSON: (value) => JSON.stringify(normalize(value)),
 };
 
-function parse(tokens, scope) {
+function parse(tokens, scope, allowedContexts) {
   let position = 0;
   const peek = () => tokens[position];
   const take = (value) => {
@@ -195,6 +195,8 @@ function parse(tokens, scope) {
       if (!fn) throw new SyntaxError(`Unknown function ${token.value}`);
       return fn[1](...args);
     }
+    if (allowedContexts && !allowedContexts.includes(token.value.toLowerCase()))
+      throw new SyntaxError(`Unavailable context ${token.value}`);
     return property(scope, token.value);
   }
 
@@ -290,16 +292,16 @@ function stripDelimiters(expression) {
 
 // Evaluates one expression (with or without `${{ }}`) against a context scope
 // such as { github, needs, steps, inputs, vars }.
-function evaluateExpression(expression, scope) {
-  return parse(tokenize(stripDelimiters(expression)), scope);
+function evaluateExpression(expression, scope, { allowedContexts } = {}) {
+  return parse(tokenize(stripDelimiters(expression)), scope, allowedContexts);
 }
 
 // Renders a string that may embed several `${{ }}` expressions, as GitHub
 // does for `env`, `with` and `run` values.
-function renderTemplate(template, scope) {
+function renderTemplate(template, scope, options) {
   if (typeof template !== 'string') return template;
   return template.replace(/\$\{\{([\s\S]*?)\}\}/gu, (_, code) =>
-    text(evaluateExpression(code, scope))
+    text(evaluateExpression(code, scope, options))
   );
 }
 
