@@ -143,6 +143,7 @@ export function UpskiiLiveHostControls({
               <span>{t('seconds')}</span>
               <Input
                 name="durationSeconds"
+                placeholder={t('seconds_placeholder')}
                 type="number"
                 required
                 min={30}

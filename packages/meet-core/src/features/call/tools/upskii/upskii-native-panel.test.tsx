@@ -89,7 +89,10 @@ const submit = () =>
   }) as HTMLButtonElement;
 
 beforeEach(() => request.mockReset().mockResolvedValue(draft));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('clears a saved numeric draft on submit and unlocks after a deterministic refusal', async () => {
   request
@@ -254,6 +257,14 @@ it.each(['replace', 'leave'] as const)(
 );
 
 it('keeps prior host-paced answers for the final explicit submission and leaves ranking opt-in off', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   const client = new QueryClient();
   const run = {
     startAt: 1000,

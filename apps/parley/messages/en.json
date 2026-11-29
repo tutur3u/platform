@@ -5705,6 +5705,7 @@
           "remaining": "{minutes}:{seconds} remaining",
           "reveal": "Reveal results",
           "seconds": "Time limit (seconds)",
+          "seconds_placeholder": "e.g. 300",
           "self_paced": "Self-paced",
           "starting": "Starts in {seconds, plural, one {# second} other {# seconds}}"
         },

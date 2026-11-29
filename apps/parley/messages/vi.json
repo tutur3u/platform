@@ -5705,6 +5705,7 @@
           "remaining": "Còn {minutes}:{seconds}",
           "reveal": "Công bố kết quả",
           "seconds": "Thời gian làm bài (giây)",
+          "seconds_placeholder": "Ví dụ 300",
           "self_paced": "Tự làm theo nhịp riêng",
           "starting": "Bắt đầu sau {seconds} giây"
         },
