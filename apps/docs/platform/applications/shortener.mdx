@@ -69,6 +69,18 @@ requires being the link creator or holding `manage_workspace_settings` in the
 owning workspace. Regression coverage lives in
 `apps/web/src/legacy-api-routes/v1/link-shortener/[linkId]/password/route.test.ts`.
 
+### Staff manager API
+
+The Web manager API requires a verified Tuturuuu staff session and membership
+in the root workspace. It lists, creates and deletes ordinary root-workspace
+links owned by the signed-in staff member. Meet links and links in other
+workspaces are outside its scope. The manager uses the shared redirect store
+and its globally unique slug constraint. Deleting a link also deletes its
+click analytics.
+
+Regression coverage lives in
+`apps/web/src/app/api/v1/shortener/links/route.test.ts`.
+
 ## Search policy
 
 The redirect host is noindex and advertises no sitemap. Public landing pages
