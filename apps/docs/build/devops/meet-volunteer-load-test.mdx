@@ -8,6 +8,25 @@ networks. For how layers, thumbnail mode and the video floor behave, see
 [Meet media quality](/platform/features/meet-media-quality). The hosted
 rehearsal steps are in [Meet calls](/platform/features/meet-calls).
 
+## Local room signaling check
+
+Run the S5 scenario with Node and the local Wrangler harness:
+
+```sh
+ttr resources run -- node --test apps/meet-realtime/scripts/verify-worker-runtime.mjs
+```
+
+The harness opens an ephemeral loopback port and disposes of its Worker and
+SQLite state at exit. It signs disposable host and guest credentials, then
+joins 50 guest WebSockets concurrently in one room. All guests follow the host,
+vote in a poll and Live Q&A, and answer one Quiz Arena tile. The check verifies
+all activity totals and guest follow state after hibernating the room object.
+It caps the tested projection and frame sizes and checks that votes and
+answers avoid per-guest room-wide fan-out. The receipt includes frame counts
+and sizes. The fixture covers local room signaling and state recovery. Hosted
+media, real guest verification, heap profiling, and network behavior require
+separate evidence from a hosted rehearsal.
+
 ## Before the session
 
 - [ ] Record the deployed Meet and `meet-realtime` commit SHAs. Confirm that the

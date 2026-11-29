@@ -304,8 +304,22 @@ Link, relink, disconnect and refused attempts are logged with `console.info`
 or `console.warn` and the fields `{ event, provider, userId, linkId, side,
 reason }`, with no emails or tokens. Revoked rows keep the history.
 
+### Rate limit store availability
+
+Live-class creation and app-token exchange require the admission store to
+answer. The shared `ratelimit` Durable Object family gives each counter one
+call with a two-second default deadline on both the binding and HTTP
+transports. This gives a cold shard time to wake. A timed-out counter returns
+`503 RATE_LIMIT_UNAVAILABLE` with `Retry-After: 30`. The request never retries
+an increment or falls back to another store. An explicit
+`ABUSE_GUARD_TIMEOUT_MS` override is clamped to 100–2000 ms. The budget also
+applies to fail-open callers of the same family.
+
 ## Regression coverage
 
+- `apps/web/src/lib/external-apps/admission-cold-guard.test.ts` checks both
+  admission paths with a 1200 ms response and a response beyond the two-second
+  deadline.
 - `apps/web/src/app/[locale]/(auth)/integrations/upskii/live-class-permission/actions.test.ts`:
   the consent action takes only a link id and a boolean (FormData is refused),
   re-checks the session, active link, link access and hosting entitlement, and

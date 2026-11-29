@@ -14,8 +14,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Families whose callers refuse requests when the store cannot answer. */
-const FAIL_CLOSED = new Set<AbuseGuardFamily>(['replay', 'meet']);
+const COLD_ADMISSION = new Set<AbuseGuardFamily>([
+  'replay',
+  'meet',
+  'ratelimit',
+]);
 
 function read(client: AbuseGuardClient, family: AbuseGuardFamily) {
   return family === 'integrity'
@@ -33,7 +36,7 @@ function readReply(family: AbuseGuardFamily) {
 
 describe('family timeout selection', () => {
   it.each(ABUSE_GUARD_FAMILIES)(
-    'uses the fail-closed HTTP timeout only for replay and meet: %s',
+    'uses the family timeout for HTTP %s',
     async (family) => {
       const timeout = vi.spyOn(AbortSignal, 'timeout');
       vi.stubGlobal(
@@ -49,7 +52,7 @@ describe('family timeout selection', () => {
       if (selection.kind !== 'durable-object') throw new Error('unconfigured');
       await read(selection.client, family);
       expect(timeout).toHaveBeenLastCalledWith(
-        FAIL_CLOSED.has(family) ? 2000 : 750
+        COLD_ADMISSION.has(family) ? 2000 : 750
       );
     }
   );
@@ -69,7 +72,7 @@ describe('family timeout selection', () => {
       if (selection.kind !== 'durable-object') throw new Error('unconfigured');
       await read(selection.client, family);
       expect(timer.mock.calls.at(-1)?.[1]).toBe(
-        FAIL_CLOSED.has(family) ? 2000 : 750
+        COLD_ADMISSION.has(family) ? 2000 : 750
       );
     }
   );
@@ -87,7 +90,7 @@ describe('family timeout selection', () => {
       }
       for (const input of [undefined, '', 'invalid', 'Infinity']) {
         expect(parseAbuseGuardTimeout(input, family)).toBe(
-          FAIL_CLOSED.has(family) ? 2000 : 750
+          COLD_ADMISSION.has(family) ? 2000 : 750
         );
       }
     }

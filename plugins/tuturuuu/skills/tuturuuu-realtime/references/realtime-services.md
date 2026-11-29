@@ -391,6 +391,13 @@ do not disable function naming globally or treat a theme test as call acceptance
 
 ### Meet live activity views
 
+Use the local [S5 room signaling check](../../../../../apps/docs/build/devops/meet-volunteer-load-test.mdx#local-room-signaling-check)
+for 50-guest admission, Follow, Polls, Live Q&A and Quiz Arena changes. The
+Wrangler harness uses signed disposable identities and hibernates the SQLite
+room after concurrent writes to verify restored totals and follow state. Record
+frame counts and sizes with the pass receipt. Use the hosted rehearsal for
+media and network evidence.
+
 Keep assessment answers, flashcard progress, game choices and hidden icebreaker
 responses inside the room snapshot. Generate separate public, actor and manager
 views. Send assessment release and reset updates directly to the affected

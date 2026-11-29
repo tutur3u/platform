@@ -48,15 +48,14 @@ export const ABUSE_GUARD_DEFAULT_TIMEOUT_MS = 750;
 export const ABUSE_GUARD_REPLAY_TIMEOUT_MS = 2000;
 
 /**
- * Families whose callers refuse the request when the store cannot answer
- * (replay admission, the paid Meet AI limiter). A cold Durable Object can take
- * longer than the default to answer its first call, and a timeout there turns
- * into a user-facing refusal, so these families allow the same two-second
- * bound as replay. Fail-open families keep the shorter default.
+ * Families with callers that refuse requests when the store cannot answer.
+ * The shared rate limiter serves external app admission and other fail-closed
+ * paths. Give these families one bounded call to allow cold-object admission.
  */
-const FAIL_CLOSED_FAMILIES: ReadonlySet<AbuseGuardFamily> = new Set([
+const COLD_ADMISSION_FAMILIES: ReadonlySet<AbuseGuardFamily> = new Set([
   'replay',
   'meet',
+  'ratelimit',
 ]);
 
 const warnedFamilyNames = new Set<string>();
@@ -89,7 +88,7 @@ export function parseAbuseGuardTimeout(
 ) {
   const parsed = Number(value);
   if (!value?.trim() || !Number.isFinite(parsed)) {
-    return family && FAIL_CLOSED_FAMILIES.has(family)
+    return family && COLD_ADMISSION_FAMILIES.has(family)
       ? ABUSE_GUARD_REPLAY_TIMEOUT_MS
       : ABUSE_GUARD_DEFAULT_TIMEOUT_MS;
   }

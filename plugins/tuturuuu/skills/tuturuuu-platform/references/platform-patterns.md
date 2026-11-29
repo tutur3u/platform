@@ -1587,6 +1587,12 @@ Retain reservations for interrupted or skipped work; never defer accounting to a
 isolate-local flush. Verify the budget across isolate replacement in workerd.
 This limits subject commands, while the request-cost activation hold remains.
 
+The shared `ratelimit` family has a two-second default call deadline for
+cold-shard admission. Fail-closed callers return an unavailable response when a
+counter times out. An increment can commit after its caller times out, so do
+not retry it or fall back to another store. See the
+[Upskii admission contract](../../../../../apps/docs/platform/features/upskii-account-link.mdx#rate-limit-store-availability).
+
 #Public capability endpoints can share `admitPublicRequest` from
 `@tuturuuu/utils/abuse-guard/public-admission`. Charge the trusted source before
 database access and pass a stable digest to the subject gate only after verifying
