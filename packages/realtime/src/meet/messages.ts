@@ -349,6 +349,10 @@ export type MeetRealtimeServerMessage =
   | LiveActivitiesServerMessage
   | PenboardServerMessage
   | UpskiiPresentationServerMessage
+  | {
+      type: 'upskii.native.changed';
+      reason: 'join_requested' | 'join_approved' | 'updated';
+    }
   | LiveQaServerMessage
   | SameRoomAudioServerMessage
   | SameRoomAudioTelemetryServerMessage

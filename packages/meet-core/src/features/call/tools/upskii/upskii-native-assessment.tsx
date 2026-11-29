@@ -1,0 +1,216 @@
+'use client';
+
+import type {
+  UpskiiNativeAction,
+  UpskiiNativeAnswer,
+  UpskiiNativeQuestion,
+  UpskiiNativeState,
+} from '@tuturuuu/internal-api/upskii-native';
+import { Button } from '@tuturuuu/ui/button';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { Input } from '@tuturuuu/ui/input';
+import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
+import { Textarea } from '@tuturuuu/ui/textarea';
+import { useFormatter, useTranslations } from 'next-intl';
+import { useState } from 'react';
+
+type Assessment = Extract<UpskiiNativeState['content'], { kind: 'assessment' }>;
+type Attempt = Extract<Assessment['attempt'], { status: 'in_progress' }>;
+type Submit = Extract<UpskiiNativeAction, { action: 'submit' }>;
+
+function AnswerInput({
+  question,
+  value,
+  change,
+}: {
+  question: UpskiiNativeQuestion;
+  value: UpskiiNativeAnswer | undefined;
+  change: (value: UpskiiNativeAnswer) => void;
+}) {
+  const t = useTranslations('meet.call.upskii.native');
+  if (question.kind === 'choice')
+    return (
+      <RadioGroup
+        value={typeof value === 'string' ? value : ''}
+        onValueChange={change}
+        aria-label={question.prompt}
+      >
+        {question.choices.map((choice) => (
+          <label key={choice.id} className="flex items-start gap-2 text-sm">
+            <RadioGroupItem value={choice.id} />
+            {choice.label}
+          </label>
+        ))}
+      </RadioGroup>
+    );
+  if (question.kind === 'multiple') {
+    const checked = Array.isArray(value) ? value : [];
+    return question.choices.map((choice) => (
+      <label key={choice.id} className="flex items-start gap-2 text-sm">
+        <Checkbox
+          checked={checked.includes(choice.id)}
+          onCheckedChange={(next) =>
+            change(
+              next === true
+                ? [...checked, choice.id]
+                : checked.filter((id) => id !== choice.id)
+            )
+          }
+        />
+        {choice.label}
+      </label>
+    ));
+  }
+  const attrs = {
+    'aria-label': question.prompt,
+    placeholder: t('answer_placeholder'),
+  };
+  if (question.kind === 'number')
+    return (
+      <Input
+        {...attrs}
+        type="number"
+        min={question.min}
+        max={question.max}
+        step={question.step}
+        value={typeof value === 'number' ? value : ''}
+        onChange={(event) =>
+          change(
+            event.currentTarget.value === ''
+              ? ''
+              : event.currentTarget.valueAsNumber
+          )
+        }
+      />
+    );
+  const text = typeof value === 'string' ? value : '';
+  return question.kind === 'short' ? (
+    <Input
+      {...attrs}
+      maxLength={2000}
+      value={text}
+      onChange={(event) => change(event.target.value)}
+    />
+  ) : (
+    <Textarea
+      {...attrs}
+      maxLength={2000}
+      rows={4}
+      value={text}
+      onChange={(event) => change(event.target.value)}
+    />
+  );
+}
+
+function AttemptForm({
+  attempt,
+  busy,
+  run,
+}: {
+  attempt: Attempt;
+  busy: boolean;
+  run: (operation: UpskiiNativeAction) => void;
+}) {
+  const t = useTranslations('meet.call.upskii.native');
+  const format = useFormatter();
+  const [answers, setAnswers] = useState(attempt.answers ?? {});
+  const [sent, setSent] = useState<Submit | null>(null);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        const operation: Submit = sent ?? {
+          action: 'submit',
+          attemptId: attempt.id,
+          answers: attempt.questions.flatMap(({ id }) => {
+            const value = answers[id];
+            return value === undefined ||
+              value === '' ||
+              (Array.isArray(value) && !value.length)
+              ? []
+              : [{ questionId: id, value }];
+          }),
+        };
+        setSent(operation);
+        run(operation);
+      }}
+    >
+      {attempt.deadlineAt && (
+        <p className="text-muted-foreground text-sm">
+          {t('deadline', {
+            deadline: format.dateTime(new Date(attempt.deadlineAt), {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }),
+          })}
+        </p>
+      )}
+      <ol className="space-y-3">
+        {attempt.questions.map((question, index) => (
+          <li key={question.id}>
+            <fieldset
+              disabled={busy || !!sent}
+              className="space-y-2 rounded-xl border p-3"
+            >
+              <legend className="wrap-break-word px-1 font-medium text-sm">
+                {index + 1}. {question.prompt}
+              </legend>
+              <AnswerInput
+                question={question}
+                value={answers[question.id]}
+                change={(value) =>
+                  setAnswers((prev) => ({ ...prev, [question.id]: value }))
+                }
+              />
+            </fieldset>
+          </li>
+        ))}
+      </ol>
+      <Button type="submit" disabled={busy}>
+        {t(sent ? 'retry_submission' : 'submit')}
+      </Button>
+    </form>
+  );
+}
+
+export function UpskiiNativeAssessment({
+  attempt,
+  busy,
+  run,
+}: Pick<Assessment, 'attempt'> & {
+  busy: boolean;
+  run: (operation: UpskiiNativeAction) => void;
+}) {
+  const t = useTranslations('meet.call.upskii.native');
+  switch (attempt.status) {
+    case 'ready':
+      return (
+        <Button disabled={busy} onClick={() => run({ action: 'start' })}>
+          {t('start')}
+        </Button>
+      );
+    case 'unavailable':
+      return (
+        <p className="text-muted-foreground text-sm">
+          {t('attempt_unavailable')}
+        </p>
+      );
+    case 'submitted':
+      return (
+        <div role="status" className="space-y-1">
+          <p className="font-medium">{t('submitted')}</p>
+          {attempt.score !== null && attempt.maxScore !== null && (
+            <p>
+              {t('score', { score: attempt.score, total: attempt.maxScore })}
+            </p>
+          )}
+        </div>
+      );
+    case 'in_progress':
+      return (
+        <AttemptForm key={attempt.id} attempt={attempt} busy={busy} run={run} />
+      );
+  }
+}

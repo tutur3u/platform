@@ -25,6 +25,7 @@ import {
   type RoomServiceState,
   roomService as applyRoomService,
 } from '../../../packages/realtime/src/meet/room-service';
+import { applyRoomUpskiiNative } from '../../../packages/realtime/src/meet/room-upskii-native';
 export type { RoomServiceState };
 
 /** The room's environment, plus the room ids that have an open socket. */
@@ -72,6 +73,13 @@ export function roomService(
     formsEnv.connectedUsers ?? new Set()
   );
   if (board) return board;
+  const upskii = applyRoomUpskiiNative(
+    state,
+    token,
+    input,
+    formsEnv.connectedUsers ?? new Set()
+  );
+  if (upskii) return upskii;
   if (
     input &&
     typeof input === 'object' &&

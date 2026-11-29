@@ -7,6 +7,7 @@ import { type MeetToolContextValue, MeetToolProvider } from './context';
 import { roomActivityTools } from './live-activities/activity-manager';
 import { findMeetTool, type MeetToolDefinition, meetTools } from './registry';
 import { MeetToolsHub, MeetToolsMenu } from './tools-hub';
+import { useUpskiiNativeNotices } from './upskii/use-upskii-native-notices';
 
 /** The tools a person may browse: all, only the activities, or none. */
 export function browsableTools({
@@ -65,6 +66,7 @@ export function useMeetTools({
   activitiesOnly?: boolean;
   tools?: readonly MeetToolDefinition[];
 }) {
+  useUpskiiNativeNotices(meetingId, enabled);
   // Each open tool keeps one context value and one close handler while
   // nothing about the call changes, so a re-render of the call does not
   // re-render every open panel through its context.

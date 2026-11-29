@@ -7,8 +7,30 @@ A host or co-host with a linked Upskii account opens **Upskii** in a call and
 picks a class, then a lesson to present or an assessment to launch. Everyone
 in the room sees the item's title, a QR code and an **Open in Upskii** link.
 People open the item in Upskii with their own Upskii account, so Upskii
-decides what each person may see or take. The presenter shows a lesson's
-content through screen share.
+decides what each person may see or take. The presenter can also share their screen.
+
+## Native activity pilot
+
+The pilot renders published lesson sections in Meet and follows the
+presenter's section changes. Signed-in attendees can link Upskii from the
+activity through the existing Upskii account-link consent flow. An eligible
+nonmember may request access, and the Meet host can approve a pending
+request if they also teach the class in Upskii. The host and newly approved
+attendee receive private updates in Meet. They can recheck from the activity
+if the notification is missed.
+
+For assessments, an eligible learner starts or resumes their own Upskii
+attempt. Meet submits answers to Upskii and only displays scores when Upskii
+releases them. Upskii owns enrollment, attempts, deadlines, and grading. The
+room retains the presentation identity and section position. Private content
+and answer data are loaded per viewer and stay out of the room snapshot.
+
+The pilot is off by default. It requires a compatible Upskii server endpoint
+and the Meet build flag `NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED` plus the Web
+runtime flag `MEET_UPSKII_NATIVE_ENABLED`. The activity continues to offer the
+QR code and **Open in Upskii**. Anonymous guests, accounts outside the link
+program, and people without class access use that fallback. Unsupported
+media and question types are available through the fallback as well.
 
 ## Decision
 
@@ -17,11 +39,11 @@ content through screen share.
 | Scope | Per call. One item is presented at a time. |
 | Default | Nothing is presented. Participants see an empty state until a host presents. |
 | Who presents | Hosts, co-hosts and anyone else the room lets run activities. The realtime room refuses everyone else. |
-| Who reads Upskii | Only the presenter's own session, through the content route of the Upskii account link. Other participants never cause a read. |
-| What the room holds | A label (kind, id, title, class title) and one link. No lesson body, answer or token. Only people admitted to the call receive it; the lobby does not. The room drops it when the call ends. |
+| Who reads Upskii | Picker metadata uses only the presenter's linked session. The pilot reads the current item through each admitted account's own link and authorization. |
+| What the room holds | Item metadata, a link, presentation identity and section position. No lesson body, answer or token. Only people admitted to the call receive it; the lobby does not. The room drops it when the call ends. |
 | Links | Rendered, shared and encoded in a QR code only when `https` on exactly the pinned Upskii origin, with no credentials and no query or fragment key, value or bare fragment that resolves to another site. The client list, the realtime room and the rendered view each check again. Paths are not inspected, so Upskii must not redirect off-site from a path. |
 | Surfaces | Meet's in-call activities (web and phone layouts). Parley ships the same strings. |
-| Exceptions | The room never shows a lesson body; the presenter shares it by screen share. Quiz Arena's import reads workspace Teach courses, not the linked Upskii account. |
+| Exceptions | Quiz Arena's import reads workspace Teach courses. Lesson Markdown in the pilot renders formatting with remote images, links and HTML disabled. |
 
 ## States
 
@@ -48,11 +70,16 @@ the constant, so staging Upskii links are refused there.
   host-only presenting, admission, no delivery to the lobby, schema bounds
   including bidirectional controls, bodies stripped, read and write limits,
   and cleanup when the room ends.
+- `packages/realtime/src/meet/room-upskii-native.test.ts`: live admission, current
+  presentation, host-only approval, directed notification recipients and quotas.
+- `apps/web/src/lib/integrations/upskii/native-meet.test.ts`: linked session and
+  membership states, signed operation forwarding, pending requests and canonical
+  receipt projection.
 - `packages/internal-api/src/upskii-content.test.ts`: unsafe links dropped,
   the session route with no user or link id, a class required for lessons and
   assessments, and refusal codes.
 - `packages/meet-core/src/features/call/tools/upskii/*.test.ts(x)`: the room
-  store, the panel and list states, participants never reading Upskii, unsafe
+  store, the panel and list states, the default QR-only participant flow, unsafe
   links never rendered, the unlinked state, presenting a lesson, and a refused
   change.
 

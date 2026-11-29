@@ -1117,6 +1117,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/integrations/upskii/meet"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/integrations/upskii/unlink"
     },
     {

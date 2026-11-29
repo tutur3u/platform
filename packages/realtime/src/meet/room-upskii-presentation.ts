@@ -146,7 +146,13 @@ export type UpskiiPresentation = {
   presenterId: string;
   startedAt: string;
   revision: number;
+  section?: number;
+  instanceId?: string;
 };
+
+export const upskiiPresentationKey = (presentation: UpskiiPresentation) =>
+  presentation.instanceId ??
+  `${presentation.startedAt}:${presentation.revision}:${presentation.item.kind}:${presentation.item.id}`;
 
 export const upskiiPresentationClientMessages = [
   z.object({ type: z.literal('upskii.present.read'), requestId }),
@@ -156,6 +162,12 @@ export const upskiiPresentationClientMessages = [
     requestId,
   }),
   z.object({ type: z.literal('upskii.present.clear'), requestId }),
+  z.object({
+    type: z.literal('upskii.present.navigate'),
+    presentationKey: z.string().min(1).max(192),
+    section: z.number().int().min(0).max(49),
+    requestId,
+  }),
 ] as const;
 
 export type UpskiiPresentationServerMessage = {
@@ -168,6 +180,7 @@ declare module './room' {
   interface MeetRoomSnapshot {
     upskiiPresentation?: UpskiiPresentation;
     upskiiPresentationLimits?: ActorLimitBuckets;
+    upskiiNativeLimits?: ActorLimitBuckets;
   }
 }
 
@@ -196,7 +209,8 @@ export function applyUpskiiPresentation(
   if (
     message.type !== 'upskii.present.read' &&
     message.type !== 'upskii.present.set' &&
-    message.type !== 'upskii.present.clear'
+    message.type !== 'upskii.present.clear' &&
+    message.type !== 'upskii.present.navigate'
   )
     return null;
   const { requestId } = message;
@@ -233,8 +247,18 @@ export function applyUpskiiPresentation(
       item: { ...message.item, url },
       presenterId: userId,
       startedAt: now,
+      instanceId: crypto.randomUUID(),
       revision,
     };
+  } else if (message.type === 'upskii.present.navigate') {
+    const current = state.upskiiPresentation;
+    if (
+      !current ||
+      current.item.kind !== 'lesson' ||
+      upskiiPresentationKey(current) !== message.presentationKey
+    )
+      return denied(state, 'upskii_presentation_changed', requestId);
+    presentation = { ...current, section: message.section };
   } else if (!state.upskiiPresentation) {
     return outcome(state, { reply: [snapshot(undefined, requestId)] });
   }

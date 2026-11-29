@@ -2,9 +2,10 @@ import type {
   MeetRealtimeClientMessage,
   MeetRealtimeServerMessage,
 } from '@tuturuuu/realtime/meet';
-import type {
-  UpskiiPresentation,
-  UpskiiPresentationItem,
+import {
+  upskiiPresentationKey,
+  type UpskiiPresentation,
+  type UpskiiPresentationItem,
 } from '@tuturuuu/realtime/meet/room-upskii-presentation';
 import { runsRoomActivities } from '../live-activities/activity-manager';
 
@@ -19,9 +20,14 @@ export type UpskiiRoomSnapshot = {
   connected: boolean;
   presentation: UpskiiPresentation | null;
   canPresent: boolean;
+  nativeChanged: number;
+  nativeReason?: Extract<
+    MeetRealtimeServerMessage,
+    { type: 'upskii.native.changed' }
+  >['reason'];
   request:
     | { kind: 'idle' }
-    | { kind: 'pending'; action: 'present' | 'stop' }
+    | { kind: 'pending'; action: 'present' | 'stop' | 'navigate' }
     | { kind: 'failed'; error: string };
 };
 
@@ -30,6 +36,7 @@ const CLOSED: UpskiiRoomSnapshot = {
   connected: false,
   presentation: null,
   canPresent: false,
+  nativeChanged: 0,
   request: IDLE,
 };
 
@@ -55,7 +62,7 @@ function createUpskiiRoomStore() {
   };
 
   const request = (
-    action: 'present' | 'stop',
+    action: 'present' | 'stop' | 'navigate',
     message: (requestId: string) => MeetRealtimeClientMessage
   ) => {
     if (!send || !manager) return;
@@ -86,6 +93,13 @@ function createUpskiiRoomStore() {
     },
     receive(message: MeetRealtimeServerMessage) {
       if (!send) return;
+      if (message.type === 'upskii.native.changed') {
+        publish({
+          nativeChanged: snapshot.nativeChanged + 1,
+          nativeReason: message.reason,
+        });
+        return;
+      }
       if (message.type === 'upskii.presentation') {
         if (message.requestId === readRequest) readRequest = undefined;
         const answered =
@@ -109,6 +123,16 @@ function createUpskiiRoomStore() {
       request('present', (requestId) => ({
         type: 'upskii.present.set',
         item,
+        requestId,
+      }));
+    },
+    navigate(section: number) {
+      const current = snapshot.presentation;
+      if (!current || snapshot.request.kind === 'pending') return;
+      request('navigate', (requestId) => ({
+        type: 'upskii.present.navigate',
+        presentationKey: upskiiPresentationKey(current),
+        section,
         requestId,
       }));
     },
@@ -171,6 +195,7 @@ export function handleUpskiiMessage(
       closeUpskiiRoom(meetingId);
       break;
     case 'upskii.presentation':
+    case 'upskii.native.changed':
       upskiiRoom(meetingId).receive(message);
       break;
     case 'error':

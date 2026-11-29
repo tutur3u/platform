@@ -34,4 +34,5 @@ export const ENDED_ROOM_TOOLS = {
   penboardLimits: undefined,
   upskiiPresentation: undefined,
   upskiiPresentationLimits: undefined,
+  upskiiNativeLimits: undefined,
 } satisfies Partial<MeetRoomSnapshot>;

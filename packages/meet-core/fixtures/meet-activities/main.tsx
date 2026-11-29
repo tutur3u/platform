@@ -42,6 +42,11 @@ const SettingsScene = lazy(() =>
 const PollsScene = lazy(() =>
   import('./polls-scene').then((module) => ({ default: module.PollsScene }))
 );
+const UpskiiScene = lazy(() =>
+  import('./upskii-scene').then((module) => ({
+    default: module.UpskiiFixtureScene,
+  }))
+);
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
 );
@@ -317,6 +322,10 @@ createRoot(document.getElementById('root')!).render(
         <TooltipProvider>
           {scene === 'stage-overlay' ? (
             <StageOverlayScene params={params} />
+          ) : scene === 'upskii' ? (
+            <Suspense fallback={null}>
+              <UpskiiScene quiz={params.get('quiz') === '1'} />
+            </Suspense>
           ) : scene === 'mira-draft' ? (
             <MiraDraftScene role={isHost ? 'host' : 'guest'} />
           ) : scene === 'settings' ? (

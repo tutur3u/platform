@@ -1,11 +1,13 @@
 'use client';
 
 import { ArrowLeft, GraduationCap, X } from '@tuturuuu/icons';
+import { upskiiPresentationKey } from '@tuturuuu/realtime/meet/room-upskii-presentation';
 import { useTranslations } from 'next-intl';
 import { useState, useSyncExternalStore } from 'react';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
 import type { MeetToolPanelProps } from '../live-activities/meet-tool';
 import { ToolAction } from '../tool-ui';
+import { UpskiiNativePanel } from './upskii-native-panel';
 import { upskiiPanelView, upskiiRequestErrorKey } from './upskii-panel-view';
 import { UpskiiPicker } from './upskii-picker';
 import { UpskiiPresentingView } from './upskii-presenting-view';
@@ -13,6 +15,7 @@ import { upskiiRoom } from './upskii-store';
 
 export function UpskiiToolPanel({
   meetingId = 'meeting',
+  participantId,
   onClose,
 }: MeetToolPanelProps) {
   const t = useTranslations('meet.call.upskii');
@@ -48,6 +51,18 @@ export function UpskiiToolPanel({
       {view.kind === 'presenting' && (
         <UpskiiPresentingView
           presentation={view.presentation}
+          nativePanel={
+            process.env.NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED === 'true' && (
+              <UpskiiNativePanel
+                key={`${participantId}:${upskiiPresentationKey(view.presentation)}`}
+                meetingId={meetingId}
+                participantId={participantId}
+                presentation={view.presentation}
+                changed={snapshot.nativeChanged}
+                navigate={view.canPresent ? room.navigate : undefined}
+              />
+            )
+          }
           actions={
             view.canPresent && (
               <>

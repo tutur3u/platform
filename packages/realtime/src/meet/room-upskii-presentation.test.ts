@@ -204,6 +204,7 @@ describe('applyUpskiiPresentation', () => {
       item: lesson,
       presenterId: host.userId,
       startedAt: now,
+      instanceId: expect.any(String),
       revision: 1,
     };
     expect(set.broadcast).toEqual([
@@ -378,4 +379,26 @@ describe('applyUpskiiPresentation', () => {
     expect(ended.upskiiPresentation).toBeUndefined();
     expect(ended.upskiiPresentationLimits).toBeUndefined();
   });
+});
+
+it('shares lesson navigation without changing the presentation instance', () => {
+  const set = run(room(), host, {
+    type: 'upskii.present.set',
+    item: lesson,
+    requestId: 'set',
+  });
+  const current = set.state.upskiiPresentation;
+  const navigate = {
+    type: 'upskii.present.navigate',
+    requestId: 'section',
+    section: 1,
+    presentationKey: current?.instanceId,
+  };
+  expect(errorOf(run(set.state, guest, navigate))).toBe('permission_denied');
+  expect(
+    errorOf(run(set.state, host, { ...navigate, presentationKey: 'old' }))
+  ).toBe('upskii_presentation_changed');
+  expect(run(set.state, host, navigate).broadcast).toEqual([
+    { type: 'upskii.presentation', presentation: { ...current, section: 1 } },
+  ]);
 });

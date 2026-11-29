@@ -223,6 +223,7 @@ const PRIVATE_TOOL_FRAMES = new Set([
   'quizArena.changed',
   'qa.host',
   'upskii.presentation',
+  'upskii.native.changed',
 ]);
 
 /** Frames that carry one person's or the managers' activity data. */

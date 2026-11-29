@@ -173,6 +173,7 @@ export type RoomServiceResult = {
   status?: number;
   retryAfterSeconds?: number;
   messages?: MeetRealtimeServerMessage[];
+  directMessages?: { userId: string; message: MeetRealtimeServerMessage }[];
 };
 
 export function roomService(
