@@ -149,6 +149,9 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-call/[meetingId]/class-timer/route.ts',
   // Classroom tools require workspace opt-in and a scoped, admitted room service.
   'apps/meet/src/app/api/meet-call/[meetingId]/classroom-tools/route.ts',
+  // Persisted activity instances per workspace + meeting series: Meet session,
+  // room admission proof, and workspace-member / host-admin checks.
+  'apps/meet/src/app/api/meet-call/[meetingId]/activity-instances/route.ts',
   // Persistent whiteboards: app session or guest room token, a room admission
   // proof, then the link's guest access and live membership decide the role.
   'apps/meet/src/app/api/meet-call/[meetingId]/whiteboard/route.ts',

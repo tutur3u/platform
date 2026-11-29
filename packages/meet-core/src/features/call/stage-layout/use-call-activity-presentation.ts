@@ -7,7 +7,8 @@ import type { StageLayoutController } from './use-stage-layout';
 
 export function useCallActivityPresentation(
   room: MeetRoomController,
-  stage: Pick<StageLayoutController, 'open' | 'openIds'>
+  stage: Pick<StageLayoutController, 'open' | 'openIds'>,
+  openWithPrompt?: (id: string, options?: { afterOpen?: () => void }) => void
 ) {
   const enabled = useMeetCallUx();
   const { state, screenStream } = room;
@@ -32,8 +33,12 @@ export function useCallActivityPresentation(
     showActivities: hasActivities && !presentation.minimized,
     revealActivity: enabled
       ? (id: string) => {
-          stage.open(id);
-          presentation.restore();
+          if (openWithPrompt) {
+            openWithPrompt(id, { afterOpen: presentation.restore });
+          } else {
+            stage.open(id);
+            presentation.restore();
+          }
         }
       : undefined,
   };

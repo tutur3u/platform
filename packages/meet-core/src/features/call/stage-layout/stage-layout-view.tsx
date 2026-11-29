@@ -74,6 +74,7 @@ export function StageLayoutView({
   presentation,
   onCloseForEveryone,
   presenceByActivity,
+  renderPaneHeaderExtra,
 }: {
   controller: StageLayoutController;
   activities: readonly StageActivity[];
@@ -85,6 +86,8 @@ export function StageLayoutView({
   onCloseForEveryone?: (activityId: string) => void;
   /** Live participants currently in or following each activity id. */
   presenceByActivity?: Record<string, readonly ActivityPresencePerson[]>;
+  /** Optional header control per active pane (e.g. activity instance switcher). */
+  renderPaneHeaderExtra?: (activity: ActivityMeta) => ReactNode;
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const { tier } = controller;
@@ -300,6 +303,7 @@ export function StageLayoutView({
               onToggleMaximize={toggleMaximize}
               onClose={controller.close}
               onCloseForEveryone={onCloseForEveryone}
+              headerExtra={renderPaneHeaderExtra?.(meta(pane.active))}
               presence={presenceByActivity?.[pane.active]}
               onMinimize={
                 pane.id === (maximizedId ?? focusedPaneId)

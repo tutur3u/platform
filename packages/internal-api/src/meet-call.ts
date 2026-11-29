@@ -391,6 +391,22 @@ export function createMeetPlayground(
     }
   );
 }
+export function ensureMeetProgramming(
+  id: string,
+  payload?: {
+    name?: string;
+    language?: import('@tuturuuu/types/primitives/playgrounds').PlaygroundLanguage;
+  }
+) {
+  return getInternalApiClient().json<{
+    selection: MeetingProgrammingSelection;
+    reused: boolean;
+  }>(`${programmingCallPath(id)}?ensure`, {
+    method: 'POST',
+    body: JSON.stringify(payload ?? {}),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
 export function runMeetPlayground(
   id: string,
   payload: {
@@ -650,5 +666,6 @@ export function assistMeetDocument(
   });
 }
 
+export * from './meet-activity-instances';
 export * from './meet-live-activities';
 export * from './meet-room-mira';

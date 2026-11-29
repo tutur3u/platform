@@ -170,14 +170,19 @@ function parentOf(node: LayoutNode, targetId: string): SplitNode | null {
 
 export interface OpenOptions {
   maxPanes: number;
-  /** `tab` stacks into the focused pane even when there is room to split. */
-  placement?: 'auto' | 'tab';
+  /**
+   * `tab` stacks into the focused pane even when there is room to split;
+   * `only` closes every other open activity so only this activity is shown;
+   * `alongside` splits/tabs beside currently open activities (same as `auto`).
+   */
+  placement?: 'auto' | 'tab' | 'only' | 'alongside';
 }
 
 /**
  * Opens an activity. One already open is focused where it lives (and keeps a
- * maximized view on its pane); a new one splits the focused pane while there
- * is room for another pane and stacks as a tab otherwise.
+ * maximized view on its pane), unless `placement` is `'only'`, which replaces
+ * all other open activities with just this one. A new one splits the focused
+ * pane while there is room for another pane and stacks as a tab otherwise.
  */
 export function openActivity(
   layout: StageLayout,
@@ -185,6 +190,31 @@ export function openActivity(
   { maxPanes, placement = 'auto' }: OpenOptions
 ): StageLayout {
   const existing = paneOfActivity(layout, activityId);
+  if (placement === 'only') {
+    if (
+      existing &&
+      countPanes(layout) === 1 &&
+      existing.tabs.length === 1 &&
+      existing.active === activityId &&
+      layout.focusedPaneId === existing.id &&
+      layout.maximizedPaneId === null
+    ) {
+      return layout;
+    }
+    const seq = layout.nextId;
+    const fresh: PaneNode = {
+      kind: 'pane',
+      id: `p${seq}`,
+      tabs: [activityId],
+      active: activityId,
+    };
+    return {
+      root: fresh,
+      focusedPaneId: fresh.id,
+      maximizedPaneId: null,
+      nextId: seq + 1,
+    };
+  }
   if (existing) {
     const unchanged =
       existing.active === activityId &&

@@ -33,15 +33,16 @@ vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 
 const { BoardPanel } = await import('./board-panel');
 const boardId = '33333333-4444-4555-8666-777777777777';
+const secondBoardId = '44444444-5555-4666-8777-888888888888';
 
-function mount() {
+function mount(meetingName = 'Weekly Sync') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <BoardPanel meetingId="m" accountId="a" />
+        <BoardPanel meetingId="m" accountId="a" meetingName={meetingName} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -50,9 +51,62 @@ function mount() {
 describe('BoardPanel', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset());
-    api.update.mockResolvedValue({ boardId: 'created-elsewhere' });
+    api.update.mockResolvedValue({ boardId: secondBoardId });
+    api.join.mockResolvedValue({
+      endpoint: 'wss://rt.example.invalid/whiteboard',
+      token: 't',
+      role: 'edit',
+      refreshSeconds: 60,
+      board: { id: boardId, title: 'Plan' },
+      user: { id: 'u', displayName: 'U' },
+    });
   });
   afterEach(cleanup);
+
+  it('auto-creates or reuses a whiteboard on open so managers land directly on the canvas', async () => {
+    api.list
+      .mockResolvedValueOnce({ canManage: true, links: [], available: [] })
+      .mockResolvedValue({
+        canManage: true,
+        activeBoardId: boardId,
+        links: [
+          {
+            boardId,
+            title: 'Weekly Sync',
+            role: 'edit',
+            guestAccess: 'view',
+          },
+        ],
+        available: [],
+      });
+    api.update.mockResolvedValue({ boardId, reused: false });
+    mount();
+    await screen.findByTestId('editor');
+    expect(api.update).toHaveBeenCalledWith('m', {
+      action: 'ensure',
+      title: 'Weekly Sync',
+    });
+    expect(screen.queryByText('Boards in this meeting')).toBeNull();
+  });
+
+  it('lets a manager start a fresh board from the canvas header', async () => {
+    api.list.mockResolvedValue({
+      canManage: true,
+      activeBoardId: boardId,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [],
+    });
+    mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByRole('button', { name: 'New board' }));
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith('m', {
+        action: 'create',
+        title: 'Weekly Sync 2',
+        guestAccess: 'view',
+      })
+    );
+  });
 
   it('tells a participant when nothing is shared', async () => {
     api.list.mockResolvedValue({ canManage: false, links: [], available: [] });
@@ -65,14 +119,16 @@ describe('BoardPanel', () => {
     expect(screen.queryByLabelText('New whiteboard name')).toBeNull();
   });
 
-  it('lets a manager create a board and shows link settings', async () => {
+  it('lets a manager open All boards to create, link, and unlink boards', async () => {
     api.list.mockResolvedValue({
       canManage: true,
       links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
       available: [{ id: 'x', title: 'Spare' }],
     });
     mount();
-    await screen.findByText('Plan');
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    await screen.findByText('Boards in this meeting');
     fireEvent.change(screen.getByLabelText('New whiteboard name'), {
       target: { value: 'Retro' },
     });
@@ -104,6 +160,8 @@ describe('BoardPanel', () => {
       guestDraw: false,
     });
     mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
     await screen.findByText('Plan');
     expect(
       (await screen.findAllByText('Can draw (view only for now)')).length
@@ -116,12 +174,14 @@ describe('BoardPanel', () => {
       guestDraw: true,
     });
     mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
     await screen.findByText('Plan');
     expect((await screen.findAllByText('Can draw')).length).toBeGreaterThan(0);
     expect(screen.queryByText('Can draw (view only for now)')).toBeNull();
   });
 
-  it('opens a board as read-only for a view role and goes back', async () => {
+  it('opens a board directly as read-only for a view role and goes back to All boards', async () => {
     api.list.mockResolvedValue({
       canManage: false,
       links: [{ boardId, title: 'Plan', role: 'view' }],
@@ -136,7 +196,6 @@ describe('BoardPanel', () => {
       user: { id: 'u', displayName: 'U' },
     });
     mount();
-    fireEvent.click(await screen.findByText('Open'));
     await screen.findByTestId('editor');
     const props = api.editor.mock.calls.at(-1)![0] as Record<string, any>;
     expect(props.readOnly).toBe(true);
@@ -157,7 +216,6 @@ describe('BoardPanel', () => {
       Object.assign(new Error('gone'), { status: 404 })
     );
     mount();
-    fireEvent.click(await screen.findByText('Open'));
     expect(
       await screen.findByText(
         'This whiteboard is no longer available in this meeting.'

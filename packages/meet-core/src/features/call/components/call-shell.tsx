@@ -43,7 +43,7 @@ import type { CallPanel } from './control-bar';
 import {
   AccountGatedNotesDrawer,
   AccountGatedPersonalDrawer,
-  accountGatedCollaboration,
+  CallCollaborationPane,
 } from './call-account-gates';
 import { JoinOutcome } from './join-outcome';
 import { LeaveDialog } from './leave-dialog';
@@ -67,6 +67,7 @@ import {
 import { usePresence } from '../stage-layout/use-activity-presence';
 import { useStageAvailability } from '../stage-layout/use-stage-availability';
 import { RoomStage } from '../stage-layout/room-stage';
+import { usePromptedStage } from '../stage-layout/use-prompted-stage';
 import { useStageLayout } from '../stage-layout/use-stage-layout';
 import { useStageNavigation } from '../stage-layout/use-stage-navigation';
 import { useDefaultActivity } from '../stage-layout/use-default-activity';
@@ -297,14 +298,17 @@ function CallShellContent({
     meetingId,
     isAvailable: availability.isAvailable,
   });
-  const { presentation, activityRail, showActivities, revealActivity } =
-    useCallActivityPresentation(room, stage);
-  const joinQr = useStageJoinQr(state, showActivities);
-  const showProgramming = stage.isOpen(PROGRAMMING_ACTIVITY);
-  const showDocument = stage.isOpen(DOCUMENT_ACTIVITY);
-  const showBoard = stage.isOpen(BOARD_ACTIVITY);
-  const tools = useMeetTools({
+  const prompted = usePromptedStage({
     stage,
+    accountId,
+    meetingId,
+    canBroadcast: canManage && others.length > 0,
+  });
+  const { presentation, activityRail, showActivities, revealActivity } =
+    useCallActivityPresentation(room, stage, prompted.prompt.requestOpen);
+  const joinQr = useStageJoinQr(state, showActivities);
+  const tools = useMeetTools({
+    stage: prompted.activityStage,
     meetingId,
     accountId,
     requiresAccount,
@@ -326,7 +330,7 @@ function CallShellContent({
     formsTurnstileSiteKey,
     formsAccess: { canManage, canReadWorkspace },
     classroomToolsEnabled,
-    stage,
+    stage: prompted.activityStage,
   });
   const nav = useStageNavigation({
     room,
@@ -343,7 +347,11 @@ function CallShellContent({
       toolIds: meetTools.map((tool) => tool.id),
     },
     guestBoard: whiteboard.guestBoard,
+    openActivity: (input) => stage.openActivity({ ...input, force: true }),
   });
+  prompted.bindSummon((view, placement) =>
+    nav.summon('everyone', view, placement)
+  );
   // The host's default activity opens for everyone who joins, as a Summon
   // would: it is theirs for this session even where tools are for hosts.
   const defaultTool = toolIdOf(state.settings.defaultActivity ?? null);
@@ -488,40 +496,33 @@ function CallShellContent({
             onCloseForEveryone={
               canManage ? nav.closeActivityForEveryone : undefined
             }
+            instanceContext={{
+              meetingId,
+              accountId,
+              canManage,
+              enabled: liveTools && !requiresAccount && canReadWorkspace,
+            }}
             roomTimer={merged ? { meetingId, state } : null}
             tools={meetTools}
             renderTool={tools.renderPanel}
             renderClassroom={activities.renderPanel}
-            renderCollaboration={(id) =>
-              accountGatedCollaboration(
-                requiresAccount,
-                id === PROGRAMMING_ACTIVITY,
-                id === DOCUMENT_ACTIVITY,
-                {
-                  meetingId,
-                  wsId,
-                  accountId,
-                  canManage,
-                  selection: state.settings.programming ?? null,
-                },
-                {
-                  meetingId,
-                  accountId,
-                  admitted: state.admission === 'admitted',
-                  onRequestAccess: () =>
-                    room.sendChat(collaborationT('document_access_message')),
-                },
-                {
-                  show: id === BOARD_ACTIVITY,
-                  guests: whiteboard.guestBoard,
-                  props: {
-                    meetingId,
-                    accountId,
-                    admitted: state.admission === 'admitted',
-                  },
+            renderCollaboration={(id) => (
+              <CallCollaborationPane
+                activityId={id}
+                requiresAccount={requiresAccount}
+                meetingId={meetingId}
+                meetingName={state.title ?? meetingName}
+                wsId={wsId}
+                accountId={accountId}
+                canManage={canManage}
+                admitted={state.admission === 'admitted'}
+                programmingSelection={state.settings.programming ?? null}
+                guestBoard={whiteboard.guestBoard}
+                onRequestDocumentAccess={() =>
+                  room.sendChat(collaborationT('document_access_message'))
                 }
-              )
-            }
+              />
+            )}
             stage={
               !presenceOnly ? (
                 <CallStage
@@ -631,20 +632,11 @@ function CallShellContent({
         roomTools={roomTools}
         tools={tools}
         activities={activities}
-        programming={{
-          active: showProgramming,
-          toggle: () => stage.toggle(PROGRAMMING_ACTIVITY),
-        }}
-        document={{
-          active: showDocument,
-          toggle: () => stage.toggle(DOCUMENT_ACTIVITY),
-        }}
+        programming={prompted.toggleProp(PROGRAMMING_ACTIVITY)}
+        document={prompted.toggleProp(DOCUMENT_ACTIVITY)}
         board={
           whiteboard.offerBoard
-            ? {
-                active: showBoard,
-                toggle: () => stage.toggle(BOARD_ACTIVITY),
-              }
+            ? prompted.toggleProp(BOARD_ACTIVITY)
             : undefined
         }
         boardEntry={whiteboard.boardEntry}
@@ -656,6 +648,10 @@ function CallShellContent({
         }}
         nav={nav}
         revealActivity={revealActivity}
+        revealActivityForRoom={(id, label) =>
+          prompted.revealForRoom(id, label, presentation?.restore)
+        }
+        placementPreference={prompted.placementPreference}
         transcript={
           canReadNotes
             ? {
@@ -665,6 +661,7 @@ function CallShellContent({
             : undefined
         }
       />
+      {prompted.dialog}
       <LeaveDialog
         open={leaveDialog}
         onOpenChange={setLeaveDialog}

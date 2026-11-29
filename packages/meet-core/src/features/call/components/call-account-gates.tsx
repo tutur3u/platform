@@ -47,6 +47,56 @@ export function accountGatedCollaboration(
   return null;
 }
 
+export function CallCollaborationPane({
+  activityId,
+  requiresAccount,
+  meetingId,
+  meetingName,
+  wsId,
+  accountId,
+  canManage,
+  admitted,
+  programmingSelection,
+  guestBoard,
+  onRequestDocumentAccess,
+}: {
+  activityId: string;
+  requiresAccount: boolean;
+  meetingId: string;
+  meetingName: string;
+  wsId: string;
+  accountId: string;
+  canManage: boolean;
+  admitted: boolean;
+  programmingSelection: ProgrammingProps['selection'];
+  guestBoard: boolean;
+  onRequestDocumentAccess: () => Promise<unknown>;
+}) {
+  return accountGatedCollaboration(
+    requiresAccount,
+    activityId === 'programming',
+    activityId === 'document',
+    {
+      meetingId,
+      wsId,
+      accountId,
+      canManage,
+      selection: programmingSelection,
+    },
+    {
+      meetingId,
+      accountId,
+      admitted,
+      onRequestAccess: onRequestDocumentAccess,
+    },
+    {
+      show: activityId === 'board',
+      guests: guestBoard,
+      props: { meetingId, accountId, admitted, meetingName },
+    }
+  );
+}
+
 export function AccountGatedPersonalDrawer({
   open,
   requiresAccount,

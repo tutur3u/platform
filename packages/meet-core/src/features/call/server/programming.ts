@@ -37,6 +37,10 @@ import { PlaygroundCreate } from '@tuturuuu/utils/playground-schema';
 import { playgroundTemplates } from '@tuturuuu/utils/playground-templates';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
+import {
+  readSeriesActivityInstancesSafe,
+  syncSeriesActivityInstanceSafe,
+} from './activity-instances';
 import { isOutsideMeetViewer } from './outside-viewer';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
@@ -96,6 +100,7 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
     .omit({ runId: true, runStartedAt: true })
     .nullable()
     .parse(payload);
+  let resourceTitle: string | undefined;
   if (selection?.kind === 'playground') {
     if (
       !(await elevated(access)) &&
@@ -107,12 +112,99 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
     const project = await getPlayground(access.user.id, selection.id);
     if (project.language !== selection.language)
       throw new MeetCallAccessError(400, 'Invalid project language');
-  } else if (selection) await problemAccess(access, selection.id);
-  return callRoomService(access, {
+    resourceTitle = project.name;
+  } else if (selection) {
+    const { problem } = await problemAccess(access, selection.id);
+    resourceTitle = problem.title.en;
+  }
+  const result = await callRoomService(access, {
     action: 'programming.set',
     selection,
     generation: crypto.randomUUID(),
   });
+  if (selection) {
+    await syncSeriesActivityInstanceSafe({
+      actorId: access.user.id,
+      meetingId: access.meeting.id,
+      activityKind: 'programming',
+      title: resourceTitle?.trim() || `${selection.language} ${selection.kind}`,
+      externalResourceId: selection.id,
+      metadata: { kind: selection.kind, language: selection.language },
+      mode: 'link_or_activate',
+    });
+  }
+  return result;
+}
+
+const ensureProgrammingSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    language: PlaygroundCreate.shape.language.optional(),
+  })
+  .strict()
+  .optional();
+
+/**
+ * Ensures the meeting has an active Co-Programming resource: reuses the room's
+ * current selection, or the series' persisted active playground/problem, or
+ * auto-creates a fresh default playground and persists it for the series.
+ */
+export async function ensureMeetingProgramming(
+  access: Access,
+  payload?: unknown
+) {
+  if (!access.isHost)
+    throw new MeetCallAccessError(403, 'Host access required');
+  const current = await selected(access);
+  if (current) return { selection: current, reused: true };
+  const parsed = ensureProgrammingSchema.parse(payload ?? undefined);
+  const instances = await readSeriesActivityInstancesSafe(
+    access.user.id,
+    access.meeting.id,
+    'programming'
+  );
+  for (const instance of instances) {
+    if (!instance.externalResourceId) continue;
+    const candidate = meetingProgrammingSchema
+      .omit({ runId: true, runStartedAt: true })
+      .safeParse({
+        kind: instance.metadata.kind,
+        id: instance.externalResourceId,
+        language: instance.metadata.language,
+      });
+    if (!candidate.success) continue;
+    try {
+      await setMeetingProgramming(access, candidate.data);
+      return { selection: candidate.data, reused: true };
+    } catch (error) {
+      if (
+        error instanceof MeetCallAccessError &&
+        (error.status === 400 || error.status === 404 || error.status === 409)
+      )
+        continue;
+      if (
+        error instanceof AccountServiceError &&
+        (error.status === 400 || error.status === 404 || error.status === 409)
+      )
+        continue;
+      throw error;
+    }
+  }
+  const language = parsed?.language ?? 'python';
+  const name = parsed?.name ?? 'Python playground';
+  const project = await createPlayground(
+    access.user.id,
+    { name, language },
+    (await elevated(access)) ? access.meeting.id : undefined,
+    { empty: false }
+  );
+  const selection = {
+    kind: 'playground' as const,
+    id: project.id,
+    language,
+  };
+  await setMeetingProgramming(access, selection);
+  return { selection, reused: false };
 }
 async function authorizePlayground(
   access: Access,

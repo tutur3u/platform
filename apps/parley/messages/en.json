@@ -5547,6 +5547,32 @@
         "assessments": "Live assessments",
         "included": "Included",
         "not_included": "Not included"
+      },
+      "activity_instances": {
+        "action_failed": "Could not update activity instance. Try again.",
+        "empty": "No saved instances yet.",
+        "list_title": "Saved in this series",
+        "new_name_label": "New instance name",
+        "new_name_placeholder": "New instance name",
+        "numbered_title": "{title} #{index}",
+        "start_fresh": "New",
+        "switcher_label": "Switch {activity} instance"
+      },
+      "activity_placement": {
+        "alongside_description": "Keep the current activities open beside this one.",
+        "alongside_label": "Alongside open activities",
+        "broadcast_room": "Apply this layout for everyone in the room",
+        "cancel": "Cancel",
+        "description": "Other activities are already open on the stage.",
+        "only_description": "Close the other open activities and focus on this one.",
+        "only_label": "Only this activity",
+        "pref_alongside": "Alongside",
+        "pref_ask": "Ask every time",
+        "pref_label": "When opening another activity",
+        "pref_only": "Only this",
+        "remember_session": "Remember my choice for this session",
+        "title": "How should this activity open?",
+        "title_named": "How should {name} open?"
       }
     },
     "collaboration": {
@@ -5602,7 +5628,11 @@
       "board_retry": "Try again",
       "board_error": "The connection to the board was lost.",
       "board_full": "The board is full. Remove something before adding more.",
-      "board_unsupported": "Images and embeds can't be added to this board."
+      "board_unsupported": "Images and embeds can't be added to this board.",
+      "board_default_title": "Whiteboard",
+      "board_numbered_title": "{title} {index}",
+      "board_start_fresh": "New board",
+      "programming_start_fresh": "New playground"
     },
     "details": {
       "back": "Back to meetings",

@@ -24,7 +24,12 @@ export type ActivityNavigation = Pick<
     view?: MeetRoomView,
     returnFocus?: HTMLButtonElement | null
   ) => void;
-  reveal: (activityId: string) => void;
+  reveal: (
+    activityId: string,
+    options?: { label?: string; broadcast?: boolean }
+  ) => void;
+  /** Optional coordinated host launch that prompts for only/alongside before summoning. */
+  revealForRoom?: (activityId: string, label: string) => void;
 };
 
 /**
@@ -36,11 +41,13 @@ export type ActivityNavigation = Pick<
 export function ActivityLaunchControl({
   label,
   onOpen,
+  onBringEveryone,
   view,
   navigation,
 }: {
   label: string;
   onOpen: (afterClose?: () => void) => void;
+  onBringEveryone?: () => void;
   view: MeetRoomView | null;
   navigation: ActivityNavigation;
 }) {
@@ -90,6 +97,10 @@ export function ActivityLaunchControl({
             disabled={navigation.paused}
             aria-describedby={navigation.paused ? pausedId : undefined}
             onSelect={() => {
+              if (onBringEveryone) {
+                onBringEveryone();
+                return;
+              }
               navigation.summon('everyone', view);
               onOpen();
             }}

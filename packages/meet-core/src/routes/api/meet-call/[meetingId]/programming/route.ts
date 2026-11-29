@@ -1,6 +1,7 @@
 import {
   checkMeetingProgramming,
   createMeetingPlayground,
+  ensureMeetingProgramming,
   executeMeetingPlayground,
   joinMeetingProgramming,
   readMeetingPlaygroundRun,
@@ -52,13 +53,15 @@ export async function POST(request: Request, { params }: Context) {
         await requireMeetAiDataConsent(request, access.user.id);
       return changeMeetingProgrammingMira(access, input);
     }
-    const body = await request.json();
-    return query.has('create')
-      ? createMeetingPlayground(access, body)
-      : query.has('check')
-        ? checkMeetingProgramming(access, body)
-        : query.has('run')
-          ? executeMeetingPlayground(access, body)
-          : testMeetingProgramming(access, body);
+    const body = await request.json().catch(() => ({}));
+    return query.has('ensure')
+      ? ensureMeetingProgramming(access, body)
+      : query.has('create')
+        ? createMeetingPlayground(access, body)
+        : query.has('check')
+          ? checkMeetingProgramming(access, body)
+          : query.has('run')
+            ? executeMeetingPlayground(access, body)
+            : testMeetingProgramming(access, body);
   });
 }

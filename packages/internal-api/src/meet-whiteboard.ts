@@ -16,6 +16,8 @@ export interface MeetWhiteboardLink {
 export interface MeetWhiteboardList {
   canManage: boolean;
   links: MeetWhiteboardLink[];
+  /** Active/default board id for this meeting or recurring series, if linked. */
+  activeBoardId?: string | null;
   /** Workspace boards a manager can link; empty for everyone else. */
   available: { id: string; title: string }[];
   /**
@@ -34,6 +36,11 @@ export interface MeetWhiteboardJoin {
 }
 export type MeetWhiteboardCommand =
   | { action: 'join'; boardId: string }
+  | {
+      action: 'ensure';
+      title?: string;
+      guestAccess?: MeetWhiteboardGuestAccess;
+    }
   | {
       action: 'link';
       boardId: string;
@@ -79,7 +86,11 @@ export function updateMeetWhiteboards(
   command: Exclude<MeetWhiteboardCommand, { action: 'join' }>,
   options?: InternalApiClientOptions
 ) {
-  return postMeetWhiteboard<{ boardId: string }>(meetingId, command, options);
+  return postMeetWhiteboard<{
+    boardId: string;
+    guestAccess?: MeetWhiteboardGuestAccess;
+    reused?: boolean;
+  }>(meetingId, command, options);
 }
 function postMeetWhiteboard<T>(
   meetingId: string,

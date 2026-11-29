@@ -222,7 +222,7 @@ export function useStageNavigation({
         // the one they were brought to if it was not open before.
         const brought = !stage.isOpen(target);
         if (placement === 'only') {
-          const own = stage.snapshot;
+          const own = latest.current.snapshot;
           openFor({ id: target, placement });
           focusedActivity.current = target;
           notify(target);

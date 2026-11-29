@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { ALL_ACTIVITIES_TAB, groupActivities } from './activities-catalog';
 import {
   ActivityDetailPage,
+  type ActivityPlacementControl,
   AllActivitiesPage,
   type ActivityTile,
 } from './activities-pages';
@@ -30,7 +31,9 @@ export function ActivitiesDialog({
   setPersistedTab,
   onClose,
   onReveal,
+  onRevealForRoom,
   onFeedback,
+  placementPreference,
 }: {
   tiles: readonly ActivityTile[];
   /** The `activitiesTab` URL value, owned by the trigger that clears it. */
@@ -38,7 +41,9 @@ export function ActivitiesDialog({
   setPersistedTab: (tab: string | null) => unknown;
   onClose: (afterClose?: () => void) => void;
   onReveal?: (activityId: string) => void;
+  onRevealForRoom?: (activityId: string, label: string) => void;
   onFeedback?: () => void;
+  placementPreference?: ActivityPlacementControl;
 }) {
   const t = useTranslations('meet.call.activities');
   const root = useTranslations();
@@ -83,13 +88,19 @@ export function ActivitiesDialog({
       })),
     })),
   ];
-  const launch = (tile: ActivityTile, afterClose?: () => void) => {
+  const launch = (
+    tile: ActivityTile,
+    afterClose?: () => void,
+    options?: { broadcast?: boolean }
+  ) => {
     if (tile.page) {
       select(tile.id);
       return;
     }
     // LaunchButton hides launch controls for preview tiles without open.
-    if (tile.stageId && onReveal) onReveal(tile.stageId);
+    if (options?.broadcast && tile.stageId && onRevealForRoom)
+      onRevealForRoom(tile.stageId, tile.label);
+    else if (tile.stageId && onReveal) onReveal(tile.stageId);
     else if (!tile.active) tile.open?.();
     // Reopening Activities lands on the overview.
     void setPersistedTab(null);
@@ -113,6 +124,7 @@ export function ActivitiesDialog({
           tiles={tiles}
           onLaunch={launch}
           onFeedback={onFeedback}
+          placementPreference={placementPreference}
         />
       ) : current.page ? (
         current.page(() => onClose())

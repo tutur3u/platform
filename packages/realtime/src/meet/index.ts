@@ -50,6 +50,7 @@ export { retainRoomChat } from './chat-retention';
 export { MeetCommandExecutor } from './command-executor';
 export { MEET_REALTIME_URL, resolveMeetRealtimeUrl } from './endpoint';
 export type {
+  MeetActivityPlacement,
   MeetNavigationMode,
   MeetNavigationPlacement,
   MeetRealtimeClientMessage,
@@ -59,6 +60,8 @@ export type {
   MeetRoomView,
 } from './messages';
 export {
+  MEET_ACTIVITY_PLACEMENTS,
+  meetActivityPlacementSchema,
   MEET_NAVIGATION_MAX_TARGETS,
   MEET_NAVIGATION_MODES,
   MEET_NAVIGATION_PLACEMENTS,

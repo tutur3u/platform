@@ -29,6 +29,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 const t = messages.programmingPlayground;
+const collabT = messages.meet.collaboration;
 const selection = {
   kind: 'playground',
   id: 'project',
@@ -42,11 +43,17 @@ function api(
     language: string;
   } = selection
 ): typeof meetingProgrammingApi {
+  let isActive = active;
+  let activeSelection = current;
   const read = vi.fn(async () =>
-    active
+    isActive
       ? {
-          selection: current,
-          project: { id: current.id, name: 'Demo', language: current.language },
+          selection: activeSelection,
+          project: {
+            id: activeSelection.id,
+            name: 'Demo',
+            language: activeSelection.language,
+          },
           endpoint: 'wss://realtime.example.invalid',
           token: 'synthetic',
           role: 'owner',
@@ -54,10 +61,22 @@ function api(
         }
       : { selection: null }
   );
+  const ensure = vi.fn(
+    async (_meetingId: string, body?: { language?: string }) => {
+      isActive = true;
+      activeSelection = {
+        kind: 'playground',
+        id: 'ensured-project',
+        language: body?.language ?? 'python',
+      };
+      return { selection: activeSelection, reused: false };
+    }
+  );
   return {
     read: read as never,
     select: vi.fn(async () => ({ ok: true })) as never,
     create: vi.fn(async () => ({ id: 'created' })) as never,
+    ensure: ensure as never,
     run: vi.fn() as never,
     readRun: vi.fn() as never,
     test: vi.fn() as never,
@@ -98,29 +117,28 @@ function mount(props: {
   );
 }
 
-it('opens the Co-Programming dialog for hosts before a resource opens', async () => {
-  mount({ canManage: true, active: false });
-  const dialog = await screen.findByRole('dialog', { name: t.openTitle });
-  expect(dialog).toBeTruthy();
-  expect(
-    screen.getByRole('radio', { name: new RegExp(t.playgroundChoice) })
-  ).toBeTruthy();
-  expect(
-    screen.getByRole('radio', { name: new RegExp(t.problem) })
-  ).toBeTruthy();
-  expect(screen.getByRole('combobox', { name: t.language })).toBeTruthy();
-  expect(screen.getByText(t.playgroundHelp)).toBeTruthy();
-  expect(screen.getByRole('button', { name: t.open })).toBeTruthy();
-  expect(screen.getByRole('button', { name: t.cancel })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: t.close })).toBeNull();
-  expect(screen.queryByTestId('workbench')).toBeNull();
-});
-
-it('creates a new playground from the template when Open has no saved project', async () => {
+it('auto-ensures a playground for hosts without showing a blocking setup dialog', async () => {
   const client = api(false);
   mount({ canManage: true, active: false, client });
-  const open = await screen.findByRole('button', { name: t.open });
-  act(() => open.click());
+  await screen.findByTestId('workbench');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(client.ensure).toHaveBeenCalledWith('meeting', {
+    name: 'Python playground',
+    language: 'python',
+  });
+  expect(workbench.calls.at(-1)?.projectId).toBe('ensured-project');
+});
+
+it('falls back to the setup dialog when auto-ensure fails and creates a playground on Open', async () => {
+  const client = api(false);
+  vi.mocked(client.ensure!).mockRejectedValueOnce(new Error('offline'));
+  mount({ canManage: true, active: false, client });
+  const trigger = await screen.findByRole('button', { name: t.openTitle });
+  act(() => trigger.click());
+  const dialog = await screen.findByRole('dialog', { name: t.openTitle });
+  expect(dialog).toBeTruthy();
+  const openInDialog = screen.getByRole('button', { name: t.open });
+  act(() => openInDialog.click());
   await waitFor(() =>
     expect(client.create).toHaveBeenCalledWith('meeting', {
       name: 'Python playground',
@@ -147,7 +165,8 @@ it('tells participants to wait for the host instead of showing controls', async 
 });
 
 it('keeps the dialog closed once a resource is open and moves host actions into the workbench menu', async () => {
-  mount({ canManage: true, active: true });
+  const client = api(true);
+  mount({ canManage: true, active: true, client });
   await screen.findByTestId('workbench');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -159,12 +178,22 @@ it('keeps the dialog closed once a resource is open and moves host actions into 
     id: string;
     label: string;
     destructive?: boolean;
+    onSelect: () => void;
   }[];
   expect(actions.map((action) => [action.id, action.label])).toEqual([
+    ['new-playground', collabT.programming_start_fresh],
     ['change-resource', t.changeResource],
     ['close-room', t.close],
   ]);
-  expect(actions[1]?.destructive).toBe(true);
+  expect(actions[2]?.destructive).toBe(true);
+  act(() => actions[0]!.onSelect());
+  await waitFor(() =>
+    expect(client.create).toHaveBeenCalledWith('meeting', {
+      name: 'Python playground',
+      empty: false,
+      language: 'python',
+    })
+  );
 });
 
 it('gives participants no host actions and no language switch', async () => {

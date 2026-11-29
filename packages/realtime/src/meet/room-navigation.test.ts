@@ -87,6 +87,33 @@ describe('navigation.request schema', () => {
         view: { surface: 'tool', toolId: 'quiz' },
       })
     ).toBe(true);
+    expect(
+      parse({
+        type: 'navigation.request',
+        mode: 'summon',
+        targets: 'everyone',
+        view: { surface: 'board' },
+        placement: 'only',
+      })
+    ).toBe(true);
+    expect(
+      parse({
+        type: 'navigation.request',
+        mode: 'summon',
+        targets: 'everyone',
+        view: { surface: 'board' },
+        placement: 'alongside',
+      })
+    ).toBe(true);
+    expect(
+      parse({
+        type: 'navigation.request',
+        mode: 'summon',
+        targets: 'everyone',
+        view: { surface: 'board' },
+        placement: 'fullscreen',
+      })
+    ).toBe(false);
   });
 
   it('rejects malformed views and target lists', () => {
@@ -175,6 +202,38 @@ describe('applyRoomNavigation', () => {
     expect(result?.broadcast).toEqual([]);
     expect(result?.state.lastNavigationAt).toEqual({
       [hostId]: Date.parse(now),
+    });
+  });
+
+  it('forwards placement on summon and omits it on follow', () => {
+    const summoned = applyRoomNavigation(
+      room(host, alice),
+      request({ mode: 'summon', placement: 'only' }),
+      host,
+      now
+    );
+    expect(summoned?.direct[0]?.message).toEqual({
+      type: 'navigation',
+      mode: 'summon',
+      from: hostId,
+      view: { surface: 'programming' },
+      forced: true,
+      placement: 'only',
+      createdAt: now,
+    });
+    const followed = applyRoomNavigation(
+      room(host, alice),
+      request({ mode: 'follow', placement: 'only' }),
+      host,
+      now
+    );
+    expect(followed?.direct[0]?.message).toEqual({
+      type: 'navigation',
+      mode: 'follow',
+      from: hostId,
+      view: { surface: 'programming' },
+      forced: true,
+      createdAt: now,
     });
   });
 

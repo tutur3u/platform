@@ -12,6 +12,7 @@ import type { ActivityPresencePerson } from '../stage-layout/activity-presence';
 import { soloBoardAction } from '../stage-layout/whiteboard-policy';
 import { type MeetToolDefinition, meetTools } from '../tools/registry';
 import { ActivitiesMenu } from './activities-menu';
+import type { ActivityPlacementControl } from './activities-pages';
 import type { ActivityEntry } from './call-activities';
 import { useCallActivityPages } from './call-activity-pages';
 import { CallTimers } from './call-clock';
@@ -82,6 +83,8 @@ export function CallControlDock({
   setLayout,
   nav,
   revealActivity,
+  revealActivityForRoom,
+  placementPreference,
   transcript,
   dockPresence,
 }: {
@@ -122,6 +125,8 @@ export function CallControlDock({
   setLayout: (layout: CallLayout) => void;
   nav: FollowSummonNavigation;
   revealActivity?: (activityId: string) => void;
+  revealActivityForRoom?: (activityId: string, label: string) => void;
+  placementPreference?: ActivityPlacementControl;
   /** Present for people allowed to read the transcript and notes. */
   transcript?: Toggle;
   /** Compact presence indicator for participants currently in activities. */
@@ -156,12 +161,14 @@ export function CallControlDock({
       navigationAllowed={nav.allowed}
       penBoardFirst={penBoardFirst}
       dockPresence={dockPresence}
+      placementPreference={placementPreference}
       navigation={
         revealActivity
           ? {
               ...nav,
               openPanel: navControls.open,
               reveal: revealActivity,
+              revealForRoom: revealActivityForRoom,
             }
           : undefined
       }

@@ -46,11 +46,68 @@ panes is titled **Whiteboard** with the pen icon.
   and for guests the guest switch admits. A client older than the `board`
   view does not ignore such a Summon: a forced board Summon moves an older
   member to the stage until they refresh.
-- Opening the Whiteboard shows the boards linked to the meeting. The host links
-  an existing workspace whiteboard or creates one from that picker; nothing is
-  created automatically.
+- Opening the Whiteboard automatically reuses the active board for this meeting
+  or its recurring meeting series (Upskii live class, calendar invitation
+  series, linked Workspace Project, or the same room), or auto-creates a new
+  workspace whiteboard and links it so the host lands directly on a live
+  canvas. Managers can switch to another linked/workspace whiteboard from
+  **All boards** or start a fresh whiteboard with **New board** in the header.
+  The existing `MEET_WHITEBOARD_FLUSH_DISABLED` stop lever, Durable Object
+  write budgets, and fractional-index re-sync quiescence behavior are
+  unchanged.
 - Pen board strokes and classroom whiteboard drawings still end with the room;
   only the Tuturuuu Whiteboard stays after the call.
+
+## Activity instance persistence and opening layout
+
+### Create-once and series reuse
+
+**Scope.** Meet in-call activities (`board`, `programming`, `document`, and the
+registered stage tools) for signed-in workspace `MEMBER` participants.
+
+**Default.** Opening an activity automatically reuses the active persisted
+instance for the meeting's `(ws_id, series_key, activity_kind)` scope, or
+creates one once when none exists:
+
+- **Series key resolution** (`private.resolve_meet_series_key`): Upskii live
+  class (`class:<class_id>`), then calendar invitation series
+  (`calendar:<ical_uid>`), then linked Workspace Project
+  (`project:<project_id>`), then the room itself (`meeting:<meeting_id>`).
+- **Whiteboard (`board`)** and **Co-Programming (`programming`)** auto-ensure
+  on open (reusing the active board/playground for the series or creating a
+  fresh one immediately without a blocking setup form) and expose header/menu
+  controls to switch to another existing instance or start a fresh one.
+- **All other activities** store their active instance metadata in
+  `private.meet_activity_instances` (RLS enabled with workspace-membership
+  isolation, accessed through actor-bound service-only RPCs, capped at 50
+  instances per series + kind) and expose a header switcher in `PaneChrome` to
+  switch instances or start fresh.
+
+**Exceptions.** Guests outside the workspace cannot create or list workspace
+series instances; they continue to view or draw on linked whiteboards under the
+existing `MEET_GUEST_WHITEBOARD` and `guest_access` rules. Parley ships the
+same EN/VI strings without enabling Meet-only activity routes.
+
+### Opening layout ("Only this" vs "Alongside")
+
+**Scope.** Meet stage layout (`useStageLayout`), Activities dialog, and
+host-launched / Follow & Summon navigation (`navigation.request`).
+
+**Default.** When opening a new activity while one or more activities are
+already open, a DS dialog asks whether to show **Only this activity**
+(`placement: 'only'`) or **Alongside open activities**
+(`placement: 'alongside'`). Users may remember their choice for the current
+meeting session (`sessionStorage`) and change it at any time from the
+Activities overview (**Ask every time**, **Only this**, **Alongside**).
+Host-launched activities and Summons broadcast the chosen `placement` over the
+existing `navigation.request` (`mode: 'summon'`) channel; participants whose
+layout was replaced by `only` can restore their previous arrangement via
+**Go back**.
+
+**Coordinated helper.** `@tuturuuu/meet-core/features/call/stage-layout/activity-open`
+exports `openActivity(stage, { id, placement: 'only' | 'alongside', force? })`
+and `StageLayoutController.openActivity({ id, placement, force? })` so Follow &
+Summon callers share the exact placement contract.
 
 ## Guests on the Tuturuuu Whiteboard
 
@@ -380,8 +437,16 @@ Under `packages/meet-core/src/features/call`:
   and signed-in non-members; with guest drawing held (missing or any value
   but `true`), view tickets on a **Can draw** board, edit tickets once it is
   on, members unaffected, and the hold reported to managers.
-- `whiteboard/board-panel.test.tsx`: a view ticket opens the editor read-only,
-  and **Can draw (view only for now)** while guest drawing is held.
+- `whiteboard/board-panel.test.tsx`: auto-creates/reuses a board on open,
+  opens the editor directly, supports switching via All boards and starting a
+  fresh board, opens a view ticket read-only, and labels **Can draw (view only
+  for now)** while guest drawing is held.
+- `server/activity-instances.test.ts`, `apps/database/supabase/migrations/20261130050103_meet_activity_instances.sql`, and `apps/database/supabase/tests/meet-activity-instances.sql`:
+  series key resolution, create-once reuse across recurring meetings, fresh
+  instance creation, switching, workspace-membership RLS, and role isolation.
+- `stage-layout/activity-open.test.tsx`: `only` vs `alongside` placement
+  semantics, prompt decision logic, session memory and reset, DS dialog, and
+  host broadcast via `navigation.request`.
 - `stage-layout/whiteboard-policy.test.ts` also covers who counts as outside
   the workspace.
 - `lib/guest-whiteboard-limit.test.ts`: the guest call window and its local

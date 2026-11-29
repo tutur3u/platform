@@ -9,6 +9,7 @@ import {
   checkMeetProgramming,
   checkpointMeetProgramming,
   createMeetPlayground,
+  ensureMeetProgramming,
   getMeetPlaygroundRun,
   getMeetProgramming,
   getMeetProgrammingMira,
@@ -25,7 +26,7 @@ import type { MeetingProgramming } from '@tuturuuu/realtime/meet';
 import { meetBrowserPath } from '@tuturuuu/utils/meet-url';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MiraMark } from './mira-mark';
 import { ProgrammingEmptyState } from './programming-empty-state';
 import { PROGRAMMING_LANGUAGE_LABELS } from './programming-languages';
@@ -48,6 +49,7 @@ export const meetingProgrammingApi = {
   read: getMeetProgramming,
   select: selectMeetProgramming,
   create: createMeetPlayground,
+  ensure: ensureMeetProgramming,
   run: runMeetPlayground,
   readRun: getMeetPlaygroundRun,
   test: testMeetProgramming,
@@ -77,14 +79,18 @@ export function ProgrammingPanel({
   selection: MeetingProgramming | null;
   api?: Omit<
     typeof meetingProgrammingApi,
-    'readMira' | 'changeMira' | 'check'
+    'readMira' | 'changeMira' | 'check' | 'ensure'
   > &
     Partial<
-      Pick<typeof meetingProgrammingApi, 'readMira' | 'changeMira' | 'check'>
+      Pick<
+        typeof meetingProgrammingApi,
+        'readMira' | 'changeMira' | 'check' | 'ensure'
+      >
     >;
   previewUrl?: (port: number) => string;
 }) {
   const t = useTranslations('programmingPlayground');
+  const collabT = useTranslations('meet.collaboration');
   const meetUxV2 = useMeetCallUx();
   const locale = useLocale() === 'vi' ? 'vi' : 'en';
   const cache = useQueryClient();
@@ -93,8 +99,10 @@ export function ProgrammingPanel({
   const [kind, setKind] = useState<ProgrammingKind>('playground');
   const [id, setId] = useState('');
   const [language, setLanguage] = useState<ProgrammingLanguage>('python');
-  // Hosts land in the open dialog when nothing is open yet.
-  const [setupOpen, setSetupOpen] = useState(canManage && !selection);
+  // Auto-create or reuse the series/meeting playground instead of blocking hosts on a setup modal.
+  const [setupOpen, setSetupOpen] = useState(false);
+  const autoEnsuredScopeRef = useRef<string | null>(null);
+  const ensureScopeKey = `${meetingId}:${accountId ?? 'host'}`;
   const paneVisible = useActivityModalOpen(true);
   const [runnerAvailabilityByLanguage, setRunnerAvailabilityByLanguage] =
     useState<Partial<Record<ProgrammingLanguage, RunnerAvailability>>>({});
@@ -107,7 +115,34 @@ export function ProgrammingPanel({
   ];
   const query = useQuery({
     queryKey: key,
-    queryFn: () => api.read(meetingId),
+    queryFn: async () => {
+      const current = await api.read(meetingId);
+      if (
+        !current.selection &&
+        canManage &&
+        api.ensure &&
+        autoEnsuredScopeRef.current !== ensureScopeKey
+      ) {
+        autoEnsuredScopeRef.current = ensureScopeKey;
+        try {
+          const ensured = await api.ensure(meetingId, {
+            name: t('meetingPlaygroundName', {
+              language: PROGRAMMING_LANGUAGE_LABELS.python,
+            }),
+            language: 'python',
+          });
+          rememberRoomPlayground(
+            meetingId,
+            ensured.selection.language,
+            ensured.selection.id
+          );
+          return await api.read(meetingId);
+        } catch {
+          return current;
+        }
+      }
+      return current;
+    },
     refetchInterval: onScreen ? 45000 : false,
     retry: false,
   });
@@ -168,7 +203,8 @@ export function ProgrammingPanel({
     return createPlayground(next);
   };
   const create = useMutation({
-    mutationFn: () => createPlayground(language),
+    mutationFn: (nextLanguage?: ProgrammingLanguage) =>
+      createPlayground(nextLanguage ?? language),
     onSuccess: async (project) => {
       setId(project.id);
       setSetupOpen(false);
@@ -283,7 +319,7 @@ export function ProgrammingPanel({
           }}
           onLanguage={setLanguage}
           onOpen={() => select.mutate(false)}
-          onCreate={() => create.mutate()}
+          onCreate={() => create.mutate(language)}
         />
       )}
       {query.isError && (
@@ -371,6 +407,15 @@ export function ProgrammingPanel({
             actions={
               canManage
                 ? [
+                    {
+                      id: 'new-playground',
+                      label: collabT('programming_start_fresh'),
+                      disabled: pending,
+                      onSelect: () => {
+                        setLanguage(active.selection.language);
+                        create.mutate(active.selection.language);
+                      },
+                    },
                     {
                       id: 'change-resource',
                       label: t('changeResource'),

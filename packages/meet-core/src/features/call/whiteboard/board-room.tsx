@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from '@tuturuuu/icons';
+import { ArrowLeft, Plus } from '@tuturuuu/icons';
 import {
   joinMeetWhiteboard,
   type MeetWhiteboardJoin,
@@ -30,14 +30,20 @@ export function BoardRoom({
   meetingId,
   boardId,
   title,
+  canManage = false,
+  creatingFresh = false,
   onBack,
   onClosed,
+  onCreateFresh,
 }: {
   meetingId: string;
   boardId: string;
   title: string;
+  canManage?: boolean;
+  creatingFresh?: boolean;
   onBack: () => void;
   onClosed: () => void;
+  onCreateFresh?: () => void;
 }) {
   const t = useTranslations('meet.collaboration');
   const { resolvedTheme } = useTheme();
@@ -67,10 +73,13 @@ export function BoardRoom({
       meetingId={meetingId}
       boardId={boardId}
       title={title}
+      canManage={canManage}
+      creatingFresh={creatingFresh}
       initial={first.data}
       dark={resolvedTheme === 'dark'}
       onBack={onBack}
       onClosed={onClosed}
+      onCreateFresh={onCreateFresh}
     />
   );
 }
@@ -79,18 +88,24 @@ function LiveBoard({
   meetingId,
   boardId,
   title,
+  canManage,
+  creatingFresh,
   initial,
   dark,
   onBack,
   onClosed,
+  onCreateFresh,
 }: {
   meetingId: string;
   boardId: string;
   title: string;
+  canManage: boolean;
+  creatingFresh: boolean;
   initial: MeetWhiteboardJoin;
   dark: boolean;
   onBack: () => void;
   onClosed: () => void;
+  onCreateFresh?: () => void;
 }) {
   const t = useTranslations('meet.collaboration');
   // Meet UX v2's Whiteboard is always kept, so it speaks of no saving.
@@ -140,6 +155,18 @@ function LiveBoard({
         <span className="min-w-0 flex-1 truncate font-medium text-sm">
           {title}
         </span>
+        {canManage && onCreateFresh && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1 rounded-full px-2.5 text-xs"
+            disabled={creatingFresh}
+            onClick={onCreateFresh}
+          >
+            <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+            {t('board_start_fresh')}
+          </Button>
+        )}
         {role === 'view' && (
           <Badge variant="secondary">{t('board_view_only')}</Badge>
         )}

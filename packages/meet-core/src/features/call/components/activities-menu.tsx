@@ -34,6 +34,7 @@ import { mergeActivityTiles } from './activities-merge';
 import type { ActivityNavigation } from './activity-launch-control';
 import {
   ActivitiesNavigationContext,
+  type ActivityPlacementControl,
   type ActivityTile,
 } from './activities-pages';
 import type { ActivityEntry } from './call-activities';
@@ -66,6 +67,7 @@ export function ActivitiesMenu({
   navigation,
   penBoardFirst = false,
   dockPresence = [],
+  placementPreference,
 }: {
   tools: readonly MeetToolDefinition[];
   /** Ids of the tools open on the stage. */
@@ -94,6 +96,8 @@ export function ActivitiesMenu({
   penBoardFirst?: boolean;
   /** Compact presence indicator for participants currently inside activities. */
   dockPresence?: readonly ActivityPresencePerson[];
+  /** Session preference for opening a new activity while others are open. */
+  placementPreference?: ActivityPlacementControl;
 }) {
   const t = useTranslations('meet.call.activities');
   const programmingT = useTranslations('programmingPlayground');
@@ -279,6 +283,8 @@ export function ActivitiesMenu({
                 changeOpen(false);
               }}
               onReveal={navigation?.reveal}
+              onRevealForRoom={navigation?.revealForRoom}
+              placementPreference={placementPreference}
               onFeedback={
                 preview
                   ? () => {

@@ -9,6 +9,10 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  type ActivityOpenPlacement,
+  type OpenActivityInput,
+} from './activity-open';
+import {
   activateTab,
   closeActivity,
   EMPTY_LAYOUT,
@@ -83,6 +87,7 @@ function revealIn(
 
 type Change = (layout: StageLayout, maxPanes: number) => StageLayout;
 
+export type { ActivityOpenPlacement, OpenActivityInput };
 export type StageLayoutController = ReturnType<typeof useStageLayout>;
 
 interface Loaded extends StoredStage {
@@ -238,9 +243,13 @@ export function useStageLayout({
   );
   /** Opens an activity someone brought this person to, even while locked. */
   const bring = useCallback(
-    (id: string) =>
+    (id: string, options?: { placement?: ActivityOpenPlacement }) =>
       edit(
-        (layout, max) => openActivity(layout, id, { maxPanes: max }),
+        (layout, max) =>
+          openActivity(layout, id, {
+            maxPanes: max,
+            placement: options?.placement,
+          }),
         true,
         undefined,
         true
@@ -257,13 +266,26 @@ export function useStageLayout({
   );
 
   const open = useCallback(
-    (id: string, options?: Pick<OpenOptions, 'placement'>) =>
+    (
+      id: string,
+      options?: Pick<OpenOptions, 'placement'> & { force?: boolean }
+    ) =>
       edit(
         (layout, max) =>
-          openActivity(layout, id, { maxPanes: max, ...options }),
-        true
+          openActivity(layout, id, {
+            maxPanes: max,
+            placement: options?.placement,
+          }),
+        true,
+        undefined,
+        Boolean(options?.force)
       ),
     [edit]
+  );
+  const openWithPlacement = useCallback(
+    (input: OpenActivityInput) =>
+      open(input.id, { placement: input.placement, force: input.force }),
+    [open]
   );
   const close = useCallback(
     (id: string, options?: { force?: boolean }) =>
@@ -312,6 +334,8 @@ export function useStageLayout({
     focused: focusedActivity(shown),
     isOpen: (id: string) => isActivityOpen(shown, id),
     open,
+    /** Coordinated helper accepting `{ id, placement: 'only' | 'alongside', force? }`. */
+    openActivity: openWithPlacement,
     close,
     toggle,
     setStrip,

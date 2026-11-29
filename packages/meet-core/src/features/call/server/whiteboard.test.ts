@@ -489,11 +489,187 @@ describe('actions', () => {
   it('validates browser commands strictly', () => {
     const parse = mod.whiteboardActionSchema.safeParse;
     expect(parse({ action: 'join', boardId: b1 }).success).toBe(true);
+    expect(parse({ action: 'ensure' }).success).toBe(true);
+    expect(parse({ action: 'ensure', title: 'Sprint board' }).success).toBe(
+      true
+    );
     expect(parse({ action: 'join', boardId: b1, wsId }).success).toBe(false);
     expect(parse({ action: 'link', boardId: 'nope' }).success).toBe(false);
     expect(
       parse({ action: 'guest-access', boardId: b1, guestAccess: 'x' }).success
     ).toBe(false);
     expect(parse({ action: 'create', title: '  ' }).success).toBe(false);
+  });
+});
+
+describe('ensure', () => {
+  const seriesBoardId = '55555555-6666-4777-8888-999999999999';
+
+  it('reuses an existing linked meeting board without inserting a new one', async () => {
+    fx.rpc.mockImplementation(async (name: string) => {
+      if (name === 'list_meet_activity_instances') return [];
+      return {
+        id: 'inst-1',
+        ws_id: wsId,
+        series_key: `meeting:${meetingId}`,
+        activity_kind: 'board',
+        title: 'Plan',
+        external_resource_id: b1,
+        metadata: { guestAccess: 'view' },
+        is_active: true,
+        created_by: 'actor',
+        created_at: 't',
+        updated_at: 't',
+        last_opened_at: 't',
+      };
+    });
+    const result = await mod.runMeetingWhiteboardAction(member(), {
+      action: 'ensure',
+    });
+    expect(result).toEqual({
+      boardId: b1,
+      guestAccess: 'view',
+      reused: true,
+    });
+    expect(fx.inserted).toEqual([]);
+  });
+
+  it('reuses a persisted series board when this meeting has no linked boards yet', async () => {
+    fx.links = [];
+    fx.boards = [
+      {
+        id: seriesBoardId,
+        title: 'Weekly board',
+        archived_at: null,
+        updated_at: 't',
+      },
+    ];
+    fx.rpc.mockImplementation(async (name: string) => {
+      if (name === 'list_meet_activity_instances') {
+        return [
+          {
+            id: 'inst-series',
+            ws_id: wsId,
+            series_key: 'project:proj-1',
+            activity_kind: 'board',
+            title: 'Weekly board',
+            external_resource_id: seriesBoardId,
+            metadata: { guestAccess: 'draw' },
+            is_active: true,
+            created_by: 'actor',
+            created_at: 't',
+            updated_at: 't',
+            last_opened_at: 't',
+          },
+        ];
+      }
+      if (name === 'link_meet_whiteboard') return { guest_access: 'draw' };
+      return null;
+    });
+    const result = await mod.runMeetingWhiteboardAction(member(), {
+      action: 'ensure',
+    });
+    expect(result).toEqual({
+      boardId: seriesBoardId,
+      guestAccess: 'draw',
+      reused: true,
+    });
+    expect(fx.inserted).toEqual([]);
+    expect(fx.rpc).toHaveBeenCalledWith('link_meet_whiteboard', {
+      p_actor_id: 'actor',
+      p_meeting_id: meetingId,
+      p_whiteboard_id: seriesBoardId,
+      p_guest_access: 'draw',
+    });
+  });
+
+  it('auto-creates and links a fresh board when neither meeting nor series has one', async () => {
+    fx.links = [];
+    fx.boards = [];
+    fx.rpc.mockImplementation(async (name: string) => {
+      if (name === 'list_meet_activity_instances') return [];
+      if (name === 'link_meet_whiteboard') return { guest_access: 'view' };
+      if (name === 'upsert_meet_activity_instance') {
+        return {
+          id: 'inst-new',
+          ws_id: wsId,
+          series_key: `meeting:${meetingId}`,
+          activity_kind: 'board',
+          title: 'Kickoff',
+          external_resource_id: 'new-board',
+          metadata: { guestAccess: 'view' },
+          is_active: true,
+          created_by: 'actor',
+          created_at: 't',
+          updated_at: 't',
+          last_opened_at: 't',
+        };
+      }
+      return null;
+    });
+    const result = await mod.runMeetingWhiteboardAction(member(), {
+      action: 'ensure',
+      title: 'Kickoff',
+    });
+    expect(fx.inserted).toEqual([
+      { ws_id: wsId, creator_id: 'actor', title: 'Kickoff' },
+    ]);
+    expect(result).toEqual({
+      boardId: 'new-board',
+      guestAccess: 'view',
+      reused: false,
+    });
+  });
+
+  it('cleans up the duplicate board when a concurrent ensure wins the series slot', async () => {
+    fx.links = [];
+    fx.boards = [
+      {
+        id: seriesBoardId,
+        title: 'Winner',
+        archived_at: null,
+        updated_at: 't',
+      },
+    ];
+    fx.rpc.mockImplementation(async (name: string) => {
+      if (name === 'list_meet_activity_instances') return [];
+      if (name === 'link_meet_whiteboard') return { guest_access: 'view' };
+      if (name === 'upsert_meet_activity_instance') {
+        return {
+          id: 'inst-winner',
+          ws_id: wsId,
+          series_key: `meeting:${meetingId}`,
+          activity_kind: 'board',
+          title: 'Winner',
+          external_resource_id: seriesBoardId,
+          metadata: { guestAccess: 'view' },
+          is_active: true,
+          created_by: 'actor',
+          created_at: 't',
+          updated_at: 't',
+          last_opened_at: 't',
+        };
+      }
+      return null;
+    });
+    const result = await mod.runMeetingWhiteboardAction(member(), {
+      action: 'ensure',
+      title: 'Loser',
+    });
+    expect(result).toEqual({
+      boardId: seriesBoardId,
+      guestAccess: 'view',
+      reused: true,
+    });
+    expect(fx.deleted).toEqual(['new-board']);
+  });
+
+  it('rejects non-managers from ensuring a board', async () => {
+    await expect(
+      mod.runMeetingWhiteboardAction(member({ isHost: false }), {
+        action: 'ensure',
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(fx.inserted).toEqual([]);
   });
 });

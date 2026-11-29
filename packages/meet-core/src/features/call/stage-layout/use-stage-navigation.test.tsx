@@ -217,6 +217,28 @@ it('returns to the previous activity without notifying incoming navigation', () 
   expect(onNavigate).toHaveBeenCalledTimes(1);
 });
 
+it('replaces open activities when summoned with placement="only" and restores them on back()', () => {
+  act(() => {
+    stage.open('programming');
+    stage.open('document');
+  });
+  expect(stage.openIds).toEqual(['programming', 'document']);
+  const next = surfaceFromView({ surface: 'board' }, null);
+  let back: (() => void) | undefined;
+  act(() => {
+    back = navigation().apply(next, {
+      forced: true,
+      source,
+      placement: 'only',
+    })?.back;
+  });
+  expect(stage.openIds).toEqual(['board']);
+  expect(stage.focused).toBe('board');
+  act(() => back?.());
+  expect(stage.openIds).toEqual(['programming', 'document']);
+  expect(stage.focused).toBe('document');
+});
+
 it('lets a guest follow onto the Tuturuuu Whiteboard only when allowed', () => {
   const guest = { browse: true, account: false, tools: true, toolIds: [] };
   expect(canMirrorActivity('board', guest, false)).toBe(false);

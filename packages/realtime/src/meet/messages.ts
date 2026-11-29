@@ -94,6 +94,9 @@ export const MEET_NAVIGATION_MAX_TARGETS = 200;
 export const MEET_NAVIGATION_PLACEMENTS = ['only', 'alongside'] as const;
 export type MeetNavigationPlacement =
   (typeof MEET_NAVIGATION_PLACEMENTS)[number];
+export const MEET_ACTIVITY_PLACEMENTS = MEET_NAVIGATION_PLACEMENTS;
+export const meetActivityPlacementSchema = z.enum(MEET_ACTIVITY_PLACEMENTS);
+export type MeetActivityPlacement = MeetNavigationPlacement;
 
 const navigationRequestSchema = z
   .object({
@@ -110,7 +113,7 @@ const navigationRequestSchema = z
     /** The leader's stage arrangement; Follow mirrors it, Summon ignores it. */
     layout: meetStageLayoutSnapshotSchema.optional(),
     /** Summon only: show the activity alone or alongside what is open. */
-    placement: z.enum(MEET_NAVIGATION_PLACEMENTS).optional(),
+    placement: meetActivityPlacementSchema.optional(),
   })
   .refine((message) => message.mode === 'follow.stop' || !!message.targets, {
     message: 'targets are required',

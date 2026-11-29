@@ -21,6 +21,7 @@ import {
   toolIdOf,
 } from './activity-ids';
 import type { ActivityPresencePerson } from './activity-presence';
+import { ActivityInstanceSwitcher } from './activity-instance-switcher';
 import { mergedKindOf } from './merged-activities';
 import { type StageActivity, StageLayoutView } from './stage-layout-view';
 import type { ActivityPresentation } from './use-activity-presentation';
@@ -37,6 +38,7 @@ export function RoomStage({
   presentation,
   onCloseForEveryone,
   presenceByActivity,
+  instanceContext,
   roomTimer = null,
   tools,
   renderTool,
@@ -49,6 +51,13 @@ export function RoomStage({
   presentation?: ActivityPresentation;
   onCloseForEveryone?: (activityId: string) => void;
   presenceByActivity?: Record<string, readonly ActivityPresencePerson[]>;
+  /** Enables persisted activity instance switching in pane headers. */
+  instanceContext?: {
+    meetingId: string;
+    accountId: string;
+    canManage: boolean;
+    enabled: boolean;
+  };
   /** Meet UX v2's room timer, for the one Timer pane. */
   roomTimer?: RoomTimer | null;
   tools: readonly MeetToolDefinition[];
@@ -137,6 +146,21 @@ export function RoomStage({
         presentation={presentation}
         onCloseForEveryone={onCloseForEveryone}
         presenceByActivity={presenceByActivity}
+        renderPaneHeaderExtra={
+          instanceContext
+            ? (activity) => (
+                <ActivityInstanceSwitcher
+                  key={activity.id}
+                  meetingId={instanceContext.meetingId}
+                  accountId={instanceContext.accountId}
+                  activityId={activity.id}
+                  activityLabel={activity.title}
+                  canManage={instanceContext.canManage}
+                  enabled={instanceContext.enabled}
+                />
+              )
+            : undefined
+        }
       />
     </RoomTimerProvider>
   );

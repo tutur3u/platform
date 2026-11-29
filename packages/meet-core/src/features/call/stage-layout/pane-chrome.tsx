@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
 } from 'react';
 import { hasOwnFullscreen, viewOfActivity } from './activity-ids';
@@ -59,6 +60,7 @@ export function PaneChrome({
   onCloseForEveryone,
   onMinimize,
   onSwitcher,
+  headerExtra,
   presence = [],
 }: {
   pane: PaneNode;
@@ -90,6 +92,8 @@ export function PaneChrome({
   onMinimize?: () => void;
   /** Phone only: opens the sheet that switches between open activities. */
   onSwitcher?: () => void;
+  /** Optional control rendered in the pane header (e.g. series instance switcher). */
+  headerExtra?: ReactNode;
   /** Live participants currently in or following this pane's active activity. */
   presence?: readonly ActivityPresencePerson[];
 }) {
@@ -240,6 +244,7 @@ export function PaneChrome({
           ref={slotRef}
           className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden"
         />
+        {headerExtra}
         <ActivityPresenceRow activityId={pane.active} people={presence} />
         <PaneWindowActions
           title={active.title}
