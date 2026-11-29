@@ -26,6 +26,15 @@ describe('auth OAuth providers', () => {
     );
   });
 
+  it('adds no optional Google OAuth scopes to focused EduFest sign-in', () => {
+    // Supabase supplies email and profile. Exact options prevent accidental
+    // extra scopes or incremental grants on the shared Google login path.
+    expect(getAuthOAuthProviderOptions('google')).toEqual({
+      name: 'Google',
+      queryParams: { access_type: 'offline', prompt: 'select_account' },
+    });
+  });
+
   it('keeps an options entry for every advertised provider', () => {
     expect(Object.keys(AUTH_OAUTH_PROVIDER_OPTIONS).sort()).toEqual(
       [...AUTH_OAUTH_PROVIDERS, 'azure'].sort()
