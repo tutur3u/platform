@@ -1,7 +1,9 @@
+import { normalizeHostname } from '@tuturuuu/utils/public-url-policy';
+
 export function getYouTubeEmbedUrl(value: string) {
   try {
     const url = new URL(value);
-    const hostname = url.hostname.replace(/^www\./u, '').toLowerCase();
+    const hostname = normalizeHostname(url.hostname).replace(/^www\./u, '');
     let videoId: string | null = null;
 
     if (hostname === 'youtu.be') {

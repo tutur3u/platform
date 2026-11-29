@@ -250,9 +250,12 @@ function seoContractStep(files) {
 
 function publicFetchWorkerStep(files) {
   const inputs = [
-    /^packages\/utils\/(?:package\.json|src\/(?:public-fetch\/server|public-url-policy|read-bounded-response)\.ts|test\/public-fetch-workerd\.test\.mjs)$/,
+    /^packages\/utils\/(?:package\.json|vitest\.config\.ts)$/,
+    /^packages\/utils\/src\/(?:public-fetch\/(?:deadline|destination|server|worker-dns)|public-url-policy|read-bounded-response)\.ts$/,
+    /^packages\/utils\/test\/public-fetch-workerd(?:\.test|-egress)\.mjs$/,
     /^packages\/ai\/src\/chat-sdk\/zalo-personal-attachment\.ts$/,
     /^apps\/(?:admin|web)\/src\/lib\/(?:ai-agents\/external-chat-attachments\.ts|chat\/link-preview\.ts|managed-cron\/|external-projects\/managed-asset-)/,
+    /^apps\/web\/src\/lib\/(?:cite\/metadata-network|external-chat\/safe-control-request)\.ts$/,
     /^apps\/(?:admin\/void\.config\.ts|web\/cloudflare(?:\.config\.ts|\/vinext\/.*workers-fetch.*\.ts))$/,
     /^\.github\/workflows\/(?:infrastructure-cloudflare|web-vinext-families-build)\.yaml$/,
     /^scripts\/check-changed\/ci-contracts\.js$/,

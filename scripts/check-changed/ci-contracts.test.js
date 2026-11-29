@@ -410,3 +410,42 @@ test('catalog coverage runs a single named Vitest file', () => {
   assert.ok(related.args.includes('--exclude'));
   assert.ok(related.args.includes('src/catalog.test.ts'));
 });
+
+const publicFetchWorkerInputs = [
+  'packages/utils/src/public-fetch/server.ts',
+  'packages/utils/src/public-fetch/deadline.ts',
+  'packages/utils/src/public-fetch/destination.ts',
+  'packages/utils/src/public-fetch/worker-dns.ts',
+  'packages/utils/src/public-url-policy.ts',
+  'packages/utils/src/read-bounded-response.ts',
+  'packages/utils/test/public-fetch-workerd-egress.mjs',
+  'packages/utils/vitest.config.ts',
+  'apps/web/src/lib/cite/metadata-network.ts',
+  'apps/web/src/lib/external-chat/safe-control-request.ts',
+];
+
+for (const file of publicFetchWorkerInputs) {
+  test(`the public fetch workerd suite follows ${file}`, () => {
+    for (const status of ['M', 'D']) {
+      const step = plan(file, status).find(
+        ({ id }) => id === 'vitest:public-fetch-workerd'
+      );
+      assert.deepEqual(step?.explicitVitestTests, [
+        'test/public-fetch-workerd.test.mjs',
+      ]);
+    }
+  });
+}
+
+test('unrelated utility and app files skip the public fetch workerd suite', () => {
+  for (const file of [
+    'packages/utils/src/public-fetch/server.test.ts',
+    'packages/utils/src/retired-app-hosts.ts',
+    'apps/web/src/lib/chat/moderation.ts',
+  ]) {
+    assert.ok(
+      !plan(file).some(({ id }) => id === 'vitest:public-fetch-workerd'),
+      file
+    );
+  }
+});

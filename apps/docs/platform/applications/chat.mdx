@@ -78,6 +78,14 @@ attachment path ownership, message ownership, reaction limits, search scoping,
 read state, and audit metadata. When adding behavior, extend the private RPC
 surface first and keep the web route as a thin auth/validation wrapper.
 
+## YouTube link previews
+
+Workspace Chat and the standalone web Chat app embed videos from supported
+YouTube hosts. Host matching ignores letter case and a trailing DNS dot.
+Look-alike domains cannot produce a YouTube embed and follow the ordinary link
+preview flow. Regression coverage lives in `message-youtube.test.ts` in the shared
+UI package.
+
 ## Attachments
 
 Chat attachments use the existing workspace storage provider rather than a

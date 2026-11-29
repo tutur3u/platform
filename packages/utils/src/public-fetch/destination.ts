@@ -76,9 +76,13 @@ export async function resolvePublicUrlRecords(
     : resolvePublicHost
 ) {
   validatePublicUrl(url, validation);
-  const { errors, normalizeHostname, resolvedIpOptions } = validation;
+  const {
+    errors,
+    normalizeHostname: normalizeLookupHostname,
+    resolvedIpOptions,
+  } = validation;
   const records = await resolveHost(
-    normalizeHostname ? normalizeIpLiteral(url.hostname) : url.hostname
+    normalizeLookupHostname ? normalizeIpLiteral(url.hostname) : url.hostname
   );
   const vetted = validateResolvedRecords(records, errors, resolvedIpOptions);
   if (validation.ipv4Only)
