@@ -1,3 +1,4 @@
+import { readExternalSessionState } from './external-session-state';
 import type { AppCoordinationTokenClaims } from '@tuturuuu/auth/app-coordination';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { wasIssuedBeforeSecretRotation } from '@tuturuuu/utils/external-app-registry-policy';
@@ -32,7 +33,7 @@ function assertRead(error: { message: string } | null) {
  * canonical project. Unlike the delivery-side binding resolver, every failed
  * read throws, so an outage is never mistaken for an unlinked workspace.
  */
-async function isLinkedByExternalProject(
+export async function isLinkedByExternalProject(
   admin: TypedSupabaseClient,
   workspaceId: string,
   appId: string
@@ -112,6 +113,17 @@ export async function checkRefreshGrant(
   }
   if (wasIssuedBeforeSecretRotation(claims, app.secretIssuedAt)) {
     return 'revoked';
+  }
+
+  if (claims.origin_session_id) {
+    const state = await readExternalSessionState(
+      admin,
+      claims.sub,
+      claims.origin_session_id,
+      claims.workspace_id
+    );
+    if (!state.ok) return 'unavailable';
+    if (!state.session) return 'revoked';
   }
 
   const workspaceId = claims.workspace_id;

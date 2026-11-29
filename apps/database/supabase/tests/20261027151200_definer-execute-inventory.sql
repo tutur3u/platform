@@ -553,7 +553,11 @@ INSERT INTO definer_added_later VALUES
   ('public.list_workspace_secret_config(uuid)'),
   -- apps/database/supabase/migrations/20261126170028_add_workspace_review_plan_grants.sql
   ('public.create_workspace_review_plan_grant(uuid,uuid,uuid,public.workspace_product_tier,text,timestamptz)'),
-  ('public.revoke_workspace_review_plan_grant(uuid,uuid,uuid)');
+  ('public.revoke_workspace_review_plan_grant(uuid,uuid,uuid)'),
+  ('public.read_external_app_google_flow(text)'),
+  ('public.record_external_app_google_login(uuid,uuid)'),
+  ('public.get_external_app_session_state(uuid,uuid,uuid)'),
+  ('public.revoke_external_app_origin_session(uuid,uuid)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

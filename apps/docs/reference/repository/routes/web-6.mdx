@@ -14,6 +14,12 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/worlds/draft` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/worlds/draft/route.ts) |
+| `/api/v1/workspaces/[wsId]/worlds/generation` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/worlds/generation/route.ts) |
+| `/api/v1/workspaces/limits` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/limits/route.ts) |
+| `/api/v1/workspaces/personal` | PATCH, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/personal/route.ts) |
+| `/api/v1/workspaces` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/route.ts) |
+| `/api/v1/workspaces/team` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/team/route.ts) |
 | `/api/v2/workspaces/[wsId]/migrate/[module]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v2/workspaces/%5BwsId%5D/migrate/%5Bmodule%5D/route.ts) |
 | `/api/v2/workspaces/[wsId]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v2/workspaces/%5BwsId%5D/route.ts) |
 | `/api/workspaces/[wsId]/accept-invite` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/%5BwsId%5D/accept-invite/route.ts) |

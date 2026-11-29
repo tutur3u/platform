@@ -38,6 +38,7 @@
   "public",
   "rate-limit-appeals",
   "realtime",
+  "shortener",
   "sso",
   "storage",
   "topic-announcement-verifications",

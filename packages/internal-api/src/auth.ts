@@ -207,6 +207,7 @@ export interface ApproveMfaMobileApprovalResponse {
 }
 
 export interface CreateCrossAppReturnUrlPayload {
+  shareProfile?: true;
   /** RFC 7636 S256 challenge forwarded from the login redirect. */
   codeChallenge?: string;
   codeChallengeMethod?: string;

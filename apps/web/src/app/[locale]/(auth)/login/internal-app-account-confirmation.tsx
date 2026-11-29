@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+
 import type { WebAccountSummary } from '@tuturuuu/internal-api/auth';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
@@ -48,6 +50,7 @@ export function InternalAppAccountConfirmation({
   switchingAccountId: string | null;
 }) {
   const t = useTranslations();
+  const shareProfile = useSearchParams()?.get('shareProfile') === '1';
   const controlsDisabled = confirming || switchingAccountId !== null;
 
   if (profileState === 'loading') {
@@ -104,6 +107,12 @@ export function InternalAppAccountConfirmation({
         detail={showCurrentEmail ? currentEmail : null}
         name={currentAccountName}
       />
+
+      {shareProfile && (
+        <p className="text-muted-foreground text-sm">
+          {t('login.external_profile_consent', { app: appName })}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2.5">
         <Button

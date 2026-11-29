@@ -1,3 +1,4 @@
+import { createExternalSessionTransfer } from '@/lib/auth/external-session-transfer';
 import {
   createMastermindHandoffIssuerProof,
   MASTERMIND_APEX_CALLBACK,
@@ -43,6 +44,7 @@ const returnUrlSchema = z.object({
   codeChallengeMethod: z.string().max(16).optional(),
   /** The account the user confirmed; a different session never mints. */
   expectedUserId: z.string().max(64).optional(),
+  shareProfile: z.literal(true).optional(),
   generateToken: z.boolean().optional().default(true),
   /**
    * Seconds: the minted session must carry a second-factor proof no older
@@ -332,6 +334,18 @@ export async function createCrossAppReturn(
     p_session_data: {
       ...(aiConsentTransfer ? { aiConsentTransfer } : {}),
       ...(assuranceTransfer ? { assuranceTransfer } : {}),
+      ...(boundChallenge && target.kind === 'external' && sessionClaims
+        ? createExternalSessionTransfer(
+            user.id,
+            target.targetApp,
+            sessionClaims.session_id,
+            boundChallenge.codeChallenge,
+            parsed.data.shareProfile === true &&
+              parsed.data.expectedUserId === user.id &&
+              !request.headers.has('authorization') &&
+              request.headers.get('sec-fetch-site') === 'same-origin'
+          )
+        : {}),
       email: user.email ?? null,
       ...(mfaTransfer ? { mfaTransfer } : {}),
     },

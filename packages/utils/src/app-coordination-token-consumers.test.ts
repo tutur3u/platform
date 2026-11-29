@@ -56,6 +56,16 @@ const REVIEWED_CONSUMERS: Record<string, { calls: number; gates: string[] }> = {
     calls: 1,
     gates: ['claims.target_app !== targetApp', 'APP_TOKEN_REFRESH_SCOPE'],
   },
+  // The registered app can read or revoke a session bound to its own login
+  // handoff. Only revoke also accepts refresh credentials.
+  'apps/web/src/lib/auth/external-session-http.ts': {
+    calls: 1,
+    gates: [
+      'claims?.origin_session_id',
+      'claims.target_app !== appId',
+      'APP_TOKEN_REFRESH_SCOPE',
+    ],
+  },
   // Native mobile client credential: never authenticates; it only clears the
   // browser-shape mutation heuristic for an already-verified Supabase bearer.
   'apps/web/src/lib/auth/mobile-client-credential.ts': {
@@ -187,7 +197,7 @@ describe('app-coordination token consumers', () => {
   it('never aliases the verifier or its transfer counterpart', () => {
     for (const file of files) {
       expect(read(file), file).not.toMatch(
-        /\b(?:verifyAppCoordinationToken|verifySessionAssuranceTransferToken|createSessionAssuranceTransferToken)\s+as\b/u
+        /\b(?:verifyAppCoordinationToken|verifySessionAssuranceTransferToken|createSessionAssuranceTransferToken|createExternalSessionTransferToken|verifyExternalSessionTransferToken)\s+as\b/u
       );
     }
   });
@@ -200,6 +210,19 @@ describe('app-coordination token consumers', () => {
     expect(users).toEqual([TOKEN_MODULE, TRANSFER_MODULE]);
     expect(
       count(read(TRANSFER_MODULE), /\bverifySessionAssuranceTransferToken\(/gu)
+    ).toBe(1);
+  });
+
+  it('confines external session transfer minting and verification to the PKCE handoff', () => {
+    const pattern =
+      /\b(?:createExternalSessionTransferToken|verifyExternalSessionTransferToken|EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE)\b|external_session_transfer/u;
+    const transfer = 'apps/web/src/lib/auth/external-session-transfer.ts';
+    expect(files.filter((file) => pattern.test(read(file))).sort()).toEqual([
+      transfer,
+      TOKEN_MODULE,
+    ]);
+    expect(
+      count(read(transfer), /\bverifyExternalSessionTransferToken\(/gu)
     ).toBe(1);
   });
 

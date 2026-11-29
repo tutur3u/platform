@@ -1,3 +1,7 @@
+import {
+  readGoogleLoginFlow,
+  recordGoogleLogin,
+} from '@/lib/auth/external-google-login';
 import { normalizeAuthRedirectPath } from '@tuturuuu/auth/proxy';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { MAX_NAME_LENGTH, MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
@@ -246,6 +250,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     };
     try {
       // Exchange the code for a session
+      const googleActor = await readGoogleLoginFlow(_code);
       const exchangeResult = await supabase.auth.exchangeCodeForSession(_code);
       if (exchangeResult?.error) {
         throw exchangeResult.error;
@@ -261,6 +266,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const loginUrl = new URL('/login', redirectOrigin);
         loginUrl.searchParams.set('error', 'azure_tenant_restricted');
         return NextResponse.redirect(loginUrl);
+      }
+      const session = exchangeResult?.data?.session;
+      if (googleActor && session?.user.id === googleActor) {
+        await recordGoogleLogin(supabase, session.access_token, googleActor);
       }
     } catch (error) {
       if (sessionExchanged) await clearLocalSession();
@@ -319,6 +328,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const loginUrl = new URL('/login', redirectOrigin);
         loginUrl.searchParams.set('returnUrl', validated.url);
         copyCrossAppPkceParams(requestUrl.searchParams, loginUrl);
+        if (requestUrl.searchParams.get('shareProfile') === '1') {
+          loginUrl.searchParams.set('shareProfile', '1');
+        }
         return NextResponse.redirect(loginUrl);
       }
 

@@ -1098,3 +1098,40 @@ create billable work. A finite row lifetime does not bound total ingress, entity
 count or account spend. Verify applicable alerts and an independent operator stop
 before certifying this service's cost controls; do not configure production
 billing or resources merely to qualify an adoption candidate.
+
+## Verify an external app session
+
+Use server-to-server requests for the external session endpoints. App secrets
+and access tokens belong on the relying app's server. Start a fresh S256
+handoff to obtain a token bound to the originating Tuturuuu login.
+
+- **Introspect** with `POST /api/v1/auth/app-token/introspect` and JSON
+  `{appId, appSecret, token, workspaceId}`. Use the workspace UUID from token
+  exchange. An active response includes `userId`, `workspaceId`, `role`
+  (`MEMBER` or `GUEST`), `roleIds`, `authentication`, and `expiresAt`
+  (an ISO 8601 UTC deadline). Use the registered workspace's role IDs to
+  decide application privileges. Cache decisions privately by app, token,
+  and workspace until the earlier of local eviction or `expiresAt`. The
+  freshness budget is at most 60 seconds. Verify again for sensitive writes.
+  Deny access on an inactive response or an unsuccessful request.
+- **Revoke** with `POST /api/v1/auth/app-token/revoke` and JSON
+  `{appId, appSecret, token}`. A bound access or refresh token revokes the
+  originating login and invalidates linked sessions that check introspection.
+  Clear the relying app's local session and cached decisions on logout. Each
+  relying app observes remote revocation at its next introspection check.
+- **Read the user's own profile** with
+  `POST /api/v1/auth/app-token/userinfo`, header `Authorization: Bearer <token>`,
+  and JSON `{appId, appSecret}`. GET accepts `X-App-Id` and `X-App-Secret`
+  headers with the same bearer. Register and request `profile` and `email`,
+  and add `shareProfile=1` to the Tuturuuu login URL to show the sharing
+  terms before account confirmation. UserInfo also supports a workspace-free
+  sign-in. Fields are `userId`, `displayName`, `avatarUrl`, `email`,
+  `emailVerified`, and `authentication`. Profile fields can be null.
+  Introspection accepts `includeProfile: true` for the same profile in
+  `profile`. Keep profile responses private and honor `Cache-Control: no-store`.
+
+The signed access token can carry `authentication` with `provider` and
+`authenticatedAt`. Google evidence comes from the Auth flow consumed by the
+PKCE callback. Password and magic-link events come from the originating
+session's authentication records. Treat missing evidence as unknown. Profile
+checks apply to every supported sign-in method.

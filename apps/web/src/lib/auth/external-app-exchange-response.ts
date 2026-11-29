@@ -1,4 +1,7 @@
-import { createAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
+import {
+  type AppAuthenticationEvent,
+  createAppCoordinationToken,
+} from '@tuturuuu/auth/app-coordination';
 import type { AppCoordinationSessionPolicy } from '@tuturuuu/auth/app-session-policy';
 import type { MfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
 import type { SessionAssurance } from '@tuturuuu/utils/session-assurance';
@@ -62,10 +65,12 @@ export function getExternalAppBearerLifetime(
 
 export function createExchangeTokenBody({
   assurance,
+  authentication,
   email,
   maxBearerTtlSeconds,
   mfa,
   normalizedWorkspaceId,
+  originSessionId,
   policy,
   boundOnRefresh = false,
   refreshFamily = newRefreshFamily(),
@@ -76,11 +81,13 @@ export function createExchangeTokenBody({
 }: {
   /** Server-verified session assurance; null when unknown (treat as aal1). */
   assurance?: SessionAssurance | null;
+  authentication?: AppAuthenticationEvent;
   email: string | null;
   /** The app registry's bearer cap; null or omitted applies the policy TTL. */
   maxBearerTtlSeconds?: number | null;
   mfa: MfaSessionProof | null;
   normalizedWorkspaceId?: string | null;
+  originSessionId?: string;
   policy: AppCoordinationSessionPolicy;
   /** Marks the rotated refresh token's family as bound on refresh. */
   boundOnRefresh?: boolean;
@@ -108,10 +115,12 @@ export function createExchangeTokenBody({
     : getExternalAppBearerLifetime(policy, maxBearerTtlSeconds);
   const accessToken = createAppCoordinationToken({
     ...assuranceClaims,
+    authentication,
     email,
     mfa: mfa ?? undefined,
     expiresInSeconds: bearerLifetime.ttlSeconds,
     originApp: 'web',
+    originSessionId,
     scopes: issuedScopes,
     targetApp,
     userId,
@@ -125,7 +134,13 @@ export function createExchangeTokenBody({
         mfa: mfa ?? undefined,
         expiresInSeconds: policy.internalAppRefreshTtlSeconds,
         originApp: 'web',
-        scopes: refreshTokenScopes(refreshFamily, boundOnRefresh),
+        originSessionId,
+        scopes: [
+          ...refreshTokenScopes(refreshFamily, boundOnRefresh),
+          ...issuedScopes.filter(
+            (scope) => scope === 'profile' || scope === 'email'
+          ),
+        ],
         targetApp,
         userId,
         workspaceId: normalizedWorkspaceId ?? undefined,

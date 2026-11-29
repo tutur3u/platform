@@ -712,7 +712,22 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/auth/app-token/introspect"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/auth/app-token/invitation-decision"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/auth/app-token/revoke"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/auth/app-token/userinfo"
     },
     {
       "family": "api-core",
@@ -1507,6 +1522,16 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/shortener/links/[linkId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/shortener/links"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/sso/saml/[clientId]/metadata"
     },
     {
@@ -1823,6 +1848,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/api-keys/[[...segments]]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/app-access"
     },
     {
       "family": "api-core",

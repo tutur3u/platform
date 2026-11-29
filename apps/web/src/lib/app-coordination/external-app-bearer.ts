@@ -2,6 +2,7 @@ import type { AppCoordinationTokenClaims } from '@tuturuuu/auth/app-coordination
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { wasIssuedBeforeSecretRotation } from '@tuturuuu/utils/external-app-registry-policy';
 import { NextResponse } from 'next/server';
+import { readExternalSessionState } from '@/lib/auth/external-session-state';
 import {
   type ExternalAppRegistration,
   getExternalAppById,
@@ -12,7 +13,14 @@ export { wasIssuedBeforeSecretRotation } from '@tuturuuu/utils/external-app-regi
 export type ExternalAppBearerRejection =
   | 'app_disabled'
   | 'lookup_failed'
-  | 'secret_rotated';
+  | 'secret_rotated'
+  | 'session_revoked';
+
+type ExternalAppBearerIdentity = Pick<
+  AppCoordinationTokenClaims,
+  'iat' | 'target_app' | 'origin_session_id' | 'workspace_id'
+> &
+  Partial<Pick<AppCoordinationTokenClaims, 'sub'>>;
 
 export type ExternalAppBearerIssuerCheck =
   | { app: ExternalAppRegistration; ok: true }
@@ -28,7 +36,7 @@ export async function verifyExternalAppBearerIssuer({
   claims,
 }: {
   admin: TypedSupabaseClient;
-  claims: Pick<AppCoordinationTokenClaims, 'iat' | 'target_app'>;
+  claims: ExternalAppBearerIdentity;
 }): Promise<ExternalAppBearerIssuerCheck> {
   let app: ExternalAppRegistration | null;
 
@@ -51,6 +59,20 @@ export async function verifyExternalAppBearerIssuer({
     return { ok: false, reason: 'secret_rotated' };
   }
 
+  if (claims.origin_session_id) {
+    if (!claims.sub) return { ok: false, reason: 'session_revoked' };
+    const state = await readExternalSessionState(
+      admin,
+      claims.sub,
+      claims.origin_session_id,
+      claims.workspace_id
+    );
+    if (!state.ok) return { ok: false, reason: 'lookup_failed' };
+    if (!state.session || (claims.workspace_id && !state.session.role)) {
+      return { ok: false, reason: 'session_revoked' };
+    }
+  }
+
   return { app, ok: true };
 }
 
@@ -60,6 +82,7 @@ const REJECTION_RESPONSES: Record<
 > = {
   // Same answer as an expired bearer, so clients refresh with the new secret.
   secret_rotated: { error: 'Unauthorized', status: 401 },
+  session_revoked: { error: 'Unauthorized', status: 401 },
   app_disabled: { error: 'Forbidden', status: 403 },
   lookup_failed: { error: 'Failed to verify app', status: 500 },
 };
@@ -74,7 +97,7 @@ export function externalAppBearerRejectionResponse(
 /** Returns the denial response for a stale bearer, or null when it may proceed. */
 export async function rejectStaleExternalAppBearer(
   admin: TypedSupabaseClient,
-  claims: Pick<AppCoordinationTokenClaims, 'iat' | 'target_app'>
+  claims: ExternalAppBearerIdentity
 ) {
   const check = await verifyExternalAppBearerIssuer({ admin, claims });
   return check.ok ? null : externalAppBearerRejectionResponse(check.reason);
@@ -86,7 +109,7 @@ export async function rejectStaleExternalAppBearer(
  */
 export async function requireLiveExternalApp(
   admin: TypedSupabaseClient,
-  claims: Pick<AppCoordinationTokenClaims, 'iat' | 'target_app'>
+  claims: ExternalAppBearerIdentity
 ) {
   const check = await verifyExternalAppBearerIssuer({ admin, claims });
   return check.ok

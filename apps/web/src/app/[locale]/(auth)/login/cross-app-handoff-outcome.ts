@@ -90,10 +90,14 @@ export function buildHandoffRequest(
   returnUrl: string,
   confirmedReturnKey: string | null
 ) {
+  const expectedUserId = getConfirmedUserId(confirmedReturnKey, returnUrl);
   return {
     ...getCrossAppPkceParams(searchParams),
     ...getRequestedMfaMaxAge(searchParams),
-    expectedUserId: getConfirmedUserId(confirmedReturnKey, returnUrl),
+    expectedUserId,
+    ...(expectedUserId && searchParams.get('shareProfile') === '1'
+      ? { shareProfile: true as const }
+      : {}),
     returnUrl,
   };
 }

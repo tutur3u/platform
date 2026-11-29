@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
@@ -90,11 +92,12 @@ export function FocusedContinueStep({
   session: { avatarUrl: string | null; name: string | null } | null;
 }) {
   const t = useTranslations();
+  const shareProfile = useSearchParams()?.get('shareProfile') === '1';
   // Cancel unmounts on press; hand focus to Continue so a keyboard user
   // lands on the next action instead of the page body.
   const focusContinueRef = useRef(false);
   const auto = useAutoContinue({
-    eligible: autoContinue && canContinue && !busy,
+    eligible: autoContinue && !shareProfile && canContinue && !busy,
     onContinue,
   });
   const name = getDisplayName({
@@ -112,6 +115,11 @@ export function FocusedContinueStep({
       {accountLink && (
         <p className="text-balance text-center text-muted-foreground text-sm">
           {t('login.account_link_notice', { app: appName })}
+        </p>
+      )}
+      {shareProfile && (
+        <p className="text-muted-foreground text-sm">
+          {t('login.external_profile_consent', { app: appName })}
         </p>
       )}
       <div className="flex flex-col gap-3">

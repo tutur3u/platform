@@ -14,11 +14,17 @@ const DEFAULT_EXPIRES_IN_SECONDS = 8 * 60 * 60;
 const LOCAL_DEVELOPMENT_SECRET =
   'tuturuuu-local-development-app-coordination-secret';
 
+export type AppAuthenticationEvent = {
+  provider: 'google' | 'password' | 'magiclink';
+  authenticatedAt: string;
+};
+
 export type AppCoordinationTokenClaims = {
   /** Supabase assurance level of the session the token was issued from. */
   aal?: SessionAssuranceLevel;
   amr?: string[];
   aud: typeof TOKEN_AUDIENCE;
+  authentication?: AppAuthenticationEvent;
   email: string | null;
   exp: number;
   iat: number;
@@ -27,6 +33,7 @@ export type AppCoordinationTokenClaims = {
   mfa?: MfaSessionProof;
   origin_app: string;
   scopes: string[];
+  origin_session_id?: string;
   sub: string;
   target_app: string;
   typ: 'app_coordination';
@@ -58,23 +65,34 @@ export type ExternalLinkReadTokenClaims = Omit<
   'typ'
 > & { typ: typeof EXTERNAL_LINK_READ_TOKEN_TYPE };
 
+const EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE = 'external_session_transfer';
+
+type ExternalSessionTransferTokenClaims = Omit<
+  AppCoordinationTokenClaims,
+  'typ'
+> & { typ: typeof EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE };
+
 type TokenType =
   | AppCoordinationTokenClaims['typ']
   | ExternalLinkReadTokenClaims['typ']
+  | ExternalSessionTransferTokenClaims['typ']
   | SessionAssuranceTransferTokenClaims['typ'];
 type TokenClaims =
   | AppCoordinationTokenClaims
   | ExternalLinkReadTokenClaims
+  | ExternalSessionTransferTokenClaims
   | SessionAssuranceTransferTokenClaims;
 type TokenOptions = { now?: Date; secret?: string };
 
 export type AppCoordinationTokenPayload = {
+  authentication?: AppAuthenticationEvent;
   aal?: SessionAssuranceLevel;
   amr?: string[];
   email?: string | null;
   expiresInSeconds?: number;
   mfa?: MfaSessionProof;
   originApp?: string;
+  originSessionId?: string;
   scopes?: string[];
   targetApp: string;
   userId: string;
@@ -312,12 +330,22 @@ function isClaims(value: unknown, typ: TokenType): value is TokenClaims {
     (claims.aal === undefined || isSessionAssuranceLevel(claims.aal)) &&
     (claims.amr === undefined ||
       (claims.aal !== undefined && isSessionAmr(claims.amr))) &&
+    (claims.authentication === undefined ||
+      (claims.authentication !== null &&
+        typeof claims.authentication === 'object' &&
+        ['google', 'password', 'magiclink'].includes(
+          claims.authentication.provider
+        ) &&
+        typeof claims.authentication.authenticatedAt === 'string' &&
+        Number.isFinite(Date.parse(claims.authentication.authenticatedAt)))) &&
     claims.typ === typ &&
     claims.iss === TOKEN_ISSUER &&
     claims.aud === TOKEN_AUDIENCE &&
     typeof claims.sub === 'string' &&
     typeof claims.target_app === 'string' &&
     typeof claims.origin_app === 'string' &&
+    (claims.origin_session_id === undefined ||
+      isTokenWorkspaceId(claims.origin_session_id)) &&
     typeof claims.iat === 'number' &&
     typeof claims.exp === 'number' &&
     typeof claims.jti === 'string' &&
@@ -389,6 +417,24 @@ export function verifyExternalLinkReadToken(
     | { error: string; ok: false };
 }
 
+export function createExternalSessionTransferToken(
+  payload: AppCoordinationTokenPayload,
+  options: TokenOptions = {}
+) {
+  return signToken(payload, EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE, options);
+}
+
+export function verifyExternalSessionTransferToken(
+  token: string,
+  options: TokenOptions = {}
+):
+  | { claims: ExternalSessionTransferTokenClaims; ok: true }
+  | { error: string; ok: false } {
+  return verifyToken(token, EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE, options) as
+    | { claims: ExternalSessionTransferTokenClaims; ok: true }
+    | { error: string; ok: false };
+}
+
 function signToken(
   payload: AppCoordinationTokenPayload,
   typ: TokenType,
@@ -409,6 +455,11 @@ function signToken(
     !isTokenWorkspaceId(payload.workspaceId)
   )
     throw new Error('Invalid token workspace ID');
+  if (
+    payload.originSessionId !== undefined &&
+    !isTokenWorkspaceId(payload.originSessionId)
+  )
+    throw new Error('Invalid originating session ID');
   const secret = getSigningSecret(options.secret);
   const nowSeconds = Math.floor((options.now ?? new Date()).getTime() / 1000);
   const expiresInSeconds =
@@ -421,6 +472,9 @@ function signToken(
     ...(payload.aal ? { aal: payload.aal } : {}),
     ...(payload.aal && payload.amr?.length ? { amr: payload.amr } : {}),
     aud: TOKEN_AUDIENCE,
+    ...(payload.authentication
+      ? { authentication: payload.authentication }
+      : {}),
     email: payload.email ?? null,
     exp: nowSeconds + expiresInSeconds,
     iat: nowSeconds,
@@ -428,6 +482,9 @@ function signToken(
     jti: randomUUID(),
     ...(payload.mfa ? { mfa: payload.mfa } : {}),
     origin_app: payload.originApp ?? 'web',
+    ...(payload.originSessionId
+      ? { origin_session_id: payload.originSessionId }
+      : {}),
     scopes: payload.scopes ?? [],
     sub: payload.userId,
     target_app: payload.targetApp,

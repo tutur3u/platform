@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 952,
+    "total": 958,
     "categories": {
-      "api": 741,
+      "api": 747,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 940 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 946 }
   },
   "routes": [
     {
@@ -2366,8 +2366,32 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/auth/app-token/introspect",
+      "source": "apps/web/src/app/api/v1/auth/app-token/introspect/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/auth/app-token/invitation-decision",
       "source": "apps/web/src/app/api/v1/auth/app-token/invitation-decision/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/auth/app-token/revoke",
+      "source": "apps/web/src/app/api/v1/auth/app-token/revoke/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/auth/app-token/userinfo",
+      "source": "apps/web/src/app/api/v1/auth/app-token/userinfo/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -3878,6 +3902,22 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/shortener/links/[linkId]",
+      "source": "apps/web/src/app/api/v1/shortener/links/[linkId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/shortener/links",
+      "source": "apps/web/src/app/api/v1/shortener/links/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/sso/saml/[clientId]/metadata",
       "source": "apps/web/src/app/api/v1/sso/saml/[clientId]/metadata/route.ts",
       "category": "api",
@@ -4392,6 +4432,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/api-keys/[[...segments]]",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/api-keys/[[...segments]]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/app-access",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

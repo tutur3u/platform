@@ -6525,6 +6525,44 @@ export type Database = {
         };
         Relationships: [];
       };
+      external_app_login_events: {
+        Row: {
+          authenticated_at: string;
+          provider: string;
+          session_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          authenticated_at: string;
+          provider: string;
+          session_id: string;
+        };
+        Update: {
+          authenticated_at?: string;
+          provider?: string;
+          session_id?: string;
+        };
+        Relationships: [];
+      };
+      external_app_session_cutoffs: {
+        Row: {
+          revoked_at: string;
+          user_id: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          revoked_at: string;
+          user_id: string;
+          ws_id: string;
+        };
+        Update: {
+          revoked_at?: string;
+          user_id?: string;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       external_chat_binding_credentials: {
         Row: {
           configuration_revision: number;
@@ -63892,6 +63930,14 @@ export type Database = {
         };
         Returns: number;
       };
+      get_external_app_session_state: {
+        Args: {
+          p_session_id: string;
+          p_user_id: string;
+          p_workspace_id?: string;
+        };
+        Returns: Json;
+      };
       get_external_project_storage_analytics: {
         Args: { p_adapter: string; p_ws_id: string };
         Returns: Json;
@@ -66251,6 +66297,10 @@ export type Database = {
         };
         Returns: string;
       };
+      read_external_app_google_flow: {
+        Args: { p_code: string };
+        Returns: string;
+      };
       reattach_platform_entity_creation_limit_trigger: {
         Args: { p_target_table: string };
         Returns: undefined;
@@ -66292,6 +66342,10 @@ export type Database = {
           p_raw_notification?: Json;
         };
         Returns: string;
+      };
+      record_external_app_google_login: {
+        Args: { p_session_id: string; p_user_id: string };
+        Returns: undefined;
       };
       record_habit_tracker_entry_with_receipt: {
         Args: {
@@ -66606,6 +66660,10 @@ export type Database = {
         Returns: undefined;
       };
       revoke_all_other_sessions: { Args: { user_id: string }; Returns: number };
+      revoke_external_app_origin_session: {
+        Args: { p_session_id: string; p_user_id: string };
+        Returns: boolean;
+      };
       revoke_user_session: {
         Args: { session_id: string; target_user_id: string };
         Returns: boolean;

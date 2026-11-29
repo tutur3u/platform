@@ -11048,6 +11048,7 @@
     "email_step_title": "Bắt đầu bằng email",
     "email_username_placeholder": "Nhập email hoặc tên người dùng của bạn",
     "enter_authenticator_code": "Nhập mã từ ứng dụng xác thực của bạn.",
+    "external_profile_consent": "Khi tiếp tục, bạn cho phép {app} đọc tên hiển thị, ảnh đại diện và email đã xác minh của bạn trên Tuturuuu.",
     "failed": "Thất bại!",
     "failed_to_send": "Không thể gửi mã xác thực.",
     "failed_to_verify": "Không thể xác thực địa chỉ email của bạn.",

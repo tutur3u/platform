@@ -1,4 +1,8 @@
-import { createAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
+import type { AppAuthenticationEvent } from '@tuturuuu/auth/app-coordination';
+import { createPendingInvitationResponse } from '@/lib/auth/external-app-pending-invitation';
+import { createHash } from 'node:crypto';
+import { readExternalSessionTransfer } from '@/lib/auth/external-session-transfer';
+import { readExternalSessionState } from '@/lib/auth/external-session-state';
 import {
   createAdminClient,
   createClient,
@@ -16,7 +20,6 @@ import {
 } from '@tuturuuu/utils/session-assurance-transfer';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { BASE_URL } from '@/constants/common';
 import {
   getAllowedAppTokenScopesWithWorkspaceSession,
   requiresWorkspaceSessionAuthorization,
@@ -26,11 +29,6 @@ import {
   runLoggedExchange,
 } from '@/lib/app-coordination/exchange-outcome-log';
 import { verifyExternalAppSecret } from '@/lib/app-coordination/external-apps';
-import {
-  INVITATION_ACTION_SCOPE,
-  INVITATION_ACTION_TOKEN_TTL_SECONDS,
-  invitationWorkspaceScope,
-} from '@/lib/app-coordination/invitation-action-token';
 import {
   externalAppWorkspaceRequiredResponse,
   requiresExternalAppWorkspaceBinding,
@@ -61,7 +59,6 @@ import {
 } from '@/lib/external-apps/exchange-rate-limit';
 import { authorizeExternalProjectAppTokenExchange } from '@/lib/external-projects/access';
 import { withRequestLogDrain } from '@/lib/infrastructure/log-drain';
-import type { WorkspaceInvitationRecord } from '@/lib/workspace-invitations/status';
 import { acceptIeeaiFreeInvite } from '@/lib/workspace-invitations/ieeai-free-invite';
 
 const exchangeSchema = z.object({
@@ -90,6 +87,7 @@ const exchangeSchema = z.object({
 type CrossAppValidationRow = {
   session_data?: {
     assuranceTransfer?: unknown;
+    externalSessionTransfer?: unknown;
     email?: unknown;
     mfaTransfer?: unknown;
   } | null;
@@ -187,109 +185,6 @@ async function resolveExchangeTarget({
     error: 'Missing app credentials',
     status: 401,
   } as const;
-}
-
-function buildInvitationUrl(request: NextRequest, workspaceId: string) {
-  const path = `/${encodeURIComponent(workspaceId)}`;
-
-  for (const baseUrl of [BASE_URL, request.nextUrl.origin]) {
-    try {
-      return new URL(path, baseUrl).toString();
-    } catch {}
-  }
-
-  return path;
-}
-
-function toSafeInvitation(
-  invitation: WorkspaceInvitationRecord | undefined,
-  workspaceId: string
-) {
-  if (!invitation) {
-    return {
-      createdAt: null,
-      role: null,
-      source: null,
-      workspaceHandle: null,
-      workspaceId,
-      workspaceName: null,
-    };
-  }
-
-  return {
-    createdAt: invitation.createdAt,
-    role: invitation.type,
-    source: invitation.source,
-    workspaceHandle: invitation.workspace.handle,
-    workspaceId: invitation.workspace.id,
-    workspaceName: invitation.workspace.name,
-  };
-}
-
-function createInvitationActionToken({
-  email,
-  mfa,
-  targetApp,
-  userId,
-  workspaceId,
-}: {
-  email: string | null;
-  mfa: MfaSessionProof | null;
-  targetApp: string;
-  userId: string;
-  workspaceId: string;
-}) {
-  return createAppCoordinationToken({
-    email,
-    mfa: mfa ?? undefined,
-    expiresInSeconds: INVITATION_ACTION_TOKEN_TTL_SECONDS,
-    originApp: 'web',
-    scopes: [INVITATION_ACTION_SCOPE, invitationWorkspaceScope(workspaceId)],
-    targetApp,
-    userId,
-  });
-}
-
-function createPendingInvitationResponse({
-  authEmail,
-  mfa,
-  error,
-  invitation,
-  request,
-  status,
-  targetApp,
-  userId,
-  workspaceId,
-}: {
-  authEmail: string | null;
-  mfa: MfaSessionProof | null;
-  error: string;
-  invitation?: WorkspaceInvitationRecord;
-  request: NextRequest;
-  status: 403 | 500;
-  targetApp: string;
-  userId: string;
-  workspaceId: string;
-}) {
-  const invitationActionToken = createInvitationActionToken({
-    email: authEmail,
-    mfa,
-    targetApp,
-    userId,
-    workspaceId,
-  });
-
-  return NextResponse.json(
-    {
-      code: 'PENDING_WORKSPACE_INVITE',
-      error,
-      invitation: toSafeInvitation(invitation, workspaceId),
-      invitationActionToken: invitationActionToken.token,
-      invitationUrl: buildInvitationUrl(request, workspaceId),
-      workspaceId,
-    },
-    { status }
-  );
 }
 
 async function exchangeAppToken(
@@ -404,6 +299,8 @@ async function exchangeAppToken(
   let assurance: SessionAssurance | null = null;
   let refreshFamily: string | undefined;
   let refreshWorkspaceId: string | undefined;
+  let originSessionId: string | undefined;
+  let profileGrant: readonly string[] = [];
   let refreshBinding = { bindOnRefresh: false, boundOnRefresh: false };
 
   if (refreshToken) {
@@ -459,6 +356,8 @@ async function exchangeAppToken(
       return failed('Invalid or expired refresh token', 'token');
 
     const refreshClaims = refreshResult.claims;
+    originSessionId = refreshClaims.origin_session_id;
+    profileGrant = refreshClaims.scopes;
     refreshFamily = refreshResult.family;
     refreshWorkspaceId = refreshClaims.workspace_id;
     // A grace retry must not bind the same unbound token a second time.
@@ -528,6 +427,17 @@ async function exchangeAppToken(
     );
 
     if (!userId) return failed('Invalid or expired token', 'token');
+
+    if (codeVerifier) {
+      const transfer = readExternalSessionTransfer(
+        validationRow?.session_data?.externalSessionTransfer,
+        userId,
+        resolvedTarget.targetApp,
+        createHash('sha256').update(codeVerifier).digest('base64url')
+      );
+      originSessionId = transfer?.origin_session_id;
+      profileGrant = transfer?.scopes ?? [];
+    }
 
     authIdentity = await getAuthUserIdentity({
       sbAdmin,
@@ -664,6 +574,24 @@ async function exchangeAppToken(
     );
   }
 
+  let authentication: AppAuthenticationEvent | undefined;
+  if (originSessionId) {
+    const state = await readExternalSessionState(
+      sbAdmin,
+      userId,
+      originSessionId,
+      normalizedWorkspaceId ?? undefined
+    );
+    if (!state.ok)
+      return NextResponse.json(
+        { error: 'Session check unavailable' },
+        { status: 503 }
+      );
+    if (!state.session)
+      return failed('Invalid or revoked login session', 'token');
+    authentication = state.session.authentication ?? undefined;
+  }
+
   const userProfile = await getExchangeUserProfile({
     authIdentity,
     sbAdmin,
@@ -675,11 +603,17 @@ async function exchangeAppToken(
     maxBearerTtlSeconds: resolvedTarget.maxBearerTtlSeconds,
     refreshFamily,
     assurance,
+    authentication,
     mfa,
     email: authIdentity.email,
     normalizedWorkspaceId,
+    originSessionId,
     policy,
-    scopes: resolvedTarget.scopes,
+    scopes: resolvedTarget.scopes.filter(
+      (scope) =>
+        (scope !== 'profile' && scope !== 'email') ||
+        (originSessionId && profileGrant.includes(scope))
+    ),
     targetApp: resolvedTarget.targetApp,
     userProfile,
     userId,

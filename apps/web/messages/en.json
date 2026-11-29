@@ -11048,6 +11048,7 @@
     "email_step_title": "Start with your email",
     "email_username_placeholder": "Enter your email or username",
     "enter_authenticator_code": "Enter the code from your authenticator app.",
+    "external_profile_consent": "By continuing, you allow {app} to read your Tuturuuu display name, avatar, and verified email.",
     "failed": "Failed",
     "failed_to_send": "Failed to send verification code",
     "failed_to_verify": "Failed to verify code",
