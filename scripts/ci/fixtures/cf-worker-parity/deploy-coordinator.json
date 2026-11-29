@@ -65,10 +65,10 @@
       }
     ],
     "vars": {
+      "DEPLOY_COORDINATOR_CI_ENABLED": "false",
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
-      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
-      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
+      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722"
     },
     "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
     "durableObjects": {
@@ -82,7 +82,7 @@
     "unmapped": {}
   },
   "transition": {
-    "decision": "DEPLOY-COORDINATOR-CI-1: add the DEPLOY_COORDINATOR_CI_ENABLED stop switch for main-branch CI registration (ci:main), published off ('false'). Registration answers 503 CI_OFF until a reviewed change sets it to 'true'. The previous stage is the live DEPLOY-COORDINATOR-1 identity.",
+    "decision": "DEPLOY-COORDINATOR-UPSKII-1: add the DEPLOY_COORDINATOR_UPSKII_ENABLED stop switch for opt-in Upskii OIDC trust, published off ('false'). The previous stage is the live DEPLOY-COORDINATOR-CI-1 identity.",
     "fields": ["vars"]
   },
   "settingsDecision": "DEPLOY-COORDINATOR-1: first publication; the deploy job verifies live settings against this identity after publishing, and against it before every later publication."
