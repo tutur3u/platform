@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -17,9 +18,25 @@ import { atomicJson, defaultResourceConfig } from './resources-config';
 import { diskAdmission } from './resources-disk-admission';
 import { diskGate, resourceDiskEnvironment } from './resources-disk-gate';
 import { DiskOverrideDenied } from './resources-disk-override';
+import { proposedHostRegistry } from './resources-hosts-config';
 import { installResourceShims } from './resources-setup';
 import { bun } from './resources-test-fixtures';
 
+const { statfs } = vi.hoisted(() => ({ statfs: vi.fn() }));
+
+vi.mock('node:fs/promises', async (original) => ({
+  ...(await original<typeof import('node:fs/promises')>()),
+  statfs,
+}));
+vi.mock('./resources-hosts-cli', async (original) => {
+  const cli = await original<typeof import('./resources-hosts-cli')>();
+  return {
+    ...cli,
+    hostsDependencies: (
+      options: Parameters<typeof cli.hostsDependencies>[0]
+    ) => ({ ...cli.hostsDependencies(options), pollMs: 0 }),
+  };
+});
 vi.mock('node:os', async (original) => {
   const os = await original<typeof import('node:os')>();
   return {
@@ -35,6 +52,16 @@ vi.mock('./resources-diagnostics', async (original) => ({
   memoryPressure: async () => ({ blocked: false, reason: null }),
 }));
 
+function mockDisk(freeGiB: number, freeInodes = 90) {
+  statfs.mockResolvedValue({
+    bsize: 1024 ** 3,
+    blocks: 500,
+    bavail: freeGiB,
+    files: 100,
+    ffree: freeInodes,
+  });
+}
+
 let home: string;
 let queue: string;
 let marker: string;
@@ -43,7 +70,7 @@ let command: string[];
 let stderr: ReturnType<typeof vi.spyOn<typeof process.stderr, 'write'>>;
 let exitCode: typeof process.exitCode;
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'ttr-disk-override-'));
+  home = await realpath(await mkdtemp(join(tmpdir(), 'ttr-disk-override-')));
   queue = join(home, 'queue-home');
   marker = join(home, 'workload');
   audit = join(home, '.t3', 'logs', 'ignore-disk-blocks.log');
@@ -58,7 +85,7 @@ beforeEach(async () => {
   vi.stubEnv('TTR_STORAGE_HOME', join(home, 'storage'));
   vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', '');
   vi.stubEnv('TTR_RESOURCES_BYPASS', '');
-  vi.stubEnv('TTR_RESOURCES_MIN_FREE_GIB', '1000000000');
+  mockDisk(40);
   stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   exitCode = process.exitCode;
 });
@@ -194,6 +221,19 @@ it.each([
   }
 );
 
+it('runs a healthy-disk queue bypass without an override audit', async () => {
+  mockDisk(400);
+  vi.stubEnv('TTR_RESOURCES_BYPASS', '1');
+
+  await runResourcesCommand(['run', '--', ...command]);
+  expect(process.exitCode).toBe(0);
+  expect(await readFile(marker, 'utf8')).toBe('ran');
+  await expect(stat(audit)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(stderr).not.toHaveBeenCalledWith(
+    expect.stringContaining('ignore-disk-blocks.log')
+  );
+});
+
 it.each(['run', 'shim'])(
   'keeps the disk floor for an unapproved %s queue bypass',
   async (action) => {
@@ -228,6 +268,39 @@ it('admits the flag end to end when the private allowance file exists', async ()
   expect(process.exitCode).toBe(0);
   expect(await readFile(marker, 'utf8')).toBe('ran');
   await expect(stat(audit)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('admits a local light job past the dequeue floor only with operator approval', async () => {
+  const localQueue = join(home, '.tuturuuu', 'resources');
+  vi.stubEnv('TTR_RESOURCES_HOME', localQueue);
+  // Host placement uses free bytes. The dequeue gate also checks inodes.
+  mockDisk(100, 1);
+  const args = [
+    'run',
+    '--host',
+    'auto',
+    '--class',
+    'light',
+    '--ignore-disk',
+    '--',
+    ...command,
+  ];
+  await expectRefusal(args);
+
+  const registry = proposedHostRegistry();
+  await mkdir(localQueue, { recursive: true, mode: 0o700 });
+  await atomicJson(join(localQueue, 'hosts.json'), {
+    ...registry,
+    hubHostname: hostname(),
+    hosts: [{ ...registry.hosts[0], platform: process.platform }],
+  });
+  await installResourceShims(localQueue);
+  await allowByFile();
+
+  await runResourcesCommand(args);
+  expect(process.exitCode, stderr.mock.calls.flat().join(' ')).toBe(0);
+  expect(await readFile(marker, 'utf8')).toBe('ran');
+  expect((await readFile(audit, 'utf8')).trimEnd().split('\n')).toHaveLength(1);
 });
 
 it('admits the environment override when the canonical operator config allows it', async () => {

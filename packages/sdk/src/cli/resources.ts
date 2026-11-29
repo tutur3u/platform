@@ -320,6 +320,7 @@ async function dispatchResourcesCommand(argv: string[]) {
         auto: automatic === 'auto',
         dryRun,
         requires: hostsRequirements(name, command, options),
+        env,
         deps: hostsDependencies({
           home,
           name,

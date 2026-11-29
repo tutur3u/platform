@@ -2025,8 +2025,11 @@ Lowering `TTR_RESOURCES_MIN_FREE_GIB` below 50 GiB, `TTR_STORAGE_MIN_FREE`
 below 15 GiB, or `TTR_STORAGE_MIN_FREE_INODE_PERCENT` below 5% requires the
 same operator opt-in. Without it, admission ignores and audits the lowered
 setting. The optional admission percentage floor defaults to 0%.
-`TTR_RESOURCES_BYPASS=1` skips queueing and worker limits. It skips the disk
-check only with an operator allowance.
+`TTR_RESOURCES_BYPASS=1` skips queueing and worker limits. If disk admission
+refuses the run, the operator allowance can still admit it. Without the
+allowance, the run exits 75 and records the denied exception. An authorized
+`--ignore-disk` also applies to the dequeue disk check for local light jobs.
+See `resources-disk-override.test.ts` for regression coverage.
 
 The allowance is effective while either opt-in is present. Only an operator
 should manage these paths. OS account access determines who can edit them.
@@ -2272,7 +2275,8 @@ call cannot migrate its already-running wrapper to a different host.
 Requirement parsing and applicable local compatibility checks also run before
 the trusted trivial-command shortcut. Unknown requirements fail closed even
 for `/usr/bin/true`; compatible trivial tools remain admission-free. Explicit
-`TTR_RESOURCES_BYPASS=1` retains raw local execution after the disk check, unless an operator authorizes skipping the check.
+`TTR_RESOURCES_BYPASS=1` retains raw local execution when disk admission
+passes or an operator authorizes an exception to a disk refusal.
 
 | Host | Declared capabilities | Placement policy |
 | --- | --- | --- |

@@ -197,14 +197,15 @@ export async function bypassDiskBlocked(
   env: NodeJS.ProcessEnv,
   args: string[]
 ) {
+  const disk = await diskAdmission({ cwd, env });
   if (
-    await authorizeDiskException([
+    disk.refuse &&
+    (await authorizeDiskException([
       ...args,
       'TTR_RESOURCES_BYPASS disk exception',
-    ])
+    ]))
   )
     return false;
-  const disk = await diskAdmission({ cwd, env });
   if (disk.message) process.stderr.write(`[ttr resources] ${disk.message}\n`);
   return disk.refuse;
 }

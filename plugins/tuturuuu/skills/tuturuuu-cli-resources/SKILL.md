@@ -155,7 +155,10 @@ An audit write failure leaves the disk policy in force. Admission environment
 thresholds can raise their defaults. Requests below the default 50 GiB resource
 floor, 15 GiB storage byte floor, or 5% inode floor are audited and ignored
 without that same operator allowance. `TTR_RESOURCES_BYPASS=1` skips the queue
-and worker limits and still checks disk unless the operator allows an override.
+and worker limits. It checks disk admission before consulting or auditing an
+operator exception. Authorized overrides apply to the dequeue disk check on
+local light jobs. `resources-disk-override.test.ts` exercises both paths with
+synthetic disk telemetry and temporary policy and audit files.
 The fenced stale dependency
 prune can run its fixed reinstall directly below the floor without exporting
 an override. See the [SDK disk override policy](../../../../apps/docs/reference/packages/sdk.mdx#disk-override-policy).
