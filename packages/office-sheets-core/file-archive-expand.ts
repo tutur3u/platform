@@ -23,7 +23,7 @@ export async function expandEntry(
   }
   let crc = 0xffffffff;
   for (const byte of output) {
-    crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ byte) & 0xff];
+    crc = (crc >>> 8) ^ (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0);
   }
   if (~crc >>> 0 !== entry.crc) throw archiveError('ZIP checksum mismatch');
   return output;

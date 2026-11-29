@@ -210,7 +210,8 @@ function readCells(
       if (declared || foundData || !children(element).next().done)
         invalid('Invalid worksheet dimension');
       const [start, end, extra] = attribute(element, 'ref').split(':', 3);
-      if (extra !== undefined) invalid('Invalid worksheet dimension');
+      if (start === undefined || extra !== undefined)
+        invalid('Invalid worksheet dimension');
       const first = address(start, limits);
       const last = address(end ?? start, limits);
       if (first.row > last.row || first.column > last.column)

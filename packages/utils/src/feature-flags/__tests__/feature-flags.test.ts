@@ -105,9 +105,9 @@ describe('FEATURE_FLAGS', () => {
   });
 
   describe('flag count and structure', () => {
-    it('should have exactly 19 feature flags', () => {
+    it('should have exactly 20 feature flags', () => {
       const flags = Object.keys(FEATURE_FLAGS);
-      expect(flags).toHaveLength(19);
+      expect(flags).toHaveLength(20);
     });
 
     it('should have ENABLE_JOURNAL_MOOD_TRACKING flag', () => {

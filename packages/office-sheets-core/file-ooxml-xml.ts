@@ -120,6 +120,7 @@ export function parseXml(
     }
     for (let index = 0; index < element.attributes.length; index += 1) {
       const attribute = element.attributes[index];
+      if (!attribute) continue;
       if (
         (attribute.namespaceURI &&
           !supportedNamespace(attribute.namespaceURI)) ||
