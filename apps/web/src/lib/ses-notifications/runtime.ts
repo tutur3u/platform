@@ -3,6 +3,7 @@ import 'server-only';
 import { X509Certificate } from 'node:crypto';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { resolveClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
+import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import { checkRateLimitRedis, getRedisClient } from '@/lib/rate-limit';
 import type { SesNotificationDeps, SesNotificationRecord } from './handler';
 import { createSnsVerifier, snsTopicRegion } from './sns';
@@ -31,14 +32,32 @@ export async function fetchSigningCertificate(url: URL) {
     redirect: 'manual',
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  if (response.status >= 500 || response.status === 429)
+  if (response.status >= 500 || response.status === 429) {
+    await response.body?.cancel().catch(() => null);
     throw new Error(`Signing certificate fetch failed (${response.status})`);
-  if (!response.ok) return null;
-  const pem = await response.text();
-  return pem.length <= MAX_CERTIFICATE_BYTES &&
-    pem.startsWith('-----BEGIN CERTIFICATE-----')
-    ? pem
-    : null;
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => null);
+    return null;
+  }
+  let pem: string;
+  try {
+    const bytes = await readBoundedResponseBytes({
+      response,
+      maxBytes: MAX_CERTIFICATE_BYTES,
+      tooLargeMessage: 'sns_certificate_too_large',
+    });
+    pem = new TextDecoder().decode(bytes);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === 'sns_certificate_too_large'
+    ) {
+      return null;
+    }
+    throw error;
+  }
+  return pem.startsWith('-----BEGIN CERTIFICATE-----') ? pem : null;
 }
 
 // One verifier per server instance, so signing certificates are cached.
