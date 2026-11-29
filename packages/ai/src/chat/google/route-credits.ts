@@ -15,7 +15,13 @@ import {
   reserveFixedAiCredits,
 } from '@tuturuuu/ai/credits/reservations';
 import type { SupabaseClient } from '@tuturuuu/supabase';
+import { TOOL_LOOP_PROMPT_OVERHEAD_TOKENS } from './chat-step-budget';
 
+export {
+  createChatCreditStepGuard,
+  hasExhaustedChatCreditBudget,
+  resolveNextChatStepBudget,
+} from './chat-step-budget';
 export {
   createChatReservationSettlement,
   settleOrReleaseChatCreditReservation,
@@ -97,6 +103,8 @@ type CreditPreflightParams = {
   estimatedInputTokens?: number;
   reserveCredits?: boolean;
   enableNativeSearch?: boolean;
+  /** Also hold the final step's prompt replay for multi-step tool loops. */
+  reserveToolLoopAnswer?: boolean;
 };
 
 export async function performCreditPreflight({
@@ -107,6 +115,7 @@ export async function performCreditPreflight({
   estimatedInputTokens = 0,
   reserveCredits = false,
   enableNativeSearch = false,
+  reserveToolLoopAnswer = false,
 }: CreditPreflightParams): Promise<ChatCreditBudget | { error: Response }> {
   // The allowance RPC remains the admission gate for entitlement, balance, and
   // daily limits. Omit estimatedInputTokens here so the RPC does not reject
@@ -292,6 +301,17 @@ export async function performCreditPreflight({
     };
   }
 
+  // A tool loop's final answer replays the prompt, and both of its steps carry
+  // system instructions and tool schemas the message estimate leaves out.
+  const toolLoopAnswerCredits = reserveToolLoopAnswer
+    ? estimateTokenCredits({
+        inputTokens:
+          estimatedInputTokens + 2 * TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
+        inputPricePerToken,
+        outputPricePerToken,
+        markupMultiplier,
+      })
+    : 0;
   const estimatedRequestCredits =
     estimateTokenCredits({
       inputTokens: estimatedInputTokens,
@@ -300,7 +320,9 @@ export async function performCreditPreflight({
       inputPricePerToken,
       outputPricePerToken,
       markupMultiplier,
-    }) + reservedSearchCredits;
+    }) +
+    reservedSearchCredits +
+    toolLoopAnswerCredits;
   const desiredReserve = Number.isFinite(estimatedRequestCredits)
     ? Math.max(1, Math.ceil(estimatedRequestCredits))
     : Math.max(1, Math.floor(effectiveRemainingCredits));
@@ -467,94 +489,4 @@ export async function performCreditPreflight({
     inputPricePerToken,
     outputPricePerToken,
   };
-}
-
-type StepUsageLike = {
-  toolResults?: readonly unknown[];
-  usage?: {
-    inputTokens?: number;
-    outputTokens?: number;
-    reasoningTokens?: number;
-    outputTokenDetails?: {
-      reasoningTokens?: number;
-    };
-  };
-};
-
-function estimateSerializedTokens(value: unknown): number {
-  if (!value) return 0;
-  try {
-    const serialized = JSON.stringify(value);
-    return serialized ? Math.ceil(serialized.length / 3) : 0;
-  } catch {
-    return 1024;
-  }
-}
-
-export function hasExhaustedChatCreditBudget(
-  steps: readonly StepUsageLike[],
-  budget: ChatCreditBudget
-): boolean {
-  if (!budget.reservedCredits || budget.reservedCredits <= 0) {
-    return false;
-  }
-  if (steps.length === 0) {
-    return false;
-  }
-  // Fail closed if a reservation exists without complete pricing metadata.
-  if (
-    budget.inputPricePerToken == null ||
-    budget.outputPricePerToken == null ||
-    !budget.cappedMaxOutput
-  ) {
-    return true;
-  }
-
-  const markupMultiplier = budget.markupMultiplier ?? 1.0;
-  let totalInput = 0;
-  let totalOutput = 0;
-  let totalReasoning = 0;
-  let nextStepEstimatedInput = 0;
-  for (const step of steps) {
-    const stepIn = Math.max(0, step.usage?.inputTokens ?? 0);
-    const stepOut = Math.max(0, step.usage?.outputTokens ?? 0);
-    const stepReason = Math.max(
-      0,
-      step.usage?.outputTokenDetails?.reasoningTokens ??
-        step.usage?.reasoningTokens ??
-        0
-    );
-    const stepToolResultTokens = step.toolResults?.length
-      ? estimateSerializedTokens(step.toolResults)
-      : 0;
-    totalInput += stepIn;
-    totalOutput += stepOut;
-    totalReasoning += stepReason;
-    nextStepEstimatedInput = Math.max(
-      nextStepEstimatedInput,
-      stepIn + stepOut + stepToolResultTokens
-    );
-  }
-
-  const spentCredits = estimateTokenCredits({
-    inputTokens: totalInput,
-    outputTokens: totalOutput,
-    reasoningTokens: totalReasoning,
-    inputPricePerToken: budget.inputPricePerToken,
-    outputPricePerToken: budget.outputPricePerToken,
-    markupMultiplier,
-  });
-
-  // Stop before starting another step if its worst-case input (including tool
-  // results) + output + reasoning spend could push cumulative usage past the hold.
-  const nextStepWorstCaseCredits = estimateTokenCredits({
-    inputTokens: nextStepEstimatedInput,
-    outputTokens: budget.cappedMaxOutput,
-    reasoningTokens: budget.cappedMaxOutput,
-    inputPricePerToken: budget.inputPricePerToken,
-    outputPricePerToken: budget.outputPricePerToken,
-    markupMultiplier,
-  });
-
-  return spentCredits + nextStepWorstCaseCredits > budget.reservedCredits;
 }

@@ -12,13 +12,13 @@ import { enforceAiDataConsent } from '../chat/ai-data-consent';
 import type { CreditSource as SharedCreditSource } from '../chat/credit-source';
 import { mapToUIMessages } from '../chat/google/chat-request-schema';
 import { resolveChatReasoningSettings } from '../chat/google/reasoning-settings';
+import { createChatCreditStepGuard } from '../chat/google/chat-step-budget';
 import {
   type AiRouteAuthResult,
   resolveAiRouteAuth,
 } from '../chat/google/route-auth';
 import {
   estimateProcessedMessagesInputTokens,
-  hasExhaustedChatCreditBudget,
   performCreditPreflight,
 } from '../chat/google/route-credits';
 import { prepareProcessedMessages } from '../chat/google/route-message-preparation';
@@ -286,6 +286,7 @@ export function createPOST(callbacks: MindRouteCallbacks) {
         ),
         model: resolvedModelId,
         reserveCredits: true,
+        reserveToolLoopAnswer: true,
         sbAdmin,
         userId: auth.user.id,
         wsId: billingWsId ?? access.wsId,
@@ -384,7 +385,8 @@ export function createPOST(callbacks: MindRouteCallbacks) {
       type PrepareStep = NonNullable<
         NonNullable<Parameters<typeof streamText>[0]>['prepareStep']
       >;
-      const prepareStep: PrepareStep = ({ stepNumber }) => {
+      const creditStepGuard = createChatCreditStepGuard(creditPreflight);
+      const selectMindStepTools = (stepNumber: number) => {
         if (stepNumber === 0) {
           return {
             activeTools: [
@@ -414,6 +416,8 @@ export function createPOST(callbacks: MindRouteCallbacks) {
           ],
         };
       };
+      const prepareStep: PrepareStep = ({ stepNumber, steps }) =>
+        creditStepGuard.limitStep(steps, selectMindStepTools(stepNumber));
       const modelWithMemory = await withAiMemory({
         customId: threadId,
         model: useGoogleNativeModel
@@ -485,10 +489,7 @@ export function createPOST(callbacks: MindRouteCallbacks) {
               },
             }
           : {}),
-        stopWhen: [
-          stepCountIs(8),
-          ({ steps }) => hasExhaustedChatCreditBudget(steps, creditPreflight),
-        ],
+        stopWhen: [stepCountIs(8), creditStepGuard.stopWhen],
         system: buildMindSystemPrompt({
           boardId: parsedBody.boardId,
           compactContext,

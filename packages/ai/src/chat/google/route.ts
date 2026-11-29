@@ -31,6 +31,7 @@ import {
   createAiPersistenceFinisher,
   releaseAiPersistenceRequest,
 } from './request-persistence-lease';
+import { createChatCreditStepGuard } from './chat-step-budget';
 import {
   authorizeAiWorkspace,
   isInternalTuturuuuAiUser,
@@ -43,7 +44,6 @@ import {
 import {
   createChatReservationSettlement,
   estimateProcessedMessagesInputTokens,
-  hasExhaustedChatCreditBudget,
   performCreditPreflight,
 } from './route-credits';
 import {
@@ -513,6 +513,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
               estimateProcessedMessagesInputTokens(processedMessages),
             reserveCredits: true,
             enableNativeSearch: !isMiraMode,
+            reserveToolLoopAnswer: isMiraMode,
           });
       recordStage('credits', creditsStartedAt);
       if ('error' in creditPreflight) return creditPreflight.error;
@@ -581,12 +582,14 @@ export function createPOST(_options: CreatePostOptions = {}) {
       type PrepareStep = NonNullable<
         NonNullable<Parameters<typeof streamText>[0]>['prepareStep']
       >;
+      const creditStepGuard = createChatCreditStepGuard(creditPreflight);
       const prepareStep: PrepareStep = async ({ steps }) => {
         stepsRef.current = steps;
         const policy = prepareMiraToolStep({ ...stepPolicyBase, steps });
-        return prepareMiraDiscoveryStep
-          ? prepareMiraDiscoveryStep(policy)
+        const step = prepareMiraDiscoveryStep
+          ? await prepareMiraDiscoveryStep(policy)
           : policy;
+        return creditStepGuard.limitStep(steps, step);
       };
 
       const { lease: claimedLease, response: leaseResponse } =
@@ -655,11 +658,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
             }),
         ...(miraTools
           ? {
-              stopWhen: [
-                stepCountIs(25),
-                ({ steps }) =>
-                  hasExhaustedChatCreditBudget(steps, creditPreflight),
-              ],
+              stopWhen: [stepCountIs(25), creditStepGuard.stopWhen],
               toolChoice: 'auto' as const,
               prepareStep,
             }

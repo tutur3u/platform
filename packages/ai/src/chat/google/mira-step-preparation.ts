@@ -40,6 +40,17 @@ export function buildMiraStepPolicyBase(
   };
 }
 
+/** `no_action_needed` declares the reply needs no tools, so answer in text next. */
+function calledOnlyNoActionNeeded(step: unknown): boolean {
+  const toolCalls = (step as { toolCalls?: Array<{ toolName?: string }> })
+    ?.toolCalls;
+  return (
+    Array.isArray(toolCalls) &&
+    toolCalls.length > 0 &&
+    toolCalls.every((call) => call?.toolName === 'no_action_needed')
+  );
+}
+
 export type PrepareMiraToolStepInput = {
   steps: unknown[];
   forceGoogleSearch: boolean;
@@ -78,7 +89,7 @@ export function prepareMiraToolStep({
   ) {
     return { toolChoice: 'required', activeTools: ['show_workspace_artifact'] };
   }
-  if (getMiraToolLoopReason(steps))
+  if (getMiraToolLoopReason(steps) || calledOnlyNoActionNeeded(steps.at(-1)))
     return { toolChoice: 'none', activeTools: [] };
   if (steps.length === 0) {
     if (forceGoogleSearch) {

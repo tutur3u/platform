@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   gateway: vi.fn(),
   getPermissions: vi.fn(),
   google: vi.fn(),
-  hasExhaustedChatCreditBudget: vi.fn(),
   performCreditPreflight: vi.fn(),
   prepareProcessedMessages: vi.fn(),
   recordUnbilledAiCharge: vi.fn(),
@@ -63,9 +62,6 @@ vi.mock('../chat/google/route-credits', () => ({
   estimateProcessedMessagesInputTokens: (
     ...args: Parameters<typeof mocks.estimateProcessedMessagesInputTokens>
   ) => mocks.estimateProcessedMessagesInputTokens(...args),
-  hasExhaustedChatCreditBudget: (
-    ...args: Parameters<typeof mocks.hasExhaustedChatCreditBudget>
-  ) => mocks.hasExhaustedChatCreditBudget(...args),
   performCreditPreflight: (
     ...args: Parameters<typeof mocks.performCreditPreflight>
   ) => mocks.performCreditPreflight(...args),
@@ -156,7 +152,6 @@ describe('mind route payload validation', () => {
       settle: undefined,
     });
     mocks.estimateProcessedMessagesInputTokens.mockReturnValue(42);
-    mocks.hasExhaustedChatCreditBudget.mockReturnValue(false);
     mocks.deductAiCredits.mockResolvedValue({
       creditsDeducted: 1,
       error: null,

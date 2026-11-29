@@ -16,6 +16,43 @@ describe('prepareMiraToolStep', () => {
     });
     expect(result.toolChoice).toBeUndefined();
   });
+  it('answers in text right after a step that only called no_action_needed', () => {
+    const base = {
+      forceGoogleSearch: false,
+      forceRenderUi: false,
+      needsParallelChecks: false,
+      needsWorkspaceContextResolution: false,
+      needsWorkspaceMembersTool: false,
+      preferMarkdownTables: false,
+    };
+    const noAction = {
+      toolCalls: [{ toolName: 'no_action_needed', toolCallId: 'c1' }],
+      toolResults: [
+        {
+          toolName: 'no_action_needed',
+          toolCallId: 'c1',
+          output: { ok: true },
+        },
+      ],
+    };
+    expect(prepareMiraToolStep({ ...base, steps: [noAction] })).toEqual({
+      toolChoice: 'none',
+      activeTools: [],
+    });
+    expect(
+      prepareMiraToolStep({
+        ...base,
+        steps: [
+          {
+            toolCalls: [
+              { toolName: 'no_action_needed', toolCallId: 'c1' },
+              { toolName: 'search_tools', toolCallId: 'c2' },
+            ],
+          },
+        ],
+      }).toolChoice
+    ).toBeUndefined();
+  });
   it('keeps the first optional-tool step lean so text can stream quickly', () => {
     const result = prepareMiraToolStep({
       steps: [],
