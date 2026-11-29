@@ -10,7 +10,6 @@ import {
   HOUR,
   isCloudflareCall,
   OLD,
-  PROD,
   report,
   T0,
   without,
