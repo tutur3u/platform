@@ -324,13 +324,13 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     feature: { en: 'EduFest booth hall', vi: 'Gian triển lãm EduFest' },
     status: 'ready',
     ownerLane: 'Booth hall team',
-    lastVerifiedAt: '2026-11-29T22:17:00+07:00',
+    lastVerifiedAt: '2026-11-29T23:13:00+07:00',
     evidence: [
       { label: 'Booth hall', url: 'https://showcase.ieeai.net/edufest' },
     ],
     blocker: {
-      en: 'Voting runs Sat 5 Dec 08:30–11:45 ICT; the scheduled window is being deployed. Voting stays closed until then.',
-      vi: 'Bình chọn diễn ra thứ Bảy 5/12, 08:30–11:45 (giờ Việt Nam); khung giờ tự động đang được triển khai. Bình chọn vẫn đóng đến lúc đó.',
+      en: 'Voting opens automatically on Sat 5 Dec, 08:30–11:45 ICT, with a live countdown until then.',
+      vi: 'Bình chọn tự động mở vào thứ Bảy 5/12, 08:30–11:45 (giờ Việt Nam), có đồng hồ đếm ngược đến lúc đó.',
     },
     fallback: {
       en: 'The legacy host edufest.ttr.gg/edufest serves the same release.',
