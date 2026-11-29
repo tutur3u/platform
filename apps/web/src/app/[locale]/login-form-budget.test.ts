@@ -10,6 +10,13 @@ const HEAVY_MODULES = [
   './internal-app-account-confirmation',
 ] as const;
 
+function awaitedImportModules(source: string) {
+  return Array.from(
+    source.matchAll(/\bawait\s+import\(\s*(['"])([^'"\r\n]+)\1\s*\)/gu),
+    ([, , specifier]) => specifier
+  );
+}
+
 function read(path: string) {
   return readFileSync(join(process.cwd(), path), 'utf8');
 }
@@ -44,6 +51,17 @@ function staticLoginFormGraph() {
 // eagerly, and its heavy dependencies stay behind dynamic imports anywhere
 // in its static graph, so the eager form cannot bloat the shell.
 describe('login form budget', () => {
+  it('compares awaited import specifiers literally', () => {
+    const source = `await import("./module.v2");
+      await import('./module/v2');
+      await import("./moduleXv2");`;
+    expect(awaitedImportModules(source)).toEqual([
+      './module.v2',
+      './module/v2',
+      './moduleXv2',
+    ]);
+  });
+
   it('imports the login form eagerly from the login shell', () => {
     const content = read(`${LOGIN_DIR}/login-content.tsx`);
     expect(staticImportModules(content)).toContain('./form');
@@ -67,12 +85,11 @@ describe('login form budget', () => {
     // Each heavy module still loads, behind a dynamic import inside the
     // graph: the form itself, or a presentation step such as the shared
     // code field.
-    const sources = graph.map(read).join('\n');
+    const awaitedModules = graph.flatMap((file) =>
+      awaitedImportModules(read(file))
+    );
     for (const heavyModule of HEAVY_MODULES) {
-      const escaped = heavyModule.replace(/[./]/gu, '\\$&');
-      expect(sources).toMatch(
-        new RegExp(`await import\\(\\s*['"]${escaped}['"]\\s*\\)`, 'u')
-      );
+      expect(awaitedModules).toContain(heavyModule);
     }
   });
 });

@@ -174,7 +174,9 @@ export function validateReleaseRecipe(record) {
   )) {
     const normalized = value.trim().toLowerCase();
     assert.ok(
-      !normalized.includes('tuturuuu.com'),
+      !normalized
+        .split(/[^a-z0-9.-]+/u)
+        .some((part) => domain(part.replace(/\.$/, ''), 'tuturuuu.com')),
       'Production value in staging'
     );
     if (

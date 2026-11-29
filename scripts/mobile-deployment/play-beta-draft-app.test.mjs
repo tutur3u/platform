@@ -67,11 +67,11 @@ function fakePlay({ draftApp, commitError = null }) {
           headers: { 'Content-Type': 'application/json' },
         });
   const handler = async (url, options = {}) => {
-    const href = String(url);
-    const { pathname } = new URL(href);
+    const { origin, pathname } = new URL(String(url));
     const method = options.method ?? 'GET';
-    if (href.startsWith('https://oauth2.googleapis.com'))
+    if (origin === 'https://oauth2.googleapis.com' && pathname === '/token')
       return reply({ access_token: 'token' });
+    assert.equal(origin, GOOGLE_ORIGIN);
     const appPath = `/androidpublisher/v3/applications/${APP_ID}`;
     if (pathname === `${appPath}/edits` && method === 'POST') {
       const id = `e${++state.nextEdit}`;

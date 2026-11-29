@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import safeFs from '../safe-fs.js';
 import { loadChromium, loadSharp } from './deps.mjs';
 import { SHOWCASE, SHOWCASE_DEVICES } from './specs.mjs';
 import { showcaseHtml, showcaseLayout } from './showcase-template.mjs';
@@ -76,6 +77,14 @@ export function compareItems(a, b) {
   return 0;
 }
 
+export function writeShowcaseManifest(file, items) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  safeFs.atomicWriteFileSync(
+    file,
+    `${JSON.stringify({ generatedAt: new Date().toISOString(), items }, null, 2)}\n`
+  );
+}
+
 const list = (value, all) => (value ? value.split(',') : all);
 
 async function main() {
@@ -101,9 +110,11 @@ async function main() {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const manifestFile = path.join(values.out, SHOWCASE.root, 'manifest.json');
   const entries = new Map();
-  if (fs.existsSync(manifestFile)) {
-    for (const item of JSON.parse(fs.readFileSync(manifestFile, 'utf8')).items)
-      entries.set(item.avif, item);
+  const manifest = safeFs.readOptionalFileSync(manifestFile, {
+    encoding: 'utf8',
+  });
+  if (manifest !== undefined) {
+    for (const item of JSON.parse(manifest).items) entries.set(item.avif, item);
   }
   const missing = [];
   try {
@@ -193,11 +204,7 @@ async function main() {
   const items = [...entries.values()]
     .filter((item) => fs.existsSync(path.join(values.out, item.avif)))
     .sort(compareItems);
-  fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
-  fs.writeFileSync(
-    manifestFile,
-    `${JSON.stringify({ generatedAt: new Date().toISOString(), items }, null, 2)}\n`
-  );
+  writeShowcaseManifest(manifestFile, items);
   console.log(`Wrote ${items.length} manifest items.`);
   if (missing.length > 0) {
     console.error(

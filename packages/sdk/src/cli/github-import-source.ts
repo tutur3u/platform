@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
 import {
   chmod,
   lstat,
   mkdir,
-  readFile,
+  open,
   rename,
   rm,
   writeFile,
@@ -135,14 +136,21 @@ export async function ensureCacheDir(dir: string) {
 
 async function readCache(file: string, now: number) {
   try {
-    // A symlink at a cache path is never followed.
-    const info = await lstat(file);
-    if (!info.isFile() || now - info.mtimeMs > CACHE_TTL_MS) return null;
-    return JSON.parse(await readFile(file, 'utf8')) as {
-      nodes: Node[];
-      hasNextPage: boolean;
-      endCursor: string | null;
-    };
+    const cached = await open(
+      file,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    try {
+      const info = await cached.stat();
+      if (!info.isFile() || now - info.mtimeMs > CACHE_TTL_MS) return null;
+      return JSON.parse(await cached.readFile('utf8')) as {
+        nodes: Node[];
+        hasNextPage: boolean;
+        endCursor: string | null;
+      };
+    } finally {
+      await cached.close();
+    }
   } catch {
     return null;
   }

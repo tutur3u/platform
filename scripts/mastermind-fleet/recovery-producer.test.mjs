@@ -46,8 +46,13 @@ test('writes private, valid counts and preserves unread host slots without PII',
     file,
     buildSummary([{ rows }, { rows: null }, { rows: [] }], {}, now)
   );
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /private-/);
+  const fd = fs.openSync(file, 'r');
+  try {
+    assert.equal(fs.fstatSync(fd).mode & 0o777, 0o600);
+    assert.doesNotMatch(fs.readFileSync(fd, 'utf8'), /private-/);
+  } finally {
+    fs.closeSync(fd);
+  }
   const summary = readRecoverySummary(file, now);
   assert.equal(summary.total, 1);
   assert.deepEqual(summary.byOwnerClass, { unknown: 1 });

@@ -93,6 +93,14 @@ describe('wiki Markdown', () => {
     );
   });
 
+  it('handles a long whitespace separator in a details heading', () => {
+    const source = `:::details ${'\t'.repeat(32_000)}More & "FAQ"\r\n\r\nBody\r\n\r\n:::`;
+    const document = parseWikiMarkdown(source);
+    expect(document.body.content?.[0]?.content?.[0]?.content?.[0]?.text).toBe(
+      'More & "FAQ"'
+    );
+  });
+
   it('reads details shorthand and leaves fenced source intact', () => {
     const original = parseWikiMarkdown(
       [

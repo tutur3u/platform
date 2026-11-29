@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,12 @@ import {
   showcaseHtml,
   showcaseLayout,
 } from './showcase-template.mjs';
-import { compareItems, encodeToBudget, previewFile } from './showcase.mjs';
+import {
+  compareItems,
+  encodeToBudget,
+  previewFile,
+  writeShowcaseManifest,
+} from './showcase.mjs';
 import { SHOWCASE, SHOWCASE_DEVICES } from './specs.mjs';
 
 const REPO_ROOT = path.resolve(
@@ -303,4 +309,28 @@ test('committed previews pass the manifest and budget checks', () => {
   assert.deepEqual(problems, []);
   assert.equal(count, expectedKeys().length);
   assert.equal(count, 6 * 6 * 2 * 2);
+});
+
+test('publishes each manifest as a complete replacement', (t) => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'showcase-manifest-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'manifest.json');
+  const first = [{ avif: 'first.avif' }];
+  const second = [{ avif: 'second.avif' }];
+  writeShowcaseManifest(manifest, first);
+  const oldManifest = fs.openSync(manifest, 'r');
+  try {
+    writeShowcaseManifest(manifest, second);
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(oldManifest, 'utf8')).items,
+      first
+    );
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(manifest, 'utf8')).items,
+      second
+    );
+    assert.deepEqual(fs.readdirSync(root), ['manifest.json']);
+  } finally {
+    fs.closeSync(oldManifest);
+  }
 });

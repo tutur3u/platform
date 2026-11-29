@@ -20,7 +20,10 @@ vi.mock('@tuturuuu/supabase/next/proxy', () => ({
   getMalformedSupabaseAuthCookieNames: () => [],
 }));
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const secret = randomUUID();
 function headers(
@@ -90,6 +93,47 @@ it('scopes callback trust to method, path, signature, operation, audience and li
   }
 });
 
+function forwardToFixture(pathname: string, init: RequestInit) {
+  const request = { ...init, redirect: 'error' } as const;
+  switch (pathname) {
+    case '/api/v1/realtime/docs/publish':
+      return fetch(
+        'http://127.0.0.1:8795/api/v1/realtime/docs/publish',
+        request
+      );
+    case '/api/v1/realtime/docs/stop':
+      return fetch('http://127.0.0.1:8795/api/v1/realtime/docs/stop', request);
+    default:
+      return undefined;
+  }
+}
+
+it('forwards only known callback paths to fixed fixture URLs and refuses redirects', async () => {
+  const fetchFixture = vi
+    .fn()
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetchFixture);
+  const init = { method: 'POST', body: 'fixture' };
+  for (const operation of ['publish', 'stop']) {
+    const path = `/api/v1/realtime/docs/${operation}`;
+    await expect(forwardToFixture(path, init)).resolves.toHaveProperty(
+      'status',
+      204
+    );
+    expect(fetchFixture).toHaveBeenLastCalledWith(
+      `http://127.0.0.1:8795${path}`,
+      {
+        ...init,
+        redirect: 'error',
+      }
+    );
+  }
+  expect(
+    forwardToFixture('/api/v1/realtime/docs/status', init)
+  ).toBeUndefined();
+  expect(fetchFixture).toHaveBeenCalledTimes(2);
+});
+
 it.skipIf(process.env.DOCS_REALTIME_PROXY_DRILL !== '1')(
   'runs Worker callbacks through Web proxy before the disposable SQL fixture',
   async () => {
@@ -113,20 +157,13 @@ it.skipIf(process.env.DOCS_REALTIME_PROXY_DRILL !== '1')(
           outgoing.writeHead(admitted.status).end();
           return;
         }
-        let fixtureUrl: string;
-        switch (url.pathname) {
-          case '/api/v1/realtime/docs/publish':
-            fixtureUrl = 'http://127.0.0.1:8795/api/v1/realtime/docs/publish';
-            break;
-          case '/api/v1/realtime/docs/stop':
-            fixtureUrl = 'http://127.0.0.1:8795/api/v1/realtime/docs/stop';
-            break;
-          default:
-            outgoing.writeHead(404).end();
-            return;
+        const request = forwardToFixture(url.pathname, init);
+        if (!request) {
+          outgoing.writeHead(404).end();
+          return;
         }
         forwarded++;
-        const fixture = await fetch(fixtureUrl, { ...init, redirect: 'error' });
+        const fixture = await request;
         outgoing.writeHead(fixture.status).end();
       } catch (error) {
         console.error(error);

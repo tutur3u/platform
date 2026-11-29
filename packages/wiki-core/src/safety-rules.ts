@@ -1,10 +1,32 @@
+function hostRule(matches: (host: string) => boolean) {
+  return {
+    test(source: string) {
+      for (const [token] of source.matchAll(/[a-z0-9.-]+/gi)) {
+        const host = token.toLowerCase().replace(/(?<!\.)\.+$/, '');
+        if (matches(host)) return true;
+      }
+      return false;
+    },
+  };
+}
+
+const stagingHosts = [
+  'web',
+  'calendar',
+  'contacts',
+  'finance',
+  'meet',
+  'mail',
+  'apps',
+].map((app) => `${app}.tutur3u.com`);
+
 export const PUBLIC_SAFETY_RULES = [
   ['internal security register ID', /\bSR-\d{2,4}[a-z]?\b/],
   [
     'developer home-directory path',
     /(?<![\w\][)}./-])\/(?:Users|home)\/(?!runner\b|user\b)[A-Za-z][\w.-]*\//,
   ],
-  ['tailnet hostname', /\.ts\.net\b/],
+  ['tailnet hostname', hostRule((host) => host.endsWith('.ts.net'))],
   [
     'tailnet address',
     /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/,
@@ -57,7 +79,14 @@ export const MAX_TERM_WORDS = 3;
 export const PUBLIC_ONLY_SAFETY_RULES = [
   [
     'staging host',
-    /\b(?:web|calendar|contacts|finance|meet|mail|apps)\.tutur3u\.com\b|(?<![a-z0-9-])[a-z0-9][a-z0-9-]{0,62}(?:\.staging\.tutur3u\.com|-staging\.tutur3u\.com)\b/i,
+    hostRule(
+      (host) =>
+        stagingHosts.some(
+          (parent) => host === parent || host.endsWith(`.${parent}`)
+        ) ||
+        host.endsWith('.staging.tutur3u.com') ||
+        host.endsWith('-staging.tutur3u.com')
+    ),
   ],
   [
     'staging worker name',

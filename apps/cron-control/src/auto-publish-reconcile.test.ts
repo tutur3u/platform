@@ -1,27 +1,28 @@
 // The production auto-publish reconciler through the real dispatch, ledger
 // and processor, against fake GitHub, Cloudflare, build-info and alert RPC
 // endpoints. No network and no real credentials.
-import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { dispatchScheduledJobs } from './dispatch';
 import {
-  CRON_JOBS,
-  CRON_TRIGGERS,
-  DATABASE_MAINTENANCE_RPCS,
-  findJob,
-  parseEnabledJobs,
-  processorDeadlineMs,
-} from './jobs';
-import { LedgerCore, localLedger, memoryLedgerStore } from './ledger';
+  baseEnv,
+  CF_TOKEN,
+  flag,
+  GH_TOKEN,
+  HOUR,
+  isCloudflareCall,
+  OLD,
+  PROD,
+  report,
+  T0,
+  without,
+  world,
+} from './auto-publish-reconcile.test-support';
 import {
   ALERT_KIND,
-  ALERT_RPC,
   RECONCILE_JOB,
   reconcileAutoPublish,
 } from './processors/auto-publish-reconcile';
 import {
   MAX_VARIABLE_PAGES,
-  MAX_WORKERS,
   PROVIDER_REQUEST_BUDGET,
   RECONCILE_WORKERS,
   RUN_WALL_MS,
@@ -31,208 +32,6 @@ import {
   readFenceVariables,
 } from './processors/auto-publish-reconcile/sources';
 import { RequestBudget } from './processors/mastermind-ship/http';
-
-const CRON = '*/30 * * * *';
-const HOUR = 3_600_000;
-const T0 = Date.parse('2026-11-28T10:00:00Z');
-const PROD = 'a'.repeat(40);
-const OLD = 'b'.repeat(40);
-const GH_TOKEN = 'disposable-github-read-token';
-const CF_TOKEN = 'disposable-cloudflare-read-token';
-const without = (...keys: string[]) =>
-  Object.fromEntries(
-    Object.entries(baseEnv).filter(([key]) => !keys.includes(key))
-  );
-const baseEnv: Record<string, string> = {
-  AUTO_PUBLISH_RECONCILE_CLOUDFLARE_TOKEN: CF_TOKEN,
-  AUTO_PUBLISH_RECONCILE_GITHUB_TOKEN: GH_TOKEN,
-  CLOUDFLARE_ACCOUNT_ID: 'e8912e2867beecc673d171907bf09649',
-  CRON_CONTROL_ENABLED_JOBS: RECONCILE_JOB,
-  SUPABASE_SECRET_KEY: 'disposable-service-key',
-  SUPABASE_URL: 'https://database.example.test',
-};
-
-type Deployment = {
-  created_on: string;
-  id: string;
-  versions: { percentage: number; version_id: string }[];
-};
-
-function world() {
-  const iso = (time: number) => new Date(time).toISOString();
-  const state = {
-    clock: T0,
-    /** Advance the clock by this much on every provider request. */
-    perRequestMs: 0,
-    variables: [
-      {
-        name: 'SERVING_WORKERS_PUBLICATION',
-        value: 'enabled',
-        updated_at: iso(T0 - 100 * HOUR),
-      },
-      {
-        name: 'PRODUCTION_AUTO_PUBLISH',
-        value: 'enabled',
-        updated_at: iso(T0 - 100 * HOUR),
-      },
-    ] as { name: string; value: string; updated_at: string }[],
-    variablesTotal: null as number | null,
-    productionSha: PROD,
-    deployments: new Map<string, Deployment | null>(),
-    buildInfo: new Map<string, string>(),
-    failCloudflare: null as number | null,
-    failGithub: null as number | null,
-    recipients: 2,
-    invalidAlertResponse: false,
-    alerts: new Map<string, Record<string, unknown>>(),
-    notifications: 0,
-    stopAfterGithub: null as null | (() => Promise<void>),
-  };
-  for (const worker of RECONCILE_WORKERS) {
-    state.deployments.set(worker.script, {
-      created_on: iso(T0 - 10 * HOUR),
-      id: `dep-${worker.script}`,
-      versions: [{ percentage: 100, version_id: `ver-${worker.script}` }],
-    });
-    state.buildInfo.set(worker.buildInfo, PROD);
-  }
-  const calls: { method: string; url: string; auth: string | null }[] = [];
-  const rpc: Record<string, unknown>[] = [];
-  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? 'GET';
-    if (url.hostname === 'database.example.test') {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      rpc.push({ path: url.pathname, ...body });
-      const key = String(body.p_dedupe_key);
-      if (state.alerts.has(key)) return Response.json(null);
-      if (state.recipients === 0) return Response.json(0);
-      state.alerts.set(key, body);
-      state.notifications += state.recipients;
-      if (state.invalidAlertResponse) return new Response('not JSON');
-      return Response.json(state.recipients);
-    }
-    calls.push({
-      method,
-      url: url.toString(),
-      auth: new Headers(init?.headers).get('Authorization'),
-    });
-    state.clock += state.perRequestMs;
-    if (url.hostname === 'api.github.com') {
-      if (state.failGithub)
-        return new Response('nope', { status: state.failGithub });
-      if (url.pathname.endsWith('/actions/variables')) {
-        const page = Number(url.searchParams.get('page'));
-        const per = Number(url.searchParams.get('per_page'));
-        const slice = state.variables.slice((page - 1) * per, page * per);
-        return Response.json({
-          total_count: state.variablesTotal ?? state.variables.length,
-          variables: slice,
-        });
-      }
-      if (url.pathname.endsWith('/git/ref/heads/production')) {
-        await state.stopAfterGithub?.();
-        return Response.json({ object: { sha: state.productionSha } });
-      }
-    }
-    if (url.hostname === 'api.cloudflare.com') {
-      if (state.failCloudflare)
-        return new Response('nope', { status: state.failCloudflare });
-      const script = url.pathname.split('/scripts/')[1]!.split('/')[0]!;
-      const deployment = state.deployments.get(script);
-      if (deployment === undefined)
-        return new Response('missing', { status: 404 });
-      return Response.json({
-        success: true,
-        result: { deployments: deployment ? [deployment] : [] },
-      });
-    }
-    const sha = state.buildInfo.get(url.toString());
-    if (sha)
-      return Response.json({ commitHash: sha, environment: 'production' });
-    return new Response('not found', { status: 404 });
-  });
-  const { store } = memoryLedgerStore();
-  const core = new LedgerCore(store);
-  const run = (env: Record<string, string> = baseEnv, at = state.clock) =>
-    dispatchScheduledJobs(CRON, at, env, {
-      fetch: fetchMock,
-      ledger: () => localLedger(core),
-      now: () => state.clock,
-      sleep: async () => undefined,
-    });
-  return { state, calls, rpc, core, run };
-}
-
-function report(reports: Awaited<ReturnType<ReturnType<typeof world>['run']>>) {
-  const found = reports.find((entry) => entry.id === RECONCILE_JOB);
-  if (!found || !('attempts' in found)) throw new Error(JSON.stringify(found));
-  return found;
-}
-
-const flag = (w: ReturnType<typeof world>) => {
-  // A stale stop, a leftover 0% candidate past its TTL and a lagging Worker.
-  w.state.variables.push({
-    name: 'PRODUCTION_AUTO_PUBLISH_SERVING',
-    value: 'stopped',
-    updated_at: new Date(T0 - 30 * HOUR).toISOString(),
-  });
-  w.state.deployments.set('tuturuuu-learn', {
-    created_on: new Date(T0 - 5 * HOUR).toISOString(),
-    id: 'dep-split',
-    versions: [
-      { percentage: 100, version_id: 'ver-old' },
-      { percentage: 0, version_id: 'ver-candidate' },
-    ],
-  });
-  w.state.buildInfo.set(RECONCILE_WORKERS[0]!.buildInfo, OLD);
-};
-
-it('registers a default-off hourly job with a bounded deadline', () => {
-  const job = findJob(RECONCILE_JOB)!;
-  expect(job).toMatchObject({
-    cron: CRON,
-    everyMinutes: 60,
-    overlap: 'idempotent',
-    workerProcessor: RECONCILE_JOB,
-  });
-  expect(CRON_TRIGGERS).toContain(CRON);
-  expect(DATABASE_MAINTENANCE_RPCS[RECONCILE_JOB]).toBe(ALERT_RPC);
-  expect(CRON_JOBS.filter((entry) => entry.id === RECONCILE_JOB)).toHaveLength(
-    1
-  );
-  // The run's own wall cap ends it before the lease deadline.
-  expect(RUN_WALL_MS).toBeLessThan(processorDeadlineMs(job));
-  // Staged transition: admitting the job is a reviewed identity change.
-  const config = readFileSync(
-    new URL('../cloudflare.config.ts', import.meta.url),
-    'utf8'
-  );
-  const enabled =
-    /CRON_CONTROL_ENABLED_JOBS: bindings\.text\(\s*'([^']*)'/u.exec(
-      config
-    )![1]!;
-  expect(parseEnabledJobs(enabled).enabled.has(RECONCILE_JOB)).toBe(false);
-  expect(config).not.toContain('AUTO_PUBLISH_RECONCILE');
-});
-
-it('matches the automatic serving Workers and their build-info origins', async () => {
-  const path = '../../../scripts/ci/serving-workers-apps.mjs';
-  const { SERVING_WORKERS } = (await import(
-    /* @vite-ignore */ new URL(path, import.meta.url).href
-  )) as {
-    SERVING_WORKERS: Record<string, { origins: string[]; worker: string }>;
-  };
-  expect(
-    RECONCILE_WORKERS.map(({ buildInfo, script }) => ({ buildInfo, script }))
-  ).toEqual(
-    Object.values(SERVING_WORKERS).map((app) => ({
-      buildInfo: `${app.origins[0]}/api/build-info`,
-      script: app.worker,
-    }))
-  );
-  expect(RECONCILE_WORKERS.length).toBeLessThanOrEqual(MAX_WORKERS);
-});
 
 it('does nothing while disabled or on the half-hour tick', async () => {
   const w = world();
@@ -368,9 +167,7 @@ it('stops fail-closed through the durable job switch, even mid-run', async () =>
     w.core.stop(RECONCILE_JOB, 'operator');
   };
   expect(report(await w.run()).outcome).toBe('stopped');
-  expect(
-    w.calls.filter((call) => call.url.includes('api.cloudflare.com'))
-  ).toHaveLength(0);
+  expect(w.calls.filter(isCloudflareCall)).toHaveLength(0);
   expect(w.rpc).toHaveLength(0);
 });
 
@@ -383,9 +180,9 @@ it('fails a provider error without alerting and recovers on restart', async () =
   expect(failed.outcome).toBe('failed');
   expect(w.rpc).toHaveLength(0);
   // No in-run retry: one attempt per Worker at most.
-  expect(
-    w.calls.filter((call) => call.url.includes('api.cloudflare.com')).length
-  ).toBeLessThanOrEqual(RECONCILE_WORKERS.length);
+  expect(w.calls.filter(isCloudflareCall).length).toBeLessThanOrEqual(
+    RECONCILE_WORKERS.length
+  );
   w.state.failCloudflare = null;
   w.state.clock += HOUR;
   expect(report(await w.run()).detail).toMatchObject({ alerts: 1 });
@@ -458,9 +255,7 @@ it('runs a configured half and redelivers an undelivered alert', async () => {
     staleStops: 0,
     unconfigured: 1,
   });
-  expect(w.calls.every((call) => call.url.includes('api.cloudflare.com'))).toBe(
-    true
-  );
+  expect(w.calls.every(isCloudflareCall)).toBe(true);
   const w2 = world();
   flag(w2);
   w2.state.recipients = 0;
@@ -569,4 +364,13 @@ it('reports an unreadable committed alert response as unknown and deduplicates t
   expect(report(await w.run()).detail).toMatchObject({ alerts: 0, deduped: 1 });
   expect(w.rpc[1]?.p_dedupe_key).toBe(w.rpc[0]?.p_dedupe_key);
   expect(w.state.notifications).toBe(w.state.recipients);
+});
+
+it('compares provider hostnames independently of the request path', () => {
+  expect(
+    isCloudflareCall({ url: 'https://api.cloudflare.com/client/v4' })
+  ).toBe(true);
+  expect(
+    isCloudflareCall({ url: 'https://example.test/docs/api.cloudflare.com' })
+  ).toBe(false);
 });

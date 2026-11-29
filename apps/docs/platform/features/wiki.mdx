@@ -87,6 +87,12 @@ type before streaming, and answers `Cache-Control: private, no-store`,
 PNG, JPEG and WebP. Missing, unreadable and other-space digests all return 404.
 Regression coverage: `apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-assets.test.ts`.
 
+Public Wiki publication checks flag tailnet and staging hostnames in scanned
+content and metadata. Matching uses the complete hostname, ignores letter
+case and accepts a final DNS dot. A public hostname that only contains a
+similar substring does not trigger these rules. Regression coverage lives in
+`packages/wiki-core/src/safety-hosts.test.ts`.
+
 ## Rendering safety
 
 The renderer keeps Streamdown's hardening on and never executes raw HTML. Every

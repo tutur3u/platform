@@ -45,17 +45,18 @@ export function parseSource(
         node.position?.start.offset !== undefined
       ) {
         const start = node.position.start.offset;
-        const match = /^(:{3,}details)[ \t]+([^\r\n]+)(?=\r?\n|$)/.exec(
+        const match = /^(:{3,}details)[ \t]([^\r\n]+)/.exec(
           source.slice(start)
         );
-        if (match) {
+        const end = start + (match?.[0].length ?? 0);
+        if (match && (source[end] !== '\r' || source[end + 1] === '\n')) {
           const title = match[2]!
             .trim()
             .replaceAll('&', '&amp;')
             .replaceAll('"', '&quot;');
           edits.push({
             start,
-            end: start + match[0].length,
+            end,
             value: `${match[1]}{title="${title}"}`,
           });
         }

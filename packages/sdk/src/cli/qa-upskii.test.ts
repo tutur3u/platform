@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -91,13 +91,18 @@ it.each([false, true])(
         expect(write).not.toHaveBeenCalled();
       } else {
         await operation;
-        expect((await stat(out)).mode & 0o777).toBe(0o600);
-        const state = JSON.parse(await readFile(out, 'utf8'));
-        expect(state.cookies[0]).toMatchObject({
-          value: token,
-          expires: Date.parse(expiresAt) / 1000,
-          domain: '.upskii.com',
-        });
+        const handle = await open(out, 'r');
+        try {
+          expect((await handle.stat()).mode & 0o777).toBe(0o600);
+          const state = JSON.parse(await handle.readFile('utf8'));
+          expect(state.cookies[0]).toMatchObject({
+            value: token,
+            expires: Date.parse(expiresAt) / 1000,
+            domain: '.upskii.com',
+          });
+        } finally {
+          await handle.close();
+        }
         for (const value of [token, bearer, password])
           expect(write.mock.calls[0]?.[0]).not.toContain(value);
       }

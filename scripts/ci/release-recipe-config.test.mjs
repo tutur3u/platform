@@ -264,6 +264,7 @@ test('Calendar staging rejects the production apex and arbitrary hosts', () => {
   for (const value of [
     'https://tuturuuu.com',
     'https://evil.example',
+    'https://web.tutur3u.com/?return=https://tuturuuu.com',
     'http://web.tutur3u.com',
   ]) {
     const candidate = structuredClone(policy.apps.calendar.releaseRecipe);
