@@ -60,11 +60,16 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     feature: { en: 'Opening slides', vi: 'Slide mở đầu' },
     status: 'at_risk',
     ownerLane: 'Workshop team',
-    lastVerifiedAt: '2026-11-27T20:00:00+07:00',
-    evidence: [],
+    lastVerifiedAt: '2026-11-29T22:31:00+07:00',
+    evidence: [
+      {
+        label: 'S1 walkthrough',
+        url: 'https://tuturuuu.com/workshops/edufest-2026/prep/overview/walkthroughs/walkthrough-s1',
+      },
+    ],
     blocker: {
-      en: 'Script, walkthrough and fallback are in the prep hub; the deck itself is due for the 3–4 Dec rehearsal.',
-      vi: 'Kịch bản, hướng dẫn và phương án dự phòng đã có trên trang chuẩn bị; bộ slide cần xong trước buổi tổng duyệt 3–4/12.',
+      en: 'Draft Vietnamese deck ready (11 slides); presenter to rehearse. The Drive download link follows.',
+      vi: 'Bản nháp slide tiếng Việt đã sẵn sàng (11 slide); người trình bày cần tập dượt. Đường dẫn tải trên Drive sẽ được bổ sung.',
     },
     fallback: {
       en: 'Open with the public workshop page agenda on the projector.',
