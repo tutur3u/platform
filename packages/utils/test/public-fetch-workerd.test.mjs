@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { expect, test } from 'vitest';
+import { productionServingTopology } from '../../../tuturuuu.ci.ts';
 import {
   fixtureResponse,
   host,
@@ -14,6 +15,19 @@ import {
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const compatibilityFlags = ['nodejs_compat', 'global_fetch_strictly_public'];
+const platformHosts = [
+  'ttr.gg',
+  'app.ttr.gg',
+  'nova.ai.vn',
+  'tutur3u.com',
+  'app.tutur3u.com',
+  ...Object.values(productionServingTopology).flatMap(
+    ({ customDomains, routes }) => [
+      ...customDomains,
+      ...routes.map((route) => route.replace(/^\*\./u, '').split('/')[0]),
+    ]
+  ),
+];
 const platforms = [
   ['admin', '2026-10-12', 'apps/admin/void.config.ts'],
   ['web', '2026-11-21', 'apps/web/cloudflare.config.ts'],
@@ -141,6 +155,9 @@ function workerEntry(app) {
         });
         return attachment?.sizeBytes ?? null;
       },
+      ...Object.fromEntries(${JSON.stringify(platformHosts)}.map((host) =>
+        [host, () => fetchChatLinkPreview('https://' + host + '/must-not-fetch')]
+      )),
       platformPreview: () => fetchChatLinkPreview(origin + '/platform-redirect'),
       async preview() {
         const { title, url } = await fetchChatLinkPreview(origin + '/preview#input');
@@ -276,6 +293,12 @@ test.each(platforms)(
       const expected = {
         external: { value: 'external' },
         externalMirror: { value: 8 },
+        ...Object.fromEntries(
+          platformHosts.map((host) => [
+            host,
+            { error: 'preview_url_host_forbidden' },
+          ])
+        ),
         platformPreview: { error: 'preview_url_host_forbidden' },
         preview: {
           value: { title: 'Worker preview', url: origin + '/preview-final' },
@@ -336,6 +359,10 @@ test.each(platforms)(
       expect(outbound).not.toContain('/');
       expect(outbound).not.toContain('/calendar');
       expect(outbound).not.toContain('/must-not-fetch');
+      for (const host of platformHosts) {
+        expect(outbound).not.toContain(host + ':A');
+        expect(outbound).not.toContain(host + ':AAAA');
+      }
       expect(outbound).toEqual(
         expect.arrayContaining(
           ['A', 'AAAA'].map((type) => 'private-dns.example.com:' + type)

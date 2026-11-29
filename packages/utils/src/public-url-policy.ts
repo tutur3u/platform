@@ -6,6 +6,9 @@
  * IPv4/IPv6 and local-hostname classification.
  */
 
+import { PLATFORM_HOSTNAME_ZONES } from './managed-project-hostnames';
+import { KNOWN_PLATFORM_APEXES } from './workspace-domain-hostnames';
+
 export interface PrivateIpPolicyOptions {
   /** Allow RFC 4291 IPv4-mapped IPv6 addresses whose embedded IPv4 is public. */
   allowMappedPublicIpv4?: boolean;
@@ -32,8 +35,14 @@ const DECIMAL_PART_PATTERN = /^(?:0|[1-9]\d*)$/u;
 const OCTAL_PART_PATTERN = /^0[0-7]+$/u;
 const HEX_PART_PATTERN = /^0x[0-9a-f]+$/iu;
 
-// Public app domains in the CI policy and gateway are under tuturuuu.com.
-const PLATFORM_DOMAINS = ['tuturuuu.com', 'workers.dev', 'pages.dev'] as const;
+const PLATFORM_DOMAINS = [
+  ...PLATFORM_HOSTNAME_ZONES,
+  ...KNOWN_PLATFORM_APEXES,
+  // Custom production app hostname registered in internal-domain-entries.ts.
+  'nova.ai.vn',
+  'workers.dev',
+  'pages.dev',
+] as const;
 
 export function isPlatformHostname(hostname: string): boolean {
   const host = normalizeHostname(hostname);

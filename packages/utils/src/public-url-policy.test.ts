@@ -1,15 +1,39 @@
 import { describe, expect, it } from 'vitest';
+import { PRODUCTION_INTERNAL_APP_DOMAINS } from './internal-domain-entries';
+import { PLATFORM_HOSTNAME_ZONES } from './managed-project-hostnames';
 import {
   isBlockedLocalHostname,
   isIpLiteral,
+  isPlatformHostname,
   isPrivateOrReservedIp,
   normalizeHostname,
   normalizeIpLiteral,
   parseIpv4Octets,
   parseIpv6Words,
 } from './public-url-policy';
+import { KNOWN_PLATFORM_APEXES } from './workspace-domain-hostnames';
+
+const platformZones = [...PLATFORM_HOSTNAME_ZONES, ...KNOWN_PLATFORM_APEXES];
+const configuredPlatformHosts = [
+  ...platformZones,
+  ...PRODUCTION_INTERNAL_APP_DOMAINS.map(({ url }) => new URL(url).hostname),
+];
 
 describe('public-url-policy', () => {
+  it.each([...new Set(configuredPlatformHosts)])(
+    'blocks configured platform hostname %s',
+    (hostname) => expect(isPlatformHostname(hostname)).toBe(true)
+  );
+
+  it.each(['tutur3u.com', 'ttr.gg', 'nova.ai.vn'])(
+    'matches %s on DNS label boundaries',
+    (hostname) => {
+      expect(isPlatformHostname(`App.${hostname.toUpperCase()}.`)).toBe(true);
+      expect(isPlatformHostname(`other-${hostname}`)).toBe(false);
+      expect(isPlatformHostname(`${hostname}.example.org`)).toBe(false);
+    }
+  );
+
   it.each([
     ['example.com', 'example.com'],
     ['example.com.', 'example.com'],
