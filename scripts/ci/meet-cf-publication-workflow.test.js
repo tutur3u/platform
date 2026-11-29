@@ -164,7 +164,7 @@ test('Mira stays contained unless the release opts in to paid-and-staff', () => 
   assert.match(publish.run, /void-cf-output\.mjs "\$\{output_args\[@\]\}"/);
 });
 
-test('paid-and-staff requires the Mira secret names on the frontend only', () => {
+test('paid-and-staff requires the reviewed Meet AI opt-in on both Workers', () => {
   const verify = step('deploy', 'Verify required production secret names');
   assert.equal(
     verify.env.MEET_AI_RELEASE,
@@ -173,6 +173,25 @@ test('paid-and-staff requires the Mira secret names on the frontend only', () =>
   assert.match(
     verify.run,
     /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+jq -e --argjson required '\["MEET_AI_ALL_WORKSPACES","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_PROTECTED_WORKSPACE_IDS"\]'[^\n]*meet-secrets\.json[^\n]*::error::/
+  );
+  assert.match(
+    verify.run,
+    /index\("MEET_AI_ALL_WORKSPACES"\) != null[^\n]*meet-realtime-secrets\.json[^\n]*requires the tuturuuu-meet-realtime secret/
+  );
+});
+
+test('paid-and-staff smoke checks enable and revoke notes sharing in a synthetic workspace', () => {
+  const smoke = step(
+    'deploy',
+    'Verify authenticated realtime and SFU behavior'
+  );
+  assert.equal(
+    smoke.env.MEET_AI_RELEASE,
+    "${{ vars.MEET_AI_RELEASE || 'contained' }}"
+  );
+  assert.match(
+    smoke.run,
+    /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+export MEET_CHECK_NOTES_CANARY_WS_ID=.*randomUUID\(\)[^\n]*\nfi\nbun apps\/meet-realtime\/src\/integration-check\.ts/
   );
 });
 

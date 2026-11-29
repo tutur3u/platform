@@ -43,6 +43,7 @@ if (process.env.MEET_REALTIME_TEST_CONFIG) {
   ]);
 }
 const secret = randomUUID() + randomUUID();
+const protectedWorkspace = randomUUID();
 function signRoomToken(claims) {
   const encoded = Buffer.from(JSON.stringify(claims)).toString('base64url');
   const signature = createHmac('sha256', secret)
@@ -57,6 +58,8 @@ const server = createTestHarness({
       configPath,
       secrets: {
         MEET_REALTIME_TOKEN_SECRET: secret,
+        MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
+        MEET_AI_PROTECTED_WORKSPACE_IDS: protectedWorkspace,
         CLOUDFLARE_REALTIME_APP_ID: 'disposable-unused-fixture',
         CLOUDFLARE_REALTIME_APP_SECRET: 'disposable-unused-fixture',
         CLOUDFLARE_TURN_KEY_ID: 'disposable-unused-fixture',
@@ -450,3 +453,62 @@ test(
     );
   }
 );
+
+function roomTicket({
+  wsId = randomUUID(),
+  meetingId = randomUUID(),
+  role = 'host',
+} = {}) {
+  return signRoomToken({
+    wsId,
+    meetingId,
+    roomId: `${wsId}:${meetingId}`,
+    userId: randomUUID(),
+    role,
+    limits: {},
+    scopes: [],
+    mode: 'call',
+    admission: 'open',
+    exp: Math.floor(Date.now() / 1000) + 60,
+  });
+}
+
+test('a paid-and-staff realtime worker persists a host’s after-meeting sharing change', async () => {
+  const ticket = roomTicket();
+  const headers = {
+    Authorization: `Bearer ${ticket}`,
+    'Content-Type': 'application/json',
+  };
+  const update = await server.fetch('/room-state', {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ shareNotesAfterMeeting: true }),
+  });
+  assert.equal(update.status, 200);
+  assert.equal((await update.json()).settings.shareNotesAfterMeeting, true);
+
+  const saved = await server.fetch('/room-state', { headers });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).settings.shareNotesAfterMeeting, true);
+
+  for (const restricted of [
+    roomTicket({ role: 'speaker' }),
+    roomTicket({ wsId: protectedWorkspace }),
+  ]) {
+    const refused = await server.fetch('/room-state', {
+      method: 'PATCH',
+      headers: { ...headers, Authorization: `Bearer ${restricted}` },
+      body: JSON.stringify({ shareNotesAfterMeeting: true }),
+    });
+    assert.equal(refused.status, 403);
+    await refused.text();
+  }
+
+  const disable = await server.fetch('/room-state', {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ shareNotesAfterMeeting: false }),
+  });
+  assert.equal(disable.status, 200);
+  assert.equal((await disable.json()).settings.shareNotesAfterMeeting, false);
+});

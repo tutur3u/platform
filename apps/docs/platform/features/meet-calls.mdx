@@ -2475,8 +2475,14 @@ Source deploy configs for both the Meet and realtime Workers carry
 `MEET_AI_DISABLED="false"` and an empty allowlist. `MEET_AI_RELEASE` in
 `meet-cloudflare.yaml` decides what deploys: `contained` (the default)
 overrides `MEET_AI_DISABLED` to `true` on both Workers, and `paid-and-staff`
-keeps it `false` and requires the `MEET_AI_ALL_WORKSPACES` secret on
-`tuturuuu-meet`. `scripts/check-meet-ai-containment.js` enforces in CI that
+keeps it `false` and requires the reviewed `MEET_AI_ALL_WORKSPACES` secret on
+both `tuturuuu-meet` and `tuturuuu-meet-realtime`. Provision the same reviewed
+value on both workers before publishing. Realtime enforces the workspace
+gate when a host enables live or after-meeting note sharing. The production
+publication preflight checks both secret names, and its smoke test enables and
+revokes sharing in a synthetic paid-release room. After publishing, toggle
+after-meeting sharing on and off in a disposable eligible room and verify
+that a protected or denied workspace still cannot enable it. `scripts/check-meet-ai-containment.js` enforces in CI that
 `MEET_AI_DISABLED` is exactly `"true"` or `"false"`, the allowlist is empty,
 `MEET_AI_ALL_WORKSPACES` never appears in source, and the deny and protected
 secrets are required. Its `CONTAINMENT_IN_FORCE` flag (off) would require
@@ -2516,6 +2522,14 @@ Checks run in this order, and the first failure wins:
    current Allow. Every clip must name its speaker account and source kind;
    unattributed audio is refused. This runs before any limiter, credit, row or
    provider work.
+
+The participant workspace plan read reports the meeting workspace's effective
+billing tier and included features after call access. It returns no workspace
+or payer identifiers. Max and Ultra are shown under Pro in this four-tier
+view. Live Transcription and Mira are included on paid plans. Live Assessments
+follows the room activity flag across plans. A paid host's meeting workspace
+must include transcription. Staff-funded capture retains its root allowance.
+The workspace-tier route and transcript-authority tests cover both surfaces.
 
 The transcription and notes model must be enabled in the gateway catalog and
 included in any configured AI Studio global model list before a billed artifact
