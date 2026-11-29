@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 990,
+    "total": 991,
     "categories": {
-      "api": 772,
+      "api": 773,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 978 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 979 }
   },
   "routes": [
     {
