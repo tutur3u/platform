@@ -1,0 +1,121 @@
+name: Production Workspace Review Plan Grant
+on:
+  workflow_dispatch:
+    inputs:
+      actor_id:
+        description: Root administrator user UUID
+        type: string
+        required: true
+      ws_id:
+        description: Workspace UUID
+        type: string
+        required: true
+      grant_id:
+        description: Grant UUID (reuse for reconciliation)
+        type: string
+        required: true
+      tier:
+        description: Review plan tier
+        type: choice
+        options: [PLUS, PRO]
+        required: true
+      expires_at:
+        description: Expiry in ISO-8601 UTC
+        type: string
+        required: true
+      reason:
+        description: Reason for the grant (1 to 500 characters)
+        type: string
+        required: true
+      iris_ack_id:
+        description: Iris approval record ID
+        type: string
+        required: true
+      security_desk_ack_id:
+        description: Security Desk approval record ID
+        type: string
+        required: true
+      dry_run:
+        description: Read and validate without creating a grant
+        type: boolean
+        default: true
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify dispatch and both actors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_PROTECTED" = true
+          case "$GITHUB_REF" in
+            refs/heads/main) ;;
+            *) exit 1 ;;
+          esac
+          for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
+            [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
+            trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
+              --jq '.user.type == "User" and (.permission == "admin" or .role_name == "maintain")')
+            test "$trusted" = true
+          done
+
+  grant:
+    needs: admit
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: supabase-production-migrations
+    concurrency:
+      group: workspace-review-plan-grant-production
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # Every attempt checks both actors before the step that receives credentials.
+      - name: Verify dispatch and both actors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_PROTECTED" = true
+          case "$GITHUB_REF" in
+            refs/heads/main) ;;
+            *) exit 1 ;;
+          esac
+          for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
+            [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
+            trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
+              --jq '.user.type == "User" and (.permission == "admin" or .role_name == "maintain")')
+            test "$trusted" = true
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check conflicts, apply once and verify the effective tier
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRODUCTION_SUPABASE_URL: ${{ secrets.PRODUCTION_SUPABASE_URL }}
+          PRODUCTION_SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
+        run: node scripts/ci/workspace-review-plan-grant-production.mjs

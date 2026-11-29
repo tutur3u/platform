@@ -286,3 +286,11 @@ test('permission checks reject each regression', () => {
   });
   assert.match(blanketFailures(blanket).join('\n'), /uses write-all/);
 });
+
+test('production review plan grant keeps contents-read as its only token scope', () => {
+  const workflow = workflows['workspace-review-plan-grant-production.yaml'];
+  assert.deepEqual(workflow.permissions, { contents: 'read' });
+  for (const job of Object.values(workflow.jobs)) {
+    assert.deepEqual(jobGrant(workflow, job), { contents: 'read' });
+  }
+});

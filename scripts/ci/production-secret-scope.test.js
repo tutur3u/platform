@@ -15,6 +15,7 @@ const ALLOWED_ENVIRONMENTS = {
     'lettin-production',
     'meet-cloudflare-production',
     'meet-production',
+    'supabase-production-migrations',
     'wave1-whiteboards-production',
   ],
   TUTURUUU_APP_COORDINATION_SECRET: [
