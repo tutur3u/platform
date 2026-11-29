@@ -21,6 +21,8 @@ import {
   type InfraClientOptions,
   infraEnvSecrets,
 } from './client';
+import { formatWorkerEvent } from './workers-output';
+import { type OpenTailSocket, runWorkersTail } from './workers-tail';
 
 export interface RunInfraCommandDeps extends Omit<
   InfraClientOptions,
@@ -33,6 +35,7 @@ export interface RunInfraCommandDeps extends Omit<
   isTTY?: boolean;
   signal?: AbortSignal;
   now?: () => Date;
+  openTailSocket?: OpenTailSocket;
 }
 
 export function infraHelp(): string {
@@ -41,6 +44,9 @@ export function infraHelp(): string {
     '',
     '  cloudflare zones|overview',
     '  workers list|get <name>',
+    '  workers logs <script> [--minutes 1–60] [--limit 1–200]',
+    '      [--status <HTTP code>] [--outcome <name>] [--search <text>]',
+    '  workers tail <script> [--duration 1–120] [--max-events 1–500]',
     '  deploys list [--worker <project>] [--watch [seconds]]',
     '  dns-readonly list --zone <id> [--type A|AAAA|CNAME|TXT|MX]',
     '  runners list|status [--watch [seconds]]',
@@ -56,6 +62,8 @@ export function infraHelp(): string {
     '  packet show --file <path>',
     '',
     'Options: --env prod|staging|sandbox|local, --profile <name>, --json, --no-color',
+    'Worker logs default to 15 minutes and 50 events. Tail defaults to 30 seconds and 100 events.',
+    'Tail emits one JSON object per event with --json.',
     'Watch emits one JSON object per poll with --json. Interval: 10–3600 seconds.',
     'Cloudflare Workers inventory uses TTR_INFRA_CF_ACCOUNT_ID.',
     'Packets propose changes for exact-digest approval. Use --env prod for production packets.',
@@ -139,6 +147,75 @@ function requiredText(flags: Flags, key: string): string {
   const value = optionalText(flags, key);
   if (value === undefined) throw usage(`Missing --${key}.`);
   return value;
+}
+
+function boundedInt(
+  flags: Flags,
+  key: string,
+  min: number,
+  max: number,
+  fallback: number
+) {
+  const value = optionalText(flags, key);
+  if (value === undefined) return fallback;
+  const number = Number(value);
+  if (!/^\d+$/u.test(value) || number < min || number > max) {
+    throw usage(`Pass --${key} an integer from ${min} to ${max}.`);
+  }
+  return number;
+}
+
+async function observeWorker(
+  api: Client['workers'],
+  positionals: string[],
+  flags: Flags,
+  deps: Pick<RunInfraCommandDeps, 'now' | 'openTailSocket' | 'signal'>,
+  write: (chunk: string) => void
+) {
+  const [, action, script] = positionals;
+  if (positionals.length !== 3 || !script)
+    throw usage('Provide one Worker script name.');
+  const json = flags.has('json');
+  if (action === 'logs') {
+    checkFlags(flags, 'minutes', 'limit', 'status', 'outcome', 'search');
+    const outcome = optionalText(flags, 'outcome');
+    if (outcome && !/^[a-z][a-z0-9_-]{0,63}$/iu.test(outcome))
+      throw usage('Invalid --outcome.');
+    const search = optionalText(flags, 'search');
+    if (search && search.length > 256)
+      throw usage('Limit --search to 256 characters.');
+    const events = await api.query(
+      script,
+      {
+        minutes: boundedInt(flags, 'minutes', 1, 60, 15),
+        limit: boundedInt(flags, 'limit', 1, 200, 50),
+        status: flags.has('status')
+          ? boundedInt(flags, 'status', 100, 599, 200)
+          : undefined,
+        outcome,
+        search,
+        now: deps.now?.() ?? new Date(),
+      },
+      deps.signal
+    );
+    write(
+      `${json ? JSON.stringify(events) : events.map(formatWorkerEvent).join('\n') || 'No matching Worker events.'}\n`
+    );
+    return;
+  }
+  checkFlags(flags, 'duration', 'max-events');
+  const { count, exitCode } = await runWorkersTail({
+    api,
+    script,
+    duration: boundedInt(flags, 'duration', 1, 120, 30),
+    maxEvents: boundedInt(flags, 'max-events', 1, 500, 100),
+    openSocket: deps.openTailSocket,
+    signal: deps.signal,
+    onEvent: (event) =>
+      write(`${json ? JSON.stringify(event) : formatWorkerEvent(event)}\n`),
+  });
+  if (!json && count === 0 && !exitCode) write('No Worker events received.\n');
+  return exitCode;
 }
 
 const INVALID_DIGEST =
@@ -548,6 +625,17 @@ export async function runInfraCommand(
       env,
       profile: optionalText(flags, 'profile'),
     });
+    if (family === 'workers' && (action === 'logs' || action === 'tail')) {
+      const exitCode = await observeWorker(
+        client.workers,
+        positionals,
+        flags,
+        deps,
+        write
+      );
+      if (exitCode) setExitCode(exitCode);
+      return;
+    }
     await runReadView(readView(client, positionals, flags), {
       json,
       noColor,

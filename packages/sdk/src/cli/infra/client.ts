@@ -11,13 +11,12 @@ import {
   assertSafeResponseText,
   buildTraceHeaders,
 } from '../upskii/http';
+import { CF_ID, CF_ORIGIN, createWorkersApi } from './workers-api';
 
-const CF_ORIGIN = 'https://api.cloudflare.com';
 const CF_API = '/client/v4';
 const ADMIN_API = ['', 'api', 'v1', 'infrastructure'].join('/');
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_PAGES = 100;
-const CF_ID = /^[a-f0-9]{32}$/iu;
 const RESOURCE_NAME = /^[a-z0-9][a-z0-9_-]{0,127}$/iu;
 const SENSITIVE_HEADERS = new Set(
   'set-cookie authorization cookie x-api-key x-auth-key'.split(' ')
@@ -534,6 +533,12 @@ export function createInfraClient(options: InfraClientOptions) {
   }
 
   return {
+    workers: createWorkersApi({
+      accountId,
+      fetch: fetchImpl,
+      getToken: () => tokenFor('cloudflare'),
+      assertSafeText: (text) => assertSafeInfraText(text, [...secrets]),
+    }),
     async listCloudflareZones() {
       const rows = await cloudflareRows(
         '/zones?per_page=50',

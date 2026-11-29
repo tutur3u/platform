@@ -1,7 +1,7 @@
 ---
 title: "ttr infra"
-description: "Read-only Cloudflare, Worker, deploy, DNS, runner, and host inventory, plus IP abuse operations and Exact-ACK change packets."
-updatedAt: "2026-11-27"
+description: "Read-only Cloudflare, Worker inventory and telemetry, deploy, DNS, runner, and host inventory, plus IP abuse operations and Exact-ACK change packets."
+updatedAt: "2026-11-29"
 audience: developers
 ---
 
@@ -43,6 +43,42 @@ ttr infra hosts list --json
 
 `--json` with `--watch` prints one JSON object per poll. Binding secrets and
 API tokens are not part of these rows.
+
+## Workers telemetry
+
+```sh
+ttr infra workers logs calendar-worker --env prod --minutes 15 --limit 50 --status 503 --json
+ttr infra workers tail calendar-worker --env prod --duration 30 --max-events 100 --json
+```
+
+`logs` runs one non-persisted Workers Observability query for the named script.
+It uses 15 minutes and 50 events by default, with caps of 60 minutes and 200
+events. Use `--outcome` for an exact Worker outcome or `--search` for a
+literal text match. JSON output is an array. Workers Logs must be enabled
+for the script to have stored events.
+
+`tail` streams events for up to 30 seconds or 100 events by default.
+`--duration` accepts 1–120 seconds and `--max-events` accepts 1–500 events.
+JSON output is one object per event. Live tail requires Bun or Node.js with
+native WebSocket support. The capture deadline starts once Cloudflare returns
+the session. The CLI separately bounds session creation and deletion to
+10 seconds each and attempts to delete the same session after capture ends,
+including on Ctrl-C, SIGTERM, or an error. If the creation response is lost,
+Cloudflare's session expiry is the fallback. An unconfirmed deletion is
+reported as `INFRA_TAIL_CLEANUP_FAILED`.
+
+Both commands redact header fields and known credentials before displaying
+events. They use `TTR_INFRA_CF_ACCOUNT_ID_PROD` with
+`TTR_INFRA_CF_ACCOUNT_ID` as a fallback in production. Credential resolution
+prefers `TTR_INFRA_CF_RO_TOKEN_PROD`, then `TTR_INFRA_CF_RO_TOKEN` when
+bound to `prod` with `TTR_INFRA_CF_RO_TOKEN_ENV` or `TTR_CREDENTIAL_ENV`,
+then the origin-bound `infra/prod/cloudflare` credential profile.
+
+Cloudflare lists Workers Tail Read for live tail and Observability Write or
+Workers Observability Write for the telemetry query. A token without the
+endpoint's required permissions returns HTTP 403.
+[Telemetry query permissions](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)
+[Worker tail permissions](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/tail/methods/create/)
 
 ## IP abuse operations
 
@@ -146,7 +182,7 @@ the writer refuses a packet whose text contains a known credential.
 
 ## What this command will not do
 
-- No Cloudflare, DNS, deploy, or runner write from the CLI.
+- Cloudflare inventory uses GET. Workers telemetry adds a non-persisted query and the open/close lifecycle for a temporary tail session.
 - No production packet unless `--env prod` is present on that command.
 - No packet file when `--dry-run` is set, or when `--yes` is missing.
 - No `--token` or `--password` flag.
