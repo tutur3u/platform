@@ -16,12 +16,20 @@ export const CLI_APP_ACCESS_SCOPE = 'cli:access';
 export const CLI_APP_REFRESH_SCOPE = 'cli:refresh';
 export const CLI_APP_ACCESS_TTL_SECONDS = 8 * 60 * 60;
 export const CLI_APP_REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60;
+/**
+ * Access lifetime ceiling for a session minted by `ttr login remote`. Access
+ * tokens are verified statelessly, so this bounds how long a revoked remote
+ * session keeps working; its refresh is refused as soon as it is revoked.
+ */
+export const CLI_REMOTE_ACCESS_TTL_SECONDS = 15 * 60;
 
 export type CliAppSessionPayload = {
   mfa?: MfaSessionProof;
   accessExpiresInSeconds?: number;
   /** Stamps both tokens as needing Mira AI data consent. */
   aiConsentRequired?: boolean;
+  /** Registered `private.cli_sessions` row both tokens belong to. */
+  cliSessionId?: string;
   email?: string | null;
   refreshExpiresInSeconds?: number;
   userId: string;
@@ -58,6 +66,7 @@ export function createCliAppSession(
   const access = createAppSessionToken(
     {
       aiConsentRequired: payload.aiConsentRequired === true,
+      cliSessionId: payload.cliSessionId,
       email: payload.email ?? null,
       mfa: payload.mfa,
       expiresInSeconds:
@@ -71,6 +80,7 @@ export function createCliAppSession(
   );
   const refresh = createAppCoordinationToken(
     {
+      cliSessionId: payload.cliSessionId,
       email: payload.email ?? null,
       mfa: payload.mfa,
       expiresInSeconds:
@@ -163,6 +173,9 @@ export function verifyCliRefreshToken(
 
 export function createCliSessionResponseBody(session: CliAppSession) {
   return {
+    ...(session.access.claims.cli_session_id
+      ? { sessionId: session.access.claims.cli_session_id }
+      : {}),
     session: {
       access_token: session.access.token,
       expires_at: session.access.claims.exp,

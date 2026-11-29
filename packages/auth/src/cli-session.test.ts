@@ -86,3 +86,31 @@ describe('CLI app-session JWTs', () => {
     });
   });
 });
+
+describe('CLI session ids', () => {
+  it('carries the registered session id in both tokens', () => {
+    const cliSessionId = '0d6e1c4a-0000-4000-8000-000000000001';
+    const session = createCliAppSession(
+      { cliSessionId, userId: 'user-1' },
+      { secret: 'test-secret' }
+    );
+    const access = verifyCliAccessToken(session.access.token, {
+      secret: 'test-secret',
+    });
+    const refresh = verifyCliRefreshToken(session.refresh.token, {
+      secret: 'test-secret',
+    });
+    expect(access.ok && access.claims.cli_session_id).toBe(cliSessionId);
+    expect(refresh.ok && refresh.claims.cli_session_id).toBe(cliSessionId);
+    expect(createCliSessionResponseBody(session).sessionId).toBe(cliSessionId);
+  });
+
+  it('refuses a malformed session id', () => {
+    expect(() =>
+      createCliAppSession(
+        { cliSessionId: 'not-a-uuid', userId: 'user-1' },
+        { secret: 'test-secret' }
+      )
+    ).toThrow('Invalid CLI session ID');
+  });
+});

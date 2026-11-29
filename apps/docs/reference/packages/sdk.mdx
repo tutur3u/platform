@@ -303,6 +303,11 @@ updates the saved config with the rotated refresh token, and retries once after 
 used directly as API bearer tokens. If refresh fails because the user no longer
 exists or the refresh JWT has expired, run `ttr login` again.
 
+Each CLI session is registered and labelled with its host. `ttr login remote
+<ssh-alias|host>` gives another machine its own revocable session over ssh
+stdin, and `ttr sessions list|revoke` shows and ends sessions individually; see
+[CLI remote login and sessions](/reference/packages/cli-sessions).
+
 The SDK fetch wrapper must attach CLI bearer tokens, refresh sessions, and retry
 `401` responses only for relative Tuturuuu API paths or absolute URLs whose
 origin exactly matches the configured CLI base URL. Cross-origin absolute URLs

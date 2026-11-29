@@ -1,4 +1,5 @@
 import {
+  CLI_REMOTE_ACCESS_TTL_SECONDS,
   createCliAppSession,
   createCliSessionResponseBody,
   verifyCliRefreshToken,
@@ -22,6 +23,8 @@ import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCliAppSessionPolicy } from '@/lib/app-coordination/session-policy';
+import { readCliSessionLabel } from '@/lib/cli-sessions/remote-token';
+import { supabaseCliSessionStore } from '@/lib/cli-sessions/store';
 
 const refreshSchema = z.object({
   refreshToken: z.string().trim().min(1),
@@ -139,6 +142,39 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // The registry is read only after the replay and rate-limit guards, so a
+  // replayed or flooded refresh token costs no database write.
+  const policy = await getCliAppSessionPolicy();
+  const registeredSessionId = verification.claims.cli_session_id;
+  let accessTtlSeconds = policy.cliAccessTtlSeconds;
+  if (registeredSessionId) {
+    const registered = await supabaseCliSessionStore
+      .refresh({
+        refreshTtlSeconds: policy.cliRefreshTtlSeconds,
+        sessionId: registeredSessionId,
+        userId: verification.claims.sub,
+      })
+      .catch(() => null);
+    if (!registered) {
+      return NextResponse.json(
+        { error: 'Refresh temporarily unavailable' },
+        { status: 503, headers: { 'Retry-After': '30' } }
+      );
+    }
+    if (registered.status !== 'active') {
+      return NextResponse.json(
+        { error: 'Invalid or expired refresh token' },
+        { status: 401 }
+      );
+    }
+    if (registered.origin === 'remote') {
+      accessTtlSeconds = Math.min(
+        accessTtlSeconds,
+        CLI_REMOTE_ACCESS_TTL_SECONDS
+      );
+    }
+  }
+
   // SR-926: every refresh re-reads Auth for this subject. The new session's
   // email is the confirmed Auth email only, never the old token's claim.
   const authLookup = await readAuthUser(verification.claims.sub);
@@ -172,12 +208,27 @@ export async function POST(request: NextRequest) {
       { status: 403 }
     );
   }
-  const policy = await getCliAppSessionPolicy();
+  // Every session issued before registration came from a browser login, so
+  // its first refresh registers it as interactive. A failed registration
+  // keeps it unregistered, which grants nothing new.
+  const cliSessionId =
+    registeredSessionId ??
+    (await supabaseCliSessionStore
+      .register({
+        label: readCliSessionLabel(request),
+        refreshTtlSeconds: policy.cliRefreshTtlSeconds,
+        userId: verification.claims.sub,
+      })
+      .catch(() => {
+        console.error('CLI session registration on refresh failed');
+        return undefined;
+      }));
   const session = createCliAppSession({
-    accessExpiresInSeconds: policy.cliAccessTtlSeconds,
+    accessExpiresInSeconds: accessTtlSeconds,
     aiConsentRequired: verification.claims.scopes.includes(
       AI_CONSENT_REQUIRED_SCOPE
     ),
+    cliSessionId,
     email: getConfirmedAuthEmail(data.user),
     mfa: verification.claims.mfa,
     refreshExpiresInSeconds: policy.cliRefreshTtlSeconds,

@@ -4,6 +4,9 @@ import {
   buildLoginUrl,
   createCliPkce,
   exchangeCliToken,
+  exchangeRemoteLoginToken,
+  isRemoteLoginToken,
+  readSecretFromStdin,
   readTokenFromStdin,
   receiveTokenFromBrowser,
 } from './auth';
@@ -14,11 +17,12 @@ import {
   resolveCliTasksBaseUrl,
   writeCliConfig,
 } from './config';
+import { loginRemote } from './login-remote';
 import { exchangeFreshBrowserSession } from './mfa';
 
 async function saveSession(
   config: CliConfig,
-  payload: Awaited<ReturnType<typeof exchangeCliToken>>
+  payload: Awaited<ReturnType<typeof exchangeCliToken>> & { label?: string }
 ) {
   const session = {
     accessToken: payload.session.access_token,
@@ -58,7 +62,7 @@ async function saveSession(
       email
         ? `Logged in as ${email}.`
         : 'Logged in with your Tuturuuu account.',
-      'Session: Tuturuuu CLI',
+      `Session: ${payload.label ?? 'Tuturuuu CLI'}`,
       'Current workspace: personal',
       `Config: ${getDefaultConfigPath()}`,
     ].join('\n')}\n`
@@ -67,16 +71,50 @@ async function saveSession(
 
 export async function login(
   flags: Record<string, FlagValue>,
-  config: CliConfig
+  config: CliConfig,
+  positionals: string[] = []
 ) {
+  if (positionals[1] === 'remote') {
+    // The saved session's tokens only ever go to the origin that issued them.
+    if (getFlag(flags, 'base-url')) {
+      throw new Error(
+        'ttr login remote uses the saved base URL; drop --base-url.'
+      );
+    }
+    await loginRemote(positionals, flags, config);
+    return;
+  }
   config.baseUrl = normalizeHostBaseUrl(
     getFlag(flags, 'base-url') || config.baseUrl
   );
-  const directToken = getFlag(flags, 'token');
+  if (positionals[1]) {
+    throw new Error('Usage: ttr login [remote <ssh-alias|host>]');
+  }
+
+  const tokenFlag = getFlag(flags, 'token');
+  if (flags['fresh-mfa'] && (tokenFlag || flags.copy)) {
+    throw new Error('--fresh-mfa requires browser login.');
+  }
+  if (tokenFlag && tokenFlag !== '-' && isRemoteLoginToken(tokenFlag)) {
+    throw new Error(
+      'Remote login tokens are read from stdin only; use ttr login remote.'
+    );
+  }
+  const directToken =
+    tokenFlag === '-' ? await readSecretFromStdin() : tokenFlag;
+
+  if (directToken && isRemoteLoginToken(directToken)) {
+    await saveSession(
+      config,
+      await exchangeRemoteLoginToken({
+        baseUrl: config.baseUrl,
+        token: directToken,
+      })
+    );
+    return;
+  }
 
   if (flags['fresh-mfa']) {
-    if (directToken || flags.copy)
-      throw new Error('--fresh-mfa requires browser login.');
     await saveSession(
       config,
       await exchangeFreshBrowserSession(config.baseUrl)

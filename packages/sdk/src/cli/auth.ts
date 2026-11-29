@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { hostname } from 'node:os';
 import { openBrowser } from './browser';
 import {
   type CliSession,
@@ -21,6 +22,26 @@ export interface CliTokenExchangeResponse {
   sessionCreated: boolean;
   userId: string;
   valid: boolean;
+}
+
+export const REMOTE_LOGIN_TOKEN_PREFIX = 'ttr_rlt_';
+const REMOTE_LOGIN_TOKEN_PATTERN = /^ttr_rlt_[A-Za-z0-9_-]{43}$/u;
+
+/** Single-use tokens minted by `ttr login remote`; accepted on stdin only. */
+export function isRemoteLoginToken(value: string) {
+  return value.startsWith(REMOTE_LOGIN_TOKEN_PREFIX);
+}
+
+/** This machine's short host name as a session label, or a generic one. */
+export function getLocalSessionLabel(read: () => string = hostname) {
+  let name = '';
+  try {
+    name = read().split('.')[0] ?? '';
+  } catch {
+    name = '';
+  }
+  const safe = name.replace(/[^A-Za-z0-9_-]/gu, '').slice(0, 64);
+  return safe || 'Tuturuuu CLI';
 }
 
 function escapeHtml(value: string) {
@@ -58,7 +79,7 @@ export async function exchangeCliToken({
       body: JSON.stringify({ token, codeVerifier }),
       headers: {
         'Content-Type': 'application/json',
-        'X-CLI-Session-Name': 'Tuturuuu CLI',
+        'X-CLI-Session-Name': getLocalSessionLabel(),
       },
       method: 'POST',
       redirect: 'error',
@@ -83,6 +104,77 @@ export async function exchangeCliToken({
   return payload;
 }
 
+export interface RemoteLoginExchangeResponse extends CliTokenExchangeResponse {
+  label?: string;
+  sessionId?: string;
+}
+
+/** Exchanges a `ttr login remote` token for this host's own session. */
+export async function exchangeRemoteLoginToken({
+  baseUrl,
+  fetch = globalThis.fetch,
+  token,
+}: {
+  baseUrl: string;
+  fetch?: typeof globalThis.fetch;
+  token: string;
+}) {
+  if (!REMOTE_LOGIN_TOKEN_PATTERN.test(token)) {
+    throw new Error('Remote login token is malformed.');
+  }
+  const response = await fetch(
+    `${getAuthBaseUrl(baseUrl)}/api/cli/auth/remote/exchange`,
+    {
+      body: JSON.stringify({ token }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      redirect: 'error',
+    }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      code?: unknown;
+    } | null;
+    if (response.status === 409 || body?.code === 'REMOTE_LOGIN_REPLAYED') {
+      throw new Error(
+        'Remote login token was already used. Run ttr login remote again.'
+      );
+    }
+    if (body?.code === 'REMOTE_LOGIN_EXPIRED') {
+      throw new Error(
+        'Remote login token expired. Run ttr login remote again.'
+      );
+    }
+    throw new Error(`Remote login exchange failed: ${response.status}`);
+  }
+
+  const payload = (await response.json()) as RemoteLoginExchangeResponse;
+  if (!payload.session?.access_token || !payload.session.refresh_token) {
+    throw new Error('Remote login exchange did not return a session.');
+  }
+  return payload;
+}
+
+/**
+ * Reads one token line from stdin for `--token -`. Nothing is written to
+ * stdout or stderr, so the token never reaches a terminal or log.
+ */
+export async function readSecretFromStdin(
+  stdin: AsyncIterable<string | Buffer> = process.stdin
+) {
+  let value = '';
+  for await (const chunk of stdin) {
+    value += chunk.toString();
+    if (value.includes('\n') || value.length > 4096) break;
+  }
+  const token = value.split(/\r?\n/u, 1)[0]?.trim();
+  if (!token || token.length > 4096) {
+    throw new Error('No token was provided on stdin.');
+  }
+  return token;
+}
+
 export async function refreshCliSession({
   baseUrl,
   fetch = globalThis.fetch,
@@ -98,7 +190,7 @@ export async function refreshCliSession({
       body: JSON.stringify({ refreshToken }),
       headers: {
         'Content-Type': 'application/json',
-        'X-CLI-Session-Name': 'Tuturuuu CLI',
+        'X-CLI-Session-Name': getLocalSessionLabel(),
       },
       method: 'POST',
     }

@@ -444,4 +444,60 @@ describe('cross-app server verification', () => {
     expect(body.session.refresh_token).toMatch(/^ttr_app_/u);
     expect(response.headers.get('set-cookie')).toBeNull();
   });
+
+  it('registers the CLI session a browser login creates', async () => {
+    const registerCliSession = vi.fn(
+      async () => '0d6e1c4a-0000-4000-8000-000000000001'
+    );
+    const handler = createPOST('platform', {
+      registerCliSession,
+      resolveCliSessionPolicy: () => ({
+        cliAccessTtlSeconds: 3600,
+        cliRefreshTtlSeconds: 86_400,
+      }),
+      sessionKind: 'cli-app-session',
+    });
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/cli/auth/verify',
+      {
+        body: JSON.stringify({ token: 'copy-token' }),
+        method: 'POST',
+      }
+    );
+
+    const response = await handler(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(registerCliSession).toHaveBeenCalledExactlyOnceWith({
+      refreshTtlSeconds: 86_400,
+      request,
+      userId: 'user-1',
+    });
+    expect(body.sessionId).toBe('0d6e1c4a-0000-4000-8000-000000000001');
+  });
+
+  it('still logs in unregistered when registration fails', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const handler = createPOST('platform', {
+      registerCliSession: async () => {
+        throw new Error('registry down');
+      },
+      sessionKind: 'cli-app-session',
+    });
+
+    const response = await handler(
+      new NextRequest('https://tuturuuu.com/api/cli/auth/verify', {
+        body: JSON.stringify({ token: 'copy-token' }),
+        method: 'POST',
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.sessionId).toBeUndefined();
+    consoleError.mockRestore();
+  });
 });

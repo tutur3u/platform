@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/users/me/playgrounds/[projectId]/runs/[runId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/runs/%5BrunId%5D/route.ts) |
+| `/api/v1/users/me/playgrounds/[projectId]/runs` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/runs/route.ts) |
+| `/api/v1/users/me/playgrounds` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/route.ts) |
+| `/api/v1/users/me/profile` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/profile/route.ts) |
 | `/api/v1/users/me/workspaces/[wsId]/configs/[configId]` | GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/workspaces/%5BwsId%5D/configs/%5BconfigId%5D/route.ts) |
 | `/api/v1/users/sessions/[sessionId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/sessions/%5BsessionId%5D/route.ts) |
 | `/api/v1/users/sessions` | DELETE, GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/sessions/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/review` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/review/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/[linkId]` | DELETE, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/short-links/%5BlinkId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/short-links/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/stream` | GET, HEAD, PATCH, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/stream/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/route.ts) |
-| `/api/v1/workspaces/[wsId]/members/batch-invite` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/members/batch-invite/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

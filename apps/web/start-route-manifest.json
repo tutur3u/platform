@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 982,
+    "total": 986,
     "categories": {
-      "api": 764,
+      "api": 768,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 970 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 974 }
   },
   "routes": [
     {
@@ -1910,6 +1910,22 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/cli/auth/remote/exchange",
+      "source": "apps/web/src/app/api/cli/auth/remote/exchange/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/cli/auth/remote/token",
+      "source": "apps/web/src/app/api/cli/auth/remote/token/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/cli/auth/start",
       "source": "apps/web/src/app/api/cli/auth/start/route.ts",
       "category": "api",
@@ -1920,6 +1936,22 @@
     {
       "pattern": "/api/cli/auth/verify",
       "source": "apps/web/src/app/api/cli/auth/verify/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/cli/sessions/[sessionId]",
+      "source": "apps/web/src/app/api/cli/sessions/[sessionId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/cli/sessions",
+      "source": "apps/web/src/app/api/cli/sessions/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

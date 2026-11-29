@@ -1,0 +1,120 @@
+---
+title: CLI remote login and sessions
+description: Give another machine its own CLI session over ssh, then list and revoke sessions one at a time
+---
+
+Every `ttr login` creates a registered CLI session labelled with the machine's
+short host name. `ttr login remote` signs another machine in with a session of
+its own instead of copying credentials, and `ttr sessions` lists and revokes
+sessions individually.
+
+## Sign in another machine
+
+Run this on a machine that is already logged in with `ttr login`:
+
+```bash
+ttr login remote macbook1
+ttr login remote me@devbox --ttl 60 --label "Devbox via M4"
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `<ssh-alias\|host>` | required | An ssh alias or `[user@]host`. Letters, digits, `.`, `_` and `-` only, starting with a letter, digit or `_`. |
+| `--ttl <seconds>` | `120` | Token lifetime, 10 to 120 seconds. The server refuses anything longer. |
+| `--label <label>` | `<host> via <this host>` | Label shown in `ttr sessions list`, up to 120 printable ASCII characters. |
+| `--remote-ttr <path>` | `ttr` | The `ttr` executable on the remote host, for installs outside the non-interactive `PATH`. |
+
+The command:
+
+1. Asks the platform for a single-use remote login token, authenticated with
+   this machine's access token and proved with its refresh token.
+2. Runs `ssh -T -- <destination> 'ttr' login --token - --base-url '<base-url>'`.
+   The destination is validated before ssh runs and `--` ends ssh option
+   parsing, so a value such as `-oProxyCommand=...` is refused.
+3. Writes the token to ssh's stdin and closes it. The remote `ttr login
+   --token -` reads one line from stdin, exchanges it, and saves the new
+   session.
+
+The token is never placed in argv, the environment, logs or terminal output on
+either machine. `ttr login --token <value>` refuses a remote login token passed
+as an argument. If ssh fails, the unused token expires on its own.
+
+## List and revoke sessions
+
+```bash
+ttr sessions list
+ttr sessions list --json
+ttr sessions revoke <session-id>
+```
+
+The list shows each unexpired session with its ID, label, origin
+(`interactive` or `remote`), target host, creation and expiry times, and whether
+it is revoked. `*` marks the current session.
+
+An interactive session can revoke any session of its account. A remote session
+can revoke only itself. Revoking a remote session leaves its minter and every
+other session working.
+
+## Security rules
+
+| Rule | Behavior |
+| --- | --- |
+| Minter | Only an `interactive` session, created by a browser login, can mint. A `remote` session cannot mint further remote sessions. |
+| Proof | Minting requires the session's access token and a refresh token of the same registered session. The proof shows the caller holds that session's refresh token; it is not checked against the refresh replay fence, so an older rotated refresh token of the session also proves it. |
+| Host | The host and label are bound to the token and the new session for listing and audit. Exchange does not verify the exchanging machine, so whoever presents the token within its lifetime receives the session. |
+| Lifetime | Tokens live at most 120 seconds and are single-use. The database refuses a longer-lived row. |
+| Storage | Only the SHA-256 digest of a token is stored. |
+| Replay | The first exchange consumes the token atomically. A second exchange returns `409` and revokes the session the first exchange created. |
+| Rate limit | Five tokens per account per hour, counted under a per-account lock, so concurrent mints cannot exceed it. |
+| Scopes | A requested scope list must be a subset of the minter's scopes; the minted session is narrowed against the minter again at exchange. |
+| Assurance | The minted session inherits the minter's MFA proof and AI-consent marker, never a fresher one. Required MFA is checked at mint and at exchange. |
+| Revocation | A revoked session cannot refresh, list or revoke. Remote sessions get access tokens of at most 15 minutes, so a revoked remote session stops within that window. Interactive access tokens keep the configured lifetime (8 hours by default), so a revoked interactive session keeps API access until its current access token expires. Revoking a minter does not revoke the remote sessions it created. |
+| Outstanding tokens | A token whose minter is revoked or expired cannot be exchanged. |
+| Exchange load | The exchange route is unauthenticated. Tokens carry 256 random bits, and an unknown token writes nothing; request volume is bounded by the gateway, not by this route. |
+| Audit | `private.cli_session_audit_events` records registration, every mint and exchange outcome, and every revoke with session IDs, host and label. It never holds a token. |
+
+Sessions issued before registration existed have no session ID. They keep
+working, are registered as `interactive` on their next refresh, and cannot
+mint or manage sessions until then (`CLI_SESSION_UNREGISTERED`).
+
+## API
+
+| Route | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/cli/auth/remote/token` | CLI access token, plus `refreshToken` in the body | Mint a token for `{ host, label, ttlSeconds?, scopes? }`. |
+| `POST /api/cli/auth/remote/exchange` | The token itself | Exchange `{ token }` for a new session. |
+| `GET /api/cli/sessions` | CLI access token | List sessions. |
+| `DELETE /api/cli/sessions/<id>` | CLI access token | Revoke one session. |
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `401` | `REMOTE_LOGIN_EXPIRED`, `REMOTE_LOGIN_INVALID` | The token expired, is unknown, or its minter is no longer active. |
+| `403` | `CLI_REMOTE_CHAINING_DENIED` | A remote session tried to mint. |
+| `403` | `CLI_REMOTE_SCOPE_ESCALATION` | A requested scope is broader than the minter's. |
+| `403` | `CLI_SESSION_UNREGISTERED` | The session predates registration; it is registered on its next refresh, or run `ttr login`. |
+| `409` | `REMOTE_LOGIN_REPLAYED` | The token was already exchanged. |
+| `429` | `CLI_REMOTE_RATE_LIMITED` | Five tokens were minted in the last hour. |
+
+The routes call service-role-only routines in the `private` schema
+(`cli_session_register`, `cli_session_refresh`, `cli_remote_token_mint`,
+`cli_remote_token_exchange`, `cli_session_list`, `cli_session_revoke`). Each
+routine refuses a request whose JWT role is not `service_role`.
+
+## Regression coverage
+
+- `apps/database/supabase/tests/cli-remote-sessions.sql`: grants, digest-only
+  storage, the 120-second ceiling, single consume, replay revocation, expiry,
+  chaining, scope escalation, the hourly limit, list and revoke rules, and audit
+  rows.
+- `apps/web/src/lib/cli-sessions/remote-login.test.ts`: the mint, exchange,
+  replay, expiry, chaining, scope, rate-limit, proof, MFA, list and revoke
+  journey through the route handlers, with no token in logs.
+- `apps/web/src/app/api/cli/auth/refresh/route-session-registry.test.ts`:
+  replayed refresh tokens never reach the registry, revoked sessions cannot
+  refresh, remote access lifetimes stay short, and
+  existing sessions are registered on refresh.
+- `packages/sdk/src/cli/login-remote.test.ts`: ssh argv, environment and
+  output never contain the token, destination injection is refused, and
+  `ttr login --token -` reads stdin only.
+- `packages/sdk/src/cli/sessions-command.test.ts`: `ttr sessions list` and
+  `ttr sessions revoke`.

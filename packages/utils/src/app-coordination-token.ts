@@ -25,6 +25,8 @@ export type AppCoordinationTokenClaims = {
   amr?: string[];
   aud: typeof TOKEN_AUDIENCE;
   authentication?: AppAuthenticationEvent;
+  /** Registered CLI session (`private.cli_sessions.id`) the token belongs to. */
+  cli_session_id?: string;
   email: string | null;
   exp: number;
   iat: number;
@@ -88,6 +90,7 @@ export type AppCoordinationTokenPayload = {
   authentication?: AppAuthenticationEvent;
   aal?: SessionAssuranceLevel;
   amr?: string[];
+  cliSessionId?: string;
   email?: string | null;
   expiresInSeconds?: number;
   mfa?: MfaSessionProof;
@@ -346,6 +349,8 @@ function isClaims(value: unknown, typ: TokenType): value is TokenClaims {
     typeof claims.origin_app === 'string' &&
     (claims.origin_session_id === undefined ||
       isTokenWorkspaceId(claims.origin_session_id)) &&
+    (claims.cli_session_id === undefined ||
+      isTokenWorkspaceId(claims.cli_session_id)) &&
     typeof claims.iat === 'number' &&
     typeof claims.exp === 'number' &&
     typeof claims.jti === 'string' &&
@@ -460,6 +465,11 @@ function signToken(
     !isTokenWorkspaceId(payload.originSessionId)
   )
     throw new Error('Invalid originating session ID');
+  if (
+    payload.cliSessionId !== undefined &&
+    !isTokenWorkspaceId(payload.cliSessionId)
+  )
+    throw new Error('Invalid CLI session ID');
   const secret = getSigningSecret(options.secret);
   const nowSeconds = Math.floor((options.now ?? new Date()).getTime() / 1000);
   const expiresInSeconds =
@@ -475,6 +485,7 @@ function signToken(
     ...(payload.authentication
       ? { authentication: payload.authentication }
       : {}),
+    ...(payload.cliSessionId ? { cli_session_id: payload.cliSessionId } : {}),
     email: payload.email ?? null,
     exp: nowSeconds + expiresInSeconds,
     iat: nowSeconds,

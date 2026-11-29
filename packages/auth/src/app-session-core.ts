@@ -37,6 +37,8 @@ export type AppSessionTokenPayload = {
    * carry it, so a refresh keeps it.
    */
   aiConsentRequired?: boolean;
+  /** Registered CLI session the token belongs to. */
+  cliSessionId?: string;
   email?: string | null;
   expiresInSeconds?: number;
   mfa?: MfaSessionProof;
@@ -102,6 +104,7 @@ export function createAppSessionToken(
 ) {
   return createAppCoordinationToken(
     {
+      cliSessionId: payload.cliSessionId,
       email: payload.email ?? null,
       expiresInSeconds: payload.expiresInSeconds,
       mfa: payload.mfa,

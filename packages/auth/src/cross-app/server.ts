@@ -72,6 +72,16 @@ type CliSessionPolicy = {
 
 type CreatePostOptions = {
   appSessionScopes?: string[];
+  /**
+   * Registers the CLI session a browser login creates and returns its id.
+   * When it fails the session is issued unregistered, as before
+   * registration existed, and is registered on its first refresh.
+   */
+  registerCliSession?: (input: {
+    refreshTtlSeconds?: number;
+    request: Request;
+    userId: string;
+  }) => Promise<string>;
   resolveCliSessionPolicy?: () => Promise<CliSessionPolicy> | CliSessionPolicy;
   sessionKind?: CrossAppSessionKind;
   verificationBaseUrl?: string;
@@ -394,6 +404,7 @@ function createAppSessionResponse(
 }
 
 async function createCliAppSessionResponse(
+  request: Request,
   validation: CrossAppTokenValidation,
   options: CreatePostOptions
 ) {
@@ -407,9 +418,20 @@ async function createCliAppSessionResponse(
     );
   }
   const policy = await options.resolveCliSessionPolicy?.();
+  const cliSessionId = await options
+    .registerCliSession?.({
+      refreshTtlSeconds: policy?.cliRefreshTtlSeconds,
+      request,
+      userId: validation.userId,
+    })
+    .catch(() => {
+      console.error('CLI session registration failed; issuing unregistered');
+      return undefined;
+    });
   const cliSession = createCliAppSession({
     accessExpiresInSeconds: policy?.cliAccessTtlSeconds,
     aiConsentRequired: validation.aiConsentRequired === true,
+    cliSessionId,
     email: validation.sessionData?.email ?? null,
     mfa: validation.mfa ?? undefined,
     refreshExpiresInSeconds: policy?.cliRefreshTtlSeconds,
@@ -551,7 +573,7 @@ export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
           );
         }
 
-        return createCliAppSessionResponse(validation, options);
+        return createCliAppSessionResponse(request, validation, options);
       }
 
       return createAppSessionResponse(validation, appName, options);

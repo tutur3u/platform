@@ -394,7 +394,27 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/cli/auth/refresh/route.ts",
-    "sourceSha256": "6da0533cdcf8232858e195622f246c19dcb4065dc93ce419a0c069f3f70a53fd",
+    "sourceSha256": "caa5d8f848ca02b27581d4c5ee037e860ae8b3b6b3463f149e6717403de04fbb",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/cli/auth/remote/exchange",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/cli/auth/remote/exchange/route.ts",
+    "sourceSha256": "921e926beacdd7c09ba00334b486ecbf59448d433609ee401be4f3aa9e7cc077",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/cli/auth/remote/token",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/cli/auth/remote/token/route.ts",
+    "sourceSha256": "0f840c87b8c81b42ea38cd03610065be982da879f13d0aa9f59e7df1269ab3b9",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -415,6 +435,26 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/cli/auth/verify/route.ts",
     "sourceSha256": "cdede0a2b6f809ec5f141ebe4cb90b81cd36f52155d3fceb41c99086cc0c227e",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/cli/sessions/{sessionId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/cli/sessions/[sessionId]/route.ts",
+    "sourceSha256": "cf0386c31c1374d52160d38a962ddcae66a85ad4dae216aea5d471b1e6e587cf",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/cli/sessions",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/cli/sessions/route.ts",
+    "sourceSha256": "26b511cea7a643720a58d4c0e563d59dfd58934f0ffb390f536a207cf5976bc7",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

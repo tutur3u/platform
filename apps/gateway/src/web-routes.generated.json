@@ -487,12 +487,32 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/cli/auth/remote/exchange"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/cli/auth/remote/token"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/cli/auth/start"
     },
     {
       "family": "api-core",
       "localized": false,
       "pattern": "/api/cli/auth/verify"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/cli/sessions/[sessionId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/cli/sessions"
     },
     {
       "family": "api-core",

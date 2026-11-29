@@ -1,4 +1,4 @@
-import { getMfaFreshness, stepUpCliSession } from './mfa';
+import { getMfaFreshness } from './mfa';
 import type {
   ListWorkspaceTasksOptions,
   SearchWorkspaceTasksPayload,
@@ -15,7 +15,7 @@ import {
   parseArgs,
   parseCsv,
 } from './args';
-import { login } from './login-command';
+import { runSessionCommand } from './session-commands';
 import { runBoardKeyCliCommand } from './board-key-command';
 import { getBoardListStatus } from './board-list-status';
 import {
@@ -49,7 +49,6 @@ import { readCommandConfig } from './command-config';
 import {
   type CliConfig,
   clearHostScopedConfig,
-  DEFAULT_BASE_URL,
   getDefaultConfigPath,
   normalizeHostBaseUrl,
   writeCliConfig,
@@ -1788,22 +1787,19 @@ export async function runCli(argv = process.argv.slice(2)) {
   if (group === 'links') return runLinksCommand(rawAction, argv, flags);
   let config = await readCommandConfig(flags);
 
-  if (group === 'login') {
-    await login(flags, config);
+  const sessionAction = group === 'sessions' ? rawAction : action;
+  if (
+    await runSessionCommand({
+      action: sessionAction,
+      config,
+      firstId: rawFirstId,
+      flags,
+      group,
+      json,
+      positionals,
+    })
+  )
     return;
-  }
-
-  if (group === 'auth' && action === 'step-up') {
-    const updated = await stepUpCliSession(config);
-    render({ mfa: getMfaFreshness(updated.session.accessToken) }, { json });
-    return;
-  }
-
-  if (group === 'logout') {
-    await writeCliConfig({ baseUrl: config.baseUrl || DEFAULT_BASE_URL });
-    process.stdout.write('Logged out.\n');
-    return;
-  }
 
   if (group === 'host') {
     await runHostCommand({ action, config, firstId, flags, json });

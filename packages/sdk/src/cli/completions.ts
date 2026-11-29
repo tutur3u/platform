@@ -12,6 +12,7 @@ const BINS = ['ttr', 'tuturuuu', 'tutur3u'] as const;
 const TOP_LEVEL = [
   'login',
   'logout',
+  'sessions',
   'whoami',
   'env',
   'doctor',

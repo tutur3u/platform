@@ -11,6 +11,7 @@ vi.mock('./browser', () => ({
 
 import {
   exchangeCliToken,
+  getLocalSessionLabel,
   receiveTokenFromBrowser,
   refreshCliSession,
 } from './auth';
@@ -76,7 +77,7 @@ describe('CLI auth exchange', () => {
         method: 'POST',
         headers: expect.objectContaining({
           'Content-Type': 'application/json',
-          'X-CLI-Session-Name': 'Tuturuuu CLI',
+          'X-CLI-Session-Name': getLocalSessionLabel(),
         }),
         body: JSON.stringify({ token: 'copy-token' }),
       })
@@ -197,5 +198,18 @@ describe('CLI browser login fallback', () => {
     expect(stdout).not.toHaveBeenCalledWith(
       expect.stringContaining('Open this URL to continue:')
     );
+  });
+});
+
+describe('CLI session label', () => {
+  it('uses the short host name and drops unsafe characters', () => {
+    expect(getLocalSessionLabel(() => 'M4.local')).toBe('M4');
+    expect(getLocalSessionLabel(() => 'box\u0007;rm')).toBe('boxrm');
+    expect(getLocalSessionLabel(() => '')).toBe('Tuturuuu CLI');
+    expect(
+      getLocalSessionLabel(() => {
+        throw new Error('no host');
+      })
+    ).toBe('Tuturuuu CLI');
   });
 });

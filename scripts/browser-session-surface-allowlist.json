@@ -266,6 +266,10 @@
       "reason": "ChatGPT OAuth access token used as an upstream bearer, server-side"
     },
     {
+      "file": "apps/web/src/lib/cli-sessions/remote-login-handlers.ts",
+      "reason": "CLI-only remote login: returns a single-use remote login token to the authenticated minting CLI and a new CLI bearer pair to the exchanging CLI; no browser surface, responses are no-store and tokens are never logged"
+    },
+    {
       "file": "apps/web/src/lib/sepay-api.ts",
       "reason": "Payment provider OAuth tokens, stored and used server-side"
     },
@@ -286,8 +290,16 @@
       "reason": "CLI client that stores its own bearer pair"
     },
     {
+      "file": "packages/sdk/src/cli/cli-session-api.ts",
+      "reason": "CLI client that refreshes and attaches its own saved bearer pair for CLI session endpoints"
+    },
+    {
       "file": "packages/sdk/src/cli/ieeai.ts",
       "reason": "The CLI-only handbook stats fixture exchanges placeholder tokens through an injected transport scoped to the reserved ieeai-fixture.invalid origin"
+    },
+    {
+      "file": "packages/sdk/src/cli/login-remote.ts",
+      "reason": "CLI client that proves its own session with its refresh token when minting a remote login token, then writes that token only to ssh stdin"
     },
     {
       "file": "packages/sdk/src/platform-qa-users.ts",
