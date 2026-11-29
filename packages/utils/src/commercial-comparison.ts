@@ -24,13 +24,6 @@ const advanced: ComparisonFeature[] = [
     values: ['preview', 'preview', 'preview', 'preview'],
   },
   {
-    id: 'docsRealtime',
-    app: 'docs-realtime',
-    category: 'internal',
-    detail: 'standard',
-    values: ['internal', 'internal', 'internal', 'internal'],
-  },
-  {
     id: 'roadmap_0',
     app: 'roadmap',
     category: 'developer',

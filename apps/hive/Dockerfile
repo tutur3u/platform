@@ -18,6 +18,7 @@ COPY apps/auth/package.json ./apps/auth/package.json
 COPY apps/calendar/package.json ./apps/calendar/package.json
 COPY apps/chat/package.json ./apps/chat/package.json
 COPY apps/chat-realtime/package.json ./apps/chat-realtime/package.json
+COPY apps/docs-app/package.json ./apps/docs-app/package.json
 COPY apps/docs-realtime/package.json ./apps/docs-realtime/package.json
 COPY apps/cms/package.json ./apps/cms/package.json
 COPY apps/database/package.json ./apps/database/package.json
@@ -39,7 +40,9 @@ COPY apps/playground/package.json ./apps/playground/package.json
 COPY apps/playground-execution/package.json ./apps/playground-execution/package.json
 COPY apps/redis/package.json ./apps/redis/package.json
 COPY apps/rewise/package.json ./apps/rewise/package.json
+COPY apps/sheets/package.json ./apps/sheets/package.json
 COPY apps/shortener/package.json ./apps/shortener/package.json
+COPY apps/slides/package.json ./apps/slides/package.json
 COPY apps/sso-signer/package.json ./apps/sso-signer/package.json
 COPY apps/storage-unzip-proxy/package.json ./apps/storage-unzip-proxy/package.json
 COPY apps/storefront/package.json ./apps/storefront/package.json
@@ -60,6 +63,7 @@ COPY apps/lettin/package.json ./apps/lettin/package.json
 COPY apps/lms/package.json ./apps/lms/package.json
 COPY apps/web/package.json ./apps/web/package.json
 COPY packages/ai/package.json ./packages/ai/package.json
+COPY packages/docs-core/package.json ./packages/docs-core/package.json
 COPY packages/meet-core/package.json ./packages/meet-core/package.json
 COPY packages/apis/package.json ./packages/apis/package.json
 COPY packages/auth/package.json ./packages/auth/package.json
@@ -134,6 +138,7 @@ COPY apps/roadmap/package.json ./apps/roadmap/package.json
 COPY apps/status-api/package.json ./apps/status-api/package.json
 COPY apps/turbo-cache/package.json ./apps/turbo-cache/package.json
 COPY apps/vault-witness/package.json ./apps/vault-witness/package.json
+COPY apps/wiki/package.json ./apps/wiki/package.json
 COPY apps/workspace-domains/package.json ./apps/workspace-domains/package.json
 COPY apps/workspace-secrets/package.json ./apps/workspace-secrets/package.json
 COPY apps/workspace/package.json ./apps/workspace/package.json
