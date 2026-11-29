@@ -65,4 +65,34 @@ describe('parseMarkdownDeck', () => {
       { markdown: 'Slide\n', speakerNotes: '' },
     ]);
   });
+
+  it('preserves unicode content and notes-only slides across mixed separators', () => {
+    const deck = [
+      '# Báo cáo quý IV 🚀',
+      '<!-- notes -->',
+      'Nhấn mạnh doanh thu 東京',
+      '---',
+      '<!-- notes -->',
+      'Pause for Q&A',
+      '---',
+      '   ',
+      '---',
+      '# Summary',
+    ].join('\n');
+
+    expect(parseMarkdownDeck(deck)).toEqual([
+      {
+        markdown: '# Báo cáo quý IV 🚀\n',
+        speakerNotes: 'Nhấn mạnh doanh thu 東京\n',
+      },
+      {
+        markdown: '',
+        speakerNotes: 'Pause for Q&A\n',
+      },
+      {
+        markdown: '# Summary',
+        speakerNotes: '',
+      },
+    ]);
+  });
 });
