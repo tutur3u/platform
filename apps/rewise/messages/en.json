@@ -6410,6 +6410,7 @@
     "import_successful": "Import completed successfully!",
     "import_with_errors": "{errors} transactions failed to import",
     "invalid_row": "Invalid",
+    "invalid_rows_count": "{count, plural, one {# invalid row} other {# invalid rows}}",
     "no_file_selected": "Please select a file to import",
     "note": "Note",
     "preview": "Preview (First 5 rows)",

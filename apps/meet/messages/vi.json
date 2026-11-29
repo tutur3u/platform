@@ -7182,6 +7182,7 @@
     "import_successful": "Nhập dữ liệu thành công!",
     "import_with_errors": "{errors} giao dịch không thể nhập",
     "invalid_row": "Không hợp lệ",
+    "invalid_rows_count": "{count} dòng không hợp lệ",
     "no_file_selected": "Vui lòng chọn file để nhập",
     "note": "Ghi chú",
     "preview": "Xem trước (5 dòng đầu tiên)",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countInvalidMoneyLoverRows,
   formatMoneyLoverImportPreviewAmount,
   moneyLoverImportPreviewCell,
 } from './money-lover-import-dialog-utils';
@@ -45,5 +46,19 @@ describe('moneyLoverImportPreviewCell', () => {
       moneyLoverImportPreviewCell({ ...row, amount: '-50,000' }, 'VND', true)
         .text
     ).toBe('•••••');
+  });
+});
+
+describe('countInvalidMoneyLoverRows', () => {
+  it('counts every rejected row, including rows past the preview', () => {
+    const valid = { amount: '-50000', date: '30/11/2026', wallet: 'Cash' };
+    expect(countInvalidMoneyLoverRows([])).toBe(0);
+    expect(
+      countInvalidMoneyLoverRows([
+        ...Array.from({ length: 6 }, () => valid),
+        { ...valid, amount: '-50,000' },
+        { ...valid, wallet: '' },
+      ])
+    ).toBe(2);
   });
 });

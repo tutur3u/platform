@@ -162,17 +162,21 @@ export async function POST(req: Request, { params }: Params) {
     const errors: string[] = [];
 
     // Wallets and categories are created only for rows that will import, so
-    // a file of rejected rows leaves the workspace unchanged.
-    const importableTransactions = transactions.filter(
-      (transaction) => parseMoneyLoverRow(transaction) !== null
-    );
+    // a file of rejected rows leaves the workspace unchanged. Each row is
+    // parsed once and its result reused below.
+    const importableTransactions = transactions.flatMap((transaction) => {
+      const parsed = parseMoneyLoverRow(transaction);
+      return parsed ? [{ transaction, parsed }] : [];
+    });
 
     // Step 1: Extract unique wallets from importable transactions
     console.info('[Money Lover Import] Step 1: Extracting unique wallets', {
       wsId,
     });
     const uniqueWallets = new Set(
-      importableTransactions.map((t) => t.wallet).filter((w) => w?.trim())
+      importableTransactions
+        .map(({ transaction }) => transaction.wallet)
+        .filter((w) => w?.trim())
     );
     console.info('[Money Lover Import] Found unique wallets', {
       wallets: Array.from(uniqueWallets),
@@ -229,14 +233,9 @@ export async function POST(req: Request, { params }: Params) {
     });
     const categoryTypeMap = new Map<string, boolean>(); // category name -> is_expense
 
-    for (const transaction of importableTransactions) {
+    for (const { transaction, parsed } of importableTransactions) {
       const categoryKey = transaction.category.toLowerCase();
-      const parsed = parseMoneyLoverRow(transaction);
-      if (
-        parsed &&
-        !categoryMap.has(categoryKey) &&
-        !categoryTypeMap.has(categoryKey)
-      ) {
+      if (!categoryMap.has(categoryKey) && !categoryTypeMap.has(categoryKey)) {
         categoryTypeMap.set(categoryKey, parsed.amount < 0);
       }
     }

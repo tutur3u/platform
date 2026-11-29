@@ -8,11 +8,9 @@ import {
   ChevronDown,
   ChevronUp,
   FileSpreadsheet,
-  FolderOpen,
   Info,
   Loader2,
   Upload,
-  Wallet,
   X,
 } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
@@ -60,6 +58,7 @@ import {
   type MoneyLoverTransactionImportRow,
 } from './internal-api';
 import { MoneyLoverImportPreviewAmount } from './money-lover-import-preview-amount';
+import { MoneyLoverImportStats } from './money-lover-import-stats';
 
 interface MoneyLoverImportDialogProps {
   wsId: string;
@@ -241,11 +240,7 @@ export default function MoneyLoverImportDialog({
   };
 
   // Calculate import statistics
-  const stats = {
-    totalTransactions: allData.length,
-    uniqueCategories: new Set(allData.map((t) => t.category)).size,
-    uniqueWallets: new Set(allData.map((t) => t.wallet)).size,
-  };
+  const stats = { totalTransactions: allData.length };
 
   // Calculate estimated batches
   const estimatedBatches = Math.ceil(allData.length / BATCH_SIZE);
@@ -623,48 +618,7 @@ export default function MoneyLoverImportDialog({
 
             {previewData.length > 0 && (
               <div className="space-y-4">
-                {/* Statistics Cards */}
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="flex items-center gap-3 rounded-lg border bg-linear-to-br from-dynamic-blue/5 to-dynamic-blue/10 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-background shadow-sm">
-                      <FileSpreadsheet className="h-5 w-5 text-dynamic-blue" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-muted-foreground text-xs">
-                        {t('money-lover-import.transactions')}
-                      </p>
-                      <p className="font-bold text-xl tabular-nums">
-                        {stats.totalTransactions.toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-lg border bg-linear-to-br from-dynamic-purple/5 to-dynamic-purple/10 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-background shadow-sm">
-                      <FolderOpen className="h-5 w-5 text-dynamic-purple" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-muted-foreground text-xs">
-                        {t('money-lover-import.categories')}
-                      </p>
-                      <p className="font-bold text-xl tabular-nums">
-                        {stats.uniqueCategories.toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-lg border bg-linear-to-br from-dynamic-green/5 to-dynamic-green/10 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-background shadow-sm">
-                      <Wallet className="h-5 w-5 text-dynamic-green" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-muted-foreground text-xs">
-                        {t('money-lover-import.wallets')}
-                      </p>
-                      <p className="font-bold text-xl tabular-nums">
-                        {stats.uniqueWallets.toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <MoneyLoverImportStats rows={allData} />
 
                 {/* Batch Info */}
                 {estimatedBatches > 1 && (

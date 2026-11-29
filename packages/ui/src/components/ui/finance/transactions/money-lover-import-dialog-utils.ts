@@ -44,3 +44,13 @@ export function moneyLoverImportPreviewCell(
     ),
   };
 }
+
+/** Rows of the whole file the import route would reject, by its own parser. */
+export function countInvalidMoneyLoverRows(
+  rows: readonly { amount: string; date: string; wallet: string }[]
+) {
+  return rows.reduce(
+    (count, row) => (parseMoneyLoverRow(row) ? count : count + 1),
+    0
+  );
+}
