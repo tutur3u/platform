@@ -2,6 +2,8 @@ import { supportedLocales } from '@/i18n/routing';
 
 export const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set([
   '/integrations',
+  // Worlds marketing page only; future /worlds/* app mounts stay gated.
+  '/worlds',
 ]);
 
 export const APP_PUBLIC_PATHS = [

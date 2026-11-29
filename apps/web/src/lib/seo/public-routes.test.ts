@@ -9,6 +9,7 @@ describe('public SEO routes', () => {
     expect(new Set(pathnames).size).toBe(pathnames.length);
     expect(pathnames).toContain('/');
     expect(pathnames).toContain('/portfolio');
+    expect(pathnames).toContain('/worlds');
     expect(pathnames).not.toContain('/pricing');
     expect(pathnames).not.toContain('/onboarding');
 
