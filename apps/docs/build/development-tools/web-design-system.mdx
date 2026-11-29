@@ -84,6 +84,13 @@ back to the classic theme per account, so build shared components on the semanti
 roles above rather than on either theme's literal values. `sorbet-tokens.json` is
 the portable contract that web and mobile read.
 
+`.t3/themes/tuturuuu-sorbet.json` applies the same palette to T3 Code, in dark
+with a light variant. To install it, copy the file into T3 Code's themes folder
+(`~/.t3/userdata/themes/`) and choose **Tuturuuu Sorbet** in T3 Code's
+appearance settings, or ask an agent running in T3 Code to apply it.
+`packages/ui/src/sorbet-t3-theme.test.ts` fails when the file drifts from
+`sorbet-tokens.json`.
+
 `dynamic-*` utilities exist only for the hues `globals.css` defines
 (`--color-dynamic-<hue>` and `--color-dynamic-light-<hue>`). Any other name, such
 as `dynamic-amber`, `dynamic-muted` or `dynamic-surface`, renders with no color.
