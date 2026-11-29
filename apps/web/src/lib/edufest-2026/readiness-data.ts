@@ -104,8 +104,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T01:42:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Intermittent load failure; cause under investigation, tracked internally (E2E-15).',
-      vi: 'Lỗi tải không ổn định; đang tìm nguyên nhân, theo dõi nội bộ (E2E-15).',
+      en: 'A fix for the intermittent load failure is live; the signed-in lesson check follows (E2E-15).',
+      vi: 'Bản sửa lỗi tải không ổn định đã được triển khai; sẽ kiểm tra danh sách bài học khi đăng nhập (E2E-15).',
     },
     fallback: {
       en: 'Keep Lesson 2 open in a tab on the presenter device before doors.',
@@ -161,11 +161,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     },
     status: 'at_risk',
     ownerLane: 'Upskii team + Platform team',
-    lastVerifiedAt: '2026-11-28T23:33:00+07:00',
+    lastVerifiedAt: '2026-11-29T23:17:00+07:00',
     evidence: [],
     blocker: {
-      en: 'The Upskii to Meet path is live; the rehearsal class and its linked Meet host account are being set up.',
-      vi: 'Luồng Upskii sang Meet đã hoạt động; đang chuẩn bị lớp tổng duyệt và tài khoản chủ phòng Meet được liên kết.',
+      en: 'The Upskii side of starting a live class passes; the Meet host sign-in step is checked in the next test window.',
+      vi: 'Phần Upskii của bước bắt đầu lớp trực tiếp đã đạt; bước đăng nhập chủ phòng Meet sẽ được kiểm tra ở đợt thử tiếp theo.',
     },
     fallback: {
       en: 'Start the room from tuturuuu.com/meet and project the Meet room QR.',
@@ -335,6 +335,27 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     fallback: {
       en: 'The legacy host edufest.ttr.gg/edufest serves the same release.',
       vi: 'Tên miền cũ edufest.ttr.gg/edufest phục vụ cùng bản phát hành.',
+    },
+  },
+  {
+    id: 'booth-admin-sign-in',
+    segment: null,
+    product: 'booth',
+    feature: {
+      en: 'Booth hall organiser sign-in',
+      vi: 'Ban tổ chức đăng nhập trang quản trị gian triển lãm',
+    },
+    status: 'at_risk',
+    ownerLane: 'Booth hall team',
+    lastVerifiedAt: '2026-11-30T00:02:00+07:00',
+    evidence: [],
+    blocker: {
+      en: 'Each organiser and admin signs in once before 3 Dec to confirm their role and see the voting window status.',
+      vi: 'Mỗi người trong ban tổ chức và quản trị đăng nhập một lần trước ngày 3/12 để xác nhận vai trò và xem trạng thái khung giờ bình chọn.',
+    },
+    fallback: {
+      en: 'The booth hall team operates the voting controls on request.',
+      vi: 'Nhóm gian triển lãm vận hành phần điều khiển bình chọn khi được yêu cầu.',
     },
   },
   {
