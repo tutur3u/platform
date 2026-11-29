@@ -168,6 +168,54 @@ it('reconciles a committed submit through state without sending the answers agai
   ]);
 });
 
+it.each([
+  { kind: 'unavailable' },
+  { kind: 'link_required' },
+  { kind: 'not_member' },
+  { kind: 'submission_received' },
+  { kind: 'assessment', attempt: { status: 'unavailable' } },
+] as const)(
+  'shows the canonical $kind state after an uncertain submit',
+  async (content) => {
+    request
+      .mockResolvedValueOnce(draft)
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce({
+        content,
+        requests: [],
+        allowedActions: ['join'],
+      });
+    renderActivity();
+    await screen.findByRole('spinbutton');
+    fireEvent.click(submit());
+    await screen.findByText(
+      messages.meet.call.upskii.native.submission_uncertain
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: messages.meet.call.upskii.native.refresh,
+      })
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('spinbutton')).toBeNull();
+      expect(
+        screen.queryByText(
+          messages.meet.call.upskii.native.submission_uncertain
+        )
+      ).toBeNull();
+    });
+    if (content.kind === 'not_member')
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', {
+          name: messages.meet.call.upskii.native.join,
+        }).disabled
+      ).toBe(false);
+    expect(request.mock.calls.map(([input]) => input.operation.action)).toEqual(
+      ['state', 'submit', 'state']
+    );
+  }
+);
+
 it.each(['replace', 'leave'] as const)(
   'aborts an in-flight mutation on %s and discards its late result',
   async (end) => {

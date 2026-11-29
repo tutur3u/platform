@@ -129,7 +129,15 @@ describe('native Upskii Meet gateway', () => {
     expect(deps.provider).not.toHaveBeenCalled();
   });
 
-  it.each(['actor', 'presenter', 'scope', 'room', 'abort'])(
+  it.each([
+    'actor',
+    'presenter',
+    'scope',
+    'actor eligibility',
+    'presenter eligibility',
+    'room',
+    'abort',
+  ])(
     'withholds protected fields when the %s changes during provider execution',
     async (change) => {
       const controller = new AbortController();
@@ -141,6 +149,13 @@ describe('native Upskii Meet gateway', () => {
             .mockResolvedValueOnce(null);
         if (change === 'scope')
           deps.findLink.mockResolvedValueOnce({ ...actorLink, scopes: [] });
+        if (
+          change === 'actor eligibility' ||
+          change === 'presenter eligibility'
+        ) {
+          const revoked = change === 'actor eligibility' ? userId : hostId;
+          deps.canLink.mockImplementation((_admin, user) => user !== revoked);
+        }
         if (change === 'room')
           deps.room.mockRejectedValueOnce(new Error('room ended'));
         if (change === 'abort') controller.abort();

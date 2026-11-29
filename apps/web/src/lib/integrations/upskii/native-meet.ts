@@ -219,14 +219,19 @@ export async function runUpskiiNative({
   // the signed grants have been checked again.
   try {
     signal.throwIfAborted();
-    const [currentActor, currentPresenter] = await Promise.all([
-      store.findActiveByUser(actor.user_id),
-      presenter === actor ? null : store.findActiveByUser(presenter.user_id),
-    ]);
-    if (
-      !sameLink(actor, currentActor) ||
-      (presenter !== actor && !sameLink(presenter, currentPresenter))
-    )
+    const links = presenter === actor ? [actor] : [actor, presenter];
+    const stillEligible = await Promise.all(
+      links.map(async (link) => {
+        const [current, eligible] = await Promise.all([
+          store.findActiveByUser(link.user_id),
+          canUserLinkUpskii(admin, link.user_id, {
+            upskiiEmail: link.external_email,
+          }),
+        ]);
+        return eligible && sameLink(link, current);
+      })
+    );
+    if (stillEligible.includes(false))
       throw new MeetCallAccessError(403, 'Upskii access changed');
     const joined = operation.action === 'join' && content.kind === 'pending';
     const approved =

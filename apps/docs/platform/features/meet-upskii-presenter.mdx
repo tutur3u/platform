@@ -27,11 +27,14 @@ attempt. Meet submits answers to Upskii and only displays scores when Upskii
 releases them. Upskii owns enrollment, attempts, deadlines, and grading. The
 room retains the presentation identity and section position. Private content
 and answers are loaded per viewer and stay out of the room snapshot. Meet
-rechecks live admission, presentation and active grants after provider calls.
+rechecks live admission, presentation, link eligibility and active grants
+after provider calls.
 If access changes during a confirmed submission, only an acknowledgment
 can be returned. If a submission outcome is unknown, the learner checks the
-canonical attempt before submitting again. Clearing a saved draft answer
-removes it from the submitted answers.
+canonical attempt before submitting again. If the attempt or access becomes
+unavailable, Meet shows that state and still requires confirmation if the
+attempt reopens. Clearing a saved draft answer removes it from the submitted
+answers.
 
 The pilot is off by default. It requires a compatible Upskii server endpoint
 and the Meet build flag `NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED` plus the Web

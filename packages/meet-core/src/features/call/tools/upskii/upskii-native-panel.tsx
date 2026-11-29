@@ -178,7 +178,12 @@ function NativeActivity({
     retry: false,
   });
   const run = (operation: UpskiiNativeAction) => {
-    if (inFlight.current || uncertain) return;
+    if (
+      inFlight.current ||
+      (uncertain &&
+        (operation.action === 'start' || operation.action === 'submit'))
+    )
+      return;
     const controller = new AbortController();
     inFlight.current = controller;
     mutation.mutate({ operation, controller });
@@ -193,6 +198,7 @@ function NativeActivity({
     const content = canonical.data.content;
     if (
       !uncertain ||
+      content.kind === 'submission_received' ||
       (content.kind === 'assessment' &&
         (content.attempt.status === 'in_progress' ||
           content.attempt.status === 'submitted') &&
@@ -202,14 +208,21 @@ function NativeActivity({
       mutation.reset();
     }
   };
+  // Keep the retry fence if access returns, while showing the current fallback.
   const awaitingConfirmation =
     uncertain &&
-    !(content?.kind === 'assessment' && content.attempt.status === 'submitted');
+    (!content ||
+      (content.kind === 'assessment' &&
+        (content.attempt.status === 'ready' ||
+          content.attempt.status === 'in_progress')));
+  const showMutationError =
+    mutation.isError &&
+    (!uncertain || mutation.variables?.operation.action !== 'submit');
 
   return (
     <section className="mx-auto w-full max-w-3xl space-y-4 rounded-xl border p-4 text-left">
       {query.isPending && <p role="status">{t('loading')}</p>}
-      {(query.isError || (mutation.isError && !uncertain)) && (
+      {(query.isError || showMutationError) && (
         <p role="alert" className="text-destructive text-sm">
           {t('error')}
         </p>
@@ -243,10 +256,7 @@ function NativeActivity({
       )}
       {content?.kind === 'not_member' &&
         (data?.allowedActions?.includes('join') ? (
-          <Button
-            disabled={busy || !!uncertain}
-            onClick={() => run({ action: 'join' })}
-          >
+          <Button disabled={busy} onClick={() => run({ action: 'join' })}>
             {t('join')}
           </Button>
         ) : (
@@ -286,7 +296,7 @@ function NativeActivity({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={busy || !!uncertain}
+                  disabled={busy}
                   onClick={() =>
                     run({ action: 'approve', requestId: request.id })
                   }
@@ -303,7 +313,7 @@ function NativeActivity({
         (!content ||
           ['link_required', 'unavailable', 'pending'].includes(content.kind) ||
           awaitingConfirmation ||
-          (mutation.isError && !uncertain)) && (
+          showMutationError) && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>
             {t('refresh')}
           </Button>
