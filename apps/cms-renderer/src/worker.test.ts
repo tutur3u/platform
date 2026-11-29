@@ -9,16 +9,18 @@ const environment: Environment = {
       id: 'site-one',
       workspaceId: '00000000-0000-4000-8000-000000000001',
       defaultLocale: 'vi',
+      edgeCache: true,
     },
   }),
   CMS_PURGE_RATE_LIMITER: { limit: async () => ({ success: true }) },
   CMS_DELIVERY_ORIGIN: 'https://delivery.invalid',
+  CMS_HTML_CACHE_GENERATION: '11111111-1111-4111-8111-111111111111',
   CMS_PURGE_TOKENS: JSON.stringify({
     'site-one': 'a'.repeat(64),
     'site-two': 'b'.repeat(64),
   }),
 };
-function harness() {
+function harness(renderInit: ResponseInit = {}) {
   const items = new Map<string, Response>();
   const purgeKeys: string[] = [];
   const testEnvironment: Environment = {
@@ -32,17 +34,23 @@ function harness() {
   };
   let version = '11111111-1111-4111-8111-111111111111';
   let renders = 0;
+  let deliveryStatus = 200;
+  let cacheUnavailable = false;
   const cache = {
-    match: async (request: RequestInfo | URL) =>
-      items.get(new Request(request).url)?.clone(),
+    match: async (request: RequestInfo | URL) => {
+      if (cacheUnavailable) throw new Error('cache unavailable');
+      return items.get(new Request(request).url)?.clone();
+    },
     put: async (request: RequestInfo | URL, response: Response) => {
       items.set(new Request(request).url, response.clone());
     },
     delete: async (request: RequestInfo | URL) =>
       items.delete(new Request(request).url),
   };
-  const delivery: typeof fetch = async () =>
-    Response.json({
+  const delivery: typeof fetch = async () => {
+    if (deliveryStatus !== 200)
+      return new Response(null, { status: deliveryStatus });
+    return Response.json({
       workspaceId: '00000000-0000-4000-8000-000000000001',
       collections: [
         {
@@ -80,6 +88,7 @@ function harness() {
         },
       ],
     });
+  };
   return {
     run: (path: string, init?: RequestInit, env = testEnvironment) =>
       serve(new Request(`https://first.invalid${path}`, init), env, {
@@ -89,18 +98,49 @@ function harness() {
           renders++;
           return new Response(`<html>${page.title}</html>`, {
             headers: { 'Content-Type': 'text/html' },
+            ...renderInit,
           });
         },
       }),
     nextVersion: () => {
       version = '22222222-2222-4222-8222-222222222222';
     },
+    setDeliveryStatus: (status: number) => {
+      deliveryStatus = status;
+    },
+    failCache: () => {
+      cacheUnavailable = true;
+    },
     renders: () => renders,
     cacheKeys: () => [...items.keys()],
+    cacheEntries: () => [...items.entries()],
     purgeKeys: () => purgeKeys,
     environment: testEnvironment,
   };
 }
+const ineligibleResponses: ResponseInit[] = [
+  { status: 503 },
+  { status: 302 },
+  { status: 206 },
+  { headers: { 'content-type': 'application/json' } },
+  { headers: { 'content-type': 'text/html', 'cache-control': 'private' } },
+  { headers: { 'content-type': 'text/html', 'cache-control': 'no-store' } },
+  { headers: { 'content-type': 'text/html', 'set-cookie': 'fixture=1' } },
+  { headers: { 'content-type': 'text/html', vary: 'Accept-Language' } },
+  {
+    headers: {
+      'content-type': 'text/html',
+      'cache-control': 'public, max-age=1',
+    },
+  },
+  {
+    headers: {
+      'content-type': 'text/html',
+      'content-security-policy': "script-src 'nonce-fixture'",
+    },
+  },
+];
+
 describe('tenant published renderer', () => {
   it('refuses non-production startup before loading the server handler', () => {
     expect(() => assertProductionMode('production')).not.toThrow();
@@ -119,6 +159,111 @@ describe('tenant published renderer', () => {
     await h.run('/');
     expect(h.renders()).toBe(2);
   });
+  it('bypasses the cache by default and with an invalid generation', async () => {
+    const h = harness();
+    for (const generation of [undefined, 'invalid']) {
+      const env = { ...h.environment, CMS_HTML_CACHE_GENERATION: generation };
+      const response = await h.run('/', undefined, env);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('x-cms-html-cache')).toBe('bypass');
+    }
+    const noOptIn = {
+      ...h.environment,
+      CMS_SITES: JSON.stringify({
+        'first.invalid': {
+          id: 'site-one',
+          workspaceId: '00000000-0000-4000-8000-000000000001',
+          defaultLocale: 'vi',
+        },
+      }),
+    };
+    expect(
+      (await h.run('/', undefined, noOptIn)).headers.get('x-cms-html-cache')
+    ).toBe('bypass');
+    expect(h.cacheKeys()).toEqual([]);
+  });
+
+  it('stops serving a warm snapshot when public delivery revokes it or fails', async () => {
+    const h = harness();
+    await h.run('/');
+    for (const status of [404, 409, 503]) {
+      h.setDeliveryStatus(status);
+      const response = await h.run('/');
+      expect(response.status).toBe(status);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    }
+    expect(h.renders()).toBe(1);
+  });
+
+  it('falls back to rendering when the cache is unavailable', async () => {
+    const h = harness();
+    h.failCache();
+    const response = await h.run('/');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-cms-html-cache')).toBe('bypass');
+    expect(h.cacheKeys()).toEqual([]);
+  });
+
+  it('does not read or populate HTML cache for sensitive and variant requests', async () => {
+    const h = harness();
+    await h.run('/');
+    const variants: HeadersInit[] = [
+      { authorization: 'Bearer fixture' },
+      { cookie: 'session=fixture' },
+      { 'x-preview-mode': '1' },
+      { 'if-none-match': '"fixture"' },
+      { range: 'bytes=0-1' },
+      { accept: 'application/json' },
+    ];
+    for (const headers of variants) {
+      expect(
+        (await h.run('/', { headers })).headers.get('x-cms-html-cache')
+      ).toBe('bypass');
+    }
+    expect((await h.run('/?preview=1')).headers.get('x-cms-html-cache')).toBe(
+      'bypass'
+    );
+    expect((await h.run('/')).headers.get('x-cms-html-cache')).toBe('hit');
+    expect(h.cacheKeys()).toHaveLength(2);
+  });
+
+  it.each(ineligibleResponses)(
+    'skips ineligible render responses %j',
+    async (init) => {
+      const h = harness(init);
+      const first = await h.run('/');
+      expect(first.headers.get('cache-control')).toBe('no-store');
+      expect((await h.run('/')).headers.get('x-cms-html-cache')).toBe('miss');
+      expect(h.renders()).toBe(2);
+      expect(h.cacheKeys()).toHaveLength(1);
+    }
+  );
+
+  it('uses a 30-second edge TTL and never populates HTML from HEAD', async () => {
+    const h = harness();
+    expect((await h.run('/', { method: 'HEAD' })).body).toBeNull();
+    expect(h.cacheKeys()).toHaveLength(1);
+    expect((await h.run('/')).headers.get('cache-control')).toBe('no-store');
+    const cached = h
+      .cacheEntries()
+      .find(([key]) => new URL(key).pathname === '/__cms/cache');
+    expect(cached?.[1].headers.get('cache-control')).toBe(
+      'public, max-age=30, s-maxage=30'
+    );
+    const head = await h.run('/', { method: 'HEAD' });
+    expect(head.body).toBeNull();
+    expect(head.headers.get('x-cms-html-cache')).toBe('hit');
+    expect(h.renders()).toBe(2);
+    expect(
+      (
+        await h.run('/', undefined, {
+          ...h.environment,
+          CMS_HTML_CACHE_GENERATION: '22222222-2222-4222-8222-222222222222',
+        })
+      ).headers.get('x-cms-html-cache')
+    ).toBe('miss');
+  });
+
   it('supports the second locale and excludes draft pages', async () => {
     const h = harness();
     expect((await h.run('/en')).headers.get('content-language')).toBe('en');
@@ -159,6 +304,7 @@ describe('tenant published renderer', () => {
           id: 'site-two',
           workspaceId: '00000000-0000-4000-8000-000000000002',
           defaultLocale: 'vi',
+          edgeCache: true,
         },
       }),
     };
@@ -236,8 +382,15 @@ describe('tenant published renderer', () => {
     expect(cacheRequest(input).url).not.toBe(
       cacheRequest({ ...input, site: 'b' }).url
     );
-    expect(cacheRequest(input).url).not.toBe(
-      cacheRequest({ ...input, locale: 'en' }).url
-    );
+    for (const variant of [
+      { locale: 'en' },
+      { path: '/en' },
+      { origin: 'https://second.invalid' },
+      { workspaceId: '00000000-0000-4000-8000-000000000002' },
+    ]) {
+      expect(cacheRequest(input).url).not.toBe(
+        cacheRequest({ ...input, ...variant }).url
+      );
+    }
   });
 });

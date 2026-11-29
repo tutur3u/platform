@@ -19,3 +19,12 @@ The [CMS site contract](/platform/features/cms-site-contract-v1) defines the sha
 Test identical paths across tenants and domains, locale and query variants, missed or reordered publication events, cache eviction, unpublish across regions, preview isolation and stale permission changes. Confirm editor read-your-writes and public fallback eligibility. Use synthetic content and keep private previews, request credentials and author data out of shared caches and telemetry.
 
 Reserve per-site and global budgets for origin reads, render misses, cache writes, purge operations and queue deliveries. Coalesce concurrent misses and bound prewarm fan-out, variant cardinality and retry attempts. Use durable site and global stop generations checked before enqueue, retry and chargeable work. A stopped generation serves only still-eligible cached content or uses a separately metered, verified uncached path. Deny on exhaustion or unknown publication visibility. Roll back per cohort to the verified prior serving path, with a new cache namespace and revocation enforcement. Prove under queue replay, restart and origin failure that operation counts stay within the admitted budget.
+
+
+## Renderer eligibility implementation
+
+The public renderer is the first phase 1 surface. The HTML cache requires a trusted site opt-in and a Worker-wide generation UUID. Anonymous requests for canonical queryless paths can reuse published HTML for 30 seconds. A hit still requires a successful published delivery lookup. Authenticated, preview, query, conditional and range requests bypass the HTML cache. A cache fill requires a successful full HTML GET without cookies, variants or restrictive cache directives. Browser-facing renderer responses use `no-store`.
+
+Disable a site by clearing its `edgeCache` setting. Remove `CMS_HTML_CACHE_GENERATION` for a global stop and issue a fresh UUID before reactivation. Confirm the effective config in each serving region. Keep the guarded uncached version as the rollback target because earlier renderer versions can cache without this control. Local Cache API eviction is location-specific. [Cloudflare Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+
+The implementation covers `apps/cms-renderer`. External SDK consumers and editor reads retain their delivery paths. Renderer regression coverage lives in `apps/cms-renderer/src/worker.test.ts` and `delivery-cache.test.ts`.

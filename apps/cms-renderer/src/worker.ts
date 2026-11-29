@@ -4,6 +4,7 @@ import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { z } from 'zod';
 import bridgeConfig from '../start-bridge.config';
 import { cacheRequest } from './cache-key';
+import { isCacheableHtml, isCacheableRequest } from './html-cache';
 import { loadPublishedPage } from './live-delivery';
 import { purgePage } from './purge';
 import { workspaceCacheEpoch } from './workspace-cache';
@@ -25,6 +26,7 @@ const siteSchema = z.object({
   id: z.string().min(1),
   workspaceId: z.string().uuid(),
   defaultLocale: z.string().min(2).max(10),
+  edgeCache: z.boolean().optional(),
   tokens: tokensSchema.default({
     foreground: '#171717',
     background: '#ffffff',
@@ -43,6 +45,7 @@ export type PublishedPage = {
 export type Environment = {
   CMS_SITES?: string;
   CMS_DELIVERY_ORIGIN?: string;
+  CMS_HTML_CACHE_GENERATION?: string;
   CMS_PURGE_TOKENS?: string;
   CMS_PURGE_RATE_LIMITER?: RateLimit;
   ASSETS?: { fetch: typeof fetch };
@@ -79,7 +82,8 @@ export async function serve(
   )
     return fail(404);
   const site = sites[url.hostname.toLowerCase()];
-  if (!site) return fail(404);
+  if (!Object.hasOwn(sites, url.hostname.toLowerCase()) || !site)
+    return fail(404);
   if (url.pathname.startsWith('/__cms/cache')) return fail(404);
   if (url.pathname === '/__cms/purge')
     return purgePage({
@@ -96,10 +100,6 @@ export async function serve(
   if (url.pathname.startsWith('/assets/'))
     return env.ASSETS ? env.ASSETS.fetch(request) : fail(404);
   try {
-    const epoch = await workspaceCacheEpoch(
-      { origin: url.origin, site: site.id, workspaceId: site.workspaceId },
-      deps.cache
-    );
     const path = url.pathname.replace(/\/$/, '') || '/';
     const delivered = await loadPublishedPage({
       origin: env.CMS_DELIVERY_ORIGIN ?? '',
@@ -113,19 +113,45 @@ export async function serve(
     const { page, versionId, title, description, ogImage, deliveryVersion } =
       delivered;
     const locale = /^\/en(?:\/|$)/.test(path) ? 'en' : site.defaultLocale;
-    const key = cacheRequest({
-      origin: url.origin,
-      site: site.id,
-      path,
-      locale,
-      version: versionId,
-      workspaceId: site.workspaceId,
-      epoch,
-      deliveryVersion,
-    });
-    const hit = await deps.cache.match(key);
-    if (hit) return request.method === 'HEAD' ? new Response(null, hit) : hit;
-    const result = await deps.render(request, {
+    const generation = z.uuid().safeParse(env.CMS_HTML_CACHE_GENERATION);
+    const eligible =
+      site.edgeCache && generation.success && isCacheableRequest(request, url);
+    let key: Request | undefined;
+    let hit: Response | undefined;
+    if (eligible) {
+      try {
+        const scope = {
+          origin: url.origin,
+          site: site.id,
+          workspaceId: site.workspaceId,
+        };
+        const epoch = await workspaceCacheEpoch(scope, deps.cache);
+        key = cacheRequest({
+          ...scope,
+          path,
+          locale,
+          version: versionId,
+          epoch,
+          deliveryVersion,
+          namespace: JSON.stringify([
+            'public-html-v1',
+            generation.data,
+            env.CMS_DELIVERY_ORIGIN,
+            site.tokens,
+          ]),
+        });
+        hit = await deps.cache.match(key);
+      } catch {
+        key = undefined;
+        console.warn('CMS HTML cache lookup failed');
+      }
+    }
+    if (hit) return publicPageResponse(hit, request.method, locale, 'hit');
+    const renderRequest =
+      eligible && request.method === 'GET'
+        ? new Request(url, { headers: { accept: 'text/html' } })
+        : request;
+    const result = await deps.render(renderRequest, {
       page,
       locale,
       tokens: site.tokens,
@@ -133,14 +159,40 @@ export async function serve(
       description,
       ogImage,
     });
-    const response = new Response(result.body, result);
-    response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=30');
-    response.headers.set('Content-Language', locale);
-    response.headers.set('X-Content-Type-Options', 'nosniff');
-    if (response.ok && !response.headers.has('set-cookie'))
-      await deps.cache.put(key, response.clone());
-    return request.method === 'HEAD' ? new Response(null, response) : response;
+    const response = publicPageResponse(
+      result,
+      request.method,
+      locale,
+      key ? 'miss' : 'bypass'
+    );
+    if (key && request.method === 'GET' && isCacheableHtml(result)) {
+      const cached = response.clone();
+      cached.headers.set('Cache-Control', 'public, max-age=30, s-maxage=30');
+      try {
+        await deps.cache.put(key, cached);
+      } catch {
+        console.warn('CMS HTML cache write failed');
+      }
+    }
+    return response;
   } catch {
     return fail(503);
   }
+}
+
+function publicPageResponse(
+  result: Response,
+  method: string,
+  locale: string,
+  cacheStatus: 'hit' | 'miss' | 'bypass'
+) {
+  const response = new Response(method === 'HEAD' ? null : result.body, result);
+  response.headers.set('Cache-Control', 'no-store');
+  response.headers.delete('CDN-Cache-Control');
+  response.headers.delete('Cloudflare-CDN-Cache-Control');
+  response.headers.delete('Surrogate-Control');
+  response.headers.set('Content-Language', locale);
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-CMS-HTML-Cache', cacheStatus);
+  return response;
 }

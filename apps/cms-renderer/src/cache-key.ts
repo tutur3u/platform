@@ -7,6 +7,7 @@ export function cacheRequest({
   workspaceId,
   epoch,
   deliveryVersion,
+  namespace,
 }: {
   origin: string;
   site: string;
@@ -17,6 +18,7 @@ export function cacheRequest({
   epoch: string;
   /** Workspace delivery version; any publish changes it and misses the key. */
   deliveryVersion?: string;
+  namespace?: string;
 }) {
   const key = new URL('/__cms/cache', origin);
   key.search = new URLSearchParams({
@@ -26,6 +28,7 @@ export function cacheRequest({
     path,
     locale,
     version,
+    ...(namespace ? { namespace } : {}),
     ...(deliveryVersion ? { deliveryVersion } : {}),
   }).toString();
   return new Request(key);

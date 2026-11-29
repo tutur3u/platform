@@ -150,11 +150,13 @@ describe('rendered HTML cache key', () => {
     };
     const environment: Environment = {
       CMS_DELIVERY_ORIGIN: 'https://delivery.invalid',
+      CMS_HTML_CACHE_GENERATION: '11111111-1111-4111-8111-111111111111',
       CMS_SITES: JSON.stringify({
         'first.invalid': {
           id: 'site-one',
           workspaceId,
           defaultLocale: 'vi',
+          edgeCache: true,
         },
       }),
     };
@@ -170,7 +172,9 @@ describe('rendered HTML cache key', () => {
         fetch: fetcher,
         render: async () => {
           renders++;
-          return new Response('<html></html>');
+          return new Response('<html></html>', {
+            headers: { 'Content-Type': 'text/html' },
+          });
         },
       });
 
