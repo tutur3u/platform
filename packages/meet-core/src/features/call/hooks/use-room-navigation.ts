@@ -223,7 +223,7 @@ export function useRoomNavigation({
     label,
   });
 
-  // The room refuses bursts, empty target sets and non-managers; say so once.
+  // Give feedback when a targeted request is paced or has nobody to reach.
   const lastError = useRef<string | null>(null);
   useEffect(() => {
     const error = state.error;
@@ -372,6 +372,9 @@ export function useRoomNavigation({
       if (!followingRef.current) return;
       setFollowing(null);
       hooks.current.onReturn?.();
+      // Break away locally even if signaling is unavailable. The presence
+      // publisher also sends the cleared follow state when signaling reopens.
+      room.requestNavigation({ mode: 'follow.stop' });
     },
     autoFollow,
     setAutoFollow,

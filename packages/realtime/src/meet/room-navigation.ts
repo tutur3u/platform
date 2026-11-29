@@ -6,7 +6,11 @@ import type {
 } from './messages';
 import { canMeetRealtimeManageParticipants } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
-import type { MeetRoomOutcome, MeetRoomSnapshot } from './room';
+import {
+  type MeetRoomOutcome,
+  type MeetRoomSnapshot,
+  meetPresenceMessage,
+} from './room';
 import { denied, outcome } from './room-outcome';
 
 /**
@@ -20,10 +24,9 @@ export const MEET_NAVIGATION_REQUEST_INTERVAL_MS = 1000;
 
 /**
  * Follow & Summon relay a host's or co-host's current view to chosen people
- * in the room. Nobody else may send any navigation request: the room denies
- * it before pacing or fan-out. The room's `navigationAutoAccept` policy
- * decides whether people move at once or are asked first (`ask`); a person
- * may always leave follow mode on their own.
+ * in the room. The room's `navigationAutoAccept` policy decides whether people
+ * move at once or are asked first (`ask`). Any participant can send a
+ * targetless stop to clear their own follow state.
  */
 export function applyRoomNavigation(
   state: MeetRoomSnapshot,
@@ -33,13 +36,29 @@ export function applyRoomNavigation(
 ): MeetRoomOutcome | null {
   if (message.type !== 'navigation.request') return null;
   const sender = token.userId;
-  if (!state.presence[sender])
-    return denied(state, 'awaiting_admission', message.requestId);
+  const presence = state.presence[sender];
+  if (!presence) return denied(state, 'awaiting_admission', message.requestId);
+
+  const { targets: requestedTargets } = message;
+  const stop = message.mode === 'follow.stop';
+  if (stop && requestedTargets === undefined) {
+    if (!presence.followingUserId) return outcome(state);
+    const updated = { ...presence };
+    delete updated.followingUserId;
+    const next = {
+      ...state,
+      presence: { ...state.presence, [sender]: updated },
+    };
+    return outcome(next, {
+      broadcast: [meetPresenceMessage(next, token.roomId)],
+    });
+  }
   if (!canMeetRealtimeManageParticipants(token))
     return denied(state, 'permission_denied', message.requestId);
+  if (requestedTargets === undefined)
+    return denied(state, 'navigation_no_targets', message.requestId);
 
   const time = Date.parse(now);
-  const stop = message.mode === 'follow.stop';
   // A stop is paced on its own clock, so it always lands right after a start
   // or an update. A repeat inside the interval adds nothing and is dropped.
   if (stop) {
@@ -64,9 +83,9 @@ export function applyRoomNavigation(
   // 'everyone' fans out like a broadcast; explicit lists are capped by the
   // message schema (MEET_NAVIGATION_MAX_TARGETS).
   const targets =
-    message.targets === 'everyone'
+    requestedTargets === 'everyone'
       ? Object.keys(state.presence).filter((id) => id !== sender)
-      : [...new Set(message.targets)].filter(
+      : [...new Set(requestedTargets)].filter(
           (id) => id !== sender && !!state.presence[id]
         );
   if (!targets.length)

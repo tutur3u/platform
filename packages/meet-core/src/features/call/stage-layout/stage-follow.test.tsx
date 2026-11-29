@@ -324,6 +324,9 @@ it('returns to the person’s own view on breaking away, then follows again', ()
 
   act(() => nav.stopFollowing());
   view.rerender(tree());
+  expect(requestNavigation).toHaveBeenCalledExactlyOnceWith({
+    mode: 'follow.stop',
+  });
   expect(nav.following).toBeNull();
   expect(stage.locked).toBe(false);
   expect(stage.openIds).toEqual(['programming']);

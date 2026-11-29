@@ -2143,9 +2143,9 @@ Default and permissions:
   who turned auto-follow off is asked before following too; auto-follow never
   turns a Summon into a prompt.
 - **Breaking away.** Attendees can always leave follow mode with Return to my
-  view, which restores the stage arrangement they had before following. While
-  the presenter keeps presenting, Follow (banner or panel) rejoins them where
-  they are now, from the latest update the client kept; no new request is sent.
+  view, which restores their stage arrangement and clears their own follow
+  status in room presence. While the presenter keeps presenting, Follow
+  (banner or panel) rejoins them using the latest update kept by the client.
 - A host or co-host who brings someone to an activity also opens it for them,
   which is how a room with Activity visibility set to Hosts and co-hosts shares
   one. Co-Programming and the live document need an account, so a guest is told
@@ -2154,13 +2154,14 @@ Default and permissions:
   Older web clients still receiving `forced` events move people at once; they
   ignore `ask` and `placement` until they update.
 
-The room validates the sender's presence and role, resolves targets to people
-present in the room, delivers the request only to those targets, and paces
+The room accepts a targetless follow stop from any admitted participant. For
+targeted requests, it validates the sender's presence and role, resolves
+targets to people present in the room, delivers only to those targets, and paces
 each sender at one request a second (updates beyond that are dropped
 silently, other requests get `navigation_rate_limited`). A placement rides
 only on Summon and is one of `only` or `alongside`. It stores no navigation
-history. Regression coverage: `room-navigation.test.ts` (non-manager
-rejection, co-hosts, `ask`, placement, targeting and limits),
+history. Regression coverage: `room-navigation.test.ts` (attendee break-away,
+manager permissions, `ask`, placement, targeting and limits),
 `room-navigation-policy.test.ts` (recipient decisions),
 [stage-follow.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/stage-layout/stage-follow.test.tsx)
 (summon all, selected and into an activity, ask policy, follow, break-away and

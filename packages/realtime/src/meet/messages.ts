@@ -99,15 +99,21 @@ const navigationRequestSchema = z
     type: z.literal('navigation.request'),
     requestId,
     mode: z.enum(MEET_NAVIGATION_MODES),
-    targets: z.union([
-      z.literal('everyone'),
-      z.array(participantId).min(1).max(MEET_NAVIGATION_MAX_TARGETS),
-    ]),
+    targets: z
+      .union([
+        z.literal('everyone'),
+        z.array(participantId).min(1).max(MEET_NAVIGATION_MAX_TARGETS),
+      ])
+      .optional(),
     view: meetRoomViewSchema.optional(),
     /** The leader's stage arrangement; Follow mirrors it, Summon ignores it. */
     layout: meetStageLayoutSnapshotSchema.optional(),
     /** Summon only: show the activity alone or alongside what is open. */
     placement: z.enum(MEET_NAVIGATION_PLACEMENTS).optional(),
+  })
+  .refine((message) => message.mode === 'follow.stop' || !!message.targets, {
+    message: 'targets are required',
+    path: ['targets'],
   })
   .refine((message) => message.mode === 'follow.stop' || !!message.view, {
     message: 'view is required',

@@ -117,6 +117,21 @@ describe('navigation.request schema', () => {
       })
     ).toBe(false);
   });
+
+  it('allows an omitted target only when stopping follow', () => {
+    const parse = (value: unknown) =>
+      meetRealtimeClientMessageSchema.safeParse(value).success;
+    expect(parse({ type: 'navigation.request', mode: 'follow.stop' })).toBe(
+      true
+    );
+    expect(
+      parse({
+        type: 'navigation.request',
+        mode: 'follow',
+        view: { surface: 'stage' },
+      })
+    ).toBe(false);
+  });
 });
 
 describe('applyRoomNavigation', () => {
@@ -186,22 +201,78 @@ describe('applyRoomNavigation', () => {
     ]);
   });
 
-  it('rejects every mode from people who cannot manage participants', () => {
+  it('lets an attendee clear only their own follow state', () => {
+    const state = admitOrHold(createMeetRoomSnapshot(), host, now).state;
+    const alicePresence = {
+      ...createMeetPresence(alice, now),
+      followingUserId: hostId,
+    };
+    const bobPresence = {
+      ...createMeetPresence(bob, now),
+      followingUserId: hostId,
+    };
+    state.presence[aliceId] = alicePresence;
+    state.presence[bobId] = bobPresence;
+    state.lastNavigationStopAt = { [aliceId]: Date.parse(now) };
+    const stop = meetRealtimeClientMessageSchema.parse({
+      type: 'navigation.request',
+      mode: 'follow.stop',
+    });
+    const result = applyMeetRoomCommand(state, {
+      message: stop,
+      token: alice,
+      now,
+    });
+    expect(result.reply).toEqual([]);
+    expect(result.direct).toEqual([]);
+    expect(result.state.presence[aliceId]?.followingUserId).toBeUndefined();
+    expect(alicePresence.followingUserId).toBe(hostId);
+    expect(result.state.presence[bobId]).toBe(bobPresence);
+    expect(result.broadcast).toEqual([
+      {
+        type: 'presence',
+        roomId: alice.roomId,
+        presence: Object.values(result.state.presence),
+      },
+    ]);
+    const repeated = applyMeetRoomCommand(result.state, {
+      message: stop,
+      token: alice,
+      now,
+    });
+    expect(repeated.state).toBe(result.state);
+    expect(repeated.broadcast).toEqual([]);
+  });
+
+  it('rejects attendee stops with explicit targets', () => {
+    const state = room(host, alice, bob);
+    for (const targets of ['everyone' as const, [bobId], [aliceId]]) {
+      const result = applyRoomNavigation(
+        state,
+        request({ mode: 'follow.stop', targets, view: undefined }),
+        alice,
+        now
+      );
+      expect(result?.reply).toEqual([
+        { type: 'error', error: 'permission_denied', requestId: 'nav-1' },
+      ]);
+      expect(result?.state).toBe(state);
+      expect(result?.direct).toEqual([]);
+      expect(result?.broadcast).toEqual([]);
+    }
+  });
+
+  it('rejects requests to move others from people who cannot manage participants', () => {
     const state = room(host, alice, bob);
     for (const mode of [
       'summon',
       'follow',
       'follow.update',
-      'follow.stop',
       'activity.close',
     ] as const) {
       const result = applyRoomNavigation(
         state,
-        request({
-          mode,
-          targets: [bobId],
-          ...(mode === 'follow.stop' ? { view: undefined } : {}),
-        }),
+        request({ mode, targets: [bobId] }),
         alice,
         now
       );

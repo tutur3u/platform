@@ -294,14 +294,18 @@ export function createRoomActions(
     },
     react: (reaction: MeetReaction) =>
       signaling.current?.send({ type: 'reaction.send', reaction }),
-    /** Follow & Summon (hosts and co-hosts): relay this view to chosen people. */
-    requestNavigation: (request: {
-      mode: MeetNavigationMode;
-      targets: 'everyone' | string[];
-      view?: MeetRoomView;
-      layout?: MeetStageLayoutSnapshot;
-      placement?: MeetNavigationPlacement;
-    }) =>
+    /** Relays a manager's view or clears the sender's own follow state. */
+    requestNavigation: (
+      request:
+        | { mode: 'follow.stop'; targets?: 'everyone' | string[] }
+        | {
+            mode: Exclude<MeetNavigationMode, 'follow.stop'>;
+            targets: 'everyone' | string[];
+            view: MeetRoomView;
+            layout?: MeetStageLayoutSnapshot;
+            placement?: MeetNavigationPlacement;
+          }
+    ) =>
       signaling.current?.send({
         type: 'navigation.request',
         requestId: crypto.randomUUID(),
