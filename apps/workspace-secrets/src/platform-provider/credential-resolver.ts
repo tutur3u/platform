@@ -31,7 +31,7 @@ export type ProviderClaim =
 type ResolverDependencies = {
   claim(slot: ProviderSlot, expectedEpoch?: number): Promise<ProviderClaim>;
   loadKey(version: number): PlatformCredentialKey;
-  readLegacy(slot: ProviderSlot): ProviderCredential | null;
+  readLegacy(slot: ProviderSlot): unknown;
   now?: () => number;
 };
 
@@ -103,13 +103,23 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
     entry.plaintext.fill(0);
   }
 
-  async function fill(slot: ProviderSlot, claim: ActiveClaim) {
-    const key = deps.loadKey(claim.envelope.kekVersion);
+  async function readClaim(slot: ProviderSlot, expectedEpoch?: number) {
     try {
+      return await deps.claim(slot, expectedEpoch);
+    } catch {
+      throw new PlatformCredentialUnavailable();
+    }
+  }
+
+  async function fill(slot: ProviderSlot, claim: ActiveClaim) {
+    let key: PlatformCredentialKey | undefined;
+    try {
+      key = deps.loadKey(claim.envelope.kekVersion);
       const plaintext = await openPlatformCredential(
         key,
         {
-          ...slot,
+          provider: slot.provider,
+          environment: slot.environment,
           credentialId: claim.credentialId,
           secretRevision: claim.secretRevision,
         },
@@ -121,8 +131,10 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
         plaintext,
         expiresAt: now() + cacheLifetimeMs,
       };
+    } catch {
+      throw new PlatformCredentialUnavailable();
     } finally {
-      key.bytes.fill(0);
+      key?.bytes.fill(0);
     }
   }
 
@@ -139,29 +151,36 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
       const previous = entries.get(cacheKey);
       if (previous && previous.expiresAt <= now()) evict(cacheKey, previous);
       const cached = entries.get(cacheKey);
-      let claim = await deps.claim(slot, cached?.epoch);
+      let claim = await readClaim(slot, cached?.epoch);
       if (claim.state === 'stale') {
         latestEpochs.set(
           cacheKey,
           Math.max(latestEpochs.get(cacheKey) ?? 0, claim.epoch)
         );
         evict(cacheKey, cached);
-        claim = await deps.claim(slot);
+        claim = await readClaim(slot);
       }
       if (claim.epoch < (latestEpochs.get(cacheKey) ?? 0)) {
         throw new PlatformCredentialUnavailable();
       }
       latestEpochs.set(cacheKey, claim.epoch);
+      if (claim.state !== 'active') {
+        loading.delete(cacheKey);
+        evict(cacheKey, entries.get(cacheKey));
+      }
       if (claim.state === 'unmigrated') {
-        evict(cacheKey, cached);
-        const fallback = deps.readLegacy(slot);
+        let fallback: ProviderCredential | null;
+        try {
+          fallback = parseProviderCredential(deps.readLegacy(slot));
+        } catch {
+          throw new PlatformCredentialUnavailable();
+        }
         if (fallback?.provider !== slot.provider) {
           throw new PlatformCredentialUnavailable();
         }
         return operation(fallback);
       }
       if (claim.state !== 'active') {
-        evict(cacheKey, cached);
         throw new PlatformCredentialUnavailable();
       }
       const identity = claimIdentity(claim);
@@ -196,7 +215,14 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
         ) {
           throw new PlatformCredentialUnavailable();
         }
-        return operation(parseStoredCredential(entry.plaintext, slot.provider));
+        let credential: ProviderCredential;
+        try {
+          credential = parseStoredCredential(entry.plaintext, slot.provider);
+        } catch {
+          evict(cacheKey, entry);
+          throw new PlatformCredentialUnavailable();
+        }
+        return operation(credential);
       } finally {
         if (loading.get(cacheKey) === flight) loading.delete(cacheKey);
       }

@@ -82,7 +82,7 @@ it('coalesces fills and checks the authoritative epoch on each caller', async ()
   expect(test.claim).toHaveBeenCalledTimes(3);
   expect(test.claim).toHaveBeenLastCalledWith(slot, 1);
 
-  test.advance(30_001);
+  test.advance(30_000);
   await expect(test.observe()).resolves.toBe('first-fixture');
   expect(test.loadKey).toHaveBeenCalledTimes(2);
 });
@@ -93,7 +93,7 @@ it('switches to a rotated revision and refuses the old key after disable', async
 
   test.setClaim(await activeClaim(2, 'second-fixture'));
   await expect(test.observe()).resolves.toBe('second-fixture');
-  expect(test.claim).toHaveBeenLastCalledWith(slot);
+  expect(test.claim).toHaveBeenLastCalledWith(slot, undefined);
   expect(test.loadKey).toHaveBeenCalledTimes(2);
 
   test.setClaim({ state: 'unavailable', epoch: 3 });
@@ -113,6 +113,31 @@ it('does not use decrypted cache bytes if authorization becomes unavailable', as
   const test = setup(await activeClaim(1, 'first-fixture'));
   await expect(test.observe()).resolves.toBe('first-fixture');
   test.claim.mockRejectedValueOnce(new Error('claim unavailable'));
-  await expect(test.observe()).rejects.toThrow('claim unavailable');
+  await expect(test.observe()).rejects.toThrow('credential unavailable');
   expect(test.readLegacy).not.toHaveBeenCalled();
+});
+
+it('refuses both coalesced dispatches when disable overtakes their decryption', async () => {
+  const test = setup(await activeClaim(1, 'synthetic'));
+  const first = test.observe();
+  const second = test.observe();
+  await Promise.resolve();
+  test.setClaim({ state: 'unavailable', epoch: 2 });
+  const results = await Promise.allSettled([first, second, test.observe()]);
+  expect(results.map((r) => r.status)).toEqual([
+    'rejected',
+    'rejected',
+    'rejected',
+  ]);
+  expect(test.loadKey).toHaveBeenCalledOnce();
+  expect(test.readLegacy).not.toHaveBeenCalled();
+});
+
+it('rejects malformed environment credentials before dispatch', async () => {
+  const test = setup({ state: 'unmigrated', epoch: 0 });
+  test.readLegacy.mockReturnValueOnce({
+    provider: 'openai',
+    apiKey: '',
+  } as never);
+  await expect(test.observe()).rejects.toThrow('credential unavailable');
 });
