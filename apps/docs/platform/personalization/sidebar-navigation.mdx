@@ -5,6 +5,12 @@ updatedAt: "2026-11-25"
 audience: users
 ---
 
+## Apps picker
+
+The Apps picker lists the full product catalog in the dashboard and satellite shells. Apps that need workspace access remain visible in browse and search while access is checked, when access is denied, and when the check is unavailable. These entries have no launch link and cannot be opened with the keyboard. Public destinations open through the product catalog even without workspace access.
+
+The picker uses the signed-in actor's effective workspace permissions, feature flags, and plan. When a picker opens an app's personal destination, it checks the personal workspace. Each destination applies its own server authorization when opened. The `workspace-app-access.test.ts`, app access API tests, and `apps-launcher.test.tsx` cover permission evaluation, denied workspace requests, and blocked activation.
+
 ## Default layout
 
 The dashboard sidebar lists apps, one entry per app, grouped under category sections. Each app owns its own navigation, so the sidebar never lists an app's inner pages (decided 2026-11-25). Entries come from the app registry (`LAUNCHABLE_APPS`): the title is the launcher's app name, the icon is the launcher's app icon, and the destination is resolved by `resolveLaunchableAppUrl`, which returns the app's apex path once the app is mounted (`app-mounts`) and its own origin before that. No subdomain is written in the sidebar code, so a mount cutover needs no sidebar change. Permission, plan and feature gating of each entry is unchanged.

@@ -7,6 +7,7 @@ import {
 } from './apps-launcher-favorites';
 import { APP_OPEN_MODE_PREFERENCE_KEY } from './apps-launcher-preference';
 import {
+  getMockAppAccess,
   renderAppsLauncherDialog as renderDialog,
   setupAppsLauncherTestEnvironment,
   teardownAppsLauncherTestEnvironment,
@@ -57,6 +58,36 @@ function sectionHeadings() {
 }
 
 describe('AppsLauncherDialog', () => {
+  it.each([
+    ['blocked', 'Access restricted'],
+    ['checking', 'Checking access'],
+    ['unavailable', 'Access unavailable'],
+  ])(
+    'keeps %s apps searchable without allowing activation',
+    (status, label) => {
+      getMockAppAccess.mockImplementation(({ slug }) =>
+        slug === 'finance' ? status : 'allowed'
+      );
+      const { onOpenChange } = renderDialog();
+      const row = option('category-operations-finance');
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      expect(row.hasAttribute('href')).toBe(false);
+
+      fireEvent.change(search(), { target: { value: 'Finance' } });
+      const result = option('results-finance');
+      expect(result.textContent).toContain(label);
+      expect(result.closest('a')).toBeNull();
+      fireEvent.click(result, { metaKey: true });
+      fireEvent.keyDown(search(), { key: 'Enter' });
+      fireEvent.keyDown(search(), { key: 's', metaKey: true });
+
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(document.cookie).not.toContain(APP_RECENT_PREFERENCE_KEY);
+      expect(document.cookie).not.toContain(APP_FAVORITES_PREFERENCE_KEY);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    }
+  );
+
   it('keeps a hovered app link prefetchable and the open app excluded', async () => {
     // Mirrors the shared Speculation Rules selector in @tuturuuu/start-bridge.
     const prefetchable = 'a[data-app-slug]:not([target]):not([data-current])';

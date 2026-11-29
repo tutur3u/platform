@@ -39,6 +39,8 @@ import {
   getDefaultAppsLauncherEntry,
 } from './apps-launcher-view';
 
+import { useAppsLauncherAccess } from './use-apps-launcher-access';
+
 export type AppsLauncherTranslate = (
   key: string,
   values?: Record<string, number | string>
@@ -73,6 +75,8 @@ export function AppsLauncherCoreDialog({
     typeof window === 'undefined'
       ? undefined
       : getCurrentLaunchableAppSlug(window.location.href);
+  const getAppAccess = useAppsLauncherAccess(open, currentWorkspace);
+  const canOpen = (app: LaunchableApp) => getAppAccess(app) === 'allowed';
   const view = buildAppsLauncherView({
     apps: LAUNCHABLE_APPS,
     favorites,
@@ -85,6 +89,7 @@ export function AppsLauncherCoreDialog({
   });
   const { activeEntry, handleSearchKeyDown, resetActiveEntry, setActiveEntry } =
     useAppsLauncherKeyboard({
+      canOpen: (entry) => canOpen(entry.app),
       contentRef: dialogContentRef,
       defaultEntry: getDefaultAppsLauncherEntry(view, { currentSlug, query }),
       entries: view.entries,
@@ -180,6 +185,12 @@ export function AppsLauncherCoreDialog({
             emptyLabel={t('no_results', { query: query.trim() })}
             favorites={favorites}
             getAppTitle={getAppTitle}
+            getBlockedLabel={(app) => {
+              const access = getAppAccess(app);
+              return access === 'allowed'
+                ? undefined
+                : t(`app_access_${access}`);
+            }}
             getAppUrl={resolveUrl}
             getCategoryLabel={(app) => t(`app_categories.${app.category}`)}
             getFavoriteLabel={(app, isFavorite) =>
@@ -192,6 +203,7 @@ export function AppsLauncherCoreDialog({
             listLabel={t('apps')}
             onActiveEntryChange={(entry) => setActiveEntry(entry)}
             onOpen={(app) => {
+              if (!canOpen(app)) return;
               recordRecent(app.slug);
               handleOpenChange(false);
             }}

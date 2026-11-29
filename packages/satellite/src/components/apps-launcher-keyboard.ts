@@ -46,11 +46,13 @@ type ActiveTarget = { id: string; slug: string };
  * favorite) the last option for the same app takes over.
  */
 export function useAppsLauncherKeyboard({
+  canOpen,
   contentRef,
   defaultEntry,
   entries,
   onToggleFavorite,
 }: {
+  canOpen: (entry: AppsLauncherEntry) => boolean;
   contentRef: RefObject<HTMLDivElement | null>;
   defaultEntry: AppsLauncherEntry | undefined;
   entries: readonly AppsLauncherEntry[];
@@ -98,10 +100,10 @@ export function useAppsLauncherKeyboard({
       move(event.key === 'ArrowDown' ? 1 : -1);
     } else if (event.key === 'Enter' && activeEntry) {
       event.preventDefault();
-      getOptionElement(activeEntry.id)?.click();
+      if (canOpen(activeEntry)) getOptionElement(activeEntry.id)?.click();
     } else if (isFavoriteShortcut(event)) {
       event.preventDefault();
-      if (!activeEntry) return;
+      if (!activeEntry || !canOpen(activeEntry)) return;
       // Pin the row so the highlight stays put when Favorites changes size.
       setActiveEntry(activeEntry);
       onToggleFavorite(activeEntry.app.slug);

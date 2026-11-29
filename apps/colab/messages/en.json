@@ -157,6 +157,9 @@
   "coachingUnavailable": "Coaching is temporarily unavailable. Your answer and app activity have been saved. Review the evidence and ask a team member to check the result.",
   "coachNotes": "Coach notes",
   "command_launcher": {
+    "app_access_blocked": "Access restricted",
+    "app_access_checking": "Checking access",
+    "app_access_unavailable": "Access unavailable",
     "app_categories": {
       "ai": "AI",
       "learning": "Learning",

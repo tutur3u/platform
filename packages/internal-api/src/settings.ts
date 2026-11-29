@@ -170,6 +170,17 @@ export async function getWorkspacePermissionsSummary(
   );
 }
 
+export async function getWorkspaceAppAccess(
+  workspaceId: string,
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  return client.json<{ available: string[] }>(
+    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/app-access`,
+    { cache: 'no-store' }
+  );
+}
+
 export async function getWorkspaceAiCreditStatus(
   workspaceId: string,
   options?: InternalApiClientOptions

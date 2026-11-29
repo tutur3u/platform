@@ -2920,6 +2920,9 @@
   },
   "command_launcher": {
     "aliases_slot": "Cũng khớp: {aliases}",
+    "app_access_blocked": "Quyền truy cập bị hạn chế",
+    "app_access_checking": "Đang kiểm tra quyền truy cập",
+    "app_access_unavailable": "Chưa thể kiểm tra quyền truy cập",
     "app_categories": {
       "ai": "AI",
       "all": "Tất cả",

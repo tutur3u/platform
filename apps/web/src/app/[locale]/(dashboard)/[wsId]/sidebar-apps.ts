@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/utils/launchable-apps';
 import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
 import { createTierRequirement } from '@/lib/feature-tiers';
+import { getDisabledWorkspaceApps } from '@/lib/workspace-app-access';
 import {
   createDashboardNavigationIcon,
   type DashboardNavigationLink,
@@ -84,6 +85,15 @@ export function createSidebarAppLinks(
     withoutPermission,
     worldsConsolidation,
   } = input;
+  const disabled = getDisabledWorkspaceApps({
+    aiOnly: ENABLE_AI_ONLY,
+    canUseMail: isMailUser,
+    hasPermission: (permission) => !withoutPermission(permission),
+    isAiEnabled: hasSecret('ENABLE_AI', 'true'),
+    isShortenerEnabled:
+      resolvedWorkspaceId === rootWorkspaceId ||
+      hasSecret('ENABLE_LINK_SHORTENER', 'true'),
+  });
   const workspace: LaunchableWorkspace = {
     id: resolvedWorkspaceId,
     personal: isPersonal,
@@ -113,7 +123,7 @@ export function createSidebarAppLinks(
       icon: icon('CheckCircle2'),
       external: true,
       experimental: 'beta',
-      disabled: ENABLE_AI_ONLY || withoutPermission('manage_projects'),
+      disabled: disabled.has('tasks'),
       preferencePlacement: 'root',
     },
     {
@@ -123,7 +133,7 @@ export function createSidebarAppLinks(
       href: registryHref('calendar'),
       icon: icon('Calendar'),
       external: true,
-      disabled: ENABLE_AI_ONLY || withoutPermission('manage_calendar'),
+      disabled: disabled.has('calendar'),
       preferencePlacement: 'root',
     },
     {
@@ -134,7 +144,7 @@ export function createSidebarAppLinks(
       icon: icon('ClockFading'),
       external: true,
       experimental: 'beta',
-      disabled: ENABLE_AI_ONLY,
+      disabled: disabled.has('track'),
       requiredWorkspaceTier: createTierRequirement('time_tracker', {
         alwaysShow: true,
       }),
@@ -146,9 +156,7 @@ export function createSidebarAppLinks(
       href: registryHref('forms'),
       icon: icon('ClipboardList'),
       external: true,
-      disabled:
-        withoutPermission('manage_forms') &&
-        withoutPermission('view_form_analytics'),
+      disabled: disabled.has('forms'),
     },
     {
       // Documents lives in the platform; its notes, journal and whiteboards are
@@ -165,7 +173,7 @@ export function createSidebarAppLinks(
       ],
       icon: icon('FileText'),
       experimental: 'beta',
-      disabled: ENABLE_AI_ONLY || withoutPermission('manage_documents'),
+      disabled: disabled.has('documents'),
       requiredWorkspaceTier: createTierRequirement('documents', {
         alwaysShow: true,
       }),
@@ -221,7 +229,7 @@ export function createSidebarAppLinks(
       external: true,
       experimental: 'beta',
       requireRootMember: true,
-      disabled: !isMailUser,
+      disabled: disabled.has('mail'),
     },
     {
       id: 'chat',
@@ -231,7 +239,7 @@ export function createSidebarAppLinks(
       icon: icon('MessageCircleIcon'),
       external: true,
       experimental: 'beta',
-      disabled: withoutPermission('view_chat'),
+      disabled: disabled.has('chat'),
       requiredWorkspaceTier: createTierRequirement('chat', {
         alwaysShow: true,
       }),
@@ -251,9 +259,7 @@ export function createSidebarAppLinks(
       href: registryHref('contacts'),
       icon: icon('BookUser'),
       external: true,
-      disabled:
-        withoutPermission('manage_users') &&
-        withoutPermission('view_users_public_info'),
+      disabled: disabled.has('contacts'),
       preferencePlacement: 'root',
     },
     {
@@ -264,7 +270,7 @@ export function createSidebarAppLinks(
       icon: icon('BadgeDollarSign'),
       external: true,
       experimental: 'beta',
-      disabled: ENABLE_AI_ONLY,
+      disabled: disabled.has('finance'),
       preferencePlacement: 'root',
     },
     {
@@ -274,7 +280,7 @@ export function createSidebarAppLinks(
       href: registryHref('inventory'),
       icon: icon('Archive'),
       external: true,
-      disabled: ENABLE_AI_ONLY || withoutPermission('view_inventory'),
+      disabled: disabled.has('inventory'),
       requiredWorkspaceTier: createTierRequirement('inventory', {
         alwaysShow: true,
       }),
@@ -287,7 +293,7 @@ export function createSidebarAppLinks(
       icon: icon('HardDrive'),
       external: true,
       experimental: 'beta',
-      disabled: withoutPermission('manage_drive'),
+      disabled: disabled.has('drive'),
       requiredWorkspaceTier: createTierRequirement('drive', {
         alwaysShow: true,
       }),
@@ -315,7 +321,7 @@ export function createSidebarAppLinks(
       href: registryHref('ai'),
       icon: icon('Bot'),
       external: true,
-      disabled: !hasSecret('ENABLE_AI', 'true') || withoutPermission('ai_lab'),
+      disabled: disabled.has('ai'),
       requiredWorkspaceTier: createTierRequirement('ai_lab', {
         alwaysShow: true,
       }),
@@ -336,9 +342,7 @@ export function createSidebarAppLinks(
       title: titles.shortener,
       href: `/${personalOrWsId}/link-shortener`,
       icon: icon('Link'),
-      disabled:
-        resolvedWorkspaceId !== rootWorkspaceId &&
-        !hasSecret('ENABLE_LINK_SHORTENER', 'true'),
+      disabled: disabled.has('shortener'),
     },
   ];
 }

@@ -1103,6 +1103,16 @@ share a parent. Workspace/notebook IDs alone collide between sibling quick-note
 and Calendar controls. Lettin's Studio browsing regression checks key warnings,
 state retention across section changes and reset on notebook changes.
 
+## Apps picker access
+
+Use the launchable app registry for the complete picker catalog and destination
+URLs. Resolve availability through the shared dashboard access policy and the
+signed-in workspace actor. Scope client queries to the actor and workspace.
+Render pending, denied and unavailable options without anchors so pointer,
+keyboard and speculative navigation all respect the access result. Keep
+authorization on each destination. See the
+[Apps picker behavior](../../../../../apps/docs/platform/personalization/sidebar-navigation.mdx#apps-picker).
+
 ## Scoped document export
 
 Use explicit publication scope and affirmative owner consent for bulk private

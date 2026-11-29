@@ -17,6 +17,7 @@ export type AppsLauncherCatalogProps = {
   emptyLabel: string;
   favorites: readonly string[];
   getAppTitle: (app: LaunchableApp) => string;
+  getBlockedLabel: (app: LaunchableApp) => string | undefined;
   getAppUrl: (app: LaunchableApp) => string;
   getCategoryLabel: (app: LaunchableApp) => string;
   getFavoriteLabel: (app: LaunchableApp, isFavorite: boolean) => string;
@@ -33,8 +34,7 @@ export type AppsLauncherCatalogProps = {
 
 /**
  * The launcher listbox: Recent chips, Favorites rows and category rows, or a
- * single Results list while searching. Options are links so the open mode
- * and modifier clicks behave like any other link.
+ * single Results list while searching. Available options use native links.
  */
 export function AppsLauncherCatalog(props: AppsLauncherCatalogProps) {
   const { sections } = props;
@@ -101,9 +101,11 @@ function CatalogSection({
         role="none"
       >
         {section.entries.map((entry) => {
+          const blockedLabel = props.getBlockedLabel(entry.app);
           const optionProps = {
+            blockedLabel,
             entry,
-            href: props.getAppUrl(entry.app),
+            href: blockedLabel ? undefined : props.getAppUrl(entry.app),
             isActive: entry.id === props.activeEntryId,
             isCurrent: entry.app.slug === props.currentSlug,
             linkComponent: props.linkComponent,

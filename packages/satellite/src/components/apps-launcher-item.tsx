@@ -22,7 +22,8 @@ type OptionLinkProps = ComponentPropsWithoutRef<'a'> & {
 
 export type AppLauncherOptionProps = {
   entry: AppsLauncherEntry;
-  href: string;
+  blockedLabel?: string;
+  href?: string;
   isActive: boolean;
   isCurrent: boolean;
   linkComponent?: ElementType;
@@ -33,6 +34,7 @@ export type AppLauncherOptionProps = {
 };
 
 function OptionLink({
+  blockedLabel,
   children,
   className,
   entry,
@@ -50,6 +52,26 @@ function OptionLink({
   className: string;
   slot: string;
 }) {
+  if (!href) {
+    return (
+      <div
+        aria-disabled="true"
+        aria-label={`${title}, ${blockedLabel}`}
+        aria-selected={isActive}
+        className={cn(className, 'cursor-default text-muted-foreground')}
+        data-active={isActive || undefined}
+        data-app-slug={entry.app.slug}
+        data-slot={slot}
+        id={entry.id}
+        onPointerMove={isActive ? undefined : onActivate}
+        role="option"
+      >
+        {children}
+        <span className="shrink-0 text-xs">{blockedLabel}</span>
+      </div>
+    );
+  }
+
   const props: OptionLinkProps = {
     'aria-label': title,
     'aria-selected': isActive,
@@ -192,33 +214,35 @@ export function AppLauncherRow({
             {currentLabel}
           </span>
         ) : null}
-        {categoryLabel ? (
+        {categoryLabel && !props.blockedLabel ? (
           <span className="hidden shrink-0 text-muted-foreground text-xs sm:inline">
             {categoryLabel}
           </span>
         ) : null}
       </OptionLink>
-      <button
-        aria-label={favoriteLabel}
-        aria-pressed={isFavorite}
-        className={cn(
-          'absolute top-1/2 right-1 flex size-8 -translate-y-1/2 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[""] items-center justify-center rounded-(--radius-inner) text-muted-foreground transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
-          isFavorite || props.isActive
-            ? 'opacity-100'
-            : 'opacity-0 group-hover/app-row:opacity-100',
-          isFavorite && 'text-foreground'
-        )}
-        data-slot="app-favorite-toggle"
-        onClick={onToggleFavorite}
-        onMouseDown={(event) => event.preventDefault()}
-        tabIndex={-1}
-        type="button"
-      >
-        <Star
-          aria-hidden
-          className={cn('size-4', isFavorite && 'fill-current')}
-        />
-      </button>
+      {!props.blockedLabel && (
+        <button
+          aria-label={favoriteLabel}
+          aria-pressed={isFavorite}
+          className={cn(
+            'absolute top-1/2 right-1 flex size-8 -translate-y-1/2 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[""] items-center justify-center rounded-(--radius-inner) text-muted-foreground transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+            isFavorite || props.isActive
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/app-row:opacity-100',
+            isFavorite && 'text-foreground'
+          )}
+          data-slot="app-favorite-toggle"
+          onClick={onToggleFavorite}
+          onMouseDown={(event) => event.preventDefault()}
+          tabIndex={-1}
+          type="button"
+        >
+          <Star
+            aria-hidden
+            className={cn('size-4', isFavorite && 'fill-current')}
+          />
+        </button>
+      )}
     </div>
   );
 }

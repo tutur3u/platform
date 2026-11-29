@@ -131,6 +131,9 @@
   },
   "command_launcher": {
     "aliases_slot": "Also matches: {aliases}",
+    "app_access_blocked": "Access restricted",
+    "app_access_checking": "Checking access",
+    "app_access_unavailable": "Access unavailable",
     "app_categories": {
       "ai": "AI",
       "all": "All",

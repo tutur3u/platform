@@ -13,6 +13,16 @@ import {
 } from './apps-launcher-favorites';
 import { APP_OPEN_MODE_PREFERENCE_KEY } from './apps-launcher-preference';
 
+const access = vi.hoisted(() => ({
+  get: vi.fn<(app: { slug: string }) => string>(),
+}));
+
+vi.mock('./use-apps-launcher-access', () => ({
+  useAppsLauncherAccess: () => access.get,
+}));
+
+export const getMockAppAccess = access.get;
+
 const appNames = Object.fromEntries(
   LAUNCHABLE_APPS.map((app) => [
     app.slug,
@@ -42,6 +52,9 @@ const localStorageMock = {
 const messages = {
   common: { close: 'Close' },
   command_launcher: {
+    app_access_blocked: 'Access restricted',
+    app_access_checking: 'Checking access',
+    app_access_unavailable: 'Access unavailable',
     aliases_slot: 'Also matches: {aliases}',
     app_categories: {
       ai: 'AI',
@@ -138,6 +151,7 @@ export function clearAppsLauncherCookies() {
 }
 
 export function setupAppsLauncherTestEnvironment() {
+  access.get.mockReset().mockReturnValue('allowed');
   localStorageValues.clear();
   Object.defineProperty(window, 'innerWidth', {
     configurable: true,
