@@ -339,6 +339,10 @@
       "types": "./src/components/ui/custom/nav-link.tsx",
       "import": "./src/components/ui/custom/nav-link.tsx"
     },
+    "./custom/nav-link-matching": {
+      "types": "./src/components/ui/custom/nav-link-matching.ts",
+      "import": "./src/components/ui/custom/nav-link-matching.ts"
+    },
     "./custom/theme-dropdown-items": {
       "types": "./src/components/ui/custom/theme-dropdown-items.tsx",
       "import": "./src/components/ui/custom/theme-dropdown-items.tsx"

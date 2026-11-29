@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { isNavLinkActive } from '@tuturuuu/ui/custom/nav-link-matching';
+import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WEB_WORKSPACE_ROUTE_SEGMENTS } from '@/lib/auth/multi-account/routes';
@@ -85,8 +87,16 @@ const REQUIRED_SECTIONS = [
 ] as const;
 
 const OPTIONAL_SECTIONS = [
-  { dir: 'slides', routeSegment: 'slides' },
-  { dir: 'sheets', routeSegment: 'sheets' },
+  {
+    dir: 'slides',
+    routeSegment: 'slides',
+    sampleAbsentPath: `/${WS_SLUG}/slides/deck-1`,
+  },
+  {
+    dir: 'sheets',
+    routeSegment: 'sheets',
+    sampleAbsentPath: `/${WS_SLUG}/sheets/budget-2026`,
+  },
 ] as const;
 
 function scanSectionPages(sectionDir: string): string[] {
@@ -147,43 +157,11 @@ function pageFileToSamplePaths(pageFilePath: string): string[] {
   return variants.map((parts) => `/${WS_SLUG}/${parts.join('/')}`);
 }
 
-function matchesTarget(
-  pathname: string,
-  target: string,
-  matchExact = false
-): boolean {
-  if (target.endsWith('/*')) {
-    const prefix = target.slice(0, -2).replace(/\/+$/u, '') || '/';
-    return pathname === prefix || pathname.startsWith(`${prefix}/`);
-  }
-
-  if (matchExact) return pathname === target;
-  return pathname === target || pathname.startsWith(`${target}/`);
-}
-
 function linkMatchesPathname(
   link: DashboardNavigationLink,
   pathname: string
 ): boolean {
-  if (link.external) return false;
-
-  const targets = [link.href, ...(link.aliases ?? [])].filter(
-    (target): target is string =>
-      typeof target === 'string' &&
-      target.length > 0 &&
-      !/^https?:\/\//iu.test(target)
-  );
-  if (
-    targets.some((target) => matchesTarget(pathname, target, link.matchExact))
-  ) {
-    return true;
-  }
-
-  return (
-    link.children?.some(
-      (child) => Boolean(child) && linkMatchesPathname(child!, pathname)
-    ) ?? false
-  );
+  return isNavLinkActive(link as unknown as NavLink, pathname);
 }
 
 async function loadFullNavigation() {
@@ -285,12 +263,27 @@ describe('Dashboard navigation route inventory parity', () => {
     }
   });
 
+  it('matches query-bearing hrefs with the production sidebar matcher', async () => {
+    const links = await loadFullNavigation();
+    const worlds = links.find((link) => link.id === 'worlds');
+
+    expect(worlds).toBeDefined();
+    expect(
+      linkMatchesPathname(
+        { ...worlds!, href: `${worlds!.href}?tab=editor` },
+        `/${WS_SLUG}/worlds`
+      )
+    ).toBe(true);
+  });
+
   it('does not falsely match unregistered section paths', async () => {
     const links = await loadFullNavigation();
+    const absentOptionalPaths = OPTIONAL_SECTIONS.filter(
+      (section) => scanSectionPages(section.dir).length === 0
+    ).map((section) => section.sampleAbsentPath);
 
     for (const unknownPath of [
-      `/${WS_SLUG}/slides/deck-1`,
-      `/${WS_SLUG}/sheets/budget-2026`,
+      ...absentOptionalPaths,
       `/${WS_SLUG}/unregistered-section`,
     ]) {
       expect(

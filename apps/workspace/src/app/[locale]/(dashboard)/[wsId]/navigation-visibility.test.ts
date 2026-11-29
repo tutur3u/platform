@@ -4,6 +4,33 @@ import { describe, expect, it } from 'vitest';
 import { buildCommandActions } from '@/components/command/utils/command-actions';
 import { flattenNavigation } from '@/components/command/utils/use-navigation-data';
 import { filterDashboardNavigationLinks } from './navigation-visibility';
+import { createSidebarAppLinks, type SidebarAppSlug } from './sidebar-apps';
+
+const SIDEBAR_APP_SLUGS: readonly SidebarAppSlug[] = [
+  'ai',
+  'calendar',
+  'chat',
+  'contacts',
+  'documents',
+  'drive',
+  'finance',
+  'forms',
+  'hive',
+  'inventory',
+  'mail',
+  'meet',
+  'mind',
+  'shortener',
+  'tasks',
+  'tools',
+  'track',
+];
+
+function createSidebarTitles() {
+  return Object.fromEntries(
+    SIDEBAR_APP_SLUGS.map((slug) => [slug, `title-${slug}`])
+  ) as Record<SidebarAppSlug, string>;
+}
 
 describe('filterDashboardNavigationLinks', () => {
   it('removes gated links before command actions are built', () => {
@@ -121,6 +148,81 @@ describe('filterDashboardNavigationLinks', () => {
         children: [expect.objectContaining({ title: 'Boards' })],
         href: '/personal/tasks',
         title: 'Tasks',
+      }),
+    ]);
+  });
+
+  it('filters disabled personal-journal out of tier-gated documents children in a FREE team workspace', () => {
+    const appLinks = createSidebarAppLinks({
+      ENABLE_AI_ONLY: false,
+      documentsPageTitles: {
+        notes: 'Notes',
+        personalJournal: 'Personal journal',
+        whiteboards: 'Whiteboards',
+      },
+      hasSecret: () => true,
+      isMailUser: false,
+      isPersonal: false,
+      personalOrWsId: 'team-ws',
+      resolvedWorkspaceId: '22222222-2222-4222-8222-222222222222',
+      rootWorkspaceId: ROOT_WORKSPACE_ID,
+      titles: createSidebarTitles(),
+      withoutPermission: () => false,
+    });
+
+    const visibleLinks = filterDashboardNavigationLinks(appLinks, {
+      currentWsId: '22222222-2222-4222-8222-222222222222',
+      prodMode: true,
+      userEmail: 'member@example.com',
+      workspaceTier: 'FREE',
+    });
+    const documents = visibleLinks.find((link) => link?.id === 'documents');
+
+    expect(documents?.children?.map((child) => child?.href)).toEqual([
+      '/team-ws/documents',
+      '/team-ws/notes',
+    ]);
+    expect(
+      documents?.children?.some((child) =>
+        child?.href?.endsWith('/personal-journal')
+      )
+    ).toBe(false);
+  });
+
+  it('keeps alwaysShow upgrade-locked parents even when tier-gated children are filtered out', () => {
+    const links: (NavLink | null)[] = [
+      {
+        id: 'pro_suite',
+        title: 'Pro Suite',
+        href: '/team-ws/pro-suite',
+        requiredWorkspaceTier: {
+          alwaysShow: true,
+          requiredTier: 'PRO',
+        },
+        children: [
+          {
+            title: 'Pro Child',
+            href: '/team-ws/pro-suite/child',
+            requiredWorkspaceTier: {
+              requiredTier: 'PRO',
+            },
+          },
+        ],
+      },
+    ];
+
+    const visibleLinks = filterDashboardNavigationLinks(links, {
+      currentWsId: 'team-ws',
+      prodMode: true,
+      userEmail: 'member@example.com',
+      workspaceTier: 'FREE',
+    });
+
+    expect(visibleLinks).toEqual([
+      expect.objectContaining({
+        id: 'pro_suite',
+        tempDisabled: true,
+        children: [],
       }),
     ]);
   });
