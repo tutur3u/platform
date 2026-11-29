@@ -30,6 +30,7 @@ import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlSwitchRow } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrSwitch } from './join-qr-controls';
+import { MeetingTierBadgeContainer } from './meeting-tier-badge';
 import { useRoomNavigationControls } from './room-navigation-controls';
 
 type Device = 'microphone' | 'camera' | 'screen';
@@ -195,7 +196,13 @@ export function CallControlDock({
           settingsLinked ? () => settingsDialog.setOpen(true) : undefined
         }
         context={<SurfaceContext nav={nav} />}
-        leading={<CallTimers state={state} align="start" />}
+        leading={
+          <CallTimers
+            align="start"
+            badge={<MeetingTierBadgeContainer meetingId={meetingId} />}
+            state={state}
+          />
+        }
         peopleAtStart={callUx}
         liveActivity={activities.liveControl}
         // Without tool access, More is the only place that lists every live

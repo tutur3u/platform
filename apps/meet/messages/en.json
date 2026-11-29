@@ -6112,6 +6112,16 @@
       "waiting_for_host": "Waiting for host approval",
       "waiting_media": "Waiting for media — recovery runs automatically",
       "waiting_room": "Waiting to join ({count})",
+      "workspace_tier": {
+        "ai_features": "AI features",
+        "assessments": "Live assessments",
+        "included": "Included",
+        "label": "{workspace} workspace, {tier} plan",
+        "mira": "Mira",
+        "not_included": "Not included",
+        "tier": "{tier} plan",
+        "transcription": "Live transcription"
+      },
       "you": "You",
       "your_name": "Your name"
     },

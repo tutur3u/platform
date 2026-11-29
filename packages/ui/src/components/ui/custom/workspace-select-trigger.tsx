@@ -7,6 +7,7 @@ import { Badge } from '../badge';
 import { Button } from '../button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import { WorkspaceIcon } from './workspace-select-icon';
+import { WorkspaceTierBadge } from './workspace-tier-badge';
 
 type TriggerWorkspace = {
   name?: string | null;
@@ -127,22 +128,7 @@ export function WorkspaceSelectTrigger({
               {workspace?.name || `${labels.loading}...`}
             </span>
             {showTierBadges && tier && (
-              <Badge
-                className={cn(
-                  'h-4 shrink-0 px-1 py-0 font-medium text-[10px]',
-                  tier === 'FREE' &&
-                    'border-muted-foreground/30 bg-muted/50 text-muted-foreground',
-                  tier === 'PLUS' &&
-                    'border-dynamic-blue/50 bg-dynamic-blue/10 text-dynamic-blue',
-                  tier === 'PRO' &&
-                    'border-dynamic-purple/50 bg-dynamic-purple/10 text-dynamic-purple',
-                  tier === 'ENTERPRISE' &&
-                    'border-dynamic-yellow/50 bg-dynamic-yellow/10 text-dynamic-yellow'
-                )}
-                variant="outline"
-              >
-                {tier}
-              </Badge>
+              <WorkspaceTierBadge tier={tier} />
             )}
           </div>
         )}

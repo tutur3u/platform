@@ -2499,6 +2499,18 @@ Worker vars. `readMeetTranscriptionAvailability`
 is the single source of that decision for the state read, the meet-ai POST
 routes and the consent notice.
 
+Decision (29 November 2026): from `lg` up, the control bar's clocks end with
+the meeting workspace's plan badge (Free, Plus, Pro or Enterprise, in the
+shared workspace tier colors). Hover or keyboard focus opens a tooltip with
+the plan and whether live transcription, Mira and live assessments are
+included. The badge reads `GET /api/meet-call/[meetingId]/workspace-tier`,
+the same resolution the transcription entitlement uses, so the badge and the
+entitlement cannot disagree. Phones keep the clocks in the header without the
+badge. A loading, unknown or refused read leaves its fixed-width slot empty, so
+nothing beside it moves. Included features describe the plan only; account,
+consent and room gates still apply. Coverage:
+`packages/meet-core/src/features/call/components/meeting-tier-badge.test.tsx`.
+
 Decision (23 November 2026): the transcript and notes are on for every
 workspace the Meet AI gate admits, under the paid-and-staff entitlement model.
 Checks run in this order, and the first failure wins:

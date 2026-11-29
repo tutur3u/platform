@@ -5537,7 +5537,17 @@
       "plan_speakers": "Người phát biểu",
       "plan_viewers": "Người xem",
       "live_mira_periods": "Mira trực tiếp · {count} kỳ tính phí",
-      "ai_usage": "Mức sử dụng AI"
+      "ai_usage": "Mức sử dụng AI",
+      "workspace_tier": {
+        "label": "Không gian làm việc {workspace}, gói {tier}",
+        "tier": "Gói {tier}",
+        "ai_features": "Tính năng AI",
+        "transcription": "Chép lời trực tiếp",
+        "mira": "Mira",
+        "assessments": "Đánh giá trực tiếp",
+        "included": "Có sẵn",
+        "not_included": "Không có"
+      }
     },
     "collaboration": {
       "board_live_note": "Mọi thay đổi được ghi vào bảng trắng của không gian làm việc ngay khi bạn vẽ.",

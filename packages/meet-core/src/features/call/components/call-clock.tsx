@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@tuturuuu/utils/format';
+import type { ReactNode } from 'react';
 import type { CallState } from '../lib/call-state';
 import { AttendancePanel } from './attendance-panel';
 import { ClassTimerChip, useClassTimerAnnouncement } from './class-timer';
@@ -18,9 +19,12 @@ export function CallTimers({
   state,
   className,
   align = 'end',
+  badge,
 }: {
   state: CallState;
   className?: string;
+  /** Trailing item such as the workspace tier, shown only where given. */
+  badge?: ReactNode;
   /** Popover alignment: `start` at the bar's left edge, `end` in the header. */
   align?: 'start' | 'end';
 }) {
@@ -35,6 +39,7 @@ export function CallTimers({
       {timer && (
         <ClassTimerChip timer={timer} clockSkew={state.classTimerClockSkew} />
       )}
+      {badge}
       <span aria-live="polite" className="sr-only" role="status">
         {announcement}
       </span>

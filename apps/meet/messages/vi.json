@@ -6112,6 +6112,16 @@
       "waiting_for_host": "Đang chờ chủ phòng phê duyệt",
       "waiting_media": "Đang chờ phương tiện — tự động khôi phục kết nối",
       "waiting_room": "Đang chờ vào ({count})",
+      "workspace_tier": {
+        "ai_features": "Tính năng AI",
+        "assessments": "Đánh giá trực tiếp",
+        "included": "Có sẵn",
+        "label": "Không gian làm việc {workspace}, gói {tier}",
+        "mira": "Mira",
+        "not_included": "Không có",
+        "tier": "Gói {tier}",
+        "transcription": "Chép lời trực tiếp"
+      },
       "you": "Bạn",
       "your_name": "Tên của bạn"
     },

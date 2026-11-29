@@ -5537,7 +5537,17 @@
       "plan_speakers": "Speakers",
       "plan_viewers": "Viewers",
       "live_mira_periods": "Live Mira · {count, plural, one {# billing period} other {# billing periods}}",
-      "ai_usage": "AI usage"
+      "ai_usage": "AI usage",
+      "workspace_tier": {
+        "label": "{workspace} workspace, {tier} plan",
+        "tier": "{tier} plan",
+        "ai_features": "AI features",
+        "transcription": "Live transcription",
+        "mira": "Mira",
+        "assessments": "Live assessments",
+        "included": "Included",
+        "not_included": "Not included"
+      }
     },
     "collaboration": {
       "board_live_note": "Every change reaches the workspace whiteboard as you draw.",
