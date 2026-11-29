@@ -20,6 +20,7 @@ import 'package:mobile/features/shell/cubit/shell_profile_state.dart';
 import 'package:mobile/features/shell/cubit/shell_title_override_cubit.dart';
 import 'package:mobile/features/shell/view/mobile_section_app_bar.dart';
 import 'package:mobile/features/shell/view/persistent_shell_dock.dart';
+import 'package:mobile/features/shell/view/shell_dock_action_button.dart';
 import 'package:mobile/features/shell/view/shell_mini_nav.dart';
 import 'package:mobile/features/shell/view/shell_page.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
@@ -135,6 +136,7 @@ Future<ScreenShellHandle> pumpScreenInShell(
   WorkspaceState workspaceState = screenTestWorkspaceState,
   ShellProfileState profileState = screenTestProfileState,
   Widget Function(Widget child)? wrapProviders,
+  WidgetBuilder? notificationsPageBuilder,
   Map<String, Object> initialPrefs = const {},
 }) async {
   SharedPreferences.setMockInitialValues(initialPrefs);
@@ -210,6 +212,7 @@ Future<ScreenShellHandle> pumpScreenInShell(
           enableDebugLogs: false,
           homePageBuilder: (_) => const Center(child: Text('home-route')),
           assistantPageBuilder: (_) => const SizedBox.shrink(),
+          notificationsPageBuilder: notificationsPageBuilder,
           profilePageBuilder: (_) => const Center(child: Text('profile-route')),
           child: child,
         ),
@@ -392,4 +395,62 @@ Future<void> expectReachableAboveFloatingDock(
         'Bottom scrolled content (${targetRect.bottom}) must clear the '
         'floating dock top (${dockRect.top})',
   );
+}
+
+/// Resizes a mounted route so each phone geometry exercises the same state.
+Future<void> expectPhoneScreenMatrix(
+  WidgetTester tester, {
+  bool expectDockBack = true,
+}) async {
+  final initialSize = tester.view.physicalSize;
+  final initialScale = tester.platformDispatcher.textScaleFactor;
+  try {
+    for (final size in const [
+      compactPhoneSize,
+      Size(360, 780),
+      standardPhoneSize,
+    ]) {
+      for (final scale in const [1.0, 1.3]) {
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await pumpScreenFrames(tester);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${size.width.toInt()} px at ${scale}x text',
+        );
+        expectSingleTopNavbarAndDockBack(
+          tester,
+          expectDockBack: expectDockBack,
+        );
+      }
+    }
+  } finally {
+    tester.view.physicalSize = initialSize;
+    tester.platformDispatcher.textScaleFactorTestValue = initialScale;
+    await pumpScreenFrames(tester);
+  }
+}
+
+/// Taps a shell action in its regular slot or the compact top-bar menu.
+Future<void> tapScreenShellAction(
+  WidgetTester tester, {
+  required String id,
+  required String label,
+}) async {
+  final direct = find
+      .byWidgetPredicate(
+        (widget) =>
+            widget.key == ValueKey('shell-action-button-$id') ||
+            (widget is ShellDockActionButton && widget.action.id == id),
+      )
+      .hitTestable();
+  if (direct.evaluate().isNotEmpty) {
+    await tester.tap(direct);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('shell-actions-overflow')));
+    await pumpScreenFrames(tester);
+    await tester.tap(find.text(label).hitTestable());
+  }
+  await pumpScreenFrames(tester);
 }
