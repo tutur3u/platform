@@ -1,8 +1,8 @@
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
-import { extractWikiHeadings } from './headings.js';
-import { wikiSourcePathSchema } from './schemas.js';
-import { normalizeWikiPath } from './wikilinks.js';
+import { extractWikiHeadings } from './headings';
+import { wikiSourcePathSchema } from './schemas';
+import { normalizeWikiPath } from './wikilinks';
 
 /**
  * Markdown files with optional YAML front matter, as used by `.md`

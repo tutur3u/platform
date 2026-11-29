@@ -23,7 +23,7 @@ import {
   wikiLinkIndex,
   wikiSearchColumns,
   wikiTableOfContents,
-} from './index.js';
+} from './index';
 
 describe('Wiki text and Markdown files', () => {
   it('folds Vietnamese prose and queries alike and bounds the excerpt', () => {
@@ -255,7 +255,7 @@ describe('Wiki HAST, access, trees and history', () => {
 
 describe('rehypeWikiIsolateUserContent', () => {
   it('prefixes ids, rewrites in-page links and drops picture sources', async () => {
-    const { rehypeWikiIsolateUserContent } = await import('./hast.js');
+    const { rehypeWikiIsolateUserContent } = await import('./hast');
     const tree = {
       type: 'root',
       children: [

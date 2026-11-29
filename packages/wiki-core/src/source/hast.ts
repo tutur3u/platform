@@ -4,7 +4,7 @@
  * react-markdown, a server renderer) can run them after sanitization.
  */
 import GithubSlugger from 'github-slugger';
-import { wikiHeadingAnchor } from '../urls.js';
+import { wikiHeadingAnchor } from '../urls';
 
 export interface HastNode {
   type: string;

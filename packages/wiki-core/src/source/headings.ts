@@ -1,13 +1,13 @@
 import GithubSlugger from 'github-slugger';
-import { wikiHeadingAnchor } from '../urls.js';
+import { wikiHeadingAnchor } from '../urls';
 import {
   parseAtxHeading,
   replaceInlineLinks,
   replaceWikiLinks,
   stripAtxClosingSequence,
   stripHtmlTags,
-} from './scan.js';
-import { wikiCodeFence } from './text.js';
+} from './scan';
+import { wikiCodeFence } from './text';
 
 export interface WikiHeading {
   depth: number;

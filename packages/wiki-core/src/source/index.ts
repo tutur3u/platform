@@ -3,14 +3,14 @@
  * canonical body. The structured document schema in `../schema` remains the
  * contract for the docs corpus importer and publication scanner.
  */
-export * from './access.js';
-export * from './diff.js';
-export * from './files.js';
-export * from './hast.js';
-export * from './headings.js';
-export * from './hrefs.js';
-export * from './schemas.js';
-export * from './templates.js';
-export * from './text.js';
-export * from './tree.js';
-export * from './wikilinks.js';
+export * from './access';
+export * from './diff';
+export * from './files';
+export * from './hast';
+export * from './headings';
+export * from './hrefs';
+export * from './schemas';
+export * from './templates';
+export * from './text';
+export * from './tree';
+export * from './wikilinks';

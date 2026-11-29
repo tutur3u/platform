@@ -11,7 +11,7 @@ import {
   stripBlockMarker,
   stripHtmlTags,
   trimEndChar,
-} from './scan.js';
+} from './scan';
 
 const combiningMarks = /[̀-ͯ]/g;
 

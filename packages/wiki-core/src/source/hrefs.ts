@@ -1,5 +1,5 @@
-import { parseWikiLink } from '../urls.js';
-import { trimEndChar } from './scan.js';
+import { parseWikiLink } from '../urls';
+import { trimEndChar } from './scan';
 
 const appPath =
   /^\/[A-Za-z0-9._~\-/%]*(?:\?[A-Za-z0-9._~\-=&%]*)?(?:#[\p{L}\p{M}\p{N}_\-%]*)?$/u;

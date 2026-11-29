@@ -1,6 +1,6 @@
 import { slug as headingSlug } from 'github-slugger';
-import { headingText } from './headings.js';
-import { slugifyWikiSegment, wikiCodeFence } from './text.js';
+import { headingText } from './headings';
+import { slugifyWikiSegment, wikiCodeFence } from './text';
 
 /**
  * `[[target]]`, `[[target|Label]]`, `[[target#heading|Label]]` and

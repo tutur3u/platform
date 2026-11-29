@@ -6,7 +6,7 @@ import {
   safeWikiRenderHref,
   slugifyWikiSegment,
   wikiCodeFence,
-} from './index.js';
+} from './index';
 import {
   parseAtxHeading,
   parseCodeFence,
@@ -16,7 +16,7 @@ import {
   stripBlockMarker,
   stripHtmlTags,
   trimEndChar,
-} from './scan.js';
+} from './scan';
 
 const wiki = (value: string) =>
   replaceWikiLinks(value, (target, label) => `{${target}|${label ?? '-'}}`);

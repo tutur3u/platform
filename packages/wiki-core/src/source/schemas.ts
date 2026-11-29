@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { wikiSpaceSlugPattern } from '../urls.js';
-import { wikiSpaceRoles, wikiSpaceVisibilities } from './access.js';
+import { wikiSpaceSlugPattern } from '../urls';
+import { wikiSpaceRoles, wikiSpaceVisibilities } from './access';
 
 /** Request payloads for /api/v1/workspaces/[wsId]/wiki/** (Markdown source). */
 
