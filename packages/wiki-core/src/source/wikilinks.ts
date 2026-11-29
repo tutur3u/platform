@@ -140,15 +140,18 @@ export function rewriteWikiLinks(
   hrefFor: (target: WikiLinkTarget) => string
 ): string {
   return forEachProseSegment(markdown, (segment, offset) =>
-    segment.replace(wikilink, (raw, body: string, label?: string) => {
-      const parsed = parseTarget(raw, body, label, offset);
-      if (!parsed) return raw;
-      const href = hrefFor(parsed).replace(
-        /[()\s<>]/g,
-        (char) =>
-          `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
-      );
-      return `[${escapeLabel(parsed.label)}](${href})`;
-    })
+    segment.replace(
+      wikilink,
+      (raw, body: string, label: string | undefined, matchOffset: number) => {
+        const parsed = parseTarget(raw, body, label, offset + matchOffset);
+        if (!parsed) return raw;
+        const href = hrefFor(parsed).replace(
+          /[()\s<>]/g,
+          (char) =>
+            `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+        );
+        return `[${escapeLabel(parsed.label)}](${href})`;
+      }
+    )
   );
 }
