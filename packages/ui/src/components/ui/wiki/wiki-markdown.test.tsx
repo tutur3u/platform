@@ -182,3 +182,111 @@ describe('WikiMarkdown', () => {
     expect(real.querySelector('thead')?.textContent).toContain('Key');
   });
 });
+
+describe('WikiMarkdown math', () => {
+  it('renders inline math within Vietnamese and Unicode prose', () => {
+    const container = renderPage(
+      String.raw`Diện tích hình tròn: $$A = \pi r^2$$, với bán kính r ≥ 0.`
+    );
+    const paragraph = container.querySelector('p');
+
+    expect(paragraph?.textContent).toContain('Diện tích hình tròn:');
+    expect(paragraph?.textContent).toContain(', với bán kính r ≥ 0.');
+    expect(paragraph?.querySelectorAll('.katex')).toHaveLength(1);
+    expect(paragraph?.querySelector('.katex-display')).toBeNull();
+    expect(paragraph?.querySelector('math annotation')?.textContent).toBe(
+      String.raw`A = \pi r^2`
+    );
+  });
+
+  it('renders a multiline display expression between paragraphs', () => {
+    const container = renderPage(
+      [
+        'Before the equation.',
+        '',
+        '$$',
+        String.raw`\frac{1}{2}`,
+        '+ 1',
+        '$$',
+        '',
+        'After the equation.',
+      ].join('\n')
+    );
+
+    expect(container.querySelectorAll('.katex-display')).toHaveLength(1);
+    expect(container.querySelector('.katex-display math mfrac')).not.toBeNull();
+    expect(
+      Array.from(container.querySelectorAll('p'), (p) => p.textContent)
+    ).toEqual(['Before the equation.', 'After the equation.']);
+  });
+
+  it('keeps currency and single-dollar expressions literal', () => {
+    const markdown = 'Compare $100 and $200. The source mentions $x^2$.';
+    const container = renderPage(markdown);
+
+    expect(container.querySelector('p')?.textContent).toBe(markdown);
+    expect(container.querySelector('.katex')).toBeNull();
+  });
+
+  it('keeps TeX-like strings in inline and fenced code literal', () => {
+    const container = renderPage(
+      ['Print `$x$ $$y$$`.', '', '```text', '$100 and $$z$$', '```'].join('\n')
+    );
+
+    expect(container.querySelector('p code')?.textContent).toBe('$x$ $$y$$');
+    expect(container.querySelector('pre')?.textContent?.trim()).toBe(
+      '$100 and $$z$$'
+    );
+    expect(container.querySelector('.katex')).toBeNull();
+  });
+
+  it('preserves malformed LaTeX and renders the surrounding content', () => {
+    const container = renderPage(
+      String.raw`Before $$\frac{1{$$ and after, with valid math $$x^2$$.`
+    );
+
+    expect(container.querySelector('p')?.textContent).toContain(
+      String.raw`\frac{1{`
+    );
+    expect(container.querySelector('p')?.textContent).toContain('and after');
+    expect(
+      Array.from(
+        container.querySelectorAll('math annotation'),
+        (annotation) => annotation.textContent
+      )
+    ).toContain('x^2');
+  });
+
+  it('keeps an unclosed inline delimiter visible', () => {
+    const markdown = 'Unfinished formula $$x + 1';
+    const container = renderPage(markdown);
+
+    expect(container.querySelector('p')?.textContent).toBe(markdown);
+    expect(container.querySelector('.katex')).toBeNull();
+  });
+
+  it('does not turn an untrusted TeX href into a link', () => {
+    const container = renderPage(
+      String.raw`Inspect $$\href{javascript:void(0)}{unsafe}$$.`
+    );
+
+    expect(container.querySelector('p')?.textContent).toContain('href');
+    expect(container.querySelector('a, [href], [xlink\\:href]')).toBeNull();
+  });
+
+  it('keeps hostile HTML in a display block inside the math output', () => {
+    const container = renderPage(
+      [
+        '$$',
+        String.raw`\text{<img src="https://example.com/math.png" onerror="void(0)"><script>void(0)</script>}`,
+        '$$',
+      ].join('\n')
+    );
+
+    expect(container.querySelector('.katex-display')).not.toBeNull();
+    expect(container.querySelector('math annotation')?.textContent).toContain(
+      '<img'
+    );
+    expect(container.querySelector('img, script, [onerror]')).toBeNull();
+  });
+});
