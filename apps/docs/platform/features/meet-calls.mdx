@@ -3746,25 +3746,60 @@ rooms where acoustic conditions defeat detection.
 
 #### Coordinated same-room audio groups (`MEET_SAME_ROOM_AUDIO_ENABLED`)
 
-- **Flag and default:** `MEET_SAME_ROOM_AUDIO_ENABLED` defaults to `false` (off
-  when unset or any value other than the exact string `true`) on both the Meet
+- **Trial status and default:** Coordinated same-room audio grouping is a
+  staff-flagged opt-in trial. Two Worker switches govern activation on both the
   app Worker (`apps/meet`, `apps/parley`) and the Meet Realtime Worker
-  (`apps/meet-realtime`). Coordinated same-room groups activate only when both
-  Workers set `MEET_SAME_ROOM_AUDIO_ENABLED=true`. While off, Meet keeps its
-  existing local echo-protection behavior with no room-group UI, commands, or
-  Durable Object writes.
-- **Scope and exceptions:** Applies to admitted media calls in Meet and Parley.
-  Presence-only rooms exclude same-room audio controls. Viewers may join a room
-  group to mute their own speakers but cannot claim the primary microphone
-  capture role over a speaker.
-- **Pairing and late-joiner prompt:** Any admitted participant can start a room
-  group from the audio control popover to generate a 6-character pairing code
-  (or enter an existing 6–10-character alphanumeric code). When an active group
-  already exists in the call, an ungrouped late joiner receives a
-  non-focus-stealing prompt (**Joining from the same room as X?**) without
-  force-muting their microphone until they choose to join. Acoustic overlap or
-  same-account detection still pauses the later microphone immediately and
-  prioritizes the detected peer's group in the prompt.
+  (`apps/meet-realtime`):
+  - `MEET_SAME_ROOM_AUDIO_ENABLED` (default `false`; active only on exact string
+    `true`) is the kill switch and durable stop fence.
+  - `MEET_SAME_ROOM_AUDIO_STAFF_ONLY` (default `true`; opens to non-staff only
+    on exact string `false`) restricts the feature to verified `@tuturuuu.com`
+    staff sessions (`isVerifiedTuturuuuStaffSession` on a subject-bound Auth
+    record, signed into the realtime join token as `sameRoomAudioStaff: true`).
+  While `MEET_SAME_ROOM_AUDIO_ENABLED` is off, Meet keeps its existing local
+  echo-protection behavior with no room-group UI, commands, or Durable Object
+  writes. While `MEET_SAME_ROOM_AUDIO_STAFF_ONLY` is on, non-staff and guest
+  participants receive `sameRoomAudioEnabled: false`, do not receive
+  `sameRoomAudio.state` broadcasts, and are refused with
+  `same_room_audio_staff_only` with zero writes if they send any
+  `sameRoomAudio.*` frame.
+- **Scope and exceptions:** Applies to admitted media calls in Meet and Parley
+  when the participant explicitly opts in per call (start a group, enter a
+  pairing code, or accept a join prompt). Presence-only rooms exclude same-room
+  audio controls. Viewers may join a room group to mute their own speakers but
+  cannot claim the primary microphone capture role over a speaker.
+- **Trial timeline, GA gate, and retirement criteria:**
+  - The browser-local prototype (`meet:same-room-trial` in `localStorage`)
+    landed on `main` on **2026-11-26** with no server deployment activation and
+    no server-side telemetry.
+  - Measurable trial start (`T0`) begins on the date the staff-flagged,
+    telemetry-instrumented build deploys with `MEET_SAME_ROOM_AUDIO_ENABLED=true`
+    and `MEET_SAME_ROOM_AUDIO_STAFF_ONLY=true` on Meet, Parley, and Meet
+    Realtime.
+  - Decision date is **`T0 + 7` full calendar days of measurable telemetry**
+    (missing telemetry does not count as zero regressions).
+  - **GA promotion:** After 7 days of measurable staff-trial telemetry with zero
+    regressions (`mutePolicyConflicts = 0`, `clientErrorTotal = 0`, no grouped
+    overlap regression against the ungrouped baseline, and zero open Meet audio
+    regression reports in product feedback or the internal backlog), set
+    `MEET_SAME_ROOM_AUDIO_STAFF_ONLY=false` so the feature ships default-on
+    behind the `MEET_SAME_ROOM_AUDIO_ENABLED` kill switch.
+  - **Retirement:** If regressions occur or measurable telemetry is absent after
+    the 7-day window, keep `MEET_SAME_ROOM_AUDIO_ENABLED=false` and retire the
+    feature with a decision note.
+- **Bug report sources:** User-facing Meet audio reports arrive through the
+  account menu **Feedback** flow (`POST /api/v1/product-feedback`, staff inbox
+  `GET /api/v1/product-feedback`) and post-call ratings
+  (`GET`/`PUT /api/meet-call/[meetingId]/rating`). Internal engineering bugs and
+  follow-ups are tracked in the fleet backlog (`ttr tasks`).
+- **Pairing and late-joiner prompt:** Any eligible admitted participant can
+  start a room group from the audio control popover to generate a 6-character
+  pairing code (or enter an existing 6–10-character alphanumeric code). When an
+  active group already exists in the call, an eligible ungrouped late joiner
+  receives a non-focus-stealing prompt (**Joining from the same room as X?**)
+  without force-muting their microphone until they choose to join. Acoustic
+  overlap or same-account detection still pauses the later microphone
+  immediately and prioritizes the detected peer's group in the prompt.
 - **Single-device mute policy, failover, and leave:** Each group designates one
   primary audio device that plays non-group remote microphones and captures room
   audio while suppressing same-group peer microphones. Companion devices
@@ -3777,19 +3812,64 @@ rooms where acoustic conditions defeat detection.
   one-tap action in the call header and audio popover that exits the group,
   restores speaker playback immediately, and suppresses re-prompting for the
   group just left.
+- **Bounded privacy-safe trial telemetry and queries:**
+  - **Collected counters (zero PII, zero audio, zero pairing codes):**
+    Server-authoritative counters record `groupCreates`, `groupJoins`,
+    `groupLeaves` (explicit leaves and disconnects), `peakGroupSize`,
+    `peakActiveGroups`, `avgGroupSizeOnJoin`, `primaryFailovers`, and
+    `manualPrimaryClaims`. Client-batched `sameRoomAudio.telemetry` deltas on
+    the existing Meet realtime WebSocket record `overlapDetectionsGrouped` vs
+    `overlapDetectionsUngrouped` from `AudioOverlapMonitor`,
+    `mutePolicyConflicts` (companion microphone re-enabled after entry or mute
+    enforcement failure), and allowlisted `clientErrors` categories
+    (`invalid_code`, `rate_limited`, `limit_reached`, `disabled`, `staff_only`,
+    `signaling_error`, `join_failed`, `leave_failed`, `claim_primary_failed`,
+    `mute_enforce_failed`, `other`).
+  - **Bounds and stop fence:** Client batches flush at most once every 10
+    seconds (and on leave), clamp each counter delta to `0..20`, and are capped
+    at 64 accepted reports per room (`MEET_SAME_ROOM_TELEMETRY_MAX_REPORTS`).
+    While `MEET_SAME_ROOM_AUDIO_ENABLED` is off or the caller fails the staff
+    gate, telemetry commands are refused with zero storage writes and zero
+    broadcasts. Accepted telemetry updates coalesce through the snapshot write
+    gate, never broadcast, and schedule zero alarms or external retries.
+  - **Reading trial telemetry:**
+    - **Per-meeting staff/host API:** `GET /api/meet-call/[meetingId]/costs?scope=same-room-telemetry`
+      (available to the meeting host or any verified `@tuturuuu.com` staff
+      session via `getMeetSameRoomAudioTelemetry`) returns `{ sameRoomAudio }`
+      both during and after a call. Standard host `GET /api/meet-call/[meetingId]/costs`
+      also includes `sameRoomAudio` alongside `cloudflare` usage.
+    - **Live WebSocket query:** Hosts, managers, and verified staff sockets may
+      send `{ type: "sameRoomAudio.telemetry.read" }` to receive
+      `sameRoomAudio.telemetry.summary`.
+    - **Aggregate Cloudflare Workers Observability query:** When a room with
+      recorded trial telemetry ends, `MeetRoomDurableObject` emits one
+      privacy-safe structured log line (`event = "meet.same_room_audio.telemetry"`)
+      containing only aggregate counters and `endedAt`. Filter `tuturuuu-meet-realtime`
+      logs on `event = "meet.same_room_audio.telemetry"` over the 7-day trial
+      window and sum `groupJoins`, `groupLeaves`, `primaryFailovers`,
+      `overlapDetectionsGrouped`, `overlapDetectionsUngrouped`,
+      `mutePolicyConflicts`, `clientErrorTotal`, and `regressionSignals` (note:
+      head sampling in `apps/meet-realtime/wrangler.jsonc` applies to Worker
+      logs; use per-meeting API reads for unsampled verification of specific
+      trial calls).
 - **Durable Object bounds and stop fence:** `MEET_SAME_ROOM_AUDIO_ENABLED` acts
   as a durable stop fence in `MeetRoomDurableObject`: while off, all
   `sameRoomAudio.*` commands return `same_room_audio_disabled` with zero storage
   writes and zero broadcasts. While on, state is bounded to 8 groups per room,
-  32 members per group, and 1 command per second per participant (`leave` is not
-  rate-limited). Idempotent no-ops emit zero writes and zero broadcasts, empty
-  groups are deleted immediately, ending the room clears group state, and the
-  feature schedules zero Durable Object alarms or external retries.
+  32 members per group, 1 group command per second per participant (`leave` is
+  not rate-limited), 1 telemetry batch per 10 seconds per participant, and 64
+  telemetry reports per room. Idempotent no-ops emit zero writes and zero
+  broadcasts, empty groups are deleted immediately, ending the room clears live
+  group state while retaining privacy-safe aggregate counters, and the feature
+  schedules zero Durable Object alarms or external retries.
 - **Regression coverage:**
   `packages/realtime/src/meet/room-same-room-audio.test.ts`,
+  `packages/realtime/src/meet/room-same-room-telemetry.test.ts`,
   `packages/meet-core/src/features/call/server/same-room-audio.test.ts`,
+  `packages/meet-core/src/routes/api/meet-call/[meetingId]/costs/route.test.ts`,
   `packages/meet-core/src/features/call/same-room-audio/policy.test.ts`,
   `packages/meet-core/src/features/call/same-room-audio/group.test.ts`,
+  `packages/meet-core/src/features/call/same-room-audio/telemetry-client.test.ts`,
   `packages/meet-core/src/features/call/hooks/use-shared-room-audio.same-room.test.tsx`,
   and `packages/meet-core/src/features/call/components/shared-audio-control.test.tsx`.
   Physical room acoustics and browser hardware audio routing still require

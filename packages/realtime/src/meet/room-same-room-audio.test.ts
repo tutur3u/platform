@@ -6,14 +6,17 @@ import {
   createMeetRoomSnapshot,
   getMeetRealtimeScopesForRole,
   MEET_SAME_ROOM_AUDIO_ENV,
+  MEET_SAME_ROOM_AUDIO_STAFF_ONLY_ENV,
   MEET_SAME_ROOM_COMMAND_INTERVAL_MS,
   MEET_SAME_ROOM_MAX_GROUPS,
   MEET_SAME_ROOM_MAX_MEMBERS,
   type MeetRealtimeTokenPayload,
+  isSameRoomAudioTokenEligible,
   meetClassFeatures,
   meetRealtimeClientMessageSchema,
   meetRealtimeTokenPayloadSchema,
   meetSameRoomAudioEnabled,
+  meetSameRoomAudioStaffOnly,
   releaseParticipant,
 } from './index';
 
@@ -28,7 +31,8 @@ function makeToken(
   index: number,
   role: 'host' | 'speaker' | 'viewer' = 'speaker',
   admission: 'open' | 'lobby' = 'open',
-  maxPublishers = 8
+  maxPublishers = 8,
+  sameRoomAudioStaff = true
 ): MeetRealtimeTokenPayload {
   const userId = uuid(index);
   return meetRealtimeTokenPayloadSchema.parse({
@@ -41,6 +45,7 @@ function makeToken(
     participantKind: 'member',
     role,
     roomId: 'ws:meeting-same-room',
+    ...(sameRoomAudioStaff ? { sameRoomAudioStaff: true as const } : {}),
     scopes: getMeetRealtimeScopesForRole(role),
     userId,
     wsId: uuid(901),
@@ -48,6 +53,12 @@ function makeToken(
 }
 
 const ENABLED = { attendance: false, timer: false, sameRoomAudio: true };
+const GA_ENABLED = {
+  attendance: false,
+  timer: false,
+  sameRoomAudio: true,
+  sameRoomAudioStaffOnly: false,
+};
 const DISABLED = { attendance: false, timer: false, sameRoomAudio: false };
 
 describe('same-room audio feature flag and stop fence', () => {
@@ -111,9 +122,73 @@ describe('same-room audio feature flag and stop fence', () => {
       { type: 'sameRoomAudio.join', code: 'ROOM42', requestId: 'r1' },
       alice,
       iso(100),
-      false
+      DISABLED
     );
     expect(directRefused?.state).toBe(admitted.state);
+  });
+
+  it('defaults MEET_SAME_ROOM_AUDIO_STAFF_ONLY to true and denies non-staff tokens until GA', () => {
+    expect(MEET_SAME_ROOM_AUDIO_STAFF_ONLY_ENV).toBe(
+      'MEET_SAME_ROOM_AUDIO_STAFF_ONLY'
+    );
+    expect(meetSameRoomAudioStaffOnly(undefined)).toBe(true);
+    expect(meetSameRoomAudioStaffOnly({})).toBe(true);
+    expect(
+      meetSameRoomAudioStaffOnly({ MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'true' })
+    ).toBe(true);
+    expect(
+      meetSameRoomAudioStaffOnly({ MEET_SAME_ROOM_AUDIO_STAFF_ONLY: '0' })
+    ).toBe(true);
+    expect(
+      meetSameRoomAudioStaffOnly({ MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'FALSE' })
+    ).toBe(true);
+    expect(
+      meetSameRoomAudioStaffOnly({ MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'false' })
+    ).toBe(false);
+
+    const nonStaff = makeToken(10, 'speaker', 'open', 8, false);
+    const staff = makeToken(11, 'speaker', 'open', 8, true);
+    expect(isSameRoomAudioTokenEligible(ENABLED, nonStaff)).toBe(false);
+    expect(isSameRoomAudioTokenEligible(ENABLED, staff)).toBe(true);
+    expect(isSameRoomAudioTokenEligible(GA_ENABLED, nonStaff)).toBe(true);
+
+    const admitted = admitOrHold(
+      createMeetRoomSnapshot(),
+      nonStaff,
+      iso(0),
+      ENABLED
+    );
+    expect(admitted.reply[0]).toMatchObject({
+      type: 'ready',
+      sameRoomAudioEnabled: false,
+    });
+    expect(admitted.reply[0]).not.toHaveProperty('sameRoomAudioGroups');
+
+    const refused = applySameRoomAudioCommand(
+      admitted.state,
+      { type: 'sameRoomAudio.join', code: 'ROOM42', requestId: 'ns1' },
+      nonStaff,
+      iso(100),
+      ENABLED
+    );
+    expect(refused?.state).toBe(admitted.state);
+    expect(refused?.broadcast).toEqual([]);
+    expect(refused?.reply).toEqual([
+      {
+        type: 'error',
+        error: 'same_room_audio_staff_only',
+        requestId: 'ns1',
+      },
+    ]);
+
+    const gaAllowed = applySameRoomAudioCommand(
+      admitted.state,
+      { type: 'sameRoomAudio.join', code: 'ROOM42', requestId: 'ga1' },
+      nonStaff,
+      iso(200),
+      GA_ENABLED
+    );
+    expect(gaAllowed?.state.sameRoomAudioGroups).toHaveLength(1);
   });
 
   it('acts as a durable stop fence if flipped off mid-call', () => {
@@ -212,7 +287,7 @@ describe('same-room audio grouping state machine', () => {
       { type: 'sameRoomAudio.join', code: 'ROOM42', requestId: 'c2' },
       alice,
       iso(250),
-      true
+      ENABLED
     );
     expect(reJoin?.state).toBe(state);
     expect(reJoin?.broadcast).toEqual([]);
@@ -299,7 +374,7 @@ describe('same-room audio grouping state machine', () => {
       { type: 'sameRoomAudio.leave' },
       carol,
       iso(2150),
-      true
+      ENABLED
     );
     expect(repeatLeave?.state).toBe(state);
     expect(repeatLeave?.broadcast).toEqual([]);

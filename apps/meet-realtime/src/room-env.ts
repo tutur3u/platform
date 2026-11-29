@@ -16,4 +16,6 @@ export interface MeetRoomEnv
   MEET_MEDIA_CLEANUP_DISABLED?: string;
   /** Feature flag and stop fence for same-room audio groups (default off). */
   MEET_SAME_ROOM_AUDIO_ENABLED?: string;
+  /** Staff-only trial gate for same-room audio groups (default true; exact `"false"` for GA). */
+  MEET_SAME_ROOM_AUDIO_STAFF_ONLY?: string;
 }

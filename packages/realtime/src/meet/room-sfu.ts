@@ -356,7 +356,12 @@ export function recordMeetSubscriptionOperation(
 export const LAYER_UPDATE_RATE_LIMITED = 'layer_update_rate_limited';
 
 /** Snapshot fields that only diagnostics or time accounting change. */
-const DIAGNOSTIC_KEYS = new Set(['budget', 'mediaQuality']);
+const DIAGNOSTIC_KEYS = new Set([
+  'budget',
+  'mediaQuality',
+  'sameRoomAudioTelemetry',
+  'lastSameRoomTelemetryAt',
+]);
 /** Budget fields that time accounting advances on every command. */
 const ACCOUNTING_KEYS = new Set([
   'accountedAt',
@@ -367,6 +372,10 @@ const ACCOUNTING_KEYS = new Set([
 export const MEET_ADMISSION_REFUSALS = new Set([
   LAYER_UPDATE_RATE_LIMITED,
   'media_quality_rate_limited',
+  'same_room_audio_disabled',
+  'same_room_audio_staff_only',
+  'same_room_telemetry_rate_limited',
+  'same_room_telemetry_limit',
 ]);
 
 function onlyAccountingChanged(
@@ -416,6 +425,7 @@ export function isMeetStatelessSfuOutcome(
     (reply) =>
       (reply.type === 'sfu.response' && reply.action === 'sfu.tracks.update') ||
       reply.type === 'media.quality.summary' ||
+      reply.type === 'sameRoomAudio.telemetry.summary' ||
       reply.type === 'stream.limits' ||
       reply.type === 'error'
   );

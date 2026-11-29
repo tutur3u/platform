@@ -8,6 +8,8 @@ import {
   recordMeetSubscriptionOperation,
   CloudflareSfuClient,
   createMeetRoomSocketDelivery,
+  emitEndedSameRoomAudioTelemetry,
+  isSameRoomAudioTokenEligible,
   type MeetRoomSocketAttachment,
   meetClassFeatures,
   mediaCleanupFenced,
@@ -85,6 +87,8 @@ export class MeetRoomDurableObject implements DurableObject {
     accountAlias: createMeetRoomAccountAlias(
       () => this.env?.MEET_REALTIME_TOKEN_SECRET
     ),
+    allowSameRoomAudio: (token) =>
+      isSameRoomAudioTokenEligible(meetClassFeatures(this.env), token),
   });
   private broadcast = this.delivery.broadcast;
 
@@ -124,11 +128,10 @@ export class MeetRoomDurableObject implements DurableObject {
   private persist() {
     if (this.snapshot.usage) this.snapshot.usage.storageWrites++;
     this.snapshotStored = true;
-    // Output gating keeps acknowledgements behind the durable write. Every
-    // write settles the per-speaker fence, so endings reach the outbox.
-    // Shared tutor chat goes to its own keys in the same write batch.
-    const snapshot = (this.snapshot = this.shares.flush(
-      selfOutbox.settle(this.snapshot)
+    // Persist before acknowledgment, settling per-speaker endings into the outbox.
+    // The same write batch stores shared tutor chat in its own keys.
+    const snapshot = (this.snapshot = emitEndedSameRoomAudioTelemetry(
+      this.shares.flush(selfOutbox.settle(this.snapshot))
     ));
     publishStoredAttendance(
       this.env,
@@ -348,8 +351,7 @@ export class MeetRoomDurableObject implements DurableObject {
     }
     if (hasMeetMediaContextConflict(this.snapshot, token))
       return new Response(null, { status: 409 });
-    const pair = new WebSocketPair();
-    const [client, server] = [pair[0], pair[1]];
+    const { 0: client, 1: server } = new WebSocketPair();
 
     server.serializeAttachment({
       token,

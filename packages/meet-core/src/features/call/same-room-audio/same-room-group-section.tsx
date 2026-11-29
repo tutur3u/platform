@@ -28,6 +28,8 @@ function groupErrorKey(error: string | null) {
       return 'error_limit';
     case 'same_room_audio_disabled':
       return 'error_unavailable';
+    case 'same_room_audio_staff_only':
+      return 'error_staff_only';
     default:
       return error ? 'error_generic' : null;
   }
@@ -248,7 +250,10 @@ export function SameRoomGroupSection({
   return (
     <div className="space-y-3 border-border border-t pt-3">
       <div className="space-y-1">
-        <h3 className="font-semibold text-xs">{t('title')}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold text-xs">{t('title')}</h3>
+          <Badge variant="secondary">{t('staff_trial_badge')}</Badge>
+        </div>
         <p className="text-muted-foreground text-xs leading-relaxed">
           {t('description')}
         </p>

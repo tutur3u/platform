@@ -4895,6 +4895,7 @@
         "error_invalid_code": "Nhập mã gồm 6–10 ký tự chữ và số.",
         "error_limit": "Cuộc gọi này đã đạt giới hạn nhóm cùng phòng.",
         "error_rate_limited": "Vui lòng đợi một lát trước khi thay đổi nhóm phòng.",
+        "error_staff_only": "Nhóm âm thanh cùng phòng hiện chỉ mở thử nghiệm cho nhân sự Tuturuuu.",
         "error_unavailable": "Nhóm âm thanh cùng phòng chưa được bật cho cuộc gọi này.",
         "failover_notice": "Thiết bị này hiện là thiết bị âm thanh của phòng. Loa đã bật; mở mic khi bạn sẵn sàng nói.",
         "header_companion": "Cùng phòng · Tắt tiếng",
@@ -4911,6 +4912,7 @@
         "not_same_room_action": "Không ở cùng phòng",
         "primary_badge": "Thiết bị âm thanh phòng",
         "primary_description": "Thiết bị này phát và thu âm thanh cho cả nhóm. Các thiết bị khác trong nhóm giữ trạng thái tắt tiếng.",
+        "staff_trial_badge": "Thử nghiệm nội bộ",
         "start_group_action": "Tạo nhóm phòng",
         "title": "Âm thanh cùng phòng",
         "use_this_device_action": "Dùng thiết bị này cho âm thanh"

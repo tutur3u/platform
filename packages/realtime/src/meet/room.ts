@@ -28,6 +28,10 @@ import {
   removeParticipantFromSameRoomGroups,
   sameRoomAudioStateMessage,
 } from './room-same-room-audio';
+import {
+  type MeetSameRoomAudioTelemetryState,
+  recordSameRoomGroupLeave,
+} from './room-same-room-telemetry';
 import type { RoomAttachment } from './room-service';
 import type { RoomUsage } from './room-usage';
 import type { TranscriptionRoomState } from './transcription';
@@ -98,6 +102,10 @@ export interface MeetRoomSnapshot
   sameRoomAudioGroups?: MeetSameRoomAudioGroup[];
   /** Sender user id -> last accepted same-room audio command (epoch ms). */
   lastSameRoomAudioAt?: Record<string, number>;
+  /** Privacy-safe, bounded same-room trial telemetry counters (zero PII). */
+  sameRoomAudioTelemetry?: MeetSameRoomAudioTelemetryState;
+  /** Sender user id -> last accepted same-room telemetry report (epoch ms). */
+  lastSameRoomTelemetryAt?: Record<string, number>;
   retiredTracks?: Record<string, true>;
   retiredSessions?: Record<string, true>;
   presence: Record<string, MeetRealtimePresence>;
@@ -271,6 +279,8 @@ export function releaseParticipant(
   delete lastNavigationStopAt[userId];
   const lastSameRoomAudioAt = { ...state.lastSameRoomAudioAt };
   delete lastSameRoomAudioAt[userId];
+  const lastSameRoomTelemetryAt = { ...state.lastSameRoomTelemetryAt };
+  delete lastSameRoomTelemetryAt[userId];
   delete presence[userId];
   delete waiting[userId];
   const sameRoomRemoval = removeParticipantFromSameRoomGroups(
@@ -278,6 +288,14 @@ export function releaseParticipant(
     userId,
     presence
   );
+  const sameRoomAudioTelemetry =
+    features.sameRoomAudio && sameRoomRemoval.changed
+      ? recordSameRoomGroupLeave(state.sameRoomAudioTelemetry, {
+          leftCount: sameRoomRemoval.leftCount,
+          failoverCount: sameRoomRemoval.failoverCount,
+          now: leftAt,
+        })
+      : state.sameRoomAudioTelemetry;
 
   const tracks = Object.fromEntries(
     Object.entries(state.tracks).filter(([, track]) => track.userId !== userId)
@@ -294,8 +312,12 @@ export function releaseParticipant(
     ...(state.lastNavigationAt ? { lastNavigationAt } : {}),
     ...(state.lastNavigationStopAt ? { lastNavigationStopAt } : {}),
     ...(state.lastSameRoomAudioAt ? { lastSameRoomAudioAt } : {}),
+    ...(state.lastSameRoomTelemetryAt ? { lastSameRoomTelemetryAt } : {}),
     ...(sameRoomRemoval.changed
       ? { sameRoomAudioGroups: sameRoomRemoval.groups }
+      : {}),
+    ...(sameRoomAudioTelemetry !== state.sameRoomAudioTelemetry
+      ? { sameRoomAudioTelemetry }
       : {}),
     retiredSessions: Object.fromEntries(
       Object.entries(state.retiredSessions ?? {}).filter(
@@ -384,6 +406,7 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
   fullPresence,
   announcements,
   accountAlias,
+  allowSameRoomAudio,
 }: {
   sockets: () => Socket[];
   read: () => MeetRoomSnapshot;
@@ -391,6 +414,8 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
   announcements: () => MeetRealtimeServerMessage[];
   /** Opaque per-room account ids for viewers outside the workspace. */
   accountAlias?: MeetAccountAlias;
+  /** Filters same-room audio group state frames to eligible sockets. */
+  allowSameRoomAudio?: (token: MeetRealtimeTokenPayload) => boolean;
 }) {
   const attachmentOf = (socket: Socket) =>
     socket.deserializeAttachment() as MeetRoomSocketAttachment | null;
@@ -430,6 +455,10 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
       const recipient = tokenOf(socket);
       if (!recipient || !receivesMeetToolFrame(read(), recipient, message))
         return;
+    }
+    if (message.type === 'sameRoomAudio.state' && allowSameRoomAudio) {
+      const recipient = tokenOf(socket);
+      if (!recipient || !allowSameRoomAudio(recipient)) return;
     }
     // Viewers outside the workspace never receive other people's account ids.
     if (isMeetViewerScopedFrame(message)) {

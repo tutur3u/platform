@@ -182,35 +182,11 @@ export function readMeetRecording(meetingId: string, sessionId: string) {
   );
 }
 
-export function getMeetRoomCosts(meetingId: string) {
-  return getInternalApiClient().json<{
-    budget?: {
-      historicalUsageUnknown?: boolean;
-      expiresAt: number;
-      participantMilliseconds: number;
-      maxPublishers: number;
-      maxViewers: number;
-    };
-    cloudflare: null | {
-      receivedBytes: number;
-      devices: number;
-      reportingDevices: number;
-      limitedReports?: number;
-      webSocketMessages: number;
-      httpRequests: number;
-      storageWrites: number;
-      sfuEgressUsd: number;
-      durableRequestsUsd: number;
-      pricingDate: string;
-    };
-    live?: { sessions: number; costUsd: number; incomplete: number };
-    miraRequests: number;
-    miraCostUsd: number;
-    miraUnpriced: number;
-  }>(`/api/meet-call/${encodePathSegment(meetingId)}/costs`, {
-    cache: 'no-store',
-  });
-}
+export {
+  getMeetRoomCosts,
+  getMeetSameRoomAudioTelemetry,
+  type MeetSameRoomAudioTelemetrySummary,
+} from './meet-room-costs';
 
 export function discardMeetChatFile(meetingId: string, id: string) {
   return getInternalApiClient().json<{ ok: boolean }>(

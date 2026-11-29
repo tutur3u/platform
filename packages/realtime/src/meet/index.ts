@@ -92,6 +92,25 @@ export {
   sameRoomAudioClientMessages,
   sameRoomAudioStateMessage,
 } from './room-same-room-audio';
+export {
+  applySameRoomTelemetryCommand,
+  applySameRoomTelemetryService,
+  createSameRoomAudioTelemetry,
+  emitEndedSameRoomAudioTelemetry,
+  MEET_SAME_ROOM_CLIENT_ERROR_CATEGORIES,
+  MEET_SAME_ROOM_TELEMETRY_INTERVAL_MS,
+  MEET_SAME_ROOM_TELEMETRY_MAX_DELTA,
+  MEET_SAME_ROOM_TELEMETRY_MAX_REPORTS,
+  type MeetSameRoomAudioTelemetryState,
+  type MeetSameRoomAudioTelemetrySummary,
+  type MeetSameRoomClientErrorCategory,
+  type MeetSameRoomTelemetryDelta,
+  meetSameRoomClientErrorCategorySchema,
+  meetSameRoomTelemetryDeltaSchema,
+  type SameRoomAudioTelemetryServerMessage,
+  sameRoomAudioTelemetryClientMessages,
+  summarizeSameRoomAudioTelemetry,
+} from './room-same-room-telemetry';
 export type { MeetRealtimeScope } from './permissions';
 export type {
   AttendanceInterval,
@@ -158,11 +177,14 @@ export {
   MEET_ATTENDANCE_RETENTION_RPC,
   MEET_CLASS_ATTENDANCE_ENV,
   MEET_CLASS_TIMER_ENV,
+  MEET_SAME_ROOM_AUDIO_STAFF_ONLY_ENV,
+  isSameRoomAudioTokenEligible,
   meetAttendanceRetentionVerified,
   meetClassAttendanceEnabled,
   meetClassFeatures,
   meetClassTimerEnabled,
   meetSameRoomAudioEnabled,
+  meetSameRoomAudioStaffOnly,
 } from './class-features';
 export type { ClassTimer, ClassTimerStatus } from './class-timer';
 export {

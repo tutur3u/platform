@@ -148,6 +148,7 @@ export async function callRoomService<T>(
   options?: {
     classroomTools?: true;
     coHost?: boolean;
+    sameRoomAudioStaff?: true;
     /** Safe to repeat: one retry when the room answers 5xx or is unreachable. */
     retryRead?: true;
   }
@@ -186,6 +187,7 @@ export async function callRoomService<T>(
     ...(options?.classroomTools ? { classroomTools: true } : {}),
     // A workspace admin in someone else's meeting acts as co-host.
     ...(options?.coHost ? { coHost: true } : {}),
+    ...(options?.sameRoomAudioStaff ? { sameRoomAudioStaff: true } : {}),
     workspaceMember: access.canReadWorkspace,
   });
   const url = new URL(session.realtimeUrl);

@@ -1,4 +1,7 @@
-import type { MeetClassFeatures } from './class-features';
+import {
+  isSameRoomAudioTokenEligible,
+  type MeetClassFeatures,
+} from './class-features';
 import { meetClassRole, presentClassTimer } from './class-timer';
 import type { MeetRealtimeServerMessage } from './messages';
 import {
@@ -21,6 +24,7 @@ export function buildReady(
   const timer = features.timer
     ? presentClassTimer(state.classTimer, now)
     : null;
+  const sameRoomAudioEligible = isSameRoomAudioTokenEligible(features, token);
   return {
     admission,
     canManageParticipants: canMeetRealtimeManageParticipants(token),
@@ -34,8 +38,8 @@ export function buildReady(
     ...(admission === 'admitted' && features.timer
       ? { classTimer: timer, serverNow: now }
       : {}),
-    sameRoomAudioEnabled: Boolean(features.sameRoomAudio),
-    ...(admission === 'admitted' && features.sameRoomAudio
+    sameRoomAudioEnabled: sameRoomAudioEligible,
+    ...(admission === 'admitted' && sameRoomAudioEligible
       ? {
           sameRoomAudioGroups: pruneSameRoomAudioGroups(
             state.sameRoomAudioGroups,

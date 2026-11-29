@@ -81,5 +81,6 @@ export function endMeetRoom(
     lastReactionAt: {},
     sameRoomAudioGroups: undefined,
     lastSameRoomAudioAt: undefined,
+    lastSameRoomTelemetryAt: undefined,
   } satisfies MeetRoomSnapshot;
 }

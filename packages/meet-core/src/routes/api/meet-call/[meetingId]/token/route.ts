@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import {
@@ -64,13 +65,11 @@ export async function POST(
       getHostMeetingDurationSeconds(meeting.creator_id),
       guest ? ('free' as const) : getParticipantStreamTier(user.id),
     ]);
-    const eventHost =
+    const verifiedStaff =
       !resolved.guest &&
-      isHost &&
-      MEETING_APP === 'meet' &&
       'email' in resolved.user &&
       typeof resolved.user.email === 'string' &&
-      resolved.user.email.endsWith('@tuturuuu.com')
+      isExactTuturuuuDotComEmail(resolved.user.email)
         ? await (async () => {
             const admin = await createAdminClient({ noCookie: true });
             const { data, error } = await admin.auth.admin.getUserById(user.id);
@@ -101,10 +100,13 @@ export async function POST(
             excludeBilling: true as const,
           }
         : {};
+
+    const eventHost = verifiedStaff && isHost && MEETING_APP === 'meet';
     const session = await getMeetCallSession({
       guest,
       ...qaExclusion,
       ...(eventHost ? { eventHost: true as const } : {}),
+      ...(verifiedStaff ? { sameRoomAudioStaff: true as const } : {}),
       ...(resolved.guest ? { guestEventProof: resolved.eventProof } : {}),
       // A guest verified by Turnstile or the human check carries it into the
       // realtime token, so the host's lobby shows no Unverified badge.

@@ -8,7 +8,7 @@ import {
 } from '@tuturuuu/meet-core/features/live-assistant/server/room-mira-evidence';
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { isMeetFormsEnabled } from '@tuturuuu/meet-core/features/call/server/forms/enabled';
-import { isMeetSameRoomAudioEnabled } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
+import { isMeetSameRoomAudioAllowedForActor } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import {
   AccountRequiredInvite,
@@ -216,6 +216,15 @@ export default async function RoomPage({
         }
       : null;
 
+  const sameRoomAudioEnabled = await isMeetSameRoomAudioAllowedForActor({
+    userId: user.id,
+    email:
+      'email' in user && typeof user.email === 'string'
+        ? user.email
+        : undefined,
+    guest: 'guest' in access && access.guest === true,
+  });
+
   return (
     <WorkspaceVisibilityProvider actorId={user.id}>
       {guestVerificationOverride ? (
@@ -228,7 +237,7 @@ export default async function RoomPage({
       ) : null}
       <CallShell
         formsEnabled={isMeetFormsEnabled()}
-        sameRoomAudioEnabled={isMeetSameRoomAudioEnabled()}
+        sameRoomAudioEnabled={sameRoomAudioEnabled}
         formsTurnstileSiteKey={turnstileSiteKey}
         meetUxV2={meetUxV2}
         nameSetup={nameSetup}

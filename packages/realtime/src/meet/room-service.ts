@@ -48,6 +48,10 @@ import {
 import type { RoomProgrammingMira } from './room-programming-mira';
 import type { RoomRecording } from './room-recording';
 import type { MeetAccountAlias } from './room-viewer-identity';
+import {
+  applySameRoomTelemetryService,
+  summarizeSameRoomAudioTelemetry,
+} from './room-same-room-telemetry';
 import { summarizeRoomUsage } from './room-usage';
 import { transcriptionClientSnapshot } from './transcription';
 import { locksClientTranscription } from './room-self-capture-state';
@@ -202,6 +206,12 @@ export function roomService(
   if (boardAccess) return boardAccess;
   const title = applyRoomTitle(snapshot, token, input);
   if (title) return title;
+  const sameRoomTelemetry = applySameRoomTelemetryService(
+    snapshot,
+    token,
+    input
+  );
+  if (sameRoomTelemetry) return sameRoomTelemetry;
   const forms = applyRoomForms(snapshot, token, input, formsEnv);
   if (forms) return forms;
   const privateMira = applyPrivateMira(snapshot, token, input);
@@ -370,6 +380,10 @@ export function roomService(
         miraUnpriced: Object.values(snapshot.aiRequests ?? {}).filter(
           (r) => r.costUsd == null
         ).length,
+        sameRoomAudio: summarizeSameRoomAudioTelemetry(
+          snapshot.sameRoomAudioTelemetry,
+          snapshot.sameRoomAudioGroups
+        ),
       },
     };
   }

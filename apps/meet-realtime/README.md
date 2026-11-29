@@ -28,6 +28,8 @@ Set by name only — never commit values.
 | `MEET_MEDIA_CLEANUP_DISABLED` | no | Stop fence for room media cleanup. `true` or `1` halts SFU track-close retries, cleanup storage writes and cleanup alarms while retaining pending entries; any other value, and the default `false`, leaves cleanup on. |
 | `MEET_WHITEBOARD_FLUSH_DISABLED` | no | Stop fence for saved whiteboards. `true` or `1` halts storage writes and database flushes; any other value, and the default `false`, leaves them on. |
 | `MEET_GUEST_WHITEBOARD_DRAW` | no | Guest drawing on saved whiteboards. Only the exact string `true` lets a guest ticket write; missing or any other value keeps guests view-only and closes a guest connection that draws. Must also be `true` on the Meet Worker. Keep it off until guest drawing is approved. |
+| `MEET_SAME_ROOM_AUDIO_ENABLED` | no | Kill switch and durable stop fence for room-synced same-room audio groups and trial telemetry. Defaults to `false`; only the exact string `true` activates commands and storage writes. Must also be `true` on the Meet/Parley app Worker. |
+| `MEET_SAME_ROOM_AUDIO_STAFF_ONLY` | no | Staff-only trial gate for same-room audio groups. Defaults to `true` (only verified `@tuturuuu.com` staff tokens are eligible); only the exact string `false` opens the feature to non-staff participants while `MEET_SAME_ROOM_AUDIO_ENABLED=true`. |
 
 ### Local
 

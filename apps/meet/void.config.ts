@@ -87,6 +87,7 @@ const production = defineConfig({
       MEET_CLASS_ATTENDANCE_ENABLED: 'false',
       MEET_CLASS_TIMER_ENABLED: 'true',
       MEET_SAME_ROOM_AUDIO_ENABLED: 'false',
+      MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'true',
       // A contained release applies the operator stop.
       MEET_AI_DISABLED: 'false',
       // The API proxy guard and the Meet AI usage limiter (transcript chunks

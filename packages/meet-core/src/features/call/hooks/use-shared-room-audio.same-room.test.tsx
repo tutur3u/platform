@@ -92,6 +92,7 @@ function makeRoom({
     joinSameRoomAudio: vi.fn(async () => []),
     leaveSameRoomAudio: vi.fn(async () => []),
     claimSameRoomAudioPrimary: vi.fn(async () => []),
+    reportSameRoomAudioTelemetry: vi.fn(),
   } as unknown as MeetRoomController;
 
   return { room, mic };
@@ -289,5 +290,89 @@ describe('useSharedRoomAudio with same-room audio groups', () => {
     expect(invalid).toEqual({ ok: false, error: 'invalid_code' });
     expect(result.current.groupError).toBe('invalid_code');
     expect(room.joinSameRoomAudio).not.toHaveBeenCalled();
+
+    act(() => result.current.flushTelemetry());
+    expect(room.reportSameRoomAudioTelemetry).toHaveBeenCalledWith({
+      clientErrors: { invalid_code: 1 },
+    });
+  });
+
+  it('reports overlap detections separately while ungrouped vs grouped', () => {
+    const ungrouped = makeRoom({ groups: [] });
+    const first = renderHook(() =>
+      useSharedRoomAudio(ungrouped.room, true, { sameRoomGroupsEnabled: true })
+    );
+    act(() => monitor.report?.({ userId: 'alice' }));
+    act(() => first.result.current.flushTelemetry());
+    expect(ungrouped.room.reportSameRoomAudioTelemetry).toHaveBeenCalledWith({
+      overlapUngrouped: 1,
+    });
+    first.unmount();
+
+    const group: MeetSameRoomAudioGroup = {
+      code: 'ROOM42',
+      primaryUserId: 'bob',
+      memberUserIds: ['bob', 'alice'],
+      createdAt: '2026-11-29T03:00:00.000Z',
+    };
+    const grouped = makeRoom({ selfUserId: 'bob', groups: [group] });
+    const second = renderHook(() =>
+      useSharedRoomAudio(grouped.room, true, { sameRoomGroupsEnabled: true })
+    );
+    expect(second.result.current.sameRoomMembership).toBe('primary');
+    act(() => monitor.report?.({ userId: 'remote' }));
+    act(() => second.result.current.flushTelemetry());
+    expect(grouped.room.reportSameRoomAudioTelemetry).toHaveBeenCalledWith({
+      overlapGrouped: 1,
+    });
+  });
+
+  it('reports companion mute-policy conflicts only when a mic re-opens after companion entry', () => {
+    const group: MeetSameRoomAudioGroup = {
+      code: 'ROOM42',
+      primaryUserId: 'alice',
+      memberUserIds: ['alice', 'bob'],
+      createdAt: '2026-11-29T03:00:00.000Z',
+    };
+    const { room, mic } = makeRoom({
+      selfUserId: 'bob',
+      groups: [group],
+      audioEnabled: true,
+    });
+
+    const { result, rerender } = renderHook(
+      ({ value }) =>
+        useSharedRoomAudio(value, true, { sameRoomGroupsEnabled: true }),
+      { initialProps: { value: room } }
+    );
+    // Initial companion auto-mute is expected, not a mute-policy conflict.
+    act(() => result.current.flushTelemetry());
+    expect(room.reportSameRoomAudioTelemetry).not.toHaveBeenCalled();
+
+    // A later device swap or permission race re-enables the mic while still companion.
+    mic.enabled = true;
+    rerender({
+      value: {
+        ...room,
+        media: { audioEnabled: true },
+        localStream: {
+          getAudioTracks: () => [mic],
+        } as unknown as MediaStream,
+      },
+    });
+    act(() => result.current.flushTelemetry());
+    expect(room.reportSameRoomAudioTelemetry).toHaveBeenCalledWith({
+      mutePolicyConflicts: 1,
+    });
+  });
+
+  it('emits zero telemetry when same-room audio is disabled', () => {
+    const { room } = makeRoom({ sameRoomAudioEnabled: false, groups: [] });
+    const { result } = renderHook(() =>
+      useSharedRoomAudio(room, true, { sameRoomGroupsEnabled: false })
+    );
+    act(() => monitor.report?.({ userId: 'alice' }));
+    act(() => result.current.flushTelemetry());
+    expect(room.reportSameRoomAudioTelemetry).not.toHaveBeenCalled();
   });
 });

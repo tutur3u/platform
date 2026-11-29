@@ -68,6 +68,7 @@ function makeAudio(
     joinGroup: vi.fn(async () => ({ ok: true as const })),
     leaveGroup: vi.fn(async () => ({ ok: true as const })),
     claimPrimary: vi.fn(async () => ({ ok: true as const })),
+    flushTelemetry: vi.fn(),
     dismissLateJoinerPrompt: vi.fn(),
     clearGroupError: vi.fn(),
     ...overrides,

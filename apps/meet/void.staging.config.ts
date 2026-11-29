@@ -86,6 +86,7 @@ export function meetStagingConfig() {
         MEET_CLASS_ATTENDANCE_ENABLED: 'false',
         MEET_CLASS_TIMER_ENABLED: 'true',
         MEET_SAME_ROOM_AUDIO_ENABLED: 'false',
+        MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'true',
         MEET_EDUCATION_ENABLED: 'true',
         NEXT_PUBLIC_APP_URL: `https://tuturuuu-meet-wave1-staging.${subdomain}.workers.dev`,
         NEXT_PUBLIC_WEB_APP_URL: 'https://web.tutur3u.com',

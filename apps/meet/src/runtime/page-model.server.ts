@@ -31,7 +31,7 @@ import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/s
 import { isMeetFormsEnabled } from '@tuturuuu/meet-core/features/call/server/forms/enabled';
 import { resolveMeetGuestVerificationPolicy } from '@tuturuuu/meet-core/features/call/server/guest-verification-override';
 import { isMeetGuestWhiteboardEnabled } from '@tuturuuu/meet-core/features/call/server/guest-whiteboard';
-import { isMeetSameRoomAudioEnabled } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
+import { isMeetSameRoomAudioAllowedForActor } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
@@ -98,7 +98,12 @@ function roomSources(meetingId: string) {
   };
 }
 
-async function roomModel(code: string, locale: string, url: URL) {
+async function roomModel(
+  code: string,
+  locale: string,
+  url: URL,
+  verifiedStaff: boolean
+) {
   const meetingId = decodeRoomCode(code);
   if (!meetingId) throw notFound();
   const t = await getTranslations('meet.call');
@@ -196,28 +201,38 @@ async function roomModel(code: string, locale: string, url: URL) {
       meta: roomMeta(null),
     };
   }
-  const [info, policy, classroomToolsEnabled, verificationPolicy] =
-    await Promise.all([
-      infoPromise,
-      access.isHost
-        ? sources.hostPolicy(access.meeting)
-        : readMeetingRoomPolicy({
-            meetingId,
-            wsId: access.meeting.ws_id,
-            userId: access.user.id,
-            isHost: access.isHost,
-          }),
-      isMeetClassroomEnabled(access.meeting.ws_id),
-      'guestVerificationOverride' in access && access.guestVerificationOverride
-        ? Promise.resolve({
-            verificationRequired: false,
-            activeOverride: access.guestVerificationOverride,
-          })
-        : resolveMeetGuestVerificationPolicy({
-            wsId: access.meeting.ws_id,
-            meetingId,
-          }),
-    ]);
+  const [
+    info,
+    policy,
+    classroomToolsEnabled,
+    verificationPolicy,
+    sameRoomAudioEnabled,
+  ] = await Promise.all([
+    infoPromise,
+    access.isHost
+      ? sources.hostPolicy(access.meeting)
+      : readMeetingRoomPolicy({
+          meetingId,
+          wsId: access.meeting.ws_id,
+          userId: access.user.id,
+          isHost: access.isHost,
+        }),
+    isMeetClassroomEnabled(access.meeting.ws_id),
+    'guestVerificationOverride' in access && access.guestVerificationOverride
+      ? Promise.resolve({
+          verificationRequired: false,
+          activeOverride: access.guestVerificationOverride,
+        })
+      : resolveMeetGuestVerificationPolicy({
+          wsId: access.meeting.ws_id,
+          meetingId,
+        }),
+    isMeetSameRoomAudioAllowedForActor({
+      userId: access.user.id,
+      guest: access.guest,
+      verifiedStaff,
+    }),
+  ]);
   const guestVerificationOverride =
     !verificationPolicy.verificationRequired &&
     verificationPolicy.activeOverride
@@ -232,7 +247,7 @@ async function roomModel(code: string, locale: string, url: URL) {
     meetUxV2: isMeetUxV2Enabled(),
     guestWhiteboard: isMeetGuestWhiteboardEnabled(),
     guestVerificationOverride,
-    sameRoomAudioEnabled: isMeetSameRoomAudioEnabled(),
+    sameRoomAudioEnabled,
     formsTurnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
     meta: roomMeta(info),
     access: {
@@ -480,7 +495,10 @@ async function loadResolvedPageModel(url: URL) {
   if (segments[0] === 'native-collaboration' && segments.length === 1)
     return { ...common, kind: 'native-collaboration' as const };
   if (segments[0] === 'r' && segments[1] && segments.length === 2)
-    return { ...common, ...(await roomModel(segments[1], locale, url)) };
+    return {
+      ...common,
+      ...(await roomModel(segments[1], locale, url, common.showVersionBadge)),
+    };
   if (segments[0] === 'plans' && segments[1] && segments.length === 2) {
     const profilePromise = actor
       ? getSatelliteCurrentUser('meet').catch(() => null)

@@ -35,6 +35,7 @@ import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import { applyRoomNavigation } from './room-navigation';
 import { applySameRoomAudioCommand } from './room-same-room-audio';
+import { applySameRoomTelemetryCommand } from './room-same-room-telemetry';
 import {
   hasMeetMediaContextConflict,
   promoteMeetViewer,
@@ -149,9 +150,17 @@ function dispatchMeetRoomCommand(
     message,
     token,
     now,
-    Boolean(classFeatures.sameRoomAudio)
+    classFeatures
   );
   if (sameRoomAudio) return sameRoomAudio;
+  const sameRoomTelemetry = applySameRoomTelemetryCommand(
+    state,
+    message,
+    token,
+    now,
+    classFeatures
+  );
+  if (sameRoomTelemetry) return sameRoomTelemetry;
   switch (message.type) {
     case 'participant.promote':
       return promoteMeetViewer(state, token, message.userId, message.requestId);

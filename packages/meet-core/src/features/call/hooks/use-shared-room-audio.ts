@@ -1,6 +1,9 @@
 'use client';
 
-import type { MeetSameRoomAudioGroup } from '@tuturuuu/realtime/meet';
+import {
+  MEET_SAME_ROOM_TELEMETRY_INTERVAL_MS,
+  type MeetSameRoomAudioGroup,
+} from '@tuturuuu/realtime/meet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioOverlapMonitor } from '../lib/audio-overlap-monitor';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -17,6 +20,7 @@ import {
   type SameRoomMembership,
   selectLateJoinerPrompt,
 } from '../same-room-audio/policy';
+import { createSameRoomTelemetryAccumulator } from '../same-room-audio/telemetry-client';
 
 export type AudioProtectionReason =
   | 'overlap'
@@ -62,6 +66,10 @@ export function useSharedRoomAudio(
   const monitor = useRef<AudioOverlapMonitor | null>(null);
   const ignoredPairs = useRef(new Map<string, string>());
   const ignoredAccounts = useRef(new Set<string>());
+  const telemetryRef = useRef(createSameRoomTelemetryAccumulator());
+  const companionMutedOnceRef = useRef(false);
+  const sameRoomGroupsEnabledRef = useRef(sameRoomGroupsEnabled);
+  sameRoomGroupsEnabledRef.current = sameRoomGroupsEnabled;
 
   const sameRoomGroups = sameRoomGroupsEnabled
     ? (room.state.sameRoomAudioGroups ?? [])
@@ -88,6 +96,11 @@ export function useSharedRoomAudio(
 
   const isCompanion =
     sameRoomGroupsEnabled && policy.membership.kind === 'companion';
+  const sameRoomMembership: SameRoomMembership['kind'] = sameRoomGroupsEnabled
+    ? policy.membership.kind
+    : 'none';
+  const sameRoomMembershipRef = useRef<SameRoomMembership['kind']>('none');
+  sameRoomMembershipRef.current = sameRoomMembership;
   const sameRoomGroup: MeetSameRoomAudioGroup | null =
     sameRoomGroupsEnabled && policy.membership.kind !== 'none'
       ? policy.membership.group
@@ -165,6 +178,36 @@ export function useSharedRoomAudio(
     );
   }, []);
 
+  const flushTelemetry = useCallback(() => {
+    if (
+      !sameRoomGroupsEnabledRef.current ||
+      roomRef.current.connectionStatus !== 'open'
+    ) {
+      return;
+    }
+    const delta = telemetryRef.current.take();
+    if (delta) roomRef.current.reportSameRoomAudioTelemetry?.(delta);
+  }, []);
+
+  useEffect(() => {
+    if (!sameRoomGroupsEnabled || !active) {
+      telemetryRef.current.reset();
+      return;
+    }
+    const timer = setInterval(
+      flushTelemetry,
+      MEET_SAME_ROOM_TELEMETRY_INTERVAL_MS
+    );
+    return () => {
+      flushTelemetry();
+      clearInterval(timer);
+    };
+  }, [sameRoomGroupsEnabled, active, flushTelemetry]);
+
+  useEffect(() => {
+    if (!isCompanion) companionMutedOnceRef.current = false;
+  }, [isCompanion]);
+
   useEffect(() => {
     if (
       !active ||
@@ -173,9 +216,14 @@ export function useSharedRoomAudio(
       !room.media.audioEnabled
     )
       return;
-    const observer = new AudioOverlapMonitor(({ userId }) =>
-      protect(userId, 'overlap')
-    );
+    const observer = new AudioOverlapMonitor(({ userId }) => {
+      if (sameRoomGroupsEnabledRef.current) {
+        telemetryRef.current.recordOverlap(
+          sameRoomMembershipRef.current !== 'none'
+        );
+      }
+      protect(userId, 'overlap');
+    });
     monitor.current = observer;
     observer.start();
     observer.update(
@@ -206,8 +254,25 @@ export function useSharedRoomAudio(
     if (!active) return;
     if (isCompanion || protection.mode !== 'own') {
       const tracks = room.localStream?.getAudioTracks() ?? [];
-      if (room.media.audioEnabled || tracks.some((track) => track.enabled))
-        void mute().catch(() => undefined);
+      const micActive =
+        room.media.audioEnabled || tracks.some((track) => track.enabled);
+      if (
+        isCompanion &&
+        sameRoomGroupsEnabledRef.current &&
+        companionMutedOnceRef.current &&
+        micActive
+      ) {
+        telemetryRef.current.recordMutePolicyConflict();
+      }
+      if (isCompanion) companionMutedOnceRef.current = true;
+      if (micActive) {
+        void mute().catch(() => {
+          if (isCompanion && sameRoomGroupsEnabledRef.current) {
+            telemetryRef.current.recordMutePolicyConflict();
+            telemetryRef.current.recordClientError('mute_enforce_failed');
+          }
+        });
+      }
       return;
     }
     if (!room.media.audioEnabled) return;
@@ -301,6 +366,7 @@ export function useSharedRoomAudio(
       const code = normalizeSameRoomCode(rawCode);
       if (!code) {
         setGroupError('invalid_code');
+        telemetryRef.current.recordClientError('invalid_code');
         return { ok: false, error: 'invalid_code' };
       }
       setGroupBusy(true);
@@ -319,12 +385,18 @@ export function useSharedRoomAudio(
         }
         await roomRef.current.joinSameRoomAudio(code);
         change({ mode: 'own' });
-        if (joiningAsCompanion) void mute().catch(() => undefined);
+        if (joiningAsCompanion) {
+          void mute().catch(() => {
+            telemetryRef.current.recordMutePolicyConflict();
+            telemetryRef.current.recordClientError('mute_enforce_failed');
+          });
+        }
         return { ok: true };
       } catch (error) {
         const reason =
           error instanceof Error ? error.message : 'same_room_join_failed';
         setGroupError(reason);
+        telemetryRef.current.recordClientError(reason);
         return { ok: false, error: reason };
       } finally {
         setGroupBusy(false);
@@ -358,6 +430,7 @@ export function useSharedRoomAudio(
       const reason =
         error instanceof Error ? error.message : 'same_room_leave_failed';
       setGroupError(reason);
+      telemetryRef.current.recordClientError(reason);
       return { ok: false, error: reason };
     } finally {
       setGroupBusy(false);
@@ -378,6 +451,7 @@ export function useSharedRoomAudio(
       const reason =
         error instanceof Error ? error.message : 'same_room_primary_failed';
       setGroupError(reason);
+      telemetryRef.current.recordClientError(reason);
       return { ok: false, error: reason };
     } finally {
       setGroupBusy(false);
@@ -435,9 +509,7 @@ export function useSharedRoomAudio(
     shared,
     microphonePaused,
     sameRoomGroupsEnabled,
-    sameRoomMembership: sameRoomGroupsEnabled
-      ? policy.membership.kind
-      : ('none' as const),
+    sameRoomMembership,
     sameRoomGroup,
     availableGroups,
     lateJoinerPrompt,
@@ -451,6 +523,7 @@ export function useSharedRoomAudio(
     joinGroup,
     leaveGroup,
     claimPrimary,
+    flushTelemetry,
     dismissLateJoinerPrompt,
     clearGroupError: () => setGroupError(null),
   };

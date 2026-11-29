@@ -240,6 +240,7 @@ function CallShellContent({
     if (leftRef.current) return;
     leftRef.current = true;
     flushUsage();
+    sharedAudio.flushTelemetry();
     room.leave();
     setLeft(true);
     setLeaveDialog(false);
@@ -253,7 +254,7 @@ function CallShellContent({
         setSaving(false);
       }
     );
-  }, [room, ai, recording, aiT, flushUsage]);
+  }, [room, ai, recording, aiT, flushUsage, sharedAudio]);
   if (panel === 'chat' && lastReadChatId !== newestChatId)
     setLastReadChatId(newestChatId);
   useEffect(() => {

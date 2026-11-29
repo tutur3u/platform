@@ -60,6 +60,10 @@ import {
   sameRoomAudioClientMessages,
 } from './room-same-room-audio';
 import {
+  type SameRoomAudioTelemetryServerMessage,
+  sameRoomAudioTelemetryClientMessages,
+} from './room-same-room-telemetry';
+import {
   type TranscriptionConsentMessage,
   type TranscriptionStateMessage,
   transcriptionConsentMessageSchema,
@@ -137,6 +141,7 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   ...upskiiPresentationClientMessages,
   ...liveQaClientMessages,
   ...sameRoomAudioClientMessages,
+  ...sameRoomAudioTelemetryClientMessages,
   z.object({
     type: z.literal('media.quality'),
     sample: meetMediaQualitySampleSchema,
@@ -346,6 +351,7 @@ export type MeetRealtimeServerMessage =
   | UpskiiPresentationServerMessage
   | LiveQaServerMessage
   | SameRoomAudioServerMessage
+  | SameRoomAudioTelemetryServerMessage
   | TranscriptionStateMessage
   | TranscriptionConsentMessage
   | {

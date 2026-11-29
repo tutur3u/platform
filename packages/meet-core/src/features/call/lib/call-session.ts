@@ -86,6 +86,7 @@ export async function getMeetCallSession({
   excludeAnalytics,
   excludeBilling,
   eventHost,
+  sameRoomAudioStaff,
   coHost = false,
   participantKind,
   isHost,
@@ -115,6 +116,8 @@ export async function getMeetCallSession({
   excludeAnalytics?: true;
   excludeBilling?: true;
   eventHost?: true;
+  /** Issued only after live verified Tuturuuu staff Auth check. */
+  sameRoomAudioStaff?: true;
   /** Workspace admins who are not the meeting creator. */
   coHost?: boolean;
   participantKind?: 'member' | 'guest';
@@ -157,6 +160,7 @@ export async function getMeetCallSession({
     ...(excludeAnalytics ? { excludeAnalytics } : {}),
     ...(excludeBilling ? { excludeBilling } : {}),
     ...(role === 'host' && eventHost ? { eventHost } : {}),
+    ...(sameRoomAudioStaff ? { sameRoomAudioStaff } : {}),
     ...(participantKind ? { participantKind } : {}),
     avatarUrl,
     displayName,

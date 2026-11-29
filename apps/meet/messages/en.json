@@ -5951,6 +5951,7 @@
         "error_invalid_code": "Enter a 6–10 character code using letters and numbers.",
         "error_limit": "This call has reached the same-room group limit.",
         "error_rate_limited": "Please wait a moment before changing the room group again.",
+        "error_staff_only": "Same-room audio groups are currently limited to Tuturuuu staff.",
         "error_unavailable": "Same-room audio groups are not enabled for this call.",
         "failover_notice": "This device is now the room audio device. Speakers are on; unmute your mic when ready to speak.",
         "header_companion": "Same room · Muted",
@@ -5967,6 +5968,7 @@
         "not_same_room_action": "Not in the same room",
         "primary_badge": "Room audio device",
         "primary_description": "This device plays and captures audio for the group. Other grouped devices stay muted.",
+        "staff_trial_badge": "Staff trial",
         "start_group_action": "Start room group",
         "title": "Same-room audio",
         "use_this_device_action": "Use this device for audio"

@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  isSameRoomAudioTokenEligible,
+  type MeetClassFeatures,
+} from './class-features';
 // Type-only imports prevent runtime cycles with messages.ts and room.ts.
 import type { MeetRealtimeClientMessage } from './messages';
 import type {
@@ -7,6 +11,11 @@ import type {
 } from './primitives';
 import type { MeetRoomOutcome, MeetRoomSnapshot } from './room';
 import { denied, outcome } from './room-outcome';
+import {
+  recordSameRoomGroupJoin,
+  recordSameRoomGroupLeave,
+  recordSameRoomPrimaryClaim,
+} from './room-same-room-telemetry';
 
 /**
  * Server feature flag and durable stop fence for room-synced same-room audio
@@ -166,19 +175,32 @@ export function removeParticipantFromSameRoomGroups(
   groups: readonly MeetSameRoomAudioGroup[] | undefined,
   userId: string,
   presence: Record<string, MeetRealtimePresence>
-): { groups: MeetSameRoomAudioGroup[]; changed: boolean } {
-  if (!groups?.length) return { groups: [], changed: false };
+): {
+  groups: MeetSameRoomAudioGroup[];
+  changed: boolean;
+  leftCount: number;
+  failoverCount: number;
+} {
+  if (!groups?.length) {
+    return { groups: [], changed: false, leftCount: 0, failoverCount: 0 };
+  }
   const next: MeetSameRoomAudioGroup[] = [];
+  let leftCount = 0;
+  let failoverCount = 0;
   for (const group of groups) {
+    const wasMember = group.memberUserIds.includes(userId);
+    const wasPrimary = group.primaryUserId === userId;
+    if (wasMember) leftCount += 1;
     const memberUserIds = group.memberUserIds.filter(
       (id) => id !== userId && Boolean(presence[id])
     );
     const primaryUserId = electPrimaryUserId(
       memberUserIds,
       presence,
-      group.primaryUserId === userId ? undefined : group.primaryUserId
+      wasPrimary ? undefined : group.primaryUserId
     );
     if (!primaryUserId) continue;
+    if (wasPrimary && primaryUserId !== userId) failoverCount += 1;
     next.push({
       code: group.code,
       primaryUserId,
@@ -186,7 +208,12 @@ export function removeParticipantFromSameRoomGroups(
       createdAt: group.createdAt,
     });
   }
-  return { groups: next, changed: !groupsEqual(groups, next) };
+  return {
+    groups: next,
+    changed: !groupsEqual(groups, next),
+    leftCount,
+    failoverCount,
+  };
 }
 
 function prunePacingMap(
@@ -208,7 +235,8 @@ function prunePacingMap(
  * Coordinates opt-in same-room audio groups inside the Meet room Durable Object.
  *
  * Cost and stop-fence invariants:
- * - Refuses every command with zero state writes or broadcasts while `enabled` is false.
+ * - Refuses every command with zero state writes or broadcasts while the flag is off
+ *   or while the staff-only trial gate rejects a non-staff token.
  * - Bounds group count, group membership, and per-user mutation rate.
  * - Idempotent no-ops (re-joining the same code, leaving while ungrouped, claiming
  *   primary when already primary) return the original state with zero writes or broadcasts.
@@ -218,7 +246,7 @@ export function applySameRoomAudioCommand(
   message: MeetRealtimeClientMessage,
   token: MeetRealtimeTokenPayload,
   now: string,
-  enabled: boolean
+  features: Pick<MeetClassFeatures, 'sameRoomAudio' | 'sameRoomAudioStaffOnly'>
 ): MeetRoomOutcome | null {
   if (
     message.type !== 'sameRoomAudio.join' &&
@@ -228,8 +256,11 @@ export function applySameRoomAudioCommand(
     return null;
   }
 
-  if (!enabled) {
+  if (!features.sameRoomAudio) {
     return denied(state, 'same_room_audio_disabled', message.requestId);
+  }
+  if (!isSameRoomAudioTokenEligible(features, token)) {
+    return denied(state, 'same_room_audio_staff_only', message.requestId);
   }
 
   const userId = token.userId;
@@ -258,14 +289,24 @@ export function applySameRoomAudioCommand(
           : {}),
       });
     }
-    const { groups: nextGroups } = removeParticipantFromSameRoomGroups(
+    const removal = removeParticipantFromSameRoomGroups(
       currentGroups,
       userId,
       state.presence
     );
+    const nextGroups = removal.groups;
+    const nextTelemetry = recordSameRoomGroupLeave(
+      state.sameRoomAudioTelemetry,
+      {
+        leftCount: removal.leftCount,
+        failoverCount: removal.failoverCount,
+        now,
+      }
+    );
     const nextState: MeetRoomSnapshot = {
       ...state,
       sameRoomAudioGroups: nextGroups,
+      ...(nextTelemetry ? { sameRoomAudioTelemetry: nextTelemetry } : {}),
       ...(state.lastSameRoomAudioAt
         ? {
             lastSameRoomAudioAt: prunePacingMap(
@@ -319,6 +360,10 @@ export function applySameRoomAudioCommand(
     const nextState: MeetRoomSnapshot = {
       ...state,
       sameRoomAudioGroups: nextGroups,
+      sameRoomAudioTelemetry: recordSameRoomPrimaryClaim(
+        state.sameRoomAudioTelemetry,
+        now
+      ),
       lastSameRoomAudioAt: prunePacingMap(
         state.lastSameRoomAudioAt,
         state.presence,
@@ -359,11 +404,12 @@ export function applySameRoomAudioCommand(
   }
 
   // Remove from any previous group first so one device belongs to at most one room group.
-  const withoutSelf = removeParticipantFromSameRoomGroups(
+  const removal = removeParticipantFromSameRoomGroups(
     currentGroups,
     userId,
     state.presence
-  ).groups;
+  );
+  const withoutSelf = removal.groups;
 
   const target = withoutSelf.find((group) => group.code === code);
   if (!target && withoutSelf.length >= MEET_SAME_ROOM_MAX_GROUPS) {
@@ -399,9 +445,23 @@ export function applySameRoomAudioCommand(
         },
       ];
 
+  const joinedGroup = nextGroups.find((group) => group.code === code);
+  const afterLeave = recordSameRoomGroupLeave(state.sameRoomAudioTelemetry, {
+    leftCount: removal.leftCount,
+    failoverCount: removal.failoverCount,
+    now,
+  });
+  const nextTelemetry = recordSameRoomGroupJoin(afterLeave, {
+    created: !target,
+    resultingGroupSize: joinedGroup?.memberUserIds.length ?? 1,
+    activeGroupCount: nextGroups.length,
+    now,
+  });
+
   const nextState: MeetRoomSnapshot = {
     ...state,
     sameRoomAudioGroups: nextGroups,
+    sameRoomAudioTelemetry: nextTelemetry,
     lastSameRoomAudioAt: prunePacingMap(
       state.lastSameRoomAudioAt,
       state.presence,

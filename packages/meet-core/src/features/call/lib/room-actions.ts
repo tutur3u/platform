@@ -12,6 +12,8 @@ import type {
   MeetRoomSettings,
   MeetRoomView,
   MeetSameRoomAudioGroup,
+  MeetSameRoomAudioTelemetrySummary,
+  MeetSameRoomTelemetryDelta,
   MeetStageLayoutSnapshot,
 } from '@tuturuuu/realtime/meet';
 import { DISPLAY_NAME_LOCKED } from '@tuturuuu/realtime/meet';
@@ -338,6 +340,15 @@ export function createRoomActions(
     claimSameRoomAudioPrimary: () =>
       signaling.current?.request<MeetSameRoomAudioGroup[]>({
         type: 'sameRoomAudio.claimPrimary',
+      }) ?? Promise.reject(new Error('signaling_closed')),
+    reportSameRoomAudioTelemetry: (delta: MeetSameRoomTelemetryDelta) =>
+      signaling.current?.send({
+        type: 'sameRoomAudio.telemetry',
+        delta,
+      }),
+    readSameRoomAudioTelemetry: () =>
+      signaling.current?.request<MeetSameRoomAudioTelemetrySummary | null>({
+        type: 'sameRoomAudio.telemetry.read',
       }) ?? Promise.reject(new Error('signaling_closed')),
   };
 }
