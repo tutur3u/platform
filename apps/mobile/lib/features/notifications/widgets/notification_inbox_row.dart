@@ -65,43 +65,53 @@ class NotificationInboxRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        display.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: tokens.typography.base.copyWith(
-                          color: c.foreground,
-                          fontSize: 15,
-                          height: 20 / 15,
-                          fontWeight: unread
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+                LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          display.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typography.base.copyWith(
+                            color: c.foreground,
+                            fontSize: 15,
+                            height: 20 / 15,
+                            fontWeight: unread
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        formatNotificationRelativeTime(
-                          context,
-                          notification.createdAt,
-                          now: now,
+                      const SizedBox(width: AppSpacing.sm),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth / 2,
                         ),
-                        style: tokens.typography.xSmall.copyWith(
-                          color: unread ? unreadColor : c.mutedForeground,
-                          fontWeight: unread
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            formatNotificationRelativeTime(
+                              context,
+                              notification.createdAt,
+                              now: now,
+                            ),
+                            textAlign: TextAlign.end,
+                            style: tokens.typography.xSmall.copyWith(
+                              color: unread ? unreadColor : c.mutedForeground,
+                              fontWeight: unread
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 if (display.body case final String body) ...[
                   const SizedBox(height: AppSpacing.xxs),
