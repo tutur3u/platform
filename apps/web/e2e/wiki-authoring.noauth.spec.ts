@@ -15,6 +15,7 @@ import {
   createPageFromSpace,
   createSpaceFromHome,
   editPageFromReader,
+  markdownSource,
   renderedBody,
 } from './helpers/wiki-ui';
 
@@ -148,6 +149,29 @@ test.describe('Wiki authoring', () => {
         ).toHaveAttribute('href', wikiUrl(workspaceId).page(slug, path));
       });
 
+      await test.step('a new page after a save starts blank', async () => {
+        await page
+          .getByRole('link', { name: 'New page', exact: true })
+          .first()
+          .click();
+        await expect(
+          page.getByRole('heading', { level: 1, name: 'New page', exact: true })
+        ).toBeVisible();
+        await expect(
+          page.getByRole('textbox', { name: 'Title', exact: true })
+        ).toHaveValue('');
+        await expect(markdownSource(page)).toHaveValue('');
+        await expect(
+          page.getByText('Unsaved changes', { exact: true }).filter({
+            visible: true,
+          })
+        ).toHaveCount(0);
+        await page.goBack();
+        await expect(
+          page.getByRole('heading', { level: 1, name: title, exact: true })
+        ).toBeVisible();
+      });
+
       await test.step('edit the page with a change message', async () => {
         const result = await editPageFromReader(page, workspaceId, slug, {
           body: EDITED_BODY,
@@ -259,6 +283,23 @@ test.describe('Wiki authoring', () => {
         expect(markdown.status()).toBe(200);
         expect(markdown.headers()['content-type']).toContain('text/markdown');
         expect(await markdown.text()).toContain('> [!WARNING]');
+      });
+
+      await test.step('the next edit starts from the restored revision', async () => {
+        await page.getByRole('link', { name: 'Edit', exact: true }).click();
+        await expect(
+          page.getByRole('textbox', { name: 'Change message', exact: true })
+        ).toHaveValue('');
+        await expect(markdownSource(page)).toHaveValue(
+          /Rotate the signing key before the rollout\./
+        );
+        await page.goBack();
+        const result = await editPageFromReader(page, workspaceId, slug, {
+          body: EDITED_BODY,
+          message: 'Back to canary rollout',
+          path,
+        });
+        expect(result.revision).toBe(4);
       });
     } finally {
       await cleanupWikiFixtures(request, { actors: [editor], workspace });

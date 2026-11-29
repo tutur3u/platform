@@ -66,6 +66,10 @@ export default async function WikiPageRoute({ params, searchParams }: Props) {
         <WikiPageEditor
           existingPaths={existingPaths}
           initial={null}
+          // Cache Components keeps visited routes mounted with their state;
+          // a create adds a page, so the next visit starts a blank form while
+          // an unsaved draft survives navigating away and back.
+          key={`new:${parentPath}:${existingPaths.length}`}
           parentPath={parentPath}
           spaceSlug={space}
           ws={ws}
@@ -100,6 +104,9 @@ export default async function WikiPageRoute({ params, searchParams }: Props) {
             body: page.body_md,
             revision: page.revision,
           }}
+          // A saved revision remounts the form, so the next edit starts from
+          // it rather than the kept state of the previous visit.
+          key={`${page.path}:${page.revision}`}
           spaceSlug={space}
           ws={ws}
           wsId={ctx.wsId}

@@ -319,7 +319,9 @@ export function wikiApi(origin: string, wsId: string) {
 
 /** Dashboard path helper mirroring `wikiHref` in the app. */
 export function wikiUrl(wsId: string) {
-  const base = `/${DEFAULT_LOCALE}/${wsId}/wiki`;
+  // The default locale is served without a prefix (`localePrefix: 'as-needed'`),
+  // matching the hrefs the wiki renders.
+  const base = `/${wsId}/wiki`;
   return {
     base,
     space: (slug: string) => `${base}/${slug}`,

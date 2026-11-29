@@ -68,6 +68,17 @@ export function markdownSource(page: Page) {
 }
 
 /**
+ * The editor form titled `heading`. Cache Components keeps previously visited
+ * routes mounted but hidden, so an earlier editor can still be in the DOM;
+ * scoping to the form with the visible heading targets the one on screen.
+ */
+function editorForm(page: Page, heading: 'Edit page' | 'New page') {
+  return page.locator('form').filter({
+    has: page.getByRole('heading', { level: 1, name: heading, exact: true }),
+  });
+}
+
+/**
  * Creates a page from the space home's "New page" button and waits for the
  * reader. Returns the put result (`created`, revision 1).
  */
@@ -94,8 +105,11 @@ export async function createPageFromSpace(
     page.getByRole('heading', { level: 1, name: 'New page', exact: true })
   ).toBeVisible({ timeout: 60_000 });
 
-  await page.getByLabel('Title', { exact: true }).fill(title);
-  await expect(page.getByText(`Path: ${path}`, { exact: true })).toBeVisible();
+  const editor = editorForm(page, 'New page');
+  await editor.getByLabel('Title', { exact: true }).fill(title);
+  await expect(
+    editor.getByText(`Path: ${path}`, { exact: true })
+  ).toBeVisible();
   if (typeof body === 'string') await markdownSource(page).fill(body);
   else await body(page);
 
@@ -136,11 +150,12 @@ export async function editPageFromReader(
     page.getByRole('heading', { level: 1, name: 'Edit page', exact: true })
   ).toBeVisible({ timeout: 60_000 });
 
+  const editor = editorForm(page, 'Edit page');
   await markdownSource(page).fill(body);
   await expect(
-    page.getByText('Unsaved changes', { exact: true })
+    editor.getByText('Unsaved changes', { exact: true })
   ).toBeVisible();
-  await page.getByLabel('Change message', { exact: true }).fill(message);
+  await editor.getByLabel('Change message', { exact: true }).fill(message);
 
   const saved = waitForPagePut(page, wsId, slug);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
