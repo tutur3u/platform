@@ -1,97 +1,70 @@
 'use client';
 
 import { lazy } from 'react';
-import { withPanelSuspense } from './settings-dialog-lazy-panel-utils';
 
-const LazyAccountManagementSettings = lazy(
+// Panels suspend into the settings shell's panel boundary. A transition keeps
+// the current panel on screen while the next one loads, so a panel never adds
+// its own boundary, which would replace that panel with a loading state.
+
+export const AccountManagementSettings = lazy(
   () => import('./account/account-management-settings')
 );
-const LazyAppearanceSettings = lazy(() => import('./appearance-settings'));
-const LazySsoManagement = lazy(() =>
+export const AppearanceSettings = lazy(() => import('./appearance-settings'));
+export const SsoManagement = lazy(() =>
   import('../../app/[locale]/(dashboard)/[wsId]/(workspace-settings)/sso/sso-management').then(
     (module) => ({ default: module.SsoManagement })
   )
 );
-const LazyPublicProfileSettingsPanel = lazy(() =>
+export const PublicProfileSettingsPanel = lazy(() =>
   import('@tuturuuu/satellite/public-profile-panel').then((module) => ({
     default: module.PublicProfileSettingsPanel,
   }))
 );
-const LazyKeyboardShortcutsSettings = lazy(() =>
+export const KeyboardShortcutsSettings = lazy(() =>
   import('./keyboard-shortcuts-settings').then((module) => ({
     default: module.KeyboardShortcutsSettings,
   }))
 );
-const LazyNavigationSidebarSettings = lazy(() => import('./sidebar-settings'));
-const LazyNotificationSettings = lazy(
+export const NavigationSidebarSettings = lazy(
+  () => import('./sidebar-settings')
+);
+export const NotificationSettings = lazy(
   () => import('./account/notification-settings')
 );
-const LazyProfileSettingsPanel = lazy(() =>
+export const ProfileSettingsPanel = lazy(() =>
   import('./settings-dialog-profile-panel').then((module) => ({
     default: module.ProfileSettingsPanel,
   }))
 );
-const LazySecuritySettings = lazy(() => import('./account/security-settings'));
-const LazySessionSettings = lazy(() => import('./account/session-settings'));
-const LazyWorkspaceBillingSettings = lazy(
+export const SecuritySettings = lazy(
+  () => import('./account/security-settings')
+);
+export const SessionSettings = lazy(() => import('./account/session-settings'));
+export const WorkspaceBillingSettings = lazy(
   () => import('./workspace/billing-settings')
 );
-const LazyWorkspaceGeneralSettingsPanel = lazy(() =>
+export const WorkspaceGeneralSettingsPanel = lazy(() =>
   import('./settings-dialog-workspace-panels').then((module) => ({
     default: module.WorkspaceGeneralSettingsPanel,
   }))
 );
-const LazyWorkspaceMembersSettingsPanel = lazy(() =>
+export const WorkspaceMembersSettingsPanel = lazy(() =>
   import('./settings-dialog-workspace-panels').then((module) => ({
     default: module.WorkspaceMembersSettingsPanel,
   }))
 );
-const LazyMiraMemorySettings = lazy(() =>
+export const MiraMemorySettings = lazy(() =>
   import('./mira/mira-memory-settings').then((module) => ({
     default: module.MiraMemorySettings,
   }))
 );
-const LazyMiraPersonalitySettings = lazy(() =>
+export const MiraPersonalitySettings = lazy(() =>
   import('./mira/mira-personality-settings').then((module) => ({
     default: module.MiraPersonalitySettings,
   }))
 );
-const LazySettingsDialogNativeRoutePanels = lazy(() =>
+export const SettingsDialogNativeRoutePanels = lazy(() =>
   import('./settings-dialog-native-route-panels').then((module) => ({
     default: module.SettingsDialogNativeRoutePanels,
   }))
-);
-export const AccountManagementSettings = withPanelSuspense(
-  LazyAccountManagementSettings
-);
-export const AppearanceSettings = withPanelSuspense(LazyAppearanceSettings);
-export const SsoManagement = withPanelSuspense(LazySsoManagement);
-export const PublicProfileSettingsPanel = withPanelSuspense(
-  LazyPublicProfileSettingsPanel
-);
-export const KeyboardShortcutsSettings = withPanelSuspense(
-  LazyKeyboardShortcutsSettings
-);
-export const MiraMemorySettings = withPanelSuspense(LazyMiraMemorySettings);
-export const MiraPersonalitySettings = withPanelSuspense(
-  LazyMiraPersonalitySettings
-);
-export const NavigationSidebarSettings = withPanelSuspense(
-  LazyNavigationSidebarSettings
-);
-export const NotificationSettings = withPanelSuspense(LazyNotificationSettings);
-export const ProfileSettingsPanel = withPanelSuspense(LazyProfileSettingsPanel);
-export const SettingsDialogNativeRoutePanels = withPanelSuspense(
-  LazySettingsDialogNativeRoutePanels
-);
-export const SecuritySettings = withPanelSuspense(LazySecuritySettings);
-export const SessionSettings = withPanelSuspense(LazySessionSettings);
-export const WorkspaceBillingSettings = withPanelSuspense(
-  LazyWorkspaceBillingSettings
-);
-export const WorkspaceGeneralSettingsPanel = withPanelSuspense(
-  LazyWorkspaceGeneralSettingsPanel
-);
-export const WorkspaceMembersSettingsPanel = withPanelSuspense(
-  LazyWorkspaceMembersSettingsPanel
 );

@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  mounts: 0,
   query: {
     settingsDialog: null as string | null,
     settingsTab: null as string | null,
@@ -56,7 +57,10 @@ vi.mock('./settings-dialog', () => ({
     wsId: string;
     defaultTab?: string;
   }) => {
-    const [activeTab] = useState(defaultTab);
+    const [activeTab] = useState(() => {
+      mocks.mounts += 1;
+      return defaultTab;
+    });
     return (
       <div data-testid="settings-content">
         {wsId}:{activeTab ?? 'default'}
@@ -72,6 +76,7 @@ const user = { id: 'actor' } as WorkspaceUser;
 const eventName = 'tuturuuu:settings-dialog-open-intent';
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.mounts = 0;
   mocks.query = { settingsDialog: null, settingsTab: null };
 });
 afterEach(cleanup);
@@ -124,7 +129,28 @@ describe('Calendar dedicated settings host', () => {
       'resolved-workspace:calendar_hours'
     );
   });
-  it('resets tab-local state when an open intent or workspace identity changes', () => {
+  it('keeps the dialog mounted when only the tab changes', () => {
+    mocks.query = { settingsDialog: 'open', settingsTab: 'calendar_hours' };
+    const view = render(
+      <SettingsDialogHost user={user} wsId="resolved-workspace" />
+    );
+    const dialog = screen.getByRole('dialog');
+    for (const settingsTab of [
+      'calendar_integrations',
+      'appearance',
+      'profile',
+    ]) {
+      mocks.query = { settingsDialog: 'open', settingsTab };
+      view.rerender(
+        <SettingsDialogHost user={user} wsId="resolved-workspace" />
+      );
+      expect(screen.getByRole('dialog')).toBe(dialog);
+    }
+    // The shell follows later tab changes from the URL; remounting here would
+    // recreate the overlay and replay its fade-in.
+    expect(mocks.mounts).toBe(1);
+  });
+  it('resets tab-local state when the workspace identity changes', () => {
     mocks.query = {
       settingsDialog: 'open',
       settingsTab: 'calendar_integrations',

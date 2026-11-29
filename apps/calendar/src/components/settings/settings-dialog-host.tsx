@@ -56,10 +56,12 @@ export function SettingsDialogHost({
           if (!next) closeSettings();
         }}
       >
+        {/* Never key by tab: a tab change must keep the dialog and its overlay
+            mounted. The shell reads later tab changes from the URL. */}
         {open && (
           <SettingsDialog
             centralUrl={TTR_URL}
-            key={`${user.id}:${wsId}:${tab ?? 'default'}`}
+            key={`${user.id}:${wsId}`}
             user={user}
             wsId={wsId}
             defaultTab={tab ?? undefined}

@@ -266,10 +266,17 @@ instead of hand-writing query strings.
 
 ## Regression coverage
 
-- `packages/ui/src/components/ui/custom/__tests__/settings-dialog-shell-stability.test.tsx`
-  and `packages/satellite/src/components/settings-dialog-host-stability.test.tsx`: moving
+- `packages/ui/src/components/ui/custom/__tests__/settings-dialog-shell-stability.test.tsx`,
+  `packages/satellite/src/components/settings-dialog-host-stability.test.tsx` and
+  `apps/calendar/src/components/settings/settings-dialog-host.test.tsx`: moving
   through sections keeps the dialog root and backdrop as the same DOM nodes,
   removes neither, and keeps the previous panel while a lazy panel loads.
+- `apps/web/e2e/settings-dialog-stability.fixture.ts` (run with
+  `apps/web/playwright.meet-activities.config.ts`): in a real browser, moves
+  through three sections of Meet's account settings (the shared satellite host)
+  and of the in-call Activities dialog. It samples the backdrop every 100 ms and
+  watches the document with a `MutationObserver`, and fails on a new overlay or
+  dialog node, a removed node, or a backdrop opacity dip.
 - `packages/ui/src/hooks/settings-dialog-url.test.ts`: parse/serialize, the bare
   `settingsTab` deep link, sanitizing, unknown-tab fallback, history mode.
 - `packages/ui/src/hooks/use-settings-dialog-url-state.test.tsx`: push on open,
