@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   authenticated: true,
+  sessionTarget: null as string | null,
   member: true,
   publicContacts: true,
   privateContacts: true,
@@ -76,11 +77,18 @@ vi.mock('@/lib/workspace-helper', () => ({
   normalizeWorkspaceId: async () => 'workspace-1',
 }));
 vi.mock('@/lib/api-auth', () => ({
-  withSessionAuth:
-    (handler: (...args: unknown[]) => Promise<Response>) =>
-    async (request: Request) => {
-      if (!state.authenticated)
+  withSessionAuth: (
+    handler: (...args: unknown[]) => Promise<Response>,
+    options: { allowAppSessionAuth: { targetApp: string[] } }
+  ) => {
+    return async (request: Request) => {
+      if (
+        !state.authenticated ||
+        (state.sessionTarget &&
+          !options.allowAppSessionAuth.targetApp.includes(state.sessionTarget))
+      ) {
         return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       return handler(
         request,
         {
@@ -94,7 +102,8 @@ vi.mock('@/lib/api-auth', () => ({
         },
         { wsId: 'workspace-1' }
       );
-    },
+    };
+  },
 }));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -113,6 +122,7 @@ const search = (query = 'test', limit = '10') =>
 describe('workspace people route', () => {
   beforeEach(() => {
     state.authenticated = true;
+    state.sessionTarget = null;
     state.member = true;
     state.publicContacts = true;
     state.privateContacts = true;
@@ -121,6 +131,13 @@ describe('workspace people route', () => {
     state.filters = [];
     state.conditions = [];
     state.tables = [];
+  });
+
+  it('admits Wiki sessions to the workspace people search', async () => {
+    state.sessionTarget = 'wiki';
+    expect((await search()).status).toBe(200);
+    state.member = false;
+    expect((await search()).status).toBe(404);
   });
 
   it('leaves unauthenticated requests to the session boundary without data reads', async () => {

@@ -131,7 +131,7 @@ const PROTECTED_TRIGGERS = {
   'mind-cloudflare.yaml': '72e9629135c6a13c',
   'teach-cloudflare.yaml': 'b37341dc49021b0b',
   'whiteboards-cloudflare.yaml': 'f3ba815e26c0262d',
-  'wiki-cloudflare.yaml': '44136fa355b3678a',
+  'wiki-cloudflare.yaml': '36d2e4306cec5f38',
   'workspace-cloudflare.yaml': '9708b26510aea8f6',
 };
 

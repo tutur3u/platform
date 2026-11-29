@@ -145,6 +145,7 @@ export const GET = withSessionAuth<{ wsId: string }>(
         'tasks',
         'meet',
         'contacts',
+        'wiki',
         ...(process.env.ENABLE_FINANCE_BILL_SPLITS === 'true'
           ? ['finance' as const]
           : []),

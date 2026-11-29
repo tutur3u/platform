@@ -13,6 +13,8 @@ test(
       for (const path of [
         '/',
         '/vi/acme/handbook/intro/_history?ref=a%20b&ref=c',
+        '/acme.corp',
+        '/en/acme.corp/handbook',
         '/__native-smoke-missing__',
       ]) {
         const response = await call(

@@ -18,6 +18,7 @@ export default defineBridgeAppConfig({
     mountHosts: profile.mountHosts,
     basePath: '/wiki',
     isolation: { ownedCookies: ['NEXT_LOCALE'] },
+    proxyAllMountedPaths: true,
     unknownHost: 'reject',
   },
   worker: { workersDev: false },

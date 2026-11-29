@@ -90,5 +90,8 @@ export const proxy = withCanonicalLocaleCookie(handleProxy, {
 });
 
 export const config = {
-  matcher: ['/((?!assets/|.*\\..*).*)', '/api/:path*'],
+  matcher: [
+    '/((?!(?:assets|_next/static|_next/image)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|site\\.webmanifest)$).*)',
+    '/api/:path*',
+  ],
 };

@@ -1,9 +1,8 @@
 import 'server-only';
 
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@tuturuuu/supabase/next/server';
+import type { Database } from '@tuturuuu/types/db';
 import {
   resolveWikiSpaceAccess,
   type WikiSpaceAccess,
@@ -45,20 +44,17 @@ export async function loadWikiWorkspaceViewer({
   wsId: string;
   userId: string | null;
   request?: Request;
-  /**
-   * A user verified by an app-session bearer. Membership and permissions are
-   * then read for this id with the admin client, since no cookie session
-   * exists to scope a request client.
-   */
-  principal?: { id: string; email: string | null };
+  /** Verified app session for membership and permission checks. */
+  principal?: {
+    user: { id: string; email: string | null };
+    supabase: SupabaseClient<Database>;
+  };
 }): Promise<WikiWorkspaceViewer> {
   if (!userId)
     return { userId: null, workspaceMember: false, canManageDocuments: false };
-  if (principal && principal.id !== userId)
+  if (principal && principal.user.id !== userId)
     throw new WikiAccessError(401, 'Unauthorized');
-  const supabase = principal
-    ? await createAdminClient({ noCookie: true })
-    : await createClient(request);
+  const supabase = principal?.supabase ?? (await createClient(request));
   const membership = await verifyWorkspaceMembershipType({
     wsId,
     userId,
@@ -70,7 +66,7 @@ export async function loadWikiWorkspaceViewer({
     return { userId, workspaceMember: false, canManageDocuments: false };
   const permissions = await getPermissions({
     wsId,
-    ...(principal ? { user: principal } : request && { request }),
+    ...(principal ? { user: principal.user } : request && { request }),
   });
   return {
     userId,

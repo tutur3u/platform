@@ -35,6 +35,7 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
   getAppSessionTokenFromRequest: mocks.getAppSessionTokenFromRequest,
   hasSupportedSupabaseAuthCookie: mocks.hasSupportedSupabaseAuthCookie,
   verifyAppSessionRequestWithToken: mocks.verifyAppSessionRequest,
+  WEB_APP_SESSION_COOKIE_NAME: 'tuturuuu_web_app_session',
 }));
 
 vi.mock('@tuturuuu/auth/cli-session', () => ({

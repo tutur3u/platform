@@ -1,7 +1,15 @@
+import {
+  APP_LOGOUT_COOKIE_NAME,
+  APP_SESSION_COOKIE_NAME,
+} from '@tuturuuu/auth/app-session';
 import { createClient as createSupabase } from '@supabase/supabase-js';
 import { beforeEach, vi } from 'vitest';
 
+export const supabaseAuthCookie = 'sb-wiki-fixture-auth-token';
+
 const mocks = vi.hoisted(() => ({
+  checkSuspension: vi.fn(),
+  isCurrentlySuspended: vi.fn(),
   createClient: vi.fn(),
   featureFlag: vi.fn(),
   getMembership: vi.fn(),
@@ -16,14 +24,15 @@ export function wikiFixtureMocks() {
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: async (client: {
-    token: string | null;
-  }) => ({
-    user: client.token === 'Bearer fixture' ? { id: 'actor' } : null,
+  resolveAuthenticatedSessionUser: async (client: { signedIn: boolean }) => ({
+    user: client.signedIn ? { id: 'actor' } : null,
     authError: null,
   }),
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
+vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => ({
+  getBearerAccessToken: (
+    await importOriginal<typeof import('@tuturuuu/supabase/next/server')>()
+  ).getBearerAccessToken,
   createClient: mocks.createClient,
   createAdminClient: async () =>
     createSupabase('https://wiki-db.example', 'service-fixture', {
@@ -39,6 +48,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 }));
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.featureFlag,
+}));
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: mocks.checkSuspension,
+  isUserCurrentlySuspended: mocks.isCurrentlySuspended,
 }));
 
 export const wsId = 'ab104281-a1d3-48c7-ac77-052904f728ed';
@@ -167,21 +180,39 @@ beforeEach(() => {
   storedSpaces = spaces;
   storedPages = [page, hiddenPage];
   rpcStatus = [];
-  mocks.createClient.mockImplementation(async (req: Request) => ({
-    token: req.headers.get('authorization'),
-    // Session-scoped display-name lookups (user_private_details).
-    from: () => ({
-      select: () => ({
-        in: async (_column: string, ids: string[]) => ({
-          data: ids.map((user_id) => ({
-            user_id,
-            full_name: `Name ${user_id}`,
-          })),
-          error: null,
+  mocks.checkSuspension.mockResolvedValue({ suspended: false });
+  mocks.isCurrentlySuspended.mockResolvedValue(false);
+  mocks.createClient.mockImplementation(async (req: Request) => {
+    const bearer = req.headers.get('authorization');
+    const cookies = (req.headers.get('cookie') ?? '')
+      .split(';')
+      .map((part) => part.trim());
+    const isolated =
+      bearer?.startsWith('Bearer ttr_app_') ||
+      cookies.includes(`${APP_LOGOUT_COOKIE_NAME}=1`) ||
+      cookies.some((cookie) =>
+        cookie.startsWith(`${APP_SESSION_COOKIE_NAME}=`)
+      );
+    return {
+      signedIn:
+        !isolated &&
+        (bearer === 'Bearer fixture' ||
+          bearer === 'Bearer eyJ.supabase.fixture' ||
+          cookies.includes(`${supabaseAuthCookie}=session`)),
+      // Session-scoped display-name lookups (user_private_details).
+      from: () => ({
+        select: () => ({
+          in: async (_column: string, ids: string[]) => ({
+            data: ids.map((user_id) => ({
+              user_id,
+              full_name: `Name ${user_id}`,
+            })),
+            error: null,
+          }),
         }),
       }),
-    }),
-  }));
+    };
+  });
   mocks.getMembership.mockResolvedValue({ ok: true });
   mocks.getPermissions.mockResolvedValue({ containsPermission: () => false });
   mocks.featureFlag.mockResolvedValue(true);

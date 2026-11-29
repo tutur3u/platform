@@ -48,8 +48,14 @@ The regression belongs alongside the Documents entry test in
    Copy `src/app/api/auth/{verify-app-token,refresh-app-session}/route.ts`
    with the same key. The shared bridge refuses these writers on an apex
    mount. Keep the app-scoped account and login return targets consistent.
+   Use explicit static prefixes and filenames in the proxy matcher so
+   dotted workspace or item paths still run auth. Set
+   `mounts.proxyAllMountedPaths: true` in `start-bridge.config.ts` to run
+   the proxy for every mounted request outside the emitted asset boundary.
 3. Copy `src/app/[locale]/{layout,page}.tsx` for the shell and default
-   workspace entry. Put the feature pages in
+   workspace entry. In the entry and authenticated server pages, call
+   `await connection()` before resolving the session or reading data.
+   Put the feature pages in
    `src/app/[locale]/(dashboard)/[wsId]/`, keeping app-specific components
    with their routes and reusable editor components in `packages/ui`.
    Build hrefs relative to the app root. Use locale-aware navigation, and
@@ -99,8 +105,14 @@ The regression belongs alongside the Documents entry test in
   `packages/utils/src/portless.ts`. Update
   `scripts/check-internal-app-auth.js` for the directory, target, proxy and
   URL constants. Add the key to
-  `apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts` and allow it
-  explicitly on Web endpoints that take subdomain app credentials. Extend
+  `apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts` and to
+  `ALL_SATELLITE_APP_SESSION_TARGETS` in
+  `apps/web/src/lib/api-auth-audiences.ts` for shared shell endpoints. For
+  the people picker, add the key to
+  `allowAppSessionAuth.targetApp` in
+  `apps/web/src/app/api/v1/workspaces/[wsId]/people/route.ts`. Allow the
+  key explicitly on the owning Web endpoints and keep their membership,
+  permissions and user-suspension checks. Extend
   the latest definition of `private.cross_app_internal_app_names()` in an
   additive SQL migration with an exact rollback. Use the Wiki migration
   `20261129212000_wiki_cross_app_token_audience.sql` as the shape. Preserve
@@ -123,6 +135,12 @@ The regression belongs alongside the Documents entry test in
   and its local origin to the assertions in
   `packages/utils/src/__tests__/app-url.test.ts`. Add the active-mount and
   fallback URL cases in `packages/utils/src/launchable-apps.test.ts`.
+- Register the new directory in
+  `packages/utils/src/commercial-comparison.ts` and supply its
+  `commercialComparison.apps` and `commercialComparison.features` labels in
+  `apps/web/messages/{en,vi}.json` and
+  `apps/marketing/messages/{en,vi}.json`. Match the row's availability to the
+  app's release state.
 - Extend `apps/web/src/lib/office-legacy-redirect.ts` with the app's legacy
   path and an active-mount check. Map `/{wsId}/documents/**` to
   `/docs/{wsId}/**`, `/{wsId}/office/slides/**` to `/slides/{wsId}/**` and
@@ -138,7 +156,11 @@ The regression belongs alongside the Documents entry test in
 - Extend the gateway's locale-root aliases in `apps/gateway/src/worker.ts`
   and `apps/gateway/src/office-mount.test.ts`. Use distinct exact path
   exclusions in `apps/gateway/src/mount-web-paths.ts` for any Web-owned
-  public share paths. Reserve the product's mount and public path segments
+  public share paths. Apply the gateway's shared canonicalization before
+  deciding ownership. Test equivalent paths with repeated slashes, valid
+  percent-escapes and case variants, and assert that malformed escapes,
+  encoded separators and dot-segments cannot select a satellite binding.
+  Reserve the product's mount and public path segments
   in `packages/utils/src/workspace-handle.ts` and its tests. Where a public
   path overlaps a historical workspace handle, keep an explicit app-first
   locale in compatibility redirects, navigation and launcher URLs. A mount is
@@ -204,7 +226,9 @@ The regression belongs alongside the Documents entry test in
   `ttr resources run -- bun check:changed` gate. Require redirect tests for
   both locales, membership denial before data rendering, share entry/reader
   parity, full callback return URL preservation, and mounted cookie
-  isolation. In staging, check authenticated editor flows in both locales,
+  isolation. Include dotted workspace paths at the subdomain and apex
+  mount in the emitted auth tests. In staging, check authenticated editor
+  flows in both locales,
   MFA, logout, denied workspaces and the expected `x-tuturuuu-runtime`
   header.
 - Cutover needs release-authority approval for staging providers, domains,

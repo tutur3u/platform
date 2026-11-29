@@ -163,14 +163,18 @@ revisions and reconciling only stale derived fields.
 
 The CLI sends its `ttr_app_` app-session bearer. The Wiki API reads that
 token only from the `Authorization` header and verifies it for the CLI target
-app with the `cli:access` scope. App-session cookies never select this path, so
-a browser keeps its Supabase session. A verified CLI user is checked for
-suspension (a failed lookup refuses the request), writes are rate-limited per
-user (120 per minute), and workspace membership, `manage_documents` and space
-roles are checked exactly as for a browser session. Author names shown to a CLI
-caller are limited to members of the route workspace, or to the caller alone
-when the caller is not a workspace member. A bearer that fails verification gets 401 before any Wiki
-read. Regression coverage:
+app with the `cli:access` scope. A `wiki`-audience app session may arrive as a
+bearer or in either app-session cookie. An explicit `ttr_app_` bearer takes
+precedence and returns 401 if verification fails. For other requests, an explicit
+Supabase bearer or a supported Supabase auth cookie takes precedence over
+app-session cookies.
+
+The Wiki API checks CLI and Wiki app actors for suspension on every request and
+returns 500 if the lookup fails. It limits mutations to 120 per minute per actor
+within each session type. Both paths use the verified actor to check workspace
+membership, `manage_documents` and space roles. Author names shown through these
+sessions are limited to members of the route workspace for workspace members
+and to the caller's own name for other viewers. Regression coverage lives in
 `apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-cli-session.test.ts`.
 
 ## EduFest workshop preparation

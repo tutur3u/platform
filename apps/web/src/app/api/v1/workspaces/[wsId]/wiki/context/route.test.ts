@@ -13,7 +13,8 @@ const auth = vi.hoisted(() => ({
   resolve: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/auth/app-session', () => ({
+vi.mock('@tuturuuu/auth/app-session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/auth/app-session')>()),
   getAppSessionClaimsFromRequest: auth.getClaims,
 }));
 vi.mock('@/lib/api-auth', () => ({
@@ -23,6 +24,35 @@ vi.mock('@/lib/api-auth', () => ({
 const mocks = wikiFixtureMocks();
 
 describe('Wiki workspace context', () => {
+  it.each(['web', 'wiki'] as const)(
+    'rejects a suspended %s session before looking up membership',
+    async (session) => {
+      const wiki = session === 'wiki';
+      const actor = wiki ? 'wiki-actor' : 'actor';
+      if (wiki) {
+        auth.getClaims.mockReturnValue({ sub: actor });
+        auth.resolve.mockResolvedValue({
+          ok: true,
+          user: { id: actor },
+          supabase: {},
+        });
+      }
+      const suspension = wiki
+        ? mocks.isCurrentlySuspended
+        : mocks.checkSuspension;
+      if (wiki) mocks.isCurrentlySuspended.mockResolvedValue(true);
+      else mocks.checkSuspension.mockResolvedValue({ suspended: true });
+
+      const denied = await GET(request('context', { auth: !wiki }), context());
+
+      expect(denied.status).toBe(403);
+      expect(denied.headers.get('cache-control')).toBe('private, no-store');
+      expect(suspension).toHaveBeenCalledWith(actor);
+      expect(mocks.getMembership).not.toHaveBeenCalled();
+      expect(mocks.transport).not.toHaveBeenCalled();
+    }
+  );
+
   it('returns 404 to a non-member before querying any Wiki store', async () => {
     mocks.getMembership.mockResolvedValue({
       ok: false,
@@ -45,7 +75,7 @@ describe('Wiki workspace context', () => {
   });
 
   it('uses the verified Wiki actor for subdomain membership and permissions', async () => {
-    const user = { id: 'wiki-actor' };
+    const user = { id: 'wiki-actor', email: null };
     const supabase = {};
     auth.getClaims.mockReturnValue({ sub: user.id });
     auth.resolve.mockResolvedValue({ ok: true, user, supabase });
