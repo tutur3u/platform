@@ -57,8 +57,10 @@ describe('public fetch address policy', () => {
   it.each([
     'TUTURUUU.com.',
     'calendar.tuturuuu.com',
-    'example.workers.dev',
-    'example.pages.dev',
+    'tuturuuu-roadmap.tuturuuu-e89.workers.dev',
+    'tuturuu.com',
+    'app.tuturuuu.vn',
+    'app.tuturuuu.dev',
   ])(
     'blocks platform hostname %s only for opted-in callers',
     async (hostname) => {
@@ -81,15 +83,23 @@ describe('public fetch address policy', () => {
     }
   );
 
-  it('allows external hostnames containing a platform hostname as text', async () => {
-    await expect(
-      resolvePublicUrlRecords(
-        new URL('https://tuturuuu.com.example.org'),
-        { ...validation, blockPlatformHosts: true },
-        async () => records
-      )
-    ).resolves.toEqual(records);
-  });
+  it.each([
+    'tuturuuu.com.example.org',
+    'example.pages.dev',
+    'example.another-account.workers.dev',
+    'example.other-tuturuuu-e89.workers.dev',
+  ])(
+    'allows third-party hostname %s with platform blocking enabled',
+    async (host) => {
+      await expect(
+        resolvePublicUrlRecords(
+          new URL(`https://${host}`),
+          { ...validation, blockPlatformHosts: true },
+          async () => records
+        )
+      ).resolves.toEqual(records);
+    }
+  );
 
   it('strips credentials after crossing origins without changing caller headers', async () => {
     const headers = {

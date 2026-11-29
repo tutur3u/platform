@@ -11,9 +11,16 @@ import {
   parseIpv4Octets,
   parseIpv6Words,
 } from './public-url-policy';
-import { KNOWN_PLATFORM_APEXES } from './workspace-domain-hostnames';
+import {
+  KNOWN_PLATFORM_APEXES,
+  RESERVED_WORKSPACE_DOMAIN_ZONES,
+} from './workspace-domain-hostnames';
 
-const platformZones = [...PLATFORM_HOSTNAME_ZONES, ...KNOWN_PLATFORM_APEXES];
+const platformZones = [
+  ...PLATFORM_HOSTNAME_ZONES,
+  ...KNOWN_PLATFORM_APEXES,
+  ...RESERVED_WORKSPACE_DOMAIN_ZONES,
+];
 const configuredPlatformHosts = [
   ...platformZones,
   ...PRODUCTION_INTERNAL_APP_DOMAINS.map(({ url }) => new URL(url).hostname),

@@ -65,6 +65,42 @@ export const fixturePlugin = {
   },
 };
 
+export const validationErrors = {
+  scheme: 'bad scheme',
+  credentials: 'bad credentials',
+  port: 'bad port',
+  host: 'blocked host',
+  dns: 'blocked DNS',
+};
+export const ipOptionsCases = [
+  ['mappedPublicDefault', '::ffff:8.8.8.8', {}, false],
+  [
+    'mappedPublicAllowed',
+    '::ffff:8.8.8.8',
+    { allowMappedPublicIpv4: true },
+    true,
+  ],
+  [
+    'mappedPrivateDenied',
+    '::ffff:10.0.0.1',
+    { allowMappedPublicIpv4: true },
+    false,
+  ],
+  ['nat64PublicDefault', '64:ff9b::8.8.8.8', {}, false],
+  [
+    'nat64PublicAllowed',
+    '64:ff9b::8.8.8.8',
+    { allowNat64PublicIpv4: true },
+    true,
+  ],
+  [
+    'nat64PrivateDenied',
+    '64:ff9b::10.0.0.1',
+    { allowNat64PublicIpv4: true },
+    false,
+  ],
+];
+
 export const aliasCases = [
   ['publicAlias', 'public-alias.example.com', true, true],
   ['platformAliasBlocked', 'platform-alias.example.com', true, false],

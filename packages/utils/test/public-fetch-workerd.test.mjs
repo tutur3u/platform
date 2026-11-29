@@ -12,7 +12,9 @@ import {
   aliasCases,
   fixturePlugin,
   fixtureResponse,
+  ipOptionsCases,
   origin,
+  validationErrors,
 } from './public-fetch-workerd-egress.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -23,6 +25,10 @@ const platformHosts = [
   'nova.ai.vn',
   'tutur3u.com',
   'app.tutur3u.com',
+  'tuturuu.com',
+  'app.tuturuuu.vn',
+  'app.tuturuuu.dev',
+  'tuturuuu-roadmap.tuturuuu-e89.workers.dev',
   ...Object.values(productionServingTopology).flatMap(
     ({ customDomains, routes }) => [
       ...customDomains,
@@ -33,42 +39,6 @@ const platformHosts = [
 const platforms = [
   ['admin', '2026-10-12', 'apps/admin/void.config.ts'],
   ['web', '2026-11-21', 'apps/web/cloudflare.config.ts'],
-];
-
-const validationErrors = {
-  scheme: 'bad scheme',
-  credentials: 'bad credentials',
-  port: 'bad port',
-  host: 'blocked host',
-  dns: 'blocked DNS',
-};
-const ipOptionsCases = [
-  ['mappedPublicDefault', '::ffff:8.8.8.8', {}, false],
-  [
-    'mappedPublicAllowed',
-    '::ffff:8.8.8.8',
-    { allowMappedPublicIpv4: true },
-    true,
-  ],
-  [
-    'mappedPrivateDenied',
-    '::ffff:10.0.0.1',
-    { allowMappedPublicIpv4: true },
-    false,
-  ],
-  ['nat64PublicDefault', '64:ff9b::8.8.8.8', {}, false],
-  [
-    'nat64PublicAllowed',
-    '64:ff9b::8.8.8.8',
-    { allowNat64PublicIpv4: true },
-    true,
-  ],
-  [
-    'nat64PrivateDenied',
-    '64:ff9b::10.0.0.1',
-    { allowNat64PublicIpv4: true },
-    false,
-  ],
 ];
 
 test.each(ipOptionsCases)(
@@ -164,6 +134,10 @@ function workerEntry(app) {
       ...Object.fromEntries(${JSON.stringify(platformHosts)}.map((host) =>
         [host, () => fetchChatLinkPreview('https://' + host + '/must-not-fetch')]
       )),
+      thirdPartyPages: async () => (await resolvePublicFetchDestination(
+        new URL('https://fixture.pages.dev'), { errors, blockPlatformHosts: true },
+        { signal: AbortSignal.timeout(3500) }
+      )).length,
       platformPreview: () => fetchChatLinkPreview(origin + '/platform-redirect'),
       async preview() {
         const { title, url } = await fetchChatLinkPreview(origin + '/preview#input');
@@ -321,6 +295,7 @@ test.each(platforms)(
             { error: 'preview_url_host_forbidden' },
           ])
         ),
+        thirdPartyPages: { value: 2 },
         platformPreview: { error: 'preview_url_host_forbidden' },
         preview: {
           value: { title: 'Worker preview', url: origin + '/preview-final' },
