@@ -13,7 +13,10 @@ const ASSET = 'https://tuturuuu.com/assets/fixture.js';
 const SESSION = { cookie: 'sb-x-auth-token=fixture' };
 const UPSTREAM_ERROR = 'unpublished upstream diagnostic';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function setup() {
   const entries = new Map<string, Response>();
@@ -148,6 +151,22 @@ describe('upstream cost per request', () => {
     expect(work).toHaveLength(0);
   });
 
+  it('rejects signed-in Marketing asset POST before cache or origin work', async () => {
+    const { handle, upstream, cache, work, ctx } = setup();
+    const request = new Request(ASSET, {
+      method: 'POST',
+      headers: SESSION,
+      body: 'fixture',
+    });
+    const response = await handle(request, MARKETING_ENV, ctx);
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD');
+    expect(upstream).toHaveBeenCalledTimes(0);
+    expect(cache.match).toHaveBeenCalledTimes(0);
+    expect(cache.put).toHaveBeenCalledTimes(0);
+    expect(work).toHaveLength(0);
+  });
+
   it('shares a warm public Marketing asset across anonymous and signed-in GET/HEAD', async () => {
     const { handle, upstream, cache } = setup();
     upstream.mockResolvedValueOnce(new Response('public asset'));
@@ -155,6 +174,8 @@ describe('upstream cost per request', () => {
     expect(miss.headers.get('x-gateway-cache')).toBe('MISS');
     expect(await miss.text()).toBe('public asset');
 
+    const setHeader = vi.spyOn(Headers.prototype, 'set');
+    const deleteHeader = vi.spyOn(Headers.prototype, 'delete');
     for (const method of ['GET', 'HEAD']) {
       const hit = await handle(
         new Request(ASSET, { method, headers: SESSION }),
@@ -164,6 +185,8 @@ describe('upstream cost per request', () => {
       expect(await hit.text()).toBe(method === 'GET' ? 'public asset' : '');
       expect(upstream).toHaveBeenCalledTimes(1);
     }
+    expect(setHeader).not.toHaveBeenCalledWith('x-gateway-hop', '1');
+    expect(deleteHeader).not.toHaveBeenCalledWith('cookie');
     expect(cache.match).toHaveBeenCalledTimes(3);
     expect(cache.put).toHaveBeenCalledTimes(1);
   });

@@ -4,6 +4,11 @@ import { lmsRedirectDestination } from './lms-redirect';
 import { mastermindRedirect } from './mastermind-redirect';
 import { matchMountWebPath } from './mount-web-paths';
 import { hasAmbiguousOriginPath, originRequest } from './origin-request';
+import {
+  rewriteLinkHeader,
+  rewriteLocation,
+  withPublicLink,
+} from './origin-response-headers';
 import { serviceWorkerScriptRefusal } from './service-worker-scripts';
 import {
   HOP_HEADER,
@@ -22,7 +27,6 @@ import {
   freshness,
   isStorable,
   localeBucket,
-  marketingAssetRequest,
   STALE_SECONDS,
   type StoreDecision,
 } from './cache-rules';
@@ -32,6 +36,8 @@ import {
   matchRoute,
   type RouteMatch,
 } from './manifest';
+
+export { rewriteLinkHeader, rewriteLocation } from './origin-response-headers';
 
 export interface Env {
   /** Explicit deployment robots override, including cached Marketing pages. */
@@ -248,119 +254,6 @@ function chooseOrigin(
 
 const NO_FOLLOW = { redirect: 'manual' } as const;
 
-/** Maps origin-host URLs in a Link header (hreflang alternates) to the public host. */
-/** A copy of the response whose Link header names the public host. */
-function withPublicLink(
-  response: Response,
-  origin: URL,
-  publicHost: string | undefined
-) {
-  const copy = new Response(response.body, response);
-  rewriteLinkHeader(copy, origin, publicHost);
-  return copy;
-}
-
-export function rewriteLinkHeader(
-  response: Response,
-  origin: URL,
-  publicHost: string | undefined
-) {
-  const link = response.headers.get('link');
-  if (!link || !publicHost) return;
-  const escaped = origin.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const rewritten = link.replace(
-    new RegExp(`https?://${escaped}`, 'gi'),
-    `https://${publicHost}`
-  );
-  if (rewritten !== link) response.headers.set('link', rewritten);
-}
-
-/**
- * Absolute origin-host URLs carried in a public-host Location's query (for
- * example the sign-in `returnUrl`) point at the public host instead. Only
- * top-level parameters whose whole value is an origin-host URL change.
- */
-function rewriteOriginQueryUrls(target: URL, origin: URL, publicHost: string) {
-  const raw = target.search.slice(1);
-  if (!raw) return false;
-  let changed = false;
-  // Only the changed parameter is re-encoded; every other byte of the query
-  // (sibling encodings, signatures, duplicate keys, order) is kept verbatim.
-  const segments = raw.split('&').map((segment) => {
-    const equals = segment.indexOf('=');
-    if (equals < 0) return segment;
-    let value: string;
-    try {
-      value = decodeURIComponent(segment.slice(equals + 1).replace(/\+/g, ' '));
-    } catch {
-      return segment;
-    }
-    let nested: URL;
-    try {
-      nested = new URL(value);
-    } catch {
-      return segment;
-    }
-    if (nested.host !== origin.host) return segment;
-    nested.protocol = 'https:';
-    nested.host = publicHost;
-    changed = true;
-    return `${segment.slice(0, equals + 1)}${encodeURIComponent(nested.toString())}`;
-  });
-  if (changed) target.search = `?${segments.join('&')}`;
-  return changed;
-}
-
-/** Maps an origin-host Location (and origin-host URLs in its query) to the public host. */
-export function rewriteLocation(
-  response: Response,
-  origin: URL,
-  publicHost: string | undefined
-) {
-  const location = response.headers.get('location');
-  if (
-    !location ||
-    !publicHost ||
-    response.status < 300 ||
-    response.status > 399
-  ) {
-    return;
-  }
-  let target: URL;
-  let relative = false;
-  try {
-    target = new URL(location);
-  } catch {
-    // A relative Location resolves against the public host; only its query
-    // can still name the origin host.
-    try {
-      target = new URL(location, `https://${publicHost}`);
-      relative = true;
-    } catch {
-      return;
-    }
-  }
-  let changed = false;
-  if (!relative && target.host === origin.host) {
-    target.protocol = 'https:';
-    target.host = publicHost;
-    changed = true;
-  }
-  if (
-    target.host === publicHost &&
-    rewriteOriginQueryUrls(target, origin, publicHost)
-  ) {
-    changed = true;
-  }
-  if (!changed) return;
-  response.headers.set(
-    'location',
-    relative
-      ? `${target.pathname}${target.search}${target.hash}`
-      : target.toString()
-  );
-}
-
 function withGatewayHeader(
   response: Response,
   state: string,
@@ -375,7 +268,7 @@ function withGatewayHeader(
 }
 
 async function proxy(
-  outgoing: Request,
+  prepareOrigin: () => Request,
   origin: URL,
   env: Env,
   state: string,
@@ -383,7 +276,7 @@ async function proxy(
 ) {
   let response: Response;
   try {
-    response = await fetch(outgoing, NO_FOLLOW);
+    response = await fetch(prepareOrigin(), NO_FOLLOW);
   } catch {
     return plain(502, 'gateway origin unreachable');
   }
@@ -437,7 +330,7 @@ function storedCopy(
 
 export function createHandler(deps: HandlerDeps) {
   async function refresh(
-    outgoing: Request,
+    prepareOrigin: () => Request,
     origin: URL,
     key: string,
     options: {
@@ -449,7 +342,7 @@ export function createHandler(deps: HandlerDeps) {
   ) {
     try {
       let response = withPublicLink(
-        await fetch(outgoing, NO_FOLLOW),
+        await fetch(prepareOrigin(), NO_FOLLOW),
         origin,
         publicHost
       );
@@ -541,6 +434,14 @@ export function createHandler(deps: HandlerDeps) {
     const rejected = admitApiPath(request, pathname);
     if (rejected) return rejected;
     const match = matchRoute(pathname, deps.manifest);
+    const marketingAsset = match.routeId === 'marketing-assets';
+    const head = request.method === 'HEAD';
+    if (marketingAsset && request.method !== 'GET' && !head) {
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
+      });
+    }
     const chosen = chooseOrigin(env, deps.manifest, match, request);
     const origin = chosen.url;
     // Web paths go to a flagged and bound family (vinext route table, then
@@ -558,66 +459,71 @@ export function createHandler(deps: HandlerDeps) {
     if (hasAmbiguousOriginPath(request))
       return plain(400, 'invalid gateway forwarding URL');
 
-    const cacheRequest = marketingAssetRequest(request, match);
-    const reason = bypassReason(cacheRequest, match);
-    let outgoing: Request;
-    try {
-      outgoing = originRequest(cacheRequest, origin, env.PUBLIC_HOST);
-    } catch {
-      return plain(502, 'gateway origin unreachable');
-    }
+    const reason = bypassReason(request, match);
     if (reason) {
-      return proxy(outgoing, origin, env, 'BYPASS', {
-        'x-gateway-bypass': reason,
-      });
+      return proxy(
+        () => originRequest(request, origin, env.PUBLIC_HOST, marketingAsset),
+        origin,
+        env,
+        'BYPASS',
+        { 'x-gateway-bypass': reason }
+      );
     }
 
     const options = {
       respectOriginCacheControl:
         env.GATEWAY_RESPECT_ORIGIN_CACHE_CONTROL === 'true',
-      preserveImmutable: match.routeId === 'marketing-assets',
+      preserveImmutable: marketingAsset,
     };
     const isPage = match.cache === 'page';
-    const head = request.method === 'HEAD';
-    // Partition by the locale signals that survive the HTTP hop.
-    const locale = localeBucket(outgoing, match, deps.manifest);
+    let pageRequest: Request | undefined;
+    try {
+      if (isPage) pageRequest = originRequest(request, origin, env.PUBLIC_HOST);
+    } catch {
+      return plain(502, 'gateway origin unreachable');
+    }
+    // Only pages vary by the locale signals that survive the HTTP hop.
+    const locale = pageRequest
+      ? localeBucket(pageRequest, match, deps.manifest)
+      : '-';
     const key = cacheKey(
-      cacheRequest,
+      request,
       chosen.flagged ? `${locale}|marketing` : locale
     );
     const cache = await deps.cache();
     const nowMs = deps.now();
 
     const cached = await cache.match(new Request(key));
-    if (cached) {
-      const storedAt = Number(cached.headers.get(STORED_AT));
-      const state = Number.isFinite(storedAt)
-        ? freshness(storedAt, nowMs)
-        : 'expired';
-      if (state === 'hit') {
-        return servedFromCache(cached, 'HIT', storedAt, nowMs, head, isPage);
-      }
-      if (state === 'stale') {
-        const revalidate = refresh(
-          outgoing,
-          origin,
-          key,
-          options,
-          env.PUBLIC_HOST,
-          isPage
-        );
-        if (ctx) ctx.waitUntil(revalidate);
-        else await revalidate;
-        return servedFromCache(cached, 'STALE', storedAt, nowMs, head, isPage);
-      }
+    const storedAt = Number(cached?.headers.get(STORED_AT));
+    const state = Number.isFinite(storedAt)
+      ? freshness(storedAt, nowMs)
+      : 'expired';
+    if (cached && state === 'hit') {
+      return servedFromCache(cached, 'HIT', storedAt, nowMs, head, isPage);
+    }
+    const prepareOrigin = () =>
+      pageRequest ??
+      originRequest(request, origin, env.PUBLIC_HOST, marketingAsset);
+    if (cached && state === 'stale') {
+      const revalidate = refresh(
+        prepareOrigin,
+        origin,
+        key,
+        options,
+        env.PUBLIC_HOST,
+        isPage
+      );
+      if (ctx) ctx.waitUntil(revalidate);
+      else await revalidate;
+      return servedFromCache(cached, 'STALE', storedAt, nowMs, head, isPage);
     }
 
-    if (head) return proxy(outgoing, origin, env, 'MISS');
+    if (head) return proxy(prepareOrigin, origin, env, 'MISS');
 
     let response: Response;
     try {
       response = withPublicLink(
-        await fetch(outgoing, NO_FOLLOW),
+        await fetch(prepareOrigin(), NO_FOLLOW),
         origin,
         env.PUBLIC_HOST
       );

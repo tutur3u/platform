@@ -63,10 +63,11 @@ change that makes its config compliant.
   (`RSC`, `Next-Router-*`, `Next-Action` headers or `_rsc` parameter). A
   session-like cookie (`sb-*`, names containing `session`, `auth` or `token`,
   `tuturuuu*`, `__Secure-`/`__Host-`) also bypasses page caching. For public
-  Marketing `/assets/` GET and HEAD requests, the gateway removes `Cookie`
-  before cache admission and origin dispatch, so signed-in and anonymous
-  visitors share the same asset entries. Bypassed requests keep their method
-  and body. Redirects are not followed and `Set-Cookie` is returned as sent.
+  Marketing `/assets/` requests, GET and HEAD share the same entries for
+  signed-in and anonymous visitors. Fresh hits skip origin request preparation,
+  and origin requests have `Cookie` removed. Other methods receive `405` with
+  `Allow: GET, HEAD`. Bypassed requests keep their method and body. Redirects
+  are not followed and `Set-Cookie` is returned as sent.
 - **Redirects:** a Marketing `Location` that points at the Marketing origin host
   is rewritten to `PUBLIC_HOST`. Family requests already carry the public host. Marketing robots are finalized against the public ingress URL as described below.
 - **Origin `Cache-Control`:** ignored on cacheable routes by default (dynamic

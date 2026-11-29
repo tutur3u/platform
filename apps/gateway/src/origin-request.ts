@@ -22,7 +22,8 @@ const FORWARDED_PROTO = 'x-forwarded-proto';
 export function originRequest(
   request: Request,
   origin: URL,
-  publicHost: string | undefined
+  publicHost: string | undefined,
+  marketingAsset = false
 ) {
   if (hasAmbiguousOriginPath(request)) {
     throw new TypeError('Invalid gateway forwarding URL');
@@ -37,6 +38,7 @@ export function originRequest(
   if (target.origin !== origin.origin)
     throw new Error('Gateway origin mismatch');
   const outgoing = new Request(target, request);
+  if (marketingAsset) outgoing.headers.delete('cookie');
   stripHttpOriginHeaders(outgoing.headers);
   outgoing.headers.set(HOP_HEADER, '1');
   if (publicHost) {
