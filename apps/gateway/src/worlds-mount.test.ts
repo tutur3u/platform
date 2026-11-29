@@ -25,12 +25,12 @@ class MemoryCache implements CacheLike {
 }
 
 /**
- * The gateway env built from the committed vars and service bindings, so these
- * tests fail when the mount leaves the config. Every binding answers with the
- * name of the Worker it targets; `web` stands for the fallback web family.
+ * The gateway env built from the committed vars and service bindings. Every
+ * binding answers with the name of the Worker it targets; `web` stands for the
+ * fallback web family.
  */
 function committedEnv(
-  overrides: Record<string, ServiceBinding | undefined> = {}
+  overrides: Record<string, ServiceBinding | string | undefined> = {}
 ) {
   const calls: { service: string; request: Request }[] = [];
   const worker = (service: string): ServiceBinding => ({
@@ -51,7 +51,29 @@ function committedEnv(
     ...overrides,
   } as unknown as Env;
   const reached = () => calls.map((call) => call.service);
-  return { env, calls, reached };
+  return { env, calls, reached, worker };
+}
+
+/**
+ * Gateway env with /worlds mounted and bound to `tuturuuu-worlds`, used to
+ * exercise mount routing independently of whether the committed gateway binds
+ * the unpublished Worlds Worker.
+ */
+function mountedWorldsEnv(
+  overrides: Record<string, ServiceBinding | string | undefined> = {}
+) {
+  const { env, calls, reached, worker } = committedEnv();
+  const basePaths = committed.vars.GATEWAY_MOUNTED_PATHS ?? '';
+  const mountedPaths = basePaths.split(',').includes('/worlds')
+    ? basePaths
+    : `${basePaths},/worlds,/worlds/*`;
+  const mounted = {
+    ...env,
+    GATEWAY_MOUNTED_PATHS: mountedPaths,
+    MOUNT_WORLDS: worker('tuturuuu-worlds'),
+    ...overrides,
+  } as unknown as Env;
+  return { env: mounted, calls, reached };
 }
 
 const cache = new MemoryCache();
@@ -71,6 +93,35 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('Committed Worlds fallback (unpublished Worker)', () => {
+  it('omits MOUNT_WORLDS and /worlds paths from the committed gateway config', () => {
+    const patterns = (committed.vars.GATEWAY_MOUNTED_PATHS ?? '')
+      .split(',')
+      .map((entry) => entry.trim());
+    expect(patterns).not.toContain('/worlds');
+    expect(patterns).not.toContain('/worlds/*');
+    expect(
+      committed.services.some((entry) => entry.binding === 'MOUNT_WORLDS')
+    ).toBe(false);
+  });
+
+  it.each([
+    '/worlds',
+    '/worlds/',
+    '/worlds/explore',
+    '/worlds/personal/boards',
+    '/worlds/api/build-info',
+    '/en/worlds',
+    '/vi/worlds',
+  ])('routes %s to the Web family while Worlds is unbound', async (path) => {
+    const { env, reached } = committedEnv();
+    const response = await handle(apex(path), env);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-gateway-cache')).toBe('FAMILY');
+    expect(reached()).toEqual(['web']);
+  });
+});
 
 describe('Worlds mount', () => {
   it.each([
@@ -97,7 +148,7 @@ describe('Worlds mount', () => {
   ])(
     'dispatches %s to the Worlds Worker with its original URL',
     async (path) => {
-      const { env, calls, reached } = committedEnv();
+      const { env, calls, reached } = mountedWorldsEnv();
       const url = `https://tuturuuu.com${path}?ref=a&ref=b%20c`;
       const response = await handle(new Request(url), env);
       expect(await response.text()).toBe('tuturuuu-worlds');
@@ -109,14 +160,14 @@ describe('Worlds mount', () => {
   );
 
   it('dispatches a bare query without a path rewrite', async () => {
-    const { env, calls } = committedEnv();
+    const { env, calls } = mountedWorldsEnv();
     await handle(apex('/worlds?lang=vi'), env);
     expect(calls[0]?.service).toBe('tuturuuu-worlds');
     expect(calls[0]?.request.url).toBe('https://tuturuuu.com/worlds?lang=vi');
   });
 
   it('forwards a mutation unchanged, minus client forwarding headers', async () => {
-    const { env, calls, reached } = committedEnv();
+    const { env, calls, reached } = mountedWorldsEnv();
     const response = await handle(
       apex('/worlds/_serverFn/abc', {
         method: 'POST',
@@ -150,7 +201,7 @@ describe('Worlds mount', () => {
   it.each(['/worlds-team', '/world', '/worldss', '/en/worlds', '/vi/worlds'])(
     'leaves %s with Web',
     async (path) => {
-      const { env, reached } = committedEnv();
+      const { env, reached } = mountedWorldsEnv();
       const response = await handle(apex(path), env);
       expect(response.headers.get('x-gateway-cache')).toBe('FAMILY');
       expect(reached()).toEqual(['web']);
@@ -164,7 +215,7 @@ describe('Worlds mount', () => {
       const upgrade = Object.assign(new Response(), { webSocket: {} });
       Object.defineProperty(upgrade, 'status', { value: 101 });
       const fetch = vi.fn(async (_request: Request) => upgrade);
-      const { env, reached } = committedEnv({ MOUNT_WORLDS: { fetch } });
+      const { env, reached } = mountedWorldsEnv({ MOUNT_WORLDS: { fetch } });
       const request = apex(path, {
         headers: {
           upgrade: 'websocket',
@@ -192,7 +243,7 @@ describe('Worlds mount', () => {
   it.each(['demo.worlds.tuturuuu.com', 'www.tuturuuu.com', 'evil.example'])(
     'mounts nothing on %s',
     async (host) => {
-      const { env, reached } = committedEnv();
+      const { env, reached } = mountedWorldsEnv();
       const response = await handle(
         new Request(`https://${host}/worlds/boards`),
         env
@@ -231,7 +282,7 @@ describe('Worlds mount failure behaviour', () => {
   it.each(paths)(
     'sends %s to the web family while MOUNT_WORLDS is unbound',
     async (path) => {
-      const { env, reached } = committedEnv({ MOUNT_WORLDS: undefined });
+      const { env, reached } = mountedWorldsEnv({ MOUNT_WORLDS: undefined });
       const response = await handle(apex(path), env);
       expect(response.status).toBe(200);
       expect(response.headers.get('x-gateway-cache')).toBe('FAMILY');
@@ -251,7 +302,7 @@ describe('Worlds mount failure behaviour', () => {
             headers: { 'cache-control': 'private, no-store' },
           })
       );
-      const { env, reached } = committedEnv({ MOUNT_WORLDS: { fetch } });
+      const { env, reached } = mountedWorldsEnv({ MOUNT_WORLDS: { fetch } });
       const response = await handle(
         apex(path, {
           method,
@@ -273,7 +324,7 @@ describe('Worlds mount failure behaviour', () => {
     const fetch = vi.fn(async (_request: Request): Promise<Response> => {
       throw new Error('fixture: Worker unavailable');
     });
-    const { env, reached } = committedEnv({ MOUNT_WORLDS: { fetch } });
+    const { env, reached } = mountedWorldsEnv({ MOUNT_WORLDS: { fetch } });
     const response = await handle(apex('/worlds/boards'), env);
     expect(response.status).toBe(502);
     expect(await response.text()).toBe('gateway mounted app unreachable');
