@@ -345,12 +345,18 @@ function activityNavigation(allowed: boolean) {
   return {
     allowed,
     others: [{ userId: 'peer', displayName: 'Peer' }],
+    paused: false,
+    summon: vi.fn(),
     reveal: vi.fn(),
     openPanel: vi.fn(),
   } satisfies ActivityNavigation;
 }
 
 const followSummon = (label: string) => `Follow & Summon for ${label}`;
+const showFollowSummon = (label: string) =>
+  fireEvent.keyDown(screen.getByRole('button', { name: followSummon(label) }), {
+    key: 'Enter',
+  });
 
 it('opens an activity locally with one primary button', () => {
   const navigation = activityNavigation(true);
@@ -362,6 +368,38 @@ it('opens an activity locally with one primary button', () => {
   fireEvent.click(screen.getByRole('button', { name, exact: true }));
   expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
   expect(navigation.openPanel).not.toHaveBeenCalled();
+  expect(navigation.summon).not.toHaveBeenCalled();
+});
+
+it('brings everyone into the activity in one step', () => {
+  const navigation = activityNavigation(true);
+  renderMenu({ navigation });
+  open();
+  showFollowSummon(pollsLabel);
+  fireEvent.click(screen.getByRole('menuitem', { name: a.bring_everyone }));
+  expect(navigation.summon).toHaveBeenCalledWith('everyone', {
+    surface: 'tool',
+    toolId: 'polls',
+  });
+  expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
+  expect(navigation.openPanel).not.toHaveBeenCalled();
+});
+
+it('explains why Bring everyone waits while requests are paced', () => {
+  renderMenu({ navigation: { ...activityNavigation(true), paused: true } });
+  open();
+  showFollowSummon(pollsLabel);
+  const item = screen.getByRole('menuitem', { name: a.bring_everyone });
+  expect(item.getAttribute('aria-disabled')).toBe('true');
+  expect(
+    document.getElementById(item.getAttribute('aria-describedby') ?? '')
+      ?.textContent
+  ).toBe(messages.meet.call.navigation.rate_limited);
+  expect(
+    screen
+      .getByRole('menuitem', { name: a.follow_summon_more })
+      .getAttribute('aria-disabled')
+  ).toBeNull();
 });
 
 it('opens Follow & Summon with the activity after closing Activities', async () => {
@@ -374,11 +412,12 @@ it('opens Follow & Summon with the activity after closing Activities', async () 
     expect(origin).toBe(trigger);
   });
   open();
-  // One entry per activity: no separate Bring everyone, Choose people, Follow.
-  expect(screen.queryByRole('menuitem')).toBeNull();
-  fireEvent.click(
-    screen.getByRole('button', { name: followSummon(pollsLabel) })
-  );
+  showFollowSummon(pollsLabel);
+  // One menu per activity: the shortcut and the full panel.
+  expect(
+    screen.getAllByRole('menuitem').map((item) => item.textContent)
+  ).toEqual([a.bring_everyone, a.follow_summon_more]);
+  fireEvent.click(screen.getByRole('menuitem', { name: a.follow_summon_more }));
   await waitFor(() =>
     expect(navigation.openPanel).toHaveBeenCalledWith(
       { surface: 'tool', toolId: 'polls' },
@@ -397,9 +436,8 @@ it('offers Follow & Summon for the Tuturuuu Whiteboard', async () => {
     collaboration: { programming: action, document: action, board: action },
   });
   open();
-  fireEvent.click(
-    screen.getByRole('button', { name: followSummon(boardLabel) })
-  );
+  showFollowSummon(boardLabel);
+  fireEvent.click(screen.getByRole('menuitem', { name: a.follow_summon_more }));
   await waitFor(() =>
     expect(navigation.openPanel).toHaveBeenCalledWith(
       { surface: 'board' },
@@ -424,5 +462,6 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: `Open ${pollsLabel}` }));
     expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
     expect(navigation.openPanel).not.toHaveBeenCalled();
+    expect(navigation.summon).not.toHaveBeenCalled();
   }
 );

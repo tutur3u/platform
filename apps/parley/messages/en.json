@@ -5026,6 +5026,7 @@
         "all": "All activities",
         "all_description": "What's live and what you can start",
         "back": "Back to call",
+        "bring_everyone": "Bring everyone here",
         "button": "Activities",
         "button_open": "Activities, {count} open",
         "descriptions": {
@@ -5048,6 +5049,7 @@
           "upskii": "Present a lesson or assessment from Upskii",
           "whiteboard": "Draw and explain on a shared board"
         },
+        "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",
         "groups": {
           "create": "Create together",

@@ -189,9 +189,17 @@ it('opens the same panel from an activity and returns focus to Activities', asyn
   const entry = screen.getByRole('button', {
     name: `Follow & Summon for ${call.polls.title}`,
   });
-  // One entry per activity; the old three-row menu is gone.
-  expect(screen.queryByRole('menuitem')).toBeNull();
-  fireEvent.click(entry);
+  fireEvent.keyDown(entry, { key: 'Enter' });
+  // One menu per activity: the Bring everyone here shortcut and the panel.
+  expect(
+    screen.getAllByRole('menuitem').map((item) => item.textContent)
+  ).toEqual([
+    call.activities.bring_everyone,
+    call.activities.follow_summon_more,
+  ]);
+  fireEvent.click(
+    screen.getByRole('menuitem', { name: call.activities.follow_summon_more })
+  );
 
   const panel = await screen.findByRole('dialog', { name: title });
   expect(panel.contains(document.activeElement)).toBe(true);

@@ -2103,14 +2103,17 @@ Scope: admitted participants of one Meet or Parley room, on the web. Follow &
 Summon moves people between the room's surfaces: the stage, Co-Programming,
 the live document, the whiteboard and any tool panel. It never changes
 admission, media, or tool access. Product decision (2026-11-29): Follow and
-Summon are one feature with **one entry and one panel**; they were two rows
-under "Guide the room" plus three items per activity before.
+Summon are one feature with **one entry and one panel**, plus one shortcut
+per activity.
 
 - **Entry.** One **Follow & Summon** row in the dock's More menu, for everyone.
   In the Activities picker, an activity's Open control has one adjacent
-  **Follow & Summon** button for hosts and co-hosts with someone else in the
-  call; it opens the activity here, then the same panel with that activity as
-  the Summon destination. No other Follow or Summon controls exist.
+  **Follow & Summon** menu for hosts and co-hosts with someone else in the
+  call: **Bring everyone here** opens the activity here and summons everyone
+  into it in one step, and **Follow & Summon…** opens it here, then the same
+  panel with that activity as the Summon destination. Bring everyone here
+  waits, with the reason shown, while the sender is paced. No other Follow or
+  Summon controls exist.
 - **Panel for hosts and co-hosts.** Pick everyone or chosen people once, then
   **Present** (they follow your view until you stop) or **Summon** (move them
   once). Summon goes to **your view** or to an activity open on your stage; for
@@ -2165,7 +2168,8 @@ rejoin, auto-follow, who follows whom),
 `use-stage-navigation.test.tsx` (placements and the shared activity opener),
 [call-more-menu.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx)
 (one entry, one panel) and
-[activities-dialog.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/activities-dialog.test.tsx).
+[activities-dialog.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/activities-dialog.test.tsx)
+(the per-activity menu, Bring everyone here and its pacing reason).
 
 #### Follow mode
 

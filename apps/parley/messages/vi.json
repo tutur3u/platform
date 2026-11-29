@@ -5026,6 +5026,7 @@
         "all": "Tất cả hoạt động",
         "all_description": "Hoạt động đang diễn ra và hoạt động bạn có thể bắt đầu",
         "back": "Quay lại cuộc gọi",
+        "bring_everyone": "Đưa mọi người đến đây",
         "button": "Hoạt động",
         "button_open": "Hoạt động, {count} đang mở",
         "descriptions": {
@@ -5048,6 +5049,7 @@
           "upskii": "Trình bày bài học hoặc bài kiểm tra từ Upskii",
           "whiteboard": "Vẽ và giải thích trên bảng chung"
         },
+        "follow_summon_more": "Theo dõi & Triệu tập…",
         "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
         "groups": {
           "create": "Cùng sáng tạo",
