@@ -91,7 +91,8 @@ export async function runInFreshContainer(
   input: GuestInput,
   deadline: number,
   signal?: AbortSignal,
-  mayExecute: () => Promise<boolean> = async () => true
+  mayExecute: () => Promise<boolean> = async () => true,
+  onStart?: () => void
 ): Promise<GuestResult> {
   if (container.running) throw new Error('Playground slot is not clean');
   const image = container.images.toolchain;
@@ -108,6 +109,7 @@ export async function runInFreshContainer(
       enableInternet: false,
       instance: 'standard-1',
     });
+    onStart?.();
     const expiration = new Promise<never>((_, reject) => {
       abort = () => {
         cancelled = true;

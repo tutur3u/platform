@@ -157,8 +157,8 @@ const identity = { ownerId: OWNER, projectId: PROJECT, meetingId: MEETING };
 const tickets = ['s'.repeat(64), 'e'.repeat(64)];
 
 // Keep first: the cold-isolate flag is module state, set by the first guest.
-async function guestLogs(t, runId) {
-  const fx = setup(t);
+async function guestLogs(t, runId, options) {
+  const fx = setup(t, options);
   const lines = [];
   const original = console.info;
   console.info = (line) => lines.push(JSON.parse(line));
@@ -173,6 +173,13 @@ async function guestLogs(t, runId) {
 }
 
 test('a Run logs its guest timing and whether the isolate was cold', async (t) => {
+  const guest = containerFixture();
+  delete guest.container.images.toolchain;
+  const [unavailable] = await guestLogs(t, 'run-unavailable', { guest });
+  assert.equal(guest.calls.start, 0);
+  assert.equal(unavailable.outcome, 'error');
+  assert.equal(unavailable.firstInIsolate, false);
+
   // This is the first guest this isolate starts.
   const [first] = await guestLogs(t, 'run-first');
   assert.deepEqual(Object.keys(first).sort(), [

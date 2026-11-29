@@ -81,8 +81,7 @@ export default defineConfig({
     // every route still requires its bearer secret.
     workersDev: staging,
     previewUrls: false,
-    // Worker logs carry only the runId, colo and guest timing events; the
-    // per-invocation request log is off to keep the volume and cost bounded.
+    // Keep application telemetry and diagnostics with request invocation logs off.
     observability: {
       enabled: true,
       logs: { enabled: true, invocationLogs: false },

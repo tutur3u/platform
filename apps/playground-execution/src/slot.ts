@@ -158,15 +158,18 @@ export class PlaygroundSlot extends DurableObject<Env> {
       if (!(await coordinator(this.env).mayExecute(claim))) return;
       if (stop.signal.aborted || !this.ctx.container) return;
       const guestStarted = Date.now();
-      const firstInIsolate = !isolateServed;
-      isolateServed = true;
+      let firstInIsolate = false;
       try {
         result = await runInFreshContainer(
           this.ctx.container,
           input,
           claim.deadline,
           stop.signal,
-          () => coordinator(this.env).mayExecute(claim)
+          () => coordinator(this.env).mayExecute(claim),
+          () => {
+            firstInIsolate = !isolateServed;
+            isolateServed = true;
+          }
         );
       } finally {
         // Always logged, so a guest that never finishes (the deadline, a Stop or
