@@ -117,6 +117,9 @@ const allowedSatelliteLocalApiRoutes = new Set([
   // budgets, adaptive abuse scoring, sealed single-use challenges and passes.
   'apps/meet/src/app/api/meet-call/[meetingId]/guest/human-check/route.ts',
   'apps/meet/src/app/api/meet-call/[meetingId]/guest/human-check/verify/route.ts',
+  // Meet QA guest issuance and revocation require API-only bearer auth for
+  // verified root staff operators with manage_qa_test_users.
+  'apps/meet/src/app/api/meet-call/[meetingId]/guest/qa-session/route.ts',
   // Meet room services use app-session auth plus the signed Durable Object admission/admin policy.
   'apps/meet/src/app/api/meet-call/[meetingId]/assistant/route.ts',
   // Requester-only AI: no room history or room publication.

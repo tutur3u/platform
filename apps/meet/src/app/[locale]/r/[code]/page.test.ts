@@ -1,6 +1,7 @@
 import { encodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { Children, isValidElement } from 'react';
+import { assert, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
@@ -29,6 +30,14 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/guest-access', () => ({
   resolveMeetGuestJoin: mocks.guestJoin,
   meetGuestTurnstileSiteKey: () => 'site-key',
 }));
+vi.mock(
+  '@tuturuuu/meet-core/features/call/server/guest-verification-override',
+  () => ({
+    resolveMeetGuestVerificationPolicy: async () => ({
+      verificationRequired: true,
+    }),
+  })
+);
 vi.mock('@tuturuuu/meet-core/features/call/components/guest-join', () => ({
   MeetGuestJoin: () => null,
 }));
@@ -87,8 +96,9 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   },
 }));
 
-import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { AccountRequiredInvite } from '@tuturuuu/meet-core/features/call/components/meeting-public-invite';
+import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import RoomPage from './page';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -97,7 +107,13 @@ const actorId = '00000000-0000-4000-8000-000000000002';
 function callResult(result: Awaited<ReturnType<typeof RoomPage>>) {
   if (result.type === WorkspaceVisibilityProvider) {
     expect(result.props.actorId).toBe(actorId);
-    return result.props.children;
+    const { children } = result.props;
+    if (!Array.isArray(children)) return children;
+    const call = Children.toArray(children)
+      .filter(isValidElement)
+      .find((child) => child.type === CallShell);
+    assert(call, 'Expected the call shell inside the visibility provider');
+    return call;
   }
   return result;
 }
