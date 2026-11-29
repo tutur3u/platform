@@ -1091,6 +1091,27 @@
     "title": "Parent invitation",
     "unavailable": "This invitation has expired, was already used or was withdrawn. Ask the school to send a new one."
   },
+  "parentLinks": {
+    "accepted": "Link accepted. You can now follow this learner's progress.",
+    "accepting": "Accepting...",
+    "cancel": "Cancel",
+    "confirm": "Yes, accept",
+    "confirmDescription": "Accept only if you are {learner}'s parent or guardian. {school} will let you view their progress in Learn, read-only.",
+    "confirmTitle": "Link with {learner}?",
+    "description": "Schools asked to link these learners to your account. Nothing is shared until you accept.",
+    "empty": "No learner links are waiting for you.",
+    "failed": "We could not accept this link. Try again.",
+    "from": "{school} · {date}",
+    "loadFailed": "We could not load your learner links.",
+    "open": "Open Learn",
+    "retry": "Try again",
+    "review": "Review",
+    "title": "Learner links",
+    "unavailable": "This link is no longer available. Ask the school to send a new one.",
+    "unnamedLearner": "Unnamed learner",
+    "unnamedSchool": "Education workspace",
+    "unverifiable": "The learner's account changed after this was sent. Ask the school to send a new link."
+  },
   "practice": {
     "again": "Try again",
     "correct": "Correct",

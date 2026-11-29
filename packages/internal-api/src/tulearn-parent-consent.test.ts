@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { acceptTulearnParentInvite, acceptTulearnParentLink } from './tulearn';
+import {
+  acceptTulearnParentInvite,
+  acceptTulearnParentLink,
+  listTulearnParentPendingLinks,
+} from './tulearn';
 
 const link = { id: 'link-1', status: 'active' };
 
@@ -32,4 +36,20 @@ it('posts to the parent link accept route', async () => {
   );
   const init = fetch.mock.calls[0]?.[1] as RequestInit;
   expect(init.method).toBe('POST');
+});
+
+it('lists the parent pending links without a workspace segment', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ links: [] }));
+  await expect(
+    listTulearnParentPendingLinks({
+      baseUrl: 'https://synthetic.invalid',
+      fetch,
+    })
+  ).resolves.toEqual({ links: [] });
+
+  expect(fetch.mock.calls[0]?.[0]).toBe(
+    'https://synthetic.invalid/api/v1/tulearn/parent-links'
+  );
+  const init = fetch.mock.calls[0]?.[1] as RequestInit;
+  expect(init.method ?? 'GET').toBe('GET');
 });

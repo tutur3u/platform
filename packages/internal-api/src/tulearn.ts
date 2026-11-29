@@ -384,6 +384,26 @@ export async function acceptTulearnParentLink(
   );
 }
 
+export interface TulearnParentPendingLink {
+  createdAt: string;
+  id: string;
+  learnerName: string | null;
+  verifiable: boolean;
+  workspaceId: string;
+  workspaceName: string | null;
+}
+
+/** Parent-only: the signed-in parent's own links awaiting their acceptance. */
+export async function listTulearnParentPendingLinks(
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(withLearnApiBaseUrl(options));
+  return client.json<{ links: TulearnParentPendingLink[] }>(
+    '/api/v1/tulearn/parent-links',
+    { cache: 'no-store' }
+  );
+}
+
 export async function listTulearnAssignments(
   workspaceId: string,
   studentId?: string | null,

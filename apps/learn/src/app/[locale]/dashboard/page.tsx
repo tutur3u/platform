@@ -6,11 +6,13 @@ import {
 import { runtimeAppBase } from '@tuturuuu/start-bridge/app-url';
 import { headers } from 'next/headers';
 import { NoWorkspaceState } from '@/components/learner-shell';
+import { ParentPendingLinks } from '@/components/parent-pending-links';
 import { redirect } from '@/i18n/navigation';
 import {
   getLearnRenderBootstrap,
   isLearnBootstrapAuthFailure,
 } from '@/lib/render-bootstrap';
+import { loadParentPendingLinks } from '@/lib/render-parent-links';
 
 export const unstable_instant = false;
 
@@ -42,7 +44,10 @@ export default async function DashboardEntryPage({
 
   const workspaceId = bootstrap?.workspaces[0]?.id;
   if (!workspaceId) {
-    const invitations = await getPendingWorkspaceInvitations(requestHeaders);
+    const [invitations, parentLinks] = await Promise.all([
+      getPendingWorkspaceInvitations(requestHeaders),
+      loadParentPendingLinks(),
+    ]);
 
     if (invitations.length > 0) {
       return (
@@ -51,6 +56,11 @@ export default async function DashboardEntryPage({
           invitations={invitations}
         />
       );
+    }
+
+    // A parent with no accepted link yet lands on the links awaiting consent.
+    if (parentLinks.kind === 'ready') {
+      return <ParentPendingLinks state={parentLinks} />;
     }
 
     return <NoWorkspaceState />;

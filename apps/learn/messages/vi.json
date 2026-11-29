@@ -1091,6 +1091,27 @@
     "title": "Lời mời phụ huynh",
     "unavailable": "Lời mời này đã hết hạn, đã được sử dụng hoặc đã bị thu hồi. Hãy nhờ nhà trường gửi lời mời mới."
   },
+  "parentLinks": {
+    "accepted": "Đã chấp nhận liên kết. Bạn có thể theo dõi tiến độ của học viên này.",
+    "accepting": "Đang chấp nhận...",
+    "cancel": "Hủy",
+    "confirm": "Đồng ý",
+    "confirmDescription": "Chỉ chấp nhận nếu bạn là phụ huynh hoặc người giám hộ của {learner}. {school} sẽ cho phép bạn xem tiến độ của học viên trong Learn ở chế độ chỉ đọc.",
+    "confirmTitle": "Liên kết với {learner}?",
+    "description": "Các trường đã đề nghị liên kết những học viên này với tài khoản của bạn. Không có thông tin nào được chia sẻ cho đến khi bạn chấp nhận.",
+    "empty": "Không có liên kết học viên nào đang chờ bạn.",
+    "failed": "Không thể chấp nhận liên kết này. Hãy thử lại.",
+    "from": "{school} · {date}",
+    "loadFailed": "Không thể tải các liên kết học viên của bạn.",
+    "open": "Mở Learn",
+    "retry": "Thử lại",
+    "review": "Xem xét",
+    "title": "Liên kết học viên",
+    "unavailable": "Liên kết này không còn khả dụng. Hãy đề nghị trường gửi liên kết mới.",
+    "unnamedLearner": "Học viên chưa có tên",
+    "unnamedSchool": "Không gian giáo dục",
+    "unverifiable": "Tài khoản của học viên đã thay đổi sau khi liên kết được gửi. Hãy đề nghị trường gửi liên kết mới."
+  },
   "practice": {
     "again": "Thử lại",
     "correct": "Chính xác",
