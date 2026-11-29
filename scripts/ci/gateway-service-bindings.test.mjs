@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   productionAppExclusions,
   productionPublicationPolicy,
@@ -8,13 +11,32 @@ import {
   cloudflareProductionTargets,
   vercelWorkflowTargets,
 } from '../../tuturuuu.ts';
-import { readCommittedConfig } from '../active-app-mounts.mjs';
+import {
+  parseJsonc,
+  readCommittedConfig,
+  readRedirectConfig,
+} from '../active-app-mounts.mjs';
 import { PRODUCTION_FLEET } from './production-fleet.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
+const GATEWAY_DIR = fileURLToPath(
+  new URL('../../apps/gateway', import.meta.url)
+);
+
 // Shrink-only allowlist of already-live legacy Workers whose native cutover is
-// held in the publication policy. Never add an unpublished Worker here.
-const EXISTING_LIVE_HELD_WORKERS = new Set(['contacts']);
+// held in the publication policy (`tuturuuu-contacts`, `tuturuuu-drive`). Never
+// add an unpublished Worker here.
+const EXISTING_LIVE_HELD_WORKERS = new Set(['contacts', 'drive']);
+
+export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
+  return readdirSync(dir)
+    .filter((entry) => entry.endsWith('.jsonc'))
+    .sort()
+    .map((entry) => ({
+      name: entry,
+      path: join(dir, entry),
+    }));
+}
 
 function buildPublishedTargetMap() {
   const targets = new Map();
@@ -37,9 +59,10 @@ function buildPublishedTargetMap() {
 }
 
 /**
- * Verifies every service binding in the gateway config references a Worker
- * admitted to production publication, and every mounted path pairs with its
- * service binding so deploys never fail on an unpublished Worker.
+ * Verifies every service binding in a gateway Worker config references a Worker
+ * admitted to production publication, every mounted path pairs with its
+ * service binding, and every active subdomain redirect app has a matching
+ * APP_<APP> binding so deploys never fail on an unpublished Worker.
  */
 export function gatewayServiceBindingProblems(config, registry = {}) {
   const targets = registry.targets ?? buildPublishedTargetMap();
@@ -53,8 +76,13 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
+  const redirectApps = String(config?.vars?.SUBDOMAIN_REDIRECT_APPS ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 
   const boundMountNames = new Set();
+  const boundAppNames = new Set();
   for (const entry of services) {
     const { binding, service } = entry ?? {};
     if (typeof binding !== 'string' || typeof service !== 'string') {
@@ -65,6 +93,9 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     }
     if (binding.startsWith('MOUNT_')) {
       boundMountNames.add(binding);
+    }
+    if (binding.startsWith('APP_')) {
+      boundAppNames.add(binding);
     }
 
     const target = targets.get(service);
@@ -127,12 +158,32 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     }
   }
 
+  for (const app of redirectApps) {
+    const expectedBinding = `APP_${app.replace(/-/gu, '_').toUpperCase()}`;
+    if (!boundAppNames.has(expectedBinding)) {
+      problems.push(
+        `SUBDOMAIN_REDIRECT_APPS lists ${app} without service binding ${expectedBinding}`
+      );
+    }
+  }
+
   return problems;
 }
 
-test('committed gateway config binds only Workers admitted to production publication', () => {
-  const committed = readCommittedConfig(false);
-  assert.deepEqual(gatewayServiceBindingProblems(committed), []);
+test('every committed gateway Worker config binds only Workers admitted to production publication', () => {
+  const configs = listGatewayWorkerConfigFiles();
+  assert.ok(
+    configs.length >= 2,
+    `expected at least 2 gateway Worker configs, found ${configs.length}`
+  );
+  for (const { name, path } of configs) {
+    const parsed = parseJsonc(readFileSync(path, 'utf8'));
+    assert.deepEqual(
+      gatewayServiceBindingProblems(parsed),
+      [],
+      `unexpected service binding problems in apps/gateway/${name}`
+    );
+  }
 });
 
 test('rejects binding an excluded or held unpublished Worker such as tuturuuu-worlds', () => {
@@ -151,6 +202,31 @@ test('rejects binding an excluded or held unpublished Worker such as tuturuuu-wo
   const problems = gatewayServiceBindingProblems(withUnpublishedWorlds);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /MOUNT_WORLDS.*tuturuuu-worlds/u);
+});
+
+test('rejects unpublished APP_MIND and APP_HIVE bindings and unbound redirect apps in the subdomain-redirect config', () => {
+  const redirect = readRedirectConfig(false);
+  assert.deepEqual(gatewayServiceBindingProblems(redirect), []);
+
+  const withUnpublishedRedirectBindings = {
+    ...redirect,
+    vars: {
+      ...redirect.vars,
+      SUBDOMAIN_REDIRECT_APPS: `${redirect.vars.SUBDOMAIN_REDIRECT_APPS},ghost`,
+    },
+    services: [
+      ...redirect.services,
+      { binding: 'APP_MIND', service: 'tuturuuu-mind' },
+      { binding: 'APP_HIVE', service: 'tuturuuu-hive' },
+    ],
+  };
+  const problems = gatewayServiceBindingProblems(
+    withUnpublishedRedirectBindings
+  );
+  assert.equal(problems.length, 3);
+  assert.match(problems[0], /APP_MIND.*tuturuuu-mind/u);
+  assert.match(problems[1], /APP_HIVE.*tuturuuu-hive/u);
+  assert.match(problems[2], /SUBDOMAIN_REDIRECT_APPS.*ghost.*APP_GHOST/u);
 });
 
 test('rejects binding an unknown Worker or an orphan mount path', () => {
