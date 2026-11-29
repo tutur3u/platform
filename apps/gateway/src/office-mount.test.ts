@@ -187,6 +187,61 @@ describe('Docs mount', () => {
     expect(t.satellite).not.toHaveBeenCalled();
   });
 
+  // Docs has no Web carve-out beneath /docs, so the mounted-target check has
+  // no share path to disambiguate and never answers 400 for this mount.
+  it.each(['/docs//acme', '/docs/a%2fb', '/docs/%zz', '/docs/'])(
+    'keeps the ambiguous spelling %s inside the Docs binding',
+    async (path) => {
+      const t = docs();
+      const response = await t.request(path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('docs');
+      expect(t.web).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['/DOCS', '/Docs/acme', '/EN/docs', '/en//docs', '/en/%64ocs'])(
+    'leaves the non-canonical alias %s with Web, never the binding',
+    async (path) => {
+      const t = docs();
+      expect(await (await t.request(path)).text()).toBe('web');
+      expect(t.satellite).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects ambiguous Wiki share spellings with 400 beside an admitted Docs mount', async () => {
+    const satellite = vi.fn(async () => new Response('mounted'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('web'))
+    );
+    const handle = createHandler({
+      cache: () => ({
+        async match() {
+          return undefined;
+        },
+        async put() {},
+      }),
+      manifest,
+      now: () => 0,
+    });
+    const env: Env = {
+      PUBLIC_HOST: 'tuturuuu.com',
+      ...withWebRest(),
+      GATEWAY_MOUNTED_PATHS: '/docs,/docs/*,/wiki,/wiki/*',
+      MOUNT_DOCS: { fetch: satellite },
+      MOUNT_WIKI: { fetch: satellite },
+    };
+    for (const path of ['/wiki//s', '/wiki/%73', '/wiki/S']) {
+      const response = await handle(
+        new Request(new URL(path, 'https://tuturuuu.com')),
+        env
+      );
+      expect(response.status, path).toBe(400);
+    }
+    expect(satellite).not.toHaveBeenCalled();
+  });
+
   it('keeps the Documents entry in Web until the binding is admitted', async () => {
     const t = docs(false);
     for (const path of ['/docs', '/en/docs', '/vi/docs', '/docs/acme']) {

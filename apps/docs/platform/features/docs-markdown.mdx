@@ -42,6 +42,19 @@ key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
   as the rollback target until the cutover stabilizes.
 - **Unchanged.** The public reader at `tuturuuu.com/documents/{id}`, share
   links, notes, journal and whiteboards stay in Web.
+- **`/docs` is the app, not documentation.** `tuturuuu.com/docs`,
+  `/en/docs` and `/vi/docs` open the signed-in user's default workspace and
+  send signed-out visitors to login with the full return URL. Any other
+  `/docs/{slug}` is a workspace handle or an unknown route and renders
+  not-found; no public documentation lives there, so nothing redirects to
+  `docs.tuturuuu.com`. Every satellite response carries
+  `X-Robots-Tag: noindex, nofollow, nosnippet`, sets no canonical URL, and no
+  sitemap lists `/docs`. Product and developer documentation stays at
+  `docs.tuturuuu.com` under the launcher key `docs`.
+- **Gateway spellings.** Paths beneath an admitted `/docs` belong to the
+  satellite whatever their spelling, because no Web page lives under the
+  mount. Non-canonical spellings of the mount or locale root (`/DOCS`,
+  `/en/%64ocs`) stay with Web, whose Documents fallback lands on the same app.
 
 ## Markdown export
 
@@ -93,6 +106,9 @@ the Web context, app-session and suspension gates in
 the Cite and current-user audiences in
 `apps/web/src/lib/api-auth-audiences.test.ts`; request-time entry in
 `apps/docs-app/src/app/[locale]/page.test.ts`;
+mount ownership, `noindex` and unknown-route handling in
+`apps/docs-app/src/start-bridge/mount-policy.test.ts`; signed-out returns in
+`apps/docs-app/cloudflare/auth-redirect.runtime.mjs`;
 owner scoping in `apps/web/src/lib/documents/owners.test.ts`; legacy redirects
 in `apps/web/src/lib/office-legacy-redirect.test.ts`; and gateway routing for
 `/docs`, `/en/docs` and `/vi/docs` in `apps/gateway/src/office-mount.test.ts`
