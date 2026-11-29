@@ -179,6 +179,11 @@ export class MeetRoomDurableObject implements DurableObject {
     );
   }
 
+  private commitSnapshot = (snapshot: RoomServiceState) => {
+    this.snapshot = snapshot;
+    return this.persist();
+  };
+
   async prepareForRestart() {
     await this.load();
     prepareRoomSnapshotForRestart(this.snapshot);
@@ -612,22 +617,15 @@ export class MeetRoomDurableObject implements DurableObject {
       roomName: this.roomName,
       now,
       read: () => this.snapshot,
-      commit: async (snapshot) => {
-        this.snapshot = snapshot;
-        await this.persist();
-      },
+      commit: this.commitSnapshot,
     });
     const features = meetClassFeatures(this.env);
     const retained = retainRoomAttendance(this.snapshot, features, now);
-    if (retained !== this.snapshot) {
-      this.snapshot = retained;
-      await this.persist();
-    }
+    if (retained !== this.snapshot) await this.commitSnapshot(retained);
     const emptyVersion = this.snapshot.lifecycle?.version;
     const expiredBudget = expireRoomBudget(this.snapshot, now, features);
     if (expiredBudget) {
-      this.snapshot = expiredBudget.state;
-      await this.persist();
+      await this.commitSnapshot(expiredBudget.state);
       this.broadcast(expiredBudget.broadcast);
       this.delivery.disconnect(expiredBudget.disconnect);
     }
@@ -640,25 +638,18 @@ export class MeetRoomDurableObject implements DurableObject {
       disabled: mediaCleanupDisabled,
       closeTracks: (input) => this.sfuClient().closeTracks(input),
       getSession: (sessionId) => this.sfuClient().getSession(sessionId),
-      persist: async (snapshot) => {
-        this.snapshot = snapshot;
-        await this.persist();
-      },
+      persist: this.commitSnapshot,
     });
     const expiredLive = expireRoomLive(this.snapshot);
     if (expiredLive) {
-      this.snapshot = expiredLive.state;
-      await this.persist();
+      await this.commitSnapshot(expiredLive.state);
       this.broadcast(expiredLive.messages);
     }
 
     const sockets = this.sockets();
     const connectedUserIds = this.delivery.connectedUsers();
     const accounted = accountRoomTime(this.snapshot, Date.now());
-    if (accounted !== this.snapshot) {
-      this.snapshot = accounted;
-      await this.persist();
-    }
+    if (accounted !== this.snapshot) await this.commitSnapshot(accounted);
     await pruneExpiredRoomPresence({
       snapshot: this.snapshot,
       sockets,
@@ -666,10 +657,7 @@ export class MeetRoomDurableObject implements DurableObject {
       now: Date.now(),
       features,
       tokenOf: (socket) => this.delivery.tokenOf(socket),
-      commit: async (snapshot) => {
-        this.snapshot = snapshot;
-        await this.persist();
-      },
+      commit: this.commitSnapshot,
       broadcast: (messages) => this.broadcast(messages),
       sendToManagers: (messages) => this.delivery.sendToManagers(messages),
     });
@@ -679,10 +667,7 @@ export class MeetRoomDurableObject implements DurableObject {
       connectedUserIds,
       Date.now()
     );
-    if (observed !== this.snapshot) {
-      this.snapshot = observed;
-      await this.persist();
-    }
+    if (observed !== this.snapshot) await this.commitSnapshot(observed);
     const empty = expireEmptyRoom(
       this.snapshot,
       emptyVersion,
@@ -691,8 +676,7 @@ export class MeetRoomDurableObject implements DurableObject {
       meetClassFeatures(this.env)
     );
     if (empty) {
-      this.snapshot = empty.state;
-      await this.persist();
+      await this.commitSnapshot(empty.state);
       this.broadcast(empty.broadcast);
       this.delivery.disconnect(empty.disconnect);
     }

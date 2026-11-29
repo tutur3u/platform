@@ -116,7 +116,6 @@ vi.mock('./request-context', () => ({
 }));
 
 import { encodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
-import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { invalidateMeetGuestHostCache } from '@tuturuuu/utils/meet-guest-host-cache';
 import { loadPageModel } from './page-model.server';
 
@@ -272,62 +271,6 @@ describe('room page', () => {
       wsId: 'workspace',
       userId: 'guest',
       isHost: false,
-    });
-  });
-
-  it('uses event admission for the call and honors the global switch', async () => {
-    const wsId = '00000000-0000-4000-8000-000000000002';
-    const hostId = '00000000-0000-4000-8000-000000000003';
-    const guestId = '00000000-0000-4000-8000-000000000004';
-    const event: EventRoomRow = {
-      id: '00000000-0000-4000-8000-000000000005',
-      ws_id: wsId,
-      slug: 'team-event',
-      short_slug: 'team-event',
-      meeting_id: meetingId,
-      title: 'Team event',
-      host_ids: [hostId],
-      co_host_ids: [],
-      allowlist_user_ids: [guestId],
-      access_mode: 'allowlist',
-      waiting_room: true,
-      recording: false,
-      transcription: false,
-      mira: false,
-      pinned_qr: false,
-      default_activities: [],
-      capacity: 100,
-      enabled: true,
-      archived_at: null,
-      deleted_at: null,
-      created_at: '2026-11-30T00:00:00Z',
-      updated_at: '2026-11-30T00:00:00Z',
-      created_by: hostId,
-      updated_by: hostId,
-    };
-    mocks.tables.workspace_meetings?.mockResolvedValue({
-      data: { ...meetingRow, ws_id: wsId, creator_id: hostId },
-      error: null,
-    });
-    mocks.eventRoom.mockResolvedValue({ data: event, error: null });
-    signIn(guestId);
-    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
-
-    const model = await loadPageModel(`/r/${code}`);
-    expect(model).toMatchObject({
-      kind: 'room',
-      access: { admission: 'lobby', canReadWorkspace: false },
-    });
-    expect(model).not.toHaveProperty('access.eventRoom');
-    expect(mocks.eventRoom).toHaveBeenCalledWith('meet_event_rooms_read', {
-      p_meeting_id: meetingId,
-    });
-    expect(mocks.membership).not.toHaveBeenCalled();
-
-    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'false');
-    await expect(loadPageModel(`/r/${code}`)).rejects.toMatchObject({
-      status: 503,
-      code: 'feature_disabled',
     });
   });
 

@@ -247,6 +247,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('event room attendee page', () => {
+  it('refuses an allowlisted attendee when event rooms are disabled globally', async () => {
+    signIn(attendeeId);
+    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'false');
+
+    await expect(loadPageModel(`/r/${code}`)).rejects.toMatchObject({
+      status: 503,
+      code: 'feature_disabled',
+    });
+  });
+
   it.each([
     ['an allowlisted attendee', attendeeId, 'lobby', false],
     ['a co-host', coHostId, 'open', false],
