@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink } from '@tuturuuu/icons';
+import { BookOpen, ClipboardCheck, ExternalLink } from '@tuturuuu/icons';
 import {
   toSafeUpskiiUrl,
   type UpskiiPresentation,
@@ -30,6 +30,7 @@ export function UpskiiPresentingView({
   const { item } = presentation;
   const url = toSafeUpskiiUrl(item.url);
   const assessment = item.kind === 'assessment';
+  const KindIcon = assessment ? ClipboardCheck : BookOpen;
 
   const fallback = url ? (
     <>
@@ -73,10 +74,15 @@ export function UpskiiPresentingView({
     <article
       className={`@container flex flex-1 flex-col items-center gap-6 py-4 text-center ${nativePanel ? 'justify-start' : 'justify-center'}`}
     >
-      <header className="flex max-w-3xl flex-col gap-2">
-        <p className="font-medium text-muted-foreground text-sm @lg:text-base">
-          {assessment ? t('kind_assessment') : t('kind_lesson')}
-          {item.classTitle ? ` · ${item.classTitle}` : ''}
+      <header className="flex max-w-3xl flex-col items-center gap-2">
+        <p className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-muted-foreground text-sm @lg:text-base">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
+            <KindIcon className="size-4" />
+            {assessment ? t('kind_assessment') : t('kind_lesson')}
+          </span>
+          {item.classTitle && (
+            <span className="min-w-0 truncate">{item.classTitle}</span>
+          )}
         </p>
         <h2 className="text-balance font-semibold text-2xl leading-tight @lg:text-4xl @3xl:text-5xl">
           {item.title}
@@ -84,11 +90,13 @@ export function UpskiiPresentingView({
       </header>
       {nativePanel}
       {nativePanel && url ? (
-        <details className="space-y-3">
-          <summary className="cursor-pointer font-medium text-sm">
+        <details className="w-full max-w-md rounded-xl border px-4 py-2">
+          <summary className="cursor-pointer rounded-sm font-medium text-muted-foreground text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {t('native.fallback')}
           </summary>
-          {fallback}
+          <div className="flex flex-col items-center gap-3 pt-3 pb-2">
+            {fallback}
+          </div>
         </details>
       ) : (
         fallback

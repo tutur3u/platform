@@ -9,6 +9,25 @@ in the room sees the item's title, a QR code and an **Open in Upskii** link.
 People open the item in Upskii with their own Upskii account, so Upskii
 decides what each person may see or take. The presenter can also share their screen.
 
+## Picker and lesson viewer
+
+The picker shows classes as cards, or as rows with the layout switch. The
+account's private space (Upskii's **Không gian riêng**, "Personal space") sits
+in its own section after the classes. It is recognized by an explicit
+`personal` flag when Upskii sends one, and otherwise by its default name.
+Opening a class shows **Lessons** and **Assessments** tabs with a breadcrumb
+back to all classes. Lessons group by chapter when Upskii names chapters.
+Covers, subject, grade, progress, chapter, publish state, assessment type, due
+date and status are optional. Each appears only when the content route sends
+it, and covers load only from the pinned Upskii origin. Lists show
+layout-matched skeletons while loading.
+
+In the pilot, a presented lesson opens one section at a time with a contents
+list on wide layouts. The presenter's paging moves the whole room through the
+existing section position. Attendees follow by default. Paging on their own
+breaks away locally, and **Follow presenter** returns them to the room's
+section. Arrow and Page keys page while focus is in the viewer.
+
 ## Native activity pilot
 
 The pilot renders published lesson sections in Meet and follows the
@@ -102,7 +121,11 @@ the constant, so staging Upskii links are refused there.
 - `packages/meet-core/src/features/call/tools/upskii/*.test.ts(x)`: the room
   store, the panel and list states, the default QR-only participant flow, unsafe
   links never rendered, the unlinked state, presenting a lesson, and a refused
-  change.
+  change. `upskii-picker.test.tsx` covers class cards, the separate personal
+  space, drill-in, chapters and empty and loading states;
+  `upskii-lesson-viewer.test.tsx` covers presenter paging, attendee
+  break-away and follow; `upskii-item-details.test.ts` covers grouping and
+  optional-field parsing.
 
 ## Production E2E
 

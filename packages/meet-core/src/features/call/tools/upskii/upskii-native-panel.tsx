@@ -7,11 +7,9 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
-import { ArrowLeft, ArrowRight } from '@tuturuuu/icons';
 import {
   requestUpskiiNative,
   type UpskiiNativeAction,
-  type UpskiiNativeState,
 } from '@tuturuuu/internal-api/upskii-native';
 import {
   UPSKII_ORIGIN,
@@ -19,73 +17,12 @@ import {
   upskiiPresentationKey,
 } from '@tuturuuu/realtime/meet/room-upskii-presentation';
 import { Button } from '@tuturuuu/ui/button';
-import { MemoizedReactMarkdown } from '@tuturuuu/ui/markdown';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { UpskiiLessonViewer } from './upskii-lesson-viewer';
 import { UpskiiNativeAssessment } from './upskii-native-assessment';
-
-function UpskiiLesson({
-  sections,
-  section,
-  navigate,
-}: Pick<
-  Extract<UpskiiNativeState['content'], { kind: 'lesson' }>,
-  'sections'
-> & {
-  section: number;
-  navigate?: (section: number) => void;
-}) {
-  const t = useTranslations('meet.call.upskii.native');
-  const index = Math.min(section, sections.length - 1);
-  const current = sections[index];
-  if (!current) return null;
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-        <p role="status" className="text-muted-foreground text-sm">
-          {t('section_position', {
-            current: index + 1,
-            total: sections.length,
-          })}
-        </p>
-        {navigate && sections.length > 1 && (
-          <div className="flex gap-2">
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => navigate(index - 1)}
-              disabled={index === 0}
-              aria-label={t('previous')}
-            >
-              <ArrowLeft className="size-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => navigate(index + 1)}
-              disabled={index + 1 === sections.length}
-              aria-label={t('next')}
-            >
-              <ArrowRight className="size-4" />
-            </Button>
-          </div>
-        )}
-      </div>
-      {current.title && (
-        <h3 className="wrap-break-word font-semibold">{current.title}</h3>
-      )}
-      <div className="prose prose-sm dark:prose-invert max-w-none wrap-break-word">
-        <MemoizedReactMarkdown
-          skipHtml
-          disallowedElements={['a', 'img']}
-          unwrapDisallowed
-        >
-          {current.markdown}
-        </MemoizedReactMarkdown>
-      </div>
-    </div>
-  );
-}
 
 type UpskiiNativePanelProps = {
   meetingId: string;
@@ -220,8 +157,20 @@ function NativeActivity({
     (!uncertain || mutation.variables?.operation.action !== 'submit');
 
   return (
-    <section className="mx-auto w-full max-w-3xl space-y-4 rounded-xl border p-4 text-left">
-      {query.isPending && <p role="status">{t('loading')}</p>}
+    <section
+      className={cn(
+        'mx-auto w-full max-w-4xl space-y-4 text-left',
+        content?.kind !== 'lesson' && 'rounded-xl border p-4'
+      )}
+    >
+      {query.isPending && (
+        <LoadingRegion srLabel={t('loading')} className="space-y-3">
+          <Skeleton className="h-6 w-2/3" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="h-4 w-3/4" />
+        </LoadingRegion>
+      )}
       {(query.isError || showMutationError) && (
         <p role="alert" className="text-destructive text-sm">
           {t('error')}
@@ -267,9 +216,9 @@ function NativeActivity({
         <p className="text-sm">{t('unavailable')}</p>
       )}
       {content?.kind === 'lesson' && (
-        <UpskiiLesson
+        <UpskiiLessonViewer
           sections={content.sections}
-          section={presentation.section ?? 0}
+          section={presentation.section}
           navigate={navigate}
         />
       )}
