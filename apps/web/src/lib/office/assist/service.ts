@@ -1,7 +1,12 @@
 import 'server-only';
 
 import { parseMarkdownDeck } from '@tuturuuu/office-slides-core/markdown';
-import { generateText, NoObjectGeneratedError, Output } from 'ai';
+import {
+  generateText,
+  type LanguageModelUsage,
+  NoObjectGeneratedError,
+  Output,
+} from 'ai';
 import {
   assertInjectedModel,
   normalizeAssistUsage,
@@ -26,9 +31,24 @@ import {
 import { prepareSheetsFormulaCandidates } from './sheets';
 import { prepareSlidesDeckCandidates } from './slides';
 
+export type OfficeAssistGenerate = (options: {
+  model: OfficeAssistModel;
+  system: string;
+  prompt: string;
+  output: ReturnType<typeof Output.object<unknown>>;
+  maxOutputTokens: number;
+  maxRetries: number;
+  abortSignal?: AbortSignal;
+  telemetry: {
+    isEnabled: boolean;
+    recordInputs: boolean;
+    recordOutputs: boolean;
+  };
+}) => Promise<{ output: unknown; totalUsage: LanguageModelUsage }>;
+
 export interface OfficeAssistServiceDependencies {
   readonly model: OfficeAssistModel;
-  readonly generateText?: typeof generateText;
+  readonly generateText?: OfficeAssistGenerate;
 }
 
 export interface OfficeAssistService {
@@ -43,7 +63,7 @@ export interface OfficeAssistService {
 }
 
 async function runStructuredGeneration(params: {
-  readonly runGenerate: typeof generateText;
+  readonly runGenerate: OfficeAssistGenerate;
   readonly model: OfficeAssistModel;
   readonly system: string;
   readonly prompt: string;

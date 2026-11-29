@@ -144,6 +144,17 @@ export function workspaceOffice(
   }
 
   return {
+    suggest: <Result>(
+      id: string,
+      input:
+        | { kind: 'slides_deck'; input: { outline: string } }
+        | { kind: 'sheets_formula'; input: { prompt: string } },
+      signal?: AbortSignal
+    ) =>
+      json<Result>(
+        `/api/v1/workspaces/${encodePathSegment(wsId)}/office/assist/${encodePathSegment(id)}`,
+        { ...mutation('POST', input), signal }
+      ),
     listItems: (query?: {
       kind?: OfficeKind;
       parent?: string | null;

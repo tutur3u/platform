@@ -9,6 +9,7 @@ import {
   OFFICE_EDITOR_KINDS,
   serializeSheetContent,
 } from '../_lib/office-content';
+import { OfficeAssistDialog } from './office-assist-dialog';
 import { OfficeConflictNotice } from './office-editor-notices';
 import { useSheetsWorkbookLabels } from './use-office-editor-labels';
 import { useOfficeRevisionSave } from './use-office-revision-save';
@@ -52,6 +53,15 @@ export function SheetsItemEditor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {conflict ? <OfficeConflictNotice latestHref={latestHref} /> : null}
+      {!readOnly && (
+        <div className="mb-2 flex justify-end print:hidden">
+          <OfficeAssistDialog
+            wsId={wsId}
+            itemId={itemId}
+            kind="sheets_formula"
+          />
+        </div>
+      )}
       <SheetsWorkbookEditor
         initialValue={initialValue}
         labels={labels}

@@ -12913,6 +12913,19 @@
     "unauthorized": "Sign in to continue."
   },
   "office-workspace": {
+    "assist": {
+      "empty": "No suggestions yet.",
+      "failed": "Mira couldn’t generate a suggestion. Try again.",
+      "generate": "Generate suggestion",
+      "generating": "Generating…",
+      "sheets_description": "Copy the suggested formula into a cell to use it.",
+      "sheets_placeholder": "For example, sum the values in B2 through B12",
+      "sheets_prompt": "Describe the formula you need",
+      "slides_description": "Copy the suggested Markdown into your deck to use it.",
+      "slides_placeholder": "List the main points for your presentation",
+      "slides_prompt": "Slide outline",
+      "title": "Ask Mira"
+    },
     "conflict": {
       "description": "Your draft is still in this tab. Open the latest version before saving again.",
       "open_latest": "Open latest version",

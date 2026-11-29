@@ -7,6 +7,7 @@ import {
   OFFICE_EDITOR_KINDS,
   serializeSlidesContent,
 } from '../_lib/office-content';
+import { OfficeAssistDialog } from './office-assist-dialog';
 import { OfficeConflictNotice } from './office-editor-notices';
 import { useSlidesWorkspaceLabels } from './use-office-editor-labels';
 import { useOfficeRevisionSave } from './use-office-revision-save';
@@ -47,6 +48,11 @@ export function SlidesItemEditor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {conflict ? <OfficeConflictNotice latestHref={latestHref} /> : null}
+      {!readOnly && (
+        <div className="mb-2 flex justify-end print:hidden">
+          <OfficeAssistDialog wsId={wsId} itemId={itemId} kind="slides_deck" />
+        </div>
+      )}
       <SlidesWorkspace
         initialSource={initialSource}
         saveAdapter={saveAdapter}

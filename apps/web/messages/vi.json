@@ -12913,6 +12913,19 @@
     "unauthorized": "Đăng nhập để tiếp tục."
   },
   "office-workspace": {
+    "assist": {
+      "empty": "Chưa có gợi ý.",
+      "failed": "Mira chưa tạo được gợi ý. Hãy thử lại.",
+      "generate": "Tạo gợi ý",
+      "generating": "Đang tạo…",
+      "sheets_description": "Sao chép công thức được gợi ý vào ô để sử dụng.",
+      "sheets_placeholder": "Ví dụ: tính tổng các giá trị từ B2 đến B12",
+      "sheets_prompt": "Mô tả công thức bạn cần",
+      "slides_description": "Sao chép Markdown được gợi ý vào bài trình chiếu để sử dụng.",
+      "slides_placeholder": "Liệt kê các ý chính cho bài trình chiếu",
+      "slides_prompt": "Dàn ý bài trình chiếu",
+      "title": "Hỏi Mira"
+    },
     "conflict": {
       "description": "Bản nháp vẫn ở trong thẻ này. Hãy mở phiên bản mới nhất trước khi lưu lại.",
       "open_latest": "Mở phiên bản mới nhất",
