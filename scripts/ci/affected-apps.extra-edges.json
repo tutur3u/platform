@@ -34,6 +34,9 @@
   "apps/database/supabase/migrations/20261129140000_ai_default_gemini_35_flash_lite.sql": [
     "packages/ai"
   ],
+  "apps/database/supabase/tests/meet-transcription-model-entitlement.sql": [
+    "packages/meet-core"
+  ],
   "apps/devbox-control/src/": ["packages/sdk"],
   "apps/docs-realtime/": ["apps/web"],
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],
