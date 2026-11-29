@@ -211,6 +211,10 @@
       "component": "devbox",
       "package-name": "@tuturuuu/devbox"
     },
+    "packages/docs-core": {
+      "component": "docs-core",
+      "package-name": "@tuturuuu/docs-core"
+    },
     "packages/education-core": {
       "component": "education-core",
       "package-name": "@tuturuuu/education-core"

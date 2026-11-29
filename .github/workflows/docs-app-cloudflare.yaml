@@ -206,7 +206,7 @@ jobs:
       artifact-script: scripts/ci/docs-app-native-artifact.py
       env-interface: DocsAppGeneratedEnv
       worker-environment-type: DocsAppEnvironment
-      # Public staging values from repository variables for same-repository
+      # Public production values from repository variables for same-repository
       # events; fork pull requests (and unset variables) build with fixtures.
       public-env: |
         NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://docs-app-ci.supabase.invalid' }}

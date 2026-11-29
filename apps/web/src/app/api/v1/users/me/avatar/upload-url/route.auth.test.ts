@@ -30,6 +30,7 @@ describe('current user avatar upload URL route', () => {
             'chat',
             'cms',
             'contacts',
+            'docs-app',
             'drive',
             'finance',
             'forms',

@@ -45,6 +45,7 @@
   "packages/authz": "0.1.0",
   "packages/data": "0.1.0",
   "packages/devbox": "0.3.2",
+  "packages/docs-core": "0.0.0",
   "packages/education-core": "0.5.1",
   "packages/editor": "0.8.3",
   "packages/feature-flags": "1.0.0",
