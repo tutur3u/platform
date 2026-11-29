@@ -5673,6 +5673,7 @@
         "load_more": "Tải thêm",
         "native": {
           "answer_placeholder": "Nhập câu trả lời",
+          "answers_too_long": "Câu trả lời quá dài để nộp trong Meet. Hãy rút gọn hoặc mở bài đánh giá trong Upskii.",
           "approve": "Duyệt",
           "approve_named": "Duyệt yêu cầu của {name}",
           "attempt_unavailable": "Không thể làm bài đánh giá này trong Meet.",

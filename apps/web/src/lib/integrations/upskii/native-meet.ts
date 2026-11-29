@@ -102,6 +102,14 @@ export async function runUpskiiNative({
   )
     return { content: { kind: 'unavailable' }, requests: [] };
 
+  if (
+    presenter !== actor &&
+    !(await canUserLinkUpskii(admin, presenter.user_id, {
+      upskiiEmail: presenter.external_email,
+    }))
+  )
+    return { content: { kind: 'unavailable' }, requests: [] };
+
   const body = JSON.stringify({
     version: 1,
     meetingId: access.meeting.id,

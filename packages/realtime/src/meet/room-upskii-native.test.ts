@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
 import { createMeetPresence, createMeetRoomSnapshot } from './room';
+import type { RoomServiceState } from './room-service';
 import { applyRoomUpskiiNative } from './room-upskii-native';
 
 const id = () => crypto.randomUUID();
@@ -26,7 +27,7 @@ const [host, student, other, lobby] = [
 ] as const;
 const now = '2026-11-29T08:00:00Z';
 const presentationKey = id();
-const snapshot = {
+const snapshot: RoomServiceState = {
   ...createMeetRoomSnapshot(),
   presence: Object.fromEntries(
     [host, student, other].map((peer) => [
@@ -122,7 +123,7 @@ describe('native Upskii room authorization', () => {
     for (let i = 0; i < 24; i++) {
       const result = run(student, context, state);
       expect(result?.status).toBeUndefined();
-      if (result) state = { ...state, ...result.state };
+      if (result) state = result.state;
     }
     expect(run(student, context, state)?.status).toBe(429);
   });

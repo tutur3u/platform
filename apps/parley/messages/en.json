@@ -5673,6 +5673,7 @@
         "load_more": "Load more",
         "native": {
           "answer_placeholder": "Enter your answer",
+          "answers_too_long": "Your answers are too long to submit in Meet. Shorten them or open the assessment in Upskii.",
           "approve": "Approve",
           "approve_named": "Approve {name}",
           "attempt_unavailable": "This assessment is unavailable in Meet.",

@@ -1,10 +1,11 @@
 'use client';
 
-import type {
-  UpskiiNativeAction,
-  UpskiiNativeAnswer,
-  UpskiiNativeQuestion,
-  UpskiiNativeState,
+import {
+  UPSKII_NATIVE_REQUEST_LIMIT,
+  type UpskiiNativeAction,
+  type UpskiiNativeAnswer,
+  type UpskiiNativeQuestion,
+  type UpskiiNativeState,
 } from '@tuturuuu/internal-api/upskii-native';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
@@ -115,6 +116,7 @@ function AttemptForm({
   const format = useFormatter();
   const [answers, setAnswers] = useState(attempt.answers ?? {});
   const [sent, setSent] = useState<Submit | null>(null);
+  const [tooLarge, setTooLarge] = useState(false);
   return (
     <form
       className="space-y-4"
@@ -133,6 +135,14 @@ function AttemptForm({
               : [{ questionId: id, value }];
           }),
         };
+        if (
+          new TextEncoder().encode(JSON.stringify(operation)).byteLength >
+          UPSKII_NATIVE_REQUEST_LIMIT - 512
+        ) {
+          setTooLarge(true);
+          return;
+        }
+        setTooLarge(false);
         setSent(operation);
         run(operation);
       }}
@@ -168,6 +178,11 @@ function AttemptForm({
           </li>
         ))}
       </ol>
+      {tooLarge && (
+        <p role="alert" className="text-destructive text-sm">
+          {t('answers_too_long')}
+        </p>
+      )}
       <Button type="submit" disabled={busy}>
         {t(sent ? 'retry_submission' : 'submit')}
       </Button>
