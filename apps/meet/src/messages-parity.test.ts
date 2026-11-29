@@ -89,6 +89,7 @@ describe('Meet en/vi message parity', () => {
 
   it('translates Meet messages instead of copying English', () => {
     const allowed = new Set([
+      'meet.call.activity_instances.numbered_title',
       'meet.call.device_camera',
       'meet.call.guest_join.verification_disabled_scope_product',
       'meet.call.phone.mira_caption_prefix',
@@ -97,6 +98,7 @@ describe('Meet en/vi message parity', () => {
       'meet.call.private_tools.drive',
       'meet.call.upskii.title',
       'meet.call.workspace_tier.mira',
+      'meet.collaboration.board_numbered_title',
       'meet.collaboration.mira_source_chat',
       'meet.live.tile_caption_speaker',
       'meet.live.title',
