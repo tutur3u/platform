@@ -141,3 +141,36 @@ it('rejects malformed environment credentials before dispatch', async () => {
   } as never);
   await expect(test.observe()).rejects.toThrow('credential unavailable');
 });
+
+it('evicts a cache hit that fails to parse and decrypts again on retry', async () => {
+  const test = setup(await activeClaim(1, 'fixture'));
+  await test.observe();
+  const decode = vi
+    .spyOn(TextDecoder.prototype, 'decode')
+    .mockImplementationOnce(() => '{');
+  try {
+    await expect(test.observe()).rejects.toThrow('credential unavailable');
+  } finally {
+    decode.mockRestore();
+  }
+  await expect(test.observe()).resolves.toBe('fixture');
+  expect(test.loadKey).toHaveBeenCalledTimes(2);
+});
+
+it('drops bytes that expire during the claim before attempting a failed refill', async () => {
+  const active = await activeClaim(1, 'fixture');
+  const test = setup(active);
+  await test.observe();
+  test.claim.mockImplementationOnce(async () => {
+    test.advance(30_000);
+    return active;
+  });
+  test.loadKey.mockImplementationOnce(() => {
+    throw new Error();
+  });
+  await expect(test.observe()).rejects.toThrow('credential unavailable');
+  test.advance(-1);
+  await expect(test.observe()).resolves.toBe('fixture');
+  expect(test.loadKey).toHaveBeenCalledTimes(3);
+  expect(test.claim).toHaveBeenLastCalledWith(slot, undefined);
+});

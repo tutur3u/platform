@@ -103,6 +103,19 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
     entry.plaintext.fill(0);
   }
 
+  function parseEntry(
+    key: string,
+    entry: CacheEntry,
+    provider: CredentialProvider
+  ) {
+    try {
+      return parseStoredCredential(entry.plaintext, provider);
+    } catch {
+      evict(key, entry);
+      throw new PlatformCredentialUnavailable();
+    }
+  }
+
   async function readClaim(slot: ProviderSlot, expectedEpoch?: number) {
     try {
       return await deps.claim(slot, expectedEpoch);
@@ -186,10 +199,9 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
       const identity = claimIdentity(claim);
       const current = entries.get(cacheKey);
       if (current?.identity === identity && current.expiresAt > now()) {
-        return operation(
-          parseStoredCredential(current.plaintext, slot.provider)
-        );
+        return operation(parseEntry(cacheKey, current, slot.provider));
       }
+      evict(cacheKey, current);
       let flight = loading.get(cacheKey);
       if (flight?.identity !== identity) {
         const result = fill(slot, claim).then((entry) => {
@@ -215,14 +227,7 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
         ) {
           throw new PlatformCredentialUnavailable();
         }
-        let credential: ProviderCredential;
-        try {
-          credential = parseStoredCredential(entry.plaintext, slot.provider);
-        } catch {
-          evict(cacheKey, entry);
-          throw new PlatformCredentialUnavailable();
-        }
-        return operation(credential);
+        return operation(parseEntry(cacheKey, entry, slot.provider));
       } finally {
         if (loading.get(cacheKey) === flight) loading.delete(cacheKey);
       }
