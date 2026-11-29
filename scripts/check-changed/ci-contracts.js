@@ -1,3 +1,4 @@
+const { WORKER_CONFIG_PATH } = require('../ci/worker-config-path.cjs');
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
 const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
 const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
@@ -11,6 +12,14 @@ const CATALOG = 'config/feature-flag-catalog.json';
 // These tests read repository inputs through filesystem scans, JSON
 // registries or subprocesses, outside the colocated test discovery path.
 const CONTRACT_TESTS = [
+  {
+    file: 'scripts/ci/production-worker-origins.test.mjs',
+    inputs: [
+      WORKER_CONFIG_PATH,
+      /^scripts\/ci\/worker-config-path\.cjs$/,
+      /^scripts\/ci\/(?:production-worker-origins|cf-worker-parity)\.mjs$/,
+    ],
+  },
   {
     file: 'scripts/ci/production-publication-coverage.test.mjs',
     inputs: [

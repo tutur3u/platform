@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isPausedImplementationTest } = require('./paused-runtimes.js');
 
+// Includes the production Worker origin contract in scripts/ci.
 const DEFAULT_ROOTS = ['scripts'];
 // These files assert real subprocess deadlines. Isolate them from concurrent
 // fixture setup so that contention cannot consume the process-start budget.

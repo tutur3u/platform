@@ -18,7 +18,8 @@ export default defineConfig({
     // Workers Routes match the full URL. A terminal wildcard also covers
     // queries on the bare mount, such as /roadmap?utm_source=newsletter.
     routes: [{ pattern: 'tuturuuu.com/roadmap*', zone_name: 'tuturuuu.com' }],
-    workers_dev: true,
+    workers_dev: false,
+    preview_urls: false,
     vars: { ROADMAP_REFRESH_ENABLED: 'true' },
     triggers: { crons: ['17 * * * *'] },
     durable_objects: {

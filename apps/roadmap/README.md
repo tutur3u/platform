@@ -518,8 +518,8 @@ the Worker hands `/roadmap` to the SSR handler as the router's basepath root
 `/roadmap/`, and the client restores `/roadmap` in the address bar after
 hydration. `GET` and `HEAD`
 `/roadmap/api/build-info` (and `/api/build-info` on the canonical host) return
-the build commit as JSON and are not cached. workers.dev keeps the `/roadmap`
-mount: root returns 301 to `/roadmap` with the query preserved, and outside-prefix requests return 404. A loopback request whose
+the build commit as JSON and are not cached. The Worker config disables both
+workers.dev and preview URLs. A loopback request whose
 Host header is one of those two public hosts uses the same contract; any other
 Host on loopback is left unchanged. Forwarded-host headers do not select a mount.
 

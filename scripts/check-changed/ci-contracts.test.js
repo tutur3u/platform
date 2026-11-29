@@ -1,3 +1,4 @@
+const { LEGACY_CONFIG_PREFIX } = require('../ci/worker-config-path.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,6 +28,17 @@ function plan(file, status = 'M') {
 }
 
 const contractCases = [
+  [
+    'scripts/ci/production-worker-origins.test.mjs',
+    [
+      'apps/roadmap/void.config.ts',
+      `apps/gateway/${LEGACY_CONFIG_PREFIX}.jsonc`,
+      `packages/example/${LEGACY_CONFIG_PREFIX}.production.toml`,
+      'apps/gateway/cloudflare.config.ts',
+      'scripts/ci/production-worker-origins.mjs',
+    ],
+    ['apps/gateway/src/worker.ts'],
+  ],
   [
     'scripts/ci/production-publication-coverage.test.mjs',
     [

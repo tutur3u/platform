@@ -1,7 +1,7 @@
 ---
 title: "Gateway Worker"
 description: "Cloudflare Worker in front of tuturuuu.com: route manifest, Marketing page cache, web family dispatch, rollback and smoke checks."
-updatedAt: "2026-11-24"
+updatedAt: "2026-11-29"
 audience: developers
 ---
 
@@ -17,6 +17,29 @@ uploaded and deployed by the `gateway` job of `.github/workflows/web-opennext.ya
 specific routes, such as `tuturuuu.com/roadmap` and
 `tuturuuu.com/roadmap/*`, take precedence over `tuturuuu.com/*` for
 requests they match.
+
+## Worker ingress policy
+
+Under `SEC-HYDROGEN-APEX-PROBE-20261129-001`, the
+`tuturuuu-apex-mount-probe` Worker exposed an alternate public ingress that
+forwarded to production satellites without going through the canonical gateway.
+Containment disabled the Worker subdomain and preview URLs. The retired
+subdomain returned HTTP 404 with Cloudflare error 1042 after containment.
+
+**Workers that bind production services must disable workers.dev and preview
+URLs.** Set both options explicitly in every deployable configuration and
+environment, including staging Workers with production service bindings.
+Use an approved zone route or custom domain for ingress. Verify both provider
+flags after each deployment, since a deployment can restore an origin disabled
+only in the dashboard. The repository script suite and `bun check:changed`
+check the config contract in `scripts/ci/production-worker-origins.test.mjs`.
+The guard pins four existing transition configs by content. Admin and Calendar
+bind Abuse Guard and already disable workers.dev. Their publication owners
+must verify preview URL readback and persist explicit preview disablement.
+Learn and Teach also bind Abuse Guard and retain workers.dev during their
+ingress transition. Their publication owners must verify canonical and
+staging callers before disabling both flags. Remove each pin in the same
+change that makes its config compliant.
 
 ## Behavior
 
