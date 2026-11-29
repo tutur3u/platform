@@ -549,7 +549,7 @@ test('reviewed later migrations bypass the storage proof only at their exact dig
   );
 });
 
-test('the pinned memory migration is the only reviewed exception to the storage proof', (t) => {
+test('the storage ACL proof accepts only exact bytes for reviewed later migrations', (t) => {
   const { storageAclReviewedLater } = require('./security-definer-blocks');
   const entry = require('./security-definer-verified-findings.json').find(
     (record) => record.remediationMode === 'acl-only'

@@ -209,6 +209,7 @@
     "apps/cron-control/",
     "apps/cron-control/**",
     "apps/web/cron.config.json",
+    "packages/ai/**",
     "packages/realtime/**",
     "scripts/ci/cf-vite-worker.mjs",
     "scripts/ci/cf-worker-parity.mjs",

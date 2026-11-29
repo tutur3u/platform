@@ -351,6 +351,13 @@ const storageAclReviewedLater = [
     reason:
       'Redefines the body of workspace_storage.object_access with the same signature to classify external-projects, project-updates and template-backgrounds roots, then ends with REVOKE ALL on that function from public, anon and authenticated and a reviewed GRANT EXECUTE to authenticated and service_role, the same final ACL as 20261122182652. It has no role membership changes, no ALTER DEFAULT PRIVILEGES and no dynamic SQL; its only other statements are COMMENT ON FUNCTION and session-local lock and statement timeouts.',
   },
+  {
+    file: 'apps/database/supabase/migrations/20261129150000_ai_provider_credentials.sql',
+    sourceDigest:
+      '7bbcbfb01adc14f45763e5d5c31e20972a72fb715ed6704f6a1c61e0d7eec7c6',
+    reason:
+      'Creates four dedicated NOLOGIN NOINHERIT credential roles. Its sole membership grant gives the migration user SET access to the credential definer with INHERIT FALSE. Object grants and revokes target the private schema and its credential tables and routines. It has no dynamic SQL, default privilege changes, or references to workspace_storage.',
+  },
 ];
 
 function withoutReviewedLater(sources, reviewed = storageAclReviewedLater) {

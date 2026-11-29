@@ -57,7 +57,7 @@ const PROTECTED_TRIGGERS = {
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': 'a1db663f5d528748',
   'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
-  'cron-control-cloudflare.yaml': 'a42fb85c13b537b8',
+  'cron-control-cloudflare.yaml': 'fecd9ae81684b12f',
   'deploy-coordinator-cloudflare.yaml': '1940c4736adb5d8a',
   'desktop-beta.yaml': '3d1e23b37a961485',
   'devbox-control-cloudflare.yaml': 'bdd013d87e7c6568',
