@@ -91,6 +91,47 @@ describe('public fetch address policy', () => {
     ).resolves.toEqual(records);
   });
 
+  it('strips credentials after crossing origins without changing caller headers', async () => {
+    const headers = {
+      AUTHORIzation: 'Bearer fixture',
+      Cookie: 'session=fixture',
+      'Proxy-Authorization': 'Basic fixture',
+      'X-Test': 'retained',
+    };
+    const hops = [
+      'https://example.com/start',
+      'https://example.com/same',
+      'https://example.com:8443/cross',
+      'https://example.com/end',
+    ];
+    const seen: Headers[] = [];
+    const fetchImpl = vi.fn(
+      async (_url: URL, init: { headers: HeadersInit }) => {
+        seen.push(new Headers(init.headers));
+        const location = hops[seen.length];
+        return location
+          ? new Response(null, { status: 302, headers: { location } })
+          : new Response('ok');
+      }
+    );
+    await fetchPublicUrl(hops[0]!, {
+      validation,
+      headers,
+      maxBytes: 32,
+      maxRedirects: 3,
+      timeoutMs: 500,
+      dependencies: { fetchImpl, resolveHost: async () => records },
+    });
+    expect(fetchImpl.mock.calls.map(([url]) => url.href)).toEqual(hops);
+    expect(seen.map((value) => Object.fromEntries(value))).toEqual([
+      Object.fromEntries(new Headers(headers)),
+      Object.fromEntries(new Headers(headers)),
+      { 'x-test': 'retained' },
+      { 'x-test': 'retained' },
+    ]);
+    expect(Object.keys(headers)).toHaveLength(4);
+  });
+
   it('bounds time spent waiting for DNS and never dispatches after the deadline', async () => {
     const fetchImpl = vi.fn();
     const resolveHost = vi.fn(() => new Promise<typeof records>(() => {}));

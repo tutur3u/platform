@@ -32,6 +32,14 @@ export function fixtureResponse(request, seen) {
     });
   }
   seen.push(url.pathname);
+  if (
+    url.origin === 'https://redirect.example.com' &&
+    url.pathname === '/header-final'
+  ) {
+    for (const name of ['authorization', 'cookie', 'proxy-authorization'])
+      expect(request.headers.has(name)).toBe(false);
+    return new Response(request.headers.get('x-test'));
+  }
   if (url.origin !== origin)
     throw new Error(`Unexpected egress to ${url.origin}`);
   switch (url.pathname) {
@@ -72,6 +80,14 @@ export function fixtureResponse(request, seen) {
     case '/zalo':
       expect(request.headers.get('user-agent')).toBe('fixture-zalo-agent');
       return new Response('zalo');
+    case '/header-redirect':
+      expect(request.headers.get('authorization')).toBe('Bearer fixture');
+      expect(request.headers.get('cookie')).toBe('session=fixture');
+      expect(request.headers.get('proxy-authorization')).toBe('Basic fixture');
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://redirect.example.com/header-final' },
+      });
     case '/helper':
       return new Response('redirect body', {
         status: 302,

@@ -22,7 +22,7 @@ export type PinnedPublicFetch<H extends HeadersInit> = (
   init: {
     cache?: 'no-store';
     dispatcher: Dispatcher;
-    headers: H;
+    headers: H | Headers;
     method?: string;
     redirect: 'manual';
     signal: AbortSignal;
@@ -228,12 +228,13 @@ export async function fetchPublicUrl<H extends HeadersInit>(
   // The app's global_fetch_strictly_public flag keeps native fetch on public routing.
   const worker = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
   let url = new URL(input);
+  let headers: H | Headers = options.headers;
 
   for (let hop = 0; ; hop += 1) {
     if (options.stripFragment) url.hash = '';
     const init = {
       ...(options.cache ? { cache: options.cache } : {}),
-      headers: options.headers,
+      headers,
       method: options.method,
       redirect: 'manual' as const,
       signal: AbortSignal.timeout(options.timeoutMs),
@@ -292,7 +293,15 @@ export async function fetchPublicUrl<H extends HeadersInit>(
             options.redirectError ?? 'public_fetch_redirect_limit'
           );
         }
-        url = new URL(location, url);
+        const nextUrl = new URL(location, url);
+        if (nextUrl.origin !== url.origin) {
+          const sanitized = new Headers(headers);
+          sanitized.delete('authorization');
+          sanitized.delete('cookie');
+          sanitized.delete('proxy-authorization');
+          headers = sanitized;
+        }
+        url = nextUrl;
         continue;
       }
       if (!options.reportStatus && !response.ok) {

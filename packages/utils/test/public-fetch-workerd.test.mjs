@@ -147,6 +147,15 @@ function workerEntry(app) {
         validation: { errors: { host: 'blocked host' } },
         headers: {}, maxRedirects: 0, maxBytes: 8, timeoutMs: 3500,
       }),
+      async redirectHeaders() {
+        const { bytes } = await helper('/header-redirect', {
+          headers: {
+            Authorization: 'Bearer fixture', Cookie: 'session=fixture',
+            'Proxy-Authorization': 'Basic fixture', 'X-Test': 'retained',
+          },
+        });
+        return new TextDecoder().decode(bytes);
+      },
       privateDns: () => helper('/private-dns-redirect'),
       emptyDns: () => helper('/empty-dns-redirect'),
       malformedDns: () => helper('/invalid-dns-redirect'),
@@ -266,6 +275,7 @@ test.each(platforms)(
         oversize: { error: 'response_body_too_large' },
         forbidden: { error: 'blocked host' },
         literal: { error: 'blocked host' },
+        redirectHeaders: { value: 'retained' },
         privateDns: { error: 'blocked DNS' },
         emptyDns: { error: 'blocked DNS' },
         malformedDns: { error: 'blocked DNS' },
