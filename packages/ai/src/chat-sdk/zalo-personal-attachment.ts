@@ -15,6 +15,7 @@ export async function fetchZaloPersonalAttachment({
 }): Promise<Buffer> {
   const { bytes } = await fetchPublicUrl(url, {
     validation: {
+      blockPlatformHosts: true,
       resolvedIpOptions: { allowMappedPublicIpv4: true },
       errors: {
         scheme: URL_FORBIDDEN,

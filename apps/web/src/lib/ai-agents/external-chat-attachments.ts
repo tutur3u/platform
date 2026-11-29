@@ -117,6 +117,7 @@ async function fetchSafeExternalAttachmentBytes(sourceUrl: string) {
   const forbidden = 'external_attachment_url_forbidden';
   const { bytes } = await fetchPublicUrl(sourceUrl, {
     validation: {
+      blockPlatformHosts: true,
       normalizeHostname: true,
       resolvedIpOptions: { allowMappedPublicIpv4: true },
       errors: {

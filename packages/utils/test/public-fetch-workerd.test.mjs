@@ -109,6 +109,7 @@ function workerEntry(app) {
         });
         return attachment?.sizeBytes ?? null;
       },
+      platformPreview: () => fetchChatLinkPreview(origin + '/platform-redirect'),
       async preview() {
         const { title, url } = await fetchChatLinkPreview(origin + '/preview#input');
         return { title, url };
@@ -166,6 +167,11 @@ function fixtureResponse(request, seen) {
   switch (url.pathname) {
     case '/external':
       return new Response('external');
+    case '/platform-redirect':
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://Calendar.Tuturuuu.com./calendar' },
+      });
     case '/preview':
       expect(request.headers.get('user-agent')).toBe(
         'Tuturuuu-Chat-LinkPreview/1.0'
@@ -273,6 +279,7 @@ test.each(platforms)(
       const expected = {
         external: { value: 'external' },
         externalMirror: { value: 8 },
+        platformPreview: { error: 'preview_url_host_forbidden' },
         preview: {
           value: { title: 'Worker preview', url: origin + '/preview-final' },
         },
@@ -310,6 +317,7 @@ test.each(platforms)(
         2
       );
       expect(outbound).not.toContain('/');
+      expect(outbound).not.toContain('/calendar');
     } finally {
       await mf.dispose();
     }

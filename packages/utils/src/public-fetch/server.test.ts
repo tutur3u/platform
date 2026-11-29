@@ -54,6 +54,43 @@ describe('public fetch address policy', () => {
     }
   );
 
+  it.each([
+    'TUTURUUU.com.',
+    'calendar.tuturuuu.com',
+    'example.workers.dev',
+    'example.pages.dev',
+  ])(
+    'blocks platform hostname %s only for opted-in callers',
+    async (hostname) => {
+      const url = new URL(`https://${hostname}`);
+      const resolveHost = vi.fn(async () => records);
+      await expect(
+        resolvePublicUrlRecords(
+          url,
+          {
+            ...validation,
+            blockPlatformHosts: true,
+          },
+          resolveHost
+        )
+      ).rejects.toThrow('blocked host');
+      expect(resolveHost).not.toHaveBeenCalled();
+      await expect(
+        resolvePublicUrlRecords(url, validation, resolveHost)
+      ).resolves.toEqual(records);
+    }
+  );
+
+  it('allows external hostnames containing a platform hostname as text', async () => {
+    await expect(
+      resolvePublicUrlRecords(
+        new URL('https://tuturuuu.com.example.org'),
+        { ...validation, blockPlatformHosts: true },
+        async () => records
+      )
+    ).resolves.toEqual(records);
+  });
+
   it('bounds time spent waiting for DNS and never dispatches after the deadline', async () => {
     const fetchImpl = vi.fn();
     const resolveHost = vi.fn(() => new Promise<typeof records>(() => {}));

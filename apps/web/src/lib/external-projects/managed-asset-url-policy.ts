@@ -13,6 +13,7 @@ const PRIVATE_ADDRESS =
   'Asset source resolves to a private or reserved address';
 
 export const ASSET_URL_VALIDATION: PublicUrlValidation = {
+  blockPlatformHosts: true,
   normalizeHostname: true,
   errors: {
     scheme: 'Only HTTP(S) asset sources are allowed',

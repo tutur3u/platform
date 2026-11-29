@@ -4,6 +4,7 @@ import { isIP, type LookupFunction } from 'node:net';
 import type { Dispatcher } from 'undici';
 import {
   isBlockedLocalHostname,
+  isPlatformHostname,
   isPrivateOrReservedIp,
   normalizeIpLiteral,
   type PrivateIpPolicyOptions,
@@ -33,6 +34,7 @@ export interface PublicFetchDependencies<H extends HeadersInit> {
 
 export interface PublicUrlValidation {
   httpsOnly?: boolean;
+  blockPlatformHosts?: boolean;
   normalizeHostname?: boolean;
   literalIpOptions?: PrivateIpPolicyOptions;
   resolvedIpOptions?: PrivateIpPolicyOptions;
@@ -76,6 +78,7 @@ function validatePublicUrl(url: URL, validation: PublicUrlValidation) {
   if (url.port === '0') throw new Error(errors.port);
   if (
     isBlockedLocalHostname(url.hostname) ||
+    (validation.blockPlatformHosts && isPlatformHostname(url.hostname)) ||
     isPrivateOrReservedIp(url.hostname, literalIpOptions)
   ) {
     throw new Error(errors.host);

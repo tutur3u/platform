@@ -19,6 +19,7 @@ export type PreviewResolver = PublicHostResolver;
 export type PreviewFetchDependencies = PublicFetchDependencies<PreviewHeaders>;
 
 const PREVIEW_VALIDATION: PublicUrlValidation = {
+  blockPlatformHosts: true,
   literalIpOptions: { allowMappedPublicIpv4: true },
   resolvedIpOptions: { allowMappedPublicIpv4: true },
   errors: {
