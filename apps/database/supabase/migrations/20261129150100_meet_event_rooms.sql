@@ -1,5 +1,30 @@
 begin;
 
+alter table public.workspace_meetings
+  add column is_event_room boolean not null default false;
+
+create function private.guard_meet_event_room_marker()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if current_user not in ('postgres', 'supabase_admin') and
+    ((tg_op = 'INSERT' and new.is_event_room)
+      or (tg_op = 'UPDATE' and new.is_event_room is distinct from old.is_event_room))
+  then
+    raise exception 'Event room classification is managed by Meet' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+-- tuturuuu: no-grant (trigger)
+revoke all on function private.guard_meet_event_room_marker() from public, anon, authenticated, service_role;
+
+create trigger guard_meet_event_room_marker
+before insert or update of is_event_room on public.workspace_meetings
+for each row execute function private.guard_meet_event_room_marker();
+
 create table private.meet_event_rooms (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique check (
@@ -189,8 +214,8 @@ begin
   end if;
 
   if p_action = 'create' or (p_action = 'update' and proposed.enabled) then
-    insert into public.workspace_meetings (creator_id, name, ws_id)
-    values (p_actor_id, proposed.title, root_id) returning id into active_call_id;
+    insert into public.workspace_meetings (creator_id, name, ws_id, is_event_room)
+    values (p_actor_id, proposed.title, root_id, true) returning id into active_call_id;
   end if;
 
   if p_action = 'create' then

@@ -213,7 +213,7 @@ describe('event rooms', () => {
     exp: (start + 600_000) / 1000,
   });
 
-  function fixture() {
+  function fixture(policyStatus = 204) {
     const initial = admitOrHold(
       {
         ...createMeetRoomSnapshot(),
@@ -258,7 +258,24 @@ describe('event rooms', () => {
       MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN: 'https://tuturuuu.com',
       MEET_REALTIME_TOKEN_SECRET: 'disposable-test-secret',
     } as MeetRoomEnv;
+    const originalFetch = globalThis.fetch;
+    const originalNow = Date.now;
+    let now = start;
+    let reads = 0;
+    Date.now = () => now;
+    globalThis.fetch = async () => {
+      reads++;
+      return new Response(null, { status: policyStatus });
+    };
     return {
+      clock: (next: number) => {
+        now = next;
+      },
+      policyReads: () => reads,
+      restore: () => {
+        globalThis.fetch = originalFetch;
+        Date.now = originalNow;
+      },
       instance: () => new MeetRoomDurableObject(state, env),
       socket,
       env,
@@ -270,57 +287,54 @@ describe('event rooms', () => {
     };
   }
 
-  test('event calls survive the tier duration and an empty-room alarm', async (t) => {
+  test('event calls survive the tier duration and an empty-room alarm', async () => {
     const f = fixture();
-    let now = start + 7_200_001;
-    t.mock.method(Date, 'now', () => now);
-    const readPolicy = t.mock.method(
-      globalThis,
-      'fetch',
-      async () => new Response(null, { status: 204 })
-    );
-    await f.instance().alarm();
-    assert.equal(f.snapshot().ended, false);
-    assert.equal(f.snapshot().budget?.expiresAt, undefined);
-    assert.equal(readPolicy.mock.callCount(), 1);
-    f.socket.readyState = WebSocket.CLOSED;
-    const room = f.instance();
-    await room.webSocketClose(f.socket as unknown as WebSocket, 1000);
-    f.resetAlarm();
-    now = start + 86_400_000;
-    await room.alarm();
-    assert.equal(f.snapshot().ended, false);
-    assert.equal(f.deadline(), null);
-    assert.equal(readPolicy.mock.callCount(), 1);
+    try {
+      f.clock(start + 7_200_001);
+      await f.instance().alarm();
+      assert.equal(f.snapshot().ended, false);
+      assert.equal(f.snapshot().budget?.expiresAt, undefined);
+      assert.equal(f.policyReads(), 1);
+      f.socket.readyState = WebSocket.CLOSED;
+      const room = f.instance();
+      await room.webSocketClose(f.socket as unknown as WebSocket, 1000);
+      f.resetAlarm();
+      f.clock(start + 86_400_000);
+      await room.alarm();
+      assert.equal(f.snapshot().ended, false);
+      assert.equal(f.deadline(), null);
+      assert.equal(f.policyReads(), 1);
+    } finally {
+      f.restore();
+    }
   });
 
   for (const stop of ['global', 'per-room'] as const) {
-    test(`${stop} stop persists across reload and blocks older tokens`, async (t) => {
-      const f = fixture();
-      t.mock.method(Date, 'now', () => start + 60_001);
-      const readPolicy = t.mock.method(
-        globalThis,
-        'fetch',
-        async () => new Response(null, { status: 410 })
-      );
-      if (stop === 'global') f.env.MEET_EVENT_ROOMS_ENABLED = 'false';
-      await f.instance().alarm();
-      assert.equal(f.snapshot().eventRoom?.stopped, true);
-      assert.equal(f.snapshot().ended, true);
-      assert.equal(f.socket.readyState, WebSocket.CLOSED);
-      assert.equal(readPolicy.mock.callCount(), stop === 'global' ? 0 : 1);
+    test(`${stop} stop persists across reload and blocks older tokens`, async () => {
+      const f = fixture(410);
+      try {
+        f.clock(start + 60_001);
+        if (stop === 'global') f.env.MEET_EVENT_ROOMS_ENABLED = 'false';
+        await f.instance().alarm();
+        assert.equal(f.snapshot().eventRoom?.stopped, true);
+        assert.equal(f.snapshot().ended, true);
+        assert.equal(f.socket.readyState, WebSocket.CLOSED);
+        assert.equal(f.policyReads(), stop === 'global' ? 0 : 1);
 
-      f.env.MEET_EVENT_ROOMS_ENABLED = 'true';
-      f.resetAlarm();
-      const response = await f.instance().fetch(
-        new Request('https://call.invalid/room-state', {
-          headers: { 'x-meet-token': JSON.stringify(token) },
-        })
-      );
-      assert.equal(response.status, 410);
-      await f.instance().alarm();
-      assert.equal(f.deadline(), null);
-      assert.equal(readPolicy.mock.callCount(), stop === 'global' ? 0 : 1);
+        f.env.MEET_EVENT_ROOMS_ENABLED = 'true';
+        f.resetAlarm();
+        const response = await f.instance().fetch(
+          new Request('https://call.invalid/room-state', {
+            headers: { 'x-meet-token': JSON.stringify(token) },
+          })
+        );
+        assert.equal(response.status, 410);
+        await f.instance().alarm();
+        assert.equal(f.deadline(), null);
+        assert.equal(f.policyReads(), stop === 'global' ? 0 : 1);
+      } finally {
+        f.restore();
+      }
     });
   }
 

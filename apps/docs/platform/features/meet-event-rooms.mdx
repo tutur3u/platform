@@ -5,7 +5,7 @@ description: Operate persistent Meet links for platform events.
 
 A platform admin can reserve a Meet link for an event and choose how attendees join. Event rooms have no tier-based call duration or idle timeout. Each room has its own participant limit, 100 by default. Standard meetings retain their existing limits. The platform owns infrastructure costs for event rooms.
 
-Apply the event-room database migration before updating Web and Meet. The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's `admin` permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
+Keep the feature off during deployment and apply the event-room database migration before enabling it. The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's `admin` permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
 
 ## API contract
 

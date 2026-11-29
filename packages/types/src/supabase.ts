@@ -59239,6 +59239,7 @@ export type Database = {
           created_at: string;
           creator_id: string;
           id: string;
+          is_event_room: boolean;
           name: string;
           time: string;
           ws_id: string;
@@ -59248,6 +59249,7 @@ export type Database = {
           created_at?: string;
           creator_id: string;
           id?: string;
+          is_event_room?: boolean;
           name: string;
           time?: string;
           ws_id: string;
@@ -59256,6 +59258,7 @@ export type Database = {
           created_at?: string;
           creator_id?: string;
           id?: string;
+          is_event_room?: boolean;
           name?: string;
           time?: string;
           ws_id?: string;

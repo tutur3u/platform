@@ -1,13 +1,9 @@
-import { createInternalApiClient } from '@tuturuuu/internal-api/client';
 import {
   createEventRoom,
   eventRoomSlug,
   updateEventRoom,
 } from '@tuturuuu/utils/meet-event-room-contract';
-import { getClient } from './account-group';
 import { getFlag, isDryRun, parseArgs, parseCsv } from './args';
-import { readCommandConfig } from './command-config';
-import { render } from './render';
 
 const path = '/api/v1/admin/meet/event-rooms';
 export const MEET_ROOMS_HELP = `ttr meet rooms
@@ -122,6 +118,18 @@ export async function runMeetRoomsCli(argv: string[]) {
     return;
   }
   const input = parseMeetRoomsCommand(argv.slice(1));
+  const [
+    { createInternalApiClient },
+    { getClient },
+    { readCommandConfig },
+    { render },
+  ] = await Promise.all([
+    import('@tuturuuu/internal-api/client'),
+    import('./account-group.js'),
+    import('./command-config.js'),
+    import('./render.js'),
+  ]);
+
   const config = await readCommandConfig(input.flags);
   const api = createInternalApiClient(getClient(config).getClientOptions());
   const response = await api.fetch(input.path, {

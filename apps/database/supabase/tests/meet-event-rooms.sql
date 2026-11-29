@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(19);
+select plan(21);
 
 insert into public.users (id, display_name) values
   ('8ea00000-0000-4000-8000-000000000001', 'Event admin'),
@@ -47,6 +47,9 @@ select is(pg_temp.write_room('create', 'event-room-fixture', pg_temp.fields('eve
 select is((select count(*) from private.meet_event_rooms where slug = 'event-room-fixture'), 0::bigint, 'preview writes no room');
 select ok(pg_temp.write_room('create', 'event-room-fixture', pg_temp.fields('event-adopt-fixture'), false) ? 'room',
   'ensure adopts an existing alias with the same target');
+select ok((select m.is_event_room
+  from private.meet_event_rooms e join public.workspace_meetings m on m.id = e.meeting_id
+  where e.slug = 'event-room-fixture'), 'provisioning marks the underlying call for staged rollout');
 select is((select short_link_id from private.meet_event_rooms where slug = 'event-room-fixture'),
   (select id from public.shortened_links where slug = 'event-adopt-fixture'), 'room owns the original alias id');
 select ok(pg_temp.write_room('create', 'event-room-fixture', pg_temp.fields('event-adopt-fixture')) ? 'room',
@@ -66,6 +69,14 @@ select is(pg_temp.write_room(action, 'event-room-fixture', '{}'::jsonb, false, f
   '8ea00000-0000-4000-8000-000000000002')->>'error', 'forbidden',
   'non-admin RPC is denied for ' || action)
 from unnest(array['create','update','delete']) action;
+
+set local role service_role;
+select throws_ok(
+  $$update public.workspace_meetings set is_event_room = false where is_event_room$$,
+  '42501', 'Event room classification is managed by Meet',
+  'a direct service-role update cannot clear the event marker'
+);
+reset role;
 
 select * from finish();
 rollback;
