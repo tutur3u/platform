@@ -6,6 +6,18 @@ import {
 import { getFlag, isDryRun, parseArgs, parseCsv } from './args';
 
 const path = '/api/v1/admin/meet/event-rooms';
+const commonFlags = ['json', 'no-update-check'];
+const createFlags = [
+  'title',
+  'workspace',
+  'host-ids',
+  'access',
+  'short-slug',
+  'short-link-mode',
+  'settings',
+];
+const roomFlags = new Set([...commonFlags, ...createFlags, 'after', 'dry-run']);
+
 export const MEET_ROOMS_HELP = `ttr meet rooms
   list [--after <cursor>]
   create <slug> --workspace <wsId> --title <title> --host-ids <uuid,...> [--access <mode>]
@@ -26,7 +38,7 @@ function parseSettings(value: string | undefined): unknown {
 }
 
 export function parseMeetRoomsCommand(argv: string[]) {
-  const { flags, positionals } = parseArgs(argv);
+  const { flags, positionals } = parseArgs(argv, roomFlags);
   const [resource, action = 'list', slug, ...extra] = positionals;
   if (
     resource !== 'rooms' ||
@@ -39,20 +51,10 @@ export function parseMeetRoomsCommand(argv: string[]) {
     throw new Error(MEET_ROOMS_HELP);
 
   const allowedFlags = [
-    'json',
-    'no-update-check',
+    ...commonFlags,
     ...(action === 'list' ? ['after'] : ['dry-run']),
   ];
-  if (action === 'create')
-    allowedFlags.push(
-      'title',
-      'workspace',
-      'host-ids',
-      'access',
-      'short-slug',
-      'short-link-mode',
-      'settings'
-    );
+  if (action === 'create') allowedFlags.push(...createFlags);
   if (action === 'update') allowedFlags.push('settings');
   for (const [flag, value] of Object.entries(flags)) {
     if (!allowedFlags.includes(flag))
