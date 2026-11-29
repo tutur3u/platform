@@ -11,6 +11,7 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { MeetShortLinkError, type MeetShortLinkContext } from './service';
 import { createSupabaseMeetShortLinkRepository } from './supabase-repository';
@@ -19,8 +20,16 @@ type Resolution =
   | { ok: true; ctx: MeetShortLinkContext }
   | { ok: false; response: NextResponse };
 
+const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
+
 function denied(error: string, status: number): Resolution {
-  return { ok: false, response: NextResponse.json({ error }, { status }) };
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { error },
+      { headers: NO_STORE_HEADERS, status }
+    ),
+  };
 }
 
 async function isWorkspaceAdmin(
@@ -53,7 +62,12 @@ export async function resolveMeetShortLinkContext(
   if (!auth.ok) return { ok: false, response: auth.response };
   const { supabase, user } = auth;
 
-  const wsId = await normalizeWorkspaceId(rawWsId, supabase);
+  let wsId: string;
+  try {
+    wsId = await normalizeWorkspaceId(rawWsId, supabase, request);
+  } catch {
+    return denied('invalid_workspace', 422);
+  }
   const member = await verifyWorkspaceMembershipType({
     wsId,
     userId: user.id,
@@ -62,6 +76,9 @@ export async function resolveMeetShortLinkContext(
   if (member.error === 'membership_lookup_failed')
     return denied('Failed to verify workspace access', 500);
   if (!member.ok) return denied('Workspace access denied', 403);
+
+  if (!z.uuid().safeParse(meetingId).success)
+    return denied('invalid_request', 400);
 
   const admin = (await createAdminClient({
     noCookie: true,
@@ -108,8 +125,11 @@ export function meetShortLinkErrorResponse(error: unknown) {
   if (error instanceof MeetShortLinkError)
     return NextResponse.json(
       { error: error.code, code: error.code },
-      { status: error.status }
+      { headers: NO_STORE_HEADERS, status: error.status }
     );
   console.error('Meeting short link request failed', error);
-  return NextResponse.json({ error: 'unavailable' }, { status: 503 });
+  return NextResponse.json(
+    { error: 'unavailable' },
+    { headers: NO_STORE_HEADERS, status: 503 }
+  );
 }

@@ -8,10 +8,8 @@ import {
   searchAiMemories,
 } from '@tuturuuu/ai/memory';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createClient } from '@tuturuuu/supabase/next/server';
+import { guardApiProxyBody } from '@tuturuuu/utils/api-proxy-body';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -23,19 +21,24 @@ type Params = {
   wsId: string;
 };
 
+const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
+const CREATE_MEMORY_BODY_LIMIT = 64 * 1024;
+
 function normalizeProduct(value: string | null): AiMemoryProduct {
   return AI_MEMORY_PRODUCTS.includes(value as AiMemoryProduct)
     ? (value as AiMemoryProduct)
     : 'memories';
 }
 
-const createMemoryItemSchema = z.object({
-  category: z.string().trim().min(1).max(80).optional(),
-  key: z.string().trim().max(160).optional(),
-  product: z.string().trim().optional(),
-  source: z.string().trim().max(120).optional(),
-  value: z.string().trim().min(1).max(16_000),
-});
+const createMemoryItemSchema = z
+  .object({
+    category: z.string().trim().min(1).max(80).optional(),
+    key: z.string().trim().max(160).optional(),
+    product: z.string().trim().optional(),
+    source: z.string().trim().max(120).optional(),
+    value: z.string().trim().min(1).max(16_000),
+  })
+  .strict();
 
 async function resolveMemoryRequestContext(
   request: NextRequest,
@@ -46,11 +49,13 @@ async function resolveMemoryRequestContext(
   if (!user?.id) {
     return {
       ok: false as const,
-      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+      response: NextResponse.json(
+        { error: 'Unauthorized' },
+        { headers: NO_STORE_HEADERS, status: 401 }
+      ),
     };
   }
 
-  const sbAdmin = await createAdminClient();
   let wsId: string;
   try {
     wsId = await normalizeWorkspaceId(rawWsId, supabase, request);
@@ -60,14 +65,14 @@ async function resolveMemoryRequestContext(
       ok: false as const,
       response: NextResponse.json(
         { error: 'Invalid workspace identifier' },
-        { status: 422 }
+        { headers: NO_STORE_HEADERS, status: 422 }
       ),
     };
   }
 
   const membership = await verifyWorkspaceMembershipType({
     requiredType: 'MEMBER',
-    supabase: sbAdmin,
+    supabase,
     userId: user.id,
     wsId,
   });
@@ -81,7 +86,7 @@ async function resolveMemoryRequestContext(
       ok: false as const,
       response: NextResponse.json(
         { error: 'Internal server error' },
-        { status: 500 }
+        { headers: NO_STORE_HEADERS, status: 500 }
       ),
     };
   }
@@ -89,11 +94,14 @@ async function resolveMemoryRequestContext(
   if (!membership.ok) {
     return {
       ok: false as const,
-      response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }),
+      response: NextResponse.json(
+        { error: 'Forbidden' },
+        { headers: NO_STORE_HEADERS, status: 403 }
+      ),
     };
   }
 
-  return { ok: true as const, sbAdmin, user, wsId };
+  return { ok: true as const, user, wsId };
 }
 
 export async function GET(
@@ -108,10 +116,13 @@ export async function GET(
   const product = normalizeProduct(request.nextUrl.searchParams.get('product'));
   const category = request.nextUrl.searchParams.get('category');
   const query = request.nextUrl.searchParams.get('q')?.trim();
-  const limit = Math.min(
-    Number.parseInt(request.nextUrl.searchParams.get('limit') ?? '100', 10) ||
-      100,
-    500
+  const parsedLimit = Number.parseInt(
+    request.nextUrl.searchParams.get('limit') ?? '100',
+    10
+  );
+  const limit = Math.max(
+    1,
+    Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 100, 500)
   );
   const scope = resolveAiMemoryScope({
     customId: `memory-items-${product}`,
@@ -153,17 +164,20 @@ export async function GET(
     });
     return NextResponse.json(
       { error: 'Failed to load memory items' },
-      { status: 500 }
+      { headers: NO_STORE_HEADERS, status: 500 }
     );
   }
 
   const items = result.value ?? [];
 
-  return NextResponse.json({
-    items,
-    product,
-    total: items.length,
-  });
+  return NextResponse.json(
+    {
+      items,
+      product,
+      total: items.length,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }
 
 export async function POST(
@@ -177,11 +191,16 @@ export async function POST(
   const consentRefusal = await enforceAiDataConsent(request, context.user.id);
   if (consentRefusal) return consentRefusal;
 
-  const parsed = createMemoryItemSchema.safeParse(await request.json());
+  const oversized = await guardApiProxyBody(request, CREATE_MEMORY_BODY_LIMIT);
+  if (oversized) return oversized;
+
+  const parsed = createMemoryItemSchema.safeParse(
+    await request.json().catch(() => null)
+  );
   if (!parsed.success) {
     return NextResponse.json(
       { details: parsed.error.issues, error: 'Invalid request data' },
-      { status: 400 }
+      { headers: NO_STORE_HEADERS, status: 400 }
     );
   }
 
@@ -216,24 +235,30 @@ export async function POST(
     });
     return NextResponse.json(
       { error: 'Failed to create memory item' },
-      { status: 500 }
+      { headers: NO_STORE_HEADERS, status: 500 }
     );
   }
 
   if (result.skipped) {
-    return NextResponse.json({
-      memory: null,
-      product,
-      reason: result.reason,
-      skipped: true,
-    });
+    return NextResponse.json(
+      {
+        memory: null,
+        product,
+        reason: result.reason,
+        skipped: true,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
-  return NextResponse.json({
-    memory: result.value,
-    product,
-    skipped: false,
-  });
+  return NextResponse.json(
+    {
+      memory: result.value,
+      product,
+      skipped: false,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }
 
 export async function HEAD(

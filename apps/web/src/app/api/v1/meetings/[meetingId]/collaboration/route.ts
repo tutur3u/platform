@@ -44,7 +44,7 @@ async function response(run: () => Promise<unknown>) {
         status:
           error instanceof MeetCallAccessError
             ? error.status
-            : error instanceof z.ZodError
+            : error instanceof z.ZodError || error instanceof SyntaxError
               ? 400
               : 503,
         headers: noStore,
