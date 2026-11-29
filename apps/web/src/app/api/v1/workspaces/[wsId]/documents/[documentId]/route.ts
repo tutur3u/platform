@@ -1,6 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { connection } from 'next/server';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import { authorizeDocumentsRequest } from '@/lib/documents/authorize';
 import { loadDocumentOwners } from '@/lib/documents/owners';
@@ -18,6 +19,10 @@ import {
   selectDocumentsWithSchemaFallback,
 } from '@/lib/documents/schema-fallback';
 
+const notFound = () =>
+  NextResponse.json({ error: 'Document not found' }, { status: 404 });
+const isDocumentId = (id: string) => z.uuid().safeParse(id).success;
+
 interface Params {
   params: Promise<{
     wsId: string;
@@ -30,6 +35,7 @@ export async function PATCH(req: Request, { params }: Params) {
   const { wsId: wsIdParam, documentId } = await params;
   const auth = await authorizeDocumentsRequest(req, wsIdParam);
   if ('error' in auth) return auth.error;
+  if (!isDocumentId(documentId)) return notFound();
 
   const parsed = documentPatchSchema.safeParse(
     await req.json().catch(() => undefined)
@@ -89,6 +95,7 @@ export async function GET(request: Request, { params }: Params) {
   const { wsId: wsIdParam, documentId } = await params;
   const auth = await authorizeDocumentsRequest(request, wsIdParam);
   if ('error' in auth) return auth.error;
+  if (!isDocumentId(documentId)) return notFound();
 
   const hierarchyEnabled = await getFeatureFlag(
     auth.wsId,
@@ -141,6 +148,7 @@ export async function DELETE(request: Request, { params }: Params) {
   const { wsId: wsIdParam, documentId } = await params;
   const auth = await authorizeDocumentsRequest(request, wsIdParam);
   if ('error' in auth) return auth.error;
+  if (!isDocumentId(documentId)) return notFound();
 
   const { data, error } = await sbAdmin
     .from('workspace_documents')

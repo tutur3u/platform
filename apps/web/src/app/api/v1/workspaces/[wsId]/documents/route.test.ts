@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mocks, params, request } from './route-test-fixtures';
+import {
+  mocks,
+  params,
+  request,
+  WORKSPACE_ID,
+  DOCUMENT_ID,
+} from './route-test-fixtures';
 import { GET, POST } from './route';
 import { GET as detail, PATCH } from './[documentId]/route';
 
@@ -7,7 +13,7 @@ describe('workspace document API boundary', () => {
   it('checks the session before resolving the personal workspace', async () => {
     mocks.user = false;
     const response = await PATCH(request({ name: 'Test' }), {
-      params: Promise.resolve({ wsId: 'personal', documentId: 'document' }),
+      params: Promise.resolve({ wsId: 'personal', documentId: DOCUMENT_ID }),
     });
     expect(response.status).toBe(401);
     expect(mocks.normalizeWorkspaceId).not.toHaveBeenCalled();
@@ -91,8 +97,8 @@ describe('workspace document API boundary', () => {
     };
     expect((await PATCH(request(body), params)).status).toBe(200);
     expect(mocks.query.update).toHaveBeenCalledWith(body);
-    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', 'workspace');
-    expect(mocks.query.eq).toHaveBeenCalledWith('id', 'document');
+    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', WORKSPACE_ID);
+    expect(mocks.query.eq).toHaveBeenCalledWith('id', DOCUMENT_ID);
   });
   it('accepts enabled hierarchy fields with the server workspace', async () => {
     mocks.enabled = true;
@@ -104,7 +110,7 @@ describe('workspace document API boundary', () => {
     expect((await POST(request(body, 'POST'), params)).status).toBe(200);
     expect(mocks.query.insert).toHaveBeenCalledWith({
       ...body,
-      ws_id: 'workspace',
+      ws_id: WORKSPACE_ID,
       owner_id: 'actor',
     });
     expect(
@@ -317,7 +323,7 @@ describe('workspace document schema compatibility', () => {
     expect((await create()).status).toBe(200);
     expect(mocks.query.insert).toHaveBeenCalledExactlyOnceWith({
       name: 'Page',
-      ws_id: 'workspace',
+      ws_id: WORKSPACE_ID,
       owner_id: 'actor',
     });
     mocks.query.insert.mockClear();
@@ -348,7 +354,7 @@ describe('workspace document schema compatibility', () => {
     expect(mocks.query.insert).toHaveBeenCalledTimes(2);
     expect(mocks.query.insert).toHaveBeenLastCalledWith({
       name: 'Page',
-      ws_id: 'workspace',
+      ws_id: WORKSPACE_ID,
     });
   });
 });

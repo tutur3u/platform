@@ -30,8 +30,9 @@ key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
   `docs-app.tuturuuu.com` image upload and signed image links need the apex
   mount's account session.
 - **Denied reads render not-found.** A non-member, a caller without
-  `manage_documents` or a missing document gets the satellite's 404 before any
-  document data renders.
+  `manage_documents`, an unknown workspace handle, a non-UUID document ID or a
+  missing document gets a 404 from Web and the satellite's not-found page
+  before any document data renders.
 - **Cutover.** Until the gateway binds `MOUNT_DOCS` for `/docs` and `/docs/*`,
   `/docs`, `/en/docs` and `/vi/docs` stay on Web's Documents entry and the
   workspace pages stay at `/[wsId]/documents`. Once `docs-app` is an active app
@@ -103,6 +104,9 @@ Codec, sanitization and round-trip tests are in
 Admission and not-found mapping are in `apps/docs-app/src/lib/docs-api.test.ts`;
 the Web context, app-session and suspension gates in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.test.ts`;
+unknown handles and non-UUID IDs in
+`apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.test.ts`
+and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;
 the Cite and current-user audiences in
 `apps/web/src/lib/api-auth-audiences.test.ts`; request-time entry in
 `apps/docs-app/src/app/[locale]/page.test.ts`;

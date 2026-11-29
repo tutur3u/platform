@@ -10,7 +10,9 @@ import {
   getPermissions,
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
+  WorkspaceNotFoundError,
 } from '@tuturuuu/utils/workspace-helper';
+import { z } from 'zod';
 
 /** App session key of the Docs satellite (`apps/docs-app`). */
 export const DOCS_APP_TARGET = 'docs-app';
@@ -55,7 +57,17 @@ export async function authorizeDocumentsRequest(
   if ((await checkUserSuspension(user.id)).suspended)
     return json('Account suspended', 403);
 
-  const wsId = await normalizeWorkspaceId(wsIdParam, supabase);
+  // An unknown handle or a missing personal workspace reads as not found.
+  let wsId: string;
+  try {
+    wsId = await normalizeWorkspaceId(wsIdParam, supabase);
+  } catch (error) {
+    if (error instanceof WorkspaceNotFoundError)
+      return json('Workspace not found', 404);
+    throw error;
+  }
+  if (!z.uuid().safeParse(wsId).success)
+    return json('Workspace not found', 404);
   const membership = await verifyWorkspaceMembershipType({
     wsId: wsId,
     userId: user.id,

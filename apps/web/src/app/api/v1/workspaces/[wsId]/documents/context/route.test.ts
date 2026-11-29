@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mocks, params } from '../route-test-fixtures';
+import { mocks, params, WORKSPACE_ID } from '../route-test-fixtures';
 import { GET } from './route';
 
 const auth = vi.hoisted(() => ({ claims: vi.fn(), resolve: vi.fn() }));
@@ -40,7 +40,7 @@ describe('Docs workspace context', () => {
     const response = await read();
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
-      ws_id: 'workspace',
+      ws_id: WORKSPACE_ID,
       hierarchy: true,
     });
   });

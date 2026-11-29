@@ -25,7 +25,8 @@ vi.mock('next/server', async (importOriginal) => ({
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: mocks.user,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
+vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/supabase/next/server')>()),
   createClient: async () => ({}),
   createAdminClient: mocks.admin,
 }));
@@ -34,6 +35,16 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
   getPermissions: mocks.permissions,
 }));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/user-suspension',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@tuturuuu/utils/abuse-protection/user-suspension')
+    >()),
+    checkUserSuspension: async () => ({ suspended: false }),
+    isUserCurrentlySuspended: async () => false,
+  })
+);
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.flag,
 }));

@@ -1,7 +1,13 @@
 import { beforeEach, vi } from 'vitest';
 
+export const WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
+export const DOCUMENT_ID = '00000000-0000-4000-8000-000000000002';
+
 const mocks = vi.hoisted(() => ({
-  normalizeWorkspaceId: vi.fn(async () => 'workspace'),
+  WorkspaceNotFoundError: class WorkspaceNotFoundError extends Error {},
+  normalizeWorkspaceId: vi.fn(
+    async (_ws: string) => '00000000-0000-4000-8000-000000000001'
+  ),
   member: true,
   permission: true,
   enabled: false,
@@ -15,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     ilike: vi.fn(),
     insert: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     single: vi.fn(),
     maybeSingle: vi.fn(),
   },
@@ -41,6 +48,7 @@ vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
   checkUserSuspension: async () => ({ suspended: mocks.suspended }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  WorkspaceNotFoundError: mocks.WorkspaceNotFoundError,
   normalizeWorkspaceId: mocks.normalizeWorkspaceId,
   verifyWorkspaceMembershipType: async () => ({ ok: mocks.member }),
   getPermissions: async () => ({ withoutPermission: () => !mocks.permission }),
@@ -53,7 +61,7 @@ vi.mock('next/server', async (original) => ({
   connection: async () => {},
 }));
 export const params = {
-  params: Promise.resolve({ wsId: 'workspace', documentId: 'document' }),
+  params: Promise.resolve({ wsId: 'workspace', documentId: DOCUMENT_ID }),
 };
 export function request(body: unknown, method = 'PATCH') {
   return new Request(
@@ -85,6 +93,7 @@ beforeEach(() => {
     'ilike',
     'insert',
     'update',
+    'delete',
   ] as const) {
     mocks.query[key].mockReturnValue(mocks.query);
   }

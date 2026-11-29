@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE, GET, PATCH } from './route';
 
+const WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
+const DOCUMENT_ID = '00000000-0000-4000-8000-000000000002';
+
 const mocks = vi.hoisted(() => ({
   user: true,
+  WorkspaceNotFoundError: class WorkspaceNotFoundError extends Error {},
+  normalizeWorkspaceId: vi.fn(),
   membership: { ok: true as boolean, error: undefined as string | undefined },
   permission: true,
   hierarchyEnabled: false,
@@ -17,8 +22,7 @@ const mocks = vi.hoisted(() => ({
   },
   viewerQuery: {
     select: vi.fn(),
-    eq: vi.fn(),
-    maybeSingle: vi.fn(),
+    in: vi.fn(),
   },
 }));
 
@@ -37,11 +41,16 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  normalizeWorkspaceId: async () => 'ws-1',
+  WorkspaceNotFoundError: mocks.WorkspaceNotFoundError,
+  normalizeWorkspaceId: mocks.normalizeWorkspaceId,
   verifyWorkspaceMembershipType: async () => mocks.membership,
   getPermissions: async () => ({
     withoutPermission: () => !mocks.permission,
   }),
+}));
+
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: async () => ({ suspended: false }),
 }));
 
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
@@ -54,12 +63,12 @@ vi.mock('next/server', async (original) => ({
 }));
 
 const params = {
-  params: Promise.resolve({ wsId: 'ws-1', documentId: 'doc-1' }),
+  params: Promise.resolve({ wsId: WORKSPACE_ID, documentId: DOCUMENT_ID }),
 };
 
 function jsonRequest(body: unknown, method = 'PATCH') {
   return new Request(
-    'https://example.test/api/v1/workspaces/ws-1/documents/doc-1',
+    `https://example.test/api/v1/workspaces/${WORKSPACE_ID}/documents/${DOCUMENT_ID}`,
     {
       method,
       body: JSON.stringify(body),
@@ -68,34 +77,34 @@ function jsonRequest(body: unknown, method = 'PATCH') {
   );
 }
 
-describe('workspace document detail API', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.user = true;
-    mocks.membership = { ok: true, error: undefined };
-    mocks.permission = true;
-    mocks.hierarchyEnabled = false;
-    mocks.from.mockReturnValue(mocks.query);
-    mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
-    for (const key of ['select', 'update', 'delete', 'eq'] as const) {
-      mocks.query[key].mockReturnValue(mocks.query);
-    }
-    mocks.query.maybeSingle.mockResolvedValue({
-      data: { id: 'doc-1', name: 'Spec', owner_id: 'actor-1' },
-      error: null,
-    });
-    mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);
-    mocks.viewerQuery.eq.mockReturnValue(mocks.viewerQuery);
-    mocks.viewerQuery.maybeSingle.mockResolvedValue({
-      data: { user_id: 'actor-1', full_name: 'Ada' },
-      error: null,
-    });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.normalizeWorkspaceId.mockResolvedValue(WORKSPACE_ID);
+  mocks.user = true;
+  mocks.membership = { ok: true, error: undefined };
+  mocks.permission = true;
+  mocks.hierarchyEnabled = false;
+  mocks.from.mockReturnValue(mocks.query);
+  mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
+  for (const key of ['select', 'update', 'delete', 'eq'] as const) {
+    mocks.query[key].mockReturnValue(mocks.query);
+  }
+  mocks.query.maybeSingle.mockResolvedValue({
+    data: { id: DOCUMENT_ID, name: 'Spec', owner_id: 'actor-1' },
+    error: null,
   });
+  mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);
+  mocks.viewerQuery.in.mockResolvedValue({
+    data: [{ user_id: 'actor-1', full_name: 'Ada' }],
+    error: null,
+  });
+});
 
+describe('workspace document detail API', () => {
   it('enforces authentication, membership, lookup failure, and manage_documents on DELETE', async () => {
     const req = () =>
       new Request(
-        'https://example.test/api/v1/workspaces/ws-1/documents/doc-1',
+        `https://example.test/api/v1/workspaces/${WORKSPACE_ID}/documents/${DOCUMENT_ID}`,
         { method: 'DELETE' }
       );
 
@@ -118,7 +127,7 @@ describe('workspace document detail API', () => {
   it('deletes a workspace-scoped document and maps missing rows and DB errors', async () => {
     const req = () =>
       new Request(
-        'https://example.test/api/v1/workspaces/ws-1/documents/doc-1',
+        `https://example.test/api/v1/workspaces/${WORKSPACE_ID}/documents/${DOCUMENT_ID}`,
         { method: 'DELETE' }
       );
 
@@ -128,8 +137,8 @@ describe('workspace document detail API', () => {
       message: 'Document deleted successfully',
     });
     expect(mocks.query.delete).toHaveBeenCalledTimes(1);
-    expect(mocks.query.eq).toHaveBeenCalledWith('id', 'doc-1');
-    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', 'ws-1');
+    expect(mocks.query.eq).toHaveBeenCalledWith('id', DOCUMENT_ID);
+    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', WORKSPACE_ID);
 
     mocks.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
     expect((await DELETE(req(), params)).status).toBe(404);
@@ -147,7 +156,7 @@ describe('workspace document detail API', () => {
       (await GET(new Request('https://example.test'), params)).status
     ).toBe(404);
 
-    mocks.viewerQuery.maybeSingle.mockResolvedValueOnce({
+    mocks.viewerQuery.in.mockResolvedValueOnce({
       data: null,
       error: { message: 'rls failed' },
     });
@@ -172,5 +181,62 @@ describe('workspace document detail API', () => {
     expect((await PATCH(jsonRequest({ name: 'Err' }), params)).status).toBe(
       500
     );
+  });
+});
+
+const call = (
+  handler: typeof GET,
+  wsId: string,
+  documentId: string,
+  method = 'GET'
+) =>
+  handler(
+    new Request(
+      `https://example.test/api/v1/workspaces/${wsId}/documents/${documentId}`,
+      { method, body: method === 'PATCH' ? '{}' : undefined }
+    ),
+    { params: Promise.resolve({ wsId, documentId }) }
+  );
+
+describe('Docs document route identifiers', () => {
+  it.each([
+    ['GET', GET],
+    ['PATCH', PATCH],
+    ['DELETE', DELETE],
+  ] as const)(
+    'answers 404 for a non-UUID document id on %s before any read',
+    async (method, handler) => {
+      const response = await call(handler, 'acme', 'not-a-uuid', method);
+      expect(response.status).toBe(404);
+      expect(mocks.from).not.toHaveBeenCalled();
+    }
+  );
+
+  it('answers 404 for an unknown workspace handle', async () => {
+    mocks.normalizeWorkspaceId.mockResolvedValueOnce('unknown-slug');
+    const response = await call(GET, 'unknown-slug', DOCUMENT_ID);
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      message: 'Workspace not found',
+    });
+  });
+
+  it('answers 404 when the personal workspace is missing', async () => {
+    mocks.normalizeWorkspaceId.mockRejectedValueOnce(
+      new mocks.WorkspaceNotFoundError('Personal workspace not found')
+    );
+    expect((await call(GET, 'personal', DOCUMENT_ID)).status).toBe(404);
+  });
+
+  it('keeps other workspace resolution failures as server errors', async () => {
+    mocks.normalizeWorkspaceId.mockRejectedValueOnce(new Error('offline'));
+    await expect(call(GET, 'acme', DOCUMENT_ID)).rejects.toThrow('offline');
+  });
+
+  it('deletes a UUID document inside the resolved workspace', async () => {
+    const response = await call(DELETE, 'acme', DOCUMENT_ID, 'DELETE');
+    expect(response.status).toBe(200);
+    expect(mocks.query.eq).toHaveBeenCalledWith('id', DOCUMENT_ID);
+    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', WORKSPACE_ID);
   });
 });
