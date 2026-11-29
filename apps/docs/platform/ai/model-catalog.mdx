@@ -42,6 +42,19 @@ Use `ids=provider/model-a,provider/model-b` to pin selected defaults or allowlis
 
 In development, the AI credits admin model sync defaults to the Tuturuuu production public catalog before falling back to the Vercel AI SDK model source. This keeps local catalogs close to production while preserving the explicit Vercel source for refreshing upstream gateway metadata.
 
+### Platform language default
+
+Gemini 3.5 Flash Lite (`google/gemini-3.5-flash-lite`) is the default language
+model for AI Studio and every platform plan, including Free. Plans with explicit
+model lists include it without dropping other models. An empty model list
+continues to allow every eligible model. Standard Gateway rates are $0.30 per
+million input tokens and $2.50 per million output tokens. Existing plan credit
+limits and workspace and API key policies still apply.
+
+The database contract in `supabase/tests/ai-platform-language-default.sql`
+checks catalog enablement, pricing, plan defaults and allowlists, and AI Studio
+admission on Free.
+
 Gemini 3.1 Flash Lite is stable under `gemini-3.1-flash-lite` and `google/gemini-3.1-flash-lite`. Runtime callers should normalize the retired `gemini-3.1-flash-lite-preview` aliases before model resolution so stored preferences and older clients keep working without sending the preview ID to providers.
 
 `private.ai_gateway_models` stores provider-owned catalog metadata, so its text fields are exempt from the global strict text-field length trigger and generated text check constraints. JSON payload fields on the same table still keep the standard payload-size checks.
