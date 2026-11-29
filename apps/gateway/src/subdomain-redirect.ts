@@ -32,6 +32,11 @@ const LEGACY_MOUNT_APPS = new Map([
   ['storefronts', 'storefront'],
 ]);
 
+const CONSOLIDATED_WORLDS_BASE_PATHS = new Map([
+  ['mind', '/worlds/mind'],
+  ['hive', '/worlds/labs'],
+]);
+
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
 
 const MACHINE_PATH_PREFIXES = [
@@ -114,7 +119,10 @@ export async function handleSubdomainRedirect(
     .includes(target.app);
   if (listed && target.app !== 'mastermind') {
     const registryApp = LEGACY_MOUNT_APPS.get(target.app) ?? target.app;
-    const basePath = getAppBasePath(registryApp) ?? `/${target.app}`;
+    const basePath =
+      CONSOLIDATED_WORLDS_BASE_PATHS.get(target.app) ??
+      getAppBasePath(registryApp) ??
+      `/${target.app}`;
     const sharedOrigin = `https://${target.shared}`;
     const decision = decideOneOriginRequest(request, {
       basePath,

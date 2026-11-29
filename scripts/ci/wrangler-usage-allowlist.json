@@ -1009,10 +1009,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/1d98485c1c0d0ba0396d040cf4a3cf1345746529",
-        "reason": "The gateway config adds the Tasks mount (/tasks, /tasks/*) and its MOUNT_TASKS service binding. The filename remains the only Wrangler use."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/worlds",
+        "reason": "The gateway config adds the Worlds mount (/worlds, /worlds/*) and its MOUNT_WORLDS service binding. The filename remains the only Wrangler use."
       },
-      "digest": "50d891446bf7a3fa09a9f19b155237b058a8cdf99c3978461ccfb2c91ef31fc6"
+      "digest": "b37a7dfc28b304fe35c61976f8846372af4108b94d71827c595bb6fa7dfc6c11"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

@@ -427,3 +427,110 @@ describe('handleSubdomainRedirect', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('Worlds consolidation redirects', () => {
+  it.each([
+    ['mind', '/', '/worlds/mind'],
+    [
+      'mind',
+      '/personal/boards/b1?ref=a',
+      '/worlds/mind/personal/boards/b1?ref=a',
+    ],
+    ['mind', '/en/personal', '/worlds/mind/personal'],
+    ['hive', '/', '/worlds/labs'],
+    [
+      'hive',
+      '/request-access?from=nav',
+      '/worlds/labs/request-access?from=nav',
+    ],
+    [
+      'hive',
+      '/vi/request-access?ref=a%2Fb&ref=c',
+      '/worlds/labs/vi/request-access?ref=a%2Fb&ref=c',
+    ],
+  ])('redirects %s navigation at %s to %s', async (app, path, target) => {
+    const { env, fetch } = setup('apps,mind,hive', app);
+    const response = await handleSubdomainRedirect(
+      new Request(`https://${app}.tuturuuu.com${path}`, {
+        headers: navigation,
+      }),
+      env
+    );
+    expect(response.status).toBe(301);
+    expect(response.headers.get('location')).toBe(
+      `https://tuturuuu.com${target}`
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  describe.each(['mind', 'hive'])('%s legacy service', (app) => {
+    it.each(
+      ['', '/en', '/vi'].flatMap((locale) =>
+        [
+          '/api/build-info',
+          '/_serverFn/abc',
+          '/verify-token?token=fixture',
+          '/auth/callback',
+          '/assets/app.js',
+          '/robots.txt',
+        ].map((path) => locale + path)
+      )
+    )('passes machine path %s through unchanged', async (path) => {
+      const { env, fetch } = setup('apps,mind,hive', app);
+      const request = new Request(`https://${app}.tuturuuu.com${path}`, {
+        headers: navigation,
+      });
+      expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+      expect(fetch.mock.calls[0]?.[0]).toBe(request);
+    });
+
+    it.each([
+      [
+        'fetch',
+        'apps,mind,hive',
+        '/personal',
+        { headers: { ...navigation, 'sec-fetch-mode': 'cors' } },
+      ],
+      [
+        'mutation',
+        'apps,mind,hive',
+        '/personal',
+        { method: 'POST', headers: navigation, body: 'fixture' },
+      ],
+      [
+        'unlisted navigation',
+        'apps',
+        '/en/personal?ref=a',
+        { headers: navigation },
+      ],
+    ] as const)(
+      'passes %s through unchanged',
+      async (_case, apps, path, init) => {
+        const { env, fetch } = setup(apps, app);
+        const request = new Request(`https://${app}.tuturuuu.com${path}`, init);
+        expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+        expect(fetch.mock.calls[0]?.[0]).toBe(request);
+      }
+    );
+  });
+
+  it('keeps published Worlds hosts outside the legacy redirect worker', async () => {
+    const { fetch } = setup();
+    const response = await handleSubdomainRedirect(
+      new Request('https://demo.worlds.tuturuuu.com/', { headers: navigation }),
+      {
+        SUBDOMAIN_REDIRECT_APPS: 'apps,mind,hive,worlds,demo.worlds',
+        APP_MIND: { fetch },
+        APP_HIVE: { fetch },
+        APP_WORLDS: { fetch },
+        'APP_DEMO.WORLDS': { fetch },
+      }
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('location')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

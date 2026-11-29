@@ -107,7 +107,8 @@
         "/meet-together",
         "/models",
         "/portfolio",
-        "/qr-generator"
+        "/qr-generator",
+        "/worlds"
       ],
       "prefix": ["/changelog/", "/visualizations/"]
     },

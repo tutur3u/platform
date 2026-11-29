@@ -419,19 +419,24 @@ node scripts/active-app-mounts.mjs                        # e.g. calendar,infra,
 node scripts/active-app-mounts.mjs --live <version.json>  # also require every path live
 ```
 
-The script maps each mount base to its app through the shared-origin registry
-(`packages/utils/src/app-mounts.ts`, aliases included), skips the session-less
-`/roadmap` and `/lms`, and exits non-zero on an unregistered mount or an empty
-list. It also skips the bases in `PENDING_WEB_MOUNTS` (currently `/tasks`): the
-gateway routes them, but Web keeps linking to and returning logins on the app's
-subdomain. In a production round the Web families can publish before the
-gateway, so a mount whose gateway write and Web listing land in one change can
-send Web links to a path that is not live yet. Land the gateway mount first,
-smoke it signed in, then remove the base from `PENDING_WEB_MOUNTS` in a separate
-change (covered by `scripts/active-app-mounts.test.mjs`).
-Web returns a login to `/<app>/verify-token` only for listed apps, so commit
-a mount only after, or in the same change as, the gateway write that makes it
-live, and run the `--live` check against the captured version after that write.
+The script resolves mount bases and aliases, skips sessionless mounts, and
+rejects unknown mounts or an empty list. Web omits pending mounts (`/tasks` and
+`/worlds`) from the active list and mounted login returns. Verify live paths
+and signed-in behavior before removing a pending entry in a separate change.
+
+### Worlds mount and legacy redirects
+
+1. Publish `tuturuuu-worlds` via `worlds-cloudflare.yaml`.
+2. Deploy `tuturuuu-gateway` with the `/worlds` mount.
+3. Verify the mount, both room WebSocket upgrades, and a signed-in round trip.
+4. After live acceptance and Iris's activation approval, set
+   `WORLDS_CONSOLIDATION_ENABLED=true`, remove `/worlds` from
+   `PENDING_WEB_MOUNTS`, and add `mind,hive` to `SUBDOMAIN_REDIRECT_APPS`.
+
+Add `APP_MIND` and `APP_HIVE` to the legacy Worker config after the redirect
+implementation lands on `main`. Use its landed commit URL for admission and
+stage both bindings before enabling redirects. See [Worlds hosting](/platform/features/worlds-hosting#product-shell-release)
+for failure responses and rollback.
 
 ### Legacy subdomain redirect
 
@@ -514,13 +519,7 @@ legacy callback and machine-path passthrough and confirm shared APIs still
 reach Web. Restore the captured attachments and Worker versions if the batch
 fails acceptance.
 
-The `301` carries `Cache-Control: no-store`, so browsers do not keep it:
-a rollback takes effect on the next request, and a later fetch or webhook
-retry to a redirected URL still reaches the app.
-
-Rollback: remove the app from `SUBDOMAIN_REDIRECT_APPS`, or reattach the
-hostname to the app Worker from the capture. Regression coverage lives in
-`apps/gateway/src/subdomain-redirect.test.ts`.
+Each `301` carries `Cache-Control: no-store`. For rollback on the next request, remove the app from `SUBDOMAIN_REDIRECT_APPS` or restore its captured hostname attachment.
 
 ### Hosted rollback status on 2026-11-20
 

@@ -78,6 +78,19 @@ test('lists the Tasks mount only after activation', () => {
   );
 });
 
+test('commits the Worlds mount and gates its Web activation', () => {
+  const committed = readCommittedConfig(false);
+  const paths = committed.vars.GATEWAY_MOUNTED_PATHS.split(',');
+  assert.ok(paths.includes('/worlds') && paths.includes('/worlds/*'));
+  assert.deepEqual(
+    committed.services.find(({ binding }) => binding === 'MOUNT_WORLDS'),
+    { binding: 'MOUNT_WORLDS', service: 'tuturuuu-worlds' }
+  );
+  const bases = committedMountBases(committed);
+  assert.ok(!resolveActiveMounts(bases, registry, false).includes('worlds'));
+  assert.ok(resolveActiveMounts(bases, registry, true).includes('worlds'));
+});
+
 test('fails closed on an unregistered mount or an empty list', () => {
   assert.throws(
     () => resolveActiveMounts(['/admin', '/unknown'], registry),
@@ -126,7 +139,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
   const redirect = readRedirectConfig(false);
   assert.equal(
     gateway.vars.GATEWAY_MOUNTED_PATHS,
-    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*'
+    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/worlds,/worlds/*'
   );
   assert.equal(
     redirect.vars.SUBDOMAIN_REDIRECT_APPS,

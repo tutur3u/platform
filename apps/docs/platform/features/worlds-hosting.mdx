@@ -35,6 +35,46 @@ forwarding headers. Use canonical lowercase ASCII DNS names, with IDNA
 A-labels for international names. The resolver accepts a single terminal root
 dot. Reject invalid names, ports in the hostname input, and wildcard claims.
 
+## Product shell release
+
+1. Publish the accepted `tuturuuu-worlds` Worker via `worlds-cloudflare.yaml`.
+2. Deploy `tuturuuu-gateway` with `/worlds` and `/worlds/*` bound to that service.
+3. Verify the bare path, a deep link, both room WebSocket upgrades, and a
+   signed-in login and callback at `/worlds/verify-token`.
+4. After live acceptance and Iris's activation approval, confirm both legacy
+   bindings are staged. Set `WORLDS_CONSOLIDATION_ENABLED=true`, remove `/worlds` from
+   `PENDING_WEB_MOUNTS`, and add `mind,hive` to `SUBDOMAIN_REDIRECT_APPS`.
+
+Once the legacy redirect implementation lands on `main`, add `APP_MIND` and
+`APP_HIVE` to the legacy Worker config, citing the landed commit URL for
+admission. Stage those bindings before enabling `mind,hive`.
+
+Before the mount is live or while its binding is absent, Web handles ordinary
+`/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
+A throwing binding returns `502 gateway mounted app unreachable`. Web's
+active-mount inventory excludes Worlds during the pending phase, keeping mounted
+login returns gated on acceptance.
+
+After activation, Mind page navigations move to `/worlds/mind` and Hive page
+navigations move to `/worlds/labs` with a `301` and `Cache-Control: no-store`.
+Deep links retain their query strings and drop the leading `/en`. APIs,
+server functions, assets, auth callbacks and fetches continue to reach their
+legacy Workers. The redirect Worker rejects multi-label hosts such as
+`demo.worlds.tuturuuu.com` with a 404. Gateway routing and redirect coverage
+live in `apps/gateway/src/worlds-mount.test.ts` and
+`apps/gateway/src/subdomain-redirect.test.ts`.
+
+Each layer has a one-step rollback.
+
+| Layer | Rollback |
+| --- | --- |
+| Apex mount | Remove `/worlds,/worlds/*` from `GATEWAY_MOUNTED_PATHS` or restore the captured gateway Worker version. |
+| Legacy redirects | Remove `mind,hive` from `SUBDOMAIN_REDIRECT_APPS` to return all requests to `APP_MIND` and `APP_HIVE`. |
+| Worlds consolidation | Set `WORLDS_CONSOLIDATION_ENABLED=false`. |
+
+The [Gateway runbook](/build/devops/gateway-worker#worlds-mount-and-legacy-redirects)
+covers mount and legacy hostname operations.
+
 ## Custom domain lifecycle
 
 An authorized workspace actor can claim a hostname for a world in that workspace.
