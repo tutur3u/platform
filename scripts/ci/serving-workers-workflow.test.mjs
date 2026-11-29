@@ -1,10 +1,4 @@
-/**
- * The serving-Workers publication workflows, read as text. The publisher runs
- * in a called workflow and authenticates with an environment secret; a called
- * workflow reads a secret only when its caller hands secrets over. A publish
- * job without that hand-over starts with an empty token and stops at
- * "Cloudflare deploy credentials are not configured".
- */
+/** Contracts for the serving Worker workflow and its protected publisher. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -34,16 +28,27 @@ function jobs(workflow) {
 }
 
 const TOKEN = 'SERVING_WORKERS_CLOUDFLARE_API_TOKEN';
-const caller = jobs(read('serving-workers-production.yaml'));
+const production = read('serving-workers-production.yaml');
+const caller = jobs(production);
 const publisher = read('serving-worker-publish.yaml');
+const publishJob = jobs(publisher).publish;
 
-test('the publisher reads its token from the release environment', () => {
-  const publish = jobs(publisher).publish;
-  assert.match(publish, /^ {4}environment: cloudflare-release-production$/m);
-  assert.match(
-    publish,
-    new RegExp(`CLOUDFLARE_API_TOKEN: \\$\\{\\{ secrets\\.${TOKEN} \\}\\}`)
+test('only the protected provider step receives the named release token', () => {
+  assert.match(publishJob, /^ {4}environment: cloudflare-release-production$/m);
+  assert.deepEqual(
+    [...production.matchAll(/secrets\.([A-Z_0-9]+)/g)].map((m) => m[1]),
+    [TOKEN]
   );
+  assert.deepEqual(
+    [...publisher.matchAll(/secrets\.([A-Z_0-9]+)/g)].map((m) => m[1]),
+    [TOKEN]
+  );
+  assert.ok(
+    publishJob.includes(
+      `          CLOUDFLARE_API_TOKEN: \${{ secrets.${TOKEN} }}\n          CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node scripts/ci/serving-workers.mjs publish`
+    )
+  );
+  assert.doesNotMatch(production + publisher, /^\s+secrets: inherit$/m);
 });
 
 test('qualified publishes wait in an app-scoped queue without replacing pending work', () => {
@@ -61,7 +66,10 @@ test('one publish matrix needs every build and hands the token over', () => {
     publish,
     /^ {4}uses: \.\/\.github\/workflows\/serving-worker-publish\.yaml$/m
   );
-  assert.match(publish, /^ {4}secrets: inherit$/m);
+  assert.ok(publisher.includes(`    secrets:\n      ${TOKEN}:\n`));
+  assert.ok(
+    publish.includes(`    secrets:\n      ${TOKEN}: \${{ secrets.${TOKEN} }}\n`)
+  );
   assert.match(publish, /^ {6}id-token: write$/m);
   assert.ok(
     publish.includes(
@@ -93,9 +101,10 @@ test('planning waits for no approval and reads no secret', () => {
 });
 
 test('only a full publish round names its summary fleet-summary', () => {
-  assert.match(
-    caller['fleet-summary'],
-    /name: \$\{\{ \(\(inputs\.app \|\| 'all'\) == 'all'\) && 'fleet-summary' \|\| 'fleet-summary-partial' \}\}/
+  assert.ok(
+    caller['fleet-summary'].includes(
+      "name: ${{ inputs.rehearse && 'fleet-summary-rehearse' || ((inputs.app || 'all') == 'all') && 'fleet-summary' || 'fleet-summary-partial' }}"
+    )
   );
 });
 
@@ -122,21 +131,65 @@ test('the dispatch app choices are exactly the serving apps', () => {
   );
 });
 
-test('broken variant: a publish job with no secrets key is caught', () => {
-  const stripped = jobs(
-    read('serving-workers-production.yaml').replace(
-      /^ {4}secrets: inherit\n/gm,
-      ''
-    )
+test('partial rounds and rehearsals are named so the gate skips their jobs', () => {
+  assert.match(
+    production,
+    /^run-name: .*inputs\.rehearse && format\('Serving Workers Production \(partial rehearsal \{0\}\)', inputs\.app\).*format\('Serving Workers Production \(partial \{0\}\)', inputs\.app\)/m
   );
-  assert.doesNotMatch(stripped.publish, /^ {4}secrets:/m);
 });
 
-test('partial rounds are named so the gate skips them without a jobs read', () => {
-  const workflow = read('serving-workers-production.yaml');
+test('the rehearsal switch is opt-in and fenced at planning and execution', () => {
+  for (const workflow of [production, publisher]) {
+    assert.match(
+      workflow,
+      /^ {6}rehearse:\n {8}description: .+\n {8}type: boolean\n {8}default: false$/m
+    );
+  }
+  for (const job of [caller.plan, publishJob]) {
+    assert.match(job, /^ {4}if: .*github\.ref == 'refs\/heads\/production'/m);
+    assert.ok(
+      job.includes(
+        "(!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')"
+      )
+    );
+  }
+  assert.ok(
+    caller.plan.includes(
+      'if [[ "$REHEARSE" == true && ( "$ONLY" == all || -n "$SUPERSEDE" ) ]]'
+    )
+  );
+  assert.match(caller.plan, /if: \$\{\{ !inputs\.rehearse && .* == 'all' \}\}/);
+  assert.ok(
+    caller.publish.includes('rehearse: ${{ inputs.rehearse || false }}')
+  );
+  for (const [job, env] of [
+    [publishJob, 'SERVING_MODE'],
+    [caller['fleet-summary'], 'FLEET_MODE'],
+  ]) {
+    assert.ok(
+      job.includes(`${env}: \${{ inputs.rehearse && 'rehearse' || 'publish' }}`)
+    );
+  }
+});
+
+test('failure retains receipts and finalizes only a publication with the coordinator', () => {
   assert.match(
-    workflow,
-    /^run-name: .*format\('Serving Workers Production \(partial \{0\}\)', inputs\.app\)/m
+    publishJob,
+    /name: Retain the publication and rollback receipt\n +if: always\(\)/
+  );
+  for (const phase of ['begin', 'check', 'finish']) {
+    const condition = new RegExp(
+      `if: ([^\\n]+)\\n +uses: \\.\\/\\.github\\/actions\\/deploy-coordinator\\n +with:\\n +phase: ${phase}\\b`
+    ).exec(publishJob)?.[1];
+    assert.match(condition, /!inputs\.rehearse/);
+    if (phase === 'finish') {
+      assert.match(condition, /^always\(\) &&/);
+      assert.match(publishJob, /job-status: \$\{\{ job\.status \}\}/);
+    }
+  }
+  assert.match(
+    caller['fleet-summary'],
+    /^ {4}if: \$\{\{ always\(\) && needs\.plan\.result == 'success' \}\}$/m
   );
 });
 

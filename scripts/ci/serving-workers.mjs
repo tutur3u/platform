@@ -8,8 +8,8 @@
 // Republishes an already-serving Worker from the sealed artifact its own
 // workflow built at the exact production SHA, through the cf Build Output path
 // (void-cf-output.mjs, void-cf-publisher.mjs). Each publish:
-// - stops unless the stop fence (SERVING_WORKERS_PUBLICATION=enabled), the
-//   deploy credentials and the production publication policy admit the app;
+// - stops unless the stop fence, the deploy credentials and the production
+//   publication policy admit the selected mode and app;
 // - never downgrades: the live build must be an ancestor of the new source;
 // - uploads one version with no traffic and a strict binding check against serving;
 // - stages it at 0% beside serving, smokes it through the version-override
@@ -37,9 +37,10 @@ export { restore, SERVING_WORKERS };
 const SHA = /^[0-9a-f]{40}$/;
 
 /** Stop fence, credentials and source policy, checked before every mutation. */
-export function admission(app, env, hold) {
-  if (env.SERVING_WORKERS_PUBLICATION !== 'enabled')
-    return 'stopped: SERVING_WORKERS_PUBLICATION is not enabled';
+export function admission(app, env, hold, mode = 'publish') {
+  const required = mode === 'rehearse' ? 'rehearse' : 'enabled';
+  if (env.SERVING_WORKERS_PUBLICATION !== required)
+    return `stopped: SERVING_WORKERS_PUBLICATION is not ${required}`;
   if (!env.CLOUDFLARE_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID)
     return 'stopped: Cloudflare deploy credentials are not configured';
   if (hold) return `stopped: ${app} ${hold}`;
@@ -238,9 +239,15 @@ function probe(url, override, fetchImpl, sleep) {
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 /** Apps whose public build is not the production SHA yet. */
-export async function plan(sha, { fetchImpl = fetch, sleep = wait } = {}) {
+export async function plan(
+  sha,
+  { only, fetchImpl = fetch, sleep = wait } = {}
+) {
+  const apps = only
+    ? [[only, appConfig(only)]]
+    : Object.entries(SERVING_WORKERS);
   const stale = [];
-  for (const [app, { origins }] of Object.entries(SERVING_WORKERS)) {
+  for (const [app, { origins }] of apps) {
     const info = await probe(
       `${origins[0]}/api/build-info`,
       null,
@@ -290,7 +297,7 @@ export async function publish(
       writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
   };
   const fence = () => {
-    const stopped = admission(app, env, hold);
+    const stopped = admission(app, env, hold, mode);
     if (stopped) throw new Error(stopped);
   };
   const cf = createCloudflare(env, fetchImpl, sleep);
@@ -360,6 +367,8 @@ export async function publish(
   try {
     if (!SHA.test(sha))
       throw new Error('Supply the exact 40-hex production SHA');
+    if (mode === 'rehearse' && supersede)
+      throw new Error('A rehearsal cannot supersede the live build');
     fence();
     const before = await cf.deployment(config.worker);
     if (before.versions.length !== 1 || before.versions[0].percentage !== 100)
@@ -548,10 +557,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const only = args[1] && args[1] !== 'all' ? args[1] : undefined;
     const { productionPublicationHold } =
       await import('./production-publication-policy.ts');
-    const stale = (await plan(args[0])).filter(
-      (app) =>
-        (!only || app === only) &&
-        !productionPublicationHold(`${app}-cloudflare.yaml`)
+    const stale = (await plan(args[0], { only })).filter(
+      (app) => !productionPublicationHold(`${app}-cloudflare.yaml`)
     );
     console.log(`stale: ${stale.join(', ') || 'none'}`);
     // One matrix leg per app: every leg waits for every build, so all of them

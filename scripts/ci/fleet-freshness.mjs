@@ -7,10 +7,9 @@
 //     env: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, FLEET_SUMMARY_ACK
 //
 // Only full publish rounds name their summary job `fleet-summary`.
-// Single-app dispatches use `fleet-summary-partial`, so they can neither
-// clear nor set the gate.
+// Single-app dispatches and rehearsals use other names and leave the gate alone.
 //
-// The summary reads every app in production-fleet.mjs. It fails (exit 1)
+// A publish summary reads every app in production-fleet.mjs. It fails (exit 1)
 // when an auto app in scope is left stale, any publication receipt failed, a
 // special app with a public build identity serves an older build whose inputs
 // changed, or a manual app is past its `until` date. It never rolls anything
@@ -135,10 +134,28 @@ export function verdict(
       );
       if (restoreFailed)
         return at('FAILED', restoreFailed.message ?? 'restore failed');
+      if (mode === 'rehearse') {
+        if (buildFailure) return at('FAILED', `sealed build: ${buildFailure}`);
+        if (
+          receipt?.mode === 'rehearse' &&
+          receipt.outcome === 'rehearsed' &&
+          receipt.sourceSha === sha &&
+          receipt.version
+        ) {
+          if (!live || live !== receipt.preimage?.liveBuild)
+            return at(
+              'FAILED',
+              'serving build differs from rehearsal preimage'
+            );
+          return at('REHEARSED', `candidate ${receipt.version}`);
+        }
+        return at(
+          'FAILED',
+          receipt?.steps?.at(-1)?.message ?? 'no completed rehearsal receipt'
+        );
+      }
       if (receipt?.outcome === 'coordinator-skipped')
         return at('COORDINATOR-SKIPPED', 'coordinator declined publication');
-      if (receipt?.outcome === 'rehearsed')
-        return at('REHEARSED', `candidate ${receipt.version}`);
       // A later targeted publication can recover an earlier failed attempt.
       if (live === sha)
         return at(
@@ -151,8 +168,7 @@ export function verdict(
         return at('FAILED', receipt.steps?.at(-1)?.message ?? receipt.outcome);
       if (buildFailure) return at('FAILED', `sealed build: ${buildFailure}`);
       const inScope = scope === 'all' || scope === app;
-      if (mode === 'rehearse' || !inScope)
-        return at('NOT-IN-SCOPE', `serves ${live ?? 'unknown'}`);
+      if (!inScope) return at('NOT-IN-SCOPE', `serves ${live ?? 'unknown'}`);
       if (!live) return at('UNKNOWN', 'build identity unreadable');
       return at('STALE', `serves ${live}`);
     }
@@ -244,8 +260,14 @@ export async function summarize(
     running = new Map(),
   }
 ) {
+  const rehearsing = mode === 'rehearse';
+  if (rehearsing && PRODUCTION_FLEET[scope]?.class !== 'auto')
+    throw new Error('A rehearsal summary requires one serving Worker');
+  const entries = rehearsing
+    ? [[scope, PRODUCTION_FLEET[scope]]]
+    : Object.entries(PRODUCTION_FLEET);
   const rows = [];
-  for (const [app, entry] of Object.entries(PRODUCTION_FLEET)) {
+  for (const [app, entry] of entries) {
     const probe =
       ['auto', 'special', 'manual'].includes(entry.class) && entry.identity;
     // Manual apps are probed once, for the report only.
@@ -380,7 +402,7 @@ async function earlierRuns(env) {
   const runs = [];
   for (const run of listed ?? []) {
     if (String(run.id) === String(env.GITHUB_RUN_ID)) continue;
-    // Single-app dispatches carry "(partial" in their run
+    // Single-app dispatches and rehearsals carry "(partial" in their run
     // name and never decide the gate, so they cost no jobs read.
     if (String(run.display_title ?? '').includes('(partial')) continue;
     const { jobs } = await get(`runs/${run.id}/jobs?per_page=100`);
@@ -404,21 +426,25 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       const result = needs[`build-${app}`]?.result ?? 'unknown';
       if (result !== 'success') buildFailures.set(app, result);
     }
+    const mode = process.env.FLEET_MODE || 'publish';
     const rows = await summarize(sha, readReceipts(receiptsDir), {
-      mode: process.env.FLEET_MODE || 'publish',
+      mode,
       scope: process.env.FLEET_SCOPE || 'all',
       buildFailures,
       today: new Date().toISOString().slice(0, 10),
       equivalent: gitEquivalent(sha),
-      running: await settledPipelines(
-        github(process.env),
-        sha,
-        new Set(
-          Object.values(PRODUCTION_FLEET)
-            .map((entry) => entry.pipeline)
-            .filter(Boolean)
-        )
-      ).catch(() => new Map()),
+      running:
+        mode === 'publish'
+          ? await settledPipelines(
+              github(process.env),
+              sha,
+              new Set(
+                Object.values(PRODUCTION_FLEET)
+                  .map((entry) => entry.pipeline)
+                  .filter(Boolean)
+              )
+            ).catch(() => new Map())
+          : new Map(),
     });
     const red = rows.filter(isRed);
     writeFileSync(

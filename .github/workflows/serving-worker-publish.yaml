@@ -14,21 +14,28 @@ on:
         description: Whether this app built and uploaded its sealed artifact successfully
         type: boolean
         required: true
+      rehearse:
+        description: Smoke the candidate at 0% and restore the serving deployment
+        type: boolean
+        default: false
       supersede:
         description: Exact live SHA an ACKed catch-up may replace when it is not an ancestor
         type: string
         default: ''
+    secrets:
+      SERVING_WORKERS_CLOUDFLARE_API_TOKEN:
+        required: false
 permissions:
   contents: read
   actions: read
 jobs:
   publish:
-    name: publish-${{ inputs.app }}
-    # Durable stop fence: the repository variable must say enabled when the job
-    # starts. The script also refuses without the token or a policy admission.
+    name: ${{ inputs.rehearse && 'rehearse' || 'publish' }}-${{ inputs.app }}
+    # The stop variable admits exactly one mode when the job starts.
+    # The script also requires credentials and policy admission.
     # Cancelling a running publisher leaves its current step as it is; the
     # receipt's rollbackVersion restores serving in one deployment.
-    if: ${{ github.ref == 'refs/heads/production' && vars.SERVING_WORKERS_PUBLICATION == 'enabled' && inputs.build-ready }}
+    if: ${{ github.ref == 'refs/heads/production' && inputs.build-ready && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
     # Includes up to 5 minutes waiting for the coordinator's lane.
@@ -47,6 +54,7 @@ jobs:
       APP: ${{ inputs.app }}
       SOURCE_SHA: ${{ github.sha }}
       ARTIFACT_NAME: ${{ inputs.artifact }}
+      SERVING_MODE: ${{ inputs.rehearse && 'rehearse' || 'publish' }}
       SERVING_SUPERSEDE: ${{ inputs.supersede }}
       CF_SEND_TELEMETRY: 'false'
     steps:
@@ -60,12 +68,12 @@ jobs:
           persist-credentials: false
       - name: Verify checkout identity
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-      # Lane lock and stop fence on top of the variable fence above: enforce
-      # mode skips a superseded or held app and waits out a stop for at most
-      # 5 minutes; observe falls open.
+      # Production registration can supersede queued deployments and finish
+      # can mark a release current. Rehearsals use the shared GitHub app queue
+      # and the release environment without registering a deployment.
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
+        if: ${{ !inputs.rehearse && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce') }}
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
@@ -100,7 +108,7 @@ jobs:
           NOVA_ABUSE_GUARD_FAMILIES: ${{ vars.NOVA_ABUSE_GUARD_FAMILIES }}
         run: node scripts/ci/serving-workers.mjs restore "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-artifact" "$RUNNER_TEMP/serving-cf"
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: ${{ !inputs.rehearse && steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce') }}
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
@@ -108,7 +116,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
-      - name: Upload, stage, smoke and assign
+      - name: Publish or rehearse the sealed Worker
         if: steps.coordinator.outputs.publish != 'false'
         env:
           SERVING_WORKERS_PUBLICATION: ${{ vars.SERVING_WORKERS_PUBLICATION }}
@@ -128,10 +136,10 @@ jobs:
             step=restore-failed
             message='The sealed artifact could not be restored.'
           fi
-          jq -n --arg app "$APP" --arg sha "$SOURCE_SHA" \
+          jq -n --arg app "$APP" --arg sha "$SOURCE_SHA" --arg mode "$SERVING_MODE" \
             --argjson attempt "$GITHUB_RUN_ATTEMPT" --arg outcome "$outcome" \
             --arg step "$step" --arg message "$message" \
-            '{schema: 2, app: $app, sourceSha: $sha, run: {attempt: $attempt}, outcome: $outcome, steps: [{step: $step, message: $message}]}' \
+            '{schema: 2, app: $app, sourceSha: $sha, mode: $mode, run: {attempt: $attempt}, outcome: $outcome, steps: [{step: $step, message: $message}]}' \
             > "$RUNNER_TEMP/$APP-serving-publication.json"
       - name: Retain the publication and rollback receipt
         if: always()
@@ -149,7 +157,7 @@ jobs:
           echo "::warning::The deployment coordinator refused this $PROJECT production publish (superseded, held or already terminal); nothing was published."
           echo "Deployment coordinator refused this $PROJECT production publish; nothing was published." >> "$GITHUB_STEP_SUMMARY"
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always() && !inputs.rehearse && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish

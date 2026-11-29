@@ -139,10 +139,35 @@ Each publish leg waits for its own sealed build to succeed. Failed builds
 and restore failures are RED. The summary reports a coordinator-declined
 leg as `COORDINATOR-SKIPPED` and shows the build it observed live.
 
+## Rehearse a serving Worker
+
+The release owner opens a rehearsal window with
+`SERVING_WORKERS_PUBLICATION=rehearse`. Production pushes cannot publish in
+this mode. Check for in-flight publishers and coordinate with other writers for
+the selected Worker before opening the window. Dispatch
+`serving-workers-production.yaml` on `production` with one admitted serving app
+whose public build is behind the pinned SHA, `rehearse=true` and an empty
+`supersede`. The app's sealed build and the
+`cloudflare-release-production` approval are required.
+
+The rehearsal uploads a candidate version, writes a 0% deployment, probes the
+candidate through the override header, then restores the captured version at
+100%. It uses the same app queue as publication. The production coordinator
+tracks traffic assignments, so rehearsal bypasses its deployment registration.
+Honor any coordinator stop or hold when approving the rehearsal.
+
+Require a `REHEARSED` verdict from `fleet-summary-rehearse` and a schema 2
+publication receipt for the pinned SHA. The summary checks the receipt against
+the public serving preimage. Inspect the receipt for the candidate version,
+smoke result, restored deployment and `rollbackVersion`. A missing receipt,
+failed build or failed restoration leaves the rehearsal unverified. Rehearsals
+leave the full-round fleet gate alone. At the end of the window, restore the
+stop setting to `disabled` and record the run and receipt for the release owner.
+
 ## Stop, retry and roll back
 
 - **Stop.** Set the repository variable `SERVING_WORKERS_PUBLICATION` to
-  anything other than `enabled`. New runs build and publish nothing. A job reads
+  `disabled`. New runs build and publish nothing. A job reads
   the variable when it starts, so cancel the workflow run to stop a publisher
   that is already running. Cancelling leaves the current step as it is, which
   can be a 0% stage or a just-assigned candidate; restore the receipt's
@@ -171,32 +196,19 @@ regression, keep the variable unset or move that app to `held` in
 
 ## Credentials
 
-Enable `SERVING_WORKERS_PUBLICATION` only while the round's token exists.
-Without it, every publish leg stops at "Cloudflare deploy credentials are not
-configured" before any Cloudflare write, and the round ends RED.
+Use the release-owner-provisioned `SERVING_WORKERS_CLOUDFLARE_API_TOKEN`
+secret in `cloudflare-release-production`. Scope it to Workers Scripts read
+and write on the production account only, with no zone or token-management
+permissions. The account-level permission covers the Workers in that account.
+The protected workflow limits its use to the serving app registry.
+The release owner manages expiry, rotation and revocation through the token
+ledger and sets the secret with `gh secret set --env` from standard input.
 
-`SERVING_WORKERS_CLOUDFLARE_API_TOKEN` is a per-round environment secret on
-`cloudflare-release-production`:
-- A mint child mints it at round start, scoped to Workers Scripts edit and read
-  on the production account only. Zone permissions are added only when an app's
-  routes need them, and that needs a per-round ACK.
-- It expires at the end of the round plus two hours.
-- It is revoked after the round, and custody is deleted only after a
-  verification call returns 401.
-- No standing or weekly token exists, and CI holds no token that can mint
-  others.
-
-Between rounds the secret is absent and `SERVING_WORKERS_PUBLICATION` is
-`disabled`. The publisher runs in the
-called workflow `serving-worker-publish.yaml`, and a called workflow reads a
-secret, environment ones included, only when its caller hands secrets over, so
-the `publish` matrix job in `serving-workers-production.yaml` sets
-`secrets: inherit`. A publish job without it starts with an empty token and
-stops at "Cloudflare deploy credentials are not configured" before any
-Cloudflare write; `scripts/ci/serving-workers-workflow.test.mjs` guards it. `CLOUDFLARE_ACCOUNT_ID` and
-`NOVA_ABUSE_GUARD_FAMILIES` are repository variables. Rotate the token through
-the token ledger and set it with `gh secret set --env` from standard input so it
-is never printed.
+The matrix forwards only that named secret to
+`serving-worker-publish.yaml`. The protected job exposes it only to the
+provider step. A missing token stops the script before any Cloudflare call.
+`scripts/ci/serving-workers-workflow.test.mjs` guards that wiring.
+`CLOUDFLARE_ACCOUNT_ID` and `NOVA_ABUSE_GUARD_FAMILIES` are repository variables.
 
 ## Local release
 

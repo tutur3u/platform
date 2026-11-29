@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -27,6 +27,7 @@ const ENABLED = {
   CLOUDFLARE_API_TOKEN: 'token',
   CLOUDFLARE_ACCOUNT_ID: 'account',
 };
+const REHEARSAL = { ...ENABLED, SERVING_WORKERS_PUBLICATION: 'rehearse' };
 const noSleep = async () => {};
 
 test('the stop fence, credentials and policy each stop publication', () => {
@@ -112,6 +113,22 @@ test('plan lists every app whose public build is not the source', async () => {
       .filter((app) => app !== 'learn')
       .sort()
   );
+});
+
+test('a scoped plan only probes the selected Worker', async () => {
+  const probes = [];
+  const stale = await plan(SHA, {
+    only: 'learn',
+    fetchImpl: async (url) => {
+      probes.push(url);
+      return new Response(JSON.stringify({ commitHash: LIVE }));
+    },
+    sleep: noSleep,
+  });
+  assert.deepEqual(stale, ['learn']);
+  assert.deepEqual(probes, [
+    `${SERVING_WORKERS.learn.origins[0]}/api/build-info`,
+  ]);
 });
 
 /** A fake Cloudflare account, public edge and cf publisher for one Worker. */
@@ -402,6 +419,7 @@ test('rehearse stops after the 0% smoke without moving traffic', async () => {
   const { state, out, options } = harness();
   const receipt = await publish('learn', SHA, out, {
     ...options,
+    env: REHEARSAL,
     mode: 'rehearse',
   });
   assert.equal(receipt.outcome, 'rehearsed');
@@ -414,6 +432,52 @@ test('rehearse stops after the 0% smoke without moving traffic', async () => {
     servingOnly,
   ]);
   assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('a rehearsal smoke failure restores serving and retains the failure receipt', async () => {
+  const { state, out, options } = harness({ smokeStatus: 500 });
+  const receiptPath = path.join(out, 'learn-serving-publication.json');
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      env: REHEARSAL,
+      mode: 'rehearse',
+      receiptPath,
+    }),
+    /smoke failed/
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+  assert.equal(state.writes.length, 2);
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  assert.equal(receipt.mode, 'rehearse');
+  assert.equal(receipt.outcome, 'failed');
+  assert.equal(receipt.rollbackVersion, SERVING);
+  assert.ok(receipt.steps.some(({ step }) => step === 'restored'));
+});
+
+test('cross-mode, missing-credential and supersede requests stop before provider access', async () => {
+  const { out, options } = harness();
+  const unexpected = () => assert.fail('provider must not be called');
+  const run = (overrides) =>
+    publish('learn', SHA, out, {
+      ...options,
+      fetchImpl: unexpected,
+      exec: unexpected,
+      ...overrides,
+    });
+  await assert.rejects(run({ env: REHEARSAL }), /not enabled/);
+  await assert.rejects(run({ mode: 'rehearse' }), /not rehearse/);
+  await assert.rejects(
+    run({
+      mode: 'rehearse',
+      env: { ...REHEARSAL, CLOUDFLARE_API_TOKEN: '' },
+    }),
+    /credentials/
+  );
+  await assert.rejects(
+    run({ mode: 'rehearse', env: REHEARSAL, supersede: LIVE }),
+    /cannot supersede/
+  );
 });
 
 test('the v2 receipt carries the preimage, artifact and run identity', async () => {

@@ -1,13 +1,13 @@
 name: Serving Workers Production
-# Single-app dispatches are partial rounds: the fleet gate skips
-# them by this name without reading their jobs.
-run-name: ${{ ((inputs.app || 'all') == 'all') && format('Serving Workers Production {0}', github.sha) || format('Serving Workers Production (partial {0})', inputs.app) }}
+# The fleet gate skips partial rounds by run name.
+run-name: ${{ inputs.rehearse && format('Serving Workers Production (partial rehearsal {0})', inputs.app) || ((inputs.app || 'all') == 'all') && format('Serving Workers Production {0}', github.sha) || format('Serving Workers Production (partial {0})', inputs.app) }}
 # Republishes the already-serving Workers from each app's own sealed build at the
 # exact production SHA. Inert until the repository variable
-# SERVING_WORKERS_PUBLICATION=enabled. Enable it only while the per-round
+# SERVING_WORKERS_PUBLICATION=enabled. Enable it only while the approved
 # cloudflare-release-production secret SERVING_WORKERS_CLOUDFLARE_API_TOKEN
 # exists: without it every publish leg stops before any Cloudflare write and the
-# round ends RED. Only apps whose public
+# round ends RED. A manual rehearsal needs the stop variable set to rehearse,
+# a single app and the same protected environment. Only apps whose public
 # build is not the production SHA are built; scripts/ci/serving-workers.mjs owns
 # the upload, strict binding check, 0% smoke, expect-current assignment and rollback.
 # Every publish leg needs every build, so the legs reach the release environment
@@ -28,6 +28,10 @@ on:
         type: choice
         options: [all, roadmap, learn, teach, nova, tools, lms]
         default: all
+      rehearse:
+        description: Stage one app at 0%, smoke it and restore the serving deployment
+        type: boolean
+        default: false
       supersede:
         description: Exact live 40-hex SHA an ACKed catch-up may replace when it is not an ancestor
         type: string
@@ -41,7 +45,7 @@ jobs:
   # No environment: planning reads public build-info and the policy only, so it
   # never waits for an approval. The token is checked where it is used.
   plan:
-    if: ${{ github.ref == 'refs/heads/production' && vars.SERVING_WORKERS_PUBLICATION == 'enabled' }}
+    if: ${{ github.ref == 'refs/heads/production' && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -59,7 +63,7 @@ jobs:
         with:
           node-version: 24.22.0
       - name: Refuse to start on an unacknowledged RED round
-        if: ${{ (inputs.app || 'all') == 'all' }}
+        if: ${{ !inputs.rehearse && (inputs.app || 'all') == 'all' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           FLEET_SUMMARY_ACK: ${{ vars.FLEET_SUMMARY_ACK }}
@@ -67,7 +71,14 @@ jobs:
       - id: plan
         env:
           ONLY: ${{ inputs.app || 'all' }}
-        run: node scripts/ci/serving-workers.mjs plan "$GITHUB_SHA" "$ONLY"
+          REHEARSE: ${{ inputs.rehearse && 'true' || 'false' }}
+          SUPERSEDE: ${{ inputs.supersede }}
+        run: |
+          if [[ "$REHEARSE" == true && ( "$ONLY" == all || -n "$SUPERSEDE" ) ]]; then
+            echo "::error::A rehearsal requires one app and an empty supersede input."
+            exit 1
+          fi
+          node scripts/ci/serving-workers.mjs plan "$GITHUB_SHA" "$ONLY"
 
   build-roadmap:
     needs: plan
@@ -139,20 +150,20 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    # The publisher's token is an environment secret, and a called workflow
-    # reads no secret, environment ones included, unless the caller hands
-    # them over. Without this line the publisher starts with an empty token.
-    secrets: inherit
+    # Forward only the release environment's named credential.
+    secrets:
+      SERVING_WORKERS_CLOUDFLARE_API_TOKEN: ${{ secrets.SERVING_WORKERS_CLOUDFLARE_API_TOKEN }}
     with:
       app: ${{ matrix.app }}
       artifact: ${{ matrix.artifact }}
       build-ready: ${{ needs[format('build-{0}', matrix.app)].result == 'success' }}
+      rehearse: ${{ inputs.rehearse || false }}
       supersede: ${{ inputs.supersede || '' }}
 
   fleet-summary:
     # Only a full publish round's summary is named fleet-summary, the job the
     # next round's gate reads.
-    name: ${{ ((inputs.app || 'all') == 'all') && 'fleet-summary' || 'fleet-summary-partial' }}
+    name: ${{ inputs.rehearse && 'fleet-summary-rehearse' || ((inputs.app || 'all') == 'all') && 'fleet-summary' || 'fleet-summary-partial' }}
     needs: [plan, publish, build-roadmap, build-learn, build-teach, build-nova, build-tools, build-lms]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
@@ -180,9 +191,10 @@ jobs:
         with:
           pattern: serving-*-publication-${{ github.sha }}-${{ github.run_id }}-*
           path: ${{ runner.temp }}/receipts
-      - name: Report every production app and fail on any stale one
+      - name: Report fleet freshness or the selected rehearsal
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          FLEET_MODE: ${{ inputs.rehearse && 'rehearse' || 'publish' }}
           FLEET_SCOPE: ${{ inputs.app || 'all' }}
           FLEET_PLANNED_APPS: ${{ needs.plan.outputs.apps }}
           FLEET_NEEDS: ${{ toJSON(needs) }}

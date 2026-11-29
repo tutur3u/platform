@@ -25,6 +25,13 @@ const base = {
   equivalent: () => false,
 };
 const auto = { class: 'auto', identity: 'https://x/api/build-info' };
+const rehearsal = {
+  mode: 'rehearse',
+  sourceSha: SHA,
+  outcome: 'rehearsed',
+  version: 'v',
+  preimage: { liveBuild: OLD },
+};
 const special = {
   class: 'special',
   publisher: 'p',
@@ -49,7 +56,7 @@ test('auto apps: fresh, stale, failed, rehearsed and out of scope', () => {
       ...base,
       live: OLD,
       mode: 'rehearse',
-      receipt: { outcome: 'rehearsed', version: 'v' },
+      receipt: rehearsal,
     }).verdict,
     'REHEARSED'
   );
@@ -57,9 +64,40 @@ test('auto apps: fresh, stale, failed, rehearsed and out of scope', () => {
     verdict('a', auto, { ...base, live: OLD, scope: 'b' }).verdict,
     'NOT-IN-SCOPE'
   );
+});
+
+test('a rehearsal summary checks only the selected Worker and requires a restored rehearsal', async () => {
+  const scope = 'learn';
+  const summarizeRehearsal = async (receipt, live = OLD) => {
+    const rows = await summarize(
+      SHA,
+      { [scope]: receipt },
+      {
+        ...base,
+        mode: 'rehearse',
+        scope,
+        readIdentity: (url) => {
+          assert.equal(url, PRODUCTION_FLEET[scope].identity);
+          return live;
+        },
+      }
+    );
+    assert.deepEqual(
+      rows.map((row) => row.app),
+      [scope]
+    );
+    return rows[0];
+  };
+  assert.equal((await summarizeRehearsal(rehearsal)).verdict, 'REHEARSED');
+  assert.equal((await summarizeRehearsal(undefined, SHA)).verdict, 'FAILED');
+  assert.equal((await summarizeRehearsal(rehearsal, SHA)).verdict, 'FAILED');
   assert.equal(
-    verdict('a', auto, { ...base, live: OLD, mode: 'rehearse' }).verdict,
-    'NOT-IN-SCOPE'
+    (await summarizeRehearsal({ ...rehearsal, sourceSha: OLD })).verdict,
+    'FAILED'
+  );
+  assert.equal(
+    (await summarizeRehearsal({ ...rehearsal, mode: 'publish' })).verdict,
+    'FAILED'
   );
 });
 
