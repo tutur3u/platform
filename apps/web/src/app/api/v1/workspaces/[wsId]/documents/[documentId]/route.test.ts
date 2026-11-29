@@ -1,3 +1,4 @@
+import { mockIsolatedClient } from '@/lib/app-session-actor.test-fixtures';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE, GET, PATCH } from './route';
 
@@ -28,19 +29,31 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('server-only', () => ({}));
 
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: async () => ({
-    user: mocks.user ? { id: 'actor-1' } : null,
+vi.mock('@tuturuuu/supabase/next/auth-session-user', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/supabase/next/auth-session-user')
+  >()),
+  resolveAuthenticatedSessionUser: async ({
+    anonymous,
+  }: {
+    anonymous: boolean;
+  }) => ({
+    user: mocks.user && !anonymous ? { id: 'actor-1' } : null,
     authError: null,
   }),
 }));
 
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: async () => ({ from: mocks.viewerFrom }),
+vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/supabase/next/server')>()),
+  createClient: async (request?: Request) => ({
+    anonymous: mockIsolatedClient(request),
+    from: mocks.viewerFrom,
+  }),
   createAdminClient: async () => ({ from: mocks.from }),
 }));
 
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/utils/workspace-helper')>()),
   WorkspaceNotFoundError: mocks.WorkspaceNotFoundError,
   normalizeWorkspaceId: mocks.normalizeWorkspaceId,
   verifyWorkspaceMembershipType: async () => mocks.membership,
@@ -49,9 +62,15 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   }),
 }));
 
-vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
-  checkUserSuspension: async () => ({ suspended: false }),
-}));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/user-suspension',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/abuse-protection/user-suspension')
+    >()),
+    isUserCurrentlySuspended: async () => false,
+  })
+);
 
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: async () => mocks.hierarchyEnabled,

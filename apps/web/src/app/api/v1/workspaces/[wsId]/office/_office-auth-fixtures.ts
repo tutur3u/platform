@@ -1,3 +1,4 @@
+import { mockIsolatedClient } from '@/lib/app-session-actor.test-fixtures';
 import { beforeEach, vi } from 'vitest';
 
 export const wsId = 'f4000000-0000-4000-8000-000000000010';
@@ -33,22 +34,40 @@ vi.mock('next/server', () => ({ connection: vi.fn() }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (code: string) => code,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: async () => ({}),
+vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/supabase/next/server')>()),
+  createClient: async (request?: Request) => ({
+    anonymous: mockIsolatedClient(request),
+  }),
   createAdminClient: async () => ({ schema: mocks.adminSchema }),
 }));
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
+vi.mock('@tuturuuu/supabase/next/auth-session-user', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/supabase/next/auth-session-user')
+  >()),
   resolveAuthenticatedSessionUser: mocks.user,
 }));
 vi.mock('@/lib/wiki/access', () => ({ loadWikiWorkspaceViewer: mocks.viewer }));
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.getFlag,
 }));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/utils/workspace-helper')>()),
   normalizeWorkspaceId: mocks.normalizeWs,
+  verifyWorkspaceMembershipType: vi.fn(),
+  getPermissions: vi.fn(),
   WorkspaceAuthError: MockWorkspaceAuthError,
   WorkspaceNotFoundError: MockWorkspaceNotFoundError,
 }));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/user-suspension',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/abuse-protection/user-suspension')
+    >()),
+    isUserCurrentlySuspended: async () => false,
+  })
+);
 vi.mock('./assist/generate-office-suggestion', () => ({
   generateOfficeSuggestion: mocks.generate,
 }));
@@ -166,7 +185,12 @@ beforeEach(() => {
     archived_at: null,
   });
 
-  mocks.user.mockResolvedValue({ user: { id: actorId }, authError: null });
+  mocks.user.mockImplementation(
+    async ({ anonymous }: { anonymous: boolean }) => ({
+      user: anonymous ? null : { id: actorId },
+      authError: null,
+    })
+  );
   mocks.normalizeWs.mockImplementation(async (workspace: string) => workspace);
   mocks.getFlag.mockResolvedValue(true);
   setMember(false, false);

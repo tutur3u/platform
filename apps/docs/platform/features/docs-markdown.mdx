@@ -26,6 +26,11 @@ key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
   verified `docs-app` app session on these routes, on the Cite routes and on
   the shared current-user routes, and refuses a suspended account. Under that
   session, owner names are limited to current members of the workspace.
+  On workspace document routes, a Supabase bearer or a supported Supabase cookie
+  takes precedence over an app cookie. An explicit app bearer is checked on its
+  own. A failed suspension lookup stops the request before workspace access.
+  Docs app-session mutations are limited to 120 per minute per user and return
+  429 when the limit is reached. GET and HEAD are exempt.
   Workspace storage admits only Drive and Finance app sessions, so on
   `docs-app.tuturuuu.com` image upload and signed image links need the apex
   mount's account session.

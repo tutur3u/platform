@@ -1,21 +1,20 @@
 import 'server-only';
 
-import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
 import type {
   OfficeAccess,
   OfficeContent,
   OfficeKind,
 } from '@tuturuuu/internal-api/office';
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
-import { checkUserSuspension } from '@tuturuuu/utils/abuse-protection/user-suspension';
 import {
   normalizeWorkspaceId,
   WorkspaceAuthError,
   WorkspaceNotFoundError,
 } from '@tuturuuu/utils/workspace-helper';
 import { connection } from 'next/server';
-import { checkRateLimit } from '@/lib/rate-limit';
+import {
+  RequestActorError,
+  resolveRequestActor,
+} from '@/lib/app-session-actor';
 import {
   loadWikiWorkspaceViewer,
   type WikiWorkspaceViewer,
@@ -75,19 +74,6 @@ export function requireOfficeAppKind(
   if (context.appKind && kind !== context.appKind) notFound();
 }
 
-async function resolveOfficeAppSession(request: Request) {
-  const target = (
-    Object.keys(OFFICE_APP_KINDS) as (keyof typeof OFFICE_APP_KINDS)[]
-  ).find((targetApp) => getAppSessionClaimsFromRequest(request, { targetApp }));
-  if (!target) return null;
-  const { resolveSessionAuthContext } = await import('@/lib/api-auth');
-  const session = await resolveSessionAuthContext(request, {
-    allowAppSessionAuth: { targetApp: target },
-  });
-  if (!session.ok) throw new OfficeHttpError('unauthorized');
-  return { kind: OFFICE_APP_KINDS[target], session };
-}
-
 async function loadReadableItem(
   context: OfficeRequest,
   id: string,
@@ -141,50 +127,34 @@ function officeRoute<Params extends WorkspaceParams>(
     try {
       await connection();
       if (history && req.headers.has('X-Office-Share-Token')) notFound();
-      const app = await resolveOfficeAppSession(req);
-      const supabase = app?.session.supabase ?? (await createClient(req));
-      const { user, authError } = app
-        ? { user: app.session.user, authError: null }
-        : await resolveAuthenticatedSessionUser(supabase);
-      const actorId = authError ? null : (user?.id ?? null);
-      if (actorId && (await checkUserSuspension(actorId)).suspended)
-        throw new OfficeHttpError('forbidden');
-      if (app && req.method !== 'GET' && req.method !== 'HEAD') {
-        const limit = await checkRateLimit(
-          `office:app:mutate:${app.session.user.id}`,
-          { windowMs: 60_000, maxRequests: 120 }
-        );
-        if (!('allowed' in limit))
-          throw new OfficeHttpError('too_many_requests');
-      }
+      const resolved = await params;
+      const actor = await resolveRequestActor(req, {
+        appTargets: ['slides', 'sheets'],
+        routeParams: resolved,
+        rateLimitKeyPrefix: 'office',
+        failClosedSupabaseSuspension: true,
+      });
+      const { supabase, request, principal } = actor;
+      const actorId = actor.user?.id ?? null;
       const token = req.headers.get('X-Office-Share-Token');
       const shareToken =
         token && officeShareTokenPattern.test(token) ? token : null;
       if (!actorId && !(allowShareRead && shareToken)) {
         throw new OfficeHttpError('unauthorized');
       }
-      const resolved = await params;
       const wsId = await normalizeWorkspaceId(resolved.wsId, supabase);
       if (!idInput.safeParse(wsId).success) notFound();
       const viewer = await loadWikiWorkspaceViewer({
         wsId,
         userId: actorId,
-        request: app ? undefined : req,
-        principal: app
-          ? {
-              supabase,
-              user: {
-                id: app.session.user.id,
-                email: app.session.user.email ?? null,
-              },
-            }
-          : undefined,
+        request,
+        principal,
       });
       return await action(
         {
           wsId,
           viewer,
-          appKind: app?.kind ?? null,
+          appKind: actor.kind === 'app' ? OFFICE_APP_KINDS[actor.target] : null,
           shareToken,
           req,
           query: new URL(req.url).searchParams,
@@ -192,6 +162,14 @@ function officeRoute<Params extends WorkspaceParams>(
         resolved
       );
     } catch (error) {
+      if (error instanceof RequestActorError) {
+        const codes = {
+          401: 'unauthorized',
+          403: 'forbidden',
+          429: 'too_many_requests',
+        } as const;
+        return officeError(new OfficeHttpError(codes[error.status]), req);
+      }
       return officeError(
         error instanceof WorkspaceNotFoundError ||
           error instanceof WorkspaceAuthError

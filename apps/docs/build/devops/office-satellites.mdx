@@ -23,6 +23,20 @@ binds the Docs Worker. Keep the existing `public-docs` family independent.
 The regression belongs alongside the Documents entry test in
 `apps/gateway/src/web-family.test.ts`.
 
+## Web API authentication
+
+Workspace Wiki, Office and Docs use `resolveRequestActor` from
+`apps/web/src/lib/app-session-actor.ts`. Keep the route's allowed audiences,
+membership and permissions in the route adapter. Pass the resolver's sanitized
+request to membership and permission helpers for Supabase sessions. For
+admin-backed sessions, pass the verified principal and scope any profile reads
+to authorized workspace members, or to the caller alone if the route admits
+non-members. Only Wiki opts into the platform CLI bearer.
+
+The resolver tests cover credential precedence and audience checks. The Office
+and Docs context tests verify the actor used by the route and confirm that
+suspension lookup failures stop access before workspace reads.
+
 ## Scaffold
 
 1. Create the target workspace manifest with its name, private flag and

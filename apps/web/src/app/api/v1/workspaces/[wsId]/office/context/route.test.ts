@@ -1,8 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  APP_COOKIE,
+  SUPABASE_BEARER,
+  SUPABASE_COOKIE,
+} from '@/lib/app-session-actor.test-fixtures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   actor,
   call,
   context,
+  currentSuspension,
   getFlag,
   getPermissions,
   id,
@@ -24,15 +30,17 @@ const { claims, session, rateLimit } = vi.hoisted(() => ({
   rateLimit: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/auth/app-session', () => ({
+vi.mock('@tuturuuu/auth/app-session', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/auth/app-session')>()),
   getAppSessionClaimsFromRequest: claims,
 }));
 vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: session }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: rateLimit }));
 
-function contextCall(kind: string) {
+function contextCall(kind: string, headers?: HeadersInit) {
   return new Request(
-    `https://example.test/api/v1/workspaces/${wsId}/office/context?kind=${kind}`
+    `https://tuturuuu.com/api/v1/workspaces/${wsId}/office/context?kind=${kind}`,
+    { headers }
   );
 }
 
@@ -51,8 +59,14 @@ function appSession(targetApp: 'slides' | 'sheets', ok = true) {
 }
 
 beforeEach(() => {
+  vi.stubEnv(
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'https://satellite-fixture.supabase.co'
+  );
   claims.mockReturnValue(null);
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('Office editor app admission', () => {
   it('admits a member while the kind flag is on', async () => {
@@ -96,6 +110,54 @@ describe('Office editor app admission', () => {
 });
 
 describe('Office app sessions', () => {
+  it.each([
+    ['slides', 'slides', 'cookie'],
+    ['sheets', 'sheet', 'bearer'],
+  ] as const)(
+    'selects the Supabase %s caller over a %s app cookie (%s)',
+    async (target, kind, transport) => {
+      appSession(target);
+      session.mockResolvedValue({
+        ok: true,
+        supabase: {},
+        user: { id: 'actor-b' },
+      });
+      member(true, true);
+      const headers =
+        transport === 'cookie'
+          ? new Headers({ cookie: `${SUPABASE_COOKIE}; ${APP_COOKIE}` })
+          : new Headers({ cookie: APP_COOKIE, authorization: SUPABASE_BEARER });
+      expect((await GET(contextCall(kind, headers), context())).status).toBe(
+        200
+      );
+      expect(session).not.toHaveBeenCalled();
+      expect(viewer).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: actor, principal: undefined })
+      );
+      const membershipRequest = viewer.mock.calls[0]?.[0].request;
+      expect(membershipRequest.headers.get('cookie')).toBe(
+        transport === 'cookie' ? SUPABASE_COOKIE : null
+      );
+    }
+  );
+
+  it.each(['slides', 'sheets'] as const)(
+    'fails closed before %s membership when the suspension lookup fails',
+    async (target) => {
+      appSession(target);
+      currentSuspension.mockRejectedValueOnce(new Error('lookup failed'));
+      const response = await GET(
+        contextCall(target === 'slides' ? 'slides' : 'sheet', {
+          cookie: APP_COOKIE,
+        }),
+        context()
+      );
+      expect(response.status).toBe(500);
+      expect(currentSuspension).toHaveBeenCalledWith(actor);
+      expect(viewer).not.toHaveBeenCalled();
+    }
+  );
+
   it('resolves Slides membership using the verified app principal', async () => {
     const supabase = appSession('slides');
     const access =

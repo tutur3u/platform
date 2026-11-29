@@ -9,6 +9,7 @@ import {
   OfficeRevisionConflictError,
 } from '@tuturuuu/ui/office/lib/office-content';
 import { createOfficeRevisionSaver } from '@tuturuuu/ui/office/lib/revision-save';
+import { mockIsolatedClient } from '@/lib/app-session-actor.test-fixtures';
 import {
   createOfficeRevisionStore,
   folderId,
@@ -31,18 +32,34 @@ vi.mock('next/server', () => ({ connection: vi.fn() }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (code: string) => code,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: async () => ({}),
+vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/supabase/next/server')>()),
+  createClient: async (request?: Request) => ({
+    anonymous: mockIsolatedClient(request),
+  }),
   createAdminClient: async () => ({ schema: mocks.adminSchema }),
 }));
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
+vi.mock('@tuturuuu/supabase/next/auth-session-user', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/supabase/next/auth-session-user')
+  >()),
   resolveAuthenticatedSessionUser: mocks.user,
 }));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/user-suspension',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/abuse-protection/user-suspension')
+    >()),
+    isUserCurrentlySuspended: async () => false,
+  })
+);
 vi.mock('@/lib/wiki/access', () => ({ loadWikiWorkspaceViewer: mocks.viewer }));
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.getFlag,
 }));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/utils/workspace-helper')>()),
   normalizeWorkspaceId: async (workspace: string) => workspace,
   WorkspaceAuthError: class extends Error {},
   WorkspaceNotFoundError: class extends Error {},
@@ -79,7 +96,12 @@ beforeEach(() => {
   vi.resetAllMocks();
   store.reset();
   mocks.getFlag.mockResolvedValue(true);
-  mocks.user.mockResolvedValue({ user: { id: writerA }, authError: null });
+  mocks.user.mockImplementation(
+    async ({ anonymous }: { anonymous: boolean }) => ({
+      user: anonymous ? null : { id: writerA },
+      authError: null,
+    })
+  );
   mocks.viewer.mockImplementation(
     async ({
       userId,

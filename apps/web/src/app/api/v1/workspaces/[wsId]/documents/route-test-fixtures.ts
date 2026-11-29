@@ -1,3 +1,4 @@
+import { mockIsolatedClient } from '@/lib/app-session-actor.test-fixtures';
 import { beforeEach, vi } from 'vitest';
 
 export const WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
@@ -13,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   enabled: false,
   user: true,
   suspended: false,
+  currentSuspension: vi.fn(),
+  verifyMembership: vi.fn(),
+  permissions: vi.fn(),
   query: {
     select: vi.fn(),
     eq: vi.fn(),
@@ -35,23 +39,41 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: async () => ({
-    user: mocks.user ? { id: 'actor' } : null,
+vi.mock('@tuturuuu/supabase/next/auth-session-user', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/supabase/next/auth-session-user')
+  >()),
+  resolveAuthenticatedSessionUser: async ({
+    anonymous,
+  }: {
+    anonymous: boolean;
+  }) => ({
+    user: mocks.user && !anonymous ? { id: 'actor' } : null,
   }),
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: async () => ({ from: mocks.viewerFrom }),
+vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/supabase/next/server')>()),
+  createClient: async (request?: Request) => ({
+    anonymous: mockIsolatedClient(request),
+    from: mocks.viewerFrom,
+  }),
   createAdminClient: async () => ({ from: mocks.from }),
 }));
-vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
-  checkUserSuspension: async () => ({ suspended: mocks.suspended }),
-}));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/user-suspension',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/abuse-protection/user-suspension')
+    >()),
+    isUserCurrentlySuspended: mocks.currentSuspension,
+  })
+);
+vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/utils/workspace-helper')>()),
   WorkspaceNotFoundError: mocks.WorkspaceNotFoundError,
   normalizeWorkspaceId: mocks.normalizeWorkspaceId,
-  verifyWorkspaceMembershipType: async () => ({ ok: mocks.member }),
-  getPermissions: async () => ({ withoutPermission: () => !mocks.permission }),
+  verifyWorkspaceMembershipType: mocks.verifyMembership,
+  getPermissions: mocks.permissions,
 }));
 vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: async () => mocks.enabled,
@@ -80,6 +102,11 @@ beforeEach(() => {
   mocks.enabled = false;
   mocks.user = true;
   mocks.suspended = false;
+  mocks.currentSuspension.mockImplementation(async () => mocks.suspended);
+  mocks.verifyMembership.mockImplementation(async () => ({ ok: mocks.member }));
+  mocks.permissions.mockImplementation(async () => ({
+    withoutPermission: () => !mocks.permission,
+  }));
   mocks.from.mockReturnValue(mocks.query);
   mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
   mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);
