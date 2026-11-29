@@ -281,6 +281,12 @@ API with the signed-in browser's session.
   `127.0.0.1` page stays unhydrated and the login form remains disabled. The
   script uses `localhost` for `BASE_URL`/`NEXT_PUBLIC_WEB_APP_URL` and keeps
   `127.0.0.1` for mobile, which Android cleartext requires.
+- A production build (`next start`) needs the same origin: bind it with
+  `next start -H localhost -p 7803` and build and test with
+  `BASE_URL`/`NEXT_PUBLIC_APP_URL`/`NEXT_PUBLIC_WEB_APP_URL` set to
+  `http://localhost:7803`. Under `-H 127.0.0.1` the proxy's default-locale
+  rewrite targets `localhost`, which Next treats as an external origin, so every
+  unprefixed page redirects to itself (`ERR_TOO_MANY_REDIRECTS`).
 - `bootstrap()` installs the app's `FlutterError.onError`. The integration test
   restores the test binding's handler after `app.main()`; otherwise a framework
   error surfaces only as `A test overrode FlutterError.onError ...` and the real
