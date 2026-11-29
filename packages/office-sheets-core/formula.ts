@@ -2,6 +2,9 @@ import {
   CellValueType,
   type ICellData,
   type IWorkbookData,
+  isNodeEnv,
+  LifecycleService,
+  LifecycleStages,
   LocaleType,
   Univer,
   UniverInstanceType,
@@ -76,7 +79,9 @@ function prepareWorkbook(sheets: readonly FormulaSheet[]) {
   let referenceCost = 0;
   for (const { name, cells: sheetCells } of sheets) {
     if (
-      !/^[A-Z_][A-Z0-9_. ]{0,30}$/i.test(name) ||
+      !name ||
+      Array.from(name).length > 31 ||
+      /[:\\/?*[\]\u0000-\u001f]/u.test(name) ||
       name !== name.trim() ||
       names.has(name.toUpperCase())
     ) {
@@ -197,6 +202,14 @@ async function calculateSnapshot(
       UniverInstanceType.UNIVER_SHEET,
       snapshot
     );
+    // A DOM-free browser instance has no renderer to advance the lifecycle.
+    // The Sheets trigger subscribes at Rendered in a browser and Ready in Node.
+    if (!isNodeEnv()) {
+      const lifecycle = univer.__getInjector().get(LifecycleService);
+      if (lifecycle.stage < LifecycleStages.Rendered) {
+        lifecycle.stage = LifecycleStages.Rendered;
+      }
+    }
     await completed;
     const cycles = api.getActiveWorkbook()?.getCircularReferences();
     if (!cycles)

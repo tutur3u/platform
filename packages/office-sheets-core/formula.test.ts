@@ -119,6 +119,22 @@ describe('Univer formula adapter', () => {
     ).rejects.toThrow(RangeError);
   });
 
+  it('calculates local references in a localized worksheet', async () => {
+    const results = await calculateFormulas([
+      {
+        name: 'Trang tính 1',
+        cells: [
+          { kind: 'value', row: 0, column: 0, value: 7 },
+          { kind: 'formula', row: 0, column: 1, source: '=A1*2' },
+        ],
+      },
+    ]);
+
+    expect(results).toEqual([
+      { sheet: 'Trang tính 1', row: 0, column: 1, source: '=A1*2', value: 14 },
+    ]);
+  }, 10_000);
+
   it('rejects duplicate coordinates', async () => {
     const cell: SheetInputCell = { kind: 'value', row: 0, column: 0, value: 1 };
     await expect(

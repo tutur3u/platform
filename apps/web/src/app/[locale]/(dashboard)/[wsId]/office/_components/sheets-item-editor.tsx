@@ -1,8 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { SheetsWorkbookEditor } from '@/components/office/sheets/sheets-workbook-editor';
+import { useSheetFormulas } from '@/components/office/sheets/use-sheet-formulas';
 import type { SheetsWorkbook } from '@/components/office/sheets/workbook-model';
 import type { SheetsSaveAdapter } from '@/components/office/sheets/workbook-types';
 import {
@@ -32,6 +33,8 @@ export function SheetsItemEditor({
   readOnly,
   latestHref,
 }: SheetsItemEditorProps) {
+  const [workbook, setWorkbook] = useState(initialValue);
+  const evaluate = useSheetFormulas(workbook.sheets);
   const labels = useSheetsWorkbookLabels();
   const t = useTranslations('office-workspace.sheets_editor.file');
   const { save, conflict } = useOfficeRevisionSave({
@@ -63,7 +66,9 @@ export function SheetsItemEditor({
         </div>
       )}
       <SheetsWorkbookEditor
-        initialValue={initialValue}
+        value={workbook}
+        onChange={setWorkbook}
+        evaluate={evaluate}
         labels={labels}
         saveAdapter={saveAdapter}
         readOnly={readOnly}
