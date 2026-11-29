@@ -310,11 +310,14 @@ class _DetailChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: color),
           const shad.Gap(6),
-          Text(
-            label,
-            style: shad.Theme.of(context).typography.xSmall.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: shad.Theme.of(context).typography.xSmall.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

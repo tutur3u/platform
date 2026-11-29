@@ -565,9 +565,11 @@ class _TaskBoardsViewState extends State<TaskBoardsView> {
                         else
                           const SizedBox(width: 16, height: 16),
                         const shad.Gap(12),
-                        Text(
-                          _filterLabel(drawerContext, filter),
-                          style: shad.Theme.of(drawerContext).typography.base,
+                        Expanded(
+                          child: Text(
+                            _filterLabel(drawerContext, filter),
+                            style: shad.Theme.of(drawerContext).typography.base,
+                          ),
                         ),
                       ],
                     ),

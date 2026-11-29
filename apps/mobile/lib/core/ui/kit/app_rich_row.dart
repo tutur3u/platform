@@ -92,77 +92,88 @@ class AppRichRow extends StatelessWidget {
           horizontal: AppLayout.rowHorizontalPadding,
           vertical: AppSpacing.md,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (leading case final leading?) ...[
-              leading,
-              const SizedBox(width: AppLayout.rowLeadingGap),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: type.base.copyWith(
-                      color: c.foreground,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3,
-                    ),
-                  ),
-                  if (subtitle case final subtitle?) ...[
-                    const SizedBox(height: AppSpacing.xxs),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (leading case final leading?) ...[
+                leading,
+                const SizedBox(width: AppLayout.rowLeadingGap),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      subtitle,
+                      title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: type.small.copyWith(
-                        color: c.mutedForeground,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs + 2),
-                    Wrap(
-                      spacing: AppSpacing.md,
-                      runSpacing: AppSpacing.xs,
-                      children: meta,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (hasTrailing) ...[
-              const SizedBox(width: AppSpacing.md),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (trailing case final trailing?)
-                    DefaultTextStyle.merge(
                       style: type.base.copyWith(
                         color: c.foreground,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        height: 1.3,
                       ),
-                      child: trailing,
                     ),
-                  if (trailingCaption case final caption?) ...[
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      caption,
-                      style: type.xSmall.copyWith(color: c.mutedForeground),
-                    ),
+                    if (subtitle case final subtitle?) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: type.small.copyWith(
+                          color: c.mutedForeground,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs + 2),
+                      Wrap(
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.xs,
+                        children: meta,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
+              if (hasTrailing) ...[
+                const SizedBox(width: AppSpacing.md),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth.isFinite
+                        ? constraints.maxWidth * 0.5
+                        : double.infinity,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (trailing case final trailing?)
+                        DefaultTextStyle.merge(
+                          style: type.base.copyWith(
+                            color: c.foreground,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                          child: trailing,
+                        ),
+                      if (trailingCaption case final caption?) ...[
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.xSmall.copyWith(color: c.mutedForeground),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

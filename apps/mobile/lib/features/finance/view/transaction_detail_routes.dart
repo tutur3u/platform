@@ -83,7 +83,12 @@ extension on _TransactionDetailSheetState {
         children: [
           const Icon(Icons.delete_outline, size: 16),
           const shad.Gap(8),
-          Text(l10n.financeDeleteTransaction),
+          Flexible(
+            child: Text(
+              l10n.financeDeleteTransaction,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
