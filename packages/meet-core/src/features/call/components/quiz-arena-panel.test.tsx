@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type {
   ProjectedArenaTile,
@@ -136,7 +137,8 @@ const base = (
 function renderPanel(
   data: QuizArenaClientView,
   locale: 'en' | 'vi' = 'en',
-  self = uuid(1)
+  self = uuid(1),
+  meetingId = 'meeting'
 ) {
   const client = new QueryClient();
   const onClose = vi.fn();
@@ -151,7 +153,7 @@ function renderPanel(
         <QuizArenaControl query={query} open onClick={onClose} />
         <QuizArenaPanel
           accountId={self}
-          meetingId="meeting"
+          meetingId={meetingId}
           query={query}
           onClose={onClose}
         />
@@ -371,4 +373,90 @@ it('opens the quiz tool for a guest and locks their choice after submission', as
     (screen.getByRole('button', { name: 'Locked' }) as HTMLButtonElement)
       .disabled
   ).toBe(true);
+});
+
+it('saves a Mira board question and builds a board from it in a later meeting', async () => {
+  const question = {
+    type: 'open_text',
+    question: 'What is recursion?',
+    acceptedAnswers: ['A function calling itself'],
+  };
+  const metadata = { subject: 'Computing', grade: '', topic: '', tags: [] };
+  let savedId = '';
+  send.mockImplementation(async (_meetingId: string, command) => {
+    if (command.action === 'bank_save') {
+      savedId = command.entries[0].id;
+      return { ok: true };
+    }
+    if (command.action === 'bank_list')
+      return {
+        bankRows:
+          command.filter.subject === metadata.subject
+            ? [
+                {
+                  ...metadata,
+                  id: savedId,
+                  revision: uuid(455),
+                  prompt: question.question,
+                },
+              ]
+            : [],
+      };
+    return { ok: true };
+  });
+  renderPanel({
+    ...base({}, [
+      tile(1, 0, 0, {
+        question: { type: 'open_text', question: question.question },
+        reveal: {
+          correctOptionIds: [],
+          acceptedAnswers: question.acceptedAnswers,
+          explanation: null,
+        },
+      }),
+    ]),
+    canManage: true,
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Save to question bank' })
+  );
+  const dialog = screen.getByRole('dialog');
+  const { getByLabelText, getByRole } = within(dialog);
+  fireEvent.change(getByLabelText('Subject'), {
+    target: { value: metadata.subject },
+  });
+  fireEvent.click(getByRole('button', { name: 'Save', exact: true }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith('meeting', {
+      action: 'bank_save',
+      entries: [
+        {
+          ...metadata,
+          id: expect.any(String),
+          question,
+        },
+      ],
+    })
+  );
+  cleanup();
+
+  renderPanel({ kind: 'empty', canManage: true }, 'en', uuid(1), 'new-meeting');
+  fireEvent.click(screen.getByRole('button', { name: 'Question bank' }));
+  const bank = within(screen.getByRole('region', { name: 'Question bank' }));
+  fireEvent.change(bank.getByLabelText('Subject'), {
+    target: { value: metadata.subject },
+  });
+  fireEvent.click(
+    await bank.findByRole('checkbox', { name: question.question })
+  );
+  fireEvent.click(bank.getByRole('button', { name: 'Use selected (1)' }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      'new-meeting',
+      expect.objectContaining({
+        action: 'bank_reuse',
+        ids: [savedId],
+      })
+    )
+  );
 });

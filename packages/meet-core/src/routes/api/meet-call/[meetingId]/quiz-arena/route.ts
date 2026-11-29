@@ -13,6 +13,7 @@ import {
 
 type Params = { params: Promise<{ meetingId: string }> };
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BANK_SAVE_BYTES = 256 * 1024;
 const sinceQuery = z.strictObject({
   sinceSeq: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 });
@@ -24,13 +25,22 @@ async function readQuizArenaAction(request: Request) {
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         bytes += chunk.byteLength;
-        if (bytes > MAX_BODY_BYTES)
+        if (bytes > MAX_BANK_SAVE_BYTES)
           throw new MeetCallAccessError(400, 'Quiz Arena action is too large');
         controller.enqueue(chunk);
       },
     })
   );
-  return quizArenaActionSchema.parse(await new Response(bounded).json());
+  const input: unknown = await new Response(bounded).json();
+  if (
+    bytes > MAX_BODY_BYTES &&
+    (!input ||
+      typeof input !== 'object' ||
+      !('action' in input) ||
+      input.action !== 'bank_save')
+  )
+    throw new MeetCallAccessError(400, 'Quiz Arena action is too large');
+  return quizArenaActionSchema.parse(input);
 }
 
 export async function GET(request: Request, { params }: Params) {

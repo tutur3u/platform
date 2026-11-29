@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   EMPTY_LIVE_ACTIVITIES_MINE,
   EMPTY_LIVE_ACTIVITIES_SNAPSHOT,
@@ -127,23 +128,25 @@ export function renderPanel(
   openRoom(canManage);
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <MeetToolProvider
-        value={{
-          meetingId: MEETING_ID,
-          accountId: SELF,
-          requiresAccount: false,
-          canManage,
-          enabled: true,
-          selfUserId: SELF,
-          people: {
-            [SELF]: { displayName: 'Me' },
-            [ANA]: { displayName: 'Ana' },
-          },
-          close: () => {},
-        }}
-      >
-        <Panel meetingId={MEETING_ID} />
-      </MeetToolProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <MeetToolProvider
+          value={{
+            meetingId: MEETING_ID,
+            accountId: SELF,
+            requiresAccount: false,
+            canManage,
+            enabled: true,
+            selfUserId: SELF,
+            people: {
+              [SELF]: { displayName: 'Me' },
+              [ANA]: { displayName: 'Ana' },
+            },
+            close: () => {},
+          }}
+        >
+          <Panel meetingId={MEETING_ID} />
+        </MeetToolProvider>
+      </QueryClientProvider>
     </NextIntlClientProvider>
   );
 }

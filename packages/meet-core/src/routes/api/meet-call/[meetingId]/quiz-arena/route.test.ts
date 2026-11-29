@@ -208,6 +208,7 @@ it('routes guest state and answers with the signed room identity and refuses exp
   );
   const config = { answerMode: 'all_answer', playMode: 'individual' };
   for (const command of [
+    { action: 'bank_read', id: tileId },
     { action: 'list_upskii' },
     { action: 'import_upskii', courseId: id, config },
     {
@@ -240,4 +241,32 @@ it('routes guest state and answers with the signed room identity and refuses exp
     expect((await post(command)).status).toBe(403);
   expect(mocks.fetch).toHaveBeenCalledTimes(2);
   expect(mocks.action).not.toHaveBeenCalled();
+});
+
+it('does not accept a workspace override or cache the bank editor key', async () => {
+  mocks.action.mockResolvedValue({
+    bankQuestion: {
+      type: 'open_text',
+      question: 'Question',
+      acceptedAnswers: ['Key'],
+    },
+  });
+  const post = (action: object) =>
+    POST(
+      new Request(url, {
+        method: 'POST',
+        headers: { origin: 'https://meet.test' },
+        body: JSON.stringify(action),
+      }),
+      params
+    );
+  const action = { action: 'bank_read', id: tileId };
+  expect((await post({ ...action, workspaceId: id })).status).toBe(400);
+  expect(mocks.action).not.toHaveBeenCalled();
+  const response = await post(action);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await response.json()).toMatchObject({
+    bankQuestion: { acceptedAnswers: ['Key'] },
+  });
 });

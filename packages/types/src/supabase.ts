@@ -16675,6 +16675,40 @@ export type Database = {
           },
         ];
       };
+      meet_question_bank: {
+        Row: {
+          grade: string;
+          id: string;
+          question: NonNullable<Json>;
+          revision: string;
+          subject: string;
+          tags: string[];
+          topic: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          grade?: string;
+          id: string;
+          question: NonNullable<Json>;
+          revision?: string;
+          subject?: string;
+          tags?: string[];
+          topic?: string;
+          ws_id: string;
+        };
+        Update: {
+          grade?: string;
+          id?: string;
+          question?: NonNullable<Json>;
+          revision?: string;
+          subject?: string;
+          tags?: string[];
+          topic?: string;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       meet_short_link_audit: {
         Row: {
           action: string;
@@ -35700,6 +35734,16 @@ export type Database = {
           p_rollups: Json;
           p_source: string;
           p_watermark: string;
+        };
+        Returns: Json;
+      };
+      operate_meet_question_bank: {
+        Args: {
+          p_action: string;
+          p_actor_id: string;
+          p_input: Json;
+          p_meeting_id: string;
+          p_ws_id: string;
         };
         Returns: Json;
       };

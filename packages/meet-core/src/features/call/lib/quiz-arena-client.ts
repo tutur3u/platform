@@ -33,12 +33,14 @@ export function quizArenaExportUrl(meetingId: string, format: 'csv' | 'json') {
 
 export function sendQuizArenaAction(
   meetingId: string,
-  action: QuizArenaAction
+  action: QuizArenaAction,
+  signal?: AbortSignal
 ): Promise<QuizArenaActionResult> {
   return getInternalApiClient().json<QuizArenaActionResult>(
     arenaPath(meetingId),
     {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(action),
     }

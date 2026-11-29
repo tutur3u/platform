@@ -1,5 +1,7 @@
 'use client';
 
+import { SaveQuestionsButton } from '../tools/question-bank/save-button';
+import { bankPoll } from '../tools/question-bank/sources';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, Sparkles, X } from '@tuturuuu/icons';
 import {
@@ -399,6 +401,7 @@ function PollCard({
   const t = useTranslations('meet.call.polls');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { id: pollId } = poll;
+  const question = canManage ? bankPoll(poll) : undefined;
   return (
     <article className="space-y-3 rounded-lg border border-border p-3 text-sm">
       <div>
@@ -437,6 +440,13 @@ function PollCard({
       )}
       {canManage && (
         <div className="flex flex-wrap gap-2">
+          {question && (
+            <SaveQuestionsButton
+              meetingId={meetingId}
+              questions={[question]}
+              disabled={busy}
+            />
+          )}
           {poll.status === 'draft' && (
             <Button
               size="sm"

@@ -13,6 +13,11 @@ import {
 } from '../lib/call-access';
 import { starterArenaBoard } from '../lib/quiz-arena-boards';
 import { miraBoardRequestSchema } from '../lib/quiz-arena-options';
+import {
+  bankActionSchema,
+  type BankResult,
+} from '../tools/question-bank/schema';
+import { runQuestionBankAction } from './question-bank';
 import { generateMiraBoard } from './quiz-arena-mira';
 import { buildUpskiiBoard, listUpskiiCourses } from './quiz-arena-upskii';
 import { callRoomService } from './room-service';
@@ -21,6 +26,7 @@ type Access = Awaited<ReturnType<typeof getMeetCallAccess>>;
 
 const quizArenaActions = z.union([
   quizArenaMutationSchema,
+  bankActionSchema,
   z.strictObject({ action: z.literal('list_upskii') }),
   z.strictObject({
     action: z.literal('import_upskii'),
@@ -54,7 +60,7 @@ export const quizArenaActionSchema = z.preprocess(
   quizArenaActions
 );
 export type QuizArenaAction = z.input<typeof quizArenaActions>;
-export type QuizArenaActionResult = {
+export type QuizArenaActionResult = BankResult & {
   ok?: boolean;
   seq?: number;
   fallback?: boolean;
@@ -75,6 +81,13 @@ export async function runQuizArenaAction(
   action: z.output<typeof quizArenaActions>
 ): Promise<QuizArenaActionResult | unknown> {
   switch (action.action) {
+    case 'bank_list':
+    case 'bank_save':
+    case 'bank_read':
+    case 'bank_edit':
+    case 'bank_delete':
+    case 'bank_reuse':
+      return runQuestionBankAction(access, action);
     case 'list_upskii':
       await callRoomService(access, { action: 'arena.authorize' });
       return listUpskiiCourses(access);

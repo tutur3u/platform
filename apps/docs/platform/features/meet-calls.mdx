@@ -4309,6 +4309,30 @@ provenance and stale approval rejection),
 `call-activities.test.tsx` (guest discovery), `quiz-arena-panel.test.tsx` (answer locking)
 and the Meet worker `api-registry.test.ts`.
 
+### Workspace question bank
+
+In Quiz Arena setup, **Question bank** searches saved prompts and filters by
+subject, grade, topic, and tag. Hosts can select up to 30 questions and start a
+board using the current play settings. **Save to question bank** copies questions
+out of the current Quiz Arena board, including Mira-generated questions. It can
+also copy open-text polls for manual judging, polls with one correct option,
+and flashcards whose fronts and backs fit the quiz question limits. Hosts can
+supply classification when saving and edit or delete individual saved questions.
+
+The bank starts empty. Saving is explicit and copies question content into the
+meeting's workspace without responses, scores, or participant identities.
+Saved questions outlive the meeting. Edits and deletions apply to future imports.
+The bank is available to hosts who are full workspace members with
+`manage_courses`. Workspace creators have this permission, and creators can
+delegate it through workspace roles. Guests, attendees, and hosts without the
+permission cannot use the bank. Search returns prompts and classification.
+Answer keys stay behind authoring access and follow Quiz Arena's existing reveal
+rules when a saved question is used in a game.
+
+[Question bank service and attendee projection tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/question-bank.test.ts)
+and [workspace permission, search, and isolation tests](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-question-bank.sql)
+cover the saved-question lifecycle.
+
 ## Meeting-list startup and hosting eligibility
 
 The signed-in Meet workspace heading renders after session and workspace membership

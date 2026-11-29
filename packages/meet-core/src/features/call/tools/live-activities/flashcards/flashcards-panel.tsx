@@ -3,6 +3,9 @@
 import { Check, Layers, PencilLine } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useMeetTool } from '../../context';
+import { SaveQuestionsButton } from '../../question-bank/save-button';
+import { bankText } from '../../question-bank/sources';
 import { ToolAction } from '../../tool-ui';
 import {
   ActivityEmpty,
@@ -32,6 +35,7 @@ import { useFlashcardView } from './flashcards-view';
  */
 export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
   const activity = useActivity();
+  const tool = useMeetTool();
   const t = useTranslations('meet.call.live_activities.flashcards');
   const room = activity.snapshot.flashcards;
   const { cards, index, flipped } = room;
@@ -170,6 +174,18 @@ export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
             />
           }
         >
+          {tool.canManage &&
+            !tool.requiresAccount &&
+            activity.meetingId &&
+            deck.length > 0 && (
+              <SaveQuestionsButton
+                meetingId={activity.meetingId}
+                questions={deck.flatMap(({ front, back }) => {
+                  const question = bankText(front, [back]);
+                  return question ? [question] : [];
+                })}
+              />
+            )}
           {(editing || !cards.length) && (
             <FlashcardsDeckEditor
               cards={deck}

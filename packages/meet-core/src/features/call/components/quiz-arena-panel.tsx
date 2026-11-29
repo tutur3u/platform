@@ -27,6 +27,8 @@ import type {
   QuizArenaActionResult,
 } from '../server/quiz-arena';
 import { ActivityPanel, type ActivityState } from '../tools/activity-panel';
+import { SaveQuestionsButton } from '../tools/question-bank/save-button';
+import { bankArenaTile } from '../tools/question-bank/sources';
 import { ControlButton } from './control-bar';
 import { QuizArenaBoard } from './quiz-arena-board';
 import { QuizArenaBuilder } from './quiz-arena-builder';
@@ -117,7 +119,8 @@ export function QuizArenaPanel({
       if (action.action === 'buzz') sounds.buzz();
       if (
         action.action === 'mira_generate_board' ||
-        action.action === 'import_upskii'
+        action.action === 'import_upskii' ||
+        action.action === 'bank_reuse'
       )
         setBuilderOpen(false);
       notifyQuizArenaMutation(meetingId);
@@ -265,6 +268,8 @@ export function QuizArenaPanel({
       {showBuilder && (
         <QuizArenaBuilder
           busy={busy}
+          meetingId={meetingId}
+          accountId={accountId}
           locale={locale}
           miraUnavailable={miraUnavailable}
           courses={courses}
@@ -318,6 +323,19 @@ export function QuizArenaPanel({
             />
           )}
           <QuizArenaLeaderboard view={full} selfId={accountId} />
+          {canManage && !guest && (
+            <SaveQuestionsButton
+              meetingId={meetingId}
+              disabled={busy}
+              questions={[
+                ...full.tiles,
+                ...(full.finalTile ? [full.finalTile] : []),
+              ].flatMap((tile) => {
+                const question = bankArenaTile(tile);
+                return question ? [question] : [];
+              })}
+            />
+          )}
           {canManage && (
             <QuizArenaHostControls
               view={full}

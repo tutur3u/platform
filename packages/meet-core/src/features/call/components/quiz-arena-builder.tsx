@@ -25,6 +25,7 @@ import type {
   QuizArenaActionResult,
 } from '../server/quiz-arena';
 import { ActivitySelect } from '../stage-layout/activity-select';
+import { QuestionBankBrowser } from '../tools/question-bank/browser';
 
 type Courses = NonNullable<QuizArenaActionResult['courses']>;
 
@@ -99,6 +100,8 @@ const COUNTS = ['3', '4', '5'] as const;
 
 export function QuizArenaBuilder({
   busy,
+  meetingId,
+  accountId,
   locale,
   miraUnavailable,
   courses,
@@ -106,6 +109,8 @@ export function QuizArenaBuilder({
   onCancel,
 }: {
   busy: boolean;
+  meetingId: string;
+  accountId: string;
   locale: 'en' | 'vi';
   miraUnavailable: boolean;
   courses: Courses | null;
@@ -113,6 +118,8 @@ export function QuizArenaBuilder({
   onCancel?: () => void;
 }) {
   const t = useTranslations('meet.call.quizArena');
+  const bank = useTranslations('meet.call.questionBank');
+  const [bankOpen, setBankOpen] = useState(false);
   const [subject, setSubject] = useState<ArenaSubject>('general');
   const [grade, setGrade] = useState<ArenaGrade>('10');
   const [topic, setTopic] = useState('');
@@ -370,6 +377,14 @@ export function QuizArenaBuilder({
             {t('import_upskii')}
           </Button>
         )}
+        <Button
+          variant="outline"
+          aria-expanded={bankOpen}
+          disabled={busy}
+          onClick={() => setBankOpen(!bankOpen)}
+        >
+          {bank('title')}
+        </Button>
         {onCancel && (
           <Button variant="ghost" className="ml-auto" onClick={onCancel}>
             {t('cancel')}
@@ -377,6 +392,22 @@ export function QuizArenaBuilder({
         )}
       </div>
 
+      {bankOpen && (
+        <QuestionBankBrowser
+          meetingId={meetingId}
+          accountId={accountId}
+          busy={busy}
+          onReuse={(ids) =>
+            onAction({
+              action: 'bank_reuse',
+              ids,
+              config,
+              title: bank('title'),
+              category: bank('category'),
+            })
+          }
+        />
+      )}
       {courses && (
         <div className="space-y-2 border-border border-t pt-3">
           <b className="text-sm">{t('import_upskii')}</b>
