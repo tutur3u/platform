@@ -61,7 +61,7 @@ export function useRoomNavigationControls(nav: FollowSummonNavigation): {
         }}
       >
         <DialogContent
-          className="sm:max-w-sm"
+          className="sm:max-w-md"
           onCloseAutoFocus={(event) => {
             const origin = returnFocus.current;
             returnFocus.current = null;
