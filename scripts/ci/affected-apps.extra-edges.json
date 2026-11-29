@@ -82,6 +82,7 @@
   "apps/web/src/lib/mastermind/fleet/": ["apps/mastermind"],
   "apps/web/src/lib/mastermind/ship/": ["apps/mastermind"],
   "apps/web/src/lib/seo/": ["apps/gateway", "packages/utils"],
+  "apps/worlds/src/labs-simulation/": ["apps/database"],
   "packages/hive-ui/src/components/hive/": ["packages/ui"],
   "packages/internal-api/src/": [
     "packages/apis",

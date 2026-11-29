@@ -1,13 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createAppSessionToken } from '@tuturuuu/auth/app-session-core';
-import { expect, test, vi } from 'vitest';
-import { issueLabsAdmission } from './labs-realtime/labs-admission.ts';
-import { WORLDS_SESSION_COOKIE } from './session/session.ts';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import {
+  type LabsRuntimeFixture,
+  createLabsRuntimeFixture,
+  READ_ONLY_ACTOR,
+  SECOND_SERVER,
+} from './worker-labs-test-fixture.ts';
 import worker from './worker.ts';
 
 vi.mock('@tanstack/react-start/server-entry', () => ({
@@ -121,155 +118,184 @@ test('exports a scheduled entrypoint that registers disabled work without adapte
   expect(await waitUntil.mock.calls[0]?.[0]).toEqual({ status: 'disabled' });
 });
 
-test('workerd closes the Labs socket and preserves the stop fence across restart', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'worlds-labs-stop-'));
-  const actorId = '00000000-0000-4000-8000-000000000002';
-  const serverId = '00000000-0000-4000-8000-000000000001';
-  const sessionSecret = 'synthetic-worlds-workerd-session-fixture';
-  const stopSecret = 'synthetic-worlds-workerd-stop-fixture';
-  const source = (path: string) =>
-    JSON.stringify(fileURLToPath(new URL(path, import.meta.url)));
-  const entry = join(directory, 'entry.ts');
-  const scriptPath = join(directory, 'worker.mjs');
-  // Reuse the app's installed Cloudflare runtime. The fixture replaces only the
-  // unrelated rendering entrypoint and supplies local membership and signing keys.
-  try {
-    const require = createRequire(import.meta.resolve('cf/config'));
-    const { convertV4MiniflareOptions, Miniflare } = require('miniflare');
-    writeFileSync(
-      entry,
-      `
-      import { createWorldsWorker, LabsRoom as Room } from ${source('./worker.ts')};
-      import { labsRoomName } from ${source('./labs-realtime/labs-admission.ts')};
-      import { LABS_STOP_PATH } from ${source('./labs-realtime/labs-room.ts')};
-      const settings = ${JSON.stringify({
-        WORLDS_VIEWER_ORIGIN: apex,
-        WORLDS_CONSOLIDATION_ENABLED: 'true',
-        TUTURUUU_APP_COORDINATION_SECRET: sessionSecret,
-        WORLDS_LABS_ADMISSION_SECRET:
-          'synthetic-worlds-workerd-admission-fixture',
-        WORLDS_LABS_STOP_SECRET: stopSecret,
-      })};
-      export class LabsRoom extends Room {
-        constructor(ctx, env) { super(ctx, { ...env, ...settings }); }
-      }
-      const worker = createWorldsWorker({
-        verifyAccess: async ({ actorId, serverId }) =>
-          actorId === '${actorId}' && serverId === '${serverId}' ? 'member' : null,
-      });
-      export default {
-        fetch(request, env) {
-          if (new URL(request.url).pathname !== '/fixture/stop')
-            return worker.fetch(request, { ...env, ...settings });
-          const rooms = env.WORLDS_LABS_ROOMS;
-          const room = rooms.get(rooms.idFromName(labsRoomName('${serverId}')));
-          return room.fetch(new Request('https://worlds-labs-room.internal' + LABS_STOP_PATH, {
-            method: 'POST',
-            headers: { authorization: request.headers.get('authorization') },
-          }));
-        },
-      };
-    `
-    );
-    execFileSync(
-      'bun',
-      [
-        '-e',
-        `
-      const result = await Bun.build({
-        entrypoints: [process.argv[1]],
-        target: 'node',
-        plugins: [{
-          name: 'fixture-renderer',
-          setup(build) {
-            build.onResolve({ filter: new RegExp('^@tanstack/react-start/server-entry$') },
-              () => ({ path: 'renderer', namespace: 'fixture' }));
-            build.onLoad({ filter: /^renderer$/, namespace: 'fixture' },
-              () => ({ contents: 'export default { fetch: () => new Response(null, { status: 404 }) };' }));
-          },
-        }],
-      });
-      await Bun.write(process.argv[2], result.outputs[0]);
-    `,
-        entry,
-        scriptPath,
-      ],
-      { timeout: 15_000 }
-    );
+type RoomSocket = WebSocket & { accept(): void };
+type RoomFrame = { type: string; [field: string]: unknown };
 
-    const script = readFileSync(scriptPath, 'utf8');
-    const start = () =>
-      new Miniflare(
-        convertV4MiniflareOptions({
-          modules: true,
-          script,
-          compatibilityDate: '2026-10-19',
-          compatibilityFlags: ['nodejs_compat'],
-          durableObjects: {
-            WORLDS_LABS_ROOMS: { className: 'LabsRoom', useSQLite: true },
-          },
-          resourcePersistencePath: join(directory, 'storage'),
-        })
-      );
-    const now = Date.now();
-    const { token } = createAppSessionToken(
-      { targetApp: 'worlds', userId: actorId, expiresInSeconds: 120 },
-      { secret: sessionSecret, now: new Date(now) }
-    );
-    const stop = await issueLabsAdmission(
-      serverId,
-      async () => ({
-        id: actorId,
-        role: 'admin',
-        sessionExpiresAt: Math.floor(now / 1000) + 120,
-      }),
-      stopSecret,
-      Date.now,
-      'stop'
-    );
-    expect(stop).toBeTruthy();
-    const joinRoom = (runtime: ReturnType<typeof start>) =>
-      runtime.dispatchFetch(
-        `${apex}/worlds/api/labs/room?serverId=${serverId}`,
-        {
-          headers: {
-            origin: apex,
-            upgrade: 'websocket',
-            cookie: `${WORLDS_SESSION_COOKIE}=${token}`,
-          },
+async function openRoom(
+  response: Promise<Response & { webSocket: WebSocket | null }>
+) {
+  const { status, webSocket } = await response;
+  expect(status).toBe(101);
+  if (!webSocket) throw new Error('Missing upgraded WebSocket');
+  const socket = webSocket as RoomSocket;
+  socket.accept();
+  return socket;
+}
+
+function closeCode(socket: WebSocket) {
+  return new Promise<number>((resolve) => {
+    socket.addEventListener('close', ({ code }) => resolve(code), {
+      once: true,
+    });
+  });
+}
+
+function sendForReply(socket: WebSocket, frame: RoomFrame) {
+  const reply = new Promise<RoomFrame>((resolve, reject) => {
+    socket.addEventListener(
+      'message',
+      ({ data }) => {
+        try {
+          resolve(JSON.parse(data));
+        } catch (error) {
+          reject(error);
         }
+      },
+      { once: true }
+    );
+  });
+  socket.send(JSON.stringify(frame));
+  return reply;
+}
+
+describe('Labs Worker and Durable Object on workerd', () => {
+  let fixture: LabsRuntimeFixture;
+
+  beforeAll(() => {
+    fixture = createLabsRuntimeFixture();
+  }, 20_000);
+  afterAll(() => fixture?.dispose());
+
+  test(
+    'closes the Labs socket and preserves the stop fence across restart',
+    { timeout: 30_000 },
+    async () => {
+      await fixture.withRuntime(async (runtime) => {
+        const socket = await openRoom(fixture.join(runtime));
+        const closed = closeCode(socket);
+        expect((await fixture.stop(runtime)).status).toBe(204);
+        expect(await closed).toBe(1001);
+        expect((await fixture.join(runtime)).status).toBe(503);
+      }, 'stop-restart');
+      await fixture.withRuntime(async (runtime) => {
+        expect((await fixture.join(runtime)).status).toBe(503);
+      }, 'stop-restart');
+    }
+  );
+
+  test('grants exactly one concurrent socket to the same actor in a room', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      const first = fixture.join(runtime);
+      const second = fixture.join(runtime);
+      const responses = await Promise.all([first, second]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([101, 409]);
+      expect(
+        responses.filter(({ webSocket }) => webSocket !== null)
+      ).toHaveLength(1);
+    });
+  });
+
+  test('derives a separate room and stop fence for each authorized server', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      expect((await fixture.stop(runtime)).status).toBe(204);
+      expect((await fixture.join(runtime)).status).toBe(503);
+      const other = await openRoom(
+        fixture.join(runtime, undefined, SECOND_SERVER)
       );
-    const runtime = start();
-    try {
-      const joined = await joinRoom(runtime);
-      expect(joined.status).toBe(101);
-      const socket = joined.webSocket;
-      expect(socket).toBeTruthy();
-      const closed = new Promise<number>((resolve) => {
-        socket.addEventListener(
-          'close',
-          ({ code }: CloseEvent) => resolve(code),
-          { once: true }
-        );
+      await expect(
+        sendForReply(other, { type: 'sync.hello' })
+      ).resolves.toEqual({
+        type: 'sync.snapshot',
+        opSeq: '9007199254740992',
+        state: null,
       });
-      socket.accept();
-      const stopped = await runtime.dispatchFetch(apex + '/fixture/stop', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${stop}` },
+    });
+  });
+
+  test('checks membership in the requested server before upgrading the socket', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      const notAMember = await fixture.join(
+        runtime,
+        READ_ONLY_ACTOR,
+        SECOND_SERVER
+      );
+      expect(notAMember.status).toBe(403);
+      expect(notAMember.webSocket).toBeNull();
+      await openRoom(fixture.join(runtime, READ_ONLY_ACTOR));
+    });
+  });
+
+  test('round-trips update bytes and the full sequence through a Durable Object restart', async () => {
+    const update = 'AP+A/w==';
+    await fixture.withRuntime(async (runtime) => {
+      const socket = await openRoom(fixture.join(runtime));
+      await expect(
+        sendForReply(socket, { type: 'sync.update', update })
+      ).resolves.toEqual({
+        type: 'sync.update',
+        opSeq: '9007199254740993',
+        update,
       });
-      expect(stopped.status).toBe(204);
-      expect(await closed).toBe(1001);
-      expect((await joinRoom(runtime)).status).toBe(503);
-    } finally {
-      await runtime.dispose();
-    }
-    const restarted = start();
-    try {
-      expect((await joinRoom(restarted)).status).toBe(503);
-    } finally {
-      await restarted.dispose();
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}, 30_000);
+    }, 'document-restart');
+    await fixture.withRuntime(async (runtime) => {
+      const socket = await openRoom(fixture.join(runtime));
+      await expect(
+        sendForReply(socket, { type: 'sync.hello' })
+      ).resolves.toEqual({
+        type: 'sync.snapshot',
+        opSeq: '9007199254740993',
+        state: update,
+      });
+    }, 'document-restart');
+  });
+
+  test('rejects noncanonical update encoding before changing persisted state', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      const socket = await openRoom(fixture.join(runtime));
+      const closed = closeCode(socket);
+      const outcome = await Promise.race([
+        closed,
+        sendForReply(socket, { type: 'sync.update', update: 'AQ' }),
+      ]);
+      expect(outcome).toBe(1008);
+      const observer = await openRoom(fixture.join(runtime, READ_ONLY_ACTOR));
+      await expect(
+        sendForReply(observer, { type: 'sync.hello' })
+      ).resolves.toEqual({
+        type: 'sync.snapshot',
+        opSeq: '9007199254740992',
+        state: null,
+      });
+    });
+  });
+
+  test('closes a member whose write fails authorization and keeps processing authorized writes', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      const observer = await openRoom(fixture.join(runtime));
+      const reader = await openRoom(fixture.join(runtime, READ_ONLY_ACTOR));
+      const updates: RoomFrame[] = [];
+      observer.addEventListener('message', ({ data }) => {
+        const frame: RoomFrame = JSON.parse(data);
+        if (frame.type === 'sync.update') updates.push(frame);
+      });
+      const closed = closeCode(reader);
+      reader.send(JSON.stringify({ type: 'sync.update', update: 'AQ==' }));
+      expect(await closed).toBe(1011);
+
+      // Presence from the closed member may arrive before the write response.
+      const acknowledged = new Promise<void>((resolve) => {
+        function onMessage({ data }: MessageEvent) {
+          if (JSON.parse(data).type !== 'sync.update') return;
+          observer.removeEventListener('message', onMessage);
+          resolve();
+        }
+        observer.addEventListener('message', onMessage);
+      });
+      observer.send(JSON.stringify({ type: 'sync.update', update: 'Ag==' }));
+      await acknowledged;
+      expect(updates).toEqual([
+        { type: 'sync.update', opSeq: '9007199254740993', update: 'Ag==' },
+      ]);
+    });
+  });
+});

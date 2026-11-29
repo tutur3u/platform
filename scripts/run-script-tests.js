@@ -36,6 +36,7 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
   'apps/database/scripts/storage-bucket-inserts.test.js',
   'apps/database/scripts/verify-declarative-parity-psql.test.mjs',
   'apps/database/scripts/verify-declarative-parity.test.mjs',
+  'apps/database/scripts/worlds-labs-simulation.test.mjs',
   'apps/hive/maintenance/prepare-tunnel.test.mjs',
   'apps/hive/maintenance/worker.test.mjs',
   'apps/admin/cloudflare/server-artifact.test.mjs',
