@@ -77,10 +77,19 @@ export function publicVersionedWorkspacePrices(
     max: { monthly: 0, annual: 0 },
     ultra: { monthly: 0, annual: 0 },
   };
+  const tiers = new Map([
+    ['plus', { usd: prices.plus, vnd: vndPrices.plus }],
+    ['pro', { usd: prices.pro, vnd: vndPrices.pro }],
+    ['max', { usd: prices.max, vnd: vndPrices.max }],
+    ['ultra', { usd: prices.ultra, vnd: vndPrices.ultra }],
+  ]);
   if (currencyRows.length !== catalog.length * 2) {
     throw new Error('Public currency catalog is unavailable');
   }
   for (const offer of catalog) {
+    const tier = tiers.get(offer.tier);
+    if (!tier) throw new Error('Public catalog is unavailable');
+
     const matches = rows.filter((row) => row.id === offer.productId);
     const row = matches[0];
     if (
@@ -104,16 +113,8 @@ export function publicVersionedWorkspacePrices(
       return amount;
     };
     const term = offer.term === 'month' ? 'monthly' : 'annual';
-    prices[offer.tier][term] = readPrice(
-      'usd',
-      offer.priceId,
-      offer.unitAmount
-    );
-    vndPrices[offer.tier][term] = readPrice(
-      'vnd',
-      offer.vndPriceId,
-      offer.vndUnitAmount
-    );
+    tier.usd[term] = readPrice('usd', offer.priceId, offer.unitAmount);
+    tier.vnd[term] = readPrice('vnd', offer.vndPriceId, offer.vndUnitAmount);
   }
   return { currency: 'usd' as const, prices, vndPrices };
 }

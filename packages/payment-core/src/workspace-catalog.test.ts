@@ -78,6 +78,21 @@ describe('workspace catalog migration', () => {
     },
   ]);
 
+  it('rejects an unknown runtime tier before writing either currency', () => {
+    const selection = selectWorkspaceCatalog(true, approved)!;
+    const offer = { ...selection[0]! };
+    Reflect.set(offer, 'tier', 'enterprise');
+    const priceRows = [{ ...rows[0]!, tier: 'ENTERPRISE' }, ...rows.slice(1)];
+
+    expect(() =>
+      publicVersionedWorkspacePrices(
+        priceRows,
+        [offer, ...selection.slice(1)],
+        currencyRows
+      )
+    ).toThrow(new Error('Public catalog is unavailable'));
+  });
+
   it('projects eight verified USD and VND offers without exposing provider identifiers', () => {
     const selection = selectWorkspaceCatalog(true, approved)!;
     expect(

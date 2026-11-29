@@ -56,19 +56,23 @@ export function mergeObservationsIntoHistory(
   history: PacingHistoryFile,
   manualObservations: ManualUsage[] = []
 ): Record<string, Record<string, ObservationSample[]>> {
-  const result: Record<string, Record<string, ObservationSample[]>> = {};
+  const result: PacingHistoryFile['samples'] = Object.create(null);
   for (const [instanceId, windows] of Object.entries(history.samples)) {
-    result[instanceId] = {};
+    const instanceBuckets: Record<string, ObservationSample[]> =
+      Object.create(null);
+    result[instanceId] = instanceBuckets;
     for (const [windowId, samples] of Object.entries(windows)) {
-      result[instanceId][windowId] = [...samples];
+      instanceBuckets[windowId] = [...samples];
     }
   }
   for (const obs of manualObservations) {
     const usedPercent =
       obs.measure === 'remaining' ? 100 - obs.value : obs.value;
-    result[obs.pool] ??= {};
-    result[obs.pool]![obs.windowId] ??= [];
-    result[obs.pool]![obs.windowId]!.push({
+    const instanceBuckets: Record<string, ObservationSample[]> = (result[
+      obs.pool
+    ] ??= Object.create(null));
+    const samples = (instanceBuckets[obs.windowId] ??= []);
+    samples.push({
       observedAt: obs.observedAt,
       usedPercent,
       resetsAt: obs.resetAt ?? null,
@@ -88,13 +92,15 @@ export async function appendPacingSnapshots(
   if (!(await lstat(directory)).isDirectory()) return;
 
   const existing = await readPacingHistory(path);
+  const samples: PacingHistoryFile['samples'] = Object.create(null);
+  Object.assign(samples, existing.samples);
   const cutoffMs = now.getTime() - HISTORY_RETENTION_MS;
 
   for (const account of accounts) {
-    if (!existing.samples[account.instanceId]) {
-      existing.samples[account.instanceId] = {};
-    }
-    const instanceBuckets = existing.samples[account.instanceId]!;
+    const instanceBuckets: Record<string, ObservationSample[]> =
+      Object.create(null);
+    Object.assign(instanceBuckets, samples[account.instanceId]);
+    samples[account.instanceId] = instanceBuckets;
     for (const window of account.windows) {
       if (
         typeof window.usedPercent !== 'number' ||
@@ -125,7 +131,7 @@ export async function appendPacingSnapshots(
     }
   }
 
-  const content = `${JSON.stringify(existing)}\n`;
+  const content = `${JSON.stringify({ ...existing, samples })}\n`;
   if (Buffer.byteLength(content) > MAX_HISTORY_BYTES) return;
   const temporary = join(directory, `pacing-${randomUUID()}.tmp`);
   try {

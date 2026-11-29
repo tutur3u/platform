@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@tuturuuu/supabase';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
 
 const PAGE_SIZE = 1000;
 
@@ -97,8 +98,8 @@ export async function upsertSubscriptionError(
 
   if (error) {
     console.error(
-      `Failed to log subscription error for workspace ${wsId}:`,
-      error.message
+      `Failed to log subscription error for workspace ${sanitizeLogValue(wsId)}:`,
+      sanitizeLogValue(error.message)
     );
     return { error: error.message };
   }

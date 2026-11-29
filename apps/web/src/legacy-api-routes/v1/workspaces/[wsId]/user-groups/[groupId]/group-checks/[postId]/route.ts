@@ -5,6 +5,7 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import { validatePostCheckParticipants } from '@tuturuuu/users-core/lib/post-check-participants';
 import { MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
+import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -137,9 +138,9 @@ export async function PUT(req: Request, { params }: Params) {
 
     if (error) {
       console.error(
-        `[PUT /api/v1/workspaces/${wsId}/user-groups/${groupId}/group-checks/${postId}] Error upserting multiple user_group_post_checks:`,
-        error.message || error,
-        `Attempted to update ${Array.isArray(validatedData) ? validatedData.length : 1} records`
+        `[PUT /api/v1/workspaces/${sanitizeLogValue(wsId)}/user-groups/${sanitizeLogValue(groupId)}/group-checks/${sanitizeLogValue(postId)}] Error upserting multiple user_group_post_checks:`,
+        sanitizeLogValue(error.message || error),
+        `Attempted to update ${items.length} records`
       );
       return NextResponse.json(
         {
@@ -194,9 +195,9 @@ export async function PUT(req: Request, { params }: Params) {
 
     if (error) {
       console.error(
-        `[PUT /api/v1/workspaces/${wsId}/user-groups/${groupId}/group-checks/${postId}] Error upserting single user_group_post_check:`,
-        error.message || error,
-        `userId: ${singleData.user_id}, postId: ${postId}`
+        `[PUT /api/v1/workspaces/${sanitizeLogValue(wsId)}/user-groups/${sanitizeLogValue(groupId)}/group-checks/${sanitizeLogValue(postId)}] Error upserting single user_group_post_check:`,
+        sanitizeLogValue(error.message || error),
+        `userId: ${singleData.user_id}, postId: ${sanitizeLogValue(postId)}`
       );
       return NextResponse.json(
         {
