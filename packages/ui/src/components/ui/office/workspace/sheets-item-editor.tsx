@@ -2,18 +2,18 @@
 
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import { SheetsWorkbookEditor } from '@/components/office/sheets/sheets-workbook-editor';
-import { useSheetFormulas } from '@/components/office/sheets/use-sheet-formulas';
-import type { SheetsWorkbook } from '@/components/office/sheets/workbook-model';
-import type { SheetsSaveAdapter } from '@/components/office/sheets/workbook-types';
+import { SheetsWorkbookEditor } from '../sheets/sheets-workbook-editor';
+import { useSheetFormulas } from '../sheets/use-sheet-formulas';
+import type { SheetsWorkbook } from '../sheets/workbook-model';
+import type { SheetsSaveAdapter } from '../sheets/workbook-types';
 import {
   OFFICE_EDITOR_KINDS,
   serializeSheetContent,
-} from '../_lib/office-content';
+} from '../lib/office-content';
 import { OfficeAssistDialog } from './office-assist-dialog';
 import { OfficeConflictNotice } from './office-editor-notices';
-import { useSheetsWorkbookLabels } from './use-office-editor-labels';
-import { useOfficeRevisionSave } from './use-office-revision-save';
+import { useSheetsWorkbookLabels } from '../hooks/use-office-editor-labels';
+import { useOfficeRevisionSave } from '../hooks/use-office-revision-save';
 
 export interface SheetsItemEditorProps {
   readonly wsId: string;

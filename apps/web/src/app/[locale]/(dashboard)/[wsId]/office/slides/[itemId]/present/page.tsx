@@ -6,14 +6,14 @@ import { Empty } from '@tuturuuu/ui/empty';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { OfficeUnsupportedContent } from '../../../_components/office-editor-notices';
+import { OfficeUnsupportedContent } from '@tuturuuu/ui/office/workspace/office-editor-notices';
 import { OfficeItemHeader } from '../../../_components/office-item-header';
-import { SlidesItemPresenter } from '../../../_components/slides-item-presenter';
+import { SlidesItemPresenter } from '@tuturuuu/ui/office/workspace/slides-item-presenter';
 import {
   hasEditorSchema,
   isSavableRevision,
   parseSlidesContent,
-} from '../../../_lib/office-content';
+} from '@tuturuuu/ui/office/lib/office-content';
 import {
   loadOfficeKindItem,
   requireOfficeKind,

@@ -2,8 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
-import type { SheetsWorkbookLabels } from '@/components/office/sheets/workbook-types';
-import type { SlidesWorkspaceLabels } from '@/components/office/slides/slides-workspace-types';
+import type { SheetsWorkbookLabels } from '../sheets/workbook-types';
+import type { SlidesWorkspaceLabels } from '../slides/slides-workspace-types';
 
 export function useSlidesWorkspaceLabels(): SlidesWorkspaceLabels {
   const t = useTranslations('office-workspace.slides_editor');

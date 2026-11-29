@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOfficeRevisionSaver } from '@/lib/office/revision-save';
+import { createOfficeRevisionSaver } from './revision-save';
 import {
   acknowledgedRevision,
   hasEditorSchema,

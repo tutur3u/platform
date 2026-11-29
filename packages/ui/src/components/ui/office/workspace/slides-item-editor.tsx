@@ -1,16 +1,16 @@
 'use client';
 
 import { useMemo } from 'react';
-import { SlidesWorkspace } from '@/components/office/slides/slides-workspace';
-import type { SlidesSaveAdapter } from '@/components/office/slides/use-slides-save';
+import { SlidesWorkspace } from '../slides/slides-workspace';
+import type { SlidesSaveAdapter } from '../slides/use-slides-save';
 import {
   OFFICE_EDITOR_KINDS,
   serializeSlidesContent,
-} from '../_lib/office-content';
+} from '../lib/office-content';
 import { OfficeAssistDialog } from './office-assist-dialog';
 import { OfficeConflictNotice } from './office-editor-notices';
-import { useSlidesWorkspaceLabels } from './use-office-editor-labels';
-import { useOfficeRevisionSave } from './use-office-revision-save';
+import { useSlidesWorkspaceLabels } from '../hooks/use-office-editor-labels';
+import { useOfficeRevisionSave } from '../hooks/use-office-revision-save';
 
 export interface SlidesItemEditorProps {
   readonly wsId: string;

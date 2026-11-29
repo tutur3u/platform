@@ -9,23 +9,23 @@ import { Label } from '@tuturuuu/ui/label';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, useId, useState } from 'react';
-import {
-  OFFICE_KIND_SEGMENT,
-  type OfficeEditorKind,
-} from '../_lib/office-content';
-import { officeErrorCode } from '../_lib/office-errors';
+import type { OfficeEditorKind } from '../lib/office-content';
+import { useOfficeErrorMessage } from '../hooks/use-office-error-message';
 
 const MAX_TITLE = 200;
 
 export function OfficeNewItemForm({
   wsId,
   kind,
+  itemHrefBase,
 }: {
   readonly wsId: string;
   readonly kind: OfficeEditorKind;
+  /** Item list path; the created item opens at `<itemHrefBase>/<id>`. */
+  readonly itemHrefBase: string;
 }) {
   const t = useTranslations('office-workspace.new');
-  const tApi = useTranslations('office-api');
+  const errorMessage = useOfficeErrorMessage();
   const router = useRouter();
   const inputId = useId();
   const errorId = useId();
@@ -35,8 +35,7 @@ export function OfficeNewItemForm({
     mutationFn: (value: string) =>
       workspaceOffice(wsId).createItem({ kind, title: value }),
     onSuccess: ({ item }) => {
-      const segment = OFFICE_KIND_SEGMENT[kind];
-      router.push(`/${wsId}/office/${segment}/${encodeURIComponent(item.id)}`);
+      router.push(`${itemHrefBase}/${encodeURIComponent(item.id)}`);
     },
   });
 
@@ -68,7 +67,7 @@ export function OfficeNewItemForm({
         />
         {create.isError ? (
           <p id={errorId} role="alert" className="text-destructive text-sm">
-            {tApi(officeErrorCode(create.error))}
+            {errorMessage(create.error)}
           </p>
         ) : null}
       </div>

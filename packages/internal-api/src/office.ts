@@ -90,6 +90,55 @@ export type OfficeSaveResult =
   | { current_revision: number };
 export type OfficeMember = { user_id: string; role: OfficeRole };
 
+/** Editable kinds served by the Slides and Sheets apps. */
+export type OfficeEditorKindName = 'slides' | 'sheet';
+
+/** Workspace admission for an Office editor app. */
+export type OfficeWorkspaceContext = {
+  ws_id: string;
+  kind: OfficeEditorKindName;
+  can_create: boolean;
+};
+
+export interface OfficeAssistUsage {
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly reasoningTokens: number | null;
+}
+
+export interface SlidesDeckSuggestionResult {
+  readonly kind: 'slides_deck';
+  readonly applied: false;
+  readonly requiresExplicitApply: true;
+  readonly candidates: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly markdown: string;
+    readonly content: OfficeContent;
+    readonly slideCount: number;
+    readonly slides: readonly {
+      readonly markdown: string;
+      readonly speakerNotes: string;
+    }[];
+  }[];
+  readonly usage: OfficeAssistUsage;
+}
+
+export interface SheetsFormulaSuggestionResult {
+  readonly kind: 'sheets_formula';
+  readonly applied: false;
+  readonly requiresExplicitApply: true;
+  readonly targetCell: string | null;
+  readonly candidates: readonly {
+    readonly id: string;
+    readonly source: string;
+    readonly explanation: string;
+    readonly functions: readonly string[];
+    readonly referenceCost: number;
+  }[];
+  readonly usage: OfficeAssistUsage;
+}
+
 function mutation(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   payload?: unknown
@@ -144,6 +193,11 @@ export function workspaceOffice(
   }
 
   return {
+    getContext: (kind: OfficeEditorKindName) =>
+      json<OfficeWorkspaceContext>(
+        `/api/v1/workspaces/${encodePathSegment(wsId)}/office/context`,
+        { query: { kind } }
+      ),
     suggest: <Result>(
       id: string,
       input:

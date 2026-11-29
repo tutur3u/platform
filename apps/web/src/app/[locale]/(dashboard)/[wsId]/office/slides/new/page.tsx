@@ -1,7 +1,7 @@
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { OfficeNewItemForm } from '../../_components/office-new-item-form';
+import { OfficeNewItemForm } from '@tuturuuu/ui/office/workspace/office-new-item-form';
 import { requireOfficeKind } from '../../_lib/office-server';
 
 interface Props {
@@ -19,7 +19,11 @@ export default async function OfficeNewSlidesPage({ params }: Props) {
         return (
           <div className="flex flex-col gap-4">
             <h1 className="font-semibold text-2xl">{t('new')}</h1>
-            <OfficeNewItemForm wsId={wsId} kind="slides" />
+            <OfficeNewItemForm
+              wsId={wsId}
+              kind="slides"
+              itemHrefBase={`/${wsId}/office/slides`}
+            />
           </div>
         );
       }}

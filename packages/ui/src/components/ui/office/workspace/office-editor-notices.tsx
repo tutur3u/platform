@@ -11,17 +11,17 @@ import { useTranslations } from 'next-intl';
  * The draft stays in this tab; the latest version opens in a new one.
  */
 export function OfficeConflictNotice({ latestHref }: { latestHref: string }) {
-  const t = useTranslations('office-workspace.conflict');
+  const tConflict = useTranslations('office-workspace.conflict');
   return (
     <Alert variant="warning" className="mb-3">
       <TriangleAlert />
-      <AlertTitle>{t('title')}</AlertTitle>
+      <AlertTitle>{tConflict('title')}</AlertTitle>
       <AlertDescription>
         <div className="flex flex-wrap items-center gap-3">
-          <span>{t('description')}</span>
+          <span>{tConflict('description')}</span>
           <Button asChild variant="outline" size="sm">
             <a href={latestHref} target="_blank" rel="noopener">
-              {t('open_latest')}
+              {tConflict('open_latest')}
             </a>
           </Button>
         </div>
@@ -32,12 +32,12 @@ export function OfficeConflictNotice({ latestHref }: { latestHref: string }) {
 
 /** Content stored in a schema or version this editor cannot represent. */
 export function OfficeUnsupportedContent() {
-  const t = useTranslations('office-workspace.unsupported');
+  const tUnsupported = useTranslations('office-workspace.unsupported');
   return (
     <Empty
       icon={FileWarning}
-      title={t('title')}
-      description={t('description')}
+      title={tUnsupported('title')}
+      description={tUnsupported('description')}
       headingLevel={2}
     />
   );

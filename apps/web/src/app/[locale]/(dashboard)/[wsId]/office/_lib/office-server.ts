@@ -14,7 +14,10 @@ import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { OFFICE_EDITOR_KINDS, type OfficeEditorKind } from './office-content';
+import {
+  OFFICE_EDITOR_KINDS,
+  type OfficeEditorKind,
+} from '@tuturuuu/ui/office/lib/office-content';
 
 const ITEM_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

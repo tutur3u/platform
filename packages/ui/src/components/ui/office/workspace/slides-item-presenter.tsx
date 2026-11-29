@@ -3,11 +3,11 @@
 import type { MarkdownSlide } from '@tuturuuu/office-slides-core/markdown';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { clampIndex } from '@/components/office/slides/slides-editor';
-import { renderSlidesMarkdown } from '@/components/office/slides/slides-markdown-renderer';
-import { SlidesPresentation } from '@/components/office/slides/slides-presentation';
-import { useSlidesPresenterTimer } from '@/components/office/slides/use-slides-presenter-timer';
-import { useSlidesWorkspaceLabels } from './use-office-editor-labels';
+import { clampIndex } from '../slides/slides-editor';
+import { renderSlidesMarkdown } from '../slides/slides-markdown-renderer';
+import { SlidesPresentation } from '../slides/slides-presentation';
+import { useSlidesPresenterTimer } from '../slides/use-slides-presenter-timer';
+import { useSlidesWorkspaceLabels } from '../hooks/use-office-editor-labels';
 
 export interface SlidesItemPresenterProps {
   readonly slides: readonly MarkdownSlide[];

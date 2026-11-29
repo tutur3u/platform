@@ -5,11 +5,11 @@ import {
   workspaceOffice,
 } from '@tuturuuu/internal-api/office';
 import { useMemo, useState } from 'react';
-import { createOfficeRevisionSaver } from '@/lib/office/revision-save';
+import { createOfficeRevisionSaver } from '../lib/revision-save';
 import {
   acknowledgedRevision,
   OfficeRevisionConflictError,
-} from '../_lib/office-content';
+} from '../lib/office-content';
 
 export interface OfficeRevisionSaveOptions {
   readonly wsId: string;

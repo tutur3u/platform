@@ -14,7 +14,7 @@ import {
 import type {
   SheetsFormulaSuggestionResult,
   SlidesDeckSuggestionResult,
-} from '@/lib/office/assist';
+} from '@tuturuuu/internal-api/office';
 
 type Result = SheetsFormulaSuggestionResult | SlidesDeckSuggestionResult;
 

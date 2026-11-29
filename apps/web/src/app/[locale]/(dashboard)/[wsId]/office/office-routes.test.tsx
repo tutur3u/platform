@@ -71,12 +71,12 @@ vi.mock('@/components/workspace-wrapper', () => ({
     children: (resolved: Record<string, string>) => Promise<ReactNode>;
   }) => children(await params),
 }));
-vi.mock('./_components/office-new-item-form', () => ({
+vi.mock('@tuturuuu/ui/office/workspace/office-new-item-form', () => ({
   OfficeNewItemForm: ({ wsId: w, kind }: { wsId: string; kind: string }) => (
     <div data-testid="new-item-form" data-ws={w} data-kind={kind} />
   ),
 }));
-vi.mock('./_components/sheets-item-editor', () => ({
+vi.mock('@tuturuuu/ui/office/workspace/sheets-item-editor', () => ({
   SheetsItemEditor: ({
     itemId,
     readOnly,
@@ -91,7 +91,7 @@ vi.mock('./_components/sheets-item-editor', () => ({
     />
   ),
 }));
-vi.mock('./_components/slides-item-editor', () => ({
+vi.mock('@tuturuuu/ui/office/workspace/slides-item-editor', () => ({
   SlidesItemEditor: ({
     itemId,
     readOnly,
@@ -109,7 +109,7 @@ vi.mock('./_components/slides-item-editor', () => ({
     />
   ),
 }));
-vi.mock('./_components/slides-item-presenter', () => ({
+vi.mock('@tuturuuu/ui/office/workspace/slides-item-presenter', () => ({
   SlidesItemPresenter: ({
     slides,
     initialIndex,
@@ -124,7 +124,7 @@ vi.mock('./_components/slides-item-presenter', () => ({
     />
   ),
 }));
-vi.mock('./_components/office-editor-notices', () => ({
+vi.mock('@tuturuuu/ui/office/workspace/office-editor-notices', () => ({
   OfficeUnsupportedContent: () => <div data-testid="unsupported-content" />,
 }));
 vi.mock('./_components/office-item-header', () => ({

@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acknowledgedRevision,
   OfficeRevisionConflictError,
-} from '@/app/[locale]/(dashboard)/[wsId]/office/_lib/office-content';
-import { createOfficeRevisionSaver } from '@/lib/office/revision-save';
+} from '@tuturuuu/ui/office/lib/office-content';
+import { createOfficeRevisionSaver } from '@tuturuuu/ui/office/lib/revision-save';
 import {
   createOfficeRevisionStore,
   folderId,

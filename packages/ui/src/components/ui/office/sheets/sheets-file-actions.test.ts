@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { SheetFileError } from '@tuturuuu/office-sheets-core/file-csv';
 import { XLSX } from '@tuturuuu/ui/xlsx';
 import { describe, expect, it, vi } from 'vitest';
@@ -19,14 +18,6 @@ import {
   isLiteralCell,
   type SheetsWorkbook,
 } from './workbook-model';
-
-const {
-  JSDOM,
-}: {
-  JSDOM: new (html: string) => {
-    window: { DOMParser: typeof DOMParser; close(): void };
-  };
-} = createRequire(import.meta.url)('jsdom');
 
 const fallback = (position: number) => `Sheet ${position}`;
 const csv = (text: string) => new Blob([text], { type: 'text/csv' });
@@ -154,28 +145,21 @@ describe('CSV export', () => {
 });
 
 it('round-trips a real XLSX while keeping formula-looking text literal', async () => {
-  const dom = new JSDOM('');
-  vi.stubGlobal('DOMParser', dom.window.DOMParser);
-  try {
-    const bytes = await exportWorkbookXlsx(workbook, fallback);
-    const result = await readXlsxWorkbook(new Blob([new Uint8Array(bytes)]));
-    expect(result.sheets.map(({ name }) => name)).toEqual(['Data', 'data (2)']);
-    expect(result.sheets[0]?.cells).toEqual(
-      expect.arrayContaining([
-        { column: 0, row: 0, value: { kind: 'string', text: '=1+1' } },
-        {
-          column: 1,
-          row: 0,
-          value: { kind: 'formula', formula: '=SUM(C1:C2)' },
-        },
-        { column: 2, row: 0, value: { kind: 'number', value: 2 } },
-        { column: 3, row: 0, value: { kind: 'string', text: 'text' } },
-      ])
-    );
-  } finally {
-    vi.unstubAllGlobals();
-    dom.window.close();
-  }
+  const bytes = await exportWorkbookXlsx(workbook, fallback);
+  const result = await readXlsxWorkbook(new Blob([new Uint8Array(bytes)]));
+  expect(result.sheets.map(({ name }) => name)).toEqual(['Data', 'data (2)']);
+  expect(result.sheets[0]?.cells).toEqual(
+    expect.arrayContaining([
+      { column: 0, row: 0, value: { kind: 'string', text: '=1+1' } },
+      {
+        column: 1,
+        row: 0,
+        value: { kind: 'formula', formula: '=SUM(C1:C2)' },
+      },
+      { column: 2, row: 0, value: { kind: 'number', value: 2 } },
+      { column: 3, row: 0, value: { kind: 'string', text: 'text' } },
+    ])
+  );
 });
 
 describe('XLSX export', () => {

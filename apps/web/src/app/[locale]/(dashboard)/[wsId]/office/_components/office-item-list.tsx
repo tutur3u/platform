@@ -6,7 +6,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import {
   OFFICE_KIND_SEGMENT,
   type OfficeEditorKind,
-} from '../_lib/office-content';
+} from '@tuturuuu/ui/office/lib/office-content';
 import { listOfficeKindItems } from '../_lib/office-server';
 
 const ICONS = { slides: Presentation, sheet: FileSpreadsheet } as const;

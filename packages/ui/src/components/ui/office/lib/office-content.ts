@@ -5,10 +5,9 @@ import type {
 import { HARD_FILE_LIMITS } from '@tuturuuu/office-sheets-core/file-csv';
 import { formatAddress, parseAddress } from '@tuturuuu/office-sheets-core/grid';
 import { parseSlidesContent as parseSlidesV1 } from '@tuturuuu/office-slides-core/content';
-import type {
-  SheetsWorkbook,
-  SheetsWorksheet,
-} from '@/components/office/sheets/workbook-model';
+import type { SheetsWorkbook, SheetsWorksheet } from '../sheets/workbook-model';
+
+export { createWorksheet } from '../sheets/workbook-model';
 
 /** Editable Office kinds served by these routes, with their gating flag. */
 export const OFFICE_EDITOR_KINDS = {

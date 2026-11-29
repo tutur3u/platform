@@ -5513,36 +5513,6 @@
     "apps/web/src/components/notifications/workspace-notification-toggle.tsx": {
       "shadcn/no-restyle": 4
     },
-    "apps/web/src/components/office/sheets/sheet-formula-bar.tsx": {
-      "shadcn/no-restyle": 2
-    },
-    "apps/web/src/components/office/sheets/sheet-grid-corner.tsx": {
-      "shadcn/no-inline-styles": 4
-    },
-    "apps/web/src/components/office/sheets/sheet-grid-headers.tsx": {
-      "shadcn/no-inline-styles": 16
-    },
-    "apps/web/src/components/office/sheets/sheet-grid-pane.tsx": {
-      "shadcn/no-inline-styles": 17
-    },
-    "apps/web/src/components/office/sheets/sheet-grid.tsx": {
-      "shadcn/no-inline-styles": 4
-    },
-    "apps/web/src/components/office/sheets/sheet-name-box.tsx": {
-      "shadcn/no-restyle": 2
-    },
-    "apps/web/src/components/office/sheets/sheet-tabs.tsx": {
-      "shadcn/no-restyle": 1
-    },
-    "apps/web/src/components/office/slides/slides-markdown-renderer.tsx": {
-      "shadcn/no-arbitrary-values": 17
-    },
-    "apps/web/src/components/office/slides/slides-print-deck.tsx": {
-      "shadcn/no-inline-styles": 1
-    },
-    "apps/web/src/components/office/slides/slides-source-editor.tsx": {
-      "shadcn/no-restyle": 5
-    },
     "apps/web/src/components/pitch/pitch-commerce.tsx": {
       "shadcn/no-inline-styles": 3
     },
@@ -9760,6 +9730,36 @@
     },
     "packages/ui/src/components/ui/navigation-menu.tsx": {
       "shadcn/no-unknown-classes": 1
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-formula-bar.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-grid-corner.tsx": {
+      "shadcn/no-inline-styles": 4
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-grid-headers.tsx": {
+      "shadcn/no-inline-styles": 16
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-grid-pane.tsx": {
+      "shadcn/no-inline-styles": 17
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-grid.tsx": {
+      "shadcn/no-inline-styles": 4
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-name-box.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "packages/ui/src/components/ui/office/sheets/sheet-tabs.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "packages/ui/src/components/ui/office/slides/slides-markdown-renderer.tsx": {
+      "shadcn/no-arbitrary-values": 17
+    },
+    "packages/ui/src/components/ui/office/slides/slides-print-deck.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
+    "packages/ui/src/components/ui/office/slides/slides-source-editor.tsx": {
+      "shadcn/no-restyle": 5
     },
     "packages/ui/src/components/ui/progress.tsx": {
       "shadcn/no-inline-styles": 2

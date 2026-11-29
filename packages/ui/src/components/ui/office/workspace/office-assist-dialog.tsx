@@ -11,11 +11,11 @@ import {
   DialogTrigger,
 } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
-import { OfficeAssistPanel } from '@/components/office/assist/office-assist-panel';
+import { OfficeAssistPanel } from '../assist/office-assist-panel';
 import type {
   SheetsFormulaSuggestionResult,
   SlidesDeckSuggestionResult,
-} from '@/lib/office/assist';
+} from '@tuturuuu/internal-api/office';
 
 export function OfficeAssistDialog({
   wsId,
