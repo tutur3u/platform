@@ -282,14 +282,16 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'Mira data consent on web',
       vi: 'Đồng ý dữ liệu Mira trên web',
     },
-    status: 'pending_fix',
+    status: 'ready',
     ownerLane: 'Platform deploy',
-    lastVerifiedAt: '2026-11-29T02:20:00+07:00',
-    evidence: [],
-    blocker: {
-      en: 'Waiting for the next production release; tracked internally.',
-      vi: 'Chờ bản phát hành production tiếp theo; theo dõi nội bộ.',
-    },
+    lastVerifiedAt: '2026-11-29T22:19:00+07:00',
+    evidence: [
+      {
+        label: 'Consent account binding',
+        url: `${PLATFORM}/commit/e4c1644498`,
+      },
+    ],
+    blocker: null,
     fallback: { en: 'Skip the Mira card.', vi: 'Bỏ qua thẻ Mira.' },
   },
   {
