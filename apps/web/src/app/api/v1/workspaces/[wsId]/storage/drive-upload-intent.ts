@@ -26,6 +26,10 @@ function intentKey(uploadId: string) {
   return `drive:upload:intent:${uploadId}`;
 }
 
+function legacyIntentKey(binding: string) {
+  return `drive:upload:legacy-intent:${binding}`;
+}
+
 async function withUploadIntentStore<T>(
   action: (
     store: NonNullable<Awaited<ReturnType<typeof getUpstashRestRedisClient>>>
@@ -42,7 +46,8 @@ async function withUploadIntentStore<T>(
 
 export async function issueDriveUploadIntent(
   binding: UploadBinding,
-  data: Pick<UploadIntent, 'provider' | 'size'>
+  data: Pick<UploadIntent, 'provider' | 'size'>,
+  legacyEligible = false
 ) {
   const uploadId = randomUUID();
   const intent: UploadIntent = {
@@ -50,13 +55,36 @@ export async function issueDriveUploadIntent(
     binding: bindingDigest(binding),
     expiresAt: Date.now() + intentTtlSeconds * 1000,
   };
-  const created = await withUploadIntentStore((store) =>
-    store.set(intentKey(uploadId), intent, { ex: intentTtlSeconds, nx: true })
-  );
-  if (created !== 'OK') {
+  const created = await withUploadIntentStore(async (store) => {
+    const options = { ex: intentTtlSeconds, nx: true } as const;
+    if ((await store.set(intentKey(uploadId), intent, options)) !== 'OK')
+      return false;
+    if (!legacyEligible) return true;
+    return (
+      (await store.set(legacyIntentKey(intent.binding), intent, options)) ===
+      'OK'
+    );
+  });
+  if (!created) {
     throw new WorkspaceStorageError('Could not issue upload intent', 503);
   }
   return uploadId;
+}
+
+export async function readLegacyDriveUploadIntent(binding: UploadBinding) {
+  const digest = bindingDigest(binding);
+  const raw = await withUploadIntentStore((store) =>
+    store.get(legacyIntentKey(digest))
+  );
+  const parsed = intentSchema.safeParse(raw);
+  if (
+    !parsed.success ||
+    parsed.data.binding !== digest ||
+    parsed.data.expiresAt <= Date.now()
+  ) {
+    throw new WorkspaceStorageError('Upload intent is missing or expired', 409);
+  }
+  return parsed.data;
 }
 
 export async function consumeDriveUploadIntent(

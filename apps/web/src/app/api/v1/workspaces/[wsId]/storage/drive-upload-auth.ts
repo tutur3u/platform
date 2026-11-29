@@ -23,7 +23,9 @@ import {
   isCliAppSessionClaims,
   verifyConfiguredAppSessionRequest,
 } from '@/lib/api-auth-app-session';
+import { getRequestBearerToken } from '@/lib/auth/mobile-client-credential';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
+import type { LegacyFinalizeAuth } from './drive-upload-legacy';
 
 const CLI_UPLOAD_RATE_LIMIT = { windowMs: 60_000, maxRequests: 120 };
 
@@ -32,15 +34,14 @@ export async function resolveWorkspaceDriveUploadAuth(
   wsId: string
 ) {
   const bearer = getBearerAppCoordinationToken(request);
-  const authRequest = bearer
-    ? {
-        headers: new Headers({ authorization: `Bearer ${bearer}` }),
-        url: request.url,
-      }
-    : request;
+  const authorization = request.headers.get('authorization');
+  const headers = new Headers(request.headers);
+  headers.delete('cookie');
+  const authRequest =
+    authorization === null ? request : { headers, url: request.url };
 
-  // An explicit app bearer must authenticate on its own.
-  if (bearer && hasAppLogoutFence(request)) {
+  // Explicit credentials authenticate on their own, including native user JWTs.
+  if (authorization !== null && hasAppLogoutFence(request)) {
     return {
       ok: false as const,
       response: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
@@ -48,7 +49,10 @@ export async function resolveWorkspaceDriveUploadAuth(
   }
   if (bearer) {
     const verification = await verifyConfiguredAppSessionRequest(
-      authRequest,
+      {
+        headers: new Headers({ authorization: `Bearer ${bearer}` }),
+        url: request.url,
+      },
       { targetApp: CLI_APP_TARGET_APP, requiredScope: CLI_APP_ACCESS_SCOPE },
       { wsId }
     );
@@ -110,14 +114,20 @@ export async function resolveWorkspaceDriveUploadAuth(
           ),
         };
       }
-      return { ...auth, isCli: true };
+      return { ...auth, isCli: true, legacyAuth: null };
     }
   }
 
   const auth = await resolveWorkspaceStorageRouteAuth(authRequest, wsId, {
     appSessionTargets: FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS,
   });
-  return { ...auth, isCli: false };
+  const legacyAuth: LegacyFinalizeAuth | null =
+    authorization === null
+      ? 'web-cookie'
+      : !bearer && getRequestBearerToken(authRequest.headers)
+        ? 'supabase-bearer'
+        : null;
+  return { ...auth, isCli: false, legacyAuth };
 }
 
 export function isFinanceTransactionStorageNamespace(path: string) {

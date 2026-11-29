@@ -360,7 +360,8 @@ async function createWorkspaceStorageUploadUrl(
       ? undefined
       : await issueDriveUploadIntent(
           { userId, wsId: normalizedWsId, path: uploadPayload.path },
-          { provider: uploadPayload.provider, size: parsed.data.size! }
+          { provider: uploadPayload.provider, size: parsed.data.size! },
+          Boolean(auth.legacyAuth)
         );
 
     return NextResponse.json({

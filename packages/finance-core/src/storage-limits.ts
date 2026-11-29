@@ -119,9 +119,11 @@ export async function validateFinanceTransactionAttachmentUploadRequest({
 export async function validateFinalizedFinanceTransactionAttachment({
   path,
   wsId,
+  cleanupInvalid = true,
 }: {
   path: string;
   wsId: string;
+  cleanupInvalid?: boolean;
 }): Promise<FinanceTransactionAttachmentValidationResult> {
   if (!getFinanceTransactionAttachmentPrefix(path)) {
     return { ok: true };
@@ -138,7 +140,7 @@ export async function validateFinalizedFinanceTransactionAttachment({
   );
 
   if (!sizeValidation.ok) {
-    await deleteWorkspaceStorageObjectByPath(wsId, path);
+    if (cleanupInvalid) await deleteWorkspaceStorageObjectByPath(wsId, path);
     return sizeValidation;
   }
 
@@ -157,7 +159,7 @@ export async function validateFinalizedFinanceTransactionAttachment({
           }
         : { ok: true as const };
 
-  if (!countValidation.ok) {
+  if (!countValidation.ok && cleanupInvalid) {
     await deleteWorkspaceStorageObjectByPath(wsId, path);
   }
 

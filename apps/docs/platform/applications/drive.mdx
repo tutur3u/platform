@@ -119,14 +119,42 @@ normalized workspace and stored object key, checks the object's byte length
 on the signing provider, and atomically spends the ID before post-processing.
 ZIP handling uses the stored object's path. Workspace access is checked again
 on finalization. The replay store must be available for signing and
-finalization. Signing writes one intent. Finalization reads the intent and
+finalization. Signing writes one intent and adds a lookup for
+compatibility-eligible uploads. Finalization with an ID reads the intent and
 claims it with one atomic write before inspecting the provider object.
-Both keys expire within 20 minutes, so abandoned uploads need no cleanup
-job. Clients must forward the upload ID to finalize successfully.
-Topic Announcement attachments use their own attachment workflow.
+These keys expire within 20 minutes. Topic Announcement attachments use
+their own attachment workflow.
 
-Release the updated web, Drive, shared client and mobile upload callers with
-the API. A client that omits the upload ID can store bytes but cannot finalize.
+**Compatibility window.** The upload ID is the default for the CLI, web Drive,
+shared web clients, finance attachments, and mobile. CLI and other explicit
+app-session bearers require it. For older web tabs and installed mobile
+clients, a request with no upload ID may finalize only through an authenticated
+cookie session with no `Authorization` header or a verified Supabase user JWT
+bearer. The permission and path checks still apply. The legacy path looks up the
+uploader's signed provider and byte length by workspace and object key. The
+object must exist on that provider and match the signed byte length. An
+upload signed before the compatibility window may need a fresh signed target
+to finalize.
+
+Legacy finalization only verifies the upload. It leaves ZIP extraction,
+attachment cleanup, and all other storage writes to the upload-ID path.
+Repeating a successful legacy finalize leaves the stored object unchanged.
+A supplied upload ID always goes through intent verification.
+
+Each accepted no-ID finalize increments a 30-day counter per UTC day and
+client kind and writes a `drive.legacy_upload_finalize` warning. Query the
+warnings by `day` and `clientKind` using the highest `dailyCount`, or count the
+warnings directly on days when the counter is unavailable. The native mobile
+label requires a verified client credential. Installed apps can send a
+Supabase bearer without that optional credential, and those requests use the
+Supabase bearer label. The warning contains the auth type, workspace ID and a hashed user ID.
+
+Review the window on January 15, 2027. Require the ID for every caller after a
+mobile store build that sends it is available and legacy traffic across all
+client kinds has been near zero for 14 consecutive days. Regression coverage
+covers [intent binding and replay](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/storage/drive-upload-auth.test.ts),
+[legacy eligibility and telemetry](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/storage/drive-upload-legacy.test.ts),
+and [mobile upload delivery](https://github.com/tutur3u/platform/blob/main/apps/mobile/test/features/documents/view/document_rich_blocks_page_test.dart).
 
 - **Delete** is permanent: the confirmation and its action say "Delete forever".
 - **Share** on a file copies a download link whose lifetime the share route

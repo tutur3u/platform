@@ -372,7 +372,8 @@ describe('workspace storage upload-url route', () => {
         userId: 'user-1',
         path: 'documents/upload-id-notes.txt',
       },
-      { provider: 'supabase', size: 128 }
+      { provider: 'supabase', size: 128 },
+      false
     );
     expect(mocks.createWorkspaceStorageUploadPayload).toHaveBeenCalledWith(
       'workspace-1',

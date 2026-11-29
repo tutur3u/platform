@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: vi.fn(),
+}));
+
 const mocks = vi.hoisted(() => ({
   deleteWorkspaceStorageObjectByPath: vi.fn(),
   getWorkspaceStorageObjectMetadataForProvider: vi.fn(),
@@ -157,5 +161,30 @@ describe('finance transaction storage limits', () => {
       'ws-1',
       'finance/transactions/tx-1/receipt.pdf'
     );
+  });
+
+  it('checks finalized attachment limits without deleting in read-only mode', async () => {
+    const {
+      FINANCE_TRANSACTION_ATTACHMENT_MAX_BYTES,
+      validateFinalizedFinanceTransactionAttachment,
+    } = await import('./storage-limits');
+    mocks.getWorkspaceStorageObjectMetadataForProvider.mockResolvedValueOnce({
+      size: FINANCE_TRANSACTION_ATTACHMENT_MAX_BYTES + 1,
+    });
+    mocks.listWorkspaceStorageRawObjectsForProvider.mockResolvedValue(
+      storageObjects(11)
+    );
+    const attachment = {
+      path: 'finance/transactions/tx-1/receipt.pdf',
+      wsId: 'ws-1',
+      cleanupInvalid: false,
+    };
+    await expect(
+      validateFinalizedFinanceTransactionAttachment(attachment)
+    ).resolves.toMatchObject({ ok: false, status: 413 });
+    await expect(
+      validateFinalizedFinanceTransactionAttachment(attachment)
+    ).resolves.toMatchObject({ ok: false, status: 409 });
+    expect(mocks.deleteWorkspaceStorageObjectByPath).not.toHaveBeenCalled();
   });
 });

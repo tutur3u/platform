@@ -17,11 +17,15 @@ import {
   isFinanceTransactionStorageNamespace,
   resolveWorkspaceDriveUploadAuth,
 } from '../drive-upload-auth';
-import { consumeDriveUploadIntent } from '../drive-upload-intent';
+import {
+  consumeDriveUploadIntent,
+  readLegacyDriveUploadIntent,
+} from '../drive-upload-intent';
+import { recordLegacyDriveFinalize } from '../drive-upload-legacy';
 
 const finalizeUploadSchema = z.object({
   path: z.string().min(1).max(1024),
-  uploadId: z.uuid(),
+  uploadId: z.uuid().optional(),
 });
 
 function canFinalizeUploadForPath(
@@ -79,6 +83,15 @@ export async function POST(
       );
     }
 
+    const { uploadId } = parsed.data;
+    const legacyAuth = uploadId === undefined ? auth.legacyAuth : null;
+    if (!legacyAuth && uploadId === undefined) {
+      return NextResponse.json(
+        { message: 'Upload intent is required' },
+        { status: 400 }
+      );
+    }
+
     const sanitizedPath = sanitizePath(parsed.data.path);
     if (sanitizedPath === null) {
       return NextResponse.json({ message: 'Invalid path' }, { status: 400 });
@@ -108,16 +121,25 @@ export async function POST(
       );
     }
 
-    const intent = await consumeDriveUploadIntent(parsed.data.uploadId, {
-      userId,
-      wsId: normalizedWsId,
-      path: sanitizedPath,
-    });
+    const binding = { userId, wsId: normalizedWsId, path: sanitizedPath };
+    const intent =
+      uploadId === undefined
+        ? await readLegacyDriveUploadIntent(binding)
+        : await consumeDriveUploadIntent(uploadId, binding);
     const object = await getWorkspaceStorageObjectMetadataForProvider(
       normalizedWsId,
       intent.provider,
       sanitizedPath
-    );
+    ).catch((error: unknown) => {
+      if (
+        legacyAuth &&
+        error instanceof WorkspaceStorageError &&
+        error.status === 404
+      ) {
+        throw new WorkspaceStorageError('Uploaded file is missing', 409);
+      }
+      throw error;
+    });
     if (object.size !== intent.size) {
       return NextResponse.json(
         { message: 'Uploaded file size does not match' },
@@ -129,12 +151,21 @@ export async function POST(
       await validateFinalizedFinanceTransactionAttachment({
         path: sanitizedPath,
         wsId: normalizedWsId,
+        cleanupInvalid: !legacyAuth,
       });
     if (!financeAttachmentValidation.ok) {
       return NextResponse.json(
         { message: financeAttachmentValidation.message },
         { status: financeAttachmentValidation.status }
       );
+    }
+
+    if (legacyAuth) {
+      await recordLegacyDriveFinalize(request, legacyAuth, {
+        userId,
+        wsId: normalizedWsId,
+      });
+      return NextResponse.json({ message: 'Upload finalized successfully' });
     }
 
     const autoExtract = await triggerWorkspaceStorageAutoExtract(

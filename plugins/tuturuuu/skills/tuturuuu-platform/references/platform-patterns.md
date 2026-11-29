@@ -634,7 +634,11 @@ Rules:
   the authenticated finalize API. The shared replay store claims the intent
   once before provider checks and archive processing. Regression coverage in
   `storage/drive-upload-auth.test.ts` checks expiry, cross-actor denial,
-  simultaneous replay and unavailable stores. Keep the Drive, SDK and mobile
+  simultaneous replay and unavailable stores. The temporary no-ID path is
+  limited to authenticated cookies without an Authorization header and
+  verified Supabase user bearers. That path compares the provider's object size
+  against the signed intent and performs no extraction or cleanup. Track its
+  retirement with the legacy finalize counter. Keep the Drive, SDK and mobile
   callers on the signed upload contract documented in
   `apps/docs/platform/applications/drive.mdx`.
 - When moving a read/preview API into a satellite, inject its verified workspace
