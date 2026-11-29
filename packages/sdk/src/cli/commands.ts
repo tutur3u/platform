@@ -61,6 +61,12 @@ import { getClient, runAccountGroup } from './account-group';
 import { runHostCommand } from './host-command';
 import { runFeedbackCli } from './feedback';
 import { runFinanceCommand } from './finance';
+import { runLinksCommand } from './links';
+import {
+  parseTaskSearchMode,
+  parseTaskSearchPositiveInteger,
+  parseTaskSearchThreshold,
+} from './task-search-flags';
 import { getGlobalHelp, getHelpOutput } from './help';
 import {
   render,
@@ -116,7 +122,6 @@ type TaskTemplateVisibility = (typeof TASK_TEMPLATE_VISIBILITIES)[number];
 const REVIEW_TASK_LIST_STATUSES = ['review'] as const;
 const DONE_TASK_LIST_STATUSES = ['review', 'done'] as const;
 const CLOSED_TASK_LIST_STATUSES = ['closed'] as const;
-const TASK_SEARCH_MODES = ['text', 'semantic', 'hybrid'] as const;
 type ListedWorkspace = Awaited<
   ReturnType<TuturuuuUserClient['workspaces']['list']>
 >[number];
@@ -124,7 +129,6 @@ type CliTask = WorkspaceTaskApiTask & {
   workspace_id?: string | null;
   workspace_name?: string | null;
 };
-type TaskSearchMode = (typeof TASK_SEARCH_MODES)[number];
 
 interface TaskPaginationSummary {
   hasNextPage: boolean;
@@ -193,38 +197,6 @@ function parseNonNegativeInteger(value: string | undefined) {
   if (!value) return undefined;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
-
-function parseTaskSearchMode(flags: Record<string, FlagValue>): TaskSearchMode {
-  const mode = getFlag(flags, 'mode') || 'hybrid';
-  if (TASK_SEARCH_MODES.includes(mode as TaskSearchMode)) {
-    return mode as TaskSearchMode;
-  }
-
-  throw new Error('Invalid task search mode. Use text, semantic, or hybrid.');
-}
-
-function parseTaskSearchPositiveInteger(
-  value: string | undefined,
-  flagName: string
-) {
-  if (!value) return undefined;
-  const parsed = Number(value);
-
-  if (Number.isInteger(parsed) && parsed > 0) return parsed;
-
-  throw new Error(`${flagName} must be a positive integer.`);
-}
-
-function parseTaskSearchThreshold(value: string | undefined) {
-  if (!value) return undefined;
-  const parsed = Number(value);
-
-  if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
-    return parsed;
-  }
-
-  throw new Error('--threshold must be a number between 0 and 1.');
 }
 
 function parseTaskTemplatePriority(value: string | undefined) {
@@ -1813,6 +1785,7 @@ export async function runCli(argv = process.argv.slice(2)) {
 
   if (group === 'feedback')
     return runFeedbackCli({ positionals, flags, json, argv }, getClient);
+  if (group === 'links') return runLinksCommand(rawAction, argv, flags);
   let config = await readCommandConfig(flags);
 
   if (group === 'login') {

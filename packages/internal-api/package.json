@@ -176,6 +176,11 @@
       "import": "./dist/client.js",
       "require": "./dist/client.js"
     },
+    "./shortener-links": {
+      "types": "./dist/shortener-links.d.ts",
+      "import": "./dist/shortener-links.js",
+      "require": "./dist/shortener-links.js"
+    },
     "./documents": {
       "types": "./dist/documents.d.ts",
       "import": "./dist/documents.js",

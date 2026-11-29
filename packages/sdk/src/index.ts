@@ -156,6 +156,7 @@ export type {
   WalletPayload,
 } from './platform-finance';
 export { FinanceClient } from './platform-finance';
+export { ShortenerLinksClient } from './platform-shortener-links';
 export type {
   FinancePaginatedResponse,
   FinancePaginationSummary,

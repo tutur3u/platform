@@ -1,12 +1,13 @@
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DELETE } from './[linkId]/route';
+import { createCliAppSession } from '@tuturuuu/auth/cli-session';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DELETE, GET as GET_LINK, PATCH } from './[linkId]/route';
 import { GET, POST } from './route';
 
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(),
+  browserAuth: vi.fn(),
   admin: vi.fn(),
-  membership: vi.fn(),
+  schema: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
@@ -17,170 +18,250 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.admin,
 }));
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: mocks.auth,
-}));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifyWorkspaceMembershipType: mocks.membership,
+  resolveAuthenticatedSessionUser: mocks.browserAuth,
 }));
 
+const id = '12345678-1234-4234-8234-123456789abc';
+const otherId = '12345678-1234-4234-8234-123456789abd';
 const origin = 'https://tuturuuu.com';
 const endpoint = origin + '/api/v1/shortener/links';
-const id = '12345678-1234-4234-8234-123456789abc';
-const actor = {
-  id: 'staff-id',
-  email: 'staff@tuturuuu.com',
-  email_confirmed_at: '2026-11-29T00:00:00Z',
-  identities: [{ provider: 'email' }],
-};
-const link = { id, slug: 'docs', link: 'https://example.com/docs' };
-const params = { params: Promise.resolve({ linkId: id }) };
+const slug = 'demo-link';
+const url = 'https://example.com/event';
+const configKey = 'TUTURUUU_APP_COORDINATION_SECRET';
+const fixtureKey = 'synthetic-key-for-shortener-vitest';
+let bearer: string;
 
-function createRequest(body: unknown, requestOrigin = origin) {
-  return new Request(endpoint, {
-    method: 'POST',
-    headers: { origin: requestOrigin },
-    body: JSON.stringify(body),
-  });
+function params(linkId = slug) {
+  return { params: Promise.resolve({ linkId }) };
 }
 
-function deleteRequest() {
-  return new Request(endpoint + '/' + id, {
-    method: 'DELETE',
-    headers: { origin },
+function request(method = 'GET', path = '', body?: unknown, auth = bearer) {
+  return new Request(endpoint + path, {
+    method,
+    headers: { authorization: auth },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.auth.mockResolvedValue({ user: actor });
-  mocks.membership.mockResolvedValue({ ok: true });
+  vi.stubEnv(configKey, fixtureKey);
+  bearer =
+    'Bearer ' +
+    createCliAppSession({ userId: id }, { secret: fixtureKey }).access.token;
+  mocks.browserAuth.mockResolvedValue({ user: null });
+  mocks.admin.mockResolvedValue({ schema: mocks.schema });
+  mocks.schema.mockReturnValue({ rpc: mocks.rpc });
+  mocks.rpc.mockImplementation(async (_name, { p_action }) =>
+    p_action === 'invalid'
+      ? { error: { code: '22023' } }
+      : { data: { result: p_action } }
+  );
 });
 
-describe('staff Shortener manager', () => {
-  it.each([
-    [null, 401],
-    [{ ...actor, email: 'staff@example.com' }, 403],
-    [{ ...actor, email_confirmed_at: null }, 403],
-  ])(
-    'rejects an ineligible session for every operation',
-    async (user, status) => {
-      mocks.auth.mockResolvedValue({ user });
-      expect((await GET(new Request(endpoint))).status).toBe(status);
-      expect((await POST(createRequest({ url: link.link }))).status).toBe(
-        status
-      );
-      expect((await DELETE(deleteRequest(), params)).status).toBe(status);
-      expect(mocks.admin).not.toHaveBeenCalled();
+afterEach(() => vi.unstubAllEnvs());
+
+describe('platform Shortener API', () => {
+  it('accepts the existing CLI bearer and binds the verified ID on the admin client', async () => {
+    expect((await GET(request('GET', '?search=demo'))).status).toBe(200);
+    expect(mocks.admin).toHaveBeenCalledWith({
+      noCookie: true,
+      auditActorId: id,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('manage_platform_shortener_links', {
+      p_actor_id: id,
+      p_action: 'list',
+      p_input: { search: 'demo' },
+    });
+    expect(mocks.schema).toHaveBeenCalledWith('private');
+    expect(mocks.browserAuth).not.toHaveBeenCalled();
+  });
+
+  it('uses the database role decision on every operation, including invalid input', async () => {
+    mocks.rpc.mockResolvedValue({ error: { code: '42501' } });
+    const responses = await Promise.all([
+      GET(request()),
+      GET_LINK(request(), params()),
+      GET_LINK(request('GET', '/' + slug + '?view=stats'), params()),
+      POST(request('POST', '', { slug, url })),
+      POST(request('POST', '', { url: 'file:///tmp/item' })),
+      PATCH(request('PATCH', '/' + slug, { title: 'Demo' }), params()),
+      DELETE(request('DELETE', '/' + slug, { yes: true }), params()),
+    ]);
+    expect(responses.map(({ status }) => status)).toEqual(Array(7).fill(403));
+    expect(responses[0]?.headers.get('cache-control')).toBe(
+      'private, no-store'
+    );
+  });
+
+  it('rejects missing, invalid, expired and refresh credentials without a database call', async () => {
+    const { access, refresh } = createCliAppSession(
+      { userId: id, accessExpiresInSeconds: 60 },
+      { secret: fixtureKey, now: new Date('2020-01-01T00:00:00Z') }
+    );
+    expect((await GET(new Request(endpoint))).status).toBe(401);
+    for (const token of ['ttr_app_invalid', access.token, refresh.token]) {
+      expect(
+        (await GET(request('GET', '', undefined, 'Bearer ' + token))).status
+      ).toBe(401);
     }
-  );
-
-  it('requires root workspace membership and same-origin writes', async () => {
-    mocks.membership.mockResolvedValue({ ok: false });
-    expect((await GET(new Request(endpoint))).status).toBe(403);
-    expect(
-      (await POST(createRequest({ url: link.link }, 'https://example.com')))
-        .status
-    ).toBe(403);
-    expect(mocks.admin).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('lists only the actor’s root workspace links outside Meet', async () => {
-    const query = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [link] }),
-    };
-    mocks.admin.mockResolvedValue({ from: vi.fn().mockReturnValue(query) });
-    const response = await GET(new Request(endpoint));
-    expect(await response.json()).toEqual({ links: [link], nextCursor: null });
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(query.eq.mock.calls).toEqual([
-      ['ws_id', ROOT_WORKSPACE_ID],
-      ['creator_id', actor.id],
-    ]);
-    expect(query.is).toHaveBeenCalledWith('meet_meeting_id', null);
-    expect(query.select.mock.calls[0]?.[0]).not.toContain('password_hash');
-  });
-
-  it('bounds pagination and returns the last included ID as the cursor', async () => {
-    const cursor = '12345678-1234-4234-8234-123456789000';
-    const rows = Array.from({ length: 51 }, (_, index) => ({
-      ...link,
-      id:
-        '12345678-1234-4234-8234-123456789' +
-        (index + 1).toString().padStart(3, '0'),
-    }));
-    const query = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      gt: vi.fn().mockResolvedValue({ data: rows }),
-    };
-    mocks.admin.mockResolvedValue({ from: vi.fn().mockReturnValue(query) });
-    const response = await GET(new Request(endpoint + '?after=' + cursor));
-    expect(await response.json()).toEqual({
-      links: rows.slice(0, 50),
-      nextCursor: rows[49]?.id,
+  it('applies the same role gate to browser sessions and enforces same-origin writes', async () => {
+    mocks.browserAuth.mockResolvedValue({ user: { id: otherId } });
+    expect((await GET(new Request(endpoint))).status).toBe(200);
+    expect(mocks.admin).toHaveBeenLastCalledWith({
+      noCookie: true,
+      auditActorId: otherId,
     });
-    expect(query.gt).toHaveBeenCalledWith('id', cursor);
-    expect(query.limit).toHaveBeenCalledWith(51);
-    expect((await GET(new Request(endpoint + '?after=invalid'))).status).toBe(
-      400
-    );
+    const crossOrigin = new Request(endpoint, {
+      method: 'POST',
+      headers: { origin: 'https://unrelated.example' },
+      body: JSON.stringify({ slug, url }),
+    });
+    expect((await POST(crossOrigin)).status).toBe(403);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 
-  it('creates a scoped link and reports a custom slug collision', async () => {
-    const single = vi
-      .fn()
-      .mockResolvedValueOnce({ data: link })
-      .mockResolvedValueOnce({ error: { code: '23505' } });
-    const insert = vi.fn().mockReturnValue({ select: () => ({ single }) });
-    mocks.admin.mockResolvedValue({ from: () => ({ insert }) });
-    const response = await POST(
-      createRequest({ url: link.link, customSlug: link.slug })
-    );
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual(link);
-    expect(insert).toHaveBeenCalledWith({
-      creator_id: actor.id,
-      ws_id: ROOT_WORKSPACE_ID,
-      slug: link.slug,
-      link: link.link,
-      domain: 'example.com',
-    });
-    const collision = await POST(
-      createRequest({ url: link.link, customSlug: link.slug })
-    );
-    expect(collision.status).toBe(409);
-    expect(await collision.json()).toEqual({ error: 'slug_taken' });
+  it.each([
+    'javascript:alert(1)',
+    'data:text/plain,hello',
+    'vbscript:msgbox(1)',
+    'file:///etc/hosts',
+    'ftp://example.com',
+    'https://example.com/\npath',
+    'https://example.com/%0d',
+    'https://user@example.com',
+    'https:////example.com',
+    'https://example.com\\path',
+  ])('rejects unsafe redirect targets in create and update', async (target) => {
     expect(
-      (await POST(createRequest({ url: 'javascript:alert(1)' }))).status
+      (await POST(request('POST', '', { slug, url: target }))).status
     ).toBe(400);
+    expect(
+      (await PATCH(request('PATCH', '', { url: target }), params())).status
+    ).toBe(400);
+    expect(mocks.rpc.mock.calls.map(([, args]) => args.p_action)).toEqual([
+      'invalid',
+      'invalid',
+    ]);
   });
 
-  it('deletes within the same scope and hides missing or foreign IDs', async () => {
-    const query = {
-      delete: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      is: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      maybeSingle: vi
-        .fn()
-        .mockResolvedValueOnce({ data: { id } })
-        .mockResolvedValueOnce({ data: null }),
-    };
-    mocks.admin.mockResolvedValue({ from: () => query });
-    expect((await DELETE(deleteRequest(), params)).status).toBe(204);
-    expect((await DELETE(deleteRequest(), params)).status).toBe(404);
-    expect(query.eq.mock.calls.slice(0, 3)).toEqual([
-      ['id', id],
-      ['ws_id', ROOT_WORKSPACE_ID],
-      ['creator_id', actor.id],
+  it.each([
+    'api',
+    'admin',
+    'login',
+    'auth',
+    'health',
+    'status',
+    '_next',
+    'meet',
+    'MixedCase',
+    'path/nested',
+    'a b',
+    '-leading',
+    'a'.repeat(51),
+  ])('rejects reserved and malformed slugs', async (badSlug) => {
+    expect(
+      (await POST(request('POST', '', { slug: badSlug, url }))).status
+    ).toBe(400);
+    expect((await GET_LINK(request(), params(badSlug))).status).toBe(400);
+  });
+
+  it('returns dry-run plans, with explicit confirmation and override flags', async () => {
+    const plan = { dryRun: true, wouldChange: true };
+    mocks.rpc.mockImplementation(async (_name, { p_action }) => ({
+      data: { ...plan, action: p_action },
+    }));
+    expect(
+      await (
+        await POST(
+          request('POST', '', { slug, url, dryRun: true, expires: '2h' })
+        )
+      ).json()
+    ).toEqual({ ...plan, action: 'create' });
+    expect(
+      await (
+        await PATCH(
+          request('PATCH', '', {
+            title: 'Demo',
+            dryRun: true,
+            forceProtected: true,
+          }),
+          params()
+        )
+      ).json()
+    ).toEqual({ ...plan, action: 'update' });
+    expect(
+      await (
+        await DELETE(
+          request('DELETE', '', {
+            yes: true,
+            dryRun: true,
+            forceProtected: true,
+          }),
+          params()
+        )
+      ).json()
+    ).toEqual({ ...plan, action: 'delete' });
+    expect(mocks.rpc.mock.calls.map(([, args]) => args.p_input)).toEqual([
+      expect.objectContaining({ slug, dryRun: true, expiresInSeconds: 7200 }),
+      expect.objectContaining({ slug, dryRun: true, forceProtected: true }),
+      { slug, yes: true, dryRun: true, forceProtected: true },
     ]);
-    expect(query.is).toHaveBeenCalledWith('meet_meeting_id', null);
+  });
+
+  it('returns 409 for protected links and passes only boolean overrides', async () => {
+    mocks.rpc.mockImplementation(async (_name, { p_action, p_input }) => {
+      if (p_action === 'invalid') return { error: { code: '22023' } };
+      if (!p_input.forceProtected) return { error: { code: '55000' } };
+      return { data: { result: p_action } };
+    });
+    expect(
+      (await PATCH(request('PATCH', '', { protected: false }), params())).status
+    ).toBe(409);
+    expect(
+      (await DELETE(request('DELETE', '', { yes: true }), params())).status
+    ).toBe(409);
+    expect(
+      (await DELETE(request('DELETE', '', { dryRun: true }), params())).status
+    ).toBe(400);
+    expect(
+      (
+        await DELETE(
+          request('DELETE', '', { yes: true, forceProtected: 'true' }),
+          params()
+        )
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await PATCH(
+          request('PATCH', '', { protected: false, forceProtected: true }),
+          params()
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await DELETE(
+          request('DELETE', '', { yes: true, forceProtected: true }),
+          params()
+        )
+      ).status
+    ).toBe(200);
+  });
+
+  it('distinguishes a new create from an idempotent replay', async () => {
+    const link = { slug, link: url };
+    mocks.rpc
+      .mockResolvedValueOnce({ data: { created: true, link } })
+      .mockResolvedValueOnce({ data: { created: false, link } });
+    const first = await POST(request('POST', '', { url, slug }));
+    const replay = await POST(request('POST', '', { url, slug }));
+    expect(first.status).toBe(201);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ created: false, link });
   });
 });

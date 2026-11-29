@@ -30,6 +30,7 @@ export function getGlobalHelp() {
     '  domains <list|add|verify|remove>  bind custom domains to a workspace',
     '  people <ls|search|show|link|fact|rules|consent|...>  people registry (managers)',
     '  flags <list|get|set|unset|audit>  platform feature flag rules (platform admins)',
+    '  links <list|get|create|update|delete|qr|stats>  root ttr.gg links (platform admins)',
     '  guest-verification <status|disable|enable>  staff-only guest verification overrides',
     '  accounts <command>          manage staff and disposable fleet accounts',
     '  qa <account issue|session|list|cleanup|users>  disposable QA accounts and sessions',

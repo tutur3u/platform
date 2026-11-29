@@ -69,17 +69,31 @@ requires being the link creator or holding `manage_workspace_settings` in the
 owning workspace. Regression coverage lives in
 `apps/web/src/legacy-api-routes/v1/link-shortener/[linkId]/password/route.test.ts`.
 
-### Staff manager API
+### Platform-admin manager API
 
-The Web manager API requires a verified Tuturuuu staff session and membership
-in the root workspace. It lists, creates and deletes ordinary root-workspace
-links owned by the signed-in staff member. Meet links and links in other
-workspaces are outside its scope. The manager uses the shared redirect store
-and its globally unique slug constraint. Deleting a link also deletes its
-click analytics.
+The Web manager at `/api/v1/shortener/links` uses the shared redirect store
+and globally unique slug constraint. It accepts the existing CLI bearer or
+a verified browser session. Access requires verified staff identity, active
+platform role management, root workspace membership and the root
+`manage_workspace_roles` permission. Auth bans and platform suspensions deny
+access. Browser writes also require a same-origin request.
 
+The manager covers ordinary root-workspace links, including those created by
+other admins. Meet and other workspace links are outside its scope. Edit
+protection defaults to off and is independent of redirect passwords. An
+existing protected link requires an explicit override for any update or
+deletion. The database enforces protection across write paths. Deleting a
+link also deletes its click analytics.
+
+Create, update and delete apply their audit record in the same transaction.
+The private audit stores actor, slug, action, protection state, timestamps,
+and change metadata. It excludes raw destinations, titles and credentials.
+Dry runs and identical create replays write no audit record.
+
+See [Short links in the CLI](/reference/packages/sdk#short-links).
 Regression coverage lives in
-`apps/web/src/app/api/v1/shortener/links/route.test.ts`.
+`apps/web/src/app/api/v1/shortener/links/route.test.ts` and
+`apps/database/supabase/tests/platform-shortener-links.sql`.
 
 ## Search policy
 

@@ -7,7 +7,12 @@ import {
 import { feedbackHelp } from './feedback';
 import { boardsHelp } from './help-boards';
 import { boxHelp } from './help-devbox';
-import { formatHelp, type HelpTopic } from './help-format';
+import {
+  formatHelp,
+  type HelpTopic,
+  normalizeHelpAction,
+  normalizeHelpGroup,
+} from './help-format';
 import { calendarActionHelp } from './help-calendar';
 import { relationshipsHelp } from './help-relationships';
 import { taskCollaborationHelp } from './help-task-collaboration';
@@ -95,6 +100,20 @@ const helpTopics: Record<string, HelpTopic> = {
       '--json                       print machine-readable JSON',
     ],
     usage: 'ttr finance <resource> [action] [id] [options]',
+  },
+  links: {
+    description:
+      'Manage ordinary ttr.gg links in the root workspace as a platform admin.',
+    commands: [
+      'list [--search <q>] [--json]',
+      'get <slug> [--json]',
+      'create <slug> <url> [--title <t>] [--protected] [--expires <iso|duration>] [--dry-run] [--json]',
+      'update <slug> [--url <u>] [--title <t>] [--protected <true|false>] [--force-protected] [--dry-run] [--json]',
+      'delete <slug> --yes [--force-protected] [--dry-run] [--json]',
+      'qr <slug> [--svg | --png] [-o <file>]',
+      'stats <slug> [--json]',
+    ],
+    usage: 'ttr links <action> [options]',
   },
   host: {
     commands: [
@@ -681,30 +700,6 @@ const actionHelpTopics: Record<string, Record<string, HelpTopic>> = {
     update: taskUpdateHelp,
   },
 };
-
-function normalizeHelpAction(group: string, action?: string) {
-  if (group !== 'tasks') {
-    return action;
-  }
-
-  if (['complete', 'completed', 'mark-done'].includes(action || '')) {
-    return 'done';
-  }
-
-  if (['archive', 'closed', 'mark-closed'].includes(action || '')) {
-    return 'close';
-  }
-
-  if (['desc', 'descriptions'].includes(action || '')) {
-    return 'description';
-  }
-
-  return action;
-}
-
-function normalizeHelpGroup(group: string) {
-  return group === 'devbox' ? 'box' : group;
-}
 
 export function getHelpOutput(
   group?: string,

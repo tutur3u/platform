@@ -951,6 +951,45 @@ ttr finance recurring create "Rent" --amount 5000000 --wallet <wallet-id> --freq
 ttr finance recurring upcoming --days-ahead 30
 ```
 
+### Short links
+
+Use `ttr links` to manage ordinary `ttr.gg` aliases in the root workspace.
+Sign in with `ttr login` as a verified staff member with an enabled platform
+role that can manage roles and the root workspace's `manage_workspace_roles`
+permission. The Shortener API checks the current account and role on every
+request. Meet links and links in other workspaces have their own management flows.
+
+```text
+ttr links list [--search <q>] [--json]
+ttr links get <slug> [--json]
+ttr links create <slug> <url> [--title <t>] [--protected] [--expires <iso|duration>] [--dry-run] [--json]
+ttr links update <slug> [--url <u>] [--title <t>] [--protected <true|false>] [--force-protected] [--dry-run] [--json]
+ttr links delete <slug> --yes [--force-protected] [--dry-run] [--json]
+ttr links qr <slug> [--svg | --png] [-o <file>]
+ttr links stats <slug> [--json]
+```
+
+- Slugs can contain 1–50 lowercase letters, digits, hyphens, or underscores.
+  Start with a letter or digit. Paths such as `api`, `auth`, `health`, and
+  `meet` are reserved. Targets must be absolute HTTP or HTTPS URLs without credentials.
+- Use an ISO 8601 date and time with a timezone for `--expires`, or a positive
+  duration such as `30m`, `2h`, or `7d`. Duration units are `s`, `m`, `h`,
+  `d`, and `w`. The default is no expiry. Repeating an identical create
+  returns the existing link with `created: false` without extending its expiry.
+  A different request for a taken slug returns a conflict.
+- `--protected` on create protects the link from management changes. Update
+  and delete require `--force-protected` when the link is already protected,
+  including when removing protection. Delete also requires `--yes`.
+- All three write commands accept `--dry-run`. The API validates the request
+  and returns `dryRun`, `action`, `wouldChange`, `before`, and `after` without
+  changing the link or writing an audit entry. A create preview has no assigned ID.
+- Search matches slugs and titles case-insensitively. JSON list output is an
+  array of link records. A live create returns `{ created, link }`, a live
+  delete returns `{ deleted, slug }`, and stats return total clicks and the
+  first and last recorded click timestamps.
+- QR encodes the public `https://ttr.gg/<slug>` URL. It writes SVG to stdout by
+  default. Use `--png` for PNG or `-o` to create a file.
+
 ### Calendar CLI
 
 Calendar commands use the selected workspace and the same authenticated calendar
