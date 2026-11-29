@@ -19,9 +19,6 @@ export interface LiveEnvironment {
   PARLEY_APP_URL?: string;
   MEET_REALTIME_URL: string;
   /** Server-only Meet AI controls; absent = deny. */
-  MEET_AI_ENABLED_WORKSPACE_IDS?: string;
-  /** Reviewed allow-all opt-in; only MEET_AI_ALL_WORKSPACES_REVIEWED counts. */
-  MEET_AI_ALL_WORKSPACES?: string;
   MEET_AI_DISABLED?: string;
   MEET_UX_V2?: string;
   MEET_AI_DISABLED_WORKSPACE_IDS?: string;

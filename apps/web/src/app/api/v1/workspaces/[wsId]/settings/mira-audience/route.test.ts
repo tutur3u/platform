@@ -75,7 +75,9 @@ describe('Mira audience attestation route', () => {
     expect(
       (await GET(new Request('http://localhost/api'), params)).status
     ).toBe(403);
-    expect((await put({ attested: true })).status).toBe(403);
+    expect(
+      (await put({ attested: true, termsVersion: '2026-11-29' })).status
+    ).toBe(403);
     expect(mocks.access).toHaveBeenCalledWith(expect.any(Request), 'personal', [
       'manage_workspace_settings',
     ]);
@@ -102,6 +104,7 @@ describe('Mira audience attestation route', () => {
         ws_id: WS,
         audience: 'adults-only',
         attested_by: USER,
+        terms_version: '2026-11-29',
         attested_at: '2026-11-20T00:00:00Z',
       },
       error: null,
@@ -122,6 +125,7 @@ describe('Mira audience attestation route', () => {
       data: {
         audience: 'adults-only',
         attested_by: 'other',
+        terms_version: '2026-11-29',
         attested_at: '2026-11-20T00:00:00Z',
       },
       error: null,
@@ -136,17 +140,20 @@ describe('Mira audience attestation route', () => {
 
   it('records the authenticated actor and server time, never request values', async () => {
     const before = Date.now();
-    await put({ attested: true });
+    await put({ attested: true, termsVersion: '2026-11-29' });
     const [row, options] = mocks.upsert.mock.calls[0]!;
     expect(row).toMatchObject({
       ws_id: WS,
       audience: 'adults-only',
       attested_by: USER,
+      terms_version: '2026-11-29',
     });
     expect(Date.parse(row.attested_at)).toBeGreaterThanOrEqual(before);
     expect(options).toEqual({ onConflict: 'ws_id' });
     for (const body of [
-      { attested: true, attested_by: 'other' },
+      { attested: true },
+      { attested: true, termsVersion: 'obsolete' },
+      { attested: true, termsVersion: '2026-11-29', attested_by: 'other' },
       { attested: 'true' },
       { attested: true, ws_id: 'other' },
       null,
@@ -166,7 +173,9 @@ describe('Mira audience attestation route', () => {
   it('reports a storage failure without claiming success', async () => {
     mocks.upsert.mockResolvedValue({ error: { message: 'synthetic' } });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await put({ attested: true })).status).toBe(500);
+    expect(
+      (await put({ attested: true, termsVersion: '2026-11-29' })).status
+    ).toBe(500);
     error.mockRestore();
   });
 });

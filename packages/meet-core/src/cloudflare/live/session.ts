@@ -9,7 +9,6 @@ import {
   type LiveAssistantEvent,
   liveClientCommandSchema,
 } from '../../features/live-assistant/contracts';
-import { verifyLiveSession } from '../../features/live-assistant/token';
 import { LiveActions } from './actions';
 import type { LiveAudioBatcher } from './audio-batcher';
 import { LiveAudioInput } from './audio-input';
@@ -40,7 +39,12 @@ import { settleTickBilling } from './tick-billing';
 import { replayLiveToolResponses } from './tool-responses';
 import { reportLiveUsage } from './usage-report';
 import { liveWorkspaceAllowed } from './workspace-gate';
-import { requireCurrentPrivateGrant } from './private-grant';
+import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
+import {
+  liveSocketWorkspaceRefusal,
+  liveWorkspaceRefusal,
+  requireCurrentPrivateGrant,
+} from './private-grant';
 import {
   controlWorkspaceReview,
   expireWorkspaceReviews,
@@ -139,22 +143,19 @@ export class MeetLiveDurableObject {
       return result;
     }
     if (path === '/initialize' && request.method === 'POST') {
-      if (this.saved)
-        return new Response('Already initialized', { status: 409 });
-      const input = (await request.json()) as Pick<
-        sessions.SavedSession,
-        | 'claims'
-        | 'identity'
-        | 'timezone'
-        | 'sharedContext'
-        | 'scenarioInstructions'
-        | 'workspace'
-        | 'voice'
-      >;
+      const input =
+        (await request.json()) as sessions.LiveSessionInitialization;
       if (!this.allowed(input))
         return new Response('Meet AI is temporarily unavailable', {
           status: 403,
         });
+      const refusal = await liveWorkspaceRefusal(
+        this.env,
+        input.identity.workspaceId
+      );
+      if (refusal) return refusal;
+      if (this.saved)
+        return new Response('Already initialized', { status: 409 });
       this.saved = {
         ...input,
         sharedContext: '',
@@ -190,26 +191,25 @@ export class MeetLiveDurableObject {
         return new Response('Meet AI is temporarily unavailable', {
           status: 403,
         });
+      const refusal = await liveWorkspaceRefusal(
+        this.env,
+        this.saved.identity.workspaceId
+      );
+      if (refusal) return refusal;
+      if (this.saved.ended)
+        return new Response('Session ended', { status: 410 });
       return Response.json(this.saved.claims);
     }
-    const protocols =
-      request.headers
-        .get('Sec-WebSocket-Protocol')
-        ?.split(',')
-        .map((v) => v.trim()) ?? [];
-    const raw = protocols.find((v) => v.startsWith('auth.'))?.slice(5) ?? '';
-    const claims = verifyLiveSession(raw, this.env.MEET_REALTIME_TOKEN_SECRET);
     const saved = this.saved;
     if (
       !saved ||
-      !claims ||
       saved.ended ||
       this.stopping ||
-      claims.sessionId !== saved.claims.sessionId ||
-      claims.ownerId !== saved.claims.ownerId ||
-      claims.meetingId !== saved.claims.meetingId ||
-      claims.mode !== saved.claims.mode ||
-      (claims.app ?? 'meet') !== (saved.claims.app ?? 'meet')
+      !sessions.matchesLiveSocketTicket(
+        request.headers,
+        saved.claims,
+        this.env.MEET_REALTIME_TOKEN_SECRET
+      )
     )
       return new Response('Unauthorized', { status: 401 });
     if (
@@ -221,7 +221,8 @@ export class MeetLiveDurableObject {
       return new Response('Meet AI is temporarily unavailable', {
         status: 403,
       });
-    await requireCurrentPrivateGrant(this.env, saved);
+    const refusal = await liveSocketWorkspaceRefusal(this.env, saved);
+    if (refusal) return refusal;
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     this.socket?.close(4001, 'Session moved');
@@ -375,8 +376,6 @@ export class MeetLiveDurableObject {
     if (!parsed.success || !this.saved || this.saved.ended || this.stopping)
       return;
     const message = parsed.data;
-    // The gate is checked first on every client turn, including stop: a
-    // denial stops without further provider input and still settles billing.
     const denied = !this.allowed();
     if (denied || message.type === 'stop')
       return this.stop(denied ? 'workspace_not_enabled' : undefined);
@@ -391,10 +390,6 @@ export class MeetLiveDurableObject {
       return;
     }
     if (!this.provider) return;
-    if (!this.allowed()) {
-      await this.stop('workspace_not_enabled');
-      return;
-    }
     if (message.type === 'audio.end') this.audioInput.end(this.provider);
     if (message.type === 'text')
       this.provider.sendRealtimeInput({ text: message.text });
@@ -591,7 +586,6 @@ export class MeetLiveDurableObject {
       await this.finalizeBilling();
       return;
     }
-    // Revoked: end before any recovery or reconnect; stop settles billing.
     if (!this.allowed()) {
       await this.stop('workspace_not_enabled');
       return;
@@ -652,9 +646,14 @@ export class MeetLiveDurableObject {
       }
       if (!this.provider) await this.connect();
       await this.state.storage.setAlarm(Date.now() + 20_000);
-    } catch {
+    } catch (error) {
       if (this.saved.ended) await this.finalizeBilling();
-      else await this.stop('session_unavailable');
+      else
+        await this.stop(
+          error instanceof Error && error.message === MIRA_WORKSPACE_UNAVAILABLE
+            ? 'workspace_not_enabled'
+            : 'session_unavailable'
+        );
     }
   }
   private async stop(detail?: string) {
@@ -664,7 +663,10 @@ export class MeetLiveDurableObject {
     const actionsSettled = this.actions.cancel();
     const messagesSettled = this.incoming.cancel();
     this.audioBatcher?.clear();
-    await drainLiveProvider(this.provider, this.allowed());
+    await drainLiveProvider(
+      this.provider,
+      detail !== 'workspace_not_enabled' && this.allowed()
+    );
     markInterruptedUsage(this.saved);
     ++this.generation;
     this.provider = undefined;

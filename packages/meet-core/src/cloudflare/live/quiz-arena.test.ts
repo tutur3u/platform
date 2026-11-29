@@ -23,11 +23,25 @@ const claims = liveSessionClaimsSchema.parse({
   workspaceAuthority: 'verified-personal',
   expiresAt: Date.now() + 60_000,
 });
+vi.mock('./storage', async (load) => ({
+  ...(await load<typeof import('./storage')>()),
+  liveDatabase: async (_env: unknown, path: string) =>
+    path.startsWith('workspaces?')
+      ? [{ id, creator_id: id, personal: true, deleted: false }]
+      : [
+          {
+            ws_id: id,
+            attested_by: id,
+            audience: 'adults-only',
+            terms_version: '2026-11-29',
+            attested_at: '2026-11-20T00:00:00Z',
+          },
+        ],
+}));
 const identity = { isHost: true, workspaceId: id, displayName: 'Host' };
 const env = {
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-  MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
   MEET_REALTIME_TOKEN_SECRET: 'synthetic-test-token-secret',
   MEET_REALTIME_URL: 'wss://fake-realtime.test',
 } as unknown as Parameters<typeof proposeQuizArenaAction>[0];

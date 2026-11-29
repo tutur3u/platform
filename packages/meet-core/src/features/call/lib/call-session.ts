@@ -56,6 +56,7 @@ export async function getMeetCallSession({
   deviceId,
   service = false,
   readRoomState = false,
+  authorizeNotesSharing = false,
   classroomTools = false,
   maxRoomDurationSeconds = 7200,
   workspaceMember = false,
@@ -82,6 +83,8 @@ export async function getMeetCallSession({
   service?: boolean;
   /** Internal GET /room-state only. Admission and settings writes resolve capacity. */
   readRoomState?: boolean;
+  /** Internal room-state PATCH with current workspace acceptance. */
+  authorizeNotesSharing?: boolean;
   classroomTools?: boolean;
   maxRoomDurationSeconds?: number;
   workspaceMember?: boolean;
@@ -141,7 +144,9 @@ export async function getMeetCallSession({
     ...(participantKind ? { participantKind } : {}),
     avatarUrl,
     displayName,
-    exp: Math.floor((Date.now() + TOKEN_TTL_MS) / 1000),
+    exp: Math.floor(
+      (Date.now() + (authorizeNotesSharing ? 30_000 : TOKEN_TTL_MS)) / 1000
+    ),
     limits: {
       maxRoomDurationSeconds,
       ...capacity,
@@ -161,6 +166,9 @@ export async function getMeetCallSession({
     ...(roomDefaults ? { roomDefaults } : {}),
     scopes: [
       ...getMeetRealtimeScopesForRole(role),
+      ...(role === 'host' && authorizeNotesSharing
+        ? ['meet:notes-sharing']
+        : []),
       ...(coHost && role !== 'host' ? ['class:cohost'] : []),
       ...(service && classroomTools ? [MEET_CLASSROOM_TOOLS_SCOPE] : []),
       ...(service

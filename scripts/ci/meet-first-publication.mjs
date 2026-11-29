@@ -195,7 +195,6 @@ export function inspectMeetFirstArtifact(directory, app, subdomain) {
     assert.ok(
       isDeepStrictEqual(config.vars, {
         MEET_AI_DISABLED: 'true',
-        MEET_AI_ENABLED_WORKSPACE_IDS: '',
         MEET_CLASS_ATTENDANCE_ENABLED: 'false',
         MEET_CLASS_TIMER_ENABLED: 'true',
         MEET_EDUCATION_ENABLED: 'true',
@@ -229,7 +228,6 @@ export function inspectMeetFirstArtifact(directory, app, subdomain) {
     assert.ok(
       isDeepStrictEqual(config.vars, {
         MEET_AI_DISABLED: 'true',
-        MEET_AI_ENABLED_WORKSPACE_IDS: '',
         MEET_CLASS_ATTENDANCE_ENABLED: 'false',
         MEET_CLASS_TIMER_ENABLED: 'true',
         MEET_MEDIA_CLEANUP_DISABLED: 'false',

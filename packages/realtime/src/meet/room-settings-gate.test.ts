@@ -18,11 +18,11 @@ const guest = meetRealtimeTokenPayloadSchema.parse({
   ...base,
   role: 'speaker',
 });
-const listed = {
+const active = {
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-  MEET_AI_ENABLED_WORKSPACE_IDS: ` ${wsId.toUpperCase()} `,
 };
+const accepted = { ...host, scopes: ['meet:notes-sharing'] };
 const status = (result: unknown) =>
   result instanceof Response ? result.status : 'settings';
 
@@ -33,11 +33,11 @@ it('requires a paid call capacity to change class viewer mode through room-state
     limits: { maxPublishers: 50 },
   });
   const patch = { viewersByDefault: true };
-  expect(status(resolveRoomSettingsPatch(patch, undefined, host, listed))).toBe(
+  expect(status(resolveRoomSettingsPatch(patch, undefined, host, active))).toBe(
     403
   );
   expect(
-    resolveRoomSettingsPatch(patch, undefined, paid, listed)
+    resolveRoomSettingsPatch(patch, undefined, paid, active)
   ).toMatchObject(patch);
 });
 
@@ -47,22 +47,6 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
       { MEET_AI_DISABLED: 'true' },
       { MEET_AI_DISABLED: 'garbage' },
       { MEET_AI_DISABLED_WORKSPACE_IDS: wsId },
-      {
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS: 'x',
-      },
-      {
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS: `x, ${wsId}`,
-      },
-      {
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS: '',
-      },
-      {
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS: '*',
-      },
       {},
       undefined,
     ]) {
@@ -71,7 +55,7 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
         { shareNotesAfterMeeting: true },
       ])
         expect(
-          status(resolveRoomSettingsPatch(body, undefined, host, env))
+          status(resolveRoomSettingsPatch(body, undefined, accepted, env))
         ).toBe(403);
     }
   });
@@ -107,16 +91,28 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
     );
     expect(result).toBeInstanceOf(Response);
     if (result instanceof Response)
-      expect(await result.text()).toBe('Meet AI is temporarily unavailable');
+      expect(await result.json()).toMatchObject({
+        code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
+      });
   });
-  it('allows enabling only for an explicitly listed workspace', () => {
+  it('requires server authorization for the write', () => {
     expect(
-      resolveRoomSettingsPatch({ shareNotes: true }, undefined, host, listed)
+      resolveRoomSettingsPatch(
+        { shareNotes: true },
+        undefined,
+        accepted,
+        active
+      )
     ).toMatchObject({ shareNotes: true });
     expect(
       status(
-        resolveRoomSettingsPatch({ shareNotes: true }, undefined, host, {
-          ...listed,
+        resolveRoomSettingsPatch({ shareNotes: true }, undefined, host, active)
+      )
+    ).toBe(403);
+    expect(
+      status(
+        resolveRoomSettingsPatch({ shareNotes: true }, undefined, accepted, {
+          ...active,
           MEET_AI_DISABLED: 'true',
         })
       )
@@ -140,25 +136,18 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
   it('keeps the host-only and validation rules', () => {
     expect(
       status(
-        resolveRoomSettingsPatch({ saveChat: true }, undefined, guest, listed)
+        resolveRoomSettingsPatch({ saveChat: true }, undefined, guest, active)
       )
     ).toBe(403);
     expect(
       status(
-        resolveRoomSettingsPatch({ shareNotes: 'yes' }, undefined, host, listed)
+        resolveRoomSettingsPatch({ shareNotes: 'yes' }, undefined, host, active)
       )
     ).toBe(400);
   });
-  it('derives command eligibility from the injected binding only', () => {
-    const message = { type: 'presence.join' as const };
-    expect(roomCommand(message, host, listed).notesEligible).toBe(true);
-    expect(roomCommand(message, host, undefined).notesEligible).toBe(false);
-    expect(roomCommand(message, host, {}).notesEligible).toBe(false);
+  it('never allows enable through a browser socket', () => {
     expect(
-      roomCommand(message, host, {
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS: 'x',
-      }).notesEligible
-    ).toBe(false);
+      roomCommand({ type: 'presence.join' }, accepted, active).notesEligible
+    ).toBeUndefined();
   });
 });

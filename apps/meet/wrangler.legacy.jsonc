@@ -56,7 +56,6 @@
     "MEET_REALTIME_URL": "wss://meet-realtime.tuturuuu.com/realtime",
     "PARLEY_APP_URL": "https://parley.tuturuuu.com",
     "MEET_AI_DISABLED": "true",
-    "MEET_AI_ENABLED_WORKSPACE_IDS": "",
     "MEET_CLASS_ATTENDANCE_ENABLED": "false",
     "MEET_CLASS_TIMER_ENABLED": "true",
   },

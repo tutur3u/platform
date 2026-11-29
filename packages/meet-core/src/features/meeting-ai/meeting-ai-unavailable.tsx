@@ -10,6 +10,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
+import { MiraWorkspaceOff } from '../live-assistant/mira-workspace-off';
 
 /** Mirrors `MeetTranscriptUnavailableReason` from the state response. */
 type UnavailableReason = 'disabled' | 'workspace' | 'audience' | 'error';
@@ -33,9 +34,11 @@ const icons: Record<UnavailableReason, typeof Lock> = {
 export function MeetingAiUnavailable({
   block,
   onRetry,
+  wsId,
   retrying = false,
 }: {
   block: MeetingAiBlock;
+  wsId?: string;
   onRetry?: () => void;
   retrying?: boolean;
 }) {
@@ -73,7 +76,11 @@ export function MeetingAiUnavailable({
         {title}
       </AlertTitle>
       <AlertDescription className="text-muted-foreground">
-        <p>{body}</p>
+        {reason === 'audience' && wsId ? (
+          <MiraWorkspaceOff wsId={wsId} />
+        ) : (
+          <p>{body}</p>
+        )}
         {retryable && (
           <Button
             type="button"

@@ -91,6 +91,9 @@ export function useSetMiraAudience(wsId: string, onFailed: () => void) {
       }));
       void client.invalidateQueries({ queryKey: ['mira-private-choice'] });
       void client.invalidateQueries({ queryKey: ['room-mira-consent'] });
+      void client.invalidateQueries({
+        queryKey: ['meet-ai', actor.actorId, wsId],
+      });
     },
   });
 }

@@ -2519,112 +2519,34 @@ do not grant permission to transfer a Gemini key to a new destination.
 
 ### Meet AI availability and kill switch
 
-Product decision (3 November 2026): Meet AI is **default-off** and
-**allowlist-only**. A workspace gets Meet AI only when its id is explicitly
-listed in `MEET_AI_ENABLED_WORKSPACE_IDS` and no other control denies it; a
-missing or empty allowlist denies every workspace. Protected workspaces are configured
-through the server-only `MEET_AI_PROTECTED_WORKSPACE_IDS` secret. Code subtracts
-protected ids before any pilot control; missing, empty or malformed protection
-configuration denies every workspace. Never store real protected ids in source.
-This supersedes the
-2 November default-allow decision (#7410). Credit admission, authentication,
-workspace membership, host permissions and billing are unchanged and still
-apply to allowed workspaces.
+Product decision (29 November 2026). Meet AI is off until the meeting
+workspace's current owner accepts the Mira risks and terms in **Meeting
+settings → Mira**. The existing workspace 18+ declaration records that
+workspace choice with the accepted terms version. Age-only, withdrawn, unreadable,
+obsolete-version, and former-owner declarations deny new AI work. The workspace is resolved from the stored meeting, including
+when the route uses a handle or the Personal alias.
 
-Every check uses the canonical workspace UUID stored on the meeting row
-(personal, handle and id lookups resolve first), never the request spelling.
-The gate rejects noncanonical ids, including uppercase, padding, braces,
-no-hyphen and `urn:uuid:` forms, and runs before any
-database write, credit reservation or provider call. Scope:
-
-| Surface | Gated |
+| Surface | What the workspace decision covers |
 | --- | --- |
-| Transcription and notes | Session start/finish/sharing and audio chunks (`/api/meet-ai/:wsId/:meetingId`, `/chunks`) |
-| Live assistant (it transcribes audio) | `/api/meet-live` start and resume, its review route, and the Durable Object `/initialize`, `/control` resume, `/workspace-review`, the `/live-connect` upgrade, provider reconnect and alarm reconnect |
-| Note sharing | Turning `shareNotes` or `shareNotesAfterMeeting` on, at the authoritative write (`room.settings.update` and the room-state PATCH). Turning sharing off is always allowed |
-| Assistant writes | Assistant generation, personal assistant and review POSTs (including approve, deny, share, discard), and creating follow-ups from notes. The web `/api/v1/workspaces/:wsId/meetings/:meetingId/assistant*` routes forward to these Meet routes |
-| Legacy web transcription | `apps/web` `/api/ai/meetings/transcription` uses the same gate through its server-only adapter |
-| Legacy web summary | `apps/web` `/api/ai/meetings/summary` always answers 403 `LEGACY_MEETING_AI_DISABLED` before any work |
-| Meet Worker `/api` fallback | `/api/ai/meetings` and everything below it (case-, slash- and percent-encoding-insensitive) answer 403 `MEET_AI_WORKSPACE_NOT_ENABLED` and are never forwarded to `apps/web`, with no exceptions |
+| Transcription and notes | Transcript start, host-mix and per-speaker uploads, live note drafts, final notes, and AI follow-ups. The host's entitlement and credits and the existing participant consent checks still apply where the feature uses them. |
+| Room and Private Mira | Room chat, review continuations, private chat, document and activity assistance, and Private Live start, resume and provider connections. The existing account and per-meeting choices are still required. |
+| Notes sharing | Hosts enable live or post-call sharing through the Meet API. The realtime Worker requires a short-lived signed authorization for that write. Hosts can turn sharing off through the call socket. |
+| Legacy Web meeting AI | The Web transcription and summary routes remain retired. Meet handles active AI requests. |
+| Parley | Room transcription stays off. Mira uses its existing Parley account and room rules with recorded workspace acceptance. |
 
-Never gated, so existing sessions can always end and settle: Live stop, cleanup
-and billing settlement. Reads (state, transcripts, notes, assistant GETs) keep
-their existing participant rules. Parley scenario sessions skip only the pilot allowlist and denylist. They obey
-the kill switch and protected-workspace deny, including missing configuration.
+Existing transcript and note reads keep their sharing permissions. Live stop,
+cleanup and billing settlement stay available. The operator shutdown and
+protected-tenant controls apply to both Workers. A `contained` release sets
+`MEET_AI_DISABLED=true`. A `paid-and-staff` release lifts that stop and
+requires the provider and protected-workspace secrets. An operator can also
+exclude a workspace through `MEET_AI_DISABLED_WORKSPACE_IDS`. Both Workers
+must be from the qualified release for in-call notes sharing.
 
-Meet production (`meet.tuturuuu.com`) is the Cloudflare Worker `tuturuuu-meet`,
-not a Vercel deployment. Configure the following **server-only** controls on
-each gate runtime: the `tuturuuu-meet` Worker (including its Live Durable Object),
-the Meet realtime room Worker, and the web app. Never use public env variables.
-Checks run in this order; the first match wins:
-
-| Order | Control | Behavior |
-| --- | --- | --- |
-| 1 | `MEET_AI_KILL_SWITCH` (operator shutdown secret) | On the `tuturuuu-meet` Worker (including its Live Durable Object) and the Meet realtime room Worker, present with any value, including blank, denies every workspace before any other check. Delete the secret to lift it. The Web notes-voice and legacy transcription adapters do not forward it; use `MEET_AI_DISABLED` there. |
-| 2 | `MEET_AI_DISABLED` (kill switch) | Only the exact strings `false` or `0` move on. Any other value, including unset, blank, `False`, a value with whitespace or a non-string, denies every workspace. |
-| 3 | Workspace id | Only a canonical lowercase hyphenated UUID from the stored meeting is accepted. Missing, blank or noncanonical ids deny. |
-| 4 | `MEET_AI_PROTECTED_WORKSPACE_IDS` | Required nonempty comma/whitespace-separated UUID secret. Listed ids are always denied. Missing, blank, malformed or non-string configuration denies every workspace, including Parley. |
-| 5 | `MEET_AI_DISABLED_WORKSPACE_IDS` | Optional comma/whitespace-separated UUID deny list, case-insensitive. A listed workspace is denied; any malformed entry (including `*`) or a non-string value denies every workspace. Unset or blank moves on. |
-| 6 | `MEET_AI_ALL_WORKSPACES` | Reviewed allow-all opt-in (decision 20 November 2026). Only the exact value `reviewed-allow-all-2026-11-20` allows every workspace that passed rows 1-5. Unset or blank moves on. Any other value (including `*`, `true` or `1`) denies every workspace and is logged once per isolate. Changing what it admits requires a new reviewed value. |
-| 7 | `MEET_AI_ENABLED_WORKSPACE_IDS` | Comma/whitespace-separated UUID allowlist, case-insensitive. Non-string, `*` or any non-UUID entry denies every workspace, even with the opt-in, and is logged once per isolate (`[meet-ai-gate]`, no ids). Missing or blank admits no listed ids. `*` is **not** an allow-all value. |
-| 8 | Opt-in or allowlist match | Allow; existing credit checks still apply. |
-
-The Worker and room DO read only injected bindings, never ambient `process.env`.
-If the Meet Worker cannot read its Cloudflare context, the gate fails closed as
-if the kill switch were on. The server-only web adapter reads server env on
-Vercel; injected bindings win per control (including malformed values). A
-deployment with no controls denies every workspace. Denials retain existing
-HTTP 403/error codes and report "Meet AI is temporarily unavailable". Stop,
-cleanup and billing settlement remain available while disabled.
-
-Set `MEET_AI_PROTECTED_WORKSPACE_IDS` on every gate runtime (including Parley)
-before enabling AI; retain every protected workspace in that secret. Protected ids are always
-subtracted from the effective allowlist.
-
-Post-deploy realtime checks default to asserting 403 for enabling live and
-post-call note sharing, and success for disabling both. Only set
-`MEET_CHECK_NOTES_CANARY_WS_ID` to exercise enable paths: use a dedicated fake
-UUID with no database row, allowlisted on the realtime Worker only, never on
-Meet. Never allowlist a real workspace to satisfy a deploy check. An empty
-`MEET_AI_ENABLED_WORKSPACE_IDS` secret is the expected production default.
-`MEET_AI_ALL_WORKSPACES` is set only as a release-time Worker secret; the
-containment check rejects it in source deploy configs. Mira eligibility,
-billing and the 18+ setting are described in
-[Meet Live assistants](/platform/features/meet-live-assistants).
-
-For operators: to enable Meet AI for a workspace, add its id to
-`MEET_AI_ENABLED_WORKSPACE_IDS` on **all three surfaces**. To stop AI, set
-`MEET_AI_DISABLED=true` on all three surfaces. To exclude specific workspaces,
-set the same `MEET_AI_DISABLED_WORKSPACE_IDS` list on each. Removing or blanking
-the allowlist turns Meet AI off; it never widens access.
-
-Source deploy configs for both the Meet and realtime Workers carry
-`MEET_AI_DISABLED="false"` and an empty allowlist. `MEET_AI_RELEASE` in
-`meet-cloudflare.yaml` decides what deploys: `contained` (the default)
-overrides `MEET_AI_DISABLED` to `true` on both Workers, and `paid-and-staff`
-keeps it `false` and requires the reviewed `MEET_AI_ALL_WORKSPACES` secret on
-both `tuturuuu-meet` and `tuturuuu-meet-realtime`. Provision the same reviewed
-value on both workers before publishing. Realtime enforces the workspace
-gate when a host enables live or after-meeting note sharing. The production
-publication preflight checks both secret names, and its smoke test enables and
-revokes sharing in a synthetic paid-release room. After publishing, toggle
-after-meeting sharing on and off in a disposable eligible room and verify
-that a protected or denied workspace still cannot enable it. `scripts/check-meet-ai-containment.js` enforces in CI that
-`MEET_AI_DISABLED` is exactly `"true"` or `"false"`, the allowlist is empty,
-`MEET_AI_ALL_WORKSPACES` never appears in source, and the deny and protected
-secrets are required. Its `CONTAINMENT_IN_FORCE` flag (off) would require
-`"true"` again; changing it is a reviewed change. The release operator must read
-back vars after every Meet deploy. Real secret values are provisioned separately.
+Regression coverage exercises the [transcription and notes entry points](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/server/chunks-gate.test.ts),
+[workspace authority](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts),
+and [Private Live grants](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/cloudflare/live/workspace-gate.test.ts).
 
 ### Transcript and notes availability
-
-The Meet AI gate above is necessary but not sufficient for room-wide
-transcription. The host's browser mixes every participant's audio, so the
-transcript and post-call notes are also gated in code, separately from the
-Worker vars. `readMeetTranscriptionAvailability`
-(`packages/meet-core/src/features/meeting-ai/server/transcription-availability.ts`)
-is the single source of that decision for the state read, the meet-ai POST
-routes and the consent notice.
 
 Decision (29 November 2026): from `lg` up, the control bar's clocks end with
 the meeting workspace's plan badge (Free, Plus, Pro or Enterprise, in the
@@ -2638,16 +2560,16 @@ nothing beside it moves. Included features describe the plan only; account,
 consent and room gates still apply. Coverage:
 `packages/meet-core/src/features/call/components/meeting-tier-badge.test.tsx`.
 
-Decision (23 November 2026): the transcript and notes are on for every
-workspace the Meet AI gate admits, under the paid-and-staff entitlement model.
-Checks run in this order, and the first failure wins:
+The host's browser mixes every participant's audio in room capture.
+`readMeetTranscriptionAvailability` supplies the workspace decision to the
+state response, Meet AI mutations, and the consent notice. Checks run in
+this order:
 
-1. `MEET_AI_DISABLED` on the Meet Worker is exactly `false` or `0`.
-2. The workspace passes the full Meet AI gate above. A `paid-and-staff` release
-   admits every workspace through the reviewed `MEET_AI_ALL_WORKSPACES` opt-in;
-   protected and denylisted workspaces stay off. No other wildcard exists.
-3. The workspace has a stored 18+ audience attestation.
-4. Paid work (start, audio chunks, notes, live drafts) checks the host's
+1. The deployment is enabled and the canonical workspace passes the operator
+   shutdown and protected-tenant controls.
+2. The current workspace owner has recorded the 18+ declaration and accepted
+   the current Mira terms.
+3. Paid work (start, audio chunks, notes, live drafts) checks the host's
    entitlement with the room Mira rule (`readMiraDemoAuthority`). The host must
    be a workspace member, and either verified @tuturuuu.com staff or a Plus,
    Pro or Enterprise Personal plan while `MEET_PAID_TIER_HOSTING_ENABLED` is
@@ -2656,7 +2578,7 @@ Checks run in this order, and the first failure wins:
    root workspace (`00000000-0000-0000-0000-000000000000`); paid hosts charge
    the meeting workspace. Only the meeting host can start or submit audio, so
    guests never pay.
-5. Per audio chunk: the chunk's session is the one the room shows as
+4. Per audio chunk: the chunk's session is the one the room shows as
    recording, the consent fence below is ready, and every source account has a
    current Allow. Every clip must name its speaker account and source kind;
    unattributed audio is refused. This runs before any limiter, credit, row or
@@ -2783,11 +2705,6 @@ Operating requirements:
   while a transcript runs or a choice is needed, else every 20 seconds; Room
   Mira every 10 seconds; the board list every 15 seconds while it is on screen;
   a visible classroom pane every 3 seconds. Hidden tabs do not poll.
-- `tuturuuu-meet-realtime` has no `MEET_AI_ALL_WORKSPACES` secret, so its
-  room settings gate admits only allowlisted workspaces. Turning on post-call
-  note sharing stays denied for other workspaces until that secret is
-  provisioned on the room Worker. The host's own notes and the transcript are
-  unaffected.
 - Follow-up tasks and events created from notes keep their own gate in
   `followup-create.ts`.
 
@@ -2795,20 +2712,14 @@ To stop the transcript, release with `MEET_AI_RELEASE=contained`, or deny the
 workspace through `MEET_AI_DISABLED_WORKSPACE_IDS`. Either control closes
 chunks and notes at the next request.
 
-A live call that shows "Meet AI is temporarily unavailable." and "No transcript
-yet." with the kill switch lifted is this code gate, not the Worker vars. A
-paid-and-staff release sets `MEET_AI_DISABLED=false` and the allow-all secret
-only on `tuturuuu-meet`; Private Mira passes because it reads the Meet AI gate
-directly.
-
 The state response carries `unavailableReason`, and the panel explains each
 reason instead of a generic message:
 
 | Reason | Meaning | Who can change it |
 | --- | --- | --- |
 | `disabled` | A Tuturuuu deployment or security switch keeps it off everywhere | Tuturuuu administrators (a reviewed release) |
-| `workspace` | The workspace is protected, denylisted or not admitted by the Meet AI gate | Tuturuuu administrators |
-| `audience` | The workspace has no stored 18+ audience attestation | The workspace owner, in **Meeting settings → Mira** |
+| `workspace` | The workspace is protected or denied by operator controls | Tuturuuu administrators |
+| `audience` | The workspace owner has not accepted Mira risks and terms | The workspace owner, in **Meeting settings → Mira** |
 | `error` | The availability check failed | Anyone: **Try again** |
 
 A failed state read also shows **Try again**. Unavailable workspaces hide Start,
@@ -2834,8 +2745,7 @@ session ends, even after leaving. The older socket `transcription.state` and
 
 Regression coverage: `room-transcript-consent.test.ts` (`packages/realtime`),
 `transcript-consent/route.test.ts`, `meeting-ai-unavailable.test.tsx`,
-`sessions.test.ts`, `sessions-indicator.test.ts`, `transcription-availability.test.ts` (every workspace under the reviewed
-opt-in, non-allowlisted workspaces off without it, 18+), `transcript-fence.test.ts`,
+`sessions.test.ts`, `sessions-indicator.test.ts`, `transcription-availability.test.ts` (every workspace under the owner acceptance, missing or unreadable acceptance, 18+), `transcript-fence.test.ts`,
 `chunks-fence.test.ts`, `audio-input.test.ts` (unattributed audio refused), `transcript-authority.test.ts` (free accounts refused,
 staff root billing), `credit-admission.test.ts`, `containment.test.ts`,
 `phase-a-denial.test.ts`, `check-meet-ai-containment.test.js`,

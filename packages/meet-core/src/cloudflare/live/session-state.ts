@@ -2,6 +2,7 @@ import type { DurableObjectStorage } from '@cloudflare/workers-types';
 import { z } from 'zod';
 import type { LiveContextJournal } from '../../features/live-assistant/context';
 import type { LiveSessionClaims } from '../../features/live-assistant/contracts';
+import { verifyLiveSession } from '../../features/live-assistant/token';
 import type { LiveBillingState } from './billing';
 import { type LiveProposal, proposalSchema } from './reviews';
 import type { LiveRoomIdentity } from './room';
@@ -71,5 +72,39 @@ export function liveRecoveryExpired(saved: SavedSession, now = Date.now()) {
   return (
     saved.disconnectedRecoveryDeadline !== undefined &&
     now >= saved.disconnectedRecoveryDeadline
+  );
+}
+
+/** Input from the trusted Meet Live session initializer. */
+export type LiveSessionInitialization = Pick<
+  SavedSession,
+  | 'claims'
+  | 'identity'
+  | 'timezone'
+  | 'sharedContext'
+  | 'scenarioInstructions'
+  | 'workspace'
+  | 'voice'
+>;
+
+export function matchesLiveSocketTicket(
+  headers: Headers,
+  saved: LiveSessionClaims,
+  secret: string
+) {
+  const protocols = headers.get('Sec-WebSocket-Protocol')?.split(',') ?? [];
+  const raw =
+    protocols
+      .map((value) => value.trim())
+      .find((value) => value.startsWith('auth.'))
+      ?.slice(5) ?? '';
+  const claims = verifyLiveSession(raw, secret);
+  return (
+    claims !== null &&
+    claims.sessionId === saved.sessionId &&
+    claims.ownerId === saved.ownerId &&
+    claims.meetingId === saved.meetingId &&
+    claims.mode === saved.mode &&
+    (claims.app ?? 'meet') === (saved.app ?? 'meet')
   );
 }

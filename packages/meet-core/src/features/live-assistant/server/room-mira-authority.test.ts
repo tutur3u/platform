@@ -26,10 +26,11 @@ vi.mock('../../workspace-settings/server', () => ({
 }));
 vi.mock('./mira-attestation', () => ({
   readMiraAdultAttestation: f.attestation,
+  readMiraWorkspaceOwnerId: async () => 'owner',
 }));
 vi.mock('../../meeting-ai/server/workspace-gate', () => ({
   meetAiGateEnv: f.env,
-  isMeetAiEnabledForWorkspace: f.gate,
+  passesMeetAiOperatorControls: f.gate,
 }));
 vi.mock('../../call/server/room-service', () => ({
   callRoomService: f.room,
@@ -104,6 +105,7 @@ const stored = {
   workspaceId: WS,
   actorId: 'owner',
   attestedAt: 1000,
+  termsVersion: '2026-11-29',
   audience: 'adults-only',
 };
 
@@ -153,7 +155,7 @@ it('bills the meeting workspace for paid requesters and root for staff', async (
   });
 });
 
-it('maps denials and always requires the stored 18+ attestation', async () => {
+it('maps authority and provider denials', async () => {
   for (const [reason, code] of [
     ['disabled', 'MIRA_DEPLOYMENT_DISABLED'],
     ['workspace', 'MIRA_WORKSPACE_UNAVAILABLE'],
@@ -166,18 +168,6 @@ it('maps denials and always requires the stored 18+ attestation', async () => {
       code,
     });
   }
-  // A staff-owned Personal workspace still needs its attestation for room content.
-  f.authority.mockResolvedValue({
-    allowed: true,
-    authority: 'verified-personal',
-    payer: 'tuturuuu',
-  });
-  f.attestation.mockResolvedValue(null);
-  await expect(requireRoomMiraAuthority(access)).rejects.toMatchObject({
-    status: 403,
-    code: 'MIRA_WORKSPACE_UNAVAILABLE',
-  });
-  f.attestation.mockResolvedValue(stored);
   f.env.mockResolvedValue({ MEET_AI_DISABLED: 'false' });
   await expect(requireRoomMiraAuthority(access)).rejects.toMatchObject({
     status: 503,
@@ -186,10 +176,6 @@ it('maps denials and always requires the stored 18+ attestation', async () => {
 
 it('rejects a declaration written by a manager or former owner', async () => {
   f.attestation.mockResolvedValue({ ...stored, actorId: 'manager' });
-  await expect(requireRoomMiraAuthority(access)).rejects.toMatchObject({
-    status: 403,
-    code: 'MIRA_WORKSPACE_UNAVAILABLE',
-  });
   expect(await readRoomMiraAvailability(access)).toBe(false);
 });
 

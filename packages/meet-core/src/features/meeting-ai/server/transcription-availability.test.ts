@@ -14,7 +14,6 @@ vi.mock('../../live-assistant/server/mira-attestation', () => ({
   readMiraWorkspaceOwnerId: mocks.owner,
 }));
 
-import { MEET_AI_ALL_WORKSPACES_REVIEWED } from '@tuturuuu/realtime/meet';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
 
@@ -25,14 +24,13 @@ const attested = (workspaceId: string) => ({
   workspaceId,
   actorId: OWNER,
   attestedAt: 1,
+  termsVersion: '2026-11-29',
   audience: 'adults-only',
 });
-/** The production frontend release: kill switch lifted, reviewed allow-all. */
+/** The production frontend release: operator shutdown lifted. */
 const RELEASED = {
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: PROTECTED,
-  MEET_AI_ENABLED_WORKSPACE_IDS: '',
-  MEET_AI_ALL_WORKSPACES: MEET_AI_ALL_WORKSPACES_REVIEWED,
 };
 const withEnv = (env: object | undefined) =>
   mocks.context.mockResolvedValue({ env });
@@ -45,38 +43,12 @@ beforeEach(() => {
 });
 
 describe('meeting transcript availability', () => {
-  it('opens for any workspace the reviewed allow-all opt-in admits', async () => {
+  it('opens for workspaces with owner acceptance', async () => {
     withEnv(RELEASED);
     for (const wsId of [ROOT_WORKSPACE_ID, CUSTOMER])
       expect(await readMeetTranscriptionAvailability(wsId)).toEqual({
         available: true,
       });
-  });
-
-  it('keeps a non-allowlisted workspace off without the reviewed opt-in', async () => {
-    withEnv({ ...RELEASED, MEET_AI_ALL_WORKSPACES: undefined });
-    expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
-      available: false,
-      reason: 'workspace',
-    });
-    for (const MEET_AI_ALL_WORKSPACES of ['*', 'true', '1', 'reviewed']) {
-      withEnv({ ...RELEASED, MEET_AI_ALL_WORKSPACES });
-      expect(await readMeetTranscriptionAvailability(CUSTOMER)).toMatchObject({
-        reason: 'workspace',
-      });
-    }
-    expect(mocks.attestation).not.toHaveBeenCalled();
-  });
-
-  it('opens an allowlisted workspace without the opt-in', async () => {
-    withEnv({
-      ...RELEASED,
-      MEET_AI_ALL_WORKSPACES: undefined,
-      MEET_AI_ENABLED_WORKSPACE_IDS: CUSTOMER,
-    });
-    expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
-      available: true,
-    });
   });
 
   it.each([
@@ -122,6 +94,20 @@ describe('meeting transcript availability', () => {
     expect(
       await readMeetTranscriptionAvailability(ROOT_WORKSPACE_ID)
     ).toMatchObject({ reason: 'audience' });
+  });
+
+  it('requires the exact accepted terms version on an otherwise valid adult declaration', async () => {
+    withEnv(RELEASED);
+    for (const termsVersion of [undefined, null, 'old-version']) {
+      mocks.attestation.mockResolvedValue({
+        ...attested(CUSTOMER),
+        termsVersion,
+      });
+      expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
+        available: false,
+        reason: 'audience',
+      });
+    }
   });
 
   it('ignores a declaration not recorded by the current owner', async () => {

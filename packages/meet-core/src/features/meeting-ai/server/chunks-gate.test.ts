@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   speaker: vi.fn(),
   write: vi.fn(),
+  attestation: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 // Limiter behavior is covered by usage-limit and chunks-limit tests.
@@ -42,12 +43,18 @@ vi.mock('./transcript-speaker', () => ({
 }));
 vi.mock('@tuturuuu/ai/meetings/gemini', () => ({}));
 
+vi.mock('../../live-assistant/server/mira-attestation', () => ({
+  readMiraAdultAttestation: mocks.attestation,
+  readMiraWorkspaceOwnerId: async () => 'actor',
+}));
+
 import { meetAiResponse } from './access';
 import { transcribeMeetChunk } from './chunks';
+import { changeMeetAi } from './sessions';
 
 const meetingId = '00000000-0000-4000-8000-000000000001';
-const listed = '00000000-0000-4000-8000-0000000000aa';
-const unlisted = '00000000-0000-4000-8000-0000000000bb';
+const other = '00000000-0000-4000-8000-0000000000aa';
+const workspaceId = '00000000-0000-4000-8000-0000000000bb';
 const params = (wsId: string) => ({
   params: Promise.resolve({ wsId, meetingId }),
 });
@@ -69,12 +76,11 @@ const upload = () => {
     }
   );
 };
-const bind = (value?: string) =>
+const bind = (enabled = true) =>
   mocks.cloudflare.mockResolvedValue({
     env: {
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: value,
-      MEET_AI_DISABLED: value ? undefined : 'true',
+      MEET_AI_DISABLED: enabled ? 'false' : 'true',
     },
   });
 
@@ -83,15 +89,17 @@ describe('chunk upload workspace gate (real access path)', () => {
     vi.resetAllMocks();
     mocks.user.mockResolvedValue({ id: 'actor' });
     mocks.admin.mockResolvedValue({ from: mocks.from });
+    bind();
+    mocks.attestation.mockResolvedValue(null);
     mocks.resolve.mockImplementation(async ({ wsId }) =>
-      wsId === 'personal' ? listed : wsId
+      wsId === 'personal' ? other : wsId
     );
     mocks.membership.mockResolvedValue({ ok: true });
     const query = {
       select: vi.fn(),
       eq: vi.fn(),
       maybeSingle: vi.fn().mockResolvedValue({
-        data: { id: meetingId, creator_id: 'actor', ws_id: unlisted },
+        data: { id: meetingId, creator_id: 'actor', ws_id: workspaceId },
         error: null,
       }),
       insert: mocks.write,
@@ -105,15 +113,17 @@ describe('chunk upload workspace gate (real access path)', () => {
   });
 
   it.each([
-    ['kill switch', undefined],
-    ['kill switch with blank legacy list', ''],
-    ['not listed', listed],
+    ['kill switch', false, false],
+    ['missing acceptance', true, false],
+    ['unreadable acceptance', true, true],
   ])(
     'denies %s with zero database writes and zero provider calls',
-    async (_label, allowlist) => {
-      bind(allowlist);
+    async (_label, enabled, unreadable) => {
+      bind(enabled);
+      if (unreadable)
+        mocks.attestation.mockRejectedValue(new Error('lookup failed'));
       const response = await meetAiResponse(() =>
-        transcribeMeetChunk(upload(), params(unlisted))
+        transcribeMeetChunk(upload(), params(workspaceId))
       );
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({
@@ -127,8 +137,51 @@ describe('chunk upload workspace gate (real access path)', () => {
     }
   );
 
+  it.each(['start', 'draft', 'finish'])(
+    'denies the %s notes operation with missing or unreadable acceptance',
+    async (action) => {
+      for (const unavailable of ['missing', 'unreadable']) {
+        if (unavailable === 'unreadable')
+          mocks.attestation.mockRejectedValue(new Error('lookup failed'));
+        const request = new Request('https://meet.tuturuuu.com/api/meet-ai/x', {
+          method: 'POST',
+          headers: { origin: 'https://meet.tuturuuu.com' },
+          body: JSON.stringify({ action, sessionId: meetingId }),
+        });
+        const response = await meetAiResponse(() =>
+          changeMeetAi(request, params(workspaceId))
+        );
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({
+          code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
+        });
+      }
+      expect(mocks.write).not.toHaveBeenCalled();
+      expect(mocks.credits).not.toHaveBeenCalled();
+      expect(mocks.generate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('passes a workspace with owner acceptance to the existing per-user consent gate', async () => {
+    mocks.attestation.mockResolvedValue({
+      workspaceId,
+      actorId: 'actor',
+      attestedAt: 1000,
+      termsVersion: '2026-11-29',
+      audience: 'adults-only',
+    });
+    const consent = vi.fn(async () => {
+      throw new Error('test consent boundary');
+    });
+    await expect(
+      transcribeMeetChunk(upload(), params(workspaceId), consent)
+    ).rejects.toThrow('test consent boundary');
+    expect(consent).toHaveBeenCalledWith('actor');
+    expect(mocks.credits).not.toHaveBeenCalled();
+  });
+
   it('fails closed on meeting lookup failure, including a personal lookup', async () => {
-    bind(` ${listed} , ${listed}`);
+    bind();
     const query = {
       select: vi.fn(),
       eq: vi.fn(),
@@ -139,7 +192,7 @@ describe('chunk upload workspace gate (real access path)', () => {
     query.select.mockReturnValue(query);
     query.eq.mockReturnValue(query);
     mocks.from.mockReturnValue(query);
-    for (const wsId of [listed, 'personal']) {
+    for (const wsId of [other, 'personal']) {
       const response = await meetAiResponse(() =>
         transcribeMeetChunk(upload(), params(wsId))
       );

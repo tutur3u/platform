@@ -180,7 +180,13 @@ export async function POST(
       };
     }
     if (command.action !== 'stop' && !authority?.allowed)
-      throw new MeetCallAccessError(403, 'Meet AI is temporarily unavailable');
+      throw new MeetCallAccessError(
+        403,
+        'Meet AI is temporarily unavailable',
+        authority?.reason === 'workspace'
+          ? 'MIRA_WORKSPACE_UNAVAILABLE'
+          : undefined
+      );
     if (
       !env.MEET_LIVE ||
       (command.action !== 'stop' && !env.GOOGLE_GENERATIVE_AI_API_KEY)

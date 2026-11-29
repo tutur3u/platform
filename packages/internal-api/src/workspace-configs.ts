@@ -216,7 +216,10 @@ export async function getWorkspaceUsersDatabaseFilterSettings(
   };
 }
 
-/** Meet Mira 18+ audience attestation as shown to workspace settings managers. */
+/** Version of the workspace Mira risks and terms shown before accepting. */
+export const MIRA_WORKSPACE_TERMS_VERSION = '2026-11-29';
+
+/** Meet Mira workspace acceptance as shown to workspace settings managers. */
 export type MiraAudienceAttestation = {
   attested: boolean;
   attestedAt: string | null;
@@ -245,7 +248,11 @@ export async function updateMiraAudienceAttestation(
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ attested }),
+      body: JSON.stringify(
+        attested
+          ? { attested, termsVersion: MIRA_WORKSPACE_TERMS_VERSION }
+          : { attested }
+      ),
     }
   );
 }

@@ -94,6 +94,7 @@ export function MeetingAiPanel({
     <>
       <MeetingAiStatusBar
         status={status}
+        wsId={ai.wsId}
         canManage={canManage}
         inCall={inCall}
         busy={ai.busy || choose.isPending}

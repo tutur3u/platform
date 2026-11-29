@@ -1,5 +1,5 @@
 import {
-  isMeetAiEnabledForWorkspace,
+  passesMeetAiOperatorControls,
   type MeetAiGateEnv,
 } from './ai-workspace-gate';
 import { meetClassFeatures } from './class-features';
@@ -43,11 +43,16 @@ export function resolveRoomSettingsPatch(
     return new Response('Room capacity exceeds plan', { status: 403 });
   if (
     enablesNoteSharing(body as Parameters<typeof enablesNoteSharing>[0]) &&
-    !isMeetAiEnabledForWorkspace(token.wsId, env)
+    (!token.scopes.includes('meet:notes-sharing') ||
+      !passesMeetAiOperatorControls(token.wsId, env))
   )
-    return new Response('Meet AI is temporarily unavailable', {
-      status: 403,
-    });
+    return Response.json(
+      {
+        code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
+        error: 'Meet AI is temporarily unavailable',
+      },
+      { status: 403 }
+    );
   const { eventMode: _, ...settings } = patch.data;
   return stampMeetJoinQr(
     settings,
@@ -56,7 +61,7 @@ export function resolveRoomSettingsPatch(
   );
 }
 
-/** A room command carrying the workspace's Meet AI eligibility for the host controls. */
+/** Browser sockets cannot enable sharing. The signed room-state PATCH can. */
 export function roomCommand(
   message: MeetRealtimeClientMessage,
   token: MeetRealtimeTokenPayload,
@@ -66,7 +71,6 @@ export function roomCommand(
     message,
     now: new Date().toISOString(),
     token,
-    notesEligible: isMeetAiEnabledForWorkspace(token.wsId, env),
     classFeatures: meetClassFeatures(env),
   };
 }

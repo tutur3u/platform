@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   googleProvider: vi.fn(),
   generateText: vi.fn(),
-  isMeetAiEnabledOnWeb: vi.fn(),
   limitMeetAiUsageOnWeb: vi.fn(),
 }));
 
@@ -36,7 +35,6 @@ vi.mock('../transcription/meet-ai-usage-limit', () => ({
 const MEET_AI_ENV = [
   'MEET_AI_DISABLED',
   'MEET_AI_DISABLED_WORKSPACE_IDS',
-  'MEET_AI_ENABLED_WORKSPACE_IDS',
 ] as const;
 const WS = '11111111-1111-4111-8111-111111111111';
 
@@ -78,7 +76,6 @@ describe('legacy web meeting transcription POST', () => {
   it('returns 403 even when MEET_AI_* env allows every workspace', async () => {
     vi.stubEnv('MEET_AI_DISABLED', '0');
     vi.stubEnv('MEET_AI_DISABLED_WORKSPACE_IDS', undefined);
-    vi.stubEnv('MEET_AI_ENABLED_WORKSPACE_IDS', WS);
     await expectDisabled();
   });
 });

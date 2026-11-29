@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
-  workspaceGate: vi.fn(),
   roomService: vi.fn(),
   consent: vi.fn(),
   authority: vi.fn(),
@@ -30,9 +29,6 @@ const { AccessError } = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.context,
-}));
-vi.mock('../../../meeting-ai/server/workspace-gate', () => ({
-  isMeetAiEnabledForWorkspace: mocks.workspaceGate,
 }));
 vi.mock('../../../live-assistant/server/private-consent', () => ({
   requirePrivateMiraChoice: mocks.consent,
@@ -95,10 +91,10 @@ beforeEach(() => {
   mocks.context.mockResolvedValue({
     env: {
       MEET_AI_DISABLED: 'false',
+      MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
       GOOGLE_GENERATIVE_AI_API_KEY: 'test-api-key',
     },
   });
-  mocks.workspaceGate.mockReturnValue(true);
   mocks.roomService.mockResolvedValue({ ok: true, admitted: true });
   mocks.consent.mockResolvedValue({ revision: 3 });
   mocks.authority.mockResolvedValue({
@@ -242,7 +238,9 @@ describe('draftMeetLiveActivity security boundaries', () => {
   });
 
   it('refuses when workspace AI gate denies the workspace', async () => {
-    mocks.workspaceGate.mockReturnValue(false);
+    mocks.context.mockResolvedValue({
+      env: { MEET_AI_DISABLED: 'false', GOOGLE_GENERATIVE_AI_API_KEY: 'key' },
+    });
 
     await expect(
       draftMeetLiveActivity(hostAccess, {

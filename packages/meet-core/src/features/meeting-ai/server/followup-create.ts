@@ -14,7 +14,7 @@ import { followupAccess } from './followup-context';
 import { prepareCalendarFollowup } from './followup-event';
 import { prepareTaskFollowup } from './followup-task';
 import { linkSourceMeeting } from '../../meeting-record/server/source-link';
-import { meetAiAvailable } from './workspace-gate';
+import { readMeetTranscriptionAvailability } from './transcription-availability';
 
 export const followupInputSchema = z.object({
   requestId: z.uuid(),
@@ -89,7 +89,10 @@ async function createFollowupAttempt(
       403,
       'Only the meeting host can create a manual task'
     );
-  if (!manual && !(await meetAiAvailable(access.wsId)))
+  if (
+    !manual &&
+    !(await readMeetTranscriptionAvailability(access.wsId)).available
+  )
     throw new MeetAiError(
       403,
       'Meet AI is temporarily unavailable',

@@ -63,11 +63,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('tells a non-owner to ask the owner without asking for the setting', async () => {
+it('gives a non-owner the neutral message without querying the setting', async () => {
   f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
   show();
   expect(screen.getByText(copy.workspace_off)).toBeTruthy();
-  expect(await screen.findByText(copy.ask_owner)).toBeTruthy();
+  await waitFor(() => expect(f.workspace).toHaveBeenCalled());
   expect(screen.queryByRole('button')).toBeNull();
   expect(f.read).not.toHaveBeenCalled();
 });
@@ -77,16 +77,16 @@ it('gives the workspace owner a button to the Mira settings', async () => {
   show();
   expect(screen.getByText(copy.workspace_off)).toBeTruthy();
   fireEvent.click(
-    await screen.findByRole('button', { name: copy.open_settings })
+    await screen.findByRole('button', { name: copy.accept_workspace_terms })
   );
   expect(f.open).toHaveBeenCalledExactlyOnceWith('mira');
   expect(screen.queryByText(copy.ask_owner)).toBeNull();
 });
 
-it('tells someone whose read of the setting is refused to ask the workspace owner, in their language', async () => {
+it('shows the neutral message in Vietnamese when the setting read is refused', async () => {
   f.read.mockRejectedValue(refused(403));
   show('vi');
-  await screen.findByText(vietnamese.meet.mira_adults.ask_owner);
+  await waitFor(() => expect(f.read).toHaveBeenCalled());
   expect(
     screen.getByText(vietnamese.meet.mira_adults.workspace_off)
   ).toBeTruthy();

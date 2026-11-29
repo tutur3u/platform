@@ -62,7 +62,6 @@ beforeEach(() => {
         get: () => ({ fetch: f.fetch }),
       },
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000a1',
       MEET_AI_DISABLED: 'false',
     },
   });
@@ -121,28 +120,3 @@ it.each([
     expect(f.execute).not.toHaveBeenCalled();
   }
 );
-it('denies review writes outside the Meet AI allowlist before any Durable Object or tool call', async () => {
-  for (const MEET_AI_ENABLED_WORKSPACE_IDS of [
-    undefined,
-    '',
-    '*',
-    '00000000-0000-4000-8000-0000000000a2',
-  ]) {
-    vi.stubGlobal(Symbol.for('__cloudflare-context__'), {
-      env: {
-        MEET_LIVE: {
-          idFromName: (id: string) => id,
-          get: () => ({ fetch: f.fetch }),
-        },
-        MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ENABLED_WORKSPACE_IDS,
-        MEET_AI_DISABLED: MEET_AI_ENABLED_WORKSPACE_IDS ? 'false' : 'true',
-      },
-    });
-    for (const approved of [true, false])
-      await expect(invoke(approved)).rejects.toMatchObject({ status: 403 });
-  }
-  expect(f.fetch).not.toHaveBeenCalled();
-  expect(f.tools).not.toHaveBeenCalled();
-  expect(f.execute).not.toHaveBeenCalled();
-});

@@ -1,4 +1,4 @@
-import { isMeetAiEnabledForWorkspace } from '@tuturuuu/realtime/meet';
+import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { beforeEach, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   cloudflare: vi.fn(),
@@ -81,7 +81,7 @@ export const phaseAModules = {
       mocks.authorized &&
       input.workspaceMember &&
       input.disabledBinding === 'false' &&
-      isMeetAiEnabledForWorkspace(
+      passesMeetAiOperatorControls(
         input.workspaceId,
         (await mocks.cloudflare()).env
       )
@@ -127,7 +127,6 @@ export const bind = (
       MEET_REALTIME_TOKEN_SECRET: 'synthetic-secret',
       MEET_AI_DISABLED: disabled,
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
       ...overrides,
     },
   });

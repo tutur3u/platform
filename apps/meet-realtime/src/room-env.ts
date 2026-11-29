@@ -9,8 +9,6 @@ export interface MeetRoomEnv
   CLOUDFLARE_REALTIME_APP_SECRET: string;
   MEET_REALTIME_TOKEN_SECRET: string;
   MEET_ROOM: DurableObjectNamespace;
-  MEET_AI_ENABLED_WORKSPACE_IDS?: string; // Server-only. Absent = deny.
-  MEET_AI_ALL_WORKSPACES?: string; // only the reviewed value counts
   MEET_AI_DISABLED?: string;
   MEET_AI_DISABLED_WORKSPACE_IDS?: string;
   MEET_AI_PROTECTED_WORKSPACE_IDS?: string;

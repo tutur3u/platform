@@ -43,15 +43,6 @@ function containmentErrors(source, file, inForce = CONTAINMENT_IN_FORCE) {
     // An exact string either way: a typo must never read as "enabled".
     if (!inForce && !['true', 'false'].includes(vars?.MEET_AI_DISABLED))
       errors.push('MEET_AI_DISABLED must be "true" or "false"');
-    if (vars?.MEET_AI_ENABLED_WORKSPACE_IDS !== '')
-      errors.push('MEET_AI_ENABLED_WORKSPACE_IDS must be empty');
-    // The reviewed allow-all opt-in is a release-time override, never source.
-    // Whatever its value, including a variable or call in void.config.ts.
-    if (
-      (vars && Object.hasOwn(vars, 'MEET_AI_ALL_WORKSPACES')) ||
-      shape.keys.includes('MEET_AI_ALL_WORKSPACES')
-    )
-      errors.push('MEET_AI_ALL_WORKSPACES must not be set in source config');
     for (const name of [
       'MEET_AI_DISABLED_WORKSPACE_IDS',
       'MEET_AI_PROTECTED_WORKSPACE_IDS',

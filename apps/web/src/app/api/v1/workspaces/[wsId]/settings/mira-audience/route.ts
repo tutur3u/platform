@@ -1,3 +1,4 @@
+import { MIRA_WORKSPACE_TERMS_VERSION } from '@tuturuuu/internal-api/workspace-configs';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { connection, NextResponse } from 'next/server';
@@ -14,7 +15,15 @@ interface Params {
 }
 
 const TABLE = 'workspace_mira_audience_attestations';
-const body = z.object({ attested: z.boolean() }).strict();
+const body = z.discriminatedUnion('attested', [
+  z
+    .object({
+      attested: z.literal(true),
+      termsVersion: z.literal(MIRA_WORKSPACE_TERMS_VERSION),
+    })
+    .strict(),
+  z.object({ attested: z.literal(false) }).strict(),
+]);
 
 async function access(req: Request, params: Params['params']) {
   const { wsId } = await params;
@@ -38,7 +47,7 @@ async function current(db: AdminClient, wsId: string) {
     db
       .schema('private')
       .from(TABLE)
-      .select('audience, attested_by, attested_at')
+      .select('audience, attested_by, attested_at, terms_version')
       .eq('ws_id', wsId)
       .maybeSingle(),
     readOwner(db, wsId),
@@ -52,7 +61,9 @@ function view(
   row: Awaited<ReturnType<typeof current>>,
   userId: string | undefined
 ) {
-  const attested = !!row && row.audience === 'adults-only';
+  const attested =
+    row?.audience === 'adults-only' &&
+    row.terms_version === MIRA_WORKSPACE_TERMS_VERSION;
   return {
     attested,
     attestedAt: attested ? row!.attested_at : null,
@@ -100,6 +111,7 @@ export async function PUT(req: Request, { params }: Params) {
           {
             ws_id: wsId,
             audience: 'adults-only',
+            terms_version: parsed.data.termsVersion,
             attested_by: userId,
             // Re-attesting records the current owner and a fresh time.
             attested_at: new Date().toISOString(),

@@ -52,7 +52,29 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
   const icon = <ShieldCheck className="size-4" />;
   const description = (
     <>
-      {t('effect')}
+      {t('effect')}{' '}
+      {t.rich('workspace_terms', {
+        terms: (text) => (
+          <a
+            className="underline underline-offset-4"
+            href="https://tuturuuu.com/terms"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {text}
+          </a>
+        ),
+        ai: (text) => (
+          <a
+            className="underline underline-offset-4"
+            href="https://tuturuuu.com/products/ai"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {text}
+          </a>
+        ),
+      })}
       {checked && audience.setting?.attestedAt && timeZone && (
         <span className="mt-1 block text-xs">
           {t('confirmed_at', {

@@ -83,15 +83,11 @@ const production = defineConfig({
       // Strict classroom participant caps: 100 for staff hosts and Enterprise,
       // 50 for Plus/Pro, 10 for Free.
       MEET_CLASSROOM_LIMITS_ENABLED: 'true',
-      // Meet AI is on for every workspace the gate admits: the kill switch
-      // is off here, and the reviewed MEET_AI_ALL_WORKSPACES opt-in stays a
-      // release-time secret, never source. A `contained` release overrides
-      // MEET_AI_DISABLED back to true. The allowlist stays empty.
       // Attendance stays off unless the exact string true. Timer commands are rechecked.
       MEET_CLASS_ATTENDANCE_ENABLED: 'false',
       MEET_CLASS_TIMER_ENABLED: 'true',
+      // A contained release applies the operator stop.
       MEET_AI_DISABLED: 'false',
-      MEET_AI_ENABLED_WORKSPACE_IDS: '',
       // The API proxy guard and the Meet AI usage limiter (transcript chunks
       // and notes) reach their stores over the ABUSE_GUARD binding. The
       // limiter fails closed unless `meet` is assigned here. `password` keeps

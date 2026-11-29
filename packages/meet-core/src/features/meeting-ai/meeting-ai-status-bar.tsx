@@ -29,6 +29,7 @@ type CreditFailure =
 export function MeetingAiStatusBar({
   status,
   canManage,
+  wsId,
   inCall,
   busy,
   creditFailure,
@@ -42,6 +43,7 @@ export function MeetingAiStatusBar({
 }: {
   status: MeetingAiStatus;
   canManage: boolean;
+  wsId?: string;
   inCall: boolean;
   busy: boolean;
   creditFailure: string | null;
@@ -67,6 +69,7 @@ export function MeetingAiStatusBar({
     return (
       <MeetingAiUnavailable
         block={status.block}
+        wsId={wsId}
         onRetry={onReload}
         retrying={reloading}
       />

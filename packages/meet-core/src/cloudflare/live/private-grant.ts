@@ -14,7 +14,10 @@ import {
   miraPayerMatchesBilling,
 } from '../../features/live-assistant/mira-entitlement';
 import { MiraTtlCache } from '../../features/live-assistant/mira-ttl-cache';
-import { hasMiraAdultAttestation } from '../../features/live-assistant/participant-consent';
+import {
+  MIRA_WORKSPACE_UNAVAILABLE,
+  readMeetAiWorkspaceAcceptance,
+} from '../../features/live-assistant/workspace-acceptance';
 import { liveRoomCommand } from './room';
 import type { SavedSession } from './session-state';
 import { liveAuthUser, liveDatabase, type LiveEnvironment } from './storage';
@@ -79,23 +82,9 @@ export async function requireCurrentPrivateGrant(
       throw new Error('Private Mira account confirmation is unavailable');
   }
 
-  if (saved.claims.workspaceAuthority === 'workspace-admin') {
-    const workspaceId = z.uuid().parse(saved.identity.workspaceId);
-    const { workspace, attestation } = await readLiveWorkspaceAudience(
-      env,
-      workspaceId
-    );
-    if (
-      !hasMiraAdultAttestation({
-        workspaceId,
-        workspaceOwnerId: workspace.creator_id,
-        attestation,
-      })
-    )
-      throw new Error(
-        'Private Mira workspace owner attestation is unavailable'
-      );
-  }
+  const workspaceId = saved.identity.workspaceId ?? '';
+  if ((await readLiveWorkspaceAcceptance(env, workspaceId)) !== 'accepted')
+    throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
 }
 
 const authUser = z.object({
@@ -134,6 +123,7 @@ const attestationResult = z
       audience: z.string(),
       attested_by: z.uuid().nullable(),
       attested_at: z.string(),
+      terms_version: z.string().nullable(),
     })
   )
   .max(1);
@@ -160,6 +150,47 @@ export async function readLivePaidAccount(
   return isMiraPaidTier(tier);
 }
 
+function readLiveWorkspaceAcceptance(
+  env: LiveEnvironment,
+  workspaceId: string
+) {
+  return readMeetAiWorkspaceAcceptance(workspaceId, async () => {
+    const { workspace, attestation } = await readLiveWorkspaceAudience(
+      env,
+      z.uuid().parse(workspaceId)
+    );
+    return { workspaceOwnerId: workspace.creator_id, attestation };
+  });
+}
+
+function workspaceRefusal() {
+  return Response.json({ code: MIRA_WORKSPACE_UNAVAILABLE }, { status: 403 });
+}
+
+export async function liveWorkspaceRefusal(
+  env: LiveEnvironment,
+  workspaceId?: string
+) {
+  return (await readLiveWorkspaceAcceptance(env, workspaceId ?? '')) ===
+    'accepted'
+    ? null
+    : workspaceRefusal();
+}
+
+export async function liveSocketWorkspaceRefusal(
+  env: LiveEnvironment,
+  saved: SavedSession
+) {
+  try {
+    await requireCurrentPrivateGrant(env, saved);
+    return null;
+  } catch (error) {
+    if (error instanceof Error && error.message === MIRA_WORKSPACE_UNAVAILABLE)
+      return workspaceRefusal();
+    throw error;
+  }
+}
+
 async function readLiveWorkspaceAudience(
   env: LiveEnvironment,
   workspaceId: string
@@ -171,7 +202,7 @@ async function readLiveWorkspaceAudience(
     ),
     liveDatabase<unknown>(
       env,
-      `workspace_mira_audience_attestations?ws_id=eq.${workspaceId}&select=ws_id,audience,attested_by,attested_at&limit=1`,
+      `workspace_mira_audience_attestations?ws_id=eq.${workspaceId}&select=ws_id,audience,attested_by,attested_at,terms_version&limit=1`,
       { schema: 'private' }
     ),
   ]);
@@ -194,15 +225,25 @@ export async function requireCurrentLiveDemoAuthority(
     throw new Error('Private Mira demo authority is unavailable');
   const ownerId = z.uuid().parse(saved.claims.ownerId);
   const workspaceId = z.uuid().parse(saved.identity.workspaceId);
-  const [rawUser, rawMembership, { workspace, attestation }] =
-    await Promise.all([
-      liveAuthUser(env, ownerId),
-      liveDatabase<unknown>(
-        env,
-        `workspace_members?ws_id=eq.${workspaceId}&user_id=eq.${ownerId}&select=type&limit=1`
-      ),
-      readLiveWorkspaceAudience(env, workspaceId),
-    ]);
+  const [rawUser, rawMembership, audience] = await Promise.all([
+    liveAuthUser(env, ownerId),
+    liveDatabase<unknown>(
+      env,
+      `workspace_members?ws_id=eq.${workspaceId}&user_id=eq.${ownerId}&select=type&limit=1`
+    ),
+    readLiveWorkspaceAudience(env, workspaceId).catch(() => null),
+  ]);
+  const workspaceAccepted =
+    (await readMeetAiWorkspaceAcceptance(workspaceId, async () => {
+      if (!audience) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
+      return {
+        workspaceOwnerId: audience.workspace.creator_id,
+        attestation: audience.attestation,
+      };
+    })) === 'accepted';
+  if (!workspaceAccepted || !audience)
+    throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
+  const { workspace } = audience;
   const actor = authResult.parse(rawUser);
   const [membership] = membershipResult.parse(rawMembership);
   if (actor.id !== ownerId)
@@ -221,7 +262,7 @@ export async function requireCurrentLiveDemoAuthority(
     disabled: false,
     personalWorkspace: workspace.personal === true,
     workspaceOwnerId: workspace.creator_id,
-    attestation,
+    workspaceAccepted,
     paidAccount,
   });
   if (

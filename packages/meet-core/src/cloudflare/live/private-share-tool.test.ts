@@ -65,7 +65,6 @@ const run = (
         MEET_UX_V2: options.uxV2 === false ? 'false' : 'true',
         MEET_AI_DISABLED: 'false',
         MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-        MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
       } as LiveEnvironment,
       provider: { sendToolResponse } as unknown as Session,
       archive: {} as LiveTurnArchive,
@@ -91,6 +90,26 @@ const sharedAt = 1_800_000_000_000;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  f.database.mockImplementation((_env, path: string) =>
+    path.startsWith('workspaces?')
+      ? [
+          {
+            id: workspaceId,
+            creator_id: ownerId,
+            personal: true,
+            deleted: false,
+          },
+        ]
+      : [
+          {
+            ws_id: workspaceId,
+            attested_by: ownerId,
+            audience: 'adults-only',
+            terms_version: '2026-11-29',
+            attested_at: '2026-11-20T00:00:00Z',
+          },
+        ]
+  );
   f.room.mockImplementation((_env, claims, _identity, command) =>
     command.action === 'mira.private.read'
       ? { choice: { ...consent.choice, accountId: claims.ownerId } }

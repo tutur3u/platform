@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/safe-fs.js'
       - 'scripts/check-meet-ai-containment*'
+      - 'scripts/meet-ai-env-guard.test.js'
       - 'apps/meet/**'
       - 'apps/meet-realtime/**'
       - 'apps/web/src/lib/meet/**'
@@ -46,6 +47,7 @@ on:
     paths:
       - 'scripts/safe-fs.js'
       - 'scripts/check-meet-ai-containment*'
+      - 'scripts/meet-ai-env-guard.test.js'
       - 'apps/meet/**'
       - 'apps/meet-realtime/**'
       - 'apps/web/src/lib/meet/**'
@@ -178,7 +180,7 @@ jobs:
         run: bun run --silent scripts/ci/generate-build-metadata.ts
       - name: Enforce SR-919 Meet AI containment
         run: |
-          node --test scripts/check-meet-ai-containment.test.js
+          node --test scripts/check-meet-ai-containment.test.js scripts/meet-ai-env-guard.test.js
           node scripts/check-meet-ai-containment.js
       - name: Test build identity and workflow ordering
         run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs
@@ -707,8 +709,6 @@ jobs:
           bun x --no-install wrangler secret list --name tuturuuu-meet-realtime --format json > "$RUNNER_TEMP/meet-realtime-secrets.json"
           jq -e --argjson required '["MEET_REALTIME_TOKEN_SECRET","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY","SUPABASE_SECRET_KEY","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_DISABLED_WORKSPACE_IDS","MEET_AI_PROTECTED_WORKSPACE_IDS","TURNSTILE_SECRET_KEY"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/meet-secrets.json" > /dev/null
           if [ "$MEET_AI_RELEASE" = paid-and-staff ]; then
-            jq -e --argjson required '["MEET_AI_ALL_WORKSPACES","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_PROTECTED_WORKSPACE_IDS"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/meet-secrets.json" > /dev/null || { echo '::error::MEET_AI_RELEASE=paid-and-staff requires the tuturuuu-meet secret names MEET_AI_ALL_WORKSPACES, GOOGLE_GENERATIVE_AI_API_KEY and MEET_AI_PROTECTED_WORKSPACE_IDS'; exit 1; }
-            jq -e 'map(.name) | index("MEET_AI_ALL_WORKSPACES") != null' "$RUNNER_TEMP/meet-realtime-secrets.json" > /dev/null || { echo '::error::MEET_AI_RELEASE=paid-and-staff requires the tuturuuu-meet-realtime secret MEET_AI_ALL_WORKSPACES for room settings'; exit 1; }
             # A same-named Worker var would clash with the secret, so the
             # deploy step only adds the var when no secret carries the name.
             if jq -e 'map(.name) | index("MEET_PAID_TIER_HOSTING_ENABLED") != null' "$RUNNER_TEMP/meet-secrets.json" > /dev/null; then

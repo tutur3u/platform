@@ -1,14 +1,15 @@
+import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import {
   MEET_AI_DISABLED_ENV,
   type MeetAiGateEnv,
 } from '@tuturuuu/realtime/meet';
 
+export { readStoredMeetAiWorkspaceAcceptance } from '../../live-assistant/server/workspace-acceptance';
+
 export {
-  isMeetAiEnabledForWorkspace,
-  MEET_AI_WORKSPACE_ALLOWLIST_ENV,
+  passesMeetAiOperatorControls,
   type MeetAiGateEnv,
-  meetAiEnabledWorkspaceIds,
 } from '@tuturuuu/realtime/meet';
 
 /**
@@ -32,16 +33,4 @@ export async function meetAiWorkerEnv(): Promise<MeetAiGateEnv> {
  */
 export async function meetAiGateEnv(): Promise<MeetAiGateEnv> {
   return (await meetAiWorkerEnv()) ?? { [MEET_AI_DISABLED_ENV]: 'true' };
-}
-
-/** Workspace-wide generation requires an authoritative attestation store. */
-export function isMeetAiAvailableForWorkspace(
-  _wsId: string | null | undefined,
-  _env: MeetAiGateEnv
-) {
-  return false;
-}
-
-export async function meetAiAvailable(wsId: string | null | undefined) {
-  return isMeetAiAvailableForWorkspace(wsId, await meetAiGateEnv());
 }

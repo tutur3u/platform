@@ -8,12 +8,14 @@ const mocks = vi.hoisted(() => ({
   readBody: vi.fn(),
   credits: vi.fn(),
   model: vi.fn(),
+  attestation: vi.fn(),
 }));
 const { AccessError } = vi.hoisted(() => ({
   AccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -43,7 +45,26 @@ vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
   createMeetWorkspaceTools: vi.fn(),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: async () => ({
+    auth: {
+      admin: { getUserById: async () => ({ data: { user: { id: 'actor' } } }) },
+    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { id: access.meeting.ws_id, creator_id: 'owner' },
+          }),
+        }),
+      }),
+    }),
+  }),
+}));
+vi.mock('../../live-assistant/server/mira-attestation', () => ({
+  readMiraAdultAttestation: mocks.attestation,
+}));
+vi.mock('../../live-assistant/server/private-consent', () => ({
+  requirePrivateMiraChoice: async () => ({ revision: 1 }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: vi.fn(),
@@ -69,7 +90,10 @@ vi.mock('./room-service', () => ({
       return Response.json(await work(access));
     } catch (error) {
       return Response.json(
-        { error: (error as Error).message },
+        {
+          error: (error as Error).message,
+          code: (error as { code?: string }).code,
+        },
         { status: (error as { status?: number }).status ?? 500 }
       );
     }
@@ -89,7 +113,10 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
       return Response.json(await work(access));
     } catch (error) {
       return Response.json(
-        { error: (error as Error).message },
+        {
+          error: (error as Error).message,
+          code: (error as { code?: string }).code,
+        },
         { status: (error as { status?: number }).status ?? 500 }
       );
     }
@@ -106,6 +133,7 @@ vi.mock(
 const access = {
   user: { id: 'actor' },
   isHost: false,
+  canReadWorkspace: true,
   meeting: { id: 'meeting', ws_id: '00000000-0000-4000-8000-0000000000f1' },
 };
 
@@ -114,12 +142,11 @@ import { POST as review } from '../../../routes/api/meet-call/[meetingId]/assist
 import { POST as assistant } from '../../../routes/api/meet-call/[meetingId]/assistant/route';
 import { generateMeetAssistant } from './assistant-generation';
 
-const bind = (allowlist?: string) =>
+const bind = () =>
   mocks.cloudflare.mockResolvedValue({
     env: {
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: allowlist,
-      MEET_AI_DISABLED: allowlist ? undefined : 'true',
+      MEET_AI_DISABLED: 'false',
     },
   });
 const ctx = { params: Promise.resolve({ meetingId: 'meeting' }) };
@@ -142,6 +169,7 @@ const noAiWork = () => {
 describe('assistant mutations workspace gate', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    bind();
     mocks.readBody.mockResolvedValue({
       requestId: '00000000-0000-4000-8000-0000000000e1',
       startedAt: 1,
@@ -151,49 +179,43 @@ describe('assistant mutations workspace gate', () => {
     });
   });
 
-  it.each([undefined, '', '*', '00000000-0000-4000-8000-0000000000f2'])(
-    'denies generation, personal chat and review writes (runtime restriction %j) before any room, credit or model call',
-    async (allowlist) => {
-      bind(allowlist);
+  it.each(['missing', 'unreadable'])(
+    'denies Room Mira, Private Mira chat and review writes when acceptance is %s before any credit or model call',
+    async (state) => {
+      if (state === 'unreadable')
+        mocks.attestation.mockRejectedValue(new Error('lookup failed'));
+      else mocks.attestation.mockResolvedValue(null);
       await expect(
         generateMeetAssistant(access as never, {
           messageId: 'm',
           timezone: 'UTC',
         })
-      ).rejects.toMatchObject({ status: 403 });
-      expect(
-        (await send(assistant, { messageId: 'm', timezone: 'UTC' })).status
-      ).toBe(403);
-      expect(
-        (
-          await send(personal, {
-            requestId: '00000000-0000-4000-8000-0000000000e1',
-            startedAt: 1,
-            question: 'hi',
-            history: [],
-            timezone: 'UTC',
-          })
-        ).status
-      ).toBe(403);
-      for (const action of ['approve', 'deny', 'share', 'discard'])
-        expect(
-          (await send(review, { messageId: 'm', revision: 0, action })).status
-        ).toBe(403);
+      ).rejects.toMatchObject({
+        status: 403,
+        code: 'MIRA_WORKSPACE_UNAVAILABLE',
+      });
+      const replies = [
+        await send(assistant, { messageId: 'm', timezone: 'UTC' }),
+        await send(personal, {
+          requestId: '00000000-0000-4000-8000-0000000000e1',
+          startedAt: 1,
+          question: 'hi',
+          history: [],
+          timezone: 'UTC',
+        }),
+        ...(await Promise.all(
+          ['approve', 'deny', 'share', 'discard'].map((action) =>
+            send(review, { messageId: 'm', revision: 0, action })
+          )
+        )),
+      ];
+      for (const reply of replies) {
+        expect(reply.status).toBe(403);
+        expect(await reply.json()).toMatchObject({
+          code: 'MIRA_WORKSPACE_UNAVAILABLE',
+        });
+      }
       noAiWork();
     }
   );
-
-  it('denies legacy personal chat even in a listed workspace', async () => {
-    bind('00000000-0000-4000-8000-0000000000f1');
-    mocks.personalChat.mockResolvedValue({ text: 'ok' });
-    const response = await send(personal, {
-      requestId: '00000000-0000-4000-8000-0000000000e1',
-      startedAt: 1,
-      question: 'hi',
-      history: [],
-      timezone: 'UTC',
-    });
-    expect(response.status).toBe(403);
-    noAiWork();
-  });
 });

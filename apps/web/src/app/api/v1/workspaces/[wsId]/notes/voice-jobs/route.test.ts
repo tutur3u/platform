@@ -15,6 +15,13 @@ vi.mock('@tuturuuu/utils/ai-data-consent-store', () => ({
   AI_DATA_CONSENT_POLICY_VERSION: 'synthetic-policy',
   lookupAiDataConsent: mock.consent,
 }));
+vi.mock(
+  '@tuturuuu/meet-core/features/meeting-ai/server/workspace-gate',
+  () => ({
+    readStoredMeetAiWorkspaceAcceptance: async () => 'accepted',
+    meetAiWorkerEnv: async () => undefined,
+  })
+);
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({
   connection: async () => {},
@@ -70,7 +77,6 @@ beforeEach(() => {
   delete process.env.MEET_AI_DISABLED;
   delete process.env.MEET_AI_PROTECTED_WORKSPACE_IDS;
   delete process.env.MEET_AI_DISABLED_WORKSPACE_IDS;
-  delete process.env.MEET_AI_ENABLED_WORKSPACE_IDS;
   mock.access.mockResolvedValue(workspaceId);
 });
 describe('Notes voice route ownership', () => {
@@ -137,7 +143,6 @@ describe('Notes voice honours MEET_AI_DISABLED', () => {
     mock.form.mockResolvedValue(form);
     mock.reserve.mockResolvedValue({ start: true, job: { status: 'queued' } });
     process.env.MEET_AI_PROTECTED_WORKSPACE_IDS = protectedWorkspaceId;
-    process.env.MEET_AI_ENABLED_WORKSPACE_IDS = workspaceId;
     // The shared gate denies when the kill switch is absent, so turn it off.
     process.env.MEET_AI_DISABLED = 'false';
     const scheduled: Array<() => unknown> = [];
@@ -168,7 +173,6 @@ describe('Notes voice Mira AI data consent', () => {
   it('refuses a native caller without consent before reading audio', async () => {
     mock.consent.mockResolvedValue(false);
     process.env.MEET_AI_PROTECTED_WORKSPACE_IDS = protectedWorkspaceId;
-    process.env.MEET_AI_ENABLED_WORKSPACE_IDS = workspaceId;
     process.env.MEET_AI_DISABLED = 'false';
     const response = await (
       POST as unknown as (

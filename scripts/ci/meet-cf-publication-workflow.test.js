@@ -164,19 +164,15 @@ test('Mira stays contained unless the release opts in to paid-and-staff', () => 
   assert.match(publish.run, /void-cf-output\.mjs "\$\{output_args\[@\]\}"/);
 });
 
-test('paid-and-staff requires the reviewed Meet AI opt-in on both Workers', () => {
+test('requires the provider and protection secrets on the Meet Worker', () => {
   const verify = step('deploy', 'Verify required production secret names');
-  assert.equal(
-    verify.env.MEET_AI_RELEASE,
-    "${{ vars.MEET_AI_RELEASE || 'contained' }}"
+  assert.match(
+    verify.run,
+    /GOOGLE_GENERATIVE_AI_API_KEY[^\n]*MEET_AI_PROTECTED_WORKSPACE_IDS[^\n]*meet-secrets\.json/
   );
   assert.match(
     verify.run,
-    /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+jq -e --argjson required '\["MEET_AI_ALL_WORKSPACES","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_PROTECTED_WORKSPACE_IDS"\]'[^\n]*meet-secrets\.json[^\n]*::error::/
-  );
-  assert.match(
-    verify.run,
-    /index\("MEET_AI_ALL_WORKSPACES"\) != null[^\n]*meet-realtime-secrets\.json[^\n]*requires the tuturuuu-meet-realtime secret/
+    /MEET_AI_PROTECTED_WORKSPACE_IDS[^\n]*meet-realtime-secrets\.json/
   );
 });
 
@@ -224,10 +220,7 @@ test('a contained release turns the realtime kill switch back on', () => {
   );
   assert.match(signaling.run, / deploy [^\n]* "\$\{contain\[@\]\}"/);
   // The room Worker never receives an opening override or the opt-in.
-  assert.doesNotMatch(
-    JSON.stringify(signaling),
-    /MEET_AI_DISABLED[=:]false|MEET_AI_ALL_WORKSPACES/
-  );
+  assert.doesNotMatch(JSON.stringify(signaling), /MEET_AI_DISABLED[=:]false/);
 });
 
 test('validation dry-runs the converted output without credentials', () => {

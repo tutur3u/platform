@@ -35,7 +35,22 @@ function fixture(tier: string | null) {
   });
 }
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  f.database.mockImplementation((_env, path: string) =>
+    path.startsWith('workspaces?')
+      ? [{ id: personal, creator_id: owner, personal: true, deleted: false }]
+      : [
+          {
+            ws_id: personal,
+            attested_by: owner,
+            audience: 'adults-only',
+            terms_version: '2026-11-29',
+            attested_at: '2026-11-20T00:00:00Z',
+          },
+        ]
+  );
+});
 
 it('requires the exact hosting switch before any entitlement read', async () => {
   fixture('PRO');

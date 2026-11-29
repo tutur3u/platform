@@ -374,7 +374,9 @@ export function CallSettings({
             />
           </MeetSettingsStack>
         )}
-        {activeTab === 'notes' && isHost && <NotesAccessSettings room={room} />}
+        {activeTab === 'notes' && isHost && (
+          <NotesAccessSettings room={room} wsId={wsId} meetingId={meetingId} />
+        )}
         {activeTab === MIRA_SETTINGS_TAB && miraWorkspaceId && (
           <MeetSettingsStack>
             <MiraAudienceSettings wsId={miraWorkspaceId} />

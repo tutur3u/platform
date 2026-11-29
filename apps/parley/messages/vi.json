@@ -4248,11 +4248,11 @@
       "notes_idle": "Ghi chú được soạn tại đây khi bản chép lời đang chạy.",
       "notes_idle_title": "Chưa có ghi chú trực tiếp",
       "notice": "Mọi người trong cuộc gọi đều được hỏi ý kiến, và âm thanh chỉ được gửi tới Gemini khi mọi người đều cho phép. Âm thanh không được lưu lại. Hãy kiểm tra độ chính xác của ghi chú AI.",
-      "off_audience": "Chủ sở hữu không gian làm việc cần xác nhận mọi người trong không gian này đều từ 18 tuổi trở lên. Chủ sở hữu có thể bật trong Cài đặt cuộc họp → Mira.",
+      "off_audience": "Meet AI chưa được bật cho không gian làm việc này.",
       "off_disabled": "Công tắc bảo mật của Tuturuuu đang tắt bản chép lời và ghi chú AI của cuộc họp ở mọi nơi. Chỉ quản trị viên Tuturuuu mới có thể bật lại. Hiện không có gì đang được ghi lại.",
       "off_error": "Không thể kiểm tra bản chép lời có khả dụng ở đây hay không. Hãy thử lại.",
       "off_title": "Bản chép lời và ghi chú đang tắt",
-      "off_workspace": "Bản chép lời và ghi chú AI chưa khả dụng cho không gian làm việc này. Quản trị viên Tuturuuu có thể bật tính năng này.",
+      "off_workspace": "Meet AI chưa được bật cho không gian làm việc này.",
       "output_tokens": "Token đầu ra",
       "partial": "Một số đoạn âm thanh không thể chép lời. Ghi chú có thể không đầy đủ.",
       "pill_live": "Trực tiếp",
@@ -5806,6 +5806,7 @@
       "untitled": "Cuộc họp chưa đặt tên"
     },
     "mira_adults": {
+      "accept_workspace_terms": "Xem và chấp nhận điều khoản Mira",
       "ask_owner": "Hãy nhờ chủ sở hữu không gian làm việc kiểm tra cài đặt Mira.",
       "confirmed_at": "Đã xác nhận ngày {date}",
       "consent": "Mira chỉ dành cho người từ 18 tuổi trở lên. Chỉ chọn Tiếp tục nếu bạn đã đủ 18 tuổi.",
@@ -5819,7 +5820,8 @@
       "save_failed": "Không thể lưu cài đặt Mira",
       "settings_tab": "Mira",
       "toggle": "Mọi người trong không gian làm việc này đều từ 18 tuổi trở lên",
-      "workspace_off": "Mira không khả dụng trong không gian làm việc này. Một số tính năng Mira yêu cầu chủ sở hữu xác nhận rằng tất cả mọi người đều từ 18 tuổi trở lên."
+      "workspace_off": "Meet AI chưa được bật cho không gian làm việc này.",
+      "workspace_terms": "Khi bật tùy chọn này, bạn chấp nhận <terms>Điều khoản dịch vụ</terms> và các rủi ro khi dùng <ai>Mira AI</ai> trong không gian làm việc này."
     },
     "mira_consent": {
       "adults": "Mira dành cho người từ 18 tuổi trở lên. Dưới 18 tuổi? Hãy bỏ chọn ô này.",

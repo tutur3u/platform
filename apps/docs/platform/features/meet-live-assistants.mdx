@@ -22,16 +22,18 @@ defaults never satisfy it.
 | Requirement | Rule |
 | --- | --- |
 | Deployment | The raw Worker binding `MEET_AI_DISABLED` must be exactly `false` or `0`. Source configuration carries `false`; a `contained` release overrides it to `true` on both Workers. The API key stays server-side in `GOOGLE_GENERATIVE_AI_API_KEY`. |
-| Workspace gate | The meeting workspace must pass the Meet AI gate described in [Meet calls](/platform/features/meet-calls): hard denies (the workspace excluded in code and `MEET_AI_PROTECTED_WORKSPACE_IDS`), the kill switch and `MEET_AI_DISABLED_WORKSPACE_IDS` always apply, then either the allowlist or the reviewed opt-in `MEET_AI_ALL_WORKSPACES=reviewed-allow-all-2026-11-20`. |
+| Workspace gate | The current workspace owner must accept Mira risks and terms in **Meeting settings → Mira**. Operator shutdown and protected-tenant controls also apply. See [Meet calls](/platform/features/meet-calls#meet-ai-availability-and-kill-switch). |
 | Account | The same rule as Meet hosting (`canVerifiedAccountHostMeeting`): a verified @tuturuuu.com staff session (`isVerifiedTuturuuuStaffSession`), or a confirmed account whose own Personal subscription is Plus, Pro or Enterprise while `MEET_PAID_TIER_HOSTING_ENABLED` is exactly `true`. Free accounts are denied even in an attested workspace. |
 | Membership and presence | Workspace membership and current admitted meeting participation are required independently. |
-| Audience (18+) | The meeting workspace needs a stored 18+ audience attestation, set by a workspace settings manager. Exception: verified staff using Private Mira in their own Personal workspace (`personal = true`, `creator_id` = account). Room Mira has no exception, because other participants are present. |
+| Audience (18+) | The current owner of the meeting workspace records the 18+ declaration. This also applies to Private Mira in a staff-owned Personal workspace. |
 | Billing | Staff requests drain the Tuturuuu root workspace. Paid accounts pay with their own credits: Private Mira charges the requester's Personal workspace and room Mira charges the meeting workspace. Reservation is atomic, as before. A selected tool workspace never changes the payer. |
 
 An active Private Live session rechecks the kill switch and the full workspace
-gate (protected ids, denylist, reviewed opt-in or allowlist) on every client
+operator controls on every client
 turn (including a client stop), on an abnormal socket close and on its
 20-second tick, before any end-of-input signal, recovery or reconnect.
+The Worker checks current workspace acceptance at initialization, resume,
+connection, and on the tick.
 A closed gate ends the session with `workspace_not_enabled`. Every stop path,
 including the internal `/control` stop, alarms and failure stops, passes the
 current gate to the provider drain, so a revoked session's provider is closed
@@ -46,11 +48,12 @@ client. A saved session whose billing workspace no longer matches the payer
 Workspace settings in `workspace.tuturuuu.com` and `tuturuuu.com` show **Meet
 Mira → Meeting audience is 18+** to holders of `manage_workspace_settings`
 (Personal workspace owners hold it). Turning it on opens a confirmation; turning
-it off withdraws immediately. The setting is stored in the service-only
+it off withdraws immediately. The setting records the accepted Mira terms version in the service-only
 `private.workspace_mira_audience_attestations` table (one row per workspace).
 The settings route lets only the current workspace owner (the workspace creator)
 confirm or withdraw; other managers can read the setting and receive 403 on a
-write. It records the owner and server time and withdraws by deleting the row;
+write. It records the owner, terms version and server time and withdraws by deleting the row;
+older audience-only declarations require confirmation under the current terms.
 browsers and the anon or authenticated roles have no table access. Meet, Live
 and room Mira accept a declaration only when it was recorded by the current
 owner of a non-deleted workspace, so a declaration written by a manager or a
@@ -77,8 +80,7 @@ In **Meeting settings → Mira**, the workspace owner can confirm or withdraw
 responsible for members' access and use. The Meet dialog and the Web settings
 route both check workspace ownership. The setting starts off by default.
 When a workspace policy blocks Mira, the owner can open the setting directly
-if the workspace lacks a declaration. Other participants can ask the owner to
-check the setting. Each Mira feature still applies its own access policy.
+if the workspace lacks a declaration. Other participants see a neutral availability message. Each Mira feature still applies its own access policy.
 
 Meet’s account confirmation is off until the person confirms. It applies to
 their account across all Meet workspaces. In **Meeting settings → Mira**,
@@ -336,11 +338,9 @@ tutor chats is blocked in the room permissions card.
 
 Deploy `tuturuuu-meet-realtime` with the acceptance and choice protocol and
 the room Live denials before `tuturuuu-meet`. `MEET_AI_RELEASE=paid-and-staff`
-keeps the source `MEET_AI_DISABLED: 'false'` and requires the
-`MEET_AI_ALL_WORKSPACES` secret; `contained` overrides the kill switch to
-`true`. `scripts/check-meet-ai-containment.js` rejects a source config that
-declares `MEET_AI_ALL_WORKSPACES`. Both Workers must run the
-qualified source. Enabling these settings does not re-enable room Live voice.
+keeps `MEET_AI_DISABLED=false` and requires the provider and
+protected-workspace secrets. A `contained` release enables the operator stop.
+Both Workers must run the qualified source. Enabling these settings does not re-enable room Live voice.
 
 Regression coverage includes `demo-admission.test.ts` (account rule, payer,
 attestation), `mira-entitlement.test.ts`, `server/demo-authority.test.ts`
@@ -587,16 +587,14 @@ service-only private table, so it is independent of other batches.
 
 To enable paid and staff Mira, set the repository variable
 `MEET_AI_RELEASE=paid-and-staff` and dispatch a Meet release. The frontend
-deploy then adds `MEET_AI_DISABLED=false` to `tuturuuu-meet` only, and the
-release fails unless the secret names below exist. To stop it, set the variable
+and realtime deploys use `MEET_AI_DISABLED=false`. The release checks the
+required secret names. To stop it, set the variable
 back to `contained` (the default) and release again. That release also drops
 the paid-hosting var (unless the Worker holds a secret of that name), so
-stopping Mira also stops paid-tier hosting and guest join for paid hosts. The
-source keeps every value off.
+stopping Mira also stops paid-tier hosting and guest join for paid hosts.
 
-For a fast global stop without a release, run
-`wrangler secret delete MEET_AI_ALL_WORKSPACES --name tuturuuu-meet` (the
-allowlist is empty, so every workspace is denied) or `wrangler rollback`. A
+For a fast global stop, set the `MEET_AI_KILL_SWITCH` shutdown binding on
+the Meet and realtime Workers or use a qualified rollback. A
 variable with the same name on the `meet-production` or
 `meet-cloudflare-production` GitHub environment overrides the repository
 variable.
@@ -606,13 +604,11 @@ Worker configuration for paid and staff Mira:
 | Worker | Setting | Value |
 | --- | --- | --- |
 | `tuturuuu-meet` (including its Live Durable Object) | `MEET_AI_DISABLED` (set by `MEET_AI_RELEASE=paid-and-staff`) | `false` |
-| `tuturuuu-meet` | `MEET_AI_ALL_WORKSPACES` (secret) | `reviewed-allow-all-2026-11-20` |
 | `tuturuuu-meet` | `MEET_PAID_TIER_HOSTING_ENABLED` | `true` (shared with paid-tier Meet hosting; the release adds it as a var unless a Worker secret of that name exists) |
 | `tuturuuu-meet` | `MEET_AI_PROTECTED_WORKSPACE_IDS`, `GOOGLE_GENERATIVE_AI_API_KEY` | existing required secrets, nonempty |
 
-`MEET_AI_ENABLED_WORKSPACE_IDS` can stay empty with the reviewed opt-in.
-`tuturuuu-meet-realtime` needs only the new source for the fence; its Meet AI
-variables still gate note sharing and can stay contained. To stop Mira
+The realtime Worker enforces its operator controls and the signed Meet API
+authorization when a host enables note sharing. To stop Mira
 everywhere, release with `MEET_AI_RELEASE=contained`; to exclude one workspace, list it in `MEET_AI_DISABLED_WORKSPACE_IDS`.
 The Tuturuuu root workspace needs AI credits for staff usage, including the
 internal transcription allowance described in

@@ -24,12 +24,11 @@ vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.cloudflare,
 }));
-const bindAllowlist = (value?: string) =>
+const bindOperators = (value?: string) =>
   mocks.cloudflare.mockResolvedValue({
     env: {
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: value,
-      MEET_AI_DISABLED: value ? undefined : 'true',
+      MEET_AI_DISABLED: value ? 'false' : 'true',
     },
   });
 vi.mock('./room-access', () => ({ canReadSharedMeetingNotes: mocks.shared }));
@@ -60,7 +59,7 @@ const request = (origin = 'https://meet.tuturuuu.com') =>
 describe('Meet AI satellite authorization', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    bindAllowlist('workspace');
+    bindOperators('workspace');
     mocks.resolve.mockImplementation(async ({ wsId }) =>
       wsId === 'personal' ? 'workspace' : wsId
     );
@@ -128,7 +127,7 @@ describe('Meet AI satellite authorization', () => {
       mocks.membership.mockResolvedValue({ ok: true });
     };
     it('gates mutations on the stored meeting workspace, never the request identity', async () => {
-      bindAllowlist(allowed);
+      bindOperators(allowed);
       signedInHost('00000000-0000-4000-8000-0000000000ee');
       const response = await meetAiResponse(() =>
         meetAiAccess(request(), forWorkspace(allowed), true)
@@ -136,7 +135,7 @@ describe('Meet AI satellite authorization', () => {
       expect(response.status).toBe(403);
     });
     it('returns the canonical stored identity after a noncanonical lookup', async () => {
-      bindAllowlist(allowed);
+      bindOperators(allowed);
       signedInHost(allowed);
       const access = await meetAiAccess(
         request(),
@@ -163,7 +162,7 @@ describe('Meet AI satellite authorization', () => {
               MEET_AI_PROTECTED_WORKSPACE_IDS:
                 '00000000-0000-4000-8000-0000000000ee',
               MEET_AI_DISABLED_WORKSPACE_IDS: denied,
-              MEET_AI_ENABLED_WORKSPACE_IDS: `${allowed},${stored}`,
+              MEET_AI_DISABLED: 'false',
             },
           });
           signedInHost(stored);
@@ -178,7 +177,7 @@ describe('Meet AI satellite authorization', () => {
       );
     }
     it('denies every workspace when the kill switch is set', async () => {
-      bindAllowlist('');
+      bindOperators('');
       signedInHost();
       const response = await meetAiResponse(() =>
         meetAiAccess(request(), forWorkspace(allowed), true)
@@ -189,8 +188,8 @@ describe('Meet AI satellite authorization', () => {
         error: 'Meet AI is temporarily unavailable',
       });
     });
-    it('denies mutations for both unlisted and listed workspaces while retaining canonical reads', async () => {
-      bindAllowlist(allowed);
+    it('denies mutations without acceptance while retaining canonical reads', async () => {
+      bindOperators(allowed);
       signedInHost();
       expect(
         (
@@ -205,9 +204,9 @@ describe('Meet AI satellite authorization', () => {
         meetAiAccess(request(), forWorkspace(allowed), true)
       ).rejects.toMatchObject({ status: 403 });
     });
-    it('denies with the injected kill switch even if ambient process.env lists the workspace', async () => {
-      vi.stubEnv('MEET_AI_ENABLED_WORKSPACE_IDS', allowed);
-      bindAllowlist(undefined);
+    it('denies with the injected kill switch even if ambient process.env enables deployment', async () => {
+      vi.stubEnv('MEET_AI_DISABLED', 'false');
+      bindOperators(undefined);
       signedInHost();
       const response = await meetAiResponse(() =>
         meetAiAccess(request(), forWorkspace(allowed), true)
@@ -216,7 +215,7 @@ describe('Meet AI satellite authorization', () => {
       vi.unstubAllEnvs();
     });
     it('retains resolved personal identities but denies writes for personal and handle lookups', async () => {
-      bindAllowlist(allowed);
+      bindOperators(allowed);
       signedInHost();
       mocks.resolve.mockImplementation(async ({ wsId }) =>
         wsId === 'personal' ? allowed : denied
@@ -227,7 +226,7 @@ describe('Meet AI satellite authorization', () => {
       await expect(
         meetAiAccess(request(), forWorkspace('personal'), true)
       ).rejects.toMatchObject({ status: 403 });
-      // A raw value that happens to be listed does not admit a different workspace.
+      // A raw value that looks like a workspace ID does not establish acceptance for a different workspace.
       expect(
         (
           await meetAiResponse(() =>
@@ -243,8 +242,8 @@ describe('Meet AI satellite authorization', () => {
         ).status
       ).toBe(403);
     });
-    it('keeps reads of existing notes available for unlisted workspaces', async () => {
-      bindAllowlist(allowed);
+    it('keeps reads of existing notes available for workspaces without acceptance', async () => {
+      bindOperators(allowed);
       signedInHost();
       expect((await meetAiAccess(request(), forWorkspace(denied))).wsId).toBe(
         denied

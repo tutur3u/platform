@@ -11,7 +11,7 @@ import { MIRA_SETTINGS_TAB, useMiraAudience } from './use-mira-audience';
  * Shown where Mira is refused because the meeting workspace has not declared
  * an 18+ audience. People who may change that setting get a button to it in
  * the meeting settings, which open above whatever shows this message, so the
- * person returns to it afterwards. Everyone else is told who can change it.
+ * person returns to it afterwards.
  */
 export function MiraWorkspaceOff({
   wsId,
@@ -34,13 +34,9 @@ export function MiraWorkspaceOff({
           onClick={() => openSettings(MIRA_SETTINGS_TAB)}
         >
           <Settings2 className="size-4" />
-          {t('open_settings')}
+          {t('accept_workspace_terms')}
         </Button>
-      ) : (
-        audience.readOnly && (
-          <p className="text-muted-foreground">{t('ask_owner')}</p>
-        )
-      )}
+      ) : null}
     </div>
   );
 }

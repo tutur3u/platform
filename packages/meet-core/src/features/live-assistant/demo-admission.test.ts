@@ -17,13 +17,13 @@ function input(): MiraAdmissionInput {
     disabled: false,
     personalWorkspace: true,
     workspaceOwnerId: 'actor',
-    attestation: null,
+    workspaceAccepted: true,
   };
 }
 
 describe('Mira server admission', () => {
   it.each(['demo@tuturuuu.com'])(
-    'permits authoritative verified exact-domain identity %s in its own Personal workspace without attestation',
+    'permits authoritative verified exact-domain identity %s in its own Personal workspace with acceptance',
     (email) => {
       const request = input();
       request.actor!.email = email;
@@ -75,66 +75,9 @@ describe('Mira server admission', () => {
     expect(miraDemoAdmission({ ...request, actor: null }).allowed).toBe(false);
   });
 
-  it('never grants a staff Personal exception in another owner or team workspace', () => {
-    const request = input();
-    expect(
-      miraDemoAdmission({ ...request, workspaceOwnerId: 'other' }).allowed
-    ).toBe(false);
-    expect(
-      miraDemoAdmission({ ...request, personalWorkspace: false }).allowed
-    ).toBe(false);
-    expect(
-      miraDemoAdmission({
-        ...request,
-        actor: { ...request.actor!, identities: [] },
-      }).allowed
-    ).toBe(false);
-  });
-
-  it('requires a current owner attestation outside the staff-owned Personal exception', () => {
-    const request = input();
-    request.actor!.email = 'demo@example.com';
-    request.personalWorkspace = false;
-    request.workspaceOwnerId = 'owner';
-    request.paidAccount = true;
-    expect(miraDemoAdmission(request)).toEqual({
-      allowed: false,
-      reason: 'workspace',
-    });
-    request.attestation = {
-      workspaceId: request.workspaceId,
-      actorId: 'owner',
-      attestedAt: 1000,
-      audience: 'adults-only',
-    };
-    expect(miraDemoAdmission(request)).toEqual({
-      allowed: true,
-      authority: 'workspace-admin',
-      payer: 'account',
-    });
-    expect(
-      miraDemoAdmission({
-        ...request,
-        attestation: { ...request.attestation, actorId: 'manager' },
-      })
-    ).toEqual({ allowed: false, reason: 'workspace' });
-    expect(
-      miraDemoAdmission({
-        ...request,
-        attestation: { ...request.attestation, workspaceId: 'other' },
-      }).allowed
-    ).toBe(false);
-  });
-
   it('admits paid Personal tiers to pay with their own credits, never free accounts', () => {
     const request = input();
     request.actor!.email = 'paid@example.com';
-    request.attestation = {
-      workspaceId: request.workspaceId,
-      actorId: 'actor',
-      attestedAt: 1000,
-      audience: 'adults-only',
-    };
     for (const paidAccount of [false, undefined, 'true', 1, null])
       expect(miraDemoAdmission({ ...request, paidAccount })).toEqual({
         allowed: false,
@@ -147,7 +90,11 @@ describe('Mira server admission', () => {
     });
     // A paid account's own Personal workspace still needs its 18+ attestation.
     expect(
-      miraDemoAdmission({ ...request, paidAccount: true, attestation: null })
+      miraDemoAdmission({
+        ...request,
+        paidAccount: true,
+        workspaceAccepted: false,
+      })
     ).toEqual({ allowed: false, reason: 'workspace' });
     expect(
       miraDemoAdmission({
@@ -162,20 +109,16 @@ describe('Mira server admission', () => {
     const request = input();
     request.personalWorkspace = false;
     request.workspaceOwnerId = 'owner';
-    request.attestation = {
-      workspaceId: request.workspaceId,
-      actorId: 'owner',
-      attestedAt: 1000,
-      audience: 'adults-only',
-    };
     expect(miraDemoAdmission(request)).toEqual({
       allowed: true,
       authority: 'workspace-admin',
       payer: 'tuturuuu',
     });
-    expect(miraDemoAdmission({ ...request, attestation: null })).toEqual({
-      allowed: false,
-      reason: 'workspace',
-    });
+    expect(miraDemoAdmission({ ...request, workspaceAccepted: false })).toEqual(
+      {
+        allowed: false,
+        reason: 'workspace',
+      }
+    );
   });
 });

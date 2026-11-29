@@ -100,7 +100,28 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
               {t('mira_audience_confirm_title')}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('mira_audience_confirm_description')}
+              {t.rich('mira_audience_confirm_description', {
+                terms: (text) => (
+                  <a
+                    className="underline underline-offset-4"
+                    href="https://tuturuuu.com/terms"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {text}
+                  </a>
+                ),
+                ai: (text) => (
+                  <a
+                    className="underline underline-offset-4"
+                    href="https://tuturuuu.com/products/ai"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {text}
+                  </a>
+                ),
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

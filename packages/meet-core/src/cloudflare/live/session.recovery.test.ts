@@ -11,6 +11,31 @@ const mocks = vi.hoisted(() => ({
   finalize: vi.fn(),
   drain: vi.fn(),
 }));
+vi.mock('./storage', async (load) => ({
+  ...(await load<typeof import('./storage')>()),
+  liveDatabase: async (_env: unknown, path: string) => {
+    const workspaceId = '00000000-0000-4000-8000-000000000004';
+    const ownerId = '00000000-0000-4000-8000-000000000002';
+    return path.startsWith('workspaces?')
+      ? [
+          {
+            id: workspaceId,
+            creator_id: ownerId,
+            personal: true,
+            deleted: false,
+          },
+        ]
+      : [
+          {
+            ws_id: workspaceId,
+            attested_by: ownerId,
+            audience: 'adults-only',
+            terms_version: '2026-11-29',
+            attested_at: '2026-11-20T00:00:00Z',
+          },
+        ];
+  },
+}));
 vi.mock('./room', () => ({ liveRoomCommand: mocks.room }));
 vi.mock('./provider', () => ({
   connectLiveProvider: mocks.connect,
@@ -28,7 +53,6 @@ const origin = 'https://meet.example.test';
 const env = {
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-  MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
   MEET_REALTIME_TOKEN_SECRET: 'synthetic-test-secret',
   NEXT_PUBLIC_APP_URL: origin,
 } as LiveEnvironment;
@@ -351,8 +375,6 @@ describe('durable disconnected recovery', () => {
     expect((await reconnect(object, h.saved())).status).toBe(101);
     await h.drain();
     const gate = env as unknown as Record<string, string | undefined>;
-    const optIn = gate.MEET_AI_ALL_WORKSPACES;
-    delete gate.MEET_AI_ALL_WORKSPACES;
     try {
       now += 20_000;
       await object.alarm();
@@ -361,7 +383,6 @@ describe('durable disconnected recovery', () => {
       expect(mocks.finalize).toHaveBeenCalled();
       expect(mocks.connect).toHaveBeenCalledTimes(1);
     } finally {
-      gate.MEET_AI_ALL_WORKSPACES = optIn;
     }
   });
 

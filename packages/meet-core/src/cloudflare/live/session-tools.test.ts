@@ -59,7 +59,6 @@ const context = {
   env: {
     MEET_AI_DISABLED: 'false',
     MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-    MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
   } as LiveEnvironment,
   provider: { sendToolResponse } as unknown as Session,
   archive: {} as LiveTurnArchive,
@@ -72,7 +71,15 @@ beforeEach(() => {
   f.auth.mockResolvedValue(actor);
   f.database.mockImplementation((_env, path: string) =>
     path.startsWith('workspace_mira_audience_attestations?')
-      ? []
+      ? [
+          {
+            ws_id: workspaceId,
+            attested_by: ownerId,
+            audience: 'adults-only',
+            terms_version: '2026-11-29',
+            attested_at: '2026-11-20T00:00:00Z',
+          },
+        ]
       : path.startsWith('workspaces?')
         ? [
             {

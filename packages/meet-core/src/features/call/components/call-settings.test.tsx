@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
   fireEvent,
@@ -12,6 +13,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallSettings } from './call-settings';
+
+const mockShareNotes = vi.hoisted(() => vi.fn(async () => ({ updated: true })));
+vi.mock('@tuturuuu/internal-api/meet-ai', () => ({
+  updateMeetNotesSharing: mockShareNotes,
+}));
 
 vi.mock('./device-settings', () => ({
   DeviceSettings: () => <div>Device controls</div>,
@@ -62,20 +68,23 @@ it('finds permissions with shared settings search and dispatches all host lock t
     },
   } as unknown as MeetRoomController;
   render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <NuqsTestingAdapter>
-        <CallSettings
-          room={room}
-          meetingId="meeting"
-          canManage
-          ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-          sound={false}
-          onSound={vi.fn()}
-          outputDeviceId=""
-          onOutput={vi.fn()}
-        />
-      </NuqsTestingAdapter>
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <NuqsTestingAdapter>
+          <CallSettings
+            room={room}
+            meetingId="meeting"
+            wsId="workspace"
+            canManage
+            ai={{} as Parameters<typeof CallSettings>[0]['ai']}
+            sound={false}
+            onSound={vi.fn()}
+            outputDeviceId=""
+            onOutput={vi.fn()}
+          />
+        </NuqsTestingAdapter>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
   fireEvent.click(screen.getByRole('button', { name: 'Meeting settings' }));
   expect(screen.getByText('Device controls')).toBeDefined();
@@ -130,20 +139,23 @@ function renderSettings(
     },
   } as unknown as MeetRoomController;
   render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <NuqsTestingAdapter>
-        <CallSettings
-          room={room}
-          meetingId="meeting"
-          canManage={manage.canManage ?? role === 'host'}
-          ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-          sound={false}
-          onSound={vi.fn()}
-          outputDeviceId=""
-          onOutput={vi.fn()}
-        />
-      </NuqsTestingAdapter>
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <NuqsTestingAdapter>
+          <CallSettings
+            room={room}
+            meetingId="meeting"
+            wsId="workspace"
+            canManage={manage.canManage ?? role === 'host'}
+            ai={{} as Parameters<typeof CallSettings>[0]['ai']}
+            sound={false}
+            onSound={vi.fn()}
+            outputDeviceId=""
+            onOutput={vi.fn()}
+          />
+        </NuqsTestingAdapter>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
   fireEvent.click(screen.getByRole('button', { name: 'Meeting settings' }));
   return { shareNotes };
@@ -151,7 +163,7 @@ function renderSettings(
 
 const pages = messages.meet.call.settings_pages;
 
-it('lets the host choose who reads notes from the Notes access page', () => {
+it('lets the host choose who reads notes from the Notes access page', async () => {
   const { shareNotes } = renderSettings('host');
   // Each page carries its own description instead of the shell default.
   expect(screen.getByText(pages.devices)).toBeDefined();
@@ -163,7 +175,12 @@ it('lets the host choose who reads notes from the Notes access page', () => {
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   expect(screen.getByText(messages.meet.call.share_notes_hint)).toBeDefined();
   fireEvent.click(toggle);
-  expect(shareNotes).toHaveBeenCalledWith(true);
+  expect(shareNotes).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(mockShareNotes).toHaveBeenCalledWith('workspace', 'meeting', {
+      shareNotes: true,
+    })
+  );
 });
 
 it('keeps Notes access out of a participant’s settings', () => {

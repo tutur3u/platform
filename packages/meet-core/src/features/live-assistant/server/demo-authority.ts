@@ -4,11 +4,11 @@ import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-sess
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import {
-  isMeetAiEnabledForWorkspace,
+  passesMeetAiOperatorControls,
   meetAiGateEnv,
 } from '../../meeting-ai/server/workspace-gate';
 import { miraDemoAdmission } from '../demo-admission';
-import { readMiraAdultAttestation } from './mira-attestation';
+import { readStoredMeetAiWorkspaceAcceptance } from './workspace-acceptance';
 
 export { readMiraAdultAttestation } from './mira-attestation';
 
@@ -22,16 +22,13 @@ export async function readMiraDemoAuthority(input: {
 }) {
   try {
     const db = await createAdminClient({ noCookie: true });
-    const [identity, workspace, attestation, membership] = await Promise.all([
+    const [identity, workspace, membership] = await Promise.all([
       db.auth.admin.getUserById(input.accountId),
       db
         .from('workspaces')
         .select('id, personal, creator_id, deleted')
         .eq('id', input.workspaceId)
         .maybeSingle(),
-      // A failed read is no attestation: only the staff Personal exception
-      // can pass, so a missing migration never widens access.
-      readMiraAdultAttestation(input.workspaceId).catch(() => null),
       input.workspaceMember
         ? verifyWorkspaceMembershipType({
             supabase: db,
@@ -43,34 +40,44 @@ export async function readMiraDemoAuthority(input: {
     if (
       identity.error ||
       identity.data.user?.id !== input.accountId ||
+      !input.workspaceId
+    )
+      return { allowed: false as const, reason: 'identity' as const };
+    if (
       workspace.error ||
       workspace.data?.id !== input.workspaceId ||
       workspace.data.deleted === true
     )
-      return { allowed: false as const, reason: 'identity' as const };
-    // The meeting workspace must pass the Meet AI workspace gate (hard
-    // denies, denylist, then the reviewed allow-all opt-in or allowlist).
+      return { allowed: false as const, reason: 'workspace' as const };
     const enabled =
       (input.disabledBinding === 'false' || input.disabledBinding === '0') &&
-      isMeetAiEnabledForWorkspace(input.workspaceId, await meetAiGateEnv());
+      passesMeetAiOperatorControls(input.workspaceId, await meetAiGateEnv());
+    if (!enabled)
+      return { allowed: false as const, reason: 'disabled' as const };
+    const workspaceOwnerId = workspace.data.creator_id;
+    const acceptance = await readStoredMeetAiWorkspaceAcceptance(
+      input.workspaceId,
+      async () => workspaceOwnerId
+    );
+    if (acceptance !== 'accepted')
+      return { allowed: false as const, reason: 'workspace' as const };
     const actor = identity.data.user!;
     // Same rule as Meet hosting, read from current Auth and the account's own
     // Personal subscription. Staff never need the subscription lookup.
-    const paidAccount =
-      enabled && !isVerifiedTuturuuuStaffSession(actor)
-        ? await canVerifiedAccountHostMeeting(input.accountId, actor)
-        : false;
+    const paidAccount = !isVerifiedTuturuuuStaffSession(actor)
+      ? await canVerifiedAccountHostMeeting(input.accountId, actor)
+      : false;
     return miraDemoAdmission({
       actor,
       workspaceId: input.workspaceId,
       meetingId: input.meetingId,
       workspaceMember: membership?.ok === true,
       admitted: input.admitted,
-      explicitEnable: enabled,
-      disabled: !enabled,
+      explicitEnable: true,
+      disabled: false,
       personalWorkspace: workspace.data.personal === true,
-      workspaceOwnerId: workspace.data.creator_id,
-      attestation,
+      workspaceOwnerId,
+      workspaceAccepted: true,
       paidAccount,
     });
   } catch {

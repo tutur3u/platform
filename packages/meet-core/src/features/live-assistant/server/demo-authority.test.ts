@@ -10,7 +10,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock('../../meeting-ai/server/workspace-gate', () => ({
   meetAiGateEnv: async () => ({ synthetic: 'env' }),
-  isMeetAiEnabledForWorkspace: f.gate,
+  passesMeetAiOperatorControls: f.gate,
 }));
 vi.mock('@tuturuuu/utils/meet-hosting', () => ({
   canVerifiedAccountHostMeeting: f.host,
@@ -81,10 +81,19 @@ beforeEach(() => {
   f.workspace.mockResolvedValue({ data: workspace, error: null });
   f.host.mockResolvedValue(false);
   f.gate.mockReturnValue(true);
-  f.attestation.mockResolvedValue({ data: null, error: null });
+  f.attestation.mockResolvedValue({
+    data: {
+      ws_id: workspace.id,
+      audience: 'adults-only',
+      attested_by: actor.id,
+      terms_version: '2026-11-29',
+      attested_at: '2026-11-20T00:00:00Z',
+    },
+    error: null,
+  });
 });
 
-it('uses current server Auth and actual creator_id for the staff Personal exception', async () => {
+it('uses current server Auth and actual creator_id for a staff-owned Personal workspace', async () => {
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: true,
     authority: 'verified-personal',
@@ -101,6 +110,7 @@ it('uses current server Auth and actual creator_id for the staff Personal except
 });
 
 it('keeps unattested teams and deleted workspaces off even for staff members', async () => {
+  f.attestation.mockResolvedValue({ data: null, error: null });
   f.workspace.mockResolvedValue({
     data: { ...workspace, personal: false },
     error: null,
@@ -127,12 +137,14 @@ it('fails closed for missing, foreign, unverified or failed authoritative identi
 });
 
 it('reads only a complete stored attestation and keeps an absent enable binding off', async () => {
+  f.attestation.mockResolvedValueOnce({ data: null, error: null });
   expect(await readMiraAdultAttestation(workspace.id)).toBeNull();
   f.attestation.mockResolvedValue({
     data: {
       ws_id: workspace.id,
       audience: 'adults-only',
       attested_by: 'synthetic-admin',
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
     error: null,
@@ -141,6 +153,7 @@ it('reads only a complete stored attestation and keeps an absent enable binding 
     workspaceId: workspace.id,
     actorId: 'synthetic-admin',
     attestedAt: Date.parse('2026-11-20T00:00:00Z'),
+    termsVersion: '2026-11-29',
     audience: 'adults-only',
   });
   for (const data of [
@@ -148,24 +161,28 @@ it('reads only a complete stored attestation and keeps an absent enable binding 
       ws_id: 'other',
       audience: 'adults-only',
       attested_by: 'a',
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
     {
       ws_id: workspace.id,
       audience: 'all',
       attested_by: 'a',
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
     {
       ws_id: workspace.id,
       audience: 'adults-only',
       attested_by: null,
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
     {
       ws_id: workspace.id,
       audience: 'adults-only',
       attested_by: 'a',
+      terms_version: '2026-11-29',
       attested_at: 'garbage',
     },
   ]) {
@@ -202,6 +219,7 @@ it('uses the Meet hosting rule for non-staff accounts and fails closed when it t
   });
   expect(f.host).toHaveBeenCalledWith(actor.id, paid);
   f.host.mockResolvedValue(true);
+  f.attestation.mockResolvedValueOnce({ data: null, error: null });
   // Paid, but the Personal workspace has no stored 18+ attestation yet.
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
@@ -240,6 +258,7 @@ it('requires the current owner to have attested before admitting a paid account 
       ws_id: workspace.id,
       audience: 'adults-only',
       attested_by: 'synthetic-owner',
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
     error: null,
@@ -259,13 +278,13 @@ it('requires the current owner to have attested before admitting a paid account 
   });
 });
 
-it('treats a failed attestation read as no attestation without blocking the staff exception', async () => {
+it('fails closed with the same workspace reason for unreadable and absent staff Personal acceptance', async () => {
   f.attestation.mockResolvedValue({ data: null, error: { message: 'x' } });
   expect(await readMiraDemoAuthority(request)).toEqual({
-    allowed: true,
-    authority: 'verified-personal',
-    payer: 'tuturuuu',
+    allowed: false,
+    reason: 'workspace',
   });
+  f.attestation.mockResolvedValue({ data: null, error: null });
   f.workspace.mockResolvedValue({
     data: { ...workspace, personal: false },
     error: null,

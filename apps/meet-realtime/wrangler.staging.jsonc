@@ -70,7 +70,6 @@
   "preview_urls": false,
   "vars": {
     "MEET_AI_DISABLED": "true",
-    "MEET_AI_ENABLED_WORKSPACE_IDS": "",
     "MEET_CLASS_ATTENDANCE_ENABLED": "false",
     "MEET_CLASS_TIMER_ENABLED": "true",
     "MEET_MEDIA_CLEANUP_DISABLED": "false",

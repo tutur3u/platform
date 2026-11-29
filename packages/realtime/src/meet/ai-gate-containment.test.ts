@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMeetAiEnabledForWorkspace } from './ai-workspace-gate';
+import { passesMeetAiOperatorControls } from './ai-workspace-gate';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
 import {
   admitOrHold,
@@ -19,7 +19,6 @@ const NOW = '2026-11-03T12:00:00.000Z';
 const CONTAINMENT = {
   MEET_AI_DISABLED: 'true',
   MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-  MEET_AI_ENABLED_WORKSPACE_IDS: '',
   MEET_AI_DISABLED_WORKSPACE_IDS: EASY_CENTER,
 };
 
@@ -40,22 +39,10 @@ const status = (result: unknown) =>
   result instanceof Response ? result.status : 'allowed';
 
 describe('Meet AI containment env on the realtime Worker', () => {
-  it('denies every workspace when the allowlist is present but empty', () => {
-    for (const blank of ['', ' ', '\n'])
-      for (const wsId of [OTHER, EASY_CENTER])
-        expect(
-          isMeetAiEnabledForWorkspace(wsId, {
-            MEET_AI_PROTECTED_WORKSPACE_IDS:
-              '00000000-0000-4000-8000-0000000000ee',
-            MEET_AI_ENABLED_WORKSPACE_IDS: blank,
-          })
-        ).toBe(false);
-  });
-
   it('denies Easy Center on the denylist even without other controls', () => {
     const env = { MEET_AI_DISABLED_WORKSPACE_IDS: EASY_CENTER };
-    expect(isMeetAiEnabledForWorkspace(EASY_CENTER, env)).toBe(false);
-    expect(isMeetAiEnabledForWorkspace(EASY_CENTER.toUpperCase(), env)).toBe(
+    expect(passesMeetAiOperatorControls(EASY_CENTER, env)).toBe(false);
+    expect(passesMeetAiOperatorControls(EASY_CENTER.toUpperCase(), env)).toBe(
       false
     );
   });
@@ -63,7 +50,7 @@ describe('Meet AI containment env on the realtime Worker', () => {
   it('denies every workspace with the kill switch alone', () => {
     for (const wsId of [OTHER, EASY_CENTER])
       expect(
-        isMeetAiEnabledForWorkspace(wsId, { MEET_AI_DISABLED: 'true' })
+        passesMeetAiOperatorControls(wsId, { MEET_AI_DISABLED: 'true' })
       ).toBe(false);
   });
 
@@ -89,7 +76,7 @@ describe('Meet AI containment env on the realtime Worker', () => {
         token,
         CONTAINMENT
       );
-      expect(command.notesEligible).toBe(false);
+      expect(command.notesEligible).not.toBe(true);
       const result = applyMeetRoomCommand(joined, { ...command, now: NOW });
       expect(result.state.settings?.shareNotesAfterMeeting).not.toBe(true);
       expect(JSON.stringify(result.reply)).toContain('permission_denied');

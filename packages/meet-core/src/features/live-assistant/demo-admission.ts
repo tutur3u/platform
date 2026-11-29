@@ -1,7 +1,4 @@
-import {
-  hasMiraAdultAttestation,
-  type MiraWorkspaceAttestation,
-} from './participant-consent';
+import { type MiraWorkspaceAttestation } from './participant-consent';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import type { MiraPayer } from './mira-entitlement';
 
@@ -21,7 +18,7 @@ export type MiraAdmissionInput = {
   disabled: unknown;
   personalWorkspace: boolean;
   workspaceOwnerId: string | null;
-  attestation: MiraWorkspaceAttestation | null;
+  workspaceAccepted: boolean;
   /**
    * The adapter's current, server-side answer to "does this account's own
    * Personal subscription carry a paid Meet tier with paid hosting enabled".
@@ -53,6 +50,7 @@ export type MiraAttestationRow = {
   audience: string;
   attested_by: string | null;
   attested_at: string;
+  terms_version: string | null;
 };
 
 /**
@@ -71,6 +69,7 @@ export function miraAttestationFromRow(
     workspaceId,
     actorId: row.attested_by,
     attestedAt,
+    termsVersion: row.terms_version,
     audience: 'adults-only',
   };
 }
@@ -96,16 +95,16 @@ export function miraDemoAdmission(input: MiraAdmissionInput): MiraAdmission {
   if (!input.workspaceId || !input.meetingId || !input.workspaceMember)
     return { allowed: false, reason: 'membership' };
   if (!input.admitted) return { allowed: false, reason: 'participation' };
+  if (input.workspaceAccepted !== true)
+    return { allowed: false, reason: 'workspace' };
   const payer = miraAccountPayer(input.actor, input.paidAccount);
   if (!payer) return { allowed: false, reason: 'account' };
-  // Staff are verified adults; their own Personal workspace has no other audience.
+  // Keep the signed authority label for staff in their own Personal workspace.
   if (
     payer === 'tuturuuu' &&
     input.personalWorkspace &&
     input.workspaceOwnerId === input.actor.id
   )
     return { allowed: true, authority: 'verified-personal', payer };
-  if (!hasMiraAdultAttestation(input))
-    return { allowed: false, reason: 'workspace' };
   return { allowed: true, authority: 'workspace-admin', payer };
 }

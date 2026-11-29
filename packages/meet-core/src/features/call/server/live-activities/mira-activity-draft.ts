@@ -5,11 +5,11 @@ import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tok
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { readMiraDemoAuthority } from '../../../live-assistant/server/demo-authority';
 import { privateMiraBillingWorkspace } from '../../../live-assistant/server/mira-billing';
 import { requirePrivateMiraChoice } from '../../../live-assistant/server/private-consent';
-import { isMeetAiEnabledForWorkspace } from '../../../meeting-ai/server/workspace-gate';
 import { MeetCallAccessError } from '../../lib/call-access';
 import { billMeetChat } from '../chat-billing';
 import { getMeetChatModel } from '../chat-model';
@@ -79,8 +79,7 @@ function unavailableError(reason?: string): MeetCallAccessError {
  * fail-closed boundaries:
  * 1. Signed-in host or workspace co-host only (guests always rejected 401).
  * 2. Strict Zod validation on prompt length, item count, and activity kind.
- * 3. Cloudflare Meet AI workspace gate (MEET_AI_DISABLED, kill switch,
- *    protected/disabled workspaces, allow-all / allowlist).
+ * 3. Cloudflare configuration and runtime stop controls.
  * 4. Room DO authorization (`activities.authorize`: live meeting, admitted or
  *    approved caller, `canMeetRealtimeRunActivities`) before consent and again
  *    before/after generation.
@@ -104,13 +103,12 @@ export async function draftMeetLiveActivity(
     () => null
   );
   const config = envConfigSchema.safeParse(cloudflare?.env);
-  if (!config.success) {
+  if (
+    !config.success ||
+    !passesMeetAiOperatorControls(access.meeting.ws_id, cloudflare?.env)
+  ) {
     throw unavailableError();
   }
-  if (!isMeetAiEnabledForWorkspace(access.meeting.ws_id, cloudflare?.env)) {
-    throw unavailableError();
-  }
-
   const authorizeRoom = async () => {
     const raw = await callRoomService(
       access,

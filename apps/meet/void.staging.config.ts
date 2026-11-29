@@ -83,7 +83,6 @@ export function meetStagingConfig() {
         TRUSTED_PROXY: 'cloudflare',
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: turnstileSiteKey,
         MEET_AI_DISABLED: 'true',
-        MEET_AI_ENABLED_WORKSPACE_IDS: '',
         MEET_CLASS_ATTENDANCE_ENABLED: 'false',
         MEET_CLASS_TIMER_ENABLED: 'true',
         MEET_EDUCATION_ENABLED: 'true',

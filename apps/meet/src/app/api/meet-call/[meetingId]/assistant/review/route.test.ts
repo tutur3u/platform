@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   service: vi.fn(),
@@ -42,23 +42,9 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
 
 import { GET, POST } from './route';
 
-// The Worker context crosses the app/core adapter package boundary.
-const allowlist = (value: string | undefined) =>
-  vi.stubGlobal(Symbol.for('__cloudflare-context__'), {
-    env: {
-      MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: value,
-      MEET_AI_DISABLED: value ? 'false' : 'true',
-    },
-  });
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 const params = { params: Promise.resolve({ meetingId: 'room' }) };
 beforeEach(() => {
   vi.clearAllMocks();
-  allowlist('00000000-0000-4000-8000-0000000000a1');
   mocks.service.mockResolvedValue({
     text: 'Private',
     continuation: 'secret-provider-signatures',
@@ -121,7 +107,6 @@ it('rejects invalid review ids before accessing the room', async () => {
   expect(mocks.service).not.toHaveBeenCalled();
 });
 it('denies review writes without room Mira authority but keeps reads open', async () => {
-  allowlist(undefined);
   for (const action of ['approve', 'deny', 'share', 'discard']) {
     await expect(
       POST(

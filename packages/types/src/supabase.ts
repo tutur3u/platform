@@ -28212,6 +28212,7 @@ export type Database = {
           attested_at: string;
           attested_by: string | null;
           audience: string;
+          terms_version: string | null;
           ws_id: string;
         };
         ComputedFields: never;
@@ -28219,12 +28220,14 @@ export type Database = {
           attested_at?: string;
           attested_by?: string | null;
           audience?: string;
+          terms_version?: string | null;
           ws_id: string;
         };
         Update: {
           attested_at?: string;
           attested_by?: string | null;
           audience?: string;
+          terms_version?: string | null;
           ws_id?: string;
         };
         Relationships: [

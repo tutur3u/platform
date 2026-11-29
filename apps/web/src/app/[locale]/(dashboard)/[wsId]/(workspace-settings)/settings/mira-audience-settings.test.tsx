@@ -17,7 +17,8 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { success: mocks.success, error: mocks.error },
 }));
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () =>
+    Object.assign((key: string) => key, { rich: (key: string) => key }),
   useFormatter: () => ({ dateTime: () => 'synthetic-date' }),
 }));
 

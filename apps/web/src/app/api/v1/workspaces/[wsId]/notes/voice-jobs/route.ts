@@ -32,7 +32,7 @@ export const POST = withSessionAuth<{ wsId: string }>(
         auth.user,
         params.wsId
       );
-      assertNotesVoiceAiEnabled(wsId);
+      await assertNotesVoiceAiEnabled(wsId);
       // The recording is transcribed by Gemini after the response is sent, so
       // a native caller's consent is checked here and again at admission.
       const consentRefusal = await enforceAiDataConsent(request, auth.user.id);
@@ -64,7 +64,7 @@ export const POST = withSessionAuth<{ wsId: string }>(
           runVoiceJob(owner, reservation.job, audio, async (phase) => {
             await notesVoiceWorkspace(auth.supabase, auth.user, wsId);
             if (phase !== 'provider_admission') return;
-            assertNotesVoiceAiEnabled(wsId);
+            await assertNotesVoiceAiEnabled(wsId);
             if (consentRequired && !(await hasAiDataConsent(auth.user.id)))
               throw new NotesVoiceError(403, 'ai_consent_required');
           })

@@ -23,7 +23,7 @@ test('the lifted kill switch accepts exactly "false" with every other pin', () =
   assert.deepEqual(
     containmentErrors(
       JSON.stringify({
-        vars: { MEET_AI_DISABLED: 'false', MEET_AI_ENABLED_WORKSPACE_IDS: '' },
+        vars: { MEET_AI_DISABLED: 'false' },
         secrets: required,
       }),
       'meet.jsonc',
@@ -35,7 +35,7 @@ test('the lifted kill switch accepts exactly "false" with every other pin', () =
     assert.ok(
       containmentErrors(
         JSON.stringify({
-          vars: { MEET_AI_DISABLED, MEET_AI_ENABLED_WORKSPACE_IDS: '' },
+          vars: { MEET_AI_DISABLED },
           secrets: required,
         }),
         'meet.jsonc',
@@ -48,7 +48,7 @@ test('containment in force still requires the kill switch', () => {
   assert.ok(
     containmentErrors(
       JSON.stringify({
-        vars: { MEET_AI_DISABLED: 'false', MEET_AI_ENABLED_WORKSPACE_IDS: '' },
+        vars: { MEET_AI_DISABLED: 'false' },
         secrets: required,
       }),
       'meet.jsonc',
@@ -56,21 +56,7 @@ test('containment in force still requires the kill switch', () => {
     ).length
   );
 });
-for (const vars of [
-  {},
-  { MEET_AI_DISABLED: true, MEET_AI_ENABLED_WORKSPACE_IDS: '' },
-  { MEET_AI_DISABLED: 'true', MEET_AI_ENABLED_WORKSPACE_IDS: '*' },
-  {
-    MEET_AI_DISABLED: 'true',
-    MEET_AI_ENABLED_WORKSPACE_IDS: '',
-    MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
-  },
-  {
-    MEET_AI_DISABLED: 'true',
-    MEET_AI_ENABLED_WORKSPACE_IDS: '',
-    MEET_AI_ALL_WORKSPACES: '',
-  },
-]) {
+for (const vars of [{}, { MEET_AI_DISABLED: true }]) {
   test(`rejects containment regression ${JSON.stringify(vars)}`, () => {
     assert.ok(
       containmentErrors(
@@ -92,7 +78,7 @@ test('rejects missing required secrets', () => {
   assert.ok(
     containmentErrors(
       JSON.stringify({
-        vars: { MEET_AI_DISABLED: 'true', MEET_AI_ENABLED_WORKSPACE_IDS: '' },
+        vars: { MEET_AI_DISABLED: 'true' },
         secrets: { required: [] },
       }),
       'wrangler.jsonc'
@@ -108,18 +94,12 @@ test('catches TypeScript config regressions without evaluating code', () => {
   );
 });
 
-test('rejects the all-workspaces opt-in or a spread in TypeScript vars whatever the value', () => {
+test('rejects opaque TypeScript vars', () => {
   const config = (vars) =>
-    `export default defineConfig({name:'tuturuuu-meet',vars:{MEET_AI_DISABLED:'false',MEET_AI_ENABLED_WORKSPACE_IDS:'',${vars}},secrets:{required:['MEET_AI_DISABLED_WORKSPACE_IDS','MEET_AI_PROTECTED_WORKSPACE_IDS']}})`;
+    `export default defineConfig({name:'tuturuuu-meet',vars:{MEET_AI_DISABLED:'false',${vars}},secrets:{required:['MEET_AI_DISABLED_WORKSPACE_IDS','MEET_AI_PROTECTED_WORKSPACE_IDS']}})`;
   assert.deepEqual(
     containmentErrors(config("OTHER:'x'"), 'void.config.ts'),
     []
   );
-  for (const vars of [
-    'MEET_AI_ALL_WORKSPACES: optIn',
-    'MEET_AI_ALL_WORKSPACES: process.env.OPT_IN',
-    "['MEET_AI_ALL_WORKSPACES']: 'x'",
-    '...extraVars',
-  ])
-    assert.ok(containmentErrors(config(vars), 'void.config.ts').length, vars);
+  assert.ok(containmentErrors(config('...extraVars'), 'void.config.ts').length);
 });

@@ -6,6 +6,7 @@ export type MiraWorkspaceAttestation = {
   actorId: string;
   attestedAt: number;
   audience: 'adults-only';
+  termsVersion?: string | null;
 };
 
 export type MiraConsentRecord = {

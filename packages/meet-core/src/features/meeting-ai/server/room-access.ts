@@ -2,6 +2,7 @@ import 'server-only';
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { isMeetingNotesAdmin } from './notes-admin';
+import { readMeetTranscriptionAvailability } from './transcription-availability';
 
 /** Read-only, signed room policy lookup. No room is joined and no media is opened. */
 export async function readMeetingRoomPolicy(
@@ -17,9 +18,14 @@ export async function readMeetingRoomPolicy(
     publicLinkPreview?: boolean;
   }
 ) {
+  const enablesSharing =
+    settings?.shareNotes === true || settings?.shareNotesAfterMeeting === true;
   const session = await getMeetCallSession({
     ...input,
     readRoomState: !settings,
+    authorizeNotesSharing:
+      enablesSharing &&
+      (await readMeetTranscriptionAvailability(input.wsId)).available,
     displayName: 'Participant',
     isHost: input.isHost ?? false,
     admission: 'lobby',

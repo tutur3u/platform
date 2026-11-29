@@ -341,7 +341,7 @@ describe('Meet notes finalization', () => {
   });
 });
 
-it('keeps workspace-wide availability false even when runtime controls list it', async () => {
+it('keeps workspace-wide availability false when the deployment is off', async () => {
   mocks.cloudflare.mockResolvedValue({
     env: { MEET_AI_DISABLED: 'true' },
   });
@@ -350,7 +350,6 @@ it('keeps workspace-wide availability false even when runtime controls list it',
   mocks.cloudflare.mockResolvedValue({
     env: {
       MEET_AI_PROTECTED_WORKSPACE_IDS: '00000000-0000-4000-8000-0000000000ee',
-      MEET_AI_ENABLED_WORKSPACE_IDS: id,
     },
   });
   dbWith([result([]), result([])]);

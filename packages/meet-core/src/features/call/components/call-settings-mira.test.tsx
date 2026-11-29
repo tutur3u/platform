@@ -149,7 +149,7 @@ it('opens the meeting settings on the Mira section from a refusal and saves the 
   show({ device: { accountId: 'synthetic-account' } });
   expect(screen.queryByRole('switch', { name: copy.toggle })).toBeNull();
   fireEvent.click(
-    await screen.findByRole('button', { name: copy.open_settings })
+    await screen.findByRole('button', { name: copy.accept_workspace_terms })
   );
   const toggle = await screen.findByRole('switch', { name: copy.toggle });
   expect(toggle.getAttribute('aria-checked')).toBe('false');

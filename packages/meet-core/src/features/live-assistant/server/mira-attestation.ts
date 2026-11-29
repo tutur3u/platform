@@ -11,7 +11,7 @@ export async function readMiraAdultAttestation(
   const { data, error } = await db
     .schema('private')
     .from('workspace_mira_audience_attestations')
-    .select('ws_id, audience, attested_by, attested_at')
+    .select('ws_id, audience, attested_by, attested_at, terms_version')
     .eq('ws_id', workspaceId)
     .maybeSingle();
   if (error) throw new Error('Mira attestation lookup failed');

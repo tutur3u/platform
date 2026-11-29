@@ -87,7 +87,8 @@ it('gives the workspace owner one switch, what it does and who is responsible', 
   await screen.findByRole('switch', { name: copy.toggle });
   expect(checked()).toBe('false');
   expect(screen.getByText(copy.notice)).toBeTruthy();
-  expect(screen.getByText(copy.effect)).toBeTruthy();
+  expect(screen.getByText((text) => text.startsWith(copy.effect))).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeTruthy();
   expect(screen.getByText(copy.responsibility)).toBeTruthy();
   expect(screen.queryByText(copy.owner_only)).toBeNull();
   expect(f.read).toHaveBeenCalledWith(WS);

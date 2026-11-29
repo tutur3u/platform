@@ -9,7 +9,7 @@ vi.mock('./room', () => ({ liveRoomCommand: room }));
 vi.mock('./storage', () => ({ liveDatabase: database }));
 const claims = {
   mode: 'personal',
-  ownerId: 'synthetic-owner',
+  ownerId: '00000000-0000-4000-8000-0000000000a1',
   meetingId: 'synthetic-meeting',
   inputSource: 'private-microphone',
   consentVersion: 'synthetic-v1',
@@ -22,7 +22,6 @@ const session = { claims, identity: { workspaceId: WS } };
 const on = {
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: PROTECTED,
-  MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
 };
 it('requires explicit false, private authority and consent for Meet and Parley without pilot bypass', () => {
   expect(liveWorkspaceAllowed(on, session)).toBe(true);
@@ -50,22 +49,19 @@ it('requires explicit false, private authority and consent for Meet and Parley w
   expect(liveWorkspaceAllowed(on, parley)).toBe(true);
 });
 it('ends an ongoing session as soon as the workspace gate closes for it', () => {
-  // Operator shutdown, list changes, missing protection or rollout opt-in.
+  // Operator shutdown, list changes or missing protection.
   for (const env of [
     { ...on, MEET_AI_KILL_SWITCH: 'true' },
     { ...on, MEET_AI_DISABLED_WORKSPACE_IDS: WS },
     { ...on, MEET_AI_DISABLED_WORKSPACE_IDS: 'garbage' },
     { ...on, MEET_AI_PROTECTED_WORKSPACE_IDS: `${PROTECTED},${WS}` },
     { ...on, MEET_AI_PROTECTED_WORKSPACE_IDS: '' },
-    { ...on, MEET_AI_ALL_WORKSPACES: undefined },
   ])
     expect(liveWorkspaceAllowed(env, session)).toBe(false);
   expect(
     liveWorkspaceAllowed(
       {
         ...on,
-        MEET_AI_ALL_WORKSPACES: undefined,
-        MEET_AI_ENABLED_WORKSPACE_IDS: WS,
       },
       session
     )
@@ -86,6 +82,19 @@ it('rechecks the exact durable own-account/meeting/version/revision before provi
     revision: 1,
   };
   room.mockResolvedValue({ choice });
+  database
+    .mockResolvedValueOnce([
+      { id: WS, creator_id: claims.ownerId, personal: true, deleted: false },
+    ])
+    .mockResolvedValueOnce([
+      {
+        ws_id: WS,
+        attested_by: claims.ownerId,
+        audience: 'adults-only',
+        terms_version: '2026-11-29',
+        attested_at: '2026-11-20T00:00:00Z',
+      },
+    ]);
   await expect(
     requireCurrentPrivateGrant({} as never, session as never)
   ).resolves.toBeUndefined();
@@ -107,6 +116,30 @@ it('rechecks the exact durable own-account/meeting/version/revision before provi
     requireCurrentPrivateGrant({} as never, session as never)
   ).rejects.toThrow();
 });
+
+it.each(['missing', 'unreadable'])(
+  'denies a saved Private Live session when workspace acceptance is %s',
+  async (state) => {
+    room.mockResolvedValue({
+      choice: {
+        choice: 'continue',
+        accountId: claims.ownerId,
+        meetingId: claims.meetingId,
+        version: claims.consentVersion,
+        revision: 1,
+      },
+    });
+    database.mockResolvedValueOnce([
+      { id: WS, creator_id: claims.ownerId, personal: true, deleted: false },
+    ]);
+    if (state === 'unreadable')
+      database.mockRejectedValueOnce(new Error('lookup failed'));
+    else database.mockResolvedValueOnce([]);
+    await expect(
+      requireCurrentPrivateGrant({} as never, session as never)
+    ).rejects.toThrow('MIRA_WORKSPACE_UNAVAILABLE');
+  }
+);
 
 it('revokes an active workspace grant when its owner did not attest', async () => {
   const owner = '00000000-0000-4000-8000-000000000011';
@@ -132,6 +165,7 @@ it('revokes an active workspace grant when its owner did not attest', async () =
       ws_id: WS,
       audience: 'adults-only',
       attested_by: actor,
+      terms_version: '2026-11-29',
       attested_at: '2026-11-20T00:00:00Z',
     },
   ];
@@ -146,5 +180,5 @@ it('revokes an active workspace grant when its owner did not attest', async () =
     .mockResolvedValueOnce(attestation(manager));
   await expect(
     requireCurrentPrivateGrant({} as never, current as never)
-  ).rejects.toThrow('Private Mira workspace owner attestation is unavailable');
+  ).rejects.toThrow('MIRA_WORKSPACE_UNAVAILABLE');
 });
