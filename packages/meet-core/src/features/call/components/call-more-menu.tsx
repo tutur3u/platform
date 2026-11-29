@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
+import { CallShortLinkMenuItem } from './call-short-link-menu-item';
 import {
   ControlButton,
   ControlMenuScope,
@@ -119,6 +120,7 @@ export function CallMoreMenu({
             />
           )}
           {extraControls}
+          <CallShortLinkMenuItem />
           {navigation && (
             <div className="mt-1 flex flex-col gap-1 border-t pt-1">
               {navigation}

@@ -10,6 +10,13 @@ shows one link, a copy button and **Show QR**. Eligible meetings get a short
 `ttr.gg` link. Every other meeting shows the canonical
 `https://tuturuuu.com/meet/{wsId}/meetings/{meetingId}` link.
 
+During a Meet call, workspace members can open **Short link** from **Share** or
+**More**. An eligible member can create the link explicitly or copy a saved one.
+Verified staff can also enter a custom slug. The call's Share QR, full invite and
+pinned stage QR use the selected short link when available. They default to the
+saved generated link, then an available custom link. Outside attendees, guests,
+Parley and ineligible viewers keep the standard join link.
+
 ## Product decision
 
 | Rule | Decision |
@@ -30,7 +37,9 @@ shows one link, a copy button and **Show QR**. Eligible meetings get a short
 
 - `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links`
   serves `GET`/`POST` and `…/[linkId]` serves `PATCH`/`DELETE`. They require
-  workspace membership and write with the service role.
+  an authenticated, non-anonymous workspace member and write with the service
+  role. The call reads with `?view=call`, which skips cleanup writes and analytics
+  reads. The call sends creation requests only on explicit user action.
 - The database migration `20261121160000_meet_short_links.sql` adds
   `expires_at`, `meet_meeting_id` (cascading from the meeting) and
   `meet_link_kind` to `shortened_links`. Restrictive RLS stops clients from
@@ -44,6 +53,8 @@ shows one link, a copy button and **Show QR**. Eligible meetings get a short
 
 Regression coverage: `apps/database/supabase/tests/meet-short-links.sql`,
 `apps/web/src/lib/meet-short-links/service.test.ts`,
+`apps/web/src/lib/meet-short-links/request-context.test.ts`,
+`packages/meet-core/src/features/call/components/call-short-links.test.tsx`,
 `packages/utils/src/meet-short-link-policy.test.ts` and
 `apps/shortener/src/native/shortener-request.test.ts`.
 

@@ -49,6 +49,18 @@ export function getWorkspaceMeetingShortLinks(
   );
 }
 
+/** Read shareable links for the call without purging rows or loading analytics. */
+export function getWorkspaceMeetingCallShortLinks(
+  workspaceId: string,
+  meetingId: string,
+  signal?: AbortSignal
+) {
+  return getInternalApiClient().json<MeetShortLinksState>(
+    shortLinksPath(workspaceId, meetingId),
+    { cache: 'no-store', query: { view: 'call' }, signal }
+  );
+}
+
 export function createWorkspaceMeetingShortLink(
   workspaceId: string,
   meetingId: string,

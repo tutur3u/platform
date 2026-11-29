@@ -33,9 +33,12 @@ export async function GET(request: NextRequest, { params }: Params) {
   const resolved = await resolveMeetShortLinkContext(request, params);
   if (!resolved.ok) return resolved.response;
   try {
-    return NextResponse.json(await listMeetShortLinks(resolved.ctx), {
-      headers: NO_STORE_HEADERS,
-    });
+    return NextResponse.json(
+      await listMeetShortLinks(resolved.ctx, {
+        callView: request.nextUrl.searchParams.get('view') === 'call',
+      }),
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     return meetShortLinkErrorResponse(error);
   }

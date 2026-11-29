@@ -76,6 +76,7 @@ import {
   whiteboardPolicy,
 } from '../stage-layout/whiteboard-policy';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
+import { CallShareFrame } from './call-short-link-context';
 import { FollowBanner } from './room-navigation-controls';
 function CallShellContent({
   accountId,
@@ -429,7 +430,7 @@ function CallShellContent({
       />
     );
   return (
-    <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
+    <CallShareFrame {...{ wsId, meetingId, accountId, canReadWorkspace }}>
       {state.eventRejoinRequired && <EventGuestRejoinNotice />}
       <CallHeader
         meetingId={meetingId}
@@ -675,7 +676,7 @@ function CallShellContent({
           });
         }}
       />
-    </div>
+    </CallShareFrame>
   );
 }
 export { CallShell } from './device-session-gate';

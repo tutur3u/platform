@@ -5423,6 +5423,29 @@
         "unconfirmed": "Saved to your profile. Others see it once your connection recovers.",
         "rate_limited": "Saved to your profile. You renamed several times just now, so this call keeps the old name. Save again in a minute."
       },
+      "short_link": {
+        "add_custom": "Create",
+        "copied": "Short link copied",
+        "copy": "Copy short link",
+        "copy_failed": "Could not copy. Copy the link manually.",
+        "create": "Create short link",
+        "creating": "Creating short link…",
+        "custom": "Custom slug",
+        "errors": {
+          "invalid_slug": "Use 3–40 lowercase letters, numbers or single hyphens.",
+          "not_eligible": "Short links are unavailable for this meeting.",
+          "rate_limited": "Too many changes. Try again in an hour.",
+          "reserved_slug": "That word is reserved.",
+          "staff_only": "Only Tuturuuu staff can change this.",
+          "taken": "That link is already taken.",
+          "unavailable": "Short links are unavailable right now.",
+          "vanity_limit": "A meeting can have up to 5 custom links."
+        },
+        "loading": "Checking short links…",
+        "placeholder": "team-standup",
+        "retry": "Retry",
+        "title": "Short link"
+      },
       "share": {
         "button": "Share",
         "title": "Share meeting",

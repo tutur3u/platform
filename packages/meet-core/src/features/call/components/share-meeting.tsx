@@ -18,6 +18,8 @@ import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { type ComponentType, useId, useState } from 'react';
 import { buildJoinUrl, encodeRoomCode } from '../lib/room-code';
+import { useCallShortLinks } from './call-short-link-context';
+import { CallShortLinkFields } from './call-short-link-fields';
 import { MeetMailShare } from './meet-mail-share';
 import { MeetingActionHint } from './meeting-action-hint';
 
@@ -124,6 +126,8 @@ function ShareMeetingBody({
 }) {
   const t = useTranslations('meet.call');
   const url = buildJoinUrl(window.location.origin, meetingId);
+  const shortLinks = useCallShortLinks();
+  const joinUrl = shortLinks?.current?.url ?? url;
   const code = encodeRoomCode(meetingId);
   return (
     <>
@@ -152,7 +156,7 @@ function ShareMeetingBody({
         <figure className="mx-auto grid justify-items-center gap-1.5 sm:mx-0">
           <div className="rounded-xl bg-white p-2 text-black">
             <QRCodeSVG
-              value={url}
+              value={joinUrl}
               size={136}
               level="M"
               marginSize={1}
@@ -164,6 +168,7 @@ function ShareMeetingBody({
           </figcaption>
         </figure>
       </div>
+      {shortLinks && <CallShortLinkFields shortLinks={shortLinks} />}
       <div className="grid gap-2 sm:grid-cols-2">
         <ShareAction
           icon={ClipboardCopy}
@@ -171,7 +176,7 @@ function ShareMeetingBody({
           hint={t('copy_invite_hint')}
           onClick={() =>
             void copy(
-              `${meetingName}\n${url}\n${t('meeting_code')}: ${code}`,
+              `${meetingName}\n${joinUrl}\n${t('meeting_code')}: ${code}`,
               t('invite_copied'),
               t('connection_copy_failed')
             )
@@ -205,7 +210,10 @@ export function ShareMeetingButton({
   mail?: MailContext;
 }) {
   const t = useTranslations('meet.call');
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const shortLinks = useCallShortLinks();
+  const open = shortLinks?.shareOpen ?? localOpen;
+  const setOpen = shortLinks?.setShareOpen ?? setLocalOpen;
   const [mailOpen, setMailOpen] = useState(false);
   const mailAllowed = canMailInvite(mail);
   return (
@@ -225,7 +233,7 @@ export function ShareMeetingButton({
             </Button>
           </DialogTrigger>
         </MeetingActionHint>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{t('share.title')}</DialogTitle>
             <DialogDescription>{meetingName}</DialogDescription>

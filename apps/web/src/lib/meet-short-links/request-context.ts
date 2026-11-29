@@ -61,6 +61,7 @@ export async function resolveMeetShortLinkContext(
   });
   if (!auth.ok) return { ok: false, response: auth.response };
   const { supabase, user } = auth;
+  if (user.is_anonymous) return denied('Workspace access denied', 403);
 
   let wsId: string;
   try {
@@ -93,9 +94,11 @@ export async function resolveMeetShortLinkContext(
   if (!meeting) return denied('not_found', 404);
 
   try {
-    const staff = isVerifiedTuturuuuStaffSession(
-      await getVerifiedAuthUser(admin, user.id)
-    );
+    const verifiedUser = await getVerifiedAuthUser(admin, user.id);
+    if (!verifiedUser) return denied('unavailable', 503);
+    if (verifiedUser.is_anonymous)
+      return denied('Workspace access denied', 403);
+    const staff = isVerifiedTuturuuuStaffSession(verifiedUser);
     // Off until ttr.gg resolves /meet/{code}; then staff or a paid host.
     const eligible =
       meetShortLinksEnabled() &&

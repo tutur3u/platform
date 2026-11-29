@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { InternalApiError, type MeetShortLink } from '@tuturuuu/internal-api';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import messages from '../../../../../../apps/meet/messages/en.json';
+import { buildJoinUrl } from '../lib/room-code';
+import { CallShareFrame } from './call-short-link-context';
+import { CallShortLinkMenuItem } from './call-short-link-menu-item';
+import { ControlMenuScope } from './control-button';
+import { ShareMeetingButton } from './share-meeting';
+import { StageJoinQr } from './stage-join-qr';
+
+const api = vi.hoisted(() => ({ read: vi.fn(), create: vi.fn() }));
+const clipboard = vi.hoisted(() => ({ writeText: vi.fn(), success: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/internal-api')>()),
+  getWorkspaceMeetingCallShortLinks: api.read,
+  createWorkspaceMeetingShortLink: api.create,
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { success: clipboard.success, error: vi.fn() },
+}));
+vi.mock('./meet-mail-share', () => ({ MeetMailShare: () => null }));
+vi.mock('qrcode.react', () => ({
+  QRCodeSVG: ({ value, size }: { value: string; size: number }) => (
+    <svg data-testid={`join-qr-${size}`} data-value={value} />
+  ),
+}));
+
+const meetingId = '00000000-0000-4000-8000-000000000001';
+const fallback = 'https://tuturuuu.com';
+const generated: MeetShortLink = {
+  id: 'generated',
+  slug: 'meet/Example',
+  url: 'https://ttr.gg/meet/Example',
+  kind: 'generated',
+  prefixed: true,
+  expiresAt: '2099-01-01T00:00:00.000Z',
+  clicks: 0,
+  canEdit: false,
+  canDelete: false,
+};
+const shortCopy = messages.meet.call.short_link;
+const shareCopy = messages.meet.call.share;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  Object.assign(navigator, { clipboard });
+  api.create.mockResolvedValue({ link: generated });
+});
+afterEach(cleanup);
+
+function renderCall({
+  links = [],
+  canReadWorkspace = true,
+  staff = false,
+}: {
+  links?: MeetShortLink[];
+  canReadWorkspace?: boolean;
+  staff?: boolean;
+} = {}) {
+  api.read.mockResolvedValue({ eligible: true, staff, links });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CallShareFrame
+          wsId="workspace"
+          meetingId={meetingId}
+          accountId="account"
+          canReadWorkspace={canReadWorkspace}
+        >
+          <ControlMenuScope onClose={() => undefined}>
+            <CallShortLinkMenuItem />
+          </ControlMenuScope>
+          <ShareMeetingButton meetingId={meetingId} meetingName="Weekly sync" />
+          <StageJoinQr
+            meetingId={meetingId}
+            qr={{
+              visible: true,
+              origin: fallback,
+              card: true,
+              reserveCorner: true,
+              minimized: false,
+              setMinimized: vi.fn(),
+              setStageFilled: vi.fn(),
+              stage: { reserveCorner: true, onFillChange: vi.fn() },
+            }}
+            settings={{ shareNotes: false }}
+          />
+        </CallShareFrame>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+const qrValue = (size: number) =>
+  screen.getByTestId(`join-qr-${size}`).getAttribute('data-value');
+
+it('reuses a saved link in both QRs and copies it from the More shortcut', async () => {
+  renderCall({ links: [generated] });
+  await waitFor(() => expect(qrValue(120)).toBe(generated.url));
+  fireEvent.click(screen.getByRole('button', { name: shortCopy.title }));
+  await screen.findByRole('dialog', { name: shareCopy.title });
+  expect(qrValue(136)).toBe(generated.url);
+  fireEvent.click(screen.getByRole('button', { name: shortCopy.copy }));
+  await waitFor(() => {
+    expect(clipboard.writeText).toHaveBeenCalledWith(generated.url);
+    expect(clipboard.success).toHaveBeenCalledWith(shortCopy.copied);
+  });
+  expect(api.create).not.toHaveBeenCalled();
+});
+
+it('creates only after an explicit action and updates both QRs', async () => {
+  renderCall();
+  fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
+  const button = await screen.findByRole('button', { name: shortCopy.create });
+  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
+  expect(api.create).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(qrValue(136)).toBe(generated.url));
+  expect(qrValue(120)).toBe(generated.url);
+  expect(api.create).toHaveBeenCalledExactlyOnceWith('workspace', meetingId, {
+    kind: 'generated',
+  });
+});
+
+it('keeps the standard join link and offers no create action to guests', () => {
+  renderCall({ canReadWorkspace: false });
+  expect(screen.queryByRole('button', { name: shortCopy.title })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
+  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
+  expect(api.read).not.toHaveBeenCalled();
+  expect(api.create).not.toHaveBeenCalled();
+});
+
+it('keeps a staff slug editable after validation and collision errors', async () => {
+  renderCall({ links: [generated], staff: true });
+  fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
+  const input = (await screen.findByLabelText(
+    shortCopy.custom
+  )) as HTMLInputElement;
+  const submit = screen.getByRole('button', { name: shortCopy.add_custom });
+
+  fireEvent.change(input, { target: { value: 'admin' } });
+  fireEvent.click(submit);
+  expect(screen.getByRole('alert').textContent).toBe(
+    shortCopy.errors.reserved_slug
+  );
+  expect(api.create).not.toHaveBeenCalled();
+
+  api.create.mockRejectedValueOnce(new InternalApiError('Taken', 409, 'taken'));
+  fireEvent.change(input, { target: { value: 'team-sync' } });
+  fireEvent.click(submit);
+  await screen.findByText(shortCopy.errors.taken);
+  expect(input.value).toBe('team-sync');
+  expect(qrValue(136)).toBe(generated.url);
+});

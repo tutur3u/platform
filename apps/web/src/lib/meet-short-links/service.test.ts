@@ -159,6 +159,23 @@ describe('generated meeting links', () => {
     });
   });
 
+  it('reads unexpired call links without analytics or cleanup writes', async () => {
+    const { repo } = memoryRepo();
+    const ctx = context(repo);
+    const link = await ensureGeneratedMeetShortLink(ctx);
+    const purgeExpired = vi.spyOn(repo, 'purgeExpired');
+    const clicks = vi.spyOn(repo, 'clicks');
+    const state = await listMeetShortLinks(ctx, { callView: true });
+    expect(state.links).toMatchObject([{ id: link.id, url: link.url }]);
+    const expired = await listMeetShortLinks(
+      { ...ctx, now: NOW + 31 * DAY },
+      { callView: true }
+    );
+    expect(expired.links).toEqual([]);
+    expect(purgeExpired).not.toHaveBeenCalled();
+    expect(clicks).not.toHaveBeenCalled();
+  });
+
   it('lets only staff drop the meet/ prefix', async () => {
     const { repo, rows } = memoryRepo();
     await expect(
@@ -236,6 +253,22 @@ describe('staff vanity links', () => {
       ['update', 'phuc-sync', 'phuc-standup'],
       ['delete', 'phuc-sync', undefined],
     ]);
+  });
+
+  it('reuses the same custom slug after a retry or concurrent insert', async () => {
+    const { repo, rows, audits } = memoryRepo();
+    const input = { slug: 'weekly-sync' };
+    const results = await Promise.all([
+      createVanityMeetShortLink(staff(repo), input),
+      createVanityMeetShortLink(staff(repo), input),
+    ]);
+    const existing = await createVanityMeetShortLink(staff(repo), input);
+    expect(results.map((result) => result.id)).toEqual([
+      existing.id,
+      existing.id,
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(audits).toHaveLength(1);
   });
 
   it('rejects non-staff, bad, reserved and taken slugs', async () => {

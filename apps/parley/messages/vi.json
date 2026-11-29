@@ -5423,6 +5423,29 @@
         "unconfirmed": "Đã lưu vào hồ sơ. Mọi người sẽ thấy tên mới khi kết nối ổn định lại.",
         "rate_limited": "Đã lưu vào hồ sơ. Bạn vừa đổi tên nhiều lần nên cuộc gọi này vẫn giữ tên cũ. Hãy lưu lại sau một phút."
       },
+      "short_link": {
+        "add_custom": "Tạo",
+        "copied": "Đã sao chép liên kết rút gọn",
+        "copy": "Sao chép liên kết rút gọn",
+        "copy_failed": "Không thể sao chép. Hãy sao chép liên kết theo cách thủ công.",
+        "create": "Tạo liên kết rút gọn",
+        "creating": "Đang tạo liên kết rút gọn…",
+        "custom": "Đường dẫn tùy chỉnh",
+        "errors": {
+          "invalid_slug": "Dùng 3–40 chữ thường, chữ số hoặc dấu gạch ngang đơn.",
+          "not_eligible": "Cuộc họp này không hỗ trợ liên kết rút gọn.",
+          "rate_limited": "Quá nhiều thay đổi. Hãy thử lại sau một giờ.",
+          "reserved_slug": "Từ này đã được giữ chỗ.",
+          "staff_only": "Chỉ nhân viên Tuturuuu mới có thể thay đổi mục này.",
+          "taken": "Liên kết này đã được dùng.",
+          "unavailable": "Liên kết rút gọn hiện không khả dụng.",
+          "vanity_limit": "Mỗi cuộc họp có tối đa 5 liên kết tùy chỉnh."
+        },
+        "loading": "Đang kiểm tra liên kết rút gọn…",
+        "placeholder": "hop-nhom",
+        "retry": "Thử lại",
+        "title": "Liên kết rút gọn"
+      },
       "share": {
         "button": "Chia sẻ",
         "title": "Chia sẻ cuộc họp",

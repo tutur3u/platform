@@ -11,6 +11,7 @@ import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type { StageJoinQrState } from '../hooks/use-stage-join-qr';
 import { buildJoinUrl } from '../lib/room-code';
+import { useCallShortJoinLink } from './call-short-link-context';
 import { JoinQrOptions, type JoinQrPatch } from './join-qr-controls';
 import { JoinQrPinMenu } from './join-qr-pin-menu';
 
@@ -74,9 +75,10 @@ export function StageJoinQr({
   const t = useTranslations('meet.call');
   const minimizeRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
+  const shortLink = useCallShortJoinLink();
   // A pinned QR lives in the stage overlay instead (see `StagePinnedQr`).
   if (!qr.visible || !qr.origin || qr.pinned) return null;
-  const url = buildJoinUrl(qr.origin, meetingId);
+  const url = shortLink?.url ?? buildJoinUrl(qr.origin, meetingId);
   const options =
     onSettings &&
     (pinnable ? (

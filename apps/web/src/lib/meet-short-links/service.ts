@@ -165,18 +165,24 @@ function view(
 }
 
 export async function listMeetShortLinks(
-  ctx: MeetShortLinkContext
+  ctx: MeetShortLinkContext,
+  { callView = false }: { callView?: boolean } = {}
 ): Promise<MeetShortLinksState> {
   const now = nowOf(ctx);
-  await ctx.repo.purgeExpired(ctx.meetingId, new Date(now).toISOString());
+  if (!callView)
+    await ctx.repo.purgeExpired(ctx.meetingId, new Date(now).toISOString());
   // Links stay listed after a plan change so managers can still remove them;
   // the share surface uses them only while the meeting is eligible.
-  const rows = (await ctx.repo.list(ctx.meetingId)).filter(
-    (row) => !isMeetLinkExpired(row.expiresAt, now)
-  );
-  const clicks = rows.length
-    ? await ctx.repo.clicks(rows.map((r) => r.id))
-    : {};
+  const rows =
+    callView && !ctx.eligible
+      ? []
+      : (await ctx.repo.list(ctx.meetingId)).filter(
+          (row) => !isMeetLinkExpired(row.expiresAt, now)
+        );
+  const clicks =
+    !callView && rows.length
+      ? await ctx.repo.clicks(rows.map((r) => r.id))
+      : {};
   return {
     eligible: ctx.eligible,
     staff: ctx.staff,
@@ -306,14 +312,25 @@ export async function createVanityMeetShortLink(
   if (!ctx.staff) throw new MeetShortLinkError('staff_only');
   if (!ctx.eligible) throw new MeetShortLinkError('not_eligible');
   checkVanity(code);
-  await assertRate(ctx, 'vanity');
+  const now = nowOf(ctx);
+  const slug = meetStoredSlug(code, prefixed);
+  const matches = (row: MeetShortLinkRow) =>
+    row.kind === 'vanity' &&
+    row.slug === slug &&
+    !isMeetLinkExpired(row.expiresAt, now);
   const rows = await ctx.repo.list(ctx.meetingId);
+  const existing = rows.find(matches);
+  if (existing)
+    return view(ctx, existing, await ctx.repo.clicks([existing.id]));
+  await assertRate(ctx, 'vanity');
+  if (rows.some((row) => isMeetLinkExpired(row.expiresAt, now)))
+    await ctx.repo.purgeExpired(ctx.meetingId, new Date(now).toISOString());
   if (
-    rows.filter((row) => row.kind === 'vanity').length >=
-    MEET_VANITY_PER_MEETING
+    rows.filter(
+      (row) => row.kind === 'vanity' && !isMeetLinkExpired(row.expiresAt, now)
+    ).length >= MEET_VANITY_PER_MEETING
   )
     throw new MeetShortLinkError('vanity_limit');
-  const slug = meetStoredSlug(code, prefixed);
   const created = await ctx.repo.insert({
     slug,
     kind: 'vanity',
@@ -321,10 +338,15 @@ export async function createVanityMeetShortLink(
     creatorId: ctx.actorId,
     wsId: ctx.wsId,
     meetingId: ctx.meetingId,
-    expiresAt: meetVanityExpiry(nowOf(ctx)),
+    expiresAt: meetVanityExpiry(now),
   });
-  if (created === 'taken') throw new MeetShortLinkError('taken');
-  if (created === 'limit') throw new MeetShortLinkError('vanity_limit');
+  if (created === 'taken' || created === 'limit') {
+    const raced = (await ctx.repo.list(ctx.meetingId)).find(matches);
+    if (raced) return view(ctx, raced, {});
+    throw new MeetShortLinkError(
+      created === 'taken' ? 'taken' : 'vanity_limit'
+    );
+  }
   await ctx.repo.audit({
     wsId: ctx.wsId,
     meetingId: ctx.meetingId,
