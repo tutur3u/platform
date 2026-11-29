@@ -41,6 +41,23 @@ test('CLI emits only the bounded handbook fixture payload', () => {
   });
 });
 
+test('handbook help exposes the EduFest views and rejects mixed date inputs', () => {
+  const help = cli('handbook', 'stats', '--help');
+  expect(help.status).toBe(0);
+  expect(help.stdout).toContain('--edufest <live|traffic|anomalies>');
+  const invalid = cli(
+    'handbook',
+    'stats',
+    '--edufest',
+    'live',
+    '--from',
+    '2026-12-06'
+  );
+  expect(invalid.status).toBe(1);
+  expect(invalid.stdout).toBe('');
+  expect(invalid.stderr).toContain('--edufest <live|traffic|anomalies>');
+});
+
 test('CLI rejects and hides unrecognized input', () => {
   expect(cli('--help').status).toBe(0);
   const { status, stderr, stdout } = cli(

@@ -385,6 +385,40 @@ this handoff. The Worker retains custody of its separate docs stats
 credential. The Web route tests cover entitlement, token scope, signed
 request fields, and aggregate response validation.
 
+### EduFest showcase observations
+
+```sh
+ttr ieeai handbook stats --edufest live
+ttr ieeai handbook stats --edufest traffic --range 3d
+ttr ieeai handbook stats --edufest anomalies
+ttr ieeai handbook stats --edufest names
+```
+
+Each invocation makes one authenticated GET to the EduFest showcase and emits
+one JSON result. Supply the scoped staff read credential through
+`TTR_EDUFEST_OBS_TOKEN`. Live reports current hall state, online users, rooms,
+and traffic rollups. Traffic reports joins and peak occupancy from hourly
+buckets. The rolling ranges are `24h` (default), `3d`, `1w`, `2w`, `1m`, and
+`all` retained history. The anomaly endpoint reports recent vote, room,
+moderation, and HTTP error signals. Its windows are capped at five minutes
+for votes and moderation and about fifteen minutes for HTTP errors. Use those
+signals for triage. A null metric means unavailable.
+
+The explicit `names` view requires a valid showcase organiser session and its
+bound proof through `TTR_EDUFEST_ADMIN_SESSION` and `TTR_EDUFEST_ADMIN_PROOF`.
+It emits active signed-in player display names from the bounded organiser
+roster. The roster can be partial if a player shard is late. Display names are
+user-entered and should stay in staff-only output. Aggregate reads request
+`pii=0`. The CLI omits account IDs, emails, devices, network identifiers, and
+session data. The staff read token and the Tuturuuu CLI session do not authorize
+the roster.
+
+Showcase reads support neither handbook calendar dates nor provider CPU metrics.
+The name lookup has no date filter. A failed read exits with an error and does
+not retry. The showcase service can rate-limit or audit these GETs. Fixture
+tests in `packages/sdk/src/cli/ieeai-edufest.test.ts` cover the response fields,
+credential boundaries, and failure paths without using showcase credentials.
+
 ## Workspace config reads (`GET /settings/[configId]`)
 
 Reading an arbitrary workspace config via

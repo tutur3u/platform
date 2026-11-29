@@ -4,6 +4,8 @@ const workspaceId = 'a65cebd7-3a8c-4883-a3d9-82f9703d652f';
 const fixtureUserId = '00000000-0000-4000-8000-000000000001';
 const usage =
   'Usage: ttr ieeai handbook stats --from <YYYY-MM-DD> --to <YYYY-MM-DD> | --fixture';
+const edufestUsage =
+  'Usage: ttr ieeai handbook stats --edufest <live|traffic|anomalies> [--range <24h|3d|1w|2w|1m|all>] | --edufest names';
 
 type Membership = {
   workspaceId: string;
@@ -43,11 +45,29 @@ export async function readHandbookFixture(
 }
 
 export async function runIeeaiCommand(args: string[]) {
-  if (args.length === 0 || (args.length === 1 && args[0] === '--help')) {
-    process.stdout.write(`${usage}\n`);
+  if (
+    args.length === 0 ||
+    (args.length === 1 && args[0] === '--help') ||
+    (args.length === 3 &&
+      args[0] === 'handbook' &&
+      args[1] === 'stats' &&
+      args[2] === '--help')
+  ) {
+    process.stdout.write(`${usage}\n${edufestUsage}\n`);
     return;
   }
   if (args[0] !== 'handbook' || args[1] !== 'stats') throw new Error(usage);
+  if (args[2] === '--edufest') {
+    const { readEdufestStats } = await import('./ieeai-edufest.js');
+    const result = await readEdufestStats(args.slice(3), edufestUsage);
+    if ('httpStatus' in result) {
+      throw new Error(
+        `EduFest showcase read unavailable (HTTP ${result.httpStatus}).`
+      );
+    }
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
   if (args.length === 6 && args[2] === '--from' && args[4] === '--to') {
     const { readLiveHandbookStats } = await import('./ieeai-live.js');
     const result = await readLiveHandbookStats(args[3] ?? '', args[5] ?? '');
