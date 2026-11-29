@@ -2478,6 +2478,7 @@
         "@tuturuuu/cloudflare": "workspace:*",
         "@tuturuuu/cms-blocks": "workspace:*",
         "@tuturuuu/devbox": "workspace:*",
+        "@tuturuuu/docs-core": "workspace:*",
         "@tuturuuu/education-core": "workspace:*",
         "@tuturuuu/email-service": "workspace:*",
         "@tuturuuu/feature-flags": "workspace:*",
@@ -3224,6 +3225,24 @@
       "devDependencies": {
         "@tuturuuu/typescript-config": "workspace:*",
         "@types/node": "^26.6.5",
+        "typescript": "7.0.2",
+        "vitest": "^5.1.2",
+      },
+    },
+    "packages/docs-core": {
+      "name": "@tuturuuu/docs-core",
+      "version": "0.0.0",
+      "dependencies": {
+        "mdast-util-from-markdown": "^2.1.0",
+        "mdast-util-gfm": "^3.1.0",
+        "micromark-extension-gfm": "^3.0.0",
+        "sanitize-html": "^2.18.1",
+      },
+      "devDependencies": {
+        "@tuturuuu/typescript-config": "workspace:*",
+        "@types/mdast": "^4.0.4",
+        "@types/node": "^26.6.5",
+        "@types/sanitize-html": "^2.16.2",
         "typescript": "7.0.2",
         "vitest": "^5.1.2",
       },
@@ -6641,6 +6660,8 @@
     "@tuturuuu/devbox": ["@tuturuuu/devbox@workspace:packages/devbox"],
 
     "@tuturuuu/devbox-control": ["@tuturuuu/devbox-control@workspace:apps/devbox-control"],
+
+    "@tuturuuu/docs-core": ["@tuturuuu/docs-core@workspace:packages/docs-core"],
 
     "@tuturuuu/docs-realtime": ["@tuturuuu/docs-realtime@workspace:apps/docs-realtime"],
 

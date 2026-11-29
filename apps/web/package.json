@@ -104,6 +104,7 @@
     "@tuturuuu/cloudflare": "workspace:*",
     "@tuturuuu/cms-blocks": "workspace:*",
     "@tuturuuu/devbox": "workspace:*",
+    "@tuturuuu/docs-core": "workspace:*",
     "@tuturuuu/education-core": "workspace:*",
     "@tuturuuu/email-service": "workspace:*",
     "@tuturuuu/feature-flags": "workspace:*",
