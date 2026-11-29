@@ -94,7 +94,11 @@ generated type files.
   imports.
 - Read and write dialog URL state only through `useSettingsDialogUrlState` and
   `@tuturuuu/ui/hooks/settings-dialog-url`. A bare `?settingsTab=` opens the
-  dialog. Build links with `buildSettingsDialogHref`.
+  dialog. Build links with `buildSettingsDialogHref`. Never key a settings
+  dialog element by tab: that remounts the dialog and replays the backdrop
+  fade-in on every section change. Key by open session or identity only.
+  Lazy panels suspend into the shell's panel boundary; never give one its own
+  `Suspense` boundary, which would blank the previous panel while it loads.
 - Satellite dialogs include `createAccountSettingsNavGroup` and
   `SatelliteAccountSettingsPanel` from `@tuturuuu/satellite/account-settings`.
   Never proxy password, 2FA, passkey or session mutations from a satellite; link

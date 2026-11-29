@@ -1,7 +1,14 @@
 'use client';
 
 import { Compass } from '@tuturuuu/icons';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   resolveSettingsTab,
   SHARED_SETTINGS_TAB_IDS,
@@ -115,10 +122,14 @@ export function useSettingsDialogNavigation({
     onActiveTabChange(fallbackTab);
   }, [activeTabIsKnown, fallbackTab, onActiveTabChange, persistedItem]);
 
+  // A transition keeps the current panel on screen while a lazily loaded
+  // panel suspends, instead of replacing it with a loading state.
   const selectActiveTab = useCallback(
     (tab: string) => {
-      onActiveTabChange(tab);
-      void setPersistedTab(tab);
+      startTransition(() => {
+        onActiveTabChange(tab);
+        void setPersistedTab(tab);
+      });
     },
     [onActiveTabChange, setPersistedTab]
   );

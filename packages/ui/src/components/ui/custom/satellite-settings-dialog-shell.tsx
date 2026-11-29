@@ -17,8 +17,9 @@ import {
   SidebarInput,
   SidebarProvider,
 } from '@tuturuuu/ui/sidebar';
+import { SkeletonCard } from '@tuturuuu/ui/skeleton';
 import type { ComponentType, ReactNode } from 'react';
-import { useCallback, useContext, useRef, useState } from 'react';
+import { Suspense, useCallback, useContext, useRef, useState } from 'react';
 import { SettingsDialogHeader } from './settings-dialog-header';
 import { SettingsMobileNav } from './settings-mobile-nav';
 import { SettingsPageHeading } from './settings-section';
@@ -279,7 +280,14 @@ export function SatelliteSettingsDialogShell({
                 </div>
               )}
               <SettingsPageHeading value={pageHeading}>
-                {activeTab === 'onboarding_guide' ? onboardingPanel : children}
+                {/* A panel that suspends stops here, so the dialog, overlay and
+                    navigation stay mounted. Tab changes run in a transition, so
+                    the previous panel stays visible while the next one loads. */}
+                <Suspense fallback={<SkeletonCard />}>
+                  {activeTab === 'onboarding_guide'
+                    ? onboardingPanel
+                    : children}
+                </Suspense>
               </SettingsPageHeading>
             </div>
           </div>

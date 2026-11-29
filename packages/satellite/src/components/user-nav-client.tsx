@@ -75,6 +75,17 @@ const defaultCentralUrl =
     ? 'https://tuturuuu.com'
     : `http://localhost:${process.env.CENTRAL_PORT || 7803}`;
 
+/**
+ * Counts how many times the dialog has opened, so each opening starts from its
+ * requested tab while navigation inside one opening keeps the same tree.
+ */
+function useDialogSession(open: boolean) {
+  const [session, setSession] = useState({ id: 0, open });
+  if (session.open !== open)
+    setSession({ id: open ? session.id + 1 : session.id, open });
+  return session.id;
+}
+
 export function SatelliteSettingsDialogHost({
   accountSettingsTab,
   canManageVersionBadge,
@@ -88,6 +99,7 @@ export function SatelliteSettingsDialogHost({
 }) {
   const { closeSettings, open, openSettings, tab } =
     useSettingsDialogUrlState();
+  const session = useDialogSession(open);
   const signedIn = Boolean(user);
   const { rememberFocus, restoreFocus } = useSettingsDialogFocusReturn(open);
   const openFromCurrentControl = useCallback(
@@ -151,10 +163,14 @@ export function SatelliteSettingsDialogHost({
           if (!nextOpen) closeSettings();
         }}
       >
+        {/* Keyed per open session, never per tab: a tab change writes the URL
+            and must swap only the panel. Remounting here would recreate the
+            overlay and replay its fade-in on every navigation. The shell reads
+            later tab changes from the URL itself. */}
         {isValidElement(content)
           ? cloneElement(content, {
               defaultTab: tab ?? undefined,
-              key: tab ?? 'default',
+              key: session,
             } as Record<string, unknown>)
           : content}
       </Dialog>

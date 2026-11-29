@@ -18,6 +18,16 @@ have a visible active state and an accessible current-page marker. Exactly one
 entry is current: the active tab name matched exactly within the first group that
 owns it. Closing, search shortcuts and URL state keep their behavior.
 
+Choosing a section swaps only the panel. The dialog, its backdrop and the
+navigation stay mounted for the whole time the dialog is open, so the backdrop
+never fades in again. Hosts key the dialog element by its open session or
+identity (account, workspace), never by tab: the shell follows tab changes from
+`settingsTab` itself. A panel that suspends shows a loading card inside the
+panel area only, and section changes run in a transition, so an already visible
+panel stays on screen while the next one loads. Lazily loaded panels therefore
+never wrap themselves in their own `Suspense` boundary: a fresh boundary would
+replace the previous panel with its loading state.
+
 Navigation groups are fixed labels that never collapse, so every tab is one
 click away and search results always land on a visible entry. This applies to
 the shared shell in apps/web and every satellite; there is no per-user
@@ -256,6 +266,10 @@ instead of hand-writing query strings.
 
 ## Regression coverage
 
+- `packages/ui/src/components/ui/custom/__tests__/settings-dialog-shell-stability.test.tsx`
+  and `packages/satellite/src/components/settings-dialog-host-stability.test.tsx`: moving
+  through sections keeps the dialog root and backdrop as the same DOM nodes,
+  removes neither, and keeps the previous panel while a lazy panel loads.
 - `packages/ui/src/hooks/settings-dialog-url.test.ts`: parse/serialize, the bare
   `settingsTab` deep link, sanitizing, unknown-tab fallback, history mode.
 - `packages/ui/src/hooks/use-settings-dialog-url-state.test.tsx`: push on open,
