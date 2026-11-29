@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { readAppMessageBundle } = require('./i18n-common');
 
 const ROOT_DIR = process.cwd();
 
@@ -52,16 +53,11 @@ function findLaunchableAppTranslationFailures() {
     if (!entry.isDirectory()) continue;
 
     for (const locale of ['en', 'vi']) {
-      const messagesPath = path.join(
-        appsDir,
-        entry.name,
-        'messages',
-        `${locale}.json`
+      const messages = readAppMessageBundle(
+        path.join(appsDir, entry.name),
+        locale
       );
-      if (!fs.existsSync(messagesPath)) continue;
-
-      const messages = JSON.parse(fs.readFileSync(messagesPath, 'utf-8'));
-      const launcher = messages.command_launcher;
+      const launcher = messages?.command_launcher;
       if (!launcher) continue;
 
       const missing = [];

@@ -41,6 +41,7 @@ const {
 const ROOT_DIR = process.cwd();
 
 const { APPS, SHARED_PACKAGES } = require('./i18n-namespace-apps');
+const { readAppMessageBundle } = require('./i18n-common');
 
 const {
   APP_NAMESPACE_ALLOWLIST,
@@ -275,21 +276,13 @@ function getAppDependencies(appDir) {
  * Get top-level keys from an app's en.json
  */
 function getAppNamespaces(appDir) {
-  const enJsonPath = path.join(ROOT_DIR, appDir, 'messages', 'en.json');
-  if (!fs.existsSync(enJsonPath)) return null;
-
-  const content = JSON.parse(fs.readFileSync(enJsonPath, 'utf-8'));
-  return new Set(Object.keys(content));
+  const content = getAppTranslations(appDir);
+  return content && new Set(Object.keys(content));
 }
 
-/**
- * Load full JSON from an app's en.json for key-level checking
- */
+/** Load the complete application bundle for key-level checking. */
 function getAppTranslations(appDir) {
-  const enJsonPath = path.join(ROOT_DIR, appDir, 'messages', 'en.json');
-  if (!fs.existsSync(enJsonPath)) return null;
-
-  return JSON.parse(fs.readFileSync(enJsonPath, 'utf-8'));
+  return readAppMessageBundle(path.join(ROOT_DIR, appDir), 'en');
 }
 
 /**

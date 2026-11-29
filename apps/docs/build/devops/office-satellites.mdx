@@ -34,7 +34,11 @@ The regression belongs alongside the Documents entry test in
    matching `messages/en.json` and `messages/vi.json` keys and placeholders.
    Copy the shared shell namespaces in `src/i18n/shell-messages/`. Adapt
    `src/lib/server-only.test-stub.ts` and the test alias if the test uses RSC
-   modules.
+   modules. Register the app in `scripts/i18n-namespace-apps.js`,
+   `scripts/i18n-namespace-policy.js` and `scripts/i18n-common.js`. The
+   namespace and command-launcher checks load `<locale>.<namespace>.json`
+   and numbered shards from `src/i18n/shell-messages/`. Keep the runtime
+   message imports in sync with those files.
 2. Copy `src/constants/common.ts`, `src/proxy.ts`, and
    `src/app/[locale]/(auth)/verify-token/page.tsx`. Substitute the auth key
    for `wiki` in the URL resolver, mounted session and centralized proxy.
@@ -74,8 +78,11 @@ The regression belongs alongside the Documents entry test in
    `src/{router.tsx,start.ts,routeTree.gen.ts}` and `src/routes/*`. Copy
    `src/app/api/build-info/route.ts` and the app-specific
    `cloudflare/auth-redirect.runtime.mjs` fixture before running the
-   codemod. Adapt the generated `cloudflare/native-built-worker.runtime.mjs`
-   to qualify the two profiles. The only catch-all is Start's document
+   codemod. Substitute Wiki's `cloudflare/emitted-worker.fixture.mjs` and
+   `cloudflare/native-built-worker.runtime.mjs` for the codemod's runtime
+   launcher. Use the same pinned Miniflare dependency as Wiki. Exercise the
+   emitted JavaScript in Workerd with the profile's hosts, local asset bytes,
+   disposable auth bindings and a closed outbound boundary. The only catch-all is Start's document
    adapter and the feature's bounded nested item route. A catch-all under
    the workspace root can capture API requests in a Next satellite.
 
@@ -88,7 +95,13 @@ The regression belongs alongside the Documents entry test in
   `scripts/check-internal-app-auth.js` for the directory, target, proxy and
   URL constants. Add the key to
   `apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts` and allow it
-  explicitly on Web endpoints that take subdomain app credentials.
+  explicitly on Web endpoints that take subdomain app credentials. Extend
+  the latest definition of `private.cross_app_internal_app_names()` in an
+  additive SQL migration with an exact rollback. Use the Wiki migration
+  `20261129212000_wiki_cross_app_token_audience.sql` as the shape. Preserve
+  grants and existing audiences, and coordinate the version and target list
+  with the other Office lanes. The app's auth key must be present before its
+  subdomain handoff is enabled.
 - Add or replace the app entry in `packages/utils/src/launchable-apps.ts`
   and its icon in `packages/satellite/src/components/apps-launcher-icons.ts`.
   Wire workspace feature and permissions in
@@ -97,7 +110,13 @@ The regression belongs alongside the Documents entry test in
   Use Web's `[wsId]/navigation.tsx` and `[wsId]/sidebar-apps.ts` for
   links and aliases, and `packages/ui/src/components/ui/custom/sidebar-categories.ts`
   for the Office category. Keep the existing `documents` sidebar preference
-  ID for Docs. Add EN and VI labels and run `bun i18n:sort`.
+  ID for Docs. Add the new slug to `command_launcher.app_names` and
+  `command_launcher.app_descriptions` in every EN and VI bundle that ships
+  the launcher, including the Office shell shards, and run `bun i18n:sort`.
+  Append the app after existing launcher entries so their navigation order
+  stays stable. Add its preview mission to `packages/utils/src/onboarding.ts`
+  and its local origin to the assertions in
+  `packages/utils/src/__tests__/app-url.test.ts`.
 - Extend `apps/web/src/lib/office-legacy-redirect.ts` with the app's legacy
   path and an active-mount check. Map `/{wsId}/documents/**` to
   `/docs/{wsId}/**`, `/{wsId}/office/slides/**` to `/slides/{wsId}/**` and
@@ -136,7 +155,14 @@ The regression belongs alongside the Documents entry test in
   receipt name and source SHA env. Wire the workflow in the `ci` map and
   the `held` record in `tuturuuu.ci.ts`. Register the protected frontend
   and policy regression in `scripts/ci/production-publication-policy.ts`
-  and `scripts/ci/production-publication-policy.test.js`.
+  and `scripts/ci/production-publication-policy.test.js`. Copy Wiki's
+  planner sparse-checkout paths and reusable-workflow permissions. Register
+  the PR gate and trigger digest in `scripts/ci/pr-label-gate.js` and
+  `scripts/ci/pr-label-gate.test.js`. Update `scripts/ci/ci-plan-catalog.json`
+  from `cloudflareOwnership` in `scripts/ci/ci-plan.mjs`, the run-decision
+  inventory in `scripts/ci/fixtures/workflow-run-decisions.json`, and the
+  production-profile build-identity list in
+  `scripts/ci/native-runtime-prerequisites.test.js`.
 - Use `VITE_DOCS_APP_NATIVE_PROFILE`, `VITE_SLIDES_NATIVE_PROFILE` and
   `VITE_SHEETS_NATIVE_PROFILE` respectively, with `staging` and `production`
   values. Use `DOCS_APP_SOURCE_SHA`, `SLIDES_SOURCE_SHA` and

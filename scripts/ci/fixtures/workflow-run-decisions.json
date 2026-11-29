@@ -193,6 +193,7 @@
   "web-vinext-families-build.yaml": ["always"],
   "whiteboards-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "whiteboards-worker-secrets.yaml": ["always"],
+  "wiki-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "workspace-cloudflare.yaml": ["path-filters"],
   "workspace-permission-scope-contract.yaml": ["path-filters"],
   "workspace-review-plan-grant-production.yaml": ["always"],

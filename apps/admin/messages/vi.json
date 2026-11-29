@@ -4432,7 +4432,8 @@
       "teach": "Lập kế hoạch khóa học, quản lý lớp và hỗ trợ học viên.",
       "tools": "Mở các tiện ích chuyên biệt cho mã QR và tác vụ nhanh.",
       "track": "Ghi nhận thời gian và hiểu thời gian làm việc được sử dụng ra sao.",
-      "whiteboards": "Phác thảo, vẽ sơ đồ và động não cùng nhau trên bảng trắng thời gian thực."
+      "whiteboards": "Phác thảo, vẽ sơ đồ và động não cùng nhau trên bảng trắng thời gian thực.",
+      "wiki": "Tìm và chỉnh sửa kho kiến thức của không gian làm việc"
     },
     "app_names": {
       "ai": "AI Studio",
@@ -4467,7 +4468,8 @@
       "teach": "Giảng dạy",
       "tools": "Công cụ",
       "track": "Theo dõi",
-      "whiteboards": "Bảng trắng"
+      "whiteboards": "Bảng trắng",
+      "wiki": "Wiki"
     },
     "apps": "Ứng dụng",
     "apps_count": "{count, plural, one {# ứng dụng} other {# ứng dụng}}",

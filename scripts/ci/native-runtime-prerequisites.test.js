@@ -343,6 +343,7 @@ test('native build identity records the environment its caller declares', () => 
     'finance-cloudflare.yaml:native-production',
     'playground-cloudflare.yaml:native',
     'shortener-cloudflare.yaml:native-production',
+    'wiki-cloudflare.yaml:mounted-artifact',
   ]);
   assert.deepEqual(matrixCallers.sort(), [
     'external-cloudflare.yaml:build',

@@ -153,6 +153,7 @@ const MISSIONS = [
     'confirmation_required',
     ['board', 'draw', 'share'],
   ],
+  ['wiki', 'collaborate', 'preview', ['spaces', 'find', 'read']],
 ] as const satisfies readonly (readonly [
   OnboardingAppSlug,
   OnboardingGoal,

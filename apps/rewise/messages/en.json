@@ -2379,7 +2379,8 @@
       "teach": "Plan courses, manage classes, and support learners.",
       "tools": "Open focused utilities for QR codes and quick tasks.",
       "track": "Record time and understand where work goes.",
-      "whiteboards": "Sketch, diagram and brainstorm together on real-time whiteboards."
+      "whiteboards": "Sketch, diagram and brainstorm together on real-time whiteboards.",
+      "wiki": "Find and edit your workspace knowledge base"
     },
     "app_names": {
       "ai": "AI Studio",
@@ -2414,7 +2415,8 @@
       "teach": "Teach",
       "tools": "Tools",
       "track": "Track",
-      "whiteboards": "Whiteboards"
+      "whiteboards": "Whiteboards",
+      "wiki": "Wiki"
     },
     "apps": "Apps",
     "apps_count": "{count, plural, one {# app} other {# apps}}",

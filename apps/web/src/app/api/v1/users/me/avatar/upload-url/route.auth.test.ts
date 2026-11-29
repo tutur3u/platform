@@ -50,6 +50,7 @@ describe('current user avatar upload URL route', () => {
             'teach',
             'track',
             'whiteboards',
+            'wiki',
             'platform',
           ],
         },

@@ -20,6 +20,7 @@ const DEFAULT_TRANSLATION_DIRS = [
   'apps/meet/messages',
   'apps/track/messages',
   'apps/whiteboards/messages',
+  'apps/wiki/messages',
 ];
 
 const UNSAFE_KEY_PARTS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -90,6 +91,27 @@ function resolveTranslationDir(projectRoot, dir) {
 function resolveAppMessagesDir(projectRoot, appName) {
   const normalizedAppName = appName.replace(/^apps\//, '').replace(/\/$/, '');
   return path.join(projectRoot, 'apps', normalizedAppName, 'messages');
+}
+
+/** Load an app bundle and its optional bounded shell namespaces. */
+function readAppMessageBundle(appDirectory, locale) {
+  const file = path.join(appDirectory, 'messages', `${locale}.json`);
+  if (!fs.existsSync(file)) return null;
+  const messages = parseJsonFile(file);
+  for (const fragment of listJsonFiles(
+    path.join(appDirectory, 'src/i18n/shell-messages')
+  )) {
+    const match = /^([a-z]+)\.([a-z][a-z_-]*?)(?:-\d+)?\.json$/u.exec(
+      path.basename(fragment)
+    );
+    if (match?.[1] !== locale) continue;
+    const namespace = match[2];
+    messages[namespace] = {
+      ...messages[namespace],
+      ...parseJsonFile(fragment),
+    };
+  }
+  return messages;
 }
 
 function getLocaleFromFile(filePath) {
@@ -248,6 +270,7 @@ module.exports = {
   listJsonFiles,
   normalizeRelativePath,
   parseJsonFile,
+  readAppMessageBundle,
   parseKeyPath,
   resolveAppMessagesDir,
   resolveTranslationDir,

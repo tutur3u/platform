@@ -1,6 +1,5 @@
 {
   "name": "@tuturuuu/wiki",
-  "version": "0.0.0",
   "private": true,
   "scripts": {
     "build": "bun run build:cloudflare",
@@ -43,11 +42,11 @@
     "@vitejs/plugin-react": "6.1.2",
     "@vitejs/plugin-rsc": "0.5.39",
     "jsdom": "30.1.3",
+    "miniflare": "5.20261019.2-beta",
     "typescript": "7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
     "vite-plus": "1.3.0",
     "vitest": "5.1.2",
-    "void": "1.1.12",
-    "wrangler": "4.151.2"
+    "void": "1.1.12"
   }
 }

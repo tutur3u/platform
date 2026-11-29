@@ -60,19 +60,6 @@ const meetWorkspacePath: LaunchableAppWorkspacePathResolver = (workspace) =>
 
 export const LAUNCHABLE_APPS = [
   {
-    aliases: ['Knowledge base', 'Handbook'],
-    appRoot: 'apps/wiki',
-    category: 'productivity',
-    defaultPath: '/personal',
-    localhostOrigin: 'http://localhost:7847',
-    packageName: '@tuturuuu/wiki',
-    portlessApp: 'wiki',
-    productionUrl: 'https://wiki.tuturuuu.com',
-    slug: 'wiki',
-    title: 'Wiki',
-    workspacePathResolver: workspaceRootPath,
-  },
-  {
     aliases: ['Tuturuuu', 'Dashboard', 'Workspace'],
     appRoot: 'apps/web',
     category: 'productivity',
@@ -474,6 +461,19 @@ export const LAUNCHABLE_APPS = [
     productionUrl: 'https://parley.tuturuuu.com',
     slug: 'parley',
     title: 'Parley',
+  },
+  {
+    aliases: ['Knowledge base', 'Handbook'],
+    appRoot: 'apps/wiki',
+    category: 'productivity',
+    defaultPath: '/personal',
+    localhostOrigin: 'http://localhost:7847',
+    packageName: '@tuturuuu/wiki',
+    portlessApp: 'wiki',
+    productionUrl: 'https://wiki.tuturuuu.com',
+    slug: 'wiki',
+    title: 'Wiki',
+    workspacePathResolver: workspaceRootPath,
   },
 ] as const satisfies readonly LaunchableApp[];
 

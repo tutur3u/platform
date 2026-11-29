@@ -139,6 +139,8 @@ jobs:
             /scripts/ci/affected-apps.mjs
             /scripts/ci/affected-apps.extra-edges.json
             /scripts/ci/affected-gate.mjs
+            /scripts/ci/ci-plan.mjs
+            /scripts/ci/ci-plan-catalog.json
             /apps/*/package.json
             /packages/*/package.json
           sparse-checkout-cone-mode: false
@@ -153,6 +155,7 @@ jobs:
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     uses: ./.github/workflows/ci-check.yml
     permissions:
+      actions: read
       contents: read
       deployments: read
     with:
