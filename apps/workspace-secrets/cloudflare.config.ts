@@ -7,12 +7,32 @@ import { bindings, defineConfig } from 'cf/config';
 // (`bindings.worker({ worker, exportName })`), which selects that caller's
 // allowlist: WebSecrets, AdminSecrets, StorageSecrets or KeyStatusSecrets. Not yet published; secrets are provisioned by the
 // release authority, never in this file.
+const adminDatabase = process.env.PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID;
+const verifyDatabase = process.env.PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID;
+const environment = process.env.TUTURUUU_DEPLOY_ENV;
+if (
+  adminDatabase ||
+  verifyDatabase ||
+  process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true'
+) {
+  if (
+    !adminDatabase ||
+    !verifyDatabase ||
+    adminDatabase === verifyDatabase ||
+    !['staging', 'development', 'production'].includes(environment ?? '')
+  ) {
+    throw new Error(
+      'Platform provider administration requires separate scoped databases and an explicit deployment environment'
+    );
+  }
+}
+
 export default defineConfig({
   accountId: 'e8912e2867beecc673d171907bf09649',
   worker: {
     name: 'tuturuuu-workspace-secrets',
     compatibilityDate: '2026-09-28',
-    compatibilityFlags: ['global_fetch_strictly_public'],
+    compatibilityFlags: ['global_fetch_strictly_public', 'nodejs_compat'],
     entrypoint: 'src/worker.ts',
     workersDev: false,
     previewUrls: false,
@@ -23,6 +43,19 @@ export default defineConfig({
       logs: { enabled: true, headSamplingRate: 0.05, invocationLogs: false },
     },
     env: {
+      PLATFORM_PROVIDER_ADMIN_DB:
+        Boolean(adminDatabase) &&
+        bindings.hyperdrive({
+          id: adminDatabase!,
+        }),
+      PLATFORM_PROVIDER_VERIFY_DB:
+        Boolean(verifyDatabase) &&
+        bindings.hyperdrive({
+          id: verifyDatabase!,
+        }),
+      PLATFORM_PROVIDER_ENVIRONMENT: bindings.text(environment ?? ''),
+      PLATFORM_PROVIDER_FINGERPRINT_KEY:
+        Boolean(adminDatabase) && bindings.secret(),
       SUPABASE_URL: bindings.secret(),
       SUPABASE_SECRET_KEY: bindings.secret(),
       WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: bindings.text('1'),

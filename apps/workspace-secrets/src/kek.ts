@@ -16,7 +16,7 @@ export class KekConfigError extends Error {
 
 const MAX_KEK_VERSION = 32_767;
 
-function decodeKey(encoded: string): Uint8Array {
+export function decodeKey(encoded: string): Uint8Array {
   const normalized = encoded.trim().replace(/-/gu, '+').replace(/_/gu, '/');
   if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(normalized)) {
     throw new KekConfigError('kek_malformed');

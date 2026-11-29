@@ -52,7 +52,7 @@ export class PlatformCredentialUnavailable extends Error {
   }
 }
 
-function parseStoredCredential(
+export function parseStoredCredential(
   plaintext: Uint8Array,
   expectedProvider: CredentialProvider
 ): ProviderCredential {

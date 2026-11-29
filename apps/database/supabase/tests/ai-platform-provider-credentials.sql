@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(22);
+select plan(27);
 
 select is(
   (
@@ -252,6 +252,45 @@ select ok(
     from private.claim_platform_provider_credential('openai', 'staging')
   ),
   'disabling a managed default revokes its claim and does not restore environment fallback'
+);
+
+select ok(
+  (select managed and epoch = 3 and default_credential_id is null
+   from private.list_platform_provider_credential_slots('staging') where provider = 'openai')
+  and not exists (select 1 from private.list_platform_provider_credentials(
+    'staging', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 10)),
+  'an empty credential page preserves the disabled managed slot'
+);
+
+select ok(
+  (select not managed and epoch = 0 and default_credential_id is null
+   from private.list_platform_provider_credential_slots('development') where provider = 'openai'),
+  'a never-managed environment has its own empty slot'
+);
+
+select ok(
+  has_function_privilege('ai_provider_credentials_admin',
+    'private.list_platform_provider_credential_slots(text)', 'EXECUTE')
+  and not exists (select 1 from unnest(array['anon', 'authenticated', 'authenticator',
+    'service_role', 'ai_provider_credentials_runtime', 'ai_provider_credentials_verify']) role_name
+    where has_function_privilege(role_name, 'private.list_platform_provider_credential_slots(text)', 'EXECUTE')),
+  'only the scoped admin caller can list slots'
+);
+
+select ok(
+  (select replayed and revision = 2 and outcome = 'unavailable'
+   from private.replay_platform_provider_operation(
+     '77350000-0000-4000-8000-000000000014','77350000-0000-4000-8000-000000000002',
+     '77350000-0000-4000-8000-000000000003','staging','rotate',decode(repeat('14',32),'hex'))),
+  'the broker can recover a durable failed verification without contacting the provider again'
+);
+
+select throws_ok(
+  $$ select * from private.replay_platform_provider_operation(
+     '77350000-0000-4000-8000-000000000014','77350000-0000-4000-8000-000000000002',
+     '77350000-0000-4000-8000-000000000003','development','rotate',decode(repeat('14',32),'hex')) $$,
+  '23505','platform_provider_credential_operation_conflict',
+  'the replay lookup is bound to the deployment environment'
 );
 
 select * from finish();

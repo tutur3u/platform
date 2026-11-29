@@ -759,3 +759,5 @@ diff project memberships rather than delete and recreate unchanged links, which
 would allocate new numbers and change first-join ordering. Keep ID and count RPC
 predicates aligned before pagination. See the project-ticket section in
 `apps/docs/platform/features/task-board-sprints.mdx` and its regression links.
+
+For platform provider credentials, validate the slot list independently of the credential cursor and exercise an empty page after disabling the default. Replay a verification receipt before contacting a provider. The scoped admin and verification Hyperdrive configurations must disable query caching. Validate both scoped bindings in the emitted Workspace Secrets artifact before enabling the Web binding.

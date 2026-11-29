@@ -2937,6 +2937,7 @@
       "dependencies": {
         "@tuturuuu/utils": "workspace:*",
         "@tuturuuu/vault-crypto": "workspace:*",
+        "postgres": "3.4.9",
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "1.64.0",

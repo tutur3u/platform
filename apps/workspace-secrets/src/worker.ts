@@ -9,6 +9,15 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createDb, type DbEnv } from './db';
 import type { KekEnv } from './kek';
+import {
+  mutateCredential,
+  type Mutation,
+} from './platform-provider/admin-mutation';
+import {
+  listCredentials,
+  listEvents,
+  type RegistryEnv,
+} from './platform-provider/admin-registry';
 import type { CallerId } from './policy';
 import {
   credentialKeyStatus,
@@ -67,3 +76,23 @@ export default {
     return new Response(null, { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
+
+export class PlatformProviderAdmin extends WorkerEntrypoint<Env & RegistryEnv> {
+  async list(cursor: string | null) {
+    try {
+      return await listCredentials(this.env, cursor);
+    } catch {
+      throw new Error('unavailable');
+    }
+  }
+  async events(id: string, cursor: string | null) {
+    try {
+      return await listEvents(this.env, id, cursor);
+    } catch {
+      throw new Error('unavailable');
+    }
+  }
+  mutate(input: Mutation) {
+    return mutateCredential(this.env, input);
+  }
+}

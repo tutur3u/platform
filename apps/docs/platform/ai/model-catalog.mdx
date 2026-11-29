@@ -135,3 +135,11 @@ The development API proxy validates the resolved destination against its approve
 base origin before dispatch. It remains unavailable outside development.
 Regression coverage is in the generation access-order and development proxy route
 tests.
+
+## Platform provider credentials
+
+The Admin provider page and Web API require `ADMIN_AI_PROVIDERS_ENABLED` and default to disabled. Reads require a verified staff identity and root workspace `view_infrastructure`. Mutations require root `manage_workspace_secrets`, CSRF validation and a current second-factor proof verified within ten minutes.
+
+Credential pages include one slot per supported provider for the broker's deployment environment. The slot epoch and default ID are independent of the current page. A managed slot with no default fences platform credential claims. Workspace BYOK retains precedence.
+
+The Web API forwards mutations to the named `PlatformProviderAdmin` entrypoint on Workspace Secrets. Set distinct admin and verification Hyperdrive IDs with query caching disabled, and set the broker deployment environment before activation. The broker holds the versioned encryption keys and a separate stable fingerprint key. Use a fresh operation UUID for each new intent and preserve it across retries. HTTP 409 requires the operator to refresh the slot and credential revisions before making a new change. The provider registry pgTAP suite and Web provider-credential route tests cover slot fences, replay and authorization.

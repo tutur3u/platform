@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@tuturuuu/utils": "workspace:*",
-    "@tuturuuu/vault-crypto": "workspace:*"
+    "@tuturuuu/vault-crypto": "workspace:*",
+    "postgres": "3.4.9"
   }
 }

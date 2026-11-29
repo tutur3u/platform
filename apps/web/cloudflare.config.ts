@@ -81,6 +81,16 @@ export default defineConfig({
       CRON_CONTROL:
         (!family || family === 'api-core') &&
         bindings.worker({ worker: 'tuturuuu-cron-control' }),
+      ADMIN_AI_PROVIDERS_ENABLED: bindings.text(
+        process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true' ? 'true' : 'false'
+      ),
+      PLATFORM_PROVIDER_ADMIN:
+        process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true' &&
+        (!family || family === 'api-ops') &&
+        bindings.worker({
+          worker: 'tuturuuu-workspace-secrets',
+          exportName: 'PlatformProviderAdmin',
+        }),
       // Private per-user ChatGPT credential stores for the api-ops routes
       // under /api/ai/chatgpt and /api/v1/users/chatgpt.
       CHATGPT_FILES:

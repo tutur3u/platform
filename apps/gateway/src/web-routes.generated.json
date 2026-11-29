@@ -212,6 +212,21 @@
     {
       "family": "api-ops",
       "localized": false,
+      "pattern": "/api/v1/infrastructure/ai/provider-credentials/[id]/[action]"
+    },
+    {
+      "family": "api-ops",
+      "localized": false,
+      "pattern": "/api/v1/infrastructure/ai/provider-credentials/[id]"
+    },
+    {
+      "family": "api-ops",
+      "localized": false,
+      "pattern": "/api/v1/infrastructure/ai/provider-credentials"
+    },
+    {
+      "family": "api-ops",
+      "localized": false,
       "pattern": "/api/v1/infrastructure/db-readonly"
     },
     {

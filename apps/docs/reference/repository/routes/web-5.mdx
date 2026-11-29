@@ -14,6 +14,9 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/members` | DELETE, GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/members/route.ts) |
+| `/api/v1/workspaces/[wsId]/Mention` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/Mention/route.ts) |
+| `/api/v1/workspaces/[wsId]/mind/ai/patches/[patchId]/apply` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/ai/patches/%5BpatchId%5D/apply/route.ts) |
 | `/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/graph/route.ts) |
 | `/api/v1/workspaces/[wsId]/mind/boards/[boardId]/patches` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/patches/route.ts) |
 | `/api/v1/workspaces/[wsId]/mind/boards/[boardId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mind/boards/%5BboardId%5D/route.ts) |
@@ -191,8 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/users` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/route.ts) |
 | `/api/v1/workspaces/[wsId]/wallets/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wallets/%5B%5B...segments%5D%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/whiteboards/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/whiteboards/%5B%5B...segments%5D%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/wiki/recent` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/recent/route.ts) |
-| `/api/v1/workspaces/[wsId]/wiki/search` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/search/route.ts) |
-| `/api/v1/workspaces/[wsId]/wiki/spaces/[space]/assets/[sha256]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/wiki/spaces/%5Bspace%5D/assets/%5Bsha256%5D/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
