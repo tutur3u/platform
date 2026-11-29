@@ -3,7 +3,12 @@ import { WikiMarkdown } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { wikiAssetPathPrefix } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { getFormatter, getMessages, getTranslations } from 'next-intl/server';
+import {
+  getClientMessages,
+  WIKI_READER_CLIENT_MESSAGE_PATHS,
+} from '@/i18n/client-messages';
 import {
   EDUFEST_PREP_BASE_PATH,
   EDUFEST_PREP_SPACE_SLUG,
@@ -15,17 +20,17 @@ import { PrepToc } from './prep-toc';
 import { PrepTree } from './prep-tree';
 
 interface Props {
-  locale: string;
   view: Extract<EdufestPrepView, { state: 'page' | 'not-found' }>;
 }
 
-export async function PrepReader({ locale, view }: Props) {
-  const [t, format] = await Promise.all([
+export async function PrepReader({ view }: Props) {
+  const [t, format, messages] = await Promise.all([
     getTranslations('workshop-prep'),
     getFormatter(),
+    getMessages(),
   ]);
   const page = view.state === 'page' ? view : null;
-  const prefix = `/${locale}${EDUFEST_PREP_BASE_PATH}`;
+  const prefix = EDUFEST_PREP_BASE_PATH;
   const assetPrefix = wikiAssetPathPrefix(
     ROOT_WORKSPACE_ID,
     EDUFEST_PREP_SPACE_SLUG
@@ -44,7 +49,7 @@ export async function PrepReader({ locale, view }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <Link
-            href={`/${locale}/internal/edufest-2026`}
+            href="/internal/edufest-2026"
             className="text-muted-foreground hover:text-foreground"
           >
             {t('readiness_board')}
@@ -69,7 +74,6 @@ export async function PrepReader({ locale, view }: Props) {
               {t('pages')}
             </summary>
             <PrepTree
-              locale={locale}
               tree={view.tree}
               activePath={page?.page.path ?? null}
               label={t('pages')}
@@ -88,7 +92,7 @@ export async function PrepReader({ locale, view }: Props) {
                         <ChevronRight className="size-3.5" aria-hidden />
                       )}
                       <Link
-                        href={edufestPrepHref(locale, crumb.path)}
+                        href={edufestPrepHref(crumb.path)}
                         className="hover:text-foreground"
                       >
                         {crumb.title}
@@ -113,23 +117,30 @@ export async function PrepReader({ locale, view }: Props) {
                   <PrepToc toc={page.toc} label={t('on_this_page')} />
                 </div>
               )}
-              <WikiMarkdown
-                markdown={page.page.body}
-                spaceSlug={EDUFEST_PREP_SPACE_SLUG}
-                internalPrefixes={[prefix, `${assetPrefix}/`]}
-                hrefForPage={({ space, path, fragment }) =>
-                  space && space !== EDUFEST_PREP_SPACE_SLUG
-                    ? '#'
-                    : `${edufestPrepHref(locale, path)}${fragment ? `#wiki-heading-${fragment}` : ''}`
-                }
-              />
+              <NextIntlClientProvider
+                messages={getClientMessages(
+                  messages,
+                  WIKI_READER_CLIENT_MESSAGE_PATHS
+                )}
+              >
+                <WikiMarkdown
+                  markdown={page.page.body}
+                  spaceSlug={EDUFEST_PREP_SPACE_SLUG}
+                  internalPrefixes={[prefix, `${assetPrefix}/`]}
+                  hrefForPage={({ space, path, fragment }) =>
+                    space && space !== EDUFEST_PREP_SPACE_SLUG
+                      ? '#'
+                      : `${edufestPrepHref(path)}${fragment ? `#wiki-heading-${fragment}` : ''}`
+                  }
+                />
+              </NextIntlClientProvider>
               <nav
                 className="mt-12 grid gap-3 border-t pt-6 sm:grid-cols-2"
                 aria-label={t('pager')}
               >
                 {page.previous ? (
                   <Link
-                    href={edufestPrepHref(locale, page.previous.path)}
+                    href={edufestPrepHref(page.previous.path)}
                     className="rounded-lg border p-3 hover:bg-muted"
                   >
                     <span className="flex items-center gap-1 text-muted-foreground text-xs">
@@ -143,7 +154,7 @@ export async function PrepReader({ locale, view }: Props) {
                 )}
                 {page.next && (
                   <Link
-                    href={edufestPrepHref(locale, page.next.path)}
+                    href={edufestPrepHref(page.next.path)}
                     className="rounded-lg border p-3 text-right hover:bg-muted"
                   >
                     <span className="flex items-center justify-end gap-1 text-muted-foreground text-xs">

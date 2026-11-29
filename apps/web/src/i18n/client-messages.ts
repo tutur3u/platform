@@ -150,6 +150,18 @@ export const UI_CLIENT_MESSAGE_NAMESPACES = [
   'ui-showcase',
 ] as const;
 
+/**
+ * Messages the read-only Wiki renderer needs on routes outside the dashboard
+ * (the EduFest prep hub and public share reader): callout titles, embed labels,
+ * the page tree and the table of contents. The dashboard ships the full catalog.
+ */
+export const WIKI_READER_CLIENT_MESSAGE_PATHS = [
+  'wiki.callout',
+  'wiki.embed',
+  'wiki.tree',
+  'wiki.on_this_page',
+] as const;
+
 export const PUBLIC_CLIENT_MESSAGE_NAMESPACES = [
   ...ROOT_CLIENT_MESSAGE_NAMESPACES,
   ...MARKETING_CLIENT_MESSAGE_NAMESPACES,

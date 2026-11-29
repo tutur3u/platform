@@ -15,6 +15,7 @@ vi.mock('@/lib/wiki/pages', () => pages);
 
 import {
   EDUFEST_PREP_SPACE_SLUG,
+  edufestPrepHref,
   edufestPrepLoginHref,
   loadEdufestPrepView,
 } from './edufest-prep';
@@ -134,8 +135,20 @@ describe('loadEdufestPrepView', () => {
   });
 
   it('builds a login link that returns to the same page', () => {
-    expect(edufestPrepLoginHref('vi', 'run-of-show')).toBe(
-      '/vi/login?nextUrl=%2Fvi%2Fworkshops%2Fedufest-2026%2Fprep%2Frun-of-show'
+    expect(edufestPrepLoginHref('run-of-show')).toBe(
+      '/login?nextUrl=%2Fworkshops%2Fedufest-2026%2Fprep%2Frun-of-show'
     );
+  });
+
+  it('builds locale-less reader links so the viewer language comes from the locale middleware', () => {
+    expect(edufestPrepHref('')).toBe('/workshops/edufest-2026/prep');
+    expect(edufestPrepHref('overview/walkthroughs/walkthrough-s3')).toBe(
+      '/workshops/edufest-2026/prep/overview/walkthroughs/walkthrough-s3'
+    );
+    for (const href of [
+      edufestPrepHref('overview'),
+      edufestPrepLoginHref('overview'),
+    ])
+      expect(decodeURIComponent(href)).not.toMatch(/\/(en|vi)\//);
   });
 });

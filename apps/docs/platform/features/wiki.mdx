@@ -56,10 +56,10 @@ lives in `apps/database/supabase/tests/wiki-page-write-repair.sql`.
 ## Public share links
 
 Space managers create, copy, regenerate and revoke links in the Wiki share dialog.
-A link at `https://tuturuuu.com/{locale}/wiki/s#<token>` keeps the token in
+A link at `https://tuturuuu.com/wiki/s#<token>` keeps the token in
 the browser fragment. JavaScript clears the fragment and sends the token in
 a same-origin JSON POST. Web sets a Secure, HttpOnly, SameSite=Lax session
-cookie and the browser opens `/{locale}/wiki/p/{space-ref}`. The space reference
+cookie and the browser opens `/wiki/p/{space-ref}`. The space reference
 is an opaque ID. The reader URL requires its space-scoped cookie. Old
 token-bearing paths return 404 without a lookup.
 
@@ -106,7 +106,18 @@ rendered href and image source passes `safeWikiRenderHref`, which reuses W1's
 reviewed `parseWikiLink` and only admits app-internal paths under explicit
 prefixes; renderers add the space's asset path (`wikiAssetPathPrefix`) so
 stored images render. GitHub alert blockquotes (`> [!WARNING]`) become callouts. A bare
-YouTube or video link on its own line becomes a privacy-friendly embed.
+YouTube or video link on its own line becomes a privacy-friendly embed. A table
+whose header row is blank (the usual way to write a key/value table in GFM)
+renders without a header row.
+
+Wiki links, the page tree, breadcrumbs, pager links, share links and login
+returns carry no locale prefix (`/workshops/edufest-2026/prep/...`,
+`/wiki/p/...`). The locale middleware serves the viewer's language from their
+cookie or `Accept-Language`, so a copied link opens in the reader's language.
+Routes outside the dashboard render the page with the reader message subset
+(`WIKI_READER_CLIENT_MESSAGE_PATHS`: callout titles, embed labels, page tree and
+table of contents); the dashboard ships the full catalog. Regression coverage:
+`apps/web/src/i18n/wiki-reader-messages.test.tsx`.
 
 ## CLI
 

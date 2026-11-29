@@ -9,7 +9,6 @@ import {
 } from '@/lib/workshops/edufest-prep';
 
 interface Props {
-  locale: string;
   path: string;
   view: Extract<
     EdufestPrepView,
@@ -18,7 +17,7 @@ interface Props {
 }
 
 /** Gate states carry no space content: no titles, tree or body. */
-export async function PrepGate({ locale, path, view }: Props) {
+export async function PrepGate({ path, view }: Props) {
   const t = await getTranslations('workshop-prep');
   const copy = {
     'signed-out': {
@@ -54,7 +53,7 @@ export async function PrepGate({ locale, path, view }: Props) {
       <div className="flex flex-col gap-3 sm:flex-row">
         {view.state === 'signed-out' && (
           <Button asChild>
-            <Link href={edufestPrepLoginHref(locale, path)}>
+            <Link href={edufestPrepLoginHref(path)}>
               <LogIn className="mr-2 size-4" aria-hidden />
               {t('sign_in')}
             </Link>
@@ -62,7 +61,7 @@ export async function PrepGate({ locale, path, view }: Props) {
         )}
         {view.state === 'no-access' && (
           <Button asChild variant="outline">
-            <Link href={`/${locale}/logout`}>{t('switch_account')}</Link>
+            <Link href="/logout">{t('switch_account')}</Link>
           </Button>
         )}
         <Button

@@ -19,8 +19,13 @@ export function publicWikiNotFound() {
   return new NextResponse(null, { status: 404, headers: publicWikiHeaders });
 }
 
-export function wikiReaderBase(locale: string, spaceRef: string) {
-  return `/${locale}/wiki/p/${spaceRef}`;
+/**
+ * Public reader path for a space. It carries no locale prefix: the locale
+ * middleware serves the reader's language from their cookie or
+ * Accept-Language, and the grant cookie is scoped to this exact path.
+ */
+export function wikiReaderBase(spaceRef: string) {
+  return `/wiki/p/${spaceRef}`;
 }
 
 /** Next decodes each route segment. Reject embedded separators before joining. */
@@ -49,11 +54,11 @@ async function lookupShare(spaceRef: string) {
   return null;
 }
 
+/** `locale` is accepted for older clients; reader paths carry no locale. */
 export async function exchangePublicWikiShare({
-  locale,
   token,
 }: {
-  locale: Locale;
+  locale?: Locale;
   token: string;
 }) {
   const spaceRef = wikiShareTokenSpaceRef(token);
@@ -63,7 +68,7 @@ export async function exchangePublicWikiShare({
   if (!wikiShareTokenMatches(space?.share_token ?? null, token))
     return publicWikiNotFound();
 
-  const base = wikiReaderBase(locale, spaceRef);
+  const base = wikiReaderBase(spaceRef);
   const response = NextResponse.json(
     { href: base },
     { headers: publicWikiHeaders }

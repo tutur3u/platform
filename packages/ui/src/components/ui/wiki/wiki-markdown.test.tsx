@@ -173,4 +173,12 @@ describe('WikiMarkdown', () => {
     expect(container.querySelector('table')).not.toBeNull();
     expect(container.querySelectorAll('input[type="checkbox"]').length).toBe(2);
   });
+
+  it('drops a blank table header row but keeps a real one', () => {
+    const blank = renderPage('| | |\n|---|---|\n| Date | Saturday |');
+    expect(blank.querySelector('thead')).toBeNull();
+    expect(blank.querySelector('tr')?.textContent).toContain('Date');
+    const real = renderPage('| Key | Value |\n|---|---|\n| Date | Saturday |');
+    expect(real.querySelector('thead')?.textContent).toContain('Key');
+  });
 });

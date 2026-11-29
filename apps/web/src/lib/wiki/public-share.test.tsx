@@ -57,7 +57,7 @@ vi.mock('next-intl/server', () => ({
 const id = '4f9e8d7c-6811-4231-a7cd-22faefa18756';
 const otherId = '34f9ed9a-b4c1-43b4-ad34-42439ed999dc';
 const token = createWikiShareToken(id);
-const base = `/en/wiki/p/${id}`;
+const base = `/wiki/p/${id}`;
 const space = {
   id,
   slug: 'handbook',
@@ -196,6 +196,8 @@ describe('anonymous public Wiki share', () => {
     expect(html).not.toContain(token);
     expect(html).not.toContain(cookie?.value);
     expect(html).not.toContain('/wiki/s/');
+    // Reader links carry no locale prefix; the locale middleware picks the language.
+    expect(html).not.toMatch(/href="\/(?:en|vi)\//);
   });
 
   it('returns an empty 404 for missing spaces and incorrect tokens', async () => {

@@ -7,7 +7,10 @@ import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
-import { getClientMessages } from '@/i18n/client-messages';
+import {
+  getClientMessages,
+  WIKI_READER_CLIENT_MESSAGE_PATHS,
+} from '@/i18n/client-messages';
 import { supportedLocales } from '@/i18n/routing';
 import { getWikiPage, listWikiPages } from '@/lib/wiki/pages';
 import {
@@ -36,7 +39,7 @@ export async function PublicWikiReader({
   const space = await authorizePublicWikiReader(spaceRef, grant);
   if (!space) notFound();
 
-  const base = wikiReaderBase(locale, spaceRef);
+  const base = wikiReaderBase(spaceRef);
   const result = path ? await getWikiPage(space.id, path) : null;
   if (result?.redirectedFrom) redirect(`${base}/${result.page.path}`);
   if (path && !result) notFound();
@@ -52,7 +55,7 @@ export async function PublicWikiReader({
   return (
     <NextIntlClientProvider
       locale={locale}
-      messages={getClientMessages(messages, ['wiki.tree', 'wiki.on_this_page'])}
+      messages={getClientMessages(messages, WIKI_READER_CLIENT_MESSAGE_PATHS)}
     >
       <div className="mx-auto w-full max-w-7xl px-4 py-10 md:px-8">
         <div className="mb-8 border-b pb-4">

@@ -108,13 +108,16 @@ export async function loadEdufestPrepView({
   };
 }
 
-/** Reader URL for a page path inside the prep space. */
-export function edufestPrepHref(locale: string, path: string): string {
-  const base = `/${locale}${EDUFEST_PREP_BASE_PATH}`;
-  return path ? `${base}/${path}` : base;
+/**
+ * Reader URL for a page path inside the prep space. Paths carry no locale
+ * prefix: the locale middleware serves the viewer's language from their
+ * cookie or Accept-Language, so a shared link opens in the reader's language.
+ */
+export function edufestPrepHref(path: string): string {
+  return path ? `${EDUFEST_PREP_BASE_PATH}/${path}` : EDUFEST_PREP_BASE_PATH;
 }
 
 /** Login URL that returns the viewer to the same prep page. */
-export function edufestPrepLoginHref(locale: string, path: string): string {
-  return `/${locale}/login?nextUrl=${encodeURIComponent(edufestPrepHref(locale, path))}`;
+export function edufestPrepLoginHref(path: string): string {
+  return `/login?nextUrl=${encodeURIComponent(edufestPrepHref(path))}`;
 }

@@ -34,7 +34,7 @@ export function WikiShareEntry({
         locale,
         window.location.origin
       );
-      const prefix = `/${locale}/wiki/p/`;
+      const prefix = '/wiki/p/';
       if (
         href?.startsWith(prefix) &&
         /^[a-f0-9-]{36}$/.test(href.slice(prefix.length))

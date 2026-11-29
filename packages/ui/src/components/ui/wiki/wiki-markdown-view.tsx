@@ -6,6 +6,7 @@ import { mermaid } from '@streamdown/mermaid';
 import { cn } from '@tuturuuu/utils/format';
 import {
   rehypeWikiCallouts,
+  rehypeWikiDropEmptyTableHead,
   rehypeWikiHeadingIds,
   rehypeWikiIsolateUserContent,
   safeWikiRenderHref,
@@ -41,6 +42,7 @@ const rehypePlugins: Pluggable[] = [
   rehypeWikiIsolateUserContent as Pluggable,
   rehypeWikiHeadingIds as Pluggable,
   rehypeWikiCallouts as Pluggable,
+  rehypeWikiDropEmptyTableHead as Pluggable,
 ];
 
 /** Comments and other inline snippets: no heading anchors that could collide with the page's. */

@@ -17,7 +17,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import type { WikiSpaceVisibility } from '@tuturuuu/wiki-core/source';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { WikiShareSpace } from './wiki-page-actions';
 import { wikiClient, wikiKeys } from './wiki-queries';
@@ -36,7 +36,6 @@ export function WikiShareDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations('wiki.share');
-  const locale = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [visibility, setVisibility] = useState(space.visibility);
@@ -51,8 +50,7 @@ export function WikiShareDialog({
   });
   const hasLink = shareLink.data?.has_share_link ?? space.hasShareLink;
   const token = shareLink.data?.share_token;
-  const linkUrl =
-    open && token ? `https://tuturuuu.com/${locale}/wiki/s#${token}` : null;
+  const linkUrl = open && token ? `https://tuturuuu.com/wiki/s#${token}` : null;
 
   const update = useMutation({
     mutationFn: (payload: {

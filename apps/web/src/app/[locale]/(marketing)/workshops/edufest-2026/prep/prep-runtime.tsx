@@ -16,7 +16,7 @@ interface Props {
 
 export async function PrepRuntime({ params }: Props) {
   await connection();
-  const { locale, path: segments = [] } = await params;
+  const { path: segments = [] } = await params;
   const joined = decodePrepPath(segments);
   // Unknown shapes resolve as "not found" after the access check, never before.
   const path =
@@ -29,10 +29,10 @@ export async function PrepRuntime({ params }: Props) {
   const view = await loadEdufestPrepView({ userId: user?.id ?? null, path });
 
   if (view.state === 'page' && view.redirectTo)
-    redirect(edufestPrepHref(locale, view.redirectTo));
+    redirect(edufestPrepHref(view.redirectTo));
   if (view.state === 'page' || view.state === 'not-found')
-    return <PrepReader locale={locale} view={view} />;
-  return <PrepGate locale={locale} path={joined} view={view} />;
+    return <PrepReader view={view} />;
+  return <PrepGate path={joined} view={view} />;
 }
 
 /** Joins route segments; malformed escapes resolve to an unknown path. */

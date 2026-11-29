@@ -142,6 +142,32 @@ export function rehypeWikiCallouts() {
   };
 }
 
+/**
+ * GFM requires a header row, so key/value tables are often written with a
+ * blank one (`| | |`). Drops a `<thead>` whose cells hold no text and no
+ * media, leaving the table to start at its first data row.
+ */
+export function rehypeWikiDropEmptyTableHead() {
+  const hasMedia = (node: HastNode): boolean =>
+    (node.type === 'element' &&
+      ['img', 'video', 'svg'].includes(node.tagName ?? '')) ||
+    (node.children ?? []).some(hasMedia);
+  return (tree: HastNode) => {
+    visit(tree, (node) => {
+      if (node.type !== 'element' || node.tagName !== 'table') return;
+      node.children = (node.children ?? []).filter(
+        (child) =>
+          !(
+            child.type === 'element' &&
+            child.tagName === 'thead' &&
+            hastText(child).trim() === '' &&
+            !hasMedia(child)
+          )
+      );
+    });
+  };
+}
+
 const youtubeId = /^[A-Za-z0-9_-]{11}$/;
 
 /** Returns the video id for a YouTube watch/share/embed URL, else null. */
