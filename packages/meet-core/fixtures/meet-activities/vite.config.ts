@@ -3,29 +3,36 @@ import tailwind from '@tailwindcss/postcss';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
 export default defineConfig({
-  root: fileURLToPath(new URL('.', import.meta.url)),
+  root: local('.'),
   envDir: false,
   define: { 'process.env': {} },
   plugins: [react()],
   css: { postcss: { plugins: [tailwind()] } },
-  // internal-api ships CommonJS; pre-bundle it so named imports resolve in the browser.
-  optimizeDeps: {
-    include: [
-      '@tuturuuu/internal-api',
-      '@tuturuuu/internal-api/calendar',
-      '@tuturuuu/internal-api/chat',
-      '@tuturuuu/internal-api/client',
-      '@tuturuuu/internal-api/meet-call',
-      '@tuturuuu/internal-api/meet-live-activities',
-      '@tuturuuu/internal-api/meet-whiteboard',
-      '@tuturuuu/internal-api/meetings',
-      '@tuturuuu/internal-api/people',
-      '@tuturuuu/internal-api/storage',
-      '@tuturuuu/internal-api/tasks',
-      '@tuturuuu/internal-api/upskii-content',
-      '@tuturuuu/internal-api/users',
-      '@tuturuuu/internal-api/workspaces',
+  resolve: {
+    // Supabase exposes source for entries such as next/client under `bun`.
+    conditions: ['bun', 'module', 'browser', 'development|production'],
+    alias: [
+      // The internal-api root and subpaths mirror src/index.ts and src/<entry>.ts.
+      {
+        find: /^@tuturuuu\/internal-api$/u,
+        replacement: local('../../../internal-api/src/index.ts'),
+      },
+      {
+        find: /^@tuturuuu\/internal-api\/(.+)$/u,
+        replacement: local('../../../internal-api/src/$1.ts'),
+      },
+      // These browser-compatible Supabase entries only export dist at runtime.
+      {
+        find: /^@tuturuuu\/supabase$/u,
+        replacement: local('../../../supabase/src/index.ts'),
+      },
+      {
+        find: /^@tuturuuu\/supabase\/next\/auth-browser$/u,
+        replacement: local('../../../supabase/src/next/auth-browser.ts'),
+      },
     ],
   },
   server: {

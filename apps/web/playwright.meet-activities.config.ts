@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   testMatch: [
+    'meet-activities-smoke.fixture.ts',
     'meet-activities-ux.fixture.ts',
     'meet-activities-mira-draft.fixture.ts',
     'meet-presence-activities.fixture.ts',
@@ -17,9 +18,9 @@ export default defineConfig({
     ? undefined
     : {
         command:
-          'bunx vite --config ../../packages/meet-core/fixtures/meet-activities/vite.config.ts --host 127.0.0.1 --port 5213 --strictPort',
+          'bunx --no-install vite --config ../../packages/meet-core/fixtures/meet-activities/vite.config.ts',
         url: 'http://127.0.0.1:5213',
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
         timeout: 60_000,
       },
   use: {

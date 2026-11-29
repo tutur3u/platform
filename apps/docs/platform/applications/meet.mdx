@@ -269,6 +269,26 @@ native availability and opt-in defaults. Rooms and plan share links stay noindex
 even when participants can join without browsing an entire workspace.
 
 
+## Meet activities browser fixtures
+
+From a fresh checkout, run `bun install` at the repository root. Then use these
+commands from `apps/web`.
+
+```sh
+bunx --no-install playwright install chromium
+ttr resources run -- bunx --no-install playwright test --config playwright.meet-activities.config.ts meet-activities-smoke.fixture.ts
+```
+
+Run the Chromium install once per Playwright browser revision. The config starts
+and stops the loopback Vite fixture on port `5213`. It resolves the fixture's
+workspace imports from source, so package builds and service credentials are
+unnecessary. Leave `MEET_ACTIVITIES_FIXTURE_URL` unset for a checkout smoke run.
+Set it to target a separately managed fixture server.
+
+The smoke suite checks that Presence, Private Apps, and the lazy-loaded Polish
+scene render in Chromium. It saves `presence.png` in the Playwright results.
+Omit the filename filter to run the full Meet activities fixture suite.
+
 ## Native Worker verification
 
 The native renderer uses TanStack Start SSR, Vite+ and the official Void SDK.

@@ -1730,6 +1730,12 @@ reachable and retain its own view/language controls. See
 [legal publications](../../../../../apps/docs/platform/features/legal-publications.mdx)
 and both apps' `src/components/production-legal-notices.test.tsx`.
 
+## Meet activities browser fixtures
+
+Use the [Meet fixture runbook](../../../../../apps/docs/platform/applications/meet.mdx#meet-activities-browser-fixtures)
+for checkout smoke tests and screenshots. Resolve workspace imports in the
+fixture's Vite config so browser verification starts after dependency install.
+
 ## Meet managed-WAF transport
 
 Inventory Start transports before changing them: structured Meet inputs use POST
