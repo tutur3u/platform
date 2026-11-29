@@ -13,6 +13,10 @@ describe('sanitizeSpreadsheetText', () => {
     ['＋1'],
     ['－1'],
     ['＠x'],
+    [' =1'],
+    ['\u00a0=1'],
+    ['\ufeff+1'],
+    ['\n@x'],
   ])('prefixes an apostrophe to %j', (value) => {
     expect(sanitizeSpreadsheetText(value)).toBe(`'${value}`);
   });
@@ -21,7 +25,7 @@ describe('sanitizeSpreadsheetText', () => {
     ['Nguyễn Văn A'],
     ['Lớp A: 800.000đ/8 buổi'],
     ['a=b'],
-    [' =1'],
+    [' hello'],
     [''],
   ])('keeps safe text %j unchanged', (value) => {
     expect(sanitizeSpreadsheetText(value)).toBe(value);

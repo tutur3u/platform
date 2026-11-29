@@ -1,10 +1,10 @@
 // Formula-injection guard (OWASP CSV injection) for every CSV and XLSX export
 // of user-entered text. Excel, LibreOffice and Google Sheets evaluate a cell
-// whose first meaningful character is = + - @, TAB or CR as a formula.
-// Leading whitespace and invisible control or format characters do not stop
-// that, so they are skipped before the trigger is checked. Only strings are
-// escaped: numbers, booleans and dates keep their type, so negative amounts
-// stay numeric.
+// whose first meaningful character is = + - @ (or the full-width ＝ ＋ － ＠),
+// TAB, CR or LF as a formula. Leading whitespace, NBSP, BOM and other
+// invisible control or format characters do not stop that, so they are
+// skipped before the trigger is checked. Only strings are escaped: numbers,
+// booleans and dates keep their type, so negative amounts stay numeric.
 //
 // Framework independent: no React, Next.js, papaparse or SheetJS imports.
 
@@ -13,7 +13,8 @@
  * `packages/realtime/src/meet/csv-cell.ts`; `scripts/check-csv-export-safety.js`
  * fails when the two drift.
  */
-export const SPREADSHEET_FORMULA_TRIGGER = /^[\s\p{Cc}\p{Cf}]*[=+\-@\t\r]/u;
+export const SPREADSHEET_FORMULA_TRIGGER =
+  /^[\s\u00a0\ufeff\p{Cc}\p{Cf}]*[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/u;
 
 /** True when `text` would be evaluated as a formula by a spreadsheet. */
 export function isSpreadsheetFormula(text: string): boolean {

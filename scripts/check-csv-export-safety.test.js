@@ -8,7 +8,8 @@ const {
 } = require('./check-csv-export-safety.js');
 
 const HELPER = 'packages/utils/src/csv-safe.ts';
-const TRIGGER = '/^[\\s\\p{Cc}\\p{Cf}]*[=+\\-@\\t\\r]/u';
+const TRIGGER =
+  '/^[\\s\\u00a0\\ufeff\\p{Cc}\\p{Cf}]*[=+\\-@\\t\\r\\n\\uff1d\\uff0b\\uff0d\\uff20]/u';
 
 function fixture(entries) {
   const files = new Map([

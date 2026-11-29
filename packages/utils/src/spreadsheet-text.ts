@@ -1,10 +1,10 @@
 // Formula-injection guard for text written into spreadsheet cells (OWASP CSV
-// injection). Excel, LibreOffice and Google Sheets treat a value starting with
-// = + - @ (or a full-width variant, or TAB / CR before one) as a formula when
-// the file is re-saved as CSV or a cell is edited, so =HYPERLINK(...) could run.
-// Callers must still write the result as an explicit STRING cell.
+// injection), using the trigger in ./csv-safe. A formula-looking string cell
+// becomes a live formula when the file is re-saved as CSV or the cell is
+// edited, so =HYPERLINK(...) could run. Callers must still write the result
+// as an explicit STRING cell.
+import { isSpreadsheetFormula } from './csv-safe';
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r＝＋－＠]/u;
 // C0 controls other than TAB, LF and CR are not valid XML 1.0 characters.
 const INVALID_XML_CONTROLS =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
@@ -15,5 +15,5 @@ export function sanitizeSpreadsheetText(
   value: string | number | null | undefined
 ): string {
   const text = String(value ?? '').replace(INVALID_XML_CONTROLS, '');
-  return FORMULA_TRIGGER.test(text) ? `'${text}` : text;
+  return isSpreadsheetFormula(text) ? `'${text}` : text;
 }

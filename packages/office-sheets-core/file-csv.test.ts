@@ -94,6 +94,11 @@ describe('CSV formula boundary', () => {
     expect(guardCsvText('a=b')).toBe('a=b');
     expect(guardCsvText('=1')).toBe("'=1");
     expect(guardCsvText('  =1')).toBe("'  =1");
+    expect(guardCsvText('\u00a0=1')).toBe("'\u00a0=1");
+    expect(guardCsvText('\ufeff+1')).toBe("'\ufeff+1");
+    expect(guardCsvText('\n@cmd')).toBe("'\n@cmd");
+    expect(guardCsvText('\uff1d1')).toBe("'\uff1d1");
+    expect(guardCsvText('\uff20cmd')).toBe("'\uff20cmd");
     expect(guardCsvText('\t=1')).toBe("'\t=1");
     expect(guardCsvText('\r=1')).toBe("'\r=1");
     expect(guardCsvText('+1')).toBe("'+1");

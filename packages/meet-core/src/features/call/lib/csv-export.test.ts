@@ -32,6 +32,8 @@ describe('CSV export', () => {
     ['\u0085\u200b+1', "'\u0085\u200b+1"],
     ['\n  -1', '"\'\n  -1"'],
     ['\tHello', "'\tHello"],
+    ['\uff1d1+1', "'\uff1d1+1"],
+    ['\ufeff@SUM(A1)', "'\ufeff@SUM(A1)"],
     [' \rHello', '"\' \rHello"'],
     [' \n\t\r =1', '"\' \n\t\r =1"'],
     ['=HYPERLINK("a","b")', '"\'=HYPERLINK(""a"",""b"")"'],

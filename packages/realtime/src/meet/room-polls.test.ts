@@ -85,13 +85,14 @@ describe('room poll privacy and exports', () => {
     );
   });
 
-  it.each(['=cmd', '+cmd', '-cmd', '@cmd', '\tcmd', '\rcmd', '  =cmd'])(
-    'escapes spreadsheet formula prefixes %j',
-    (value) => {
-      const csv = exportPollCsv({ ...poll, question: value });
-      expect(csv).toContain(`"'${value}"`);
-    }
-  );
+  it.each([
+    ...['=cmd', '+cmd', '-cmd', '@cmd', '\tcmd', '\rcmd', '  =cmd'],
+    ...['\u00a0=cmd', '\ufeff+cmd', '\u200b@cmd', '\uff1dcmd', '\uff0bcmd'],
+    ...['\uff0dcmd', '\uff20cmd'],
+  ])('escapes spreadsheet formula prefixes %j', (value) => {
+    const csv = exportPollCsv({ ...poll, question: value });
+    expect(csv).toContain(`"'${value}"`);
+  });
 
   it('keeps quiz answer keys and explanations private until closure', () => {
     const quiz = {

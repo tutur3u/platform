@@ -32,6 +32,31 @@ describe('isSpreadsheetFormula', () => {
   );
 });
 
+describe('leading invisible characters and full-width triggers', () => {
+  it.each([
+    [' =1+1', 'leading space'],
+    ['\u00a0=1+1', 'NBSP'],
+    ['\ufeff=1+1', 'BOM'],
+    ['\n=1+1', 'leading LF'],
+    ['\r\n@SUM(A1)', 'leading CRLF'],
+    ['\nnext line', 'LF trigger'],
+    ['\uff1d1+1', 'full-width equals'],
+    ['\uff0bcmd', 'full-width plus'],
+    ['\uff0d1', 'full-width minus'],
+    ['\uff20SUM(A1)', 'full-width at'],
+    [' \u00a0\ufeff\uff1dHYPERLINK("x")', 'stacked prefixes'],
+  ])('escapes %j (%s)', (value) => {
+    expect(isSpreadsheetFormula(value)).toBe(true);
+    expect(escapeSpreadsheetFormula(value)).toBe(`'${value}`);
+  });
+
+  it('quotes an escaped full-width formula in CSV and keeps numbers numeric', () => {
+    expect(
+      matrixToSafeCsv([['\uff1dcmd', ' \u00a0plain', -3, 'Cơm - trưa']])
+    ).toBe(`"'\uff1dcmd"," \u00a0plain",-3,Cơm - trưa`);
+  });
+});
+
 describe('escapeSpreadsheetFormula', () => {
   it('escapes formula strings and leaves other values typed', () => {
     expect(escapeSpreadsheetFormula('=1+1')).toBe("'=1+1");
