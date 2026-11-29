@@ -90,6 +90,9 @@ const coordinatedCookieApps = [
 
 const supabaseFirstCookieApps = registeredSatelliteApps;
 
+// Rewise pages redirect to Mira on Web, so no page token handoff runs there.
+const pageRedirectOnlySatelliteApps = new Set(['rewise']);
+
 /** Apps whose apex mount runs the strict shared-session check. */
 const apexMountedSessionApps = new Set<string>(['mind']);
 
@@ -484,8 +487,19 @@ describe('satellite app-session route inventory', () => {
       expect(refreshSource, refreshFile).toMatch(
         /verificationBaseUrl:\s*(?:TTR_URL|WEB_APP_URL)/u
       );
-      expect(proxySource, proxyFile).toContain('consumeVerifyTokenRequest');
       expect(proxySource, proxyFile).toContain('refreshAppSessionForRequest');
+
+      if (pageRedirectOnlySatelliteApps.has(app)) {
+        expect(proxySource, proxyFile).not.toContain(
+          'consumeVerifyTokenRequest'
+        );
+        expect(proxySource, proxyFile).toContain('return miraRedirect(req)');
+        expect(proxySource, proxyFile).toMatch(
+          /NextResponse\.redirect\(\s*target,\s*308\s*\)/u
+        );
+      } else {
+        expect(proxySource, proxyFile).toContain('consumeVerifyTokenRequest');
+      }
     }
   });
 

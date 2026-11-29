@@ -88,4 +88,20 @@ describe('rewise proxy Mira redirect', () => {
     expect(response.headers.get('location')).toBe(new URL(path, TTR_URL).href);
     expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['/verify-token?token=abc&nextUrl=%2Fx', '/mira'],
+    ['/vi/verify-token?token=abc', '/vi/mira'],
+  ])(
+    'drops the query when redirecting %s to Mira',
+    async (path, destination) => {
+      const response = await proxy(
+        new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'))
+      );
+      expect(response.status).toBe(308);
+      expect(response.headers.get('location')).toBe(
+        new URL(destination, TTR_URL).href
+      );
+    }
+  );
 });
