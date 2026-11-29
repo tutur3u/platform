@@ -58,7 +58,9 @@ change that makes its config compliant.
   `Set-Cookie` and without `Vary: *` are stored. Pages vary by locale bucket
   (path prefix, then `NEXT_LOCALE`, then `Accept-Language`); `GET` and `HEAD`
   share an entry; tracking query parameters (`utm_*`, `fbclid`, `gclid`,
-  `msclkid`) are not part of the key.
+  `msclkid`) are not part of the key. Other query parameters are sorted by
+  name, preserving the order of values for repeated names, as covered by the
+  Marketing cache integration test in `apps/gateway/src/worker.test.ts`.
 - **Bypass:** non-`GET`/`HEAD` methods, `Authorization`, `Range`, RSC requests
   (`RSC`, `Next-Router-*`, `Next-Action` headers or `_rsc` parameter). A
   session-like cookie (`sb-*`, names containing `session`, `auth` or `token`,

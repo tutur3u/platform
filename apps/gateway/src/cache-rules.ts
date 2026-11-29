@@ -96,12 +96,12 @@ export function localeBucket(
 }
 
 export function normalizeUrl(url: URL) {
-  const params = [...url.searchParams.entries()]
-    .filter(([key]) => !TRACKING_PARAMS.test(key))
-    .sort(([a, av], [b, bv]) =>
-      a === b ? av.localeCompare(bv) : a.localeCompare(b)
-    );
-  const query = new URLSearchParams(params).toString();
+  const params = new URLSearchParams(
+    [...url.searchParams].filter(([key]) => !TRACKING_PARAMS.test(key))
+  );
+  // Sort parameter names while preserving the origin's order of repeated values.
+  params.sort();
+  const query = params.toString();
   return `${url.protocol}//${url.host.toLowerCase()}${url.pathname}${query ? `?${query}` : ''}`;
 }
 
