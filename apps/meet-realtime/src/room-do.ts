@@ -20,7 +20,6 @@ import {
   type MeetRoomOutcome,
   readMeetClientFrame,
   releaseParticipant,
-  remoteMeetTracks,
 } from '../../../packages/realtime/src/meet';
 import { isMeetMessageWithinLimit } from '../../../packages/realtime/src/meet/message-size';
 import { createMeetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
@@ -414,19 +413,7 @@ export class MeetRoomDurableObject implements DurableObject {
     if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
     this.delivery.notifyJoin(server, outcome, this.broadcast);
 
-    // A newly admitted participant needs the tracks published before they
-    // arrived, otherwise they would only ever see people who join after them.
-    if (!this.snapshot.ended && this.snapshot.presence[token.userId]) {
-      this.delivery.sendTo(server, this.presence.full(token.roomId));
-      for (const track of remoteMeetTracks(this.snapshot, token.userId)) {
-        this.delivery.sendTo(server, {
-          sessionId: track.sessionId,
-          tracks: [track],
-          type: 'track.published',
-          userId: track.userId,
-        });
-      }
-    }
+    this.delivery.sendJoinSnapshot(server, token);
 
     this.delivery.disconnect(outcome.disconnect);
 

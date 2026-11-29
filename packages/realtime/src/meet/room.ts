@@ -597,6 +597,22 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
     sendToManagers(result.toManagers);
   }
 
+  function sendJoinSnapshot(socket: Socket, token: MeetRealtimeTokenPayload) {
+    const state = read();
+    if (state.ended || !state.presence[token.userId]) return;
+
+    // A newly admitted participant needs the tracks published before they arrived.
+    sendTo(socket, fullPresence(token.roomId));
+    for (const track of remoteMeetTracks(state, token.userId)) {
+      sendTo(socket, {
+        sessionId: track.sessionId,
+        tracks: [track],
+        type: 'track.published',
+        userId: track.userId,
+      });
+    }
+  }
+
   function connectedUsers(excluded?: Socket) {
     const users = new Set<string>();
     for (const socket of sockets()) {
@@ -623,6 +639,7 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
   }
   return {
     notifyJoin,
+    sendJoinSnapshot,
     sendToSocket,
     connectedUsers,
     resyncRestoredSockets,
