@@ -83,6 +83,24 @@ describe('Cloudflare channel lifecycle', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(join).toHaveBeenCalledTimes(2);
   });
+  it('caps exponential retry delays at 30 seconds during repeated join failures', async () => {
+    const join = vi.fn().mockRejectedValue(new Error('Unavailable'));
+    const channel = new RealtimeChannel('board', {}, join);
+    channel.subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const delays = [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000];
+    for (const [index, delay] of delays.entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(join).toHaveBeenCalledTimes(index + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(join).toHaveBeenCalledTimes(index + 2);
+    }
+
+    await channel.unsubscribe();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(join).toHaveBeenCalledTimes(delays.length + 1);
+  });
   it('refreshes tickets without replacing the socket or replaying document snapshots', async () => {
     const { channel, socket, join } = await connected();
     await vi.advanceTimersByTimeAsync(45000);
