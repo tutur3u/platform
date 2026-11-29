@@ -22,9 +22,8 @@ import { createMeetRealtimeServer } from './server';
 
 const PORT = 7899;
 // Default checks prove containment. To exercise enable paths, explicitly set
-// MEET_CHECK_NOTES_CANARY_WS_ID to a dedicated FAKE UUID with no database row.
-// Allowlist it on the realtime Worker ONLY, never on Meet. Never allowlist a real
-// workspace to make this script pass. Keep the production allowlist empty by default.
+// MEET_CHECK_NOTES_CANARY_WS_ID to a dedicated synthetic UUID with no database
+// row. The room-state probe signs a short-lived scope for that UUID.
 const NOTES_CANARY = notesCanaryWorkspace(
   process.env.MEET_CHECK_NOTES_CANARY_WS_ID
 );
@@ -54,19 +53,23 @@ function mintToken(
   role: MeetRealtimeRole,
   userId: string,
   admission: 'open' | 'lobby',
-  displayName: string
+  displayName: string,
+  notesCanaryWrite = false
 ) {
   return signMeetRealtimeToken(
     meetRealtimeTokenPayloadSchema.parse({
       admission,
       displayName,
-      exp: Math.floor(Date.now() / 1000) + 600,
+      exp: Math.floor(Date.now() / 1000) + (notesCanaryWrite ? 30 : 600),
       limits: {},
       meetingId: MEETING_ID,
       mode: 'call',
       role,
       roomId: `${WS_ID}:${MEETING_ID}`,
-      scopes: getMeetRealtimeScopesForRole(role),
+      scopes: [
+        ...getMeetRealtimeScopesForRole(role),
+        ...(notesCanaryWrite ? ['meet:notes-sharing'] : []),
+      ],
       userId,
       wsId: WS_ID,
     }),
@@ -295,7 +298,7 @@ try {
       fetch(endpoint, {
         method: settings ? 'PATCH' : 'GET',
         headers: {
-          Authorization: `Bearer ${mintToken(role, role === 'host' ? HOST_ID : GUEST_ID, 'lobby', 'Policy check')}`,
+          Authorization: `Bearer ${mintToken(role, role === 'host' ? HOST_ID : GUEST_ID, 'lobby', 'Policy check', Boolean(NOTES_CANARY && settings && role === 'host'))}`,
           'Content-Type': 'application/json',
         },
         body: settings ? JSON.stringify(settings) : undefined,

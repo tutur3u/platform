@@ -18,6 +18,7 @@ export { getMeetRealtimeTokenSecret } from './realtime-token-secret';
 import { getMeetRealtimeTokenSecret } from './realtime-token-secret';
 
 const TOKEN_TTL_MS = 10 * 60_000;
+const NOTES_SHARING_TTL_MS = 30_000;
 
 /**
  * A failed read leaves the room on the presets it already holds; joining
@@ -29,7 +30,22 @@ async function workspaceRoomDefaults(wsId: string) {
       await import('../../workspace-settings/server');
     const { roomDefaultsToken } =
       await import('../../workspace-settings/settings');
-    return roomDefaultsToken(await readWorkspaceMeetSettings(wsId));
+    const defaults = roomDefaultsToken(await readWorkspaceMeetSettings(wsId));
+    if (
+      defaults?.settings.shareNotes !== true &&
+      defaults?.settings.shareNotesAfterMeeting !== true
+    )
+      return defaults;
+
+    const { readMeetTranscriptionAvailability } =
+      await import('../../meeting-ai/server/transcription-availability');
+    if (!(await readMeetTranscriptionAvailability(wsId)).available)
+      return defaults;
+
+    return {
+      ...defaults,
+      notesSharingUntil: Math.floor((Date.now() + NOTES_SHARING_TTL_MS) / 1000),
+    };
   } catch (error) {
     console.warn('Meet workspace defaults unavailable', {
       name: error instanceof Error ? error.name : 'unknown',
@@ -145,7 +161,9 @@ export async function getMeetCallSession({
     avatarUrl,
     displayName,
     exp: Math.floor(
-      (Date.now() + (authorizeNotesSharing ? 30_000 : TOKEN_TTL_MS)) / 1000
+      (Date.now() +
+        (authorizeNotesSharing ? NOTES_SHARING_TTL_MS : TOKEN_TTL_MS)) /
+        1000
     ),
     limits: {
       maxRoomDurationSeconds,

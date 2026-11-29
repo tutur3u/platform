@@ -2190,7 +2190,9 @@ permission.
   Rooms from before workspace defaults treat the presets they already hold as
   chosen. Ended rooms do not change.
 - Plan limits still apply: room size stays within the room's plan capacity,
-  viewer mode needs a class plan and note sharing needs Meet AI. A preset an
+  viewer mode needs a class plan and enabling note sharing needs the current
+  workspace owner's Mira terms acceptance. An eligible token carries a
+  short-lived authorization for these defaults. A preset an
   earlier token could not apply is added when a token that may apply it
   connects.
 - Storage: `private.workspace_meet_settings` (service-only, RLS, bounded JSON,

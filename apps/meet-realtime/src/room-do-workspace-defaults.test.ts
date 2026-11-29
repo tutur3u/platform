@@ -42,7 +42,8 @@ function tokenFor(n: number, extra: Record<string, unknown> = {}) {
 }
 
 function fixture(
-  beforeSnapshotWrite?: (snapshot: MeetRoomSnapshot) => Promise<void>
+  beforeSnapshotWrite?: (snapshot: MeetRoomSnapshot) => Promise<void>,
+  env = {} as MeetRoomEnv
 ) {
   const values = new Map<string, unknown>();
   const sockets: WebSocket[] = [];
@@ -72,7 +73,7 @@ function fixture(
       setAlarm: async () => undefined,
     },
   } as unknown as DurableObjectState;
-  const room = new MeetRoomDurableObject(state, {} as MeetRoomEnv);
+  const room = new MeetRoomDurableObject(state, env);
   async function join(token: ReturnType<typeof tokenFor>) {
     const messages: MeetRealtimeServerMessage[] = [];
     const socket = {
@@ -130,6 +131,43 @@ test('a new room starts from the workspace defaults the first token carries', as
   await join(tokenFor(2, defaults('1', { skipLobby: true, micsLocked: true })));
   assert.ok(snapshot().presence[id(2)]);
   assert.deepEqual(Object.keys(snapshot().waiting), []);
+});
+
+test('note-sharing presets require current signed authorization and operator approval', async () => {
+  const env = {
+    MEET_AI_DISABLED: 'false',
+    MEET_AI_PROTECTED_WORKSPACE_IDS: id(900),
+  } as MeetRoomEnv;
+  const preset = defaults('1', {
+    shareNotes: true,
+    shareNotesAfterMeeting: true,
+  });
+  const room = fixture(undefined, env);
+  const authorized = {
+    ...preset,
+    roomDefaults: {
+      ...preset.roomDefaults,
+      notesSharingUntil: Math.floor(Date.now() / 1000) + 30,
+    },
+  };
+  await room.join(tokenFor(1, preset));
+  assert.equal(room.snapshot().settings?.shareNotes, false);
+  assert.notEqual(room.snapshot().settings?.shareNotesAfterMeeting, true);
+  await room.join(
+    tokenFor(2, {
+      ...authorized,
+      roomDefaults: { ...authorized.roomDefaults, notesSharingUntil: 1 },
+    })
+  );
+  assert.equal(room.snapshot().settings?.shareNotes, false);
+  await room.join(tokenFor(3, authorized));
+  assert.equal(room.snapshot().settings?.shareNotes, true);
+  assert.equal(room.snapshot().settings?.shareNotesAfterMeeting, true);
+
+  const contained = fixture(undefined, { ...env, MEET_AI_DISABLED: 'true' });
+  await contained.join(tokenFor(1, authorized));
+  assert.equal(contained.snapshot().settings?.shareNotes, false);
+  assert.notEqual(contained.snapshot().settings?.shareNotesAfterMeeting, true);
 });
 
 test("a host's choice in the call wins over a later workspace default", async () => {

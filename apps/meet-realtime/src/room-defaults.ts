@@ -1,4 +1,4 @@
-import { isMeetAiEnabledForWorkspace } from '../../../packages/realtime/src/meet/ai-workspace-gate';
+import { passesMeetAiOperatorControls } from '../../../packages/realtime/src/meet/ai-workspace-gate';
 import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet/primitives';
 import { applyWorkspaceRoomDefaults } from '../../../packages/realtime/src/meet/room-workspace-defaults';
 import type { MeetRoomEnv } from './room-env';
@@ -18,7 +18,8 @@ export function roomDefaults(
   return applyWorkspaceRoomDefaults(
     snapshot,
     token,
-    isMeetAiEnabledForWorkspace(token.wsId, env),
+    (token.roomDefaults?.notesSharingUntil ?? 0) > Date.parse(now) / 1000 &&
+      passesMeetAiOperatorControls(token.wsId, env),
     now
   );
 }

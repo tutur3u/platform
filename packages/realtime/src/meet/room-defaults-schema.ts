@@ -41,6 +41,8 @@ export const MEET_WORKSPACE_ROOM_DEFAULT_KEYS = Object.keys(
 
 /** Carried in the signed realtime token; the revision changes on every save. */
 export const meetRoomDefaultsTokenSchema = z.object({
+  /** Expiry in seconds for applying note-sharing presets. */
+  notesSharingUntil: z.number().int().positive().optional(),
   revision: z.string().max(64).regex(/^\d+$/),
   settings: meetWorkspaceRoomDefaultsSchema,
 });

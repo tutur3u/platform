@@ -58,7 +58,6 @@ const server = createTestHarness({
       configPath,
       secrets: {
         MEET_REALTIME_TOKEN_SECRET: secret,
-        MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
         MEET_AI_PROTECTED_WORKSPACE_IDS: protectedWorkspace,
         CLOUDFLARE_REALTIME_APP_ID: 'disposable-unused-fixture',
         CLOUDFLARE_REALTIME_APP_SECRET: 'disposable-unused-fixture',
@@ -458,6 +457,7 @@ function roomTicket({
   wsId = randomUUID(),
   meetingId = randomUUID(),
   role = 'host',
+  notesSharing = false,
 } = {}) {
   return signRoomToken({
     wsId,
@@ -466,15 +466,15 @@ function roomTicket({
     userId: randomUUID(),
     role,
     limits: {},
-    scopes: [],
+    scopes: notesSharing ? ['meet:notes-sharing'] : [],
     mode: 'call',
     admission: 'open',
-    exp: Math.floor(Date.now() / 1000) + 60,
+    exp: Math.floor(Date.now() / 1000) + (notesSharing ? 30 : 60),
   });
 }
 
 test('a paid-and-staff realtime worker persists a host’s after-meeting sharing change', async () => {
-  const ticket = roomTicket();
+  const ticket = roomTicket({ notesSharing: true });
   const headers = {
     Authorization: `Bearer ${ticket}`,
     'Content-Type': 'application/json',
@@ -493,7 +493,8 @@ test('a paid-and-staff realtime worker persists a host’s after-meeting sharing
 
   for (const restricted of [
     roomTicket({ role: 'speaker' }),
-    roomTicket({ wsId: protectedWorkspace }),
+    roomTicket({ wsId: protectedWorkspace, notesSharing: true }),
+    roomTicket(),
   ]) {
     const refused = await server.fetch('/room-state', {
       method: 'PATCH',

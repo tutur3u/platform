@@ -59,29 +59,6 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
         ).toBe(403);
     }
   });
-  it('requires the reviewed opt-in when paid-and-staff uses an empty workspace list', async () => {
-    const unconfiguredWorker = {
-      ...listed,
-      MEET_AI_ENABLED_WORKSPACE_IDS: '',
-    };
-    const patch = { shareNotesAfterMeeting: true };
-    const refused = resolveRoomSettingsPatch(
-      patch,
-      undefined,
-      host,
-      unconfiguredWorker
-    );
-    expect(status(refused)).toBe(403);
-    expect(await (refused as Response).text()).toBe(
-      'Meet AI is temporarily unavailable'
-    );
-    expect(
-      resolveRoomSettingsPatch(patch, undefined, host, {
-        ...unconfiguredWorker,
-        MEET_AI_ALL_WORKSPACES: 'reviewed-allow-all-2026-11-20',
-      })
-    ).toMatchObject(patch);
-  });
   it('explains temporary unavailability', async () => {
     const result = resolveRoomSettingsPatch(
       { shareNotes: true },
