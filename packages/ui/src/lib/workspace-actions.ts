@@ -7,10 +7,21 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { InternalApiWorkspaceSummary } from '@tuturuuu/types';
 import { searchIntent } from '@tuturuuu/utils/search';
+import { getWorkspaceTierMap } from '@tuturuuu/utils/workspace-tier';
 
 const WORKSPACE_SUMMARY_UNAUTHORIZED = 'WORKSPACE_SUMMARY_UNAUTHORIZED';
 const DEFAULT_WORKSPACE_SEARCH_LIMIT = 50;
 const MAX_WORKSPACE_SEARCH_LIMIT = 100;
+
+type GuestWorkspace = {
+  avatar_url?: string | null;
+  creator_id?: string | null;
+  deleted?: boolean | null;
+  id?: string | null;
+  logo_url?: string | null;
+  name?: string | null;
+  personal?: boolean | null;
+};
 
 type TaskBoardGuestPermission = 'view' | 'edit';
 
@@ -24,118 +35,6 @@ function strongestTaskBoardGuestPermission(
 ): TaskBoardGuestPermission | null {
   if (permissions.includes('edit')) return 'edit';
   if (permissions.includes('view')) return 'view';
-  return null;
-}
-
-function normalizeWorkspaceTier(
-  tier: string | null | undefined
-): InternalApiWorkspaceSummary['tier'] {
-  switch (tier) {
-    case 'FREE':
-    case 'PLUS':
-    case 'PRO':
-    case 'MAX':
-    case 'ULTRA':
-    case 'ENTERPRISE':
-      return tier;
-    default:
-      return null;
-  }
-}
-
-type WorkspaceSubscriptionTierData = {
-  created_at?: string | null;
-  product_id?: string | null;
-  status?: string | null;
-  workspace_subscription_products?:
-    | { tier?: string | null }
-    | Array<{ tier?: string | null }>
-    | null;
-};
-
-function collectSubscriptionProductIds(
-  workspace:
-    | {
-        workspace_subscriptions?: WorkspaceSubscriptionTierData[] | null;
-      }
-    | null
-    | undefined,
-  productIds: Set<string>
-) {
-  for (const subscription of workspace?.workspace_subscriptions ?? []) {
-    if (subscription?.product_id) {
-      productIds.add(subscription.product_id);
-    }
-  }
-}
-
-async function fetchSubscriptionProductTierMap(
-  supabase: TypedSupabaseClient,
-  productIds: string[]
-) {
-  const tierByProductId = new Map<
-    string,
-    InternalApiWorkspaceSummary['tier']
-  >();
-
-  if (productIds.length === 0) return tierByProductId;
-
-  const { data, error } = await supabase
-    .schema('private')
-    .from('workspace_subscription_products')
-    .select('id, tier')
-    .in('id', productIds);
-
-  if (error) return tierByProductId;
-
-  for (const product of (data ?? []) as Array<{
-    id: string;
-    tier?: string | null;
-  }>) {
-    tierByProductId.set(product.id, normalizeWorkspaceTier(product.tier));
-  }
-
-  return tierByProductId;
-}
-
-function resolveWorkspaceTier(
-  workspace: {
-    workspace_subscriptions?: WorkspaceSubscriptionTierData[] | null;
-  },
-  productTiersById: Map<string, InternalApiWorkspaceSummary['tier']>
-) {
-  const activeSubscriptions =
-    workspace.workspace_subscriptions
-      ?.filter((subscription) => subscription?.status === 'active')
-      .sort(
-        (a, b) =>
-          new Date(b.created_at ?? 0).getTime() -
-          new Date(a.created_at ?? 0).getTime()
-      ) ?? [];
-
-  for (const subscription of activeSubscriptions) {
-    if (subscription.product_id) {
-      const tier = productTiersById.get(subscription.product_id);
-
-      if (tier) {
-        return tier;
-      }
-    }
-
-    const product = subscription.workspace_subscription_products;
-
-    if (product && !Array.isArray(product) && product.tier) {
-      return normalizeWorkspaceTier(product.tier);
-    }
-
-    if (Array.isArray(product)) {
-      const tier = product.find((entry) => entry?.tier)?.tier;
-      if (tier) {
-        return normalizeWorkspaceTier(tier);
-      }
-    }
-  }
-
   return null;
 }
 
@@ -185,6 +84,11 @@ function applyWorkspaceSummarySearch(
   const trimmedQuery = query?.trim() ?? '';
 
   if (trimmedQuery) {
+    const exactWorkspace = summaries.find(
+      ({ id }) => id === trimmedQuery.toLowerCase()
+    );
+    if (exactWorkspace) return [exactWorkspace];
+
     return searchIntent(
       summaries.map(workspaceSummarySearchCandidate),
       trimmedQuery,
@@ -221,7 +125,6 @@ export async function fetchWorkspaceSummaries({
     ((await (request
       ? createClient(request)
       : createClient())) as TypedSupabaseClient);
-  const sbAdmin = await createAdminClient();
   const userId =
     providedUserId ?? (await supabase.auth.getUser()).data.user?.id ?? null;
 
@@ -232,10 +135,11 @@ export async function fetchWorkspaceSummaries({
     return [];
   }
 
+  const sbAdmin = await createAdminClient();
   const { data: workspaces, error } = await sbAdmin
     .from('workspaces')
     .select(
-      'id, name, personal, avatar_url, logo_url, created_at, creator_id, deleted, workspace_members!inner(user_id), workspace_subscriptions!left(created_at, status, product_id)'
+      'id, name, personal, avatar_url, logo_url, created_at, creator_id, deleted, workspace_members!inner(user_id)'
     )
     .eq('workspace_members.user_id', userId);
 
@@ -291,44 +195,7 @@ export async function fetchWorkspaceSummaries({
     workspace_boards?: {
       id?: string | null;
       ws_id?: string | null;
-      workspaces?:
-        | {
-            avatar_url?: string | null;
-            creator_id?: string | null;
-            deleted?: boolean | null;
-            id?: string | null;
-            logo_url?: string | null;
-            name?: string | null;
-            personal?: boolean | null;
-            workspace_subscriptions?: Array<{
-              created_at?: string | null;
-              product_id?: string | null;
-              status?: string | null;
-              workspace_subscription_products?:
-                | { tier?: string | null }
-                | Array<{ tier?: string | null }>
-                | null;
-            }> | null;
-          }
-        | Array<{
-            avatar_url?: string | null;
-            creator_id?: string | null;
-            deleted?: boolean | null;
-            id?: string | null;
-            logo_url?: string | null;
-            name?: string | null;
-            personal?: boolean | null;
-            workspace_subscriptions?: Array<{
-              created_at?: string | null;
-              product_id?: string | null;
-              status?: string | null;
-              workspace_subscription_products?:
-                | { tier?: string | null }
-                | Array<{ tier?: string | null }>
-                | null;
-            }> | null;
-          }>
-        | null;
+      workspaces?: GuestWorkspace | GuestWorkspace[] | null;
     } | null;
   }> = [];
   const guestShareSelect = `
@@ -345,12 +212,7 @@ export async function fetchWorkspaceSummaries({
         avatar_url,
         logo_url,
         creator_id,
-        deleted,
-        workspace_subscriptions!left (
-          created_at,
-          status,
-          product_id
-        )
+        deleted
       )
     )
   `;
@@ -379,22 +241,6 @@ export async function fetchWorkspaceSummaries({
       );
     }
   }
-
-  const subscriptionProductIds = new Set<string>();
-  for (const workspace of workspaces) {
-    collectSubscriptionProductIds(workspace, subscriptionProductIds);
-  }
-  for (const share of guestShareRows) {
-    const board = share.workspace_boards;
-    const workspace = Array.isArray(board?.workspaces)
-      ? board?.workspaces[0]
-      : board?.workspaces;
-    collectSubscriptionProductIds(workspace, subscriptionProductIds);
-  }
-  const productTiersById = await fetchSubscriptionProductTierMap(
-    sbAdmin as TypedSupabaseClient,
-    [...subscriptionProductIds]
-  );
 
   for (const share of guestShareRows) {
     const board = share.workspace_boards;
@@ -425,7 +271,7 @@ export async function fetchWorkspaceSummaries({
       avatar_url: workspace?.avatar_url || null,
       logo_url: workspace?.logo_url || null,
       created_by_me: workspace?.creator_id === userId,
-      tier: resolveWorkspaceTier(workspace ?? {}, productTiersById),
+      tier: null,
       access_type: 'guest',
       guest_products: ['tasks'],
       guest_board_count: guestBoardIds.size,
@@ -450,8 +296,9 @@ export async function fetchWorkspaceSummaries({
       personal: ws.personal,
       avatar_url: ws.personal ? userAvatarUrl || ws.avatar_url : ws.avatar_url,
       logo_url: ws.logo_url,
+      created_at: ws.created_at,
       created_by_me: ws.creator_id === userId,
-      tier: resolveWorkspaceTier(ws, productTiersById),
+      tier: null,
       access_type: 'member' as const,
     };
   });
@@ -463,7 +310,21 @@ export async function fetchWorkspaceSummaries({
     ),
   ];
 
-  return applyWorkspaceSummarySearch(summaries, { limit, query });
+  const visibleSummaries = applyWorkspaceSummarySearch(summaries, {
+    limit,
+    query,
+  });
+  const tiers = await getWorkspaceTierMap(
+    sbAdmin,
+    visibleSummaries
+      .filter((workspace) => workspace.access_type === 'member')
+      .map((workspace) => workspace.id)
+  );
+
+  return visibleSummaries.map((workspace) => ({
+    ...workspace,
+    tier: tiers.get(workspace.id) ?? null,
+  }));
 }
 
 export async function fetchWorkspaces() {

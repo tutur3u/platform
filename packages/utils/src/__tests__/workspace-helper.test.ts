@@ -1,3 +1,8 @@
+import {
+  createWorkspaceTierFixture,
+  tierCases,
+  tierFixtureTime,
+} from './workspace-tier-fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockCreateAdminClient, mockCreateClient } = vi.hoisted(() => ({
@@ -120,122 +125,82 @@ describe('isPersonalWorkspace', () => {
 
 describe('workspace-helper tier lookup', () => {
   const workspaceOneId = '11111111-1111-4111-8111-111111111111';
-  const workspaceTwoId = '22222222-2222-4222-8222-222222222222';
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('resolves a workspace tier through workspace_subscriptions without joining protected product tables', async () => {
+  it('resolves a member workspace through the effective tier RPC', async () => {
     const workspaceQuery = createSingleWorkspaceQuery({
       id: workspaceOneId,
       name: 'Workspace One',
       personal: false,
       workspace_members: [{ user_id: 'user-1' }],
     });
-    const subscriptionQuery = createSubscriptionLookupQuery([
-      {
-        ws_id: workspaceOneId,
-        created_at: '2026-03-10T00:00:00.000Z',
-        product_id: 'product-pro',
-        status: 'active',
-      },
-    ]);
-    const productQuery = createSubscriptionProductLookupQuery([
-      { id: 'product-pro', tier: 'PRO' },
-    ]);
-
+    const rpc = vi.fn().mockResolvedValue({ data: 'PRO', error: null });
     mockCreateClient.mockResolvedValue(
-      createUserClient({
-        userId: 'user-1',
-        workspaceQuery,
-      })
+      createUserClient({ userId: 'user-1', workspaceQuery })
     );
-    mockCreateAdminClient.mockResolvedValue(
-      createAdminClient({ productQuery, subscriptionQuery })
-    );
+    mockCreateAdminClient.mockResolvedValue({ rpc });
 
-    const workspace = await getWorkspace(workspaceOneId);
-
-    expect(workspace?.id).toBe(workspaceOneId);
-    expect(workspace?.joined).toBe(true);
-    expect(workspace?.tier).toBe('PRO');
-    expect(workspaceQuery.select).toHaveBeenCalledWith(
-      '*, workspace_members!inner(user_id)'
-    );
-    expect(subscriptionQuery.select).toHaveBeenCalledWith(
-      'ws_id, created_at, status, product_id'
-    );
-    expect(productQuery.in).toHaveBeenCalledWith('id', ['product-pro']);
+    expect(await getWorkspace(workspaceOneId)).toMatchObject({
+      id: workspaceOneId,
+      joined: true,
+      tier: 'PRO',
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('_resolve_workspace_tier', {
+      p_ws_id: workspaceOneId,
+    });
   });
 
-  it('hydrates workspace list tiers from the subscription lookup query', async () => {
-    const workspacesQuery = createWorkspacesQuery([
-      {
-        id: workspaceOneId,
-        name: 'Workspace One',
-        avatar_url: null,
-        logo_url: null,
-        personal: false,
-        created_at: '2026-03-10T00:00:00.000Z',
-        workspace_members: [{ user_id: 'user-1' }],
-      },
-      {
-        id: workspaceTwoId,
-        name: 'Workspace Two',
-        avatar_url: null,
-        logo_url: null,
-        personal: false,
-        created_at: '2026-03-11T00:00:00.000Z',
-        workspace_members: [{ user_id: 'user-1' }],
-      },
-    ]);
-    const subscriptionQuery = createSubscriptionLookupQuery([
-      {
-        ws_id: workspaceOneId,
-        created_at: '2026-03-10T00:00:00.000Z',
-        product_id: 'product-plus',
-        status: 'active',
-      },
-      {
-        ws_id: workspaceTwoId,
-        created_at: '2026-03-11T00:00:00.000Z',
-        product_id: 'product-enterprise',
-        status: 'canceled',
-      },
-    ]);
-    const productQuery = createSubscriptionProductLookupQuery([
-      { id: 'product-plus', tier: 'PLUS' },
-      { id: 'product-enterprise', tier: 'ENTERPRISE' },
-    ]);
+  it('withholds the tier when an admin-backed workspace read returns only other members', async () => {
+    const workspaceQuery = createSingleWorkspaceQuery({
+      id: workspaceOneId,
+      workspace_members: [{ user_id: 'other-user' }],
+    });
+    const rpc = vi.fn();
+    mockCreateAdminClient.mockResolvedValue({
+      from: () => workspaceQuery,
+      rpc,
+    });
 
-    mockCreateClient.mockResolvedValue(
-      createUserClient({
-        userId: 'user-1',
-        workspacesQuery,
-      })
-    );
-    mockCreateAdminClient.mockResolvedValue(
-      createAdminClient({ productQuery, subscriptionQuery })
-    );
+    expect(
+      await getWorkspace(workspaceOneId, { user: { id: 'user-1' } })
+    ).toMatchObject({
+      id: workspaceOneId,
+      joined: false,
+      tier: null,
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 
-    const workspaces = await getWorkspaces();
+  it('hydrates effective tiers only for the current member workspace list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(tierFixtureTime);
+      const { client, requests } = createWorkspaceTierFixture();
+      const workspacesQuery = createWorkspacesQuery(
+        tierCases.map(([id]) => ({
+          id,
+          workspace_members: [{ user_id: 'user-1' }],
+        }))
+      );
+      mockCreateClient.mockResolvedValue(
+        createUserClient({ userId: 'user-1', workspacesQuery })
+      );
+      mockCreateAdminClient.mockResolvedValue(client);
 
-    expect(workspaces).toEqual([
-      expect.objectContaining({ id: workspaceOneId, tier: 'PLUS' }),
-      expect.objectContaining({ id: workspaceTwoId, tier: null }),
-    ]);
-    expect(workspacesQuery.select).toHaveBeenCalledWith(
-      'id, name, avatar_url, logo_url, personal, created_at, workspace_members!inner(user_id)'
-    );
-    expect(subscriptionQuery.in).toHaveBeenCalledWith('ws_id', [
-      workspaceOneId,
-      workspaceTwoId,
-    ]);
-    expect(productQuery.in).toHaveBeenCalledWith('id', [
-      'product-plus',
-      'product-enterprise',
-    ]);
+      const workspaces = await getWorkspaces();
+
+      expect(workspaces?.map(({ id, tier }) => [id, tier])).toEqual(tierCases);
+      expect(workspacesQuery.eq).toHaveBeenCalledWith(
+        'workspace_members.user_id',
+        'user-1'
+      );
+      expect(requests).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('resolves workspace handles through direct lookup', async () => {
@@ -245,8 +210,6 @@ describe('workspace-helper tier lookup', () => {
       personal: false,
       workspace_members: [{ user_id: 'user-1' }],
     });
-    const subscriptionQuery = createSubscriptionLookupQuery([]);
-    const productQuery = createSubscriptionProductLookupQuery([]);
 
     mockCreateClient.mockResolvedValue(
       createUserClient({
@@ -254,9 +217,9 @@ describe('workspace-helper tier lookup', () => {
         workspaceQuery,
       })
     );
-    mockCreateAdminClient.mockResolvedValue(
-      createAdminClient({ productQuery, subscriptionQuery })
-    );
+    mockCreateAdminClient.mockResolvedValue({
+      rpc: vi.fn().mockResolvedValue({ data: 'FREE', error: null }),
+    });
 
     const workspace = await getWorkspace('traffic-advice');
 
@@ -272,8 +235,6 @@ describe('workspace-helper tier lookup', () => {
       personal: false,
       workspace_members: [{ user_id: 'user-1' }],
     });
-    const subscriptionQuery = createSubscriptionLookupQuery([]);
-    const productQuery = createSubscriptionProductLookupQuery([]);
 
     mockCreateClient.mockResolvedValue(
       createUserClient({
@@ -281,9 +242,9 @@ describe('workspace-helper tier lookup', () => {
         workspaceQuery,
       })
     );
-    mockCreateAdminClient.mockResolvedValue(
-      createAdminClient({ productQuery, subscriptionQuery })
-    );
+    mockCreateAdminClient.mockResolvedValue({
+      rpc: vi.fn().mockResolvedValue({ data: 'FREE', error: null }),
+    });
 
     const workspace = await getWorkspace(fixtureWorkspaceId);
 
@@ -947,39 +908,6 @@ function createUserClient({
   };
 }
 
-function createAdminClient({
-  productQuery,
-  subscriptionQuery,
-}: {
-  productQuery: ReturnType<typeof createSubscriptionProductLookupQuery>;
-  subscriptionQuery: ReturnType<typeof createSubscriptionLookupQuery>;
-}) {
-  return {
-    from: vi.fn((table: string) => {
-      if (table !== 'workspace_subscriptions') {
-        throw new Error(`Unexpected admin table lookup: ${table}`);
-      }
-
-      return subscriptionQuery;
-    }),
-    schema: vi.fn((schemaName: string) => {
-      if (schemaName !== 'private') {
-        throw new Error(`Unexpected admin schema lookup: ${schemaName}`);
-      }
-
-      return {
-        from: vi.fn((table: string) => {
-          if (table !== 'workspace_subscription_products') {
-            throw new Error(`Unexpected private table lookup: ${table}`);
-          }
-
-          return productQuery;
-        }),
-      };
-    }),
-  };
-}
-
 function createSingleWorkspaceQuery(data: Record<string, unknown>) {
   const query = {
     select: vi.fn(),
@@ -1002,32 +930,6 @@ function createWorkspacesQuery(data: Array<Record<string, unknown>>) {
 
   query.select.mockReturnValue(query);
   query.eq.mockResolvedValue({ data, error: null });
-
-  return query;
-}
-
-function createSubscriptionLookupQuery(data: Array<Record<string, unknown>>) {
-  const query = {
-    select: vi.fn(),
-    in: vi.fn(),
-  };
-
-  query.select.mockReturnValue(query);
-  query.in.mockResolvedValue({ data, error: null });
-
-  return query;
-}
-
-function createSubscriptionProductLookupQuery(
-  data: Array<Record<string, unknown>>
-) {
-  const query = {
-    select: vi.fn(),
-    in: vi.fn(),
-  };
-
-  query.select.mockReturnValue(query);
-  query.in.mockResolvedValue({ data, error: null });
 
   return query;
 }

@@ -126,11 +126,11 @@ export function WorkspaceSelectTrigger({
             <span className="line-clamp-1 min-w-0 flex-1 break-all text-xs">
               {workspace?.name || `${labels.loading}...`}
             </span>
-            {showTierBadges && tier !== undefined && (
+            {showTierBadges && tier && (
               <Badge
                 className={cn(
                   'h-4 shrink-0 px-1 py-0 font-medium text-[10px]',
-                  (!tier || tier === 'FREE') &&
+                  tier === 'FREE' &&
                     'border-muted-foreground/30 bg-muted/50 text-muted-foreground',
                   tier === 'PLUS' &&
                     'border-dynamic-blue/50 bg-dynamic-blue/10 text-dynamic-blue',
@@ -141,7 +141,7 @@ export function WorkspaceSelectTrigger({
                 )}
                 variant="outline"
               >
-                {tier || 'FREE'}
+                {tier}
               </Badge>
             )}
           </div>

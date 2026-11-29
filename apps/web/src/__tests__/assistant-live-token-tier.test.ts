@@ -109,29 +109,13 @@ import { POST } from '@/app/api/v1/assistant/live/token/route';
 const canonical = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 
 function tierAdmin(tier: string) {
-  const subscriptions = {
-    select: vi.fn().mockReturnThis(),
-    in: vi.fn().mockResolvedValue({
-      data: [
-        {
-          ws_id: canonical,
-          created_at: '2026-10-01T00:00:00.000Z',
-          product_id: 'product',
-          status: 'active',
-        },
-      ],
-      error: null,
-    }),
-  };
-  const products = {
-    select: vi.fn().mockReturnThis(),
-    in: vi
-      .fn()
-      .mockResolvedValue({ data: [{ id: 'product', tier }], error: null }),
-  };
   return {
-    from: vi.fn(() => subscriptions),
-    schema: vi.fn(() => ({ from: vi.fn(() => products) })),
+    rpc: vi.fn(async (name: string, args: { p_ws_id: string }) => {
+      if (name !== '_resolve_workspace_tier') {
+        throw new Error(`Unexpected RPC: ${name}`);
+      }
+      return { data: args.p_ws_id === canonical ? tier : 'FREE', error: null };
+    }),
   };
 }
 

@@ -35,27 +35,6 @@ function adminClient() {
       error: null,
     })),
   };
-  const subscriptions = {
-    select: vi.fn().mockReturnThis(),
-    in: vi.fn().mockResolvedValue({
-      data: [
-        {
-          ws_id: canonical,
-          created_at: '2026-10-01T00:00:00.000Z',
-          product_id: 'product-pro',
-          status: 'active',
-        },
-      ],
-      error: null,
-    }),
-  };
-  const products = {
-    select: vi.fn().mockReturnThis(),
-    in: vi.fn().mockResolvedValue({
-      data: [{ id: 'product-pro', tier: 'PRO' }],
-      error: null,
-    }),
-  };
   const gatewayModels = {
     select: vi.fn().mockReturnThis(),
     in: vi.fn().mockResolvedValue({
@@ -66,13 +45,10 @@ function adminClient() {
   return {
     allocationTiers,
     client: {
-      from: vi.fn((table: string) =>
-        table === 'workspace_subscriptions' ? subscriptions : allocations
-      ),
+      rpc: vi.fn().mockResolvedValue({ data: 'PRO', error: null }),
+      from: vi.fn(() => allocations),
       schema: vi.fn(() => ({
-        from: vi.fn((table: string) =>
-          table === 'workspace_subscription_products' ? products : gatewayModels
-        ),
+        from: vi.fn(() => gatewayModels),
       })),
     },
   };
@@ -89,6 +65,10 @@ describe('resolvePlanModel workspace tier', () => {
 
       const result = await resolvePlanModel({ capability: 'language', wsId });
 
+      expect(admin.client.rpc).toHaveBeenCalledExactlyOnceWith(
+        '_resolve_workspace_tier',
+        { p_ws_id: canonical }
+      );
       expect(admin.allocationTiers).toEqual(['PRO']);
       expect(result.tier).toBe('PRO');
       expect(result.modelId).toBe(model);

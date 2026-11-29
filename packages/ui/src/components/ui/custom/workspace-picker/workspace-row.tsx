@@ -73,8 +73,8 @@ export function WorkspaceRow({
   t,
 }: WorkspaceRowProps) {
   const name = workspace.name || workspace.id;
-  const tier = workspace.tier || 'FREE';
   const guest = workspace.access_type === 'guest';
+  const tier = guest ? null : workspace.tier || 'FREE';
   const showPinned = pinned && !hidden && !isFixedWorkspace(workspace);
   const meta: ReactNode[] = [];
   if (isPersonalWorkspace(workspace))
@@ -156,12 +156,17 @@ export function WorkspaceRow({
         className="flex justify-end pe-1"
         data-picker-cell="badge"
       >
-        <Badge
-          className={cn('h-5 px-1.5 font-medium text-[10px]', tierClass(tier))}
-          variant="outline"
-        >
-          {tier}
-        </Badge>
+        {tier && (
+          <Badge
+            className={cn(
+              'h-5 px-1.5 font-medium text-[10px]',
+              tierClass(tier)
+            )}
+            variant="outline"
+          >
+            {tier}
+          </Badge>
+        )}
       </span>
       <span
         aria-hidden="true"

@@ -151,4 +151,15 @@ describe('WorkspaceSelectTrigger', () => {
     expect(trigger.textContent).toContain('FREE');
     expect(trigger.querySelector('svg')).not.toBeNull();
   });
+
+  it('omits the plan badge when the workspace tier is unavailable', () => {
+    renderTrigger({
+      appearance: 'workspace',
+      workspace: { name: 'Shared board', tier: null },
+    });
+
+    const trigger = screen.getByRole('button', { name: 'Select workspace' });
+    expect(trigger).toHaveTextContent('Shared board');
+    expect(trigger.querySelector('[data-slot="badge"]')).toBeNull();
+  });
 });

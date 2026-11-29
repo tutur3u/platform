@@ -237,3 +237,15 @@ workspace, subject to the paid hosting rollout switch. A higher active
 subscription still takes precedence. The grant does not create an invoice or
 change a provider subscription. The workspace review grant SQL test and the Meet
 and Live entitlement tests cover these boundaries.
+
+Workspace switchers, the workspace list API used by mobile, and the Web and
+Workspace dashboards show the effective tier to workspace members. The most
+recent active subscription with a matching product and any active review grants
+contribute to that tier. The higher tier applies, with Free as the default.
+A direct task-board share without workspace membership carries no workspace tier.
+Billing screens continue to show the provider subscription's product and terms.
+
+The [workspace summary tests](https://github.com/tutur3u/platform/blob/main/apps/web/src/__tests__/workspace-actions.test.ts)
+and [tier lookup tests](https://github.com/tutur3u/platform/blob/main/packages/utils/src/__tests__/workspace-tier-admin.test.ts)
+cover active, expired, and revoked grants, subscription precedence, and
+member-only reads.

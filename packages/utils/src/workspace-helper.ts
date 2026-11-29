@@ -23,6 +23,7 @@ import {
   createPermissionCheck,
 } from './explicit-grant-permissions';
 import { permissions as rolePermissions } from './permissions';
+import { getWorkspaceTierMap, readWorkspaceTier } from './workspace-tier';
 
 export class WorkspaceAuthError extends Error {
   constructor(message = 'User not authenticated') {
@@ -165,15 +166,6 @@ interface WorkspaceSubscriptionData {
   } | null;
 }
 
-interface WorkspaceSubscriptionTierLookupRow extends WorkspaceSubscriptionData {
-  ws_id: string;
-}
-
-interface WorkspaceSubscriptionProductTierRow {
-  id: string;
-  tier: WorkspaceProductTier | null;
-}
-
 /**
  * Extracts the tier from workspace subscription data.
  * Filters for active subscriptions and returns the tier from the most recent one.
@@ -203,93 +195,6 @@ export function extractTierFromSubscriptions(
   );
 }
 
-async function getWorkspaceTierMap(
-  workspaceIds: string[]
-): Promise<Map<string, WorkspaceProductTier | null>> {
-  if (workspaceIds.length === 0) return new Map();
-
-  const sbAdmin = await createAdminClient();
-  const { data, error } = await sbAdmin
-    .from('workspace_subscriptions')
-    .select('ws_id, created_at, status, product_id')
-    .in('ws_id', workspaceIds);
-
-  if (error) {
-    logWorkspaceError('Failed to fetch workspace subscription tiers', error, {
-      workspaceIds,
-      errorCode: error.code,
-      errorDetails: error.details,
-    });
-    return new Map(
-      workspaceIds.map((workspaceId) => [workspaceId, null] as const)
-    );
-  }
-
-  const productIds = [
-    ...new Set(
-      ((data ?? []) as WorkspaceSubscriptionTierLookupRow[])
-        .map((subscription) => subscription.product_id)
-        .filter((productId): productId is string => Boolean(productId))
-    ),
-  ];
-  const productTiersById = new Map<string, WorkspaceProductTier | null>();
-
-  if (productIds.length > 0) {
-    const { data: products, error: productsError } = await sbAdmin
-      .schema('private')
-      .from('workspace_subscription_products')
-      .select('id, tier')
-      .in('id', productIds);
-
-    if (productsError) {
-      logWorkspaceError(
-        'Failed to fetch workspace subscription products',
-        productsError,
-        {
-          productIds,
-          errorCode: productsError.code,
-          errorDetails: productsError.details,
-        }
-      );
-      return new Map(
-        workspaceIds.map((workspaceId) => [workspaceId, null] as const)
-      );
-    }
-
-    for (const product of (products ??
-      []) as WorkspaceSubscriptionProductTierRow[]) {
-      productTiersById.set(product.id, product.tier);
-    }
-  }
-
-  const subscriptionsByWorkspace = new Map<
-    string,
-    WorkspaceSubscriptionData[]
-  >();
-
-  for (const subscription of (data ??
-    []) as WorkspaceSubscriptionTierLookupRow[]) {
-    const key = subscription.ws_id.toLowerCase();
-    const current = subscriptionsByWorkspace.get(key) ?? [];
-    current.push({
-      ...subscription,
-      product_tier: subscription.product_id
-        ? (productTiersById.get(subscription.product_id) ?? null)
-        : null,
-    });
-    subscriptionsByWorkspace.set(key, current);
-  }
-
-  return new Map(
-    workspaceIds.map((workspaceId) => [
-      workspaceId,
-      extractTierFromSubscriptions(
-        subscriptionsByWorkspace.get(workspaceId.trim().toLowerCase()) ?? null
-      ),
-    ])
-  );
-}
-
 /**
  * Gets the workspace tier for a user by their creator ID.
  * Useful for API routes to check tier requirements without full workspace context.
@@ -302,22 +207,23 @@ export async function getWorkspaceTierByCreator(
   creatorId: string,
   options: { useAdmin?: boolean } = {}
 ): Promise<WorkspaceProductTier> {
-  const supabase = await (options.useAdmin
-    ? createAdminClient()
-    : createClient());
+  const client = await createClient();
+  const principal = await resolveAuthenticatedPrincipal(client);
+  if (!principal) return 'FREE';
 
-  const { data } = await supabase
+  const supabase = options.useAdmin ? await createAdminClient() : client;
+  const { data, error } = await supabase
     .from('workspaces')
-    .select('id')
+    .select('id, workspace_members!inner(user_id)')
+    .eq('workspace_members.user_id', principal.id)
     .eq('creator_id', creatorId)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (!data?.id) return 'FREE';
-
-  const tierMap = await getWorkspaceTierMap([data.id]);
-  return tierMap.get(data.id) || 'FREE';
+  if (error || !data?.id) return 'FREE';
+  const admin = options.useAdmin ? supabase : await createAdminClient();
+  return (await readWorkspaceTier(admin, data.id)) ?? 'FREE';
 }
 
 /**
@@ -333,20 +239,27 @@ export async function getWorkspaceTier(
   options: { useAdmin?: boolean } = {}
 ): Promise<WorkspaceProductTier> {
   const resolvedId = resolveWorkspaceId(wsId);
-  // Admin reads skip the existence query (unknown workspaces have no
-  // subscriptions) but keep its canonical UUID text; RLS still gates clients.
-  const client = options.useAdmin ? null : await createClient();
-  const workspaceId = client
-    ? (
-        await client
-          .from('workspaces')
-          .select('id')
-          .eq('id', resolvedId)
-          .maybeSingle()
-      ).data?.id
-    : isWorkspaceUuidLiteral(resolvedId) && resolvedId.trim().toLowerCase();
-  if (!workspaceId) return 'FREE';
-  return (await getWorkspaceTierMap([workspaceId])).get(workspaceId) || 'FREE';
+  if (!isWorkspaceUuidLiteral(resolvedId)) return 'FREE';
+  const workspaceId = resolvedId.trim().toLowerCase();
+
+  // Admin callers must have authorized the workspace before passing its ID.
+  if (!options.useAdmin) {
+    const client = await createClient();
+    const principal = await resolveAuthenticatedPrincipal(client);
+    if (!principal) return 'FREE';
+
+    const { data, error } = await client
+      .from('workspace_members')
+      .select('ws_id')
+      .eq('ws_id', workspaceId)
+      .eq('user_id', principal.id)
+      .maybeSingle();
+    if (error || !data) return 'FREE';
+  }
+
+  return (
+    (await readWorkspaceTier(await createAdminClient(), workspaceId)) ?? 'FREE'
+  );
 }
 
 /**
@@ -425,8 +338,14 @@ export async function getWorkspace(
   const workspaceJoined = data.workspace_members.some(
     (member) => member.user_id === principal.id
   );
-  const tierMap = await getWorkspaceTierMap([data.id]);
-  const tier = tierMap.get(data.id) ?? null;
+  const tier = workspaceJoined
+    ? await readWorkspaceTier(
+        options.useAdmin || options.user
+          ? workspaceClient
+          : await createAdminClient(),
+        data.id
+      )
+    : null;
 
   const { workspace_members: _, ...rest } = data;
 
@@ -478,7 +397,11 @@ export async function getWorkspaces(
     return null;
   }
 
+  if (data.length === 0) return [];
   const tierMap = await getWorkspaceTierMap(
+    options.useAdmin || options.user
+      ? workspacesClient
+      : await createAdminClient(),
     data.map((workspace) => workspace.id)
   );
 

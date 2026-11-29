@@ -11,21 +11,11 @@ import {
   ROOT_WORKSPACE_ID,
   resolveWorkspaceId,
 } from '@tuturuuu/utils/constants';
+import { isPolarWorkspaceSetupEnabled } from '@/lib/polar-config';
 
 type DashboardPrincipal = {
   email: string | null;
   id: string;
-};
-
-type WorkspaceSubscriptionData = {
-  created_at: string;
-  product_id?: string | null;
-  status?: string | null;
-};
-
-type WorkspaceSubscriptionProductTierRow = {
-  id: string;
-  tier: WorkspaceProductTier | null;
 };
 
 type WorkspaceWithMembers = Workspace & {
@@ -36,6 +26,7 @@ export type DashboardLayoutUser = (User & UserPrivateDetails) | WorkspaceUser;
 
 export type DashboardLayoutWorkspace = Workspace & {
   joined: boolean;
+  needsSubscriptionSetup: boolean;
   tier: WorkspaceProductTier | null;
 };
 
@@ -123,66 +114,6 @@ async function getDashboardLayoutUser(
   return { ...rest, ...user_private_details } as DashboardLayoutUser;
 }
 
-function extractTierFromSubscriptions(
-  subscriptions: WorkspaceSubscriptionData[] | null | undefined,
-  productTiersById: Map<string, WorkspaceProductTier | null>
-): WorkspaceProductTier | null {
-  if (!subscriptions) return null;
-
-  const activeSubscriptions = subscriptions
-    .filter((subscription) => subscription?.status === 'active')
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-  const activeSubscription = activeSubscriptions[0];
-
-  if (!activeSubscription?.product_id) return null;
-
-  return productTiersById.get(activeSubscription.product_id) ?? null;
-}
-
-async function getDashboardWorkspaceTier(
-  workspaceId: string
-): Promise<WorkspaceProductTier | null> {
-  const sbAdmin = await createDashboardAdminClient();
-  const { data: subscriptions, error } = await sbAdmin
-    .from('workspace_subscriptions')
-    .select('created_at, status, product_id')
-    .eq('ws_id', workspaceId);
-
-  if (error || !subscriptions?.length) return null;
-
-  const productIds = [
-    ...new Set(
-      (subscriptions as WorkspaceSubscriptionData[])
-        .map((subscription) => subscription.product_id)
-        .filter((productId): productId is string => Boolean(productId))
-    ),
-  ];
-  const productTiersById = new Map<string, WorkspaceProductTier | null>();
-
-  if (productIds.length > 0) {
-    const { data: products, error: productsError } = await sbAdmin
-      .schema('private')
-      .from('workspace_subscription_products')
-      .select('id, tier')
-      .in('id', productIds);
-
-    if (!productsError) {
-      for (const product of (products ??
-        []) as WorkspaceSubscriptionProductTierRow[]) {
-        productTiersById.set(product.id, product.tier);
-      }
-    }
-  }
-
-  return extractTierFromSubscriptions(
-    subscriptions as WorkspaceSubscriptionData[],
-    productTiersById
-  );
-}
-
 async function getDashboardLayoutWorkspace(
   id: string,
   principal: DashboardPrincipal
@@ -214,11 +145,33 @@ async function getDashboardLayoutWorkspace(
   const joined = Boolean(
     workspaceMembers?.some((member) => member.user_id === principal.id)
   );
-  const tier = await getDashboardWorkspaceTier(workspace.id);
+  if (!joined) {
+    return { ...workspace, joined, needsSubscriptionSetup: false, tier: null };
+  }
+
+  const { readWorkspaceTier } = await import('@tuturuuu/utils/workspace-tier');
+  const [tier, activeSubscription] = await Promise.all([
+    readWorkspaceTier(workspaceClient, workspace.id),
+    isPolarWorkspaceSetupEnabled()
+      ? workspaceClient
+          .from('workspace_subscriptions')
+          .select('product_id')
+          .eq('ws_id', workspace.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : null,
+  ]);
 
   return {
     ...workspace,
     joined,
+    needsSubscriptionSetup: Boolean(
+      activeSubscription &&
+      !activeSubscription.error &&
+      !activeSubscription.data?.product_id
+    ),
     tier,
   };
 }

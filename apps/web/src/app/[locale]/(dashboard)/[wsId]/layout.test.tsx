@@ -71,8 +71,9 @@ describe('[wsId] dashboard layout', () => {
         children: <div data-testid="dashboard-child" />,
         params: Promise.resolve({ wsId: 'personal' }),
       })
-    ).rejects.toThrow('redirect:/login');
+    ).rejects.toMatchObject({ message: 'redirect:/login' });
 
+    expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith('/login');
     expect(mocks.connection).toHaveBeenCalledOnce();
     expect(mocks.getDashboardLayoutData).toHaveBeenCalledWith('personal');
     expect(callOrder).toEqual(['connection', 'layout-data']);

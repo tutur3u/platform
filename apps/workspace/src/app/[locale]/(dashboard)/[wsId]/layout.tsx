@@ -22,7 +22,6 @@ import {
   normalizeSidebarBehavior,
   restsCollapsed,
 } from '@tuturuuu/ui/custom/sidebar-behavior';
-import { isPolarWorkspaceSetupEnabled } from '@/lib/polar-config';
 import {
   type DashboardLayoutWorkspace,
   getDashboardLayoutData,
@@ -162,12 +161,8 @@ export default async function Layout({ children, params }: LayoutProps) {
   if (!user?.id) redirect('/login');
   if (!workspace) notFound();
 
-  // Auto-assign free subscription if workspace has no active subscription. Skip
-  // the preparing screen when a recent setup attempt is recorded so a degraded
-  // Polar provisioning (workspace still has no resolved tier) can't trap the
-  // user on a spinner — they enter with a free/null tier and it reconciles
-  // later.
-  if (isPolarWorkspaceSetupEnabled() && workspace.tier === null) {
+  // The attempt cookie lets the workspace open if Polar provisioning is delayed.
+  if (workspace.needsSubscriptionSetup) {
     const [{ WorkspacePreparing }, cookieStore] = await Promise.all([
       import('@/components/workspace-preparing'),
       cookies(),

@@ -205,6 +205,10 @@ describe('WorkspacePickerDialog sections', () => {
     expect(row('own')).toHaveTextContent('picker_personal_meta');
     expect(row(ROOT_WORKSPACE_ID)).toHaveTextContent('picker_internal_meta');
     expect(row('guest')).toHaveTextContent('guest_access');
+    expect(cell('guest', 'badge')).toBeEmptyDOMElement();
+    expect(
+      within(row('guest')).getByRole('button', { name: 'Guest board' })
+    ).toBeTruthy();
   });
 });
 
@@ -224,9 +228,12 @@ describe('WorkspacePickerDialog row layout', () => {
       expect(
         cell(workspace.id, 'actions')?.querySelectorAll('[data-picker-slot]')
       ).toHaveLength(3);
-      expect(cell(workspace.id, 'badge')).toHaveTextContent(
-        workspace.tier ?? 'FREE'
-      );
+      const badge = cell(workspace.id, 'badge');
+      if (workspace.access_type === 'guest') {
+        expect(badge).toBeEmptyDOMElement();
+      } else {
+        expect(badge).toHaveTextContent(workspace.tier ?? 'FREE');
+      }
       expect(
         cell(workspace.id, 'actions')?.contains(cell(workspace.id, 'badge')!)
       ).toBe(false);

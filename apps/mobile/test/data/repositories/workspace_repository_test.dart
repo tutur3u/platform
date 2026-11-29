@@ -59,16 +59,42 @@ void main() {
       );
     });
 
-    test('defaults missing API tier to free', () async {
-      when(() => apiClient.getJsonList('/api/v1/workspaces')).thenAnswer(
+    test(
+      'uses the Free fallback for legacy subscription-only payloads',
+      () async {
+        when(() => apiClient.getJsonList('/api/v1/workspaces')).thenAnswer(
+          (_) async => [
+            {
+              'id': 'ws-free',
+              'name': 'Operations',
+              'personal': false,
+              'workspace_subscriptions': [
+                {
+                  'status': 'active',
+                  'workspace_subscription_products': {'tier': 'PRO'},
+                },
+              ],
+            },
+          ],
+        );
+
+        final workspaces = await repository.getWorkspaces();
+
+        expect(workspaces.single.tier, workspaceTierFree);
+      },
+    );
+    test('reads the effective tier for a single workspace', () async {
+      when(
+        () => apiClient.getJsonList('/api/v1/workspaces?q=team-ws&limit=1'),
+      ).thenAnswer(
         (_) async => [
-          {'id': 'ws-free', 'name': 'Operations', 'personal': false},
+          {'id': 'team-ws', 'name': 'Product', 'tier': 'PRO'},
         ],
       );
 
-      final workspaces = await repository.getWorkspaces();
+      final workspace = await repository.getWorkspaceById('team-ws');
 
-      expect(workspaces.single.tier, workspaceTierFree);
+      expect(workspace?.tier, workspaceTierPro);
     });
   });
 }

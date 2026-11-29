@@ -34,8 +34,6 @@ class WorkspaceRepository {
        _cacheStore = cacheStore ?? CacheStore.instance,
        _cacheUserId = cacheUserId ?? currentCacheUserId;
 
-  static const _workspaceBaseSelect =
-      'id, name, personal, avatar_url, created_at, deleted';
   static const CachePolicy _workspacesCachePolicy = CachePolicies.metadata;
   static const _workspacesCacheTag = 'workspace:list';
 
@@ -97,50 +95,7 @@ class WorkspaceRepository {
     normalized['avatar_url'] = _resolveWorkspaceAvatarUrl(
       normalized['avatar_url'] as String?,
     );
-    normalized['tier'] =
-        normalized['tier'] ?? _resolveWorkspaceTier(normalized);
     return Workspace.fromJson(normalized);
-  }
-
-  String _resolveWorkspaceTier(Map<String, dynamic> json) {
-    final rawSubscriptions = json['workspace_subscriptions'];
-    if (rawSubscriptions is! List) {
-      return workspaceTierFree;
-    }
-
-    final activeSubscriptions =
-        rawSubscriptions
-            .whereType<Map<String, dynamic>>()
-            .map(Map<String, dynamic>.from)
-            .where((subscription) => subscription['status'] == 'active')
-            .toList()
-          ..sort((a, b) {
-            final aCreatedAt = DateTime.tryParse(
-              a['created_at'] as String? ?? '',
-            )?.millisecondsSinceEpoch;
-            final bCreatedAt = DateTime.tryParse(
-              b['created_at'] as String? ?? '',
-            )?.millisecondsSinceEpoch;
-            return (bCreatedAt ?? 0).compareTo(aCreatedAt ?? 0);
-          });
-
-    for (final subscription in activeSubscriptions) {
-      final product = subscription['workspace_subscription_products'];
-      if (product is Map<String, dynamic> && product['tier'] is String) {
-        return normalizeWorkspaceTier(product['tier'] as String);
-      }
-
-      if (product is List) {
-        for (final entry in product.whereType<Map<String, dynamic>>()) {
-          final tier = entry['tier'];
-          if (tier is String) {
-            return normalizeWorkspaceTier(tier);
-          }
-        }
-      }
-    }
-
-    return workspaceTierFree;
   }
 
   static const _defaultWorkspaceIdKey = 'default-workspace-id';
@@ -358,13 +313,15 @@ class WorkspaceRepository {
     if (pending != null) {
       return Workspace(id: wsId, name: pending.payload?['name'] as String?);
     }
-    Map<String, dynamic>? response;
     try {
-      response = await supabase
-          .from('workspaces')
-          .select(_workspaceBaseSelect)
-          .eq('id', wsId)
-          .maybeSingle();
+      final query = Uri(queryParameters: {'q': wsId, 'limit': '1'}).query;
+      final response = await _api.getJsonList('/api/v1/workspaces?$query');
+      for (final workspace in response.whereType<Map<String, dynamic>>()) {
+        if (workspace['id'] == wsId.toLowerCase()) {
+          return _workspaceFromJson(workspace);
+        }
+      }
+      return null;
     } on Object catch (error) {
       if (error is! SocketException &&
           error is! TimeoutException &&
@@ -377,9 +334,6 @@ class WorkspaceRepository {
       }
       rethrow;
     }
-
-    if (response == null) return null;
-    return _workspaceFromJson(response);
   }
 
   /// Persists selection in the encrypted account-scoped replica.

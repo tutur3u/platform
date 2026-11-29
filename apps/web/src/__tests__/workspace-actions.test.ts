@@ -1,11 +1,18 @@
 vi.mock('server-only', () => ({}));
 
 import { createClient } from '@tuturuuu/supabase/next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createWorkspaceTierFixture,
+  tierCases,
+  tierFixtureTime,
+} from '@tuturuuu/utils/__tests__/workspace-tier-fixture';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const getUser = vi.fn();
   const workspacesEq = vi.fn();
+  const tierFrom = vi.fn();
+  const tierSchema = vi.fn();
   const usersMaybeSingle = vi.fn();
   const privateDetailsMaybeSingle = vi.fn();
   const taskBoardShareResults: Array<{ data: unknown; error: unknown }> = [];
@@ -56,6 +63,7 @@ const mocks = vi.hoisted(() => {
   };
 
   const adminSupabase = {
+    schema: tierSchema,
     from: vi.fn((table: string) => {
       if (table === 'workspaces') {
         return {
@@ -71,7 +79,7 @@ const mocks = vi.hoisted(() => {
         );
       }
 
-      throw new Error(`Unexpected admin table: ${table}`);
+      return tierFrom(table);
     }),
   };
 
@@ -81,6 +89,8 @@ const mocks = vi.hoisted(() => {
     privateDetailsMaybeSingle,
     sessionSupabase,
     taskBoardShareResults,
+    tierFrom,
+    tierSchema,
     usersMaybeSingle,
     workspacesEq,
   };
@@ -92,9 +102,19 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 describe('fetchWorkspaceSummaries', () => {
+  let requests: URL[];
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(tierFixtureTime);
+    const fixture = createWorkspaceTierFixture();
+    mocks.tierFrom.mockImplementation(fixture.client.from.bind(fixture.client));
+    mocks.tierSchema.mockImplementation(
+      fixture.client.schema.bind(fixture.client)
+    );
+    requests = fixture.requests;
     mocks.taskBoardShareResults.length = 0;
     mocks.getUser.mockResolvedValue({
       data: {
@@ -128,7 +148,6 @@ describe('fetchWorkspaceSummaries', () => {
           logo_url: null,
           deleted: true,
           creator_id: 'user-1',
-          workspace_subscriptions: [],
         },
       ],
       error: null,
@@ -141,77 +160,53 @@ describe('fetchWorkspaceSummaries', () => {
     ]);
   });
 
-  it('uses the latest active subscription tier and personal profile overrides', async () => {
+  it('resolves member tiers in one batch and keeps personal profile overrides', async () => {
     mocks.workspacesEq.mockResolvedValue({
-      data: [
-        {
-          id: 'personal-ws',
-          name: 'Personal',
-          personal: true,
-          avatar_url: 'legacy.png',
-          logo_url: null,
-          creator_id: 'user-1',
-          workspace_members: [{ user_id: 'user-1' }],
-          workspace_subscriptions: [
-            {
-              created_at: '2026-03-01T00:00:00.000Z',
-              status: 'active',
-              workspace_subscription_products: { tier: 'FREE' },
-            },
-            {
-              created_at: '2026-03-20T00:00:00.000Z',
-              status: 'active',
-              workspace_subscription_products: { tier: 'PLUS' },
-            },
-          ],
-        },
-        {
-          id: 'team-ws',
-          name: 'Product',
-          personal: false,
-          avatar_url: null,
-          logo_url: null,
-          creator_id: 'owner-2',
-          workspace_members: [{ user_id: 'user-1' }],
-          workspace_subscriptions: [
-            {
-              created_at: '2026-03-25T00:00:00.000Z',
-              status: 'inactive',
-              workspace_subscription_products: { tier: 'ENTERPRISE' },
-            },
-            {
-              created_at: '2026-03-10T00:00:00.000Z',
-              status: 'active',
-              workspace_subscription_products: { tier: 'PRO' },
-            },
-          ],
-        },
-      ],
+      data: tierCases.map(([id], index) => ({
+        id,
+        name: id,
+        personal: index === 0,
+        avatar_url: null,
+        logo_url: null,
+        creator_id: index === 0 ? 'user-1' : 'owner-2',
+      })),
       error: null,
     });
 
     const { fetchWorkspaceSummaries } =
       await import('@tuturuuu/ui/lib/workspace-actions');
-
     const workspaces = await fetchWorkspaceSummaries();
 
-    expect(workspaces).toEqual([
-      expect.objectContaining({
-        access_type: 'member',
-        id: 'personal-ws',
-        name: 'Alex Nguyen',
-        avatar_url: 'https://example.com/alex.png',
-        tier: 'PLUS',
-        created_by_me: true,
-      }),
-      expect.objectContaining({
-        access_type: 'member',
-        id: 'team-ws',
-        name: 'Product',
-        tier: 'PRO',
-        created_by_me: false,
-      }),
-    ]);
+    expect(workspaces.map(({ id, tier }) => [id, tier])).toEqual(tierCases);
+    expect(workspaces[0]).toMatchObject({
+      access_type: 'member',
+      name: 'Alex Nguyen',
+      avatar_url: 'https://example.com/alex.png',
+      created_by_me: true,
+    });
+    expect(mocks.workspacesEq).toHaveBeenCalledWith(
+      'workspace_members.user_id',
+      'user-1'
+    );
+    expect(requests).toHaveLength(3);
+    const grantQuery = requests.find(({ pathname }) =>
+      pathname.endsWith('/workspace_review_plan_grants')
+    )?.searchParams;
+    expect(grantQuery?.get('ws_id')).toBe(
+      `in.(${tierCases.map(([id]) => id).join(',')})`
+    );
+    expect(grantQuery?.get('select')).toBe('ws_id,tier');
+  });
+
+  it('stops before privileged reads for signed-out callers', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+
+    const { fetchWorkspaceSummaries } =
+      await import('@tuturuuu/ui/lib/workspace-actions');
+
+    await expect(fetchWorkspaceSummaries()).resolves.toEqual([]);
+    expect(mocks.adminSupabase.from).not.toHaveBeenCalled();
+    expect(mocks.tierSchema).not.toHaveBeenCalled();
   });
 
   it('includes direct board guest workspaces without adding them as member workspaces', async () => {
@@ -235,13 +230,6 @@ describe('fetchWorkspaceSummaries', () => {
                 avatar_url: null,
                 logo_url: null,
                 creator_id: 'owner-1',
-                workspace_subscriptions: [
-                  {
-                    created_at: '2026-03-10T00:00:00.000Z',
-                    status: 'active',
-                    workspace_subscription_products: { tier: 'PRO' },
-                  },
-                ],
               },
             },
           },
@@ -263,9 +251,11 @@ describe('fetchWorkspaceSummaries', () => {
         guest_products: ['tasks'],
         id: 'guest-ws',
         name: 'Shared workspace',
-        tier: 'PRO',
+        tier: null,
       }),
     ]);
+    expect(mocks.tierSchema).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
   it('keeps shared personal guest workspaces distinct from the current user profile', async () => {
@@ -289,7 +279,6 @@ describe('fetchWorkspaceSummaries', () => {
                 avatar_url: 'https://example.com/minh.png',
                 logo_url: null,
                 creator_id: 'owner-1',
-                workspace_subscriptions: [],
               },
             },
           },
@@ -367,7 +356,6 @@ describe('fetchWorkspaceSummaries', () => {
           logo_url: null,
           creator_id: 'owner-2',
           workspace_members: [{ user_id: 'user-1' }],
-          workspace_subscriptions: [],
         },
         {
           id: 'zeta-ws',
@@ -377,17 +365,15 @@ describe('fetchWorkspaceSummaries', () => {
           logo_url: null,
           creator_id: 'owner-3',
           workspace_members: [{ user_id: 'user-1' }],
-          workspace_subscriptions: [],
         },
         {
           id: 'beta-ws',
-          name: 'Beta Support',
+          name: 'zeta-ws',
           personal: false,
           avatar_url: null,
           logo_url: null,
           creator_id: 'owner-4',
           workspace_members: [{ user_id: 'user-1' }],
-          workspace_subscriptions: [],
         },
       ],
       error: null,
@@ -404,5 +390,9 @@ describe('fetchWorkspaceSummaries', () => {
         name: 'Zeta Operations',
       }),
     ]);
+
+    await expect(
+      fetchWorkspaceSummaries({ limit: 1, query: 'zeta-ws' })
+    ).resolves.toEqual([expect.objectContaining({ id: 'zeta-ws' })]);
   });
 });
