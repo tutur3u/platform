@@ -132,12 +132,24 @@ function workerEntry(app) {
         return attachment?.sizeBytes ?? null;
       },
       ...Object.fromEntries(${JSON.stringify(platformHosts)}.map((host) =>
-        [host, () => fetchChatLinkPreview('https://' + host + '/must-not-fetch')]
+        [host, () => resolvePublicFetchDestination(
+          new URL('https://' + host), { errors, blockPlatformHosts: true },
+          { signal: AbortSignal.timeout(3500) }
+        )]
       )),
       thirdPartyPages: async () => (await resolvePublicFetchDestination(
         new URL('https://fixture.pages.dev'), { errors, blockPlatformHosts: true },
         { signal: AbortSignal.timeout(3500) }
       )).length,
+      async previewPricing() {
+        const { title, url } = await fetchChatLinkPreview('https://tuturuuu.com/pricing');
+        return { title, url };
+      },
+      pricingRedirect: () => fetchChatLinkPreview('https://tuturuuu.com/pricing-redirect'),
+      externalPlatform: () => readAttachmentBytes({ url: 'https://tuturuuu.com/must-not-fetch' }),
+      zaloPlatform: () => fetchZaloPersonalAttachment({
+        url: 'https://tuturuuu.com/must-not-fetch', userAgent: 'fixture-zalo-agent',
+      }),
       platformPreview: () => fetchChatLinkPreview(origin + '/platform-redirect'),
       async preview() {
         const { title, url } = await fetchChatLinkPreview(origin + '/preview#input');
@@ -157,7 +169,8 @@ function workerEntry(app) {
       },
       ${
         app === 'web'
-          ? `async asset() {
+          ? `assetPlatform: () => fetchManagedAsset('https://tuturuuu.com/must-not-fetch'),
+      async asset() {
         const { buffer, contentType, finalUrl } = await fetchManagedAsset(origin + '/asset');
         return { bytes: [...buffer], contentType, url: finalUrl.href };
       },`
@@ -290,12 +303,15 @@ test.each(platforms)(
         external: { value: 'external' },
         externalMirror: { value: 8 },
         ...Object.fromEntries(
-          platformHosts.map((host) => [
-            host,
-            { error: 'preview_url_host_forbidden' },
-          ])
+          platformHosts.map((host) => [host, { error: validationErrors.host }])
         ),
         thirdPartyPages: { value: 2 },
+        previewPricing: {
+          value: { title: 'Pricing', url: 'https://tuturuuu.com/pricing' },
+        },
+        pricingRedirect: { error: 'preview_url_host_forbidden' },
+        externalPlatform: { error: 'external_attachment_url_forbidden' },
+        zaloPlatform: { error: 'zalo_personal_media_url_forbidden' },
         platformPreview: { error: 'preview_url_host_forbidden' },
         preview: {
           value: { title: 'Worker preview', url: origin + '/preview-final' },
@@ -323,6 +339,9 @@ test.each(platforms)(
               citeOnlyIpv6: { error: 'UPSTREAM_ERROR' },
               citePrivateIpv6: { error: 'UPSTREAM_ERROR' },
               citeUnlisted: { error: 'INVALID_INPUT' },
+              assetPlatform: {
+                error: 'Asset source resolves to a private or reserved address',
+              },
               asset: {
                 value: {
                   bytes: [1, 2, 3],

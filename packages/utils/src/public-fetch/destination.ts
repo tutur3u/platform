@@ -24,6 +24,8 @@ export interface PublicUrlValidation {
   /** Node pins IPv4. Workers require vetted A records and use native routing. */
   ipv4Only?: (address: string) => boolean;
   blockPlatformHosts?: boolean;
+  /** Exact normalized hostnames exempt from platform blocking on each hop. */
+  allowedPlatformHostnames?: readonly string[];
   normalizeHostname?: boolean;
   literalIpOptions?: PrivateIpPolicyOptions;
   resolvedIpOptions?: PrivateIpPolicyOptions;
@@ -54,7 +56,11 @@ function validatePublicUrl(
   if (
     isBlockedLocalHostname(url.hostname) ||
     ((worker || validation.rejectIpLiterals) && isIpLiteral(url.hostname)) ||
-    (validation.blockPlatformHosts && isPlatformHostname(url.hostname)) ||
+    (validation.blockPlatformHosts &&
+      isPlatformHostname(url.hostname) &&
+      !validation.allowedPlatformHostnames?.includes(
+        normalizeHostname(url.hostname)
+      )) ||
     isPrivateOrReservedIp(url.hostname, literalIpOptions)
   ) {
     throw new PublicUrlPolicyError(errors.host);

@@ -33,6 +33,7 @@ describe('fetchZaloPersonalAttachment destination regressions', () => {
   });
 
   it.each([
+    'https://tuturuuu.com/pricing',
     // Private, loopback, link-local, unspecified IPv4
     'http://0.0.0.0/media.jpg',
     'http://10.0.0.1/media.jpg',

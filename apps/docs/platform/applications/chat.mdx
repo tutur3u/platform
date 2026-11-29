@@ -28,6 +28,17 @@ workspace details, use the Web fallback with their paths and queries intact.
 Local Chat API handlers retain precedence. Regression coverage lives in
 `apps/chat/src/next-config.test.ts`.
 
+## Link previews
+
+Chat preview fetchers in Web and Admin allow the public hosts `tuturuuu.com`,
+`www.tuturuuu.com`, `docs.tuturuuu.com`, `ttr.gg` and `www.ttr.gg`. They
+check the destination of every redirect, including redirects to workspace
+subdomains, against the first-party block list and these exact exceptions.
+Previews send no credentials, follow at most two redirects, and read up to
+256 KiB of HTML. Attachment and managed-asset fetches retain first-party
+blocking. The Web and Admin `link-preview.test.ts` suites and the utils
+`test:workerd` harness cover the preview policy.
+
 ## API Ownership
 
 `apps/chat` forwards unmatched `/api/*` paths to `apps/web` through fallback

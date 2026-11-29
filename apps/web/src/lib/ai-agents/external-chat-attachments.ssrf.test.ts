@@ -45,6 +45,7 @@ describe('external chat attachment destination regressions', () => {
   });
 
   it.each([
+    'https://tuturuuu.com/pricing',
     // Private, loopback, link-local, unspecified IPv4
     'http://0.0.0.0/file.bin',
     'http://10.0.0.1/file.bin',

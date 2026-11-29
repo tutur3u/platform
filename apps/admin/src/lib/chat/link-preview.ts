@@ -20,6 +20,13 @@ export type PreviewFetchDependencies = PublicFetchDependencies<PreviewHeaders>;
 
 const PREVIEW_VALIDATION: PublicUrlValidation = {
   blockPlatformHosts: true,
+  allowedPlatformHostnames: [
+    'tuturuuu.com',
+    'www.tuturuuu.com',
+    'docs.tuturuuu.com',
+    'ttr.gg',
+    'www.ttr.gg',
+  ],
   literalIpOptions: { allowMappedPublicIpv4: true },
   resolvedIpOptions: { allowMappedPublicIpv4: true },
   errors: {

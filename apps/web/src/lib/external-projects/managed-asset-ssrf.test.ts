@@ -72,6 +72,7 @@ describe('managed asset import destination regressions', () => {
   });
 
   it.each([
+    'https://tuturuuu.com/pricing',
     'file:///etc/passwd',
     'ftp://assets.example.com/a.png',
     'gopher://127.0.0.1:70/_1',

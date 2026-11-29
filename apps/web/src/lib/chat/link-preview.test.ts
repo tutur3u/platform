@@ -24,6 +24,45 @@ describe('chat link preview', () => {
     );
   });
 
+  it.each([
+    'https://tuturuuu.com/pricing',
+    'https://www.tuturuuu.com/pricing',
+    'https://docs.tuturuuu.com/',
+    'https://ttr.gg/',
+    'https://www.ttr.gg/',
+  ])('previews the allowed public page %s', async (url) => {
+    const preview = await fetchChatLinkPreviewWithDependencies(url, {
+      createDispatcher: (record) => dispatcherForAddress(record.address),
+      fetchImpl: async () =>
+        new Response('<title>Public page</title>', {
+          headers: { 'content-type': 'text/html' },
+        }),
+      resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+    });
+    expect(preview).toMatchObject({ title: 'Public page', url });
+  });
+
+  it.each(['workspace.ttr.gg', 'calendar.tuturuuu.com', 'nova.ai.vn'])(
+    'blocks a redirect from an allowed page to %s before DNS',
+    async (hostname) => {
+      const resolveHost = vi.fn(async () => [
+        { address: '93.184.216.34', family: 4 },
+      ]);
+      await expect(
+        fetchChatLinkPreviewWithDependencies('https://tuturuuu.com/pricing', {
+          createDispatcher: (record) => dispatcherForAddress(record.address),
+          fetchImpl: async () =>
+            new Response(null, {
+              status: 302,
+              headers: { location: `https://${hostname}/` },
+            }),
+          resolveHost,
+        })
+      ).rejects.toThrow('preview_url_host_forbidden');
+      expect(resolveHost.mock.calls).toEqual([['tuturuuu.com']]);
+    }
+  );
+
   it('blocks private and IPv4-mapped IPv6 addresses', async () => {
     expect(isPrivatePreviewIp('127.0.0.1')).toBe(true);
     expect(isPrivatePreviewIp('[::1]')).toBe(true);

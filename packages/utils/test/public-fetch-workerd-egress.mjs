@@ -159,6 +159,14 @@ export async function fixtureResponse(request, seen) {
     });
   }
   seen.push(url.pathname);
+  if (url.origin === 'https://tuturuuu.com') {
+    if (url.pathname === '/pricing-redirect')
+      return Response.redirect('https://calendar.tuturuuu.com/calendar');
+    if (url.pathname === '/pricing')
+      return new Response('<title>Pricing</title>', {
+        headers: { 'content-type': 'text/html' },
+      });
+  }
   if (
     url.origin === 'https://redirect.example.com' &&
     url.pathname === '/header-final'
