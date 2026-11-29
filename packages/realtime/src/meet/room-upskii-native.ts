@@ -36,7 +36,22 @@ export function createUpskiiNativeAdmission() {
       actors: Map<string, number>;
     }
   >();
-  return (operation: MeteredOperation, actor: string, now: number) => {
+  const joinNoticeExpiries = new Map<string, number>();
+  return (
+    operation: MeteredOperation | 'join_notice',
+    actor: string,
+    now: number
+  ) => {
+    if (operation === 'join_notice') {
+      if ((joinNoticeExpiries.get(actor) ?? 0) > now) return false;
+      for (const [account, expiresAt] of joinNoticeExpiries) {
+        if (expiresAt > now) break;
+        joinNoticeExpiries.delete(account);
+      }
+      if (joinNoticeExpiries.size >= maxActors) return false;
+      joinNoticeExpiries.set(actor, now + windowMs);
+      return true;
+    }
     let window = windows.get(operation);
     if (!window || now >= window.resetAt) {
       window = { resetAt: now + windowMs, count: 0, actors: new Map() };
@@ -141,6 +156,9 @@ export function applyRoomUpskiiNative(
 
   if (args.action === 'upskii.native.notify') {
     if (args.approvedAccountId && !canReview) return denied;
+    if (!args.approvedAccountId && !admit('join_notice', account, now)) {
+      return { state, body: context };
+    }
     const recipients = Object.values(state.presence).filter(
       (person) =>
         isAdmitted(person) &&

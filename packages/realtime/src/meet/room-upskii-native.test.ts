@@ -68,8 +68,9 @@ const run = (
   input: unknown,
   state = snapshot,
   open = connected,
-  admit = createUpskiiNativeAdmission()
-) => applyRoomUpskiiNative(state, who, input, open, admit, Date.parse(now));
+  admit = createUpskiiNativeAdmission(),
+  time = Date.parse(now)
+) => applyRoomUpskiiNative(state, who, input, open, admit, time);
 
 describe('native Upskii room authorization', () => {
   it('derives the exact item and presenter for an admitted student', () => {
@@ -124,6 +125,27 @@ describe('native Upskii room authorization', () => {
     expect(
       run(host, { ...approval, presentationKey: id() })?.directMessages
     ).toBeUndefined();
+  });
+
+  it('sends one join request notice per account in a rolling minute', () => {
+    const admit = createUpskiiNativeAdmission();
+    const start = Date.parse(now);
+    const request = (who: typeof student, elapsed: number) =>
+      run(who, notify, snapshot, connected, admit, start + elapsed);
+    const hostNotice = [
+      {
+        userId: host.userId,
+        message: { type: 'upskii.native.changed', reason: 'join_requested' },
+      },
+    ];
+    expect(request(student, 0)?.directMessages).toEqual(hostNotice);
+    for (const elapsed of [0, 1, 500, 1_000, 59_999]) {
+      expect(request(student, elapsed)?.directMessages).toBeUndefined();
+    }
+    expect(request(other, 59_999)?.directMessages).toEqual(hostNotice);
+    expect(request(student, 60_000)?.directMessages).toEqual(hostNotice);
+    expect(request(other, 60_000)?.directMessages).toBeUndefined();
+    expect(request(student, 60_001)?.directMessages).toBeUndefined();
   });
 
   it('limits reads without advancing the snapshot and lets rechecks bypass dispatch quotas', () => {
