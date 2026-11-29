@@ -15,6 +15,7 @@ COPY apps/auth/package.json ./apps/auth/package.json
 COPY apps/calendar/package.json ./apps/calendar/package.json
 COPY apps/chat/package.json ./apps/chat/package.json
 COPY apps/chat-realtime/package.json ./apps/chat-realtime/package.json
+COPY apps/docs-realtime/package.json ./apps/docs-realtime/package.json
 COPY apps/cms/package.json ./apps/cms/package.json
 COPY apps/database/package.json ./apps/database/package.json
 COPY apps/drive/package.json ./apps/drive/package.json

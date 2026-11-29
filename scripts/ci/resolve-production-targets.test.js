@@ -230,6 +230,7 @@ const slotExclusions = [
   ['lettin', 'lettin-cloudflare.yaml', 'apps/lettin/src/app/page.tsx'],
   ['parley', 'parley-cloudflare.yaml', 'apps/parley/src/app/page.tsx'],
   ['colab', 'colab-cloudflare.yaml', 'apps/colab/src/app/page.tsx'],
+  ['worlds', 'worlds-cloudflare.yaml', 'apps/worlds/src/worker.ts'],
 ];
 
 for (const [app, workflow, changedPath] of slotExclusions) {
@@ -286,6 +287,30 @@ for (const [app, workflow, changedPath] of slotExclusions) {
     });
   });
 }
+
+test('production planner selects deploy-coordinator and holds worlds', async () => {
+  const { resolveProductionTargets } =
+    await import('./resolve-production-targets.ts');
+  const decisions = await resolveProductionTargets({
+    eventName: 'workflow_dispatch',
+    refName: 'production',
+    rootDir: repoRoot,
+    targets: [
+      { productionWorkflow: 'deploy-coordinator-cloudflare.yaml' },
+      { productionWorkflow: 'worlds-cloudflare.yaml' },
+    ],
+  });
+  assert.deepEqual(
+    decisions.map(({ shouldRun, workflowName }) => ({
+      shouldRun,
+      workflowName,
+    })),
+    [
+      { shouldRun: true, workflowName: 'deploy-coordinator-cloudflare.yaml' },
+      { shouldRun: false, workflowName: 'worlds-cloudflare.yaml' },
+    ]
+  );
+});
 
 test('control recovery without deployment markers still fails open safely', () => {
   const rootDir = createFixtureRoot();

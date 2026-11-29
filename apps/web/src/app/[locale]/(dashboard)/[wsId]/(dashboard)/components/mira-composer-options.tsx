@@ -33,7 +33,7 @@ export function MiraComposerOptions({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-11 shrink-0 rounded-lg"
+          className="size-11 shrink-0"
           aria-label={t('composer_options')}
         >
           <Plus aria-hidden className="size-5" />
@@ -50,7 +50,7 @@ export function MiraComposerOptions({
         <Button
           type="button"
           variant="ghost"
-          className="min-h-11 w-full justify-start gap-3 px-3"
+          className="min-h-11 w-full justify-start"
           disabled={!composer.canAttach}
           onClick={() => {
             close();

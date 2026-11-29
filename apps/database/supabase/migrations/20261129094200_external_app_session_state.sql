@@ -42,6 +42,7 @@ create table private.external_app_session_cutoffs (
 alter table private.external_app_session_cutoffs enable row level security;
 revoke all on private.external_app_session_cutoffs from public, anon, authenticated, service_role;
 
+-- tuturuuu: no-grant (trigger)
 create function private.fence_external_sessions_on_member_removal()
 returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp
 as $$

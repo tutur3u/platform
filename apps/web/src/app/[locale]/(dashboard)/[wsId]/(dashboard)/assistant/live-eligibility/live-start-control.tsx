@@ -27,9 +27,10 @@ export function LiveStartControl({
     return (
       <Button
         variant="ghost"
+        size={variant === 'row' ? 'default' : 'sm'}
         className={cn(
-          'h-9 shrink-0 gap-1.5 px-2.5 text-muted-foreground text-xs',
-          variant === 'row' && 'min-h-11 w-full justify-start gap-3 px-3'
+          'shrink-0',
+          variant === 'row' && 'min-h-11 w-full justify-start'
         )}
         aria-haspopup="dialog"
         aria-label={t('live_blocked.locked_label', { reason })}
@@ -37,7 +38,7 @@ export function LiveStartControl({
         onClick={onStart}
       >
         <Lock aria-hidden className="size-3.5" />
-        <span>{reason}</span>
+        <span className="text-muted-foreground text-xs">{reason}</span>
       </Button>
     );
   }
@@ -47,7 +48,7 @@ export function LiveStartControl({
     return (
       <Button
         variant="ghost"
-        className="min-h-11 w-full justify-start gap-3 px-3"
+        className="min-h-11 w-full justify-start"
         aria-busy={checking || undefined}
         data-live-entry={entry?.status ?? 'eligible'}
         disabled={checking}

@@ -263,6 +263,18 @@
       "canonicalApp": "web",
       "clientFile": "packages/sdk/src/cli/ieeai-live.ts",
       "status": "reserved"
+    },
+    {
+      "routePath": "/api/hall/main/admin/players",
+      "canonicalApp": "ieeai-showcase",
+      "status": "external",
+      "clientFile": "packages/sdk/src/cli/ieeai-edufest.ts"
+    },
+    {
+      "routePath": "/api/obs/:*",
+      "canonicalApp": "ieeai-showcase",
+      "status": "external",
+      "clientFile": "packages/sdk/src/cli/ieeai-edufest.ts"
     }
   ]
 }

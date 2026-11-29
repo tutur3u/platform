@@ -18,7 +18,7 @@ export async function OfficeItemHeader({
     <div className="mb-3 flex min-w-0 items-center gap-2">
       <h1 className="min-w-0 truncate font-semibold text-xl">{title}</h1>
       {readOnly ? (
-        <Badge variant="secondary" className="shrink-0 gap-1">
+        <Badge variant="secondary" className="shrink-0">
           <Eye className="size-3" aria-hidden />
           {t('read_only')}
         </Badge>

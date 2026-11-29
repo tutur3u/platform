@@ -147,6 +147,8 @@ export const productionAppExclusions: Record<string, string> = {
   colab: 'held: Colab stays with its dedicated owner',
   track: 'held: Track stays with its dedicated owner',
   mind: 'held: Mind stays with its dedicated owner',
+  worlds:
+    'held: Worlds waits for the coordination signer rollout (TUTURUUU_APP_COORDINATION_SECRET)',
 };
 
 // Publication only: native build and original/restored acceptance remain enabled.
@@ -305,6 +307,12 @@ export const productionServingTopology = {
 // malformed. The check never depends on the current date. Remove a record in
 // the change that wires the app into a publisher.
 export const productionPublicationExemptions = {
+  worlds: {
+    reason: 'Production publication waits for the coordination signer rollout',
+    owner: 'vhpx',
+    approvedOn: '2026-11-29',
+    source: 'none',
+  },
   lettin: {
     reason: 'Excluded until the R2 timeout fix is tested',
     owner: 'vhpx',

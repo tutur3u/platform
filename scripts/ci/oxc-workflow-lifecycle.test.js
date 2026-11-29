@@ -98,6 +98,19 @@ test('cancelled or skipped validation cannot publish a misleading PR report', ()
   assert.doesNotMatch(comment, /if: always\(\)/);
 });
 
+const shadcnInstallStep = [
+  '      - name: Install locked lint dependencies',
+  '        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts',
+].join('\n');
+
+test('shadcn installs locked dependencies without lifecycle scripts after pinned Oxlint', () => {
+  const lint = readWorkflowJobBlock('oxc-check.yaml', 'lint');
+  const installIndex = lint.indexOf(shadcnInstallStep + '\n');
+  assert.ok(installIndex >= 0);
+  assert.match(lint.slice(0, installIndex), /npx --yes oxlint@/u);
+  assert.match(lint.slice(installIndex), /run: bun run lint:shadcn/u);
+});
+
 test('PR-facing Oxc jobs use locked pins without PR-owned binaries or lifecycle scripts', () => {
   const lock = fs.readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8');
   for (const [jobName, tool] of [
@@ -111,7 +124,7 @@ test('PR-facing Oxc jobs use locked pins without PR-owned binaries or lifecycle 
     assert.ok(locked, `bun.lock must resolve ${tool}`);
     const job = readWorkflowJobBlock('oxc-check.yaml', jobName);
     assert.doesNotMatch(
-      job,
+      jobName === 'lint' ? job.replace(shadcnInstallStep + '\n', '') : job,
       /node_modules\/\.bin\/(?:oxfmt|oxlint)|bun install/u
     );
     const pins = [
@@ -146,7 +159,7 @@ test('Oxc workflow runs pinned npm Oxc CLI and prints captured output when check
   for (const job of [formatJob, lintJob, applyFormatJob]) {
     assert.match(job, /npm_config_ignore_scripts: 'true'/u);
     assert.doesNotMatch(
-      job,
+      job === lintJob ? job.replace(shadcnInstallStep + '\n', '') : job,
       /node_modules\/\.bin\/(?:oxfmt|oxlint)|bun install/u
     );
   }

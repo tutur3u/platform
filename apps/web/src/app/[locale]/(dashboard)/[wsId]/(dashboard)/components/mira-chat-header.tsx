@@ -94,7 +94,7 @@ export function MiraChatHeader({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="size-11 gap-1.5 px-0 sm:h-8 sm:w-auto sm:px-2"
+                  className="size-11 sm:h-8 sm:w-auto"
                   aria-label={t('more_actions')}
                 >
                   <Ellipsis className="h-4 w-4" />

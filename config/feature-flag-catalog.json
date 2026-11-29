@@ -595,6 +595,50 @@
       "legacy": false
     },
     {
+      "key": "ENABLE_DOCS_REALTIME",
+      "family": "workspace-secret",
+      "kind": "workspace-gate",
+      "scope": "workspace",
+      "description": "Enables the realtime co-editing pilot for workspace documents.",
+      "owner": "docs",
+      "createdAt": "2026-11-29",
+      "apps": ["web"],
+      "appsComplete": true,
+      "sources": [
+        "packages/utils/src/feature-flags/data.ts",
+        "apps/web/src/lib/documents/realtime-config.ts"
+      ],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false
+    },
+    {
+      "key": "ENABLE_SHEETS",
+      "family": "workspace-secret",
+      "kind": "workspace-gate",
+      "scope": "workspace",
+      "description": "Enables workspace spreadsheets.",
+      "owner": "office",
+      "createdAt": "2026-11-29",
+      "apps": ["web"],
+      "appsComplete": true,
+      "sources": [
+        "packages/utils/src/feature-flags/data.ts",
+        "apps/web/src/lib/office/access.ts"
+      ],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false
+    },
+    {
       "key": "ENABLE_DRIVE",
       "family": "workspace-secret",
       "kind": "workspace-gate",

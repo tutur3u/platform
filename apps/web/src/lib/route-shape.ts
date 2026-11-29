@@ -116,6 +116,7 @@ export const WORKSPACE_CHILD_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'models',
   'notes',
   'notifications',
+  'office',
   'personal-journal',
   'pipelines',
   'polls',

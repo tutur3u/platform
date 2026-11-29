@@ -159,18 +159,21 @@ function collectOwnedApiRoutesByApp({ rootDir = ROOT_DIR } = {}) {
   return routesByApp;
 }
 
-// CLI-only registrations name reserved local paths or external Upskii routes.
-const UPSKII_CLI_OWNERS = new Set([
-  'upskii-admin',
-  'upskii-app',
-  'upskii-auth',
+// CLI-only registrations name reserved local paths or routes served by an
+// external host. Each external owner is bound to the client files that may
+// call it.
+const EXTERNAL_CLI_OWNERS = new Map([
+  ['upskii-admin', 'packages/sdk/src/cli/upskii/'],
+  ['upskii-app', 'packages/sdk/src/cli/upskii/'],
+  ['upskii-auth', 'packages/sdk/src/cli/upskii/'],
+  ['ieeai-showcase', 'packages/sdk/src/cli/ieeai-edufest.ts'],
 ]);
 
 function hasCliRouteOwner(entry, rootDir) {
   if (entry.status === 'external') {
+    const clientScope = EXTERNAL_CLI_OWNERS.get(entry.canonicalApp);
     return (
-      UPSKII_CLI_OWNERS.has(entry.canonicalApp) &&
-      entry.clientFile.startsWith('packages/sdk/src/cli/upskii/')
+      clientScope !== undefined && entry.clientFile.startsWith(clientScope)
     );
   }
 

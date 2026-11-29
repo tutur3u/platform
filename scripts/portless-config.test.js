@@ -161,7 +161,13 @@ test('satellite runtime defaults keep Portless origins in local redirects', () =
     path.join(repoRoot, 'apps/web/src/proxy.ts'),
     'utf8'
   );
-  assert.match(webProxySource, /\?\s*BASE_URL/u);
+  const webOriginSource = fs.readFileSync(
+    path.join(repoRoot, 'apps/web/src/lib/web-app-origin.ts'),
+    'utf8'
+  );
+  assert.match(webProxySource, /designAuthOptions\(WEB_APP_URL,/u);
+  assert.match(webOriginSource, /WEB_APP_URL\s*=\s*isDev\s*\?\s*BASE_URL/u);
+  assert.doesNotMatch(webOriginSource, /http:\/\/localhost:\$\{PORT\}/u);
   assert.doesNotMatch(webProxySource, /http:\/\/localhost:\$\{PORT\}/u);
 
   const novaNavigationSource = fs.readFileSync(

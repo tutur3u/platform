@@ -174,11 +174,8 @@ export function GuestVerificationClient({
       </div>
 
       {activeOverrides.length > 0 ? (
-        <Alert
-          role="status"
-          className="border-dynamic-yellow/40 bg-dynamic-yellow/10 text-foreground"
-        >
-          <AlertTriangle className="size-4 text-dynamic-yellow" />
+        <Alert role="status" variant="warning">
+          <AlertTriangle className="size-4" />
           <AlertTitle>{t('active_banner_title')}</AlertTitle>
           <AlertDescription>
             {t('active_banner_description', { count: activeOverrides.length })}
@@ -401,7 +398,7 @@ export function GuestVerificationClient({
               <TableBody>
                 {initialStatus.audit.map((entry) => (
                   <TableRow key={String(entry.id)}>
-                    <TableCell className="whitespace-nowrap text-xs">
+                    <TableCell className="whitespace-nowrap">
                       {formatUtc(entry.occurredAt)}
                     </TableCell>
                     <TableCell>
@@ -413,7 +410,7 @@ export function GuestVerificationClient({
                         {t(`action_${entry.action}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell>
                       <span>{t(`product_${entry.product}`)}</span>
                       {' / '}
                       <span>{t(`scope_${entry.scope}`)}</span>
@@ -423,16 +420,14 @@ export function GuestVerificationClient({
                         </div>
                       ) : null}
                     </TableCell>
-                    <TableCell className="text-xs">
-                      {entry.actorEmail}
-                    </TableCell>
-                    <TableCell className="max-w-xs break-words text-xs">
+                    <TableCell>{entry.actorEmail}</TableCell>
+                    <TableCell className="max-w-xs break-words">
                       {entry.reason}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">
+                    <TableCell className="whitespace-nowrap">
                       {formatUtc(entry.expiresAt)}
                     </TableCell>
-                    <TableCell className="text-xs">{entry.client}</TableCell>
+                    <TableCell>{entry.client}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

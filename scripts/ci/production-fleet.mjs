@@ -92,12 +92,7 @@ export const PRODUCTION_FLEET = {
     'vercel-production.yaml deploy-deploy-coordinator'
   ),
 
-  worlds: special(
-    'vercel-production.yaml deploy-worlds-cloudflare',
-    null,
-    'worlds-cloudflare.yaml',
-    'vercel-production.yaml'
-  ),
+  worlds: held('coordination signer rollout pending', 'Worlds release owner'),
 
   lettin: held('R2 timeout fix pending qualification', 'Lettin owner'),
   colab: held('dedicated release owner', 'Colab owner'),

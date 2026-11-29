@@ -16,13 +16,15 @@ export function OfficeConflictNotice({ latestHref }: { latestHref: string }) {
     <Alert variant="warning" className="mb-3">
       <TriangleAlert />
       <AlertTitle>{t('title')}</AlertTitle>
-      <AlertDescription className="flex flex-wrap items-center gap-3">
-        <span>{t('description')}</span>
-        <Button asChild variant="outline" size="sm">
-          <a href={latestHref} target="_blank" rel="noopener">
-            {t('open_latest')}
-          </a>
-        </Button>
+      <AlertDescription>
+        <div className="flex flex-wrap items-center gap-3">
+          <span>{t('description')}</span>
+          <Button asChild variant="outline" size="sm">
+            <a href={latestHref} target="_blank" rel="noopener">
+              {t('open_latest')}
+            </a>
+          </Button>
+        </div>
       </AlertDescription>
     </Alert>
   );

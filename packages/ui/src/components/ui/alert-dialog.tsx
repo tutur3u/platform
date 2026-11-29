@@ -130,14 +130,21 @@ function AlertDialogDescription({
 
 function AlertDialogAction({
   className,
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Action> & {
+  variant?: 'default' | 'destructive';
+}) {
   return (
     <AlertDialogPrimitive.Action
       data-slot="button"
-      data-variant="default"
+      data-variant={variant}
       data-size="default"
-      className={cn(buttonVariants(), buttonSlotClassName(), className)}
+      className={cn(
+        buttonVariants({ variant }),
+        buttonSlotClassName(),
+        className
+      )}
       {...props}
     />
   );

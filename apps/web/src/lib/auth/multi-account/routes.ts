@@ -44,6 +44,7 @@ export const WEB_WORKSPACE_ROUTE_SEGMENTS = new Set([
   'models',
   'notes',
   'notifications',
+  'office',
   'personal-journal',
   'pipelines',
   'polls',

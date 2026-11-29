@@ -635,7 +635,7 @@ test('the production app deny-list holds exactly the listed apps and never web',
     ],
     { cwd: repoRoot, encoding: 'utf8' }
   );
-  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track');
+  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track,worlds');
 });
 
 test('an exemption record holds planner publication but not the manual path', (t) => {

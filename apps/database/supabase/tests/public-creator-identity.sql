@@ -1,11 +1,46 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(68);
+select plan(73);
 select is((select creator_id from public.handles where value='local'),'00000000-0000-0000-0000-000000000001'::uuid,'full-schema seed reserves the canonical handle for its actual actor');
 select lives_ok($$select public.update_public_user_profile('00000000-0000-0000-0000-000000000001','{"handle":"local"}')$$,'the existing canonical seed handle remains a valid no-op');
 select is((select count(*) from private.user_profile_change_events where user_id='00000000-0000-0000-0000-000000000001' and field='handle'),1::bigint,'existing-handle no-op adds no quota event to the seeded initial claim');
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000009501'), ('00000000-0000-4000-8000-000000009502');
+set local role supabase_auth_admin;
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000009507');
+reset role;
+select results_eq(
+  $$select user_id from public.platform_user_roles where user_id in ('00000000-0000-4000-8000-000000009501', '00000000-0000-4000-8000-000000009507') and not (enabled or allow_challenge_management or allow_manage_all_challenges or allow_role_management or allow_workspace_creation or allow_discord_integrations) order by user_id$$,
+  $$values ('00000000-0000-4000-8000-000000009501'::uuid), ('00000000-0000-4000-8000-000000009507'::uuid)$$,
+  'database and Auth admins seed disabled roles during signup');
+select throws_ok(
+  $$update public.platform_user_roles set enabled = true, allow_role_management = true where user_id = '00000000-0000-4000-8000-000000009507'$$,
+  '42501', 'Platform role writes require a server role', 'the signup exception does not admit direct elevation');
+select throws_ok(
+  $$do $attempt$
+    begin
+      set local role supabase_auth_admin;
+      update public.platform_user_roles set enabled = true, allow_role_management = true
+      where user_id = '00000000-0000-4000-8000-000000009507';
+    end
+  $attempt$;$$,
+  '42501', null, 'Auth admin cannot directly elevate a seeded role');
+reset role;
+set local role authenticated;
+select throws_ok(
+  $$update public.platform_user_roles set enabled = true where user_id = '00000000-0000-4000-8000-000000009507'$$,
+  '42501', null, 'authenticated cannot enable a seeded role');
+reset role;
+select throws_ok(
+  $$do $attempt$
+    begin
+      set local role anon;
+      insert into public.platform_user_roles(user_id, enabled)
+      values ('00000000-0000-4000-8000-000000009507', false);
+    end
+  $attempt$;$$,
+  '42501', null, 'anon cannot write even a disabled role');
+reset role;
 insert into public.users(id) values ('00000000-0000-4000-8000-000000009501'), ('00000000-0000-4000-8000-000000009502') on conflict do nothing;
 select ok(not has_function_privilege('anon','public.update_public_user_profile(uuid,jsonb)','EXECUTE'),'anonymous users cannot forge a profile actor');
 select ok(not has_function_privilege('authenticated','public.update_public_user_profile(uuid,jsonb)','EXECUTE'),'authenticated clients cannot forge a profile actor');

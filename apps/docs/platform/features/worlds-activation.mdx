@@ -60,8 +60,15 @@ bindings for its release scope.
 `workers.dev`, empty routes and cron schedules, and both runtime flags set
 to `false`.
 
-The production planner can select Worlds on `production`. A direct dispatch
-also requires the exact current production SHA. Before the first publication,
+The production planner holds Worlds while the coordination signer rollout is
+pending. The P3D activation bundle removes the Worlds exclusion and exemption
+from `tuturuuu.ci.ts` and restores its publisher in the production fleet registry
+after the `TUTURUUU_APP_COORDINATION_SECRET` rollout. The planner still selects
+deploy-coordinator when its deployment is due. Planner coverage lives in
+`scripts/ci/resolve-production-targets.test.js`.
+
+A direct dispatch requires the exact current production SHA and publication
+admission. Before the first publication,
 provision the `worlds-production` GitHub environment with required reviewers
 and a deployment branch rule allowing only `production`. The environment needs
 `WORLDS_CLOUDFLARE_API_TOKEN` with Worker publication and settings readback

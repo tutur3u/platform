@@ -22,7 +22,11 @@
   "apps/database/scripts/": ["apps/web"],
   "apps/database/supabase/": ["packages/utils"],
   "apps/database/supabase/migrations/": ["apps/web", "packages/meet-core"],
+  "apps/database/supabase/migrations/20261129100100_docs_realtime_pilot.sql": [
+    "apps/docs-realtime"
+  ],
   "apps/devbox-control/src/": ["packages/sdk"],
+  "apps/docs-realtime/": ["apps/web"],
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],
   "apps/drive/start-bridge.config": ["apps/learn"],
   "apps/finance/messages/": ["packages/ui"],
@@ -101,6 +105,7 @@
   "packages/satellite/src/components/command-launcher/": ["packages/ui"],
   "packages/sdk/src/cli/": ["packages/education-core", "packages/wiki-core"],
   "packages/start-bridge/src/": ["packages/internal-api"],
+  "packages/start-bridge/src/core/mounts": ["apps/gateway"],
   "packages/start-bridge/src/next/": ["packages/hive-ui"],
   "packages/supabase/src/": ["apps/storefront", "apps/tools"],
   "packages/supabase/src/next/": ["apps/tanstack-web"],

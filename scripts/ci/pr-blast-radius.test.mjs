@@ -46,11 +46,11 @@ test('a flow path list and a block path list select the same file', () => {
   );
 });
 
-test('calendar-only page avoids 87 of 94 pull_request workflows', () => {
+test('calendar-only page avoids 88 of 95 pull_request workflows', () => {
   const result = runsAvoided(inventory, [CALENDAR_FILE]);
-  assert.equal(result.total, 94);
+  assert.equal(result.total, 95);
   assert.deepEqual(result.started, CALENDAR_STARTS);
-  assert.equal(result.avoided, 87);
+  assert.equal(result.avoided, 88);
   for (const unrelated of [
     'ai-cloudflare.yaml',
     'finance-cloudflare.yaml',

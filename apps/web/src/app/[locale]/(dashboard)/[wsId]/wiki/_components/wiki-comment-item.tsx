@@ -117,14 +117,15 @@ export function WikiCommentItem({
           </DropdownMenu>
         )}
       </div>
-      <WikiMarkdown
-        className={cn(resolved && 'text-muted-foreground')}
-        hrefForPage={wikiPageHrefFactory(target.wikiBase, spaceSlug)}
-        internalPrefixes={[`${target.wikiBase}/`, `${target.assetPrefix}/`]}
-        markdown={comment.body_md}
-        spaceSlug={spaceSlug}
-        variant="compact"
-      />
+      <div className={cn(resolved && 'text-muted-foreground')}>
+        <WikiMarkdown
+          hrefForPage={wikiPageHrefFactory(target.wikiBase, spaceSlug)}
+          internalPrefixes={[`${target.wikiBase}/`, `${target.assetPrefix}/`]}
+          markdown={comment.body_md}
+          spaceSlug={spaceSlug}
+          variant="compact"
+        />
+      </div>
       <WikiCommentDeleteDialog
         busy={remove.isPending}
         onConfirm={() => remove.mutate()}

@@ -12,6 +12,7 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import type { WikiSpaceVisibility } from '@tuturuuu/wiki-core/source';
@@ -141,6 +142,13 @@ export function WikiShareDialog({
                       <Copy aria-hidden className="size-4" />
                     </Button>
                   </div>
+                ) : shareLink.isPending ? (
+                  <LoadingRegion
+                    id="wiki-share-link"
+                    srLabel={t('link_loading')}
+                  >
+                    <Skeleton className="h-5 w-44" />
+                  </LoadingRegion>
                 ) : (
                   <p
                     className="text-muted-foreground text-sm"
@@ -148,11 +156,9 @@ export function WikiShareDialog({
                   >
                     {shareLink.isError
                       ? t('link_load_failed')
-                      : shareLink.isPending
-                        ? t('link_loading')
-                        : hasLink
-                          ? t('link_active')
-                          : t('link_none')}
+                      : hasLink
+                        ? t('link_active')
+                        : t('link_none')}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">

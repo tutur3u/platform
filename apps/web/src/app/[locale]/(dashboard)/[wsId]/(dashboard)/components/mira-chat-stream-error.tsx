@@ -35,7 +35,7 @@ export function MiraChatStreamError({
           type="button"
           variant="outline"
           size="sm"
-          className="min-h-11 shrink-0 gap-1.5 sm:min-h-8"
+          className="min-h-11 shrink-0 sm:min-h-8"
           onClick={onRetry}
         >
           <RotateCcw aria-hidden className="size-3.5" />
@@ -46,7 +46,7 @@ export function MiraChatStreamError({
         type="button"
         variant="ghost"
         size="icon"
-        className="size-11 shrink-0 text-muted-foreground sm:size-8"
+        className="size-11 shrink-0 sm:size-8"
         aria-label={t('dismiss')}
         onClick={onDismiss}
       >
