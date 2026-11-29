@@ -77,61 +77,60 @@ export function filterDashboardNavigationLinks<
       ? { ...link, preferenceArchivedItems: archivedItems }
       : link;
 
-    if (linkWithArchivedItems.requiredWorkspaceTier) {
+    let resolvedLink = linkWithArchivedItems;
+
+    if (resolvedLink.requiredWorkspaceTier) {
       const meetsTier = meetsAnyTierRequirement(
         currentTier,
-        linkWithArchivedItems.requiredWorkspaceTier.requiredTier
+        resolvedLink.requiredWorkspaceTier.requiredTier
       );
 
       if (!meetsTier) {
-        if (linkWithArchivedItems.requiredWorkspaceTier.alwaysShow) {
-          return [
-            {
-              ...linkWithArchivedItems,
-              tempDisabled: !isTuturuuuEmployee,
-            } as T,
-          ];
+        if (resolvedLink.requiredWorkspaceTier.alwaysShow) {
+          resolvedLink = {
+            ...resolvedLink,
+            tempDisabled: !isTuturuuuEmployee,
+          } as T;
+        } else if (!isTuturuuuEmployee) {
+          return [];
         }
-
-        return isTuturuuuEmployee ? [linkWithArchivedItems] : [];
-      }
-
-      return [
-        {
-          ...linkWithArchivedItems,
+      } else {
+        resolvedLink = {
+          ...resolvedLink,
           requiredWorkspaceTier: undefined,
-        } as T,
-      ];
+        } as T;
+      }
     }
 
-    if (linkWithArchivedItems.children?.length) {
+    if (resolvedLink.children?.length) {
       const filteredChildren = filterDashboardNavigationLinks(
-        linkWithArchivedItems.children,
+        resolvedLink.children,
         options
       );
       const hasContent = filteredChildren.some((child) => child !== null);
 
-      if (!hasContent) return [];
+      if (!hasContent && !resolvedLink.tempDisabled) return [];
 
       if (
+        !resolvedLink.tempDisabled &&
         options.flattenSingleChild &&
-        linkWithArchivedItems.children.length === 1
+        resolvedLink.children.length === 1
       ) {
         return filterDashboardNavigationLinks(
-          [linkWithArchivedItems.children[0] as T],
+          [resolvedLink.children[0] as T],
           options
         );
       }
 
       return [
         {
-          ...linkWithArchivedItems,
+          ...resolvedLink,
           children: filteredChildren,
         } as T,
       ];
     }
 
-    return [linkWithArchivedItems as T];
+    return [resolvedLink as T];
   });
 
   return removeConsecutiveNulls(filtered as (T | null | undefined)[]);
