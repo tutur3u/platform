@@ -177,6 +177,7 @@ describe('verifySnsEnvelope', () => {
     await expect(verifySnsEnvelope(envelope)).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(new URL(TEST_SIGNING_CERT_URL), {
       redirect: 'manual',
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -205,6 +206,7 @@ describe('verifySnsEnvelope', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch).toHaveBeenCalledWith(new URL(TEST_SIGNING_CERT_URL), {
         redirect: 'manual',
+        signal: expect.any(AbortSignal),
       });
       expect(text).not.toHaveBeenCalled();
     }

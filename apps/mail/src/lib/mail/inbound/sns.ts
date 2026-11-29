@@ -1,6 +1,9 @@
 import { createVerify } from 'node:crypto';
+import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import type { SesNotification, SnsEnvelope } from './types';
 
+const SNS_CERT_FETCH_TIMEOUT_MS = 5_000;
+const SNS_CERT_MAX_BYTES = 16 * 1024;
 const SNS_SIGNING_CERT_PATH_REGEX =
   /^\/SimpleNotificationService-([A-Za-z0-9]+)\.pem$/u;
 const SNS_TOPIC_ARN_REGEX =
@@ -107,10 +110,26 @@ export async function verifySnsEnvelope(envelope: SnsEnvelope) {
     return false;
   }
 
-  const certificate = await fetch(signingCertUrl, { redirect: 'manual' }).then(
-    (response) =>
-      response.type !== 'opaqueredirect' && response.ok ? response.text() : null
-  );
+  const certificate = await fetch(signingCertUrl, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(SNS_CERT_FETCH_TIMEOUT_MS),
+  })
+    .then(async (response) => {
+      if (response.type === 'opaqueredirect' || !response.ok) return null;
+      if (response.headers && 'body' in response) {
+        const bytes = await readBoundedResponseBytes({
+          response,
+          maxBytes: SNS_CERT_MAX_BYTES,
+          tooLargeMessage: 'sns_certificate_too_large',
+        });
+        return new TextDecoder().decode(bytes);
+      }
+      const text = await response.text();
+      return Buffer.byteLength(text, 'utf8') <= SNS_CERT_MAX_BYTES
+        ? text
+        : null;
+    })
+    .catch(() => null);
 
   if (!certificate) {
     return false;
