@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 986,
+    "total": 989,
     "categories": {
-      "api": 768,
+      "api": 771,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 974 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 977 }
   },
   "routes": [
     {
@@ -5006,6 +5006,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/documents/context",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/documents",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/route.ts",
       "category": "api",
@@ -6080,6 +6088,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/office/assist/[id]",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/assist/[id]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/office/context",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/context/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

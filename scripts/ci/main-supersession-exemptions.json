@@ -12,6 +12,7 @@
   "devbox-control-cloudflare.yaml": "Production deployment shares the workflow.",
   "discord-python-ci.yml": "The Discord Modal deployment workflow consumes this result.",
   "docker-setup-check.yaml": "The Docker runtime is paused.",
+  "docs-app-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
   "e2e-tests.yaml": "The legacy E2E runtime is paused.",
   "external-internal-packages.yaml": "Path-filtered package compatibility retains exact-push evidence without a dispatch entry point.",
   "lettin-cloudflare.yaml": "Production deployment and schema admission share the workflow.",
@@ -27,9 +28,12 @@
   "public-schema-guard.yaml": "The schema audit checks the individual push against its original base.",
   "release-sdk-dev.yaml": "The npm dev channel publishes under an ordered release lock.",
   "rust-backend.yml": "The paused Rust and TanStack workflow contains Cloudflare deployment.",
+  "sheets-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
+  "slides-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
   "supabase-baseline.yaml": "Database baseline validation shares the workflow with image seed operations.",
   "supabase-staging.yaml": "Staging migrations and exact-SHA markers require ordered delivery.",
   "tanstack-route-manifest.yaml": "The legacy TanStack runtime is paused.",
   "vault-witness-cloudflare.yaml": "Publication pins the exact artifact run.",
+  "wiki-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
   "worlds-cloudflare.yaml": "Production deployment shares the workflow."
 }

@@ -144,7 +144,7 @@ suspension lookup failures stop access before workspace reads.
   permissions and user-suspension checks. Extend
   the latest definition of `private.cross_app_internal_app_names()` in an
   additive SQL migration with an exact rollback. Use the Wiki migration
-  `20261129212000_wiki_cross_app_token_audience.sql` as the shape. Preserve
+  `20261130001501_wiki_cross_app_token_audience.sql` as the shape. Preserve
   grants and existing audiences, and coordinate the version and target list
   with the other satellite owners. The app's auth key must be present before its
   subdomain handoff is enabled.

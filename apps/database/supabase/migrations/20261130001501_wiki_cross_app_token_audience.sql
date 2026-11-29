@@ -1,5 +1,5 @@
 -- Register Wiki as a first-party cross-app token audience.
--- Rollback: apps/database/rollbacks/20261129212000_wiki_cross_app_token_audience.rollback.sql
+-- Rollback: apps/database/rollbacks/20261130001501_wiki_cross_app_token_audience.rollback.sql
 
 set lock_timeout = '5s';
 set statement_timeout = '60s';

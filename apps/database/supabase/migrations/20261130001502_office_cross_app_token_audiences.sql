@@ -1,6 +1,6 @@
 -- Register Docs, Slides and Sheets as first-party cross-app token audiences.
 -- The function replaces the whole list, so it keeps every earlier audience.
--- Rollback: apps/database/rollbacks/20261129212001_office_cross_app_token_audiences.rollback.sql
+-- Rollback: apps/database/rollbacks/20261130001502_office_cross_app_token_audiences.rollback.sql
 
 set lock_timeout = '5s';
 set statement_timeout = '60s';
