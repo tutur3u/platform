@@ -221,6 +221,33 @@ describe('flashcards', () => {
     ]);
   });
 
+  it('refuses an attendee flipping a revealed card back to the front', () => {
+    // The room side moves only when a host reveals or hides it. An attendee
+    // has no local side and cannot write flipped: false over a host reveal.
+    const set = action(room(), host, {
+      kind: 'flashcards.set',
+      cards: [{ front: 'Front', back: 'Back' }],
+    });
+    const cardId = set.state.liveActivities?.flashcards.cards[0]?.id;
+    const revealed = action(set.state, host, {
+      kind: 'flashcards.show',
+      cardId,
+      index: 0,
+      flipped: true,
+    });
+    expect(revealed.state.liveActivities?.flashcards.flipped).toBe(true);
+    const flipBack = action(revealed.state, guest, {
+      kind: 'flashcards.show',
+      cardId,
+      index: 0,
+      flipped: false,
+    });
+    expect(flipBack.reply).toMatchObject(error('permission_denied'));
+    expect(flipBack.state).toBe(revealed.state);
+    expect(flipBack.state.liveActivities?.flashcards.flipped).toBe(true);
+    expect(flipBack.broadcast).toEqual([]);
+  });
+
   it('refuses a reveal for a card that a newer deck replaced at that position', () => {
     const save = (state: MeetRoomSnapshot, back: string) =>
       action(state, host, {

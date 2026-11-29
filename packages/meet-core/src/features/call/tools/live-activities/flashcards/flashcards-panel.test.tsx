@@ -186,6 +186,31 @@ it('shows a participant the back only once the host reveals it', () => {
   expect(screen.queryByText('Keeps equal keys in order')).toBeNull();
 });
 
+it('keeps an attendee on the revealed side while self-study is closed', () => {
+  renderPanel(FlashcardsPanel, false);
+  room({
+    snapshot: {
+      flashcards: {
+        cards: [deck[0]!, fronts[1]!],
+        index: 0,
+        flipped: true,
+        study: false,
+      },
+    },
+  });
+  const card = screen.getByTestId('flashcard');
+  expect(card.dataset.side).toBe('back');
+  expect(screen.getByText(`${t.back}: Keeps equal keys in order`)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: t.flip })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: new RegExp(t.reveal) })
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: new RegExp(t.hide) })).toBeNull();
+  fireEvent.click(card);
+  expect(card.dataset.side).toBe('back');
+  expect(sent()).toEqual([]);
+});
+
 it('toggles a card that another connection of this person marked', () => {
   renderPanel(FlashcardsPanel, false);
   const store = room({
