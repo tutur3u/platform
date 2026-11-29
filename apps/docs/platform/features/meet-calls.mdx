@@ -638,7 +638,9 @@ otherwise, and stays "Untitled meeting" when neither exists. The title is stored
 as the meeting name like any other, so calendar events, notes and transcripts show
 it unchanged. The untitled label is rendered per viewer, see
 [Default meeting names](#default-meeting-names). The host
-can rename it inline on the pre-join stage or from the in-call title. The ended
+can rename it inline on the pre-join stage; the host or a co-host can rename it
+from the in-call title or a meetings list, see
+[Renaming a meeting](#renaming-a-meeting). The ended
 screen's New meeting button gets the saved name too. The meeting name is
 stripped of control and format characters and whitespace-collapsed both when the
 host name is read and in the create API, since a client can send any name. The Mira
@@ -670,6 +672,35 @@ Regression coverage: `meeting-entry.test.tsx` and `host-name.test.ts`.
 Regression coverage: `meeting-display-name.test.ts` and
 `guest-join.test.tsx` under `packages/meet-core/src/features/call`, and
 `meetings-home.test.tsx` under `apps/meet/src/app/[locale]/[wsId]/meetings`.
+
+### Renaming a meeting
+
+- Rule: the meeting's host (its creator) and a co-host (a workspace admin in
+  the meeting's workspace) may rename it, from the pencil beside the in-call
+  title or from **Edit** in a meetings list row. Other participants, guests
+  and members without admin rights are refused by the server (403), and the
+  list explains the refusal instead of a generic failure.
+- Validation: the name is trimmed, must not be empty and is at most 255
+  characters (`MEETING_NAME_MAX_LENGTH`, equal to the room's
+  `MEET_TITLE_MAX_LENGTH`). Requests over 4 KiB are rejected.
+- Live sync: the Meet title route stores the name and then announces it to the
+  live room through the room service (`room.title.set`), so a rename from a
+  list reaches everyone in the call. The renaming call also announces it over
+  its own socket. A room that cannot be reached keeps the stored rename; people
+  who join later read the stored name.
+- Lists: a rename changes only the name. A blank time field keeps the stored
+  time (renaming never moves a meeting), and a stored untitled default shows as
+  an empty field with a localized placeholder.
+- Surfaces: Meet's in-call header, the Meet meetings list, and the Web
+  meetings API (`PUT /api/v1/workspaces/{wsId}/meetings/{meetingId}`), which
+  allows the creator or a workspace admin and keeps the stored time when none
+  is sent.
+
+Regression coverage: `apps/meet/src/app/api/meet-call/[meetingId]/title/route.test.ts`,
+`meeting-manage-dialogs.test.tsx` under `apps/meet/src/app/[locale]/[wsId]/meetings/components`,
+`rename.test.ts` under `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]`,
+`room-title.test.ts` and `room-controls.test.ts` under `packages/realtime/src/meet`,
+and `room-do-workspace-defaults.test.ts` under `apps/meet-realtime/src`.
 
 Known chrome follow-ups, not yet done: the playback volume range still uses a
 native input, the title and share-option buttons keep their hand-written hover
@@ -2108,6 +2139,77 @@ Regression coverage: `settings-roundtrip.test.ts` under
 state echo for every registered tool id, plus each failure), `room-do-settings.test.ts`
 under `apps/meet-realtime/src` (the real room object), and
 `default-activity-setting.test.tsx` (the control, by pointer and keyboard).
+
+### Workspace meeting defaults
+
+Scope: every meeting in a workspace, in Meet. Managed on
+`/{workspace}/settings` (**Meeting defaults**), which appears in the sidebar
+only for members with `manage_workspace_settings`; the API checks the same
+permission.
+
+- Presets: waiting room, guests without an account, invite link details,
+  viewer mode, room size, microphone/camera/screen locks, activity visibility,
+  Follow and Summon, keeping chat, sharing notes (during and after), sharing
+  recordings and participant recording. They are the host's own room settings;
+  per-person overrides, event mode, join QR, programming and closing a room to
+  new joins stay per meeting.
+- Room Mira: a workspace switch (on by default). Off, room Mira reads as
+  unavailable in the workspace's meetings, so no one can turn it on; an
+  unreadable setting also reads as off.
+- Resolution order: meeting override, then workspace default, then platform
+  default. A preset the host changed in a call is an override for that
+  meeting. A workspace only stores presets that differ from the platform;
+  setting one back follows the platform again.
+- Existing meetings: realtime tokens carry the workspace's defaults and a
+  revision that increases on every save. A room applies a new revision when
+  someone connects or the Meet server calls it, to presets its host has not
+  changed; a preset the workspace removed returns to the platform default.
+  Rooms from before workspace defaults treat the presets they already hold as
+  chosen. Ended rooms do not change.
+- Plan limits still apply: room size stays within the room's plan capacity,
+  viewer mode needs a class plan and note sharing needs Meet AI. A preset an
+  earlier token could not apply is added when a token that may apply it
+  connects.
+- Storage: `private.workspace_meet_settings` (service-only, RLS, bounded JSON,
+  revision trigger). A failed read never blocks joining; the room keeps the
+  presets it holds.
+
+Regression coverage: `room-workspace-defaults.test.ts` under
+`packages/realtime/src/meet` (resolution order, removal, legacy rooms, plan
+gates), `room-do-workspace-defaults.test.ts` under `apps/meet-realtime/src`
+(the real room object), `call-session.test.ts` (token signing),
+`settings.test.ts` and `workspace-meet-settings-page.test.tsx` under
+`packages/meet-core/src/features/workspace-settings`, `route.test.ts` under
+`apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings` (permission,
+validation, size), `room-mira-authority.test.ts` (the Mira switch),
+`page-model.server.test.ts` (page access) and
+`apps/database/supabase/tests/meet-workspace-settings.sql`.
+
+### Opening room links in the app
+
+Scope: Meet room links (`/r/{code}`) opened in a phone browser.
+
+- On iOS and Android, a room link that opened in the browser offers **Open in
+  app** or **Continue in browser**. The choice is remembered on the device:
+  Continue in browser hides the offer; Open in app opens later room links in
+  the app directly, with Continue in browser available while it opens.
+- Android opens the app by package (`com.tuturuuu.app.mobile`) and falls back
+  to the same page with `native=0`. iOS follows the universal link
+  `https://tuturuuu.com/meet/r/{code}`, which only fires across domains, so the
+  offer is not shown on `tuturuuu.com` itself, where the system already chose
+  the browser.
+- Escape hatch: any link with `native=0`, `openInBrowser=1` or the other
+  opt-out parameters the app recognizes stays in the browser and shows no
+  offer. The iOS association claims only room links under `/meet`; other Meet
+  pages stay in the browser. Android App Links still claim every `/meet` page,
+  so the app hands a Meet page it cannot open back to the browser.
+- Desktop browsers get no offer: no desktop app registers a handler for Meet
+  links.
+
+Regression coverage: `open-in-app.test.ts` and `open-in-app-choice.test.tsx`
+under `packages/meet-core/src/features/call`, `apple-app-site-association.test.ts`
+under `apps/web/src/__tests__`, and `deep_links_test.dart` under
+`apps/mobile/test/core/router`.
 
 ### Automatic admission of signed-in people
 
