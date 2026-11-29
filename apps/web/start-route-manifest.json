@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 991,
+    "total": 996,
     "categories": {
-      "api": 773,
+      "api": 778,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 979 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 984 }
   },
   "routes": [
     {
@@ -2270,6 +2270,30 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/admin/meet/event-rooms/[slug]/archive",
+      "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/[slug]/archive/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/admin/meet/event-rooms/[slug]",
+      "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/[slug]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/admin/meet/event-rooms",
+      "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/admin/qa/test-users/[userId]",
       "source": "apps/web/src/app/api/v1/admin/qa/test-users/[userId]/route.ts",
       "category": "api",
@@ -3590,6 +3614,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/meet/event-rooms/[slug]/join",
+      "source": "apps/web/src/app/api/v1/meet/event-rooms/[slug]/join/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/meet/plans/[planId]/availability",
       "source": "apps/web/src/app/api/v1/meet/plans/[planId]/availability/route.ts",
       "category": "api",
@@ -4008,6 +4040,14 @@
     {
       "pattern": "/api/v1/realtime/documents/checkpoint",
       "source": "apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/realtime/meet/event-room-policy",
+      "source": "apps/web/src/app/api/v1/realtime/meet/event-room-policy/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

@@ -850,6 +850,36 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/admin/meet/event-rooms/{slug}/archive",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/[slug]/archive/route.ts",
+    "sourceSha256": "0303e562410aa8906598c493c8ad996ea4de195f5ec40c3685567c84a32e788d",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/admin/meet/event-rooms/{slug}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/[slug]/route.ts",
+    "sourceSha256": "d7ec29f9a8ce67a700b526b37ba372fe40c5dd716d6d62b82ad0b086f3412500",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/admin/meet/event-rooms",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/route.ts",
+    "sourceSha256": "04165f30b9f0cf58c4608b331d3f6763f067219c389b846a35b36517f918419c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/admin/qa/test-users/{userId}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -2500,6 +2530,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/meet/event-rooms/{slug}/join",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/meet/event-rooms/[slug]/join/route.ts",
+    "sourceSha256": "0a3c859dfc0b97c866326ee9c5f864aceb2ab3ebe1ab322ccdda4c2121902c6f",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/meet/plans/{planId}/availability",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -3025,6 +3065,16 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts",
     "sourceSha256": "2b4dc11379760e28d930f7838c13b9b6258b093b167bcfbd917367ee8670970c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/realtime/meet/event-room-policy",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/realtime/meet/event-room-policy/route.ts",
+    "sourceSha256": "9d1fb249c49ddafb1b098c81cd84d55bd08414d6fd004f217f5814a1d4a6c0ec",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5234,7 +5284,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/costs/route.ts",
-    "sourceSha256": "d71e05754068de623ee0e3309513372753a42599a843891d94326ec98c5bd877",
+    "sourceSha256": "419f1c7ef428fb0549f93a047c26d5c41e5a9f6172f08e7c782d1f8a8ddd2dcf",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5244,7 +5294,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token/route.ts",
-    "sourceSha256": "75b97bd38cca9f9d8f726640ab1975ee25f27c382c85198a10adf6390c1751ee",
+    "sourceSha256": "6fcef0250f45b26d362b9387968e7252796f7cb02d5efb86c3cc4ed759479346",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5314,7 +5364,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/review/route.ts",
-    "sourceSha256": "51e11dc185c7cef0f160b591e2ba6cf4d8d37c932cf1bff957b66e2834db8ebc",
+    "sourceSha256": "d2b2a1b46af1612fac1d02244ea406e0dd485a90b3051614b5a48f9655f8609e",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

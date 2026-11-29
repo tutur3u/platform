@@ -662,6 +662,21 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/admin/meet/event-rooms/[slug]/archive"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/admin/meet/event-rooms/[slug]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/admin/meet/event-rooms"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/admin/qa/test-users/[userId]"
     },
     {
@@ -1292,6 +1307,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/meet/event-rooms/[slug]/join"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/meet/plans/[planId]/availability"
     },
     {
@@ -1553,6 +1573,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/realtime/documents/checkpoint"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/realtime/meet/event-room-policy"
     },
     {
       "family": "api-core",
