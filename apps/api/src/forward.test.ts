@@ -3,7 +3,7 @@ import {
   CLOUDFLARE_ORIGIN_AUTH_HEADER,
   resolveClientIp,
 } from '@tuturuuu/utils/abuse-protection/client-ip';
-import { FORWARD_HOP } from './forward';
+import { FORWARD_HOP, forwardToRetainedOrigin } from './forward';
 import { createApi } from './pipeline';
 import { endpoints } from './routes';
 
@@ -249,4 +249,56 @@ test('forwarding refuses a missing/weak key or invalid Cloudflare client IP', as
     ).status
   ).toBe(503);
   expect(forwarded).toBe(0);
+});
+
+test.each([
+  ['multiple leading slashes', '//fixture.invalid/path'],
+  ['backslash', '/api\\path'],
+  ['leading encoded slash', '/%2Ffixture'],
+  ['leading encoded backslash', '/%5cfixture'],
+  ['raw CRLF', '/api\r\npath'],
+  ['encoded path CRLF', '/api%0d%0Apath'],
+  ['encoded query CRLF', '/api?q=%0D%0a'],
+])('retained forwarding rejects %s without fetching', async (_label, path) => {
+  const incoming = request(path);
+  // Exercise the raw-input guard even if Request canonicalizes the fixture URL.
+  Object.defineProperty(incoming, 'url', {
+    value: `https://public.invalid${path}`,
+  });
+  let calls = 0;
+  await expect(
+    forwardToRetainedOrigin(
+      incoming,
+      {
+        RETAINED_API_ORIGIN: 'https://retained.invalid',
+        TRUSTED_PROXY_ORIGIN_SECRET: secret,
+      },
+      incoming.signal,
+      async () => {
+        calls++;
+        return new Response();
+      }
+    )
+  ).rejects.toMatchObject({ status: 400 });
+  expect(calls).toBe(0);
+});
+
+test('retained forwarding preserves safe path and query on the canonical origin', async () => {
+  const path = '/api/items/a%2Fb//child?q=%2f&q=a+b&flag';
+  const incoming = request(path);
+  let target: string | undefined;
+  const response = await forwardToRetainedOrigin(
+    incoming,
+    {
+      RETAINED_API_ORIGIN: 'https://RETAINED.invalid:443',
+      TRUSTED_PROXY_ORIGIN_SECRET: secret,
+    },
+    incoming.signal,
+    async (outgoing) => {
+      target = outgoing.url;
+      return new Response(null, { status: 204 });
+    }
+  );
+  expect(response.status).toBe(204);
+  expect(target).toBe(`https://retained.invalid${path}`);
 });

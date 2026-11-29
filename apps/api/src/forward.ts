@@ -47,7 +47,20 @@ export async function forwardToRetainedOrigin(
       'Retained origin must bypass public routing'
     );
   }
-  const target = new URL(incoming.pathname + incoming.search, origin);
+  if (
+    /^\/(?:\/|%2f|%5c)/iu.test(incoming.pathname) ||
+    /^[^?#]*\\/u.test(request.url) ||
+    /[\r\n\t]/u.test(request.url) ||
+    /%0[ad]/iu.test(incoming.pathname + incoming.search)
+  ) {
+    throw new ApiError('bad_request', 400, 'Invalid forwarding URL');
+  }
+  const target = new URL(origin.origin);
+  target.pathname = incoming.pathname;
+  target.search = incoming.search;
+  if (target.origin !== origin.origin) {
+    throw new ApiError('unavailable', 503, 'Retained origin mismatch');
+  }
   const proof = createOriginClientIpProof({
     ip: request.headers.get('cf-connecting-ip') ?? '',
     secret: env.TRUSTED_PROXY_ORIGIN_SECRET?.trim() ?? '',

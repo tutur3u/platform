@@ -3,7 +3,7 @@ import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
 import { mastermindRedirect } from './mastermind-redirect';
 import { isWebOwnedMountPath } from './mount-web-paths';
-import { withOriginAuth } from './origin-ip-proof';
+import { hasAmbiguousOriginPath, originRequest } from './origin-request';
 import { serviceWorkerScriptRefusal } from './service-worker-scripts';
 import {
   HOP_HEADER,
@@ -231,38 +231,6 @@ function chooseOrigin(
   // A route that names an optional origin (for example the marketing assets)
   // falls back to the web families while that origin is not configured.
   return { url: resolveOrigin(env, manifest, match.origin), flagged: false };
-}
-
-const FORWARDED_HOST = 'x-forwarded-host';
-const FORWARDED_PROTO = 'x-forwarded-proto';
-
-/**
- * The origin request. Client-supplied X-Forwarded-Host/-Proto never reach the
- * origin: the gateway states the public host itself, so an origin that trusts
- * these headers (the marketing Worker) builds public URLs, never spoofed ones.
- * A client-sent origin proof never passes: only web families receive one.
- */
-function originRequest(
-  request: Request,
-  origin: URL,
-  publicHost: string | undefined
-) {
-  const incoming = new URL(request.url);
-  const target = new URL(`${incoming.pathname}${incoming.search}`, origin);
-  const outgoing = new Request(target, request);
-  outgoing.headers.set(HOP_HEADER, '1');
-  for (const name of [...outgoing.headers.keys()]) {
-    if (name.toLowerCase().startsWith('x-vercel-'))
-      outgoing.headers.delete(name);
-  }
-  withOriginAuth(outgoing.headers, null);
-  outgoing.headers.delete(FORWARDED_HOST);
-  outgoing.headers.delete(FORWARDED_PROTO);
-  if (publicHost) {
-    outgoing.headers.set(FORWARDED_HOST, publicHost);
-    outgoing.headers.set(FORWARDED_PROTO, 'https');
-  }
-  return outgoing;
 }
 
 const NO_FOLLOW = { redirect: 'manual' } as const;
@@ -572,6 +540,9 @@ export function createHandler(deps: HandlerDeps) {
         ? dispatchWebFamily(request, family, env)
         : plain(503, 'gateway web family unavailable');
     }
+
+    if (hasAmbiguousOriginPath(request))
+      return plain(400, 'invalid gateway forwarding URL');
 
     const reason = bypassReason(request, match);
     if (reason) {
