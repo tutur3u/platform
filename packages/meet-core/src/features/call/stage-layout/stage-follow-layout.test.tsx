@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
-import type { MeetStageLayoutSnapshot } from '@tuturuuu/realtime/meet';
+import {
+  MEET_NAVIGATION_MAX_TARGETS,
+  type MeetStageLayoutSnapshot,
+} from '@tuturuuu/realtime/meet';
 import { NextIntlClientProvider } from 'next-intl';
 import { useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
-import type { NavigationEvent } from '../components/room-navigation-policy';
+import {
+  FOLLOW_UPDATE_GAP_MS,
+  type NavigationEvent,
+} from '../components/room-navigation-policy';
 import type { MeetRoomController } from '../lib/room-controller';
 import { paneLeaves } from './layout-model';
 import { useActivityPresentation } from './use-activity-presentation';
@@ -334,6 +340,47 @@ it('shares the leader’s arrangement and brings late joiners in with it', () =>
   expect(requestNavigation).toHaveBeenLastCalledWith({
     mode: 'follow',
     targets: ['late'],
+    view: { surface: 'tool', toolId: 'live-qa' },
+    layout: stage.snapshot,
+  });
+});
+
+it('paces Follow starts for 250 late joiners across two frames', () => {
+  vi.useFakeTimers();
+  selfUserId = 'leader';
+  role = 'host';
+  const view = render(tree());
+  act(() => stage.open('tool:live-qa'));
+  act(() => nav.startLeading('everyone'));
+  expect(requestNavigation).toHaveBeenCalledTimes(1);
+
+  const ids = Array.from({ length: 250 }, (_, index) => `late-${index}`);
+  people = {
+    ...people,
+    ...Object.fromEntries(
+      ids.map((id) => [id, { userId: id, displayName: id }])
+    ),
+  };
+  view.rerender(tree());
+
+  act(() => vi.advanceTimersByTime(FOLLOW_UPDATE_GAP_MS - 1));
+  expect(requestNavigation).toHaveBeenCalledTimes(1);
+  act(() => vi.advanceTimersByTime(1));
+  expect(requestNavigation).toHaveBeenCalledTimes(2);
+  expect(requestNavigation).toHaveBeenLastCalledWith({
+    mode: 'follow',
+    targets: ids.slice(0, MEET_NAVIGATION_MAX_TARGETS),
+    view: { surface: 'tool', toolId: 'live-qa' },
+    layout: stage.snapshot,
+  });
+
+  act(() => vi.advanceTimersByTime(FOLLOW_UPDATE_GAP_MS - 1));
+  expect(requestNavigation).toHaveBeenCalledTimes(2);
+  act(() => vi.advanceTimersByTime(1));
+  expect(requestNavigation).toHaveBeenCalledTimes(3);
+  expect(requestNavigation).toHaveBeenLastCalledWith({
+    mode: 'follow',
+    targets: ids.slice(MEET_NAVIGATION_MAX_TARGETS),
     view: { surface: 'tool', toolId: 'live-qa' },
     layout: stage.snapshot,
   });

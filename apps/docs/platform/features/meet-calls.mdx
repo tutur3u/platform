@@ -2199,9 +2199,9 @@ opens or focuses that activity as a Summon would.
   follower to that leader's layout at once (or asks, under the policies
   above). Updates from the previous leader are ignored.
 - **Late joiners.** Someone who joins the call (or reconnects) while a leader is
-  leading them, everyone included, gets a follow start of their own with the
-  current layout, after the room's one-second pacing; updates resume right
-  after.
+  leading them, everyone included, gets a follow start with the current
+  layout. The leader's client sends up to 200 joiners per frame, spaces the
+  frames 1.1 seconds apart, and resumes updates after the queue drains.
 - **Access.** An activity the follower may not open (an unknown tool,
   Co-Programming,
   the live document or the saved whiteboard for a guest) is left out of the

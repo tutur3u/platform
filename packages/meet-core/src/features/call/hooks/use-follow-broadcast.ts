@@ -1,7 +1,8 @@
 'use client';
-import type {
-  MeetRoomView,
-  MeetStageLayoutSnapshot,
+import {
+  MEET_NAVIGATION_MAX_TARGETS,
+  type MeetRoomView,
+  type MeetStageLayoutSnapshot,
 } from '@tuturuuu/realtime/meet';
 import { useCallback, useEffect, useRef } from 'react';
 import {
@@ -19,9 +20,8 @@ export const shareKey = (viewKey: string, layout?: MeetStageLayoutSnapshot) =>
  * A leader's view and arrangement reach the people following them. Updates
  * are spaced just above the room's pacing and the latest one always goes out,
  * so nobody is left one change behind. Someone who joins the call (or comes
- * back) while targeted gets a start of their own with the current
- * arrangement, which waits for the room's pacing before updates resume. Only
- * hosts and co-hosts lead, so every send uses the room's 1 s pacing.
+ * back) while targeted gets the current arrangement in a paced follow start.
+ * Late joiners are sent in batches before follow updates resume.
  */
 export function useFollowBroadcast({
   request,
@@ -63,10 +63,14 @@ export function useFollowBroadcast({
       timer.current = setTimeout(flush, wait);
     };
     if (joiners.current.size) {
-      const wait = Math.max(0, lastSentAt.current + FOLLOW_UPDATE_GAP_MS - now);
+      const wait = followUpdateDelay(lastSentAt.current, now);
       if (wait) return later(wait);
-      const ids = [...joiners.current].filter((id) => known.current.has(id));
-      joiners.current.clear();
+      const ids: string[] = [];
+      for (const id of joiners.current) {
+        joiners.current.delete(id);
+        if (known.current.has(id)) ids.push(id);
+        if (ids.length === MEET_NAVIGATION_MAX_TARGETS) break;
+      }
       if (ids.length) {
         lastSentAt.current = now;
         requestRef.current({
@@ -75,7 +79,8 @@ export function useFollowBroadcast({
           view: current.view,
           ...(current.layout ? { layout: current.layout } : {}),
         });
-        if (sentKey.current !== current.key) later(FOLLOW_UPDATE_GAP_MS);
+        if (joiners.current.size || sentKey.current !== current.key)
+          later(FOLLOW_UPDATE_GAP_MS);
         return;
       }
     }
