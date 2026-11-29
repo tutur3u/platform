@@ -43,6 +43,38 @@ pieces the router reuses:
 
 New module `packages/ai/src/routing/`, exported as `@tuturuuu/ai/routing`.
 
+### Platform provider credential registry
+
+The platform credential registry is scoped to deployment environment and provider.
+A default belongs to one provider and environment. A credential has an operator
+display name, a metadata revision and a secret revision. Google AI Studio,
+Google Vertex AI, OpenAI and Anthropic have dedicated verification adapters.
+Vertex stores its project, location and service-account material in the encrypted
+payload. The operator sees metadata and normalized verification outcomes.
+
+The envelope uses a fresh data key per secret revision and a versioned Worker
+key-encryption key. The envelope binds the provider, environment, credential ID
+and secret revision. Admin has metadata and mutation privileges. The verification
+connection can read a single selected revision. The inference connection can
+claim the current verified default and prove its epoch. Each connection uses a
+separate database role. Mutation receipts bind the normalized request to the
+operation ID with a broker-keyed fingerprint. The audit API exposes the outcome
+and resulting revision. It omits the fingerprint and encrypted payload.
+
+Rotating a verified default changes the ciphertext and the epoch together.
+Disabling clears the default and advances the epoch. Environment credentials
+serve a provider until its first managed default is selected. A managed provider
+without a verified default stops platform inference. Workspace BYOK continues to
+follow the feature's workspace policy and consent. Where the workspace explicitly
+allows platform fallback, the platform branch keeps its own credit reservation
+and settlement.
+
+The registry and envelope contracts are covered by
+`supabase/tests/ai-platform-provider-credentials.sql` and
+`packages/vault-crypto/src/platform-provider-credential.test.ts`. This substrate
+requires the Admin and inference bindings before production activation. The
+Security Desk approves production imports.
+
 ### Feature registry
 
 `AI_FEATURE_REGISTRY` lists every feature key with its capability, default

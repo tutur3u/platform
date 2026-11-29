@@ -22245,6 +22245,180 @@ export type Database = {
         };
         Relationships: [];
       };
+      provider_credential_defaults: {
+        Row: {
+          credential_id: string | null;
+          environment: string;
+          epoch: number;
+          managed: boolean;
+          provider: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          credential_id?: string | null;
+          environment: string;
+          epoch?: number;
+          managed?: boolean;
+          provider: string;
+        };
+        Update: {
+          credential_id?: string | null;
+          environment?: string;
+          epoch?: number;
+          managed?: boolean;
+          provider?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'provider_credential_defaults_credential_id_provider_enviro_fkey';
+            columns: ['credential_id', 'provider', 'environment'];
+            isOneToOne: false;
+            referencedRelation: 'provider_credentials';
+            referencedColumns: ['id', 'provider', 'environment'];
+          },
+        ];
+      };
+      provider_credential_events: {
+        Row: {
+          actor_id: string | null;
+          credential_id: string;
+          occurred_at: string;
+          operation: string;
+          operation_id: string;
+          outcome: string;
+          provider_epoch: number;
+          request_fingerprint: string;
+          revision: number;
+          secret_revision: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          credential_id: string;
+          occurred_at?: string;
+          operation: string;
+          operation_id: string;
+          outcome: string;
+          provider_epoch: number;
+          request_fingerprint: string;
+          revision: number;
+          secret_revision: number;
+        };
+        Update: {
+          actor_id?: string | null;
+          credential_id?: string;
+          occurred_at?: string;
+          operation?: string;
+          operation_id?: string;
+          outcome?: string;
+          provider_epoch?: number;
+          request_fingerprint?: string;
+          revision?: number;
+          secret_revision?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'provider_credential_events_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'provider_credential_events_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'provider_credential_events_credential_id_fkey';
+            columns: ['credential_id'];
+            isOneToOne: false;
+            referencedRelation: 'provider_credentials';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      provider_credential_payloads: {
+        Row: {
+          ciphertext: string;
+          credential_id: string;
+          kek_version: number;
+          secret_revision: number;
+          wrapped_dek: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ciphertext: string;
+          credential_id: string;
+          kek_version: number;
+          secret_revision: number;
+          wrapped_dek: string;
+        };
+        Update: {
+          ciphertext?: string;
+          credential_id?: string;
+          kek_version?: number;
+          secret_revision?: number;
+          wrapped_dek?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'provider_credential_payloads_credential_id_secret_revision_fkey';
+            columns: ['credential_id', 'secret_revision'];
+            isOneToOne: false;
+            referencedRelation: 'provider_credentials';
+            referencedColumns: ['id', 'secret_revision'];
+          },
+        ];
+      };
+      provider_credentials: {
+        Row: {
+          created_at: string;
+          display_name: string;
+          environment: string;
+          id: string;
+          last_verified_at: string | null;
+          last_verified_secret_revision: number | null;
+          provider: string;
+          revision: number;
+          rotated_at: string | null;
+          secret_revision: number;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          display_name: string;
+          environment: string;
+          id: string;
+          last_verified_at?: string | null;
+          last_verified_secret_revision?: number | null;
+          provider: string;
+          revision?: number;
+          rotated_at?: string | null;
+          secret_revision?: number;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          display_name?: string;
+          environment?: string;
+          id?: string;
+          last_verified_at?: string | null;
+          last_verified_secret_revision?: number | null;
+          provider?: string;
+          revision?: number;
+          rotated_at?: string | null;
+          secret_revision?: number;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       push_dispatch_control: {
         Row: {
           id: boolean;
@@ -31158,6 +31332,22 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      claim_platform_provider_credential: {
+        Args: {
+          p_environment: string;
+          p_expected_epoch?: number;
+          p_provider: string;
+        };
+        Returns: {
+          ciphertext: string;
+          credential_id: string;
+          epoch: number;
+          kek_version: number;
+          secret_revision: number;
+          state: string;
+          wrapped_dek: string;
+        }[];
+      };
       claim_provider_cost_day: {
         Args: {
           p_account_id: string;
@@ -34534,6 +34724,41 @@ export type Database = {
         Args: { p_actor_id: string; p_before?: string; p_ws_id: string };
         Returns: Json;
       };
+      list_platform_provider_credential_events: {
+        Args: {
+          p_before_id?: string;
+          p_before_time?: string;
+          p_credential_id: string;
+          p_environment: string;
+          p_limit?: number;
+        };
+        Returns: {
+          actor_id: string;
+          occurred_at: string;
+          operation: string;
+          operation_id: string;
+          outcome: string;
+          provider_epoch: number;
+          revision: number;
+        }[];
+      };
+      list_platform_provider_credentials: {
+        Args: { p_after?: string; p_environment: string; p_limit?: number };
+        Returns: {
+          created_at: string;
+          display_name: string;
+          epoch: number;
+          id: string;
+          is_default: boolean;
+          last_verified_at: string;
+          provider: string;
+          revision: number;
+          rotated_at: string;
+          secret_revision: number;
+          status: string;
+          updated_at: string;
+        }[];
+      };
       list_task_source_filter_ids: {
         Args: {
           p_actor_id: string;
@@ -35350,6 +35575,32 @@ export type Database = {
           p_user_id: string;
         };
         Returns: number;
+      };
+      mutate_platform_provider_credential: {
+        Args: {
+          p_actor_id: string;
+          p_ciphertext?: string;
+          p_credential_id: string;
+          p_display_name?: string;
+          p_environment: string;
+          p_expected_epoch: number;
+          p_expected_revision: number;
+          p_expected_secret_revision?: number;
+          p_kek_version?: number;
+          p_operation: string;
+          p_operation_id: string;
+          p_provider: string;
+          p_request_fingerprint: string;
+          p_verification_outcome?: string;
+          p_wrapped_dek?: string;
+        };
+        Returns: {
+          epoch: number;
+          outcome: string;
+          replayed: boolean;
+          revision: number;
+          secret_revision: number;
+        }[];
       };
       newsletter_finish_staff_delivery: {
         Args: { p_delivery_id: string; p_status: string; p_ws_id: string };
@@ -36283,6 +36534,20 @@ export type Database = {
       read_personal_journal: {
         Args: { p_actor_id: string; p_entry_id: string; p_ws_id: string };
         Returns: Json;
+      };
+      read_platform_provider_verification_envelope: {
+        Args: {
+          p_credential_id: string;
+          p_environment: string;
+          p_provider: string;
+          p_revision: number;
+        };
+        Returns: {
+          ciphertext: string;
+          kek_version: number;
+          secret_revision: number;
+          wrapped_dek: string;
+        }[];
       };
       read_time_tracker_control: {
         Args: { p_actor_id: string; p_ws_id: string };

@@ -175,3 +175,13 @@ export {
   type WorkspaceSecretBinding,
   workspaceSecretLast4,
 } from './workspace-secret';
+export {
+  fingerprintPlatformCredentialMutation,
+  openPlatformCredential,
+  PLATFORM_CREDENTIAL_MAX_BYTES,
+  type PlatformCredentialBinding,
+  type PlatformCredentialEnvelope,
+  type PlatformCredentialKey,
+  rewrapPlatformCredential,
+  sealPlatformCredential,
+} from './platform-provider-credential';

@@ -37,6 +37,9 @@ export const PURPOSES = [
   // Workspace secret credential payloads (tuturuuu-workspace-secrets).
   'workspace-secret/value',
   'workspace-secret/wrap',
+  'platform-provider/value',
+  'platform-provider/wrap',
+  'platform-provider/idempotency',
 ] as const;
 
 export type Purpose = (typeof PURPOSES)[number];
