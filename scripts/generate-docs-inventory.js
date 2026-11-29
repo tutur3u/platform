@@ -170,7 +170,12 @@ function collect(root = ROOT) {
       if (base !== 'apps') continue;
       const next = fs.existsSync(path.join(dir, 'next.config.ts'));
       const routeRoot = path.join(dir, 'src/app');
-      const routes = next
+      const nativeStart =
+        !next &&
+        fs.existsSync(routeRoot) &&
+        fs.existsSync(path.join(dir, 'start-bridge.routes.json'));
+      const hasAppRoutes = next || nativeStart;
+      const routes = hasAppRoutes
         ? walk(routeRoot)
             .filter((file) => /\/(page|route)\.[jt]sx?$/.test(file))
             .map((file) => {
@@ -188,7 +193,7 @@ function collect(root = ROOT) {
               };
             })
         : [];
-      apps.push({ name, next, manifest, routes });
+      apps.push({ name, next, nativeStart, manifest, routes });
     }
   }
   return { apps, manifests };
@@ -401,27 +406,32 @@ function outputs(root = ROOT) {
           (route) =>
             `| ${code(route.pathname)} | ${route.methods} | ${sourceLink(route.file, 'Implementation')} |`
         );
-      const runtime = app.next
-        ? 'Next.js App Router'
-        : app.name === 'tanstack-web'
-          ? 'TanStack Start migration target'
-          : app.name === 'backend'
-            ? 'Rust backend migration target'
-            : app.name === 'mobile'
-              ? 'Flutter'
-              : 'Service or supporting workspace';
+      const runtime = app.nativeStart
+        ? 'TanStack Start on Cloudflare Workers'
+        : app.next
+          ? 'Next.js App Router'
+          : app.name === 'tanstack-web'
+            ? 'TanStack Start migration target'
+            : app.name === 'backend'
+              ? 'Rust backend migration target'
+              : app.name === 'mobile'
+                ? 'Flutter'
+                : 'Service or supporting workspace';
+      const inventory = app.nativeStart
+        ? 'This inventory lists app-relative Start Bridge page and handler modules.'
+        : 'This inventory lists concrete Next page and handler files, including generated wrappers.';
       files.set(
         `${slug}.mdx`,
         page(
           `${app.name}: routes${chunks > 1 ? ` (${number}/${chunks})` : ''}`,
           `Source entry points and route ownership for the ${app.name} workspace.`,
-          `Runtime: **${runtime}**. Source: ${sourceLink(`apps/${app.name}`, `apps/${app.name}`)}.${app.manifest ? ` Package: ${code(app.manifest.name)}.` : ''}\n\nThis inventory lists concrete Next page and handler files, including generated wrappers. Methods are lexical source evidence; consult the implementation for re-exports, authorization, status codes, payloads, and fallbacks. Filesystem presence does not establish public access, deployment, entitlement, or a supported external API contract. Route groups are omitted from URLs; dynamic parameters are shown in brackets.\n\n${rows.length ? `| URL pattern | Page or HTTP methods | Source |\n| --- | --- | --- |\n${rows.join('\n')}` : `This workspace has no Next.js page/handler inventory. Read ${sourceLink(`apps/${app.name}`, 'the owning workspace')} for native, Worker, or infrastructure entry points and the [active runtime map](/build/devops/active-runtime) for operational ownership.`}\n\n[All apps and services](/${GENERATED}/catalog). [Versions](/${GENERATED}/versions).`
+          `Runtime: **${runtime}**. Source: ${sourceLink(`apps/${app.name}`, `apps/${app.name}`)}.${app.manifest ? ` Package: ${code(app.manifest.name)}.` : ''}\n\n${inventory} Methods are lexical source evidence; consult the implementation for re-exports, authorization, status codes, payloads, and fallbacks. Filesystem presence does not establish public access, deployment, entitlement, or a supported external API contract. Route groups are omitted from URLs; dynamic parameters are shown in brackets.\n\n${rows.length ? `| URL pattern | Page or HTTP methods | Source |\n| --- | --- | --- |\n${rows.join('\n')}` : `This workspace has no Next.js page/handler inventory. Read ${sourceLink(`apps/${app.name}`, 'the owning workspace')} for native, Worker, or infrastructure entry points and the [active runtime map](/build/devops/active-runtime) for operational ownership.`}\n\n[All apps and services](/${GENERATED}/catalog). [Versions](/${GENERATED}/versions).`
         )
       );
     }
     const indexPolicy = policy[POLICY_KEY_BY_DIRECTORY[app.name] ?? app.name];
     catalogRows.push(
-      `| ${sourceLink(`apps/${app.name}`, app.name)} | ${app.next ? 'Next.js' : app.name === 'mobile' ? 'Flutter' : app.name === 'backend' ? 'Rust migration' : app.name === 'tanstack-web' ? 'TanStack migration' : 'Service/support'} | ${indexPolicy ? (indexPolicy.publicPaths.length || indexPolicy.publicPatterns.length || app.name === 'web' || app.name === 'marketing' ? 'Explicit public pages; private routes noindex' : 'Private: noindex') : 'See owning runtime'} | ${references.join(', ')} |`
+      `| ${sourceLink(`apps/${app.name}`, app.name)} | ${app.nativeStart ? 'TanStack Start' : app.next ? 'Next.js' : app.name === 'mobile' ? 'Flutter' : app.name === 'backend' ? 'Rust migration' : app.name === 'tanstack-web' ? 'TanStack migration' : 'Service/support'} | ${indexPolicy ? (indexPolicy.publicPaths.length || indexPolicy.publicPatterns.length || app.name === 'web' || app.name === 'marketing' ? 'Explicit public pages; private routes noindex' : 'Private: noindex') : 'See owning runtime'} | ${references.join(', ')} |`
     );
   }
   files.set(

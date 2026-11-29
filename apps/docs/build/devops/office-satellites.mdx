@@ -166,7 +166,10 @@ The regression belongs alongside the Documents entry test in
   locale in compatibility redirects, navigation and launcher URLs. A mount is
   active only when the gateway has both its exact/nested paths and binding.
 - Regenerate the app bridge registries and the repo's route and documentation
-  inventories. Update `apps/docs/platform/features/docs-markdown.mdx` for
+  inventories. Add each app's exact subdomain build-info endpoint to
+  `PROBED_APPS` in `packages/roadmap-core/src/live/host-probe.ts` so the
+  roadmap reports observed deployment status. Update
+  `apps/docs/platform/features/docs-markdown.mdx` for
   Docs and `apps/docs/platform/features/office-editors.mdx` for Slides and
   Sheets with the new routes, compatibility ownership and links to the
   route, permission and share tests. Update

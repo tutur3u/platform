@@ -18,6 +18,7 @@ export const PROBED_APPS = (
     { app: 'calendar', name: 'Calendar' },
     { app: 'finance', name: 'Finance' },
     { app: 'drive', name: 'Drive' },
+    { app: 'wiki', name: 'Wiki' },
     { app: 'chat', name: 'Chat' },
     { app: 'mail', name: 'Mail' },
     { app: 'meet', name: 'Meet' },
