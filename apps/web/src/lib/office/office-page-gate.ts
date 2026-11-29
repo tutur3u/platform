@@ -52,7 +52,7 @@ export async function guardOfficePage(
   }
 
   const { officePageNotFound } = await import('./office-page-not-found');
-  const denied = await officePageNotFound(
+  const denied = officePageNotFound(
     request,
     locale ?? request.cookies.get(LOCALE_COOKIE_NAME)?.value
   );
