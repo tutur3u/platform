@@ -1,11 +1,8 @@
 import { staticImportModules } from './static-import-modules';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 const source = (path: string) =>
-  readFileSync(join(process.cwd(), path), {
-    encoding: 'utf8',
-  });
+  readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 const menuSource = source('src/app/[locale]/menu.tsx');
 const mobileMenuSource = source('src/app/[locale]/mobile-menu.tsx');
 const footerSource = source('src/components/layouts/Footer.tsx');
