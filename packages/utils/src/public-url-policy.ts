@@ -50,7 +50,12 @@ export function normalizeIpLiteral(value: string): string {
 }
 
 export function normalizeHostname(hostname: string): string {
-  return normalizeIpLiteral(hostname).replace(/\.+$/u, '');
+  const normalized = normalizeIpLiteral(hostname);
+  let end = normalized.length;
+  while (end > 0 && normalized[end - 1] === '.') {
+    end -= 1;
+  }
+  return normalized.slice(0, end);
 }
 
 /** True for loopback/internal DNS names such as localhost, .local, .internal. */

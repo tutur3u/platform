@@ -11,6 +11,32 @@ import {
 
 describe('public-url-policy', () => {
   it.each([
+    ['example.com', 'example.com'],
+    ['example.com.', 'example.com'],
+    ['example.com...', 'example.com'],
+    ['...', ''],
+    ['', ''],
+    ['EXAMPLE.COM', 'example.com'],
+    ['api..example.com...', 'api..example.com'],
+  ])('normalizes hostname %j to %j', (hostname, expected) => {
+    expect(normalizeHostname(hostname)).toBe(expected);
+  });
+
+  it('preserves a long run of non-trailing dots within the timing budget', () => {
+    const hostname = `${'.'.repeat(100_000)}x`;
+    const durations = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      const normalized = normalizeHostname(hostname);
+      const duration = performance.now() - start;
+      expect(normalized).toBe(hostname);
+      return duration;
+    });
+
+    durations.sort((a, b) => a - b);
+    expect(durations[2]).toBeLessThan(50);
+  });
+
+  it.each([
     '0.0.0.0',
     '0.1.2.3',
     '10.0.0.1',
