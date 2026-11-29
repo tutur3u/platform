@@ -91,6 +91,9 @@ Run the Playwright command from `apps/web` with the same local E2E environment a
 the native web server. If CI parity is required separately, run the Dockerized
 E2E command only after the native failure is understood or fixed.
 
+For Office production verification, follow the
+[isolated loopback relay and Playwright matrix](../../../../apps/docs/build/development-tools/local-e2e.mdx#office-production-verification).
+
 For employee CREATE/RESTORE request authorization, use the opt-in canonical
 `employee-schema-contract.yaml` Web session mode described in
 `apps/docs/build/development-tools/employee-schema-qualification.mdx`.

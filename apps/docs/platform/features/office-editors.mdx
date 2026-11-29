@@ -8,6 +8,13 @@ Slides and Sheets appear in the workspace **Office** sidebar for workspaces with
 `ENABLE_SLIDES` and `ENABLE_SHEETS` enabled, respectively. Both flags default
 to off. Each editor opens an Office item in its workspace and uses the access
 returned by the Office API. Viewers can open items in read-only mode.
+For signed-in requests, Web returns a 404 page when the workspace flag is off
+or the visitor lacks workspace membership. Access to explicitly shared items
+through the Office API follows the separate item visibility rules.
+
+The [Office Playwright specs](/build/development-tools/local-e2e#office-production-verification)
+cover the gate responses, editing and saving, revision conflicts, presenter mode,
+history restore, and CSV round trips.
 
 ## Slides
 
@@ -24,7 +31,9 @@ PDF destination to export the slides without the speaker notes.
 
 Use the grid or formula bar to enter cell content. The name box accepts
 references such as `B3` and ranges such as `A1:C4`. Use the sheet tabs to
-switch between worksheets.
+switch between worksheets. Sheets calculates supported formulas from the current
+workbook and keeps the formula source in the formula bar. A circular reference
+shows `#CIRC!` until an edit breaks the cycle.
 
 Use **File** to import CSV or XLSX as new worksheets. CSV import treats every
 field as text, including text beginning with `=`. XLSX import accepts ordinary

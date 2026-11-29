@@ -247,6 +247,33 @@ transient `600010` failures then restart the challenge in a loop. Use
 `createTurnstileRetryScheduler`, `SAFARI_SAFE_TURNSTILE_OPTIONS` and
 `withTurnstileCsp` from `@tuturuuu/cloudflare/turnstile/client`.
 
+### Office production verification
+
+Serve the production output with `next start --hostname localhost --port 7803`.
+Use `http://localhost:7803` for `BASE_URL`, `NEXT_PUBLIC_WEB_APP_URL`, and
+`INTERNAL_WEB_API_ORIGIN`. A fresh native build needs the compiled workspace
+outputs for Types, Supabase, Internal API, and Devbox. Queue an explicitly
+authorized build and the browser tests through `ttr resources run --`.
+
+When the database uses a dedicated noncanonical port block, reserve the free
+`127.0.0.1:8001` loopback listener and forward it only to that project's API
+port. Keep the canonical URL in the app and Playwright environment so the
+existing test sign-in guard remains in effect. If the listener is already in use,
+leave its owner running. Stop the relay and Web server by their recorded PIDs
+and remove the isolated Supabase project after verification.
+
+From `apps/web` with the same local environment exported:
+
+```bash
+ttr resources run -- node node_modules/@playwright/test/cli.js test \
+  e2e/office- --project=chromium-no-auth --workers=1
+```
+
+Add `--repeat-each=2` to check fixture isolation and repeatability. The suites
+create their own users and workspaces, exercise the disabled and enabled feature
+flags, and check real saved revisions. Slides history restore uses the Office
+API with the signed-in browser's session.
+
 ## Gotchas
 
 - Browsers must open web at `http://localhost:7803`, not `127.0.0.1`: Next dev
