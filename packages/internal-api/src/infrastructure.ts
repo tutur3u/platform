@@ -1,6 +1,7 @@
 export * from './infrastructure/abuse';
 export * from './infrastructure/account-benefits';
 export * from './infrastructure/ai';
+export * from './infrastructure/ai-provider-credentials';
 export * from './infrastructure/apps';
 export * from './infrastructure/auth-recovery';
 export * from './infrastructure/blocked-ips';

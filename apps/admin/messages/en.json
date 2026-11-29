@@ -1142,6 +1142,129 @@
     "name": "Name",
     "output": "Output"
   },
+  "ai-providers-admin": {
+    "actions": {
+      "add": "Add credential",
+      "audit": "Audit log",
+      "cancel": "Cancel",
+      "disable": "Disable",
+      "enable": "Enable",
+      "load_more": "Load more",
+      "make_default": "Make default",
+      "menu": "Actions for {name}",
+      "rename": "Rename",
+      "retry": "Retry",
+      "rotate": "Rotate secret",
+      "save": "Save",
+      "verify": "Verify",
+      "working": "Updating"
+    },
+    "audit": {
+      "empty": "No audit events",
+      "error": "Audit events could not be loaded.",
+      "loading": "Loading audit events",
+      "title": "Audit log",
+      "operations": {
+        "create": "Created",
+        "rename": "Renamed",
+        "verify": "Verified",
+        "rotate": "Secret rotated",
+        "set_default": "Made default",
+        "disable": "Disabled",
+        "enable": "Enabled",
+        "unknown": "Unrecognized action"
+      },
+      "outcomes": {
+        "success": "Succeeded",
+        "rejected": "Rejected",
+        "unavailable": "Provider unavailable",
+        "unknown": "Unknown"
+      }
+    },
+    "create": {
+      "description": "The secret is sent once and cannot be viewed again.",
+      "title": "Add credential"
+    },
+    "description": "Platform credentials for AI model providers.",
+    "disable": {
+      "description": "Requests stop using {name} until it is enabled again.",
+      "description_default": "{name} is the default credential. Requests stop using it until it is enabled again.",
+      "title": "Disable credential?"
+    },
+    "errors": {
+      "conflict": "This credential changed elsewhere. The list was refreshed; try again.",
+      "forbidden": "You do not have permission to manage provider credentials.",
+      "generic": "The request failed. Try again.",
+      "invalid": "The request was invalid. Check the credential details and try again.",
+      "rate_limited": "Too many requests. Wait a moment and try again.",
+      "rejected": "The provider rejected this credential. Check it and try again.",
+      "unavailable": "The provider could not be reached. Try again later.",
+      "unknown_outcome": "The result is unknown. Refresh before trying again."
+    },
+    "fields": {
+      "api_key": "API key",
+      "display_name": "Name",
+      "location": "Location",
+      "project_id": "Project ID",
+      "provider": "Provider",
+      "service_account": "Service account JSON"
+    },
+    "list": {
+      "empty": "No provider credentials",
+      "empty_description": "Add a credential to route AI requests through a provider.",
+      "error": "Credentials could not be loaded.",
+      "loading": "Loading credentials",
+      "no_default": "No default. Requests use the platform environment key.",
+      "provider_empty": "Not configured",
+      "stale": "Showing the last loaded credentials. Refreshing failed.",
+      "managed_no_default": "No default. Platform requests for this provider are stopped."
+    },
+    "meta": {
+      "never_verified": "Not verified",
+      "revision": "Revision {revision}",
+      "rotated": "Rotated {date}",
+      "verified": "Verified {date}",
+      "epoch": "Epoch {epoch}"
+    },
+    "providers": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI",
+      "google_ai_studio": "Google AI Studio",
+      "google_vertex": "Google Vertex AI"
+    },
+    "read_only": "You can view credentials. Managing them requires the workspace secrets permission.",
+    "rename": {
+      "title": "Rename credential"
+    },
+    "rotate": {
+      "description": "Replace the secret for {name}. The new secret cannot be viewed again.",
+      "title": "Rotate secret"
+    },
+    "status": {
+      "active": "Active",
+      "default": "Default",
+      "disabled": "Disabled",
+      "pending": "Pending"
+    },
+    "title": "AI Providers",
+    "toasts": {
+      "created": "Credential added",
+      "defaulted": "Default credential updated",
+      "disabled": "Credential disabled",
+      "enabled": "Credential enabled",
+      "renamed": "Credential renamed",
+      "replayed": "This request was already applied",
+      "rotated": "Secret rotated",
+      "verified": "Verification finished"
+    },
+    "validation": {
+      "api_key_required": "Enter an API key.",
+      "display_name_required": "Enter a name.",
+      "project_id_required": "Enter the Google Cloud project ID.",
+      "service_account_invalid": "Paste the service account key as a JSON object.",
+      "service_account_required": "Paste the service account key JSON."
+    }
+  },
   "ai-studio-admin": {
     "description": "Manage inherited AI Studio defaults, model access, retention, and workspace API-key approvals.",
     "global": {
@@ -9358,6 +9481,7 @@
     "ai_credits_allocations": "Credit Allocations",
     "ai_credits_balances": "Credit Balances",
     "ai_credits_models": "Gateway Models",
+    "ai_providers": "AI Providers",
     "ai_studio": "AI Studio Policy",
     "ai_whitelisted_emails": "AI Whitelisted Emails",
     "app_coordination": "App Coordination",

@@ -5,6 +5,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/account-benefits/page.tsx","path":"/[wsId]/account-benefits","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai-agents/page.tsx","path":"/[wsId]/ai-agents","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai-credits/page.tsx","path":"/[wsId]/ai-credits","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/ai/providers/page.tsx","path":"/[wsId]/ai/providers","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai/studio/page.tsx","path":"/[wsId]/ai/studio","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai/whitelist/domains/page.tsx","path":"/[wsId]/ai/whitelist/domains","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai/whitelist/emails/page.tsx","path":"/[wsId]/ai/whitelist/emails","methods":[{"method":"GET","classification":"ADMIN"}]}

@@ -9,6 +9,7 @@ export const pages = [
   { pattern: "/[wsId]/account-benefits", file: "src/app/[locale]/(dashboard)/[wsId]/account-benefits/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai-agents", file: "src/app/[locale]/(dashboard)/[wsId]/ai-agents/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai-credits", file: "src/app/[locale]/(dashboard)/[wsId]/ai-credits/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/ai/providers", file: "src/app/[locale]/(dashboard)/[wsId]/ai/providers/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai/studio", file: "src/app/[locale]/(dashboard)/[wsId]/ai/studio/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai/whitelist/domains", file: "src/app/[locale]/(dashboard)/[wsId]/ai/whitelist/domains/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai/whitelist/emails", file: "src/app/[locale]/(dashboard)/[wsId]/ai/whitelist/emails/page.tsx", defaults: { "locale": "en" } },

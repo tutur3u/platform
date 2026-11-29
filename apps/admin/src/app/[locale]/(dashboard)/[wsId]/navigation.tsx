@@ -16,6 +16,7 @@ import {
   HeartPulse,
   Globe,
   History,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   Lock,
@@ -337,6 +338,11 @@ function getTopLevelNavigation({
           href: href(wsId, '/ai/studio'),
           icon: icon(Settings),
           title: t('infrastructure-tabs.ai_studio'),
+        },
+        {
+          href: href(wsId, '/ai/providers'),
+          icon: icon(KeyRound),
+          title: t('infrastructure-tabs.ai_providers'),
         },
         {
           href: href(wsId, '/ai/whitelist/emails'),

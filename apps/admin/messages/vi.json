@@ -1142,6 +1142,129 @@
     "name": "Tên",
     "output": "Đầu ra"
   },
+  "ai-providers-admin": {
+    "actions": {
+      "add": "Thêm thông tin xác thực",
+      "audit": "Nhật ký kiểm tra",
+      "cancel": "Hủy",
+      "disable": "Tắt",
+      "enable": "Bật",
+      "load_more": "Tải thêm",
+      "make_default": "Đặt làm mặc định",
+      "menu": "Thao tác cho {name}",
+      "rename": "Đổi tên",
+      "retry": "Thử lại",
+      "rotate": "Xoay vòng bí mật",
+      "save": "Lưu",
+      "verify": "Xác minh",
+      "working": "Đang cập nhật"
+    },
+    "audit": {
+      "empty": "Chưa có sự kiện kiểm tra",
+      "error": "Không thể tải sự kiện kiểm tra.",
+      "loading": "Đang tải sự kiện kiểm tra",
+      "title": "Nhật ký kiểm tra",
+      "operations": {
+        "create": "Đã tạo",
+        "rename": "Đã đổi tên",
+        "verify": "Đã xác minh",
+        "rotate": "Đã xoay vòng khóa bí mật",
+        "set_default": "Đã đặt mặc định",
+        "disable": "Đã vô hiệu hóa",
+        "enable": "Đã bật",
+        "unknown": "Hành động không xác định"
+      },
+      "outcomes": {
+        "success": "Thành công",
+        "rejected": "Bị từ chối",
+        "unavailable": "Nhà cung cấp không khả dụng",
+        "unknown": "Không rõ"
+      }
+    },
+    "create": {
+      "description": "Bí mật chỉ được gửi một lần và không thể xem lại.",
+      "title": "Thêm thông tin xác thực"
+    },
+    "description": "Thông tin xác thực nền tảng cho các nhà cung cấp mô hình AI.",
+    "disable": {
+      "description": "Các yêu cầu sẽ ngừng dùng {name} cho đến khi được bật lại.",
+      "description_default": "{name} là thông tin xác thực mặc định. Các yêu cầu sẽ ngừng dùng nó cho đến khi được bật lại.",
+      "title": "Tắt thông tin xác thực?"
+    },
+    "errors": {
+      "conflict": "Thông tin xác thực này đã thay đổi ở nơi khác. Danh sách đã được làm mới; hãy thử lại.",
+      "forbidden": "Bạn không có quyền quản lý thông tin xác thực nhà cung cấp.",
+      "generic": "Yêu cầu không thành công. Hãy thử lại.",
+      "invalid": "Yêu cầu không hợp lệ. Hãy kiểm tra thông tin xác thực và thử lại.",
+      "rate_limited": "Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
+      "rejected": "Nhà cung cấp đã từ chối thông tin xác thực này. Hãy kiểm tra và thử lại.",
+      "unavailable": "Không thể kết nối tới nhà cung cấp. Hãy thử lại sau.",
+      "unknown_outcome": "Chưa rõ kết quả. Hãy làm mới trước khi thử lại."
+    },
+    "fields": {
+      "api_key": "Khóa API",
+      "display_name": "Tên",
+      "location": "Vị trí",
+      "project_id": "ID dự án",
+      "provider": "Nhà cung cấp",
+      "service_account": "JSON tài khoản dịch vụ"
+    },
+    "list": {
+      "empty": "Chưa có thông tin xác thực nhà cung cấp",
+      "empty_description": "Thêm thông tin xác thực để định tuyến yêu cầu AI qua một nhà cung cấp.",
+      "error": "Không thể tải thông tin xác thực.",
+      "loading": "Đang tải thông tin xác thực",
+      "no_default": "Chưa có mặc định. Yêu cầu sẽ dùng khóa môi trường của nền tảng.",
+      "provider_empty": "Chưa cấu hình",
+      "stale": "Đang hiển thị dữ liệu tải gần nhất. Làm mới không thành công.",
+      "managed_no_default": "Chưa có mặc định. Các yêu cầu nền tảng cho nhà cung cấp này đã dừng."
+    },
+    "meta": {
+      "never_verified": "Chưa xác minh",
+      "revision": "Phiên bản {revision}",
+      "rotated": "Đã xoay vòng {date}",
+      "verified": "Đã xác minh {date}",
+      "epoch": "Epoch {epoch}"
+    },
+    "providers": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI",
+      "google_ai_studio": "Google AI Studio",
+      "google_vertex": "Google Vertex AI"
+    },
+    "read_only": "Bạn có thể xem thông tin xác thực. Cần quyền quản lý bí mật không gian làm việc để thay đổi chúng.",
+    "rename": {
+      "title": "Đổi tên thông tin xác thực"
+    },
+    "rotate": {
+      "description": "Thay bí mật cho {name}. Bí mật mới không thể xem lại.",
+      "title": "Xoay vòng bí mật"
+    },
+    "status": {
+      "active": "Đang hoạt động",
+      "default": "Mặc định",
+      "disabled": "Đã tắt",
+      "pending": "Đang chờ"
+    },
+    "title": "Nhà cung cấp AI",
+    "toasts": {
+      "created": "Đã thêm thông tin xác thực",
+      "defaulted": "Đã cập nhật thông tin xác thực mặc định",
+      "disabled": "Đã tắt thông tin xác thực",
+      "enabled": "Đã bật thông tin xác thực",
+      "renamed": "Đã đổi tên thông tin xác thực",
+      "replayed": "Yêu cầu này đã được áp dụng",
+      "rotated": "Đã xoay vòng bí mật",
+      "verified": "Đã hoàn tất xác minh"
+    },
+    "validation": {
+      "api_key_required": "Nhập khóa API.",
+      "display_name_required": "Nhập tên.",
+      "project_id_required": "Nhập ID dự án Google Cloud.",
+      "service_account_invalid": "Dán khóa tài khoản dịch vụ dưới dạng đối tượng JSON.",
+      "service_account_required": "Dán JSON khóa tài khoản dịch vụ."
+    }
+  },
   "ai-studio-admin": {
     "description": "Quản lý mặc định kế thừa của AI Studio, quyền truy cập mô hình, thời gian lưu trữ và phê duyệt khóa API theo không gian làm việc.",
     "global": {
@@ -9358,6 +9481,7 @@
     "ai_credits_allocations": "Phân bổ tín dụng",
     "ai_credits_balances": "Số dư tín dụng",
     "ai_credits_models": "Mô hình Gateway",
+    "ai_providers": "Nhà cung cấp AI",
     "ai_studio": "Chính sách AI Studio",
     "ai_whitelisted_emails": "Email nằm trong danh sách trắng của AI",
     "app_coordination": "Điều phối ứng dụng",
