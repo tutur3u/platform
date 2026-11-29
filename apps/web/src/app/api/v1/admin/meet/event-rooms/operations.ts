@@ -21,15 +21,39 @@ import {
 } from '@/lib/platform-admin-api';
 
 const maxPayloadSize = 8192;
+const sessionErrorCodes = new Map([
+  [401, 'unauthorized'],
+  [413, 'payload_too_large'],
+  [429, 'rate_limited'],
+]);
 
 export function withEventRoomAdmin<T = unknown>(
   handle: Parameters<typeof withPlatformAdmin<T>>[0]
 ) {
-  return withPlatformAdmin<T>(handle, {
+  const admin = withPlatformAdmin<T>(handle, {
     operation: 'meet_event_rooms',
     permission: 'admin',
     maxPayloadSize,
   });
+  return async (...args: Parameters<typeof admin>) => {
+    const response = await admin(...args);
+    const error = sessionErrorCodes.get(response.status);
+    response.headers.set('Cache-Control', 'private, no-store');
+    if (!error) return response;
+
+    const headers = new Headers(response.headers);
+    headers.delete('Content-Length');
+    if (response.status === 429 && !headers.has('Retry-After')) {
+      const reset = Number(headers.get('X-RateLimit-Reset'));
+      const now = Math.floor(Date.now() / 1000);
+      const retryAfter =
+        Number.isFinite(reset) && reset > 0
+          ? Math.max(1, Math.ceil(reset - now))
+          : 60;
+      headers.set('Retry-After', String(retryAfter));
+    }
+    return NextResponse.json({ error }, { status: response.status, headers });
+  };
 }
 
 function roomResponse(room: EventRoomRow) {
@@ -121,7 +145,8 @@ export async function mutateRoom(
     )
       return json({ error: 'invalid_input' }, 400);
     const body = await readRequestContentBody(request, maxPayloadSize);
-    if (body?.kind === 'oversize') return json({ error: 'invalid_input' }, 413);
+    if (body?.kind === 'oversize')
+      return json({ error: 'payload_too_large' }, 413);
     if (action === 'create') {
       const input = createEventRoom.safeParse(body?.value);
       if (!input.success) return json({ error: 'invalid_input' }, 400);

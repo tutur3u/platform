@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(31);
+select plan(36);
 
 insert into auth.users (id) values ('8ea00000-0000-4000-8000-000000000002');
 insert into public.users (id, display_name) values
@@ -98,6 +98,28 @@ select is(pg_temp.write_room(action, 'event-room-fixture', '{}'::jsonb, false, f
   '8ea00000-0000-4000-8000-000000000002')->>'error', 'forbidden',
   'owning workspace admin is denied for ' || action)
 from unnest(array['create','update','delete']) action;
+
+create function pg_temp.reject_event_room_audit()
+returns trigger language plpgsql as $$
+begin
+  raise exception 'event audit fixture failure';
+end;
+$$;
+create trigger reject_event_room_audit before insert on private.meet_event_room_audit
+for each row execute function pg_temp.reject_event_room_audit();
+select throws_ok(
+  $$select pg_temp.write_room('create', 'event-audit-fixture', pg_temp.fields('event-audit-fixture'))$$,
+  'P0001', 'event audit fixture failure', 'audit failure rejects create'
+);
+select is((select count(*) from private.meet_event_rooms where slug = 'event-audit-fixture'),
+  0::bigint, 'audit failure rolls back the room');
+select is((select count(*) from public.shortened_links where slug = 'event-audit-fixture'),
+  0::bigint, 'audit failure rolls back the alias');
+select is((select count(*) from public.workspace_meetings
+  where is_event_room and ws_id = '8ea00000-0000-4000-8000-000000000003'),
+  3::bigint, 'audit failure rolls back the backing meeting');
+select is((select count(*) from private.meet_event_room_calls),
+  3::bigint, 'audit failure rolls back the call mapping');
 
 select set_config('request.jwt.claim.sub', '8ea00000-0000-4000-8000-000000000002', true);
 select set_config('request.jwt.claims',

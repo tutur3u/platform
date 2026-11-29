@@ -1,7 +1,9 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  authRefusal: vi.fn(),
+  mfa: vi.fn(),
   permissions: vi.fn(),
   write: vi.fn(),
 }));
@@ -16,6 +18,7 @@ vi.mock('@/lib/api-auth', () => ({
       ) => unknown
     ) =>
     async (request: NextRequest, route?: { params: Promise<unknown> }) =>
+      mocks.authRefusal() ??
       handler(
         request,
         { user: { id: '8ea00000-0000-4000-8000-000000000001' } },
@@ -26,7 +29,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.permissions,
 }));
 vi.mock('@tuturuuu/utils/required-mfa-request', () => ({
-  checkRequiredAccountMfa: async () => ({ status: 'allowed' }),
+  checkRequiredAccountMfa: mocks.mfa,
 }));
 vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
   writeMeetEventRoom: mocks.write,
@@ -67,6 +70,7 @@ function request(
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+  mocks.mfa.mockResolvedValue({ status: 'allowed' });
   mocks.permissions.mockResolvedValue({
     membershipType: 'MEMBER',
     containsPermission: (permission: string) =>
@@ -74,6 +78,37 @@ beforeEach(() => {
   });
 });
 describe('event room administration', () => {
+  it.each([
+    [401, 'Unauthorized', 'unauthorized'],
+    [413, 'Payload Too Large', 'payload_too_large'],
+    [429, 'Too Many Requests', 'rate_limited'],
+  ] as const)(
+    'normalizes a shared %i refusal and preserves its headers',
+    async (status, sharedError, error) => {
+      mocks.authRefusal.mockReturnValue(
+        NextResponse.json(
+          { error: sharedError },
+          {
+            status,
+            headers: status === 429 ? { 'Retry-After': '23' } : undefined,
+          }
+        )
+      );
+      vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', '');
+      const response = await POST(
+        request('POST', payload, 'https://example.com')
+      );
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('retry-after')).toBe(
+        status === 429 ? '23' : null
+      );
+      expect(mocks.permissions).not.toHaveBeenCalled();
+      expect(mocks.write).not.toHaveBeenCalled();
+    }
+  );
+
   it('refuses non-admin create, update and delete before a database write', async () => {
     const responses = await Promise.all([
       POST(request('POST', payload)),
@@ -81,7 +116,30 @@ describe('event room administration', () => {
       DELETE(request('DELETE'), routeContext),
     ]);
     expect(responses.map(({ status }) => status)).toEqual([403, 403, 403]);
+    expect(mocks.mfa).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('derives Retry-After from the limiter reset timestamp', async () => {
+    const now = 1_800_000_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
+    try {
+      mocks.authRefusal.mockReturnValue(
+        NextResponse.json(
+          { error: 'Too Many Requests' },
+          {
+            status: 429,
+            headers: { 'X-RateLimit-Reset': String(now + 19) },
+          }
+        )
+      );
+      const response = await POST(request('POST', payload));
+      expect(await response.json()).toEqual({ error: 'rate_limited' });
+      expect(response.headers.get('Retry-After')).toBe('19');
+      expect(response.headers.get('X-RateLimit-Reset')).toBe(String(now + 19));
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('requires a trusted browser origin', async () => {
@@ -89,6 +147,36 @@ describe('event room administration', () => {
       request('POST', payload, 'https://example.com')
     );
     expect(await response.json()).toEqual({ error: 'csrf_rejected' });
+    expect(mocks.permissions).not.toHaveBeenCalled();
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('rejects an oversized JSON stream without a content-length header', async () => {
+    mocks.permissions.mockResolvedValue({
+      membershipType: 'MEMBER',
+      containsPermission: () => true,
+    });
+    const response = await POST(
+      request('POST', { ...payload, title: 'a'.repeat(8192) })
+    );
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: 'payload_too_large' });
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('requires MFA before checking the flag or room state', async () => {
+    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', '');
+    mocks.permissions.mockResolvedValue({
+      membershipType: 'MEMBER',
+      containsPermission: () => true,
+    });
+    mocks.mfa.mockResolvedValue({ status: 'required' });
+    const response = await PATCH(
+      request('PATCH', { enabled: true }),
+      routeContext
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'mfa_required' });
     expect(mocks.write).not.toHaveBeenCalled();
   });
 

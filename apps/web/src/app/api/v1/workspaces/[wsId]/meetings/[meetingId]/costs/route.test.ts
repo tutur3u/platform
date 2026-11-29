@@ -34,7 +34,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async () => WS_ID,
   verifyWorkspaceMembershipType: async () => membership,
 }));
-vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/utils/meet-event-rooms-server')
+  >()),
   readMeetEventRoomForCall: (id: string) => eventRoom(id),
 }));
 
