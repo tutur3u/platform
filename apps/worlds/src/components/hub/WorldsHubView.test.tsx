@@ -83,8 +83,15 @@ describe('WorldsHubView', () => {
     expect(destinations(container)).toEqual([]);
     expect(container.textContent).toContain('Không có kết quả phù hợp.');
 
+    // One message for an empty search, with no empty sections under it.
+    expect(
+      container.textContent?.split('Không có kết quả phù hợp.')
+    ).toHaveLength(2);
+    expect(container.querySelector('#hub-recent-title')).toBeNull();
+
     clickOn(container.querySelector('button[aria-label="Xóa tìm kiếm"]'));
     expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
     expect(destinations(container)).toHaveLength(4);
   });
 

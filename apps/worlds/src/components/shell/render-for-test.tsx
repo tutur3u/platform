@@ -55,3 +55,25 @@ export function inputPlaceholders(container: HTMLElement) {
     field.getAttribute('placeholder')
   );
 }
+
+/** Lets pending promises and zero-delay timers, as used by dialogs, settle. */
+export async function settle() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+/** The first button whose text or accessible label equals `name`. */
+export function buttonNamed(container: ParentNode, name: string) {
+  return [...container.querySelectorAll('button')].find(
+    (item) =>
+      item.textContent === name || item.getAttribute('aria-label') === name
+  );
+}
+
+/** Text of the elements an `aria-describedby` attribute points at. */
+export function descriptionOf(element: Element | null | undefined) {
+  return (element?.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
+}

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { worldsSectionForPath, withWorldsLocale } from './paths.ts';
-import { clickOn, renderForTest } from './render-for-test.tsx';
+import { clickOn, pressKey, renderForTest } from './render-for-test.tsx';
 import { WorldsFlagGate } from './WorldsFlagGate.tsx';
 import { WorldsShell } from './WorldsShell.tsx';
 
@@ -78,6 +78,41 @@ describe('WorldsShell', () => {
       )
     );
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+});
+
+describe('WorldsShell keyboard access', () => {
+  it.each([
+    ['en', 'Skip to content'],
+    ['vi', 'Chuyển đến nội dung'],
+  ] as const)('starts the %s page with a skip link', (locale, label) => {
+    const container = render(
+      <WorldsShell locale={locale} activeSection="hub">
+        <p>content</p>
+      </WorldsShell>
+    );
+    const skip = container.querySelector('a');
+    expect(skip?.textContent).toBe(label);
+    expect(skip?.getAttribute('href')).toBe('#worlds-main');
+    expect(container.querySelector('main')?.id).toBe('worlds-main');
+    expect(container.querySelector('main')?.tabIndex).toBe(-1);
+  });
+
+  it('closes the menu on Escape and returns focus to its toggle', () => {
+    const container = render(
+      <WorldsShell locale="en" activeSection="hub">
+        <p>content</p>
+      </WorldsShell>
+    );
+    const menu = container.querySelector<HTMLButtonElement>(
+      'button[aria-expanded]'
+    );
+    clickOn(menu);
+    const link = container.querySelector<HTMLAnchorElement>('a[data-section]');
+    link?.focus();
+    pressKey(link as HTMLAnchorElement, 'Escape');
+    expect(menu?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menu);
   });
 });
 
