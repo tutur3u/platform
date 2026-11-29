@@ -1143,5 +1143,22 @@
     "scripts/ci/workspace-dependency-closure.ts",
     "scripts/start-bridge-codemod/runtime-outcome.mjs",
     "scripts/start-bridge-codemod/worker-config.mjs"
+  ],
+  "worlds": [
+    ".github/actions/affected-gate/**",
+    ".github/actions/deploy-coordinator/**",
+    ".github/actions/run-with-turbo-remote-cache/action.yml",
+    ".github/actions/setup-bun-with-retry/**",
+    ".github/workflows/worlds-cloudflare.yaml",
+    "apps/worlds/",
+    "apps/worlds/**",
+    "scripts/ci/cf-worker-parity.mjs",
+    "scripts/ci/cf-worker-settings.mjs",
+    "scripts/ci/deploy-coordinator-client.mjs",
+    "scripts/ci/deploy-coordinator-client.test.mjs",
+    "scripts/ci/fixtures/cf-worker-parity/worlds.json",
+    "scripts/ci/production-publication-policy.ts",
+    "scripts/ci/run-with-backoff.sh",
+    "scripts/ci/worlds-cloudflare-workflow.test.js"
   ]
 }

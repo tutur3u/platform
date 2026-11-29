@@ -249,7 +249,11 @@ const describe = (response) =>
 // Returns { publish, deploymentId, grant }. publish is false only in enforce
 // mode when the coordinator durably answered superseded, held or terminal.
 function requiresGrant(config) {
-  return config.mode === 'enforce' && isUpskiiProduction(config);
+  return (
+    config.mode === 'enforce' &&
+    (isUpskiiProduction(config) ||
+      (config.project === 'worlds' && config.environment === 'production'))
+  );
 }
 
 export async function begin(

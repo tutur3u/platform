@@ -175,8 +175,10 @@ jobs:
           echo "has_issues=false" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
       - name: Install locked lint dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Check shadcn lint ratchet
         run: bun run lint:shadcn
 

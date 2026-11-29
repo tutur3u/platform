@@ -92,6 +92,13 @@ export const PRODUCTION_FLEET = {
     'vercel-production.yaml deploy-deploy-coordinator'
   ),
 
+  worlds: special(
+    'vercel-production.yaml deploy-worlds-cloudflare',
+    null,
+    'worlds-cloudflare.yaml',
+    'vercel-production.yaml'
+  ),
+
   lettin: held('R2 timeout fix pending qualification', 'Lettin owner'),
   colab: held('dedicated release owner', 'Colab owner'),
   parley: held('R2 timeout fix pending qualification', 'Parley owner'),
@@ -166,12 +173,10 @@ export const PRODUCTION_FLEET = {
   'tanstack-web': inactive('paused runtime (AGENTS.md)'),
   database: inactive('local Supabase project, not a Worker'),
   'fleet-status': inactive('disabled and unrouted; deployment requires ACK'),
-  worlds: inactive(
-    'hostname activation and first publication pending approval'
-  ),
   redis: inactive('local infrastructure, not a Worker'),
   mobile: inactive('store releases, not a Worker'),
   docs: inactive('Mintlify, not a Worker'),
+  'docs-realtime': inactive('qualification only; no production publisher'),
   discord: inactive('Modal deployment (discord-modal-deploy.yml)'),
   'hive-realtime': inactive('Docker support image'),
   'vault-witness': inactive(

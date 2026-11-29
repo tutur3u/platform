@@ -120,6 +120,7 @@ const PROTECTED_TRIGGERS = {
   'type-check.yaml': '47acd08d33c6cf4c',
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
+  'worlds-cloudflare.yaml': 'ece59b4a7d40dd93',
   'chat-cloudflare.yaml': 'faba2bbf82ebc297',
   'drive-cloudflare-artifact.yaml': '0a3cc2c97958f5cd',
   'hive-cloudflare.yaml': 'f9998285a28d2e39',

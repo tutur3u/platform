@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(52);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(52);
+    expect(PROJECTS).toHaveLength(53);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(53);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -93,13 +93,15 @@ describe('project catalog', () => {
         if (typeof rule === 'string' || rule.caller === rule.reusable) continue;
         const caller = read(rule.caller);
         if (rule.caller === 'vercel-production.yaml') {
-          // The planner reaches wave-1 uploads through the app's workflow.
+          const appWorkflow = `${project.id}-cloudflare.yaml`;
           expect(caller, project.id).toContain(
-            `uses: ./.github/workflows/${project.id}-cloudflare.yaml`
+            `uses: ./.github/workflows/${appWorkflow}`
           );
-          expect(read(`${project.id}-cloudflare.yaml`), project.id).toContain(
-            `uses: ./.github/workflows/${rule.reusable}`
-          );
+          if (rule.reusable !== appWorkflow) {
+            expect(read(appWorkflow), project.id).toContain(
+              `uses: ./.github/workflows/${rule.reusable}`
+            );
+          }
         } else if (rule.caller === 'serving-workers-production.yaml') {
           // The planner supplies one publish matrix entry per selected app.
           const publish = /^ {2}publish:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(

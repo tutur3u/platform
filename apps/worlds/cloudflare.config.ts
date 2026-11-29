@@ -1,6 +1,7 @@
 import { bindings, defineConfig, exports } from 'cf/config';
 
 export default defineConfig({
+  accountId: 'e8912e2867beecc673d171907bf09649',
   worker: {
     name: 'tuturuuu-worlds',
     entrypoint: 'src/worker.ts',
@@ -8,6 +9,11 @@ export default defineConfig({
     compatibilityFlags: ['nodejs_compat'],
     workersDev: false,
     previewUrls: false,
+    observability: {
+      enabled: true,
+      headSamplingRate: 0.05,
+      logs: { enabled: true, headSamplingRate: 0.05, invocationLogs: true },
+    },
     env: {
       WORLDS_VIEWER_ORIGIN: bindings.text('https://tuturuuu.com'),
       WORLDS_CONSOLIDATION_ENABLED: bindings.text('false'),

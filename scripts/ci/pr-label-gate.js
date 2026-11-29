@@ -121,6 +121,7 @@ const HEAVY_PR_WORKFLOWS = [
   'whiteboards-cloudflare.yaml',
   'workspace-cloudflare.yaml',
   'workspace-permission-scope-contract.yaml',
+  'worlds-cloudflare.yaml',
 ];
 
 // Sub-minute, script-only or security checks that stay on for every PR push.

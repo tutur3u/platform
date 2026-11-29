@@ -50,6 +50,38 @@ and asset manifest separately from provider routing inventory. Check that the
 accepted artifact keeps workers.dev and previews disabled and has the required
 bindings for its release scope.
 
+## Worker publication
+
+`worlds-cloudflare.yaml` builds and tests the TanStack Start Worker with Node
+24 and Vite+. The validation job compares its cf Build Output with
+`scripts/ci/fixtures/cf-worker-parity/worlds.json` and runs a credential-free
+`cf deploy --prebuilt --dry-run --no-provision` check. The fixture pins the
+`WorldRoom` and `LabsRoom` SQLite classes, disabled preview URLs and
+`workers.dev`, empty routes and cron schedules, and both runtime flags set
+to `false`.
+
+The production planner can select Worlds on `production`. A direct dispatch
+also requires the exact current production SHA. Before the first publication,
+provision the `worlds-production` GitHub environment with required reviewers
+and a deployment branch rule allowing only `production`. The environment needs
+`WORLDS_CLOUDFLARE_API_TOKEN` with Worker publication and settings readback
+access, plus these runtime secrets by name:
+
+- `TUTURUUU_APP_COORDINATION_SECRET`
+- `WORLDS_ROOM_ADMISSION_SECRET`
+- `WORLDS_LABS_ADMISSION_SECRET`
+- `WORLDS_LABS_STOP_SECRET`
+
+Set `CLOUDFLARE_ACCOUNT_ID` to the account pinned in the parity fixture. The
+active deployment coordinator must recognize the `worlds` project and both
+authorized workflow identities. The job requires
+`DEPLOY_COORDINATOR_MODE=enforce` and `DEPLOY_COORDINATOR_ORIGIN`, waits up to
+ten minutes for a lease, and checks the lease immediately before the single
+prebuilt publish operation. A stop, missing lease, or stale SHA blocks the
+publish. The workflow retains provider settings evidence and records a
+deployment marker after verified readback. Public ingress and feature
+activation follow the approval procedure below.
+
 ## Iris approval and Automations execution
 
 1. Take a timestamped read-only snapshot immediately before approval. Confirm

@@ -145,6 +145,22 @@ describe('environment authorization', () => {
     ).toBe('BAD_WORKFLOW');
   });
 
+  it.each([
+    ['worlds-cloudflare.yaml', null],
+    ['vercel-production.yaml', null],
+    ['unlisted.yaml', 'BAD_WORKFLOW'],
+  ])('binds Worlds publication to caller %s', (caller, expected) => {
+    const claims = {
+      ...base,
+      job_workflow_ref:
+        'tutur3u/platform/.github/workflows/worlds-cloudflare.yaml@refs/heads/production',
+      workflow_ref: `tutur3u/platform/.github/workflows/${caller}@refs/heads/production`,
+    };
+    expect(
+      authorizeForEnvironment(claims, findProject('worlds')!, 'production')
+    ).toBe(expected);
+  });
+
   it('rejects previews: no workflow reports one', () => {
     const preview = {
       ...base,

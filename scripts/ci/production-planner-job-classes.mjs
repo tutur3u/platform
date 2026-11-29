@@ -33,6 +33,7 @@ const independentApps = [
   'deploy-parley-cloudflare',
   'deploy-mastermind-cloudflare',
   'deploy-tasks',
+  'deploy-worlds-cloudflare',
 ];
 
 export const PLANNER_JOB_CLASSES = Object.freeze(

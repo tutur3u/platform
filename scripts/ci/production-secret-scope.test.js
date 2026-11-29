@@ -20,7 +20,12 @@ const ALLOWED_ENVIRONMENTS = {
   TUTURUUU_APP_COORDINATION_SECRET: [
     'lettin-production',
     'wave1-whiteboards-production',
+    'worlds-production',
   ],
+  WORLDS_CLOUDFLARE_API_TOKEN: ['worlds-production'],
+  WORLDS_ROOM_ADMISSION_SECRET: ['worlds-production'],
+  WORLDS_LABS_ADMISSION_SECRET: ['worlds-production'],
+  WORLDS_LABS_STOP_SECRET: ['worlds-production'],
   SUPABASE_ACCESS_TOKEN: [
     'supabase-family-key',
     'supabase-production-migrations',

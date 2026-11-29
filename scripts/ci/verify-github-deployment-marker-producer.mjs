@@ -57,7 +57,10 @@ const PRODUCTION_WEB = {
   contracts: [
     [
       '.github/workflows/vercel-production.yaml',
-      ['ab2363d42b718755e0d6e6ef410fa17f9ce3e6f7'],
+      [
+        'ab2363d42b718755e0d6e6ef410fa17f9ce3e6f7',
+        'ebc3d08da04b3c74a89c44c2a385e15cb36ff1ba',
+      ],
     ],
     [
       '.github/workflows/web-cloudflare-production.yaml',

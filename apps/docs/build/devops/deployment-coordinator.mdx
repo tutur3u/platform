@@ -580,11 +580,11 @@ while handling a call ([pricing](https://developers.cloudflare.com/durable-objec
 | CI registry | 400 new registrations per UTC day, counted durably like an environment's budget; beyond it `429 BUDGET_EXHAUSTED`, cached per isolate until UTC midnight. A repeat, a stopped object and a rejection write no rows; a registration writes 2 rows, 3 at full retention (500 kept), plus 1 on the day's first. Hard ceiling about 1,200 rows a day; see the [slice 1 cost](/build/devops/coordinator-ci-orchestration#slice-1-cost) |
 
 A busy production environment of 20 typical deployments a day uses about 120
-calls, well inside its budget; a budget that runs out falls open in CI, so it
-never blocks a release. The hard ceiling, with every catalog environment
-pinned at its budget every day:
+calls, well inside its budget. Worlds and Upskii production require a live
+lease in enforce mode, including when the budget runs out. The hard ceiling
+assumes every catalog environment reaches its budget every day:
 
-- 52 projects × 3 environments × 500 calls ≈ 78,000 calls a day, about 2.3
+- 53 projects × 3 environments × 500 calls = 79,500 calls a day, about 2.4
   million a month.
 - Worker requests: inside the 10 million included, so nothing extra.
 - Durable Object requests above the 1 million included: about $0.20.
@@ -612,8 +612,8 @@ pinned at its budget every day:
   terminal transition 5, its deletion 4, its lane 1), and no other call
   exceeds 6 once its share is counted. The first counted call of each UTC day
   also replaces the budget row, 1 more row once a day per environment.
-- Hard ceiling, every call a create: 76,500 × 18 ≈ 1.4 million rows a day,
-  about 41 million a month, inside the 50 million included. The `ci:main`
+- Hard ceiling, every call a create: 79,500 × 18 ≈ 1.4 million rows a day,
+  about 43 million a month, inside the 50 million included. The `ci:main`
   registry adds at most 400 registrations × 3 rows + 1 ≈ 1,200 rows a day
   (`src/ci-registry.test.ts` pins it), under 0.1% of that ceiling.
 - The cost test pins a worst-case lifecycle of 41 calls and 166 rows: the
@@ -627,7 +627,7 @@ Standalone, the hard ceiling is about $0.20 a month above the Workers paid
 plan. The included requests and rows are shared by every Worker on the
 account, so once other Workers use them up the coordinator's marginal hard
 ceiling is about $0.70 in Worker requests, $0.35 in Durable Object requests
-and $41 in rows written, about $42 a month, or about $10 at the CI client's 4
+and $43 in rows written, about $44 a month, or about $10 at the CI client's 4
 rows a call. Both scale linearly with the catalog size. A CI
 create is idempotent per run attempt and lane, so reaching the hard ceiling
 needs a distinct GitHub run, or a distinct preview lane, for every call. The

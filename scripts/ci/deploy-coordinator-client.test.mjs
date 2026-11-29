@@ -253,6 +253,25 @@ describe('deploy coordinator client', () => {
     });
   });
 
+  test('Worlds production cannot publish without a live coordinator lease', async () => {
+    const worlds = PROD.replace('/calendar/', '/worlds/');
+    for (const registration of [created(), { status: 503, body: {} }]) {
+      const h = run(
+        { DC_PROJECT: 'worlds' },
+        {
+          [`POST ${worlds}/deployments`]: [registration],
+          [`POST ${worlds}/deployments/:id/claim`]: [{ status: 503, body: {} }],
+        }
+      );
+      await assert.rejects(
+        begin(h.client, h.deps),
+        /registration failed|claim failed/
+      );
+      assert.equal(h.state.value, null);
+      assert.equal(h.state.heartbeats, 0);
+    }
+  });
+
   test('Upskii production enforce requires a grant even before the first wait', async () => {
     const upskii = PROD.replace('/calendar/', '/upskii/');
     const env = upskiiEnv;

@@ -328,6 +328,21 @@ export const cloudflareProductionTargets = [
     packageName: '@tuturuuu/parley',
     productionWorkflow: 'parley-cloudflare.yaml',
   },
+  {
+    app: 'worlds',
+    appPath: 'apps/worlds',
+    packageName: '@tuturuuu/worlds-viewer',
+    productionWorkflow: 'worlds-cloudflare.yaml',
+    additionalPaths: [
+      '.github/actions/deploy-coordinator/',
+      'scripts/ci/cf-worker-parity.mjs',
+      'scripts/ci/cf-worker-settings.mjs',
+      'scripts/ci/deploy-coordinator-client.mjs',
+      'scripts/ci/fixtures/cf-worker-parity/worlds.json',
+      'scripts/ci/production-publication-policy.ts',
+      'scripts/ci/run-with-backoff.sh',
+    ],
+  },
   mastermindProductionTarget,
 ] as const;
 

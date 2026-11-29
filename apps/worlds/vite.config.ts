@@ -7,6 +7,7 @@ import { WORLDS_BASE_PATH } from './src/mount.ts';
 
 export default defineConfig({
   base: `${WORLDS_BASE_PATH}/`,
+  environments: { ssr: { build: { sourcemap: false } } },
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },

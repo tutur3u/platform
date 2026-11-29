@@ -166,6 +166,16 @@ export const PROJECTS: readonly ProjectEntry[] = [
   worker('lettin', 'lettin-cloudflare.yaml'),
   worker('meet-worker', 'meet-cloudflare.yaml'),
   worker('parley', 'parley-cloudflare.yaml'),
+  cutover('worlds', [
+    {
+      reusable: 'worlds-cloudflare.yaml',
+      caller: 'worlds-cloudflare.yaml',
+    },
+    {
+      reusable: 'worlds-cloudflare.yaml',
+      caller: 'vercel-production.yaml',
+    },
+  ]),
   // The tuturuuu.com gateway Worker, published by the Web OpenNext workflow.
   worker('gateway', 'web-opennext.yaml'),
   ...WEB_FAMILIES.map((family) => worker(`web-${family}`, 'web-opennext.yaml')),

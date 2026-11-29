@@ -53,6 +53,7 @@ export const ci = {
   'deploy-coordinator-cloudflare.yaml': true,
   'api-cloudflare.yaml': true,
   'status-api-cloudflare.yaml': true,
+  'worlds-cloudflare.yaml': true,
   'gateway-cloudflare.yaml': true,
   'codex-plugin.yaml': true,
   'discord-python-ci.yml': true,

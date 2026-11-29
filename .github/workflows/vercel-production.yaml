@@ -172,6 +172,17 @@ jobs:
       id-token: write
     secrets: inherit
 
+  deploy-worlds-cloudflare:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.workflows_json), 'worlds-cloudflare.yaml')
+    uses: ./.github/workflows/worlds-cloudflare.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: write
+      id-token: write
+    secrets: inherit
+
   deploy-lettin-cloudflare:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'lettin-cloudflare.yaml')

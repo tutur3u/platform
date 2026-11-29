@@ -1,0 +1,329 @@
+name: Worlds Cloudflare
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - 'apps/worlds/**'
+      - '.github/workflows/worlds-cloudflare.yaml'
+      - '.github/workflows/ci-check.yml'
+      - '.github/actions/affected-gate/**'
+      - '.github/actions/deploy-coordinator/**'
+      - '.github/actions/setup-bun-with-retry/**'
+      - '.github/actions/run-with-turbo-remote-cache/action.yml'
+      - 'packages/**'
+      - 'turbo.json'
+      - 'scripts/ci/production-publication-policy.ts'
+      - 'scripts/ci/worlds-cloudflare-workflow.test.js'
+      - 'scripts/ci/deploy-coordinator-client.mjs'
+      - 'scripts/ci/deploy-coordinator-client.test.mjs'
+      - 'scripts/ci/cf-worker-parity.mjs'
+      - 'scripts/ci/cf-worker-settings.mjs'
+      - 'scripts/ci/fixtures/cf-worker-parity/worlds.json'
+      - 'scripts/ci/run-with-backoff.sh'
+      - 'tuturuuu.ts'
+      - 'tuturuuu.ci.ts'
+      - 'bun.lock'
+      - 'package.json'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/worlds/**'
+      - '.github/workflows/worlds-cloudflare.yaml'
+      - '.github/workflows/ci-check.yml'
+      - '.github/actions/affected-gate/**'
+      - '.github/actions/deploy-coordinator/**'
+      - '.github/actions/setup-bun-with-retry/**'
+      - '.github/actions/run-with-turbo-remote-cache/action.yml'
+      - 'packages/**'
+      - 'turbo.json'
+      - 'scripts/ci/production-publication-policy.ts'
+      - 'scripts/ci/worlds-cloudflare-workflow.test.js'
+      - 'scripts/ci/deploy-coordinator-client.mjs'
+      - 'scripts/ci/deploy-coordinator-client.test.mjs'
+      - 'scripts/ci/cf-worker-parity.mjs'
+      - 'scripts/ci/cf-worker-settings.mjs'
+      - 'scripts/ci/fixtures/cf-worker-parity/worlds.json'
+      - 'scripts/ci/run-with-backoff.sh'
+      - 'tuturuuu.ts'
+      - 'tuturuuu.ci.ts'
+      - 'bun.lock'
+      - 'package.json'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact production commit to publish
+        type: string
+        required: false
+  workflow_call:
+permissions:
+  contents: read
+  deployments: read
+concurrency:
+  group: worlds-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
+jobs:
+  affected-gate:
+    # Pull requests only: skip the heavy jobs when Worlds is unaffected.
+    # Non-PR events skip this job completely (0s, no runner allocated) so a
+    # gate failure can never block a main or production deploy.
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run: ${{ github.event_name != 'pull_request' && 'true' || steps.app.outputs.run || 'true' }}
+      reason: ${{ steps.app.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/affected-gate/
+            /scripts/ci/affected-apps.mjs
+            /scripts/ci/affected-apps.extra-edges.json
+            /scripts/ci/affected-gate.mjs
+            /scripts/ci/ci-plan.mjs
+            /scripts/ci/ci-plan-catalog.json
+            /apps/*/package.json
+            /packages/*/package.json
+          sparse-checkout-cone-mode: false
+      - id: app
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: ./.github/actions/affected-gate
+        with:
+          app: worlds
+  check-ci:
+    needs: affected-gate
+    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    uses: ./.github/workflows/ci-check.yml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    with:
+      workflow_name: worlds-cloudflare.yaml
+  validate:
+    name: Validate the Worlds Worker
+    needs: [check-ci, affected-gate]
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.policy.outputs.allowed }}
+    env:
+      CF_SEND_TELEMETRY: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Evaluate production publication policy
+        id: policy
+        if: github.ref == 'refs/heads/production'
+        run: |
+          args=()
+          if [ "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/vercel-production.yaml@refs/heads/production" ]; then
+            args+=(--automatic)
+          fi
+          node --experimental-strip-types scripts/ci/production-publication-policy.ts worlds-cloudflare.yaml "$GITHUB_STEP_SUMMARY" "${args[@]}"
+      - run: node --test scripts/ci/worlds-cloudflare-workflow.test.js
+      - name: Build and validate Worlds
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: |
+            bun turbo:local run build --filter='@tuturuuu/worlds-viewer^...' --concurrency=2
+            cd apps/worlds
+            bun run test --maxWorkers=2
+            bun run type-check
+            bun run build
+      - name: Compare emitted Build Output with the recorded deployment identity
+        run: node scripts/ci/cf-worker-parity.mjs apps/worlds scripts/ci/fixtures/cf-worker-parity/worlds.json
+      - name: Check the prebuilt artifact without credentials
+        run: bun x --no-install cf deploy --prebuilt --mode production --dry-run --no-provision
+        working-directory: apps/worlds
+      # upload-artifact skips hidden paths, so stage the Build Output first.
+      - name: Stage the cf Build Output artifact
+        run: cp -R apps/worlds/.cloudflare/output "$RUNNER_TEMP/worlds-build-output"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: worlds-worker-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/worlds-build-output
+          retention-days: 7
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+  deploy:
+    needs: validate
+    if: >-
+      ${{ (!cancelled() && needs.validate.result == 'success' &&
+      needs.validate.outputs.publish == 'true' && github.ref == 'refs/heads/production' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.expected_sha == github.sha &&
+      github.workflow_ref == format('{0}/.github/workflows/worlds-cloudflare.yaml@refs/heads/production', github.repository)) ||
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.workflow_ref == format('{0}/.github/workflows/vercel-production.yaml@refs/heads/production', github.repository)))) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    permissions:
+      contents: read
+      deployments: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: worlds-production
+    env:
+      CF_SEND_TELEMETRY: 'false'
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    concurrency:
+      group: worlds-cloudflare-production-deploy
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: worlds-worker-${{ github.sha }}
+          path: apps/worlds/.cloudflare/output
+      - name: Recheck the downloaded artifact identity
+        run: node scripts/ci/cf-worker-parity.mjs apps/worlds scripts/ci/fixtures/cf-worker-parity/worlds.json "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Require deployment coordinator enforcement
+        env:
+          COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/production
+          test "$COORDINATOR_MODE" = enforce
+          test -n "$COORDINATOR_ORIGIN"
+      - name: Register with the deployment coordinator
+        id: coordinator
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: worlds
+          environment: production
+          max-wait-minutes: '10'
+      - name: Capture and verify existing Worker settings
+        id: live
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          header_file=$(mktemp "$RUNNER_TEMP/worlds-auth.XXXXXX")
+          trap 'rm -f "$header_file"' EXIT
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" > "$header_file"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -H "@$header_file" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/tuturuuu-worlds/settings")
+          case "$status" in
+            200)
+              node scripts/ci/cf-worker-settings.mjs before scripts/ci/fixtures/cf-worker-parity/worlds.json "$RUNNER_TEMP/worlds-settings-before.json"
+              echo 'published=true' >> "$GITHUB_OUTPUT"
+              ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected Cloudflare status $status"; exit 1 ;;
+          esac
+      - name: Admit the exact production revision
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          live_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/production" --jq .object.sha)
+          test "$GITHUB_SHA" = "$live_sha"
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: worlds
+          environment: production
+      - name: Publish the exact prebuilt artifact
+        if: steps.coordinator.outputs.publish == 'true'
+        working-directory: apps/worlds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
+          TUTURUUU_APP_COORDINATION_SECRET: ${{ secrets.TUTURUUU_APP_COORDINATION_SECRET }}
+          WORLDS_ROOM_ADMISSION_SECRET: ${{ secrets.WORLDS_ROOM_ADMISSION_SECRET }}
+          WORLDS_LABS_ADMISSION_SECRET: ${{ secrets.WORLDS_LABS_ADMISSION_SECRET }}
+          WORLDS_LABS_STOP_SECRET: ${{ secrets.WORLDS_LABS_STOP_SECRET }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          secrets_file=$(mktemp "$RUNNER_TEMP/worlds-secrets.XXXXXX")
+          trap 'rm -f "$secrets_file"' EXIT
+          node --input-type=module - "$secrets_file" <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import baseline from '../../scripts/ci/fixtures/cf-worker-parity/worlds.json' with { type: 'json' };
+
+          const names = baseline.identity.secrets;
+          for (const name of names) {
+            if (!process.env[name]?.trim()) throw new Error(`Missing Worker secret: ${name}`);
+          }
+          writeFileSync(process.argv[2], JSON.stringify(Object.fromEntries(
+            names.map((name) => [name, process.env[name]])
+          )), { mode: 0o600 });
+          JS
+          bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file"
+      - name: Verify published Worker settings
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
+          ALREADY_PUBLISHED: ${{ steps.live.outputs.published }}
+        run: |
+          case "$ALREADY_PUBLISHED" in
+            true) node scripts/ci/cf-worker-settings.mjs after scripts/ci/fixtures/cf-worker-parity/worlds.json "$RUNNER_TEMP/worlds-settings-before.json" "$RUNNER_TEMP/worlds-settings-after.json" ;;
+            false) node scripts/ci/cf-worker-settings.mjs verify scripts/ci/fixtures/cf-worker-parity/worlds.json "$RUNNER_TEMP/worlds-settings-after.json" ;;
+            *) exit 1 ;;
+          esac
+      - name: Retain settings evidence
+        if: always() && steps.coordinator.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: worlds-settings-${{ github.sha }}
+          path: ${{ runner.temp }}/worlds-settings-*.json
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
+      - name: Record successful Cloudflare deployment
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
+          DEPLOYMENT_MARKER_WORKFLOW_NAME: worlds-cloudflare.yaml
+        run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
+      - name: Report to the deployment coordinator
+        if: always() && steps.coordinator.outcome == 'success'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: worlds
+          environment: production
+          job-status: ${{ job.status }}
