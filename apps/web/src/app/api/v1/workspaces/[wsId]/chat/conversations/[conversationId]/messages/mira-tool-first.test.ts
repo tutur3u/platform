@@ -4,6 +4,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   defaultsByTier,
+  miraCompatibilityDefaultsByTier,
   toolFirstModel,
 } from '../../../../../../../../../../../../packages/ai/test-fixtures/tool-first';
 import {
@@ -17,6 +18,7 @@ import {
   userMessage,
 } from './route.test.harness';
 
+const modelsByTier = [...defaultsByTier, ...miraCompatibilityDefaultsByTier];
 const requestId = '11111111-1111-4111-8111-111111111111';
 const reply = 'Focus on the saved task.';
 const parts = [
@@ -93,7 +95,7 @@ function useNativeConversation() {
   });
 }
 
-it.each(defaultsByTier)(
+it.each(modelsByTier)(
   '$tier $modelId: delivers post-tool text and an authoritative receipt to Flutter',
   async ({ modelId }) => {
     useNativeConversation();
@@ -197,7 +199,7 @@ it('returns the fallback in a non-streamed legacy Mira reply', async () => {
   });
 });
 
-it.each(defaultsByTier)(
+it.each(modelsByTier)(
   '$tier $modelId: delivers legacy Mira text after a tool',
   async ({ modelId }) => {
     useLegacyConversation();

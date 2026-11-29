@@ -25,6 +25,12 @@
   "apps/database/supabase/migrations/20261129100100_docs_realtime_pilot.sql": [
     "apps/docs-realtime"
   ],
+  "apps/database/supabase/migrations/20261129134500_ai_model_catalog_admin.sql": [
+    "packages/ai"
+  ],
+  "apps/database/supabase/migrations/20261129140000_ai_default_gemini_35_flash_lite.sql": [
+    "packages/ai"
+  ],
   "apps/devbox-control/src/": ["packages/sdk"],
   "apps/docs-realtime/": ["apps/web"],
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],

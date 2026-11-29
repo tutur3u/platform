@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Constants } from '../../types/src/supabase';
 import { MockLanguageModelV4 } from 'ai/test';
+import { GEMINI_31_FLASH_LITE_GATEWAY_MODEL } from '../src/credits/model-mapping';
 
 const catalog = readFileSync(
   new URL(
@@ -32,6 +33,46 @@ export const catalogPrices = {
   input_tiers: null,
   output_tiers: null,
 };
+
+export const miraCompatibilityDefaultsByTier = defaultsByTier.map(
+  ({ tier }) => ({
+    tier,
+    modelId: GEMINI_31_FLASH_LITE_GATEWAY_MODEL,
+  })
+);
+
+const compatibilityCatalog = readFileSync(
+  new URL(
+    '../../../apps/database/supabase/migrations/20261129134500_ai_model_catalog_admin.sql',
+    import.meta.url
+  ),
+  'utf8'
+);
+const catalogLines = compatibilityCatalog.split('\n');
+const compatibilityRateRow = catalogLines.findIndex((line) =>
+  line.trimStart().startsWith(`'${GEMINI_31_FLASH_LITE_GATEWAY_MODEL}',`)
+);
+const compatibilityRates = catalogLines[compatibilityRateRow + 1]?.match(
+  /(0\.\d+), (0\.\d+), true/u
+);
+if (compatibilityRateRow < 0 || !compatibilityRates) {
+  throw new Error('Cannot read the Mira compatibility model rates');
+}
+
+const compatibilityPrices = {
+  ...catalogPrices,
+  input_price_per_token: Number(compatibilityRates[1]),
+  output_price_per_token: Number(compatibilityRates[2]),
+  cache_read_price_per_token: null,
+};
+
+export function getCatalogPrices(modelId: string) {
+  if (modelId === defaultModel) return catalogPrices;
+  if (modelId !== GEMINI_31_FLASH_LITE_GATEWAY_MODEL) {
+    throw new Error(`No fixture rates for model: ${modelId}`);
+  }
+  return compatibilityPrices;
+}
 
 export function toolFirstModel({
   modelId,
