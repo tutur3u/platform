@@ -75,7 +75,7 @@ export const page = {
   archived_at: null,
   position: 0,
   revision: 2,
-  icon: null,
+  icon: null as string | null,
   excerpt: '',
   updated_at: created,
   created_at: created,
@@ -189,13 +189,21 @@ beforeEach(() => {
     const url = new URL(String(raw));
     const q = url.searchParams;
     switch (url.pathname.split('/').at(-1)) {
-      case 'wiki_spaces':
+      case 'wiki_spaces': {
+        const offset = Number(q.get('offset') ?? 0);
+        const limit = Number(q.get('limit') ?? storedSpaces.length);
         return Response.json(
-          storedSpaces.filter(
-            (space) =>
-              matches(q, 'ws_id', space.ws_id) && matches(q, 'slug', space.slug)
-          )
+          storedSpaces
+            .filter(
+              (space) =>
+                matches(q, 'ws_id', space.ws_id) &&
+                matches(q, 'slug', space.slug) &&
+                (q.get('archived_at') !== 'is.null' ||
+                  space.archived_at === null)
+            )
+            .slice(offset, offset + limit)
         );
+      }
       case 'wiki_space_members':
         return Response.json(
           roles.filter((role) => matches(q, 'space_id', role.space_id))

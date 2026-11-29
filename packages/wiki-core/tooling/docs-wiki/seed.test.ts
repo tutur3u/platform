@@ -126,3 +126,19 @@ test('holds links the Wiki renderer would discard', () => {
     'Unsupported rendered link URL',
   ]);
 });
+
+test('holds converted Markdown that cannot fit in one Wiki page', () => {
+  const huge = page(
+    'platform/large',
+    `\`\`\`txt\n${'é'.repeat(500_000)}\n\`\`\`\n`
+  );
+  const ordinary = page('platform/guide', '## Quick start');
+  const seed = generateSeed(inventory(huge, ordinary), false);
+
+  expect(seed.blocked.get(huge.route)).toEqual([
+    'Invalid Markdown, destination or Wiki payload',
+  ]);
+  expect(
+    seed.files.flatMap(({ sourcePath }) => (sourcePath ? [sourcePath] : []))
+  ).toEqual([ordinary.sourcePath]);
+});

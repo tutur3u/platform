@@ -209,5 +209,10 @@ during the exclusive write window. The offline seed does not establish
 target access, renderer parity or revision state. Apply only after the
 target dry run and rollout checks pass.
 
+The focused converter tests use disposable Git commits for pinned reads,
+classification drift, route collisions, and binary asset digests. The seed
+tests also check that a page exceeding the Wiki body limit is held while
+eligible siblings can still stage.
+
 Run the focused converter tests with
 `bun run --cwd packages/wiki-core test -- tooling/docs-wiki`.
