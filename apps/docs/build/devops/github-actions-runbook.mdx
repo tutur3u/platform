@@ -121,23 +121,56 @@ Public pull-request jobs use GitHub-hosted runners. Self-hosted CI is restricted
 
 Cancellation needs explicit authorization for its scope. Identify each run and its source before acting, preserve required release and deployment work, and record the observed outcome. A branch name alone does not establish that a run is redundant.
 
-Keep every main-push validation attempt available for exact-SHA release evidence.
-GitHub can replace a pending run in a shared group even when
-`cancel-in-progress` is false. A run cancelled with zero jobs after the next
-push is consistent with pending replacement. Check job history and timing
-before attributing it to an operator or fleet task.
+During queue cleanup, cancel only superseded `main` runs of the workflows in
+`scripts/ci/main-supersession.json`; preserve every other `main` run. GitHub can
+replace a pending run in a shared group even when `cancel-in-progress` is false.
+A cancelled run with no jobs at the next push is consistent with pending
+replacement. Check job history and timing before attributing it to an operator
+or fleet task.
 
 ## Main-push concurrency
 
-Main pushes use separate validation groups keyed by commit SHA, run ID and run
-attempt. Pushes to main and production disable active-run cancellation. PR and
-feature-branch validation still supersede earlier revisions where configured.
-Reruns and release-candidate dispatches keep their separate qualification groups.
+By default a main push keeps its own validation group, keyed by commit SHA, run
+ID and run attempt, and an active run is never cancelled. Pushes to production
+never cancel an active run. PR and feature-branch validation still supersede
+earlier revisions where configured. Reruns and release-candidate dispatches keep
+their separate qualification groups.
 
 Stateful operations retain their own locks. The staging migration job uses a
 shared non-cancelling lock with `queue: max` across main pushes and repair
 dispatches. The SDK dev channel retains its expanded workflow queue for
-ordered publication. The main supersession inventory is empty.
+ordered publication.
+
+## Main-push supersession
+
+On 29 November 2026, 940 main push runs for 40 commits were sampled in about four
+hours. Queue p90 for the slowest job passed two hours, and superseded runs were
+cancelled by hand before a release could proceed. The pure build-and-test
+workflows listed in `scripts/ci/main-supersession.json` therefore share one
+`main` concurrency group per workflow with `cancel-in-progress`: a newer main
+push cancels the older run.
+
+- **Range.** A push run's `before..after` covers only its own push, so a
+  superseding run would leave cancelled pushes unchecked. A listed workflow's
+  main push instead diffs from the newest commit whose main push run of that
+  workflow ended green. A dispatch never counts, because it can skip push-only
+  jobs (`scripts/ci/main-supersession.mjs`, one Actions API read through
+  `ci-check.yml` or `ci-plan.yaml`, which hold `actions: read`). When that
+  commit cannot be read, the range is unknown and every check runs. During a
+  continuous push stream a listed workflow may finish only on the newest head.
+- **Kept runs.** Production, generated release branches, reruns and manual
+  dispatches keep their own groups and never cancel. A cutover that needs a
+  listed workflow's artifact at a superseded SHA reruns that run, or dispatches
+  the workflow on a
+  [release candidate](/build/devops/release-candidates) ref.
+- **Never listed.** Test, TypeScript Type Check and Oxc keep a run per main SHA
+  for release pins. Workflows that publish, deploy, migrate, release or write,
+  hold a GitHub Environment, are called by another workflow or start a
+  `workflow_run` consumer also stay per SHA.
+  `scripts/ci/main-supersession-workflows.test.js` checks every listed file.
+
+Add a pure CI workflow to the list when its main runs need no per-SHA evidence;
+leave it off when a later job or person pins its main run.
 
 ## Draft PR runner admission
 

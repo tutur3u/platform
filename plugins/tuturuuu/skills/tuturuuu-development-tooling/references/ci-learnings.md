@@ -172,3 +172,30 @@ Longest queues (p90): Infrastructure Cloudflare Source / check-ci / Check CI Con
 Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
 
 No workflow or test change, and no failed-then-passed job, so no flake fix. Cloudflare Source wall p50 rose again to 46-48 min (22-24 min on 2026-11-21, 36-38 min on 2026-11-24) while job execution stayed at 2-10 min and 152 of 1000 main runs were cancelled: the time is hosted-pool queue (Check CI Config p90 28-30 min), not execution, and main pushes already supersede in a shared per-workflow group (cancel-in-progress on non-production pushes, 11752b1a92). Further cuts need the affected-gate consumer redesign recorded on 2026-11-20 rather than a daily edit. The 33 main failures (Oxc format, CodeQL base commit, root script tests) were already owned by the CI/e2e lane, so they were not duplicated; recheck them in the next sample before treating any as a flake. Rollback condition: not applicable, nothing changed.
+
+## 2026-11-29 | Daily CI sample
+
+Window 2026-11-28T00:58 to 2026-11-29T00:58 UTC, main branch: 1000 workflow runs (539 success, 313 cancelled, 90 skipped, 58 failure). Job timing covers 120 sampled runs; execution uses successful jobs only.
+
+| Slowest workflows (wall) | p50 / p90 (n) |
+| --- | ---: |
+| Apps Cloudflare Source | 138.0 min / 158.9 min (7) |
+| Test | 135.1 min / 144.8 min (23) |
+| Supabase Staging Migration | 133.9 min / 143.1 min (26) |
+| Meet Cloudflare | 117.7 min / 119.6 min (9) |
+| Learn Cloudflare Source | 117.4 min / 120.6 min (5) |
+| mobile | 109.4 min / 124.5 min (4) |
+
+| Slowest jobs (execution) | p50 / p90 (n) | queue p90 |
+| --- | ---: | ---: |
+| Web E2E report-only / e2e | 20.4 min / 20.5 min (3) | 38.0 min |
+| Meet Cloudflare / validate | 11.2 min / 11.2 min (1) | 51.5 min |
+| Parley Cloudflare / validate | 5.7 min / 5.7 min (1) | 32.6 min |
+| SDK dev channel / publish | 4.4 min / 4.4 min (1) | 46.5 min |
+| Contacts Cloudflare Source / native / validate | 4.3 min / 4.7 min (2) | 80.4 min |
+| Meet Cloudflare / Accept restored Meet artifact | 4.1 min / 4.1 min (1) | 10.5 min |
+
+Longest queues (p90): Supabase Staging Migration / Migrate staging database 140.9 min; LMS Cloudflare Artifact / check-ci / Check CI Config 86.5 min; Apps Cloudflare Source / check-ci / Check CI Config 86.0 min; Mind Cloudflare Source / native (production) / validate 81.8 min.
+Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
+
+Cause: a burst of pushes. The run listing caps at 1000 results, so this 24h window really covers about four hours: 940 push runs for 40 commits, 755 runs created within one hour. Since 7707b126f6 every main push had its own non-cancelling group, so superseded runs stacked on the hosted pool and had to be cancelled by hand. Part of the cancelled count is that manual cleanup. Change (this commit): the 25 pure build-and-test workflows listed before 7707b126f6 supersede on main again and diff from their last green main run; none changed since. Deploy, publish, migration and release runs, Test, Type Check and Oxc keep one run per SHA, and a new test rejects a listed workflow that gains write access, an environment, a provider secret, a caller or a workflow_run consumer. Estimate, not a measurement: those 25 were about a quarter of sampled job-minute demand, and replaying push times bounds the removable share at 8 to 18 percent for 3 to 10 minute runs. This reduces queue pressure and does not by itself prevent starvation; the other per-SHA runs remain. No failed-then-passed job, so no flake fix. Recheck queue p90 after the next burst. Rollback condition: a promotion or release gate needs push evidence from a listed workflow at a superseded SHA that a rerun or release-candidate dispatch cannot supply, or a continuous push stream leaves a listed workflow without a green main run for a working day.

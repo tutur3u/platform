@@ -811,13 +811,17 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   `cancel-in-progress` enabled. Safe push validation coalesces `main` by workflow
   and ref without cancelling the active run: `cancel-in-progress` exempts
   `refs/heads/main`, so a newer push replaces only the pending run and long
-  workflows still finish under frequent pushes. Docs/SEO and CodeQL use this policy. App Cloudflare artifact producers, Test,
-  and Type Check use distinct main SHA/run/attempt groups so pending evidence
-  survives rapid pushes. Keep publish serialization at the deployment boundary. CI Admitted and SDK package qualification mirror the main
+  workflows still finish under frequent pushes. Docs/SEO and CodeQL use this policy. Test, Type Check and every
+  producer outside `scripts/ci/main-supersession.json` use distinct main
+  SHA/run/attempt groups so pending evidence survives rapid pushes. Listed pure
+  build-and-test producers cancel the older main run and diff from their last
+  green main run, so push bursts cannot stack one run per SHA on the hosted
+  pool. A listed workflow must have no write permission, environment, provider
+  token, caller or `workflow_run` consumer. Keep publish serialization at the deployment boundary. CI Admitted and SDK package qualification mirror the main
   protection in their expressions. Their current triggers do not run on main pushes.
   CodeQL push scans diff from the last successful push scan, so a replaced
   pending commit is still analyzed. Oxc also keeps per-SHA main groups and uses job-level mutation locks. Only
-  report-only smoke and preview workflows supersede active main runs. Production, generated Release Please refs and manual qualification
+  listed pure checks, report-only smoke and preview workflows supersede active main runs. Production, generated Release Please refs and manual qualification
   retain SHA/run/attempt identity. Explicit reruns (`github.run_attempt > 1`)
   must also disable cancellation and use that isolated identity; changing only
   the cancellation flag leaves candidates vulnerable to later main pushes. Never

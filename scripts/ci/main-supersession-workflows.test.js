@@ -69,3 +69,34 @@ test('main supersession lists no workflow that writes or holds an environment', 
     assert.doesNotMatch(source, /:\s*write\b/, file);
   }
 });
+
+// Deploy, publish and migration runs keep one run per SHA. A listed workflow
+// must not gain a way to publish, directly or through another workflow.
+test('main supersession lists no workflow with a publication path', () => {
+  const others = fs
+    .readdirSync(workflowRoot)
+    .filter((name) => /\.ya?ml$/.test(name));
+  for (const file of mainSupersession) {
+    const source = fs.readFileSync(path.join(workflowRoot, file), 'utf8');
+    // Publishing needs a provider credential; without one a run cannot deploy.
+    assert.doesNotMatch(source, /secrets\.(CLOUDFLARE|CF_)/, file);
+    assert.doesNotMatch(source, /^\s+secrets:\s*inherit\b/m, file);
+    for (const other of others) {
+      assert.equal(
+        fs
+          .readFileSync(path.join(workflowRoot, other), 'utf8')
+          .includes(`uses: ./.github/workflows/${file}`),
+        false,
+        `${other} calls ${file}`
+      );
+    }
+    const { name } = workflows[file];
+    for (const [other, workflow] of Object.entries(workflows)) {
+      assert.equal(
+        events(workflow).workflow_run?.workflows?.includes(name) ?? false,
+        false,
+        `${other} runs after ${file}`
+      );
+    }
+  }
+});

@@ -7,6 +7,7 @@ const {
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 const {
   context,
+  mainSupersession,
   pushesMain,
 } = require('./protected-workflow-concurrency-helpers');
 
@@ -33,7 +34,9 @@ function assertMainIsolation(policy, name) {
 }
 
 for (const [file, workflow] of Object.entries(readAllWorkflows())) {
-  if (!pushesMain(workflow)) continue;
+  // Listed pure checks supersede on main; main-supersession-workflows.test.js
+  // proves their evidence runs and that they have no publication path.
+  if (!pushesMain(workflow) || mainSupersession.includes(file)) continue;
   test(`${file} preserves main validation attempts`, () => {
     if (file === 'release-sdk-dev.yaml') {
       // Publication holds the same FIFO lock from preparation through publish.
