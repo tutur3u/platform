@@ -117,7 +117,6 @@ async function readSnapshot(response: Response) {
       cache_read_price_per_token: pricing.input_cache_read ?? null,
       cache_write_price_per_token: pricing.input_cache_write ?? null,
       web_search_price: pricing.web_search ?? null,
-      search_price: pricing.web_search ?? null,
       image_gen_price:
         pricing.image ??
         (model.id.startsWith('google/imagen-') ||

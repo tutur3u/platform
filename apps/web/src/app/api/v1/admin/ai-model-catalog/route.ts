@@ -97,7 +97,7 @@ export const POST = withCatalogAdmin(async (request, actorId) => {
       result,
       result.status === 'succeeded'
         ? 200
-        : result.status === 'failed'
+        : result.status === 'failed' || result.status === 'unknown'
           ? 502
           : 409
     );

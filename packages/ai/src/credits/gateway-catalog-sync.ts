@@ -42,6 +42,7 @@ export async function runGatewayCatalogSync(options: {
   }
 
   const fetchRows = () => fetchGatewayCatalog(options);
+  let applySubmitted = false;
   try {
     let rows: Awaited<ReturnType<typeof fetchRows>>;
     try {
@@ -54,22 +55,29 @@ export async function runGatewayCatalogSync(options: {
     if (!(await fence())) return { status: 'stopped' } as const;
     // A stop or a replacement lease after the provider fetch is checked in
     // the same database transaction that applies the snapshot.
+    applySubmitted = true;
     return replySchema.parse(
       await call({ ...leased, p_action: 'apply', p_rows: rows })
     );
   } catch (error) {
+    let recordedFailure = false;
     if (!dryRun) {
       try {
-        await call({ ...leased, p_action: 'failed' });
+        const receipt = replySchema.parse(
+          await call({ ...leased, p_action: 'failed' })
+        );
+        recordedFailure = receipt.status === 'failed';
       } catch {
         // The lease expires even if the failure write is unavailable.
         console.error('Gateway catalog sync outcome unavailable');
       }
     }
-    console.error('Gateway catalog sync failed', {
-      phase: 'catalog_fetch_or_apply',
+    const status =
+      applySubmitted && !dryRun && !recordedFailure ? 'unknown' : 'failed';
+    console.error('Gateway catalog sync did not receive a successful outcome', {
+      status,
       kind: error instanceof Error ? error.name : 'Unknown',
     });
-    return { status: 'failed' } as const;
+    return { status } as const;
   }
 }

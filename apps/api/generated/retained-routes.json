@@ -734,7 +734,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/admin/ai-model-catalog/route.ts",
-    "sourceSha256": "c5613adf038a5f540e9b0d70b412225b778498d16b545c17b0ba78b05de6af52",
+    "sourceSha256": "2eaf1acc4b4c241162feaeaae2e1b176507c686457ad4c219162b6d3ab315625",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

@@ -91,7 +91,7 @@ Use `/api/v1/admin/ai-model-catalog` on the Web origin. Browser callers can send
 | `POST {"action":"sync","dryRun":true}` | Returns status and `synced`, `new`, `updated`, `deprecated` and `restored` counts. |
 | `POST {"action":"stop"}` or `{"action":"resume"}` | Toggles the persistent sync fence and returns `{ stopped, dryRun }`. |
 
-POST requires JSON. `dryRun` defaults to false. Supported tiers are FREE, PLUS, PRO, MAX, ULTRA and ENTERPRISE. A tier must have an active credit allocation. HTTP 404 indicates a missing model or plan. HTTP 409 indicates a policy conflict or a stopped, busy, or invalidated sync. HTTP 502 indicates a failed refresh. Check the machine-readable `error` or `status` before presenting an operator message. The database commits each policy change with its actor and before/after audit row.
+POST requires JSON. `dryRun` defaults to false. Supported tiers are FREE, PLUS, PRO, MAX, ULTRA and ENTERPRISE. A tier must have an active credit allocation. HTTP 404 indicates a missing model or plan. HTTP 409 indicates a policy conflict or a stopped, busy, or invalidated sync. HTTP 502 indicates a failed refresh or an unknown outcome. Check the machine-readable `error` or `status` before presenting an operator message. The database commits each policy change with its actor and before/after audit row.
 
 ### Schedule, stop and recovery
 
@@ -102,6 +102,10 @@ The shared Vercel refresh uses the existing public one-page `/v1/models` endpoin
 Use `ttr ai models stop` as the database kill switch for both scheduled and manual refresh. It invalidates the active token under the same row lock required by apply. A refresh that has already committed remains visible. An upstream request already in flight can finish, but its stale snapshot cannot commit after stop. Stopping the Cron Control ledger stops scheduled dispatch only. Leave the schedule disabled until the hosted stop and operation-count checks are verified.
 
 Cron Control uses its existing `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `CRON_LEDGER`. `AI_GATEWAY_API_KEY` is optional for the public list and may be bound on both Web and Cron Control. Web can also use the existing `VERCEL_OIDC_TOKEN`. The Vercel request uses a fixed origin and never follows redirects.
+
+Gateway web search prices are stored in USD per 1,000 queries as metadata and
+converted to USD per query for billing. If a list response omits a model's
+search price, the catalog keeps the stored billing rate.
 
 New rows start disabled. The deprecated timestamp indicates absence from Vercel and clears if the ID returns. Missing rows retain their enablement, price and entitlements. This matters for direct-provider models such as Mira Live. Upskii uses its own model and plan configuration in `upskii/platform`, including direct Google and personal-provider routes. Its release contract is verified separately from Tuturuuu plan allocations.
 

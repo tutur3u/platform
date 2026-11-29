@@ -1,7 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(34);
+select plan(36);
+
+update private.ai_studio_global_settings set preferred_model = null, default_models = '{}'
+where singleton;
 
 insert into public.users(id, display_name)
 values ('85a00000-0000-4000-8000-000000000001', 'Catalog operator');
@@ -39,7 +42,9 @@ insert into snapshots values ('[
     "type":"image",
     "input_price_per_token":0.000001,
     "output_price_per_token":0.000002,
-    "is_enabled":false
+    "is_enabled":false,
+    "web_search_price":14,
+    "search_price":14
   }
 ]'::jsonb);
 
@@ -126,6 +131,19 @@ select is(pg_temp.catalog_mutate('unlink-plan', 'fixture/new', 'ENTERPRISE')->>'
 select is((private.ai_model_catalog_read('fixture/new')->'entitlements'->'plans'
   @> '[{"tier":"PRO","default":true,"allowed":true}]'::jsonb),
   true, 'show reads committed plan entitlements');
+
+select is((select search_price from private.ai_gateway_models where id = 'fixture/new-default'),
+  0.014::numeric, 'billing converts the model-list rate to USD per query');
+update private.ai_model_catalog_runs set next_run_at = '-infinity';
+update lease set id = (pg_temp.catalog_sync('begin')->>'runId')::uuid;
+do $$
+begin
+  perform pg_temp.catalog_sync('apply', (select id from lease),
+    (select rows #- '{1,web_search_price}' from snapshots));
+end;
+$$;
+select is((select search_price from private.ai_gateway_models where id = 'fixture/new-default'),
+  0.014::numeric, 'missing upstream search pricing preserves the stored billing rate');
 
 select * from finish();
 rollback;

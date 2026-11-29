@@ -52,10 +52,12 @@ select is(
 -- PRO restricts models to the Meet AI model.
 update public.ai_credit_plan_allocations
 set allowed_models = array['google/gemini-2.5-flash'],
+    default_language_model = null, default_image_model = null,
     daily_limit = null, max_requests_per_day = null
 where tier = 'FREE' and is_active;
 update public.ai_credit_plan_allocations
 set allowed_models = array['google/gemini-3.1-flash-lite'],
+    default_language_model = null, default_image_model = null,
     daily_limit = null, max_requests_per_day = null
 where tier = 'PRO' and is_active;
 insert into public.ai_credit_feature_access (tier, feature, enabled, max_requests_per_day)

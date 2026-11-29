@@ -442,7 +442,9 @@ begin
     select row.id, row.name, row.provider, row.description, row.type, row.context_window,
       row.max_tokens, row.tags, row.input_price_per_token, row.output_price_per_token,
       row.input_tiers, row.output_tiers, row.cache_read_price_per_token, row.cache_write_price_per_token,
-      row.web_search_price, row.search_price, row.image_gen_price, row.released_at, row.pricing_raw,
+      -- The gateway publishes USD per 1,000 searches. Billing uses USD per query.
+      row.web_search_price, row.web_search_price / 1000,
+      row.image_gen_price, row.released_at, row.pricing_raw,
       false, at_time
     from jsonb_populate_recordset(null::private.ai_gateway_models, p_rows) row
     on conflict (id) do update set
@@ -457,8 +459,10 @@ begin
       tags = excluded.tags, input_price_per_token = excluded.input_price_per_token,
       output_price_per_token = excluded.output_price_per_token, input_tiers = excluded.input_tiers,
       output_tiers = excluded.output_tiers, cache_read_price_per_token = excluded.cache_read_price_per_token,
-      cache_write_price_per_token = excluded.cache_write_price_per_token, web_search_price = excluded.web_search_price,
-      search_price = excluded.search_price, image_gen_price = excluded.image_gen_price,
+      cache_write_price_per_token = excluded.cache_write_price_per_token,
+      web_search_price = coalesce(excluded.web_search_price, catalog.web_search_price),
+      search_price = coalesce(excluded.search_price, catalog.search_price),
+      image_gen_price = excluded.image_gen_price,
       released_at = excluded.released_at, pricing_raw = excluded.pricing_raw,
       synced_at = excluded.synced_at, gateway_missing_since = null;
 

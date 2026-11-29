@@ -37,7 +37,10 @@ export async function reconcileAiModelCatalog(
     if (report.status === 'busy') return { outcome: 'ok', detail: { busy: 1 } };
     if (report.status === 'stopped' || report.status === 'stale')
       return { outcome: 'stopped', detail: {} };
-    return { outcome: 'failed', detail: {} };
+    return {
+      outcome: report.status === 'unknown' ? 'unknown' : 'failed',
+      detail: {},
+    };
   } catch {
     // The lease expires without retry if the RPC outcome is unknown.
     return { outcome: 'unknown', detail: {} };

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   permissions: vi.fn(),
   verify: vi.fn(),
   appMfa: vi.fn(),
-  providerMfa: vi.fn(),
+  getUser: vi.fn(),
   call: vi.fn(),
   createAdminClient: vi.fn(),
 }));
@@ -20,7 +20,7 @@ vi.mock('@/lib/api-auth', () => ({
         appSessionToken: request.headers.has('authorization')
           ? 'fixture'
           : undefined,
-        supabase: {},
+        supabase: { auth: { getUser: mocks.getUser } },
       }),
 }));
 vi.mock('@/lib/api-auth-app-session', () => ({
@@ -33,9 +33,6 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 }));
 vi.mock('@tuturuuu/utils/required-mfa-app-session', () => ({
   isRequiredMfaAppSessionAllowed: mocks.appMfa,
-}));
-vi.mock('@tuturuuu/utils/required-mfa-request', () => ({
-  checkRequiredAccountMfa: mocks.providerMfa,
 }));
 vi.mock('@tuturuuu/ai/credits/gateway-catalog-database', () => ({
   callGatewayCatalogRpc: mocks.call,
@@ -88,7 +85,10 @@ describe('model catalog admin route', () => {
       claims: { origin_app: 'cli', sub: mocks.actor },
     });
     mocks.appMfa.mockResolvedValue(true);
-    mocks.providerMfa.mockResolvedValue({ status: 'allowed' });
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: mocks.actor, app_metadata: {} } },
+      error: null,
+    });
     mocks.call.mockResolvedValue({ dryRun: true });
   });
 
@@ -101,7 +101,22 @@ describe('model catalog admin route', () => {
 
   it('admits same-origin browser mutations with the root permission', async () => {
     expect((await POST(browser('https://tuturuuu.com'))).status).toBe(200);
-    expect(mocks.providerMfa).toHaveBeenCalled();
+    expect(mocks.getUser).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a banned provider cookie session through account assurance', async () => {
+    mocks.getUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: mocks.actor,
+          app_metadata: {},
+          banned_until: new Date(Date.now() + 60_000).toISOString(),
+        },
+      },
+      error: null,
+    });
+    expect((await POST(browser('https://tuturuuu.com'))).status).toBe(403);
+    expect(mocks.call).not.toHaveBeenCalled();
   });
 
   it.each(['GUEST', 'MEMBER'])(

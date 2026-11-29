@@ -148,20 +148,24 @@ owner before scheduling any of them.
 | --- | --- |
 | Pay `payment/orders`, `payment/subscriptions` | Cron Control job if reconciliation is required |
 | Inventory `inventory/polar-product-sync` | Cron Control job if webhook sync is insufficient |
-| Web `ai/sync-models`, `discord/daily-report`, `discord/wol/daily/remind` | Cron Control job when an owner confirms the need |
+| Web `discord/daily-report`, `discord/wol/daily/remind` | Cron Control job when an owner confirms the need |
 | Hive `hive/simulate` | Retire: the catalog keeps it disabled |
 
-These seven processor routes have no current hosted schedule:
+These six processor routes have no current hosted schedule:
 
 | Route | Source | Current trigger |
 | --- | --- | --- |
 | Pay orders | `apps/pay/src/app/api/cron/payment/orders/route.ts:13` | None |
 | Pay subscriptions | `apps/pay/src/app/api/cron/payment/subscriptions/route.ts:13` | None |
 | Inventory Polar product sync | `apps/inventory/src/app/api/cron/inventory/polar-product-sync/route.ts:15` | None |
-| Web model sync | `apps/web/src/app/api/cron/ai/sync-models/route.ts:9` | None |
 | Web daily Discord report | `apps/web/src/app/api/cron/discord/daily-report/route.ts:9` | None |
 | Web daily Discord reminder | `apps/web/src/app/api/cron/discord/wol/daily/remind/route.ts:9` | None |
 | Hive simulation | `apps/hive/src/app/api/cron/hive/simulate/route.ts:8` | None; catalog entry is disabled |
+
+The AI gateway model catalog is owned by the `ai-model-catalog-sync` Cron
+Control processor in `apps/cron-control/src/processors/ai-model-catalog.ts`.
+It shares the daily 19:43 UTC trigger and requires both job admission and an
+open database stop fence. [Model catalog operations](/platform/ai/model-catalog)
 
 Workspace managed cron jobs (`workspace_cron_jobs`) have a due-job claim RPC
 but no live scheduler since the Docker runner retired; only run-now routes

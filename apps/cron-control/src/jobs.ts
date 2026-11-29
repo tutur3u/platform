@@ -261,8 +261,7 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
       timeoutMs: 150_000,
     }
   ),
-  // Daily at 02:43 GMT+7 (19:43 UTC), the low-traffic window. Counts only
-  // until AI_STUDIO_RETENTION_MODE is 'delete'; 'off' is the kill switch.
+  // Daily at 02:43 GMT+7 (19:43 UTC), sharing the AI Studio retention trigger.
   job(
     'ai-model-catalog-sync',
     '43 19 * * *',
@@ -275,6 +274,8 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
       timeoutMs: 40_000,
     }
   ),
+  // Daily at 02:43 GMT+7 (19:43 UTC), the low-traffic window. Counts only
+  // until AI_STUDIO_RETENTION_MODE is 'delete'; 'off' is the kill switch.
   job(
     'ai-studio-retention',
     '43 19 * * *',

@@ -124,6 +124,32 @@ describe('catalog sync orchestration', () => {
     ]);
   });
 
+  it.each(['unavailable', 'stale', 'failed'] as const)(
+    'reports an ambiguous apply according to the failure receipt (%s)',
+    async (failureReceipt) => {
+      const call = vi.fn(async ({ p_action }) => {
+        if (p_action === 'begin') return { status: 'ready', runId };
+        if (p_action === 'failed' && failureReceipt !== 'unavailable')
+          return { status: failureReceipt };
+        throw new Error('RPC response lost');
+      });
+
+      expect(
+        await runGatewayCatalogSync({
+          call,
+          fetch: async () => snapshot(fixture),
+        })
+      ).toMatchObject({
+        status: failureReceipt === 'failed' ? 'failed' : 'unknown',
+      });
+      expect(call.mock.calls.map(([body]) => body.p_action)).toEqual([
+        'begin',
+        'apply',
+        'failed',
+      ]);
+    }
+  );
+
   it('leaves the DB RPC in preview mode throughout a dry run', async () => {
     const call = vi.fn(async ({ p_action }) =>
       p_action === 'begin'

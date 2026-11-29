@@ -73,7 +73,8 @@ async function refusal(request: NextRequest, context: SessionAuthContext) {
       request,
       {
         createUserClient: async () => supabase,
-        createAdminClient: () => createAdminClient({ noCookie: true }),
+        createAdminClient: async () => createAdminClient({ noCookie: true }),
+        nowSeconds: () => Math.floor(Date.now() / 1000),
       },
       { userId: user.id }
     );
