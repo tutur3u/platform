@@ -70,6 +70,8 @@ Future<DriveUploadResult> deliverDriveUpload({
   final finalize = await api
       .postJson(DriveEndpoints.finalizeUpload(workspaceId), {
         'path': uploadPayload['path'],
+        if (uploadPayload['uploadId'] case final String uploadId)
+          'uploadId': uploadId,
         'contentType': contentType,
         'originalFilename': filename,
       });

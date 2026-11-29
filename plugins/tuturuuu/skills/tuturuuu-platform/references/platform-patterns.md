@@ -629,6 +629,14 @@ Rules:
   while the member list, roles, and invite links all worked, because those had been
   migrated and `members/invite` had not. When you fix one route, audit its whole
   surface: `grep -L 'resolveWorkspaceRouteAccess\|allowAppSessionAuth' <route dir>`.
+- Drive signed uploads bind finalization to the verified uploader, normalized
+  workspace and signed object key. Forward the response's `uploadId` only to
+  the authenticated finalize API. The shared replay store claims the intent
+  once before provider checks and archive processing. Regression coverage in
+  `storage/drive-upload-auth.test.ts` checks expiry, cross-actor denial,
+  simultaneous replay and unavailable stores. Keep the Drive, SDK and mobile
+  callers on the signed upload contract documented in
+  `apps/docs/platform/applications/drive.mdx`.
 - When moving a read/preview API into a satellite, inject its verified workspace
   access into a shared service rather than importing another app's route or
   trusting forwarded actor headers. Keep the central app's existing access policy

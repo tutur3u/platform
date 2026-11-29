@@ -398,6 +398,21 @@ describe('satellite app-session route inventory', () => {
       ),
       ...walkRouteFiles('apps/web/src/app/api/v1/workspaces/[wsId]/storage'),
     ];
+    const uploadRoutes = storageRouteFiles
+      .map(relative)
+      .filter((file) =>
+        readFileSync(resolve(repoRoot, file), 'utf8').includes(
+          'resolveWorkspaceDriveUploadAuth'
+        )
+      )
+      .sort();
+    const uploadAuthSource = readFileSync(
+      resolve(
+        repoRoot,
+        'apps/web/src/app/api/v1/workspaces/[wsId]/storage/drive-upload-auth.ts'
+      ),
+      'utf8'
+    );
     const financeTargetRoutes = storageRouteFiles
       .map(relative)
       .filter((file) =>
@@ -422,15 +437,25 @@ describe('satellite app-session route inventory', () => {
       "targetApp: options.appSessionTargets ?? 'drive'"
     );
     expect(routeAuthSource).not.toContain('ALL_SATELLITE_APP_SESSION_TARGETS');
+    expect(uploadRoutes).toEqual([
+      'apps/web/src/app/api/v1/workspaces/[wsId]/storage/finalize-upload/route.ts',
+      'apps/web/src/app/api/v1/workspaces/[wsId]/storage/upload-url/route.ts',
+    ]);
+    expect(uploadAuthSource).toContain(
+      'appSessionTargets: FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS'
+    );
+    expect(routeAuthSource).toMatch(
+      /FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS = \[\s*'drive',\s*'finance',?\s*\]/u
+    );
     expect(financeTargetRoutes).toEqual([
       'apps/web/src/app/api/v1/workspaces/[wsId]/storage/list/route.ts',
       'apps/web/src/app/api/v1/workspaces/[wsId]/storage/share/route.ts',
-      'apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/finalize-upload/route.ts',
       'apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/object/[id]/route.ts',
       'apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/object/route.ts',
-      'apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/upload-url/route.ts',
     ]);
-    expect(financeTargetRoutes).toEqual(financeStorageAccessRoutes);
+    expect([...financeTargetRoutes, ...uploadRoutes].sort()).toEqual(
+      financeStorageAccessRoutes
+    );
   });
 
   it('keeps satellite local APIs limited to explicitly owned routes', () => {

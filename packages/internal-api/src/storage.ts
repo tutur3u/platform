@@ -12,6 +12,7 @@ import {
 import { resolveTaskMediaUploadFilename } from './task-media-filename';
 
 export interface WorkspaceUploadUrlResponse {
+  uploadId?: string;
   signedUrl?: string;
   token?: string;
   headers?: Record<string, string>;
@@ -37,14 +38,7 @@ interface WorkspaceStorageShareResponse {
 }
 
 interface WorkspaceStorageFinalizeUploadResponse {
-  autoExtract?: {
-    status?: string;
-    message?: string;
-    archivePath?: string;
-    destinationPrefix?: string;
-    files?: number;
-    folders?: number;
-  };
+  autoExtract?: WorkspaceStorageAutoExtractResult;
 }
 
 interface WorkspaceStorageDirectUploadResponse {
@@ -163,6 +157,7 @@ interface WorkspaceStorageDeleteResponse {
 }
 
 export interface SignedUploadPayload {
+  uploadId?: string;
   signedUrl: string;
   token?: string;
   headers?: Record<string, string>;
@@ -342,6 +337,9 @@ export function parseSignedUploadPayload(payload: WorkspaceUploadUrlResponse) {
     fullPath: payload.fullPath ?? null,
   };
 
+  if (payload.uploadId) {
+    result.uploadId = payload.uploadId;
+  }
   if (payload.filename) {
     result.filename = payload.filename;
   }
@@ -389,6 +387,7 @@ export async function uploadWorkspaceStorageFile(
           workspaceId,
           {
             path: result.path,
+            uploadId: uploadUrlResult.uploadId,
             contentType: file.type || 'application/octet-stream',
             originalFilename: file.name,
           },
@@ -524,6 +523,7 @@ export async function finalizeWorkspaceStorageUpload(
   workspaceId: string,
   payload: {
     path: string;
+    uploadId?: string;
     contentType?: string;
     originalFilename?: string;
   },

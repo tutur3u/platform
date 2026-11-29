@@ -5640,10 +5640,6 @@
     "digest": "4bd965ed361cf5d1f6429fd0562931c80875654b2b524aab5126c69dad154146"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/finalize-upload/route.ts",
-    "digest": "1a45f44d22aba64bbad8855d297f340f42e531b380f10feca83c8061353a6e4b"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/folders/route.ts",
     "digest": "b952607cc0f33edddb49c3e9368a62f6e4140cd6e402e56673e8a4aca274ad50"
   },
@@ -5658,10 +5654,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/rename/route.ts",
     "digest": "3c3cc340018e0c07fa1fadfbe77e9ed999fb38617f40283977c56b3b567b3718"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/upload-url/route.ts",
-    "digest": "f6baf45e31184adc539fe9b1664a3564bde7bf932f08870918781641e467b463"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/upload/route.ts",

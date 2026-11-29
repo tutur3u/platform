@@ -275,10 +275,13 @@ void main() {
           return {
             'signedUrl': 'https://storage.test/upload',
             'token': 'upload-token',
+            'uploadId': 'upload-intent',
             'path': 'documents/${body['filename']}',
           };
         }
         expect(path, '/api/v1/workspaces/ws/storage/finalize-upload');
+        final body = invocation.positionalArguments[1] as Map;
+        expect(body['uploadId'], 'upload-intent');
         return <String, dynamic>{};
       });
       when(api.dispose).thenReturn(null);

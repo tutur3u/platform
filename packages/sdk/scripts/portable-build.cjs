@@ -14,6 +14,7 @@ const portableEntries = new Set([
   '@tuturuuu/internal-api/external-projects',
   '@tuturuuu/internal-api/people-registry',
   '@tuturuuu/internal-api/product-feedback',
+  '@tuturuuu/internal-api/storage',
   '@tuturuuu/internal-api/task-collaboration',
   '@tuturuuu/internal-api/task-history',
   '@tuturuuu/internal-api/tasks',

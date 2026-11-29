@@ -10,6 +10,7 @@ import {
   DRIVE_AUTO_EXTRACT_PROXY_TOKEN_SECRET,
   DRIVE_AUTO_EXTRACT_PROXY_URL_SECRET,
   DRIVE_AUTO_EXTRACT_ZIP_SECRET,
+  type WorkspaceStorageProvider,
 } from './workspace-storage-config';
 import {
   createWorkspaceStorageSecretsMap,
@@ -156,6 +157,7 @@ export async function triggerWorkspaceStorageAutoExtract(
     path: string;
     contentType?: string;
     originalFilename?: string;
+    provider?: WorkspaceStorageProvider;
     requestOrigin: string;
   }
 ): Promise<WorkspaceStorageAutoExtractResult> {
@@ -196,6 +198,7 @@ export async function triggerWorkspaceStorageAutoExtract(
       options.path,
       {
         expiresIn: 900,
+        ...(options.provider ? { provider: options.provider } : {}),
       }
     );
     const callbackOrigin = resolveAutoExtractCallbackOrigin(

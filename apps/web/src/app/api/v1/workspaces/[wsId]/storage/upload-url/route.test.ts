@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   canAccessFinanceTransactionStoragePath: vi.fn(),
   createWorkspaceStorageUploadPayload: vi.fn(),
+  issueDriveUploadIntent: vi.fn(),
   generateRandomUUID: vi.fn(() => 'upload-id'),
   logWorkspaceStorageRouteError: vi.fn(),
   resolveTopicAnnouncementsAccess: vi.fn(),
-  resolveWorkspaceStorageRouteAuth: vi.fn(),
+  resolveWorkspaceDriveUploadAuth: vi.fn(),
   validateFinanceTransactionAttachmentUploadRequest: vi.fn(),
 }));
 
@@ -39,23 +40,33 @@ vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
   },
 }));
 
-vi.mock('../../topic-announcements/shared', () => ({
-  resolveTopicAnnouncementsAccess: mocks.resolveTopicAnnouncementsAccess,
-  TOPIC_ANNOUNCEMENT_ATTACHMENT_CONTENT_TYPES: [
-    'application/pdf',
-    'image/gif',
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-  ],
-  TOPIC_ANNOUNCEMENT_ATTACHMENT_UPLOAD_PATH: 'topic-announcements/attachments',
-  TOPIC_ANNOUNCEMENT_MAX_ATTACHMENT_BYTES: 10 * 1024 * 1024,
+vi.mock(
+  '@/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/shared',
+  () => ({
+    resolveTopicAnnouncementsAccess: mocks.resolveTopicAnnouncementsAccess,
+    TOPIC_ANNOUNCEMENT_ATTACHMENT_CONTENT_TYPES: [
+      'application/pdf',
+      'image/gif',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ],
+    TOPIC_ANNOUNCEMENT_ATTACHMENT_UPLOAD_PATH:
+      'topic-announcements/attachments',
+    TOPIC_ANNOUNCEMENT_MAX_ATTACHMENT_BYTES: 10 * 1024 * 1024,
+  })
+);
+
+vi.mock('@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth', () => ({
+  logWorkspaceStorageRouteError: mocks.logWorkspaceStorageRouteError,
 }));
 
-vi.mock('../route-auth', () => ({
-  FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS: ['drive', 'finance'],
-  logWorkspaceStorageRouteError: mocks.logWorkspaceStorageRouteError,
-  resolveWorkspaceStorageRouteAuth: mocks.resolveWorkspaceStorageRouteAuth,
+vi.mock('../drive-upload-intent', () => ({
+  issueDriveUploadIntent: mocks.issueDriveUploadIntent,
+}));
+
+vi.mock('../drive-upload-auth', () => ({
+  resolveWorkspaceDriveUploadAuth: mocks.resolveWorkspaceDriveUploadAuth,
 }));
 
 function permissions({
@@ -74,7 +85,7 @@ function permissions({
 }
 
 function setupAuth(permissionOptions: Parameters<typeof permissions>[0] = {}) {
-  mocks.resolveWorkspaceStorageRouteAuth.mockResolvedValue({
+  mocks.resolveWorkspaceDriveUploadAuth.mockResolvedValue({
     ok: true,
     context: {
       normalizedWsId: 'workspace-1',
@@ -129,9 +140,10 @@ describe('workspace storage upload-url route', () => {
     mocks.canAccessFinanceTransactionStoragePath.mockReset();
     mocks.createWorkspaceStorageUploadPayload.mockReset();
     mocks.generateRandomUUID.mockClear();
+    mocks.issueDriveUploadIntent.mockReset();
     mocks.logWorkspaceStorageRouteError.mockReset();
     mocks.resolveTopicAnnouncementsAccess.mockReset();
-    mocks.resolveWorkspaceStorageRouteAuth.mockReset();
+    mocks.resolveWorkspaceDriveUploadAuth.mockReset();
     mocks.validateFinanceTransactionAttachmentUploadRequest.mockReset();
     setupAuth();
   });
@@ -319,6 +331,7 @@ describe('workspace storage upload-url route', () => {
 
   it('creates generic Drive signed upload URLs only after validating upload metadata', async () => {
     setupAuth({ manageDrive: true });
+    mocks.issueDriveUploadIntent.mockResolvedValue('fixture-upload-id');
     mocks.createWorkspaceStorageUploadPayload.mockResolvedValue({
       contentType: 'text/plain',
       filename: 'upload-id-notes.txt',
@@ -341,6 +354,7 @@ describe('workspace storage upload-url route', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
+      uploadId: 'fixture-upload-id',
       contentType: 'text/plain',
       filename: 'upload-id-notes.txt',
       fullPath: 'workspace-1/documents/upload-id-notes.txt',
@@ -352,6 +366,14 @@ describe('workspace storage upload-url route', () => {
       signedUrl: 'https://storage.example.com/upload',
       token: 'upload-token',
     });
+    expect(mocks.issueDriveUploadIntent).toHaveBeenCalledWith(
+      {
+        wsId: 'workspace-1',
+        userId: 'user-1',
+        path: 'documents/upload-id-notes.txt',
+      },
+      { provider: 'supabase', size: 128 }
+    );
     expect(mocks.createWorkspaceStorageUploadPayload).toHaveBeenCalledWith(
       'workspace-1',
       'upload-id-notes.txt',
@@ -366,7 +388,7 @@ describe('workspace storage upload-url route', () => {
 
   it('rejects signed upload URLs into the reserved mobile deployment vault', async () => {
     setupAuth({ manageDrive: true });
-    mocks.resolveWorkspaceStorageRouteAuth.mockResolvedValue({
+    mocks.resolveWorkspaceDriveUploadAuth.mockResolvedValue({
       ok: true,
       context: {
         normalizedWsId: ROOT_WORKSPACE_ID,

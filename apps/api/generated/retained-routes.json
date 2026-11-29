@@ -6034,7 +6034,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/finalize-upload/route.ts",
-    "sourceSha256": "35b7801bf4e7bc3762108ff2a972527a8227e71fcc1c0f4ac8faa9ac61055d3d",
+    "sourceSha256": "19ecb7aa1ec08b3845ff75cbe748393923e845c411f5039457c44b0ea22e2fa9",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -6134,7 +6134,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/upload-url/route.ts",
-    "sourceSha256": "1574f91d6b1323ce0fd3c7f11bf66ea735ad26382a6da82e2df53d1b3a260dc6",
+    "sourceSha256": "9da54cc5eddb656103051c69eaf9a2bb2b9121dbabb9f0b916e0f1e3fd5d2478",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

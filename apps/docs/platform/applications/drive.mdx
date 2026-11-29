@@ -61,6 +61,29 @@ message remains visible, and a subsequent definitive denial still clears entries
 
 Regression coverage: `apps/mobile/test/features/drive/drive_page_test.dart`.
 
+## Upload from the CLI
+
+Sign in with `ttr login`, then pass the destination workspace explicitly. Omit
+`--path` to upload to the root of that workspace’s Drive. Use `internal` for the root
+workspace.
+
+```bash
+ttr drive upload --workspace internal EduFest-2026-Workshop4-vi.pptx
+ttr drive upload --workspace <workspace-id> --path presentations --name workshop.pptx ./slides.pptx --json
+```
+
+The command reports the stored workspace-relative path, size in bytes, and
+SHA-256 of the uploaded bytes. The storage API assigns the final filename.
+The same workspace access and `manage_drive` checks as web Drive apply. The
+command uses the workspace’s configured provider and supports ordinary Drive
+paths. Finance transaction attachments and private application storage use
+their owning application flows. If the PUT succeeds and finalization fails,
+the command reports the stored path and exits with an error.
+
+Coverage in `storage/drive-upload-auth.test.ts` and
+`packages/sdk/src/cli/drive.test.ts` exercises route authorization and the
+signed upload sequence.
+
 ## Web file browser
 
 The web explorer lists folders before files in a grid or a list; the view, sort,
@@ -84,8 +107,26 @@ Folders dropped from the operating system are skipped with a notice, because
 the upload chain takes files only. While uploads run, closing or reloading the
 tab asks for confirmation; moving elsewhere inside Drive keeps the uploads
 running in the background. A failed
-`finalize-upload` does not fail the upload, because the object is already
+`finalize-upload` does not fail the web upload, because the object is already
 stored and finalize only runs post-processing such as archive extraction.
+
+### Signed upload finalization
+
+The workspace storage API returns an `uploadId` with the signed PUT target for
+Drive and finance attachments. Pass it with the returned path to
+`finalize-upload` within 20 minutes. The API binds the ID to the uploader,
+normalized workspace and stored object key, checks the object's byte length
+on the signing provider, and atomically spends the ID before post-processing.
+ZIP handling uses the stored object's path. Workspace access is checked again
+on finalization. The replay store must be available for signing and
+finalization. Signing writes one intent. Finalization reads the intent and
+claims it with one atomic write before inspecting the provider object.
+Both keys expire within 20 minutes, so abandoned uploads need no cleanup
+job. Clients must forward the upload ID to finalize successfully.
+Topic Announcement attachments use their own attachment workflow.
+
+Release the updated web, Drive, shared client and mobile upload callers with
+the API. A client that omits the upload ID can store bytes but cannot finalize.
 
 - **Delete** is permanent: the confirmation and its action say "Delete forever".
 - **Share** on a file copies a download link whose lifetime the share route
@@ -284,7 +325,7 @@ These source locations are the upload contracts for the separate Storage RLS lan
 | `external-projects/<adapter>/` | CMS media, WebGL packages and managed imports | `apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/external-projects/assets/upload-url/route.ts`, `.../external-projects/storage/route.ts`, `.../webgl-packages/shared.ts` and `apps/web/src/lib/external-projects/managed-asset-import.ts` (service-role storage after `requireWorkspaceExternalProjectAccess`) |
 | `project-updates/<updateId>/` | Task project update attachments | `apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/attachments/route.ts` (membership and update/project checks, then service-role upload, preview signing and uploader-only delete inside the update folder) |
 | `template-backgrounds/` | Board template backgrounds | `apps/tasks/src/app/api/v1/workspaces/[wsId]/templates/upload-url/route.ts` and Web's `legacy-api-routes/v1/workspaces/[wsId]/templates/upload-url/route.ts` (service-role signed upload) |
-| `topic-announcements/attachments/` | Contacts topic announcement attachments | `apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/storage/upload-url/route.ts` (reached through the generated `app/api` wrapper; topic branch at 76 and 269-280: feature flag and `manage_users`, signed upload) |
+| `topic-announcements/attachments/` | Contacts topic announcement attachments | `apps/web/src/app/api/v1/workspaces/[wsId]/storage/upload-url/route.ts` (topic branch: feature flag and `manage_users`, signed upload) |
 
 Mobile voice attachments use the same AI/native upload flow through
 `apps/mobile/lib/features/assistant/data/assistant_repository.dart:536` (`uploadAttachment`, delegating to `assistant_attachment_upload.dart`);

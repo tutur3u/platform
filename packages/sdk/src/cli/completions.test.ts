@@ -26,6 +26,7 @@ const TOP_LEVEL = [
   'devbox',
   'resources',
   'storage',
+  'drive',
   'people',
   'employees',
   'feedback',
@@ -33,6 +34,7 @@ const TOP_LEVEL = [
 
 const GROUPS: Record<string, string[]> = {
   db: ['migrations', 'query', 'types', 'rls-check'],
+  drive: ['upload'],
   doctor: ['all', 'upskii', 'infra', 'db', 'local'],
   env: ['current', 'list', 'use'],
   infra: [
@@ -111,6 +113,9 @@ describe('ttr completions', () => {
       for (const name of names) expect(script).toContain(name);
     }
     for (const flag of FLAGS) expect(script).toContain(flag);
+    for (const name of ['workspace', 'path', 'name']) {
+      expect(script).toContain(shell === 'fish' ? `-l ${name}` : `--${name}`);
+    }
     for (const shellName of COMPLETION_SHELLS)
       expect(script).toContain(shellName);
   });
@@ -123,7 +128,7 @@ describe('ttr completions', () => {
 
     const bash = generateCompletions('bash');
     expect(bash).toContain('_ttr_completions()');
-    expect(bash).toContain('complete -F _ttr_completions ttr');
+    expect(bash).toContain('complete -o filenames -F _ttr_completions ttr');
     expect(bash).toContain('COMPREPLY=()');
 
     const fish = generateCompletions('fish');

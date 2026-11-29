@@ -67,6 +67,9 @@ const denialShapes = {
   resolveLmsViewAccess: [
     'const access = await resolveLmsViewAccess(req, wsId);\nif (!access.ok) return access.response;',
   ],
+  resolveWorkspaceDriveUploadAuth: [
+    'const auth = await resolveWorkspaceDriveUploadAuth(req, wsId);\nif (!auth.ok) return auth.response;',
+  ],
   resolveWorkspaceRouteAccess: [
     'const access = await resolveWorkspaceRouteAccess(req, wsId);\nif (!access.ok) return access.response;',
   ],

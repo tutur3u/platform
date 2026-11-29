@@ -44,6 +44,7 @@ export function getGlobalHelp() {
     '  lists [list]|use|create|update --board <id>',
     '  tasks [list]|search|use|get|create|update|done|close|delete|move|bulk',
     '  task-templates [list]|show|create|update|delete|use|import|export',
+    '  drive upload --workspace <id> [--path <folder>] [--name <name>] <file> [--json]',
     '  wiki <spaces|pages|get|put|create-space|import|export>',
     '  tiptap [parse|encode|decode|validate]',
     '  labels [list]|use|create',

@@ -13,6 +13,7 @@ export function isDelegatedCommand(command: string | undefined) {
     command === 'infra' ||
     command === 'db' ||
     command === 'wiki' ||
+    command === 'drive' ||
     command === 'completions'
   );
 }
@@ -34,6 +35,8 @@ export async function runDelegatedCommand(argv: string[]) {
     return (await import('./infra/index.js')).runInfraCommand(argv.slice(1));
   if (argv[0] === 'db')
     return (await import('./db/index.js')).runDbCommand(argv.slice(1));
+  if (argv[0] === 'drive')
+    return (await import('./drive.js')).runDriveCli(argv.slice(1));
   if (argv[0] === 'wiki')
     return (await import('./wiki.js')).runWikiCli(argv.slice(1));
   if (argv[0] === 'completions')

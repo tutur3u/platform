@@ -5,7 +5,10 @@ import {
   normalizeWorkspaceId,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
-import { resolveSessionAuthContext } from '@/lib/api-auth';
+import {
+  resolveSessionAuthContext,
+  type SessionAuthResolution,
+} from '@/lib/api-auth';
 
 type StoragePermissions = Awaited<ReturnType<typeof getPermissions>>;
 
@@ -30,9 +33,21 @@ export interface WorkspaceStorageRouteAuthOptions {
 }
 
 export async function resolveWorkspaceStorageRouteAuth(
-  request: Request,
+  request: Pick<Request, 'headers' | 'url'>,
   wsId: string,
   options: WorkspaceStorageRouteAuthOptions = {}
+) {
+  const auth = await resolveSessionAuthContext(request, {
+    allowAppSessionAuth: {
+      targetApp: options.appSessionTargets ?? 'drive',
+    },
+  });
+  return authorizeWorkspaceStorageActor(auth, wsId);
+}
+
+export async function authorizeWorkspaceStorageActor(
+  auth: SessionAuthResolution,
+  wsId: string
 ): Promise<
   | {
       ok: true;
@@ -43,12 +58,6 @@ export async function resolveWorkspaceStorageRouteAuth(
       response: NextResponse;
     }
 > {
-  const auth = await resolveSessionAuthContext(request, {
-    allowAppSessionAuth: {
-      targetApp: options.appSessionTargets ?? 'drive',
-    },
-  });
-
   if (!auth.ok) {
     return {
       ok: false,

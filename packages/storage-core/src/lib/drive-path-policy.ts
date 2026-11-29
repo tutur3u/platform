@@ -9,10 +9,9 @@ import {
   type WorkspaceStorageServiceListingRoot,
 } from './workspace-storage-roots';
 
-/** Private resources require their owning application API, never Drive permissions. */
-function isPrivateAppStoragePath(path: string): boolean {
+export function readDriveStorageNamespace(path: string) {
   const sanitized = sanitizePath(path);
-  if (sanitized === null) return true;
+  if (sanitized === null) return null;
   // Match encoded aliases conservatively; transport encoding must not select
   // a different authorization policy from the literal storage namespace.
   let namespace = sanitized.split('/').slice(0, 2).join('/');
@@ -25,6 +24,14 @@ function isPrivateAppStoragePath(path: string): boolean {
     namespace = decoded;
   }
   const [root = '', child] = namespace.split('/');
+  return { root, child };
+}
+
+/** Private resources require their owning application API, never Drive permissions. */
+function isPrivateAppStoragePath(path: string): boolean {
+  const namespace = readDriveStorageNamespace(path);
+  if (!namespace) return true;
+  const { root, child } = namespace;
   const normalizedRoot = normalizeWorkspaceStorageRoot(root);
   return (
     normalizedRoot === 'chat' ||

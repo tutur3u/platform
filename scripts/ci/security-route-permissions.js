@@ -42,6 +42,7 @@ const ENFORCED_RESULT_HELPERS = [
   'requireWorkspaceExternalProjectAccess',
   'resolveLmsStaffAccess',
   'resolveLmsViewAccess',
+  'resolveWorkspaceDriveUploadAuth',
   'resolveWorkspaceRouteAccess',
 ];
 

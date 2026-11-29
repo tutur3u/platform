@@ -28,6 +28,7 @@ const TOP_LEVEL = [
   'devbox',
   'resources',
   'storage',
+  'drive',
   'people',
   'employees',
   'feedback',
@@ -60,6 +61,7 @@ const INFRA = [
   'hosts',
   'packet',
 ] as const;
+const DRIVE_FLAGS = ['--workspace', '--path', '--name'] as const;
 const DB = ['migrations', 'query', 'types', 'rls-check'] as const;
 const ENV_VALUES = ['prod', 'staging', 'sandbox', 'local'] as const;
 const GLOBAL_FLAGS = [
@@ -103,6 +105,9 @@ function zshScript(): string {
     scriptHeader('zsh'),
     '_ttr() {',
     '  if [[ $words[CURRENT] == -* ]]; then',
+    '    if [[ $words[2] == drive && $words[3] == upload ]]; then',
+    `      compadd -- ${joinWords(DRIVE_FLAGS)}`,
+    '    fi',
     `    compadd -- ${joinWords(GLOBAL_FLAGS)}`,
     '    return',
     '  fi',
@@ -126,6 +131,7 @@ function zshScript(): string {
     '      ;;',
     `    infra) compadd ${joinWords(INFRA)} ;;`,
     `    db) compadd ${joinWords(DB)} ;;`,
+    '    drive) if (( CURRENT == 3 )); then compadd upload; else _files; fi ;;',
     `    completions) compadd ${joinWords(COMPLETION_SHELLS)} ;;`,
     `    *) compadd ${joinWords(TOP_LEVEL)} ;;`,
     '  esac',
@@ -148,6 +154,7 @@ function bashScript(): string {
     `  local flags="${joinWords(GLOBAL_FLAGS)}"`,
     `  local commands="${joinWords(TOP_LEVEL)}"`,
     '  if [[ "${cur}" == -* ]]; then',
+    `    if [[ "\${COMP_WORDS[1]}" == drive && "\${COMP_WORDS[2]}" == upload ]]; then flags+=" ${joinWords(DRIVE_FLAGS)}"; fi`,
     '    COMPREPLY=( $(compgen -W "${flags}" -- "${cur}") )',
     '    return 0',
     '  fi',
@@ -177,12 +184,19 @@ function bashScript(): string {
     '      ;;',
     `    infra) COMPREPLY=( $(compgen -W "${joinWords(INFRA)}" -- "\${cur}") ) ;;`,
     `    db) COMPREPLY=( $(compgen -W "${joinWords(DB)}" -- "\${cur}") ) ;;`,
+    '    drive)',
+    '      if [[ -z "${sub}" ]]; then',
+    '        COMPREPLY=( $(compgen -W upload -- "${cur}") )',
+    '      else',
+    '        while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -f -- "${cur}")',
+    '      fi',
+    '      ;;',
     `    completions) COMPREPLY=( $(compgen -W "${joinWords(COMPLETION_SHELLS)}" -- "\${cur}") ) ;;`,
     '    *) COMPREPLY=( $(compgen -W "${commands}" -- "${cur}") ) ;;',
     '  esac',
     '  return 0',
     '}',
-    ...BINS.map((bin) => `complete -F _ttr_completions ${bin}`),
+    ...BINS.map((bin) => `complete -o filenames -F _ttr_completions ${bin}`),
     '',
   ].join('\n');
 }
@@ -202,6 +216,10 @@ function fishScript(): string {
     ['__fish_seen_subcommand_from upskii', joinWords(UPSKII)],
     ['__fish_seen_subcommand_from infra', joinWords(INFRA)],
     ['__fish_seen_subcommand_from db', joinWords(DB)],
+    [
+      '__fish_seen_subcommand_from drive; and not __fish_seen_subcommand_from upload',
+      'upload',
+    ],
     ['__fish_seen_subcommand_from completions', joinWords(COMPLETION_SHELLS)],
     ['__fish_prev_arg_in --env', joinWords(ENV_VALUES)],
     ['__fish_prev_arg_in --family', joinWords(DOCTOR_FAMILIES)],
@@ -220,6 +238,14 @@ function fishScript(): string {
     lines.push(
       fishForBins(
         (bin) => `complete -c ${bin}${shortHelp} -l ${name} -d '${name}'`
+      )
+    );
+  }
+  for (const flag of DRIVE_FLAGS) {
+    lines.push(
+      fishForBins(
+        (bin) =>
+          `complete -c ${bin} -f -r -n '__fish_seen_subcommand_from drive; and __fish_seen_subcommand_from upload' -l ${flag.slice(2)}`
       )
     );
   }

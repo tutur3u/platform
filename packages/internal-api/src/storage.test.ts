@@ -391,6 +391,7 @@ describe('workspace task upload helpers', () => {
       .mockResolvedValueOnce(
         createJsonResponse({
           signedUrl: 'https://upload.example.com/r2-signed',
+          uploadId: 'fixture-upload-intent',
           headers: {
             'x-amz-acl': 'private',
           },
@@ -460,10 +461,12 @@ describe('workspace task upload helpers', () => {
     };
     const thirdCallBody = JSON.parse(thirdCallOptions?.body ?? '{}') as {
       path?: string;
+      uploadId?: string;
       contentType?: string;
       originalFilename?: string;
     };
     expect(thirdCallBody.path).toBe('documents/file.txt');
+    expect(thirdCallBody.uploadId).toBe('fixture-upload-intent');
     expect(thirdCallBody.contentType).toContain('text/plain');
     expect(thirdCallBody.originalFilename).toBe('file.txt');
 

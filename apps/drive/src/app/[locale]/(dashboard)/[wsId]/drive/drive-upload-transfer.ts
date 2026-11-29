@@ -109,7 +109,12 @@ export async function transferDriveUpload({
   // upload failure.
   await finalizeWorkspaceStorageUpload(
     wsId,
-    { path: target.path, contentType, originalFilename: file.name },
+    {
+      path: target.path,
+      uploadId: target.uploadId,
+      contentType,
+      originalFilename: file.name,
+    },
     { fetch }
   ).catch((error: unknown) => {
     console.warn('Drive upload finalize failed', error);
