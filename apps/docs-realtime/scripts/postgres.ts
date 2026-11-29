@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 const migration = new URL(
-  '../../database/supabase/migrations/20261129042000_docs_realtime_pilot.sql',
+  '../../database/supabase/migrations/20261129100100_docs_realtime_pilot.sql',
   import.meta.url
 );
 
