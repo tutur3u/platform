@@ -171,7 +171,7 @@ export function WikiMarkdownEditor({
         </section>
       </div>
       <input
-        accept="image/*"
+        accept="image/png,image/jpeg,image/webp"
         aria-label={t('toolbar.image')}
         className="hidden"
         onChange={(event) => {

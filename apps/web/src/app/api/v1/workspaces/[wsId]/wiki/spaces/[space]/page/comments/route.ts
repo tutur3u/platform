@@ -1,5 +1,5 @@
 import { wikiCommentCreateSchema } from '@tuturuuu/wiki-core/source';
-import { addWikiPageComment, listWikiPageComments } from '@/lib/wiki/activity';
+import { addWikiPageComment, listWikiPageComments } from '@/lib/wiki/comments';
 import { wikiBody, wikiJson } from '@/lib/wiki/http';
 import { wikiPageRoute } from '@/lib/wiki/page-http';
 

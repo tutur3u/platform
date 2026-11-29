@@ -115,6 +115,24 @@ describe('WikiMarkdown', () => {
     ).not.toBeNull();
   });
 
+  it('renders compact snippets without heading anchors and admits asset images', () => {
+    const assets = '/api/v1/workspaces/ws-1/wiki/spaces/handbook/assets';
+    const { container } = render(
+      <WikiMarkdown
+        hrefForPage={wikiPageHrefFactory(base, 'handbook')}
+        internalPrefixes={[base, `${assets}/`]}
+        markdown={`## Getting started\n\n![shot](${assets}/${'a'.repeat(64)}) ![x](/api/v1/other.png)`}
+        spaceSlug="handbook"
+        variant="compact"
+      />
+    );
+    expect(container.querySelector('[id^="wiki-heading-"]')).toBeNull();
+    const images = Array.from(container.querySelectorAll('img'));
+    expect(images.map((img) => img.getAttribute('src'))).toEqual([
+      `${assets}/${'a'.repeat(64)}`,
+    ]);
+  });
+
   it('renders GitHub alert blockquotes as callouts', () => {
     const container = renderPage('> [!WARNING]\n> Rotate the key first.');
     const callout = container.querySelector('[data-callout="warning"]');

@@ -1,4 +1,4 @@
-import { Link2 } from '@tuturuuu/icons';
+import type { WikiComment } from '@tuturuuu/internal-api/wiki';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,15 +13,19 @@ import {
 } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { WikiTableOfContents } from '@tuturuuu/ui/wiki/wiki-table-of-contents';
 import {
+  wikiAssetPathPrefix,
   wikiBreadcrumbs,
   wikiTableOfContents,
 } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Fragment } from 'react';
+import type { WikiBacklinkGroup } from '../_lib/backlinks';
 import type { WikiSpaceContext } from '../_lib/context';
 import { wikiHref } from '../_lib/routes';
+import { WikiBacklinks } from './wiki-backlinks';
 import { WikiPageActions } from './wiki-page-actions';
+import { WikiPageComments } from './wiki-page-comments';
 
 export interface WikiReaderPage {
   id: string;
@@ -37,17 +41,21 @@ export async function WikiPageReader({
   ws,
   page,
   backlinks,
+  comments,
 }: {
   ctx: WikiSpaceContext;
   ws: string;
   page: WikiReaderPage;
-  backlinks: { path: string; title: string }[];
+  backlinks: WikiBacklinkGroup[];
+  /** Null hides the thread (the viewer is not a workspace or space member). */
+  comments: WikiComment[] | null;
 }) {
   const t = await getTranslations('wiki.reader');
   const format = await getFormatter();
   const href = wikiHref(ws);
   const crumbs = wikiBreadcrumbs(ctx.pages, page.path).slice(0, -1);
   const headings = wikiTableOfContents(page.body_md);
+  const assetPrefix = wikiAssetPathPrefix(ctx.wsId, ctx.space.slug);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl gap-10 px-4 py-6 md:px-8">
@@ -117,38 +125,28 @@ export async function WikiPageReader({
         {page.body_md.trim() ? (
           <WikiMarkdown
             hrefForPage={wikiPageHrefFactory(href.base, ctx.space.slug)}
-            internalPrefixes={[`${href.base}/`]}
+            internalPrefixes={[`${href.base}/`, `${assetPrefix}/`]}
             markdown={page.body_md}
             spaceSlug={ctx.space.slug}
           />
         ) : (
           <p className="text-muted-foreground">{t('empty')}</p>
         )}
-        {backlinks.length > 0 && (
-          <section
-            aria-labelledby="wiki-backlinks-heading"
-            className="mt-12 space-y-3 border-t pt-6"
-          >
-            <h2
-              className="flex items-center gap-2 font-semibold text-base tracking-tight"
-              id="wiki-backlinks-heading"
-            >
-              <Link2 aria-hidden className="size-4 text-muted-foreground" />
-              {t('backlinks')}
-            </h2>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {backlinks.map((link) => (
-                <li key={link.path}>
-                  <Link
-                    className="block truncate rounded-md border px-3 py-2 text-sm hover:bg-accent"
-                    href={href.page(ctx.space.slug, link.path)}
-                  >
-                    {link.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+        <WikiBacklinks groups={backlinks} ws={ws} />
+        {comments && (
+          <WikiPageComments
+            canEdit={ctx.access.canEdit}
+            canManage={ctx.access.canManage}
+            initialComments={comments}
+            now={Date.now()}
+            target={{
+              wsId: ctx.wsId,
+              spaceSlug: ctx.space.slug,
+              path: page.path,
+              wikiBase: href.base,
+              assetPrefix,
+            }}
+          />
         )}
       </article>
       {headings.length > 0 && (

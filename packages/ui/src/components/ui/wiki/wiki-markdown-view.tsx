@@ -43,6 +43,13 @@ const rehypePlugins: Pluggable[] = [
   rehypeWikiCallouts as Pluggable,
 ];
 
+/** Comments and other inline snippets: no heading anchors that could collide with the page's. */
+const compactRehypePlugins: Pluggable[] = rehypePlugins.filter(
+  (plugin) => plugin !== rehypeWikiHeadingIds
+);
+
+export type WikiMarkdownVariant = 'page' | 'compact';
+
 function isExternal(href: string) {
   return /^https?:\/\//i.test(href);
 }
@@ -136,11 +143,14 @@ export function WikiMarkdownView({
   markdown,
   internalPrefixes,
   className,
+  variant = 'page',
 }: {
   markdown: string;
   internalPrefixes: readonly string[];
   className?: string;
+  variant?: WikiMarkdownVariant;
 }) {
+  const compact = variant === 'compact';
   const prefixKey = internalPrefixes.join('\u0000');
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not array identity
   const components = useMemo(
@@ -150,19 +160,21 @@ export function WikiMarkdownView({
   return (
     <div
       className={cn(
-        'wiki-markdown min-w-0 max-w-none text-foreground leading-7',
-        '[&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-24',
+        'wiki-markdown min-w-0 max-w-none text-foreground',
+        compact
+          ? 'text-sm leading-6 [&_:is(h1,h2,h3,h4,h5,h6)]:text-sm [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_img]:max-h-80'
+          : 'leading-7 [&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-24',
         className
       )}
     >
       <Streamdown
         components={components}
-        controls={{ code: true, mermaid: true, table: true }}
+        controls={{ code: !compact, mermaid: !compact, table: !compact }}
         linkSafety={{ enabled: false }}
         mode="static"
         parseIncompleteMarkdown={false}
         plugins={plugins}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={compact ? compactRehypePlugins : rehypePlugins}
         urlTransform={(url) => safeWikiRenderHref(url, internalPrefixes)}
       >
         {markdown}

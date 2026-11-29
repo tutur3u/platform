@@ -8,6 +8,8 @@ export const MAX_WIKI_MARKDOWN_BYTES = 1_000_000;
 // Each Markdown byte can require a six-byte JSON escape. Allow metadata too.
 export const MAX_WIKI_PAGE_PUT_BYTES = 6 * MAX_WIKI_MARKDOWN_BYTES + 16 * 1024;
 export const MAX_WIKI_IMPORT_BYTES = 8 * 1024 * 1024;
+/** Upper bound for one uploaded Wiki image asset. */
+export const MAX_WIKI_ASSET_BYTES = 10 * 1024 * 1024;
 
 export function wikiJsonByteLength(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -109,8 +111,14 @@ export const wikiImportSchema = wikiImportPayloadSchema.refine(
   'Wiki import exceeds 8 MiB'
 );
 
+export const MAX_WIKI_COMMENT_CHARS = 10_000;
+
 export const wikiCommentCreateSchema = z.strictObject({
-  body: z.string().trim().min(1).max(10_000),
+  body: z.string().trim().min(1).max(MAX_WIKI_COMMENT_CHARS),
+});
+
+export const wikiCommentUpdateSchema = z.strictObject({
+  resolved: z.boolean(),
 });
 
 export const wikiSearchParamsSchema = z.strictObject({

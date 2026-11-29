@@ -23138,6 +23138,26 @@
       "tip": "Tip",
       "warning": "Warning"
     },
+    "comments": {
+      "actions": "Comment actions",
+      "cancel": "Cancel",
+      "count": "{count} / {max}",
+      "delete": "Delete",
+      "delete_description": "The comment is removed for everyone. This cannot be undone.",
+      "delete_failed": "Could not delete the comment.",
+      "delete_title": "Delete this comment?",
+      "empty": "No comments yet",
+      "label": "Add a comment",
+      "placeholder": "Write a comment in Markdown",
+      "post_failed": "Could not post the comment.",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "resolved": "Resolved",
+      "submit": "Comment",
+      "title": "Comments",
+      "unknown_member": "Unknown member",
+      "update_failed": "Could not update the comment."
+    },
     "conflict": {
       "compare": "Compare",
       "description": "Revision {revision} was saved while you were editing.",
@@ -23303,6 +23323,7 @@
     },
     "reader": {
       "backlinks": "Linked from",
+      "backlinks_this_space": "In this space",
       "edit": "Edit",
       "empty": "This page is empty.",
       "export_md": "Export .md",

@@ -23145,6 +23145,26 @@
       "tip": "Mẹo",
       "warning": "Cảnh báo"
     },
+    "comments": {
+      "actions": "Thao tác bình luận",
+      "cancel": "Hủy",
+      "count": "{count} / {max}",
+      "delete": "Xóa",
+      "delete_description": "Bình luận sẽ bị xóa với mọi người. Không thể hoàn tác.",
+      "delete_failed": "Không thể xóa bình luận.",
+      "delete_title": "Xóa bình luận này?",
+      "empty": "Chưa có bình luận",
+      "label": "Thêm bình luận",
+      "placeholder": "Viết bình luận bằng Markdown",
+      "post_failed": "Không thể đăng bình luận.",
+      "reopen": "Mở lại",
+      "resolve": "Đánh dấu đã giải quyết",
+      "resolved": "Đã giải quyết",
+      "submit": "Bình luận",
+      "title": "Bình luận",
+      "unknown_member": "Thành viên không xác định",
+      "update_failed": "Không thể cập nhật bình luận."
+    },
     "conflict": {
       "compare": "So sánh",
       "description": "Phiên bản {revision} đã được lưu trong lúc bạn chỉnh sửa.",
@@ -23310,6 +23330,7 @@
     },
     "reader": {
       "backlinks": "Liên kết đến trang này",
+      "backlinks_this_space": "Trong không gian này",
       "edit": "Chỉnh sửa",
       "empty": "Trang này chưa có nội dung.",
       "export_md": "Xuất .md",

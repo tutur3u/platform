@@ -34,66 +34,6 @@ export async function setWikiPageStar(
   if (error) throw error;
 }
 
-const commentColumns =
-  'id, author_id, body_md, created_at, updated_at, resolved_at' as const;
-
-type CommentRow = {
-  id: string;
-  author_id: string | null;
-  body_md: string;
-  created_at: string;
-  updated_at: string;
-  resolved_at: string | null;
-};
-
-/** Comments expose a display name and an own-comment flag, never user ids. */
-async function presentComments(
-  context: Pick<WikiRequest, 'supabase' | 'actorId'>,
-  rows: CommentRow[]
-) {
-  const ids = [...new Set(rows.flatMap((row) => row.author_id ?? []))];
-  const names = await loadWikiDisplayNames(context.supabase, ids);
-  return rows.map(({ author_id, ...comment }) => ({
-    ...comment,
-    author: {
-      name: author_id ? (names.get(author_id) ?? null) : null,
-      is_self: author_id === context.actorId,
-    },
-  }));
-}
-
-export async function listWikiPageComments(
-  context: Pick<WikiRequest, 'supabase' | 'actorId'>,
-  pageId: string
-) {
-  const db = await wikiDb();
-  const { data, error } = await db
-    .from('wiki_page_comments')
-    .select(commentColumns)
-    .eq('page_id', pageId)
-    .order('created_at')
-    .order('id')
-    .limit(200);
-  if (error) throw error;
-  return presentComments(context, data ?? []);
-}
-
-export async function addWikiPageComment(
-  context: Pick<WikiRequest, 'supabase' | 'actorId'>,
-  pageId: string,
-  body: string
-) {
-  const db = await wikiDb();
-  const { data, error } = await db
-    .from('wiki_page_comments')
-    .insert({ page_id: pageId, author_id: context.actorId, body_md: body })
-    .select(commentColumns)
-    .single();
-  if (error) throw error;
-  const [comment] = await presentComments(context, [data]);
-  return comment;
-}
-
 export async function wikiPageDetail(
   context: WikiRequest,
   space: WikiSpaceRow,

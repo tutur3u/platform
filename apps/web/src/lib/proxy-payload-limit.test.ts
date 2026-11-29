@@ -1,4 +1,5 @@
 import {
+  MAX_WIKI_ASSET_BYTES,
   MAX_WIKI_IMPORT_BYTES,
   MAX_WIKI_PAGE_PUT_BYTES,
 } from '@tuturuuu/wiki-core/source/schemas';
@@ -20,6 +21,11 @@ describe('Wiki proxy payload limits', () => {
         new NextRequest(`${space}/import`, { method: 'POST' })
       )
     ).toBe(MAX_WIKI_IMPORT_BYTES);
+    expect(
+      webProxyPayloadLimit(
+        new NextRequest(`${space}/assets`, { method: 'POST' })
+      )
+    ).toBe(MAX_WIKI_ASSET_BYTES);
   });
 
   it.each([
@@ -27,6 +33,8 @@ describe('Wiki proxy payload limits', () => {
     ['PUT', '/import'],
     ['POST', '/page/comments'],
     ['POST', '/import/extra'],
+    ['PUT', '/assets'],
+    ['POST', '/assets/extra'],
   ])('keeps the default body limit for %s %s', (method, path) => {
     expect(
       webProxyPayloadLimit(new NextRequest(`${space}${path}`, { method }))

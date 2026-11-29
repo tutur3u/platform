@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, ExternalLink } from '@tuturuuu/icons';
 import { WikiMarkdown } from '@tuturuuu/ui/wiki/wiki-markdown';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { wikiAssetPathPrefix } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import {
@@ -24,6 +26,10 @@ export async function PrepReader({ locale, view }: Props) {
   ]);
   const page = view.state === 'page' ? view : null;
   const prefix = `/${locale}${EDUFEST_PREP_BASE_PATH}`;
+  const assetPrefix = wikiAssetPathPrefix(
+    ROOT_WORKSPACE_ID,
+    EDUFEST_PREP_SPACE_SLUG
+  );
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pt-24 pb-16 md:px-8">
@@ -110,7 +116,7 @@ export async function PrepReader({ locale, view }: Props) {
               <WikiMarkdown
                 markdown={page.page.body}
                 spaceSlug={EDUFEST_PREP_SPACE_SLUG}
-                internalPrefixes={[prefix]}
+                internalPrefixes={[prefix, `${assetPrefix}/`]}
                 hrefForPage={({ space, path, fragment }) =>
                   space && space !== EDUFEST_PREP_SPACE_SLUG
                     ? '#'

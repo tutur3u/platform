@@ -4,6 +4,7 @@ import {
   isTrustedRealtimeServiceRequest,
 } from '@tuturuuu/utils/realtime-service-ticket';
 import {
+  MAX_WIKI_ASSET_BYTES,
   MAX_WIKI_IMPORT_BYTES,
   MAX_WIKI_PAGE_PUT_BYTES,
 } from '@tuturuuu/wiki-core/source/schemas';
@@ -22,13 +23,15 @@ export function webProxyPayloadLimit(
   const officeLimit = officeContentRequestLimit(req);
   if (officeLimit !== undefined) return officeLimit;
   const wikiAction =
-    /^\/api\/v1\/workspaces\/[^/]+\/wiki\/spaces\/[a-z0-9][a-z0-9-]{1,62}\/(pages|import)\/?$/.exec(
+    /^\/api\/v1\/workspaces\/[^/]+\/wiki\/spaces\/[a-z0-9][a-z0-9-]{1,62}\/(pages|import|assets)\/?$/.exec(
       pathname
     )?.[1];
   if (wikiAction === 'pages' && req.method === 'PUT')
     return MAX_WIKI_PAGE_PUT_BYTES;
   if (wikiAction === 'import' && req.method === 'POST')
     return MAX_WIKI_IMPORT_BYTES;
+  if (wikiAction === 'assets' && req.method === 'POST')
+    return MAX_WIKI_ASSET_BYTES;
   if (
     (pathname === '/api/v1/internal/playground-execution/export' ||
       pathname === '/api/v1/realtime/programming/checkpoint' ||

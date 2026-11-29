@@ -1,5 +1,8 @@
 import { rewriteWikiLinks } from '@tuturuuu/wiki-core/source';
-import { WikiMarkdownView } from './wiki-markdown-view';
+import {
+  type WikiMarkdownVariant,
+  WikiMarkdownView,
+} from './wiki-markdown-view';
 
 export interface WikiPageLinkTarget {
   /** Another space's slug; absent for the current space. */
@@ -18,6 +21,8 @@ export interface WikiMarkdownProps {
   /** App path prefixes that rendered links may point to, e.g. `/en/ws/wiki`. */
   internalPrefixes: string[];
   className?: string;
+  /** `compact` renders comment-sized text without heading anchors. */
+  variant?: WikiMarkdownVariant;
 }
 
 /** Rewrites `[[wikilinks]]` into Markdown links using `hrefForPage`. */
@@ -47,6 +52,7 @@ export function WikiMarkdown({
   hrefForPage,
   internalPrefixes,
   className,
+  variant,
 }: WikiMarkdownProps) {
   const source = rewriteWikiMarkdown(markdown, spaceSlug, hrefForPage);
   return (
@@ -54,6 +60,7 @@ export function WikiMarkdown({
       className={className}
       internalPrefixes={internalPrefixes}
       markdown={source}
+      variant={variant}
     />
   );
 }

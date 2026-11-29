@@ -1,3 +1,4 @@
+import { createClient } from '@tuturuuu/supabase/next/server';
 import {
   wikiSourcePathSchema,
   wikiSourceSpaceSlugSchema,
@@ -5,15 +6,18 @@ import {
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { listWikiPageComments } from '@/lib/wiki/comments';
 import {
   getWikiPage,
   listWikiBacklinks,
   listWikiRevisions,
 } from '@/lib/wiki/pages';
+import { listReadableWikiSpaces } from '@/lib/wiki/spaces';
 import { WikiHistory } from '../../_components/wiki-history';
 import { WikiPageEditor } from '../../_components/wiki-page-editor';
 import { WikiPageReader } from '../../_components/wiki-page-reader';
 import { WikiSpaceShell } from '../../_components/wiki-space-shell';
+import { groupWikiBacklinks } from '../../_lib/backlinks';
 import { loadWikiSpace } from '../../_lib/context';
 import { parseWikiRoute, wikiHref } from '../../_lib/routes';
 import { WikiHistoryHeader } from '../../_components/wiki-history-header';
@@ -128,13 +132,33 @@ export default async function WikiPageRoute({ params, searchParams }: Props) {
     );
   }
 
-  const backlinks = await listWikiBacklinks(ctx.space, page.path, [
-    ctx.space.id,
+  const member = ctx.viewer.workspaceMember || ctx.spaceRole !== null;
+  const actorId = ctx.viewer.userId;
+  const readable = (await listReadableWikiSpaces(ctx.wsId, ctx.viewer)).map(
+    ({ space: item }) => item
+  );
+  if (!readable.some((item) => item.id === ctx.space.id))
+    readable.push(ctx.space);
+  const [backlinks, comments] = await Promise.all([
+    listWikiBacklinks(
+      ctx.space,
+      page.path,
+      readable.map((item) => item.id)
+    ),
+    member && actorId
+      ? createClient().then((supabase) =>
+          listWikiPageComments({ supabase, actorId }, page.id)
+        )
+      : null,
   ]);
   return (
     <WikiSpaceShell activePath={page.path} ctx={ctx} ws={ws}>
       <WikiPageReader
-        backlinks={backlinks.filter((link) => link.path !== page.path)}
+        backlinks={groupWikiBacklinks(backlinks, readable, {
+          id: ctx.space.id,
+          path: page.path,
+        })}
+        comments={comments}
         ctx={ctx}
         page={page}
         ws={ws}

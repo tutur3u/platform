@@ -45,3 +45,11 @@ export function safeWikiRenderHref(
     ? value
     : null;
 }
+
+/**
+ * App path serving a space's uploaded images: `<prefix>/<sha256>`. Renderers
+ * add it to `internalPrefixes` so stored images pass `safeWikiRenderHref`.
+ */
+export function wikiAssetPathPrefix(wsId: string, spaceSlug: string) {
+  return `/api/v1/workspaces/${encodeURIComponent(wsId)}/wiki/spaces/${encodeURIComponent(spaceSlug)}/assets`;
+}

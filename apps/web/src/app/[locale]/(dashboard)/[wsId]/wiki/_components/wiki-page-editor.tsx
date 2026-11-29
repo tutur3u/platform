@@ -12,6 +12,7 @@ import {
   joinWikiPath,
   slugifyWikiSegment,
   type WikiTemplateId,
+  wikiAssetPathPrefix,
   wikiTemplateBody,
 } from '@tuturuuu/wiki-core/source';
 import Link from 'next/link';
@@ -90,6 +91,12 @@ export function WikiPageEditor({
       },
       { onError: () => toast.error(t('save_failed')) }
     );
+  };
+
+  const assetPrefix = wikiAssetPathPrefix(wsId, spaceSlug);
+  const uploadImage = async (file: File) => {
+    const { url } = await wikiClient(wsId).uploadAsset(spaceSlug, file);
+    return { url };
   };
 
   const searchPages = async (query: string) => {
@@ -199,8 +206,9 @@ export function WikiPageEditor({
       )}
       <WikiMarkdownEditor
         hrefForPage={wikiPageHrefFactory(href.base, spaceSlug)}
-        internalPrefixes={[`${href.base}/`]}
+        internalPrefixes={[`${href.base}/`, `${assetPrefix}/`]}
         onChange={setBody}
+        onUploadImage={uploadImage}
         searchPages={searchPages}
         spaceSlug={spaceSlug}
         value={body}

@@ -21,6 +21,9 @@ Tuturuuu Docs render the same way.
 | Writes need an editor/admin space role or `manage_documents` in the workspace. | Every write API and the editor. | Managing sharing and members needs a space admin role or `manage_documents`. |
 | Missing and unreadable spaces or pages look the same (404). | API routes and server pages. | None. Responses never reveal titles of pages the viewer cannot read. |
 | The Wiki ships behind the `ENABLE_WIKI` workspace flag. | Off by default; the migration turns it on for the root workspace. | The EduFest workshop preparation page reads the root workspace space regardless of the viewer's own workspace flags. |
+| Comments are for members only. | Workspace members and invited space members read and post on any page they can read; the thread is hidden for everyone else, including share-link readers. Authors resolve, reopen and delete their own comments. | Space editors (editor/admin role or `manage_documents`) also resolve any comment; space managers also delete any comment. |
+| Uploaded images are content-addressed per space. | The editor uploads PNG, JPEG and WebP up to 10 MB, at most 16384 px a side and 64 megapixels; anything else is refused. Metadata (EXIF/GPS, XMP, text) is stripped before storage. Pages reference `/api/v1/workspaces/{wsId}/wiki/spaces/{space}/assets/{sha256}`. | GIF uploads are refused (415) until a bounded GIF metadata stripper ships. SVG and other non-raster bytes are never stored; a stored object that does not sniff as PNG, JPEG or WebP is served as an `application/octet-stream` attachment. |
+| "Linked from" spans the workspace. | The reader lists pages linking here, grouped by space, from every space the viewer can read. | Links from unreadable spaces are never shown or counted. |
 | Search ignores Vietnamese diacritics. | `kich ban` matches `kịch bản`; titles rank above body text. | Code fence contents are searchable; fence markers and link targets are not. |
 
 ## Data and authorization
@@ -63,12 +66,34 @@ The exchange follows the standard API ingress limits. The token stays out of
 request URLs, and exchange responses and errors omit it. Anonymous navigation
 coverage lives in `apps/web/src/lib/wiki/public-share.test.tsx`.
 
+## Comments and image assets
+
+Comments live in `private.wiki_page_comments` and go through
+`apps/web/src/lib/wiki/comments.ts`. `GET`/`POST
+spaces/{space}/page/comments?path=` list and add; `PATCH` (`{ "resolved":
+boolean }`) and `DELETE` on `page/comments/{id}?path=` resolve and delete.
+Responses carry the author's display name and an `is_self` flag, never user
+ids. Regression coverage: `apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-comments.test.ts`
+and `wiki/_components/wiki-page-comments.test.tsx`.
+
+Images are stored in the workspace storage provider under the service-only
+`.tuturuuu/wiki-assets/{spaceId}/{sha256}` key: Drive never lists it and
+storage RLS denies every user, so the asset route is the only reader. `POST
+spaces/{space}/assets` takes the raw image body (editor access; the Web proxy
+admits 10 MB for this route). `GET spaces/{space}/assets/{sha256}` re-checks
+space read access on every request, verifies the digest and re-sniffs the
+type before streaming, and answers `Cache-Control: private, no-store`,
+`X-Content-Type-Options: nosniff`, a sandboxing CSP and `inline` only for
+PNG, JPEG and WebP. Missing, unreadable and other-space digests all return 404.
+Regression coverage: `apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-assets.test.ts`.
+
 ## Rendering safety
 
 The renderer keeps Streamdown's hardening on and never executes raw HTML. Every
 rendered href and image source passes `safeWikiRenderHref`, which reuses W1's
 reviewed `parseWikiLink` and only admits app-internal paths under explicit
-prefixes. GitHub alert blockquotes (`> [!WARNING]`) become callouts. A bare
+prefixes; renderers add the space's asset path (`wikiAssetPathPrefix`) so
+stored images render. GitHub alert blockquotes (`> [!WARNING]`) become callouts. A bare
 YouTube or video link on its own line becomes a privacy-friendly embed.
 
 ## CLI

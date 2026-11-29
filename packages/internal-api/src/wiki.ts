@@ -114,7 +114,7 @@ type WikiRevisionSummary = {
   created_at: string;
 };
 
-type WikiComment = {
+export type WikiComment = {
   id: string;
   author: { name: string | null; is_self: boolean };
   body_md: string;
@@ -122,6 +122,14 @@ type WikiComment = {
   updated_at: string;
   resolved_at: string | null;
 };
+
+export interface WikiAsset {
+  sha256: string;
+  /** Stable app URL; every request re-checks space read access. */
+  url: string;
+  content_type: string;
+  size: number;
+}
 
 type WikiMember = { user_id: string; role: 'viewer' | 'editor' | 'admin' };
 function mutation(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown) {
@@ -281,6 +289,30 @@ export function workspaceWiki(
       json<{ comment: WikiComment }>(`${spacePath(space)}/page/comments`, {
         ...mutation('POST', { body }),
         query: { path },
+      }),
+    setCommentResolved: (
+      space: string,
+      path: string,
+      commentId: string,
+      resolved: boolean
+    ) =>
+      json<{ comment: WikiComment }>(
+        `${spacePath(space)}/page/comments/${encodePathSegment(commentId)}`,
+        { ...mutation('PATCH', { resolved }), query: { path } }
+      ),
+    deleteComment: (space: string, path: string, commentId: string) =>
+      json<void>(
+        `${spacePath(space)}/page/comments/${encodePathSegment(commentId)}`,
+        { method: 'DELETE', query: { path } }
+      ),
+    /** Uploads image bytes; the server sniffs the type and strips metadata. */
+    uploadAsset: (space: string, file: Blob) =>
+      json<WikiAsset>(`${spacePath(space)}/assets`, {
+        method: 'POST',
+        body: file,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
       }),
     importPages: (space: string, input: WikiImport) =>
       json<WikiImportResponse>(
