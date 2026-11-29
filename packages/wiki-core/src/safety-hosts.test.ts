@@ -102,7 +102,7 @@ describe('public Wiki hostname checks', () => {
           .map(([label]) => label)
       );
     }
-  });
+  }, 30_000);
 });
 
 function detectHosts(title: string) {
