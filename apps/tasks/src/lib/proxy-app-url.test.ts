@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import { proxyAppUrl } from './proxy-app-url';
+import { platformWorkspaceUrl, proxyAppUrl } from './proxy-app-url';
 
 const based = (url: string) =>
   new NextRequest(url, { nextConfig: { basePath: '/tasks' } });
@@ -59,5 +59,44 @@ describe('proxyAppUrl', () => {
       proxyAppUrl(new NextRequest('https://tasks.tuturuuu.com/en/a'), path)
         .origin
     ).toBe('https://tasks.tuturuuu.com');
+  });
+});
+
+describe('platformWorkspaceUrl', () => {
+  const platform = 'https://tuturuuu.com/configured-base';
+
+  it.each([
+    '//example.test/workspace',
+    '/.//example.test/workspace',
+    '/%2e/%2fexample.test/workspace',
+    '///example.test/workspace',
+    '/\\example.test/workspace',
+    '/%2Fexample.test/workspace',
+    '/%5cexample.test/workspace',
+    '/%252fexample.test/workspace',
+    '//user@example.test/workspace',
+    '/\r\n/workspace',
+    '/%0D%0a/workspace',
+  ])('rejects ambiguous workspace pathname %j', (pathname) => {
+    expect(platformWorkspaceUrl(platform, pathname, '')).toBeNull();
+  });
+
+  it.each(['?value=\r\n', '?value=%0d%0a'])(
+    'rejects line breaks in search %j',
+    (search) => {
+      expect(
+        platformWorkspaceUrl(platform, '/en/team/settings', search)
+      ).toBeNull();
+    }
+  );
+
+  it('preserves the workspace path and query on the platform origin', () => {
+    expect(
+      platformWorkspaceUrl(
+        platform,
+        '/vi/team/settings/@member',
+        '?q=a%2Fb&view=list'
+      )?.href
+    ).toBe('https://tuturuuu.com/vi/team/settings/@member?q=a%2Fb&view=list');
   });
 });

@@ -40,7 +40,7 @@ import {
 } from './lib/mounted-auth';
 import { isActorPersonalWorkspace } from './lib/personal-workspace-check';
 import { PAGE_REWRITE_HEADER } from './lib/page-rewrite';
-import { proxyAppUrl } from './lib/proxy-app-url';
+import { platformWorkspaceUrl, proxyAppUrl } from './lib/proxy-app-url';
 import {
   isRootRedirectExcluded,
   resolveTasksRootEntry,
@@ -152,9 +152,14 @@ function getNonTasksWorkspaceRedirect(req: NextRequest) {
     return null;
   }
 
-  return NextResponse.redirect(
-    new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, TTR_URL)
+  const destination = platformWorkspaceUrl(
+    TTR_URL,
+    req.nextUrl.pathname,
+    req.nextUrl.search
   );
+  return destination
+    ? NextResponse.redirect(destination)
+    : new NextResponse('Invalid workspace path', { status: 400 });
 }
 
 function getAllowedFirstPartyOrigin(origin: string | null) {

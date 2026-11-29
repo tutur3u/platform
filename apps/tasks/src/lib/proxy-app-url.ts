@@ -21,3 +21,34 @@ export function proxyAppUrl(req: NextRequest, path: string) {
   url.search = parsed.search;
   return url;
 }
+
+const ambiguousWorkspacePathStart = /^\/(?:\/|%(?:25)*(?:2f|5c))/iu;
+const redirectLineBreak = /[\r\n]|%(?:25)*0[ad]/iu;
+
+export function platformWorkspaceUrl(
+  platformUrl: string,
+  pathname: string,
+  search: string
+): URL | null {
+  if (
+    !pathname.startsWith('/') ||
+    ambiguousWorkspacePathStart.test(pathname) ||
+    pathname.includes('\\') ||
+    redirectLineBreak.test(pathname) ||
+    redirectLineBreak.test(search)
+  ) {
+    return null;
+  }
+
+  const origin = new URL(platformUrl).origin;
+  const destination = new URL(origin);
+  destination.pathname = pathname;
+  destination.search = search;
+  if (
+    destination.origin !== origin ||
+    ambiguousWorkspacePathStart.test(destination.pathname)
+  ) {
+    return null;
+  }
+  return destination;
+}
