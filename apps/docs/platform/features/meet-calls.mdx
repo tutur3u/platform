@@ -1224,6 +1224,33 @@ remove any permission.
   `packages/meet-core/src/features/call/components/participant-identity-badge.test.tsx`
   for the classification, rendering, tooltip and both locales.
 
+### Presence avatar tooltips
+
+Every avatar that shows who is in an activity names the person in a Tooltip:
+activity pane headers, live activity cards, the Activities dock trigger, the
+tile-corner activity chip and the shared document's avatar stack. They share
+`PresenceAvatar` and `PresenceTooltip`
+(`packages/meet-core/src/features/call/stage-layout/presence-avatar.tsx`) with
+one 300 ms delay.
+
+- **Content.** The display name, "(following)" while the person follows a
+  leader, "Guest" / "Khách" for the server `guest` flag, and the activity title
+  where the avatar aggregates activities (dock, tile chip). A legacy
+  ` (guest)` name suffix is removed when the flag carries the marker.
+- **No email.** Tooltips never show an email, for any viewer, host included.
+  Room presence carries no email, and adding one to the broadcast would send it
+  to every participant; no per-viewer route returns participant emails with a
+  host and workspace-policy check. Showing emails to hosts needs such a route
+  first, never a presence or awareness field.
+- **Keyboard.** Each avatar and "+N" overflow is a button whose accessible name
+  is the tooltip text, so focus opens the tooltip. Dock avatars sit inside the
+  Activities trigger button, so they open on hover only and stay out of the
+  focus order; the trigger announces the count.
+- Regression coverage:
+  `packages/meet-core/src/features/call/stage-layout/presence-avatar.test.tsx`
+  (hover and focus, guest label in both locales, dock focus order, tile chip,
+  no email or account id in tooltips, derived presence and the presence schema).
+
 ### Account ids on the call socket
 
 People outside the workspace never receive another person's platform user id

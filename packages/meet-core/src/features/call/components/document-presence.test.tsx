@@ -113,9 +113,9 @@ it('bounds displayed avatars without losing total or accessible overflow names',
   expect(screen.getByRole('list').getAttribute('aria-label')).toBe(
     '6 people in this document'
   );
-  expect(screen.getByText('+2').getAttribute('title')).toBe(
-    'Person 4, Person 5'
-  );
+  expect(
+    screen.getByRole('button', { name: 'Person 4, Person 5' }).textContent
+  ).toBe('+2');
 });
 it('reads Mira only from the server-published client with her source and tab', () => {
   const local = awareness();

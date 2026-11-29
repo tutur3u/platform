@@ -16,6 +16,7 @@ import { observeVideoPresentation } from '../lib/video-presentation';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import { LiveAvatar } from './live-avatar';
 import { useStreamReadiness } from './media-receiving-status';
+import { ParticipantActivityChip } from './participant-activity-chip';
 import { ParticipantTileActions } from './participant-tile-actions';
 import { ParticipantTileBar } from './participant-tile-bar';
 import { usePlaybackVolume } from './playback-volume';
@@ -274,23 +275,10 @@ function ParticipantTileImpl({
         )}
       />
       {!floating && kind === 'camera' && activityBadge && (
-        <div
-          data-participant-activity={activityBadge.title}
-          className="pointer-events-none absolute top-2 left-2 z-10 max-w-[calc(100%-3rem)] truncate rounded-full border border-border/70 bg-background/85 px-2 py-0.5 font-medium text-[11px] text-foreground backdrop-blur-sm"
-          title={
-            activityBadge.following
-              ? t('stage_layout.following_badge', {
-                  activity: activityBadge.title,
-                })
-              : activityBadge.title
-          }
-        >
-          {activityBadge.following
-            ? t('stage_layout.following_badge', {
-                activity: activityBadge.title,
-              })
-            : activityBadge.title}
-        </div>
+        <ParticipantActivityChip
+          badge={activityBadge}
+          person={{ displayName, guest: participant.guest }}
+        />
       )}
       {!showVideo && (
         <div

@@ -5,9 +5,12 @@ import {
   type MiraAwareness,
   readMiraAwareness,
 } from '@tuturuuu/realtime/documents';
-import { Avatar, AvatarFallback } from '@tuturuuu/ui/avatar';
 import { useTranslations } from 'next-intl';
 import { useMemo, useSyncExternalStore } from 'react';
+import {
+  PresenceAvatar,
+  PresenceTooltip,
+} from '../stage-layout/presence-avatar';
 import { MiraDocumentPresenceChip } from './document-mira-presence';
 
 export type DocumentCollaborator = {
@@ -117,26 +120,28 @@ function PeopleStack({
     <ul className="flex shrink-0 items-center -space-x-2" aria-label={label}>
       {users.slice(0, 4).map((user) => (
         <li key={user.id}>
-          <Avatar
+          <PresenceAvatar
+            person={{ displayName: user.name }}
             className="size-7 border-2 border-background"
-            title={user.name}
-            aria-label={user.name}
-          >
-            <AvatarFallback className="text-xs">
-              {Array.from(user.name)[0]?.toLocaleUpperCase()}
-            </AvatarFallback>
-          </Avatar>
+            fallbackClassName="text-xs"
+          />
         </li>
       ))}
       {users.length > 4 && (
-        <li
-          className="rounded-full border bg-background px-1.5 text-xs"
-          title={users
-            .slice(4)
-            .map((user) => user.name)
-            .join(', ')}
-        >
-          +{users.length - 4}
+        <li>
+          <PresenceTooltip
+            label={users
+              .slice(4)
+              .map((user) => user.name)
+              .join(', ')}
+            content={users
+              .slice(4)
+              .map((user) => user.name)
+              .join(', ')}
+            className="border bg-background px-1.5 text-xs"
+          >
+            +{users.length - 4}
+          </PresenceTooltip>
         </li>
       )}
     </ul>

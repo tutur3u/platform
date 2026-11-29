@@ -5935,6 +5935,7 @@
         "needs_room_description": "Mở rộng khung này hoặc phóng to nó",
         "needs_room_title": "Cần thêm không gian",
         "open_another": "Mở hoạt động khác",
+        "presence_guest": "Khách",
         "presence_in_activity": "{count} người đang ở đây",
         "region": "Hoạt động đang mở",
         "reopen": "Mở lại {title}",

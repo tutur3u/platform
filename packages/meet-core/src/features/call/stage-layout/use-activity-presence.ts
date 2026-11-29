@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
+import { meetParticipantName } from '../lib/participant-identity';
 import type { MeetRoomController } from '../lib/room-controller';
 import { useSurfaceLabel } from '../hooks/use-room-navigation';
 import { viewOfActivity } from './activity-ids';
@@ -11,6 +12,8 @@ export interface ActivityPresenceSource {
   userId: string;
   displayName: string;
   avatarUrl?: string | null;
+  guest?: boolean;
+  external?: boolean;
   activeActivityId?: string | null;
   followingUserId?: string | null;
 }
@@ -71,8 +74,9 @@ export function usePresence({
       const activityTitle = view ? surfaceLabel(view) : activityId;
       const entry: ActivityPresencePerson = {
         userId: person.userId,
-        displayName: person.displayName,
+        displayName: meetParticipantName(person.displayName, person),
         avatarUrl: person.avatarUrl ?? undefined,
+        ...(person.guest ? { guest: true } : {}),
         following,
         activityTitle,
       };

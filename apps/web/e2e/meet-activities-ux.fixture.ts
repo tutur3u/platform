@@ -194,7 +194,7 @@ test('presence shows in every activity header, on the Activities dock, and on pa
   // Compact indicator on the Activities dock.
   await expect(page.locator('[data-activities-dock-presence]')).toBeVisible();
   await expect(
-    page.locator('[data-activities-dock-presence] [aria-label]')
+    page.locator('[data-activities-dock-presence] [data-presence-avatar]')
   ).toHaveCount(2);
 
   // Participant tile shows the activity the participant is in.

@@ -5935,6 +5935,7 @@
         "needs_room_description": "Widen this pane or maximize it",
         "needs_room_title": "Needs more room",
         "open_another": "Open another activity",
+        "presence_guest": "Guest",
         "presence_in_activity": "{count, plural, one {# person here} other {# people here}}",
         "region": "Open activities",
         "reopen": "Reopen {title}",
