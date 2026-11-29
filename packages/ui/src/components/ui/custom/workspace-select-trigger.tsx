@@ -127,9 +127,7 @@ export function WorkspaceSelectTrigger({
             <span className="line-clamp-1 min-w-0 flex-1 break-all text-xs">
               {workspace?.name || `${labels.loading}...`}
             </span>
-            {showTierBadges && tier && (
-              <WorkspaceTierBadge tier={tier} />
-            )}
+            {showTierBadges && tier && <WorkspaceTierBadge tier={tier} />}
           </div>
         )}
         {invitations}
