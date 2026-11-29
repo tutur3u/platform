@@ -43,9 +43,23 @@ export type BypassReason =
   | 'range'
   | 'rsc';
 
+/** The Marketing build asset route serves public files through its assets binding. */
+export function marketingAssetRequest(request: Request, match: RouteMatch) {
+  if (
+    match.routeId !== 'marketing-assets' ||
+    (request.method !== 'GET' && request.method !== 'HEAD') ||
+    !request.headers.has('cookie')
+  ) {
+    return request;
+  }
+  const headers = new Headers(request.headers);
+  headers.delete('cookie');
+  return new Request(request, { headers });
+}
+
 /**
  * Why a request must skip the cache, or null when it may be served from it.
- * Session-bearing requests bypass both page and asset entries.
+ * Session cookies bypass page caching.
  */
 export function bypassReason(
   request: Request,
@@ -64,7 +78,7 @@ export function bypassReason(
   ) {
     return 'rsc';
   }
-  if (hasAuthCookie(request.headers.get('cookie'))) {
+  if (match.cache === 'page' && hasAuthCookie(request.headers.get('cookie'))) {
     return 'auth-cookie';
   }
   return null;

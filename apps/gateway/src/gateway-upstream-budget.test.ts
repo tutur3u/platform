@@ -9,6 +9,8 @@ const MARKETING_ENV = {
   MARKETING_ORIGIN: 'https://marketing.example',
 };
 const ABOUT = 'https://tuturuuu.com/about';
+const ASSET = 'https://tuturuuu.com/assets/fixture.js';
+const SESSION = { cookie: 'sb-x-auth-token=fixture' };
 const UPSTREAM_ERROR = 'unpublished upstream diagnostic';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -146,48 +148,92 @@ describe('upstream cost per request', () => {
     expect(work).toHaveLength(0);
   });
 
-  it('keeps signed-in Marketing asset requests outside the shared cache', async () => {
-    const { handle, upstream, cache, work, ctx } = setup();
-    upstream.mockImplementation(
-      async (request) =>
-        new Response(
-          request.headers.has('cookie') ? 'session asset' : 'public asset'
-        )
-    );
-    const url = 'https://tuturuuu.com/assets/fixture.js';
-    const signedIn = () =>
-      handle(
-        new Request(url, { headers: { cookie: 'sb-x-auth-token=fixture' } }),
+  it('shares a warm public Marketing asset across anonymous and signed-in GET/HEAD', async () => {
+    const { handle, upstream, cache } = setup();
+    upstream.mockResolvedValueOnce(new Response('public asset'));
+    const miss = await handle(new Request(ASSET), MARKETING_ENV);
+    expect(miss.headers.get('x-gateway-cache')).toBe('MISS');
+    expect(await miss.text()).toBe('public asset');
+
+    for (const method of ['GET', 'HEAD']) {
+      const hit = await handle(
+        new Request(ASSET, { method, headers: SESSION }),
+        MARKETING_ENV
+      );
+      expect(hit.headers.get('x-gateway-cache'), method).toBe('HIT');
+      expect(await hit.text()).toBe(method === 'GET' ? 'public asset' : '');
+      expect(upstream).toHaveBeenCalledTimes(1);
+    }
+    expect(cache.match).toHaveBeenCalledTimes(3);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['MISS', 'STALE'])(
+    'sends no Cookie on a signed-in Marketing asset %s',
+    async (state) => {
+      const { handle, upstream, cache, work, ctx } = setup();
+      if (state === 'STALE') {
+        cache.match.mockResolvedValueOnce(
+          new Response('old public asset', {
+            headers: { 'x-gateway-stored-at': '1000' },
+          })
+        );
+      }
+      upstream.mockResolvedValueOnce(new Response('public asset'));
+      const response = await handle(
+        new Request(ASSET, { headers: SESSION }),
         MARKETING_ENV,
         ctx
       );
+      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(upstream.mock.calls[0]?.[0].headers.get('cookie')).toBeNull();
+      expect(response.headers.get('x-gateway-cache')).toBe(state);
+      expect(await response.text()).toBe(
+        state === 'MISS' ? 'public asset' : 'old public asset'
+      );
+      expect(work).toHaveLength(1);
+      await Promise.all(work);
+      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(cache.match).toHaveBeenCalledTimes(1);
+      expect(cache.put).toHaveBeenCalledTimes(1);
+    }
+  );
 
-    const cold = await signedIn();
+  it('bypasses shared Marketing assets when Authorization is present', async () => {
+    const { handle, upstream, cache } = setup();
+    upstream.mockResolvedValueOnce(new Response('origin asset'));
+    const response = await handle(
+      new Request(ASSET, {
+        headers: { ...SESSION, authorization: 'Bearer fixture' },
+      }),
+      MARKETING_ENV
+    );
+    expect(response.headers.get('x-gateway-bypass')).toBe('authorization');
+    expect(await response.text()).toBe('origin asset');
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream.mock.calls[0]?.[0].headers.get('authorization')).toBe(
+      'Bearer fixture'
+    );
+    expect(upstream.mock.calls[0]?.[0].headers.get('cookie')).toBeNull();
     expect(cache.match).toHaveBeenCalledTimes(0);
     expect(cache.put).toHaveBeenCalledTimes(0);
-    expect(work).toHaveLength(0);
-    expect(cold.headers.get('x-gateway-bypass')).toBe('auth-cookie');
-    expect(await cold.text()).toBe('session asset');
-    expect(upstream).toHaveBeenCalledTimes(1);
+  });
 
-    const miss = await handle(new Request(url), MARKETING_ENV, ctx);
-    expect(miss.headers.get('x-gateway-cache')).toBe('MISS');
-    expect(await miss.text()).toBe('public asset');
-    await Promise.all(work);
-    const hit = await handle(new Request(url), MARKETING_ENV, ctx);
-    expect(hit.headers.get('x-gateway-cache')).toBe('HIT');
-    expect(await hit.text()).toBe('public asset');
-    expect(cache.match).toHaveBeenCalledTimes(2);
-    expect(cache.put).toHaveBeenCalledTimes(1);
-    expect(upstream).toHaveBeenCalledTimes(2);
-
-    const warm = await signedIn();
-    expect(warm.headers.get('x-gateway-bypass')).toBe('auth-cookie');
-    expect(await warm.text()).toBe('session asset');
-    expect(cache.match).toHaveBeenCalledTimes(2);
-    expect(cache.put).toHaveBeenCalledTimes(1);
-    expect(work).toHaveLength(1);
-    expect(upstream).toHaveBeenCalledTimes(3);
+  it('serves a signed-in page through Web without Marketing cache work', async () => {
+    const { handle, upstream, cache } = setup();
+    const web = vi.fn(
+      async (_request: Request) => new Response('signed-in page')
+    );
+    const response = await handle(new Request(ABOUT, { headers: SESSION }), {
+      ...MARKETING_ENV,
+      WEB_FAMILY_WEB_REST: { fetch: web },
+    });
+    expect(await response.text()).toBe('signed-in page');
+    expect(web).toHaveBeenCalledTimes(1);
+    expect(web.mock.calls[0]?.[0].headers.get('cookie')).toBe(SESSION.cookie);
+    expect(upstream).toHaveBeenCalledTimes(0);
+    expect(cache.match).toHaveBeenCalledTimes(0);
+    expect(cache.put).toHaveBeenCalledTimes(0);
   });
 
   it('schedules one failed stale refresh and keeps the cached response', async () => {

@@ -22,6 +22,7 @@ import {
   freshness,
   isStorable,
   localeBucket,
+  marketingAssetRequest,
   STALE_SECONDS,
   type StoreDecision,
 } from './cache-rules';
@@ -557,10 +558,11 @@ export function createHandler(deps: HandlerDeps) {
     if (hasAmbiguousOriginPath(request))
       return plain(400, 'invalid gateway forwarding URL');
 
-    const reason = bypassReason(request, match);
+    const cacheRequest = marketingAssetRequest(request, match);
+    const reason = bypassReason(cacheRequest, match);
     let outgoing: Request;
     try {
-      outgoing = originRequest(request, origin, env.PUBLIC_HOST);
+      outgoing = originRequest(cacheRequest, origin, env.PUBLIC_HOST);
     } catch {
       return plain(502, 'gateway origin unreachable');
     }
@@ -580,7 +582,7 @@ export function createHandler(deps: HandlerDeps) {
     // Partition by the locale signals that survive the HTTP hop.
     const locale = localeBucket(outgoing, match, deps.manifest);
     const key = cacheKey(
-      request,
+      cacheRequest,
       chosen.flagged ? `${locale}|marketing` : locale
     );
     const cache = await deps.cache();
