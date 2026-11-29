@@ -43,14 +43,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'ttr.gg/edufest opens the class join',
       vi: 'ttr.gg/edufest mở trang vào lớp',
     },
-    status: 'at_risk',
+    status: 'ready',
     ownerLane: 'Platform team',
-    lastVerifiedAt: '2026-11-27T20:00:00+07:00',
-    evidence: [],
-    blocker: {
-      en: 'Confirm the short link opens the Upskii class, not the booth hall.',
-      vi: 'Xác nhận đường dẫn ngắn mở lớp Upskii, không phải gian triển lãm.',
-    },
+    lastVerifiedAt: '2026-11-29T22:09:00+07:00',
+    evidence: [{ label: 'Short link', url: 'https://ttr.gg/edufest' }],
+    blocker: null,
     fallback: {
       en: 'Project the class QR code and read the full class URL aloud.',
       vi: 'Chiếu mã QR của lớp và đọc to đường dẫn đầy đủ.',

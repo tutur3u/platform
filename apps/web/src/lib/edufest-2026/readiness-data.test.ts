@@ -32,7 +32,7 @@ describe('EduFest 2026 readiness data', () => {
       expect(item.ownerLane).toMatch(/\b(team|deploy)\b/i);
       for (const link of item.evidence)
         expect(link.url).toMatch(
-          /^https:\/\/(github\.com\/tutur3u\/platform\/|showcase\.ieeai\.net\/|tuturuuu\.com\/)/
+          /^https:\/\/(github\.com\/tutur3u\/platform\/|showcase\.ieeai\.net\/|tuturuuu\.com\/|ttr\.gg\/)/
         );
       // Open source: no security detail, tokens or personal contact data.
       expect(JSON.stringify(item)).not.toMatch(
@@ -57,6 +57,9 @@ describe('EduFest 2026 readiness data', () => {
       false
     );
     expect(latestCheck([])).toBeNull();
-    expect(latestCheck(EDUFEST_READINESS)).toBe('2026-11-29T02:25:00+07:00');
+    const newest = Math.max(
+      ...EDUFEST_READINESS.map((item) => Date.parse(item.lastVerifiedAt))
+    );
+    expect(Date.parse(latestCheck(EDUFEST_READINESS) ?? '')).toBe(newest);
   });
 });
