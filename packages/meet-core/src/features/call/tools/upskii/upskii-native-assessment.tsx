@@ -62,14 +62,11 @@ function AnswerInput({
       </label>
     ));
   }
-  const attrs = {
-    'aria-label': question.prompt,
-    placeholder: t('answer_placeholder'),
-  };
   if (question.kind === 'number')
     return (
       <Input
-        {...attrs}
+        aria-label={question.prompt}
+        placeholder={t('answer_placeholder')}
         type="number"
         min={question.min}
         max={question.max}
@@ -87,14 +84,16 @@ function AnswerInput({
   const text = typeof value === 'string' ? value : '';
   return question.kind === 'short' ? (
     <Input
-      {...attrs}
+      aria-label={question.prompt}
+      placeholder={t('answer_placeholder')}
       maxLength={2000}
       value={text}
       onChange={(event) => change(event.target.value)}
     />
   ) : (
     <Textarea
-      {...attrs}
+      aria-label={question.prompt}
+      placeholder={t('answer_placeholder')}
       maxLength={2000}
       rows={4}
       value={text}
