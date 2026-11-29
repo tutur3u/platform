@@ -36,7 +36,10 @@ export async function guardApiProxyBody(
   ) {
     return NextResponse.json(
       { error: 'Payload Too Large', message: 'Request body exceeds limit' },
-      { status: 413 }
+      {
+        status: 413,
+        headers: { 'Cache-Control': 'private, no-store' },
+      }
     );
   }
   return null;
