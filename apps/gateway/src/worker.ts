@@ -2,7 +2,7 @@ import { createApiPathAdmission } from './api-path-admission';
 import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
 import { mastermindRedirect } from './mastermind-redirect';
-import { isWebOwnedMountPath } from './mount-web-paths';
+import { matchMountWebPath } from './mount-web-paths';
 import { hasAmbiguousOriginPath, originRequest } from './origin-request';
 import { serviceWorkerScriptRefusal } from './service-worker-scripts';
 import {
@@ -88,18 +88,17 @@ export interface ServiceBinding {
 
 const MOUNT_PATH_PATTERN = /^\/[a-z][a-z0-9-]*$/u;
 
-/** The service binding admitted for this public-host path, if any. */
-export function mountedAppBinding(
+/** Resolve the raw mount before validating paths shared with Web. */
+function mountedAppTarget(
   request: Request,
-  env: Env
-): ServiceBinding | null {
-  const url = new URL(request.url);
+  env: Env,
+  url = new URL(request.url)
+): { binding: ServiceBinding; pathname: string } | 'invalid' | null {
   // Fail closed: without a configured public host nothing mounts.
   if (!env.PUBLIC_HOST || url.host !== env.PUBLIC_HOST) return null;
   const { pathname } = url;
   const mount = `/${pathname.split('/')[1] ?? ''}`;
   if (!MOUNT_PATH_PATTERN.test(mount) || mount === '/api') return null;
-  if (isWebOwnedMountPath(pathname)) return null;
   const listed = (env.GATEWAY_MOUNTED_PATHS ?? '')
     .split(',')
     .map((entry) => entry.trim());
@@ -108,11 +107,24 @@ export function mountedAppBinding(
   if (!admitted) return null;
   const name = `MOUNT_${mount.slice(1).replace(/-/gu, '_').toUpperCase()}`;
   const binding = env[name];
-  return binding &&
-    typeof binding === 'object' &&
-    typeof binding.fetch === 'function'
-    ? binding
-    : null;
+  if (
+    !binding ||
+    typeof binding !== 'object' ||
+    typeof binding.fetch !== 'function'
+  )
+    return null;
+  const owner = matchMountWebPath(request.url, pathname, mount);
+  if (owner === 'invalid') return 'invalid';
+  return owner === 'mount' ? { binding, pathname } : null;
+}
+
+/** The service binding admitted for this public-host path, if any. */
+export function mountedAppBinding(
+  request: Request,
+  env: Env
+): ServiceBinding | null {
+  const target = mountedAppTarget(request, env);
+  return target === 'invalid' ? null : (target?.binding ?? null);
 }
 
 export interface CacheLike {
@@ -493,7 +505,8 @@ export function createHandler(deps: HandlerDeps) {
         });
       }
     }
-    const { pathname } = new URL(request.url);
+    const requestUrl = new URL(request.url);
+    const { pathname } = requestUrl;
     const financeLocale = /^\/(en|vi)\/finance\/?$/u.exec(pathname)?.[1];
     if (
       financeLocale &&
@@ -509,10 +522,13 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
     // Admitted mounts precede the Web manifest and cache.
-    const mounted = mountedAppBinding(request, env);
+    const mounted = mountedAppTarget(request, env, requestUrl);
+    if (mounted === 'invalid') return plain(400, 'invalid gateway mount path');
     if (mounted) {
       try {
-        const response = await mounted.fetch(mountedRequest(request, pathname));
+        const response = await mounted.binding.fetch(
+          mountedRequest(request, mounted.pathname)
+        );
         // Keep the upstream WebSocket attached to its upgrade response.
         return response.status === 101
           ? response
