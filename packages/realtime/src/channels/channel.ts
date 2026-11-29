@@ -156,6 +156,8 @@ export class RealtimeChannel {
           }
         });
         socket.addEventListener('close', (event) => {
+          clearTimeout(timeout);
+          resolve();
           if (this.stopped || generation !== this.generation) return;
           this.state = 'closed';
           const terminal = this.options.terminalCloseCodes?.includes(
@@ -171,6 +173,7 @@ export class RealtimeChannel {
         socket.close();
         return;
       }
+      if (socket.readyState !== WebSocket.OPEN) return;
       old?.close();
       this.state = 'joined';
       if (this.options.maxReconnectAttempts === undefined) this.attempts = 0;
