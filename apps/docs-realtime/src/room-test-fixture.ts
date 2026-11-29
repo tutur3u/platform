@@ -44,7 +44,8 @@ export function updateFrame(id: number, update: unknown) {
 }
 
 export async function roomFixture(
-  persisted: (updateLength: number) => Partial<Metadata> = () => ({})
+  persisted: (updateLength: number) => Partial<Metadata> = () => ({}),
+  { hasSnapshot = true } = {}
 ) {
   const now = Date.now();
   const scope = {
@@ -83,10 +84,8 @@ export async function roomFixture(
     ...persisted(update.length),
   };
 
-  const data = new Map<string, unknown>([
-    ['meta', meta],
-    ['snapshot', snapshot],
-  ]);
+  const data = new Map<string, unknown>([['meta', meta]]);
+  if (hasSnapshot) data.set('snapshot', snapshot);
   const sockets: RoomSocket[] = [];
   let alarm: number | null = null;
   let boot: Promise<unknown>;

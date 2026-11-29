@@ -329,6 +329,42 @@ it('bounds retries and recovers the committed room through a fresh initialize', 
   });
 });
 
+it('rejects reopening a flush-blocked room without a committed snapshot', async () => {
+  const { room, request, storage, persistedMeta } = await roomFixture(
+    () => ({ flushBlocked: true }),
+    { hasSnapshot: false }
+  );
+
+  expect((await room.fetch(request('initialize'))).status).toBe(409);
+  expect((await persistedMeta()).flushBlocked).toBe(true);
+  expect(storage.transaction).not.toHaveBeenCalled();
+  expect(storage.put).not.toHaveBeenCalled();
+});
+
+it('clears the flush keepalive without writing or rescheduling when the room expires during backoff', async () => {
+  const expiresAt = Date.now() + 1500;
+  const fixture = await roomFixture(() => ({ expiresAt }));
+  const { room, request, sockets, storage, update } = fixture;
+  expect((await room.fetch(request('socket'))).status).toBe(101);
+  await room.webSocketMessage(sockets[0]!.asSocket(), updateFrame(1, update));
+  storage.transaction.mockRejectedValueOnce(new Error('Storage unavailable'));
+  await fireFlush(fixture, 1000);
+  expect(storage.transaction).toHaveBeenCalledOnce();
+  storage.transaction.mockClear();
+  storage.put.mockClear();
+  storage.setAlarm.mockClear();
+  storage.deleteAlarm.mockClear();
+
+  await fireFlush(fixture, 500);
+
+  expect(vi.getTimerCount()).toBe(0);
+  expect(storage.transaction).not.toHaveBeenCalled();
+  expect(storage.put).not.toHaveBeenCalled();
+  expect(storage.setAlarm).not.toHaveBeenCalled();
+  expect(storage.deleteAlarm).not.toHaveBeenCalled();
+  expect(await storage.getAlarm()).toBeNull();
+});
+
 it('fences a late retry without transacting when the retry window has elapsed', async () => {
   const fixture = await roomFixture();
   const { room, request, sockets, storage, persistedMeta, fireAlarm, update } =

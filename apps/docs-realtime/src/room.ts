@@ -348,8 +348,13 @@ export class DocsRoom implements DurableObject {
   async alarm() {
     this.alarmAt = null;
     this.sockets.expire();
-    if (!this.active() || !this.meta) return;
     const now = Date.now();
+    if (!this.meta) return;
+    if (this.meta.expiresAt <= now) {
+      this.clearPending();
+      return;
+    }
+    if (!this.active(now)) return;
     if (this.candidate && this.flushAt <= now) {
       if (this.flushRetryUntil !== undefined && now > this.flushRetryUntil)
         return this.fenceFlush(this.meta);
