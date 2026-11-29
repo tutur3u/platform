@@ -44,6 +44,12 @@ MobileDeepLink? resolveMobileDeepLink(Uri uri) {
         openExternally: openExternally,
       );
     }
+    // Android App Links claim every `/meet` page on the root host, but the
+    // app opens only rooms. Other Meet pages go back to the browser instead
+    // of leaving the person on an unrelated screen.
+    if (mountedMeet && segments.isNotEmpty && segments.first != 'r') {
+      return _link(normalizedUri.toString(), openExternally: true);
+    }
     return null;
   }
 

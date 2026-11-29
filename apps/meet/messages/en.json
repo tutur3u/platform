@@ -6596,6 +6596,13 @@
       "unavailable": "Notes and transcript are unavailable right now. Try again later.",
       "visibility_reader": "You have access to these notes and the transcript for this meeting."
     },
+    "open_in_app": {
+      "app": "Open in app",
+      "browser": "Continue in browser",
+      "label": "Open in the Tuturuuu app",
+      "opening": "Opening the Tuturuuu app…",
+      "title": "Join this meeting in the Tuturuuu app?"
+    },
     "public": {
       "admission_hint": "Your host controls admission. Signing in does not grant access to private meeting notes.",
       "duration_hint": "Free: 2 hours · Plus: 10 hours · Pro and Enterprise: 24 hours. The limit starts when the first participant is admitted.",

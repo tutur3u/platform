@@ -11,6 +11,11 @@ import { Pending } from './router-shell';
 const RoomView = lazy(() =>
   import('./room-view').then((module) => ({ default: module.RoomView }))
 );
+const OpenInAppChoice = lazy(() =>
+  import('@tuturuuu/meet-core/features/call/components/open-in-app-choice').then(
+    (module) => ({ default: module.OpenInAppChoice })
+  )
+);
 const NativeCollaboration = lazy(() =>
   import('../features/call/components/native-collaboration').then((module) => ({
     default: module.NativeCollaboration,
@@ -51,6 +56,8 @@ export function PageView({ model }: { model: MeetPageModel }) {
       return (
         <Suspense fallback={<Pending />}>
           <RoomView model={model} />
+          {/* On a phone, a room link also offers the Tuturuuu app. */}
+          <OpenInAppChoice />
         </Suspense>
       );
     case 'plan':

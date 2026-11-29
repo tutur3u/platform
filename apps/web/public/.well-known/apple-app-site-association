@@ -32,6 +32,20 @@
             "comment": "Allow links to force browser opening."
           },
           {
+            "/": "/meet/r/*"
+          },
+          {
+            "/": "/meet/en/r/*"
+          },
+          {
+            "/": "/meet/vi/r/*"
+          },
+          {
+            "/": "/meet/*",
+            "exclude": true,
+            "comment": "Meet pages other than room links stay in the browser."
+          },
+          {
             "/": "/*/apps*"
           },
           {
@@ -72,15 +86,6 @@
           },
           {
             "/": "/*/meet*"
-          },
-          {
-            "/": "/meet/r/*"
-          },
-          {
-            "/": "/meet/en/r/*"
-          },
-          {
-            "/": "/meet/vi/r/*"
           },
           {
             "/": "/*/timer*"

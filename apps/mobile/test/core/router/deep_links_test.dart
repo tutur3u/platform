@@ -161,6 +161,25 @@ void main() {
       );
     });
 
+    test('hands Meet pages the app cannot open back to the browser', () {
+      final link = resolveMobileDeepLink(
+        Uri.parse(
+          'https://tuturuuu.com/meet/personal/meetings/5e5217de-9bb3-4e20-8d99-526ad3e7e34f',
+        ),
+      );
+      expect(link?.openExternally, isTrue);
+      expect(
+        link?.location,
+        'https://tuturuuu.com/meet/personal/meetings/5e5217de-9bb3-4e20-8d99-526ad3e7e34f',
+      );
+      expect(
+        resolveMobileDeepLink(
+          Uri.parse('https://meet.tuturuuu.com/personal/meetings'),
+        ),
+        isNull,
+      );
+    });
+
     test('maps canonical web task links to mobile task detail route', () {
       final link = resolveMobileDeepLink(
         Uri.parse(

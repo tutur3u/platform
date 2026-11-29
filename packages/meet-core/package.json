@@ -683,7 +683,11 @@
     "./features/workspace-settings/server": "./src/features/workspace-settings/server.ts",
     "./features/workspace-settings/server.ts": "./src/features/workspace-settings/server.ts",
     "./features/workspace-settings/workspace-meet-settings-page": "./src/features/workspace-settings/workspace-meet-settings-page.tsx",
-    "./features/workspace-settings/workspace-meet-settings-page.tsx": "./src/features/workspace-settings/workspace-meet-settings-page.tsx"
+    "./features/workspace-settings/workspace-meet-settings-page.tsx": "./src/features/workspace-settings/workspace-meet-settings-page.tsx",
+    "./features/call/components/open-in-app-choice": "./src/features/call/components/open-in-app-choice.tsx",
+    "./features/call/components/open-in-app-choice.tsx": "./src/features/call/components/open-in-app-choice.tsx",
+    "./features/call/lib/open-in-app": "./src/features/call/lib/open-in-app.ts",
+    "./features/call/lib/open-in-app.ts": "./src/features/call/lib/open-in-app.ts"
   },
   "scripts": {
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.cloudflare.json",
