@@ -306,11 +306,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     feature: { en: 'Mira on mobile', vi: 'Mira trên di động' },
     status: 'at_risk',
     ownerLane: 'Mobile team',
-    lastVerifiedAt: '2026-11-28T23:37:00+07:00',
+    lastVerifiedAt: '2026-11-29T22:49:00+07:00',
     evidence: [],
     blocker: {
-      en: 'On-device check pending (owner action); tracked internally.',
-      vi: 'Đang chờ kiểm tra trên thiết bị (việc của chủ sở hữu); theo dõi nội bộ.',
+      en: 'Sign-in, consent and settings pass on Android; Mira replies fail on the default model. Server fix in review.',
+      vi: 'Đăng nhập, đồng ý dữ liệu và cài đặt đều đạt trên Android; Mira chưa trả lời được với mô hình mặc định. Bản sửa phía máy chủ đang được rà soát.',
     },
     fallback: {
       en: 'Show Mira on the web instead.',
