@@ -1,7 +1,7 @@
 ---
 title: 'Release candidates'
 description: 'Pin a main commit as a release candidate so its full required CI set finishes while main keeps moving, without a main merge freeze.'
-updatedAt: '2026-11-24'
+updatedAt: '2026-11-29'
 audience: developers
 ---
 
@@ -19,10 +19,9 @@ where no main push can cancel them.
 
 | Group | Workflows | Why |
 | --- | --- | --- |
-| Dispatched on the candidate ref | Codex Plugin, Docs/SEO, i18n, MFA contract, Security Checks | Main pushes share one `latest` concurrency group, so a later push drops the pending run. |
+| Dispatched on the candidate ref | Main fast checks, MFA contract, Security Checks | Main pushes share one `latest` concurrency group, so a later push drops the pending run. |
 | Dispatched on the candidate ref | Cron Control producer | It is path-filtered, so most commits have no producer run. Dispatch ignores path filters. |
-| Dispatched on the candidate ref | Test, Type Check | A newer main push cancels the older run ([main-push supersession](/build/devops/github-actions-runbook#main-push-supersession)). |
-| Observed from the main push | Oxc | Each main SHA keeps its own non-cancelling group. |
+| Observed from the main push | Oxc, Test, Type Check | Each main SHA keeps its own non-cancelling group. |
 
 `scripts/ci/release-candidate.test.mjs` fails when a new always-on main
 workflow uses a shared main group but is missing from the dispatched list, or
@@ -74,8 +73,9 @@ exactly that SHA and is one of these:
 A green run of a workflow outranks newer cancelled or red runs of the same
 workflow. The verdict is green only when every required workflow is green; a
 required workflow with no evidence counts as pending. The Admin panel applies
-the same rule and the same list, and
-`scripts/ci/release-candidate.test.mjs` keeps the two lists equal. The panel
+the same rule (including the repository check) and the same required and
+dispatched lists, and `scripts/ci/release-candidate.test.mjs` keeps the
+lists equal. The panel
 scans at most five candidate refs (six GitHub calls) and shows the newest three
 by run time.
 
@@ -87,6 +87,47 @@ producer is build evidence for the SHA. It is not an approved artifact source
 until a reviewed change accepts `workflow_dispatch` on
 `release-candidate/<sha>` with a main-ancestry check.
 </Warning>
+
+## Admin panel
+
+**Admin → Deployments → Release candidates** shows each candidate as a
+release-pin bundle. Viewing needs `view_infrastructure`.
+
+- **Identity.** The full 40-hex SHA, linked to its commit, and the candidate
+  ref `release-candidate/<sha>`.
+- **Gates.** *Required CI* is the verdict above. *Cron artifact* passes only
+  for a green Cron Control producer run from a push on main. A green
+  candidate-ref producer run reads **Blocked**, because the artifact
+  verifiers refuse it (see the warning above).
+- **Workflows.** Every required workflow with its group (candidate ref or
+  main push), the source of its counted run, and the run id and attempt.
+- **Coordinator plan.** When the
+  [deployment coordinator](/build/devops/deployment-coordinator) is
+  configured, the panel reads `GET /v1/ci/main` and
+  `GET /v1/ci/main/registrations/<sha>`. It shows the registration run and
+  each required workflow's planned run and closure key. That is at most four
+  operator reads, none charged to the coordinator budget, and nothing is
+  written. The coordinator answers a rejected operator token with the same
+  404 as a missing registration, so *Not registered* shows only after the
+  status read succeeded. Any other failure shows *unavailable*.
+- **Controls.** These are shown only when the server confirms
+  `manage_workspace_roles`. They list the nominate and status-pass commands
+  for the exact SHA, to run with your own credentials. The panel runs
+  nothing.
+
+Every unknown reads as pending or blocked, never green. These contracts are
+missing, so the panel reports them as unavailable:
+
+| Control | Missing contract |
+| --- | --- |
+| Promote this pin | `bun git-sync` has no pinned-SHA input, so it promotes whatever main holds rather than the pin. Until it takes an exact SHA, promotion stays a manual step for the production owner. |
+| Run from this panel | The Infrastructure app holds no GitHub `actions: write` credential. A dispatch control needs a reviewed credential bound to `release-candidate.yaml` on `main`. |
+| Coordinator pin | Pin records (`{sha, reason, requiredSet, expiresAt, actor}`) are slice 2 of [coordinator-orchestrated CI](/build/devops/coordinator-ci-orchestration#slices) and are not built. |
+
+`apps/admin/src/lib/infrastructure/release-pin-bundle.test.ts` covers the
+gates, the exact-SHA commands and the missing promotion control.
+`release-pin-bundle.server.test.ts` covers the read-only coordinator calls
+and the fail-closed paths.
 
 ## Bounds and cost
 

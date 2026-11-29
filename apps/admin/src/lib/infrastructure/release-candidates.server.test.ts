@@ -24,6 +24,8 @@ const runsFor = (s: string, at: string) => ({
       conclusion: 'success',
       created_at: at,
       html_url: 'https://github.com/tutur3u/platform/actions/runs/1',
+      repository: { full_name: 'tutur3u/platform' },
+      head_repository: { full_name: 'tutur3u/platform' },
     },
   ],
 });

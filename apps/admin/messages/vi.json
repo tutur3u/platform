@@ -24616,7 +24616,6 @@
       "empty": "Chưa có bản phát hành ứng viên nào. Chỉ định một commit trên main bằng lệnh:",
       "unavailable": "Không thể đọc danh sách bản phát hành ứng viên từ GitHub.",
       "counts": "{success} đạt, {failed} lỗi, {cancelled} đã hủy, {pending} đang chờ",
-      "not_green": "{count, plural, other {# quy trình chưa đạt}}",
       "verdicts": {
         "green": "Đạt",
         "red": "Lỗi",
@@ -24628,6 +24627,74 @@
         "failed": "Lỗi",
         "cancelled": "Đã hủy",
         "pending": "Đang chờ"
+      },
+      "ref": "Ref ứng viên",
+      "open_run": "Mở lượt chạy",
+      "run_id": "Lượt chạy {run} #{attempt}",
+      "closure_key": "Closure {key}",
+      "gates": {
+        "required_ci": "CI bắt buộc",
+        "cron_artifact": "Artifact Cron"
+      },
+      "gate_states": {
+        "pass": "Đạt",
+        "block": "Bị chặn",
+        "pending": "Đang chờ"
+      },
+      "artifact": {
+        "main-push": "{file} lượt chạy {run} #{attempt} từ push lên main",
+        "candidate-only": "{file} lượt chạy {run} #{attempt} chỉ có trên ứng viên, không phải nguồn được duyệt",
+        "missing": "Chưa có lượt chạy {file} xanh"
+      },
+      "workflows": {
+        "summary": "{count, plural, other {# workflow bắt buộc}}"
+      },
+      "groups": {
+        "dispatched": "Ref ứng viên",
+        "observed": "Push lên main"
+      },
+      "sources": {
+        "push": "lượt chạy push main",
+        "dispatch": "lượt chạy ứng viên",
+        "none": "chưa chạy"
+      },
+      "plan_entry": {
+        "run": "Kế hoạch sẽ chạy",
+        "skip": "Kế hoạch bỏ qua",
+        "none": "Không có trong kế hoạch"
+      },
+      "registration": {
+        "unconfigured": "Chưa cấu hình bộ điều phối.",
+        "unavailable": "Không đọc được kế hoạch của bộ điều phối ({code}).",
+        "absent": "Chưa đăng ký với bộ điều phối.",
+        "registered": "Bộ điều phối đã đăng ký từ lượt chạy {run} #{attempt}, {at}."
+      },
+      "fence": {
+        "label": "Sổ đăng ký CI",
+        "unconfigured": "chưa cấu hình",
+        "unavailable": "không khả dụng ({code})",
+        "running": "đang chạy",
+        "stopped": "đã dừng",
+        "stopped_reason": "đã dừng: {reason}"
+      },
+      "controls": {
+        "title": "Điều khiển",
+        "labels": {
+          "nominate": "Đề cử hoặc bổ sung lượt chạy",
+          "status_pass": "Kiểm tra trạng thái",
+          "promote": "Phát hành pin này",
+          "panel_dispatch": "Chạy từ bảng này",
+          "pin_record": "Pin trên bộ điều phối"
+        },
+        "blocked": {
+          "required_ci": "Bị chặn cho đến khi CI bắt buộc xanh.",
+          "cron_artifact": "Bị chặn cho đến khi có lượt chạy Cron producer xanh từ push lên main."
+        },
+        "missing": {
+          "git_sync_pin": "Không khả dụng: bun git-sync chưa nhận SHA được pin.",
+          "admin_dispatch": "Không khả dụng: bảng này không giữ thông tin xác thực ghi GitHub.",
+          "coordinator_pins": "Không khả dụng: bộ điều phối chưa có bản ghi pin."
+        }
       }
     },
     "project": "Dự án",

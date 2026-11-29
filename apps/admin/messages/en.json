@@ -24616,7 +24616,6 @@
       "empty": "No release candidates yet. Nominate a main commit with:",
       "unavailable": "Release candidates could not be read from GitHub.",
       "counts": "{success} passed, {failed} failed, {cancelled} cancelled, {pending} pending",
-      "not_green": "{count, plural, one {# workflow is not green} other {# workflows are not green}}",
       "verdicts": {
         "green": "Green",
         "red": "Red",
@@ -24628,6 +24627,74 @@
         "failed": "Failed",
         "cancelled": "Cancelled",
         "pending": "Pending"
+      },
+      "ref": "Candidate ref",
+      "open_run": "Open run",
+      "run_id": "Run {run} #{attempt}",
+      "closure_key": "Closure {key}",
+      "gates": {
+        "required_ci": "Required CI",
+        "cron_artifact": "Cron artifact"
+      },
+      "gate_states": {
+        "pass": "Passed",
+        "block": "Blocked",
+        "pending": "Pending"
+      },
+      "artifact": {
+        "main-push": "{file} run {run} #{attempt} from a main push",
+        "candidate-only": "{file} run {run} #{attempt} is candidate-only and not an approved source",
+        "missing": "No green {file} run"
+      },
+      "workflows": {
+        "summary": "{count, plural, one {# required workflow} other {# required workflows}}"
+      },
+      "groups": {
+        "dispatched": "Candidate ref",
+        "observed": "Main push"
+      },
+      "sources": {
+        "push": "main push run",
+        "dispatch": "candidate run",
+        "none": "no run"
+      },
+      "plan_entry": {
+        "run": "Planned to run",
+        "skip": "Plan skips it",
+        "none": "Not in plan"
+      },
+      "registration": {
+        "unconfigured": "Coordinator not configured.",
+        "unavailable": "Coordinator plan unavailable ({code}).",
+        "absent": "Not registered with the coordinator.",
+        "registered": "Coordinator registration run {run} #{attempt}, {at}."
+      },
+      "fence": {
+        "label": "CI registry",
+        "unconfigured": "not configured",
+        "unavailable": "unavailable ({code})",
+        "running": "running",
+        "stopped": "stopped",
+        "stopped_reason": "stopped: {reason}"
+      },
+      "controls": {
+        "title": "Controls",
+        "labels": {
+          "nominate": "Nominate or fill gaps",
+          "status_pass": "Status pass",
+          "promote": "Promote this pin",
+          "panel_dispatch": "Run from this panel",
+          "pin_record": "Coordinator pin"
+        },
+        "blocked": {
+          "required_ci": "Blocked until required CI is green.",
+          "cron_artifact": "Blocked until a main-push Cron producer run is green."
+        },
+        "missing": {
+          "git_sync_pin": "Unavailable: bun git-sync has no pinned-SHA input.",
+          "admin_dispatch": "Unavailable: the panel holds no GitHub write credential.",
+          "coordinator_pins": "Unavailable: coordinator pin records are not built."
+        }
       }
     },
     "project": "Project",

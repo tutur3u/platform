@@ -237,6 +237,20 @@ describe('deployment coordinator client', () => {
       )
     ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
   });
+
+  it('reads a CI registration only for a full SHA', async () => {
+    const sha = 'c'.repeat(40);
+    const fetch = coordinator({
+      [`/v1/ci/main/registrations/${sha}`]: Response.json({ sha }),
+    });
+    const client = createCoordinatorClient(config, 'user-1', fetch);
+    await expect(client.ciRegistration(sha)).resolves.toEqual({ sha });
+    await expect(client.ciRegistration('../stop')).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_SHA',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('deployment action validation', () => {

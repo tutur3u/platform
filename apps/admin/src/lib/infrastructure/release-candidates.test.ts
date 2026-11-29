@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CRON_PRODUCER_FILE,
   MAX_SCANNED_CANDIDATE_REFS,
   parseCandidateRefs,
   REQUIRED_WORKFLOW_FILES,
@@ -48,6 +49,8 @@ const run = (over: Record<string, unknown>) => ({
   conclusion: 'success',
   created_at: '2026-11-24T01:00:00Z',
   html_url: 'https://github.com/tutur3u/platform/actions/runs/1',
+  repository: { full_name: 'tutur3u/platform' },
+  head_repository: { full_name: 'tutur3u/platform' },
   ...over,
 });
 const allRequired = (over: Record<string, unknown> = {}) =>
@@ -155,6 +158,69 @@ describe('summarizeCandidateRuns', () => {
     expect(
       status({ event: 'push', head_branch: `release-candidate/${sha}` })
     ).toBe('pending');
+  });
+  it('counts only runs of this repository', () => {
+    const status = (over: Record<string, unknown>) =>
+      statusOf(
+        summarizeCandidateRuns(sha, { workflow_runs: [run(over)] }),
+        'type-check.yaml'
+      );
+    expect(status({ head_repository: { full_name: 'fork/platform' } })).toBe(
+      'pending'
+    );
+    expect(status({ repository: { full_name: 'fork/platform' } })).toBe(
+      'pending'
+    );
+    expect(status({ head_repository: null })).toBe('pending');
+  });
+  it('carries the exact run identity and group of each workflow', () => {
+    const summary = summarizeCandidateRuns(sha, {
+      workflow_runs: [run({ id: 42, run_attempt: 2 })],
+    });
+    const typeCheck = summary.workflows.find(
+      (w) => w.file === 'type-check.yaml'
+    );
+    expect(typeCheck).toMatchObject({
+      runId: 42,
+      attempt: 2,
+      group: 'observed',
+      status: 'success',
+    });
+    const security = summary.workflows.find(
+      (w) => w.file === 'security-checks.yaml'
+    );
+    expect(security).toMatchObject({
+      runId: null,
+      attempt: null,
+      group: 'dispatched',
+      status: 'pending',
+    });
+  });
+  describe('cron artifact provenance', () => {
+    const producer = (over: Record<string, unknown>) =>
+      run({ path: `.github/workflows/${CRON_PRODUCER_FILE}`, ...over });
+    const artifact = (runs: unknown[]) =>
+      summarizeCandidateRuns(sha, { workflow_runs: runs }).artifact;
+    it('is missing without a green producer run', () => {
+      expect(artifact([]).state).toBe('missing');
+      expect(artifact([producer({ conclusion: 'failure' })]).state).toBe(
+        'missing'
+      );
+    });
+    it('is candidate-only for a green candidate dispatch', () => {
+      expect(artifact([producer({ id: 7 })])).toMatchObject({
+        state: 'candidate-only',
+        runId: 7,
+      });
+    });
+    it('prefers a green main-push run over a newer candidate run', () => {
+      expect(
+        artifact([
+          producer({ id: 8, event: 'push', head_branch: 'main' }),
+          producer({ id: 9, created_at: '2026-11-25T00:00:00Z' }),
+        ])
+      ).toMatchObject({ state: 'main-push', runId: 8 });
+    });
   });
   it('drops non-GitHub urls', () => {
     const summary = summarizeCandidateRuns(sha, {

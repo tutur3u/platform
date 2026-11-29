@@ -449,4 +449,10 @@ test('the Admin panel judges the same required set', () => {
     /REQUIRED_WORKFLOW_FILES = \[([^\]]*)\]/u.exec(source)?.[1] ?? '';
   const files = [...block.matchAll(/'([^']+)'/gu)].map((match) => match[1]);
   assert.deepEqual(files, [...REQUIRED_WORKFLOWS]);
+  const dispatchedBlock =
+    /DISPATCHED_WORKFLOW_FILES = \[([^\]]*)\]/u.exec(source)?.[1] ?? '';
+  const dispatched = [...dispatchedBlock.matchAll(/'([^']+)'/gu)].map(
+    (match) => match[1]
+  );
+  assert.deepEqual(dispatched, [...DISPATCHED_WORKFLOWS]);
 });

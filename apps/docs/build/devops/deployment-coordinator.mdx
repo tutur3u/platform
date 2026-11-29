@@ -1,7 +1,7 @@
 ---
 title: 'Deployment coordinator'
 description: 'Design of the Tuturuuu-hosted deployment authority: projects, environments and deployments on a Cloudflare Worker with one Durable Object per project environment, serialized publishes, supersession, promotion and rollback markers, a durable stop fence and a bounded cost ceiling.'
-updatedAt: '2026-11-28'
+updatedAt: '2026-11-29'
 audience: developers
 ---
 
@@ -541,10 +541,14 @@ Without `DEPLOY_COORDINATOR_ORIGIN` and `DEPLOY_COORDINATOR_OPERATOR_TOKEN` the
 page shows an unconfigured state and the routes make no outbound call.
 
 Below the coordinator view, a read-only **Release candidates** panel shows up
-to three pinned main commits and their required CI verdicts. It reads public
-GitHub metadata only, with at most six calls and a 5 s timeout each, and shows
-an unavailable state on any failure. See
-[Release candidates](/build/devops/release-candidates).
+to three pinned main commits as release-pin bundles: their required CI
+verdicts, Cron artifact provenance, and the coordinator's CI registration for
+each SHA. It reads public GitHub metadata, with at most six calls and a 5 s
+timeout each. It also makes at most four coordinator reads
+(`GET /v1/ci/main` and one registration per candidate) and shows an
+unavailable state on any failure. Operators see exact-SHA commands. Promotion
+and dispatch stay outside the panel. See
+[Release candidates](/build/devops/release-candidates#admin-panel).
 
 | Route | Permission | Coordinator calls |
 | ----- | ---------- | ----------------- |

@@ -15,25 +15,58 @@ export const REQUIRED_WORKFLOW_FILES = [
   'turbo-unit-tests.yaml',
   'type-check.yaml',
 ] as const;
+// Same set as DISPATCHED_WORKFLOWS in scripts/ci/release-candidate-core.mjs:
+// dispatched on the candidate ref; the rest are observed from the main push.
+export const DISPATCHED_WORKFLOW_FILES = [
+  'cron-control-cloudflare.yaml',
+  'main-fast-checks.yaml',
+  'required-account-mfa-contract.yaml',
+  'security-checks.yaml',
+] as const;
+// The producer whose artifact the Cron Control verifiers accept only from a
+// main push (apps/docs/build/devops/release-candidates.mdx#evidence-rule).
+export const CRON_PRODUCER_FILE = 'cron-control-cloudflare.yaml';
 const WORKFLOW_DIR = '.github/workflows/';
 
 export type CandidateRunStatus = 'success' | 'failed' | 'cancelled' | 'pending';
 export type CandidateVerdict = 'green' | 'red' | 'pending' | 'unknown';
+export type CandidateWorkflowGroup = 'dispatched' | 'observed';
 
 export interface CandidateWorkflow {
   name: string;
   path: string;
+  file: string;
+  group: CandidateWorkflowGroup;
   event: string;
   headBranch: string;
   status: CandidateRunStatus;
+  runId: number | null;
+  attempt: number | null;
   url: string | null;
 }
+
+/**
+ * Where the SHA's Cron Control artifact could come from. `main-push` is a
+ * green producer run from a push on main, the only source the artifact
+ * verifiers accept. `candidate-only` is green build evidence on the
+ * candidate ref, which the verifiers refuse. `missing` has no green run.
+ */
+export type CandidateArtifact =
+  | {
+      state: 'main-push' | 'candidate-only';
+      file: string;
+      runId: number;
+      attempt: number | null;
+      url: string | null;
+    }
+  | { state: 'missing'; file: string };
 
 export interface CandidateSummary {
   sha: string;
   workflows: CandidateWorkflow[];
   counts: Record<CandidateRunStatus, number>;
   verdict: CandidateVerdict;
+  artifact: CandidateArtifact;
   newestAt: string | null;
 }
 
@@ -97,9 +130,22 @@ interface ParsedRun {
   id: number;
 }
 
-// Same evidence rule as scripts/ci/release-candidate-core.mjs: a main push,
-// or a dispatch on this SHA's own candidate ref.
+const repositoryName = (value: unknown) => text(record(value)?.full_name);
+
+const groupOf = (file: string): CandidateWorkflowGroup =>
+  (DISPATCHED_WORKFLOW_FILES as readonly string[]).includes(file)
+    ? 'dispatched'
+    : 'observed';
+
+// Same evidence rule as scripts/ci/release-candidate-core.mjs: a run in this
+// repository at this SHA, from a main push or a dispatch on this SHA's own
+// candidate ref.
 function isEvidence(run: Record<string, unknown>, sha: string) {
+  if (
+    repositoryName(run.repository) !== RELEASE_CANDIDATE_REPO ||
+    repositoryName(run.head_repository) !== RELEASE_CANDIDATE_REPO
+  )
+    return false;
   if (run.event === 'push') return run.head_branch === 'main';
   return (
     run.event === 'workflow_dispatch' &&
@@ -115,15 +161,24 @@ function parseRun(sha: string, value: unknown): ParsedRun | null {
   const at = text(run.run_started_at) ?? text(run.created_at);
   if (!path || id === null || !at || Number.isNaN(Date.parse(at))) return null;
   const url = text(run.html_url);
+  const file = path.replace(WORKFLOW_DIR, '');
+  const attempt = run.run_attempt;
   return {
     at,
     id,
     workflow: {
       name: text(run.name) ?? path,
       path,
+      file,
+      group: groupOf(file),
       event: text(run.event) ?? '',
       headBranch: text(run.head_branch) ?? '',
       status: classify(run.status, run.conclusion),
+      runId: id,
+      attempt:
+        typeof attempt === 'number' && Number.isSafeInteger(attempt)
+          ? attempt
+          : null,
       // Only link to GitHub; never follow an arbitrary URL from the payload.
       url: url?.startsWith('https://github.com/') ? url : null,
     },
@@ -148,10 +203,12 @@ export function summarizeCandidateRuns(
 ): CandidateSummary {
   const runs = record(json)?.workflow_runs;
   const latest = new Map<string, ParsedRun>();
+  const producers: ParsedRun[] = [];
   let newest: ParsedRun | null = null;
   for (const entry of Array.isArray(runs) ? runs : []) {
     const parsed = parseRun(sha, entry);
     if (!parsed) continue;
+    if (parsed.workflow.file === CRON_PRODUCER_FILE) producers.push(parsed);
     const current = latest.get(parsed.workflow.path);
     if (!current || outranks(parsed, current)) {
       latest.set(parsed.workflow.path, parsed);
@@ -165,9 +222,13 @@ export function summarizeCandidateRuns(
       latest.get(`${WORKFLOW_DIR}${file}`)?.workflow ?? {
         name: file,
         path: `${WORKFLOW_DIR}${file}`,
+        file,
+        group: groupOf(file),
         event: '',
         headBranch: '',
         status: 'pending',
+        runId: null,
+        attempt: null,
         url: null,
       }
   );
@@ -182,6 +243,27 @@ export function summarizeCandidateRuns(
     workflows,
     counts,
     verdict,
+    artifact: artifactOf(producers),
     newestAt: newest ? new Date(newest.at).toISOString() : null,
+  };
+}
+
+// A green main-push producer run outranks a green candidate run: only the
+// main-push artifact passes the Cron Control provenance gate.
+function artifactOf(producers: ParsedRun[]): CandidateArtifact {
+  const green = producers.filter((run) => run.workflow.status === 'success');
+  const fromMain = green.filter((run) => run.workflow.event === 'push');
+  const pool = fromMain.length > 0 ? fromMain : green;
+  const best = pool.reduce<ParsedRun | null>(
+    (current, run) => (!current || isNewer(run, current) ? run : current),
+    null
+  );
+  if (!best) return { state: 'missing', file: CRON_PRODUCER_FILE };
+  return {
+    state: fromMain.length > 0 ? 'main-push' : 'candidate-only',
+    file: CRON_PRODUCER_FILE,
+    runId: best.id,
+    attempt: best.workflow.attempt,
+    url: best.workflow.url,
   };
 }

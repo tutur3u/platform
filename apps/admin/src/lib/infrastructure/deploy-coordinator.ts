@@ -25,6 +25,7 @@ const TIMEOUT_MS = 10_000;
 const PROJECT = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DEPLOYMENT_ID = /^[0-9a-f-]{36}$/;
 const LANE = /^[A-Za-z0-9._/-]{1,200}$/;
+const SHA = /^[0-9a-f]{40}$/;
 
 export class CoordinatorRequestError extends Error {
   constructor(
@@ -278,7 +279,18 @@ export function createCoordinatorClient(
     }
   }
 
-  return { projects, environment, run };
+  // Operator reads of the CI registry. The coordinator never charges them to
+  // its daily budget, and they write nothing.
+  async function ciStatus(): Promise<unknown> {
+    return call<unknown>('/v1/ci/main');
+  }
+
+  async function ciRegistration(sha: string): Promise<unknown> {
+    if (!SHA.test(sha)) throw new CoordinatorRequestError(400, 'INVALID_SHA');
+    return call<unknown>(`/v1/ci/main/registrations/${sha}`);
+  }
+
+  return { projects, environment, run, ciStatus, ciRegistration };
 }
 
 export async function readDeployProjects(
