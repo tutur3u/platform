@@ -6,6 +6,7 @@ export const appApiPatterns = [
   "/api/build-info",
   "/api/v1/course",
   "/api/v1/tulearn/bootstrap",
+  "/api/v1/tulearn/parent-links",
   "/api/v1/vocabulary/pronunciation",
   "/api/v1/vocabulary/speech",
   "/api/v1/workspaces/[wsId]/course-modules/[moduleId]/vocabulary",

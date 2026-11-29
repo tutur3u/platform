@@ -1,3 +1,5 @@
+import { hasEducationEnabled } from '@tuturuuu/education-core/tulearn/service';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { hasVerifiedStudentBinding } from '@/lib/parent-links';
 
@@ -47,14 +49,40 @@ export async function listPendingLinksForParent(
   if (rows.length === 0) return [];
 
   const workspaceIds = [...new Set<string>(rows.map((row) => row.ws_id))];
-  const enabled = new Set<string>();
-  for (const wsId of workspaceIds) {
-    if (await isEducationEnabled(wsId)) enabled.add(wsId);
+  const { data: workspaces, error: workspaceError } = await sbAdmin
+    .from('workspaces')
+    .select('id, name, deleted')
+    .in('id', workspaceIds);
+  if (workspaceError) throw workspaceError;
+
+  const workspaceNames = new Map<string, string | null>();
+  for (const workspace of workspaces ?? []) {
+    if (
+      workspace.deleted !== true &&
+      (await isEducationEnabled(workspace.id))
+    ) {
+      workspaceNames.set(workspace.id, workspace.name?.trim() || null);
+    }
   }
 
-  const visible = rows.filter((row) => enabled.has(row.ws_id));
-  // Older duplicates of a pending proposal grant nothing; show one per learner.
-  const seen = new Set<string>();
+  const visible = rows.filter((row) => workspaceNames.has(row.ws_id));
+  if (visible.length === 0) return [];
+
+  const { data: active, error: activeError } = await sbAdmin
+    .from('tulearn_parent_student_links')
+    .select('ws_id, student_workspace_user_id')
+    .eq('parent_user_id', parentUserId)
+    .eq('status', 'active')
+    .in('ws_id', [...workspaceNames.keys()])
+    .in('student_workspace_user_id', [
+      ...new Set(visible.map((row) => row.student_workspace_user_id)),
+    ]);
+  if (activeError) throw activeError;
+
+  // An active link supersedes pending rows for the same workspace and learner.
+  const seen = new Set(
+    (active ?? []).map((row) => `${row.ws_id}:${row.student_workspace_user_id}`)
+  );
   const links = visible.filter((row) => {
     const key = `${row.ws_id}:${row.student_workspace_user_id}`;
     if (seen.has(key)) return false;
@@ -63,21 +91,14 @@ export async function listPendingLinksForParent(
   });
   if (links.length === 0) return [];
 
-  const [learners, workspaces] = await Promise.all([
-    sbAdmin
-      .from('workspace_users')
-      .select('id, ws_id, display_name, full_name')
-      .in(
-        'id',
-        links.map((row) => row.student_workspace_user_id)
-      ),
-    sbAdmin
-      .from('workspaces')
-      .select('id, name')
-      .in('id', [...enabled]),
-  ]);
+  const learners = await sbAdmin
+    .from('workspace_users')
+    .select('id, ws_id, display_name, full_name')
+    .in(
+      'id',
+      links.map((row) => row.student_workspace_user_id)
+    );
   if (learners.error) throw learners.error;
-  if (workspaces.error) throw workspaces.error;
 
   const learnerNames = new Map(
     (learners.data ?? []).map((learner) => [
@@ -85,13 +106,6 @@ export async function listPendingLinksForParent(
       learner.display_name?.trim() || learner.full_name?.trim() || null,
     ])
   );
-  const workspaceNames = new Map(
-    (workspaces.data ?? []).map((workspace) => [
-      workspace.id,
-      workspace.name?.trim() || null,
-    ])
-  );
-
   return Promise.all(
     links.map(async (row) => ({
       createdAt: row.created_at,
@@ -108,4 +122,12 @@ export async function listPendingLinksForParent(
       workspaceName: workspaceNames.get(row.ws_id) ?? null,
     }))
   );
+}
+
+export async function readParentPendingLinks(parentUserId: string) {
+  const sbAdmin = await createAdminClient();
+  return listPendingLinksForParent(sbAdmin, {
+    isEducationEnabled: (wsId) => hasEducationEnabled(wsId, sbAdmin),
+    parentUserId,
+  });
 }

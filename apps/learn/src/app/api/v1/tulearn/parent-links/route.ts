@@ -1,8 +1,9 @@
-import { hasEducationEnabled } from '@tuturuuu/education-core/tulearn/service';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { NextResponse } from 'next/server';
-import { listPendingLinksForParent } from '@/lib/parent-pending-links';
+import { readParentPendingLinks } from '@/lib/parent-pending-links';
+
+const headers = { 'Cache-Control': 'private, no-store' };
 
 /**
  * Parent-only: the signed-in user's own pending parent links across
@@ -10,26 +11,25 @@ import { listPendingLinksForParent } from '@/lib/parent-pending-links';
  * parent is usually not a workspace member before accepting.
  */
 export async function GET() {
-  const user = await getSatelliteAppSessionUser('learn');
-  if (!user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
-
   try {
-    const sbAdmin = await createAdminClient();
-    const links = await listPendingLinksForParent(sbAdmin, {
-      isEducationEnabled: (wsId) => hasEducationEnabled(wsId, sbAdmin),
-      parentUserId: user.id,
-    });
-    return NextResponse.json(
-      { links },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
+    const user = await getSatelliteAppSessionUser('learn');
+    if (!user) {
+      return NextResponse.json(
+        { message: 'Unauthorized' },
+        { headers, status: 401 }
+      );
+    }
+
+    const links = await readParentPendingLinks(user.id);
+    return NextResponse.json({ links }, { headers });
   } catch (error) {
-    console.error('Failed to list pending Tulearn parent links:', error);
+    console.error(
+      'Failed to list pending Tulearn parent links:',
+      safeErrorFields(error)
+    );
     return NextResponse.json(
       { message: 'Failed to load parent links' },
-      { status: 500 }
+      { headers, status: 500 }
     );
   }
 }

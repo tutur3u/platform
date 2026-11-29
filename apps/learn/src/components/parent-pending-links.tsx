@@ -30,6 +30,7 @@ type LinkState =
   | { kind: 'unverifiable' }
   | { kind: 'accepting' }
   | { kind: 'accepted' }
+  | { kind: 'session-expired' }
   | { kind: 'failed'; reason: 'failed' | 'unavailable' };
 
 function getErrorStatus(error: unknown) {
@@ -50,9 +51,15 @@ function failureReason(error: unknown): 'failed' | 'unavailable' {
 function PendingLinkRow({ link }: { link: TulearnParentPendingLink }) {
   const t = useTranslations('parentLinks');
   const format = useFormatter();
+  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const accept = useMutation({
     mutationFn: () => acceptTulearnParentLink(link.workspaceId, link.id),
+    onError: (error) => {
+      if (getErrorStatus(error) === 401) {
+        router.replace('/login?next=/parent-links&refresh=1');
+      }
+    },
   });
 
   const state: LinkState = !link.verifiable
@@ -62,7 +69,9 @@ function PendingLinkRow({ link }: { link: TulearnParentPendingLink }) {
       : accept.isSuccess
         ? { kind: 'accepted' }
         : accept.isError
-          ? { kind: 'failed', reason: failureReason(accept.error) }
+          ? getErrorStatus(accept.error) === 401
+            ? { kind: 'session-expired' }
+            : { kind: 'failed', reason: failureReason(accept.error) }
           : { kind: 'idle' };
 
   const learner = link.learnerName ?? t('unnamedLearner');
@@ -71,6 +80,7 @@ function PendingLinkRow({ link }: { link: TulearnParentPendingLink }) {
   function renderAction() {
     switch (state.kind) {
       case 'unverifiable':
+      case 'session-expired':
         return null;
       case 'accepted':
         return (
@@ -129,6 +139,7 @@ function PendingLinkRow({ link }: { link: TulearnParentPendingLink }) {
           </p>
         );
       case 'accepting':
+      case 'session-expired':
       case 'idle':
         return null;
       default: {

@@ -25,6 +25,7 @@ export const pages = [
   { pattern: "/dashboard", file: "src/app/[locale]/dashboard/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/", file: "src/app/[locale]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/parent-invite", file: "src/app/[locale]/parent-invite/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/parent-links", file: "src/app/[locale]/parent-links/page.tsx", defaults: { "locale": "en" } },
 ] as const satisfies readonly BridgePage[];
 
 export type PagePattern = (typeof pages)[number]['pattern'];

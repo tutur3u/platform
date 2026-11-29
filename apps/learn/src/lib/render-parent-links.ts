@@ -1,25 +1,19 @@
-import {
-  getConfiguredLearnApiBaseUrl,
-  withForwardedInternalApiAuth,
-} from '@tuturuuu/internal-api';
-import { listTulearnParentPendingLinks } from '@tuturuuu/internal-api/tulearn';
-import { runtimeAppBase } from '@tuturuuu/start-bridge/app-url';
-import { headers } from 'next/headers';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import type { ParentPendingLinksState } from '@/components/parent-pending-links';
+import { readParentPendingLinks } from '@/lib/parent-pending-links';
 
-/** Loads the signed-in parent's pending links for a server render. */
-export async function loadParentPendingLinks(): Promise<ParentPendingLinksState> {
+/** Loads pending links for a parent authenticated by the page. */
+export async function loadParentPendingLinks(
+  parentUserId: string
+): Promise<ParentPendingLinksState> {
   try {
-    const baseUrl =
-      runtimeAppBase() !== '/lms/learn'
-        ? getConfiguredLearnApiBaseUrl()
-        : undefined;
-    const { links } = await listTulearnParentPendingLinks(
-      withForwardedInternalApiAuth(await headers(), { baseUrl })
-    );
+    const links = await readParentPendingLinks(parentUserId);
     return links.length > 0 ? { kind: 'ready', links } : { kind: 'empty' };
   } catch (error) {
-    console.error('Failed to load pending parent links:', error);
+    console.error(
+      'Failed to load pending parent links:',
+      safeErrorFields(error)
+    );
     return { kind: 'error' };
   }
 }

@@ -1,4 +1,10 @@
+import { dispatchEndpoint } from '@tuturuuu/start-bridge/endpoints';
+import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
+import { createAppBaseResolver } from '@tuturuuu/start-bridge/start/app-base';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { appApiPatterns } from '@/start-bridge/api-patterns.bridge.gen';
+import { endpoints } from '@/start-bridge/api-registry.bridge.gen';
+import { centralFirst } from '@/start-bridge/central-first';
 import { createFakeSupabase } from '@/test/fake-supabase';
 
 const state = vi.hoisted(() => ({
@@ -75,13 +81,14 @@ it('rejects requests without a Learn session', async () => {
   setup([link()]);
   const response = await GET();
   expect(response.status).toBe(401);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
 });
 
 it('returns only minimal fields for the caller own pending links', async () => {
   setup([link()]);
   const response = await GET();
   expect(response.status).toBe(200);
-  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(await response.json()).toEqual({
     links: [
       {
@@ -146,8 +153,73 @@ it('returns a generic error when the lookup fails', async () => {
   const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
   const response = await GET();
   expect(response.status).toBe(500);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(await response.json()).toEqual({
     message: 'Failed to load parent links',
   });
   spy.mockRestore();
 });
+
+it('hides proposals for soft-deleted and missing workspaces', async () => {
+  state.enabled.add('missing');
+  const admin = setup([
+    link(),
+    link({ id: 'deleted', ws_id: 'workspace-b' }),
+    link({ id: 'missing', ws_id: 'missing' }),
+  ]);
+  const deleted = admin
+    .rows('workspaces')
+    .find((row) => row.id === 'workspace-b');
+  if (deleted) deleted.deleted = true;
+  const body = await (await GET()).json();
+  expect(body.links.map((row: { id: string }) => row.id)).toEqual(['link-1']);
+});
+
+it('suppresses pending duplicates only for the same parent, workspace and learner', async () => {
+  const admin = setup([
+    link(),
+    link({ id: 'duplicate', status: 'active' }),
+    link({ id: 'other-school', ws_id: 'workspace-b' }),
+    link({ id: 'other-learner', student_workspace_user_id: 'student-2' }),
+    link({
+      id: 'other-parent-active',
+      parent_user_id: 'other-parent',
+      status: 'active',
+      student_workspace_user_id: 'student-2',
+    }),
+  ]);
+  const body = await (await GET()).json();
+  expect(body.links.map((row: { id: string }) => row.id).sort()).toEqual([
+    'other-learner',
+    'other-school',
+  ]);
+  expect(admin.writes).toEqual([]);
+});
+
+it.each(['/learn', '/lms/learn'])(
+  'resolves and dispatches the Learn-owned API under %s',
+  async (appBase) => {
+    setup([link()]);
+    const path = '/api/v1/tulearn/parent-links';
+    const origin = 'https://tuturuuu.com';
+    const resolve = createAppBaseResolver(appApiPatterns, centralFirst);
+    expect(resolve.owns(path)).toBe(true);
+    const destination = await withBridgeRequest(
+      { appBase, request: new Request(origin + appBase + '/parent-links') },
+      () => resolve(path)
+    );
+    expect(destination).toBe(origin + appBase + path);
+    const response = await dispatchEndpoint(
+      endpoints,
+      new Request(destination),
+      {
+        pathname: new URL(destination).pathname.slice(appBase.length),
+      }
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response?.json()).toEqual({
+      links: [expect.objectContaining({ id: 'link-1' })],
+    });
+  }
+);

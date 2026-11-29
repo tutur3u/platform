@@ -69,6 +69,7 @@ it('lets the linked parent activate a pending link', async () => {
   const response = await accept();
 
   expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
   const { link: body } = await response.json();
   expect(body.status).toBe('active');
   expect(body.accepted_at).toEqual(expect.any(String));
@@ -119,7 +120,9 @@ it('requires a signed-in session', async () => {
   state.user = null;
   setup([link()]);
 
-  expect((await accept()).status).toBe(401);
+  const response = await accept();
+  expect(response.status).toBe(401);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
 });
 
 it('does not reveal malformed or unknown link ids', async () => {

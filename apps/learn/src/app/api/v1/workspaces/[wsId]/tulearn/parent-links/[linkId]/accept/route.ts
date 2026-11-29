@@ -14,6 +14,13 @@ type Params = {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function privateJson(body: unknown, { status = 200 } = {}) {
+  return NextResponse.json(body, {
+    headers: { 'Cache-Control': 'private, no-store' },
+    status,
+  });
+}
+
 /**
  * Parent-only acceptance. The caller must be the link's own parent; workspace
  * staff cannot accept on a parent's behalf, so no workspace permission applies.
@@ -24,22 +31,19 @@ export async function POST(
 ) {
   const user = await getSatelliteAppSessionUser('learn');
   if (!user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    return privateJson({ message: 'Unauthorized' }, { status: 401 });
   }
 
   try {
     const { linkId, wsId } = await Promise.resolve(params);
     if (!UUID_PATTERN.test(linkId)) {
-      return NextResponse.json(
-        { message: 'Parent link not found' },
-        { status: 404 }
-      );
+      return privateJson({ message: 'Parent link not found' }, { status: 404 });
     }
 
     const sbAdmin = await createAdminClient();
     const normalizedWsId = await normalizeWorkspaceId(wsId, sbAdmin);
     if (!(await hasEducationEnabled(normalizedWsId, sbAdmin))) {
-      return NextResponse.json(
+      return privateJson(
         { message: 'Tulearn is not enabled for this workspace' },
         { status: 404 }
       );
@@ -51,14 +55,11 @@ export async function POST(
       wsId: normalizedWsId,
     });
 
-    if (result.ok) return NextResponse.json({ link: result.link });
+    if (result.ok) return privateJson({ link: result.link });
     if (result.reason === 'not_found') {
-      return NextResponse.json(
-        { message: 'Parent link not found' },
-        { status: 404 }
-      );
+      return privateJson({ message: 'Parent link not found' }, { status: 404 });
     }
-    return NextResponse.json(
+    return privateJson(
       {
         message:
           result.reason === 'student_unbound'
@@ -69,7 +70,7 @@ export async function POST(
     );
   } catch (error) {
     console.error('Failed to accept Tulearn parent link:', error);
-    return NextResponse.json(
+    return privateJson(
       { message: 'Failed to accept parent link' },
       { status: 500 }
     );

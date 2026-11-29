@@ -165,4 +165,10 @@ export const pageModules = {
       () => import('../app/[locale]/layout'),
     ],
   },
+  'src/app/[locale]/parent-links/page.tsx': {
+    page: () => import('../app/[locale]/parent-links/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+    ],
+  },
 } satisfies Record<PageFile, BridgePageModules>;

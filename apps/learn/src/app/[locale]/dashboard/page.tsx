@@ -26,7 +26,7 @@ export default async function DashboardEntryPage({
   const appSession = await getSatelliteAppSession('learn');
 
   if (!appSession) {
-    redirect({ href: '/login?next=/dashboard', locale });
+    return redirect({ href: '/login?next=/dashboard', locale });
   }
 
   let bootstrap: Awaited<ReturnType<typeof getLearnRenderBootstrap>>;
@@ -46,7 +46,7 @@ export default async function DashboardEntryPage({
   if (!workspaceId) {
     const [invitations, parentLinks] = await Promise.all([
       getPendingWorkspaceInvitations(requestHeaders),
-      loadParentPendingLinks(),
+      loadParentPendingLinks(appSession.sub),
     ]);
 
     if (invitations.length > 0) {

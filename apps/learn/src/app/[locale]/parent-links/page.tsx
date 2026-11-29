@@ -17,9 +17,12 @@ export default async function ParentLinksPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  if (!(await getSatelliteAppSession('learn'))) {
-    redirect({ href: '/login?next=/parent-links', locale });
+  const appSession = await getSatelliteAppSession('learn');
+  if (!appSession) {
+    return redirect({ href: '/login?next=/parent-links', locale });
   }
 
-  return <ParentPendingLinks state={await loadParentPendingLinks()} />;
+  return (
+    <ParentPendingLinks state={await loadParentPendingLinks(appSession.sub)} />
+  );
 }

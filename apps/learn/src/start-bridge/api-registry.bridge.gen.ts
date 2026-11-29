@@ -12,6 +12,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/build-info", module: lazyRouteModule(() => import('../app/api/build-info/route'), ["GET"]) },
   { pattern: "/api/v1/course", module: lazyRouteModule(() => import('../app/api/v1/course/route'), ["GET"]) },
   { pattern: "/api/v1/tulearn/bootstrap", module: lazyRouteModule(() => import('../app/api/v1/tulearn/bootstrap/route'), ["GET"]) },
+  { pattern: "/api/v1/tulearn/parent-links", module: lazyRouteModule(() => import('../app/api/v1/tulearn/parent-links/route'), ["GET"]) },
   { pattern: "/api/v1/vocabulary/pronunciation", module: lazyRouteModule(() => import('../app/api/v1/vocabulary/pronunciation/route'), ["POST"]) },
   { pattern: "/api/v1/vocabulary/speech", module: lazyRouteModule(() => import('../app/api/v1/vocabulary/speech/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/course-modules/[moduleId]/vocabulary", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/course-modules/[moduleId]/vocabulary/route'), ["GET"]) },

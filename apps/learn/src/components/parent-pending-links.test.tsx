@@ -8,6 +8,7 @@ import messages from '../../messages/en.json';
 const mocks = vi.hoisted(() => ({
   accept: vi.fn(),
   refresh: vi.fn(),
+  replace: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/tulearn', () => ({
   acceptTulearnParentLink: mocks.accept,
@@ -16,7 +17,7 @@ vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
-  useRouter: () => ({ refresh: mocks.refresh }),
+  useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
 }));
 
 import { ParentPendingLinks } from './parent-pending-links';
@@ -46,6 +47,7 @@ function renderLinks(state: Parameters<typeof ParentPendingLinks>[0]['state']) {
 beforeEach(() => {
   mocks.accept.mockReset();
   mocks.refresh.mockReset();
+  mocks.replace.mockReset();
 });
 afterEach(cleanup);
 
@@ -112,4 +114,20 @@ it('renders empty and load-error states', () => {
   expect(screen.getByRole('alert').textContent).toContain('could not load');
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
+});
+
+it('refreshes the Learn login on a 401 instead of offering to retry consent', async () => {
+  mocks.accept.mockRejectedValue({ status: 401 });
+  renderLinks({ kind: 'ready', links: [link] });
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, accept' }));
+
+  await vi.waitFor(() => {
+    expect(mocks.replace).toHaveBeenCalledWith(
+      '/login?next=/parent-links&refresh=1'
+    );
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull();
+  });
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(mocks.accept).toHaveBeenCalledTimes(1);
 });
