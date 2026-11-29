@@ -145,7 +145,6 @@ export async function fixtureResponse(request, seen) {
         : name === 'invalid-dns.example.com'
           ? 'malformed'
           : '2606:4700:4700::1111';
-    const aliases = dnsAliasTargets[type][name] ?? [];
     return Response.json({
       Status: 0,
       TC: false,
