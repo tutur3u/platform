@@ -4,8 +4,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Miniflare, Response } from 'miniflare';
+import { Miniflare } from 'miniflare';
 import { expect, test } from 'vitest';
+import {
+  fixtureResponse,
+  host,
+  origin,
+} from './public-fetch-workerd-egress.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const compatibilityFlags = ['nodejs_compat', 'global_fetch_strictly_public'];
@@ -13,8 +18,6 @@ const platforms = [
   ['admin', '2026-10-12', 'apps/admin/void.config.ts'],
   ['web', '2026-11-21', 'apps/web/cloudflare.config.ts'],
 ];
-const host = 'fixture.example.com';
-const origin = `https://${host}`;
 
 // Keep workerd, HTTP dispatch and fetcher code real. Stub only external services
 // (and Node DNS for the dispatcher regression's offline negative control).
@@ -140,6 +143,24 @@ function workerEntry(app) {
       },
       oversize: () => helper('/helper-final', { maxBytes: 2 }),
       forbidden: () => helper('/forbidden'),
+      literal: () => fetchPublicUrl('https://8.8.8.8/', {
+        validation: { errors: { host: 'blocked host' } },
+        headers: {}, maxRedirects: 0, maxBytes: 8, timeoutMs: 3500,
+      }),
+      privateDns: () => helper('/private-dns-redirect'),
+      emptyDns: () => helper('/empty-dns-redirect'),
+      malformedDns: () => helper('/invalid-dns-redirect'),
+      dnsFailure: () => helper('/dns-failure-redirect'),
+      dnsDeadline: async () => {
+        try {
+          await helper('/must-not-fetch', {
+            timeoutMs: 25,
+            dependencies: { resolveWorkerHost: () => new Promise(() => {}) },
+          });
+        } catch (error) {
+          return error.name;
+        }
+      },
       redirectLimit: () => helper('/helper', { maxRedirects: 0 }),
       status: () => helper('/bad-status'),
     };
@@ -157,68 +178,6 @@ function workerEntry(app) {
       },
     };
   `;
-}
-
-function fixtureResponse(request, seen) {
-  const url = new URL(request.url);
-  seen.push(url.pathname);
-  if (url.origin !== origin)
-    throw new Error(`Unexpected egress to ${url.origin}`);
-  switch (url.pathname) {
-    case '/external':
-      return new Response('external');
-    case '/platform-redirect':
-      return new Response(null, {
-        status: 302,
-        headers: { location: 'https://Calendar.Tuturuuu.com./calendar' },
-      });
-    case '/preview':
-      expect(request.headers.get('user-agent')).toBe(
-        'Tuturuuu-Chat-LinkPreview/1.0'
-      );
-      return new Response('redirect body', {
-        status: 302,
-        headers: { location: '/preview-final#ignored' },
-      });
-    case '/preview-final':
-      return new Response('<title>Worker preview</title>', {
-        headers: { 'content-type': 'text/html' },
-      });
-    case '/cron':
-      expect(request.method).toBe('POST');
-      return new Response('worker cron');
-    case '/asset':
-      expect(request.headers.get('accept')).toBe(
-        'image/*,audio/*,video/*,application/octet-stream'
-      );
-      return new Response('redirect body', {
-        status: 302,
-        headers: { location: '/asset-final' },
-      });
-    case '/asset-final':
-      return new Response(new Uint8Array([1, 2, 3]), {
-        headers: { 'content-type': 'image/png' },
-      });
-    case '/zalo':
-      expect(request.headers.get('user-agent')).toBe('fixture-zalo-agent');
-      return new Response('zalo');
-    case '/helper':
-      return new Response('redirect body', {
-        status: 302,
-        headers: { location: '/helper-final' },
-      });
-    case '/helper-final':
-      return new Response('bounded');
-    case '/forbidden':
-      return new Response('redirect body', {
-        status: 302,
-        headers: { location: 'http://127.0.0.1/' },
-      });
-    case '/bad-status':
-      return new Response('failure body', { status: 403 });
-    default:
-      throw new Error(`Unexpected egress to ${url.pathname}`);
-  }
 }
 
 test.each(platforms)(
@@ -306,6 +265,12 @@ test.each(platforms)(
         helper: { value: { text: 'bounded', url: origin + '/helper-final' } },
         oversize: { error: 'response_body_too_large' },
         forbidden: { error: 'blocked host' },
+        literal: { error: 'blocked host' },
+        privateDns: { error: 'blocked DNS' },
+        emptyDns: { error: 'blocked DNS' },
+        malformedDns: { error: 'blocked DNS' },
+        dnsFailure: { error: 'blocked DNS', cause: 'DNS query failed' },
+        dnsDeadline: { value: 'TimeoutError' },
         redirectLimit: { error: 'public_fetch_redirect_limit' },
         status: { error: 'public_fetch_failed_403' },
       };
@@ -318,6 +283,12 @@ test.each(platforms)(
       );
       expect(outbound).not.toContain('/');
       expect(outbound).not.toContain('/calendar');
+      expect(outbound).not.toContain('/must-not-fetch');
+      expect(outbound).toEqual(
+        expect.arrayContaining(
+          ['A', 'AAAA'].map((type) => 'private-dns.example.com:' + type)
+        )
+      );
     } finally {
       await mf.dispose();
     }

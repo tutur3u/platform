@@ -4,12 +4,15 @@ import { isIP, type LookupFunction } from 'node:net';
 import type { Dispatcher } from 'undici';
 import {
   isBlockedLocalHostname,
+  isIpLiteral,
   isPlatformHostname,
   isPrivateOrReservedIp,
+  normalizeHostname,
   normalizeIpLiteral,
   type PrivateIpPolicyOptions,
 } from '../public-url-policy';
 import { readBoundedResponseBytes } from '../read-bounded-response';
+import { resolveWorkerHost, type WorkerHostResolver } from './worker-dns';
 
 export type PublicHostResolver = (hostname: string) => Promise<LookupAddress[]>;
 type PublicResponse = Pick<Response, 'body' | 'headers' | 'ok' | 'status'>;
@@ -30,6 +33,7 @@ export interface PublicFetchDependencies<H extends HeadersInit> {
   createDispatcher?: (record: LookupAddress) => Dispatcher;
   fetchImpl?: PinnedPublicFetch<H>;
   resolveHost?: PublicHostResolver;
+  resolveWorkerHost?: WorkerHostResolver;
 }
 
 export interface PublicUrlValidation {
@@ -102,6 +106,14 @@ export async function resolvePublicUrlRecords(
   const records = await resolveHost(
     normalizeHostname ? normalizeIpLiteral(url.hostname) : url.hostname
   );
+  return validateResolvedRecords(records, errors, resolvedIpOptions);
+}
+
+function validateResolvedRecords(
+  records: LookupAddress[],
+  errors: PublicUrlValidation['errors'],
+  resolvedIpOptions?: PrivateIpPolicyOptions
+) {
   if (records.length === 0) throw new Error(errors.emptyDns ?? errors.dns);
   if (
     records.some(({ address, family }) => {
@@ -120,20 +132,17 @@ export async function resolvePublicUrlRecords(
 }
 
 async function resolveWithDeadline(
-  url: URL,
-  options: PublicUrlValidation,
-  resolveHost: PublicHostResolver | undefined,
+  resolve: () => Promise<LookupAddress[]>,
   signal: AbortSignal
 ) {
   signal.throwIfAborted();
-  const pending = resolvePublicUrlRecords(url, options, resolveHost);
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(signal.reason);
     signal.addEventListener('abort', onAbort, { once: true });
   });
   try {
-    return await Promise.race([pending, aborted]);
+    return await Promise.race([resolve(), aborted]);
   } finally {
     if (onAbort) signal.removeEventListener('abort', onAbort);
   }
@@ -234,12 +243,31 @@ export async function fetchPublicUrl<H extends HeadersInit>(
     try {
       if (worker) {
         validatePublicUrl(url, options.validation);
+        const { errors } = options.validation;
+        if (isIpLiteral(url.hostname)) throw new Error(errors.host);
+        const resolver =
+          options.dependencies?.resolveWorkerHost ?? resolveWorkerHost;
+        const hostname = normalizeHostname(url.hostname);
+        const records = await resolveWithDeadline(
+          () => resolver(hostname, init.signal),
+          init.signal
+        ).catch((error: unknown) => {
+          init.signal.throwIfAborted();
+          throw new Error(errors.dns, { cause: error });
+        });
+        validateResolvedRecords(records, errors);
+        init.signal.throwIfAborted();
+        // Native fetch resolves again. The pre-check complements the hosted
+        // global_fetch_strictly_public routing boundary without pinning DNS.
         response = await globalThis.fetch(url, init);
       } else {
         const records = await resolveWithDeadline(
-          url,
-          options.validation,
-          options.dependencies?.resolveHost,
+          () =>
+            resolvePublicUrlRecords(
+              url,
+              options.validation,
+              options.dependencies?.resolveHost
+            ),
           init.signal
         );
         init.signal.throwIfAborted();

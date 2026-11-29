@@ -1800,8 +1800,10 @@ and stop verification, use the
 Use `@tuturuuu/utils/public-fetch/server` for public HTTP(S) downloads and
 managed cron requests. Keep each caller's byte budget, timeout, redirect cap,
 and response policy. On Workers, keep `global_fetch_strictly_public` enabled and
-use native fetch with per-hop URL checks. Undici's dispatcher is for Node and
-pins only DNS records that pass the destination policy.
+use native fetch with per-hop URL and A/AAAA DNS pre-checks. Opt untrusted
+download URLs into `blockPlatformHosts`. The Worker resolves again at dispatch,
+so the hosted routing flag remains required. Undici's dispatcher pins vetted DNS
+records on Node.
 
 Run `bun run --cwd packages/utils test:workerd` for the offline runtime regression
 and the affected callers' Node SSRF suites for destination and DNS coverage. See

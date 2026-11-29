@@ -157,12 +157,17 @@ handles redirects manually, and bounds response reads. Node resolves all
 addresses, rejects the entire answer when any address is forbidden, and pins the
 vetted addresses to the Undici connection. On Workers, use the runtime's native
 fetch. Undici's TLS path requires ALPN options that workerd does not implement.
+For untrusted download URLs, enable the platform hostname denylist on every
+hop. Managed cron retains its configured domain allowlist.
 
 Keep `global_fetch_strictly_public` set on every Worker using the helper. Hosted
-Cloudflare uses public Internet routing for global fetch with this flag. Local
-workerd does not enforce the hosted routing policy, and the application does not
-pin the address selected by native fetch. Managed cron reports endpoint redirect
-statuses without following them or forwarding their request headers.
+Cloudflare uses public Internet routing for global fetch with this flag. Each
+Worker hop checks A and AAAA over Cloudflare DNS over HTTPS within the hop's
+deadline. The helper rejects empty, failed, or unsafe DNS results. Cloudflare
+resolves again when native fetch dispatches, so DNS can change between the
+pre-check and dispatch. The hosted routing flag remains the enforcement boundary
+during that window. Local workerd exercises the checks with offline DNS fixtures.
+Managed cron reports endpoint redirect statuses without following them.
 
 Run `bun run --cwd packages/utils test:workerd` to check the fetchers with their
 app compatibility dates. The regression suite intercepts outbound requests so it
