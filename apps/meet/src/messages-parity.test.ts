@@ -111,7 +111,8 @@ describe('Meet en/vi message parity', () => {
       (key) =>
         !allowed.has(key) &&
         en.get(key) === vi.get(key) &&
-        /[a-z]{3}/.test(en.get(key) ?? '')
+        // Argument names are checked for ICU parity in a separate test.
+        /[a-z]{3}/.test((en.get(key) ?? '').replaceAll(/\{\w+\}/g, ''))
     );
     expect(untranslated).toEqual([]);
   });
