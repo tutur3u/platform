@@ -83,6 +83,9 @@ begin
       join private.meet_question_bank b on b.ws_id = v_ws_id and b.id = picked.id::uuid;
 
     when 'save' then
+      if jsonb_typeof(p_input -> 'entries') is distinct from 'array' then
+        raise exception 'Invalid question count' using errcode = '22023';
+      end if;
       if jsonb_array_length(p_input -> 'entries') not between 1 and 60 then
         raise exception 'Invalid question count' using errcode = '22023';
       end if;

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(16);
 
 insert into auth.users(id, email) values
   ('9c7302b3-aaaa-4000-8000-000000000001', 'qb-owner@example.com'),
@@ -35,6 +35,13 @@ select is(private.operate_meet_question_bank(
   '9c7302b3-aaaa-4000-8000-000000000021', '9c7302b3-aaaa-4000-8000-000000000011', '9c7302b3-aaaa-4000-8000-000000000001', 'save',
   '{"entries":[{"id":"9c7302b3-aaaa-4000-8000-000000000031","subject":"Math","grade":"7","topic":"Geometry","tags":["Shapes"],"question":{"type":"single_choice","question":"How many sides?","options":["3","4"],"correctIndex":1}}]}'::jsonb
 ), 'true'::jsonb, 'Host can save a question');
+
+select throws_ok($$
+  select private.operate_meet_question_bank(
+    '9c7302b3-aaaa-4000-8000-000000000021', '9c7302b3-aaaa-4000-8000-000000000011', '9c7302b3-aaaa-4000-8000-000000000001', 'save',
+    '{"entries":{}}'::jsonb
+  )
+$$, '22023', 'Invalid question count', 'Saving rejects entries that are not an array');
 
 select is(private.operate_meet_question_bank(
   '9c7302b3-aaaa-4000-8000-000000000022', '9c7302b3-aaaa-4000-8000-000000000011', '9c7302b3-aaaa-4000-8000-000000000001', 'read',
