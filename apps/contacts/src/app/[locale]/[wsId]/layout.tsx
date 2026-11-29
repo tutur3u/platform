@@ -18,7 +18,10 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
 import { SidebarProvider } from '@/context/sidebar-context';
-import { getContactsWorkspaceAccess } from '@/lib/workspace';
+import {
+  getContactsGroupScope,
+  getContactsWorkspaceAccess,
+} from '@/lib/workspace';
 import NavbarActions from '../navbar-actions';
 import { UserNav } from '../user-nav';
 import { getNavigationLinks } from './navigation';
@@ -103,6 +106,15 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
           workspace={workspace}
           defaultCollapsed={defaultCollapsed}
           links={await getNavigationLinks({
+            canViewGroups: await getContactsGroupScope(workspace.id)
+              .then((scope) => scope === null || scope.length > 0)
+              .catch((error) => {
+                console.error(
+                  'Failed to resolve Contacts group navigation',
+                  error
+                );
+                return false;
+              }),
             permissions: permissions ?? undefined,
             personalOrWsId: workspaceSlug,
             teacherAssignmentsEnabled,

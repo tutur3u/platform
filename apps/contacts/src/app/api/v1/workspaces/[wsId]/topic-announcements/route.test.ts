@@ -21,6 +21,7 @@ const fixture = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   effects: [] as string[],
 }));
+vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: fixture.getSatelliteAppSessionUser,
 }));

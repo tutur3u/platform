@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   fetchAttendance: vi.fn(),
   fetchManagers: vi.fn(),
   getCountManagers: vi.fn(),
-  getMemberships: vi.fn(),
   listGroups: vi.fn(),
 }));
 
@@ -24,7 +23,6 @@ vi.mock('@tuturuuu/users-core/lib/user-groups/groups-utils', () => ({
   fetchManagersForGroups: mocks.fetchManagers,
   fetchTodayAttendanceForGroups: mocks.fetchAttendance,
   getShouldCountManagersInAttendance: mocks.getCountManagers,
-  getUserGroupMembershipsForActor: mocks.getMemberships,
 }));
 
 vi.mock('@tuturuuu/users-core/lib/user-groups/table-repository', () => ({
@@ -36,7 +34,6 @@ describe('loadInitialUserGroups', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.createAdminClient.mockResolvedValue(mocks.admin);
-    mocks.getMemberships.mockResolvedValue(['group-1']);
     mocks.listGroups.mockResolvedValue([{ id: 'group-1', name: 'Group 1' }]);
     mocks.countGroups.mockResolvedValue(1);
     mocks.fetchManagers.mockResolvedValue(new Map());
@@ -44,38 +41,70 @@ describe('loadInitialUserGroups', () => {
     mocks.getCountManagers.mockResolvedValue(false);
   });
 
-  it('limits assigned users to actor-linked groups and enriches via admin', async () => {
+  it('uses both actor-linked groups for rows, counts, and attendance enrichment', async () => {
+    const groupIds = ['group-1', 'group-2'];
+    const groups = groupIds.map((id) => ({ id, name: id }));
+    mocks.listGroups.mockResolvedValue(groups);
+    mocks.countGroups.mockResolvedValue(2);
+
     await expect(
       loadInitialUserGroups({
-        actorId: 'actor-1',
+        accessibleGroupIds: groupIds,
         wsId: 'workspace-1',
       })
-    ).resolves.toMatchObject({ count: 1 });
+    ).resolves.toEqual({ data: groups, count: 2 });
 
-    expect(mocks.getMemberships).toHaveBeenCalledWith('workspace-1', 'actor-1');
-    expect(mocks.listGroups).toHaveBeenCalledWith(
-      expect.objectContaining({ accessibleGroupIds: ['group-1'] })
-    );
-    expect(mocks.fetchManagers).toHaveBeenCalledWith(mocks.admin, ['group-1']);
+    const scope = expect.objectContaining({
+      accessibleGroupIds: groupIds,
+      wsId: 'workspace-1',
+    });
+    expect(mocks.listGroups).toHaveBeenCalledWith(scope);
+    expect(mocks.countGroups).toHaveBeenCalledWith(scope);
+    expect(mocks.fetchManagers).toHaveBeenCalledWith(mocks.admin, groupIds);
   });
 
-  it('returns a genuine restricted empty result when no groups are assigned', async () => {
-    mocks.getMemberships.mockResolvedValue([]);
+  it.each([false, true])(
+    'gates manager email with private-info grant %s',
+    async (canViewPrivateInfo) => {
+      const manager = { id: 'manager-a', email: 'manager@example.invalid' };
+      mocks.listGroups.mockResolvedValue([
+        { id: 'group-1', managers: [manager], attendance_amount: 2 },
+      ]);
 
+      await expect(
+        loadInitialUserGroups({
+          accessibleGroupIds: ['group-1'],
+          canViewPrivateInfo,
+          wsId: 'workspace-1',
+        })
+      ).resolves.toEqual({
+        data: [
+          {
+            id: 'group-1',
+            managers: [
+              { ...manager, email: canViewPrivateInfo ? manager.email : null },
+            ],
+            attendance_amount: 2,
+          },
+        ],
+        count: 1,
+      });
+    }
+  );
+
+  it('returns a genuine restricted empty result when no groups are assigned', async () => {
     await expect(
-      loadInitialUserGroups({ actorId: 'actor-1', wsId: 'workspace-1' })
+      loadInitialUserGroups({ accessibleGroupIds: [], wsId: 'workspace-1' })
     ).resolves.toEqual({ data: [], count: 0 });
     expect(mocks.listGroups).not.toHaveBeenCalled();
   });
 
-  it('lets administrators query all groups without membership filtering', async () => {
+  it('lets broad group viewers query all groups without membership filtering', async () => {
     await loadInitialUserGroups({
-      actorId: 'actor-1',
-      hasManageUsers: true,
+      accessibleGroupIds: null,
       wsId: 'workspace-1',
     });
 
-    expect(mocks.getMemberships).not.toHaveBeenCalled();
     expect(mocks.listGroups).toHaveBeenCalledWith(
       expect.objectContaining({ accessibleGroupIds: null })
     );
@@ -83,13 +112,16 @@ describe('loadInitialUserGroups', () => {
 
   it('does not seed request failures as successful empty data', async () => {
     const error = new Error('private server detail');
-    mocks.getMemberships.mockRejectedValue(error);
+    mocks.listGroups.mockRejectedValue(error);
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
 
     await expect(
-      loadInitialUserGroups({ actorId: 'actor-1', wsId: 'workspace-1' })
+      loadInitialUserGroups({
+        accessibleGroupIds: ['group-1'],
+        wsId: 'workspace-1',
+      })
     ).resolves.toBeUndefined();
     expect(consoleError).toHaveBeenCalledWith(
       'Error fetching initial user groups:',

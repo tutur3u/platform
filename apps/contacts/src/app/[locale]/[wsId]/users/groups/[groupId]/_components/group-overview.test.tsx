@@ -23,6 +23,7 @@ describe('GroupOverview', () => {
         wsId="workspace-1"
         groupId="group-1"
         searchParams={Promise.resolve({})}
+        canViewAllGroups
         canViewPersonalInfo
         canViewPublicInfo
         canUpdateUserGroups
@@ -50,6 +51,7 @@ describe('GroupOverview', () => {
         canViewPublicInfo
         canUpdateUserGroups={false}
         canViewAuditLogs={false}
+        canViewAllGroups={false}
         canViewUserGroupsPosts={false}
         canCreateUserGroupsPosts={false}
         canUpdateUserGroupsPosts={false}
@@ -59,6 +61,6 @@ describe('GroupOverview', () => {
 
     expect(
       container.querySelectorAll('[data-group-section-skeleton]')
-    ).toHaveLength(4);
+    ).toHaveLength(2);
   });
 });

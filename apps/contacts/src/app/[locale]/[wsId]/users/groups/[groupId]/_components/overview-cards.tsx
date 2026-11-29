@@ -57,15 +57,24 @@ export async function ScheduleCardServer({
   wsId,
   groupId,
   canUpdateUserGroups,
+  canViewAllGroups,
   month,
 }: {
   wsId: string;
   groupId: string;
   canUpdateUserGroups: boolean;
+  canViewAllGroups: boolean;
   month?: string | null;
 }) {
   await connection();
   const schedule = await getCachedGroupScheduleSessions(wsId, groupId, month);
+  const initialSchedule =
+    schedule && !canViewAllGroups
+      ? {
+          ...schedule,
+          groups: schedule.groups.filter((group) => group.id === groupId),
+        }
+      : schedule;
 
   return (
     <GroupSchedule
@@ -73,7 +82,7 @@ export async function ScheduleCardServer({
       groupId={groupId}
       canUpdateUserGroups={canUpdateUserGroups}
       initialMonth={schedule?.month ?? month ?? undefined}
-      initialSchedule={schedule}
+      initialSchedule={initialSchedule}
     />
   );
 }

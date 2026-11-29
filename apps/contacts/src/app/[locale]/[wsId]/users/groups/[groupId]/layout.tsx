@@ -6,22 +6,20 @@ import {
   FileUser,
   UserCheck,
 } from '@tuturuuu/icons';
-import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import LinkButton from '@tuturuuu/ui/custom/education/modules/link-button';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
-import {
-  getUserGroupMembershipsForActor,
-  verifyGroupAccessForActor,
-} from '@tuturuuu/users-core/lib/user-groups/groups-utils';
+import { getCachedGroupRow } from '@tuturuuu/users-core/lib/user-groups/server-cache';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { type ReactNode, Suspense } from 'react';
-import { getContactsWorkspacePermissions } from '@/lib/workspace';
+import {
+  getContactsGroupScope,
+  getContactsWorkspaceAccess,
+} from '@/lib/workspace';
 import GroupShareButton from './group-share-button';
 import SelectGroupGateway from './select-group-gateway';
 
@@ -46,29 +44,24 @@ async function GroupLayoutContent({ children, params }: LayoutProps) {
   await connection();
 
   const { wsId: id, groupId } = await params;
-  const actor = await getSatelliteAppSessionUser('contacts');
-  if (!actor?.id) notFound();
-  const permissions = await getContactsWorkspacePermissions(id, actor);
-  if (!permissions) notFound();
-  const wsId = permissions.wsId;
-  const { containsPermission } = permissions;
+  const access = await getContactsWorkspaceAccess(id);
+  if (!access) notFound();
+  const { wsId, containsPermission } = access.permissions;
   const hasManageUsersPermission = containsPermission('manage_users');
+  const accessibleGroupIds = await getContactsGroupScope(id);
 
   if (groupId === '~') {
-    const accessibleGroupIds = hasManageUsersPermission
-      ? null
-      : await getUserGroupMembershipsForActor(wsId, actor.id);
+    if (accessibleGroupIds?.length === 0) notFound();
     return (
       <SelectGroupGateway wsId={wsId} accessibleGroupIds={accessibleGroupIds} />
     );
   }
 
-  if (!hasManageUsersPermission) {
-    await verifyGroupAccessForActor(wsId, groupId, actor.id);
-  }
+  if (accessibleGroupIds && !accessibleGroupIds.includes(groupId)) notFound();
 
   const t = await getTranslations();
-  const group = await getData(wsId, groupId);
+  const group = await getCachedGroupRow(wsId, groupId);
+  if (!group) notFound();
 
   const canCheckUserAttendance = containsPermission('check_user_attendance');
   const canViewUserGroupsScores = containsPermission('view_user_groups_scores');
@@ -174,23 +167,6 @@ function GroupLayoutSkeleton() {
       <Skeleton className="h-80 w-full rounded-lg" />
     </div>
   );
-}
-
-async function getData(wsId: string, groupId: string) {
-  const sbAdmin = await createAdminClient();
-
-  const { data, error } = await sbAdmin
-    .from('workspace_user_groups')
-    .select('*')
-    .eq('ws_id', wsId)
-    .eq('id', groupId)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data) {
-    notFound();
-  }
-  return data as UserGroup;
 }
 
 async function getRejectedCount(

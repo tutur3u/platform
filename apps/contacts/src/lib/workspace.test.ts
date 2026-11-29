@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspaceUserLinkForUser: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
 }));

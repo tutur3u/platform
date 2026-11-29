@@ -3,7 +3,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { getContactsWorkspacePermissions } from '@/lib/workspace';
+import {
+  getContactsGroupScope,
+  getContactsWorkspacePermissions,
+} from '@/lib/workspace';
 import { UserGroupSessionCalendar } from '../../_components/user-group-session-calendar';
 import EditEndDateDialog from './edit-end-date-dialog';
 
@@ -28,6 +31,10 @@ export default async function UserGroupDetailsPage({ params }: Props) {
       {async ({ wsId, groupId }) => {
         const permissions = await getContactsWorkspacePermissions(wsId);
         if (!permissions) notFound();
+        const accessibleGroupIds = await getContactsGroupScope(wsId);
+        if (accessibleGroupIds && !accessibleGroupIds.includes(groupId))
+          notFound();
+
         const { containsPermission } = permissions;
         const canUpdateUserGroups = containsPermission('update_user_groups');
 
@@ -35,14 +42,16 @@ export default async function UserGroupDetailsPage({ params }: Props) {
 
         return (
           <>
-            <div className="mb-4 flex flex-wrap gap-2">
-              <EditEndDateDialog
-                wsId={wsId}
-                groupId={groupId}
-                currentStartDate={group.starting_date}
-                currentEndDate={group.ending_date}
-              />
-            </div>
+            {canUpdateUserGroups && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                <EditEndDateDialog
+                  wsId={wsId}
+                  groupId={groupId}
+                  currentStartDate={group.starting_date}
+                  currentEndDate={group.ending_date}
+                />
+              </div>
+            )}
             <UserGroupSessionCalendar
               wsId={wsId}
               groupId={groupId}

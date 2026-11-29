@@ -6,7 +6,6 @@ import {
   fetchManagersForGroups,
   fetchTodayAttendanceForGroups,
   getShouldCountManagersInAttendance,
-  getUserGroupMembershipsForActor,
 } from '@tuturuuu/users-core/lib/user-groups/groups-utils';
 import {
   countUserGroupsForTable,
@@ -16,16 +15,16 @@ import {
 export type UserGroupStatusFilter = 'all' | 'active' | 'archived';
 
 export async function loadInitialUserGroups({
-  actorId,
-  hasManageUsers = false,
+  accessibleGroupIds,
+  canViewPrivateInfo = false,
   page = '1',
   pageSize = '50',
   q,
   status = 'active',
   wsId,
 }: {
-  actorId: string;
-  hasManageUsers?: boolean;
+  accessibleGroupIds: string[] | null;
+  canViewPrivateInfo?: boolean;
   page?: string;
   pageSize?: string;
   q?: string;
@@ -33,14 +32,8 @@ export async function loadInitialUserGroups({
   wsId: string;
 }) {
   try {
+    if (accessibleGroupIds?.length === 0) return { data: [], count: 0 };
     const sbAdmin = await createAdminClient();
-    let accessibleGroupIds: string[] | null = null;
-
-    if (!hasManageUsers) {
-      const groupIds = await getUserGroupMembershipsForActor(wsId, actorId);
-      if (groupIds.length === 0) return { data: [], count: 0 };
-      accessibleGroupIds = groupIds;
-    }
 
     const parsedPage = Number.parseInt(page, 10);
     const parsedSize = Number.parseInt(pageSize, 10);
@@ -87,6 +80,20 @@ export async function loadInitialUserGroups({
         countManagers
       );
       groups = applyTodayAttendanceSnapshot(groups, attendanceByGroup, today);
+    }
+
+    if (!canViewPrivateInfo) {
+      groups = groups.map((group) =>
+        group.managers
+          ? {
+              ...group,
+              managers: group.managers.map((manager) => ({
+                ...manager,
+                email: null,
+              })),
+            }
+          : group
+      );
     }
 
     return { data: groups, count: filteredCount };

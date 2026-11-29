@@ -24,3 +24,29 @@ describe('topic schedule sidebar', () => {
     }
   );
 });
+
+describe('Contacts group sidebar', () => {
+  it.each([false, true])(
+    'shows Groups according to the resolved scope (%s)',
+    async (canViewGroups) => {
+      const links = await getNavigationLinks({
+        canViewGroups,
+        personalOrWsId: 'fixture',
+        permissions: {
+          containsPermission: () => false,
+          membershipType: 'MEMBER',
+          permissions: [],
+          withoutPermission: () => true,
+          wsId: 'fixture',
+        },
+      });
+      expect(
+        links.find((link) => link?.href === '/fixture/users/groups')?.disabled
+      ).toBe(!canViewGroups);
+      expect(
+        links.find((link) => link?.href === '/fixture/users/groups/calendar')
+          ?.disabled
+      ).toBe(true);
+    }
+  );
+});

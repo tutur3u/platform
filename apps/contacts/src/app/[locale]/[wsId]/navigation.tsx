@@ -33,10 +33,12 @@ export type { NavLink } from '@tuturuuu/ui/custom/navigation';
  * PermissionsResult.
  */
 export async function getNavigationLinks({
+  canViewGroups,
   permissions,
   personalOrWsId,
   teacherAssignmentsEnabled = false,
 }: {
+  canViewGroups?: boolean;
   permissions?: PermissionsResult;
   personalOrWsId: string;
   teacherAssignmentsEnabled?: boolean;
@@ -77,9 +79,7 @@ export async function getNavigationLinks({
       href: `/${personalOrWsId}/users/groups`,
       icon: <Users className="h-4 w-4" />,
       matchExact: true,
-      disabled:
-        withoutPermission('manage_users') &&
-        withoutPermission('view_user_groups'),
+      disabled: !(canViewGroups ?? !withoutPermission('view_user_groups')),
     },
     {
       title: t('workspace-users-tabs.group_calendar'),

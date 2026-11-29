@@ -1,5 +1,4 @@
 import { ArrowLeft, ShieldAlert } from '@tuturuuu/icons';
-import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { Button } from '@tuturuuu/ui/button';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
@@ -9,7 +8,10 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { getContactsWorkspacePermissions } from '@/lib/workspace';
+import {
+  getContactsGroupScope,
+  getContactsWorkspaceAccess,
+} from '@/lib/workspace';
 import {
   type UserGroupActivityLogSearchParams,
   UserGroupActivityLogTable,
@@ -61,17 +63,12 @@ export default async function WorkspaceUserGroupsPage({
       {async ({ wsId }) => {
         const t = await getTranslations();
         const sp = await searchParams;
-        const actor = await getSatelliteAppSessionUser('contacts');
-        if (!actor?.id) notFound();
+        const access = await getContactsWorkspaceAccess(wsId);
+        if (!access) notFound();
+        const { containsPermission } = access.permissions;
+        const accessibleGroupIds = await getContactsGroupScope(wsId);
 
-        const workspacePermissions = await getContactsWorkspacePermissions(
-          wsId,
-          actor
-        );
-        if (!workspacePermissions) notFound();
-        const { withoutPermission, containsPermission } = workspacePermissions;
-
-        if (withoutPermission('view_user_groups')) {
+        if (accessibleGroupIds?.length === 0) {
           return (
             <div className="flex min-h-[28rem] items-center justify-center px-4">
               <div className="w-full max-w-lg rounded-2xl border border-dynamic-red/25 bg-dynamic-red/5 p-8 text-center shadow-sm">
@@ -99,16 +96,18 @@ export default async function WorkspaceUserGroupsPage({
         const canCreate = containsPermission('create_user_groups');
         const canUpdate = containsPermission('update_user_groups');
         const canDelete = containsPermission('delete_user_groups');
-        const canViewAuditLogs = containsPermission(
-          'manage_workspace_audit_logs'
-        );
+        const canViewAuditLogs =
+          accessibleGroupIds === null &&
+          containsPermission('manage_workspace_audit_logs');
         const selectedTab =
           sp.tab === 'audit-log' && canViewAuditLogs ? 'audit-log' : 'groups';
         const initialData =
           selectedTab === 'groups'
             ? await loadInitialUserGroups({
-                actorId: actor.id,
-                hasManageUsers: containsPermission('manage_users'),
+                accessibleGroupIds,
+                canViewPrivateInfo: containsPermission(
+                  'view_users_private_info'
+                ),
                 page: sp.page,
                 pageSize: sp.pageSize,
                 q: sp.q,
@@ -176,7 +175,7 @@ export default async function WorkspaceUserGroupsPage({
               <UserGroupsTable
                 wsId={wsId}
                 initialData={initialData}
-                isLimitedScope={!containsPermission('manage_users')}
+                isLimitedScope={accessibleGroupIds !== null}
                 permissions={permissions}
               />
             )}

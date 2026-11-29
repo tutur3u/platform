@@ -37,6 +37,7 @@ interface GroupOverviewProps {
   canUpdateUserGroups: boolean;
   canUpdateUserGroupsPosts: boolean;
   canViewAuditLogs: boolean;
+  canViewAllGroups: boolean;
   canViewPersonalInfo: boolean;
   canViewPublicInfo: boolean;
   canViewUserGroupsPosts: boolean;
@@ -53,6 +54,7 @@ export function GroupOverview({
   canUpdateUserGroups,
   canUpdateUserGroupsPosts,
   canViewAuditLogs,
+  canViewAllGroups,
   canViewPersonalInfo,
   canViewPublicInfo,
   canViewUserGroupsPosts,
@@ -81,6 +83,7 @@ export function GroupOverview({
           wsId={wsId}
           groupId={groupId}
           canUpdateUserGroups={canUpdateUserGroups}
+          canViewAllGroups={canViewAllGroups}
           searchParams={searchParams}
         />
       </Suspense>
@@ -98,21 +101,25 @@ export function GroupOverview({
         </Suspense>
       )}
 
-      <Suspense fallback={<ListCardSkeleton rows={2} />}>
-        <LinkedProductsCardServer
-          wsId={wsId}
-          groupId={groupId}
-          canUpdateLinkedProducts={canUpdateUserGroups}
-        />
-      </Suspense>
+      {canViewAllGroups && (
+        <>
+          <Suspense fallback={<ListCardSkeleton rows={2} />}>
+            <LinkedProductsCardServer
+              wsId={wsId}
+              groupId={groupId}
+              canUpdateLinkedProducts={canUpdateUserGroups}
+            />
+          </Suspense>
 
-      <Suspense fallback={<ListCardSkeleton rows={3} />}>
-        <StorageCardServer
-          wsId={wsId}
-          groupId={groupId}
-          canUpdateGroup={canUpdateUserGroups}
-        />
-      </Suspense>
+          <Suspense fallback={<ListCardSkeleton rows={3} />}>
+            <StorageCardServer
+              wsId={wsId}
+              groupId={groupId}
+              canUpdateGroup={canUpdateUserGroups}
+            />
+          </Suspense>
+        </>
+      )}
 
       {canViewAuditLogs && (
         <Suspense fallback={<AuditLogCardSkeleton />}>
@@ -131,11 +138,13 @@ async function ScheduleSection({
   wsId,
   groupId,
   canUpdateUserGroups,
+  canViewAllGroups,
   searchParams,
 }: {
   wsId: string;
   groupId: string;
   canUpdateUserGroups: boolean;
+  canViewAllGroups: boolean;
   searchParams: Promise<GroupOverviewSearchParams>;
 }) {
   await connection();
@@ -146,6 +155,7 @@ async function ScheduleSection({
       wsId={wsId}
       groupId={groupId}
       canUpdateUserGroups={canUpdateUserGroups}
+      canViewAllGroups={canViewAllGroups}
       month={month}
     />
   );

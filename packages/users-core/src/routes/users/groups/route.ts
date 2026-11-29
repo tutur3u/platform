@@ -3,6 +3,10 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import { buildPostgrestRateLimitResponse } from '@tuturuuu/users-core/lib/postgrest-rate-limit';
 import {
+  getContactsGroupRequestActor,
+  getGroupRouteReadScope,
+} from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
+import {
   applyAttendanceMemberCounts,
   fetchManagersForGroups,
   getShouldCountManagersInAttendance,
@@ -98,7 +102,15 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const { containsPermission, withoutPermission } = permissions;
-    if (withoutPermission('view_user_groups')) {
+    const isContactsActor = getContactsGroupRequestActor(request) === actorId;
+    const accessibleContactsGroupIds = isContactsActor
+      ? await getGroupRouteReadScope(request, permissions, actorId)
+      : null;
+
+    if (
+      withoutPermission('view_user_groups') &&
+      !accessibleContactsGroupIds?.length
+    ) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
 
@@ -124,9 +136,9 @@ export async function GET(request: Request, { params }: Params) {
     let groupIds: string[] | null = requestedGroupIds.length
       ? requestedGroupIds
       : null;
-    let accessibleGroupIds: string[] | null = null;
+    let accessibleGroupIds = accessibleContactsGroupIds;
 
-    if (!hasManageUsers) {
+    if (!isContactsActor && !hasManageUsers) {
       accessibleGroupIds = await getUserGroupMembershipsForUser({
         platformUserId: actorId,
         sbAdmin,
@@ -143,11 +155,12 @@ export async function GET(request: Request, { params }: Params) {
         .select('group_id')
         .eq('user_id', sp.userId);
 
-      groupIds =
+      const userGroupIds =
         userGroups?.map((group) => group.group_id).filter(Boolean) ?? [];
-      if (groupIds.length === 0) {
+      if (userGroupIds.length === 0) {
         return NextResponse.json({ data: [], count: 0 });
       }
+      groupIds = userGroupIds;
     }
 
     const [fetchedData, count] = await Promise.all([
@@ -183,6 +196,20 @@ export async function GET(request: Request, { params }: Params) {
         data,
         managersByGroup,
         countManagersInAttendance
+      );
+    }
+
+    if (!containsPermission('view_users_private_info')) {
+      data = data.map((group) =>
+        group.managers
+          ? {
+              ...group,
+              managers: group.managers.map((manager) => ({
+                ...manager,
+                email: null,
+              })),
+            }
+          : group
       );
     }
 

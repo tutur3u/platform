@@ -1,5 +1,6 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getContactsGroupReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-read-scope';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import {
   getPermissions,
@@ -149,3 +150,10 @@ async function resolveContactsWorkspaceAccess(wsId: string) {
 export const getContactsWorkspaceAccess = cache(async (wsId: string) =>
   resolveContactsWorkspaceAccess(wsId)
 );
+
+export const getContactsGroupScope = cache(async (wsId: string) => {
+  const access = await getContactsWorkspaceAccess(wsId);
+  if (!access) return [];
+
+  return getContactsGroupReadScope(access.permissions, access.actor.id);
+});

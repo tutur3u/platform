@@ -9,8 +9,8 @@ describe('Contacts workspace layout', () => {
       'utf8'
     );
 
-    expect(source).toContain(
-      "import { getContactsWorkspaceAccess } from '@/lib/workspace';"
+    expect(source).toMatch(
+      /import \{[^}]*getContactsWorkspaceAccess[^}]*\} from '@\/lib\/workspace';/u
     );
     expect(source).toMatch(
       /if \(!workspace\.joined\) redirect\('\/dashboard'\);[\s\S]*getContactsWorkspaceAccess\(workspace\.id\)/u

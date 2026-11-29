@@ -1,9 +1,13 @@
 import { Separator } from '@tuturuuu/ui/separator';
+import { getCachedGroupRow } from '@tuturuuu/users-core/lib/user-groups/server-cache';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { getContactsWorkspacePermissions } from '@/lib/workspace';
+import {
+  getContactsGroupScope,
+  getContactsWorkspaceAccess,
+} from '@/lib/workspace';
 import { GroupOverviewSkeleton } from './_components/card-skeletons';
 import {
   GroupOverview,
@@ -35,21 +39,21 @@ export default async function UserGroupDetailsPage({
     params,
     fallback: <GroupOverviewSkeleton />,
     children: async ({ wsId, groupId }) => {
-      const permissions = await getContactsWorkspacePermissions(wsId);
-      if (!permissions) notFound();
-      const { containsPermission } = permissions;
-
-      const canViewUserGroups = containsPermission('view_user_groups');
-      if (!canViewUserGroups) {
+      const access = await getContactsWorkspaceAccess(wsId);
+      if (!access) notFound();
+      const { containsPermission } = access.permissions;
+      const accessibleGroupIds = await getContactsGroupScope(wsId);
+      if (accessibleGroupIds && !accessibleGroupIds.includes(groupId))
         notFound();
-      }
+
+      if (!(await getCachedGroupRow(wsId, groupId))) notFound();
 
       const canViewPersonalInfo = containsPermission('view_users_private_info');
       const canViewPublicInfo = containsPermission('view_users_public_info');
       const canUpdateUserGroups = containsPermission('update_user_groups');
-      const canViewAuditLogs = containsPermission(
-        'manage_workspace_audit_logs'
-      );
+      const canViewAuditLogs =
+        accessibleGroupIds === null &&
+        containsPermission('manage_workspace_audit_logs');
 
       const canViewUserGroupsPosts = containsPermission(
         'view_user_groups_posts'
@@ -70,6 +74,7 @@ export default async function UserGroupDetailsPage({
             wsId={wsId}
             groupId={groupId}
             searchParams={searchParams}
+            canViewAllGroups={accessibleGroupIds === null}
             canViewPersonalInfo={canViewPersonalInfo}
             canViewPublicInfo={canViewPublicInfo}
             canUpdateUserGroups={canUpdateUserGroups}

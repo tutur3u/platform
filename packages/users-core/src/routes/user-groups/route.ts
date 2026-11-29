@@ -1,4 +1,5 @@
 import { DATABASE_AUTO_ADD_NEW_GROUPS_TO_DEFAULT_INCLUDED_GROUPS_CONFIG_ID } from '@tuturuuu/internal-api/workspace-configs';
+import { getGroupRouteReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
@@ -53,8 +54,8 @@ export async function GET(req: Request, { params }: Params) {
   if (!permissions) {
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
-  const { withoutPermission } = permissions;
-  if (withoutPermission('view_user_groups')) {
+  const accessibleGroupIds = await getGroupRouteReadScope(req, permissions);
+  if (accessibleGroupIds?.length === 0) {
     return NextResponse.json(
       { message: 'Insufficient permissions to view user groups' },
       { status: 403 }
@@ -63,10 +64,13 @@ export async function GET(req: Request, { params }: Params) {
 
   const sbAdmin = await createAdminClient();
 
-  const { data, error } = await sbAdmin
+  const groups = sbAdmin
     .from('workspace_user_groups')
     .select(userGroupListFields)
     .eq('ws_id', normalizedWsId);
+  const { data, error } = await (accessibleGroupIds
+    ? groups.in('id', accessibleGroupIds)
+    : groups);
 
   if (error) {
     console.error('Error fetching workspace user groups:', error);

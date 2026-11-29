@@ -1,3 +1,4 @@
+import { getGroupRouteReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
@@ -52,11 +53,18 @@ export async function GET(req: Request, { params }: Params) {
   if (!permissions) {
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
-  const { withoutPermission } = permissions;
-  if (withoutPermission('view_user_groups')) {
+  const accessibleGroupIds = await getGroupRouteReadScope(req, permissions);
+  if (accessibleGroupIds?.length === 0) {
     return NextResponse.json(
       { message: 'Insufficient permissions to view user groups' },
       { status: 403 }
+    );
+  }
+
+  if (accessibleGroupIds && !accessibleGroupIds.includes(groupId)) {
+    return NextResponse.json(
+      { message: 'Workspace user group not found' },
+      { status: 404 }
     );
   }
 

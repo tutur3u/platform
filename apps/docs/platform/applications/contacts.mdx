@@ -28,6 +28,29 @@ access denial, disabled configuration, and loading/failure states; it should not
 pretend that all of these mean a missing record. See
 [Contacts module availability](/platform/applications/contacts-modules).
 
+## Group visibility in Contacts
+
+In **Users → Groups**, members with `view_user_groups` can read all groups in
+their workspace. Other workspace members can read only the groups where their
+linked Contacts profile has the `TEACHER` role. A student assignment, a group
+in another workspace, or a missing Contacts profile grants no group access.
+
+This rule applies to the list, filtered totals, group overview, member reads,
+and the schedule for a selected group. Member profile fields still require the
+corresponding public or private profile permission. Workspace-wide calendars,
+linked products, storage, audit logs, and write actions keep their own
+permission requirements.
+
+The group list API and Contacts page bootstrap include manager email only
+for viewers with `view_users_private_info`. Manager IDs and attendance remain
+available within the viewer's group scope. The `contacts-read-scope.test.ts`
+and `bootstrap.test.ts` suites cover both grant outcomes.
+
+The `contacts-read-scope.test.ts` regression suite covers teacher assignments,
+broad viewers, denied actors, workspace boundaries, filters and pagination, and
+member field permissions. `bootstrap.test.ts` covers the initial group list and
+filtered totals when a teacher has multiple assignments.
+
 ## Mobile report previews
 
 Open **More tools**, then **Sections**, then **Reports**. Select a report to

@@ -1,3 +1,4 @@
+import { getGroupRouteReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import type { WorkspaceUserGroupSessionDescriptionJson } from '@tuturuuu/internal-api';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
@@ -71,15 +72,19 @@ export async function GET(req: Request, { params }: Params) {
   if (!permissions) {
     return NextResponse.json({ message: 'Not found' }, { status: 404 });
   }
-  if (permissions.withoutPermission('view_user_groups')) {
+  const url = new URL(req.url);
+  const groupId = url.searchParams.get('groupId');
+  const accessibleGroupIds = await getGroupRouteReadScope(req, permissions);
+  if (
+    accessibleGroupIds &&
+    (!groupId || !accessibleGroupIds.includes(groupId))
+  ) {
     return NextResponse.json(
       { message: 'Insufficient permissions to view user group sessions' },
       { status: 403 }
     );
   }
 
-  const url = new URL(req.url);
-  const groupId = url.searchParams.get('groupId');
   const from = url.searchParams.get('from');
   const includeMissing = url.searchParams.get('includeMissing') === 'true';
   const includeCancelled = url.searchParams.get('includeCancelled') === 'true';
@@ -97,7 +102,14 @@ export async function GET(req: Request, { params }: Params) {
       wsId: normalizedWsId,
     });
 
-    return NextResponse.json(result);
+    return NextResponse.json(
+      accessibleGroupIds
+        ? {
+            ...result,
+            groups: result.groups.filter((group) => group.id === groupId),
+          }
+        : result
+    );
   } catch (error) {
     console.error('Failed to list user group sessions', { error });
     return NextResponse.json(
