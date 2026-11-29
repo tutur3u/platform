@@ -108,10 +108,19 @@ export function evaluateRootHosts(worker, config, profileHosts = []) {
 function profileRootHosts(app) {
   const directory = join(appsDir, app, 'cloudflare');
   if (!existsSync(directory)) return [];
-  return readdirSync(directory)
-    .filter((name) => /^native-profiles?\.json$/u.test(name))
-    .map((name) => JSON.parse(read(join(directory, name))).production?.rootHost)
-    .filter(Boolean);
+  // Office satellites select their hosts in cloudflare/profile.ts
+  // (`host: production ? '<production>' : '<staging>'`).
+  const profileHost = read(join(directory, 'profile.ts')).match(
+    /host:\s*production\s*\?\s*'([^']+)'/u
+  )?.[1];
+  return [
+    ...readdirSync(directory)
+      .filter((name) => /^native-profiles?\.json$/u.test(name))
+      .map(
+        (name) => JSON.parse(read(join(directory, name))).production?.rootHost
+      ),
+    profileHost,
+  ].filter(Boolean);
 }
 
 function appRootHosts(app) {

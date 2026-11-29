@@ -212,6 +212,17 @@ The regression belongs alongside the Documents entry test in
   inventory in `scripts/ci/fixtures/workflow-run-decisions.json`, and the
   production-profile build-identity list in
   `scripts/ci/native-runtime-prerequisites.test.js`.
+- Record the held app in `productionPublicationExemptions` in
+  `tuturuuu.ci.ts` and as a `held` entry in `scripts/ci/production-fleet.mjs`.
+  Add a private entry to `packages/utils/src/seo-policy.json`, run
+  `node scripts/generate-app-seo.js`, and mirror the policy in
+  `cloudflare/worker.ts`. List the generated `robots.txt` in the public
+  assets registry and in the artifact script's `PUBLIC_FILES`. Keep a
+  `next.config.ts` with `seoApp` and use `generateCommonMetadata` in the
+  locale layout. Ship the shared `not-found.tsx`, `error.tsx` and
+  `global-error.tsx` status pages and a `src/proxy.test.ts` that loads the
+  proxy. These registries run in `turbo-unit-tests.yaml` and
+  `docs-seo-check.yaml`, not in `check:changed`.
 - Use `VITE_DOCS_APP_NATIVE_PROFILE`, `VITE_SLIDES_NATIVE_PROFILE` and
   `VITE_SHEETS_NATIVE_PROFILE` respectively, with `staging` and `production`
   values. Use `DOCS_APP_SOURCE_SHA`, `SLIDES_SOURCE_SHA` and

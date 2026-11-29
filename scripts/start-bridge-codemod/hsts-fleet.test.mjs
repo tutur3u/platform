@@ -15,8 +15,14 @@ test('every native emitted-worker gate asserts exact HSTS and raw uniqueness', (
       `apps/${app}/cloudflare/native-built-worker.runtime.mjs`
     );
     assert.match(runtime, /'max-age=63072000'/, app);
+    // Node http gates count raw header lines; Miniflare gates read Fetch
+    // Headers, which join repeated fields, and pin the single exact entry.
     if (app !== 'finance')
-      assert.match(runtime, /response.rawHeaders.filter/, app);
+      assert.match(
+        runtime,
+        /response.rawHeaders.filter|\[\.\.\.info\.headers\]\.filter\(\s*\(\[name\]\) => name === 'strict-transport-security'/,
+        app
+      );
     const worker = read(`apps/${app}/cloudflare/worker.ts`);
     assert.match(worker, /fetch: withHstsResponsePolicy\(\s*async/, app);
   }

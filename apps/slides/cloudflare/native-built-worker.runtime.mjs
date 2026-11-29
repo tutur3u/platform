@@ -24,9 +24,14 @@ test(
     for (const { host, base } of mounts) {
       const info = await call(`${base}/api/build-info`, host);
       assert.equal(info.status, 200, host);
-      assert.equal(
-        info.headers.get('strict-transport-security'),
-        'max-age=63072000'
+      // Fetch Headers join repeated fields, so one exact entry proves the
+      // Worker sent a single HSTS header.
+      assert.deepEqual(
+        [...info.headers].filter(
+          ([name]) => name === 'strict-transport-security'
+        ),
+        [['strict-transport-security', 'max-age=63072000']],
+        host
       );
       assert.equal(info.headers.get('x-tuturuuu-runtime'), 'native');
       assert.equal((await info.json()).commitHash, source);

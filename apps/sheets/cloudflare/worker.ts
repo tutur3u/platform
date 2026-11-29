@@ -28,7 +28,12 @@ interface WorkerContext {
 type ApiEntry = typeof import('../src/start-bridge/api-entry');
 
 // Robots policy: this app's entry in packages/utils/src/seo-policy.json.
-const seoPolicy = null;
+const seoPolicy = {
+  origin: 'https://sheets.tuturuuu.com',
+  localePrefix: 'never',
+  publicPaths: [],
+  publicPatterns: [],
+};
 
 // Root-only: served at sheets.tutur3u.com; no apex mount, and unknown hosts are rejected.
 const mounts = {

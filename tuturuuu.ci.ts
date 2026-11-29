@@ -383,6 +383,34 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: '600e795ff0',
   },
+  wiki: {
+    reason:
+      'Office satellite held for its wave-2 cutover; no planner job calls wiki-cloudflare.yaml',
+    owner: 'vhpx',
+    approvedOn: '2026-11-29',
+    source: 'none',
+  },
+  'docs-app': {
+    reason:
+      'Office satellite held for its wave-2 cutover; no planner job calls docs-app-cloudflare.yaml',
+    owner: 'vhpx',
+    approvedOn: '2026-11-29',
+    source: 'none',
+  },
+  slides: {
+    reason:
+      'Office satellite held for its wave-2 cutover; no planner job calls slides-cloudflare.yaml',
+    owner: 'vhpx',
+    approvedOn: '2026-11-29',
+    source: 'none',
+  },
+  sheets: {
+    reason:
+      'Office satellite held for its wave-2 cutover; no planner job calls sheets-cloudflare.yaml',
+    owner: 'vhpx',
+    approvedOn: '2026-11-29',
+    source: 'none',
+  },
   // The apps below are admitted or selected but have no automatic production
   // publisher yet.
   git: {

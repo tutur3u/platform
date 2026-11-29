@@ -45,12 +45,16 @@ test('the fleet keeps the deliberate publication holds', () => {
   assert.deepEqual(held, [
     'colab',
     'contacts',
+    'docs-app',
     'drive',
     'lettin',
     'mind',
     'parley',
+    'sheets',
+    'slides',
     'track',
     'whiteboards',
+    'wiki',
     'worlds',
   ]);
 });

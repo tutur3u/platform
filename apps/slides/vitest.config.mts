@@ -12,5 +12,10 @@ export default defineConfig({
       ),
     },
   },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    // next-intl's navigation entry resolves `next/navigation` from its own
+    // package; inlining lets the app's resolver load the proxy under test.
+    server: { deps: { inline: ['next-intl'] } },
+  },
 });

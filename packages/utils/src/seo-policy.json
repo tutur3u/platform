@@ -35,6 +35,12 @@
     "publicPaths": [],
     "publicPatterns": []
   },
+  "docs-app": {
+    "origin": "https://docs-app.tuturuuu.com",
+    "localePrefix": "never",
+    "publicPaths": [],
+    "publicPatterns": []
+  },
   "drive": {
     "origin": "https://drive.tuturuuu.com",
     "localePrefix": "never",
@@ -173,8 +179,20 @@
     "publicPaths": [],
     "publicPatterns": []
   },
+  "sheets": {
+    "origin": "https://sheets.tuturuuu.com",
+    "localePrefix": "never",
+    "publicPaths": [],
+    "publicPatterns": []
+  },
   "shortener": {
     "origin": "https://shortener.tuturuuu.com",
+    "localePrefix": "never",
+    "publicPaths": [],
+    "publicPatterns": []
+  },
+  "slides": {
+    "origin": "https://slides.tuturuuu.com",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []
@@ -217,6 +235,12 @@
   },
   "whiteboards": {
     "origin": "https://whiteboards.tuturuuu.com",
+    "localePrefix": "never",
+    "publicPaths": [],
+    "publicPatterns": []
+  },
+  "wiki": {
+    "origin": "https://wiki.tuturuuu.com",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

@@ -65,6 +65,8 @@ test('bundles, dependency manifests and the checks themselves select them too', 
     'scripts/i18n-namespace-apps.js',
     'scripts/i18n-namespace-policy.js',
     'scripts/i18n-launcher-translations.js',
+    // The namespace and launcher checks read app bundles through it.
+    'scripts/i18n-common.js',
     'scripts/paused-runtimes.js',
     // The launcher check reads the launchable app registry.
     'packages/utils/src/launchable-apps.ts',
@@ -130,7 +132,6 @@ test('changes that cannot alter rendered translations leave them out', () => {
     'turbo.json',
     'scripts/i18n-sort.js',
     'scripts/i18n-key-parity.js',
-    'scripts/i18n-common.js',
     'scripts/check-changed/plan.js',
     '.github/workflows/i18n-check.yaml',
   ])

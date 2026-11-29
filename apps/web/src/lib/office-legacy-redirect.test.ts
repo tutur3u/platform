@@ -130,6 +130,9 @@ describe('Slides and Sheets legacy URLs', () => {
     '/slides/acme',
     '/sheets/vi/acme/new',
     '/%2f/office/sheets',
+    '/acme/office/toString',
+    '/acme/office/constructor/new',
+    '/acme/office/__proto__',
   ])('leaves %s alone', (path) => {
     expect(officeLegacyRedirectPath(path)).toBeNull();
   });

@@ -101,7 +101,8 @@ export function officeLegacyRedirectPath(
     ? segments.shift()
     : undefined;
   const [workspace = '', section, product = '', ...tail] = segments;
-  if (section !== 'office' || !(product in OFFICE_APP_SEGMENTS)) return null;
+  if (section !== 'office' || !Object.hasOwn(OFFICE_APP_SEGMENTS, product))
+    return null;
   let handle: string;
   try {
     handle = decodeURIComponent(workspace).toLowerCase();

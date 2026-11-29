@@ -31,7 +31,7 @@ def load():
     }
     module.NORMALIZED_DEFAULTS = {**module.NORMALIZED_DEFAULTS, "topLevelName": worker}
     module.RECEIPT = "wiki-native-artifact.json"
-    module.PUBLIC_FILES = ()
+    module.PUBLIC_FILES = ("robots.txt",)
     return module
 
 
