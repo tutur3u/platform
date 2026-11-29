@@ -140,10 +140,15 @@ function nowOf(ctx: MeetShortLinkContext) {
   return ctx.now ?? Date.now();
 }
 
+export function canManageMeetShortLinks(ctx: MeetShortLinkContext) {
+  return ctx.manager;
+}
+
 function canDelete(ctx: MeetShortLinkContext, row: MeetShortLinkRow) {
-  return row.kind === 'vanity'
-    ? ctx.staff && row.creatorId === ctx.actorId
-    : ctx.staff || ctx.manager;
+  return (
+    canManageMeetShortLinks(ctx) &&
+    (row.kind === 'generated' || (ctx.staff && row.creatorId === ctx.actorId))
+  );
 }
 
 function view(
@@ -170,7 +175,7 @@ export async function listMeetShortLinks(
   { callView = false }: { callView?: boolean } = {}
 ): Promise<MeetShortLinksState> {
   const now = nowOf(ctx);
-  if (!callView && ctx.manager)
+  if (!callView && canManageMeetShortLinks(ctx))
     await ctx.repo.purgeExpired(ctx.meetingId, new Date(now).toISOString());
   // Links stay listed after a plan change so managers can still remove them;
   // the share surface uses them only while the meeting is eligible.
@@ -186,7 +191,7 @@ export async function listMeetShortLinks(
       : {};
   return {
     eligible: ctx.eligible,
-    canCreate: ctx.manager,
+    canCreate: canManageMeetShortLinks(ctx),
     staff: ctx.staff,
     canonicalUrl: meetCanonicalJoinUrl(ctx.wsId, ctx.meetingId),
     links: rows.map((row) => view(ctx, row, clicks)),
@@ -218,6 +223,7 @@ export async function ensureGeneratedMeetShortLink(
   ctx: MeetShortLinkContext,
   { prefixed: asked }: { prefixed?: boolean } = {}
 ): Promise<MeetShortLinkView> {
+  if (!canManageMeetShortLinks(ctx)) throw new MeetShortLinkError('forbidden');
   if (!ctx.eligible) throw new MeetShortLinkError('not_eligible');
   if (asked === false && !ctx.staff) throw new MeetShortLinkError('staff_only');
   const requested = ctx.staff ? asked : undefined;
@@ -311,6 +317,7 @@ export async function createVanityMeetShortLink(
   ctx: MeetShortLinkContext,
   { slug: code, prefixed = false }: { slug: string; prefixed?: boolean }
 ): Promise<MeetShortLinkView> {
+  if (!canManageMeetShortLinks(ctx)) throw new MeetShortLinkError('forbidden');
   if (!ctx.staff) throw new MeetShortLinkError('staff_only');
   if (!ctx.eligible) throw new MeetShortLinkError('not_eligible');
   checkVanity(code);
@@ -401,6 +408,7 @@ export async function deleteMeetShortLink(
   ctx: MeetShortLinkContext,
   linkId: string
 ): Promise<void> {
+  if (!canManageMeetShortLinks(ctx)) throw new MeetShortLinkError('forbidden');
   const row = await ownedRow(ctx, linkId);
   if (!canDelete(ctx, row)) throw new MeetShortLinkError('forbidden');
   if (!(await ctx.repo.remove(row.id, ctx.meetingId)))

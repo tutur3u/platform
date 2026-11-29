@@ -6,6 +6,7 @@ import {
   resolveMeetShortLinkContext,
 } from '@/lib/meet-short-links/request-context';
 import {
+  canManageMeetShortLinks,
   deleteMeetShortLink,
   updateVanityMeetShortLink,
 } from '@/lib/meet-short-links/service';
@@ -61,6 +62,11 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     return NextResponse.json(
       { error: 'invalid_request' },
       { headers: NO_STORE_HEADERS, status: 400 }
+    );
+  if (!canManageMeetShortLinks(resolved.ctx))
+    return NextResponse.json(
+      { error: 'forbidden', code: 'forbidden' },
+      { headers: NO_STORE_HEADERS, status: 403 }
     );
   try {
     await deleteMeetShortLink(resolved.ctx, linkId);

@@ -10,6 +10,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { useCallShortJoinLink } from '../components/call-short-link-context';
 import type { JoinQrPatch } from '../components/join-qr-controls';
 import { JoinQrPinMenu } from '../components/join-qr-pin-menu';
 import { JoinQrCode } from '../components/stage-join-qr';
@@ -56,7 +57,8 @@ export function StagePinnedQr({
   onSettings?: (patch: JoinQrPatch) => void;
 }) {
   const t = useTranslations('meet.call.join_qr');
-  const url = buildJoinUrl(origin, meetingId);
+  const shortLink = useCallShortJoinLink();
+  const url = shortLink?.url ?? buildJoinUrl(origin, meetingId);
   const left = usePinTimeLeft(settings, clockSkew);
   const center = settings.joinQrPlacement === 'center';
   return (

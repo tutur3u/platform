@@ -211,13 +211,24 @@ describe('Workspace meeting single short-link route', () => {
       code: 'forbidden',
     });
 
-    // Non-staff, non-creator, non-admin member cannot delete a generated link
-    state.isStaff.mockReturnValue(false);
+    // Verified staff without a meeting management role cannot delete either kind.
     state.meetingRow = {
       id: MEETING_ID,
       creator_id: OTHER_USER_ID,
       time: null,
     };
+    state.repo = createFakeRepo([
+      {
+        id: LINK_ID,
+        slug: 'own-vanity',
+        kind: 'vanity',
+        creatorId: ACTOR_ID,
+        expiresAt: FUTURE_EXPIRY,
+      },
+    ]);
+    expect((await DELETE(makeReq('DELETE'), routeCtx)).status).toBe(403);
+    expect(state.repo.remove).not.toHaveBeenCalled();
+
     state.repo = createFakeRepo([
       {
         id: LINK_ID,
@@ -233,6 +244,12 @@ describe('Workspace meeting single short-link route', () => {
       error: 'forbidden',
       code: 'forbidden',
     });
+    expect(state.repo.remove).not.toHaveBeenCalled();
+
+    state.isStaff.mockReturnValue(false);
+    state.isWsAdmin.mockResolvedValue({ data: true, error: null });
+    expect((await DELETE(makeReq('DELETE'), routeCtx)).status).toBe(200);
+    expect(state.repo.remove).toHaveBeenCalledWith(LINK_ID, MEETING_ID);
   });
 
   it('rejects malformed linkId, malformed JSON, oversized body, and unexpected fields', async () => {

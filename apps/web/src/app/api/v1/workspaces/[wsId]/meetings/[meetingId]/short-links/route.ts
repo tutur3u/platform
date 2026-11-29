@@ -6,6 +6,7 @@ import {
   resolveMeetShortLinkContext,
 } from '@/lib/meet-short-links/request-context';
 import {
+  canManageMeetShortLinks,
   createVanityMeetShortLink,
   ensureGeneratedMeetShortLink,
   listMeetShortLinks,
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 export async function POST(request: NextRequest, { params }: Params) {
   const resolved = await resolveMeetShortLinkContext(request, params);
   if (!resolved.ok) return resolved.response;
-  if (!resolved.ctx.manager)
+  if (!canManageMeetShortLinks(resolved.ctx))
     return NextResponse.json(
       { error: 'forbidden', code: 'forbidden' },
       { headers: NO_STORE_HEADERS, status: 403 }

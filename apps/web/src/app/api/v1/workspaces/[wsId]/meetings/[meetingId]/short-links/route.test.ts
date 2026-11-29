@@ -320,6 +320,7 @@ describe('Workspace meeting short-links collection route', () => {
     expect(state.connection).toHaveBeenCalledTimes(1);
     expect(await getRes.json()).toEqual({
       eligible: true,
+      canCreate: true,
       staff: false,
       canonicalUrl: `https://tuturuuu.com/meet/${OTHER_WS_ID}/meetings/${MEETING_ID}`,
       links: [{ ...postBody.link, clicks: 3 }],

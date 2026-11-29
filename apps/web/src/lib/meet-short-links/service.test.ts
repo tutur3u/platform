@@ -81,7 +81,7 @@ function context(
     actorId: 'u-paid',
     staff: false,
     eligible: true,
-    manager: false,
+    manager: true,
     now: NOW,
     ...overrides,
   };
@@ -178,14 +178,56 @@ describe('generated meeting links', () => {
 
   it('lists existing links for members without allowing cleanup writes', async () => {
     const { repo } = memoryRepo();
-    const ctx = context(repo);
-    const link = await ensureGeneratedMeetShortLink(ctx);
+    const link = await ensureGeneratedMeetShortLink(context(repo));
+    const ctx = context(repo, { manager: false });
     const purgeExpired = vi.spyOn(repo, 'purgeExpired');
     expect(await listMeetShortLinks(ctx)).toMatchObject({
       canCreate: false,
       links: [{ id: link.id }],
     });
     expect(purgeExpired).not.toHaveBeenCalled();
+  });
+
+  it('denies staff without a meeting management role before reading or writing links', async () => {
+    const { repo, audits } = memoryRepo();
+    const manager = context(repo, { staff: true });
+    const generated = await ensureGeneratedMeetShortLink(manager);
+    const vanity = await createVanityMeetShortLink(manager, {
+      slug: 'team-room',
+    });
+    const staffMember = { ...manager, manager: false };
+    expect(await listMeetShortLinks(staffMember)).toMatchObject({
+      canCreate: false,
+      links: [
+        { id: generated.id, canDelete: false },
+        { id: vanity.id, canDelete: false },
+      ],
+    });
+
+    const list = vi.spyOn(repo, 'list');
+    await expect(
+      ensureGeneratedMeetShortLink(staffMember)
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(
+      createVanityMeetShortLink(staffMember, { slug: 'other-room' })
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    for (const link of [generated, vanity])
+      await expect(
+        deleteMeetShortLink(staffMember, link.id)
+      ).rejects.toMatchObject({
+        code: 'forbidden',
+      });
+    expect(list).not.toHaveBeenCalled();
+    expect(audits.map(({ action }) => action)).toEqual(['create', 'create']);
+
+    // A manager can remove an existing generated link after losing eligibility.
+    await deleteMeetShortLink(context(repo, { eligible: false }), generated.id);
+    expect(audits.at(-1)).toMatchObject({
+      action: 'delete',
+      kind: 'generated',
+    });
   });
 
   it('lets only staff drop the meet/ prefix', async () => {
