@@ -171,7 +171,9 @@ class AppSummaryHero extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xxl),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth / 2,
+                        maxWidth:
+                            constraints.maxWidth *
+                            AppLayout.rowTrailingMaxFraction,
                       ),
                       child: factWrap,
                     ),

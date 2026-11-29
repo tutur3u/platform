@@ -87,7 +87,9 @@ class NotificationInboxRow extends StatelessWidget {
                       const SizedBox(width: AppSpacing.sm),
                       ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth / 2,
+                          maxWidth:
+                              constraints.maxWidth *
+                              AppLayout.rowTrailingMaxFraction,
                         ),
                         child: Padding(
                           padding: const EdgeInsets.only(top: 2),
