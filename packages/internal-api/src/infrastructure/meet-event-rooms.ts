@@ -1,161 +1,144 @@
-import { z } from 'zod';
 import { getInternalApiClient, type InternalApiClientOptions } from '../client';
+import { InternalApiError } from '../internal-api-error';
 
-// Client contract for Meet event rooms: persistent, platform-admin-managed
-// meeting links with no duration cap. Admin paths are app-relative; the
-// registered Admin app-base resolver adds the mount. The public join resolver
-// is served by the Meet app.
+// HTTP client for Meet event rooms. Request validation lives in
+// `@tuturuuu/utils/meet-event-room-contract`, which this published package
+// cannot import; these types mirror the JSON that Web returns. Admin routes are
+// served by Web under `/api/v1/admin/meet/event-rooms` and keyed by slug. The
+// public join lookup is `/api/v1/meet/event-rooms/{slug}/join`.
 
-export const MEET_EVENT_ROOM_SLUG_MIN = 3;
-export const MEET_EVENT_ROOM_SLUG_MAX = 64;
-export const MEET_EVENT_ROOM_TITLE_MAX = 200;
-export const MEET_EVENT_ROOM_CAPACITY_MAX = 10_000;
-export const MEET_EVENT_ROOM_ALLOWLIST_MAX = 2_000;
-export const MEET_EVENT_ROOM_HOSTS_MAX = 50;
+export type MeetEventRoomAccessMode = 'link' | 'signed_in' | 'allowlist';
+export type MeetEventRoomActivity = 'polls' | 'forms' | 'timer' | 'whiteboard';
 
-export const MEET_EVENT_ROOM_ACCESS_MODES = [
-  'link',
-  'signed_in',
-  'allowlist',
-] as const;
-
-export const MEET_EVENT_ROOM_ACTIVITIES = [
-  'polls',
-  'qa',
-  'reactions',
-  'whiteboard',
-  'breakouts',
-] as const;
-
-/** Lowercase letters, digits and single inner hyphens. */
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-export const meetEventRoomSlugSchema = z
-  .string()
-  .trim()
-  .min(MEET_EVENT_ROOM_SLUG_MIN)
-  .max(MEET_EVENT_ROOM_SLUG_MAX)
-  .regex(SLUG_PATTERN);
-
-/** An email address or an `@domain` entry. */
-const ALLOWLIST_ENTRY_PATTERN =
-  /^(?:[^\s@]+@|@)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-
-export const meetEventRoomAllowlistEntrySchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254)
-  .regex(ALLOWLIST_ENTRY_PATTERN);
-
-export const meetEventRoomInputSchema = z
-  .object({
-    slug: meetEventRoomSlugSchema,
-    title: z.string().trim().min(1).max(MEET_EVENT_ROOM_TITLE_MAX),
-    hosts: z.array(z.guid()).max(MEET_EVENT_ROOM_HOSTS_MAX),
-    accessMode: z.enum(MEET_EVENT_ROOM_ACCESS_MODES),
-    allowlist: z
-      .array(meetEventRoomAllowlistEntrySchema)
-      .max(MEET_EVENT_ROOM_ALLOWLIST_MAX),
-    waitingRoom: z.boolean(),
-    recording: z.boolean(),
-    transcription: z.boolean(),
-    mira: z.boolean(),
-    defaultActivities: z.array(z.enum(MEET_EVENT_ROOM_ACTIVITIES)),
-    pinnedQr: z.boolean(),
-    capacity: z
-      .number()
-      .int()
-      .min(1)
-      .max(MEET_EVENT_ROOM_CAPACITY_MAX)
-      .nullable(),
-  })
-  .strict()
-  .refine(
-    (room) => room.accessMode !== 'allowlist' || room.allowlist.length > 0,
-    {
-      path: ['allowlist'],
-      message: 'allowlist_required',
-    }
-  );
-
-export type MeetEventRoomAccessMode =
-  (typeof MEET_EVENT_ROOM_ACCESS_MODES)[number];
-export type MeetEventRoomActivity = (typeof MEET_EVENT_ROOM_ACTIVITIES)[number];
-export type MeetEventRoomInput = z.infer<typeof meetEventRoomInputSchema>;
-
-export interface MeetEventRoomHost {
-  userId: string;
-  displayName: string | null;
-  email: string | null;
+/** Fields a PATCH may change. */
+export interface MeetEventRoomSettings {
+  title: string;
+  hostIds: string[];
+  coHostIds: string[];
+  accessMode: MeetEventRoomAccessMode;
+  allowlistUserIds: string[];
+  waitingRoom: boolean;
+  recording: boolean;
+  transcription: boolean;
+  mira: boolean;
+  pinnedQr: boolean;
+  defaultActivities: MeetEventRoomActivity[];
+  capacity: number;
+  /** False stops new joins without archiving the room. */
+  enabled: boolean;
 }
 
-export interface MeetEventRoom extends Omit<MeetEventRoomInput, 'hosts'> {
+export interface MeetEventRoom extends MeetEventRoomSettings {
   id: string;
-  hosts: MeetEventRoomHost[];
-  /** Kill switch: false stops new joins immediately. */
-  joinsEnabled: boolean;
-  archivedAt: string | null;
-  shortUrl: string | null;
+  wsId: string;
+  slug: string;
+  meetingId: string;
+  shortSlug: string;
+  shortUrl: string;
   joinUrl: string;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  createdBy: string;
+  updatedBy: string;
 }
 
-export type MeetEventRoomStatusFilter = 'active' | 'archived' | 'all';
+export type MeetEventRoomCreateInput = Partial<MeetEventRoomSettings> &
+  Pick<MeetEventRoomSettings, 'title' | 'hostIds'> & {
+    slug: string;
+    wsId: string;
+    shortSlug?: string;
+    shortLinkMode?: 'ensure' | 'adopt';
+  };
 
-export interface MeetEventRoomHostCandidate {
-  id: string;
-  displayName: string | null;
-  email: string | null;
-  handle: string | null;
+export type MeetEventRoomUpdate = Partial<MeetEventRoomSettings>;
+
+export const MEET_EVENT_ROOM_ADMIN_ERRORS = [
+  'invalid_input',
+  'unauthorized',
+  'forbidden',
+  'csrf_rejected',
+  'mfa_required',
+  'not_found',
+  'alias_not_found',
+  'slug_taken',
+  'alias_conflict',
+  'room_archived',
+  'payload_too_large',
+  'rate_limited',
+  'feature_disabled',
+  'unavailable',
+] as const;
+export type MeetEventRoomAdminError =
+  (typeof MEET_EVENT_ROOM_ADMIN_ERRORS)[number];
+
+/** A joinable room. `callPath` is relative to the Meet app root. */
+export interface MeetEventRoomJoin {
+  slug: string;
+  title: string;
+  accessMode: MeetEventRoomAccessMode;
+  meetingId: string;
+  callPath: string;
 }
 
-/** Join resolution outcomes for `/meet/e/<slug>`. */
-export type MeetEventRoomJoinResolution =
-  | { status: 'ready'; title: string; roomCode: string }
-  | { status: 'archived'; title: string }
-  | { status: 'paused'; title: string }
-  | { status: 'sign_in_required'; title: string }
-  | { status: 'not_allowlisted'; title: string; email: string | null }
-  | { status: 'not_found' };
+/** Join refusals in the order the endpoint checks them. */
+export const MEET_EVENT_ROOM_JOIN_REFUSALS = [
+  'feature_disabled',
+  'not_found',
+  'room_archived',
+  'room_disabled',
+  'sign_in_required',
+  'access_denied',
+] as const;
+export type MeetEventRoomJoinRefusal =
+  (typeof MEET_EVENT_ROOM_JOIN_REFUSALS)[number];
 
-/** The scannable link: the short link when one exists, else the join URL. */
-export function meetEventRoomShareUrl(
-  room: Pick<MeetEventRoom, 'joinUrl' | 'shortUrl'>
-) {
+/** Machine code from an event room error body (`{ error: code }`). */
+export function meetEventRoomErrorCode(error: unknown) {
+  if (!(error instanceof InternalApiError)) return null;
+  return error.code ?? error.message;
+}
+
+/** The scannable link: the short link when present, else the join URL. */
+export function meetEventRoomShareUrl(room: {
+  joinUrl: string;
+  shortUrl?: string | null;
+}) {
   return room.shortUrl?.trim() || room.joinUrl;
 }
 
-const BASE = '/api/v1/infrastructure/meet/event-rooms';
+const BASE = '/api/v1/admin/meet/event-rooms';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-function roomPath(id: string, suffix = '') {
-  return `${BASE}/${encodeURIComponent(id)}${suffix}`;
+function roomPath(slug: string, suffix = '') {
+  return `${BASE}/${encodeURIComponent(slug)}${suffix}`;
 }
 
 export function listMeetEventRooms(
-  params: { q?: string; status?: MeetEventRoomStatusFilter } = {},
+  params: { after?: string | null } = {},
   options?: InternalApiClientOptions
 ) {
-  return getInternalApiClient(options).json<{ rooms: MeetEventRoom[] }>(BASE, {
+  return getInternalApiClient(options).json<{
+    rooms: MeetEventRoom[];
+    nextCursor: string | null;
+  }>(BASE, {
     cache: 'no-store',
-    query: { q: params.q?.trim() || undefined, status: params.status },
+    query: { after: params.after ?? undefined },
   });
 }
 
 export function getMeetEventRoom(
-  id: string,
+  slug: string,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ room: MeetEventRoom }>(
-    roomPath(id),
+    roomPath(slug),
     { cache: 'no-store' }
   );
 }
 
 export function createMeetEventRoom(
-  payload: MeetEventRoomInput,
+  payload: MeetEventRoomCreateInput,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ room: MeetEventRoom }>(BASE, {
@@ -167,15 +150,12 @@ export function createMeetEventRoom(
 }
 
 export function updateMeetEventRoom(
-  id: string,
-  payload: Partial<MeetEventRoomInput> & {
-    archived?: boolean;
-    joinsEnabled?: boolean;
-  },
+  slug: string,
+  payload: MeetEventRoomUpdate,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ room: MeetEventRoom }>(
-    roomPath(id),
+    roomPath(slug),
     {
       body: JSON.stringify(payload),
       cache: 'no-store',
@@ -185,39 +165,38 @@ export function updateMeetEventRoom(
   );
 }
 
-export function deleteMeetEventRoom(
-  id: string,
+/** Archiving is permanent; the slug stays reserved. */
+export function archiveMeetEventRoom(
+  slug: string,
   options?: InternalApiClientOptions
 ) {
-  return getInternalApiClient(options).json<{ ok: true }>(roomPath(id), {
+  return getInternalApiClient(options).json<{ room: MeetEventRoom }>(
+    roomPath(slug, '/archive'),
+    { cache: 'no-store', method: 'POST' }
+  );
+}
+
+export function deleteMeetEventRoom(
+  slug: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<void>(roomPath(slug), {
     cache: 'no-store',
     method: 'DELETE',
   });
 }
 
-export function searchMeetEventRoomHostCandidates(
-  q: string,
-  options?: InternalApiClientOptions
-) {
-  return getInternalApiClient(options).json<{
-    users: MeetEventRoomHostCandidate[];
-  }>(`${BASE}/host-candidates`, {
-    cache: 'no-store',
-    query: { q: q.trim(), limit: 8 },
-  });
-}
-
 /**
- * Resolves `/meet/e/<slug>` for the current viewer. Server callers pass
+ * Looks up `/meet/e/{slug}` for the current viewer. Server callers pass
  * `withForwardedInternalApiAuth(headers)` so the viewer's session decides
  * signed-in and allowlist access.
  */
-export function resolveMeetEventRoomJoin(
+export function getMeetEventRoomJoin(
   slug: string,
   options?: InternalApiClientOptions
 ) {
-  return getInternalApiClient(options).json<MeetEventRoomJoinResolution>(
-    `/api/v1/meet/event-rooms/${encodeURIComponent(slug)}/resolve`,
+  return getInternalApiClient(options).json<MeetEventRoomJoin>(
+    `/api/v1/meet/event-rooms/${encodeURIComponent(slug)}/join`,
     { cache: 'no-store' }
   );
 }

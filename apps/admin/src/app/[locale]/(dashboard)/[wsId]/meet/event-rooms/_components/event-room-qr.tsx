@@ -1,10 +1,7 @@
 'use client';
 
 import { Download } from '@tuturuuu/icons';
-import {
-  type MeetEventRoom,
-  meetEventRoomShareUrl,
-} from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
+import { meetEventRoomShareUrl } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
@@ -35,7 +32,7 @@ function serializeSvg(svg: SVGSVGElement) {
 export function EventRoomQr({
   room,
 }: {
-  room: Pick<MeetEventRoom, 'joinUrl' | 'shortUrl' | 'slug'>;
+  room: { joinUrl: string; shortUrl?: string | null; slug: string };
 }) {
   const t = useTranslations('meet-event-rooms');
   const svgRef = useRef<SVGSVGElement>(null);

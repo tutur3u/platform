@@ -1,7 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { MeetEventRoom } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
+import {
+  type MeetEventRoom,
+  meetEventRoomErrorCode,
+} from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
@@ -14,6 +17,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -21,18 +25,42 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useForm } from 'react-hook-form';
+import { type UseFormReturn, useForm } from 'react-hook-form';
 import {
   EVENT_ROOM_FORM_DEFAULTS,
+  type EventRoomFormField,
   type EventRoomFormValues,
   eventRoomFormSchema,
   eventRoomToFormValues,
-  formValuesToEventRoomInput,
+  formValuesToCreateInput,
+  formValuesToUpdate,
   slugifyEventRoomTitle,
 } from '../_lib/event-room-form-schema';
-import { isSlugConflict, useSaveEventRoom } from '../_lib/event-room-queries';
+import {
+  eventRoomMutationMessage,
+  useCreateEventRoom,
+  useUpdateEventRoom,
+} from '../_lib/event-room-queries';
 import { EventRoomFormSections } from './event-room-form-sections';
+import { EventRoomWorkspaceField } from './event-room-workspace-field';
 import { LocalizedFormMessage } from './localized-form-message';
+
+/** Conflicts the API reports against a single field. */
+const FIELD_CONFLICTS: Record<string, [EventRoomFormField, string]> = {
+  slug_taken: ['slug', 'slug_taken'],
+  alias_conflict: ['shortSlug', 'alias_conflict'],
+  alias_not_found: ['shortSlug', 'alias_not_found'],
+};
+
+function markInvalid(
+  form: UseFormReturn<EventRoomFormValues>,
+  fields: EventRoomFormField[]
+) {
+  for (const field of fields)
+    form.setError(field, {
+      message: field === 'shortSlug' ? 'short_slug_format' : 'invalid_field',
+    });
+}
 
 export function EventRoomForm({
   room,
@@ -44,28 +72,42 @@ export function EventRoomForm({
   onCancel: () => void;
 }) {
   const t = useTranslations('meet-event-rooms');
-  const save = useSaveEventRoom(room?.id);
+  const create = useCreateEventRoom();
+  const update = useUpdateEventRoom(room?.slug ?? '');
   const form = useForm<EventRoomFormValues>({
     resolver: zodResolver(eventRoomFormSchema),
     defaultValues: room
       ? eventRoomToFormValues(room)
       : EVENT_ROOM_FORM_DEFAULTS,
   });
+  const locked = Boolean(room);
 
-  const submit = (values: EventRoomFormValues) =>
-    save.mutateAsync(formValuesToEventRoomInput(values)).then(
-      ({ room: saved }) => {
-        toast.success(room ? t('saved') : t('created'));
+  const fail = (error: unknown) => {
+    const conflict = FIELD_CONFLICTS[meetEventRoomErrorCode(error) ?? ''];
+    if (conflict) {
+      form.setError(conflict[0], { message: conflict[1] });
+      return;
+    }
+    toast.error(t(`mutation_errors.${eventRoomMutationMessage(error)}`));
+  };
+
+  const submit = async (values: EventRoomFormValues) => {
+    if (!room) {
+      const result = formValuesToCreateInput(values);
+      if (!result.ok) return markInvalid(form, result.fields);
+      return create.mutateAsync(result.payload).then(({ room: saved }) => {
+        toast.success(t('created'));
         onSaved(saved);
-      },
-      (error: unknown) => {
-        if (isSlugConflict(error)) {
-          form.setError('slug', { message: 'slug_taken' });
-          return;
-        }
-        toast.error(t('save_failed'));
-      }
-    );
+      }, fail);
+    }
+    const result = formValuesToUpdate(values, form.formState.dirtyFields);
+    if (!result) return onSaved(room);
+    if (!result.ok) return markInvalid(form, result.fields);
+    return update.mutateAsync(result.payload).then(({ room: saved }) => {
+      toast.success(t('saved'));
+      onSaved(saved);
+    }, fail);
+  };
 
   return (
     <Form {...form}>
@@ -74,12 +116,32 @@ export function EventRoomForm({
         onSubmit={form.handleSubmit(submit)}
         className="space-y-6"
       >
+        <FormField
+          control={form.control}
+          name="wsId"
+          render={({ field, fieldState }) => (
+            <FormItem>
+              <FormLabel htmlFor="event-room-workspace">
+                {t('field_workspace')}
+              </FormLabel>
+              <EventRoomWorkspaceField
+                id="event-room-workspace"
+                value={field.value}
+                locked={locked}
+                invalid={Boolean(fieldState.error)}
+                onChange={field.onChange}
+              />
+              <FormDescription>{t('workspace_hint')}</FormDescription>
+              <LocalizedFormMessage />
+            </FormItem>
+          )}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}
             name="title"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="sm:col-span-2">
                 <FormLabel>{t('field_title')}</FormLabel>
                 <FormControl>
                   <Input
@@ -87,7 +149,7 @@ export function EventRoomForm({
                     placeholder={t('title_placeholder')}
                     onChange={(event) => {
                       field.onChange(event);
-                      if (!room && !form.getFieldState('slug').isDirty)
+                      if (!locked && !form.getFieldState('slug').isDirty)
                         form.setValue(
                           'slug',
                           slugifyEventRoomTitle(event.target.value)
@@ -108,9 +170,29 @@ export function EventRoomForm({
                 <FormControl>
                   <Input
                     {...field}
+                    disabled={locked}
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={t('slug_placeholder')}
+                  />
+                </FormControl>
+                <LocalizedFormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="shortSlug"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('field_short_slug')}</FormLabel>
+                <FormControl>
+                  <Input
+                    {...field}
+                    disabled={locked}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={form.watch('slug') || t('slug_placeholder')}
                   />
                 </FormControl>
                 <LocalizedFormMessage />

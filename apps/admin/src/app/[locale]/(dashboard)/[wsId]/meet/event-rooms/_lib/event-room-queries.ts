@@ -1,111 +1,136 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
+  archiveMeetEventRoom,
   createMeetEventRoom,
   deleteMeetEventRoom,
   getMeetEventRoom,
   listMeetEventRooms,
   type MeetEventRoom,
-  type MeetEventRoomInput,
-  type MeetEventRoomStatusFilter,
-  searchMeetEventRoomHostCandidates,
+  type MeetEventRoomCreateInput,
+  type MeetEventRoomUpdate,
+  meetEventRoomErrorCode,
   updateMeetEventRoom,
 } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 
-export const EVENT_ROOMS_QUERY_KEY = [
-  'infrastructure',
-  'meet-event-rooms',
-] as const;
+export const EVENT_ROOMS_QUERY_KEY = ['admin', 'meet-event-rooms'] as const;
 
-/** True when the API refused the caller (signed out or not a platform admin). */
-export function isEventRoomAccessError(error: unknown) {
-  return (
-    error instanceof InternalApiError &&
-    (error.status === 401 || error.status === 403)
-  );
+/** Why the API refused the caller, or null for any other failure. */
+export function eventRoomAccessDenial(error: unknown) {
+  if (!(error instanceof InternalApiError)) return null;
+  if (meetEventRoomErrorCode(error) === 'mfa_required') return 'mfa' as const;
+  if (error.status === 401 || error.status === 403) return 'denied' as const;
+  return null;
 }
 
 function retryUnlessDenied(failureCount: number, error: unknown) {
-  return !isEventRoomAccessError(error) && failureCount < 2;
+  return (
+    !eventRoomAccessDenial(error) &&
+    !(error instanceof InternalApiError && error.status === 404) &&
+    failureCount < 2
+  );
 }
 
-export function useEventRooms(params: {
-  q: string;
-  status: MeetEventRoomStatusFilter;
-}) {
-  return useQuery({
-    queryKey: [...EVENT_ROOMS_QUERY_KEY, 'list', params],
-    queryFn: () => listMeetEventRooms(params),
-    placeholderData: (previous) => previous,
+/** Pages of 50 rooms, newest cursor last. */
+export function useEventRooms() {
+  return useInfiniteQuery({
+    queryKey: [...EVENT_ROOMS_QUERY_KEY, 'list'],
+    queryFn: ({ pageParam }) => listMeetEventRooms({ after: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: retryUnlessDenied,
   });
 }
 
-export function useEventRoom(id: string) {
+export function useEventRoom(slug: string) {
   return useQuery({
-    queryKey: [...EVENT_ROOMS_QUERY_KEY, 'room', id],
-    queryFn: () => getMeetEventRoom(id),
+    queryKey: [...EVENT_ROOMS_QUERY_KEY, 'room', slug],
+    queryFn: () => getMeetEventRoom(slug),
     retry: retryUnlessDenied,
   });
 }
 
-export function useEventRoomHostSearch(q: string) {
-  const query = q.trim();
-  return useQuery({
-    queryKey: [...EVENT_ROOMS_QUERY_KEY, 'host-candidates', query],
-    queryFn: () => searchMeetEventRoomHostCandidates(query),
-    enabled: query.length >= 2,
-    staleTime: 30_000,
-  });
-}
-
-function useInvalidateEventRooms() {
+function useStoreRoom() {
   const queryClient = useQueryClient();
-  return (room?: MeetEventRoom) => {
-    if (room)
-      queryClient.setQueryData([...EVENT_ROOMS_QUERY_KEY, 'room', room.id], {
-        room,
-      });
-    return queryClient.invalidateQueries({ queryKey: EVENT_ROOMS_QUERY_KEY });
+  return ({ room }: { room: MeetEventRoom }) => {
+    queryClient.setQueryData([...EVENT_ROOMS_QUERY_KEY, 'room', room.slug], {
+      room,
+    });
+    return queryClient.invalidateQueries({
+      queryKey: [...EVENT_ROOMS_QUERY_KEY, 'list'],
+    });
   };
 }
 
-export function useSaveEventRoom(roomId?: string) {
-  const invalidate = useInvalidateEventRooms();
+export function useCreateEventRoom() {
+  const store = useStoreRoom();
   return useMutation({
-    mutationFn: (input: MeetEventRoomInput) =>
-      roomId ? updateMeetEventRoom(roomId, input) : createMeetEventRoom(input),
-    onSuccess: ({ room }) => invalidate(room),
+    mutationFn: (input: MeetEventRoomCreateInput) => createMeetEventRoom(input),
+    onSuccess: store,
   });
 }
 
-export function useUpdateEventRoomState(roomId: string) {
-  const invalidate = useInvalidateEventRooms();
+export function useUpdateEventRoom(slug: string) {
+  const store = useStoreRoom();
   return useMutation({
-    mutationFn: (patch: { archived?: boolean; joinsEnabled?: boolean }) =>
-      updateMeetEventRoom(roomId, patch),
-    onSuccess: ({ room }) => invalidate(room),
+    mutationFn: (patch: MeetEventRoomUpdate) =>
+      updateMeetEventRoom(slug, patch),
+    onSuccess: store,
   });
 }
 
-export function useDeleteEventRoom(roomId: string) {
+export function useArchiveEventRoom(slug: string) {
+  const store = useStoreRoom();
+  return useMutation({
+    mutationFn: () => archiveMeetEventRoom(slug),
+    onSuccess: store,
+  });
+}
+
+export function useDeleteEventRoom(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => deleteMeetEventRoom(roomId),
+    mutationFn: () => deleteMeetEventRoom(slug),
     onSuccess: () => {
       queryClient.removeQueries({
-        queryKey: [...EVENT_ROOMS_QUERY_KEY, 'room', roomId],
+        queryKey: [...EVENT_ROOMS_QUERY_KEY, 'room', slug],
       });
       return queryClient.invalidateQueries({
-        queryKey: EVENT_ROOMS_QUERY_KEY,
+        queryKey: [...EVENT_ROOMS_QUERY_KEY, 'list'],
       });
     },
   });
 }
 
-/** API error code when the slug is already taken (409). */
-export function isSlugConflict(error: unknown) {
-  return error instanceof InternalApiError && error.status === 409;
+const MUTATION_MESSAGES = {
+  room_archived: 'room_archived',
+  feature_disabled: 'feature_disabled',
+  mfa_required: 'mfa_required',
+  forbidden: 'forbidden',
+  unauthorized: 'forbidden',
+  csrf_rejected: 'forbidden',
+  rate_limited: 'rate_limited',
+  not_found: 'not_found',
+  invalid_input: 'invalid_input',
+  payload_too_large: 'invalid_input',
+} as const;
+
+/**
+ * Toast key under `meet-event-rooms.mutation_errors` for a failed mutation.
+ * Field-level conflicts (`slug_taken`, `alias_conflict`, `alias_not_found`)
+ * are handled by the form.
+ */
+export function eventRoomMutationMessage(error: unknown) {
+  const code = meetEventRoomErrorCode(error);
+  return (
+    (code && MUTATION_MESSAGES[code as keyof typeof MUTATION_MESSAGES]) ||
+    'failed'
+  );
 }

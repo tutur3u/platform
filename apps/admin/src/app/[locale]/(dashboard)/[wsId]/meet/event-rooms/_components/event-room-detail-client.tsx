@@ -11,8 +11,9 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
+  eventRoomMutationMessage,
   useEventRoom,
-  useUpdateEventRoomState,
+  useUpdateEventRoom,
 } from '../_lib/event-room-queries';
 import { CopyLinkRow } from './copy-link-row';
 import { EventRoomDangerActions } from './event-room-danger-actions';
@@ -23,7 +24,7 @@ import { EventRoomStatusBadge } from './event-room-status-badge';
 
 function KillSwitch({ room }: { room: MeetEventRoom }) {
   const t = useTranslations('meet-event-rooms');
-  const update = useUpdateEventRoomState(room.id);
+  const update = useUpdateEventRoom(room.slug);
   const id = `event-room-joins-${room.id}`;
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border border-destructive/30 p-4">
@@ -35,17 +36,18 @@ function KillSwitch({ room }: { room: MeetEventRoom }) {
       </div>
       <Switch
         id={id}
-        checked={room.joinsEnabled}
+        checked={room.enabled}
         disabled={update.isPending || room.archivedAt !== null}
-        onCheckedChange={(joinsEnabled) =>
+        onCheckedChange={(enabled) =>
           update.mutate(
-            { joinsEnabled },
+            { enabled },
             {
               onSuccess: () =>
-                toast.success(
-                  joinsEnabled ? t('joins_resumed') : t('joins_paused')
+                toast.success(enabled ? t('joins_resumed') : t('joins_paused')),
+              onError: (error) =>
+                toast.error(
+                  t(`mutation_errors.${eventRoomMutationMessage(error)}`)
                 ),
-              onError: () => toast.error(t('save_failed')),
             }
           )
         }
@@ -69,16 +71,16 @@ function DetailSkeleton() {
 }
 
 export function EventRoomDetailClient({
-  roomId,
+  slug,
   listHref,
 }: {
-  roomId: string;
+  slug: string;
   listHref: string;
 }) {
   const t = useTranslations('meet-event-rooms');
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const query = useEventRoom(roomId);
+  const query = useEventRoom(slug);
 
   if (query.isPending) return <DetailSkeleton />;
   if (query.isError)
@@ -105,7 +107,12 @@ export function EventRoomDetailClient({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={room.archivedAt !== null}
+            onClick={() => setEditing(true)}
+          >
             <Pencil className="h-4 w-4" />
             {t('edit')}
           </Button>
@@ -118,7 +125,7 @@ export function EventRoomDetailClient({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]">
         <EventRoomQr room={room} />
         <div className="min-w-0 space-y-4">
-          {room.shortUrl && (
+          {room.shortUrl.trim() && (
             <CopyLinkRow label={t('short_link')} url={room.shortUrl} />
           )}
           <CopyLinkRow label={t('join_link')} url={room.joinUrl} />

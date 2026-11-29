@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { MeetEventRoom } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 import { NextIntlClientProvider } from 'next-intl';
@@ -27,25 +27,31 @@ import { EventRoomsClient } from './event-rooms-client';
 
 const copy = en['meet-event-rooms'];
 const room: MeetEventRoom = {
-  id: 'room-1',
+  id: '0b7c2f7e-6d3c-4d55-8a41-8d6f1c1f4a10',
+  wsId: 'a65cebd7-3a8c-4883-a3d9-82f9703d652f',
   slug: 'edufest-meet',
-  title: 'EduFest main stage',
-  hosts: [{ userId: 'u1', displayName: 'An Nguyen', email: null }],
-  accessMode: 'link',
-  allowlist: [],
-  waitingRoom: false,
-  recording: true,
-  transcription: true,
-  mira: false,
-  defaultActivities: ['polls'],
-  pinnedQr: true,
-  capacity: 500,
-  joinsEnabled: true,
-  archivedAt: null,
+  meetingId: '8d7f2a52-41f4-4c4f-9e5a-1d4f3b6c2a10',
+  shortSlug: 'edufest-meet',
   shortUrl: 'https://ttr.gg/edufest-meet',
   joinUrl: 'https://tuturuuu.com/meet/e/edufest-meet',
+  title: 'EduFest main stage',
+  hostIds: ['1b4e28ba-2fa1-11d2-883f-0016d3cca427'],
+  coHostIds: [],
+  accessMode: 'signed_in',
+  allowlistUserIds: [],
+  waitingRoom: true,
+  recording: false,
+  transcription: false,
+  mira: false,
+  pinnedQr: false,
+  defaultActivities: ['polls'],
+  capacity: 80,
+  enabled: true,
+  archivedAt: null,
   createdAt: '2026-11-01T00:00:00Z',
   updatedAt: '2026-11-01T00:00:00Z',
+  createdBy: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
+  updatedBy: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
 };
 
 function show(ui: React.ReactNode) {
@@ -64,21 +70,51 @@ function show(ui: React.ReactNode) {
 describe('Event rooms admin', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('lists rooms with status, capacity and hosts', async () => {
-    api.list.mockResolvedValue({ rooms: [room] });
+  it('lists rooms by slug with status, capacity and host count', async () => {
+    api.list.mockResolvedValue({ rooms: [room], nextCursor: null });
     show(<EventRoomsClient baseHref="/internal/meet/event-rooms" />);
     expect(
       await screen.findByRole('link', { name: 'EduFest main stage' })
-    ).toHaveAttribute('href', '/internal/meet/event-rooms/room-1');
+    ).toHaveAttribute('href', '/internal/meet/event-rooms/edufest-meet');
     const table = within(screen.getByRole('table'));
     expect(table.getByText(copy.status_active)).toBeInTheDocument();
-    expect(table.getByText('500')).toBeInTheDocument();
-    expect(table.getByText('An Nguyen')).toBeInTheDocument();
-    expect(api.list).toHaveBeenCalledWith({ q: '', status: 'active' });
+    expect(table.getByText('80')).toBeInTheDocument();
+    expect(table.getByText('1 host')).toBeInTheDocument();
+    expect(api.list).toHaveBeenCalledWith({ after: null });
+    expect(
+      screen.queryByRole('button', { name: copy.load_more })
+    ).not.toBeInTheDocument();
+  });
+
+  it('loads the next page from the cursor', async () => {
+    const next = {
+      ...room,
+      id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+      slug: 'workshop-4',
+      title: 'Workshop 4',
+    };
+    api.list
+      .mockResolvedValueOnce({ rooms: [room], nextCursor: room.id })
+      .mockResolvedValueOnce({ rooms: [next], nextCursor: null });
+    show(<EventRoomsClient baseHref="/internal/meet/event-rooms" />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: copy.load_more })
+    );
+    expect(
+      await screen.findByRole('link', { name: 'Workshop 4' })
+    ).toBeInTheDocument();
+    expect(api.list).toHaveBeenLastCalledWith({ after: room.id });
+  });
+
+  it('asks for multi-factor verification when the API requires it', async () => {
+    api.list.mockRejectedValue(new InternalApiError('mfa_required', 403));
+    show(<EventRoomsClient baseHref="/internal/meet/event-rooms" />);
+    expect(await screen.findByText(copy.mfa_title)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('shows the access-denied state and no rooms when the API refuses', async () => {
-    api.list.mockRejectedValue(new InternalApiError('Forbidden', 403));
+    api.list.mockRejectedValue(new InternalApiError('forbidden', 403));
     show(<EventRoomsClient baseHref="/internal/meet/event-rooms" />);
     expect(await screen.findByText(copy.forbidden_title)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -86,10 +122,10 @@ describe('Event rooms admin', () => {
   });
 
   it('shows the access-denied state on the detail view', async () => {
-    api.get.mockRejectedValue(new InternalApiError('Unauthorized', 401));
+    api.get.mockRejectedValue(new InternalApiError('unauthorized', 401));
     show(
       <EventRoomDetailClient
-        roomId="room-1"
+        slug="edufest-meet"
         listHref="/internal/meet/event-rooms"
       />
     );
@@ -101,7 +137,7 @@ describe('Event rooms admin', () => {
     api.get.mockResolvedValue({ room });
     show(
       <EventRoomDetailClient
-        roomId="room-1"
+        slug="edufest-meet"
         listHref="/internal/meet/event-rooms"
       />
     );
@@ -113,10 +149,11 @@ describe('Event rooms admin', () => {
       screen.getByText(room.joinUrl, { selector: 'code' })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(room.shortUrl as string, { selector: 'code' })
+      screen.getByText(room.shortUrl, { selector: 'code' })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('switch', { name: copy.joins_enabled })
     ).toBeChecked();
+    expect(api.get).toHaveBeenCalledWith('edufest-meet');
   });
 });

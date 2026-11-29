@@ -3,45 +3,79 @@ import {
   withForwardedInternalApiAuth,
 } from '@tuturuuu/internal-api/client';
 import {
-  type MeetEventRoomJoinResolution,
-  meetEventRoomSlugSchema,
-  resolveMeetEventRoomJoin,
+  getMeetEventRoomJoin,
+  MEET_EVENT_ROOM_JOIN_REFUSALS,
+  type MeetEventRoomJoin,
+  type MeetEventRoomJoinRefusal,
+  meetEventRoomErrorCode,
 } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
+import { eventRoomSlug } from '@tuturuuu/utils/meet-event-room-contract';
 
 type HeaderAccessor = Pick<Headers, 'get'>;
 
+export type EventRoomJoinResolution =
+  | { status: 'ready'; callPath: string }
+  | {
+      [Status in MeetEventRoomJoinRefusal]: { status: Status };
+    }[MeetEventRoomJoinRefusal];
+
+export type EventRoomBlockedResolution = Exclude<
+  EventRoomJoinResolution,
+  { status: 'ready' } | { status: 'not_found' }
+>;
+
 export interface EventRoomJoinDependencies {
-  resolve: (
+  join: (
     slug: string,
     requestHeaders: HeaderAccessor
-  ) => Promise<MeetEventRoomJoinResolution>;
+  ) => Promise<MeetEventRoomJoin>;
 }
 
 const defaultDependencies: EventRoomJoinDependencies = {
-  resolve: (slug, requestHeaders) =>
-    resolveMeetEventRoomJoin(
-      slug,
-      withForwardedInternalApiAuth(requestHeaders)
-    ),
+  join: (slug, requestHeaders) =>
+    getMeetEventRoomJoin(slug, withForwardedInternalApiAuth(requestHeaders)),
 };
 
+/** Status each refusal must arrive with; anything else is a failure. */
+const REFUSAL_STATUS: Record<MeetEventRoomJoinRefusal, number> = {
+  feature_disabled: 503,
+  not_found: 404,
+  room_archived: 410,
+  room_disabled: 410,
+  sign_in_required: 401,
+  access_denied: 403,
+};
+
+const CALL_PATH = /^\/r\/[A-Za-z0-9_-]+$/u;
+
+function refusal(error: unknown): MeetEventRoomJoinRefusal | null {
+  if (!(error instanceof InternalApiError)) return null;
+  const code = meetEventRoomErrorCode(error);
+  const match = MEET_EVENT_ROOM_JOIN_REFUSALS.find((item) => item === code);
+  if (match && REFUSAL_STATUS[match] === error.status) return match;
+  return error.status === 404 ? 'not_found' : null;
+}
+
 /**
- * Resolves an event room slug for the current viewer. Malformed slugs and a
- * missing room both settle as `not_found`; other failures propagate to the
- * route error boundary.
+ * Resolves an event room slug for the current viewer. A malformed slug settles
+ * as `not_found` without a request. Unexpected failures, including
+ * `503 unavailable`, propagate to the route error boundary.
  */
 export async function resolveEventRoomJoin(
   slug: string,
   requestHeaders: HeaderAccessor,
   dependencies: EventRoomJoinDependencies = defaultDependencies
-): Promise<MeetEventRoomJoinResolution> {
-  const parsed = meetEventRoomSlugSchema.safeParse(slug);
-  if (!parsed.success || parsed.data !== slug) return { status: 'not_found' };
+): Promise<EventRoomJoinResolution> {
+  const parsed = eventRoomSlug.safeParse(slug);
+  if (!parsed.success) return { status: 'not_found' };
   try {
-    return await dependencies.resolve(parsed.data, requestHeaders);
+    const room = await dependencies.join(parsed.data, requestHeaders);
+    if (!CALL_PATH.test(room.callPath))
+      throw new Error('Event room join returned an invalid call path');
+    return { status: 'ready', callPath: room.callPath };
   } catch (error) {
-    if (error instanceof InternalApiError && error.status === 404)
-      return { status: 'not_found' };
+    const status = refusal(error);
+    if (status) return { status };
     throw error;
   }
 }

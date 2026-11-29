@@ -17,9 +17,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Persistent event link (`/e/<slug>`). A joinable room hands off to the
- * normal room flow at `/r/<code>`, which owns guest admission, waiting room
- * and device checks; every other outcome renders a settled state here.
+ * Persistent event link (`/e/<slug>`). A joinable room hands off to its call
+ * path (`/r/<meetingId>`), which owns guest admission, waiting room and device
+ * checks; every other outcome renders a settled state here.
  */
 export default async function EventRoomPage({ params }: EventRoomPageProps) {
   await connection();
@@ -28,9 +28,7 @@ export default async function EventRoomPage({ params }: EventRoomPageProps) {
 
   if (resolution.status === 'not_found') notFound();
   if (resolution.status === 'ready')
-    redirect(
-      meetLocalePath(locale, `/r/${encodeURIComponent(resolution.roomCode)}`)
-    );
+    redirect(meetLocalePath(locale, resolution.callPath));
 
   return (
     <EventRoomJoinState

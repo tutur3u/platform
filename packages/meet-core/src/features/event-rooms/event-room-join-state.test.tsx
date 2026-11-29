@@ -29,12 +29,11 @@ afterEach(cleanup);
 
 describe('EventRoomJoinState', () => {
   it('tells guests an archived event has ended without a join action', () => {
-    show({ status: 'archived', title: 'EduFest main stage' });
+    show({ status: 'room_archived' });
     expect(
       screen.getByRole('heading', { name: copy.archived_title })
     ).toBeTruthy();
     expect(screen.getByText(copy.archived_hint)).toBeTruthy();
-    expect(screen.getByText('EduFest main stage')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: copy.go_to_meet }).getAttribute('href')
     ).toBe('/');
@@ -42,7 +41,7 @@ describe('EventRoomJoinState', () => {
   });
 
   it('shows the archived state in Vietnamese', () => {
-    show({ status: 'archived', title: 'EduFest' }, 'vi');
+    show({ status: 'room_archived' }, 'vi');
     expect(
       screen.getByRole('heading', {
         name: vietnamese.meet.event_rooms.archived_title,
@@ -51,31 +50,29 @@ describe('EventRoomJoinState', () => {
   });
 
   it('asks signed-out viewers to sign in and returns them to the event link', () => {
-    show({ status: 'sign_in_required', title: 'EduFest' });
+    show({ status: 'sign_in_required' });
     expect(
       screen.getByRole('link', { name: copy.sign_in }).getAttribute('href')
     ).toBe('/login?next=%2Fe%2Fedufest-meet');
   });
 
-  it('names the signed-in account that is not on the allowlist', () => {
-    show({
-      status: 'not_allowlisted',
-      title: 'EduFest',
-      email: 'guest@example.com',
-    });
+  it('offers another account when the signed-in account is not allowed', () => {
+    show({ status: 'access_denied' });
     expect(
       screen.getByRole('heading', { name: copy.not_allowlisted_title })
     ).toBeTruthy();
-    expect(screen.getByText(/guest@example\.com/)).toBeTruthy();
     expect(
       screen.getByRole('link', { name: copy.switch_account })
     ).toBeTruthy();
   });
 
-  it('offers a retry while joins are paused', () => {
-    show({ status: 'paused', title: 'EduFest' });
-    expect(
-      screen.getByRole('link', { name: copy.retry }).getAttribute('href')
-    ).toBe('/e/edufest-meet');
+  it('offers a retry while joins are paused or event rooms are off', () => {
+    for (const status of ['room_disabled', 'feature_disabled'] as const) {
+      show({ status });
+      expect(
+        screen.getByRole('link', { name: copy.retry }).getAttribute('href')
+      ).toBe('/e/edufest-meet');
+      cleanup();
+    }
   });
 });

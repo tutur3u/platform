@@ -8,19 +8,14 @@ import { headers } from './request-context';
 
 /**
  * Page model for a persistent event link (`/e/<slug>`). A joinable room
- * redirects into the normal `/r/<code>` flow; blocked outcomes render a
+ * redirects to its call path (`/r/<meetingId>`); blocked outcomes render a
  * settled state.
  */
 export async function eventRoomModel(slug: string, locale: string) {
   const resolution = await resolveEventRoomJoin(slug, await headers());
   if (resolution.status === 'not_found') throw notFound();
   if (resolution.status === 'ready')
-    throw redirect({
-      href: meetLocalePath(
-        locale,
-        `/r/${encodeURIComponent(resolution.roomCode)}`
-      ),
-    });
+    throw redirect({ href: meetLocalePath(locale, resolution.callPath) });
   return {
     kind: 'event-room' as const,
     resolution,

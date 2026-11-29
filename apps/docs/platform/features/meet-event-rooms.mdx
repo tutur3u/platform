@@ -63,6 +63,24 @@ Meet's shareable path is `https://tuturuuu.com/meet/e/{slug}`. The join page use
 
 Link access uses Meet's guest identity and verification flow. Verification is required by default and when policy lookup fails. Verified root staff can inspect overrides via the Admin app's `GET /api/v1/infrastructure/guest-verification?product=meet`. Override records have `active`, `revoked`, or `expired` status and an `expiresAt` timestamp. Overrides last two hours by default and accept durations from five minutes to 24 hours. Ordinary signed guest sessions are valid for up to 12 hours and are scoped to the meeting ID.
 
+## Admin console
+
+Platform admins manage event rooms in Admin under **Meet**, **Event rooms** (`/{wsId}/meet/event-rooms`). Everyone else gets the standard not-found page, and the navigation group is hidden. When the API refuses a request, the console shows an access-denied state, or a verification prompt for `mfa_required`, and no room data.
+
+| Rule | Decision |
+| --- | --- |
+| List | Pages of 50 rooms with **Load more**. Search and the Active, Paused, Archived and All filter apply to the loaded rooms. Rooms link to their detail view by slug. |
+| Create | Requires an owning workspace, picked from the admin's workspaces, a title, a slug and at least one host. The slug is suggested from the title (diacritics removed). Defaults match the API. `slug_taken`, `alias_conflict` and `alias_not_found` mark the slug or short link field; other errors show their own message. |
+| Edit | The owning workspace, slug and short link cannot change. Saving sends only edited settings; an unchanged form closes without a request. Archived rooms cannot be edited. |
+| People | Hosts, co-hosts and the allowlist take account UUIDs, pasted one or many at a time. |
+| QR code | Encodes `shortUrl`, falling back to `joinUrl` if the short link is blank. PNG (2048 px) and SVG downloads use the same link. Modules stay black on white in both themes. |
+| Accepting joins | Sets `enabled`. Turning it off stops the room; people in the call are disconnected when its policy lease next renews. |
+| Archive and delete | Each needs a confirmation. Archive is permanent and has no restore. |
+
+## Join page
+
+`/e/{slug}` in Meet is public, so each room decides its own access. The page calls the join endpoint with the viewer's session and redirects a joinable room to its `callPath` (`/r/{meetingId}`), which owns guest admission, the waiting room and device checks. A `callPath` outside `/r/` is treated as a failure. Refusals render in the endpoint's order: `feature_disabled` (unavailable, with retry), `not_found` (not-found page), `room_archived` (event ended), `room_disabled` (joins paused, with retry), `sign_in_required` (sign-in link that returns to the event) and `access_denied` (not on the guest list, with a switch-account link). A malformed or reserved slug shows not-found without a request. `503 unavailable` goes to the error page.
+
 ## Operate an event room
 
 Sign in to `ttr` with a platform-admin session. Use `--json` for scripts and `--dry-run` to check a proposed mutation. Every committed change records the acting account and action in the event room audit table.
@@ -92,6 +110,10 @@ Recording, transcription, and Mira settings gate eligibility for those features.
 
 ## Regression coverage
 
+- Admin console form rules, payloads and list, detail and access states: `apps/admin/src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/_lib/event-room-form-schema.test.ts` and `.../_components/event-rooms-client.test.tsx`
+- QR destination: `.../_components/event-room-qr.test.tsx`
+- Client routes and error codes: `packages/internal-api/src/infrastructure/meet-event-rooms.test.ts`
+- Join resolution order and states: `packages/meet-core/src/features/event-rooms/*.test.ts(x)`
 - [Workspace ownership, database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)
 - [Admin authorization and feature flag](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/route.test.ts)
 - [People lookup authorization, rate limiting, and response fields](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/people.test.ts)

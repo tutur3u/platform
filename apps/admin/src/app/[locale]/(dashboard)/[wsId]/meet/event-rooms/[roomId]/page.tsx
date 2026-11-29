@@ -19,7 +19,7 @@ export default async function MeetEventRoomPage({ params }: Props) {
 
   return (
     <EventRoomDetailClient
-      roomId={roomId}
+      slug={roomId}
       listHref={`/${wsId}/meet/event-rooms`}
     />
   );

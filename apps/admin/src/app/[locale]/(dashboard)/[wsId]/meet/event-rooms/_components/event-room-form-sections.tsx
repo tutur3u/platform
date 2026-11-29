@@ -1,9 +1,5 @@
 'use client';
 
-import {
-  MEET_EVENT_ROOM_ACCESS_MODES,
-  MEET_EVENT_ROOM_ACTIVITIES,
-} from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import {
   FormControl,
@@ -23,9 +19,14 @@ import {
 import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { type Control, useWatch } from 'react-hook-form';
-import type { EventRoomFormValues } from '../_lib/event-room-form-schema';
-import { AllowlistEditor } from './allowlist-editor';
-import { HostPicker } from './host-picker';
+import {
+  EVENT_ROOM_ACCESS_MODES,
+  EVENT_ROOM_ACTIVITIES,
+  EVENT_ROOM_ALLOWLIST_MAX,
+  EVENT_ROOM_PEOPLE_MAX,
+  type EventRoomFormValues,
+} from '../_lib/event-room-form-schema';
+import { AccountIdListEditor } from './account-id-list-editor';
 import { LocalizedFormMessage } from './localized-form-message';
 
 const TOGGLES = [
@@ -35,6 +36,8 @@ const TOGGLES = [
   'mira',
   'pinnedQr',
 ] as const;
+
+const PEOPLE = ['hostIds', 'coHostIds'] as const;
 
 export function EventRoomFormSections({
   control,
@@ -60,7 +63,7 @@ export function EventRoomFormSections({
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {MEET_EVENT_ROOM_ACCESS_MODES.map((mode) => (
+                  {EVENT_ROOM_ACCESS_MODES.map((mode) => (
                     <SelectItem key={mode} value={mode}>
                       {t(`access_${mode}`)}
                     </SelectItem>
@@ -77,41 +80,48 @@ export function EventRoomFormSections({
             <FormItem>
               <FormLabel>{t('field_capacity')}</FormLabel>
               <FormControl>
-                <Input
-                  {...field}
-                  inputMode="numeric"
-                  placeholder={t('capacity_placeholder')}
-                />
+                <Input {...field} inputMode="numeric" />
               </FormControl>
+              <FormDescription>{t('capacity_hint')}</FormDescription>
               <LocalizedFormMessage />
             </FormItem>
           )}
         />
       </div>
-      <FormField
-        control={control}
-        name="hosts"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>{t('field_hosts')}</FormLabel>
-            <HostPicker
-              id="event-room-hosts"
-              value={field.value}
-              onChange={field.onChange}
-            />
-            <LocalizedFormMessage />
-          </FormItem>
-        )}
-      />
+      {PEOPLE.map((name) => (
+        <FormField
+          key={name}
+          control={control}
+          name={name}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel htmlFor={`event-room-${name}`}>
+                {t(`field_${name}`)}
+              </FormLabel>
+              <AccountIdListEditor
+                id={`event-room-${name}`}
+                max={EVENT_ROOM_PEOPLE_MAX}
+                value={field.value}
+                onChange={field.onChange}
+              />
+              <LocalizedFormMessage />
+            </FormItem>
+          )}
+        />
+      ))}
       {accessMode === 'allowlist' && (
         <FormField
           control={control}
-          name="allowlist"
+          name="allowlistUserIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{t('field_allowlist')}</FormLabel>
-              <AllowlistEditor
+              <FormLabel htmlFor="event-room-allowlist">
+                {t('field_allowlist')}
+              </FormLabel>
+              <FormDescription>{t('allowlist_hint')}</FormDescription>
+              <AccountIdListEditor
                 id="event-room-allowlist"
+                max={EVENT_ROOM_ALLOWLIST_MAX}
                 value={field.value}
                 onChange={field.onChange}
               />
@@ -153,7 +163,7 @@ export function EventRoomFormSections({
                 {t('field_activities')}
               </legend>
               <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {MEET_EVENT_ROOM_ACTIVITIES.map((activity) => {
+                {EVENT_ROOM_ACTIVITIES.map((activity) => {
                   const id = `event-room-activity-${activity}`;
                   const checked = field.value.includes(activity);
                   return (

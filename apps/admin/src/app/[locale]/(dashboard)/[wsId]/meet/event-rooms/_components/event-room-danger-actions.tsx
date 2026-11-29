@@ -1,6 +1,6 @@
 'use client';
 
-import { Archive, ArchiveRestore, Trash2 } from '@tuturuuu/icons';
+import { Archive, Trash2 } from '@tuturuuu/icons';
 import type { MeetEventRoom } from '@tuturuuu/internal-api/infrastructure/meet-event-rooms';
 import {
   AlertDialog,
@@ -18,8 +18,9 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import {
+  eventRoomMutationMessage,
+  useArchiveEventRoom,
   useDeleteEventRoom,
-  useUpdateEventRoomState,
 } from '../_lib/event-room-queries';
 
 function ConfirmAction({
@@ -67,7 +68,7 @@ function ConfirmAction({
   );
 }
 
-/** Archive or restore, and delete, each behind a confirmation. */
+/** Archive (permanent; the slug stays reserved) and delete, each confirmed. */
 export function EventRoomDangerActions({
   room,
   onDeleted,
@@ -76,42 +77,33 @@ export function EventRoomDangerActions({
   onDeleted: () => void;
 }) {
   const t = useTranslations('meet-event-rooms');
-  const update = useUpdateEventRoomState(room.id);
-  const remove = useDeleteEventRoom(room.id);
-  const archived = room.archivedAt !== null;
-
-  const setArchived = (next: boolean) =>
-    update.mutate(
-      { archived: next },
-      {
-        onSuccess: () => toast.success(next ? t('archived') : t('restored')),
-        onError: () => toast.error(t('save_failed')),
-      }
-    );
+  const archive = useArchiveEventRoom(room.slug);
+  const remove = useDeleteEventRoom(room.slug);
+  const failed = (error: unknown) =>
+    toast.error(t(`mutation_errors.${eventRoomMutationMessage(error)}`));
 
   return (
     <div className="flex flex-wrap gap-2">
-      <ConfirmAction
-        trigger={
-          <Button size="sm" variant="outline" disabled={update.isPending}>
-            {archived ? (
-              <ArchiveRestore className="h-4 w-4" />
-            ) : (
+      {room.archivedAt === null && (
+        <ConfirmAction
+          trigger={
+            <Button size="sm" variant="outline" disabled={archive.isPending}>
               <Archive className="h-4 w-4" />
-            )}
-            {archived ? t('restore') : t('archive')}
-          </Button>
-        }
-        title={archived ? t('restore_title') : t('archive_title')}
-        description={
-          archived
-            ? t('restore_description', { title: room.title })
-            : t('archive_description', { title: room.title })
-        }
-        confirmLabel={archived ? t('restore') : t('archive')}
-        pending={update.isPending}
-        onConfirm={() => setArchived(!archived)}
-      />
+              {t('archive')}
+            </Button>
+          }
+          title={t('archive_title')}
+          description={t('archive_description', { title: room.title })}
+          confirmLabel={t('archive')}
+          pending={archive.isPending}
+          onConfirm={() =>
+            archive.mutate(undefined, {
+              onSuccess: () => toast.success(t('archived')),
+              onError: failed,
+            })
+          }
+        />
+      )}
       <ConfirmAction
         trigger={
           <Button size="sm" variant="destructive" disabled={remove.isPending}>
@@ -130,7 +122,7 @@ export function EventRoomDangerActions({
               toast.success(t('deleted'));
               onDeleted();
             },
-            onError: () => toast.error(t('save_failed')),
+            onError: failed,
           })
         }
       />

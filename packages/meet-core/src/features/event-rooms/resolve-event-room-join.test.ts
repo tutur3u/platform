@@ -6,45 +6,73 @@ import {
 } from './resolve-event-room-join';
 
 const requestHeaders = new Headers({ cookie: 'session=1' });
+const meetingId = '8d7f2a52-41f4-4c4f-9e5a-1d4f3b6c2a10';
 
 describe('resolveEventRoomJoin', () => {
-  it.each(['EduFest', 'edu--fest', 'ab', 'edu%2Ffest', '-edufest'])(
-    'settles malformed slug %s as not found without a request',
+  it.each(['EduFest', 'edu--fest', 'ab', 'edu%2Ffest', '-edufest', 'admin'])(
+    'settles malformed or reserved slug %s without a request',
     async (slug) => {
-      const resolve = vi.fn();
+      const join = vi.fn();
       await expect(
-        resolveEventRoomJoin(slug, requestHeaders, { resolve })
+        resolveEventRoomJoin(slug, requestHeaders, { join })
       ).resolves.toEqual({ status: 'not_found' });
-      expect(resolve).not.toHaveBeenCalled();
+      expect(join).not.toHaveBeenCalled();
     }
   );
 
-  it('passes the viewer headers and returns the resolution', async () => {
-    const resolve = vi
-      .fn()
-      .mockResolvedValue({ status: 'archived', title: 'EduFest' });
+  it('passes the viewer headers and returns the call path', async () => {
+    const join = vi.fn().mockResolvedValue({
+      slug: 'edufest-meet',
+      title: 'EduFest',
+      accessMode: 'signed_in',
+      meetingId,
+      callPath: `/r/${meetingId}`,
+    });
     await expect(
-      resolveEventRoomJoin('edufest-meet', requestHeaders, { resolve })
-    ).resolves.toEqual({ status: 'archived', title: 'EduFest' });
-    expect(resolve).toHaveBeenCalledWith('edufest-meet', requestHeaders);
+      resolveEventRoomJoin('edufest-meet', requestHeaders, { join })
+    ).resolves.toEqual({ status: 'ready', callPath: `/r/${meetingId}` });
+    expect(join).toHaveBeenCalledWith('edufest-meet', requestHeaders);
   });
 
-  it('maps an API 404 to not found', async () => {
-    const resolve = vi
-      .fn()
-      .mockRejectedValue(new InternalApiError('Not found', 404));
+  it('refuses a call path outside the Meet room route', async () => {
+    const join = vi.fn().mockResolvedValue({
+      slug: 'edufest-meet',
+      title: 'EduFest',
+      accessMode: 'link',
+      meetingId,
+      callPath: '//evil.example/r/x',
+    });
     await expect(
-      resolveEventRoomJoin('edufest-meet', requestHeaders, { resolve })
-    ).resolves.toEqual({ status: 'not_found' });
+      resolveEventRoomJoin('edufest-meet', requestHeaders, { join })
+    ).rejects.toThrow('invalid call path');
   });
 
-  it('propagates other failures to the error boundary', async () => {
-    const failure = new InternalApiError('Unavailable', 503);
+  it.each([
+    [503, 'feature_disabled'],
+    [404, 'not_found'],
+    [410, 'room_archived'],
+    [410, 'room_disabled'],
+    [401, 'sign_in_required'],
+    [403, 'access_denied'],
+  ] as const)('maps %i %s to its settled state', async (status, code) => {
+    const join = vi.fn().mockRejectedValue(new InternalApiError(code, status));
     await expect(
-      resolveEventRoomJoin('edufest-meet', requestHeaders, {
-        resolve: vi.fn().mockRejectedValue(failure),
-      })
-    ).rejects.toBe(failure);
+      resolveEventRoomJoin('edufest-meet', requestHeaders, { join })
+    ).resolves.toEqual({ status: code });
+  });
+
+  it('propagates unavailable and mismatched failures', async () => {
+    for (const failure of [
+      new InternalApiError('unavailable', 503),
+      new InternalApiError('room_archived', 500),
+      new Error('network'),
+    ]) {
+      await expect(
+        resolveEventRoomJoin('edufest-meet', requestHeaders, {
+          join: vi.fn().mockRejectedValue(failure),
+        })
+      ).rejects.toBe(failure);
+    }
   });
 
   it('builds locale-aware Meet paths', () => {

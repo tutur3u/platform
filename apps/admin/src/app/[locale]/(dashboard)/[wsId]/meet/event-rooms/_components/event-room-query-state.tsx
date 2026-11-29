@@ -4,7 +4,7 @@ import { ShieldAlert, TriangleAlert } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Empty } from '@tuturuuu/ui/empty';
 import { useTranslations } from 'next-intl';
-import { isEventRoomAccessError } from '../_lib/event-room-queries';
+import { eventRoomAccessDenial } from '../_lib/event-room-queries';
 
 /** Settled failure for an event room query: denied or retryable error. */
 export function EventRoomQueryError({
@@ -15,15 +15,18 @@ export function EventRoomQueryError({
   onRetry: () => void;
 }) {
   const t = useTranslations('meet-event-rooms');
-  if (isEventRoomAccessError(error))
+  const denial = eventRoomAccessDenial(error);
+  if (denial)
     return (
       <Empty
         announce
         dashed
         headingLevel={2}
         icon={ShieldAlert}
-        title={t('forbidden_title')}
-        description={t('forbidden_description')}
+        title={t(denial === 'mfa' ? 'mfa_title' : 'forbidden_title')}
+        description={t(
+          denial === 'mfa' ? 'mfa_description' : 'forbidden_description'
+        )}
       />
     );
   return (

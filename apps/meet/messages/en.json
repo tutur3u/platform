@@ -6536,8 +6536,7 @@
       "archived_hint": "This event room is archived and no longer accepts joins.",
       "archived_title": "This event has ended",
       "go_to_meet": "Go to Meet",
-      "not_allowlisted_hint": "This event room is limited to invited guests. Ask the organizer to add you.",
-      "not_allowlisted_hint_email": "You are signed in as {email}, which is not on the guest list. Ask the organizer to add you.",
+      "not_allowlisted_hint": "This event is limited to invited guests. Ask the organizer to add your account, or sign in with another one.",
       "not_allowlisted_title": "You are not on the guest list",
       "paused_hint": "The organizer has paused new joins. Try again shortly.",
       "paused_title": "Joins are paused",
@@ -6545,7 +6544,9 @@
       "sign_in": "Sign in to join",
       "sign_in_hint": "This event room is open to signed-in Tuturuuu accounts.",
       "sign_in_title": "Sign in to join this event",
-      "switch_account": "Use another account"
+      "switch_account": "Use another account",
+      "unavailable_hint": "Event rooms are turned off right now. Try again later.",
+      "unavailable_title": "Event rooms are unavailable"
     },
     "legacy_recorder": {
       "loading_recordings": "Loading recordings",
