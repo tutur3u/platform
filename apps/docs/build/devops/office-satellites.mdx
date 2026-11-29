@@ -29,7 +29,10 @@ The regression belongs alongside the Documents entry test in
    scripts matching `apps/wiki/package.json`. Run `bun add` in the target
    workspace for the dependencies used by its editor, its shared
    `internal-api` client and the Start runtime. Commit the resulting root
-   `bun.lock` delta. Copy `tsconfig.json`, `tsconfig.cloudflare.json`,
+   `bun.lock` delta. Copy `.gitignore`, `env.example` and `README.md` from
+   `apps/wiki` and replace the hosts, profile variable, auth key,
+   workspace paths and validation commands for the new app. Copy
+   `tsconfig.json`, `tsconfig.cloudflare.json`,
    `vitest.config.mts`, `src/i18n/request.ts` and `src/i18n/routing.ts`. Supply
    matching `messages/en.json` and `messages/vi.json` keys and placeholders.
    Copy the shared shell namespaces in `src/i18n/shell-messages/`. Adapt
@@ -118,15 +121,20 @@ The regression belongs alongside the Documents entry test in
   Append the app after existing launcher entries so their navigation order
   stays stable. Add its preview mission to `packages/utils/src/onboarding.ts`
   and its local origin to the assertions in
-  `packages/utils/src/__tests__/app-url.test.ts`.
+  `packages/utils/src/__tests__/app-url.test.ts`. Add the active-mount and
+  fallback URL cases in `packages/utils/src/launchable-apps.test.ts`.
 - Extend `apps/web/src/lib/office-legacy-redirect.ts` with the app's legacy
   path and an active-mount check. Map `/{wsId}/documents/**` to
   `/docs/{wsId}/**`, `/{wsId}/office/slides/**` to `/slides/{wsId}/**` and
   `/{wsId}/office/sheets/**` to `/sheets/{wsId}/**`. Keep the tail, encoded
   query and app-first explicit locale. Scope compatibility redirects to
-  GET and HEAD. The existing Web UI is the rollback target before admission.
-  Retire the duplicate workspace UI after the cutover has stabilized, keeping
-  compatibility route shapes and redirects.
+  GET and HEAD. Invoke the redirect from
+  `apps/web/src/lib/public-page-proxy.ts` after any public-share exceptions.
+  Cover the legacy URL and query in
+  `apps/web/src/lib/office-legacy-redirect.test.ts`. The existing Web UI
+  is the rollback target before admission. Retire the duplicate workspace
+  UI after the cutover has stabilized, keeping compatibility route shapes
+  and redirects.
 - Extend the gateway's locale-root aliases in `apps/gateway/src/worker.ts`
   and `apps/gateway/src/office-mount.test.ts`. Use distinct exact path
   exclusions in `apps/gateway/src/mount-web-paths.ts` for any Web-owned
@@ -136,9 +144,12 @@ The regression belongs alongside the Documents entry test in
   locale in compatibility redirects, navigation and launcher URLs. A mount is
   active only when the gateway has both its exact/nested paths and binding.
 - Regenerate the app bridge registries and the repo's route and documentation
-  inventories. Update the product decisions in `apps/docs/platform/features`
-  with the new routes and compatibility ownership. Link the route, permission
-  and share regression coverage.
+  inventories. Update `apps/docs/platform/features/docs-markdown.mdx` for
+  Docs and `apps/docs/platform/features/office-editors.mdx` for Slides and
+  Sheets with the new routes, compatibility ownership and links to the
+  route, permission and share tests. Update
+  `apps/docs/platform/architecture/satellite-apps.mdx` and add any new
+  docs page to `apps/docs/docs.json`.
 
   ```bash
   bun run --cwd apps/api generate
@@ -204,7 +215,8 @@ The regression belongs alongside the Documents entry test in
   `MOUNT_SHEETS` to its Worker. Derive
   `NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS` using
   `scripts/active-app-mounts.mjs` after the binding passes acceptance.
-  Register a pending Web mount there if Web and the gateway publish in
-  different steps. Verify the live list with `--live <version.json>`.
+  Add each base to `PENDING_WEB_MOUNTS` if Web and the gateway publish in
+  different steps, then remove it after signed-in acceptance. Verify the
+  live list with `--live <version.json>`.
   Follow the [native Start runbook](/build/devops/native-start-migration)
   for artifact acceptance, activation and rollback.
