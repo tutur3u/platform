@@ -522,7 +522,7 @@ describe('chat google new route', () => {
     }
   );
 
-  it('waits for initial-message persistence and preserves the default model', async () => {
+  it('waits for initial-message persistence and persists the platform default model', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const single = vi.fn().mockResolvedValue({ data: { id }, error: null });
     const insert = vi
@@ -559,7 +559,7 @@ describe('chat google new route', () => {
       id: undefined,
       title: 'hello',
       creator_id: 'user-1',
-      model: 'gemini-3.1-flash-lite',
+      model: 'gemini-3.5-flash-lite',
     });
     finishWrite({ error: null });
     expect((await response).status).toBe(200);

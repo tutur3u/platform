@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import type { WorkspaceProductTier } from '@tuturuuu/types/db';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -36,7 +37,7 @@ function getFallbackDefaultModels(tier: WorkspaceProductTier) {
       tier === 'FREE'
         ? 'google/imagen-4.0-fast-generate-001'
         : 'google/imagen-4.0-generate-001',
-    defaultLanguageModel: 'google/gemini-3.1-flash-lite',
+    defaultLanguageModel: PLATFORM_LANGUAGE_MODEL_ID,
   };
 }
 

@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { google } from '@ai-sdk/google';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
 import { withAiMemory } from '@tuturuuu/ai/memory';
@@ -60,7 +61,7 @@ ${JSON.stringify(viMessages, null, 2)}`;
       model: await withAiMemory({
         addMemory: 'never',
         customId: `translation-${Date.now()}`,
-        model: google('gemini-3.1-flash-lite'),
+        model: google(PLATFORM_LANGUAGE_MODEL_NAME),
         product: 'ai_chat',
         source: 'translation_admin_api',
         surface: 'translation_admin_api',

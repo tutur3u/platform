@@ -15,9 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-const bodyDefaults = z.looseObject({
-  model: z.string().default('google/gemini-3.1-flash-lite'),
-});
+const bodySchema = z.looseObject({ model: z.string().optional() });
 
 export const POST = withSessionAuth(
   async (request, auth) => {
@@ -31,7 +29,7 @@ export const POST = withSessionAuth(
       return NextResponse.json({ error }, { status: body.status });
     }
 
-    const parsed = bodyDefaults.safeParse(
+    const parsed = bodySchema.safeParse(
       await new Response(body.text).json().catch(() => null)
     );
     if (!parsed.success) {

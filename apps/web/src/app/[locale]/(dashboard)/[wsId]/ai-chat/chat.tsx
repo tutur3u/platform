@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  PLATFORM_LANGUAGE_MODEL_ID,
+  PLATFORM_LANGUAGE_MODEL_NAME,
+} from '@tuturuuu/utils/ai-model-defaults';
 import { DefaultChatTransport } from '@tuturuuu/ai/core';
 import { useChat } from '@tuturuuu/ai/react';
 import type { UIMessage } from '@tuturuuu/ai/types';
@@ -30,8 +34,8 @@ export interface ChatProps extends React.ComponentProps<'div'> {
 }
 
 const DEFAULT_MODEL: AIModelUI = {
-  value: 'google/gemini-3.1-flash-lite',
-  label: 'gemini-3.1-flash-lite',
+  value: PLATFORM_LANGUAGE_MODEL_ID,
+  label: PLATFORM_LANGUAGE_MODEL_NAME,
   provider: 'google',
 };
 
@@ -75,7 +79,7 @@ export default function Chat({
     transport: new DefaultChatTransport({
       api:
         chat?.model || model?.value
-          ? `/api/ai/chat/${extractProvider(chat?.model ?? model?.value ?? 'google/gemini-3.1-flash-lite')}`
+          ? `/api/ai/chat/${extractProvider(chat?.model ?? model?.value ?? PLATFORM_LANGUAGE_MODEL_ID)}`
           : undefined,
       credentials: 'include',
       headers: { 'Custom-Header': 'value' },

@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import { matchesAllowedModel } from '@tuturuuu/ai/credits/model-mapping';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -6,19 +7,19 @@ import { authorizeAiCreditsAdminRequest } from '../access';
 const PLAN_DEFAULT_MODELS = {
   ENTERPRISE: {
     default_image_model: 'google/imagen-4.0-generate-001',
-    default_language_model: 'google/gemini-3.1-flash-lite',
+    default_language_model: PLATFORM_LANGUAGE_MODEL_ID,
   },
   FREE: {
     default_image_model: 'google/imagen-4.0-fast-generate-001',
-    default_language_model: 'google/gemini-3.1-flash-lite',
+    default_language_model: PLATFORM_LANGUAGE_MODEL_ID,
   },
   PLUS: {
     default_image_model: 'google/imagen-4.0-generate-001',
-    default_language_model: 'google/gemini-3.1-flash-lite',
+    default_language_model: PLATFORM_LANGUAGE_MODEL_ID,
   },
   PRO: {
     default_image_model: 'google/imagen-4.0-generate-001',
-    default_language_model: 'google/gemini-3.1-flash-lite',
+    default_language_model: PLATFORM_LANGUAGE_MODEL_ID,
   },
 } as const;
 

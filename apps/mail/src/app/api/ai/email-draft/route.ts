@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { safeErrorFields } from '@/lib/mail/log-safety';
 import { google } from '@ai-sdk/google';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
@@ -142,7 +143,7 @@ Generate the email with a compelling subject line and well-crafted content.`;
     const result = await generateObject({
       model: await withAiMemory({
         customId: `email-draft-${Date.now()}`,
-        model: google('gemini-3.1-flash-lite'),
+        model: google(PLATFORM_LANGUAGE_MODEL_NAME),
         product: 'ai_chat',
         source: 'email_draft',
         surface: 'email_draft',

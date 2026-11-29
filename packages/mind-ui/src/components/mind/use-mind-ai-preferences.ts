@@ -3,10 +3,7 @@
 import { normalizeStableModelId } from '@tuturuuu/ai/credits/model-mapping';
 import type { AIModelUI } from '@tuturuuu/types';
 import { useEffect, useState } from 'react';
-import {
-  INITIAL_MIND_AI_MODEL,
-  type MindAiThinkingMode,
-} from './mind-ai-options';
+import type { MindAiThinkingMode } from './mind-ai-options';
 
 export type MindAiCreditSource = 'personal' | 'workspace';
 
@@ -14,8 +11,8 @@ const MODEL_STORAGE_KEY_PREFIX = 'mind:ai-model:';
 const THINKING_STORAGE_KEY_PREFIX = 'mind:ai-thinking-mode:';
 const CREDIT_SOURCE_STORAGE_KEY_PREFIX = 'mind:ai-credit-source:';
 
-function modelFromStorage(value: string | null): AIModelUI {
-  if (!value) return INITIAL_MIND_AI_MODEL;
+function modelFromStorage(value: string | null): AIModelUI | null {
+  if (!value) return null;
 
   try {
     const parsed = JSON.parse(value) as Partial<AIModelUI>;
@@ -36,10 +33,10 @@ function modelFromStorage(value: string | null): AIModelUI {
       };
     }
   } catch {
-    return INITIAL_MIND_AI_MODEL;
+    return null;
   }
 
-  return INITIAL_MIND_AI_MODEL;
+  return null;
 }
 
 function thinkingModeFromStorage(value: string | null): MindAiThinkingMode {
@@ -51,7 +48,7 @@ function creditSourceFromStorage(value: string | null): MindAiCreditSource {
 }
 
 export function useMindAiPreferences(wsId: string) {
-  const [model, setModel] = useState<AIModelUI>(INITIAL_MIND_AI_MODEL);
+  const [model, setModel] = useState<AIModelUI | null>(null);
   const [thinkingMode, setThinkingMode] = useState<MindAiThinkingMode>('fast');
   const [creditSource, setCreditSource] =
     useState<MindAiCreditSource>('workspace');
@@ -77,7 +74,7 @@ export function useMindAiPreferences(wsId: string) {
   }, [wsId]);
 
   useEffect(() => {
-    if (restoredWsId !== wsId) return;
+    if (restoredWsId !== wsId || !model) return;
     localStorage.setItem(
       `${MODEL_STORAGE_KEY_PREFIX}${wsId}`,
       JSON.stringify({
@@ -86,7 +83,7 @@ export function useMindAiPreferences(wsId: string) {
         value: model.value,
       })
     );
-  }, [model.label, model.provider, model.value, restoredWsId, wsId]);
+  }, [model, restoredWsId, wsId]);
 
   useEffect(() => {
     if (restoredWsId !== wsId) return;
@@ -103,7 +100,7 @@ export function useMindAiPreferences(wsId: string) {
 
   return {
     creditSource,
-    model,
+    model: restoredWsId === wsId ? model : null,
     setCreditSource,
     setModel,
     setThinkingMode,

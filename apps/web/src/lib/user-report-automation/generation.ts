@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { google } from '@ai-sdk/google';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
@@ -72,7 +73,7 @@ export async function generatePeriodicReportNarrative(
   if (context.humanFeedbackEvidence.status !== 'ready')
     throw new Error('human_feedback_unavailable');
   const result = await generateText({
-    model: google('gemini-3.1-flash-lite'),
+    model: google(PLATFORM_LANGUAGE_MODEL_NAME),
     output: Output.object({ schema: PeriodicReportNarrativeSchema }),
     prompt: buildPeriodicReportPrompt(context),
     system:

@@ -87,7 +87,7 @@ vi.mock('ai', async (importOriginal) => ({
   streamText: mocks.streamText,
 }));
 
-const model = 'google/gemini-3.1-flash-lite';
+const model = 'google/gemini-3.5-flash-lite';
 const wsId = 'c8777db6-106e-4027-b59b-a93dec97e9c0';
 const user = { id: 'user-1' };
 
@@ -172,11 +172,17 @@ describe('Web Mind AI route', () => {
     await expect(response.text()).resolves.toBe('stream ready');
     expect(mocks.resolvePlanModel).toHaveBeenCalledWith({
       capability: 'language',
-      requestedModel: model,
+      requestedModel: undefined,
       wsId,
     });
     expect(mocks.streamText).toHaveBeenCalledWith(
-      expect.objectContaining({ maxOutputTokens: 512 })
+      expect.objectContaining({
+        maxOutputTokens: 512,
+        reasoning: 'none',
+        providerOptions: {
+          google: { thinkingConfig: { includeThoughts: false } },
+        },
+      })
     );
   });
 });

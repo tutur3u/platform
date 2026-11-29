@@ -1,10 +1,11 @@
+import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import type { AIModelUI } from '@tuturuuu/types';
 
 export const MIND_AI_MODELS: AIModelUI[] = [
   {
-    label: 'Gemini 3.1 Flash Lite',
+    label: 'Gemini 3.5 Flash Lite',
     provider: 'google',
-    value: 'google/gemini-3.1-flash-lite',
+    value: PLATFORM_LANGUAGE_MODEL_ID,
   },
   {
     label: 'Gemini 2.5 Flash',

@@ -8,6 +8,7 @@ import { resolveInfrastructureWorkspaceId } from '@tuturuuu/internal-api/infrast
 import { useAiCredits } from '@tuturuuu/ui/hooks/use-ai-credits';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { INITIAL_MIND_AI_MODEL } from './mind-ai-options';
 import { getMindAiFinishInvalidationScopes } from './mind-ai-panel-actions';
 import { useMindAiAttachments } from './use-mind-ai-attachments';
 import { useMindAiPreferences } from './use-mind-ai-preferences';
@@ -29,7 +30,7 @@ type MindAiTransportState = {
   creditSource: 'personal' | 'workspace';
   creditWsId: string;
   directWrite: boolean;
-  modelId: string;
+  modelId?: string;
   thinkingMode: 'fast' | 'thinking';
   threadId: string;
   wsId: string;
@@ -74,7 +75,7 @@ export function useMindAiPanelState({
   const preferences = useMindAiPreferences(wsId);
   const {
     creditSource,
-    model,
+    model: selectedModel,
     setCreditSource,
     setModel,
     setThinkingMode,
@@ -101,12 +102,23 @@ export function useMindAiPanelState({
   const { data: creditCredits } = useAiCredits(
     enabled ? creditWsId : undefined
   );
+  const chosenModel =
+    selectedModel &&
+    (!creditCredits ||
+      matchesAllowedModel(selectedModel.value, creditCredits.allowedModels))
+      ? selectedModel
+      : null;
+  const planDefault = creditCredits?.defaultLanguageModel;
+  const model =
+    chosenModel ??
+    (planDefault ? modelFromId(planDefault) : INITIAL_MIND_AI_MODEL);
+
   const transportStateRef = useRef<MindAiTransportState>({
     boardId,
     creditSource: activeCreditSource,
     creditWsId,
     directWrite,
-    modelId: model.value,
+    modelId: chosenModel?.value,
     thinkingMode,
     threadId,
     wsId,
@@ -116,7 +128,7 @@ export function useMindAiPanelState({
     creditSource: activeCreditSource,
     creditWsId,
     directWrite,
-    modelId: model.value,
+    modelId: chosenModel?.value,
     thinkingMode,
     threadId,
     wsId,
@@ -211,15 +223,6 @@ export function useMindAiPanelState({
     }
     setCreditSource('personal');
   }, [creditSource, setCreditSource, workspaceCreditLocked]);
-
-  useEffect(() => {
-    if (!creditCredits) return;
-    if (matchesAllowedModel(model.value, creditCredits.allowedModels)) {
-      return;
-    }
-    const defaultModel = creditCredits.defaultLanguageModel;
-    if (defaultModel) setModel(modelFromId(defaultModel));
-  }, [creditCredits, model.value, setModel]);
 
   const updateModel = (nextModel: typeof model) => {
     setModel(nextModel);

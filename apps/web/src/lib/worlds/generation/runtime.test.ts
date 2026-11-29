@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   begin: vi.fn(),
   capacity: vi.fn(),
   cost: vi.fn(),
+  resolvePlanModel: vi.fn(),
   settle: vi.fn(),
   step: vi.fn(),
   stream: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () => ({}),
 }));
 vi.mock('@tuturuuu/ai/credits/resolve-plan-model', () => ({
-  resolvePlanModel: async () => ({ modelId: 'google/gemini-3.1-flash-lite' }),
+  resolvePlanModel: mocks.resolvePlanModel,
 }));
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   checkAiCredits: async () => ({
@@ -38,8 +39,8 @@ vi.mock('@tuturuuu/ai/credits/cap-output-tokens', async (importOriginal) => ({
     typeof import('@tuturuuu/ai/credits/cap-output-tokens')
   >()),
   readModelTokenPrices: async () => ({
-    inputPricePerToken: 0.00000025,
-    outputPricePerToken: 0.0000015,
+    inputPricePerToken: 0.0000003,
+    outputPricePerToken: 0.0000025,
   }),
   readPlanBudgetPolicy: async () => ({
     markupMultiplier: 1,
@@ -76,6 +77,9 @@ beforeEach(() => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'local-transport-test');
   mocks.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
   mocks.capacity.mockResolvedValue('ok');
+  mocks.resolvePlanModel.mockResolvedValue({
+    modelId: 'google/gemini-3.5-flash-lite',
+  });
   mocks.cost.mockResolvedValue({ billedCredits: 2, providerCostUsd: 0.0002 });
   mocks.settle.mockResolvedValue(undefined);
   mocks.step.mockResolvedValue(undefined);
@@ -196,7 +200,7 @@ test('decodes a Gemini SSE response and settles before returning the draft', asy
     },
   };
   const transport = vi.fn(
-    async () =>
+    async (_url: string) =>
       new Response(`data: ${JSON.stringify(payload)}\n\n`, {
         headers: { 'Content-Type': 'text/event-stream' },
       })
@@ -207,6 +211,14 @@ test('decodes a Gemini SSE response and settles before returning the draft', asy
     generateWorldDraft(scope, request, new AbortController().signal)
   ).resolves.toEqual({ status: 'ok', draft });
   expect(transport).toHaveBeenCalledOnce();
+  expect(transport.mock.calls[0]?.[0]).toContain('gemini-3.5-flash-lite');
+  expect(mocks.resolvePlanModel).toHaveBeenCalledExactlyOnceWith({
+    capability: 'language',
+    wsId: scope.workspaceId,
+  });
+  expect(mocks.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ modelId: 'google/gemini-3.5-flash-lite' })
+  );
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       runId: 'run',
@@ -299,4 +311,24 @@ test('settles the reservation when reported usage cannot be priced', async () =>
     actualCredits: 100,
     status: 'failed',
   });
+});
+
+test('uses the supported fallback when the plan defaults to a different provider', async () => {
+  mocks.resolvePlanModel
+    .mockResolvedValueOnce({ modelId: 'openai/gpt-5.4-mini' })
+    .mockResolvedValueOnce({ modelId: 'google/gemini-3.1-flash-lite' });
+  mocks.begin.mockRejectedValueOnce(new Error('duplicate'));
+
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).rejects.toThrow('duplicate');
+
+  expect(mocks.resolvePlanModel).toHaveBeenNthCalledWith(2, {
+    capability: 'language',
+    requestedModel: 'google/gemini-3.1-flash-lite',
+    wsId: scope.workspaceId,
+  });
+  expect(mocks.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ modelId: 'google/gemini-3.1-flash-lite' })
+  );
 });

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { enforceAiDataConsent } from '../chat/ai-data-consent';
 import type { CreditSource as SharedCreditSource } from '../chat/credit-source';
 import { mapToUIMessages } from '../chat/google/chat-request-schema';
+import { resolveChatReasoningSettings } from '../chat/google/reasoning-settings';
 import {
   type AiRouteAuthResult,
   resolveAiRouteAuth,
@@ -231,14 +232,13 @@ export function createPOST(callbacks: MindRouteCallbacks) {
       }
 
       const writeMode = parsedBody.writeMode ?? 'review';
-      const model = normalizeStableModelId(
-        parsedBody.model ?? 'google/gemini-2.5-flash'
-      );
       let resolvedModelId: string;
       try {
         const resolvedPlanModel = await resolvePlanModel({
           capability: 'language',
-          requestedModel: model,
+          requestedModel: parsedBody.model
+            ? normalizeStableModelId(parsedBody.model)
+            : undefined,
           wsId: billingWsId,
         });
         resolvedModelId = normalizeStableModelId(resolvedPlanModel.modelId);
@@ -317,11 +317,9 @@ export function createPOST(callbacks: MindRouteCallbacks) {
       const supportsThinking =
         resolvedModelId.includes('gemini-2.5') ||
         resolvedModelId.includes('gemini-3');
-      const thinkingConfig = supportsThinking
-        ? parsedBody.thinkingMode === 'thinking'
-          ? { thinkingConfig: { includeThoughts: true } }
-          : { thinkingConfig: { includeThoughts: false, thinkingBudget: 0 } }
-        : {};
+      const reasoning = resolveChatReasoningSettings(
+        parsedBody.thinkingMode ?? 'fast'
+      );
       const compactContext = await buildCompactMindContext({
         boardId: parsedBody.boardId ?? null,
         callbacks,
@@ -475,8 +473,17 @@ export function createPOST(callbacks: MindRouteCallbacks) {
         maxOutputTokens: creditPreflight.cappedMaxOutput ?? undefined,
         messages: preparedMessages.processedMessages,
         model: modelWithMemory,
-        ...(useGoogleNativeModel
-          ? { providerOptions: { google: thinkingConfig } }
+        ...(useGoogleNativeModel && supportsThinking
+          ? {
+              reasoning: reasoning.effort,
+              providerOptions: {
+                google: {
+                  thinkingConfig: {
+                    includeThoughts: reasoning.includeThoughts,
+                  },
+                },
+              },
+            }
           : {}),
         stopWhen: [
           stepCountIs(8),

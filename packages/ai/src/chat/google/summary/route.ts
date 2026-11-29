@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { enforceAiDataConsent } from '../../ai-data-consent';
 import { google } from '@ai-sdk/google';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -13,7 +14,7 @@ import {
   resolveAiRouteAuth,
 } from '../route-auth';
 
-const model = 'gemini-3.1-flash-lite';
+const model = PLATFORM_LANGUAGE_MODEL_NAME;
 
 type RawChatMessage = {
   content: string | null;

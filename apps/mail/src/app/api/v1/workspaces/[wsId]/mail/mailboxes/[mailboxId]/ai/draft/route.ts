@@ -1,6 +1,9 @@
 import { google } from '@ai-sdk/google';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
-import { toBareModelName } from '@tuturuuu/ai/credits/model-mapping';
+import {
+  isGoogleModelId,
+  toBareModelName,
+} from '@tuturuuu/ai/credits/model-mapping';
 import { reserveNestedModelBudget } from '@tuturuuu/ai/credits/nested-budget';
 import {
   PlanModelResolutionError,
@@ -9,7 +12,7 @@ import {
 import { normalizeAiTokenUsage } from '@tuturuuu/ai/credits/token-usage';
 import { withAiMemory } from '@tuturuuu/ai/memory';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { generateObject, NoObjectGeneratedError } from 'ai';
+import { gateway, generateObject, NoObjectGeneratedError } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { emailDraftSchema } from '@/app/api/ai/email-draft/schema';
 import { buildMailAiDraftPrompt } from '@/lib/mail/ai-draft';
@@ -19,7 +22,6 @@ import { generateMailAiDraftSchema } from '@/lib/mail/schemas';
 
 type RouteParams = { mailboxId: string; wsId: string };
 
-const MAIL_DRAFT_MODEL = 'gemini-3.1-flash-lite';
 const MAIL_DRAFT_MAX_RESERVE_CREDITS = 15;
 const MAIL_DRAFT_MAX_OUTPUT_TOKENS = 2048;
 
@@ -55,7 +57,6 @@ export async function POST(
     try {
       const resolvedModel = await resolvePlanModel({
         capability: 'language',
-        requestedModel: MAIL_DRAFT_MODEL,
         wsId: ctx.normalizedWsId,
       });
       modelId = resolvedModel.modelId;
@@ -125,7 +126,9 @@ export async function POST(
       const result = await generateObject({
         model: await withAiMemory({
           customId: `mail-compose-${mailboxId}-${body.data.threadId ?? ctx.user.id}`,
-          model: google(toBareModelName(modelId)),
+          model: isGoogleModelId(modelId)
+            ? google(toBareModelName(modelId))
+            : gateway(modelId),
           product: 'ai_chat',
           source: 'mail_composer',
           surface: 'mail_composer',

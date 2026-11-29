@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { google } from '@ai-sdk/google';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
@@ -77,7 +78,7 @@ For example:
     model: await withAiMemory({
       addMemory: 'never',
       customId: `calendar-event-${Date.now()}`,
-      model: google('gemini-3.1-flash-lite'),
+      model: google(PLATFORM_LANGUAGE_MODEL_NAME),
       product: 'calendar',
       source: 'calendar_event_generation',
       surface: 'calendar_event_generation',

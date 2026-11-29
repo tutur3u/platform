@@ -1,10 +1,14 @@
+import {
+  PLATFORM_LANGUAGE_MODEL_ID,
+  PLATFORM_LANGUAGE_MODEL_NAME,
+} from '@tuturuuu/utils/ai-model-defaults';
 import type { AIModelUI } from '@tuturuuu/types';
 
 export type { CreditSource } from '@tuturuuu/ai/chat/credit-source';
 
 export const INITIAL_MODEL: AIModelUI = {
-  value: 'google/gemini-3.1-flash-lite',
-  label: 'gemini-3.1-flash-lite',
+  value: PLATFORM_LANGUAGE_MODEL_ID,
+  label: PLATFORM_LANGUAGE_MODEL_NAME,
   provider: 'google',
 };
 export const STORAGE_KEY_PREFIX = 'mira-dashboard-chat-';

@@ -1,3 +1,4 @@
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import {
   createAdminClient,
   createClient,
@@ -18,8 +19,6 @@ import {
   resolveSupabaseSessionUser,
 } from '../route-auth';
 
-// Preserve the default model stored for callers that omit a model.
-const DEFAULT_CHAT_MODEL = 'gemini-3.1-flash-lite';
 const NewChatIdSchema = z.string().trim().pipe(z.uuid());
 const NewChatBodySchema = z.object({
   id: NewChatIdSchema.optional(),
@@ -200,7 +199,7 @@ export function createPOST(options: CreatePostOptions = {}) {
         ? normalizeStableModelId(
             model.includes('/') ? model.split('/').pop()! : model
           ).toLowerCase()
-        : DEFAULT_CHAT_MODEL;
+        : PLATFORM_LANGUAGE_MODEL_NAME;
 
       const admin = await createAdminClient({ noCookie: true });
       const { data: chat, error: chatError } = await admin

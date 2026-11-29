@@ -11,7 +11,10 @@ import {
   readDailyCapacitySnapshot,
   verifyDailyCapacityWithActiveHolds,
 } from '@tuturuuu/ai/credits/daily-capacity';
-import { toBareModelName } from '@tuturuuu/ai/credits/model-mapping';
+import {
+  GEMINI_31_FLASH_LITE_GATEWAY_MODEL,
+  toBareModelName,
+} from '@tuturuuu/ai/credits/model-mapping';
 import { computeNestedModelOutputCap } from '@tuturuuu/ai/credits/nested-budget';
 import { resolvePlanModel } from '@tuturuuu/ai/credits/resolve-plan-model';
 import { normalizeAiTokenUsage } from '@tuturuuu/ai/credits/token-usage';
@@ -22,6 +25,7 @@ import {
   settleAiStudioRun,
 } from '@tuturuuu/ai/studio/metering';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import {
   type GenerationRequest,
   parseWorldDraft,
@@ -39,7 +43,8 @@ import {
 const thinkingLevels = new Map([
   ['google/gemini-2.5-flash', { thinkingBudget: 0 }],
   ['google/gemini-2.5-flash-lite', { thinkingBudget: 0 }],
-  ['google/gemini-3.1-flash-lite', { thinkingLevel: 'minimal' as const }],
+  [GEMINI_31_FLASH_LITE_GATEWAY_MODEL, { thinkingLevel: 'minimal' as const }],
+  [PLATFORM_LANGUAGE_MODEL_ID, { thinkingLevel: 'minimal' as const }],
 ]);
 
 const system = [
@@ -184,11 +189,14 @@ export async function generateWorldDraft(
     return { status: 'unavailable' } as const;
 
   const { workspaceId: wsId, actorId: userId } = scope;
-  const { modelId } = await resolvePlanModel({
-    wsId,
-    capability: 'language',
-    requestedModel: 'google/gemini-3.1-flash-lite',
-  });
+  const planModel = await resolvePlanModel({ wsId, capability: 'language' });
+  const { modelId } = thinkingLevels.has(planModel.modelId)
+    ? planModel
+    : await resolvePlanModel({
+        wsId,
+        capability: 'language',
+        requestedModel: GEMINI_31_FLASH_LITE_GATEWAY_MODEL,
+      });
   if (!thinkingLevels.has(modelId)) return { status: 'unavailable' } as const;
   const sbAdmin = await createAdminClient({ noCookie: true });
   const [allowance, prices] = await Promise.all([
