@@ -107,6 +107,23 @@ describe('API path admission', () => {
     expect(invalidApiPath('/api/v2/workspaces')).toBeNull();
   });
 
+  it.each([
+    '/api/v1/infrastructure//deployments/calendar/production',
+    '/api/v1/infrastructure/deployments//production',
+    '/api/v1%2Finfrastructure/deployments/calendar/production',
+    '/api/v1/infrastructure/deployments/%00/production',
+    `/api/v1/infrastructure/deployments/${'a'.repeat(2049)}/production`,
+  ])(
+    'rejects malformed infrastructure path %s before forwarding',
+    async (path) => {
+      const edge = setup();
+      const response = await edge.throughGateway(path);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'Invalid API path' });
+      expect(edge.dispatch).not.toHaveBeenCalled();
+    }
+  );
+
   it.each(junk)(
     'rejects %s at either edge before guard or data access',
     async (path, status) => {

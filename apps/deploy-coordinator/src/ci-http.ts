@@ -30,12 +30,14 @@ export function resetCiExhaustedForTests() {
   exhaustedDay = null;
 }
 
-export async function handleCi(request: Request, env: RouterEnv) {
+export async function handleCi(
+  request: Request,
+  env: RouterEnv,
+  [branch, ...rest]: string[]
+) {
   const url = new URL(request.url);
-  const parts = url.pathname.split('/').filter(Boolean).slice(2);
   const method = request.method;
-  if (parts[0] !== 'main') return NOT_FOUND();
-  const rest = parts.slice(1);
+  if (branch !== 'main') return NOT_FOUND();
   try {
     if (rest[0] === 'registrations' && rest.length === 1 && method === 'POST')
       return await register(request, env);

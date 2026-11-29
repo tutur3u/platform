@@ -27,12 +27,12 @@ function metered(
   project = 'calendar'
 ) {
   const { sql, meter } = meteredSql(WEIGHT);
-  const store = new SqlEnvironmentStore(sql);
+  let store = new SqlEnvironmentStore(sql);
   let counter = 0;
   const newId = () =>
     `00000000-0000-4000-8000-${(++counter).toString().padStart(12, '0')}`;
   // Returns the operation's result and the rows it wrote.
-  const run = (operation: Operation, now: number) => {
+  const attempt = (operation: Operation, now: number) => {
     const before = meter.rows;
     const result = runOperation(
       store,
@@ -42,8 +42,12 @@ function metered(
       now,
       newId
     );
+    return { result, rows: meter.rows - before };
+  };
+  const run = (operation: Operation, now: number) => {
+    const { result, rows } = attempt(operation, now);
     if (!result.ok) throw new Error(result.code);
-    return { value: result.value as any, rows: meter.rows - before };
+    return { value: result.value as any, rows };
   };
   const create = (runId: number, now: number, lane = 'default') =>
     run(
@@ -75,7 +79,15 @@ function metered(
       },
       now
     );
-  return { run, create, meter };
+  return {
+    run,
+    attempt,
+    create,
+    meter,
+    restart() {
+      store = new SqlEnvironmentStore(sql);
+    },
+  };
 }
 
 // Rows written per call, pinned. A change to the schema or the state machine
@@ -309,5 +321,79 @@ describe('rows written per call', () => {
     // About four rows a call, including the environment's first sequence row.
     expect(calls).toBe(41);
     expect(m.meter.rows - start).toBe(166);
+  });
+});
+
+describe('durable limits across coordinator restarts', () => {
+  it('settles the maximum expired preview queue only once, even when the triggering operation fails', () => {
+    const m = metered('preview');
+    for (let run = 1; run <= LIMITS.openPreviewLanes; run++)
+      m.create(run, T0, `feature/${run}`);
+
+    const expired = T0 + LIMITS.queueTtlMs + 1;
+    const missing = '00000000-0000-4000-8000-999999999999';
+    const claim = {
+      op: 'claim',
+      id: missing,
+      workerId: 'ci',
+      runId: 99,
+    } as const;
+    expect(m.attempt(claim, expired)).toMatchObject({
+      result: { ok: false, code: 'NOT_FOUND' },
+      rows: 1 + LIMITS.openPreviewLanes * 5,
+    });
+
+    m.restart();
+    expect(m.attempt(claim, expired)).toMatchObject({
+      result: { ok: false, code: 'NOT_FOUND' },
+      rows: 1,
+    });
+    const status = m.run({ op: 'snapshot' }, expired);
+    expect(status.rows).toBe(0);
+    expect(
+      status.value.lanes.map(
+        ({
+          deployments,
+        }: {
+          deployments: Array<{ status: string; failureReason: string }>;
+        }) =>
+          deployments.map(({ status, failureReason }) => [
+            status,
+            failureReason,
+          ])
+      )
+    ).toEqual(
+      Array.from({ length: LIMITS.openPreviewLanes }, () => [
+        ['cancelled', 'QUEUE_EXPIRED'],
+      ])
+    );
+  });
+
+  it('keeps the daily budget charged across restart after rejected operations', () => {
+    const m = metered();
+    const midnight = Date.UTC(2026, 10, 21);
+    const beforeMidnight = midnight - 1;
+    const { id } = m.create(100, beforeMidnight).value.deployment;
+    const denied = { op: 'claim', id, workerId: 'ci', runId: 101 } as const;
+    for (let call = 1; call < LIMITS.dailyBudget; call++)
+      expect(m.attempt(denied, beforeMidnight)).toMatchObject({
+        result: { ok: false, code: 'RUN_MISMATCH' },
+        rows: 1,
+      });
+
+    m.restart();
+    const correct = { ...denied, runId: 100 };
+    expect(m.attempt(correct, beforeMidnight)).toMatchObject({
+      result: { ok: false, code: 'BUDGET_EXHAUSTED' },
+      rows: 0,
+    });
+    expect(m.run({ op: 'get', id }, beforeMidnight)).toMatchObject({
+      value: { id, status: 'queued' },
+      rows: 0,
+    });
+    expect(m.run(correct, midnight)).toMatchObject({
+      value: { decision: 'granted' },
+      rows: 7,
+    });
   });
 });

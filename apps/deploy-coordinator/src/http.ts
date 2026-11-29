@@ -66,11 +66,13 @@ const OPERATOR_ACTIONS = new Set(['cancel', 'resolve', 'promote', 'rollback']);
 
 export async function handle(request: Request, env: RouterEnv) {
   const url = new URL(request.url);
-  const parts = url.pathname.split('/').filter(Boolean);
   const method = request.method;
   if (url.pathname === '/health')
     return method === 'GET' ? json({ ok: true }) : NOT_FOUND();
-  if (parts[0] === 'v1' && parts[1] === 'ci') return handleCi(request, env);
+  const parts = url.pathname.slice(1).split('/');
+  if (parts.includes('')) return NOT_FOUND();
+  if (parts[0] === 'v1' && parts[1] === 'ci')
+    return handleCi(request, env, parts.slice(2));
   if (parts[0] !== 'v1' || parts[1] !== 'projects') return NOT_FOUND();
 
   try {
@@ -119,7 +121,12 @@ export async function handle(request: Request, env: RouterEnv) {
           op: 'resume',
         }));
     }
-    if (rest[0] === 'hold' && rest[1] === 'release' && method === 'POST')
+    if (
+      rest.length === 2 &&
+      rest[0] === 'hold' &&
+      rest[1] === 'release' &&
+      method === 'POST'
+    )
       return await operatorCall(request, env, target, async () => {
         const body = await v.readJson(request);
         return {

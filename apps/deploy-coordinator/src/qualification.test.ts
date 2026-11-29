@@ -76,6 +76,49 @@ describe.each(STORES)('Upskii qualified queue (%s store)', (_, store) => {
     );
   });
 
+  it('rejects stale live proofs and supersedes candidates already covered by live', () => {
+    const h = ready();
+    const published = h.deploy(100, now, { artifact });
+    const selected = h.claim(published.id);
+    expect(selected.decision).toBe('granted');
+    h.complete(published.id, selected.grant, now + 3);
+
+    const duplicate = h.deploy(101, now + 4, { artifact, sha: published.sha });
+    const claim = (sha: string) =>
+      h.attempt(
+        {
+          op: 'claim',
+          id: duplicate.id,
+          workerId: 'ci',
+          runId: 101,
+          proof: { liveSha: sha, ancestors: [], coveredByLive: true },
+        },
+        now + 5
+      );
+
+    expect(claim(liveSha)).toMatchObject({
+      ok: false,
+      code: 'CONFLICT',
+      message: 'Recorded live SHA changed; refresh ancestry',
+    });
+    expect(h.call({ op: 'get', id: duplicate.id }, now + 5).status).toBe(
+      'queued'
+    );
+    expect(claim(published.sha)).toEqual({
+      ok: true,
+      value: { decision: 'superseded', supersededBy: published.id },
+    });
+    expect(h.call({ op: 'get', id: duplicate.id }, now + 5)).toMatchObject({
+      status: 'superseded',
+      failureReason: 'ALREADY_COVERED_BY_LIVE',
+      attempt: null,
+    });
+    expect(h.call({ op: 'ready' }, now + 5)).toEqual({
+      currentSha: published.sha,
+      queuedShas: [],
+    });
+  });
+
   it('stops fallback when the failing publisher cannot confirm restoration', () => {
     const h = ready();
     const older = h.deploy(100, now, { artifact });

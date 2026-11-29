@@ -572,10 +572,10 @@ while handling a call ([pricing](https://developers.cloudflare.com/durable-objec
 | Durable Objects | catalog projects × 3 environments, plus the `ci:main` CI registry; no other names are addressable |
 | Calls per deployment | create 1, claims backing off from the coordinator's 60 s floor to a 180 s cap over the default 30-minute wait (≤12, the grant included; `max-wait-minutes: 60` allows about 22), heartbeats every 4 min for ≤90 min (≤22, a failed one retried after 1 min), finish 1: worst case about 36, typical about 6 |
 | Client retries | 3 attempts with backoff on network errors and `5xx` only |
-| Daily budget | 500 calls per environment object per UTC day, enough for about 13 worst-case or 80 typical deployments; every preview lane of a project shares its preview environment's budget, so recheck the figure before onboarding busy staging or preview workflows, counted durably before any other work; beyond it `429 BUDGET_EXHAUSTED`, which writes no rows. The Worker remembers an exhausted environment in isolate memory until UTC midnight and answers without calling the object. Operator stop, resume and reads are neither counted nor rejected, write no rows and cost one Durable Object request each; the dashboard reads on demand and never polls |
+| Daily budget | 500 calls per environment object per UTC day, enough for about 13 worst-case or 80 typical deployments; every preview lane of a project shares its preview environment's budget, so recheck the figure before onboarding busy staging or preview workflows, counted durably before any other work; beyond it `429 BUDGET_EXHAUSTED`, which writes no rows. The Worker remembers an exhausted environment in isolate memory until UTC midnight and answers without calling the object. Operator stop, resume and reads are exempt from this budget and cost one Durable Object request each. Reads can settle expired queue entries or leases, and stop and resume can update the durable fence. The dashboard reads on demand and never polls |
 | Preview lanes | 50 open lanes per preview environment; more is `429 CAPACITY` |
 | Lanes | 200 per environment. A new lane evicts the least recently used idle lane with its rows, except a lane with an `unknown` attempt from the last six hours, which GitHub-hosted jobs can still reconcile; with no evictable lane, `429 CAPACITY` |
-| Retention | 100 finished deployments per lane, pruned on write, plus any `unknown` attempt from the last six hours, which can still reconcile (one publisher per lane and the twelve-minute lease plus grace keep that under about 30); no log content, only links |
+| Retention | 100 recent finished deployments per lane, pruned on write. The current deployment and the successful deploy with the highest CI run ID are also retained. Keeping that run ID prevents older runs from publishing after a promotion or rollback becomes current. Unknown attempts from the last six hours are retained for reconciliation (about 30 at most with one publisher per lane and the twelve-minute lease plus grace). Deployment records store links to logs. |
 | Payload | 8 KiB request bodies; 16 KiB for a CI registration |
 | CI registry | 400 new registrations per UTC day, counted durably like an environment's budget; beyond it `429 BUDGET_EXHAUSTED`, cached per isolate until UTC midnight. A repeat, a stopped object and a rejection write no rows; a registration writes 2 rows, 3 at full retention (500 kept), plus 1 on the day's first. Hard ceiling about 1,200 rows a day; see the [slice 1 cost](/build/devops/coordinator-ci-orchestration#slice-1-cost) |
 
@@ -592,7 +592,7 @@ assumes every catalog environment reaches its budget every day:
   and in every index on it. Text-keyed tables are `WITHOUT ROWID`, so a
   primary key is the table itself: a deployment write is 4 rows (table,
   idempotency key, lane order and status indexes), a lane, budget or sequence
-  write is 1. Pinned per call by `src/cost.test.ts`:
+  write is 1. The cost and retention suites pin the following row counts.
 
   | Call | Rows written |
   | ---- | ------------ |
@@ -600,9 +600,10 @@ assumes every catalog environment reaches its budget every day:
   | Operator stop or resume | 1 |
   | Claim answered `wait`, `held`, `stopped` or `superseded`; repeated create | 1 |
   | Heartbeat | 5 |
-  | Granted claim, completion | 6 |
+  | Granted claim, completion | 6 before pruning. Completing a deploy can release both the current marker and the retained successful run, pruning up to two rows (8 index-weighted writes) in that transition. |
   | Resolve a marker | 7, of which its terminal transition (5) belongs to the marker's create |
   | Create | 7, 8 for an environment's first |
+  | Create that arrives already superseded and prunes one row | 11 |
   | Create that supersedes a queued deploy and prunes past retention | 16 |
 
   A call can also apply transitions that belong to earlier calls: lazy lease

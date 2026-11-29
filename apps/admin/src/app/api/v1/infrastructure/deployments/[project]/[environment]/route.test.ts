@@ -12,17 +12,17 @@ vi.mock('../../../monitoring/blue-green/authorization', () => ({
 import { POST } from './route';
 
 const ID = '00000000-0000-4000-8000-000000000001';
-const call = (environment: string, body: unknown) =>
+const call = (environment: string, body: unknown, project = 'calendar') =>
   POST(
     new Request(
-      `http://localhost/api/v1/infrastructure/deployments/calendar/${environment}`,
+      `http://localhost/api/v1/infrastructure/deployments/${encodeURIComponent(project)}/${environment}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }
     ),
-    { params: Promise.resolve({ project: 'calendar', environment }) }
+    { params: Promise.resolve({ project, environment }) }
   );
 
 describe('deployment action route', () => {
@@ -60,6 +60,22 @@ describe('deployment action route', () => {
     ).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    '../calendar',
+    'calendar/production',
+    'calendár',
+    'a'.repeat(65),
+    '',
+  ])(
+    'rejects malformed decoded project %j without reaching the coordinator',
+    async (project) => {
+      const response = await call('production', { action: 'resume' }, project);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ message: 'Not found' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
 
   it('forwards the action under the signed-in operator', async () => {
     fetchMock.mockResolvedValue(Response.json({}));

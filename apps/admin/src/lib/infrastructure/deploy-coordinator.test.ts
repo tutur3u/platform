@@ -293,3 +293,30 @@ describe('deployment action validation', () => {
     expect(parseDeployAction('production', [])).toBeNull();
   });
 });
+
+it('does not replay an operator mutation after an ambiguous transport failure', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValue(new TypeError('connection closed after request'));
+  const client = createCoordinatorClient(config, 'user-1', fetch);
+
+  await expect(
+    client.run('calendar', 'production', { action: 'resume' })
+  ).rejects.toMatchObject({
+    status: 502,
+    code: 'COORDINATOR_UNREACHABLE',
+  });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    'https://deploy.example/v1/projects/calendar/environments/production/resume',
+    expect.objectContaining({
+      method: 'POST',
+      body: '{}',
+      cache: 'no-store',
+      headers: {
+        Authorization: 'Bearer operator-token',
+        'X-Deploy-Actor': 'user-1',
+        'Content-Type': 'application/json',
+      },
+    })
+  );
+});

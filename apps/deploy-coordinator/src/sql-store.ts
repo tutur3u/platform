@@ -187,16 +187,24 @@ export class SqlEnvironmentStore implements EnvironmentStore {
     protectId: string | null,
     unknownSince: number
   ) {
+    // Markers can become current without carrying the deploy run ID fence.
     this.sql.exec(
       `DELETE FROM deployments WHERE id IN (
          SELECT id FROM deployments
          WHERE lane = ? AND status IN ${TERMINAL} AND id != ?
+           AND id != COALESCE((
+             SELECT id FROM deployments
+             WHERE lane = ? AND kind = 'deploy' AND status = 'succeeded'
+               AND run_id IS NOT NULL
+             ORDER BY run_id DESC, seq DESC LIMIT 1
+           ), '')
            AND NOT (status = 'unknown'
              AND COALESCE(json_extract(data, '$.finishedAt'), 0) >= ?)
          ORDER BY seq DESC LIMIT -1 OFFSET ?
        )`,
       lane,
       protectId ?? '',
+      lane,
       unknownSince,
       keep
     );

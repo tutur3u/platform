@@ -149,10 +149,10 @@ export class EnvironmentCore {
       if (input.runId !== null && newest !== null && input.runId < newest) {
         deployment.status = 'superseded';
         deployment.failureReason = 'NEWER_RUN_EXISTS';
-        deployment.finishedAt = now;
-      } else {
-        this.#supersedeQueuedDeploys(input.lane, deployment, now);
+        this.#finish(deployment, now);
+        return { deployment, created: true };
       }
+      this.#supersedeQueuedDeploys(input.lane, deployment, now);
     } else if (input.kind === 'rollback') {
       this.#supersedeQueuedDeploys(input.lane, deployment, now);
       lane.held = true;

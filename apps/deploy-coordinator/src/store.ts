@@ -28,9 +28,8 @@ export interface EnvironmentStore {
   // Lanes that have a queued or publishing deployment.
   openLaneCount(): number;
   // Deletes the oldest finished deployments beyond `keep`, never `protectId`
-  // nor an unknown deployment that finished at or after `unknownSince`, which
-  // can still reconcile. One publisher per lane and the lease plus grace
-  // bound how many such rows a lane can hold.
+  // nor the successful deploy with the highest run ID. Unknown deployments
+  // that finished at or after `unknownSince` are retained for reconciliation.
   pruneTerminal(
     lane: string,
     keep: number,
@@ -181,11 +180,19 @@ export class MemoryStore implements EnvironmentStore {
     protectId: string | null,
     unknownSince: number
   ) {
-    const terminal = this.#lane(lane)
+    const deployments = this.#lane(lane);
+    const highestSuccessful = deployments
+      .filter(
+        (d) =>
+          d.kind === 'deploy' && d.status === 'succeeded' && d.runId !== null
+      )
+      .sort((a, b) => (b.runId ?? -1) - (a.runId ?? -1) || b.seq - a.seq)[0];
+    const terminal = deployments
       .filter(
         (d) =>
           TERMINAL_PRUNABLE.has(d.status) &&
           d.id !== protectId &&
+          d.id !== highestSuccessful?.id &&
           !(d.status === 'unknown' && (d.finishedAt ?? 0) >= unknownSince)
       )
       .sort((a, b) => b.seq - a.seq);
