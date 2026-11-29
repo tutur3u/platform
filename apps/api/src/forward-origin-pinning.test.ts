@@ -135,6 +135,32 @@ test.each([
 );
 
 test.each([
+  ['http incoming on the default port', 'http://public.invalid/api/items'],
+  ['http incoming on explicit port 80', 'http://public.invalid:80/api/items'],
+])(
+  'refuses a same-host retained origin for %s without invoking fetcher',
+  async (_label, url) => {
+    const incoming = makeRequest(url);
+    let calls = 0;
+    await expect(
+      forwardToRetainedOrigin(
+        incoming,
+        {
+          RETAINED_API_ORIGIN: 'https://public.invalid',
+          TRUSTED_PROXY_ORIGIN_SECRET: secret,
+        },
+        incoming.signal,
+        async () => {
+          calls++;
+          return new Response();
+        }
+      )
+    ).rejects.toMatchObject({ status: 503 });
+    expect(calls).toBe(0);
+  }
+);
+
+test.each([
   [
     'uppercase HTTPS with default port',
     'HTTPS://RETAINED.invalid:443',

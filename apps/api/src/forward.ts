@@ -32,7 +32,8 @@ export async function forwardToRetainedOrigin(
   const incoming = new URL(request.url);
   const originHost = origin.hostname.replace(/\.+$/u, '');
   const incomingHost = incoming.hostname.replace(/\.+$/u, '');
-  const originPort = origin.port || '443';
+  const originPort =
+    origin.port || (origin.protocol === 'http:' ? '80' : '443');
   const incomingPort =
     incoming.port || (incoming.protocol === 'http:' ? '80' : '443');
   if (
@@ -43,7 +44,8 @@ export async function forwardToRetainedOrigin(
     origin.search ||
     origin.hash ||
     !originHost ||
-    (originHost === incomingHost && originPort === incomingPort) ||
+    (originHost === incomingHost &&
+      (originPort === incomingPort || (!origin.port && !incoming.port))) ||
     originHost === 'tuturuuu.com' ||
     originHost.endsWith('.tuturuuu.com')
   ) {
