@@ -53,16 +53,24 @@ function run(...argv: string[]) {
   return runWikiCli([...argv, '--no-update-check']);
 }
 
-async function runFailingEntry(...argv: string[]) {
+async function runFailingCommand(
+  exitCode: number,
+  group: string,
+  ...argv: string[]
+) {
   await import('./commands');
   const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  process.argv = ['bun', 'index.ts', 'wiki', ...argv, '--no-update-check'];
+  process.argv = ['bun', 'index.ts', group, ...argv, '--no-update-check'];
   await import('./index');
-  await vi.waitFor(() => expect(process.exitCode).toBe(1));
+  await vi.waitFor(() => expect(process.exitCode).toBe(exitCode));
   expect(stdout).not.toHaveBeenCalled();
   expect(stderr).toHaveBeenCalledTimes(1);
   return String(stderr.mock.calls[0]?.[0]);
+}
+
+function runFailingEntry(exitCode: number, ...argv: string[]) {
+  return runFailingCommand(exitCode, 'wiki', ...argv);
 }
 
 async function sourceDirectory() {
@@ -73,6 +81,17 @@ async function sourceDirectory() {
 }
 
 describe('ttr wiki HTTP and filesystem integration', () => {
+  it.each([
+    ['--workspace 00000000-0000-0000-0000-000000000000', 'Whitespace'],
+    ['--workspce', 'Unknown flag'],
+  ])('rejects %s before sending a request', async (flag, reason) => {
+    const error = await runFailingEntry(2, 'list-spaces', flag);
+    expect(error).toContain(reason);
+    expect(error).toContain(flag);
+    expect(error).toContain('Did you mean --workspace?');
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it('exports a paginated handbook and imports it with paths, front matter and body intact', async () => {
     const out = join(root, 'export');
     const parent =
@@ -223,17 +242,42 @@ describe('ttr wiki HTTP and filesystem integration', () => {
     }
   );
 
-  it('prints the API error on stderr and exits 1 when the workspace denies a read', async () => {
+  it.each([403, 404])(
+    'prints the workspace request target on HTTP %i',
+    async (status) => {
+      transport.mockResolvedValueOnce(
+        Response.json({ message: 'Wiki space unavailable' }, { status })
+      );
+      await expect(
+        runFailingEntry(
+          1,
+          'get',
+          'handbook',
+          'ops/runbook',
+          '--md',
+          '--workspace=destination'
+        )
+      ).resolves.toBe(
+        `Wiki space unavailable (base URL: ${baseUrl}, workspaceId: destination)\n`
+      );
+      expect(transport).toHaveBeenCalledTimes(1);
+      expect(transport).toHaveBeenCalledWith(
+        `${baseUrl}/api/v1/workspaces/destination/wiki/spaces/handbook/page?path=ops%2Frunbook&format=md`,
+        expect.any(Object)
+      );
+    }
+  );
+
+  it('prints the Tasks API base URL for a workspace board error', async () => {
+    const configPath = join(root, 'config.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8'));
+    const tasksBaseUrl = 'https://tasks-cli.example.test';
+    await writeFile(configPath, JSON.stringify({ ...config, tasksBaseUrl }));
     transport.mockResolvedValueOnce(
-      Response.json({ message: 'Wiki space not found' }, { status: 404 })
+      Response.json({ message: 'Boards unavailable' }, { status: 403 })
     );
-    await expect(
-      runFailingEntry('get', 'handbook', 'ops/runbook', '--md')
-    ).resolves.toBe('Wiki space not found\n');
-    expect(transport).toHaveBeenCalledTimes(1);
-    expect(transport).toHaveBeenCalledWith(
-      `${baseUrl}${rootPath}/page?path=ops%2Frunbook&format=md`,
-      expect.any(Object)
+    await expect(runFailingCommand(1, 'boards', 'list')).resolves.toBe(
+      `Boards unavailable (base URL: ${tasksBaseUrl}, workspaceId: ${workspace})\n`
     );
   });
 
@@ -249,7 +293,7 @@ describe('ttr wiki HTTP and filesystem integration', () => {
       })
     );
 
-    await expect(runFailingEntry('export', 'handbook', out)).resolves.toBe(
+    await expect(runFailingEntry(1, 'export', 'handbook', out)).resolves.toBe(
       'Invalid file in the Wiki export\n'
     );
     await expect(readFile(join(root, 'outside.md'))).rejects.toMatchObject({
@@ -273,7 +317,7 @@ describe('ttr wiki HTTP and filesystem integration', () => {
       })
     );
 
-    await expect(runFailingEntry('export', 'handbook', out)).resolves.toBe(
+    await expect(runFailingEntry(1, 'export', 'handbook', out)).resolves.toBe(
       `Expected a directory at ${join(out, 'ops')}\n`
     );
     await expect(readFile(join(outside, 'runbook.md'))).rejects.toMatchObject({

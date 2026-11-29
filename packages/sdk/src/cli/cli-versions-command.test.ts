@@ -43,16 +43,13 @@ describe('ttr upgrade routing', () => {
   });
 
   it.each([
-    ['--unknown'],
     ['--no-update-check', 'list'],
     ['--no-update-check=invalid'],
     ['status'],
     ['show'],
     ['version'],
-    ['--unknown=value'],
     ['--json'],
     ['--keep', '2'],
-    ['list', '--unknown'],
     ['list', 'extra'],
     ['install', '1', 'extra'],
     ['list', '--json=false'],
@@ -69,6 +66,21 @@ describe('ttr upgrade routing', () => {
     ])
       expect(mutation).not.toHaveBeenCalled();
   });
+
+  it.each([['--unknown'], ['--unknown=value'], ['list', '--unknown']])(
+    'rejects unknown flags before any upgrade action: %j',
+    async (...argv) => {
+      await expect(runCli(['upgrade', ...argv])).rejects.toMatchObject({
+        exitCode: 2,
+        message: expect.stringMatching(
+          /Unknown flag "--unknown"\. Did you mean --/u
+        ),
+      });
+      expect(mocks.upgradeCli).not.toHaveBeenCalled();
+      expect(mocks.installRelease).not.toHaveBeenCalled();
+      expect(mocks.listReleases).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([[], ['--json']])(
     'lists releases without any mutation: %j',

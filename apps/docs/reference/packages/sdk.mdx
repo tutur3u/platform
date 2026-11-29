@@ -699,6 +699,12 @@ Global help shows the command map. Group help explains defaults and shared
 flags. Action help focuses on a single operation, including required ids,
 payload flags, and practical examples.
 
+The shared CLI parser exits with status 2 for unknown long flags and flag keys
+that contain whitespace. Pass a workspace override as `--workspace <id>` in
+two shell arguments or as `--workspace=<id>` in one argument. Workspace API
+errors with HTTP 403 or 404 include the request's base URL and workspace ID in
+CLI error output.
+
 ### Fleet Board
 
 `ttr board` exposes the Ops Hub Fleet Board protocol for operators with a

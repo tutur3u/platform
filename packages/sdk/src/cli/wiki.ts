@@ -190,8 +190,25 @@ export async function runWikiCommand({
   }
 }
 
+const wikiFlags = new Set([
+  'apply',
+  'create-parents',
+  'file',
+  'format',
+  'help',
+  'json',
+  'md',
+  'message',
+  'no-update-check',
+  'output',
+  'title',
+  'visibility',
+  'workspace',
+  'ws',
+]);
+
 export async function runWikiCli(argv: string[]) {
-  const { flags, positionals } = parseArgs(argv);
+  const { flags, positionals } = parseArgs(argv, wikiFlags);
   if (
     !argv.length ||
     flags.help === true ||

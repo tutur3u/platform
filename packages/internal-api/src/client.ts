@@ -1,4 +1,7 @@
-import { parseInternalApiError } from './internal-api-error';
+import {
+  parseInternalApiError,
+  recordWorkspaceFailure,
+} from './internal-api-error';
 import {
   hasAppBaseResolverFor,
   type InternalApiAppBaseResolver,
@@ -538,7 +541,7 @@ export function createInternalApiClient(
 ) {
   // Eligible 429 and 503 answers with Retry-After are retried (see retry-after).
   const doFetch = withRetryAfter(
-    (path: string, init: InternalApiFetchInit = {}) => {
+    async (path: string, init: InternalApiFetchInit = {}) => {
       const fetchImpl = options.fetch ?? globalThis.fetch;
       const { baseUrl, headers: requestHeaders, query, ...requestInit } = init;
       const requestPath = appendQuery(path, query);
@@ -553,10 +556,10 @@ export function createInternalApiClient(
       );
       const headers = mergeHeaders(options.defaultHeaders, requestHeaders);
 
-      return fetchImpl(url, {
-        ...requestInit,
-        headers,
-      });
+      return recordWorkspaceFailure(
+        await fetchImpl(url, { ...requestInit, headers }),
+        url
+      );
     }
   );
 

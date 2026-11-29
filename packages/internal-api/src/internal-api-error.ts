@@ -1,4 +1,6 @@
 export class InternalApiError extends Error {
+  workspaceRequest?: { baseUrl: string; workspaceId: string };
+
   constructor(
     message: string,
     public readonly status: number,
@@ -11,6 +13,31 @@ export class InternalApiError extends Error {
     super(message);
     this.name = 'InternalApiError';
   }
+}
+
+const workspaceRequests = new WeakMap<
+  Response,
+  NonNullable<InternalApiError['workspaceRequest']>
+>();
+
+export function recordWorkspaceFailure(response: Response, requestUrl: string) {
+  if (response.status !== 403 && response.status !== 404) return response;
+  let url: URL;
+  try {
+    url = new URL(requestUrl);
+  } catch {
+    return response;
+  }
+  const match = url.pathname.match(
+    /^(.*?)\/api\/(?:v1\/)?workspaces\/([^/]+)/u
+  );
+  if (match) {
+    workspaceRequests.set(response, {
+      baseUrl: url.origin + match[1],
+      workspaceId: match[2]!,
+    });
+  }
+  return response;
 }
 
 let mfaNavigationStarted = false;
@@ -84,7 +111,7 @@ export async function parseInternalApiError(response: Response) {
     message = fallbackMessage;
   }
   routeRequiredMfa(code);
-  return new InternalApiError(
+  const error = new InternalApiError(
     message,
     response.status,
     code,
@@ -92,4 +119,7 @@ export async function parseInternalApiError(response: Response) {
     existingId,
     billingStatus
   );
+  const workspaceRequest = workspaceRequests.get(response);
+  if (workspaceRequest) error.workspaceRequest = workspaceRequest;
+  return error;
 }

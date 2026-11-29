@@ -213,14 +213,18 @@ const cases: ContractCase[] = [
     stderr: /^Internal API request failed: 502\n$/u,
   },
   {
-    name: 'tasks get reports a permission error',
+    name: 'tasks get reports a permission error with its request target',
     argv: ['tasks', 'get', 'EVAL-7', '--json'],
     routes: {
       [routeKeys.getTask]: () =>
         Response.json({ error: 'Forbidden' }, { status: 403 }),
     },
     exitCode: 1,
-    stderr: /^Forbidden\n$/u,
+    verify: ({ result }) => {
+      expect(result.stderr).toBe(
+        `Forbidden (base URL: ${EVAL_TASKS_BASE_URL}, workspaceId: ${WORKSPACE_ID})\n`
+      );
+    },
   },
   {
     name: 'tasks list requires a session before any request',

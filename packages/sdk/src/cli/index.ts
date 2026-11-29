@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
+import { InvalidFlagError } from './args';
 import { installedBuildIdentity } from './build-identity';
+import { cliErrorMessage } from './cli-error-message';
 
 const args = process.argv.slice(2);
 const board =
@@ -121,8 +123,6 @@ const run = deploy
                                           ({ runCli }) => runCli()
                                         );
 run.catch((error) => {
-  process.stderr.write(
-    `${error instanceof Error ? error.message : String(error)}\n`
-  );
-  process.exitCode = 1;
+  process.stderr.write(`${cliErrorMessage(error)}\n`);
+  process.exitCode = error instanceof InvalidFlagError ? error.exitCode : 1;
 });

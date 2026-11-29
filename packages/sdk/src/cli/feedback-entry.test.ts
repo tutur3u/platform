@@ -58,7 +58,6 @@ describe('feedback real CLI entrypoint errors', () => {
   it.each([
     ['show', 'not-a-uuid'],
     ['list', '--limit', '1', '--limit=2'],
-    ['list', '--actor', secret],
   ])(
     'projects invalid arguments before reading credentials: %j',
     async (...argv) => {
@@ -67,6 +66,29 @@ describe('feedback real CLI entrypoint errors', () => {
       expect(read).not.toHaveBeenCalled();
     }
   );
+  it('rejects unknown flags without reading credentials or printing their values', async () => {
+    const read = vi.spyOn(await import('./config'), 'readCliConfig');
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    process.argv = [
+      'bun',
+      'index.ts',
+      'feedback',
+      'list',
+      '--actor',
+      secret,
+      '--json',
+    ];
+    await import('./index');
+    await vi.waitFor(() => expect(process.exitCode).toBe(2));
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr).toHaveBeenCalledTimes(1);
+    const output = String(stderr.mock.calls[0]?.[0]);
+    expect(output).toMatch(/Unknown flag "--actor"\. Did you mean --/u);
+    expect(output).not.toContain(secret);
+    expect(read).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it.each([{}, { accessToken: secret }, { refreshToken: secret }])(
     'projects missing credentials without leaking partial sessions: %j',
     async (session) => {

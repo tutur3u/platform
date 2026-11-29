@@ -1,3 +1,5 @@
+import { argumentFlags } from './argument-flags';
+
 export type FlagValue = boolean | string;
 
 export interface ParsedArgs {
@@ -5,12 +7,58 @@ export interface ParsedArgs {
   positionals: string[];
 }
 
-export function parseArgs(args: string[]): ParsedArgs {
+export class InvalidFlagError extends Error {
+  readonly exitCode = 2;
+
+  constructor(key: string, validFlags: ReadonlySet<string>) {
+    const [name = ''] = key.trim().split(/\s+/u, 1);
+    let nearest = 'help';
+    let distance = Infinity;
+    for (const flag of validFlags) {
+      const candidateDistance = editDistance(name, flag);
+      if (candidateDistance < distance) {
+        nearest = flag;
+        distance = candidateDistance;
+      }
+    }
+    const reason = /\s/u.test(key) ? 'Whitespace in flag key' : 'Unknown flag';
+    super(
+      `${reason} ${JSON.stringify(`--${key}`)}. Did you mean --${nearest}?`
+    );
+  }
+}
+
+function editDistance(input: string, flag: string) {
+  let row = Array.from({ length: flag.length + 1 }, (_, index) => index);
+  for (let i = 0; i < input.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < flag.length; j++) {
+      next.push(
+        Math.min(
+          next[j]! + 1,
+          row[j + 1]! + 1,
+          row[j]! + Number(input[i] !== flag[j])
+        )
+      );
+    }
+    row = next;
+  }
+  return row[flag.length]!;
+}
+
+export function parseArgs(
+  args: string[],
+  validFlags = argumentFlags
+): ParsedArgs {
   const flags: Record<string, FlagValue> = {};
   const positionals: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
+    if (arg === '--') {
+      positionals.push(...args.slice(i + 1));
+      break;
+    }
     if (!arg.startsWith('--')) {
       positionals.push(arg);
       continue;
@@ -18,7 +66,8 @@ export function parseArgs(args: string[]): ParsedArgs {
 
     const [rawKey, inlineValue] = arg.slice(2).split(/=(.*)/su, 2);
     const key = rawKey || '';
-    if (!key) continue;
+    if (/\s/u.test(key) || !validFlags.has(key))
+      throw new InvalidFlagError(key, validFlags);
 
     if (inlineValue !== undefined) {
       flags[key] = inlineValue;

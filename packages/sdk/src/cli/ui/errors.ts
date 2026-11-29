@@ -1,4 +1,5 @@
 import { CliError } from '../cli-contracts';
+import { cliErrorMessage } from '../cli-error-message';
 import { escapeTerminalText } from '../select';
 import { createTheme } from './theme';
 
@@ -17,18 +18,13 @@ export interface FormattedCliError {
   output: string;
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-
 export function formatCliError(
   error: unknown,
   options: FormatCliErrorOptions = {}
 ): FormattedCliError {
   const cli = error instanceof CliError ? error : null;
   const exitCode = cli?.exitCode ?? 1;
-  const message = cli?.message ?? errorMessage(error);
+  const message = cliErrorMessage(error);
 
   if (options.json) {
     const body: {
