@@ -284,7 +284,7 @@ it.each(paidPlans)(
   }
 );
 
-it.fails.each(miraCompatibilityDefaultsByTier)(
+it.each(miraCompatibilityDefaultsByTier)(
   '$tier $modelId: leaves room for synthesis at a 64-token output cap',
   async (plan) => {
     const { model, events } = await turn(plan, { requested: true });
@@ -297,9 +297,7 @@ it.fails.each(miraCompatibilityDefaultsByTier)(
   }
 );
 
-it.fails.each(
-  miraCompatibilityDefaultsByTier.filter(({ tier }) => tier !== 'FREE')
-)(
+it.each(miraCompatibilityDefaultsByTier.filter(({ tier }) => tier !== 'FREE'))(
   '$tier $modelId: leaves room for PAYG synthesis at a 64-token output cap',
   async (plan) => {
     const { model, events } = await turn(plan, { requested: true, payg: true });
@@ -311,7 +309,7 @@ it.fails.each(
   }
 );
 
-it.fails('offers a follow-up after an affordable tool step with realistic prompt usage', async () => {
+it('offers a follow-up after an affordable tool step with realistic prompt usage', async () => {
   const { model, events } = await turn(paidPlans[0]!, {
     inputTokens: 512,
     payg: true,
@@ -322,7 +320,7 @@ it.fails('offers a follow-up after an affordable tool step with realistic prompt
   );
 });
 
-it.fails('emits text or an error if synthesis after a tool is empty', async () => {
+it('emits text or an error if synthesis after a tool is empty', async () => {
   const { model, events } = await turn(defaultsByTier[0]!, { text: '' });
   expectToolResult(model);
   expect(f.settle).toHaveBeenCalledOnce();

@@ -7,6 +7,17 @@ import { estimateTokenCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 export const MIN_FINAL_ANSWER_OUTPUT_TOKENS = 256;
 
 /**
+ * The final-answer floor for a plan output cap. Caps below twice the floor
+ * scale it to half the cap, so small-cap plans can still answer.
+ */
+export function minFinalAnswerOutputTokens(cappedMaxOutput: number): number {
+  return Math.min(
+    MIN_FINAL_ANSWER_OUTPUT_TOKENS,
+    Math.max(1, Math.floor(cappedMaxOutput / 2))
+  );
+}
+
+/**
  * Allowance for system instructions and tool schemas per tool-loop step, which
  * the preflight message estimate does not include.
  */
@@ -156,7 +167,9 @@ export function resolveNextChatStepBudget(
   ) {
     maxOutputTokens -= 1;
   }
-  if (maxOutputTokens < MIN_FINAL_ANSWER_OUTPUT_TOKENS) return { kind: 'stop' };
+  if (maxOutputTokens < minFinalAnswerOutputTokens(cappedMaxOutput)) {
+    return { kind: 'stop' };
+  }
   return { kind: 'final', maxOutputTokens };
 }
 

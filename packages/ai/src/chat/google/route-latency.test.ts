@@ -308,8 +308,10 @@ describe('mira server first-byte route', () => {
 
   it('emits the first text chunk without waiting on a word or delay buffer', async () => {
     await fundedRequest();
-    const transform =
+    const transforms =
       mocks.streamText.mock.calls[0]?.[0].experimental_transform;
+    expect(Array.isArray(transforms)).toBe(true);
+    const [transform] = transforms;
     expect(typeof transform).toBe('function');
 
     const buffered = await readChunkWithin(

@@ -19,7 +19,7 @@ import { shouldUseDayOverviewForLatestUserMessage } from '../mira-day-overview-i
 import { ChatRequestBodySchema, mapToUIMessages } from './chat-request-schema';
 import { resolveChatTools } from './chat-tools';
 import { systemInstruction } from './default-system-instruction';
-import { miraImmediateFirstTextTransform } from './mira-first-token-stream';
+import { miraReplyTransforms } from './mira-empty-reply';
 import {
   buildMiraStepPolicyBase,
   prepareMiraToolStep,
@@ -641,7 +641,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
       const streamStartedAt = stageStartedAt();
       const result = streamText({
         abortSignal: req.signal,
-        experimental_transform: miraImmediateFirstTextTransform(),
+        experimental_transform: miraReplyTransforms(),
         maxRetries: 0,
         model: resolvedGatewayModel,
         messages: processedMessages,

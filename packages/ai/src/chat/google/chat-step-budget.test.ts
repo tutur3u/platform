@@ -9,6 +9,7 @@ import {
   createChatCreditStepGuard,
   hasExhaustedChatCreditBudget,
   MIN_FINAL_ANSWER_OUTPUT_TOKENS,
+  minFinalAnswerOutputTokens,
   resolveNextChatStepBudget,
 } from './chat-step-budget';
 
@@ -137,6 +138,45 @@ describe('resolveNextChatStepBudget', () => {
     const guard = createChatCreditStepGuard(budget);
     expect(guard.stopWhen({ steps: [toolStep] })).toBe(true);
     expect(() => guard.limitStep([toolStep], { activeTools: [] })).toThrow();
+  });
+
+  it('scales the final-answer floor down for small plan output caps', () => {
+    expect(minFinalAnswerOutputTokens(4096)).toBe(
+      MIN_FINAL_ANSWER_OUTPUT_TOKENS
+    );
+    expect(minFinalAnswerOutputTokens(64)).toBe(32);
+    expect(minFinalAnswerOutputTokens(1)).toBe(1);
+
+    const smallCap = { ...freeBudget(0), cappedMaxOutput: 64 };
+    const committed =
+      spentCredits([toolStep]) +
+      estimateTokenCredits({
+        inputTokens:
+          15_000 +
+          240 +
+          200 +
+          Math.ceil(JSON.stringify(toolStep.toolResults).length / 3),
+        ...FLASH_LITE_PRICES,
+      });
+    const holdFor = (tokens: number) =>
+      committed +
+      estimateTokenCredits({
+        outputTokens: tokens,
+        reasoningTokens: tokens,
+        ...FLASH_LITE_PRICES,
+      });
+    expect(
+      resolveNextChatStepBudget([toolStep], {
+        ...smallCap,
+        reservedCredits: holdFor(40),
+      })
+    ).toEqual({ kind: 'final', maxOutputTokens: 40 });
+    expect(
+      resolveNextChatStepBudget([toolStep], {
+        ...smallCap,
+        reservedCredits: holdFor(20),
+      })
+    ).toEqual({ kind: 'stop' });
   });
 
   it('fails closed when a held turn lacks pricing or an output cap', () => {
