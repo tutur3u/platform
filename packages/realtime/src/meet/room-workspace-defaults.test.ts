@@ -186,16 +186,29 @@ describe('room settings resolution', () => {
   it('treats presets a room held before defaults existed as chosen', () => {
     const legacy = {
       ...createMeetRoomSnapshot(),
+      settingsOverrides: undefined,
       settings: { shareNotes: false, skipLobby: false },
     };
     const next = apply(
       legacy,
       hostToken({
         revision: '1',
-        settings: { skipLobby: true, shareNotes: true },
+        settings: {
+          skipLobby: true,
+          shareNotes: true,
+          shareNotesAfterMeeting: true,
+          saveChat: true,
+        },
       })
     ).state;
-    expect(next.settings).toEqual({ shareNotes: true, skipLobby: false });
+    expect(next.settings).toEqual({
+      shareNotes: false,
+      skipLobby: false,
+      saveChat: true,
+    });
+    expect(next.settingsOverrides).toEqual(
+      expect.arrayContaining(['shareNotes', 'shareNotesAfterMeeting'])
+    );
   });
 
   it('keeps plan and Meet AI limits on workspace defaults', () => {

@@ -21,8 +21,7 @@ const TOKEN_TTL_MS = 10 * 60_000;
 const NOTES_SHARING_TTL_MS = 30_000;
 
 /**
- * A failed read leaves the room on the presets it already holds; joining
- * never waits on workspace defaults.
+ * If the lookup fails, joining proceeds with the presets the room holds.
  */
 async function workspaceRoomDefaults(wsId: string) {
   try {
@@ -128,9 +127,11 @@ export async function getMeetCallSession({
   userId: string;
   wsId: string;
 }) {
-  // The workspace's Meet defaults ride in every token, so the room applies
-  // them on the first connection or service call, whoever makes it.
-  const defaultsPromise = workspaceRoomDefaults(wsId);
+  // Writable tokens carry defaults so the room can apply them on a join or
+  // service call. Room-state reads only need the current policy.
+  const defaultsPromise = readRoomState
+    ? undefined
+    : workspaceRoomDefaults(wsId);
   const capacity =
     service || readRoomState
       ? {}

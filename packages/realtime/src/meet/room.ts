@@ -168,6 +168,7 @@ export function createMeetRoomSnapshot(): MeetRoomSnapshot {
   return {
     approved: {},
     settings: { shareNotes: false },
+    settingsOverrides: [],
     ended: false,
     presence: {},
     recording: { sessionId: null, state: 'idle' },

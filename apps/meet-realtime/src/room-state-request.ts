@@ -3,6 +3,7 @@ import {
   type MeetRealtimeTokenPayload,
   meetRoomStateView,
 } from '../../../packages/realtime/src/meet';
+import type { MeetWorkspaceRoomDefaults } from '../../../packages/realtime/src/meet/room-defaults-schema';
 import { resolveRoomSettingsPatch } from '../../../packages/realtime/src/meet/room-settings-gate';
 import type { MeetRoomEnv } from './room-env';
 import type { RoomServiceState } from './room-service';
@@ -33,8 +34,9 @@ export async function handleMeetRoomState(
     );
   }
   if (request.method === 'PATCH') {
+    const patch: unknown = await request.json().catch(() => null);
     const settings = resolveRoomSettingsPatch(
-      await request.json().catch(() => null),
+      patch,
       state.read().settings,
       token,
       env
@@ -45,7 +47,8 @@ export async function handleMeetRoomState(
         state.read(),
         settings,
         token,
-        new Date().toISOString()
+        new Date().toISOString(),
+        patch as MeetWorkspaceRoomDefaults
       )
     );
   }

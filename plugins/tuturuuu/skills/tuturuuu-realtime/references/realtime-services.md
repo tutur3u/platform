@@ -27,6 +27,14 @@ Do not mark a WebSocket send as an acknowledged durable save. Keep disconnected
 state visible and distinguish shared-room persistence from a confirmed Drive
 revision. A viewer must not emit mutation updates or run commands.
 
+For Meet workspace presets, an absent override list marks a legacy snapshot.
+Preserve its note-sharing policy when it holds room settings or has started.
+A fresh snapshot initializes an empty override list, and restore preserves the
+stored list as-is. Signed room-state writes track explicit host overrides, and
+room-state reads skip workspace preset lookups.
+The room defaults, Durable Object defaults and call-session suites cover these
+boundaries.
+
 ## Persist and control cost
 
 Cursor/pointer movement must never update the Yjs document or trigger Drive

@@ -82,7 +82,21 @@ it('gives a member without a device id a stable connection id that is not the ac
   expect(guest?.userId).toBe(account);
 });
 
-it('signs the workspace Meet defaults into every token once a workspace saves them', async () => {
+it('skips the workspace defaults read for read-only room-state tokens', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  workspaceSettings.mockClear();
+  await getMeetCallSession({
+    displayName: 'Minh',
+    isHost: true,
+    meetingId: id,
+    readRoomState: true,
+    userId: id,
+    wsId: id,
+  });
+  expect(workspaceSettings).not.toHaveBeenCalled();
+});
+
+it('signs the workspace Meet defaults into join and writable service tokens', async () => {
   process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
   const { verifyMeetRealtimeToken } =
     await import('@tuturuuu/realtime/meet/token');

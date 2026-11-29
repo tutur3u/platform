@@ -252,6 +252,22 @@ describe('Workspace meeting single short-link route', () => {
     expect(state.repo.remove).toHaveBeenCalledWith(LINK_ID, MEETING_ID);
   });
 
+  it('rejects a staff link owner without meeting management before parsing PATCH', async () => {
+    state.meetingRow = {
+      id: MEETING_ID,
+      creator_id: OTHER_USER_ID,
+      time: null,
+    };
+    const response = await PATCH(makeReq('PATCH', '{bad'), routeCtx);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: 'forbidden',
+      code: 'forbidden',
+    });
+    expect(state.repo?.list).not.toHaveBeenCalled();
+    expect(state.repo?.update).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed linkId, malformed JSON, oversized body, and unexpected fields', async () => {
     const badPatchId = await PATCH(
       makeReq('PATCH', JSON.stringify({ slug: 'new-slug' })),

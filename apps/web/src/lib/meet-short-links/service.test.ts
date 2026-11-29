@@ -310,6 +310,23 @@ describe('staff vanity links', () => {
     ]);
   });
 
+  it('requires meeting management to edit an owned vanity slug', async () => {
+    const { repo, rows, audits } = memoryRepo();
+    const created = await createVanityMeetShortLink(staff(repo), {
+      slug: 'weekly-sync',
+    });
+    const viewer = { ...staff(repo), manager: false };
+    await expect(
+      updateVanityMeetShortLink(viewer, created.id, { slug: 'new-sync' })
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    expect(rows[0]).toMatchObject({
+      slug: created.slug,
+      expiresAt: created.expiresAt,
+    });
+    expect(audits.map((audit) => audit.action)).toEqual(['create']);
+    expect((await listMeetShortLinks(viewer)).links[0]?.canEdit).toBe(false);
+  });
+
   it('reuses the same custom slug after a retry or concurrent insert', async () => {
     const { repo, rows, audits } = memoryRepo();
     const input = { slug: 'weekly-sync' };

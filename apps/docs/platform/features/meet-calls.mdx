@@ -2238,13 +2238,14 @@ permission.
   that meeting, even if it matches the current value. A workspace only stores
   presets that differ from the platform;
   setting one back follows the platform again.
-- Existing meetings: realtime tokens carry the workspace's defaults and a
-  revision that increases on every save. A room accepts newer revisions on a
-  WebSocket join or a Meet server request. New defaults apply to presets the
-  host has left unset. A preset the workspace removed returns to the platform
-  default.
-  Rooms from before workspace defaults treat the presets they already hold as
-  chosen. Ended rooms do not change.
+- Existing meetings: join and writable service tokens carry the workspace's
+  defaults and a revision that increases on every save. The signed payload
+  intentionally exposes those room presets to the holder of a join token so
+  the room can apply them on a WebSocket join. Room-state reads skip the
+  workspace defaults lookup. New defaults apply to presets the host has left
+  unset. A preset the workspace removed returns to the platform default.
+  Rooms without override tracking preserve the presets they hold and their
+  existing note-sharing policy. Ended rooms keep their settings.
 - Plan limits still apply: room size stays within the room's plan capacity,
   viewer mode needs a class plan and enabling note sharing needs the current
   workspace owner's Mira terms acceptance. An eligible token carries a

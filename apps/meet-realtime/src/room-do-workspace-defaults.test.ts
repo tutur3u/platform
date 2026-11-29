@@ -5,6 +5,7 @@ import {
   meetRealtimeTokenPayloadSchema,
   type MeetRealtimeServerMessage,
   type MeetRoomSnapshot,
+  createMeetRoomSnapshot,
 } from '../../../packages/realtime/src/meet';
 import { signMeetRealtimeToken } from '../../../packages/realtime/src/meet/token';
 import { meetRoomRequest } from './meet-room-worker';
@@ -43,9 +44,11 @@ function tokenFor(n: number, extra: Record<string, unknown> = {}) {
 
 function fixture(
   beforeSnapshotWrite?: (snapshot: MeetRoomSnapshot) => Promise<void>,
-  env = {} as MeetRoomEnv
+  env = {} as MeetRoomEnv,
+  stored?: MeetRoomSnapshot
 ) {
   const values = new Map<string, unknown>();
+  if (stored) values.set('snapshot', stored);
   const sockets: WebSocket[] = [];
   let joining: WebSocket | undefined;
   Object.assign(globalThis, {
@@ -111,7 +114,15 @@ function fixture(
         body: JSON.stringify(body),
       })
     );
-  return { join, send, snapshot, readEventAudit, service };
+  const patch = (token: ReturnType<typeof tokenFor>, body: object) =>
+    room.fetch(
+      new Request('https://meet.test/room-state', {
+        method: 'PATCH',
+        headers: { 'x-meet-token': JSON.stringify(token) },
+        body: JSON.stringify(body),
+      })
+    );
+  return { join, send, snapshot, readEventAudit, service, patch };
 }
 
 const defaults = (revision: string, settings: Record<string, unknown>) => ({
@@ -168,6 +179,71 @@ test('note-sharing presets require current signed authorization and operator app
   await contained.join(tokenFor(1, authorized));
   assert.equal(contained.snapshot().settings?.shareNotes, false);
   assert.notEqual(contained.snapshot().settings?.shareNotesAfterMeeting, true);
+});
+
+test('stored legacy rooms keep note sharing off with a valid defaults claim', async () => {
+  const stored = createMeetRoomSnapshot();
+  delete stored.settingsOverrides;
+  stored.lifecycle = { version: 0, hadConnection: true };
+  stored.settings = { shareNotes: false, shareNotesAfterMeeting: false };
+  const room = fixture(
+    undefined,
+    {
+      MEET_AI_DISABLED: 'false',
+      MEET_AI_PROTECTED_WORKSPACE_IDS: id(900),
+    } as MeetRoomEnv,
+    stored
+  );
+  const preset = defaults('1', {
+    shareNotes: true,
+    shareNotesAfterMeeting: true,
+    saveChat: true,
+  });
+  await room.join(
+    tokenFor(1, {
+      ...preset,
+      roomDefaults: {
+        ...preset.roomDefaults,
+        notesSharingUntil: Math.floor(Date.now() / 1000) + 30,
+      },
+    })
+  );
+  assert.equal(room.snapshot().settings?.shareNotes, false);
+  assert.equal(room.snapshot().settings?.shareNotesAfterMeeting, false);
+  assert.equal(room.snapshot().settings?.saveChat, true);
+});
+
+test('a signed room-state write keeps the host’s note-sharing choice', async () => {
+  const room = fixture(undefined, {
+    MEET_AI_DISABLED: 'false',
+    MEET_AI_PROTECTED_WORKSPACE_IDS: id(900),
+  } as MeetRoomEnv);
+  const host = tokenFor(1);
+  await room.join(host);
+  const response = await room.patch(host, {
+    shareNotes: false,
+    shareNotesAfterMeeting: false,
+  });
+  assert.equal(response.status, 200);
+  const preset = defaults('1', {
+    shareNotes: true,
+    shareNotesAfterMeeting: true,
+  });
+  await room.join(
+    tokenFor(2, {
+      ...preset,
+      roomDefaults: {
+        ...preset.roomDefaults,
+        notesSharingUntil: Math.floor(Date.now() / 1000) + 30,
+      },
+    })
+  );
+  assert.equal(room.snapshot().settings?.shareNotes, false);
+  assert.equal(room.snapshot().settings?.shareNotesAfterMeeting, false);
+  assert.deepEqual(room.snapshot().settingsOverrides, [
+    'shareNotes',
+    'shareNotesAfterMeeting',
+  ]);
 });
 
 test("a host's choice in the call wins over a later workspace default", async () => {

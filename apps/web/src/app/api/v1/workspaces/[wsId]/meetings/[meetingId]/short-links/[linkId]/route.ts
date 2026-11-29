@@ -34,6 +34,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       { error: 'invalid_request' },
       { headers: NO_STORE_HEADERS, status: 400 }
     );
+  if (!canManageMeetShortLinks(resolved.ctx))
+    return NextResponse.json(
+      { error: 'forbidden', code: 'forbidden' },
+      { headers: NO_STORE_HEADERS, status: 403 }
+    );
   const oversized = await guardApiProxyBody(request, MAX_SHORT_LINK_BODY_BYTES);
   if (oversized) return oversized;
   const body = UpdateBody.safeParse(await request.json().catch(() => null));

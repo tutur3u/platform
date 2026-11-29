@@ -19,7 +19,11 @@ export function restoreRoomSnapshot(
   migrated: boolean;
   closedPublications: MeetRealtimeServerMessage[];
 } {
-  const loaded = { ...createMeetRoomSnapshot(), ...stored };
+  const loaded = {
+    ...createMeetRoomSnapshot(),
+    ...stored,
+    settingsOverrides: stored.settingsOverrides,
+  };
   // A Mira on still awaiting its confirm is dropped when the room loads from
   // storage: the person keeps the previous state and asks again.
   const unstaged = expireMiraOn(loaded, 0, true);

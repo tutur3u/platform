@@ -164,8 +164,7 @@ function view(
     prefixed: meetSlugCode(row.slug).prefixed,
     expiresAt: row.expiresAt,
     clicks: clicks[row.id] ?? 0,
-    canEdit:
-      row.kind === 'vanity' && ctx.staff && row.creatorId === ctx.actorId,
+    canEdit: row.kind === 'vanity' && canDelete(ctx, row),
     canDelete: canDelete(ctx, row),
   };
 }
@@ -373,12 +372,13 @@ async function ownedRow(ctx: MeetShortLinkContext, linkId: string) {
   return row;
 }
 
-/** Rename a staff member's own vanity slug; the edit renews its expiry. */
+/** A staff meeting manager can rename their own vanity slug and renew its expiry. */
 export async function updateVanityMeetShortLink(
   ctx: MeetShortLinkContext,
   linkId: string,
   { slug: code, prefixed = false }: { slug: string; prefixed?: boolean }
 ): Promise<MeetShortLinkView> {
+  if (!canManageMeetShortLinks(ctx)) throw new MeetShortLinkError('forbidden');
   if (!ctx.staff) throw new MeetShortLinkError('staff_only');
   const row = await ownedRow(ctx, linkId);
   if (row.kind !== 'vanity' || row.creatorId !== ctx.actorId)

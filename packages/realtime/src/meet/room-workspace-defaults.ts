@@ -23,21 +23,30 @@ function isDefaultKey(key: string): key is MeetWorkspaceRoomDefaultKey {
 }
 
 /**
- * Settings a host chose in this room. A room that predates workspace
- * defaults counts every preset it holds as chosen, except the platform's own
- * note-sharing default.
+ * Settings a host chose in this room. Older snapshots lack override tracking.
+ * Preserve their note-sharing policy, since an unset or false value can be a
+ * host's decision to keep notes private.
  */
 export function roomSettingOverrides(state: MeetRoomSnapshot) {
   if (state.settingsOverrides) return state.settingsOverrides;
-  const settings = state.settings ?? { shareNotes: false };
-  return Object.entries(settings)
-    .filter(
-      ([key, value]) =>
-        isDefaultKey(key) &&
-        value !== undefined &&
-        !(key === 'shareNotes' && value === false)
-    )
-    .map(([key]) => key as MeetWorkspaceRoomDefaultKey);
+  const overrides = MEET_WORKSPACE_ROOM_DEFAULT_KEYS.filter(
+    (key) => state.settings?.[key] !== undefined
+  );
+  if (
+    state.settings ||
+    state.lifecycle?.hadConnection ||
+    state.budget ||
+    Object.keys(state.presence).length
+  ) {
+    return [
+      ...new Set([
+        ...overrides,
+        'shareNotes',
+        'shareNotesAfterMeeting',
+      ] as const),
+    ];
+  }
+  return overrides;
 }
 
 /**
