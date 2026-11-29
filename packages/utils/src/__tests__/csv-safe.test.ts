@@ -5,6 +5,7 @@ import {
   escapeSpreadsheetRows,
   isSpreadsheetFormula,
   matrixToSafeCsv,
+  normalizeSpreadsheetCell,
   objectRowsToSafeCsv,
   safeCsvField,
 } from '../csv-safe';
@@ -128,5 +129,104 @@ describe('CSV serialization', () => {
     expect(
       objectRowsToSafeCsv([{ '=Header': 'x' }], { columns: ['=Header'] })
     ).toBe(`"'=Header"\r\nx`);
+  });
+});
+
+describe('array and object cells', () => {
+  const formulaObject = { f: 'HYPERLINK("https://attacker.example")' };
+
+  it('normalizes arrays by flattening and joining with ", "', () => {
+    expect(normalizeSpreadsheetCell(['=HYPERLINK("u")', 'b'])).toBe(
+      '=HYPERLINK("u"), b'
+    );
+    expect(
+      normalizeSpreadsheetCell([
+        ['a', ['b', null]],
+        undefined,
+        new Date('2024-05-06T07:08:09.010Z'),
+        { t: 'n', v: 1 },
+        -1,
+      ])
+    ).toBe('a, b, , , 2024-05-06T07:08:09.010Z, {"t":"n","v":1}, -1');
+    expect(normalizeSpreadsheetCell([])).toBe('');
+  });
+
+  it('normalizes objects to JSON text, with a tag when JSON fails', () => {
+    expect(normalizeSpreadsheetCell(formulaObject)).toBe(
+      '{"f":"HYPERLINK(\\"https://attacker.example\\")"}'
+    );
+    expect(normalizeSpreadsheetCell({ t: 'n', v: 1 })).toBe('{"t":"n","v":1}');
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(normalizeSpreadsheetCell(circular)).toBe('[object Object]');
+  });
+
+  it('keeps scalar cells as the same values', () => {
+    const date = new Date('2024-05-06T07:08:09.010Z');
+    for (const value of [
+      '=x',
+      'plain',
+      -5,
+      0,
+      true,
+      2n,
+      date,
+      null,
+      undefined,
+    ]) {
+      expect(normalizeSpreadsheetCell(value)).toBe(value);
+    }
+  });
+
+  it('escapes formula-leading arrays and objects as text', () => {
+    expect(escapeSpreadsheetFormula(['=HYPERLINK("u")', 'b'])).toBe(
+      `'=HYPERLINK("u"), b`
+    );
+    expect(escapeSpreadsheetFormula([['-1+cmd'], ['x']])).toBe(`'-1+cmd, x`);
+    expect(escapeSpreadsheetFormula(formulaObject)).toBe(
+      '{"f":"HYPERLINK(\\"https://attacker.example\\")"}'
+    );
+  });
+
+  it('never returns arrays or objects from the sheet builders', () => {
+    const cells = [['=a', 'b'], [['@c'], 'd'], formulaObject, { t: 'n', v: 1 }];
+    const [matrixRow] = escapeSpreadsheetMatrix([cells]);
+    expect(matrixRow).toEqual([
+      "'=a, b",
+      "'@c, d",
+      '{"f":"HYPERLINK(\\"https://attacker.example\\")"}',
+      '{"t":"n","v":1}',
+    ]);
+    const [objectRow] = escapeSpreadsheetRows([
+      { a: cells[0], b: cells[1], c: cells[2], d: cells[3] },
+    ]);
+    expect(Object.values(objectRow ?? {})).toEqual(matrixRow);
+    for (const value of [
+      ...(matrixRow ?? []),
+      ...Object.values(objectRow ?? {}),
+    ]) {
+      expect(typeof value).toBe('string');
+    }
+  });
+
+  it('writes arrays and objects as quoted escaped CSV text', () => {
+    expect(
+      matrixToSafeCsv([
+        [
+          ['=HYPERLINK("u")', 'b'],
+          [['x', 'y'], 'z'],
+          formulaObject,
+          { t: 'n', v: 1 },
+        ],
+      ])
+    ).toBe(
+      [
+        `"'=HYPERLINK(""u""), b"`,
+        '"x, y, z"',
+        '"{""f"":""HYPERLINK(\\""https://attacker.example\\"")""}"',
+        '"{""t"":""n"",""v"":1}"',
+      ].join(',')
+    );
+    expect(safeCsvField(['plain'])).toBe('plain');
   });
 });

@@ -390,7 +390,9 @@ protocol and its explicitly in-memory regression boundary.
   from `@tuturuuu/utils/csv-safe`, and pass XLSX rows through
   `escapeSpreadsheetRows` / `escapeSpreadsheetMatrix` before `json_to_sheet` /
   `aoa_to_sheet` (exceljs: `escapeSpreadsheetFormula` per cell). Formula-leading
-  text gets an apostrophe; numbers stay numeric. Do not call papaparse
+  text gets an apostrophe; numbers stay numeric. Array and object cells become
+  text (`normalizeSpreadsheetCell`) because SheetJS and exceljs otherwise read
+  them as cell objects or formulas. Do not call papaparse
   `jsonToCSV`/`unparse` or hand-roll cell quoting. The `csv-export-safety` guard
   (`scripts/check-csv-export-safety.js`) enforces this, with a reasoned
   allowlist and verbatim trigger mirrors for dependency-free packages.
