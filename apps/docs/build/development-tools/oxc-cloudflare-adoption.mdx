@@ -764,3 +764,17 @@ The board admits up to 200 live replay rows per actor for ordinary writes
 and up to 250 for cleanup. Each actor may renew leases or cancel follow-ups
 30 times per hour and create 15 watchers per hour. The board allows 256
 enabled watchers, up to 16 per actor.
+
+## shadcn design-system lint
+
+`bun lint:shadcn` runs the six rules in `.oxlintrc.shadcn.json` across
+`apps/` and `packages/`. It checks component overrides, raw colors, arbitrary
+values, inline styles, dynamic class names and unknown Tailwind classes.
+The root lint command and the Oxc CI lint job both run this check.
+
+The generated baseline in `scripts/ci/shadcn-lint.baseline.json` records existing
+findings per file and rule. New files start with zero allowed findings, and
+increases on existing files fail the check. After fixing findings, run
+`bun lint:shadcn --write-baseline` to lower or remove resolved counts.
+`bun lint:shadcn --no-baseline` reports totals for all current findings and
+returns a nonzero exit code while any remain.

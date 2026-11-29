@@ -1,0 +1,71 @@
+{
+  "plugins": [],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "jsPlugins": ["@shadcn/lint"],
+  "settings": {
+    "shadcn": {
+      "ui": ["@tuturuuu/ui"],
+      "componentImports": ["^@tuturuuu/ui/", "^@/components/ui(/|$)"],
+      "themeImports": ["^@tuturuuu/(ui|tasks-ui)/"]
+    }
+  },
+  "rules": {
+    "shadcn/no-restyle": [
+      "error",
+      {
+        "allow": ["layout"],
+        "contracts": [
+          {
+            "pattern": "^Card$|(Content|Header|Footer|Group|Panel)$",
+            "allow": ["layout", "spacing"]
+          },
+          {
+            "pattern": "Title$",
+            "allow": ["layout", "typography"]
+          }
+        ]
+      }
+    ],
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-arbitrary-values": [
+      "error",
+      {
+        "allow": ["layout", "*-[var(--*)]", "*-[*:var(--*)]"]
+      }
+    ],
+    "shadcn/no-inline-styles": "error",
+    "shadcn/require-static-classes": "error",
+    "shadcn/no-unknown-classes": "error"
+  },
+  "overrides": [
+    {
+      "files": ["packages/ui/src/components/ui/*.tsx"],
+      "rules": {
+        "shadcn/no-restyle": "off",
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/require-static-classes": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/*.test.*",
+    "**/*.fixture.*",
+    "**/*.browser.*",
+    "**/*.d.ts",
+    "**/routeTree.gen.ts",
+    "**/dist/**",
+    "apps/backend/**",
+    "apps/mobile/**",
+    "apps/tanstack-web/**",
+    "**/*.gen.*",
+    "**/fixtures/**"
+  ]
+}
