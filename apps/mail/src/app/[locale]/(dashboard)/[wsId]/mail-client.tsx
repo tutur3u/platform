@@ -212,6 +212,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
     closeThread: () => void setThreadId(null),
     folder,
     invalidateMailbox,
+    onStaleMailbox: resetMailboxCaches,
     reopenThread: (nextThreadId) => void setThreadId(nextThreadId),
     selectedThreads,
     setSelectedThreads,

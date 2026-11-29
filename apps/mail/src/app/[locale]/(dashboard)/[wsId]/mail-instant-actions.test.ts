@@ -10,15 +10,20 @@ import type {
   MailThreadSummary,
   MailThreadsResponse,
 } from '@tuturuuu/internal-api';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), bulk: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  update: vi.fn(),
+  bulk: vi.fn(),
+  error: vi.fn(),
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   updateMailThreadState: mocks.update,
   bulkUpdateMailThreads: mocks.bulk,
 }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 
 import { snapshotMailThreads } from './mail-thread-optimistic';
@@ -44,7 +49,8 @@ const rows = ['a', 'b'].map((id) => ({
   inboundCount: 1,
 })) as MailThreadSummary[];
 const listKey = ['mail', 'ws', 'box', 'threads', 'inbox', null, null, ''];
-function setup() {
+function setup({ automaticRead = true } = {}) {
+  const onStaleMailbox = vi.fn();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -71,7 +77,7 @@ function setup() {
         mailboxId: 'box',
         threadId: 'a',
         detail,
-        blocked: false,
+        blocked: !automaticRead,
         threads: rows,
       });
       return useMailThreadActions({
@@ -80,11 +86,12 @@ function setup() {
         threadId: 'a',
         threads: rows,
         folder: 'inbox',
-        selectedThreads: new Set(),
+        selectedThreads: new Set(automaticRead ? [] : ['a']),
         setSelectedThreads: vi.fn(),
         closeThread: vi.fn(),
         reopenThread: vi.fn(),
         invalidateMailbox,
+        onStaleMailbox,
       });
     },
     {
@@ -96,7 +103,7 @@ function setup() {
     client
       .getQueryData<{ pages: MailThreadsResponse[] }>(listKey)
       ?.pages[0]?.threads.map((row) => row.id);
-  return { ...hook, client, ids, invalidateMailbox };
+  return { ...hook, client, ids, invalidateMailbox, onStaleMailbox };
 }
 
 it.each(['resolve', 'reject'] as const)(
@@ -183,5 +190,33 @@ it.each(['a', 'b'])(
     await waitFor(() =>
       expect(hook.result.current.data).toEqual({ body: 'Loaded delivery' })
     );
+  }
+);
+
+it.each([
+  { bulk: false, status: 403 },
+  { bulk: true, status: 404 },
+  { bulk: false, status: 500 },
+  { bulk: true, status: 500 },
+])(
+  'handles a $status response to explicit mark-as-read (bulk=$bulk)',
+  async ({ bulk, status }) => {
+    const request = bulk ? mocks.bulk : mocks.update;
+    request.mockRejectedValueOnce(new InternalApiError('Read failed', status));
+    const hook = setup({ automaticRead: false });
+
+    act(() => {
+      if (bulk) hook.result.current.bulkMutation.mutate('mark_read');
+      else hook.result.current.mutateThread('mark_read');
+    });
+
+    await waitFor(() => expect(hook.invalidateMailbox).toHaveBeenCalledOnce());
+    expect(request).toHaveBeenCalledOnce();
+    expect(hook.onStaleMailbox).toHaveBeenCalledTimes(status === 500 ? 0 : 1);
+    expect(mocks.error).toHaveBeenCalledTimes(status === 500 ? 1 : 0);
+    expect(
+      hook.client.getQueryData<{ pages: MailThreadsResponse[] }>(listKey)
+        ?.pages[0]?.threads[0]?.unreadCount
+    ).toBe(1);
   }
 );

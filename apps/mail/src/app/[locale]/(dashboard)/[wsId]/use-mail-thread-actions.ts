@@ -19,6 +19,7 @@ import {
   waitForMailBackgroundReads,
 } from './mail-action-coordination';
 import type { MailFolder } from './mail-folders';
+import { isStaleMailboxAccessError } from './mail-read-query';
 import {
   getMailArchiveBehavior,
   nextMailThreadId,
@@ -45,6 +46,7 @@ export function useMailThreadActions({
   closeThread,
   folder,
   invalidateMailbox,
+  onStaleMailbox,
   reopenThread,
   selectedThreads,
   setSelectedThreads,
@@ -56,6 +58,7 @@ export function useMailThreadActions({
   closeThread: () => void;
   folder: MailFolder;
   invalidateMailbox: () => Promise<void>;
+  onStaleMailbox?: () => void;
   reopenThread: (threadId: string) => void;
   selectedThreads: Set<string>;
   setSelectedThreads: (threads: Set<string>) => void;
@@ -219,7 +222,7 @@ export function useMailThreadActions({
       }
       return { navigatedTo, snapshot: context, settle: settleOperation };
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context) => {
       restore(context?.snapshot);
       if (
         context?.snapshot?.mailboxId === activeMailboxId &&
@@ -231,6 +234,14 @@ export function useMailThreadActions({
         reopenThread(variables.targetThreadId);
       }
       setSyncState(variables, 'failed');
+      if (
+        variables.action === 'mark_read' &&
+        onStaleMailbox &&
+        isStaleMailboxAccessError(error)
+      ) {
+        onStaleMailbox();
+        return;
+      }
       toast.error(t('update_failed'));
     },
     onSuccess: (_data, variables) => {
@@ -300,7 +311,7 @@ export function useMailThreadActions({
         settle: settleOperation,
       };
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context) => {
       restore(context?.optimistic);
       if (
         context?.ids &&
@@ -318,6 +329,14 @@ export function useMailThreadActions({
         reopenThread(context.previousThreadId);
       }
       setSyncState(variables, 'failed');
+      if (
+        variables.action === 'mark_read' &&
+        onStaleMailbox &&
+        isStaleMailboxAccessError(error)
+      ) {
+        onStaleMailbox();
+        return;
+      }
       toast.error(t('update_failed'));
     },
     onSuccess: (_data, variables) => {

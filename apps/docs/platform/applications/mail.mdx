@@ -235,12 +235,13 @@ remembered default mailbox hint in `localStorage` is scoped per account and
 workspace so one account never pre-selects another account's mailbox. Mailbox
 discovery re-runs when the tab regains focus, a mailbox list or organization
 read refused with 403 drops that mailbox from the selection and moves to the
-current account's default mailbox, and a conversation mark-as-read refused with
-403 or 404 reloads discovery silently instead of showing "Could not update the
-conversation". The server still authorizes every mailbox ID; a foreign ID is
+current account's default mailbox. If automatic, manual, or bulk conversation
+mark-as-read returns 403 or 404, Mail rolls back the read state and reloads
+mailbox discovery. The server still authorizes every mailbox ID; a foreign ID is
 never served.
 Coverage: `page-model.test.ts`, `mail-mailbox-hint.test.ts`,
-`mail-read-query.test.ts`, `use-mail-viewed-thread-read.test.ts`.
+`mail-read-query.test.ts`, `use-mail-viewed-thread-read.test.ts`, and
+`mail-instant-actions.test.ts`.
 
 Prefetching is bounded. For verified mailboxes it fetches the rows currently
 built in the list, after scrolling pauses for 250ms: conversations in thread
