@@ -37,7 +37,10 @@ vi.mock('./call-extras', () => ({
   CallExtrasDialogs: () => null,
   useCallExtrasDialog: () => [null, () => undefined],
 }));
-vi.mock('./call-reactions', () => ({ CallReactionsMenu: () => null }));
+vi.mock('./call-reactions', () => ({
+  CallReactionsMenu: () => null,
+  ReactionPicker: () => null,
+}));
 
 const call = messages.meet.call;
 const noop = () => undefined;
@@ -210,13 +213,21 @@ it('opens the same panel from an activity and returns focus to Activities', asyn
   await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-it('tells a host alone in the call that Follow & Summon need someone else', () => {
+it('locks Follow & Summon for a host alone and says why in the row', () => {
   renderDock({ nav: nav(0) });
   openMore();
-  fireEvent.click(menu().getByRole('button', { name: title }));
-  const panel = within(screen.getByRole('dialog', { name: title }));
-  expect(panel.getByText(call.navigation.alone)).toBeTruthy();
-  expect(panel.queryByRole('button', { name: 'Present' })).toBeNull();
+  const row = menu().getByRole('button', { name: title });
+  expect(row.getAttribute('aria-disabled')).toBe('true');
+  // The reason is inline secondary text and the row's description, not a
+  // floating tooltip.
+  const note = menu().getByText(call.navigation.alone_row);
+  expect(row.contains(note)).toBe(true);
+  expect(row.getAttribute('aria-describedby')).toContain(note.id);
+  expect(menu().queryByRole('tooltip')).toBeNull();
+  fireEvent.click(row);
+  expect(screen.queryByRole('dialog', { name: title })).toBeNull();
+  // The menu stays open on a locked row.
+  expect(menu().getByRole('button', { name: title })).toBeTruthy();
 });
 
 it('shows attendees whom they follow, the way back and auto-follow', () => {
@@ -292,18 +303,98 @@ it('gives every Activities sidebar entry a distinct name with the room timer on'
   expect(new Set(names).size).toBe(names.length);
 });
 
-it('lists Transcript and notes only for people who may read them', () => {
-  const toggle = vi.fn();
-  renderDock({ transcript: { active: false, toggle } });
+it('opens Transcript and notes as a panel row, not a switch, for readers', () => {
+  const openTranscript = vi.fn();
+  renderDock({ openTranscript });
   openMore();
-  const row = menu().getByRole('switch', { name: messages.meet.ai.title });
-  expect(row.getAttribute('aria-checked')).toBe('false');
+  const ai = messages.meet.ai.title;
+  expect(menu().queryByRole('switch', { name: ai })).toBeNull();
+  const row = menu().getByRole('button', { name: ai });
+  expect(row.hasAttribute('aria-pressed')).toBe(false);
+  expect(row.querySelectorAll('svg')).toHaveLength(2);
   fireEvent.click(row);
-  expect(toggle).toHaveBeenCalledOnce();
+  expect(openTranscript).toHaveBeenCalledOnce();
+  // Opening the panel closes the menu.
+  expect(screen.queryByRole('dialog', { name: call.more_actions })).toBeNull();
   cleanup();
   renderDock({});
   openMore();
-  expect(menu().queryByText(messages.meet.ai.title)).toBeNull();
+  expect(menu().queryByText(ai)).toBeNull();
+});
+
+it('groups More into recording, room guidance, layout, and settings', () => {
+  renderDock({ openTranscript: vi.fn() });
+  openMore();
+  const groups = menu()
+    .getAllByRole('group')
+    .map((group) => group.getAttribute('aria-labelledby'))
+    .map((id) => document.getElementById(id ?? '')?.textContent);
+  expect(groups).toEqual([
+    call.more_groups.recording,
+    call.more_groups.guidance,
+    call.more_groups.appearance,
+    call.more_groups.settings,
+  ]);
+  const recording = within(
+    menu().getByRole('group', { name: call.more_groups.recording })
+  );
+  expect(
+    recording
+      .getAllByRole('button')
+      .map((row) => row.getAttribute('aria-label'))
+  ).toEqual([call.start_recording, messages.meet.ai.title]);
+  const settings = within(
+    menu().getByRole('group', { name: call.more_groups.settings })
+  );
+  expect(
+    settings
+      .getByRole('button', { name: call.settings_title })
+      .getAttribute('aria-haspopup')
+  ).toBe('dialog');
+  // Presence only is the one true on/off state here, so it is the switch.
+  expect(menu().getAllByRole('switch')).toHaveLength(1);
+  expect(
+    settings.getByRole('switch', { name: call.presence_only })
+  ).toBeTruthy();
+});
+
+it('leaves attendees only the groups they can use', () => {
+  renderDock({
+    canManage: false,
+    nav: { ...nav(2), allowed: false, canManage: false } as RoomNavigation,
+  });
+  openMore();
+  expect(
+    menu().queryByRole('group', { name: call.more_groups.recording })
+  ).toBeNull();
+  expect(
+    menu().getByRole('group', { name: call.more_groups.guidance })
+  ).toBeTruthy();
+  expect(menu().queryByRole('switch')).toBeNull();
+});
+
+it('moves between More rows with the arrow keys', () => {
+  const rects = vi
+    .spyOn(HTMLElement.prototype, 'getClientRects')
+    .mockReturnValue([{}] as unknown as DOMRectList);
+  renderDock({ openTranscript: vi.fn() });
+  openMore();
+  const rows = menu().getAllByRole('button');
+  const content = screen.getByRole('dialog', { name: call.more_actions });
+  rows[0]?.focus();
+  fireEvent.keyDown(document.activeElement as HTMLElement, {
+    key: 'ArrowDown',
+  });
+  expect(document.activeElement).toBe(rows[1]);
+  fireEvent.keyDown(content, { key: 'End' });
+  expect(document.activeElement).toBe(
+    within(content).getByRole('switch', { name: call.presence_only })
+  );
+  fireEvent.keyDown(document.activeElement as HTMLElement, {
+    key: 'ArrowDown',
+  });
+  expect(document.activeElement).toBe(rows[0]);
+  rects.mockRestore();
 });
 
 it('opens the meeting settings from More', () => {

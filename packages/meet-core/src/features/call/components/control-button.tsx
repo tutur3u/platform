@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2 } from '@tuturuuu/icons';
+import { ChevronRight, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
 import { Switch } from '@tuturuuu/ui/switch';
@@ -69,9 +69,18 @@ export function ControlMenuScope({
 }
 
 /** A quiet heading above a group of menu rows. */
-export function ControlMenuLabel({ children }: { children: ReactNode }) {
+export function ControlMenuLabel({
+  id,
+  children,
+}: {
+  id?: string;
+  children: ReactNode;
+}) {
   return (
-    <p className="px-3 pt-2 pb-1 font-medium text-muted-foreground text-xs">
+    <p
+      id={id}
+      className="px-3 pt-2 pb-1 font-medium text-muted-foreground text-xs"
+    >
       {children}
     </p>
   );
@@ -84,7 +93,8 @@ export function ControlButton({
   icon: Icon,
   label,
   detail,
-  hint,
+  note,
+  opens,
   onClick,
   badge,
   busy,
@@ -100,29 +110,37 @@ export function ControlButton({
   label: string;
   /** Trailing value shown on menu rows, such as the current layout. */
   detail?: string;
-  /** Tooltip for a menu row; round controls show their label instead. */
-  hint?: string;
+  /** One short line under a menu row's label, such as why it is locked. */
+  note?: string;
+  /** The menu row opens a dialog or a side panel; it ends with a chevron. */
+  opens?: 'dialog' | 'panel';
   onClick: () => void;
 }) {
   const closeOverflow = useContext(CloseCallOverflow);
-  const hintId = useId();
-  // A locked menu row stays focusable and hoverable so its reason, linked as
-  // its description, is reachable; it ignores activation instead.
-  const rowLocked = !!closeOverflow && !!locked;
-  const describedHint = closeOverflow && hint ? hint : undefined;
+  const rowId = useId();
+  const row = !!closeOverflow;
+  // A locked menu row stays focusable so its reason, shown under the label
+  // and linked as its description, is reachable; it ignores activation.
+  const rowLocked = row && !!locked;
+  const described =
+    [row && note && `${rowId}-note`, row && detail && `${rowId}-detail`]
+      .filter(Boolean)
+      .join(' ') || undefined;
   const button = (
     <Button
       aria-label={label}
       aria-busy={busy}
-      aria-describedby={describedHint ? hintId : undefined}
+      aria-describedby={described}
       aria-disabled={rowLocked || undefined}
-      disabled={busy || (locked && !closeOverflow)}
+      aria-haspopup={row && opens === 'dialog' ? 'dialog' : undefined}
+      disabled={busy || (locked && !row)}
       aria-pressed={active}
       className={cn(
-        closeOverflow ? controlRowClass : controlButtonClass,
-        rowLocked && 'cursor-not-allowed opacity-50 hover:bg-transparent',
+        row ? controlRowClass : controlButtonClass,
+        rowLocked &&
+          'cursor-not-allowed text-muted-foreground hover:bg-transparent hover:text-muted-foreground',
         danger &&
-          !closeOverflow &&
+          !row &&
           'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90',
         // Google Meet's convention: a lit control means the device is OFF.
         !danger &&
@@ -136,7 +154,7 @@ export function ControlButton({
         onClick();
         closeOverflow?.();
       }}
-      size={closeOverflow ? 'default' : 'icon'}
+      size={row ? 'default' : 'icon'}
       type="button"
       variant={danger ? 'destructive' : 'ghost'}
     >
@@ -145,19 +163,41 @@ export function ControlButton({
       ) : (
         <Icon className="size-5 shrink-0" />
       )}
-      {closeOverflow ? <span className="min-w-0 flex-1">{label}</span> : null}
-      {closeOverflow && detail ? (
-        <span className="shrink-0 text-muted-foreground text-xs">{detail}</span>
+      {row ? (
+        <span className="grid min-w-0 flex-1 leading-snug">
+          <span>{label}</span>
+          {note ? (
+            <span
+              id={`${rowId}-note`}
+              className="text-muted-foreground text-xs"
+            >
+              {note}
+            </span>
+          ) : null}
+        </span>
       ) : null}
-      {badge ? <CountBadge count={badge} inline={!!closeOverflow} /> : null}
+      {row && detail ? (
+        <span
+          id={`${rowId}-detail`}
+          className="max-w-[45%] shrink-0 truncate text-muted-foreground text-xs"
+        >
+          {detail}
+        </span>
+      ) : null}
+      {badge ? <CountBadge count={badge} inline={row} /> : null}
+      {row && opens ? (
+        <ChevronRight
+          aria-hidden="true"
+          className="-mr-1 size-4 shrink-0 text-muted-foreground"
+        />
+      ) : null}
     </Button>
   );
-  const tip = closeOverflow ? hint : label;
-  if (!tip) return button;
-  const tooltip = (
+  if (row) return button;
+  return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {locked && !closeOverflow ? (
+        {locked ? (
           // A disabled button fires no pointer events, so the wrapper keeps
           // the reason reachable by hover and keyboard.
           <span tabIndex={0} aria-label={label}>
@@ -167,19 +207,8 @@ export function ControlButton({
           button
         )}
       </TooltipTrigger>
-      <TooltipContent side={closeOverflow ? 'left' : undefined}>
-        {tip}
-      </TooltipContent>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-  if (!describedHint) return tooltip;
-  return (
-    <>
-      {tooltip}
-      <span id={hintId} hidden>
-        {describedHint}
-      </span>
-    </>
   );
 }
 

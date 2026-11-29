@@ -4245,6 +4245,8 @@
       "not_configured": "Gemini chưa được cấu hình cho bản triển khai này.",
       "notes": "Ghi chú",
       "notes_empty": "Ghi chú sau cuộc họp sẽ hiển thị tại đây khi phiên phiên âm kết thúc.",
+      "notes_idle": "Ghi chú được soạn tại đây khi bản chép lời đang chạy.",
+      "notes_idle_title": "Chưa có ghi chú trực tiếp",
       "notice": "Mọi người trong cuộc gọi đều được hỏi ý kiến, và âm thanh chỉ được gửi tới Gemini khi mọi người đều cho phép. Âm thanh không được lưu lại. Hãy kiểm tra độ chính xác của ghi chú AI.",
       "off_audience": "Chủ sở hữu không gian làm việc cần xác nhận mọi người trong không gian này đều từ 18 tuổi trở lên. Chủ sở hữu có thể bật trong Cài đặt cuộc họp → Mira.",
       "off_disabled": "Công tắc bảo mật của Tuturuuu đang tắt bản chép lời và ghi chú AI của cuộc họp ở mọi nơi. Chỉ quản trị viên Tuturuuu mới có thể bật lại. Hiện không có gì đang được ghi lại.",
@@ -4253,6 +4255,9 @@
       "off_workspace": "Bản chép lời và ghi chú AI chưa khả dụng cho không gian làm việc này. Quản trị viên Tuturuuu có thể bật tính năng này.",
       "output_tokens": "Token đầu ra",
       "partial": "Một số đoạn âm thanh không thể chép lời. Ghi chú có thể không đầy đủ.",
+      "pill_live": "Trực tiếp",
+      "pill_off": "Tắt",
+      "pill_paused": "Tạm dừng",
       "processing": "Đang xử lý…",
       "questions": "Câu hỏi chưa giải đáp",
       "recovering": "Đang thử chép lời lại… {count} đoạn âm thanh đang được giữ tạm trên thiết bị này. Tự động thử lại trong tối đa 5 phút.",
@@ -4302,6 +4307,8 @@
       "status_ready_title": "Ghi chú đã sẵn sàng",
       "status_starting": "Đang chuẩn bị thu âm trên thiết bị này.",
       "status_starting_title": "Đang bắt đầu…",
+      "summary": "Tóm tắt",
+      "summary_empty_title": "Chưa có tóm tắt",
       "title": "Bản chép lời & ghi chú",
       "transcript": "Bản chép lời trực tiếp",
       "transcript_jump": "Đến dòng mới nhất",
@@ -4792,6 +4799,12 @@
       "control_bar": "Điều khiển cuộc gọi",
       "more_actions": "Thêm thao tác",
       "more_actions_activity": "Thêm thao tác, phòng đang có hoạt động",
+      "more_groups": {
+        "appearance": "Bố cục & hiệu ứng",
+        "guidance": "Dẫn dắt phòng",
+        "recording": "Ghi & chép lời",
+        "settings": "Cài đặt"
+      },
       "room_tools": {
         "search": "Tìm người tham gia",
         "no_matches": "Không tìm thấy người tham gia phù hợp.",
@@ -4990,6 +5003,7 @@
       },
       "navigation": {
         "alone": "Cần thêm người khác trong cuộc gọi để dùng Theo dõi & Triệu tập",
+        "alone_row": "Cần thêm người khác trong cuộc gọi",
         "auto_accept": "Chuyển mọi người không cần hỏi",
         "context": "Bạn đang ở {surface}",
         "everyone": "Mọi người",

@@ -1,5 +1,4 @@
 'use client';
-import { Captions } from '@tuturuuu/icons';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -21,14 +20,14 @@ import {
   CallExtrasDialogs,
   useCallExtrasDialog,
 } from './call-extras';
-import { CallReactionsMenu } from './call-reactions';
+import { CallReactionsMenu, ReactionPicker } from './call-reactions';
 import type { useRoomTools } from './call-room-tools';
 import {
   useCallSettingsDialog,
   useOpenCallSettings,
 } from './call-settings-link';
 import type { CallLayout } from './call-stage';
-import { type CallPanel, ControlBar, ControlSwitchRow } from './control-bar';
+import { type CallPanel, ControlBar } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrSwitch } from './join-qr-controls';
 import { MeetingTierBadgeContainer } from './meeting-tier-badge';
@@ -54,7 +53,7 @@ function SurfaceContext({ nav }: { nav: FollowSummonNavigation }) {
 /**
  * The call's root bar with everything it opens: reactions, Activities (with
  * the room timer and Room activities pages), the More menu with Transcript,
- * Follow & Summon and Settings, and the dialogs those rows launch.
+ * Follow & Summon, layout and Settings, and the dialogs those rows launch.
  */
 export function CallControlDock({
   meetingId,
@@ -85,7 +84,7 @@ export function CallControlDock({
   revealActivity,
   revealActivityForRoom,
   placementPreference,
-  transcript,
+  openTranscript,
   dockPresence,
 }: {
   meetingId: string;
@@ -127,13 +126,12 @@ export function CallControlDock({
   revealActivity?: (activityId: string) => void;
   revealActivityForRoom?: (activityId: string, label: string) => void;
   placementPreference?: ActivityPlacementControl;
-  /** Present for people allowed to read the transcript and notes. */
-  transcript?: Toggle;
+  /** Opens the transcript and notes panel, for people allowed to read them. */
+  openTranscript?: () => void;
   /** Compact presence indicator for participants currently in activities. */
   dockPresence?: readonly ActivityPresencePerson[];
 }) {
   const t = useTranslations('meet.call');
-  const aiT = useTranslations('meet.ai');
   const { state } = room;
   const presenceOnly = state.settings.transport === 'presence';
   // The redesigned room (MEET_UX_V2) moves people left and adds the join QR.
@@ -249,33 +247,24 @@ export function CallControlDock({
                   .catch(() => toast.error(t('record_start_failed')))
             : undefined
         }
-        extraControls={
-          <>
-            {transcript && (
-              <ControlSwitchRow
-                icon={Captions}
-                label={aiT('title')}
-                checked={transcript.active}
-                onCheckedChange={transcript.toggle}
-                closeOnChange
-              />
-            )}
-            {showsJoinQrSwitch && (
-              <JoinQrSwitch
-                settings={state.settings}
-                clockSkew={state.settingsClockSkew}
-                supported={roomKeepsJoinQr(state)}
-                onChange={room.updateSettings}
-              />
-            )}
-            <CallExtras
-              layout={layout}
-              look={room.cameraLook}
-              react={room.react}
-              presenceOnly={presenceOnly}
-              onOpen={setExtrasDialog}
+        onOpenTranscript={openTranscript}
+        share={
+          showsJoinQrSwitch ? (
+            <JoinQrSwitch
+              settings={state.settings}
+              clockSkew={state.settingsClockSkew}
+              supported={roomKeepsJoinQr(state)}
+              onChange={room.updateSettings}
             />
-          </>
+          ) : undefined
+        }
+        reactionsMenu={<ReactionPicker react={room.react} />}
+        appearance={
+          <CallExtras
+            layout={layout}
+            look={room.cameraLook}
+            onOpen={setExtrasDialog}
+          />
         }
       />
       <CallExtrasDialogs

@@ -36,7 +36,10 @@ export function useRoomNavigationControls(nav: FollowSummonNavigation): {
     returnFocus.current = origin ?? null;
     setDialog({ preset });
   };
-  const active = !!nav.leading || !!nav.following;
+  // A host or co-host alone has nobody to lead or summon; the row says so
+  // in place instead of opening an empty panel.
+  const alone =
+    nav.canManage && !nav.others.length && !nav.leading && !nav.following;
   const detail = nav.leading
     ? t('follow.presenting_short', { count: nav.followers.length })
     : nav.following
@@ -46,10 +49,12 @@ export function useRoomNavigationControls(nav: FollowSummonNavigation): {
     open,
     menu: (
       <ControlButton
-        active={active}
         icon={Navigation}
         label={t('follow.title')}
         detail={detail}
+        locked={alone}
+        note={alone ? t('navigation.alone_row') : undefined}
+        opens="dialog"
         onClick={() => open()}
       />
     ),

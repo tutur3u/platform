@@ -6,12 +6,15 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { InternalApiError, type MeetShortLink } from '@tuturuuu/internal-api';
+import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { buildJoinUrl } from '../lib/room-code';
+import { CallMoreMenu } from './call-more-menu';
 import { CallShareFrame } from './call-short-link-context';
 import { CallShortLinkMenuItem } from './call-short-link-menu-item';
 import { ControlMenuScope } from './control-button';
@@ -174,4 +177,32 @@ it('keeps a staff slug editable after validation and collision errors', async ()
   await screen.findByText(shortCopy.errors.taken);
   expect(input.value).toBe('team-sync');
   expect(qrValue(136)).toBe(generated.url);
+});
+
+it('lists the short link under Room guidance in More, opening a dialog', async () => {
+  api.read.mockResolvedValue({ eligible: true, staff: false, links: [] });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <TooltipProvider>
+          <CallShareFrame
+            wsId="workspace"
+            meetingId={meetingId}
+            accountId="account"
+            canReadWorkspace
+          >
+            <CallMoreMenu phone={{ chat: null, hand: null }} />
+          </CallShareFrame>
+        </TooltipProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.call.more_actions })
+  );
+  const group = await screen.findByRole('group', {
+    name: messages.meet.call.more_groups.guidance,
+  });
+  const row = within(group).getByRole('button', { name: shortCopy.title });
+  expect(row.getAttribute('aria-haspopup')).toBe('dialog');
 });

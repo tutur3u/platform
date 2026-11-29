@@ -1,7 +1,9 @@
 'use client';
 
+import { Captions } from '@tuturuuu/icons';
 import { NotesSharingControl } from '@tuturuuu/meet-core/features/meeting-ai/notes-sharing-control';
 import { MeetingAiPanel } from '@tuturuuu/meet-core/features/meeting-ai/meeting-ai-panel';
+import { useTranslations } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { AccountRequiredState } from './account-required-state';
@@ -10,6 +12,7 @@ import { DocumentPanel } from './document-panel';
 import { PersonalToolsPanel } from './personal-tools-panel';
 import { ProgrammingPanel } from './programming-panel';
 import { ResizableCallPanel } from './resizable-call-panel';
+import { CallPanelHeader } from '../tools/tool-ui';
 
 type ProgrammingProps = ComponentProps<typeof ProgrammingPanel>;
 
@@ -120,8 +123,28 @@ export function AccountGatedPersonalDrawer({
   );
 }
 
+/** The title and close for the transcript panel's sign-in state. */
+function NotesPanelHeader({
+  label,
+  onClose,
+}: {
+  label: string;
+  onClose: () => void;
+}) {
+  const t = useTranslations('meet.call');
+  return (
+    <CallPanelHeader
+      icon={Captions}
+      title={label}
+      closeLabel={t('close_panel')}
+      onClose={onClose}
+    />
+  );
+}
+
 export function AccountGatedNotesDrawer({
   open,
+  onClose,
   requiresAccount,
   label,
   canReadNotes,
@@ -132,6 +155,7 @@ export function AccountGatedNotesDrawer({
   ai,
 }: {
   open: boolean;
+  onClose: () => void;
   requiresAccount: boolean;
   label: string;
   canReadNotes: boolean;
@@ -144,25 +168,29 @@ export function AccountGatedNotesDrawer({
   if (!open) return null;
   if (requiresAccount)
     return (
-      <ResizableCallPanel label={label}>
+      <ResizableCallPanel label={label} onClose={onClose}>
+        <NotesPanelHeader label={label} onClose={onClose} />
         <AccountRequiredState />
       </ResizableCallPanel>
     );
   if (!canReadNotes) return null;
   return (
-    <ResizableCallPanel label={label}>
-      <div className="min-h-0 overflow-y-auto p-3">
-        <MeetingAiPanel ai={ai} inCall />
-        {canManage && (
-          <div className="mt-3">
+    <ResizableCallPanel label={label} onClose={onClose}>
+      <MeetingAiPanel
+        ai={ai}
+        inCall
+        onClose={onClose}
+        settings={
+          canManage ? (
             <NotesSharingControl
               wsId={wsId}
               meetingId={meetingId}
               initialEnabled={shareNotesAfterMeeting}
+              variant="row"
             />
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+      />
     </ResizableCallPanel>
   );
 }

@@ -7,6 +7,7 @@ import {
   ShieldOff,
   Users,
 } from '@tuturuuu/icons';
+import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 
@@ -62,25 +63,23 @@ export function MeetingAiUnavailable({
           ];
   const retryable = reason === 'error' && onRetry;
   return (
-    <div
+    <Alert
+      variant={reason === 'error' ? 'destructive' : 'default'}
       role={reason === 'error' ? 'alert' : 'status'}
-      className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3 text-sm"
+      className="bg-muted/40"
     >
-      <Icon
-        aria-hidden
-        className={`mt-0.5 size-4 shrink-0 ${
-          reason === 'error' ? 'text-dynamic-red' : 'text-muted-foreground'
-        }`}
-      />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-medium">{title}</p>
-        <p className="text-muted-foreground">{body}</p>
+      <Icon aria-hidden className="size-4" />
+      <AlertTitle className="font-semibold text-sm leading-snug">
+        {title}
+      </AlertTitle>
+      <AlertDescription className="text-muted-foreground">
+        <p>{body}</p>
         {retryable && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className="mt-2"
+            className="mt-3"
             disabled={retrying}
             onClick={onRetry}
           >
@@ -91,7 +90,7 @@ export function MeetingAiUnavailable({
             {t('try_again')}
           </Button>
         )}
-      </div>
-    </div>
+      </AlertDescription>
+    </Alert>
   );
 }

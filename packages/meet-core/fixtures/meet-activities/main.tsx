@@ -30,6 +30,7 @@ import { createLiveQaClient } from '../../src/features/call/tools/live-activitie
 import { PresenceSceneFixture } from './presence-scene';
 import { PrivateAppsFixtureScene } from './private-apps-scene';
 import { StageOverlayScene } from './stage-overlay-scene';
+import { TranscriptMenuScene } from './transcript-menu-scene';
 
 const SettingsScene = lazy(() =>
   import('./settings-scene').then((module) => ({
@@ -320,6 +321,8 @@ createRoot(document.getElementById('root')!).render(
             </Suspense>
           ) : scene === 'follow-summon' ? (
             <FollowSummonScene />
+          ) : scene === 'transcript-menu' ? (
+            <TranscriptMenuScene />
           ) : scene === 'polish' ? (
             <Suspense fallback={null}>
               <PolishScene />

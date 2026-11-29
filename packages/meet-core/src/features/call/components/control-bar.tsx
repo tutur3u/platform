@@ -88,7 +88,10 @@ export function ControlBar({
   context,
   leading,
   mediaLocks,
-  extraControls,
+  share,
+  appearance,
+  reactionsMenu,
+  onOpenTranscript,
   liveActivity,
   liveMenu,
   busyDevices,
@@ -125,6 +128,14 @@ export function ControlBar({
   reactions?: ReactNode;
   /** The Follow & Summon entry for the More menu. */
   navigation?: ReactNode;
+  /** More rows that bring people in, such as the stage join QR. */
+  share?: ReactNode;
+  /** More rows for the stage layout and camera effects. */
+  appearance?: ReactNode;
+  /** The reaction picker for phones, where the bar has no room for it. */
+  reactionsMenu?: ReactNode;
+  /** Opens the transcript and notes panel from More. */
+  onOpenTranscript?: () => void;
   /** Opens the meeting settings from the More menu. */
   onOpenSettings?: () => void;
   /** Quiet label of the surface this person is on, left of the controls. */
@@ -132,7 +143,6 @@ export function ControlBar({
   /** Items at the bar's leading edge from `lg` up, such as the clocks. */
   leading?: ReactNode;
   mediaLocks?: { audio: boolean; video: boolean; screen: boolean };
-  extraControls?: ReactNode;
   liveActivity?: ReactNode;
   /** Every live shortcut for the More menu; see `CallMoreMenu`. */
   liveMenu?: ReactNode;
@@ -290,6 +300,7 @@ export function ControlBar({
             shareScreen: presenceOnly ? undefined : shareScreen,
             chat,
             hand,
+            reactions: presenceOnly ? undefined : reactionsMenu,
           }}
           liveActivity={liveActivity}
           liveMenu={liveMenu}
@@ -303,8 +314,10 @@ export function ControlBar({
                 }
               : undefined
           }
-          extraControls={extraControls}
-          navigation={navigation}
+          onOpenTranscript={onOpenTranscript}
+          guidance={navigation}
+          share={share}
+          appearance={presenceOnly ? undefined : appearance}
           onOpenSettings={onOpenSettings}
           presence={
             onPresenceChange

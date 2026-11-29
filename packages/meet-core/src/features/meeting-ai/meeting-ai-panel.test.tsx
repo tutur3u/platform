@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import type { MeetAiSession, MeetAiState } from '@tuturuuu/internal-api';
 import { NextIntlClientProvider } from 'next-intl';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../apps/meet/messages/en.json';
 
@@ -93,7 +100,11 @@ function hook(over: Record<string, unknown> = {}) {
     ...over,
   } as never;
 }
-function show(value: never, inCall = true) {
+function show(
+  value: never,
+  inCall = true,
+  panel?: { onClose: () => void; settings?: ReactNode }
+) {
   render(
     <QueryClientProvider
       client={
@@ -101,7 +112,12 @@ function show(value: never, inCall = true) {
       }
     >
       <NextIntlClientProvider locale="en" messages={messages}>
-        <MeetingAiPanel ai={value} inCall={inCall} />
+        <MeetingAiPanel
+          ai={value}
+          inCall={inCall}
+          onClose={panel?.onClose}
+          settings={panel?.settings}
+        />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -220,7 +236,7 @@ it.each(['self', 'room'] as const)(
     if (mode === 'self') {
       expect(await screen.findByText(ai.self_notes_pickup)).toBeTruthy();
     } else {
-      expect(await screen.findByText(ai.notes_empty)).toBeTruthy();
+      expect(await screen.findByText(ai.notes_idle)).toBeTruthy();
       expect(screen.queryByText(ai.self_notes_pickup)).toBeNull();
     }
   }
@@ -328,4 +344,94 @@ it('sends no host Allow while the host’s Mira on is for the other notice', asy
     expect((value as { start: () => void }).start).toHaveBeenCalled()
   );
   expect(f.choose).not.toHaveBeenCalled();
+});
+
+const pill = () =>
+  document.querySelector('[data-slot="badge"]')?.textContent ?? null;
+it.each([
+  ['off', () => hook(), consent(true, null), ai.pill_off],
+  [
+    'live',
+    () => hook({ data: data({ sessions: [session()] }), capturing: true }),
+    consent(true),
+    ai.pill_live,
+  ],
+  [
+    'paused',
+    () => hook({ data: data({ sessions: [session()] }), capturing: true }),
+    consent(false),
+    ai.pill_paused,
+  ],
+] as const)('shows the %s status pill', async (_kind, value, read, label) => {
+  f.read.mockResolvedValue(read);
+  show(value() as never);
+  await vi.waitFor(() => expect(pill()).toBe(label));
+});
+
+it('renders the side panel with one action, a settings row and a consent footer', async () => {
+  const onClose = vi.fn();
+  show(hook(), true, {
+    onClose,
+    settings: <p>{messages.meet.call.share_ended_notes}</p>,
+  });
+  const region = screen.getByRole('region', { name: ai.title });
+  expect(within(region).getByRole('heading', { name: ai.title })).toBeTruthy();
+  // The close button is the header's only icon action; the body offers a
+  // single primary action.
+  const buttons = within(region)
+    .getAllByRole('button')
+    .filter((button) => !button.closest('[role="tablist"]'));
+  expect(
+    buttons.map(
+      (button) => button.getAttribute('aria-label') ?? button.textContent
+    )
+  ).toEqual([messages.meet.call.close_panel, ai.start]);
+  fireEvent.click(
+    within(region).getByRole('button', {
+      name: messages.meet.call.close_panel,
+    })
+  );
+  expect(onClose).toHaveBeenCalled();
+  const footer = region.querySelector('footer');
+  expect(footer?.textContent).toContain(messages.meet.call.share_ended_notes);
+  expect(
+    await within(footer as HTMLElement).findByText(ai.notice)
+  ).toBeTruthy();
+});
+
+it('shows a credit refusal as an alert with its billing step', () => {
+  show(
+    hook({
+      creditFailure: 'credits_model_not_on_plan',
+      data: data({
+        sessions: [
+          session({ ended_at: '2026-11-23T09:30:00Z', notes_status: 'failed' }),
+        ],
+      }),
+    })
+  );
+  const alert = screen.getByRole('alert');
+  expect(within(alert).getByText(ai.credits_stopped)).toBeTruthy();
+  expect(
+    within(alert).getByRole('link', { name: ai.credits_billing })
+  ).toBeTruthy();
+  // Starting again is the panel's action, outside the alert.
+  expect(
+    within(alert).queryByRole('button', { name: ai.start_again })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: ai.start_again })).toBeTruthy();
+});
+
+it('tabs the transcript, notes and summary, with an empty summary state', async () => {
+  show(hook());
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    ai.transcript,
+    ai.notes,
+    ai.summary,
+  ]);
+  fireEvent.keyDown(screen.getByRole('tab', { name: ai.summary }), {
+    key: 'Enter',
+  });
+  expect(await screen.findByText(ai.summary_empty_title)).toBeTruthy();
+  expect(screen.getByText(ai.notes_empty)).toBeTruthy();
 });

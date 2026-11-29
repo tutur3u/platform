@@ -571,6 +571,7 @@ function CallShellContent({
         />
         <AccountGatedNotesDrawer
           open={drawer === 'notes'}
+          onClose={() => setDrawer(null)}
           requiresAccount={requiresAccount}
           label={aiT('title')}
           canReadNotes={canReadNotes}
@@ -653,14 +654,7 @@ function CallShellContent({
           prompted.revealForRoom(id, label, presentation?.restore)
         }
         placementPreference={prompted.placementPreference}
-        transcript={
-          canReadNotes
-            ? {
-                active: drawer === 'notes',
-                toggle: () => setDrawer(drawer === 'notes' ? null : 'notes'),
-              }
-            : undefined
-        }
+        openTranscript={canReadNotes ? () => setDrawer('notes') : undefined}
       />
       {prompted.dialog}
       <LeaveDialog

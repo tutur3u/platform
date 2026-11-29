@@ -1,10 +1,8 @@
 'use client';
 import { LayoutGrid, Sparkles } from '@tuturuuu/icons';
-import type { MeetReaction } from '@tuturuuu/realtime/meet';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { CameraLook } from '../lib/camera-effects';
-import { ReactionPicker } from './call-reactions';
 import { CameraEffectsDialog } from './camera-effects-dialog';
 import type { CallLayout } from './call-stage';
 import { ControlButton } from './control-bar';
@@ -20,46 +18,33 @@ export function useCallExtrasDialog() {
 /**
  * More-menu rows for the stage layout and camera effects. Each row opens its
  * own dialog (rendered by `CallExtrasDialogs`) instead of expanding in place.
- * On phones in media rooms the reactions row lives here too.
  */
 export function CallExtras({
   layout,
   look,
-  react,
   onOpen,
-  presenceOnly = false,
 }: {
   layout: CallLayout;
   look: CameraLook;
-  /** Shown only on phones in media rooms, where the root bar has no room for it. */
-  react?: (reaction: MeetReaction) => void;
   onOpen: (dialog: Exclude<CallExtrasDialog, null>) => void;
-  presenceOnly?: boolean;
 }) {
   const t = useTranslations('meet.call');
   return (
     <>
-      {react && !presenceOnly && (
-        <div className="px-1 sm:hidden">
-          <ReactionPicker react={react} />
-        </div>
-      )}
-      {!presenceOnly && (
-        <>
-          <ControlButton
-            icon={LayoutGrid}
-            label={t('layout')}
-            detail={t(`layout_${layout}`)}
-            onClick={() => onOpen('layout')}
-          />
-          <ControlButton
-            icon={Sparkles}
-            label={t('camera_effects')}
-            detail={t(`filter_${look.filter}`)}
-            onClick={() => onOpen('effects')}
-          />
-        </>
-      )}
+      <ControlButton
+        icon={LayoutGrid}
+        label={t('layout')}
+        detail={t(`layout_${layout}`)}
+        opens="dialog"
+        onClick={() => onOpen('layout')}
+      />
+      <ControlButton
+        icon={Sparkles}
+        label={t('camera_effects')}
+        detail={t(`filter_${look.filter}`)}
+        opens="dialog"
+        onClick={() => onOpen('effects')}
+      />
     </>
   );
 }

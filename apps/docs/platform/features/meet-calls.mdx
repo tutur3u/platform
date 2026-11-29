@@ -2081,16 +2081,36 @@ launch actions to admitted participants. Visibility does not grant host
 privileges or change existing document, programming, quiz, poll, or recording
 access checks.
 
-More holds the remaining actions as rows that share one grid (a 20px icon
-slot, the label, a trailing slot; 40px tall, 44px on touch screens): phone
-fallbacks, recording, **Transcript & notes** (a switch, only for people who may
-read notes), Layout, Camera effects, **Meeting settings** and the presence-only
-switch for hosts. Everyone also has one **Follow & Summon** row, between
-Camera effects and Meeting settings, which opens the Follow & Summon panel
-(below); while presenting or following, the row is lit and names the follower
-count or the person followed. Layout, Camera effects and Follow & Summon each
-open their own dialog.
-[Control dock tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx).
+More holds the remaining actions as rows that share one anatomy (a 20px icon
+slot, the label, then a value or a chevron; 40px tall, 44px on touch screens).
+After the phone fallbacks they sit in four labelled groups, and a group with no
+rows for this person is left out:
+
+| Group | Rows |
+| --- | --- |
+| Recording & transcript | Recording; **Transcript & notes** (only for people who may read notes) |
+| Room guidance | **Follow & Summon**; the stage join QR switch; **Short link** (Meet, for people who can read the workspace) |
+| Layout & effects | Layout and Camera effects, with the current value; absent in presence-only rooms |
+| Settings | **Meeting settings**; the presence-only switch for hosts |
+
+A row that opens a dialog or a panel ends with a chevron. Only true on/off
+states are switches, so **Transcript & notes** is a row that opens the side
+panel; starting and stopping the transcript happen inside that panel. A row
+that cannot act stays focusable and says why on a second line inside the row
+(a host alone sees "Needs someone else in the call" under Follow & Summon)
+instead of a tooltip. While presenting or following, the Follow & Summon row
+names the follower count or the person followed.
+
+The **Transcript & notes** panel has a header with a Live, Paused or Off pill
+and the close button; one status line with the host's single next action
+(start, stop, or start again); errors as an alert with their own recovery step
+(the plan refusal links to workspace billing, a failed notes run offers to
+generate the missing notes); tabs for **Live transcript**, **Notes** (the
+running session's draft) and **Summary** (notes written when a session stops),
+each with an empty state; and a footer with **Share notes after the meeting**
+for hosts and the consent notice.
+[Control dock tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx),
+[transcript panel tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/meeting-ai-panel.test.tsx).
 
 People keeps join requests and the participant list ahead of optional room
 settings. Moderators use a per-person menu for mute, media permissions and

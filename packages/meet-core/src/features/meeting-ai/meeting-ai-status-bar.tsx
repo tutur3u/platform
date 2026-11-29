@@ -1,26 +1,31 @@
 'use client';
 
-import { Loader2, Play, RefreshCw, Square } from '@tuturuuu/icons';
+import {
+  CircleAlert,
+  ExternalLink,
+  Loader2,
+  Play,
+  RefreshCw,
+  Square,
+} from '@tuturuuu/icons';
+import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { MeetingAiStatus } from './meeting-ai-status';
 import { MeetingAiUnavailable } from './meeting-ai-unavailable';
 
-const dots: Record<MeetingAiStatus['kind'], string> = {
-  loading: 'bg-muted-foreground',
-  blocked: 'bg-muted-foreground',
-  idle: 'bg-muted-foreground',
-  starting: 'bg-dynamic-yellow motion-safe:animate-pulse',
-  live: 'bg-dynamic-red motion-safe:animate-pulse',
-  paused: 'bg-dynamic-yellow',
-  detached: 'bg-dynamic-yellow',
-  processing: 'bg-dynamic-blue motion-safe:animate-pulse',
-  ready: 'bg-dynamic-green',
-  failed: 'bg-dynamic-red',
-};
+type CreditFailure =
+  | 'credits_exhausted'
+  | 'credits_daily_limit'
+  | 'credits_model_not_on_plan'
+  | 'credits_unavailable';
 
-/** One line of state, what it means, and the host's next action. */
+/**
+ * What the transcript is doing and the host's one next action. A failure is
+ * an alert with its own recovery step instead of a status line.
+ */
 export function MeetingAiStatusBar({
   status,
   canManage,
@@ -33,6 +38,7 @@ export function MeetingAiStatusBar({
   onRetryNotes,
   onReload,
   reloading,
+  block = false,
 }: {
   status: MeetingAiStatus;
   canManage: boolean;
@@ -46,6 +52,8 @@ export function MeetingAiStatusBar({
   onRetryNotes: (sessionId: string) => void;
   onReload: () => void;
   reloading: boolean;
+  /** Stretches the action across a narrow side panel. */
+  block?: boolean;
 }) {
   const t = useTranslations('meet.ai');
   if (status.kind === 'loading')
@@ -63,6 +71,98 @@ export function MeetingAiStatusBar({
         retrying={reloading}
       />
     );
+  const session = 'session' in status ? status.session : null;
+  const running =
+    status.kind === 'live' ||
+    status.kind === 'paused' ||
+    status.kind === 'detached' ||
+    (status.kind === 'failed' && !!session && !session.ended_at);
+  const width = block ? 'w-full' : 'self-start';
+  let action = null;
+  if (canManage && running && session)
+    action = (
+      <Button
+        type="button"
+        variant="secondary"
+        className={width}
+        disabled={busy}
+        onClick={() => onFinish(session.id)}
+      >
+        <Square aria-hidden className="size-4" />
+        {t('finish')}
+      </Button>
+    );
+  else if (canManage && status.kind === 'starting')
+    action = (
+      <Button type="button" className={width} disabled>
+        <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
+        {t('status_starting_title')}
+      </Button>
+    );
+  else if (
+    canManage &&
+    inCall &&
+    (status.kind === 'idle' ||
+      status.kind === 'ready' ||
+      status.kind === 'failed')
+  )
+    action = (
+      <Button type="button" className={width} disabled={busy} onClick={onStart}>
+        <Play aria-hidden className="size-4" />
+        {status.kind === 'idle' ? t('start') : t('start_again')}
+      </Button>
+    );
+
+  if (status.kind === 'failed') {
+    const credits = creditFailure as CreditFailure | null;
+    const billing =
+      credits === 'credits_model_not_on_plan' && billingHref
+        ? billingHref
+        : null;
+    const retry =
+      !credits && canManage && status.retryable && session ? session : null;
+    return (
+      <div className="grid gap-3">
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden className="size-4" />
+          <AlertTitle className="font-semibold text-sm leading-snug">
+            {credits ? t('credits_stopped') : t('status_failed_title')}
+          </AlertTitle>
+          <AlertDescription className="text-muted-foreground">
+            <p>{credits ? t(credits) : t('failure_unavailable')}</p>
+            {billing && (
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="mt-3 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+              >
+                <a href={billing} target="_blank" rel="noreferrer">
+                  {t('credits_billing')}
+                  <ExternalLink aria-hidden className="size-3.5" />
+                </a>
+              </Button>
+            )}
+            {retry && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="mt-3 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                disabled={busy}
+                onClick={() => onRetryNotes(retry.id)}
+              >
+                <RefreshCw aria-hidden className="size-4" />
+                {t('retry_notes')}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+        {action}
+      </div>
+    );
+  }
+
   const copy = {
     idle: [
       t('status_idle_title'),
@@ -79,95 +179,19 @@ export function MeetingAiStatusBar({
     detached: [t('status_detached_title'), t('status_detached')],
     processing: [t('status_processing_title'), t('status_processing')],
     ready: [t('status_ready_title'), t('review_notice')],
-    failed: [
-      creditFailure ? t('credits_stopped') : t('status_failed_title'),
-      creditFailure
-        ? t(
-            creditFailure as
-              | 'credits_exhausted'
-              | 'credits_daily_limit'
-              | 'credits_model_not_on_plan'
-              | 'credits_unavailable'
-          )
-        : t('failure_unavailable'),
-    ],
   }[status.kind];
-  const session = 'session' in status ? status.session : null;
-  const running =
-    status.kind === 'live' ||
-    status.kind === 'paused' ||
-    status.kind === 'detached' ||
-    (status.kind === 'failed' && !!session && !session.ended_at);
   return (
-    <div className="flex flex-wrap items-start gap-3">
-      <span
-        aria-hidden
-        className={`mt-1.5 size-2.5 shrink-0 rounded-full ${dots[status.kind]}`}
-      />
+    <div className={cn('grid gap-3', !block && 'sm:flex sm:items-start')}>
       <div className="min-w-0 flex-1 space-y-0.5" role="status">
         <p className="font-medium text-sm">{copy[0]}</p>
         <p className="text-muted-foreground text-xs">{copy[1]}</p>
-        {status.kind === 'failed' &&
-          creditFailure === 'credits_model_not_on_plan' &&
-          billingHref && (
-            <a
-              className="inline-block text-xs underline underline-offset-4"
-              href={billingHref}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('credits_billing')}
-            </a>
-          )}
         {status.kind === 'paused' && status.declined > 0 && (
           <p className="text-muted-foreground text-xs">
             {t('status_declined', { count: status.declined })}
           </p>
         )}
       </div>
-      {canManage && (
-        <div className="flex flex-wrap gap-2">
-          {inCall &&
-            (status.kind === 'idle' ||
-              status.kind === 'ready' ||
-              (status.kind === 'failed' && !running)) && (
-              <Button type="button" size="sm" disabled={busy} onClick={onStart}>
-                <Play aria-hidden className="size-4" />
-                {status.kind === 'idle' ? t('start') : t('start_again')}
-              </Button>
-            )}
-          {status.kind === 'starting' && (
-            <Button type="button" size="sm" disabled>
-              <Loader2 aria-hidden className="size-4 animate-spin" />
-              {t('status_starting_title')}
-            </Button>
-          )}
-          {running && session && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => onFinish(session.id)}
-            >
-              <Square aria-hidden className="size-4" />
-              {t('finish')}
-            </Button>
-          )}
-          {status.kind === 'failed' && status.retryable && session && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => onRetryNotes(session.id)}
-            >
-              <RefreshCw aria-hidden className="size-4" />
-              {t('retry_notes')}
-            </Button>
-          )}
-        </div>
-      )}
+      {action}
     </div>
   );
 }
