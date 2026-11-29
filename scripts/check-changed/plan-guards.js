@@ -132,9 +132,12 @@ function addGuardSteps({
 
   const appSourceTouched = any(/^(apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/);
   for (const { name, script } of AUTH_GUARDS) {
+    // A guard's modules live in a directory named after its script.
+    const moduleDir = script.replace(/\.js$/, '/');
     if (
       appSourceTouched ||
       all.includes(script) ||
+      all.some((file) => file.startsWith(moduleDir)) ||
       all.includes('scripts/auth-guards.js')
     )
       steps.push(nodeStep(name, name, [script]));

@@ -132,6 +132,163 @@ test('fails when a mirror drifts or an allowlist entry goes stale', () => {
   );
 });
 
+test('flags CSV writer libraries but not fast-csv parsing', () => {
+  assert.deepEqual(
+    rules({
+      'apps/a/src/stringify.ts':
+        "import { stringify } from 'csv-stringify/sync';",
+      'apps/a/src/format.ts': "import { format } from '@fast-csv/format';",
+      'apps/a/src/fast.ts': "import * as csv from 'fast-csv';",
+      'apps/a/src/lazy.ts':
+        "const { stringify } = await import('csv-stringify');",
+      'apps/a/src/parse.ts': "import { parse, parseString } from 'fast-csv';",
+      'apps/a/src/types.ts': "import type { Options } from 'csv-stringify';",
+    }),
+    [
+      'apps/a/src/stringify.ts:csv-library',
+      'apps/a/src/format.ts:csv-library',
+      'apps/a/src/fast.ts:csv-library',
+      'apps/a/src/lazy.ts:csv-library',
+    ]
+  );
+});
+
+test('traces CSV and TSV MIME constants assigned in the same file', () => {
+  assert.deepEqual(
+    rules({
+      'apps/a/src/blob.ts': [
+        "const CSV_MIME = 'text/csv;charset=utf-8;';",
+        'const mime = CSV_MIME;',
+        'new Blob([body], { type: mime });',
+      ].join('\n'),
+      'apps/a/src/route.ts': [
+        "const TSV: string = 'text/tab-separated-values';",
+        "res.setHeader('Content-Disposition', 'attachment');",
+        "res.setHeader('Content-Type', TSV);",
+      ].join('\n'),
+      'apps/a/src/literal.ts':
+        "new Blob([body], { type: 'text/tab-separated-values' });",
+      'apps/a/src/accept.ts': [
+        "const ACCEPTED_MIME = 'text/csv';",
+        "input.accept = [ACCEPTED_MIME, '.csv'].join(',');",
+      ].join('\n'),
+    }),
+    [
+      'apps/a/src/blob.ts:csv-output',
+      'apps/a/src/route.ts:csv-output',
+      'apps/a/src/literal.ts:csv-output',
+    ]
+  );
+});
+
+test('flags SheetJS DOM table writers but not sheet readers', () => {
+  assert.deepEqual(
+    rules({
+      'apps/a/src/book.ts': 'XLSX.utils.table_to_book(tableElement);',
+      'apps/a/src/sheet.ts': 'XLSX.utils.table_to_sheet(tableElement);',
+      'apps/a/src/read.ts': 'XLSX.utils.sheet_to_json(workbook.Sheets.A);',
+    }),
+    ['apps/a/src/book.ts:sheet', 'apps/a/src/sheet.ts:sheet']
+  );
+});
+
+test('flags TSV downloads and tab joins in CSV/TSV bindings only', () => {
+  assert.deepEqual(
+    rules({
+      'apps/a/src/download.ts': 'link.download = `${name}.tsv`;',
+      'apps/a/src/tsv.ts': [
+        'const tsvContent = rows',
+        "  .map((row) => row.join('\\t'))",
+        "  .join('\\n');",
+      ].join('\n'),
+      'apps/a/src/clipboard.ts': [
+        'function serializeTable(rows) {',
+        "  return rows.map((row) => row.join('\\t')).join('\\n');",
+        '}',
+        'const csvLabel = "CSV";',
+      ].join('\n'),
+      'apps/a/src/cli.ts': "console.log('Usage: export < usage.tsv');",
+    }),
+    ['apps/a/src/download.ts:tsv', 'apps/a/src/tsv.ts:tsv']
+  );
+});
+
+test('flags hand-built CSV beside a helper import', () => {
+  const helperImport =
+    "import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';";
+  assert.deepEqual(
+    rules({
+      'apps/a/src/join.ts': [
+        helperImport,
+        'XLSX.utils.aoa_to_sheet(escapeSpreadsheetMatrix(rows));',
+        "const csv = rows.map((row) => row.join(',')).join('\\n');",
+        "new Blob([csv], { type: 'text/csv' });",
+      ].join('\n'),
+      'apps/a/src/builder.ts': [
+        helperImport,
+        'XLSX.utils.aoa_to_sheet(escapeSpreadsheetMatrix(rows));',
+        'function csvCell(value) {',
+        '  return `"${value}"`;',
+        '}',
+      ].join('\n'),
+      'apps/a/src/inline.ts': [
+        helperImport,
+        'XLSX.utils.aoa_to_sheet(escapeSpreadsheetMatrix(rows));',
+        "const body = rows.map((row) => row.join(',')).join('\\n');",
+        "const CSV_MIME = 'text/csv';",
+        'new Blob([body], { type: CSV_MIME });',
+        "new Response(rows.map((row) => row.join(',')).join('\\n'), {",
+        "  headers: { 'Content-Type': 'text/csv' },",
+        '});',
+      ].join('\n'),
+    }),
+    [
+      'apps/a/src/join.ts:join',
+      'apps/a/src/join.ts:csv-output',
+      'apps/a/src/builder.ts:builder',
+      'apps/a/src/inline.ts:csv-output',
+      'apps/a/src/inline.ts:csv-output',
+    ]
+  );
+});
+
+test('accepts CSV built through the helper, local wrappers and modules', () => {
+  assert.deepEqual(
+    rules({
+      'apps/a/src/direct.ts': [
+        "import { safeCsvField } from '@tuturuuu/utils/csv-safe';",
+        '// const csv = rows.map((row) => row.join(","));',
+        'const csv = rows',
+        "  .map((row) => row.map((cell) => safeCsvField(cell)).join(','))",
+        "  .join('\\r\\n');",
+        "new Blob([csv], { type: 'text/csv' });",
+      ].join('\n'),
+      'apps/a/src/wrapper.ts': [
+        "import { isSpreadsheetFormula } from '@tuturuuu/utils/csv-safe';",
+        'export function escapeCsvCell(value) {',
+        "  return isSpreadsheetFormula(value) ? `'${value}` : value;",
+        '}',
+        'export function buildCsv(rows) {',
+        "  return rows.map((row) => row.map(escapeCsvCell).join(',')).join('\\n');",
+        '}',
+        "new Blob([buildCsv(rows)], { type: 'text/csv' });",
+      ].join('\n'),
+      'apps/a/src/lib/rows.ts': [
+        "import { objectRowsToSafeCsv } from '@tuturuuu/utils/csv-safe';",
+        'export const financeRowsToCsv = (rows) => objectRowsToSafeCsv(rows);',
+      ].join('\n'),
+      'apps/a/src/dialog.tsx': [
+        "import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';",
+        "import { financeRowsToCsv } from './lib/rows';",
+        'const csv = financeRowsToCsv(data);',
+        "new Blob([csv], { type: 'text/csv;charset=utf-8;' });",
+        'XLSX.utils.aoa_to_sheet(escapeSpreadsheetMatrix(rows));',
+      ].join('\n'),
+    }),
+    []
+  );
+});
+
 test('every CSV and XLSX export in apps and packages uses the helper', () => {
   assert.deepEqual(findCsvExportViolations(loadRepoFiles()), []);
 });

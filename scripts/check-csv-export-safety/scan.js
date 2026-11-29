@@ -1,0 +1,187 @@
+/**
+ * Literal-aware JavaScript/TypeScript source scanning for
+ * scripts/check-csv-export-safety.js: import clauses, comment stripping and
+ * binding extents. Strings, template literals and regex literals are skipped
+ * so their contents cannot end a scope. This is a heuristic scanner, not a
+ * parser; callers treat its results as best-effort signals.
+ */
+const IMPORT_PATTERN =
+  /\b(?:(?:import|export)\s+(type\s+)?([^'"`;]*?)\s*from\s*|(?:import|require)\s*\(\s*)['"]([^'"]+)['"]/g;
+
+/**
+ * `{ index, typeOnly, clause, specifier }` for static imports, re-exports,
+ * dynamic imports and `require` calls. `clause` is empty for the last two.
+ */
+function imports(source) {
+  return [...source.matchAll(IMPORT_PATTERN)].map((match) => ({
+    index: match.index,
+    typeOnly: match[1] !== undefined,
+    clause: match[2] ?? '',
+    specifier: match[3],
+  }));
+}
+
+/** Imported binding entries of a clause as `[importedName, localName]`. */
+function clauseEntries(clause) {
+  return clause
+    .replace(/[{}]/g, ',')
+    .split(',')
+    .map((part) => part.trim().replace(/^type\s+/, ''))
+    .filter(Boolean)
+    .map((part) => {
+      const [imported, local = imported] = part.split(/\s+as\s+/);
+      return [imported.trim(), local.trim()];
+    })
+    .filter(([, local]) => /^[A-Za-z_$][\w$]*$/.test(local));
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const REGEX_PREFIX =
+  /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|void|yield|await))\s*$/;
+
+/** End index (exclusive) of the string/template/regex literal at `i`, or -1. */
+function literalEnd(code, i) {
+  const ch = code[i];
+  if (ch === '"' || ch === "'" || ch === '`') {
+    for (let j = i + 1; j < code.length; j += 1) {
+      if (code[j] === '\\') j += 1;
+      else if (code[j] === ch) return j + 1;
+      else if (ch !== '`' && code[j] === '\n') return j;
+      else if (ch === '`' && code.startsWith('${', j)) {
+        j = closingIndex(code, j + 1);
+      }
+    }
+    return code.length;
+  }
+  const next = code[i + 1];
+  if (ch !== '/' || next === '/' || next === '*') return -1;
+  if (!REGEX_PREFIX.test(code.slice(Math.max(0, i - 12), i))) return -1;
+  let inClass = false;
+  for (let j = i + 1; j < code.length; j += 1) {
+    const c = code[j];
+    if (c === '\\') j += 1;
+    else if (c === '\n') return -1;
+    else if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    else if (c === '/' && !inClass) {
+      let k = j + 1;
+      while (/[a-z]/i.test(code[k] ?? '')) k += 1;
+      return k;
+    }
+  }
+  return -1;
+}
+
+/** End index (exclusive) of the comment at `i`, or -1. */
+function commentEnd(code, i) {
+  if (code.startsWith('//', i)) {
+    const newline = code.indexOf('\n', i);
+    return newline === -1 ? code.length : newline;
+  }
+  if (code.startsWith('/*', i)) {
+    const close = code.indexOf('*/', i + 2);
+    return close === -1 ? code.length : close + 2;
+  }
+  return -1;
+}
+
+/** Index of the bracket closing the one at `open`. */
+function closingIndex(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    const skip = Math.max(literalEnd(code, i), commentEnd(code, i));
+    if (skip !== -1) {
+      i = skip - 1;
+      continue;
+    }
+    if ('([{'.includes(code[i])) depth += 1;
+    else if (')]}'.includes(code[i])) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return code.length;
+}
+
+/** `source` with comments blanked out; offsets and line numbers are kept. */
+function stripComments(source) {
+  let out = '';
+  for (let i = 0; i < source.length; i += 1) {
+    const literal = literalEnd(source, i);
+    if (literal !== -1) {
+      out += source.slice(i, literal);
+      i = literal - 1;
+      continue;
+    }
+    const comment = commentEnd(source, i);
+    if (comment !== -1) {
+      out += source.slice(i, comment).replace(/[^\n]/g, ' ');
+      i = comment - 1;
+      continue;
+    }
+    out += source[i];
+  }
+  return out;
+}
+
+/**
+ * End of a binding's statement: the `;` (or closing bracket of an enclosing
+ * scope) at depth 0, or a function declaration's closing body brace.
+ */
+function statementEnd(code, start, isFunction) {
+  let depth = 0;
+  for (let i = start; i < code.length; i += 1) {
+    const skip = literalEnd(code, i);
+    if (skip !== -1) {
+      i = skip - 1;
+      continue;
+    }
+    const c = code[i];
+    if (c === '{' && depth === 0 && isFunction) {
+      return closingIndex(code, i) + 1;
+    }
+    if ('([{'.includes(c)) depth += 1;
+    else if (')]}'.includes(c)) {
+      depth -= 1;
+      if (depth < 0) return i;
+    } else if (c === ';' && depth === 0) return i + 1;
+  }
+  return code.length;
+}
+
+/** `const`/`let`/`var`/`function` bindings of comment-free `code`. */
+function bindings(code) {
+  const pattern =
+    /(?<![\w$.])(?:(?:const|let|var)\s+([A-Za-z_$][\w$]*)|function\s*\*?\s*([A-Za-z_$][\w$]*))/g;
+  return [...code.matchAll(pattern)].map((match) => {
+    const bodyStart = match.index + match[0].length;
+    const end = statementEnd(code, bodyStart, match[2] !== undefined);
+    return {
+      name: match[1] ?? match[2],
+      start: match.index,
+      body: code.slice(bodyStart, end),
+    };
+  });
+}
+
+function mentionsAny(text, names) {
+  for (const name of names) {
+    if (new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`).test(text)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+module.exports = {
+  bindings,
+  clauseEntries,
+  closingIndex,
+  escapeRegExp,
+  imports,
+  mentionsAny,
+  stripComments,
+};

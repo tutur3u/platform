@@ -5,12 +5,19 @@
  * `@tuturuuu/utils/csv-safe` (or `@tuturuuu/utils/spreadsheet-text`, which
  * delegates to it). A file is flagged when it:
  *
- * - serializes with papaparse (`jsonToCSV(`, `unparse(`): use the helper's
+ * - serializes with papaparse (`jsonToCSV(`, `unparse(`) or imports a CSV
+ *   writer library (`csv-stringify`, `@fast-csv/format`, or `fast-csv` for
+ *   anything but its `parse*` functions): use the helper's
  *   `objectRowsToSafeCsv` / `matrixToSafeCsv` instead;
  * - hand-rolls CSV (a `csvCell`/`escapeCsv`-style builder, or `.join(',')` in a
- *   file about CSV), produces `text/csv` output, or writes sheets with
- *   `aoa_to_sheet` / `json_to_sheet` / `sheet_add_*` / exceljs, without
- *   importing the helper directly or through one local module that does.
+ *   file about CSV), produces `text/csv` or `text/tab-separated-values`
+ *   output (as a literal, or through a constant assigned in the same file),
+ *   writes TSV (a `.tsv` download, or `.join('\t')` inside a CSV/TSV-named
+ *   binding), or writes sheets with `aoa_to_sheet` / `json_to_sheet` /
+ *   `sheet_add_*` / `table_to_book` / `table_to_sheet` / exceljs, without
+ *   importing the helper directly or through one local module that does;
+ * - imports the helper but still builds CSV from values that never pass
+ *   through it (see `unescapedCsvSignals`).
  *
  * Packages without workspace runtime dependencies keep a verbatim copy of the
  * trigger pattern (MIRRORS); the guard fails when a copy drifts. ALLOWLIST
@@ -20,6 +27,15 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  bindings,
+  clauseEntries,
+  closingIndex,
+  escapeRegExp,
+  imports,
+  mentionsAny,
+  stripComments,
+} = require('./check-csv-export-safety/scan.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const HELPER_PATH = 'packages/utils/src/csv-safe.ts';
@@ -64,16 +80,33 @@ const MIRRORS = [
   'packages/office-sheets-core/file-csv.ts',
 ];
 
+const CSV_MIME = String.raw`text\/(?:csv|tab-separated-values)`;
 const RULES = {
   serializer: /\b(?:jsonToCSV|unparse)\s*\(/,
+  csvLibrary: /^(?:csv-stringify(?:\/[\w./-]*)?|@fast-csv\/format|fast-csv)$/,
   builder:
     /\b(?:function|const|let)\s+(?:\w*csv\w*(?:cell|field|value|escape|quote)\w*|escape\w*csv\w*|quote\w*csv\w*)\b/i,
   csvMarker: /\b(?:const|let|var|function)\s+\w*csv\w*/i,
   join: /\.join\(\s*(['"`]),\1\s*\)/,
-  csvOutput:
-    /(?:type|content-?type|contentType)['"]?\s*[:=,]\s*['"`]text\/csv|['"`]text\/csv[^'"`]*['"`]\s*\)|\?\s*['"`]text\/csv/i,
+  csvOutput: new RegExp(
+    String.raw`(?:type|content-?type|contentType)['"]?\s*[:=,]\s*['"\x60]${CSV_MIME}|['"\x60]${CSV_MIME}[^'"\x60]*['"\x60]\s*\)|\?\s*['"\x60]${CSV_MIME}`,
+    'i'
+  ),
+  mimeConstant: new RegExp(
+    String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*['"\x60]${CSV_MIME}[^'"\x60]*['"\x60]`,
+    'gi'
+  ),
+  alias:
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*([A-Za-z_$][\w$]*)\s*[;\n]/g,
+  tsvDownload:
+    /(?:download|file_?name)\w*['"]?\s*[:=,(]\s*[^;\n]*\.tsv['"\x60]/i,
   sheet:
-    /\b(?:aoa_to_sheet|json_to_sheet|sheet_add_aoa|sheet_add_json)\s*\(|['"]exceljs['"]/,
+    /\b(?:aoa_to_sheet|json_to_sheet|sheet_add_aoa|sheet_add_json|table_to_book|table_to_sheet)\s*\(|['"]exceljs['"]/,
+  cellJoin: /\.join\(\s*(['"`])(?:,|\\t)\1\s*\)/,
+  tabJoin: /\.join\(\s*(['"`])\\t\1\s*\)/,
+  csvName: /[ct]sv/i,
+  builderName:
+    /^(?:\w*csv\w*(?:cell|field|value|escape|quote)\w*|escape\w*csv\w*|quote\w*csv\w*)$/i,
 };
 
 function lineOf(source, index) {
@@ -86,13 +119,61 @@ function firstMatch(source, pattern) {
 }
 
 function importSpecifiers(source) {
-  const specifiers = [];
-  const pattern =
-    /\b(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
-  for (const match of source.matchAll(pattern)) {
-    specifiers.push(match[1] ?? match[2]);
+  return imports(source).map(({ specifier }) => specifier);
+}
+
+/** Line of the first CSV writer library import; `fast-csv` `parse*` is read-only. */
+function csvLibraryImport(source) {
+  for (const entry of imports(source)) {
+    if (entry.typeOnly || !RULES.csvLibrary.test(entry.specifier)) continue;
+    const named = entry.clause.trim();
+    const parseOnly =
+      entry.specifier === 'fast-csv' &&
+      /^\{[^}]*\}$/.test(named) &&
+      clauseEntries(named).every(([imported]) => imported.startsWith('parse'));
+    if (!parseOnly) return lineOf(source, entry.index);
   }
-  return specifiers;
+  return undefined;
+}
+
+/**
+ * Names bound to a CSV/TSV MIME string in this file, directly or through
+ * `const alias = NAME` chains. Constants imported from other files are not
+ * traced.
+ */
+function csvMimeNames(source) {
+  const names = new Set(
+    [...source.matchAll(RULES.mimeConstant)].map((match) => match[1])
+  );
+  for (let grew = names.size > 0; grew;) {
+    grew = false;
+    for (const [, alias, target] of source.matchAll(RULES.alias)) {
+      if (names.has(target) && !names.has(alias)) {
+        names.add(alias);
+        grew = true;
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Line where a `csvMimeNames` constant is used as a type, header value,
+ * ternary branch or final call argument.
+ */
+function mimeConstantOutput(source) {
+  const lines = [...csvMimeNames(source)].map((name) => {
+    const id = `${escapeRegExp(name)}(?![\\w$])`;
+    const shorthand = name === 'type' ? String.raw`|[{,]\s*type\s*[,}]` : '';
+    return firstMatch(
+      source,
+      new RegExp(
+        String.raw`(?:type|content-?type|contentType)['"]?\s*[:,]\s*${id}|,\s*${id}\s*\)|\?\s*${id}${shorthand}`,
+        'i'
+      )
+    );
+  });
+  return lines.filter((line) => line !== undefined).sort((a, b) => a - b)[0];
 }
 
 function importsApproved(source) {
@@ -141,6 +222,93 @@ function reachesHelper(file, source, files) {
   });
 }
 
+/** Local names imported from the helper, or from a local module reaching it. */
+function helperNames(file, code, files) {
+  const names = new Set();
+  for (const { clause, specifier, typeOnly } of imports(code)) {
+    if (typeOnly) continue;
+    const target = APPROVED_IMPORTS.includes(specifier)
+      ? specifier
+      : resolveLocal(file, specifier, files);
+    const reaches =
+      target !== undefined &&
+      (APPROVED_IMPORTS.includes(target) ||
+        MIRRORS.includes(target) ||
+        importsApproved(files.get(target)));
+    if (!reaches) continue;
+    for (const [, local] of clauseEntries(clause)) names.add(local);
+  }
+  return names;
+}
+
+/**
+ * Best-effort check for files that import the helper yet still hand-build
+ * CSV. A binding is escaped when its statement mentions a helper import or
+ * another escaped binding (computed to a fixpoint, so local wrappers count).
+ * Reported, per unescaped binding:
+ *
+ * - `builder`: a `csvCell`/`escapeCsv`-style builder;
+ * - `join`: a CSV/TSV-named binding containing `.join(',')` or `.join('\t')`;
+ * - `csv-output`: a `new Blob([...])`, `new File([...])` or `new Response(...)`
+ *   with a CSV/TSV MIME type whose body joins cells inline, or names the
+ *   latest earlier binding that does, without mentioning an escaped name.
+ *
+ * Mentioning an escaped name anywhere in the statement counts as escaping
+ * every cell in it, and values from other modules are trusted, so this
+ * catches unescaped joins but cannot prove each cell is escaped.
+ */
+function unescapedCsvSignals(file, source, files) {
+  const code = stripComments(source);
+  const all = bindings(code);
+  const safe = helperNames(file, code, files);
+  const escaped = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const binding of all) {
+      if (!escaped.has(binding) && mentionsAny(binding.body, safe)) {
+        escaped.add(binding);
+        safe.add(binding.name);
+        grew = true;
+      }
+    }
+  }
+  const unescapedJoin = (binding) =>
+    !escaped.has(binding) && RULES.cellJoin.test(binding.body);
+
+  const signals = [];
+  for (const binding of all) {
+    if (escaped.has(binding)) continue;
+    if (RULES.builderName.test(binding.name)) {
+      signals.push(['builder', lineOf(code, binding.start)]);
+    } else if (RULES.csvName.test(binding.name) && unescapedJoin(binding)) {
+      signals.push(['join', lineOf(code, binding.start)]);
+    }
+  }
+
+  const csvMime = new RegExp(CSV_MIME, 'i');
+  const mimeNames = csvMimeNames(code);
+  for (const match of code.matchAll(/\bnew\s+(?:Blob|File|Response)\s*\(/g)) {
+    const paren = match.index + match[0].length - 1;
+    const callEnd = closingIndex(code, paren);
+    const call = code.slice(match.index, callEnd + 1);
+    if (!csvMime.test(call) && !mentionsAny(call, mimeNames)) continue;
+    const parts = /^\s*\[/.exec(code.slice(paren + 1));
+    const bodyStart = parts ? paren + 1 + parts[0].length - 1 : paren;
+    const body = code.slice(bodyStart + 1, closingIndex(code, bodyStart));
+    const inline = RULES.cellJoin.test(body) && !mentionsAny(body, safe);
+    const named = /^\s*([A-Za-z_$][\w$]*)\s*(?:[,\])]|$)/.exec(body)?.[1];
+    const origin = all
+      .filter(
+        (binding) => binding.name === named && binding.start < match.index
+      )
+      .at(-1);
+    if (inline || (origin && unescapedJoin(origin))) {
+      signals.push(['csv-output', lineOf(code, match.index)]);
+    }
+  }
+  return signals.sort((a, b) => a[1] - b[1]);
+}
+
 function triggerLiteral(helperSource) {
   const match =
     /export const SPREADSHEET_FORMULA_TRIGGER\s*=\s*(\/.+\/[a-z]*);/.exec(
@@ -153,15 +321,38 @@ function triggerLiteral(helperSource) {
 function exportSignals(source) {
   return [
     ['serializer', firstMatch(source, RULES.serializer)],
+    ['csv-library', csvLibraryImport(source)],
     ['builder', firstMatch(source, RULES.builder)],
     ['csv-output', firstMatch(source, RULES.csvOutput)],
+    ['csv-output', mimeConstantOutput(source)],
     ['sheet', firstMatch(source, RULES.sheet)],
     [
       'join',
       RULES.csvMarker.test(source) ? firstMatch(source, RULES.join) : undefined,
     ],
+    ['tsv', firstMatch(source, RULES.tsvDownload)],
+    ['tsv', tabJoinInCsvBinding(source)],
   ].filter(([, line]) => line !== undefined);
 }
+
+/** Line of a `.join('\t')` inside a CSV/TSV-named binding. */
+function tabJoinInCsvBinding(source) {
+  if (!RULES.tabJoin.test(source) || !RULES.csvName.test(source)) {
+    return undefined;
+  }
+  const code = stripComments(source);
+  const binding = bindings(code).find(
+    ({ name, body }) => RULES.csvName.test(name) && RULES.tabJoin.test(body)
+  );
+  return binding ? lineOf(code, binding.start) : undefined;
+}
+
+const BLOCKING_MESSAGES = {
+  serializer:
+    'papaparse serialization; use objectRowsToSafeCsv or matrixToSafeCsv from @tuturuuu/utils/csv-safe',
+  'csv-library':
+    'CSV writer library; use objectRowsToSafeCsv or matrixToSafeCsv from @tuturuuu/utils/csv-safe',
+};
 
 /**
  * @param {Map<string, string>} files repo-relative path -> source
@@ -216,19 +407,26 @@ function findCsvExportViolations(files) {
     }
 
     const signals = exportSignals(source);
-    if (signals[0]?.[0] === 'serializer') {
-      const [, serializerLine] = signals[0];
-      violations.push({
-        file,
-        line: serializerLine,
-        rule: 'serializer',
-        message:
-          'papaparse serialization; use objectRowsToSafeCsv or matrixToSafeCsv from @tuturuuu/utils/csv-safe',
-      });
+    const blocking = signals.find(([rule]) => rule in BLOCKING_MESSAGES);
+    if (blocking) {
+      const [rule, line] = blocking;
+      violations.push({ file, line, rule, message: BLOCKING_MESSAGES[rule] });
       continue;
     }
 
-    if (signals.length === 0 || reachesHelper(file, source, files)) continue;
+    if (signals.length === 0) continue;
+    if (reachesHelper(file, source, files)) {
+      for (const [rule, line] of unescapedCsvSignals(file, source, files)) {
+        violations.push({
+          file,
+          line,
+          rule,
+          message:
+            'CSV built from values that never pass through @tuturuuu/utils/csv-safe; escape each cell with the helper',
+        });
+      }
+      continue;
+    }
 
     const [rule, line] = signals[0];
     violations.push({

@@ -367,7 +367,11 @@ const guardCases = [
   ],
   [
     'csv-export-safety',
-    ['scripts/check-csv-export-safety.js', 'scripts/auth-guards.js'],
+    [
+      'scripts/check-csv-export-safety.js',
+      'scripts/check-csv-export-safety/scan.js',
+      'scripts/auth-guards.js',
+    ],
   ],
 ];
 
