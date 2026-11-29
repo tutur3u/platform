@@ -42,16 +42,16 @@ describe('requireEventRoomAdmin', () => {
     ['a caller without permissions', null],
   ])('renders not-found for %s', async (_label, granted) => {
     mocks.getPermissions.mockResolvedValue(granted);
-    await expect(requireEventRoomAdmin('internal')).rejects.toThrow(
-      'NEXT_NOT_FOUND'
-    );
+    await expect(requireEventRoomAdmin('internal')).rejects.toMatchObject({
+      message: 'NEXT_NOT_FOUND',
+    });
   });
 
   it('stops before the permission read when the root gate refuses', async () => {
     mocks.enforce.mockRejectedValue(new Error('NEXT_NOT_FOUND'));
-    await expect(requireEventRoomAdmin('internal')).rejects.toThrow(
-      'NEXT_NOT_FOUND'
-    );
+    await expect(requireEventRoomAdmin('internal')).rejects.toMatchObject({
+      message: 'NEXT_NOT_FOUND',
+    });
     expect(mocks.getPermissions).not.toHaveBeenCalled();
   });
 });
