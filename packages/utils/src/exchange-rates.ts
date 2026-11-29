@@ -5,6 +5,14 @@ export interface ExchangeRate {
   date: string;
 }
 
+// A missing, zero, negative or non-finite rate cannot price a currency; using
+// one would report a balance as zero, negative or NaN instead of unconvertible.
+// NUMERIC rates are coerced so a decimal string still converts.
+function usableRate(rate: unknown): number | null {
+  const value = Number(rate);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /**
  * Convert an amount from one currency to another using USD-based exchange rates.
  *
@@ -26,24 +34,20 @@ export function convertCurrency(
   if (from === to) return amount;
 
   // Find USD -> from and USD -> to rates
-  const fromRate =
-    from === 'USD'
-      ? 1
-      : (rates.find(
-          (r) =>
-            r.base_currency === 'USD' &&
-            r.target_currency.toUpperCase() === from
-        )?.rate ?? null);
+  const usdRate = (code: string) =>
+    usableRate(
+      code === 'USD'
+        ? 1
+        : rates.find(
+            (r) =>
+              r.base_currency === 'USD' &&
+              r.target_currency.toUpperCase() === code
+          )?.rate
+    );
 
-  const toRate =
-    to === 'USD'
-      ? 1
-      : (rates.find(
-          (r) =>
-            r.base_currency === 'USD' && r.target_currency.toUpperCase() === to
-        )?.rate ?? null);
-
-  if (fromRate === null || toRate === null || fromRate === 0) return null;
+  const fromRate = usdRate(from);
+  const toRate = usdRate(to);
+  if (fromRate === null || toRate === null) return null;
 
   return amount * (toRate / fromRate);
 }
