@@ -7,6 +7,12 @@ type StreamChunk = { type: string; text?: string; toolName?: string };
 export const MIRA_EMPTY_REPLY_MESSAGE =
   'Mira could not produce a reply. Please try again.';
 
+export class MiraEmptyReplyError extends Error {
+  constructor() {
+    super(MIRA_EMPTY_REPLY_MESSAGE);
+  }
+}
+
 /** Tools whose successful result is itself the visible reply. */
 const PRESENTING_TOOLS = new Set(['render_ui', 'show_workspace_artifact']);
 
@@ -53,7 +59,7 @@ export function miraEmptyReplyErrorTransform(): StreamTransform {
         if (chunk.type === 'finish' && !replied) {
           controller.enqueue({
             type: 'error',
-            error: new Error(MIRA_EMPTY_REPLY_MESSAGE),
+            error: new MiraEmptyReplyError(),
           } as StreamChunk);
         }
         controller.enqueue(chunk);

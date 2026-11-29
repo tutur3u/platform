@@ -16,6 +16,10 @@ import {
 import { withAiMemory } from '../../memory';
 import type { CreditSource as SharedCreditSource } from '../credit-source';
 import { shouldUseDayOverviewForLatestUserMessage } from '../mira-day-overview-intent';
+import {
+  chatRequestErrorResponse,
+  getChatStreamErrorMessage,
+} from './chat-errors';
 import { ChatRequestBodySchema, mapToUIMessages } from './chat-request-schema';
 import { resolveChatTools } from './chat-tools';
 import { systemInstruction } from './default-system-instruction';
@@ -46,6 +50,7 @@ import {
   estimateProcessedMessagesInputTokens,
   performCreditPreflight,
 } from './route-credits';
+import { createChatStreamCreditFinalizer } from './route-credits-settlement';
 import {
   extractLatestUserMessageContent,
   mergeSystemInstructions,
@@ -72,7 +77,15 @@ export function createPOST(_options: CreatePostOptions = {}) {
 
   return async function handler(req: NextRequest): Promise<Response> {
     let releaseClaimedPersistenceLease: (() => Promise<void>) | null = null;
-    let releaseCreditReservation: (() => Promise<void>) | null = null;
+    let finalizeCreditReservation: (() => Promise<void>) | null = null;
+    const dispose = async () => {
+      await finalizeCreditReservation?.();
+      await releaseClaimedPersistenceLease?.().catch((error) => {
+        console.error('Failed to release AI persistence request lease.', {
+          error,
+        });
+      });
+    };
     const serverTiming = emptyServerTiming();
     const stageStartedAt = () => performance.now();
     const recordStage = (stage: ServerTimingStage, startedAt: number) => {
@@ -113,7 +126,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
         workspaceContextId,
         isMiraMode: requestedMiraMode,
         timezone,
-        thinkingMode: rawThinkingMode,
+        thinkingMode: mode = 'fast',
         creditSource: requestedCreditSourceRaw,
         creditWsId: rawCreditWsId,
         observabilityContext,
@@ -126,7 +139,6 @@ export function createPOST(_options: CreatePostOptions = {}) {
         !!_options.subscription
       );
       if (subscriptionError) return subscriptionError;
-      const thinkingMode = rawThinkingMode === 'thinking' ? 'thinking' : 'fast';
 
       if (!messages) {
         console.error('Missing messages');
@@ -526,7 +538,11 @@ export function createPOST(_options: CreatePostOptions = {}) {
         modelId: resolvedModelId,
         chargeKey: persistenceRequestId ?? undefined,
       });
-      releaseCreditReservation = reservationSettlement.release;
+      const creditFinalizer = createChatStreamCreditFinalizer(
+        resolvedModelId,
+        reservationSettlement
+      );
+      finalizeCreditReservation = creditFinalizer.finalize;
 
       const stepsRef: { current: unknown[] } = { current: [] };
       const effectiveSource = isMiraMode ? 'Mira' : 'Rewise';
@@ -574,7 +590,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
       const { miraSystemPrompt, miraTools, prepareMiraDiscoveryStep } =
         miraRuntime;
 
-      const reasoningSettings = resolveChatReasoningSettings(thinkingMode);
+      const reasoning = resolveChatReasoningSettings(resolvedModelId, mode);
       const stepPolicyBase = buildMiraStepPolicyBase(
         processedMessages,
         Boolean(needsDayOverview)
@@ -602,7 +618,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
           source: effectiveSource,
         });
       if (leaseResponse) {
-        await releaseCreditReservation().catch(() => undefined);
+        await dispose();
         return leaseResponse;
       }
       if (claimedLease) {
@@ -618,7 +634,6 @@ export function createPOST(_options: CreatePostOptions = {}) {
         lease: claimedLease,
         onSettled: () => {
           releaseClaimedPersistenceLease = null;
-          releaseCreditReservation = null;
         },
         persist: (response) =>
           persistAssistantResponse({
@@ -633,9 +648,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
             skipCreditDeduction: !!subscriptionModel,
             settleCreditReservation: reservationSettlement.settle,
             persistenceRequestId,
-          }).finally(() =>
-            reservationSettlement.release().catch(() => undefined)
-          ),
+          }),
       });
 
       const streamStartedAt = stageStartedAt();
@@ -645,7 +658,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
         maxRetries: 0,
         model: resolvedGatewayModel,
         messages: processedMessages,
-        reasoning: reasoningSettings.effort,
+        reasoning: reasoning.effort,
         system: mergeSystemInstructions(
           isMiraMode && miraSystemPrompt ? miraSystemPrompt : systemInstruction,
           _options.serverSystemInstructions ?? null
@@ -665,50 +678,30 @@ export function createPOST(_options: CreatePostOptions = {}) {
           : {}),
         providerOptions: subscriptionModel
           ? undefined
-          : createGoogleChatProviderOptions(reasoningSettings.includeThoughts),
+          : createGoogleChatProviderOptions(reasoning),
         onAbort: async ({ steps }) =>
           persistChatAssistantResponse(buildAbortedStreamFinishResponse(steps)),
         onFinish: persistChatAssistantResponse,
+        onStepFinish: creditFinalizer.recordStep,
         timeout: { chunkMs: 20_000, stepMs: 45_000, totalMs: 120_000 },
       });
 
-      // consumeSseStream keeps consuming after a client abort so onFinish/onAbort
-      // persistence runs, and registers that work with the request's waitUntil.
       recordStage('model-start', streamStartedAt);
       return withServerTiming(
         result.toUIMessageStreamResponse({
-          consumeSseStream: createPersistingSseStreamConsumer(),
+          consumeSseStream: createPersistingSseStreamConsumer(
+            undefined,
+            dispose
+          ),
           sendReasoning: true,
           sendSources: true,
-          ...(_options.subscription
-            ? { onError: _options.subscription.onError }
-            : {}),
+          onError: _options.subscription?.onError ?? getChatStreamErrorMessage,
         }),
         serverTiming
       );
     } catch (error) {
-      await releaseCreditReservation?.().catch(() => undefined);
-      await releaseClaimedPersistenceLease?.().catch((releaseError) => {
-        console.error('Failed to release AI persistence request lease.', {
-          error: releaseError,
-        });
-      });
-      if (_options.subscription) {
-        console.error('ChatGPT request failed', {
-          errorType: error instanceof Error ? error.name : 'UnknownError',
-        });
-        return NextResponse.json(
-          { error: _options.subscription.onError() },
-          { status: 502 }
-        );
-      }
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI chat request failed', error);
-      const safeError = 'Could not complete the request. Please try again.';
-      return NextResponse.json(
-        { error: safeError, message: safeError },
-        { status: 500 }
-      );
+      await dispose();
+      return chatRequestErrorResponse(error, _options.subscription?.onError);
     }
   };
 }

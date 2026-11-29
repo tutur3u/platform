@@ -29,6 +29,18 @@ pieces the router reuses:
 | `answerMeetChat`, `packages/ai/src/meetings/gemini.ts` | Accept `provider: { apiKey?, fetch? }`, the closest per-request key pattern |
 | `createPOST({ subscription: { resolveModel } })` | Pluggable `LanguageModel` resolver, used by ChatGPT subscriptions |
 
+### Gemini text-chat thinking modes
+
+For Gemini 4 text chat in Mira, Rewise and Mind, Fast uses Google's `low`
+thinking level and hides thought summaries. Thinking uses `high` and requests
+thought summaries. Omitted modes use Fast. Live and speech use separate
+provider settings. If an upstream step fails, chat settles reported token
+and search usage from completed steps. A request with zero usage releases
+its credit hold. Unexpected stream errors show a generic retry message;
+a completed turn without a visible reply shows the empty-reply message.
+In `packages/ai/src/chat/google/`, `reasoning-settings.test.ts` covers
+both modes and `route-latency.test.ts` covers stream billing and errors.
+
 ## Goals
 
 - One layer decides model, provider, credential, metering and run recording

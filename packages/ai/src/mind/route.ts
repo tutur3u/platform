@@ -315,10 +315,8 @@ export function createPOST(callbacks: MindRouteCallbacks) {
           wsId: access.wsId,
         });
       }
-      const supportsThinking =
-        resolvedModelId.includes('gemini-2.5') ||
-        resolvedModelId.includes('gemini-3');
       const reasoning = resolveChatReasoningSettings(
+        resolvedModelId,
         parsedBody.thinkingMode ?? 'fast'
       );
       const compactContext = await buildCompactMindContext({
@@ -479,14 +477,12 @@ export function createPOST(callbacks: MindRouteCallbacks) {
         maxOutputTokens: creditPreflight.cappedMaxOutput ?? undefined,
         messages: preparedMessages.processedMessages,
         model: modelWithMemory,
-        ...(useGoogleNativeModel && supportsThinking
+        ...(useGoogleNativeModel && reasoning.thinkingConfig
           ? {
               reasoning: reasoning.effort,
               providerOptions: {
                 google: {
-                  thinkingConfig: {
-                    includeThoughts: reasoning.includeThoughts,
-                  },
+                  thinkingConfig: reasoning.thinkingConfig,
                 },
               },
             }

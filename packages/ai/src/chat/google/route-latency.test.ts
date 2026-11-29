@@ -1,6 +1,7 @@
+import { MockLanguageModelV4 } from 'ai/test';
 import type { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { smoothStream } from 'ai';
+import { jsonSchema, smoothStream, tool } from 'ai';
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 const CHAT_ID = '22222222-2222-4222-8222-222222222222';
@@ -8,22 +9,34 @@ const USER_ID = '44444444-4444-4444-8444-444444444444';
 const MESSAGE = 'Synthetic latency probe';
 
 const mocks = vi.hoisted(() => ({
+  after: vi.fn(),
   authorizeAiWorkspace: vi.fn(),
   beginPersistence: vi.fn(),
   creditPreflight: vi.fn(),
+  deductAiCredits: vi.fn(),
   moveTempFilesToThread: vi.fn(),
   persistUserMessage: vi.fn(),
   prepareMiraRuntime: vi.fn(),
+  releaseAiPersistenceRequest: vi.fn(),
   resolveChatIdForUser: vi.fn(),
   resolvePlanModel: vi.fn(),
+  rpc: vi.fn(),
   streamText: vi.fn(),
   withAiMemory: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({}),
+  createAdminClient: async () => ({ rpc: mocks.rpc }),
+}));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: mocks.after,
 }));
 vi.mock('../../memory', () => ({ withAiMemory: mocks.withAiMemory }));
+vi.mock('../../credits/check-credits', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../credits/check-credits')>()),
+  deductAiCredits: mocks.deductAiCredits,
+}));
 vi.mock('../../credits/resolve-plan-model', () => ({
   resolvePlanModel: mocks.resolvePlanModel,
   PlanModelResolutionError: class PlanModelResolutionError extends Error {
@@ -62,7 +75,7 @@ vi.mock('./route-mira-runtime', () => ({
 vi.mock('./request-persistence-lease', () => ({
   beginAiPersistenceRequest: mocks.beginPersistence,
   createAiPersistenceFinisher: () => vi.fn(),
-  releaseAiPersistenceRequest: vi.fn(),
+  releaseAiPersistenceRequest: mocks.releaseAiPersistenceRequest,
 }));
 vi.mock('ai', async (importOriginal) => ({
   ...(await importOriginal<typeof import('ai')>()),
@@ -70,7 +83,40 @@ vi.mock('ai', async (importOriginal) => ({
 }));
 
 import { PlanModelResolutionError } from '../../credits/resolve-plan-model';
+import { MIRA_EMPTY_REPLY_MESSAGE } from './mira-empty-reply';
 import { createPOST } from './route';
+
+type ProviderStreamPart =
+  Awaited<
+    ReturnType<MockLanguageModelV4['doStream']>
+  >['stream'] extends ReadableStream<infer Part>
+    ? Part
+    : never;
+
+function providerStream(...parts: ProviderStreamPart[]) {
+  const stream = new ReadableStream<ProviderStreamPart>({
+    start(controller) {
+      for (const part of parts) controller.enqueue(part);
+      controller.close();
+    },
+  });
+  return { stream };
+}
+
+function providerUsage(input: number, output: number, reasoning = 0) {
+  return {
+    inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: output, text: output - reasoning, reasoning },
+  };
+}
+
+async function useProviderModel(model: MockLanguageModelV4) {
+  const { streamText } = await vi.importActual<typeof import('ai')>('ai');
+  mocks.withAiMemory.mockResolvedValue(model);
+  mocks.streamText.mockImplementationOnce((options) =>
+    streamText({ ...options, onError: () => {} })
+  );
+}
 
 function fundedRequest(
   resolveAuth: (
@@ -191,6 +237,134 @@ describe('mira server first-byte route', () => {
         messages: [{ role: 'user', content: MESSAGE }],
       })
     );
+  });
+
+  it('releases a credit reservation after the provider rejects the stream', async () => {
+    const lease = {
+      chatId: CHAT_ID,
+      leaseToken: 'lease',
+      requestId: 'request',
+    };
+    mocks.beginPersistence.mockResolvedValue({ lease, response: null });
+    mocks.releaseAiPersistenceRequest.mockResolvedValue(true);
+    mocks.resolvePlanModel.mockResolvedValue({
+      modelId: 'google/gemini-4-hydrogen',
+    });
+    mocks.creditPreflight.mockResolvedValue({
+      cappedMaxOutput: 64,
+      reservationId: 'reservation',
+    });
+    mocks.rpc.mockResolvedValue({
+      data: [{ success: true, remaining_credits: 100 }],
+      error: null,
+    });
+    await useProviderModel(
+      new MockLanguageModelV4({
+        doStream: async () => {
+          throw new Error('Provider rejected the stream');
+        },
+      })
+    );
+    const response = await fundedRequest();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"type":"error"');
+    expect(mocks.streamText).toHaveBeenCalledWith(
+      expect.objectContaining({ reasoning: 'low' })
+    );
+    expect(mocks.after).toHaveBeenCalledOnce();
+    const work = mocks.after.mock.calls[0]?.[0];
+    expect(work).toBeInstanceOf(Promise);
+    await work;
+
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'release_fixed_ai_credit_reservation',
+      expect.objectContaining({ p_reservation_id: 'reservation' })
+    );
+    expect(mocks.releaseAiPersistenceRequest).toHaveBeenCalledOnce();
+  });
+
+  it('settles completed token and search usage when the next provider step errors', async () => {
+    const error = new Error('sensitive upstream detail');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.creditPreflight.mockResolvedValue({
+      cappedMaxOutput: 64,
+      reservationId: 'reservation',
+      reservedCredits: 100,
+      inputPricePerToken: 0.0000001,
+      outputPricePerToken: 0.0000001,
+    });
+    mocks.rpc.mockResolvedValue({
+      data: [{ success: true, remaining_credits: 99 }],
+      error: null,
+    });
+    mocks.deductAiCredits.mockResolvedValue({ success: true });
+    mocks.prepareMiraRuntime.mockResolvedValue({
+      miraTools: {
+        no_action_needed: tool({
+          inputSchema: jsonSchema({ type: 'object' }),
+          execute: async () => ({}),
+        }),
+      },
+    });
+    const firstStep = providerStream(
+      {
+        type: 'tool-call',
+        toolCallId: 'call-0',
+        toolName: 'no_action_needed',
+        input: '{}',
+      },
+      {
+        type: 'finish',
+        finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+        usage: providerUsage(10, 5, 2),
+        providerMetadata: {
+          google: { groundingMetadata: { webSearchQueries: ['query'] } },
+        },
+      }
+    );
+    const model = new MockLanguageModelV4({
+      doStream: vi
+        .fn<MockLanguageModelV4['doStream']>()
+        .mockResolvedValueOnce(firstStep)
+        .mockRejectedValueOnce(error),
+    });
+    await useProviderModel(model);
+
+    const response = await fundedRequest();
+    const body = await response.text();
+    await mocks.after.mock.calls[0]?.[0];
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(body).toContain('Could not complete the request. Please try again.');
+    expect(body).not.toContain(error.message);
+    expect(log).toHaveBeenCalledWith('AI chat stream failed.', error);
+    log.mockRestore();
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
+      'settle_metered_ai_credit_reservation',
+      expect.objectContaining({
+        p_reservation_id: 'reservation',
+        p_input_tokens: 10,
+        p_output_tokens: 5,
+        p_reasoning_tokens: 2,
+      })
+    );
+    expect(mocks.deductAiCredits).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ inputTokens: 0, searchCount: 1 })
+    );
+  });
+
+  it('preserves the intentional empty-reply message in the SSE response', async () => {
+    await useProviderModel(
+      new MockLanguageModelV4({
+        doStream: providerStream({
+          type: 'finish',
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage: providerUsage(0, 0),
+        }),
+      })
+    );
+    const response = await fundedRequest();
+    expect(await response.text()).toContain(MIRA_EMPTY_REPLY_MESSAGE);
+    await mocks.after.mock.calls[0]?.[0];
   });
 
   it('returns a generic 500 without the server stack trace', async () => {

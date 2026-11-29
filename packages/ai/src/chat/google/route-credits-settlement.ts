@@ -8,6 +8,11 @@ import {
   settleMeteredAiCreditReservation,
 } from '@tuturuuu/ai/credits/reservations';
 import type { SupabaseClient } from '@tuturuuu/supabase';
+import {
+  type AiTokenUsage,
+  normalizeAiTokenUsage,
+} from '../../credits/token-usage';
+import { countGoogleSearchQueries } from './google-search-usage';
 
 const EXPIRED_OR_INACTIVE_RESERVATION_CODES = new Set([
   'RESERVATION_EXPIRED',
@@ -18,6 +23,49 @@ const UNAMBIGUOUS_UNCOMMITTED_RESERVATION_CODES = new Set([
   'RESERVATION_EXPIRED',
   'RESERVATION_NOT_FOUND',
 ]);
+
+export function createChatStreamCreditFinalizer(
+  modelId: string,
+  settlement: ReturnType<typeof createChatReservationSettlement>
+) {
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    searchCount: 0,
+  };
+
+  return {
+    recordStep(
+      step: Parameters<typeof countGoogleSearchQueries>[1] & {
+        usage: AiTokenUsage;
+      }
+    ) {
+      const tokens = normalizeAiTokenUsage(step.usage);
+      usage.inputTokens += tokens.inputTokens;
+      usage.outputTokens += tokens.outputTokens;
+      usage.reasoningTokens += tokens.reasoningTokens;
+      usage.searchCount += countGoogleSearchQueries(
+        modelId,
+        step,
+        step.toolCalls ?? []
+      );
+    },
+    async finalize() {
+      try {
+        if (Object.values(usage).some((value) => value > 0)) {
+          await settlement.settle?.({ ...usage });
+        } else {
+          await settlement.release();
+        }
+      } catch (error) {
+        console.error('Failed to finalize AI chat credit reservation.', {
+          error,
+        });
+      }
+    },
+  };
+}
 
 export async function settleOrReleaseChatCreditReservation({
   sbAdmin,
