@@ -1,0 +1,50 @@
+name: Docs Realtime Qualification
+
+# Runs on demand against the candidate revision without publishing a Worker.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/docs-realtime type-check
+      - run: bun x vitest run --root apps/web --config vitest.config.mts src/lib/documents/realtime-content.test.ts --maxWorkers 1
+      - name: Exercise the local Worker and PostgreSQL fence
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          DOCS_REALTIME_PROXY_DRILL=1 bun x vitest run --root apps/web --config vitest.config.mts docs-realtime-proxy.test.ts --maxWorkers 1
+      - run: bun run --cwd apps/docs-realtime build
+      - name: Verify the disabled Worker artifact
+        working-directory: apps/docs-realtime/.cloudflare/output/v0
+        run: |
+          jq -e '.name == "tuturuuu-docs-realtime"
+            and .workersDev == false
+            and .previewUrls == false
+            and .exports.DocsRoom.storage == "sqlite"
+            and .env.DOCS_REALTIME_ENABLED.value == "false"
+            and .env.DOCS_REALTIME_TICKET_SECRET.type == "secret"
+            and .env.DOCS_REALTIME_SERVICE_SECRET.type == "secret"
+            and .env.DOCS_REALTIME_STOP_SECRET.type == "secret"' \
+            workers/default/worker.config.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-realtime-worker-${{ github.sha }}
+          path: apps/docs-realtime/.cloudflare/output
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error

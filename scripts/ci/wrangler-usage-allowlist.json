@@ -16,6 +16,11 @@
       "owner": "cf/Void Wrangler-exit lane; release orchestrator owns rehearsal acceptance and the separate publisher promotion.",
       "removal": "Remove only in a separately reviewed cf publisher change carrying the disposable migration and data-survival rehearsal receipt."
     },
+    "docs-realtime-loopback": {
+      "reason": "The Docs drill uses the locally admitted Worker and SQLite Durable Object runtime to exercise checkpoint recovery and the stop race with disposable persistence.",
+      "owner": "Docs realtime maintainers and the Cloudflare runtime qualification owner.",
+      "removal": "Remove the local launcher and config when the native emitted Worker harness covers the same restart, alarm and stop-race drill."
+    },
     "meet-ai-containment-config": {
       "reason": "SR-919 containment validates checked-in Meet legacy and native configuration names, including legacy tool config filenames; its regression fixtures exercise the same read-only scanner without executing the CLI.",
       "owner": "Meet containment maintainers; the security desk reviews #7518.",
@@ -863,6 +868,26 @@
       "lines": 2,
       "uses": 2,
       "digest": "881d8e2948b0027db6efc91d2283650b49615d479dee22ed914159733d483473"
+    },
+    "apps/docs-realtime/scripts/local-worker.ts": {
+      "lines": 4,
+      "uses": 5,
+      "gap": "docs-realtime-loopback",
+      "digest": "09c0b13ccb89af004d326ff9bd9ea18f986f70422f4f458eaef6290c78201bca",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/e74cb9aaef90090d5a405c9091b3c53c23a1b574",
+        "reason": "The local Cloudflare realtime carve-out permits isolated Worker and Durable Object drills. This path is used for loopback qualification only."
+      }
+    },
+    "apps/docs-realtime/wrangler.jsonc": {
+      "lines": 2,
+      "uses": 2,
+      "gap": "docs-realtime-loopback",
+      "digest": "0ac8fc01ee11bae8a6166363b948bcc48087001fbf103fad8566fae55462fb2e",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/e74cb9aaef90090d5a405c9091b3c53c23a1b574",
+        "reason": "The local Cloudflare realtime carve-out permits isolated Worker and Durable Object drills. This path is used for loopback qualification only."
+      }
     },
     "apps/docs/docs.json": {
       "lines": 1,

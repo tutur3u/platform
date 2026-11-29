@@ -1786,3 +1786,11 @@ resolver and verify consumer for focused tests. Do not refresh an access-token-o
 mounted session or create a separate mounted login redirect. See
 `apps/docs/platform/architecture/shared-session.mdx` and
 `packages/auth/src/proxy/mounted-app-auth.test.ts` for behavior and coverage.
+
+### Docs realtime
+
+Docs live editing uses the dedicated Worker and a service-only SQL epoch fence.
+Keep both REST document update paths under the database guard and keep Meet-owned
+documents outside this pilot. For loopback drills, fixture boundaries, cleanup
+and stop verification, use the
+[co-editing runbook](../../../../../apps/docs/build/development-tools/docs-realtime-coediting.mdx#local-runtime-drill).

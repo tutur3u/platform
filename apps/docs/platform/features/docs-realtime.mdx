@@ -1,0 +1,23 @@
+---
+title: "Docs co-editing"
+description: "Live document editing, presence, and draft recovery in the private pilot."
+---
+
+Docs co-editing is a private pilot for allowlisted documents in enabled
+workspaces. Workspace editors with `manage_documents` can join. Other Docs
+continue to use the standalone editor. Meet-owned documents are excluded.
+
+The live editor distinguishes edits held in this tab, edits saved to the room,
+and edits published to the workspace. Workspace readers, search and public links
+read the published snapshot. The room starts a publication at most once every
+30 seconds. Exports from a live editor use the content visible in that tab.
+
+When the connection drops, the editor keeps the local draft in the tab and
+tries to reconnect within the same room epoch. Download the draft as JSON before
+closing the tab if unsent edits remain. A different epoch requires a fresh
+editor session. Title and sharing changes use the workspace document API. An
+active or stopped room must be recovered before the document can be deleted.
+
+The pilot is off by default. The
+[co-editing runbook](/build/development-tools/docs-realtime-coediting#local-runtime-drill)
+covers authorization, seed fidelity, stale REST rejection and stop verification.

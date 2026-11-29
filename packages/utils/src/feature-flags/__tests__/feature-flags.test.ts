@@ -44,6 +44,8 @@ describe('FEATURE_FLAGS', () => {
       expect(DEFAULT_FEATURE_FLAGS.ENABLE_DOCUMENT_HIERARCHY).toBe(false);
       expect(FEATURE_FLAGS.ENABLE_WIKI).toBe('ENABLE_WIKI');
       expect(DEFAULT_FEATURE_FLAGS.ENABLE_WIKI).toBe(false);
+      expect(FEATURE_FLAGS.ENABLE_DOCS_REALTIME).toBe('ENABLE_DOCS_REALTIME');
+      expect(DEFAULT_FEATURE_FLAGS.ENABLE_DOCS_REALTIME).toBe(false);
     });
     it('keeps Sheets off by default', () => {
       expect(FEATURE_FLAGS.ENABLE_SHEETS).toBe('ENABLE_SHEETS');
@@ -234,6 +236,7 @@ describe('FeatureFlagMap type', () => {
       ENABLE_DOCS: false,
       ENABLE_DOCUMENT_HIERARCHY: false,
       ENABLE_WIKI: false,
+      ENABLE_DOCS_REALTIME: false,
       ENABLE_DRIVE: false,
       ENABLE_SLIDES: false,
       ENABLE_SHEETS: false,
@@ -274,6 +277,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_DOCS: true,
         ENABLE_DOCUMENT_HIERARCHY: false,
         ENABLE_WIKI: false,
+        ENABLE_DOCS_REALTIME: false,
         ENABLE_DRIVE: true,
         ENABLE_SLIDES: true,
         ENABLE_SHEETS: false,
@@ -306,6 +310,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_DOCS: false,
         ENABLE_DOCUMENT_HIERARCHY: false,
         ENABLE_WIKI: false,
+        ENABLE_DOCS_REALTIME: false,
         ENABLE_DRIVE: false,
         ENABLE_SLIDES: false,
         ENABLE_SHEETS: false,

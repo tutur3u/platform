@@ -11,6 +11,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagMap = {
   ENABLE_DOCS: false,
   ENABLE_DOCUMENT_HIERARCHY: false,
   ENABLE_WIKI: false,
+  ENABLE_DOCS_REALTIME: false,
   ENABLE_DRIVE: false,
   ENABLE_SLIDES: false,
   ENABLE_SHEETS: false,

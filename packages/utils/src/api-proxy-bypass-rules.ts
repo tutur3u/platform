@@ -1,5 +1,6 @@
 import { DEV_MODE } from './constants';
 import {
+  isTrustedDocsServiceRequest,
   isTrustedMeetSelfOutboxRequest,
   isTrustedRealtimeServiceRequest,
 } from './realtime-service-ticket';
@@ -70,6 +71,7 @@ export const DEFAULT_TRUSTED_BYPASS_RULES: TrustedProxyBypassRule[] = [
     matches: (pathname, headers, method) =>
       isTrustedRealtimeServiceRequest(pathname, headers, method),
   },
+  { matches: isTrustedDocsServiceRequest },
   // The Meet room's per-speaker outbox delivery carries its own signed
   // credential; the route verifies it again and binds the body to the room.
   {

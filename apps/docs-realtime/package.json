@@ -1,0 +1,22 @@
+{
+  "name": "@tuturuuu/docs-realtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "type-check": "tsc --project tsconfig.json",
+    "test:runtime": "bun scripts/drill.ts"
+  },
+  "dependencies": {
+    "@tuturuuu/realtime": "workspace:*",
+    "prosemirror-model": "1.25.12"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.64.0",
+    "@cloudflare/workers-types": "5.20261022.1",
+    "cf": "1.0.0-beta.20",
+    "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
+    "vite-plus": "1.3.0"
+  }
+}

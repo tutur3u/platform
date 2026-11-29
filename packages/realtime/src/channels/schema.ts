@@ -51,6 +51,8 @@ export type ChannelStatus =
   | 'TIMED_OUT'
   | 'CLOSED';
 export type ChannelOptions = {
+  maxReconnectAttempts?: number;
+  terminalCloseCodes?: readonly number[];
   config?: {
     private?: boolean;
     broadcast?: { self?: boolean; ack?: boolean };

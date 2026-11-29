@@ -1,0 +1,312 @@
+{
+  "nodes": {
+    "paragraph": {
+      "attrs": {
+        "textAlign": {
+          "default": null
+        }
+      },
+      "content": "inline*",
+      "group": "block"
+    },
+    "blockquote": {
+      "content": "block+",
+      "group": "block"
+    },
+    "bulletList": {
+      "content": "listItem+",
+      "group": "block list"
+    },
+    "codeBlock": {
+      "attrs": {
+        "language": {
+          "default": null
+        }
+      },
+      "content": "text*",
+      "group": "block",
+      "marks": ""
+    },
+    "doc": {
+      "content": "block+"
+    },
+    "hardBreak": {
+      "group": "inline",
+      "inline": true
+    },
+    "heading": {
+      "attrs": {
+        "textAlign": {
+          "default": null
+        },
+        "level": {
+          "default": 1
+        }
+      },
+      "content": "inline*",
+      "group": "block"
+    },
+    "orderedList": {
+      "attrs": {
+        "start": {
+          "default": 1
+        },
+        "type": {
+          "default": null
+        }
+      },
+      "content": "listItem+",
+      "group": "block list"
+    },
+    "text": {
+      "group": "inline"
+    },
+    "horizontalRule": {
+      "group": "block"
+    },
+    "details": {
+      "attrs": {
+        "open": {
+          "default": false
+        }
+      },
+      "content": "detailsSummary detailsContent",
+      "group": "block"
+    },
+    "detailsSummary": {
+      "attrs": {
+        "level": {
+          "default": null
+        }
+      },
+      "content": "text*"
+    },
+    "detailsContent": {
+      "content": "block+"
+    },
+    "citation": {
+      "attrs": {
+        "citationId": {
+          "default": null
+        },
+        "itemId": {
+          "default": null
+        },
+        "snapshot": {
+          "default": null
+        },
+        "locator": {
+          "default": null
+        },
+        "suppressAuthor": {
+          "default": false
+        }
+      },
+      "group": "inline",
+      "inline": true
+    },
+    "citationBibliography": {
+      "attrs": {
+        "style": {
+          "default": "apa"
+        }
+      },
+      "group": "block"
+    },
+    "mention": {
+      "attrs": {
+        "userId": {
+          "default": null
+        },
+        "entityId": {
+          "default": null
+        },
+        "entityType": {
+          "default": "user"
+        },
+        "displayName": {
+          "default": null
+        },
+        "avatarUrl": {
+          "default": null
+        },
+        "subtitle": {
+          "default": null
+        },
+        "priority": {
+          "default": null
+        },
+        "listColor": {
+          "default": null
+        },
+        "assignees": {
+          "default": null
+        },
+        "workspaceId": {
+          "default": null
+        }
+      },
+      "group": "inline",
+      "inline": true
+    },
+    "listItem": {
+      "content": "paragraph block*"
+    },
+    "taskItem": {
+      "attrs": {
+        "checked": {
+          "default": false
+        }
+      },
+      "content": "paragraph block*"
+    },
+    "taskList": {
+      "content": "taskItem+",
+      "group": "block list"
+    },
+    "table": {
+      "content": "tableRow+",
+      "group": "block"
+    },
+    "tableRow": {
+      "content": "(tableCell | tableHeader)*"
+    },
+    "tableHeader": {
+      "attrs": {
+        "colspan": {
+          "default": 1
+        },
+        "rowspan": {
+          "default": 1
+        },
+        "colwidth": {
+          "default": null
+        },
+        "align": {
+          "default": null
+        }
+      },
+      "content": "block+"
+    },
+    "tableCell": {
+      "attrs": {
+        "colspan": {
+          "default": 1
+        },
+        "rowspan": {
+          "default": 1
+        },
+        "colwidth": {
+          "default": null
+        },
+        "align": {
+          "default": null
+        }
+      },
+      "content": "block+"
+    },
+    "imageResize": {
+      "attrs": {
+        "src": {
+          "default": null
+        },
+        "alt": {
+          "default": null
+        },
+        "title": {
+          "default": null
+        },
+        "width": {
+          "default": null
+        },
+        "height": {
+          "default": null
+        },
+        "containerStyle": {
+          "default": null
+        },
+        "wrapperStyle": {
+          "default": null
+        }
+      },
+      "group": "block",
+      "inline": false
+    },
+    "video": {
+      "attrs": {
+        "src": {
+          "default": null
+        }
+      },
+      "group": "block"
+    },
+    "youtube": {
+      "attrs": {
+        "src": {
+          "default": null
+        },
+        "start": {
+          "default": 0
+        },
+        "width": {
+          "default": 640
+        },
+        "height": {
+          "default": 360
+        }
+      },
+      "group": "block",
+      "inline": false
+    }
+  },
+  "marks": {
+    "link": {
+      "attrs": {
+        "href": {
+          "default": null
+        },
+        "target": {
+          "default": "_blank"
+        },
+        "rel": {
+          "default": "noopener noreferrer"
+        },
+        "class": {
+          "default": "text-dynamic-cyan hover:text-dynamic-cyan/80 underline cursor-pointer transition-colors"
+        },
+        "title": {
+          "default": null
+        }
+      }
+    },
+    "textStyle": {
+      "attrs": {
+        "color": {
+          "default": null
+        },
+        "backgroundColor": {
+          "default": null
+        }
+      }
+    },
+    "bold": {},
+    "code": {
+      "excludes": "_"
+    },
+    "italic": {},
+    "underline": {},
+    "highlight": {
+      "attrs": {
+        "color": {
+          "default": null
+        },
+        "textColor": {
+          "default": null
+        }
+      }
+    },
+    "strike": {},
+    "subscript": {},
+    "superscript": {}
+  }
+}

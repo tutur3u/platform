@@ -138,3 +138,49 @@ describe('authenticated cursor wire boundary', () => {
     expect(MIRA_AWARENESS_CLIENT_ID).toBeGreaterThan(0);
   });
 });
+
+it('limits Docs cursor data to bounded relative positions', () => {
+  const doc = new Y.Doc();
+  const remote = new Y.Doc();
+  const sender = new Awareness(doc);
+  const receiver = new Awareness(remote);
+  const actor = { name: 'editor', color: '#123456' };
+  const point = {
+    tname: 'prosemirror',
+    type: null,
+    item: { client: 1, clock: 2 },
+    assoc: 0,
+  };
+  try {
+    for (const [cursor, expected] of [
+      [
+        { anchor: point, head: point },
+        { anchor: point, head: point },
+      ],
+      [
+        { anchor: point, head: { ...point, arbitrary: 'x'.repeat(3000) } },
+        undefined,
+      ],
+      [{ anchor: { tname: 'other' }, head: point }, undefined],
+    ] as const) {
+      sender.setLocalState({ cursor });
+      const normalized = normalizeAwarenessUpdate(
+        encodeAwarenessUpdate(sender, [doc.clientID]),
+        'actor',
+        undefined,
+        true,
+        actor
+      )!;
+      expect(
+        Buffer.from(normalized.update).toString('base64').length
+      ).toBeLessThan(1024);
+      applyAwarenessUpdate(receiver, normalized.update, null);
+      expect(receiver.getStates().get(doc.clientID)?.cursor).toEqual(expected);
+    }
+  } finally {
+    sender.destroy();
+    receiver.destroy();
+    doc.destroy();
+    remote.destroy();
+  }
+});

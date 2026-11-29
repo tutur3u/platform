@@ -126,3 +126,40 @@ until a reviewed recovery reconciles it.
 Main risks are dual authority, schema drift, reconnect loss, stale access and
 bill amplification from presence or retry loops. Keep standalone REST editing
 as the default until the pilot gates and recovery drill pass.
+
+## Local runtime drill
+
+Run from the repository root with Bun, Node, Wrangler, and PostgreSQL client
+and server binaries (`initdb`, `pg_ctl`, and `psql`) on `PATH`. The test uses a
+private PostgreSQL cluster and applies the pilot migration to the fixture
+document tables. It never uses an existing Supabase connection.
+
+```sh
+DOCS_REALTIME_PROXY_DRILL=1 ttr resources run -- bun x vitest run --root apps/web \
+  --config vitest.config.mts docs-realtime-proxy.test.ts --maxWorkers 1
+bun x vitest run --root apps/web --config vitest.config.mts \
+  src/lib/documents/realtime-content.test.ts --maxWorkers 1
+```
+
+The drill starts Wrangler in local mode at `127.0.0.1:8794`. The callback
+fixture listens at `127.0.0.1:8795` and PostgreSQL uses socket `8796` in the
+temporary directory with TCP disabled. The script generates disposable room IDs
+and signing credentials. Wrangler restarts reuse the isolated SQLite state.
+The script stops each Wrangler process by its recorded handle and stops the
+disposable PostgreSQL cluster by its data directory. Its `finally` block closes
+the clients and removes its temporary state. Allow four minutes for the
+publication and failure windows.
+
+The Worker, WebSocket handling, Durable Object storage, alarms and SQL fences
+are real. The Web proxy bridge at `127.0.0.1:8798` runs Web proxy handlers
+before forwarding admitted callbacks to the disposable SQL fixture. Staging qualification must exercise the Web auth and service
+routes, cookie and origin policy, the full database migration chain, and the
+emitted Worker against staging. See the
+[Cloudflare rollout and operation accounting](/build/development-tools/oxc-cloudflare-adoption#docs-realtime-pilot).
+
+The seed fidelity tests exercise existing Docs schema attributes, citation
+snapshots and locators, images, table markup, and Markdown import. Inputs with
+unsupported nodes or fields remain outside live editing. The pilot uses an
+accept-once epoch rather than a rolling session. A new tab can join the active
+epoch, and each renewal rechecks workspace access. A revoked member may retain
+a ticket for at most 60 seconds. Emergency revocation stops the full room.

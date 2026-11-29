@@ -33,25 +33,29 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../document-share-dialog';
 import { useDocumentCitations } from './citations/use-document-citations';
-import { resolveDocumentImageSources } from './document-image-sources';
 import { DocumentNotFound } from './document-not-found';
 import {
   DocumentSyncIndicator,
   type SyncStatus,
 } from './document-sync-indicator';
 import { DocsMarkdownActions } from './docs-markdown-actions';
+import { useDocumentAutosave } from './use-document-autosave';
+import { useDocsRealtime } from './use-docs-realtime';
+import { DocsRealtimeStatus } from './docs-realtime-status';
 import './docs-print.css';
 
 interface DocumentEditorProps {
   documentId: string;
   wsId: string;
   initialDocument: Partial<WorkspaceDocument> | null;
+  realtime?: boolean;
 }
 
 export function DocumentEditor({
   documentId,
   wsId,
   initialDocument,
+  realtime = false,
 }: DocumentEditorProps) {
   const t = useTranslations();
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -63,34 +67,6 @@ export function DocumentEditor({
   const [document, setDocument] = useState<Partial<WorkspaceDocument> | null>(
     initialDocument
   );
-  const [content, setContent] = useState<JSONContent | null>(() => {
-    if (initialDocument?.content) {
-      try {
-        const parsed =
-          typeof initialDocument.content === 'string'
-            ? JSON.parse(initialDocument.content)
-            : initialDocument.content;
-        return parsed && typeof parsed === 'object'
-          ? resolveDocumentImageSources(parsed)
-          : parsed;
-      } catch {
-        const contentStr =
-          typeof initialDocument.content === 'string'
-            ? initialDocument.content
-            : String(initialDocument.content);
-        return {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [{ type: 'text', text: contentStr }],
-            },
-          ],
-        };
-      }
-    }
-    return null;
-  });
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
     type: 'saved',
     message: t('common.saved'),
@@ -120,6 +96,16 @@ export function DocumentEditor({
       updateSyncStatus.cancel();
     };
   }, [updateSyncStatus]);
+
+  const { content, handleContentChange, handleRetrySave } = useDocumentAutosave(
+    wsId,
+    document?.id,
+    initialDocument,
+    flushPendingRef,
+    updateSyncStatus
+  );
+  const room = useDocsRealtime(realtime && !!document, wsId, documentId);
+  const readOnly = realtime && (!room?.loaded || room.status === 'unavailable');
 
   const handleDelete = async () => {
     if (document && wsId && documentId) {
@@ -209,68 +195,6 @@ export function DocumentEditor({
       }
     }
   };
-
-  const saveContentToDatabase = useCallback(
-    async (newContent: JSONContent | null) => {
-      if (!document?.id) return;
-
-      updateSyncStatus({
-        type: 'saving',
-        message: t('common.saving'),
-        timestamp: Date.now(),
-      });
-
-      try {
-        const contentString = newContent ? JSON.stringify(newContent) : null;
-        await updateDocument(wsId, document.id, {
-          content: contentString,
-        });
-
-        updateSyncStatus({
-          type: 'saved',
-          message: t('common.saved'),
-          timestamp: Date.now(),
-        });
-
-        return true;
-      } catch (error) {
-        console.error('Error saving document:', error);
-        updateSyncStatus({
-          type: 'error',
-          message: t('common.error_saving'),
-          timestamp: Date.now(),
-        });
-        throw error;
-      }
-    },
-    [document?.id, t, updateSyncStatus, wsId]
-  );
-
-  const handleContentChange = useCallback(
-    (newContent: JSONContent | null) => {
-      setContent(newContent);
-      saveContentToDatabase(newContent);
-    },
-    [saveContentToDatabase]
-  );
-
-  const handleRetrySave = useCallback(() => {
-    if (flushPendingRef.current) {
-      const currentContent = flushPendingRef.current();
-      updateSyncStatus({
-        type: 'saving',
-        message: t('common.saving'),
-        timestamp: Date.now(),
-      });
-      saveContentToDatabase(currentContent).catch(() => {
-        updateSyncStatus({
-          type: 'error',
-          message: t('common.error_saving'),
-          timestamp: Date.now(),
-        });
-      });
-    }
-  }, [t, saveContentToDatabase, updateSyncStatus]);
 
   const handleImageUpload = useCallback(
     async (file: File): Promise<string> => {
@@ -386,6 +310,7 @@ export function DocumentEditor({
               documentName={document.name || ''}
               editorRef={editorRef}
               getFallbackContent={() => content}
+              readOnly={readOnly}
             />
 
             <AlertDialog
@@ -393,7 +318,7 @@ export function DocumentEditor({
               onOpenChange={setIsDeleteDialogOpen}
             >
               <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm">
+                <Button variant="destructive" size="sm" disabled={realtime}>
                   {t('common.delete')}
                 </Button>
               </AlertDialogTrigger>
@@ -425,16 +350,28 @@ export function DocumentEditor({
         <h1 className="mb-6 hidden font-bold text-3xl print:block">
           {document.name}
         </h1>
+        {realtime && (
+          <DocsRealtimeStatus
+            status={room?.status ?? 'connecting'}
+            unsent={room?.unsent ?? false}
+            editorRef={editorRef}
+            documentName={document.name || ''}
+          />
+        )}
         <RichTextEditor
           editorRef={editorRef}
           content={content}
-          onChange={handleContentChange}
-          readOnly={false}
+          onChange={realtime ? undefined : handleContentChange}
+          readOnly={readOnly}
+          allowCollaboration={!!room?.loaded}
+          yjsDoc={room?.loaded ? room.provider.doc : undefined}
+          yjsProvider={room?.loaded ? room.provider : undefined}
+          collaborationUser={room?.user}
           writePlaceholder={t('documents.start_writing')}
           className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
           workspaceId={wsId}
           onImageUpload={handleImageUpload}
-          flushPendingRef={flushPendingRef}
+          flushPendingRef={realtime ? undefined : flushPendingRef}
           citations={citations}
         />
       </div>

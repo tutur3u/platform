@@ -9,3 +9,12 @@ export function richTextDocumentContent(update: Uint8Array) {
     doc.destroy();
   }
 }
+
+export * from './docs-protocol';
+export { awarenessRemoval, normalizeAwarenessUpdate } from './awareness';
+export { serviceRequestHeaders } from '../core/service-request';
+export { prosemirrorJSONToYDoc } from 'y-prosemirror';
+export { Y };
+export { collaborationColor } from './identity';
+
+export { preservesDocsInput } from './docs-validation';

@@ -7773,6 +7773,18 @@
     "singular": "Tài liệu",
     "untitled": "Tài liệu chưa đặt tên"
   },
+  "docs-realtime": {
+    "connecting": "Đang kết nối với trình soạn thảo cộng tác…",
+    "download": "Tải bản nháp",
+    "draft": "Tải bản nháp xuống trước khi đóng thẻ này.",
+    "draft-name": "Bản nháp tài liệu",
+    "durable": "Đã lưu vào phòng cộng tác. Đang xuất bản lên không gian làm việc…",
+    "offline": "Đang ngoại tuyến. Các chỉnh sửa được giữ trong thẻ này.",
+    "published": "Đã xuất bản lên không gian làm việc",
+    "reopen": "Tài liệu đang được chỉnh sửa cộng tác. Hãy tải bản nháp rồi mở lại tài liệu.",
+    "sending": "Đang gửi chỉnh sửa đến phòng cộng tác…",
+    "unavailable": "Hiện không thể chỉnh sửa cộng tác."
+  },
   "document-hierarchy": {
     "breadcrumbs": "Đường dẫn tài liệu",
     "choose-parent": "Chọn trang cha",

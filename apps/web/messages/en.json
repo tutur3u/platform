@@ -7773,6 +7773,18 @@
     "singular": "Doc",
     "untitled": "Untitled doc"
   },
+  "docs-realtime": {
+    "connecting": "Connecting to the live editor…",
+    "download": "Download draft",
+    "draft": "Download your draft before closing this tab.",
+    "draft-name": "Document draft",
+    "durable": "Saved to the live room. Publishing to the workspace…",
+    "offline": "Offline. Edits stay in this tab.",
+    "published": "Published to the workspace",
+    "reopen": "Live editing is active. Download your draft, then reopen the document.",
+    "sending": "Sending edits to the live room…",
+    "unavailable": "Live editing is unavailable."
+  },
   "document-hierarchy": {
     "breadcrumbs": "Document path",
     "choose-parent": "Choose parent",

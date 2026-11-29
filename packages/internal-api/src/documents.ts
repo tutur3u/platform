@@ -183,3 +183,20 @@ export function updateWorkspaceDocument(
     }
   );
 }
+
+export function joinWorkspaceDocumentRoom(
+  workspaceId: string,
+  documentId: string,
+  renewal?: string
+) {
+  return getInternalApiClient().json<{
+    endpoint: string;
+    token: string;
+    epoch: string;
+    actor: string;
+  }>(`${workspaceDocumentPath(workspaceId, documentId)}/realtime`, {
+    headers: renewal ? { 'x-docs-renewal': renewal } : undefined,
+    method: 'POST',
+    cache: 'no-store',
+  });
+}

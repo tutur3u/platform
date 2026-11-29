@@ -796,3 +796,62 @@ increases on existing files fail the check. After fixing findings, run
 `bun lint:shadcn --write-baseline` to lower or remove resolved counts.
 `bun lint:shadcn --no-baseline` reports totals for all current findings and
 returns a nonzero exit code while any remain.
+
+### Docs realtime pilot
+
+Use `apps/docs-realtime/cloudflare.config.ts` with the `DOCS_ROOM` SQLite
+binding. CI builds the native artifact through Vite+ and the Cloudflare plugin.
+The Wrangler configuration is reserved for the disposable loopback drill.
+The configuration leaves ingress disabled and has no route. Run
+`docs-realtime-qualification.yaml` at the candidate commit and require the exact
+Web build and database workflows. Stage the CI-built Worker at a private staging
+origin. Require independent security review and exercise the full Web and
+database routes before any enablement.
+
+The Worker uses `DOCS_REALTIME_TICKET_SECRET`, `DOCS_REALTIME_SERVICE_SECRET`
+and `DOCS_REALTIME_STOP_SECRET`. Web uses the ticket and service secrets with
+the same values as the Worker. Custody of the stop secret belongs to the
+operator. Configure `DOCS_REALTIME_WORKER_URL` and `DOCS_REALTIME_LEASE_END` on
+Web and `DOCS_REALTIME_ORIGIN` and `DOCS_REALTIME_API_URL` on the Worker. Set
+the same explicit `DOCS_REALTIME_DOCUMENT_IDS` on both. Limit the lease to
+24 hours and enable `ENABLE_DOCS_REALTIME` only for the approved workspace
+when all pilot gates pass. Use an upstream allowlist and request-rate bounds
+on the dedicated Worker route to cover rejected-request overhead.
+
+Each lease caps the allowlist at 20 rooms, eight simultaneous sockets per room,
+240 issued joins per document, 240 accepted upgrades per room, and 600
+messages per socket. Renewals recheck workspace access without consuming joins
+or reinitializing the room. Room edit work is capped at 12,000 incoming updates and
+16 MiB of cumulative update bytes. Delta fanout reaches at most seven peers per
+accepted update. The 64 KiB update and 512 KiB snapshot caps apply separately.
+Presence is ephemeral and limited to one accepted change per socket per
+150 ms. A room reserves up to three outbound attempts in a two-minute failure
+episode, spaced by at least 30 seconds. Batches persist one snapshot and one
+cursor before acknowledging their updates.
+
+For shutdown, set `DOCS_REALTIME_ENABLED=false` at ingress and call
+`POST /stop/{workspace}/{document}/{epoch}` with a short-lived
+`tuturuuu.docs.service` token, operation `stop`, signed with
+`DOCS_REALTIME_STOP_SECRET`. A 204 confirms both the local Durable Object
+fence and the database fence. If the response shows failure, room ingress stays
+closed. Retry the operator stop and confirm the database fence before recovery.
+Keep the stopped room's SQLite state and the workspace projection until recovery
+has reconciled them. An operator can call
+`POST /snapshot/{workspace}/{document}/{epoch}` with the same credential
+format and operation `snapshot` to export the stopped room. Its cursor
+headers distinguish durable and published data. Use `POST /recover/{workspace}/{document}/{epoch}` with operation `recover`
+signed by the stop secret to fence a stopped, expired, or exhausted room and
+commit its latest durable snapshot back to the document. Recovery releases
+room ownership and keeps the document in REST editing. Retain any unsent tab
+drafts before recovery.
+
+The [local drill](/build/development-tools/docs-realtime-coediting#local-runtime-drill)
+counts downstream projection and stop calls and exercises persisted retry
+reservations across restarts. Two concurrent edits advance one durable cursor.
+The stop case has one successful projection, one fenced in-flight projection,
+and one stop RPC despite repeated stop requests. The failure case has three
+outbound attempts at least 30 seconds apart across a restart, followed by a
+31-second quiet window with zero additional calls. These counts cover the
+loopback drill. Staging must measure actual billed requests, fanout, alarms,
+storage operations and platform calls at the pilot capacity and verify
+recovery before enabling the route.

@@ -4,6 +4,7 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { offerDocsRealtime } from '@/lib/documents/realtime-config';
 import { DocumentEditor } from './document-editor';
 
 interface Props {
@@ -52,9 +53,11 @@ export default async function DocumentDetailsPage({ params }: Props) {
 
         return (
           <DocumentEditor
+            key={`${wsId}/${documentId}`}
             documentId={documentId}
             wsId={wsId}
             initialDocument={document}
+            realtime={!!document && (await offerDocsRealtime(wsId, documentId))}
           />
         );
       }}

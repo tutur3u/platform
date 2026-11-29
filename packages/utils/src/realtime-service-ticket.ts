@@ -120,6 +120,34 @@ export function isTrustedRealtimeServiceRequest(
   return verifyRealtimeServiceTicket(pathname, token, routeSecret) !== null;
 }
 
+export function isTrustedDocsServiceRequest(
+  pathname: string,
+  headers: Headers,
+  method?: string
+) {
+  if (method !== 'POST') return false;
+  const operation =
+    pathname === '/api/v1/realtime/docs/publish'
+      ? 'publish'
+      : pathname === '/api/v1/realtime/docs/stop'
+        ? 'stop'
+        : null;
+  const secret = process.env.DOCS_REALTIME_SERVICE_SECRET?.trim();
+  const token = headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
+  if (!operation || !secret || !token) return false;
+  const payload = decodeSignedPayload(token, secret);
+  const now = Date.now();
+  const exp = payload?.exp;
+  return (
+    payload?.aud === 'tuturuuu.docs.service' &&
+    payload.operation === operation &&
+    typeof exp === 'number' &&
+    Number.isInteger(exp) &&
+    exp * 1000 > now &&
+    exp * 1000 <= now + 60_000
+  );
+}
+
 /** The Meet room's outbox delivery route, inside the Meet Worker. */
 export const MEET_SELF_OUTBOX_PATH = '/api/meet-ai/self/outbox';
 /** Outbox credentials live 60 s plus 30 s of clock skew at most. */

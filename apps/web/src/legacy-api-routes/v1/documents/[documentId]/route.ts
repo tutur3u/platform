@@ -8,6 +8,7 @@
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { type TablesUpdate, updateDocumentDataSchema } from '@tuturuuu/types';
 import { NextResponse } from 'next/server';
+import type { z } from 'zod';
 import {
   createErrorResponse,
   validateRequestBody,
@@ -91,10 +92,9 @@ export const PATCH = withApiAuth<{ documentId: string }>(
     const { documentId } = params;
 
     // Validate request body
-    const bodyResult = await validateRequestBody(
-      request,
-      updateDocumentDataSchema
-    );
+    const bodyResult = await validateRequestBody<
+      z.output<typeof updateDocumentDataSchema>
+    >(request, updateDocumentDataSchema);
     if (bodyResult instanceof NextResponse) {
       return bodyResult;
     }
@@ -127,6 +127,15 @@ export const PATCH = withApiAuth<{ documentId: string }>(
         .eq('ws_id', wsId)
         .select('id, name, content, is_public, created_at')
         .single();
+
+      if (error?.code === 'TD001') {
+        return createErrorResponse(
+          'Conflict',
+          'Reopen the document to use its live editor',
+          409,
+          'DOCS_ROOM_ACTIVE'
+        );
+      }
 
       if (error || !document) {
         // Log error details for debugging (defensively check for error existence)
@@ -200,6 +209,15 @@ export const DELETE = withApiAuth<{ documentId: string }>(
         .eq('id', documentId)
         .eq('ws_id', wsId)
         .select('id');
+
+      if (error?.code === 'TD001') {
+        return createErrorResponse(
+          'Conflict',
+          'Recover the live document room before deleting',
+          409,
+          'DOCS_ROOM_ACTIVE'
+        );
+      }
 
       if (error) {
         // Log error details for debugging

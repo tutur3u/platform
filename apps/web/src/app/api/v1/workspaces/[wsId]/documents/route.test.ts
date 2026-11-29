@@ -1,93 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { mocks, params, request } from './route-test-fixtures';
 import { GET, POST } from './route';
 import { GET as detail, PATCH } from './[documentId]/route';
 
-const mocks = vi.hoisted(() => ({
-  member: true,
-  permission: true,
-  enabled: false,
-  user: true,
-  query: {
-    select: vi.fn(),
-    eq: vi.fn(),
-    order: vi.fn(),
-    range: vi.fn(),
-    ilike: vi.fn(),
-    insert: vi.fn(),
-    update: vi.fn(),
-    single: vi.fn(),
-    maybeSingle: vi.fn(),
-  },
-  from: vi.fn(),
-  viewerFrom: vi.fn(),
-  viewerQuery: {
-    select: vi.fn(),
-    in: vi.fn(),
-    eq: vi.fn(),
-    maybeSingle: vi.fn(),
-  },
-}));
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: async () => ({
-    user: mocks.user ? { id: 'actor' } : null,
-  }),
-}));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: async () => ({ from: mocks.viewerFrom }),
-  createAdminClient: async () => ({ from: mocks.from }),
-}));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  normalizeWorkspaceId: async () => 'workspace',
-  verifyWorkspaceMembershipType: async () => ({ ok: mocks.member }),
-  getPermissions: async () => ({ withoutPermission: () => !mocks.permission }),
-}));
-vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
-  getFeatureFlag: async () => mocks.enabled,
-}));
-vi.mock('next/server', async (original) => ({
-  ...(await original<typeof import('next/server')>()),
-  connection: async () => {},
-}));
-const params = {
-  params: Promise.resolve({ wsId: 'workspace', documentId: 'document' }),
-};
-function request(body: unknown, method = 'PATCH') {
-  return new Request(
-    'https://example.test/api/v1/workspaces/workspace/documents',
-    {
-      method,
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    }
-  );
-}
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.member = true;
-  mocks.permission = true;
-  mocks.enabled = false;
-  mocks.user = true;
-  mocks.from.mockReturnValue(mocks.query);
-  mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
-  mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);
-  mocks.viewerQuery.eq.mockReturnValue(mocks.viewerQuery);
-  mocks.viewerQuery.in.mockResolvedValue({ data: [], error: null });
-  mocks.viewerQuery.maybeSingle.mockResolvedValue({ data: null, error: null });
-  for (const key of [
-    'select',
-    'eq',
-    'order',
-    'ilike',
-    'insert',
-    'update',
-  ] as const) {
-    mocks.query[key].mockReturnValue(mocks.query);
-  }
-  mocks.query.range.mockResolvedValue({ data: [], count: 0 });
-  mocks.query.single.mockResolvedValue({ data: { id: 'document' } });
-  mocks.query.maybeSingle.mockResolvedValue({ data: { id: 'document' } });
-});
 describe('workspace document API boundary', () => {
+  it('checks the session before resolving the personal workspace', async () => {
+    mocks.user = false;
+    const response = await PATCH(request({ name: 'Test' }), {
+      params: Promise.resolve({ wsId: 'personal', documentId: 'document' }),
+    });
+    expect(response.status).toBe(401);
+    expect(mocks.normalizeWorkspaceId).not.toHaveBeenCalled();
+  });
+
+  it('returns a conflict for a REST save fenced by a live room', async () => {
+    mocks.query.maybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'TD001' },
+    });
+    const response = await PATCH(
+      request({ content: '{"type":"doc"}' }),
+      params
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'DOCS_ROOM_ACTIVE' });
+  });
+
   it.each([
     'ws_id',
     'id',

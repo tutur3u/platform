@@ -1,0 +1,22 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "tuturuuu-docs-realtime-local",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-20",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "port": 8794, "local_protocol": "http" },
+  "vars": { "DOCS_REALTIME_ENABLED": "false" },
+  "durable_objects": {
+    "bindings": [{ "name": "DOCS_ROOM", "class_name": "DocsRoom" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DocsRoom"] }],
+  "secrets": {
+    "required": [
+      "DOCS_REALTIME_TICKET_SECRET",
+      "DOCS_REALTIME_SERVICE_SECRET",
+      "DOCS_REALTIME_STOP_SECRET",
+    ],
+  },
+}

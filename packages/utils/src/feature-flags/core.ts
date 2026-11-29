@@ -41,6 +41,7 @@ export async function getFeatureFlags(
     ENABLE_DOCS,
     ENABLE_DOCUMENT_HIERARCHY,
     ENABLE_WIKI,
+    ENABLE_DOCS_REALTIME,
     ENABLE_DRIVE,
     ENABLE_SLIDES,
     ENABLE_SHEETS,
@@ -114,6 +115,12 @@ export async function getFeatureFlags(
     verifySecret({
       forceAdmin,
       wsId,
+      name: FEATURE_FLAGS.ENABLE_DOCS_REALTIME,
+      value: 'true',
+    }),
+    verifySecret({
+      forceAdmin,
+      wsId,
       name: FEATURE_FLAGS.ENABLE_DRIVE,
       value: 'true',
     }),
@@ -178,6 +185,7 @@ export async function getFeatureFlags(
     ENABLE_DOCS,
     ENABLE_DOCUMENT_HIERARCHY,
     ENABLE_WIKI,
+    ENABLE_DOCS_REALTIME,
     ENABLE_DRIVE,
     ENABLE_SLIDES,
     ENABLE_SHEETS,

@@ -35,7 +35,7 @@ export class RealtimeChannel {
   constructor(
     readonly topic: string,
     private options: ChannelOptions,
-    private join: () => Promise<RealtimeJoin>
+    private join: (renewal?: boolean) => Promise<RealtimeJoin>
   ) {}
   on<T = unknown>(
     type: 'broadcast',
@@ -155,13 +155,16 @@ export class RealtimeChannel {
             socket.close(1008, 'Invalid realtime frame');
           }
         });
-        socket.addEventListener('close', () => {
+        socket.addEventListener('close', (event) => {
           if (this.stopped || generation !== this.generation) return;
           this.state = 'closed';
-          this.subscribed?.('CLOSED');
+          const terminal = this.options.terminalCloseCodes?.includes(
+            event.code
+          );
+          this.subscribed?.(terminal ? 'TIMED_OUT' : 'CLOSED');
           if (this.refresh) clearTimeout(this.refresh);
           this.ready = null;
-          this.scheduleReconnect();
+          if (!terminal) this.scheduleReconnect();
         });
       });
       if (this.stopped || generation !== this.generation) {
@@ -170,7 +173,7 @@ export class RealtimeChannel {
       }
       old?.close();
       this.state = 'joined';
-      this.attempts = 0;
+      if (this.options.maxReconnectAttempts === undefined) this.attempts = 0;
       if (this.tracked)
         socket.send(JSON.stringify({ type: 'track', payload: this.tracked }));
       this.subscribed?.('SUBSCRIBED');
@@ -193,7 +196,7 @@ export class RealtimeChannel {
   private async refreshTicket() {
     const generation = this.generation;
     try {
-      const ticket = await this.join();
+      const ticket = await this.join(true);
       if (
         this.stopped ||
         generation !== this.generation ||
@@ -220,6 +223,10 @@ export class RealtimeChannel {
   }
   private scheduleReconnect() {
     if (this.stopped || this.retry) return;
+    if (this.attempts >= (this.options.maxReconnectAttempts ?? Infinity)) {
+      this.subscribed?.('TIMED_OUT');
+      return;
+    }
     this.retry = setTimeout(
       () => {
         this.retry = null;

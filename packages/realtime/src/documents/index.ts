@@ -23,3 +23,5 @@ export {
   miraCursorSchema,
   readMiraAwareness,
 } from './mira-presence';
+export * from './docs-protocol';
+export { DocsDocumentProvider, type DocsSyncState } from './docs-provider';

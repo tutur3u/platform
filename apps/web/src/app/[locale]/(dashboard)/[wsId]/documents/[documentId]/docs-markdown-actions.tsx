@@ -38,6 +38,7 @@ interface DocsMarkdownActionsProps {
   documentName: string;
   editorRef: { current: Editor | null };
   getFallbackContent: () => JSONContent | null;
+  readOnly?: boolean;
 }
 
 /** Export, import and print actions for the Docs editor header. */
@@ -45,6 +46,7 @@ export function DocsMarkdownActions({
   documentName,
   editorRef,
   getFallbackContent,
+  readOnly = false,
 }: DocsMarkdownActionsProps) {
   const t = useTranslations('docs-markdown');
   const tCommon = useTranslations('common');
@@ -70,7 +72,7 @@ export function DocsMarkdownActions({
   };
 
   const pickFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || readOnly) return;
     const result = await readMarkdownFile(file);
     if (!result.ok) {
       toast.error(t(importErrorKey(result.reason)));
@@ -81,7 +83,7 @@ export function DocsMarkdownActions({
 
   const confirmReplace = () => {
     const editor = editorRef.current;
-    if (!pending || !editor || editor.isDestroyed) {
+    if (readOnly || !pending || !editor || editor.isDestroyed) {
       toast.error(t('import_failed'));
       setPending(null);
       return;
@@ -110,7 +112,10 @@ export function DocsMarkdownActions({
             <FileDown className="h-4 w-4" />
             {t('export_markdown')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+          <DropdownMenuItem
+            disabled={readOnly}
+            onSelect={() => fileInputRef.current?.click()}
+          >
             <FileUp className="h-4 w-4" />
             {t('import_markdown')}
           </DropdownMenuItem>

@@ -523,6 +523,7 @@
       "types": "./src/components/ui/text-editor/citation/index.ts",
       "import": "./src/components/ui/text-editor/citation/index.ts"
     },
+    "./text-editor/schema": "./src/components/ui/text-editor/schema.ts",
     "./text-editor/editor": {
       "types": "./src/components/ui/text-editor/editor.tsx",
       "import": "./src/components/ui/text-editor/editor.tsx"

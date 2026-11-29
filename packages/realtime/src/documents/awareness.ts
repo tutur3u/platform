@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import {
@@ -38,6 +39,32 @@ function withoutReserved(value: Record<string, unknown>) {
  * Bind cursor identity and client ID to the authenticated socket, ignoring
  * peer relays. Mira's reserved client and identity keys are server-only.
  */
+const idSchema = z
+  .object({
+    client: z.number().int().nonnegative(),
+    clock: z.number().int().nonnegative(),
+  })
+  .strict();
+const positionSchema = z
+  .object({
+    type: idSchema.nullish(),
+    item: idSchema.nullish(),
+    tname: z.literal('prosemirror').nullish(),
+    assoc: z.number().int().optional(),
+  })
+  .strict();
+const cursorSchema = z
+  .object({ anchor: positionSchema, head: positionSchema })
+  .strict();
+
+function checkedCursor(cursor: unknown) {
+  const result = cursorSchema.safeParse(cursor);
+  return result.success &&
+    new TextEncoder().encode(JSON.stringify(result.data)).length <= 256
+    ? result.data
+    : undefined;
+}
+
 export function normalizeAwarenessUpdate(
   update: Uint8Array,
   userId: string,
@@ -46,7 +73,8 @@ export function normalizeAwarenessUpdate(
    * Relay only `user` (id, name, color) and `cursor`: rooms that people
    * outside the workspace join must not carry arbitrary client fields.
    */
-  restricted = false
+  restricted = false,
+  authenticatedUser?: { name: string; color: string }
 ) {
   if (update.byteLength > 16384) throw new Error('Awareness exceeds limit');
   const decoder = decoding.createDecoder(update);
@@ -71,12 +99,18 @@ export function normalizeAwarenessUpdate(
   if (!own) return null;
   if (own.clientId === MIRA_AWARENESS_CLIENT_ID)
     throw new Error('Reserved awareness client');
-  if (own.state && restricted)
+  if (own.state && restricted) {
+    const cursor = authenticatedUser
+      ? checkedCursor(own.state.cursor)
+      : own.state.cursor;
     own.state = {
-      ...('cursor' in own.state ? { cursor: own.state.cursor } : {}),
-      user: { ...allowedCursorUser(own.state.user), id: userId },
+      ...(cursor === undefined ? {} : { cursor }),
+      user: {
+        ...(authenticatedUser ?? allowedCursorUser(own.state.user)),
+        id: userId,
+      },
     };
-  else if (own.state)
+  } else if (own.state)
     own.state = {
       ...withoutReserved(own.state),
       user: {

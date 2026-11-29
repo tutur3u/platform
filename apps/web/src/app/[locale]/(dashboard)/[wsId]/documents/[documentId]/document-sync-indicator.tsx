@@ -10,6 +10,7 @@ export interface SyncStatus {
   type: 'saving' | 'saved' | 'error';
   message: string;
   timestamp: number;
+  retryable?: boolean;
 }
 
 /** Autosave state next to the document name, with a retry on failure. */
@@ -45,15 +46,17 @@ export function DocumentSyncIndicator({
       <TooltipContent side="bottom" sideOffset={4} className="text-xs">
         {status.type === 'error' ? (
           <div className="flex flex-col gap-1">
-            <span>{t('common.save_failed')}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={onRetry}
-            >
-              {t('common.retry_save')}
-            </Button>
+            <span>{status.message}</span>
+            {status.retryable !== false && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={onRetry}
+              >
+                {t('common.retry_save')}
+              </Button>
+            )}
           </div>
         ) : (
           t('common.last_saved', {
