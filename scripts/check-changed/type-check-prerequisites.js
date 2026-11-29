@@ -19,22 +19,38 @@ const handlerTypes = {
 // Only opt in to package-owned commands that run locally without a build or
 // provider credentials. In particular, the boundary command emits only types.
 const prerequisites = {
-  'apps/abuse-guard': workerTypes,
   'apps/calendar': handlerTypes,
   'apps/mail': handlerTypes,
-  'apps/mastermind-store': workerTypes,
   'apps/roadmap': {
     project: 'tsconfig.json',
     artifact: 'src/routeTree.gen.ts',
     command: 'node',
     args: ['scripts/generate-route-tree.cjs'],
   },
-  'apps/sso-signer': workerTypes,
-  'apps/workspace-secrets': workerTypes,
 };
 
-function typeCheckPrerequisite(workspace) {
-  return prerequisites[workspace];
+function typeCheckPrerequisite(workspace, { exists, readSource }) {
+  if (prerequisites[workspace]) return prerequisites[workspace];
+  const manifest = `${workspace}/package.json`;
+  const project = `${workspace}/${workerTypes.project}`;
+  if (
+    !workspace.startsWith('apps/') ||
+    !readSource ||
+    !exists(`${workspace}/cloudflare.config.ts`) ||
+    !exists(manifest) ||
+    !exists(project)
+  ) {
+    return;
+  }
+
+  // Match the package's local generator and the declaration its project reads.
+  const script = JSON.parse(readSource(manifest)).scripts?.['type-check'];
+  if (
+    /^cf\s+workers\s+types\s*&&/.test(script?.trimStart() ?? '') &&
+    readSource(project).includes(`"${workerTypes.artifact}"`)
+  ) {
+    return workerTypes;
+  }
 }
 
 function prepareTypeCheck(prerequisite, workspace, projects, context) {

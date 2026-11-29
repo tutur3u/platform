@@ -8,24 +8,65 @@ const { selectSteps } = require('../check-changed.js');
 const { planChecks } = require('./plan.js');
 const { runTypeCheck } = require('./run-checks.js');
 
-const workers = [
-  'abuse-guard',
-  'mastermind-store',
-  'sso-signer',
-  'workspace-secrets',
-];
 const handlers = ['calendar', 'mail'];
 
-function typeSteps(files, affectedWorkspaces = []) {
+function typeSteps(files, affectedWorkspaces = [], context = {}) {
   const plan = planChecks(
     files.map((file) => ({ status: 'M', file })),
-    { exists: () => false, hasVitest: () => false, affectedWorkspaces }
+    {
+      exists: () => false,
+      hasVitest: () => false,
+      affectedWorkspaces,
+      ...context,
+    }
   );
   return selectSteps(plan.steps, ['type-check'], []);
 }
 
+test('every app that type-checks generated Cloudflare declarations has a prerequisite', () => {
+  const root = path.resolve(__dirname, '../..');
+  const exists = (file) => fs.existsSync(path.join(root, file));
+  const readSource = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  const workers = fs
+    .readdirSync(path.join(root, 'apps'))
+    .map((app) => `apps/${app}`)
+    .filter((app) => exists(`${app}/cloudflare.config.ts`))
+    .filter((app) =>
+      JSON.parse(readSource(`${app}/package.json`)).scripts?.[
+        'type-check'
+      ]?.includes('cf workers types')
+    );
+  assert.ok(workers.includes('apps/cron-control'));
+  assert.ok(workers.includes('apps/deploy-coordinator'));
+  const steps = typeSteps(
+    workers.map((app) => `${app}/package.json`),
+    [],
+    { exists, readSource }
+  );
+  assert.equal(steps.length, workers.length);
+  for (const {
+    typeCheck: { workspace, prerequisite },
+  } of steps) {
+    const { include } = JSON.parse(readSource(`${workspace}/tsconfig.json`));
+    if (!include?.includes('.cloudflare/types/index.d.ts')) {
+      assert.equal(prerequisite, undefined, workspace);
+      continue;
+    }
+    assert.equal(
+      prerequisite?.artifact,
+      '.cloudflare/types/index.d.ts',
+      workspace
+    );
+    assert.deepEqual(
+      [prerequisite.command, ...prerequisite.args],
+      ['bun', 'run', 'cf', 'workers', 'types'],
+      workspace
+    );
+  }
+});
+
 test('only selected type-checks carry the corresponding local generator', () => {
-  const apps = [...workers, ...handlers, 'roadmap', 'web'];
+  const apps = [...handlers, 'roadmap', 'web'];
   const steps = typeSteps(
     apps.map((app) => `apps/${app}/package.json`),
     ['apps/gateway']
@@ -33,15 +74,7 @@ test('only selected type-checks carry the corresponding local generator', () => 
   const byApp = new Map(
     steps.map(({ typeCheck }) => [typeCheck.workspace, typeCheck.prerequisite])
   );
-  assert.equal(byApp.size, 9);
-  for (const app of workers) {
-    const step = byApp.get(`apps/${app}`);
-    assert.equal(step.artifact, '.cloudflare/types/index.d.ts');
-    assert.deepEqual(
-      [step.command, ...step.args],
-      ['bun', 'run', 'cf', 'workers', 'types']
-    );
-  }
+  assert.equal(byApp.size, 5);
   for (const app of handlers) {
     const step = byApp.get(`apps/${app}`);
     assert.equal(step.artifact, '.typecheck/app/src/runtime/handler.d.ts');

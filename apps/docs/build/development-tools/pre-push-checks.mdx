@@ -161,7 +161,7 @@ artifact path and the exact recovery command.
 
 | Workspace | Generated input | Command from the workspace |
 | --- | --- | --- |
-| Abuse Guard, Mastermind Store, SSO Signer, Workspace Secrets | `.cloudflare/types/index.d.ts` | `bun run cf workers types` |
+| Apps with a typed Cloudflare config, a `type-check` script starting with `cf workers types &&`, and the generated declaration in `tsconfig.json` | `.cloudflare/types/index.d.ts` | `bun run cf workers types` |
 | Calendar, Mail | `.typecheck/app/src/runtime/handler.d.ts` | `bun run type-check:boundary` |
 | Roadmap | `src/routeTree.gen.ts` | `node scripts/generate-route-tree.cjs` |
 

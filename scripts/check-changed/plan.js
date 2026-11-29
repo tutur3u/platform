@@ -188,7 +188,7 @@ function planChecks(changes, context) {
     .filter((workspace) => workspace !== 'apps/mobile')
     .sort();
   for (const workspace of typeTargets) {
-    const prerequisite = typeCheckPrerequisite(workspace);
+    const prerequisite = typeCheckPrerequisite(workspace, context);
     steps.push({
       id: `type-check:${workspace}`,
       label: `type-check ${workspace}`,
