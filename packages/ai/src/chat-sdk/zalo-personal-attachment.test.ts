@@ -1,8 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const dnsMocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+}));
+
+vi.mock('node:dns/promises', () => ({
+  lookup: (...args: unknown[]) => dnsMocks.lookup(...args),
+}));
+
 import { fetchZaloPersonalAttachment } from './zalo-personal-attachment';
 
 const url = 'https://media.example.test/message-selected';
 const userAgent = 'attachment-test-agent';
+
+beforeEach(() => {
+  dnsMocks.lookup.mockReset();
+  dnsMocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
