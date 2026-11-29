@@ -178,6 +178,7 @@ describe('web proxy Mira address', () => {
       createSessionRequest('http://localhost/mira?chat=1')
     );
 
+    expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('x-middleware-rewrite')).toMatch(
       /^http:\/\/localhost\/(en|vi)\/personal\?chat=1$/u
@@ -185,17 +186,33 @@ describe('web proxy Mira address', () => {
     expect(mocks.authProxy).toHaveBeenCalled();
   });
 
-  it('serves the localized Mira address from the same locale', async () => {
+  it('canonicalizes a localized Mira address to /mira with the locale cookie', async () => {
     const { proxy } = await import('../proxy');
     const response = await proxy(
-      createSessionRequest('http://localhost/vi/mira')
+      createSessionRequest('http://localhost/vi/mira?chat=1')
     );
 
-    const rewrite = response.headers.get('x-middleware-rewrite');
-    const location = response.headers.get('location');
-    // The locale middleware either rewrites in place or canonicalizes the
-    // prefix; both keep the visitor on the personal workspace home.
-    expect(rewrite ?? location).toMatch(/\/personal$/u);
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'http://localhost/mira?chat=1'
+    );
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('set-cookie')).toContain('NEXT_LOCALE=vi');
+  });
+
+  it('keeps the cookie locale when serving /mira in place', async () => {
+    const { proxy } = await import('../proxy');
+    const response = await proxy(
+      new NextRequest('http://localhost/mira', {
+        headers: { cookie: `${AUTH_COOKIE_HEADER}; NEXT_LOCALE=vi` },
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('x-middleware-rewrite')).toBe(
+      'http://localhost/vi/personal'
+    );
   });
 
   it('returns the auth redirect for a signed-out visitor to /mira', async () => {

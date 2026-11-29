@@ -69,7 +69,11 @@ import {
   legacySettingsTab,
 } from './lib/legacy-settings-redirect';
 import { handleAuthShellLocale, handleLocale } from './lib/locale-proxy';
-import { legacyRewiseRedirect, miraPersonalRequest } from './lib/mira-route';
+import {
+  isMiraPath,
+  legacyRewiseRedirect,
+  miraPersonalRequest,
+} from './lib/mira-route';
 import {
   hasMalformedAuthorizationHeader,
   isServerToServerAppCall,
@@ -871,9 +875,14 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
     return authRes;
   }
 
-  // `/mira` serves the personal workspace home under its own address.
-  const miraRequest = miraPersonalRequest(req);
-  if (miraRequest) return handleLocaleWithAuthCookies(miraRequest, authRes);
+  // `/mira` serves the personal workspace home under its own address;
+  // `/{locale}/mira` canonicalizes to `/mira` with the locale cookie first.
+  if (isMiraPath(req.nextUrl.pathname)) {
+    return handleLocaleWithAuthCookies(
+      miraPersonalRequest(req) ?? req,
+      authRes
+    );
+  }
 
   const pathSegments = req.nextUrl.pathname.split('/').filter(Boolean);
   const activeLocalePrefix =

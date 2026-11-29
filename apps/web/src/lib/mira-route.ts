@@ -28,17 +28,18 @@ export function isMiraPath(pathname: string): boolean {
 }
 
 /**
- * The request Web serves for `/mira`: the same URL with the Mira segment
- * replaced by the personal workspace slug, so the locale middleware rewrites
- * to the personal workspace home. Returns null for any other path.
+ * The request Web serves for the unprefixed `/mira`: the same URL on the
+ * personal workspace slug, so the locale middleware rewrites it in place to
+ * `/{locale}/personal`. Returns null for any other path, including
+ * `/{locale}/mira`, which the locale middleware first canonicalizes to `/mira`
+ * with the locale cookie (a prefixed `/personal` would canonicalize to
+ * `/personal` and leave the Mira address).
  */
 export function miraPersonalRequest(req: NextRequest): NextRequest | null {
   if (!isMiraPath(req.nextUrl.pathname)) return null;
-  const { locale } = splitLocale(req.nextUrl.pathname);
+  if (splitLocale(req.nextUrl.pathname).locale) return null;
   const url = req.nextUrl.clone();
-  url.pathname = locale
-    ? `/${locale}/${PERSONAL_WORKSPACE_SLUG}`
-    : `/${PERSONAL_WORKSPACE_SLUG}`;
+  url.pathname = `/${PERSONAL_WORKSPACE_SLUG}`;
   return new NextRequest(url, { headers: req.headers, method: req.method });
 }
 

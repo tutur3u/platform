@@ -15,11 +15,11 @@ the retired name of this product, and its addresses lead to Mira.
 | Aspect | Rule |
 | --- | --- |
 | Scope | The standalone Rewise AI conversation product is Mira. |
-| Address | `tuturuuu.com/mira` and `tuturuuu.com/{locale}/mira`. The address bar keeps `/mira`; Web renders the personal workspace home in place (`apps/web/src/lib/mira-route.ts`). |
+| Address | `tuturuuu.com/mira`. The address bar keeps `/mira` while Web renders the personal workspace home in place, in the visitor's locale (`apps/web/src/lib/mira-route.ts`). `tuturuuu.com/{locale}/mira` sets that locale and redirects to `/mira`. |
 | Design | One Mira experience: the personal workspace home's Mira assistant. There is no second Mira UI. |
 | Signed-out visitors | Sent to login and back to `/mira`, like any workspace route. |
 | Workspace handle | `mira` is reserved (`packages/utils/src/workspace-handle.ts`), so no workspace can shadow the address. |
-| Legacy Web paths | `tuturuuu.com/rewise` and every subpath answer `308` to `/mira`, keeping the locale prefix. |
+| Legacy Web paths | `tuturuuu.com/rewise` and every subpath answer `308` to `/mira`, keeping the locale prefix so the locale carries over. |
 | Legacy Rewise host | Every page on `rewise.tuturuuu.com` answers `308` to Web's `/mira` (`apps/rewise/src/proxy.ts`). Rewise `/api/*` routes keep serving existing clients. |
 | Deep links | Rewise conversation and tool paths (`/{wsId}/c/{chatId}`, `/{wsId}/tools/...`) have no Mira equivalent and land on Mira's home. |
 
@@ -43,8 +43,9 @@ Conversations and generated content are noindex.
 
 ## Regression coverage
 
-- `apps/web/src/__tests__/mira-proxy.test.ts`: `/mira` rewrite, signed-out
-  redirect, and `/rewise` redirects.
+- `apps/web/src/__tests__/mira-proxy.test.ts`: `/mira` in-place rewrite,
+  `/{locale}/mira` canonicalization, signed-out redirect, and `/rewise`
+  redirects.
 - `apps/web/src/lib/route-shape.test.ts`: `/mira` is a known route shape.
 - `apps/rewise/src/proxy.test.ts`: Rewise pages redirect to Mira while API
   routes keep their session checks.
