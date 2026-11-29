@@ -58,9 +58,17 @@ persists across restarts and denies both issuance and consumption. The
 SQLite regressions in `apps/auth/src/keeper-challenge.test.ts` cover these limits,
 concurrent callers, expiry, and storage failure.
 
+The inactive adapter in `apps/auth/src/keeper-session.ts` reads SessionControl,
+the actor epoch and the owning device directly for each Keeper check, including
+the check after WebAuthn verification. It requires an active child for
+`vault.tuturuuu.com` with the expected actor, session ID and current device
+generation. Both the child and its parent must be live and match the fresh
+actor epoch. An unavailable authority denies the check. Adapter regressions
+are in `apps/auth/src/keeper-session.test.ts`.
+
 Activation requires a dedicated Keeper-owned SQLite binding with singleton
 routing, release-approved limits, an authenticated operator control path,
-an authoritative uncached Vault child-session reader, and a witnessed Vault
+trusted central device routing and fresh read bindings, and a witnessed Vault
 credential log and verifier. The verifier must check the credential owner, signature,
 challenge, relying party, origin, user presence and user verification, and
 commit counter updates atomically with ceremony consumption where required.

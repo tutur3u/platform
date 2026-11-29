@@ -7,6 +7,9 @@ import { firstRow, type SqlRunner } from './sql';
 
 type Scope = Parameters<typeof deriveVaultChallenge>[1];
 type Session = Pick<Scope, 'vaultUserId' | 'sessionId' | 'sessionGeneration'>;
+export type KeeperSessionReader = (
+  expected: Readonly<Session & Pick<Scope, 'act'>>
+) => Promise<Session | null>;
 
 const TTL_MS = 120_000;
 const SESSION_LIMIT = 4;
@@ -20,7 +23,7 @@ export function createKeeperChallenges<Assertion>(input: {
   keeperStorage: { sql: SqlRunner };
   now: () => number;
   /** Read the authoritative Vault child session without caching. */
-  readLiveSession: (sessionId: string) => Promise<Session | null>;
+  readLiveSession: KeeperSessionReader;
   /** Verify against the active witnessed credential and its counter policy. */
   verifyAssertion: (input: {
     assertion: Assertion;
@@ -78,8 +81,8 @@ export function createKeeperChallenges<Assertion>(input: {
       .toArray();
   }
 
-  async function isLive(session: Session) {
-    const current = await input.readLiveSession(session.sessionId);
+  async function isLive(session: Session & Pick<Scope, 'act'>) {
+    const current = await input.readLiveSession(session);
     return (
       current?.sessionId === session.sessionId &&
       current.vaultUserId === session.vaultUserId &&

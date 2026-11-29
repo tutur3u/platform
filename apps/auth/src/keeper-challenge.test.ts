@@ -17,7 +17,9 @@ function setup() {
   const { db, sql } = memorySql();
   const state = { now: 1_000 };
   const readLiveSession = vi.fn(
-    async (_sessionId: string): Promise<typeof scope | null> => scope
+    async (
+      _expected: Pick<typeof scope, 'sessionId'>
+    ): Promise<typeof scope | null> => scope
   );
   const verifyAssertion = vi.fn(async () => true);
   const deps = {
@@ -154,7 +156,7 @@ it('bounds concurrent issuance per session and retains spent issuance until expi
 
 it('enforces the owner limit across sessions and the global retained row limit', async () => {
   const { db, keeper, readLiveSession, state } = setup();
-  readLiveSession.mockImplementation(async (sessionId: string) => ({
+  readLiveSession.mockImplementation(async ({ sessionId }) => ({
     ...scope,
     sessionId,
     vaultUserId: sessionId.split('/')[0] ?? '',
