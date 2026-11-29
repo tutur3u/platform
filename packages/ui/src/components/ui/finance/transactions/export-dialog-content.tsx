@@ -28,8 +28,8 @@ import {
   useQueryState,
 } from 'nuqs';
 import { useId, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
 import { XLSX } from '../../../../xlsx';
+import { financeRowsToCsv } from '../shared/export-csv';
 import {
   calculateExportSummary,
   getData,
@@ -115,7 +115,7 @@ export default function ExportDialogContent({
   const defaultFilename = `${exportType}_export.${getFileExtension(exportFileType)}`;
 
   const downloadCSV = (data: TransactionExportRow[], filename: string) => {
-    const csv = jsonToCSV(data);
+    const csv = financeRowsToCsv(data);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

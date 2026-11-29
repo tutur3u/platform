@@ -22,9 +22,9 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
 import { useWorkspaceConfig } from '../../../../hooks/use-workspace-config';
 import { XLSX } from '../../../../xlsx';
+import { financeRowsToCsv } from '../shared/export-csv';
 import {
   type CreatedInvoiceExportData,
   getData,
@@ -83,7 +83,7 @@ export default function ExportDialogContent({
   const defaultFilename = `${exportType}_${invoiceType}_export.${getFileExtension(exportFileType)}`;
 
   const downloadCSV = (data: InvoiceExportRow[], filename: string) => {
-    const csv = jsonToCSV(data);
+    const csv = financeRowsToCsv(data);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

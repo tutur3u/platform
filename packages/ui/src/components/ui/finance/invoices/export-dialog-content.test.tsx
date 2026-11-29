@@ -133,6 +133,11 @@ describe('invoice export download boundary', () => {
       const exported = (format === 'excel' ? mocks.sheet : mocks.csv).mock
         .calls[0]?.[0];
       expect(exported).toHaveLength(1001);
+      if (format === 'csv') {
+        expect(mocks.csv.mock.calls[0]?.[1]).toEqual({
+          escapeFormulae: expect.any(RegExp),
+        });
+      }
       expect(
         new Set(exported.map((row: { group_id: string }) => row.group_id)).size
       ).toBe(3);
