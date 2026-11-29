@@ -137,7 +137,8 @@ export function ClassTimerControls({
   const minutesId = useId();
   const [custom, setCustom] = useState('15');
   const timer = state.classTimer;
-  const canControl = state.classRole === 'host';
+  const canStart = canStartClassTimer(state);
+  const canControl = state.classTimerEnabled && state.classRole === 'host';
   const command = useMutation({
     mutationFn: (input: { action: TimerAction; durationMs?: number }) =>
       commandMeetClassTimer(meetingId, input),
@@ -158,10 +159,8 @@ export function ClassTimerControls({
         {CLASS_TIMER_PRESETS_MS.map((durationMs) => (
           <Button
             key={durationMs}
-            onClick={() => {
-              setCustom(String(durationMs / 60_000));
-              send('start', durationMs);
-            }}
+            disabled={!canStart}
+            onClick={() => setCustom(String(durationMs / 60_000))}
             size="sm"
             type="button"
             variant="outline"
@@ -170,13 +169,7 @@ export function ClassTimerControls({
           </Button>
         ))}
       </div>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (customValid) send('start', customMinutes * 60_000);
-        }}
-      >
+      <div className="flex flex-wrap items-end gap-2">
         <div className="grid min-w-0 flex-1 gap-1.5">
           <label className="font-medium text-sm" htmlFor={minutesId}>
             {t('class_timer_minutes')}
@@ -192,10 +185,15 @@ export function ClassTimerControls({
             value={custom}
           />
         </div>
-        <Button disabled={!customValid} size="sm" type="submit">
+        <Button
+          disabled={!canStart || !customValid || command.isPending}
+          onClick={() => send('start', customMinutes * 60_000)}
+          size="sm"
+          type="button"
+        >
           {t('class_timer_start')}
         </Button>
-      </form>
+      </div>
       {canControl && timer && (
         <div className="flex flex-wrap gap-2">
           {timer.status === 'running' && (

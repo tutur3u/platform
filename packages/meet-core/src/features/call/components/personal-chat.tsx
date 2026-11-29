@@ -38,9 +38,6 @@ import { useRoomMiraConsent } from './use-room-mira';
 
 export type { MiraTutorReference };
 
-/** Under the redesign these are fixed meeting rules the server enforces. */
-const MIRA_RULES = { draft: true, editDocs: true, suggestCode: true } as const;
-
 const privateFailureKeys = {
   MIRA_ACCOUNT_UNAVAILABLE: 'personal_account_unavailable',
   MIRA_CONSENT_REQUIRED: 'personal_consent_required',
@@ -89,7 +86,17 @@ export function PersonalChat({
   const queryClient = useQueryClient();
   const roomConsent = useRoomMiraConsent(meetingId, false).data;
   const session = useLiveSession(meetingId, accountId);
-  const privateShare = usePrivateMiraShare(meetingId, accountId, v2);
+  const [capabilityInfoOpen, setCapabilityInfoOpen] = useState(false);
+  const { policy: privatePolicy, privateShare } = usePrivateMiraShare(
+    meetingId,
+    accountId,
+    v2,
+    capabilityInfoOpen
+  );
+  const capabilityRules = {
+    ...permissions,
+    enabled: permissions?.enabled ?? privatePolicy?.capabilities,
+  };
   const [history, setHistory] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [confirmEnable, setConfirmEnable] = useState(false);
@@ -209,13 +216,17 @@ export function PersonalChat({
       } else if (policy.accountConfirmation !== 'confirmed') {
         throw new Error('Mira confirmation is unavailable');
       }
-      if (!policy.choice)
+      if (!policy.choice) {
         await setPrivateMiraChoice(
           meetingId,
           policy.version,
           'continue',
           accountId
         );
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ['mira-private-choice', meetingId],
+      });
       return { ...scope, action, needsConfirmation: false };
     },
     onSuccess: (result) => {
@@ -275,8 +286,7 @@ export function PersonalChat({
         <PersonalChatPrivacyRow
           summary={liveT('private_notice_summary')}
           permissions={{
-            ...permissions,
-            enabled: permissions?.enabled ?? MIRA_RULES,
+            ...capabilityRules,
             fixedRules: !permissions?.onToggle,
             privateShare,
           }}
@@ -286,7 +296,8 @@ export function PersonalChat({
         <PersonalChatToolbar
           voice={canTalk}
           voiceLocked={live}
-          permissions={permissions}
+          permissions={capabilityRules}
+          onInfoOpenChange={setCapabilityInfoOpen}
         />
       )}
       <PersonalChatMessages

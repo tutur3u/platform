@@ -243,6 +243,32 @@ it('runs a Mira assist through private consent, credits and attribution', async 
   expect(fixture.choice).toHaveBeenCalledTimes(3);
 });
 
+it('drafts action items through the attributed room document path', async () => {
+  const text = '- Alex: send the review by Friday.';
+  fixture.privateRequest.mockImplementation(
+    async (_access, payload, provider) => {
+      expect(payload.question).toContain('list action items');
+      await provider.checkConsent();
+      return { text };
+    }
+  );
+  const response = await assist({ mode: 'summarize' });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ text, source: 'chat' });
+  expect(fixture.room).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      action: 'documents.mira.edit',
+      consentRevision: 1,
+      edit: expect.objectContaining({
+        tabId,
+        action: 'summarize',
+        after: text,
+      }),
+    })
+  );
+});
+
 it('requires Continue with Mira before any metered work', async () => {
   fixture.choice.mockRejectedValue(
     new MeetCallAccessError(403, 'Consent required', 'MIRA_CONSENT_REQUIRED')

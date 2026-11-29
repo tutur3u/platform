@@ -35,14 +35,16 @@ function VoiceSettings({ locked }: { locked: boolean }) {
 
 function AssistantInfo({
   permissions,
+  onOpenChange,
 }: {
   permissions?: MiraPermissionsProps;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const t = useTranslations('meet.live');
   const tm = useTranslations('meet.call.miraEverywhere.tutor');
   const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -84,10 +86,12 @@ export function PersonalChatToolbar({
   voice,
   voiceLocked,
   permissions,
+  onInfoOpenChange,
 }: {
   voice: boolean;
   voiceLocked: boolean;
   permissions?: MiraPermissionsProps;
+  onInfoOpenChange?: (open: boolean) => void;
 }) {
   const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
   return (
@@ -98,7 +102,10 @@ export function PersonalChatToolbar({
       </span>
       <div className="ms-auto flex items-center">
         {voice && <VoiceSettings locked={voiceLocked} />}
-        <AssistantInfo permissions={permissions} />
+        <AssistantInfo
+          permissions={permissions}
+          onOpenChange={onInfoOpenChange}
+        />
       </div>
     </div>
   );

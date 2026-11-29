@@ -122,10 +122,24 @@ export async function stopPrivateMiraSessions(
 }
 
 /** The caller's Continue choice and whether they share with Private Mira. */
-export async function requirePrivateMiraChoiceState(access: Access) {
-  if (usesMiraAccountConfirmation())
-    await requireMiraAccountConfirmation(access);
-  const current = await readPrivateMiraChoice(access);
+export async function requirePrivateMiraChoiceState(
+  access: Access,
+  options?: { initialize: true }
+) {
+  const accountFlow = usesMiraAccountConfirmation();
+  if (accountFlow) await requireMiraAccountConfirmation(access);
+  let current = await readPrivateMiraChoice(access);
+  // An explicit activity request can be the first use of Private Mira in
+  // this meeting. Initialize only after adult account confirmation. The room
+  // checks presence and atomically refuses to overwrite Mute or Leave.
+  if (accountFlow && options?.initialize && current.choice === null) {
+    const recorded = await recordPrivateMiraChoice(access, {
+      action: 'mira.private.initialize',
+      version: current.version,
+    });
+    const parsed = snapshot.safeParse(recorded);
+    if (parsed.success) current = parsed.data;
+  }
   if (
     current.choice?.choice !== 'continue' ||
     current.choice.meetingId !== access.meeting.id ||
@@ -143,6 +157,9 @@ export async function requirePrivateMiraChoiceState(access: Access) {
   };
 }
 
-export async function requirePrivateMiraChoice(access: Access) {
-  return (await requirePrivateMiraChoiceState(access)).choice;
+export async function requirePrivateMiraChoice(
+  access: Access,
+  options?: { initialize: true }
+) {
+  return (await requirePrivateMiraChoiceState(access, options)).choice;
 }

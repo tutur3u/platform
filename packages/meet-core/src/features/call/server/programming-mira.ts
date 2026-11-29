@@ -177,7 +177,6 @@ export async function changeMeetingProgrammingMira(
     return { ok: true };
   }
 
-  const consent = await requirePrivateMiraChoice(access);
   const { apiKey, requireAuthority } = await programmingMiraProvider(access);
   const { payer } = await requireAuthority();
   if (data.source === 'chat' && !apiKey)
@@ -186,6 +185,7 @@ export async function changeMeetingProgrammingMira(
       'Private Mira provider is unavailable',
       'MIRA_PROVIDER_UNAVAILABLE'
     );
+  const consent = await requirePrivateMiraChoice(access, { initialize: true });
   const sessionId =
     data.source === 'live'
       ? (await readPrivateMiraChoice(access)).sessions.at(-1)

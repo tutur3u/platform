@@ -310,9 +310,9 @@ in Meet and Parley.
 
 - **Everyone** is the room's class timer with its server rules unchanged: it
   needs `MEET_CLASS_TIMER_ENABLED`, hosts and co-hosts start it, and only the
-  host pauses, resumes and stops it. A preset fills **Minutes** and starts
-  the countdown. **Start** uses the value shown in **Minutes**. Everyone
-  admitted sees the read-only chip.
+  host pauses, resumes and stops it. Presets and **Minutes** set the next
+  duration. The countdown starts when a host or co-host activates **Start**.
+  Admitted participants, including late joiners, see the current room timer.
 - **Just me** is the private countdown on this device. It never writes room
   state and keeps running while hidden.
 - People who may not set the room timer see **Everyone** disabled with the
@@ -362,8 +362,8 @@ Under `packages/meet-core/src/features/call`:
 - `stage-layout/room-stage-merged.test.tsx`: pane titles for every older id.
 - `components/timer-modes.test.tsx`: the switch defaults, Everyone through the
   class timer command, Just me without room writes, and the disabled reason.
-- `components/class-timer.test.tsx`: a preset starts the shared countdown and
-  updates the Minutes value used by Start.
+- `components/class-timer.test.tsx`: setting a preset or typing in Minutes
+  leaves a room idle until Start, and authorized room state replays on late mount.
 - `components/room-countdown.test.tsx`: the separate deadline clock shows the
   time until the meeting ends.
 - `whiteboard/board-room.test.tsx`: the board status note without saving

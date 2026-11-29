@@ -5164,6 +5164,7 @@
         "liveMode": "Live",
         "liveTag": "Mira • Live",
         "permissions": {
+          "available": "Available",
           "blocked": "Blocked",
           "chipShared": "Shared with your Private Mira",
           "disabled": "Off",

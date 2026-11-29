@@ -73,23 +73,25 @@ it('names the room timer Class timer in both languages', () => {
   expect(viMessages.meet.call.activities.merged.timer).toBe('Hẹn giờ lớp học');
 });
 
-it('fills Minutes and starts the preset, then starts that same duration from the form', async () => {
-  renderControls(running('host'));
+it('sets a preset locally and starts that duration only from the Start button', async () => {
+  renderControls({ ...running('host'), classTimer: null });
   const minutes = screen.getByRole<HTMLInputElement>('spinbutton', {
     name: 'Minutes',
   });
   expect(minutes.value).toBe('15');
   fireEvent.click(screen.getByRole('button', { name: '5 min' }));
   expect(minutes.value).toBe('5');
+  fireEvent.keyDown(minutes, { key: 'Enter' });
+  expect(minutes.form).toBeNull();
+  await act(async () => {});
+  expect(command).not.toHaveBeenCalled();
+  expect(screen.queryByTitle(/Class timer ·/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   await act(async () => {
     await Promise.resolve();
   });
   const start = { action: 'start', durationMs: 300_000 };
-  expect(command.mock.calls).toEqual([
-    [meetingId, start],
-    [meetingId, start],
-  ]);
+  expect(command.mock.calls).toEqual([[meetingId, start]]);
 });
 
 it('lets the host start, pause and stop the room timer', async () => {
@@ -100,17 +102,18 @@ it('lets the host start, pause and stop the room timer', async () => {
   // The page chip is not a live region; the header announces state.
   expect(screen.queryByRole('status')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '1 min' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
   fireEvent.change(screen.getByLabelText('Minutes'), {
     target: { value: '20' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   await act(async () => {
     await Promise.resolve();
-  });
-  expect(command).toHaveBeenCalledWith(meetingId, {
-    action: 'start',
-    durationMs: 60_000,
   });
   expect(command).toHaveBeenCalledWith(meetingId, {
     action: 'pause',

@@ -216,3 +216,21 @@ it('refuses private Continue without account confirmation under Meet UX v2', asy
   expect(f.order).toEqual(['mira.private.read']);
   expect(f.sign).not.toHaveBeenCalled();
 });
+
+it('advertises the authenticated host’s capabilities only while private policy permits them', async () => {
+  const eligible = await call(live, { action: 'policy' });
+  expect(await eligible.json()).toMatchObject({
+    capabilities: { draft: true, editDocs: true, suggestCode: true },
+  });
+  f.choice = { ...f.choice!, choice: 'mute' };
+  expect(
+    await (await call(live, { action: 'policy' })).json()
+  ).not.toHaveProperty('capabilities');
+  f.choice = { ...f.choice!, choice: 'continue' };
+  f.authorized = false;
+  expect(
+    await (await call(live, { action: 'policy' })).json()
+  ).not.toHaveProperty('capabilities');
+  expect(f.fetch).not.toHaveBeenCalled();
+  expect(f.sign).not.toHaveBeenCalled();
+});

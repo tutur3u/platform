@@ -50,6 +50,8 @@ const apiMiraRoom = () =>
   import('../app/api/meet-call/[meetingId]/mira-room/route');
 const apiTranscriptConsent = () =>
   import('../app/api/meet-call/[meetingId]/transcript-consent/route');
+const apiMiraActivityDraft = () =>
+  import('../app/api/meet-call/[meetingId]/live-activities/mira-draft/route');
 const apiQuizArena = () =>
   import('../app/api/meet-call/[meetingId]/quiz-arena/route');
 const api13 = () =>
@@ -376,6 +378,17 @@ export const meetEndpoints: Endpoint[] = [
         }),
       POST: async (request, params) =>
         (await apiPolls()).POST(request, {
+          params: Promise.resolve({
+            meetingId: routeParam(params, 'meetingId'),
+          }),
+        }),
+    },
+  },
+  {
+    pattern: '/api/meet-call/[meetingId]/live-activities/mira-draft',
+    methods: {
+      POST: async (request, params) =>
+        (await apiMiraActivityDraft()).POST(request, {
           params: Promise.resolve({
             meetingId: routeParam(params, 'meetingId'),
           }),

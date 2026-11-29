@@ -260,6 +260,13 @@ describe('Mira coding routes', () => {
     mocks.elevated.mockResolvedValue(true);
     mocks.metadata.mockResolvedValue({ language: 'python' });
     mocks.room.mockResolvedValue({ selection, generation: null });
+    mocks.cloudflare.mockResolvedValue({
+      env: {
+        MEET_AI_DISABLED: 'false',
+        GOOGLE_GENERATIVE_AI_API_KEY: 'fixture',
+      },
+    });
+    mocks.authority.mockResolvedValue({ allowed: true });
     mocks.miraChoice.mockRejectedValue(new Error('Consent required'));
     await expect(
       changeMeetingProgrammingMira(access, {
@@ -308,6 +315,34 @@ describe('Mira coding routes', () => {
   const dispatch = vi.fn(() => ({
     text: '{"explanation":"Review","replacement":"print(2)"}',
   }));
+
+  it('publishes a code suggestion without writing the selected code', async () => {
+    const review = setupReview();
+    mocks.authority.mockResolvedValue(grant);
+    mocks.miraChat.mockImplementation(async (_access, _input, provider) => {
+      await provider.checkConsent();
+      return dispatch();
+    });
+    await expect(changeMeetingProgrammingMira(access, review)).resolves.toEqual(
+      { ok: true }
+    );
+    expect(mocks.miraChoice).toHaveBeenNthCalledWith(1, access, {
+      initialize: true,
+    });
+    expect(mocks.room).toHaveBeenCalledWith(
+      access,
+      expect.objectContaining({
+        phase: 'draft',
+        answer: { explanation: 'Review', replacement: 'print(2)' },
+      })
+    );
+    expect(mocks.room).toHaveBeenLastCalledWith(access, publish);
+    expect(mocks.miraCode).toHaveBeenCalledTimes(1);
+    expect(mocks.miraCode).toHaveBeenCalledWith(expect.anything(), {
+      action: 'read',
+      range: review.range,
+    });
+  });
 
   it('blocks Chat provider dispatch when demo authority is revoked after code selection', async () => {
     const review = setupReview();

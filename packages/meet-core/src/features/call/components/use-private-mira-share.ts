@@ -19,14 +19,15 @@ export type PrivateMiraShareControl = {
 export function usePrivateMiraShare(
   meetingId: string,
   accountId: string | undefined,
-  active: boolean
-): PrivateMiraShareControl | undefined {
+  shareActive: boolean,
+  readCapabilities: boolean
+) {
   const queryClient = useQueryClient();
   const queryKey = ['mira-private-choice', meetingId];
   const policy = useQuery({
     queryKey,
     queryFn: () => readPrivateMiraPolicy(meetingId),
-    enabled: active && !!accountId,
+    enabled: !!accountId && (shareActive || readCapabilities),
     retry: false,
   });
   const update = useMutation({
@@ -39,13 +40,15 @@ export function usePrivateMiraShare(
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
   const data = policy.data;
-  if (!active || !accountId || !data?.privateShare) return undefined;
-  if (data.accountId !== accountId) return undefined;
-  return {
-    enabled: data.privateShare.enabled,
+  const ownPolicy =
+    accountId && data?.accountId === accountId ? data : undefined;
+  const share = shareActive ? ownPolicy?.privateShare : undefined;
+  const privateShare: PrivateMiraShareControl | undefined = share && {
+    enabled: share.enabled,
     pending: update.isPending,
     onChange: async (enabled) => {
       await update.mutateAsync(enabled);
     },
   };
+  return { policy: ownPolicy, privateShare };
 }

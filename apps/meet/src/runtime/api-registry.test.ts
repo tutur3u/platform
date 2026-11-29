@@ -39,6 +39,16 @@ vi.mock('../app/api/meet-call/[meetingId]/quiz-arena/route', () => {
   };
 });
 
+vi.mock(
+  '../app/api/meet-call/[meetingId]/live-activities/mira-draft/route',
+  () => ({
+    POST: async (
+      request: Request,
+      { params }: { params: Promise<{ meetingId: string }> }
+    ) => Response.json({ ...(await params), ...(await request.json()) }),
+  })
+);
+
 const selfPosts = vi.hoisted(() => ({
   outbox: vi.fn(async () => Response.json({ route: 'outbox' })),
   meeting: vi.fn(
@@ -229,4 +239,18 @@ it('dispatches the per-speaker POST routes inside the Meet worker', async () => 
     ).toBe(405);
   }
   expect(selfPosts.meeting).toHaveBeenCalledTimes(4);
+});
+
+it('dispatches a live activity draft on the native Meet Worker', async () => {
+  const meetingId = '9987d372-ee63-4228-8b17-3757ca5d1ccf';
+  const response = await dispatchMeetEndpoint(
+    new NextRequest(
+      `https://meet.test/api/meet-call/${meetingId}/live-activities/mira-draft`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ kind: 'flashcards' }),
+      }
+    )
+  );
+  expect(await response?.json()).toEqual({ meetingId, kind: 'flashcards' });
 });

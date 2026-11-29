@@ -91,11 +91,15 @@ export function MiraPermissionsCard({
                   }
                 />
               ) : (
-                allowed !== true && (
-                  <span className="text-muted-foreground">
-                    {t(allowed === false ? 'disabled' : 'unavailable')}
-                  </span>
-                )
+                <span className="text-muted-foreground">
+                  {t(
+                    allowed === true
+                      ? 'available'
+                      : allowed === false
+                        ? 'disabled'
+                        : 'unavailable'
+                  )}
+                </span>
               )}
             </li>
           );

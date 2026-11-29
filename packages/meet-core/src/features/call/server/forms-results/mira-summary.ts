@@ -33,7 +33,6 @@ async function generateSummary(
       })
       .safeParse(cloudflare.env);
     if (!env.success) return null;
-    const consent = await requirePrivateMiraChoice(access);
     const userId = access.user.id;
     const authority = await readMiraDemoAuthority({
       accountId: userId,
@@ -44,6 +43,9 @@ async function generateSummary(
       disabledBinding: env.data.MEET_AI_DISABLED,
     });
     if (!authority.allowed) return null;
+    const consent = await requirePrivateMiraChoice(access, {
+      initialize: true,
+    });
     const checkConsent = async () => {
       const current = await requirePrivateMiraChoice(access);
       if (current.revision !== consent.revision)
@@ -93,7 +95,7 @@ async function generateSummary(
             deviceCount: 0,
             participants: [],
           },
-          { audience: 'private', provider, allowSearch: false }
+          { audience: 'private', provider, allowSearch: false, jsonOnly: true }
         );
       }
     );

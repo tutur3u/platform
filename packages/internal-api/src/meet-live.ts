@@ -103,6 +103,8 @@ export type PrivateMiraPolicy = {
     recordedAt: number;
     revision: number;
   } | null;
+  /** Room-level capabilities for this caller. Each action rechecks its resource. */
+  capabilities?: { draft: boolean; editDocs: boolean; suggestCode: boolean };
   /** Present under the redesign: the caller's own share with Private Mira. */
   privateShare?: PrivateMiraShare;
 };

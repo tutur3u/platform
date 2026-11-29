@@ -47,3 +47,16 @@ it('asks the host callback to toggle only a public capability and leaves a faile
   expect((await screen.findByRole('alert')).textContent).toBe(labels.failed);
   expect(draft.getAttribute('aria-checked')).toBe('true');
 });
+
+it('labels each permitted activity as available', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <MiraPermissionsCard
+        enabled={{ draft: true, editDocs: true, suggestCode: true }}
+        fixedRules
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getAllByText(labels.available)).toHaveLength(3);
+  expect(screen.queryByText(labels.unavailable)).toBeNull();
+});

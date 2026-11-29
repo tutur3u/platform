@@ -5164,6 +5164,7 @@
         "liveMode": "Trực tiếp",
         "liveTag": "Mira • Trực tiếp",
         "permissions": {
+          "available": "Khả dụng",
           "blocked": "Bị chặn",
           "chipShared": "Đã chia sẻ với Mira riêng tư của bạn",
           "disabled": "Đã tắt",

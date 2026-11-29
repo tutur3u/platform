@@ -28,7 +28,7 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
 afterEach(() => {
   cleanup();
   command.mockClear();
-  timerStore.reset();
+  timerStore.choose(5);
 });
 
 const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
@@ -79,6 +79,9 @@ it('sets the room timer for everyone from the host default', async () => {
       name: call.class_timer_preset.replace('{minutes}', '5'),
     })
   );
+  await act(async () => {});
+  expect(command).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: call.class_timer_start }));
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith(meetingId, {
       action: 'start',
@@ -92,6 +95,8 @@ it('runs Just me on this device without writing room state', async () => {
   fireEvent.click(mode(call.class_timer_mode_me));
   expect(checked(call.class_timer_mode_me)).toBe(true);
   expect(screen.getByRole('group', { name: personal.presets })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '3 min' }));
+  expect(timerStore.get()).toMatchObject({ endsAt: null, durationMs: 180_000 });
   fireEvent.click(screen.getByRole('button', { name: personal.start }));
   expect(timerStore.get().endsAt).not.toBeNull();
   await act(async () => {

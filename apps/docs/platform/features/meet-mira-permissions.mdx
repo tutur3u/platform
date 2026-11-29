@@ -27,6 +27,29 @@ Approved access rules:
 | Suggest code | Mira's suggestions appear as a diff; one person must accept. No direct writes. |
 | Read tutor chat | Owner-only opt-in. Each person can share their own tutor chat with their own Private Mira for this meeting (default off, revocable, shown as a chip). A host can never grant access to someone else's private data, and Room Mira never reads private data. Under-18 and unconfirmed accounts: never. |
 
+### Activity availability
+
+Private Mira’s capability card reflects the current meeting policy and the
+viewer’s role. In an eligible Meet meeting with the redesigned flow, an
+explicit activity request can be the first Private Mira action after the
+account’s 18+ confirmation. A saved Mute or Leave choice blocks later activity
+requests. Each tool still checks room admission, its own role requirements,
+workspace eligibility, consent and credits before sending data to the provider.
+
+| Activity | Mira capability | Previous blocker | Current behavior |
+| --- | --- | --- | --- |
+| Quiz Arena | Generate a board | A first request required a separate Private Mira visit. A full board shared a chat step’s smaller output budget. | The explicit request establishes first-use consent where eligible. The validated board uses one metered JSON response. |
+| Polls | Draft a question and choices or summarize results | The poll action required a previous Private Mira visit. | Authorized poll managers can request a draft or summary directly. Drafts still require a person to launch them. |
+| Flashcards, games, icebreakers and assessments | Draft editable activity content | The native Meet Worker had no route for live-activity drafts. The server also expected a saved Private Mira choice. | The Worker dispatches to the same authorized, metered draft handler as the Next route. |
+| Forms | Draft a form or summarize results | Both actions required a saved Private Mira choice. | An eligible, explicit request can establish first-use consent. The existing form and response permissions apply. |
+| Room Docs | Draft action items and suggest attributed edits | The editor required a saved Private Mira choice before generating. | Eligible document participants can request a draft from the editor. Edit records retain requester attribution and undo. |
+| Co-programming | Suggest a code diff | Chat review required a saved Private Mira choice. | The host can request a suggestion from selected lines. The persisted diff still requires explicit acceptance before code changes. |
+
+Regression coverage includes the native API registry, the Private Mira consent
+and capability policy, the document assist route and the programming review
+tests. The workspace gate, the 18+ account requirement, room roles and credit
+limits remain enforced by the server.
+
 ### How each rule is enforced
 
 - **Polls.** With the flag on, Private Mira voice has no `launch_poll` tool and

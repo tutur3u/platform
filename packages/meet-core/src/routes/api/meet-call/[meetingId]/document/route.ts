@@ -64,7 +64,6 @@ export async function POST(
         'Private Mira is disabled',
         'MIRA_DEPLOYMENT_DISABLED'
       );
-    const consent = await requirePrivateMiraChoice(access);
     const authority = await readMiraDemoAuthority({
       accountId: access.user.id,
       workspaceId: access.meeting.ws_id,
@@ -87,6 +86,9 @@ export async function POST(
         'Private Mira provider is unavailable',
         'MIRA_PROVIDER_UNAVAILABLE'
       );
+    const consent = await requirePrivateMiraChoice(access, {
+      initialize: true,
+    });
     async function checkConsent() {
       const current = await requirePrivateMiraChoice(access);
       if (current.revision !== consent.revision)

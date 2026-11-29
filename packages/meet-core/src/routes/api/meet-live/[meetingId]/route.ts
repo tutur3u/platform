@@ -147,12 +147,30 @@ export async function POST(
           : !env.MEET_LIVE
             ? 'service'
             : undefined;
+      const confirmation = accountFlow
+        ? await readMiraAccountConfirmation(access)
+        : undefined;
+      const mayUseMira =
+        authority?.allowed === true &&
+        !!env.GOOGLE_GENERATIVE_AI_API_KEY &&
+        (accountFlow ? confirmation === 'confirmed' : true) &&
+        (currentChoice?.choice?.choice === 'continue' ||
+          (accountFlow && currentChoice?.choice === null));
       return {
         ...currentChoice,
+        ...(mayUseMira
+          ? {
+              capabilities: {
+                draft: access.isHost,
+                editDocs: true,
+                suggestCode: access.isHost,
+              },
+            }
+          : {}),
         accountId: access.user.id,
         ...(accountFlow
           ? {
-              accountConfirmation: await readMiraAccountConfirmation(access),
+              accountConfirmation: confirmation,
               privateShare: await readPrivateMiraShare(access),
             }
           : {}),

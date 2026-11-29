@@ -1,7 +1,11 @@
 import { MIRA_PRIVATE_NOTICE_VERSION } from '@tuturuuu/realtime/meet';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const f = vi.hoisted(() => ({ room: vi.fn() }));
+const f = vi.hoisted(() => ({
+  room: vi.fn(),
+  accountFlow: vi.fn(),
+  confirm: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
 vi.mock('../../call/lib/call-access', () => ({
@@ -17,12 +21,15 @@ vi.mock('../../call/lib/call-access', () => ({
 }));
 vi.mock('../../call/server/room-service', () => ({ callRoomService: f.room }));
 vi.mock('./account-confirmation', () => ({
-  requireMiraAccountConfirmation: vi.fn(),
-  usesMiraAccountConfirmation: () => false,
+  requireMiraAccountConfirmation: f.confirm,
+  usesMiraAccountConfirmation: f.accountFlow,
 }));
 
 import { MeetCallAccessError } from '../../call/lib/call-access';
-import { recordPrivateMiraChoice } from './private-consent';
+import {
+  recordPrivateMiraChoice,
+  requirePrivateMiraChoice,
+} from './private-consent';
 
 const access = {
   user: { id: 'owner' },
@@ -83,3 +90,39 @@ it('passes a room refusal through without reading back', async () => {
   ).rejects.toBe(refusal);
   expect(f.room).toHaveBeenCalledTimes(1);
 });
+
+it('initializes an activity’s first use only after account confirmation', async () => {
+  f.accountFlow.mockReturnValue(true);
+  f.room
+    .mockResolvedValueOnce(snapshot(null))
+    .mockResolvedValueOnce(snapshot('continue'));
+  await expect(
+    requirePrivateMiraChoice(access, { initialize: true })
+  ).resolves.toEqual(snapshot('continue').choice);
+  expect(f.confirm).toHaveBeenCalledWith(access);
+  expect(f.room).toHaveBeenNthCalledWith(2, access, initialize);
+});
+
+it.each(['v1', 'unconfirmed', 'muted', 'race'] as const)(
+  'does not grant private activity consent when %s',
+  async (caseName) => {
+    f.accountFlow.mockReturnValue(caseName !== 'v1');
+    const refusal = new MeetCallAccessError(403, 'Confirmation required');
+    if (caseName === 'unconfirmed') f.confirm.mockRejectedValue(refusal);
+    f.room.mockResolvedValueOnce(
+      snapshot(caseName === 'muted' ? 'mute' : null)
+    );
+    if (caseName === 'race')
+      f.room.mockRejectedValueOnce(
+        new MeetCallAccessError(409, 'Private Mira is off')
+      );
+    await expect(
+      requirePrivateMiraChoice(access, { initialize: true })
+    ).rejects.toMatchObject({
+      status: caseName === 'race' ? 409 : 403,
+    });
+    expect(f.room).toHaveBeenCalledTimes(
+      caseName === 'unconfirmed' ? 0 : caseName === 'race' ? 2 : 1
+    );
+  }
+);

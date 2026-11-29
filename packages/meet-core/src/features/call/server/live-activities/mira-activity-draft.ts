@@ -133,7 +133,6 @@ export async function draftMeetLiveActivity(
   };
 
   const roomAuth = await authorizeRoom();
-  const consent = await requirePrivateMiraChoice(access);
   const userId = access.user.id;
   const authority = await readMiraDemoAuthority({
     accountId: userId,
@@ -147,6 +146,7 @@ export async function draftMeetLiveActivity(
     throw unavailableError(authority.reason);
   }
 
+  const consent = await requirePrivateMiraChoice(access, { initialize: true });
   const checkConsent = async () => {
     await authorizeRoom();
     const current = await requirePrivateMiraChoice(access);
@@ -217,7 +217,7 @@ export async function draftMeetLiveActivity(
           deviceCount: 0,
           participants: [],
         },
-        { audience: 'private', provider, allowSearch: false }
+        { audience: 'private', provider, allowSearch: false, jsonOnly: true }
       );
     }
   );

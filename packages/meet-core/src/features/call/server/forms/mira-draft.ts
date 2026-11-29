@@ -38,7 +38,6 @@ export async function draftMeetForm(
   access: FormAccess,
   input: { prompt: string; locale: 'en' | 'vi' }
 ) {
-  const consent = await requirePrivateMiraChoice(access);
   const { env } = await getCloudflareContext({ async: true });
   const config = z
     .object({
@@ -61,6 +60,7 @@ export async function draftMeetForm(
   });
   if (!authority.allowed) throw unavailable();
 
+  const consent = await requirePrivateMiraChoice(access, { initialize: true });
   const checkConsent = async () => {
     await callRoomService(access, { action: 'forms.authorize' });
     const current = await requirePrivateMiraChoice(access);
@@ -118,7 +118,7 @@ export async function draftMeetForm(
           deviceCount: 0,
           participants: [],
         },
-        { audience: 'private', provider, allowSearch: false }
+        { audience: 'private', provider, allowSearch: false, jsonOnly: true }
       );
     }
   );

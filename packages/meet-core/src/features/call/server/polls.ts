@@ -65,7 +65,6 @@ async function generatePollJson<T>(
       })
       .safeParse(cloudflare.env);
     if (!env.success) return null;
-    const consent = await requirePrivateMiraChoice(signedInAccess(access));
     const userId = access.user.id;
     const authority = await readMiraDemoAuthority({
       accountId: userId,
@@ -76,6 +75,9 @@ async function generatePollJson<T>(
       disabledBinding: env.data.MEET_AI_DISABLED,
     });
     if (!authority.allowed) return null;
+    const consent = await requirePrivateMiraChoice(access, {
+      initialize: true,
+    });
     const checkConsent = async () => {
       const current = await requirePrivateMiraChoice(signedInAccess(access));
       if (current.revision !== consent.revision)
@@ -125,7 +127,7 @@ async function generatePollJson<T>(
             deviceCount: 0,
             participants: [],
           },
-          { audience: 'private', provider, allowSearch: false }
+          { audience: 'private', provider, allowSearch: false, jsonOnly: true }
         );
       }
     );
