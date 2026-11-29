@@ -47,7 +47,9 @@ describe('Vault WebAuthn challenge', () => {
   });
 
   it('rejects malformed inputs', async () => {
-    await expect(deriveVaultChallenge(nonce.slice(1), scope)).resolves.toBeNull();
+    await expect(
+      deriveVaultChallenge(nonce.slice(1), scope)
+    ).resolves.toBeNull();
     for (const change of [
       { itemVersion: -1 },
       { sessionGeneration: NaN },

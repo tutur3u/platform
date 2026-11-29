@@ -37,3 +37,26 @@ assertion against the active witnessed credential, exact Vault origin and RP,
 user presence and verification, and the credential counter policy. It must
 also check the deadline, central child-session liveness and generation, and
 the current item version. The challenge derivation alone grants no authority.
+
+## Keeper challenge persistence
+
+The inactive Keeper lifecycle in `apps/auth/src/keeper-challenge.ts` uses
+the Auth Worker's SQLite storage interface. It stores the nonce and deadline,
+re-derives the challenge from the requested scope, and checks the exact live
+Vault user, session ID and generation before assertion verification. A
+conditional SQLite delete checks expiry at consumption and admits one winner.
+The winner must pass another live session and deadline check before returning
+success. The regressions in `apps/auth/src/keeper-challenge.test.ts` exercise
+this path with real SQLite and injected verifier and session adapters.
+
+Activation requires a Keeper-owned SQLite binding, admitted issuance limits,
+an authoritative uncached Vault child-session reader, and a witnessed Vault
+credential log and verifier. The verifier must check the credential owner, signature,
+challenge, relying party, origin, user presence and user verification, and
+commit counter updates atomically with ceremony consumption where required.
+The operation journal must bind effect and result to the same operation ID.
+The note recovery
+passkey claim attests recent authentication and carries no operation challenge.
+The live session read and the effect span separate authorities. Before
+releasing key material or committing an effect, the caller needs a session
+generation fence that covers that boundary.
