@@ -4,6 +4,8 @@ const state = vi.hoisted(() => ({
   actor: vi.fn(),
   permissions: vi.fn(),
   inserted: [] as Record<string, unknown>[][],
+  createdWallets: [] as Record<string, unknown>[][],
+  createdCategories: [] as Record<string, unknown>[][],
 }));
 
 vi.mock('@tuturuuu/satellite/workspace-access', () => ({
@@ -26,9 +28,16 @@ function isCalendarDate(value: unknown) {
   return new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 }
 
-function chain(result: unknown) {
+function chain(result: unknown, created?: Record<string, unknown>[][]) {
   const q: Record<string, unknown> = {};
   for (const method of ['select', 'eq']) q[method] = vi.fn(() => q);
+  q.insert = vi.fn((rows: Record<string, unknown>[]) => {
+    created?.push(rows);
+    return chain({
+      data: rows.map((entry) => ({ ...entry, id: crypto.randomUUID() })),
+      error: null,
+    });
+  });
   q.single = vi.fn(async () => result);
   q.then = (resolve: (value: unknown) => unknown) =>
     Promise.resolve(result).then(resolve);
@@ -41,10 +50,13 @@ const admin = {
       return chain({ data: { virtual_user_id: 'virtual-1' }, error: null });
     }
     if (table === 'transaction_categories') {
-      return chain({
-        data: [{ id: CATEGORY, name: 'Food', is_expense: true }],
-        error: null,
-      });
+      return chain(
+        {
+          data: [{ id: CATEGORY, name: 'Food', is_expense: true }],
+          error: null,
+        },
+        state.createdCategories
+      );
     }
     if (table === 'wallet_transactions') {
       return {
@@ -59,19 +71,27 @@ const admin = {
     throw new Error(`Unexpected table ${table}`);
   },
   schema: () => ({
-    from: () => chain({ data: [{ id: WALLET, name: 'Cash' }], error: null }),
+    from: () =>
+      chain(
+        { data: [{ id: WALLET, name: 'Cash' }], error: null },
+        state.createdWallets
+      ),
   }),
 };
 
-function row(amount: string, date = '30/11/2026') {
+function row(
+  amount: string,
+  date = '30/11/2026',
+  { category = 'Food', wallet = 'Cash' } = {}
+) {
   return {
     id: crypto.randomUUID(),
     date,
-    category: 'Food',
+    category,
     amount,
     currency: 'VND',
     note: 'Lunch',
-    wallet: 'Cash',
+    wallet,
   };
 }
 
@@ -97,6 +117,8 @@ async function importRows(rows: ReturnType<typeof row>[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   state.inserted.length = 0;
+  state.createdWallets.length = 0;
+  state.createdCategories.length = 0;
   state.actor.mockResolvedValue({ admin, user: { id: 'user-1' } });
   state.permissions.mockResolvedValue({
     wsId: WS,
@@ -141,5 +163,35 @@ describe('Money Lover import', () => {
     expect(result.errors).toEqual([
       'Invalid date "31/02/2026" for transaction with amount -120000',
     ]);
+  });
+
+  it('creates no wallet or category when every row is rejected', async () => {
+    const result = await importRows([
+      row('-50,000', '30/11/2026', { category: 'Travel', wallet: 'Bank' }),
+      row('-80000', '31/02/2026', { category: 'Gifts', wallet: 'Savings' }),
+      row('-90000', '30/11/2026', { category: 'Fees', wallet: '' }),
+    ]);
+
+    expect(state.createdWallets).toEqual([]);
+    expect(state.createdCategories).toEqual([]);
+    expect(state.inserted).toEqual([]);
+    expect(result).toMatchObject({ type: 'complete', imported: 0 });
+    expect(result.errors).toHaveLength(3);
+  });
+
+  it('creates only the wallets and categories that accepted rows use', async () => {
+    const result = await importRows([
+      row('-50000', '30/11/2026', { category: 'Travel', wallet: 'Bank' }),
+      row('-50,000', '30/11/2026', { category: 'Gifts', wallet: 'Savings' }),
+      row('-80000', '31/02/2026', { category: 'Fees', wallet: 'Card' }),
+    ]);
+
+    expect(state.createdWallets).toEqual([
+      [{ ws_id: WS, name: 'Bank', balance: 0 }],
+    ]);
+    expect(state.createdCategories).toEqual([
+      [{ ws_id: WS, name: 'travel', is_expense: true }],
+    ]);
+    expect(result).toMatchObject({ type: 'complete', imported: 1 });
   });
 });
