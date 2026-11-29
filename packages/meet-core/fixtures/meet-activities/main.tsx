@@ -17,6 +17,7 @@ import viMessages from '../../../../apps/meet/messages/vi.json';
 import '../../../../packages/ui/src/globals.css';
 import { FollowSummonScene } from './follow-summon-scene';
 import { MiraDraftScene } from './mira-draft-scene';
+import { PeopleScene } from './people-scene';
 import { ParticipantTile } from '../../src/features/call/components/participant-tile';
 import { ActivityDockPresence } from '../../src/features/call/stage-layout/activity-presence';
 import { StageLayoutView } from '../../src/features/call/stage-layout/stage-layout-view';
@@ -323,6 +324,8 @@ createRoot(document.getElementById('root')!).render(
             <FollowSummonScene />
           ) : scene === 'transcript-menu' ? (
             <TranscriptMenuScene />
+          ) : scene === 'people' ? (
+            <PeopleScene />
           ) : scene === 'polish' ? (
             <Suspense fallback={null}>
               <PolishScene />
