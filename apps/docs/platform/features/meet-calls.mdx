@@ -3744,6 +3744,57 @@ speaker identity. It does not use IP addresses or merge independent recordings o
 the server. Headphones and one primary microphone/speaker pair remain useful for
 rooms where acoustic conditions defeat detection.
 
+#### Coordinated same-room audio groups (`MEET_SAME_ROOM_AUDIO_ENABLED`)
+
+- **Flag and default:** `MEET_SAME_ROOM_AUDIO_ENABLED` defaults to `false` (off
+  when unset or any value other than the exact string `true`) on both the Meet
+  app Worker (`apps/meet`, `apps/parley`) and the Meet Realtime Worker
+  (`apps/meet-realtime`). Coordinated same-room groups activate only when both
+  Workers set `MEET_SAME_ROOM_AUDIO_ENABLED=true`. While off, Meet keeps its
+  existing local echo-protection behavior with no room-group UI, commands, or
+  Durable Object writes.
+- **Scope and exceptions:** Applies to admitted media calls in Meet and Parley.
+  Presence-only rooms exclude same-room audio controls. Viewers may join a room
+  group to mute their own speakers but cannot claim the primary microphone
+  capture role over a speaker.
+- **Pairing and late-joiner prompt:** Any admitted participant can start a room
+  group from the audio control popover to generate a 6-character pairing code
+  (or enter an existing 6–10-character alphanumeric code). When an active group
+  already exists in the call, an ungrouped late joiner receives a
+  non-focus-stealing prompt (**Joining from the same room as X?**) without
+  force-muting their microphone until they choose to join. Acoustic overlap or
+  same-account detection still pauses the later microphone immediately and
+  prioritizes the detected peer's group in the prompt.
+- **Single-device mute policy, failover, and leave:** Each group designates one
+  primary audio device that plays non-group remote microphones and captures room
+  audio while suppressing same-group peer microphones. Companion devices
+  automatically mute their microphone, stage playback, Mira audio, and call
+  notification sounds, and keep replacement microphone tracks muted. Any
+  non-viewer companion can transfer primary ownership with **Use this device for
+  audio**. If the primary device leaves or disconnects, the next eligible member
+  becomes primary automatically, local speaker playback resumes, and the
+  microphone stays muted until the user explicitly unmutes. **Leave group** is a
+  one-tap action in the call header and audio popover that exits the group,
+  restores speaker playback immediately, and suppresses re-prompting for the
+  group just left.
+- **Durable Object bounds and stop fence:** `MEET_SAME_ROOM_AUDIO_ENABLED` acts
+  as a durable stop fence in `MeetRoomDurableObject`: while off, all
+  `sameRoomAudio.*` commands return `same_room_audio_disabled` with zero storage
+  writes and zero broadcasts. While on, state is bounded to 8 groups per room,
+  32 members per group, and 1 command per second per participant (`leave` is not
+  rate-limited). Idempotent no-ops emit zero writes and zero broadcasts, empty
+  groups are deleted immediately, ending the room clears group state, and the
+  feature schedules zero Durable Object alarms or external retries.
+- **Regression coverage:**
+  `packages/realtime/src/meet/room-same-room-audio.test.ts`,
+  `packages/meet-core/src/features/call/server/same-room-audio.test.ts`,
+  `packages/meet-core/src/features/call/same-room-audio/policy.test.ts`,
+  `packages/meet-core/src/features/call/same-room-audio/group.test.ts`,
+  `packages/meet-core/src/features/call/hooks/use-shared-room-audio.same-room.test.tsx`,
+  and `packages/meet-core/src/features/call/components/shared-audio-control.test.tsx`.
+  Physical room acoustics and browser hardware audio routing still require
+  device verification separately from synthetic unit tests.
+
 The meeting deadline appears as a compact clock button with a circular countdown
 ring, before the room timer chip. Hover or focus shows the remaining time and
 localized deadline; tap opens the same details. The ring represents the time

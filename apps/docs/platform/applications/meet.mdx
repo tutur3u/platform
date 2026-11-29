@@ -898,6 +898,19 @@ and scope/lifecycle tests in `meet-mail-share`, `meet-mail-handoff`, and the
 portable protocol tests. Cross-app signed-in runtime acceptance remains a
 separate release gate.
 
+## Same-room audio grouping
+
+Coordinated same-room audio groups ship behind `MEET_SAME_ROOM_AUDIO_ENABLED`
+(default `false` across Meet, Parley, and Meet Realtime; absent is off). When
+enabled on both the app Worker and the Meet Realtime Worker, participants in the
+same physical room pair devices with a short alphanumeric code (or accept the
+**Joining from the same room as X?** prompt) so only one designated primary
+device plays and captures room audio while companion devices auto-mute speakers
+and microphones, with automatic primary failover and one-tap **Leave group**.
+See [Coordinated same-room audio groups](/platform/features/meet-calls#coordinated-same-room-audio-groups-meet_same_room_audio_enabled)
+for full policy, Durable Object bounds, stop-fence semantics, and regression
+coverage.
+
 ## Canonical path cutover
 
 The operational app moves to `https://tuturuuu.com/meet`. The product landing

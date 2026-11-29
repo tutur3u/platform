@@ -7,6 +7,7 @@ import {
 } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
+import { pruneSameRoomAudioGroups } from './room-same-room-audio';
 import { MEET_MEDIA_CAPABILITIES } from './simulcast-layers';
 import { resolveMeetStreamEntitlement } from './stream-tiers';
 
@@ -32,6 +33,15 @@ export function buildReady(
     classTimerEnabled: features.timer,
     ...(admission === 'admitted' && features.timer
       ? { classTimer: timer, serverNow: now }
+      : {}),
+    sameRoomAudioEnabled: Boolean(features.sameRoomAudio),
+    ...(admission === 'admitted' && features.sameRoomAudio
+      ? {
+          sameRoomAudioGroups: pruneSameRoomAudioGroups(
+            state.sameRoomAudioGroups,
+            state.presence
+          ),
+        }
       : {}),
     tracks: admission === 'admitted' ? Object.values(state.tracks) : [],
     expiresAt: new Date(token.exp * 1000).toISOString(),

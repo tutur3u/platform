@@ -8,6 +8,7 @@ import {
 } from '@tuturuuu/meet-core/features/live-assistant/server/room-mira-evidence';
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { isMeetFormsEnabled } from '@tuturuuu/meet-core/features/call/server/forms/enabled';
+import { isMeetSameRoomAudioEnabled } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import {
   AccountRequiredInvite,
@@ -227,6 +228,7 @@ export default async function RoomPage({
       ) : null}
       <CallShell
         formsEnabled={isMeetFormsEnabled()}
+        sameRoomAudioEnabled={isMeetSameRoomAudioEnabled()}
         formsTurnstileSiteKey={turnstileSiteKey}
         meetUxV2={meetUxV2}
         nameSetup={nameSetup}

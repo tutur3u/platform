@@ -10,6 +10,7 @@ import type {
   MeetRealtimeStageState,
   MeetRealtimeWaitingParticipant,
   MeetRoomSettings,
+  MeetSameRoomAudioGroup,
   MeetStreamEntitlement,
   ClassTimer,
 } from '@tuturuuu/realtime/meet';
@@ -120,6 +121,8 @@ export interface CallState {
   classTimer: ClassTimer | null;
   /** The room's clock skew, measured when the timer state arrived. */
   classTimerClockSkew?: number;
+  sameRoomAudioEnabled: boolean;
+  sameRoomAudioGroups: MeetSameRoomAudioGroup[];
   selfUserId: string | null;
   stage: MeetRealtimeStageState;
   waiting: MeetRealtimeWaitingParticipant[];
@@ -142,6 +145,8 @@ export const INITIAL_CALL_STATE: CallState = {
   classAttendanceEnabled: false,
   classTimerEnabled: false,
   classTimer: null,
+  sameRoomAudioEnabled: false,
+  sameRoomAudioGroups: [],
   selfUserId: null,
   stage: {
     activeSpeakerIds: [],
@@ -200,6 +205,7 @@ export function reduceCallState(
         liveAssistant: undefined,
         participants: {},
         remoteTracks: {},
+        sameRoomAudioGroups: [],
       };
     case 'room.settings':
       return {
@@ -259,6 +265,11 @@ export function reduceCallState(
             ? undefined
             : (clockSkew(message.serverNow, receivedAt) ??
               state.classTimerClockSkew),
+        sameRoomAudioEnabled: message.sameRoomAudioEnabled === true,
+        sameRoomAudioGroups:
+          message.admission === 'waiting'
+            ? []
+            : (message.sameRoomAudioGroups ?? []),
         canManageParticipants:
           message.canManageParticipants ?? message.role === 'host',
         roomId: message.roomId,
@@ -451,6 +462,12 @@ export function reduceCallState(
         classTimer: message.timer,
         classTimerClockSkew:
           clockSkew(message.serverNow, receivedAt) ?? state.classTimerClockSkew,
+        error: null,
+      };
+    case 'sameRoomAudio.state':
+      return {
+        ...state,
+        sameRoomAudioGroups: message.groups,
         error: null,
       };
     case 'error':

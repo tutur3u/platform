@@ -31,6 +31,7 @@ import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/s
 import { isMeetFormsEnabled } from '@tuturuuu/meet-core/features/call/server/forms/enabled';
 import { resolveMeetGuestVerificationPolicy } from '@tuturuuu/meet-core/features/call/server/guest-verification-override';
 import { isMeetGuestWhiteboardEnabled } from '@tuturuuu/meet-core/features/call/server/guest-whiteboard';
+import { isMeetSameRoomAudioEnabled } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
@@ -231,6 +232,7 @@ async function roomModel(code: string, locale: string, url: URL) {
     meetUxV2: isMeetUxV2Enabled(),
     guestWhiteboard: isMeetGuestWhiteboardEnabled(),
     guestVerificationOverride,
+    sameRoomAudioEnabled: isMeetSameRoomAudioEnabled(),
     formsTurnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
     meta: roomMeta(info),
     access: {

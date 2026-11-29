@@ -65,6 +65,7 @@ export function CallStage({
   outputDeviceId,
   audioSuppressed = false,
   trialMutedMics,
+  sameRoomMutedMics,
   layout,
   compact = false,
   activityRail = false,
@@ -81,6 +82,7 @@ export function CallStage({
   outputDeviceId?: string;
   audioSuppressed?: boolean;
   trialMutedMics?: ReadonlyMap<string, string>;
+  sameRoomMutedMics?: ReadonlySet<string>;
   layout: CallLayout;
   compact?: boolean;
   activityRail?: boolean;
@@ -303,7 +305,9 @@ export function CallStage({
       audioSuppressed={
         audioSuppressed ||
         paged ||
-        (tile.kind === 'camera' && trialMutedMics?.has(tile.userId))
+        (tile.kind === 'camera' &&
+          (trialMutedMics?.has(tile.userId) ||
+            sameRoomMutedMics?.has(tile.userId)))
       }
       silenced={silenced.has(tile.key)}
       onSilence={toggleSilence}
@@ -471,7 +475,11 @@ export function CallStage({
               muted={
                 audioSuppressed ||
                 silenced.has(tile.key) ||
-                (tile.kind === 'audio' && !!trialMutedMics?.has(tile.userId))
+                (tile.kind === 'audio' &&
+                  Boolean(
+                    trialMutedMics?.has(tile.userId) ||
+                    sameRoomMutedMics?.has(tile.userId)
+                  ))
               }
               outputDeviceId={outputDeviceId}
               onBlocked={onAudioBlocked}

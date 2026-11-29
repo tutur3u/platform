@@ -11,6 +11,7 @@ import type {
   MeetRoomMediaQualitySummary,
   MeetRoomSettings,
   MeetRoomView,
+  MeetSameRoomAudioGroup,
   MeetStageLayoutSnapshot,
 } from '@tuturuuu/realtime/meet';
 import { DISPLAY_NAME_LOCKED } from '@tuturuuu/realtime/meet';
@@ -325,6 +326,19 @@ export function createRoomActions(
         state,
         recordingSessionId: sessionId,
       }),
+    joinSameRoomAudio: (code: string) =>
+      signaling.current?.request<MeetSameRoomAudioGroup[]>({
+        type: 'sameRoomAudio.join',
+        code,
+      }) ?? Promise.reject(new Error('signaling_closed')),
+    leaveSameRoomAudio: () =>
+      signaling.current?.request<MeetSameRoomAudioGroup[]>({
+        type: 'sameRoomAudio.leave',
+      }) ?? Promise.reject(new Error('signaling_closed')),
+    claimSameRoomAudioPrimary: () =>
+      signaling.current?.request<MeetSameRoomAudioGroup[]>({
+        type: 'sameRoomAudio.claimPrimary',
+      }) ?? Promise.reject(new Error('signaling_closed')),
   };
 }
 

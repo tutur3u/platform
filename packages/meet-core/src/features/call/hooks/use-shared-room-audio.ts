@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MeetSameRoomAudioGroup } from '@tuturuuu/realtime/meet';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioOverlapMonitor } from '../lib/audio-overlap-monitor';
 import type { MeetRoomController } from '../lib/room-controller';
 import {
@@ -8,6 +9,14 @@ import {
   overlapPairKey,
   overlapPeers,
 } from '../lib/shared-audio-policy';
+import {
+  evaluateSameRoomPolicy,
+  generateSameRoomCode,
+  type LateJoinerPrompt,
+  normalizeSameRoomCode,
+  type SameRoomMembership,
+  selectLateJoinerPrompt,
+} from '../same-room-audio/policy';
 
 export type AudioProtectionReason =
   | 'overlap'
@@ -21,17 +30,98 @@ interface Protection {
   peerName?: string;
 }
 
-/** Local echo protection pauses capture before suggesting a shared audio device. */
-export function useSharedRoomAudio(room: MeetRoomController, active = true) {
+export interface SharedRoomAudioOptions {
+  /** Server app switch (`MEET_SAME_ROOM_AUDIO_ENABLED`, default off). */
+  sameRoomGroupsEnabled?: boolean;
+  callId?: string;
+}
+
+export type SameRoomActionResult = { ok: true } | { ok: false; error: string };
+
+/** Local echo protection and feature-flagged same-room audio group coordination. */
+export function useSharedRoomAudio(
+  room: MeetRoomController,
+  active = true,
+  options?: SharedRoomAudioOptions
+) {
+  const sameRoomGroupsEnabled = Boolean(
+    options?.sameRoomGroupsEnabled && room.state.sameRoomAudioEnabled
+  );
   const [protection, setProtection] = useState<Protection>({ mode: 'own' });
   const protectionRef = useRef(protection);
   const roomRef = useRef(room);
   roomRef.current = room;
   const [open, setOpen] = useState(false);
   const [automaticSuggestion, setAutomaticSuggestion] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [failoverNotice, setFailoverNotice] = useState(false);
+  const [dismissedCodes, setDismissedCodes] = useState<string[]>([]);
+  const promptedCodes = useRef(new Set<string>());
+  const previousMembership = useRef<SameRoomMembership['kind']>('none');
   const monitor = useRef<AudioOverlapMonitor | null>(null);
   const ignoredPairs = useRef(new Map<string, string>());
   const ignoredAccounts = useRef(new Set<string>());
+
+  const sameRoomGroups = sameRoomGroupsEnabled
+    ? (room.state.sameRoomAudioGroups ?? [])
+    : [];
+  const callId = options?.callId ?? room.state.roomId ?? 'call';
+
+  const policy = useMemo(
+    () =>
+      evaluateSameRoomPolicy({
+        callId,
+        groups: sameRoomGroups,
+        selfUserId: room.state.selfUserId,
+        participants: room.state.participants,
+        connected: room.connectionStatus === 'open',
+      }),
+    [
+      callId,
+      sameRoomGroups,
+      room.state.selfUserId,
+      room.state.participants,
+      room.connectionStatus,
+    ]
+  );
+
+  const isCompanion =
+    sameRoomGroupsEnabled && policy.membership.kind === 'companion';
+  const sameRoomGroup: MeetSameRoomAudioGroup | null =
+    sameRoomGroupsEnabled && policy.membership.kind !== 'none'
+      ? policy.membership.group
+      : null;
+  const availableGroups: readonly MeetSameRoomAudioGroup[] =
+    sameRoomGroupsEnabled && policy.membership.kind === 'none'
+      ? policy.membership.availableGroups
+      : [];
+
+  const dismissedSet = useMemo(() => new Set(dismissedCodes), [dismissedCodes]);
+  const lateJoinerPrompt: LateJoinerPrompt | null = useMemo(
+    () =>
+      selectLateJoinerPrompt({
+        enabled: sameRoomGroupsEnabled && active,
+        membership: policy.membership,
+        groups: sameRoomGroups,
+        participants: room.state.participants,
+        selfUserId: room.state.selfUserId,
+        dismissedGroupCodes: dismissedSet,
+        detectedPeerId:
+          protection.mode === 'protected' ? protection.peerId : undefined,
+      }),
+    [
+      sameRoomGroupsEnabled,
+      active,
+      policy.membership,
+      sameRoomGroups,
+      room.state.participants,
+      room.state.selfUserId,
+      dismissedSet,
+      protection.mode,
+      protection.peerId,
+    ]
+  );
 
   const change = useCallback((next: Protection) => {
     protectionRef.current = next;
@@ -60,11 +150,15 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
     [change, mute]
   );
 
+  const groupMemberIdsRef = useRef<ReadonlySet<string>>(new Set());
+  groupMemberIdsRef.current = new Set(sameRoomGroup?.memberUserIds ?? []);
+
   const candidates = useCallback(() => {
     const current = roomRef.current;
     const local = current.localStream?.getAudioTracks()[0];
     return overlapPeers(current.state, current.remoteMedia).filter(
       (peer) =>
+        !groupMemberIdsRef.current.has(peer.userId) &&
         !ignoredAccounts.current.has(peer.userId) &&
         ignoredPairs.current.get(peer.userId) !==
           overlapPairKey(local, peer.track)
@@ -72,7 +166,12 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
   }, []);
 
   useEffect(() => {
-    if (!active || protection.mode !== 'own' || !room.media.audioEnabled)
+    if (
+      !active ||
+      isCompanion ||
+      protection.mode !== 'own' ||
+      !room.media.audioEnabled
+    )
       return;
     const observer = new AudioOverlapMonitor(({ userId }) =>
       protect(userId, 'overlap')
@@ -87,7 +186,14 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
       observer.stop();
       monitor.current = null;
     };
-  }, [active, protection.mode, room.media.audioEnabled, candidates, protect]);
+  }, [
+    active,
+    isCompanion,
+    protection.mode,
+    room.media.audioEnabled,
+    candidates,
+    protect,
+  ]);
 
   useEffect(() => {
     monitor.current?.update(
@@ -98,7 +204,7 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
 
   useEffect(() => {
     if (!active) return;
-    if (protection.mode !== 'own') {
+    if (isCompanion || protection.mode !== 'own') {
       const tracks = room.localStream?.getAudioTracks() ?? [];
       if (room.media.audioEnabled || tracks.some((track) => track.enabled))
         void mute().catch(() => undefined);
@@ -106,10 +212,15 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
     }
     if (!room.media.audioEnabled) return;
     const duplicate = existingAccountAudio(room.state);
-    if (duplicate && !ignoredAccounts.current.has(duplicate.userId))
+    if (
+      duplicate &&
+      !groupMemberIdsRef.current.has(duplicate.userId) &&
+      !ignoredAccounts.current.has(duplicate.userId)
+    )
       protect(duplicate.userId, 'another-device');
   }, [
     active,
+    isCompanion,
     protection.mode,
     room.localStream,
     room.media.audioEnabled,
@@ -121,6 +232,7 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
   useEffect(() => {
     if (
       active &&
+      !sameRoomGroup &&
       protection.mode === 'shared' &&
       protection.peerId &&
       room.connectionStatus === 'open' &&
@@ -129,11 +241,35 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
       protect(protection.peerId, 'disconnected');
   }, [
     active,
+    sameRoomGroup,
     protection,
     room.connectionStatus,
     room.state.participants,
     protect,
   ]);
+
+  // Announce automatic primary failover without silently unmuting the microphone.
+  useEffect(() => {
+    const prev = previousMembership.current;
+    const next = sameRoomGroupsEnabled ? policy.membership.kind : 'none';
+    previousMembership.current = next;
+    if (prev === 'companion' && next === 'primary') {
+      setFailoverNotice(true);
+      setAutomaticSuggestion(true);
+      setOpen(true);
+    } else if (next !== 'primary') {
+      setFailoverNotice(false);
+    }
+  }, [sameRoomGroupsEnabled, policy.membership.kind]);
+
+  // Prompt late joiners once per active room group without forcing their mic off.
+  useEffect(() => {
+    if (!lateJoinerPrompt) return;
+    if (promptedCodes.current.has(lateJoinerPrompt.group.code)) return;
+    promptedCodes.current.add(lateJoinerPrompt.group.code);
+    setAutomaticSuggestion(true);
+    setOpen(true);
+  }, [lateJoinerPrompt]);
 
   const prepareJoin = useCallback(
     (requestedMicrophone: boolean) => {
@@ -158,6 +294,106 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
     }
   }, [change, mute]);
 
+  const joinGroup = useCallback(
+    async (rawCode: string): Promise<SameRoomActionResult> => {
+      if (!sameRoomGroupsEnabled)
+        return { ok: false, error: 'same_room_audio_disabled' };
+      const code = normalizeSameRoomCode(rawCode);
+      if (!code) {
+        setGroupError('invalid_code');
+        return { ok: false, error: 'invalid_code' };
+      }
+      setGroupBusy(true);
+      setGroupError(null);
+      try {
+        const existing = (roomRef.current.state.sameRoomAudioGroups ?? []).find(
+          (group) => group.code === code
+        );
+        const joiningAsCompanion =
+          Boolean(existing) &&
+          existing?.primaryUserId !== roomRef.current.state.selfUserId;
+        if (joiningAsCompanion) {
+          for (const track of roomRef.current.localStream?.getAudioTracks() ??
+            [])
+            track.enabled = false;
+        }
+        await roomRef.current.joinSameRoomAudio(code);
+        change({ mode: 'own' });
+        if (joiningAsCompanion) void mute().catch(() => undefined);
+        return { ok: true };
+      } catch (error) {
+        const reason =
+          error instanceof Error ? error.message : 'same_room_join_failed';
+        setGroupError(reason);
+        return { ok: false, error: reason };
+      } finally {
+        setGroupBusy(false);
+      }
+    },
+    [sameRoomGroupsEnabled, change, mute]
+  );
+
+  const createGroup = useCallback(
+    () => joinGroup(generateSameRoomCode()),
+    [joinGroup]
+  );
+
+  const leaveGroup = useCallback(async (): Promise<SameRoomActionResult> => {
+    if (!sameRoomGroupsEnabled) return { ok: true };
+    const leavingCode = sameRoomGroup?.code;
+    setGroupBusy(true);
+    setGroupError(null);
+    setFailoverNotice(false);
+    try {
+      await roomRef.current.leaveSameRoomAudio();
+      if (leavingCode) {
+        promptedCodes.current.add(leavingCode);
+        setDismissedCodes((current) =>
+          current.includes(leavingCode) ? current : [...current, leavingCode]
+        );
+      }
+      change({ mode: 'own' });
+      return { ok: true };
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.message : 'same_room_leave_failed';
+      setGroupError(reason);
+      return { ok: false, error: reason };
+    } finally {
+      setGroupBusy(false);
+    }
+  }, [sameRoomGroupsEnabled, sameRoomGroup?.code, change]);
+
+  const claimPrimary = useCallback(async (): Promise<SameRoomActionResult> => {
+    if (!sameRoomGroupsEnabled)
+      return { ok: false, error: 'same_room_audio_disabled' };
+    setGroupBusy(true);
+    setGroupError(null);
+    setFailoverNotice(false);
+    try {
+      await roomRef.current.claimSameRoomAudioPrimary();
+      change({ mode: 'own' });
+      return { ok: true };
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.message : 'same_room_primary_failed';
+      setGroupError(reason);
+      return { ok: false, error: reason };
+    } finally {
+      setGroupBusy(false);
+    }
+  }, [sameRoomGroupsEnabled, change]);
+
+  const dismissLateJoinerPrompt = useCallback(() => {
+    if (lateJoinerPrompt) {
+      const code = lateJoinerPrompt.group.code;
+      setDismissedCodes((current) =>
+        current.includes(code) ? current : [...current, code]
+      );
+    }
+    setOpen(false);
+  }, [lateJoinerPrompt]);
+
   const useOwnMicrophone = useCallback(async () => {
     const current = roomRef.current;
     const local = current.localStream?.getAudioTracks()[0];
@@ -165,11 +401,25 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
       ignoredPairs.current.set(peer.userId, overlapPairKey(local, peer.track));
     const duplicate = existingAccountAudio(current.state, true);
     if (duplicate) ignoredAccounts.current.add(duplicate.userId);
+    if (isCompanion) {
+      const leavingCode = sameRoomGroup?.code;
+      await current.leaveSameRoomAudio();
+      if (leavingCode) {
+        promptedCodes.current.add(leavingCode);
+        setDismissedCodes((list) =>
+          list.includes(leavingCode) ? list : [...list, leavingCode]
+        );
+      }
+    }
+    setFailoverNotice(false);
     change({ mode: 'own' });
     setOpen(false);
     // Only this explicit user action opens the mic; dismissing a suggestion never does.
     await current.unmuteMicrophone();
-  }, [change]);
+  }, [change, isCompanion, sameRoomGroup?.code]);
+
+  const shared = isCompanion || protection.mode === 'shared';
+  const microphonePaused = isCompanion || protection.mode !== 'own';
 
   return {
     ...protection,
@@ -182,7 +432,26 @@ export function useSharedRoomAudio(room: MeetRoomController, active = true) {
     prepareJoin,
     share,
     useOwnMicrophone,
-    shared: protection.mode === 'shared',
-    microphonePaused: protection.mode !== 'own',
+    shared,
+    microphonePaused,
+    sameRoomGroupsEnabled,
+    sameRoomMembership: sameRoomGroupsEnabled
+      ? policy.membership.kind
+      : ('none' as const),
+    sameRoomGroup,
+    availableGroups,
+    lateJoinerPrompt,
+    failoverNotice,
+    groupBusy,
+    groupError,
+    suppressedMicPublisherIds: sameRoomGroupsEnabled
+      ? policy.suppressedMicPublisherIds
+      : new Set<string>(),
+    createGroup,
+    joinGroup,
+    leaveGroup,
+    claimPrimary,
+    dismissLateJoinerPrompt,
+    clearGroupError: () => setGroupError(null),
   };
 }

@@ -51,6 +51,7 @@ import { CallWaitingBanner } from './call-waiting-banner';
 import { PlaybackVolumeProvider } from './playback-volume';
 import { CallPanelOwnerContext } from './resizable-call-panel';
 import { CallHeaderControls } from './call-header-controls';
+import type { CallShellContentProps } from './call-shell-props';
 import { SidePanel } from './side-panel';
 import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
@@ -86,6 +87,7 @@ function CallShellContent({
   classroomToolsEnabled,
   requiresAccount = false,
   guestWhiteboard = false,
+  sameRoomAudioEnabled = false,
   formsEnabled = false,
   formsTurnstileSiteKey,
   leaveHref,
@@ -95,25 +97,7 @@ function CallShellContent({
   token,
   deviceId,
   wsId,
-}: {
-  accountId: string;
-  defaultDisplayName: string;
-  defaultAvatarUrl?: string;
-  canReadWorkspace?: boolean;
-  classroomToolsEnabled?: boolean;
-  requiresAccount?: boolean;
-  /** The server's `MEET_GUEST_WHITEBOARD` switch. */
-  guestWhiteboard?: boolean;
-  formsEnabled?: boolean;
-  formsTurnstileSiteKey?: string;
-  leaveHref: string;
-  meetingId: string;
-  meetingName: string;
-  realtimeUrl: string;
-  token: string;
-  deviceId?: string;
-  wsId: string;
-}) {
+}: CallShellContentProps) {
   const t = useTranslations('meet.call');
   const aiT = useTranslations('meet.ai');
   const router = useRouter();
@@ -158,7 +142,11 @@ function CallShellContent({
     window.location.reload();
   };
   const inCall = joined && !left;
-  const sharedAudio = useSharedRoomAudio(room, inCall);
+  const presenceOnly = state.settings.transport === 'presence';
+  const sharedAudio = useSharedRoomAudio(room, inCall, {
+    sameRoomGroupsEnabled: sameRoomAudioEnabled && !presenceOnly,
+    callId: meetingId,
+  });
   const playbackTrial = usePlaybackTrial(room, meetingId, inCall);
   const notifications = useCallNotifications(
     state,
@@ -174,7 +162,6 @@ function CallShellContent({
     toolMode,
     state.canManageParticipants ?? canManage
   );
-  const presenceOnly = state.settings.transport === 'presence';
   // Set once a host or co-host has brought this person to a shared surface.
   const [broughtIn, setBroughtIn] = useState(false);
   const canCollaborate = roomTools.canUse || broughtIn;
@@ -531,6 +518,7 @@ function CallShellContent({
                   onChat={askMira}
                   audioSuppressed={sharedAudio.shared}
                   trialMutedMics={playbackTrial.muted}
+                  sameRoomMutedMics={sharedAudio.suppressedMicPublisherIds}
                   outputDeviceId={outputDeviceId}
                   room={room}
                   layout={layout}

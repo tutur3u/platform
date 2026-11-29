@@ -133,6 +133,7 @@ export function RoomView({
           formsEnabled={model.formsEnabled}
           meetUxV2={model.meetUxV2}
           guestWhiteboard={model.guestWhiteboard}
+          sameRoomAudioEnabled={model.sameRoomAudioEnabled}
           nameSetup={nameSetup}
           formsTurnstileSiteKey={model.formsTurnstileSiteKey}
           classroomToolsEnabled={model.classroomToolsEnabled}

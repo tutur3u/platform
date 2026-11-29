@@ -55,6 +55,11 @@ import {
   meetRoomSettingsPatchSchema,
 } from './room-options';
 import {
+  type MeetSameRoomAudioGroup,
+  type SameRoomAudioServerMessage,
+  sameRoomAudioClientMessages,
+} from './room-same-room-audio';
+import {
   type TranscriptionConsentMessage,
   type TranscriptionStateMessage,
   transcriptionConsentMessageSchema,
@@ -131,6 +136,7 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   ...penboardClientMessages,
   ...upskiiPresentationClientMessages,
   ...liveQaClientMessages,
+  ...sameRoomAudioClientMessages,
   z.object({
     type: z.literal('media.quality'),
     sample: meetMediaQualitySampleSchema,
@@ -339,6 +345,7 @@ export type MeetRealtimeServerMessage =
   | PenboardServerMessage
   | UpskiiPresentationServerMessage
   | LiveQaServerMessage
+  | SameRoomAudioServerMessage
   | TranscriptionStateMessage
   | TranscriptionConsentMessage
   | {
@@ -424,6 +431,8 @@ export type MeetRealtimeServerMessage =
       classAttendanceEnabled?: boolean;
       classTimerEnabled?: boolean;
       classTimer?: ClassTimer | null;
+      sameRoomAudioEnabled?: boolean;
+      sameRoomAudioGroups?: MeetSameRoomAudioGroup[];
       serverNow?: string;
       roomId: string;
       stage: MeetRealtimeStageState;

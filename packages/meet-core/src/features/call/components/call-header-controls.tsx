@@ -104,6 +104,9 @@ export function CallHeaderControls({
           <SharedAudioControl
             audio={sharedAudio}
             busy={!!busyDevices.microphone}
+            participants={state.participants}
+            selfUserId={state.selfUserId}
+            viewer={state.role === 'viewer'}
             onShare={() => void runMediaAction(sharedAudio.share, 'microphone')}
             onUseMicrophone={() =>
               void runMediaAction(sharedAudio.useOwnMicrophone, 'microphone')

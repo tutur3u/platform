@@ -62,6 +62,7 @@ import {
   recordRemovedGuest,
 } from './room-removed-guests';
 import { recordingMessage } from './room-recording';
+import { sameRoomAudioAdmissionDirect } from './room-same-room-audio';
 import { transcriptionAnnouncements } from './transcription';
 
 export { blockAutoAdmission, skipsLobby, skipsLobbyAsVerifiedGuest };
@@ -360,19 +361,14 @@ function decideParticipant(
     return denied(state, 'participant_not_waiting', requestId);
   }
 
-  const event = activeMeetEvent(
-    state.settings?.eventModeExpiresAt,
-    Date.parse(now)
-  );
+  const nowMs = Date.parse(now);
+  const accountId = pending.accountId ?? targetId;
+  const event = activeMeetEvent(state.settings?.eventModeExpiresAt, nowMs);
   const canAdmitEarlyClosedWaiter =
     individuallySelected &&
     !event &&
-    isEarlyClosedWaiter(state, pending.eventProof, Date.parse(now)) &&
-    !isGuestRemovalBlocked(
-      state,
-      pending.accountId ?? targetId,
-      Date.parse(now)
-    ).blocked;
+    isEarlyClosedWaiter(state, pending.eventProof, nowMs) &&
+    !isGuestRemovalBlocked(state, accountId, nowMs).blocked;
   if (
     admit &&
     !canAdmitEarlyClosedWaiter &&
@@ -384,17 +380,12 @@ function decideParticipant(
   delete waiting[targetId];
 
   if (!admit) {
-    const blocked = blockAutoAdmission(state, pending.accountId ?? targetId);
+    const blocked = blockAutoAdmission(state, accountId);
     // With "Admit everyone" on, a denied guest is banned like a removed one,
     // which also pauses guest auto-admit for new guest ids.
     const next = {
       ...(pending.guest && state.settings?.skipLobby
-        ? recordRemovedGuest(
-            blocked,
-            pending.accountId ?? targetId,
-            Date.parse(now),
-            true
-          )
+        ? recordRemovedGuest(blocked, accountId, nowMs, true)
         : blocked),
       waiting,
     };
@@ -414,15 +405,14 @@ function decideParticipant(
     });
   }
 
-  if (state.budget) state = startRoomBudget(state, token, Date.parse(now));
+  if (state.budget) state = startRoomBudget(state, token, nowMs);
   const role = pending.role;
   if (!role) return denied(state, 'awaiting_admission', requestId);
   const capacityError = roomCapacityError(state, token, targetId, role);
   if (capacityError) return denied(state, capacityError);
-  state = startRoomBudget(state, token, Date.parse(now));
+  state = startRoomBudget(state, token, nowMs);
   const admittedKind =
     pending.participantKind ?? (pending.guest ? 'guest' : 'member');
-  const admittedId = pending.accountId ?? targetId;
   const person: MeetRealtimePresence = {
     ...(pending.canManageParticipants ? { canManageParticipants: true } : {}),
     ...(pending.guest ? { guest: true as const } : {}),
@@ -445,8 +435,8 @@ function decideParticipant(
           displayName: stripLegacyGuestSuffix(pending.displayName),
           joinedAt: now,
           ...(admittedKind === 'member'
-            ? { userId: admittedId }
-            : { guestId: admittedId }),
+            ? { userId: accountId }
+            : { guestId: accountId }),
         })
       : undefined;
   const next: MeetRoomSnapshot = {
@@ -508,6 +498,7 @@ function decideParticipant(
             },
           ]
         : []),
+      ...sameRoomAudioAdmissionDirect(next, targetId, features.sameRoomAudio),
       ...(next.quizArena
         ? [
             {

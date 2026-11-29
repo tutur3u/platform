@@ -7,6 +7,7 @@
  */
 export const MEET_CLASS_ATTENDANCE_ENV = 'MEET_CLASS_ATTENDANCE_ENABLED';
 export const MEET_CLASS_TIMER_ENV = 'MEET_CLASS_TIMER_ENABLED';
+export const MEET_SAME_ROOM_AUDIO_ENV = 'MEET_SAME_ROOM_AUDIO_ENABLED';
 export const MEET_ATTENDANCE_RETENTION_ENV =
   'MEET_ATTENDANCE_RETENTION_VERIFIED';
 export const MEET_ATTENDANCE_RETENTION_JOB_ID = 'meet-attendance-retention';
@@ -20,6 +21,7 @@ export type MeetClassFeatureEnv = object | null | undefined;
 export type MeetClassFeatures = {
   attendance: boolean;
   timer: boolean;
+  sameRoomAudio?: boolean;
 };
 
 function runtimeProcessEnv(): MeetClassFeatureEnv {
@@ -60,11 +62,16 @@ export function meetClassTimerEnabled(env?: MeetClassFeatureEnv) {
   return flagEnabled(env, MEET_CLASS_TIMER_ENV);
 }
 
+export function meetSameRoomAudioEnabled(env?: MeetClassFeatureEnv) {
+  return flagEnabled(env, MEET_SAME_ROOM_AUDIO_ENV);
+}
+
 export function meetClassFeatures(
   env?: MeetClassFeatureEnv
 ): MeetClassFeatures {
   return {
     attendance: meetClassAttendanceEnabled(env),
     timer: meetClassTimerEnabled(env),
+    ...(meetSameRoomAudioEnabled(env) ? { sameRoomAudio: true } : {}),
   };
 }

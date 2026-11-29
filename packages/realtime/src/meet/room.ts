@@ -23,6 +23,11 @@ import {
   type RoomRecording,
   recordingMessage,
 } from './room-recording';
+import {
+  type MeetSameRoomAudioGroup,
+  removeParticipantFromSameRoomGroups,
+  sameRoomAudioStateMessage,
+} from './room-same-room-audio';
 import type { RoomAttachment } from './room-service';
 import type { RoomUsage } from './room-usage';
 import type { TranscriptionRoomState } from './transcription';
@@ -89,6 +94,10 @@ export interface MeetRoomSnapshot
   lastNavigationAt?: Record<string, number>;
   /** Sender user id -> last relayed follow stop (epoch ms). */
   lastNavigationStopAt?: Record<string, number>;
+  /** Opt-in same-room audio groups (behind MEET_SAME_ROOM_AUDIO_ENABLED). */
+  sameRoomAudioGroups?: MeetSameRoomAudioGroup[];
+  /** Sender user id -> last accepted same-room audio command (epoch ms). */
+  lastSameRoomAudioAt?: Record<string, number>;
   retiredTracks?: Record<string, true>;
   retiredSessions?: Record<string, true>;
   presence: Record<string, MeetRealtimePresence>;
@@ -260,8 +269,15 @@ export function releaseParticipant(
   delete lastNavigationAt[userId];
   const lastNavigationStopAt = { ...state.lastNavigationStopAt };
   delete lastNavigationStopAt[userId];
+  const lastSameRoomAudioAt = { ...state.lastSameRoomAudioAt };
+  delete lastSameRoomAudioAt[userId];
   delete presence[userId];
   delete waiting[userId];
+  const sameRoomRemoval = removeParticipantFromSameRoomGroups(
+    state.sameRoomAudioGroups,
+    userId,
+    presence
+  );
 
   const tracks = Object.fromEntries(
     Object.entries(state.tracks).filter(([, track]) => track.userId !== userId)
@@ -277,6 +293,10 @@ export function releaseParticipant(
     lastReactionAt,
     ...(state.lastNavigationAt ? { lastNavigationAt } : {}),
     ...(state.lastNavigationStopAt ? { lastNavigationStopAt } : {}),
+    ...(state.lastSameRoomAudioAt ? { lastSameRoomAudioAt } : {}),
+    ...(sameRoomRemoval.changed
+      ? { sameRoomAudioGroups: sameRoomRemoval.groups }
+      : {}),
     retiredSessions: Object.fromEntries(
       Object.entries(state.retiredSessions ?? {}).filter(
         ([key]) => !key.startsWith(`${encodeURIComponent(userId)}:`)
@@ -317,6 +337,9 @@ export function releaseParticipant(
       meetPresenceMessage(next, roomId),
       recordingMessage(next),
       { stage: next.stage, type: 'stage' },
+      ...(features.sameRoomAudio && sameRoomRemoval.changed
+        ? [sameRoomAudioStateMessage(sameRoomRemoval.groups)]
+        : []),
     ],
     toManagers: [meetAdmissionPendingMessage(next)],
   });

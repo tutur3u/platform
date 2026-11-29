@@ -76,6 +76,22 @@ export {
   MEET_NAVIGATION_REQUEST_INTERVAL_MS,
   MEET_NAVIGATION_UPDATE_INTERVAL_MS,
 } from './room-navigation';
+export {
+  applySameRoomAudioCommand,
+  MEET_SAME_ROOM_AUDIO_ENV,
+  MEET_SAME_ROOM_CODE_PATTERN,
+  MEET_SAME_ROOM_COMMAND_INTERVAL_MS,
+  MEET_SAME_ROOM_MAX_GROUPS,
+  MEET_SAME_ROOM_MAX_MEMBERS,
+  type MeetSameRoomAudioGroup,
+  meetSameRoomCodeSchema,
+  normalizeSameRoomCode,
+  pruneSameRoomAudioGroups,
+  removeParticipantFromSameRoomGroups,
+  type SameRoomAudioServerMessage,
+  sameRoomAudioClientMessages,
+  sameRoomAudioStateMessage,
+} from './room-same-room-audio';
 export type { MeetRealtimeScope } from './permissions';
 export type {
   AttendanceInterval,
@@ -146,6 +162,7 @@ export {
   meetClassAttendanceEnabled,
   meetClassFeatures,
   meetClassTimerEnabled,
+  meetSameRoomAudioEnabled,
 } from './class-features';
 export type { ClassTimer, ClassTimerStatus } from './class-timer';
 export {
