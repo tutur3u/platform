@@ -25,7 +25,7 @@ test('Worlds Labs production inventory uses a restricted manual workflow', () =>
     "github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')"
   );
   assert.equal(job.environment, 'worlds-labs-readonly-production');
-  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(job['runs-on'], ['self-hosted', 'tuturuuu-protected']);
   assert.equal(job['timeout-minutes'], 10);
   assert.deepEqual(job.permissions, { contents: 'read', 'id-token': 'write' });
   assert.doesNotMatch(
@@ -33,8 +33,8 @@ test('Worlds Labs production inventory uses a restricted manual workflow', () =>
     /PRODUCTION_DB_PASSWORD|SUPABASE_ACCESS_TOKEN|R2_BACKUP_/
   );
 
-  const [checkout, setup, runner, upload] = job.steps;
-  assert.equal(job.steps.length, 4);
+  const [checkout, setup, psql, runner, upload] = job.steps;
+  assert.equal(job.steps.length, 5);
   assert.equal(
     checkout.uses,
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -48,6 +48,7 @@ test('Worlds Labs production inventory uses a restricted manual workflow', () =>
     'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
   );
   assert.equal(setup.with['package-manager-cache'], false);
+  assert.equal(psql.run, 'psql --version');
   assert.equal(runner.run, 'node scripts/worlds/run-readonly-inventory.mjs');
   assert.equal(runner.env.INVENTORY_ACK_ID, '${{ inputs.ack_id }}');
   assert.equal(

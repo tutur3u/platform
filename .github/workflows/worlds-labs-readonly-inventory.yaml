@@ -22,7 +22,7 @@ concurrency:
 jobs:
   readonly-inventory:
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tuturuuu-protected]
     timeout-minutes: 10
     environment: worlds-labs-readonly-production
     permissions:
@@ -37,6 +37,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check PostgreSQL client availability
+        run: psql --version
       - name: Run read-only inventory
         run: node scripts/worlds/run-readonly-inventory.mjs
         env:

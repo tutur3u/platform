@@ -37,9 +37,15 @@ test('dispatch uses the protected main environment and uses a scoped Actions tok
   });
   assert.equal(signoff.concurrency['cancel-in-progress'], false);
 
-  const [checkout, validate, publish, artifact] = signoff.steps;
+  const [checkout, setupNode, validate, publish, artifact] = signoff.steps;
   assert.equal(checkout.with.ref, '${{ github.sha }}');
   assert.equal(checkout.with['persist-credentials'], false);
+  assert.equal(setupNode.name, 'Use Node.js 24');
+  assert.match(setupNode.uses, /^actions\/setup-node@[0-9a-f]{40}$/);
+  assert.deepEqual(setupNode.with, {
+    'node-version': 24,
+    'package-manager-cache': false,
+  });
   assert.match(validate.run, /node scripts\/ci\/release-bot-signoff\.js/);
   assert.doesNotMatch(JSON.stringify(workflow), /secrets\./);
   assert.match(publish.with.script, /publishSignoff\(github,/);

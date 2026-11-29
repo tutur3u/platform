@@ -66,6 +66,16 @@ function existingPins() {
   return pins;
 }
 
+test('shared-secret-write routes staging to Ubuntu and production to the protected runner', () => {
+  const workflow = readWorkflow('shared-secret-write.yaml', { raw: true });
+  const staging = JSON.stringify(['ubuntu-latest']);
+  const production = JSON.stringify(['self-hosted', 'tuturuuu-protected']);
+  assert.equal(
+    workflow.jobs.write['runs-on'],
+    `\${{ fromJSON(inputs.environment == 'production' && '${production}' || '${staging}') }}`
+  );
+});
+
 for (const [file, spec] of Object.entries(WORKFLOWS)) {
   const text = readFileSync(join(workflowsDir, file), 'utf8');
   const workflow = readWorkflow(file, { raw: true });
@@ -85,7 +95,10 @@ for (const [file, spec] of Object.entries(WORKFLOWS)) {
   });
 
   test(`${file}: main only, protected environment, read-only token`, () => {
-    assert.equal(job.if, "github.ref == 'refs/heads/main'");
+    assert.equal(
+      job.if,
+      "github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'"
+    );
     assert.equal(job.environment, spec.environment);
     assert.deepEqual(workflow.permissions, { contents: 'read' });
     assert.equal(job.permissions, undefined);

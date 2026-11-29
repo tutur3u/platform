@@ -421,12 +421,12 @@ jobs:
   deploy:
     name: Migrate production database
     timeout-minutes: 85
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tuturuuu-protected]
     # Production dispatch only. A staging success may still evaluate
     # prerequisites, but it cannot open this environment or run db push.
     environment: supabase-production-migrations
     needs: [evaluate-prerequisites]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.user_ok_record_id != '' && inputs.migration_patch_id != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true' && inputs.list_only != true
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.user_ok_record_id != '' && inputs.migration_patch_id != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true' && inputs.list_only != true
     permissions:
       contents: read
       deployments: write
@@ -438,6 +438,12 @@ jobs:
         with:
           ref: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
           persist-credentials: false
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       # Lane lock and stop fence for production schema changes: enforce mode
       # skips db push when the database lane is held or superseded and waits
@@ -541,9 +547,9 @@ jobs:
     name: List production migration versions
     # Read-only dispatch from main. Opens the existing environment only to
     # read the same project binding as the apply job. Records no migration marker.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only == true }}
+    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only == true }}
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tuturuuu-protected]
     environment: supabase-production-migrations
     permissions:
       contents: read
@@ -554,6 +560,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Setup Supabase CLI
         uses: ./.github/actions/setup-supabase-cli-with-retry

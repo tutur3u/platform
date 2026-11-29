@@ -27,7 +27,7 @@ jobs:
       github.repository == 'tutur3u/platform' &&
       github.ref == 'refs/heads/main' &&
       github.run_attempt == '1'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tuturuuu-protected]
     timeout-minutes: 10
     environment: release-bot-signoff
     permissions:
@@ -45,6 +45,12 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci
 
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Validate exact commit and recompute description
         id: validate
         env:

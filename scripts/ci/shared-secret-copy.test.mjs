@@ -69,7 +69,7 @@ for (const [name, spec] of Object.entries(JOBS)) {
   test(`${name}: production branch only, its environment, no job-wide credentials`, () => {
     assert.equal(
       job.if,
-      `github.ref == 'refs/heads/production' && ${spec.when}`
+      `github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/production' && ${spec.when}`
     );
     assert.equal(job.environment, spec.environment);
     assert.equal(job.permissions, undefined);

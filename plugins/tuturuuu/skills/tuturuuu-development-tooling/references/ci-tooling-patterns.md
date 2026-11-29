@@ -830,6 +830,11 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   host labels after same-repository ID/name checks. Unset or invalid values and
   forks stay hosted. Run `self-hosted-policy.js` and its negative controls;
   registration, variable activation and runtime qualification remain separate.
+- Protected production runner exceptions in `self-hosted-policy.js` match
+  individual workflow jobs, dispatch admission, the full repository and ref
+  condition, and the exact route. The Supabase prerequisite evaluator stays
+  hosted on `workflow_run`. Update the exception and its negative controls
+  together when a reviewed runner route or admission condition changes.
 - Test and Type Check gate every job on non-draft status as well as label
   admission. Keep readiness and draft-conversion triggers together; preserve
   the App label event and required security classification. Verify with

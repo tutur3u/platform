@@ -156,7 +156,11 @@ function requestWithCurl(config, path, profile, payload) {
             'POST',
             '--header',
             'Content-Profile: public',
-            '--json',
+            '--header',
+            'Content-Type: application/json',
+            '--header',
+            'Accept: application/json',
+            '--data-binary',
             '@-',
           ]
         : []),

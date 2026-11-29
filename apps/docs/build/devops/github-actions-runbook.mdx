@@ -38,6 +38,28 @@ this does not establish complete runtime-token isolation.
 
 ## Production migration dispatch
 
+### Protected runners for small production jobs
+
+The `tuturuuu-protected` runner label targets the dedicated macOS ARM64 pool.
+Restrict that pool to the reviewed workflow paths and trusted branch refs in
+the runner group settings. Use one-job runner isolation so production
+credentials and workspace files cannot carry across jobs. Review runner
+routing with Hydrogen before landing changes.
+
+The runner policy allowlists individual jobs by workflow, dispatch trigger,
+repository, ref, full job condition, and runner labels. In
+`supabase-production.yaml`, only the hosted prerequisite evaluator uses
+`workflow_run`. The secret writer selects the protected pool for
+`production` and GitHub-hosted Ubuntu for `staging`. Run
+`node --test scripts/ci/self-hosted-policy.test.js` after routing changes.
+
+Keep Git, Bash, curl, GitHub CLI, OpenSSL and the PostgreSQL client on the
+runner service PATH. Grant admission and migration recovery use GitHub CLI.
+Recovery and Worlds Labs inventory require `psql`. The workflows install
+Node.js 24 where needed and the migration jobs use the pinned Supabase CLI
+setup action. Confirm the tools through the runner service account before
+enabling the pool.
+
 In the promotion of `12e368849d`, Web code that depended on new database
 objects went live before the migrations applied. In
 `supabase-production.yaml`, the `workflow_run` trigger evaluates prerequisites

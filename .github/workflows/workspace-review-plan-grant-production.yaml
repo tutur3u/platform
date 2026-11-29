@@ -81,7 +81,7 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       github.ref_protected &&
       github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tuturuuu-protected]
     timeout-minutes: 5
     environment: supabase-production-migrations
     concurrency:
@@ -103,6 +103,7 @@ jobs:
             refs/heads/main) ;;
             *) exit 1 ;;
           esac
+          command -v gh >/dev/null
           for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
             [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
             trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
@@ -113,6 +114,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check curl availability
+        shell: bash
+        run: curl --version
       - name: Check conflicts, apply once and verify the effective tier
         env:
           DRY_RUN: ${{ inputs.dry_run }}

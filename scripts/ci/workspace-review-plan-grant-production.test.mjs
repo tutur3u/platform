@@ -82,6 +82,8 @@ test('workflow is dispatch-only, protects production and defaults to dry run', (
   assert.equal(config.dry_run.default, true);
   assert.deepEqual(Object.keys(workflow.jobs), ['admit', 'grant']);
   const { admit, grant: job } = workflow.jobs;
+  assert.equal(admit['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(job['runs-on'], ['self-hosted', 'tuturuuu-protected']);
   assert.equal(job.needs, 'admit');
   assert.ok(!Object.hasOwn(admit, 'environment'));
   assert.doesNotMatch(JSON.stringify(admit), /secrets\W+PRODUCTION_/u);
@@ -103,7 +105,9 @@ test('workflow is dispatch-only, protects production and defaults to dry run', (
     ref: '${{ github.sha }}',
     'persist-credentials': false,
   });
-  assert.deepEqual(job.steps[2].env, {
+  assert.equal(job.steps[2].with['node-version'], 24);
+  assert.equal(job.steps[3].run, 'curl --version');
+  assert.deepEqual(job.steps[4].env, {
     DRY_RUN: '${{ inputs.dry_run }}',
     PRODUCTION_SUPABASE_URL: '${{ secrets.PRODUCTION_SUPABASE_URL }}',
     PRODUCTION_SUPABASE_SECRET_KEY:
