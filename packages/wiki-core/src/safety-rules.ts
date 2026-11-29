@@ -1,11 +1,26 @@
-function hostRule(matches: (host: string) => boolean) {
+export type HostTokenCache = {
+  lowercase: string;
+  hosts?: string[];
+};
+
+function collectHosts(source: string): string[] {
+  // Tokenize before lowercasing to preserve ASCII span boundaries.
+  const hosts = source.match(/[a-z0-9.-]+/gi) ?? [];
+  for (let index = 0; index < hosts.length; index++) {
+    const token = hosts[index]!;
+    let end = token.length;
+    while (end > 0 && token[end - 1] === '.') end--;
+    hosts[index] = token.slice(0, end).toLowerCase();
+  }
+  return hosts;
+}
+
+function hostRule(needle: string, matches: (host: string) => boolean) {
   return {
-    test(source: string) {
-      for (const [token] of source.matchAll(/[a-z0-9.-]+/gi)) {
-        const host = token.toLowerCase().replace(/(?<!\.)\.+$/, '');
-        if (matches(host)) return true;
-      }
-      return false;
+    test(source: string, cache: HostTokenCache) {
+      if (!cache.lowercase.includes(needle)) return false;
+      cache.hosts ??= collectHosts(source);
+      return cache.hosts.some(matches);
     },
   };
 }
@@ -26,7 +41,7 @@ export const PUBLIC_SAFETY_RULES = [
     'developer home-directory path',
     /(?<![\w\][)}./-])\/(?:Users|home)\/(?!runner\b|user\b)[A-Za-z][\w.-]*\//,
   ],
-  ['tailnet hostname', hostRule((host) => host.endsWith('.ts.net'))],
+  ['tailnet hostname', hostRule('.ts.net', (host) => host.endsWith('.ts.net'))],
   [
     'tailnet address',
     /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/,
@@ -80,6 +95,7 @@ export const PUBLIC_ONLY_SAFETY_RULES = [
   [
     'staging host',
     hostRule(
+      'tutur3u.com',
       (host) =>
         stagingHosts.some(
           (parent) => host === parent || host.endsWith(`.${parent}`)

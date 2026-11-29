@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { wikiDocumentSchema } from './schema';
 import {
   HASHED_TERMS,
+  type HostTokenCache,
   MAX_TERM_WORDS,
   PUBLIC_ONLY_SAFETY_RULES,
   PUBLIC_SAFETY_RULES,
@@ -37,7 +38,10 @@ const additionalRules = [
     /(?:^|[^\w])(?:\/(?:Users|home)\/[^/\s]+|~\/|[A-Z]:\\Users\\[^\\\s]+)/i,
   ],
 ] as const;
-const rules = [
+const rules: readonly (readonly [
+  string,
+  { test(source: string, cache: HostTokenCache): boolean },
+])[] = [
   ...PUBLIC_SAFETY_RULES,
   ...PUBLIC_ONLY_SAFETY_RULES,
   ...additionalRules,
@@ -119,11 +123,11 @@ function hashNormalizedTerm(normalized: string): string {
 }
 
 function inspectTerms(
-  normalizedSource: string,
+  lowercaseSource: string,
   report: (rule: string) => void,
   cache: Map<string, string | undefined>
 ) {
-  const words = normalizedSource.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const words = lowercaseSource.match(/[a-z0-9]+/g) ?? [];
   function labelOf(value: string) {
     if (cache.has(value)) return cache.get(value);
     const label = hashedLookup.get(hashNormalizedTerm(value));
@@ -230,11 +234,12 @@ export function scanPublicSafety(
   }
   function inspect(value: string, location: string) {
     const normalized = normalizeSafetyText(value);
+    const hostCache: HostTokenCache = { lowercase: normalized.toLowerCase() };
     for (const [rule, pattern] of rules)
-      if (pattern.test(normalized)) report(rule, location);
+      if (pattern.test(normalized, hostCache)) report(rule, location);
     if (hasSecretAssignment(normalized)) report('secret assignment', location);
     if (hasPrivateIpv6(normalized)) report('private network address', location);
-    inspectTerms(normalized, (rule) => report(rule, location), cache);
+    inspectTerms(hostCache.lowercase, (rule) => report(rule, location), cache);
   }
   function attrs(
     attributes: Record<string, unknown> | undefined,
