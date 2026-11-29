@@ -53,6 +53,12 @@ History shows a line diff and restores old content as a new revision.
 The move RPC rejects overlapping destination ancestors. Regression coverage
 lives in `apps/database/supabase/tests/wiki-page-write-repair.sql`.
 
+Import previews use the same live-parent rule as apply. A new or archived
+child with an archived parent reports `parent_missing` unless the batch
+explicitly restores the parent. Automatic parent creation only fills missing
+paths. The route regression is covered in
+`apps/web/src/app/api/v1/workspaces/[wsId]/wiki/import-journey.test.ts`.
+
 ## Public share links
 
 Space managers create, copy, regenerate and revoke links in the Wiki share dialog.

@@ -77,8 +77,12 @@ export function planWikiImport(
       page_id: current?.id ?? null,
       revision: current?.revision ?? null,
     };
-    // The put RPC checks the parent when inserting a new path.
-    if (!current && parent && !live.has(parent)) {
+    // Creating or restoring a page requires a live parent.
+    if (
+      (!current || current.archived_at !== null) &&
+      parent &&
+      !live.has(parent)
+    ) {
       if (
         !page.create_parents ||
         parents.some((ancestor) => byPath.has(ancestor) && !live.has(ancestor))
