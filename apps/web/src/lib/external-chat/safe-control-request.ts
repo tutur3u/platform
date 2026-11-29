@@ -36,6 +36,7 @@ export function isBlockedExternalChatAddress(address: string) {
     allowMappedPublicIpv4: true,
     allowNat64PublicIpv4: true,
     allowProtocolAnycast: true,
+    failClosedOnNonIp: true,
   });
 }
 

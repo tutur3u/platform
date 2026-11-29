@@ -149,6 +149,25 @@ require that a redirect never reaches its destination. Provider and production
 acceptance remain separate from this local check. See the
 [Workers Request reference](https://developers.cloudflare.com/workers/runtime-apis/request/).
 
+### Fetching public URLs
+
+Use `@tuturuuu/utils/public-fetch/server` for Web and Infrastructure server code
+that reads user-supplied public URLs. The helper checks each URL before dispatch,
+handles redirects manually, and bounds response reads. Node resolves all
+addresses, rejects the entire answer when any address is forbidden, and pins the
+vetted addresses to the Undici connection. On Workers, use the runtime's native
+fetch. Undici's TLS path requires ALPN options that workerd does not implement.
+
+Keep `global_fetch_strictly_public` set on every Worker using the helper. Hosted
+Cloudflare uses public Internet routing for global fetch with this flag. Local
+workerd does not enforce the hosted routing policy, and the application does not
+pin the address selected by native fetch. Managed cron reports endpoint redirect
+statuses without following them or forwarding their request headers.
+
+Run `bun run --cwd packages/utils test:workerd` to check the fetchers with their
+app compatibility dates. The regression suite intercepts outbound requests so it
+runs offline. The same test runs before both apps' Cloudflare artifact builds.
+
 ## basePath readiness
 
 Each app must serve both its subdomain and `tuturuuu.com/<app>` from the same

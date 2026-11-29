@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const network = vi.hoisted(() => ({ fetch: vi.fn<typeof fetch>() }));
+
 const mocks = vi.hoisted(() => ({
   lookup: vi.fn(),
 }));
@@ -8,22 +10,25 @@ vi.mock('node:dns/promises', () => ({
   lookup: (...args: unknown[]) => mocks.lookup(...args),
 }));
 
+vi.mock('undici', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  fetch: network.fetch,
+}));
+
 import { fetchZaloPersonalAttachment } from './zalo-personal-attachment';
 
 const userAgent = 'attachment-test-agent';
 
 describe('fetchZaloPersonalAttachment destination regressions', () => {
-  const fetchSpy = vi.fn<typeof fetch>();
+  const fetchSpy = network.fetch;
 
   beforeEach(() => {
     mocks.lookup.mockReset();
     fetchSpy.mockReset();
     fetchSpy.mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
-    vi.stubGlobal('fetch', fetchSpy);
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

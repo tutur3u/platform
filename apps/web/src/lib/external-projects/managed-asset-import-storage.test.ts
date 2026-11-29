@@ -19,14 +19,15 @@ vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
 vi.mock('@tuturuuu/utils/uuid-helper', () => ({
   generateRandomUUID: mocks.uuid,
 }));
-vi.mock('undici', () => ({ fetch: mocks.fetch }));
-vi.mock('./managed-asset-url-policy', () => ({
-  closeManagedAssetDispatcher: vi.fn(async () => {}),
-  createManagedAssetPinnedDispatcher: vi.fn(() => ({})),
-  resolveSafeManagedAssetAddress: vi.fn(async () => ({
-    address: '203.0.113.10',
-    family: 4,
-  })),
+vi.mock('undici', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('undici')>()),
+  fetch: mocks.fetch,
+}));
+vi.mock('@tuturuuu/utils/public-fetch/server', () =>
+  vi.importActual('../../../../../packages/utils/src/public-fetch/server')
+);
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
 }));
 vi.mock('./cache', () => ({
   invalidateWorkspaceExternalProjectCache: vi.fn(async () => {}),

@@ -4,12 +4,10 @@ import crypto from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { listEnabledManagedCronDomains } from './domain-repository';
 import {
-  closeManagedCronDispatcher,
+  fetchManagedCronEndpoint,
+  isManagedCronTimeout,
   type ManagedCronFetch,
   type ManagedCronNetworkDependencies,
-  type ResolvedManagedCronNetworkDependencies,
-  resolveManagedCronNetwork,
-  resolveSafeManagedCronAddress,
 } from './network';
 import { callManagedCronRpc, ensureRpcArray } from './rpc';
 import {
@@ -18,6 +16,7 @@ import {
   MANAGED_CRON_MAX_RESPONSE_CHARS,
   type ManagedCronHeaderConfig,
   type ManagedCronHttpMethod,
+  parseManagedCronHeaderConfig,
   resolveManagedCronRequestHeaders,
   validateManagedCronEndpointUrl,
 } from './validation';
@@ -79,10 +78,10 @@ export async function processDueManagedCronJobs({
   network?: ManagedCronNetworkDependencies;
   runnerId?: string;
 } = {}): Promise<ManagedCronProcessSummary> {
-  const requestNetwork = resolveManagedCronNetwork({
+  const requestNetwork = {
     ...network,
     ...(fetchImpl ? { fetchImpl } : {}),
-  });
+  };
   const [allowedDomains, jobs] = await Promise.all([
     listEnabledManagedCronDomains(),
     claimDueManagedCronJobs({ limit, runnerId }),
@@ -131,10 +130,10 @@ export async function runExternalManagedCronJobNow({
   runnerId?: string;
   wsId: string;
 }): Promise<ManagedCronRunNowResult | null> {
-  const requestNetwork = resolveManagedCronNetwork({
+  const requestNetwork = {
     ...network,
     ...(fetchImpl ? { fetchImpl } : {}),
-  });
+  };
   const rows = await callManagedCronRpc<
     Array<
       Omit<ManagedCronJobRow, 'headers_config'> & {
@@ -153,7 +152,7 @@ export async function runExternalManagedCronJobNow({
 
   const job: ManagedCronJobRow = {
     ...row,
-    headers_config: parseHeaderConfig(row.headers_config),
+    headers_config: parseManagedCronHeaderConfig(row.headers_config),
   };
   const allowedDomains = await listEnabledManagedCronDomains();
   const result = await executeManagedCronJob({
@@ -204,7 +203,7 @@ async function claimDueManagedCronJobs({
     }
   >(rows).map((row): ManagedCronJobRow => ({
     ...row,
-    headers_config: parseHeaderConfig(row.headers_config),
+    headers_config: parseManagedCronHeaderConfig(row.headers_config),
   }));
 }
 
@@ -215,7 +214,7 @@ async function executeManagedCronJob({
 }: {
   allowedDomains: string[];
   job: ManagedCronJobRow;
-  network: ResolvedManagedCronNetworkDependencies;
+  network: ManagedCronNetworkDependencies;
 }): Promise<ManagedCronExecutionResult> {
   const startTime = new Date();
   const validation = validateManagedCronEndpointUrl(
@@ -254,52 +253,31 @@ async function executeManagedCronJob({
   const maxAttempts = job.retry_count + 1;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const abortController = new AbortController();
-    const timeout = setTimeout(() => abortController.abort(), job.timeout_ms);
-
     try {
-      const requestUrl = new URL(validation.url);
-      const address = await resolveSafeManagedCronAddress(
-        requestUrl,
-        network.resolveHost
-      );
-      const dispatcher = network.createDispatcher(address);
-      let response: Response;
-      let text: string;
+      const { ok, status, text } = await fetchManagedCronEndpoint({
+        url: validation.url,
+        headers,
+        method: job.http_method,
+        timeoutMs: job.timeout_ms,
+        dependencies: network,
+      });
 
-      try {
-        response = await network.fetchImpl(requestUrl, {
-          cache: 'no-store',
-          dispatcher,
-          headers,
-          method: job.http_method,
-          redirect: 'manual',
-          signal: abortController.signal,
-        });
-        text = await readBoundedResponseText(
-          response,
-          MANAGED_CRON_MAX_RESPONSE_CHARS
-        );
-      } finally {
-        await closeManagedCronDispatcher(dispatcher);
-      }
-
-      if (response.ok || attempt === maxAttempts) {
+      if (ok || attempt === maxAttempts) {
         const endTime = new Date();
         return {
           durationMs: endTime.getTime() - startTime.getTime(),
           endTime,
-          error: response.ok ? null : `HTTP ${response.status}`,
-          httpStatus: response.status,
-          response: text.slice(0, MANAGED_CRON_MAX_RESPONSE_CHARS),
+          error: ok ? null : `HTTP ${status}`,
+          httpStatus: status,
+          response: text,
           startTime,
-          status: response.ok ? 'success' : 'failed',
+          status: ok ? 'success' : 'failed',
           url: validation.url,
         };
       }
     } catch (error) {
       lastError = error;
-      const isTimeout = isAbortError(error);
+      const isTimeout = isManagedCronTimeout(error);
       if (attempt === maxAttempts) {
         const endTime = new Date();
         return {
@@ -313,8 +291,6 @@ async function executeManagedCronJob({
           url: validation.url,
         };
       }
-    } finally {
-      clearTimeout(timeout);
     }
 
     await sleep(RETRY_DELAY_MS);
@@ -414,53 +390,4 @@ function buildConfigurationError({
     status: 'configuration_error',
     url,
   };
-}
-
-async function readBoundedResponseText(response: Response, maxChars: number) {
-  if (!response.body) return (await response.text()).slice(0, maxChars);
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const maxBytes = maxChars * 4;
-  let text = '';
-  let bytes = 0;
-
-  try {
-    while (text.length < maxChars && bytes < maxBytes) {
-      const { done, value } = await reader.read();
-      if (done || !value) break;
-      const remainingBytes = maxBytes - bytes;
-      const slice =
-        value.byteLength > remainingBytes
-          ? value.subarray(0, remainingBytes)
-          : value;
-      bytes += slice.byteLength;
-      text += decoder.decode(slice, { stream: true });
-    }
-    text += decoder.decode();
-    return text.slice(0, maxChars);
-  } finally {
-    await reader.cancel().catch(() => null);
-  }
-}
-
-function isAbortError(error: unknown) {
-  return (
-    error instanceof Error &&
-    (error.name === 'AbortError' || /aborted|abort/iu.test(error.message))
-  );
-}
-
-function parseHeaderConfig(
-  value: ManagedCronHeaderConfig[] | string | null
-): ManagedCronHeaderConfig[] {
-  if (Array.isArray(value)) return value;
-  if (!value) return [];
-
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? (parsed as ManagedCronHeaderConfig[]) : [];
-  } catch {
-    return [];
-  }
 }

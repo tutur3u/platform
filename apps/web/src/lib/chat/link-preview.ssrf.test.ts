@@ -211,10 +211,11 @@ describe('chat link preview destination regressions', () => {
     }
   );
 
-  it('enforces the redirect hop limit', async () => {
+  it('enforces the redirect hop limit and cancels each redirect body', async () => {
+    const cancel = vi.fn();
     const fetchImpl: PreviewFetch = vi.fn(
       async () =>
-        new Response(null, {
+        new Response(new ReadableStream({ cancel }), {
           headers: { location: 'https://loop.example/next' },
           status: 302,
         })
@@ -232,6 +233,7 @@ describe('chat link preview destination regressions', () => {
     ).rejects.toThrow('preview_redirect_limit');
 
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(cancel).toHaveBeenCalledTimes(3);
   });
 
   it('caps streamed HTML size and cancels oversized response bodies', async () => {

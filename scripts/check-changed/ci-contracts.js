@@ -248,8 +248,29 @@ function seoContractStep(files) {
   });
 }
 
+function publicFetchWorkerStep(files) {
+  const inputs = [
+    /^packages\/utils\/(?:package\.json|src\/(?:public-fetch\/server|public-url-policy|read-bounded-response)\.ts|test\/public-fetch-workerd\.test\.mjs)$/,
+    /^packages\/ai\/src\/chat-sdk\/zalo-personal-attachment\.ts$/,
+    /^apps\/(?:admin|web)\/src\/lib\/(?:ai-agents\/external-chat-attachments\.ts|chat\/link-preview\.ts|managed-cron\/|external-projects\/managed-asset-)/,
+    /^apps\/(?:admin\/void\.config\.ts|web\/cloudflare(?:\.config\.ts|\/vinext\/.*workers-fetch.*\.ts))$/,
+    /^\.github\/workflows\/(?:infrastructure-cloudflare|web-vinext-families-build)\.yaml$/,
+    /^scripts\/check-changed\/ci-contracts\.js$/,
+    /^bun\.lock$/,
+  ];
+  if (!files.some((file) => inputs.some((pattern) => pattern.test(file))))
+    return null;
+  return vitestStep({
+    id: 'vitest:public-fetch-workerd',
+    label: 'public fetch in workerd',
+    cwd: 'packages/utils',
+    tests: ['test/public-fetch-workerd.test.mjs'],
+  });
+}
+
 function selectedVitestContracts(files, context) {
   return [
+    publicFetchWorkerStep(files),
     featureFlagCatalogStep(files, context),
     seoContractStep(files),
   ].filter(Boolean);

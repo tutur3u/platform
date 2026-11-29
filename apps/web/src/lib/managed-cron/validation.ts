@@ -307,3 +307,17 @@ function isBlockedHostname(hostname: string) {
     isPrivateOrReservedIp(hostname, { allowMappedPublicIpv4: true })
   );
 }
+
+export function parseManagedCronHeaderConfig(
+  value: ManagedCronHeaderConfig[] | string | null
+): ManagedCronHeaderConfig[] {
+  if (Array.isArray(value)) return value;
+  if (!value) return [];
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? (parsed as ManagedCronHeaderConfig[]) : [];
+  } catch {
+    return [];
+  }
+}

@@ -226,6 +226,8 @@ jobs:
         with:
           node-version: 24.22.0
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
+      - name: Test public fetch in workerd
+        run: bun run --cwd packages/utils test:workerd
       - name: Generate build metadata
         env:
           PLATFORM_BUILD_COMMIT_HASH: ${{ env.SOURCE_SHA }}

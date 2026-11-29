@@ -6,18 +6,16 @@ import { generateRandomUUID } from '@tuturuuu/utils/uuid-helper';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { ExternalProjectImportJob, Json } from '@tuturuuu/types';
-import { type Dispatcher, fetch as undiciFetch } from 'undici';
+import {
+  fetchPublicUrl,
+  type PublicFetchDependencies,
+} from '@tuturuuu/utils/public-fetch/server';
 import { invalidateWorkspaceExternalProjectCache } from './cache';
 import {
   MAX_MANAGED_ASSET_IMPORT_JOB_ASSETS,
   sanitizeManagedAssetImportFailureMessage,
 } from './managed-asset-import-limits';
-import {
-  closeManagedAssetDispatcher,
-  createManagedAssetPinnedDispatcher,
-  type ManagedAssetResolver,
-  resolveSafeManagedAssetAddress,
-} from './managed-asset-url-policy';
+import { ASSET_URL_VALIDATION } from './managed-asset-url-policy';
 import {
   MALFORMED_IMAGE_MESSAGE,
   sanitizeExternalProjectUpload,
@@ -51,111 +49,48 @@ function isAllowedContentType(value: string) {
   );
 }
 
-export interface ManagedAssetFetchDependencies {
-  createDispatcher?: typeof createManagedAssetPinnedDispatcher;
-  fetchImpl?: (
-    input: URL,
-    init: {
-      dispatcher: Dispatcher;
-      headers: Record<string, string>;
-      redirect: 'manual';
-      signal: AbortSignal;
-    }
-  ) => Promise<Pick<Response, 'body' | 'headers' | 'ok' | 'status'>>;
-  resolveHost?: ManagedAssetResolver;
-}
+export type ManagedAssetFetchDependencies = PublicFetchDependencies<
+  Record<string, string>
+>;
 
 export async function fetchManagedAsset(
   sourceUrl: string,
   dependencies: ManagedAssetFetchDependencies = {}
 ) {
-  let current = new URL(sourceUrl);
-  const createDispatcher =
-    dependencies.createDispatcher ?? createManagedAssetPinnedDispatcher;
-  const fetchImpl =
-    dependencies.fetchImpl ??
-    (undiciFetch as unknown as NonNullable<
-      ManagedAssetFetchDependencies['fetchImpl']
-    >);
-
-  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const address = await resolveSafeManagedAssetAddress(
-      current,
-      dependencies.resolveHost
-    );
-    const dispatcher = createDispatcher(address);
-
-    try {
-      const response = await fetchImpl(current, {
-        dispatcher,
-        headers: { Accept: 'image/*,audio/*,video/*,application/octet-stream' },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS),
-      });
-
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (!location || redirects === MAX_REDIRECTS) {
-          throw new Error('Asset source exceeded the redirect limit');
-        }
-        current = new URL(location, current);
-        continue;
-      }
-      if (!response.ok) {
-        throw new Error(`Asset source returned HTTP ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type') ?? '';
+  const {
+    bytes: buffer,
+    finalUrl,
+    headers,
+  } = await fetchPublicUrl(sourceUrl, {
+    validation: ASSET_URL_VALIDATION,
+    headers: { Accept: 'image/*,audio/*,video/*,application/octet-stream' },
+    maxRedirects: MAX_REDIRECTS,
+    maxBytes: MAX_IMPORT_BYTES,
+    timeoutMs: IMPORT_TIMEOUT_MS,
+    redirectError: 'Asset source exceeded the redirect limit',
+    statusError: (status) => `Asset source returned HTTP ${status}`,
+    tooLargeMessage: 'Asset exceeds the 25 MiB import limit',
+    readBody: (headers) => {
+      const contentType = headers.get('content-type') ?? '';
       if (!isAllowedContentType(contentType)) {
         throw new Error(
           `Unsupported asset content type: ${contentType || 'unknown'}`
         );
       }
-      const contentLength = Number(response.headers.get('content-length'));
-      if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES) {
-        throw new Error('Asset exceeds the 25 MiB import limit');
-      }
-
-      const buffer = await readLimitedAssetBody(response);
-      return {
-        buffer,
-        contentType: contentType.split(';')[0] ?? contentType,
-        finalUrl: current,
-      };
-    } finally {
-      await closeManagedAssetDispatcher(dispatcher);
-    }
-  }
-
-  throw new Error('Asset source exceeded the redirect limit');
-}
-
-async function readLimitedAssetBody(response: Pick<Response, 'body'>) {
-  if (!response.body) throw new Error('Asset source returned an empty body');
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_IMPORT_BYTES) {
-      await reader.cancel().catch(() => null);
-      throw new Error('Asset exceeds the 25 MiB import limit');
-    }
-    chunks.push(value);
-  }
-
-  if (total === 0) throw new Error('Asset source returned an empty body');
-  const buffer = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    buffer.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return buffer;
+      return true;
+    },
+    dependencies,
+    disposeDispatcher: async (dispatcher) => {
+      await dispatcher.destroy().catch(() => null);
+    },
+  });
+  if (buffer.byteLength === 0)
+    throw new Error('Asset source returned an empty body');
+  return {
+    buffer,
+    contentType: headers.get('content-type')?.split(';', 1)[0] ?? '',
+    finalUrl,
+  };
 }
 
 function safePathSegment(value: string, fallback: string) {

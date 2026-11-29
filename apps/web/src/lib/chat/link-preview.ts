@@ -1,37 +1,34 @@
 import 'server-only';
 
-import type { LookupAddress } from 'node:dns';
-import { lookup } from 'node:dns/promises';
-import net from 'node:net';
 import {
-  isBlockedLocalHostname,
-  isPrivateOrReservedIp,
-  normalizeIpLiteral,
-} from '@tuturuuu/utils/public-url-policy';
-import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
+  fetchPublicUrl,
+  type PinnedPublicFetch,
+  type PublicFetchDependencies,
+  type PublicHostResolver,
+  type PublicUrlValidation,
+  resolvePublicUrlRecords,
+} from '@tuturuuu/utils/public-fetch/server';
+import { isPrivateOrReservedIp } from '@tuturuuu/utils/public-url-policy';
 
 const MAX_HTML_BYTES = 256 * 1024;
 const PREVIEW_TIMEOUT_MS = 3500;
 
-export type PreviewFetch = (
-  input: URL,
-  init: {
-    cache: 'no-store';
-    dispatcher: Dispatcher;
-    headers: Record<string, string>;
-    redirect: 'manual';
-    signal: AbortSignal;
-  }
-) => Promise<Response>;
+type PreviewHeaders = Record<string, string>;
+export type PreviewFetch = PinnedPublicFetch<PreviewHeaders>;
+export type PreviewResolver = PublicHostResolver;
+export type PreviewFetchDependencies = PublicFetchDependencies<PreviewHeaders>;
 
-export type PreviewResolver = (hostname: string) => Promise<LookupAddress[]>;
-export type PreviewDispatcherFactory = (record: LookupAddress) => Dispatcher;
-
-export interface PreviewFetchDependencies {
-  createDispatcher: PreviewDispatcherFactory;
-  fetchImpl: PreviewFetch;
-  resolveHost: PreviewResolver;
-}
+const PREVIEW_VALIDATION: PublicUrlValidation = {
+  literalIpOptions: { allowMappedPublicIpv4: true },
+  resolvedIpOptions: { allowMappedPublicIpv4: true },
+  errors: {
+    scheme: 'preview_url_scheme_forbidden',
+    credentials: 'preview_url_credentials_forbidden',
+    port: 'preview_url_port_forbidden',
+    host: 'preview_url_host_forbidden',
+    dns: 'preview_url_network_forbidden',
+  },
+};
 
 export interface ChatLinkPreviewResult {
   description: string | null;
@@ -50,192 +47,63 @@ export function normalizeChatPreviewUrl(value: string) {
 export async function fetchChatLinkPreview(
   inputUrl: string
 ): Promise<ChatLinkPreviewResult> {
-  return fetchChatLinkPreviewWithDependencies(inputUrl, {
-    createDispatcher: createPinnedDispatcher,
-    fetchImpl: undiciFetch as unknown as PreviewFetch,
-    resolveHost: resolvePreviewHost,
-  });
+  return fetchChatLinkPreviewWithDependencies(inputUrl, {});
 }
 
 export async function fetchChatLinkPreviewWithDependencies(
   inputUrl: string,
   dependencies: PreviewFetchDependencies
 ): Promise<ChatLinkPreviewResult> {
-  let url = new URL(normalizeChatPreviewUrl(inputUrl));
+  const { bytes, finalUrl, headers } = await fetchPublicUrl(inputUrl, {
+    validation: PREVIEW_VALIDATION,
+    dependencies,
+    cache: 'no-store',
+    headers: {
+      Accept: 'text/html,application/xhtml+xml',
+      'User-Agent': 'Tuturuuu-Chat-LinkPreview/1.0',
+    },
+    maxRedirects: 2,
+    maxBytes: MAX_HTML_BYTES,
+    timeoutMs: PREVIEW_TIMEOUT_MS,
+    stripFragment: true,
+    truncate: true,
+    redirectError: 'preview_redirect_limit',
+    statusError: (status) => `preview_fetch_failed:${status}`,
+    readBody: isHtmlResponse,
+  });
 
-  for (let redirectCount = 0; redirectCount < 3; redirectCount += 1) {
-    const address = await resolveSafePreviewAddress(
-      url,
-      dependencies.resolveHost
-    );
-    const dispatcher = dependencies.createDispatcher(address);
-
-    try {
-      const response = await dependencies.fetchImpl(url, {
-        cache: 'no-store',
-        dispatcher,
-        headers: {
-          Accept: 'text/html,application/xhtml+xml',
-          'User-Agent': 'Tuturuuu-Chat-LinkPreview/1.0',
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(PREVIEW_TIMEOUT_MS),
-      });
-
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (!location) break;
-
-        url = new URL(location, url);
-        url = new URL(normalizeChatPreviewUrl(url.toString()));
-        continue;
-      }
-
-      if (!response.ok) {
-        throw new Error(`preview_fetch_failed:${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type') ?? '';
-      if (!contentType.toLowerCase().includes('text/html')) {
-        return {
-          description: null,
-          imageUrl: null,
-          siteName: url.hostname,
-          title: url.hostname,
-          url: url.toString(),
-        };
-      }
-
-      const html = await readLimitedText(response);
-      return parsePreviewHtml(html, url);
-    } finally {
-      await closeDispatcher(dispatcher);
-    }
+  if (!isHtmlResponse(headers)) {
+    return {
+      description: null,
+      imageUrl: null,
+      siteName: finalUrl.hostname,
+      title: finalUrl.hostname,
+      url: finalUrl.toString(),
+    };
   }
+  return parsePreviewHtml(new TextDecoder().decode(bytes), finalUrl);
+}
 
-  throw new Error('preview_redirect_limit');
+function isHtmlResponse(headers: Headers) {
+  return (
+    headers.get('content-type')?.toLowerCase().includes('text/html') ?? false
+  );
 }
 
 export async function resolveSafePreviewAddress(
   url: URL,
-  resolveHost: PreviewResolver = resolvePreviewHost
+  resolveHost?: PreviewResolver
 ) {
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('preview_url_scheme_forbidden');
-  }
-
-  if (url.username || url.password) {
-    throw new Error('preview_url_credentials_forbidden');
-  }
-
-  if (url.port === '0') {
-    throw new Error('preview_url_port_forbidden');
-  }
-
-  if (isBlockedHostname(url.hostname)) {
-    throw new Error('preview_url_host_forbidden');
-  }
-
-  const records = await resolveHost(url.hostname);
-  if (records.length === 0) {
-    throw new Error('preview_url_network_forbidden');
-  }
-
-  if (
-    records.some((record) =>
-      isPrivateOrReservedIp(record.address, {
-        allowMappedPublicIpv4: true,
-        failClosedOnNonIp: true,
-      })
-    )
-  ) {
-    throw new Error('preview_url_network_forbidden');
-  }
-
-  return records[0] as LookupAddress;
-}
-
-async function resolvePreviewHost(hostname: string) {
-  const ipLiteral = normalizeIpLiteral(hostname);
-  const ipVersion = net.isIP(ipLiteral);
-
-  if (ipVersion) {
-    return [
-      {
-        address: ipLiteral,
-        family: ipVersion,
-      },
-    ];
-  }
-
-  return lookup(hostname, { all: true, verbatim: true });
-}
-
-function isBlockedHostname(hostname: string) {
-  return isBlockedLocalHostname(hostname) || isPrivatePreviewIp(hostname);
+  const records = await resolvePublicUrlRecords(
+    url,
+    PREVIEW_VALIDATION,
+    resolveHost
+  );
+  return records[0];
 }
 
 export function isPrivatePreviewIp(value: string) {
   return isPrivateOrReservedIp(value, { allowMappedPublicIpv4: true });
-}
-
-function createPinnedDispatcher(record: LookupAddress) {
-  return new Agent({
-    connect: {
-      lookup: ((
-        _hostname: string,
-        options: { all?: boolean } | number | undefined,
-        callback: (
-          error: NodeJS.ErrnoException | null,
-          address: string | LookupAddress[],
-          family?: number
-        ) => void
-      ) => {
-        if (typeof options === 'object' && options?.all) {
-          callback(null, [record]);
-          return;
-        }
-        callback(null, record.address, record.family);
-      }) as never,
-    },
-  });
-}
-
-async function closeDispatcher(dispatcher: Dispatcher) {
-  await dispatcher.close().catch(() => null);
-}
-
-async function readLimitedText(response: Response) {
-  if (!response.body) return response.text();
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-
-  while (bytes < MAX_HTML_BYTES) {
-    const { done, value } = await reader.read();
-    if (done || !value) break;
-
-    const remaining = MAX_HTML_BYTES - bytes;
-    const chunk = value.length > remaining ? value.slice(0, remaining) : value;
-    chunks.push(chunk);
-    bytes += chunk.length;
-  }
-
-  await reader.cancel().catch(() => null);
-  return new TextDecoder().decode(concatChunks(chunks, bytes));
-}
-
-function concatChunks(chunks: Uint8Array[], totalLength: number) {
-  const output = new Uint8Array(totalLength);
-  let offset = 0;
-
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return output;
 }
 
 function parsePreviewHtml(html: string, url: URL): ChatLinkPreviewResult {

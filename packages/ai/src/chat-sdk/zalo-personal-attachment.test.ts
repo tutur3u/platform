@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const network = vi.hoisted(() => ({ fetch: vi.fn<typeof fetch>() }));
+
 const dnsMocks = vi.hoisted(() => ({
   lookup: vi.fn(),
 }));
@@ -8,33 +10,38 @@ vi.mock('node:dns/promises', () => ({
   lookup: (...args: unknown[]) => dnsMocks.lookup(...args),
 }));
 
+vi.mock('undici', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  fetch: network.fetch,
+}));
+
 import { fetchZaloPersonalAttachment } from './zalo-personal-attachment';
 
 const url = 'https://media.example.test/message-selected';
 const userAgent = 'attachment-test-agent';
 
 beforeEach(() => {
+  network.fetch.mockReset();
   dnsMocks.lookup.mockReset();
   dnsMocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('fetchZaloPersonalAttachment', () => {
   it('sends only the user agent and preserves the 30-second deadline', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = network.fetch.mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]))
+    );
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     const result = await fetchZaloPersonalAttachment({ url, userAgent });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const call = fetchMock.mock.calls[0];
     if (!call) throw new Error('expected_fetch');
-    expect(call[0]).toBe(url);
+    expect(call[0].toString()).toBe(url);
+    expect(call[1]).toHaveProperty('dispatcher');
     const headers = new Headers(call[1]?.headers);
     expect([...headers.keys()]).toEqual(['user-agent']);
     expect(headers.has('cookie')).toBe(false);
@@ -46,14 +53,16 @@ describe('fetchZaloPersonalAttachment', () => {
   });
 
   it('retains response-status rejection without reading the body', async () => {
-    const response = new Response(null, { status: 403 });
-    const getReader = vi.fn();
-    vi.spyOn(response, 'body', 'get').mockImplementation(getReader);
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response));
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel }, { highWaterMark: 0 });
+    const response = new Response(body, { status: 403 });
+    const getReader = vi.spyOn(body, 'getReader');
+    network.fetch.mockResolvedValue(response);
     await expect(
       fetchZaloPersonalAttachment({ url, userAgent })
     ).rejects.toThrow('zalo_personal_media_fetch_failed_403');
     expect(getReader).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it.each([undefined, '1'])(
@@ -75,7 +84,7 @@ describe('fetchZaloPersonalAttachment', () => {
       const headers = new Headers();
       if (header !== undefined) headers.set('content-length', header);
       const response = new Response(body, { headers });
-      vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response));
+      network.fetch.mockResolvedValue(response);
       const from = vi.spyOn(Buffer, 'from');
       await expect(
         fetchZaloPersonalAttachment({ url, userAgent })
@@ -88,10 +97,7 @@ describe('fetchZaloPersonalAttachment', () => {
   );
 
   it('preserves a successful empty response as an empty Buffer', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockResolvedValue(new Response(null))
-    );
+    network.fetch.mockResolvedValue(new Response(null));
     const result = await fetchZaloPersonalAttachment({ url, userAgent });
     expect(Buffer.isBuffer(result)).toBe(true);
     expect(result.byteLength).toBe(0);

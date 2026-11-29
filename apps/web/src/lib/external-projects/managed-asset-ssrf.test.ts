@@ -173,8 +173,13 @@ describe('managed asset import destination regressions', () => {
         ? [{ address: '10.0.0.5', family: 4 }]
         : [{ address: '1.1.1.1', family: 4 }]
     );
+    const cancel = vi.fn();
     const fetchImpl = vi.fn(
-      async () => new Response(null, { headers: { location }, status: 302 })
+      async () =>
+        new Response(new ReadableStream({ cancel }), {
+          headers: { location },
+          status: 302,
+        })
     );
 
     await expect(
@@ -186,6 +191,7 @@ describe('managed asset import destination regressions', () => {
     ).rejects.toThrow();
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledOnce();
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 

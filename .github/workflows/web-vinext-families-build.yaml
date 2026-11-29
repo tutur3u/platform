@@ -138,6 +138,8 @@ jobs:
           free -h
       - name: Install dependencies
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Test public fetch in workerd
+        run: bun run --cwd packages/utils test:workerd
       - name: Mark the checkout disposable
         run: printf 'disposable checkout for an OpenNext family build\n' > apps/web/.opennext-disposable-checkout
       - name: Generate build metadata

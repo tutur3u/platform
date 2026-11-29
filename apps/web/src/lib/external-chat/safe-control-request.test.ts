@@ -40,6 +40,7 @@ describe('external chat control destination policy', () => {
     '64:ff9b:1::808:808',
     'fec0::1',
     'ff02::1',
+    'not-an-ip',
   ])('blocks non-public address %s', (address) => {
     expect(isBlockedExternalChatAddress(address)).toBe(true);
   });

@@ -1794,3 +1794,16 @@ Keep both REST document update paths under the database guard and keep Meet-owne
 documents outside this pilot. For loopback drills, fixture boundaries, cleanup
 and stop verification, use the
 [co-editing runbook](../../../../../apps/docs/build/development-tools/docs-realtime-coediting.mdx#local-runtime-drill).
+
+## Fetching public URLs from a server
+
+Use `@tuturuuu/utils/public-fetch/server` for public HTTP(S) downloads and
+managed cron requests. Keep each caller's byte budget, timeout, redirect cap,
+and response policy. On Workers, keep `global_fetch_strictly_public` enabled and
+use native fetch with per-hop URL checks. Undici's dispatcher is for Node and
+pins only DNS records that pass the destination policy.
+
+Run `bun run --cwd packages/utils test:workerd` for the offline runtime regression
+and the affected callers' Node SSRF suites for destination and DNS coverage. See
+the [native migration runbook](../../../../../apps/docs/build/devops/native-start-migration.mdx#fetching-public-urls)
+for the hosted routing boundary.

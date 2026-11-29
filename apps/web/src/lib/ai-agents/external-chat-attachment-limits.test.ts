@@ -9,6 +9,9 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
   uploadWorkspaceStorageFileDirect: vi.fn(),
 }));
+vi.mock('@tuturuuu/utils/public-fetch/server', () =>
+  vi.importActual('../../../../../packages/utils/src/public-fetch/server')
+);
 vi.mock('node:dns/promises', () => ({
   lookup: (...args: unknown[]) => mocks.lookup(...args),
 }));
