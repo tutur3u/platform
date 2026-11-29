@@ -248,6 +248,7 @@
                   "build/devops/coordinator-ci-orchestration",
                   "build/devops/release-candidates",
                   "build/devops/cost-discovery",
+                  "build/devops/cost-operations",
                   "build/devops/supabase-backup-export",
                   "build/devops/production-database-network-access",
                   "build/devops/active-runtime",
