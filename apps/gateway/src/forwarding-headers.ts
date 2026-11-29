@@ -1,5 +1,17 @@
 export const HOP_HEADER = 'x-gateway-hop';
 
+const HTTP_HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
+
 /**
  * The Worker-only redemption proof (`@tuturuuu/auth/app-redeem-proof`): an
  * HMAC of the handoff token or refresh credential that Web verifies itself
@@ -64,4 +76,24 @@ export function isMountedClientForwardingHeader(
     return false;
   }
   return isClientForwardingHeader(name);
+}
+
+/** Strips inbound connection metadata and forwarding claims for HTTP origins. */
+export function stripHttpOriginHeaders(headers: Headers) {
+  const connectionHeaders = new Set(
+    headers
+      .get('connection')
+      ?.toLowerCase()
+      .split(',')
+      .map((name) => name.trim())
+  );
+  for (const name of [...headers.keys()]) {
+    if (
+      HTTP_HOP_BY_HOP_HEADERS.has(name) ||
+      connectionHeaders.has(name) ||
+      isClientForwardingHeader(name)
+    ) {
+      headers.delete(name);
+    }
+  }
 }

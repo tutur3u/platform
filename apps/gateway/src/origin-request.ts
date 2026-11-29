@@ -1,5 +1,4 @@
-import { HOP_HEADER } from './forwarding-headers';
-import { withOriginAuth } from './origin-ip-proof';
+import { HOP_HEADER, stripHttpOriginHeaders } from './forwarding-headers';
 
 export function hasAmbiguousOriginPath(request: Request) {
   const { pathname, search } = new URL(request.url);
@@ -38,14 +37,8 @@ export function originRequest(
   if (target.origin !== origin.origin)
     throw new Error('Gateway origin mismatch');
   const outgoing = new Request(target, request);
+  stripHttpOriginHeaders(outgoing.headers);
   outgoing.headers.set(HOP_HEADER, '1');
-  for (const name of [...outgoing.headers.keys()]) {
-    if (name.toLowerCase().startsWith('x-vercel-'))
-      outgoing.headers.delete(name);
-  }
-  withOriginAuth(outgoing.headers, null);
-  outgoing.headers.delete(FORWARDED_HOST);
-  outgoing.headers.delete(FORWARDED_PROTO);
   if (publicHost) {
     outgoing.headers.set(FORWARDED_HOST, publicHost);
     outgoing.headers.set(FORWARDED_PROTO, 'https');
