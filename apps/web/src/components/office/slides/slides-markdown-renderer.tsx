@@ -118,7 +118,9 @@ export function SlidesMarkdownSlide({
       className={cn('@container absolute inset-0', className)}
     >
       <div className="flex h-full flex-col justify-center gap-[0.6em] overflow-hidden p-[6cqw] text-[length:2.6cqw] leading-normal">
+        {/* MemoizedReactMarkdown only compares children, so key by surface interactivity. */}
         <MemoizedReactMarkdown
+          key={interactive ? 'interactive' : 'static'}
           remarkPlugins={remarkPlugins}
           skipHtml
           components={interactive ? interactiveComponents : staticComponents}
