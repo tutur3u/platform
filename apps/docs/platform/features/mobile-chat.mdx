@@ -334,10 +334,14 @@ A saved partial assistant reply remains authoritative even when the upstream
 stream fails. Failed history readback retains the separate send failure response.
 Without an upstream error, missing saved history retains `AI response was not saved`.
 Replaying a saved client request returns its existing messages without generating
-or charging again. This error mapping does not establish the cause of any
+or charging again. Legacy personal AI conversations sent in Mira mode display
+the saved-message failure notice when a saved assistant receipt has blank text.
+The JSON, NDJSON, and replay responses keep its tool metadata and request ID.
+Ordinary Chat requests retain the saved message content. This error mapping does not establish the cause of any
 customer save incident or repair database persistence.
 
-Regression coverage: `ai-stream-error-regression.test.ts` beside the canonical
+Regression coverage: `ai-stream-error-regression.test.ts` and
+`mira-tool-first.test.ts` beside the canonical
 `apps/web/src/app/api/v1/workspaces/[wsId]/chat/conversations/[conversationId]/messages/route.ts`.
 The migration backend owns GET only; POST remains tracked Next.js backlog until
 mutation parity is implemented. Live native build and save/reopen verification

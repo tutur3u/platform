@@ -10,12 +10,14 @@ import {
   assistantAiRow,
   assistantMessage,
   conversation,
+  createAdminClientMock,
   createRequest,
   mocks,
   resetMessageRouteMocks,
   userMessage,
 } from './route.test.harness';
 
+const requestId = '11111111-1111-4111-8111-111111111111';
 const reply = 'Focus on the saved task.';
 const parts = [
   {
@@ -131,3 +133,85 @@ it('returns the native saved fallback when the tool succeeds and synthesis is em
   });
   expect(events.at(-1)).toEqual({ type: 'done' });
 });
+
+function useLegacyConversation() {
+  mocks.isAiChatConversationId.mockReturnValue(true);
+  mocks.getAiChatId.mockReturnValue('ai-chat-1');
+  const admin = createAdminClientMock();
+  const chat = admin.from('ai_chats');
+  chat.select().maybeSingle.mockResolvedValue({
+    data: Object.assign({ id: 'ai-chat-1' }, { title: 'My tasks' }),
+    error: null,
+  });
+  admin.from.mockReturnValue(chat);
+  mocks.createAdminClient.mockResolvedValue(admin);
+  mocks.listAiChatMessages.mockImplementation(
+    async ({ requestId: requestedId }) =>
+      requestedId === requestId && mocks.aiRouteBodies.length
+        ? [
+            {
+              ...assistantMessage,
+              content: assistantAiRow.content,
+              metadata: {
+                metadata: { requestId, ai: { parts } },
+                source: 'ai-chat',
+              },
+            },
+          ]
+        : []
+  );
+}
+
+it('returns a visible fallback with legacy tool metadata and replays it without a model call', async () => {
+  useLegacyConversation();
+  const model = useStreamingModel(defaultsByTier[0]!.modelId, '');
+  const events = await readEvents(await post());
+
+  expect(model.doStreamCalls).toHaveLength(2);
+  const saved = events.find((event) => event.type === 'messages')?.messages[0];
+  expect(saved).toMatchObject({
+    kind: 'assistant',
+    content: expect.stringMatching(/\S/u),
+    metadata: { metadata: { ai: { parts } } },
+  });
+  expect(events.at(-1)).toEqual({ type: 'done' });
+
+  const replay = await post(false);
+  expect(replay.status).toBe(200);
+  await expect(replay.json()).resolves.toMatchObject({ message: saved });
+  expect(model.doStreamCalls).toHaveLength(2);
+});
+
+it('returns the fallback in a non-streamed legacy Mira reply', async () => {
+  useLegacyConversation();
+  useStreamingModel(defaultsByTier[0]!.modelId, '   ');
+  const response = await post(false);
+
+  expect(response.status).toBe(201);
+  await expect(response.json()).resolves.toMatchObject({
+    message: {
+      kind: 'assistant',
+      content: 'Assistant response failed. Your message was saved.',
+      metadata: { metadata: { ai: { parts } } },
+    },
+  });
+});
+
+it.each(defaultsByTier)(
+  '$tier $modelId: delivers legacy Mira text after a tool',
+  async ({ modelId }) => {
+    useLegacyConversation();
+    const model = useStreamingModel(modelId, reply);
+    const events = await readEvents(await post());
+
+    expect(model.doStreamCalls).toHaveLength(2);
+    expect(events).toContainEqual({ type: 'assistant_delta', delta: reply });
+    expect(events).toContainEqual({
+      type: 'messages',
+      messages: [
+        expect.objectContaining({ kind: 'assistant', content: reply }),
+      ],
+    });
+    expect(events.at(-1)).toEqual({ type: 'done' });
+  }
+);

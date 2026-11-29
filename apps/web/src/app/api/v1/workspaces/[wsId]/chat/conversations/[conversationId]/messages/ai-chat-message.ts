@@ -17,6 +17,7 @@ import {
   copyAiChatAttachmentInputsToResources,
   getAiChatAttachmentPlaceholderContent,
   maybeAutoRenameAiChat,
+  NATIVE_AI_ASSISTANT_ERROR_MESSAGE,
   normalizeAiChatModel,
   publishChatRealtimeMessages,
   readRecord,
@@ -111,7 +112,10 @@ export async function sendAiChatMessage({
     if (
       existingRequestMessages.some((message) => message.kind === 'assistant')
     ) {
-      return replayAiChatMessageResponse(existingRequestMessages, stream);
+      return replayAiChatMessageResponse(
+        formatMiraReplyMessages(existingRequestMessages, miraMode),
+        stream
+      );
     }
     isResumingPersistedRequest = existingRequestMessages.some(
       (message) => message.kind === 'user'
@@ -193,6 +197,7 @@ export async function sendAiChatMessage({
         'title' in chat && typeof chat.title === 'string' ? chat.title : null,
       conversationId,
       firstMessageContent: messageContent,
+      miraMode,
       previousMessages,
       requestId,
       wsId: context.normalizedWsId,
@@ -213,6 +218,7 @@ export async function sendAiChatMessage({
   const requestMessages = await listRequestMessages({
     auth,
     conversationId,
+    miraMode,
     requestId,
     wsId: context.normalizedWsId,
   });
@@ -246,11 +252,13 @@ export async function sendAiChatMessage({
 async function listRequestMessages({
   auth,
   conversationId,
+  miraMode,
   requestId,
   wsId,
 }: {
   auth: SessionAuthContext;
   conversationId: string;
+  miraMode: boolean;
   requestId: string;
   wsId: string;
 }) {
@@ -263,7 +271,10 @@ async function listRequestMessages({
         user: auth.user,
         wsId,
       })) ?? [];
-    return filterRequestMessages(latestMessages, requestId);
+    return formatMiraReplyMessages(
+      filterRequestMessages(latestMessages, requestId),
+      miraMode
+    );
   } catch (error) {
     console.error('Failed to load saved AI chat messages', {
       conversationId,
@@ -282,6 +293,15 @@ function filterRequestMessages(messages: ChatMessage[], requestId: string) {
     const wrappedMetadata = readRecord(message.metadata);
     return readRecord(wrappedMetadata?.metadata)?.requestId === requestId;
   });
+}
+
+function formatMiraReplyMessages(messages: ChatMessage[], miraMode: boolean) {
+  if (!miraMode) return messages;
+  return messages.map((message) =>
+    message.kind === 'assistant' && !message.content.trim()
+      ? { ...message, content: NATIVE_AI_ASSISTANT_ERROR_MESSAGE }
+      : message
+  );
 }
 
 async function runSavedAiChatSideEffects({
@@ -351,6 +371,7 @@ function streamAiChatMessageResponse({
   currentTitle,
   conversationId,
   firstMessageContent,
+  miraMode,
   previousMessages,
   requestId,
   wsId,
@@ -361,6 +382,7 @@ function streamAiChatMessageResponse({
   currentTitle: string | null;
   conversationId: string;
   firstMessageContent: string;
+  miraMode: boolean;
   previousMessages: Awaited<ReturnType<typeof listAiChatMessages>>;
   requestId: string;
   wsId: string;
@@ -389,6 +411,7 @@ function streamAiChatMessageResponse({
         const requestMessages = await listRequestMessages({
           auth,
           conversationId,
+          miraMode,
           requestId,
           wsId,
         });
@@ -428,6 +451,7 @@ function streamAiChatMessageResponse({
         const requestMessages = await listRequestMessages({
           auth,
           conversationId,
+          miraMode,
           requestId,
           wsId,
         });
