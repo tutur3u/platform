@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { lstatSync } from 'node:fs';
 import {
   assertModuleClosure,
   assertUploadedModuleSet,
@@ -14,6 +21,7 @@ import {
   discoverCfBuildOutputEsmModules,
   globToRegExp,
   hasComputedDynamicImport,
+  relativeReferences,
 } from './cf-build-output-publisher.mjs';
 
 test('Wave-1 publisher entry-module parity excludes the main module from upload checks', (t) => {
@@ -358,6 +366,71 @@ test('globToRegExp matches deploy rule globs against the relative path', () => {
   ];
   for (const [glob, path, expected] of cases)
     assert.equal(globToRegExp(glob).test(path), expected, `${glob} ~ ${path}`);
+});
+
+test('relativeReferences handles comments and preserves later imports after unmatched prefixes', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cf-relative-refs-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  writeFileSync(
+    join(root, 'index.mjs'),
+    [
+      'import "./static.js";',
+      'export { name } from "./export.js";',
+      'import(/* outer /* opener **/\n/**/ "./dynamic.js?v=1");',
+      'import(/**/ /* another comment */ `./template.js#id`);',
+      'import(/*/ inside the comment */ "./overlap.js");',
+      'import(/* compute */ target);',
+      'const opener = "import(/*";',
+      'import "./after-string.js";',
+      '/* closing delimiter for the textual prefix */',
+      'const unterminated = "import(/*";',
+      'import "./after-unterminated.js";',
+    ].join('\n')
+  );
+  assert.deepEqual(
+    [...relativeReferences(root, 'index.mjs')],
+    [
+      'static.js',
+      'export.js',
+      'dynamic.js',
+      'template.js',
+      'overlap.js',
+      'after-string.js',
+      'after-unterminated.js',
+    ]
+  );
+});
+
+test('relativeReferences scans long import comment sequences within budget', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cf-relative-refs-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  writeFileSync(
+    join(root, 'index.mjs'),
+    `import(${'/*a*/ '.repeat(50_000)}target);\nimport './next.js';`
+  );
+  const publisher = new URL('./cf-build-output-publisher.mjs', import.meta.url);
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
+        import assert from 'node:assert/strict';
+        import { relativeReferences } from ${JSON.stringify(publisher.href)};
+        const samples = Array.from({ length: 5 }, () => {
+          const start = performance.now();
+          assert.deepEqual([...relativeReferences(process.argv[1], 'index.mjs')], ['next.js']);
+          return performance.now() - start;
+        });
+        console.log(samples.sort((a, b) => a - b)[2]);
+      `,
+      root,
+    ],
+    { encoding: 'utf8', timeout: 5_000 }
+  );
+  const median = Number.parseFloat(output);
+  t.diagnostic(`Median scan time: ${median.toFixed(2)} ms`);
+  assert.ok(median < 100, `Median scan time exceeded 100 ms: ${median} ms`);
 });
 
 test('hasComputedDynamicImport flags any non-constant import argument', () => {

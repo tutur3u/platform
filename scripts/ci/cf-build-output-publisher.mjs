@@ -163,23 +163,10 @@ function viteGraphModules(bundleRoot, mainModule) {
   return modules;
 }
 
-/**
- * Relative static and dynamic import specifiers in emitted ESM, including
- * comments inside `import(` (`/* @vite-ignore *\/`) and constant template
- * literals (`import(\`./rsc/bridge-api.js\`)`). Vite RSC loads its second
- * environment this way, and that graph is absent from the ssr manifest.
- */
-const RELATIVE_SPECIFIER =
-  /(?:\bfrom\s*|\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*|\bimport\s*)(["'`])(\.{1,2}\/[^"'`$\s?#]+)(?:[?#][^"'`]*)?\1/gu;
-const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*/gu;
-
-/**
- * Whether any `import(` takes an argument other than one constant string or
- * template literal (a variable, concatenation or interpolation). Such an
- * import can load any sealed file, so it forbids excluding orphans.
- */
+/** A computed import can load any sealed file and forbids excluding orphans. */
 export function hasComputedDynamicImport(source) {
-  for (const match of source.matchAll(DYNAMIC_IMPORT)) {
+  const dynamicImport = /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*/gu;
+  for (const match of source.matchAll(dynamicImport)) {
     const start = match.index + match[0].length;
     const quote = source[start];
     if (quote !== '"' && quote !== "'" && quote !== '`') return true;
@@ -192,12 +179,40 @@ export function hasComputedDynamicImport(source) {
   return false;
 }
 
-/** Bundle-root-relative paths of every relative specifier a module names. */
+/** Bundle-root-relative paths of static and dynamic imports in emitted ESM. */
 export function relativeReferences(bundleRoot, rel) {
   const source = readFileSync(join(bundleRoot, rel), 'utf8');
+  const directory = posix.dirname(rel);
   const references = new Set();
-  for (const match of source.matchAll(RELATIVE_SPECIFIER))
-    references.add(posix.normalize(posix.join(posix.dirname(rel), match[2])));
+  const afterComments = new Map();
+  let close = 0;
+  let nextClose = 0;
+  // Index comment runs once so a failed match can resume inside its span.
+  const delimiters = source.matchAll(/\/(?=\*)|\*(?=\/(\s*))/gu);
+  for (const match of [...delimiters].reverse()) {
+    if (match[1] !== undefined) {
+      [nextClose, close] = [close, match.index + 2 + match[1].length];
+    } else {
+      // In /*/, the opener and closer share a character.
+      const end = source[match.index + 2] === '/' ? nextClose : close;
+      if (end) afterComments.set(match.index, afterComments.get(end) ?? end);
+    }
+  }
+  const prefix = /\b(?:from\s*|import\s*(\(\s*)?)/gu;
+  const checked = new Set();
+  const relativeSpecifier =
+    /(["'`])(\.{1,2}\/[^"'`$\s?#]+)(?:[?#][^"'`]*)?\1/uy;
+  for (let match = prefix.exec(source); match; match = prefix.exec(source)) {
+    const commentEnd = match[1] && afterComments.get(prefix.lastIndex);
+    const start = commentEnd || prefix.lastIndex;
+    if (checked.has(start)) continue;
+    checked.add(start);
+    relativeSpecifier.lastIndex = start;
+    const specifier = relativeSpecifier.exec(source);
+    if (!specifier) continue;
+    prefix.lastIndex = relativeSpecifier.lastIndex;
+    references.add(posix.normalize(posix.join(directory, specifier[2])));
+  }
   return references;
 }
 
