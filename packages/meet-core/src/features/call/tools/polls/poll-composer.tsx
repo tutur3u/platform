@@ -10,26 +10,26 @@ import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Switch } from '@tuturuuu/ui/switch';
 import { Textarea } from '@tuturuuu/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { MiraAdultNotice } from '../../../live-assistant/mira-adult-notice';
 import type { PollActionResult } from '../../lib/polls-client';
 import type { PollAction } from '../../server/polls';
 import { ToolAction, ToolIconAction } from '../tool-ui';
+import { PollFormatPicker } from './poll-format-picker';
+import {
+  blankChoices,
+  type Choice,
+  MAX_CHOICES,
+  PollOptionsEditor,
+} from './poll-options-editor';
 
-const types = [
-  'single_choice',
-  'multiple_choice',
-  'rating',
-  'word_cloud',
-  'open_text',
-] as const;
-export const pollSelectClass =
-  'h-9 w-full rounded-full border border-input bg-background px-3.5 text-foreground text-sm focus-visible:outline-2 focus-visible:outline-ring';
-const MAX_CHOICES = 10;
-
-type Choice = { key: number; label: string };
-
+/**
+ * A host's poll composer. Closed, it offers New poll and Draft with Mira with
+ * the one 18+ notice; open, it edits the format, question, choices,
+ * selection limit and anonymity, then starts the poll or saves a draft.
+ */
 export function PollComposer({
   busy,
   locale,
@@ -46,7 +46,6 @@ export function PollComposer({
   const t = useTranslations('meet.call.polls');
   const id = useId();
   const draftOptions = draft && 'options' in draft ? draft.options : undefined;
-  const nextKey = useRef(draftOptions?.length ?? 2);
   const [mode, setMode] = useState<'manual' | 'mira' | undefined>(
     draft ? 'manual' : undefined
   );
@@ -56,10 +55,7 @@ export function PollComposer({
   const [question, setQuestion] = useState(draft?.question ?? '');
   const [choices, setChoices] = useState<Choice[]>(
     () =>
-      draftOptions?.map(({ label }, key) => ({ key, label })) ?? [
-        { key: 0, label: '' },
-        { key: 1, label: '' },
-      ]
+      draftOptions?.map(({ label }, key) => ({ key, label })) ?? blankChoices()
   );
   const [limit, setLimit] = useState(
     draft?.type === 'multiple_choice' ? draft.maxChoices : 2
@@ -73,10 +69,7 @@ export function PollComposer({
     onCancel?.();
     setMode(undefined);
     setQuestion('');
-    setChoices([
-      { key: 0, label: '' },
-      { key: 1, label: '' },
-    ]);
+    setChoices(blankChoices());
     setInvalid(false);
   };
   const definition = () => {
@@ -148,162 +141,138 @@ export function PollComposer({
 
   if (!mode)
     return (
-      <div className="flex flex-wrap gap-2">
-        <ToolAction
-          icon={Plus}
-          label={t('new_poll')}
-          disabled={busy}
-          onClick={() => setMode('manual')}
-        />
-        <ToolAction
-          icon={Sparkles}
-          label={t('mira_draft')}
-          aria-describedby={`${id}-adults`}
-          disabled={busy}
-          onClick={() => setMode('mira')}
-        />
-        <MiraAdultNotice id={`${id}-adults`} className="basis-full" />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
+          <ToolAction
+            variant="default"
+            icon={Plus}
+            label={t('new_poll')}
+            disabled={busy}
+            onClick={() => setMode('manual')}
+          />
+          <ToolAction
+            icon={Sparkles}
+            label={t('mira_draft')}
+            aria-describedby={`${id}-adults`}
+            disabled={busy}
+            onClick={() => setMode('mira')}
+          />
+        </div>
+        <MiraAdultNotice id={`${id}-adults`} />
       </div>
     );
 
+  const manual = mode === 'manual';
   return (
     <form
+      aria-labelledby={`${id}-title`}
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         void submit(true);
       }}
-      className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm"
+      className="flex flex-col gap-4 rounded-2xl border bg-card p-4 text-sm"
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-type`}>{t('format')}</Label>
-        <select
-          id={`${id}-type`}
-          className={pollSelectClass}
-          value={type}
-          onChange={(event) => {
-            const selected = types.find(
-              (value) => value === event.target.value
-            );
-            if (selected) setType(selected);
-          }}
+      <div className="flex items-center gap-2">
+        <h3
+          id={`${id}-title`}
+          className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-base"
         >
-          {types.map((value) => (
-            <option key={value} value={value}>
-              {t(value)}
-            </option>
-          ))}
-        </select>
+          {!manual && <Sparkles aria-hidden className="size-4" />}
+          {t(draft ? 'edit_draft' : manual ? 'new_poll' : 'mira_draft')}
+        </h3>
+        <ToolIconAction
+          icon={X}
+          label={t('cancel')}
+          disabled={busy}
+          onClick={reset}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label id={`${id}-type`}>{t('format')}</Label>
+        <PollFormatPicker
+          value={type}
+          onChange={setType}
+          labelledBy={`${id}-type`}
+        />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-question`}>
-          {t(mode === 'manual' ? 'question' : 'mira_topic')}
+          {t(manual ? 'question' : 'mira_topic')}
         </Label>
         <Textarea
           id={`${id}-question`}
           autoFocus
-          maxLength={mode === 'manual' ? 240 : 600}
+          maxLength={manual ? 240 : 600}
           required
           rows={2}
-          placeholder={t(
-            mode === 'manual' ? 'placeholder_question' : 'placeholder_topic'
-          )}
+          placeholder={t(manual ? 'placeholder_question' : 'placeholder_topic')}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
         />
       </div>
-      {mode === 'manual' && withChoices && (
-        <fieldset className="grid gap-2">
-          <legend className="mb-1.5 font-medium">{t('choices')}</legend>
-          {choices.map((choice, index) => (
-            <div key={choice.key} className="flex items-center gap-2">
-              <Input
-                aria-label={t('option_label', { number: index + 1 })}
-                maxLength={120}
-                placeholder={t('placeholder_option', { number: index + 1 })}
-                value={choice.label}
-                onChange={(event) =>
-                  setChoices((current) =>
-                    current.map((entry) =>
-                      entry.key === choice.key
-                        ? { ...entry, label: event.target.value }
-                        : entry
-                    )
-                  )
-                }
-              />
-              {choices.length > 2 && (
-                <ToolIconAction
-                  icon={X}
-                  label={t('remove_option', { number: index + 1 })}
-                  onClick={() =>
-                    setChoices((current) =>
-                      current.filter((entry) => entry.key !== choice.key)
-                    )
-                  }
-                />
-              )}
-            </div>
-          ))}
-          {choices.length < MAX_CHOICES && (
-            <ToolAction
-              icon={Plus}
-              label={t('add_option')}
-              variant="ghost"
-              className="justify-self-start"
-              onClick={() =>
-                setChoices((current) => [
-                  ...current,
-                  { key: nextKey.current++, label: '' },
-                ])
-              }
-            />
-          )}
-        </fieldset>
+      {manual && withChoices && (
+        <PollOptionsEditor
+          choices={choices}
+          onChange={setChoices}
+          multiple={type === 'multiple_choice'}
+        />
       )}
       {type === 'multiple_choice' && (
-        <div className="grid gap-1.5">
+        <div className="flex items-center justify-between gap-3">
           <Label htmlFor={`${id}-limit`}>{t('max_choices')}</Label>
           <Input
             id={`${id}-limit`}
             type="number"
+            inputMode="numeric"
             min={1}
             max={MAX_CHOICES}
             required
+            className="w-20 text-center tabular-nums"
             placeholder={t('placeholder_limit')}
             value={limit || ''}
             onChange={(event) => setLimit(Number(event.target.value))}
           />
         </div>
       )}
-      {mode === 'manual' && type === 'rating' && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-scale`}>{t('scale')}</Label>
-          <select
-            id={`${id}-scale`}
-            className={pollSelectClass}
-            value={scale}
-            onChange={(event) => setScale(event.target.value === '10' ? 10 : 5)}
+      {manual && type === 'rating' && (
+        <div className="flex items-center justify-between gap-3">
+          <Label id={`${id}-scale`}>{t('scale')}</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-labelledby={`${id}-scale`}
+            value={String(scale)}
+            onValueChange={(next) => next && setScale(next === '10' ? 10 : 5)}
           >
-            <option value={5}>{t('range', { min: 1, max: 5 })}</option>
-            <option value={10}>{t('range', { min: 1, max: 10 })}</option>
-          </select>
+            {[5, 10].map((max) => (
+              <ToggleGroupItem
+                key={max}
+                value={String(max)}
+                className="px-3 tabular-nums"
+              >
+                {t('range', { min: 1, max })}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
       )}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={`${id}-anonymous`}>{t('anonymous')}</Label>
         <Switch
           id={`${id}-anonymous`}
           checked={anonymous}
           onCheckedChange={setAnonymous}
         />
-        <Label htmlFor={`${id}-anonymous`}>{t('anonymous')}</Label>
       </div>
       {invalid && (
         <p role="alert" className="text-destructive">
           {t('invalid')}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {mode === 'manual' ? (
+      {!manual && <MiraAdultNotice id={`${id}-adults`} />}
+      <div className="flex flex-wrap gap-2 border-t pt-3">
+        {manual ? (
           <>
             {!draft && (
               <ToolAction
@@ -317,30 +286,21 @@ export function PollComposer({
             <ToolAction
               icon={Save}
               label={t('save_draft')}
+              variant={draft ? 'default' : 'outline'}
               disabled={busy}
               onClick={() => void submit(false)}
             />
           </>
         ) : (
-          <>
-            <MiraAdultNotice id={`${id}-adults`} className="basis-full" />
-            <ToolAction
-              type="submit"
-              variant="default"
-              icon={Sparkles}
-              label={t('mira_draft')}
-              aria-describedby={`${id}-adults`}
-              busy={busy}
-            />
-          </>
+          <ToolAction
+            type="submit"
+            variant="default"
+            icon={Sparkles}
+            label={t('mira_draft')}
+            aria-describedby={`${id}-adults`}
+            busy={busy}
+          />
         )}
-        <ToolAction
-          icon={X}
-          label={t('cancel')}
-          variant="ghost"
-          disabled={busy}
-          onClick={reset}
-        />
       </div>
     </form>
   );

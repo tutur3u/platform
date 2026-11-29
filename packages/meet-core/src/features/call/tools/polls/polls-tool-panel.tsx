@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, RotateCcw } from '@tuturuuu/icons';
+import { Empty } from '@tuturuuu/ui/empty';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
@@ -11,12 +12,26 @@ import {
   sendPollAction,
   useCallPolls,
 } from '../../lib/polls-client';
+import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
 import type { PollAction } from '../../server/polls';
 import { useMeetTool } from '../context';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
 import { ToolAction } from '../tool-ui';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
+
+const STATUS_ORDER: Record<ProjectedPoll['status'], number> = {
+  active: 0,
+  draft: 1,
+  closed: 2,
+};
+
+/** Running polls first, then drafts, then closed ones; newest first in each. */
+function orderPolls(polls: ProjectedPoll[]) {
+  return polls
+    .toReversed()
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+}
 
 export function PollsToolPanel() {
   const { meetingId, accountId, requiresAccount, enabled, close } =
@@ -64,6 +79,7 @@ export function PollsToolPanel() {
   const polls = query.data?.polls ?? [];
   const canManage = query.data?.canManage ?? false;
   const busy = mutation.isPending;
+  const activeCount = polls.filter((poll) => poll.status === 'active').length;
 
   const state: ActivityState = query.isPending
     ? { kind: 'loading' }
@@ -80,60 +96,63 @@ export function PollsToolPanel() {
     <ActivityPanel
       title={t('title')}
       icon={ChartColumn}
+      status={
+        activeCount ? t('active_count', { count: activeCount }) : undefined
+      }
       closeLabel={t('close_panel')}
       onClose={close}
       state={state}
       busy={busy}
     >
-      {query.isError && query.data && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 text-sm"
-        >
-          {t('load_error')}
-          <ToolAction
-            icon={RotateCcw}
-            label={t('retry')}
-            busy={query.isFetching}
-            onClick={() => void query.refetch()}
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+        {query.isError && query.data && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+          >
+            {t('load_error')}
+            <ToolAction
+              icon={RotateCcw}
+              label={t('retry')}
+              busy={query.isFetching}
+              onClick={() => void query.refetch()}
+            />
+          </div>
+        )}
+        {mutation.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {t('action_error')}
+          </p>
+        )}
+        {draftFallback && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {t('draft_retry')}
+          </p>
+        )}
+        {canManage && (
+          <PollComposer
+            busy={busy}
+            locale={locale}
+            onSubmit={mutation.mutateAsync}
           />
-        </div>
-      )}
-      {mutation.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {t('action_error')}
-        </p>
-      )}
-      {draftFallback && (
-        <p role="status" className="text-muted-foreground text-sm">
-          {t('draft_retry')}
-        </p>
-      )}
-      {canManage && (
-        <PollComposer
-          busy={busy}
-          locale={locale}
-          onSubmit={mutation.mutateAsync}
-        />
-      )}
-      {polls.length === 0 && (
-        <p className="py-6 text-center text-muted-foreground text-sm">
-          {t('empty')}
-        </p>
-      )}
-      {polls.toReversed().map((poll) => (
-        <PollCard
-          key={poll.id}
-          poll={poll}
-          busy={busy}
-          canManage={canManage}
-          meetingId={meetingId}
-          onAction={mutation.mutate}
-          onSave={mutation.mutateAsync}
-          locale={locale}
-          summary={summary?.pollId === poll.id ? summary.text : undefined}
-        />
-      ))}
+        )}
+        {polls.length === 0 && (
+          <Empty compact dashed icon={ChartColumn} title={t('empty')} />
+        )}
+        {orderPolls(polls).map((poll) => (
+          <PollCard
+            key={poll.id}
+            poll={poll}
+            busy={busy}
+            canManage={canManage}
+            meetingId={meetingId}
+            onAction={mutation.mutate}
+            onSave={mutation.mutateAsync}
+            locale={locale}
+            summary={summary?.pollId === poll.id ? summary.text : undefined}
+          />
+        ))}
+      </div>
     </ActivityPanel>
   );
 }

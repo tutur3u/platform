@@ -1629,11 +1629,28 @@ selection limit. Non-anonymous CSV exports use a JSON array of option labels
 for each multiple-choice response. Anonymous exports omit individual voter
 rows.
 
+The Polls panel shows managers and attendees different views of the same poll.
+The composer picks the format with a segmented control (Single choice, Multiple
+choice, Open text; Rating and Word cloud under More) and shows the 18+ Mira
+notice once. Attendees get a radio list for single choice, or a checkbox list
+with a live "n of max" count that locks the remaining choices at the limit; a
+recorded response collapses to a submitted state until they change it.
+Managers see live results as bars with share and count instead of a ballot,
+and keep Close or Reopen and Show results to room on the card. Their own vote,
+Summarize with Mira, CSV and JSON export, and Delete sit in the card's menu;
+Delete asks in a confirm dialog first. The panel lists running polls first,
+then drafts, then closed polls, and centres a readable column on a full stage.
+
 Coverage: `packages/realtime/src/meet/room-polls.test.ts` exercises vote
 validation, tallying, draft edits, reopening and exports.
 `packages/meet-core/src/features/call/tools/polls/polls-tool-panel.test.tsx`
-covers the composer and ballot. The server’s `polls.test.ts` covers Mira draft
-format, output validation and privacy.
+covers the composer and ballot, and `poll-views.test.tsx` covers the single
+and multiple-choice ballots, the submitted state, host and attendee views,
+the format control and the delete confirmation. The fixture scene
+`?scene=polls&view=<host|attendee-single|attendee-multi|results|closed|composer>`
+in `packages/meet-core/fixtures/meet-activities` renders each state, with
+`&layout=stage` for the full stage. The server’s `polls.test.ts` covers Mira
+draft format, output validation and privacy.
 
 ### Event-room admission
 

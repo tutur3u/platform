@@ -17,6 +17,14 @@ import {
   useCallPolls,
 } from './polls-client';
 
+// jsdom has no ResizeObserver; the ballot's radio and checkbox measure
+// themselves with one.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 const mocks = vi.hoisted(() => ({
   json: vi.fn(),
 }));

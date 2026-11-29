@@ -39,6 +39,9 @@ const SettingsScene = lazy(() =>
   }))
 );
 
+const PollsScene = lazy(() =>
+  import('./polls-scene').then((module) => ({ default: module.PollsScene }))
+);
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
 );
@@ -326,6 +329,13 @@ createRoot(document.getElementById('root')!).render(
             <TranscriptMenuScene />
           ) : scene === 'people' ? (
             <PeopleScene />
+          ) : scene === 'polls' ? (
+            <Suspense fallback={null}>
+              <PollsScene
+                view={params.get('view') ?? 'host'}
+                stage={params.get('layout') === 'stage'}
+              />
+            </Suspense>
           ) : scene === 'polish' ? (
             <Suspense fallback={null}>
               <PolishScene />

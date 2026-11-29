@@ -162,9 +162,7 @@ it('requests a multiple-choice Mira draft and retains the topic if no draft is c
   send.mockResolvedValue({ fallback: true });
   renderPanel({ canManage: true, polls: [] });
   fireEvent.click(screen.getByRole('button', { name: 'Draft with Mira' }));
-  fireEvent.change(screen.getByRole('combobox'), {
-    target: { value: 'multiple_choice' },
-  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Multiple choice' }));
   const topic = screen.getByRole('textbox');
   fireEvent.change(topic, { target: { value: 'Lunch ideas' } });
   fireEvent.click(screen.getByRole('button', { name: 'Draft with Mira' }));
@@ -227,9 +225,7 @@ it('edits a saved draft’s format and reopens a separate closed poll', async ()
     screen.getByRole('button', { name: en.meet.call.polls.edit_draft })
   );
   expect(screen.getByLabelText('Choice 1')).toHaveProperty('value', 'First');
-  fireEvent.change(screen.getByRole('combobox'), {
-    target: { value: 'multiple_choice' },
-  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Multiple choice' }));
   fireEvent.click(
     screen.getByRole('button', { name: en.meet.call.polls.save_draft })
   );
