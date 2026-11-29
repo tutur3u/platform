@@ -27,8 +27,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T00:58:00+07:00',
     evidence: [],
     blocker: {
-      en: '50 sign-ins on venue Wi-Fi are untested (1 Dec full E2E).',
-      vi: 'Chưa thử 50 lượt đăng nhập trên Wi-Fi hội trường (E2E đầy đủ ngày 1/12).',
+      en: 'A synthetic 80-learner join from one network passed; venue Wi-Fi is untested (1 Dec full E2E).',
+      vi: 'Bài thử 80 học viên vào lớp từ cùng một mạng đã đạt; chưa thử trên Wi-Fi hội trường (E2E đầy đủ ngày 1/12).',
     },
     fallback: {
       en: 'Floor helpers hand out backup account cards; ask phones to use mobile data.',
@@ -63,8 +63,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-27T20:00:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Slides are outlined, not finished; due for the 3–4 Dec rehearsal.',
-      vi: 'Slide mới có dàn ý; cần xong trước buổi tổng duyệt 3–4/12.',
+      en: 'Script, walkthrough and fallback are in the prep hub; the deck itself is due for the 3–4 Dec rehearsal.',
+      vi: 'Kịch bản, hướng dẫn và phương án dự phòng đã có trên trang chuẩn bị; bộ slide cần xong trước buổi tổng duyệt 3–4/12.',
     },
     fallback: {
       en: 'Open with the public workshop page agenda on the projector.',
@@ -99,8 +99,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T01:42:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Fix pending; tracked internally (E2E-15).',
-      vi: 'Đang chờ sửa; theo dõi nội bộ (E2E-15).',
+      en: 'Intermittent load failure; cause under investigation, tracked internally (E2E-15).',
+      vi: 'Lỗi tải không ổn định; đang tìm nguyên nhân, theo dõi nội bộ (E2E-15).',
     },
     fallback: {
       en: 'Keep Lesson 2 open in a tab on the presenter device before doors.',
@@ -138,8 +138,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T00:58:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Fix pending; tracked internally (E2E-AUTH-01).',
-      vi: 'Đang chờ sửa; theo dõi nội bộ (E2E-AUTH-01).',
+      en: 'Fix ships in the current Upskii release; production re-check follows (E2E-AUTH-01).',
+      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sẽ kiểm tra lại trên production (E2E-AUTH-01).',
     },
     fallback: {
       en: 'Sign the teacher account in fresh at 09:30.',
@@ -159,8 +159,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-28T23:33:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Configuration pending (owner action); tracked internally.',
-      vi: 'Đang chờ cấu hình (việc của chủ sở hữu); theo dõi nội bộ.',
+      en: 'The Upskii to Meet path is live; the rehearsal class and its linked Meet host account are being set up.',
+      vi: 'Luồng Upskii sang Meet đã hoạt động; đang chuẩn bị lớp tổng duyệt và tài khoản chủ phòng Meet được liên kết.',
     },
     fallback: {
       en: 'Start the room from tuturuuu.com/meet and project the Meet room QR.',
@@ -185,8 +185,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       },
     ],
     blocker: {
-      en: 'Meet releases are on hold until the next verified release, due before the 2 Dec 18:00 freeze.',
-      vi: 'Các bản phát hành Meet đang tạm giữ đến bản đã kiểm chứng tiếp theo, trước giờ đóng băng 18:00 ngày 2/12.',
+      en: 'Poll formats are live; Follow me and the Quiz Arena updates ship in the current Meet release, then a production check.',
+      vi: 'Định dạng bình chọn đã hoạt động; Follow me và bản cập nhật Quiz Arena nằm trong đợt phát hành Meet hiện tại, sau đó kiểm tra trên production.',
     },
     fallback: {
       en: 'Use the three minutes of slack; run the team-quiz demo on the public page.',
@@ -206,8 +206,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T01:42:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Deployed checks not green yet; tracked internally.',
-      vi: 'Bộ kiểm tra trên bản triển khai chưa đạt; theo dõi nội bộ.',
+      en: 'Fixes ship in the current Upskii release; the full host, join and score run on production follows.',
+      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sau đó chạy đầy đủ mở phòng, vào phòng và chấm điểm trên production.',
     },
     fallback: {
       en: 'Run the quiz round in Meet Quiz Arena instead.',
@@ -224,8 +224,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T02:25:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Room-size check pending; tracked internally.',
-      vi: 'Đang chờ kiểm tra quy mô phòng; theo dõi nội bộ.',
+      en: 'The 50-person room check runs after the current Meet release, by 30 Nov 12:00.',
+      vi: 'Kiểm tra phòng 50 người chạy sau đợt phát hành Meet hiện tại, trước 12:00 ngày 30/11.',
     },
     fallback: {
       en: 'Follow the Meet join fallback on the workshop preparation page.',
@@ -245,8 +245,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-27T20:00:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Waiting for the same Meet release as S5.',
-      vi: 'Chờ cùng bản phát hành Meet với S5.',
+      en: 'Q&A with votes is live; production check follows the current Meet release.',
+      vi: 'Hỏi đáp có bình chọn đã hoạt động; kiểm tra trên production sau đợt phát hành Meet hiện tại.',
     },
     fallback: {
       en: 'Take spoken questions; the 10:45–11:00 buffer absorbs overrun.',
@@ -266,8 +266,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-27T20:00:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Waiting for the combined Meet release before the freeze.',
-      vi: 'Chờ bản phát hành Meet gộp trước giờ đóng băng.',
+      en: 'Transcription is live; note sharing ships in the current Meet release, then a production check.',
+      vi: 'Chép lời đã hoạt động; chia sẻ ghi chú nằm trong đợt phát hành Meet hiện tại, sau đó kiểm tra trên production.',
     },
     fallback: {
       en: 'Use the presenter-only notes room (the primary plan).',
@@ -340,8 +340,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T02:16:00+07:00',
     evidence: [],
     blocker: {
-      en: 'The fix is held for the current deploy.',
-      vi: 'Bản sửa đang được giữ cho đợt triển khai hiện tại.',
+      en: 'The fix ships in the current Upskii release; production re-check follows.',
+      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sẽ kiểm tra lại trên production.',
     },
     fallback: {
       en: 'Do not open learner AI settings on stage.',
@@ -361,8 +361,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     lastVerifiedAt: '2026-11-29T02:16:00+07:00',
     evidence: [],
     blocker: {
-      en: 'Planned, not built.',
-      vi: 'Đã lên kế hoạch, chưa xây dựng.',
+      en: 'In development; not part of the rehearsal.',
+      vi: 'Đang phát triển; không có trong buổi tổng duyệt.',
     },
     fallback: { en: 'Do not demo.', vi: 'Không trình diễn.' },
   },
