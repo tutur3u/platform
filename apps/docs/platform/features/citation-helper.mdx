@@ -24,9 +24,12 @@ must be completed manually rather than inferred by AI.
 
 Network lookup runs on the server without provider keys. Requests have bounded
 input and streamed response sizes, an aggregate timeout and no automatic retry.
-Redirects are rejected. Allowed webpage hosts resolve to public addresses and
-connections pin the validated address. Upstream failures leave manual entry
-available. Lookup does not create a saved citation library or upload a document.
+Redirects are rejected. The six metadata hosts must have vetted public IPv4
+addresses. Node pins the first vetted IPv4 address. Workers also reject unsafe
+AAAA answers and use native public Internet routing for the connection.
+Upstream failures leave manual entry available. Lookup does not create a saved
+citation library or upload a document. The offline workerd regression exercises
+these checks and the metadata request on the Web Worker profile.
 
 Anonymous lookup is allowed. Before a lookup, an atomic shared-store reservation
 enforces 10 requests per Cloudflare client IP per minute and 120 requests globally

@@ -90,6 +90,14 @@ function workerEntry(app) {
     import { fetchZaloPersonalAttachment } from './packages/ai/src/chat-sdk/zalo-personal-attachment';
     import { fetchPublicUrl } from './packages/utils/src/public-fetch/server';
     ${app === 'web' ? "import { fetchManagedAsset } from './apps/web/src/lib/external-projects/managed-asset-import';" : ''}
+    ${
+      app === 'web'
+        ? `
+      import { assertSafeExternalChatUrl, safeExternalChatFetch } from '${lib}/external-chat/safe-control-request';
+      import { fetchMetadataText } from '${lib}/cite/metadata-network';
+    `
+        : ''
+    }
     const origin = '${origin}';
     const helper = (path, overrides) => fetchPublicUrl(origin + path, {
       validation: { errors: {
@@ -99,6 +107,27 @@ function workerEntry(app) {
       headers: {}, maxRedirects: 1, maxBytes: 8, timeoutMs: 3500, ...overrides,
     });
     const probes = {
+      ${
+        app === 'web'
+          ? `
+        async control() {
+          const response = await safeExternalChatFetch(origin + '/control', {
+            method: 'POST', body: 'signed payload',
+            headers: { 'x-control-signature': 'fixture-signature' },
+            signal: AbortSignal.timeout(3500),
+          });
+          return { body: await response.text(), status: response.status };
+        },
+        controlRedirect: () => safeExternalChatFetch(origin + '/control-redirect'),
+        controlOversize: () => safeExternalChatFetch(origin + '/control-oversize'),
+        controlValidation: async () => (await assertSafeExternalChatUrl(origin)).href,
+        cite: () => fetchMetadataText(new URL('https://api.crossref.org/works/fixture'), 'json'),
+        citeOnlyIpv6: () => fetchMetadataText(new URL('https://openlibrary.org/must-not-fetch'), 'json'),
+        citePrivateIpv6: () => fetchMetadataText(new URL('https://arxiv.org/must-not-fetch'), 'html'),
+        citeUnlisted: () => fetchMetadataText(new URL(origin + '/must-not-fetch'), 'json'),
+      `
+          : ''
+      }
       async external() {
         const bytes = await readAttachmentBytes({ url: origin + '/external' });
         return new TextDecoder().decode(bytes);
@@ -261,6 +290,19 @@ test.each(platforms)(
         },
         ...(app === 'web'
           ? {
+              control: { value: { body: 'control response', status: 202 } },
+              controlRedirect: {
+                error: 'fetch failed',
+                cause: 'unexpected redirect',
+              },
+              controlOversize: {
+                error: 'External chat control response is too large',
+              },
+              controlValidation: { value: origin + '/' },
+              cite: { value: '{"fixture":true}' },
+              citeOnlyIpv6: { error: 'UPSTREAM_ERROR' },
+              citePrivateIpv6: { error: 'UPSTREAM_ERROR' },
+              citeUnlisted: { error: 'INVALID_INPUT' },
               asset: {
                 value: {
                   bytes: [1, 2, 3],

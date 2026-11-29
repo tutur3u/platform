@@ -187,6 +187,20 @@ describe('external chat control destination regressions', () => {
     ).rejects.toThrow('too large');
     expect(cancelStream).toHaveBeenCalledTimes(1);
 
+    mocks.undiciFetch.mockResolvedValueOnce(
+      new Response(null, {
+        status: 307,
+        headers: { location: '/must-not-follow' },
+      })
+    );
+    await expect(
+      safeExternalChatFetch('https://bridge.example.com/control')
+    ).rejects.toMatchObject({
+      message: 'fetch failed',
+      cause: { message: 'unexpected redirect' },
+    });
+    expect(mocks.undiciFetch).toHaveBeenCalledTimes(3);
+
     // Legitimate public HTTPS, scheme casing, IDN, explicit port
     for (const [input, expectedHost] of [
       ['HTTPS://Bridge.Example.COM/control', 'bridge.example.com'],

@@ -1,8 +1,11 @@
 import 'server-only';
 
-import { lookup } from 'node:dns/promises';
 import { isIPv4 } from 'node:net';
-import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
+import {
+  fetchPublicUrl,
+  type PublicUrlValidation,
+} from '@tuturuuu/utils/public-fetch/server';
+import type { Dispatcher } from 'undici';
 
 export const METADATA_MAX_BYTES = 256 * 1024;
 export const METADATA_TIMEOUT_MS = 5000;
@@ -43,24 +46,22 @@ export interface MetadataNetwork {
   timeoutMs?: number;
 }
 
-const defaultNetwork: MetadataNetwork = {
-  resolve: (hostname) => lookup(hostname, { all: true, family: 4 }),
-  dispatcher: (address, hostname) =>
-    new Agent({
-      connect: {
-        servername: hostname,
-        lookup: (requestedHostname, options, callback) => {
-          if (requestedHostname !== hostname) {
-            callback(new Error('Metadata hostname mismatch'), '', 4);
-            return;
-          }
-          if (options.all) callback(null, [{ address, family: 4 }]);
-          else callback(null, address, 4);
-        },
-      },
-    }),
-  // undici and DOM Response use separate declaration packages for the same web API.
-  fetch: undiciFetch as unknown as MetadataFetch,
+const METADATA_HOSTS = new Set([
+  'api.crossref.org',
+  'openlibrary.org',
+  'api.openalex.org',
+  ...WEBPAGE_HOSTS,
+]);
+const METADATA_VALIDATION: PublicUrlValidation = {
+  httpsOnly: true,
+  ipv4Only: isGlobalMetadataAddress,
+  errors: {
+    scheme: 'INVALID_INPUT',
+    credentials: 'INVALID_INPUT',
+    port: 'INVALID_INPUT',
+    host: 'INVALID_INPUT',
+    dns: 'UPSTREAM_ERROR',
+  },
 };
 
 /** Only globally routable IPv4 is admitted; IPv6 is deliberately unsupported. */
@@ -118,7 +119,7 @@ export async function readBoundedText(
 export async function fetchMetadataText(
   url: URL,
   kind: 'json' | 'html',
-  network: MetadataNetwork = defaultNetwork,
+  network?: MetadataNetwork,
   limits: { deadline?: number; maxBytes?: number; signal?: AbortSignal } = {}
 ) {
   if (limits.signal?.aborted)
@@ -128,17 +129,12 @@ export async function fetchMetadataText(
     url.username ||
     url.password ||
     url.port ||
-    !new Set([
-      'api.crossref.org',
-      'openlibrary.org',
-      'api.openalex.org',
-      ...WEBPAGE_HOSTS,
-    ]).has(url.hostname)
+    !METADATA_HOSTS.has(url.hostname)
   )
     throw new CitationLookupError('INVALID_INPUT', 400);
 
   const timeoutMs = Math.min(
-    network.timeoutMs ?? METADATA_TIMEOUT_MS,
+    network?.timeoutMs ?? METADATA_TIMEOUT_MS,
     limits.deadline === undefined
       ? METADATA_TIMEOUT_MS
       : limits.deadline - Date.now()
@@ -150,83 +146,69 @@ export async function fetchMetadataText(
   );
   if (maxBytes <= 0) throw new CitationLookupError('RESPONSE_TOO_LARGE', 502);
 
-  const controller = new AbortController();
-  let dispatcher: Dispatcher | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new CitationLookupError('TIMEOUT', 504));
-    }, timeoutMs);
-  });
-  let onCallerAbort = () => {};
-  const cancellation = new Promise<never>((_, reject) => {
-    onCallerAbort = () => {
-      controller.abort();
-      reject(new DOMException('Citation lookup aborted', 'AbortError'));
-    };
-    limits.signal?.addEventListener('abort', onCallerAbort, { once: true });
-    if (limits.signal?.aborted) onCallerAbort();
-  });
-  const work = async () => {
-    const records = await network.resolve(url.hostname);
-    if (controller.signal.aborted)
-      throw new CitationLookupError('TIMEOUT', 504);
-    const first = records[0];
-    if (
-      !first ||
-      records.some(
-        ({ address, family }) =>
-          family !== 4 || !isGlobalMetadataAddress(address)
-      )
-    ) {
-      throw new CitationLookupError('UPSTREAM_ERROR', 502);
-    }
-    dispatcher = network.dispatcher(first.address, url.hostname);
-    const response = await network.fetch(url, {
-      dispatcher,
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: {
-        Accept: kind === 'json' ? 'application/json' : 'text/html',
-        'User-Agent': 'Tuturuuu-Cite/1.0',
-        Host: url.hostname,
-      },
-    });
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new CitationLookupError(
-        response.status === 404 ? 'NOT_FOUND' : 'UPSTREAM_ERROR',
-        response.status === 404 ? 404 : 502
-      );
-    }
-    const contentType =
-      response.headers
-        .get('content-type')
-        ?.split(';')[0]
-        ?.trim()
-        .toLowerCase() ?? '';
-    if (contentType !== (kind === 'json' ? 'application/json' : 'text/html')) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new CitationLookupError('UPSTREAM_ERROR', 502);
-    }
-    if (Number(response.headers.get('content-length')) > maxBytes) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new CitationLookupError('RESPONSE_TOO_LARGE', 502);
-    }
-    return readBoundedText(response.body, maxBytes, controller.signal);
+  const timeout = AbortSignal.timeout(Math.floor(timeoutMs));
+  const signal = limits.signal
+    ? AbortSignal.any([limits.signal, timeout])
+    : timeout;
+  const mediaType = kind === 'json' ? 'application/json' : 'text/html';
+  const requestHeaders = {
+    Accept: mediaType,
+    'User-Agent': 'Tuturuuu-Cite/1.0',
+    Host: url.hostname,
   };
   try {
-    return await Promise.race([work(), deadline, cancellation]);
+    const { bytes } = await fetchPublicUrl(url, {
+      validation: METADATA_VALIDATION,
+      headers: requestHeaders,
+      maxRedirects: 0,
+      maxBytes: Math.floor(maxBytes),
+      signal,
+      reportStatus: true,
+      tooLargeMessage: 'RESPONSE_TOO_LARGE',
+      dependencies: network && {
+        resolveHost: network.resolve,
+        createDispatcher: ({ address }) =>
+          network.dispatcher(address, url.hostname),
+        fetchImpl: (target, init) =>
+          network.fetch(target, {
+            ...init,
+            redirect: 'manual',
+            headers: requestHeaders,
+          }),
+      },
+      disposeDispatcher: async (dispatcher) => {
+        await dispatcher.destroy().catch(() => undefined);
+      },
+      readBody(headers, { ok, status }) {
+        if (!ok) {
+          throw new CitationLookupError(
+            status === 404 ? 'NOT_FOUND' : 'UPSTREAM_ERROR',
+            status === 404 ? 404 : 502
+          );
+        }
+        const contentType = headers
+          .get('content-type')
+          ?.split(';')[0]
+          ?.trim()
+          .toLowerCase();
+        if (contentType !== mediaType) {
+          throw new CitationLookupError('UPSTREAM_ERROR', 502);
+        }
+        if (Number(headers.get('content-length')) > maxBytes) {
+          throw new CitationLookupError('RESPONSE_TOO_LARGE', 502);
+        }
+        return true;
+      },
+    });
+    return new TextDecoder().decode(bytes);
   } catch (error) {
     if (limits.signal?.aborted)
       throw new DOMException('Citation lookup aborted', 'AbortError');
+    if (timeout.aborted) throw new CitationLookupError('TIMEOUT', 504);
     if (error instanceof CitationLookupError) throw error;
+    if (error instanceof Error && error.message === 'RESPONSE_TOO_LARGE') {
+      throw new CitationLookupError('RESPONSE_TOO_LARGE', 413);
+    }
     throw new CitationLookupError('UPSTREAM_ERROR', 502);
-  } finally {
-    clearTimeout(timer);
-    limits.signal?.removeEventListener('abort', onCallerAbort);
-    controller.abort();
-    void dispatcher?.destroy().catch(() => undefined);
   }
 }

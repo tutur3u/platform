@@ -1,14 +1,13 @@
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import {
-  isBlockedLocalHostname,
-  isIpLiteral,
-  isPrivateOrReservedIp,
-  normalizeIpLiteral,
-} from '@tuturuuu/utils/public-url-policy';
-import { Agent, fetch as undiciFetch } from 'undici';
+  fetchPublicUrl,
+  PublicUrlPolicyError,
+  type PublicUrlValidation,
+  resolvePublicFetchDestination,
+} from '@tuturuuu/utils/public-fetch/server';
+import { isPrivateOrReservedIp } from '@tuturuuu/utils/public-url-policy';
 
 const MAX_CONTROL_RESPONSE_BYTES = 1024 * 1024;
+const CONTROL_TIMEOUT_MS = 10_000;
 
 export class ExternalChatUrlPolicyError extends Error {}
 
@@ -31,123 +30,73 @@ export async function closeExternalChatDispatcher(
   }
 }
 
+const HOST_POLICY_ERROR = 'External chat URL must be a public HTTPS hostname';
+const CONTROL_IP_POLICY = {
+  allowMappedPublicIpv4: true,
+  allowNat64PublicIpv4: true,
+  allowProtocolAnycast: true,
+  failClosedOnNonIp: true,
+};
+const CONTROL_VALIDATION: PublicUrlValidation = {
+  httpsOnly: true,
+  normalizeHostname: true,
+  rejectIpLiterals: true,
+  resolvedIpOptions: CONTROL_IP_POLICY,
+  errors: {
+    scheme: HOST_POLICY_ERROR,
+    credentials: HOST_POLICY_ERROR,
+    port: HOST_POLICY_ERROR,
+    host: HOST_POLICY_ERROR,
+    dns: 'External chat URL does not resolve to a public address',
+  },
+};
+
 export function isBlockedExternalChatAddress(address: string) {
-  return isPrivateOrReservedIp(address, {
-    allowMappedPublicIpv4: true,
-    allowNat64PublicIpv4: true,
-    allowProtocolAnycast: true,
-    failClosedOnNonIp: true,
-  });
+  return isPrivateOrReservedIp(address, CONTROL_IP_POLICY);
+}
+
+function rethrowControlPolicyError(error: unknown): never {
+  if (error instanceof PublicUrlPolicyError) {
+    throw new ExternalChatUrlPolicyError(error.message, { cause: error });
+  }
+  throw error;
 }
 
 export async function assertSafeExternalChatUrl(value: string) {
   const url = new URL(value);
-  const hostname = normalizeIpLiteral(url.hostname);
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.port === '0' ||
-    isBlockedLocalHostname(hostname) ||
-    isIpLiteral(hostname) ||
-    isIP(hostname)
-  ) {
-    throw new ExternalChatUrlPolicyError(
-      'External chat URL must be a public HTTPS hostname'
-    );
-  }
-
-  const addresses = await lookup(hostname, { all: true, verbatim: true });
-  if (
-    addresses.length === 0 ||
-    addresses.some(({ address }) =>
-      isPrivateOrReservedIp(address, {
-        allowMappedPublicIpv4: true,
-        allowNat64PublicIpv4: true,
-        allowProtocolAnycast: true,
-        failClosedOnNonIp: true,
-      })
-    )
-  ) {
-    throw new ExternalChatUrlPolicyError(
-      'External chat URL does not resolve to a public address'
-    );
-  }
+  await resolvePublicFetchDestination(url, CONTROL_VALIDATION, {
+    signal: AbortSignal.timeout(CONTROL_TIMEOUT_MS),
+  }).catch(rethrowControlPolicyError);
   return url;
 }
 
 export async function safeExternalChatFetch(
   urlValue: string,
-  init: Parameters<typeof undiciFetch>[1]
+  init: Pick<RequestInit, 'body' | 'headers' | 'method' | 'signal'> = {}
 ) {
-  const url = await assertSafeExternalChatUrl(urlValue);
-  const dispatcher = new Agent({
-    connect: {
-      lookup: async (hostname, options, callback) => {
-        try {
-          const addresses = await lookup(hostname, {
-            all: true,
-            verbatim: true,
-          });
-          if (
-            addresses.length === 0 ||
-            addresses.some(({ address }) =>
-              isBlockedExternalChatAddress(address)
-            )
-          ) {
-            callback(new Error('Unsafe external chat destination'), '', 0);
-            return;
-          }
-          if (options.all) {
-            callback(null, addresses);
-            return;
-          }
-          const selected = addresses[0]!;
-          callback(null, selected.address, selected.family);
-        } catch (error) {
-          callback(error as Error, '', 0);
-        }
-      },
-    },
-  });
-
-  try {
-    const response = await undiciFetch(url, {
-      ...init,
-      dispatcher,
-      redirect: 'error',
-    });
-    const contentLength = Number(response.headers.get('content-length'));
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > MAX_CONTROL_RESPONSE_BYTES
-    ) {
-      await response.body?.cancel();
-      throw new Error('External chat control response is too large');
+  const { bytes, headers, status, statusText } = await fetchPublicUrl(
+    urlValue,
+    {
+      validation: CONTROL_VALIDATION,
+      body: init.body,
+      headers: init.headers ?? {},
+      method: init.method,
+      signal: init.signal ?? AbortSignal.timeout(CONTROL_TIMEOUT_MS),
+      maxRedirects: 0,
+      redirectMode: 'error',
+      reportStatus: true,
+      maxBytes: MAX_CONTROL_RESPONSE_BYTES,
+      tooLargeMessage: 'External chat control response is too large',
+      disposeDispatcher: closeExternalChatDispatcher,
     }
+  ).catch(rethrowControlPolicyError);
 
-    const chunks: Uint8Array[] = [];
-    let bytes = 0;
-    if (response.body) {
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > MAX_CONTROL_RESPONSE_BYTES) {
-          await reader.cancel();
-          throw new Error('External chat control response is too large');
-        }
-        chunks.push(value);
-      }
+  return new Response(
+    [204, 205, 304].includes(status) ? null : Buffer.from(bytes),
+    {
+      headers,
+      status,
+      statusText,
     }
-
-    return new Response(Buffer.concat(chunks), {
-      headers: Array.from(response.headers.entries()),
-      status: response.status,
-      statusText: response.statusText,
-    });
-  } finally {
-    await closeExternalChatDispatcher(dispatcher);
-  }
+  );
 }

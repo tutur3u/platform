@@ -27,6 +27,7 @@ async function queryAddresses(
 
   const bytes = await readBoundedResponseBytes({
     response,
+    signal,
     maxBytes: DNS_JSON_MAX_BYTES,
   });
   const result = JSON.parse(new TextDecoder().decode(bytes));

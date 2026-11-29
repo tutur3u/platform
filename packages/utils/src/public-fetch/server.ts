@@ -1,21 +1,27 @@
 import type { LookupAddress } from 'node:dns';
-import { lookup } from 'node:dns/promises';
-import { isIP, type LookupFunction } from 'node:net';
+import type { LookupFunction } from 'node:net';
 import type { Dispatcher } from 'undici';
-import {
-  isBlockedLocalHostname,
-  isIpLiteral,
-  isPlatformHostname,
-  isPrivateOrReservedIp,
-  normalizeHostname,
-  normalizeIpLiteral,
-  type PrivateIpPolicyOptions,
-} from '../public-url-policy';
 import { readBoundedResponseBytes } from '../read-bounded-response';
-import { resolveWorkerHost, type WorkerHostResolver } from './worker-dns';
+import { withPublicFetchSignal } from './deadline';
+import {
+  type PublicHostResolver,
+  type PublicUrlValidation,
+  resolvePublicFetchDestination,
+  usesNativeWorkerFetch,
+} from './destination';
+import type { WorkerHostResolver } from './worker-dns';
 
-export type PublicHostResolver = (hostname: string) => Promise<LookupAddress[]>;
-type PublicResponse = Pick<Response, 'body' | 'headers' | 'ok' | 'status'>;
+export {
+  type PublicHostResolver,
+  PublicUrlPolicyError,
+  type PublicUrlValidation,
+  resolvePublicFetchDestination,
+  resolvePublicUrlRecords,
+} from './destination';
+
+type PublicResponse = Pick<Response, 'body' | 'headers' | 'ok' | 'status'> &
+  Partial<Pick<Response, 'statusText'>>;
+const FETCH_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export type PinnedPublicFetch<H extends HeadersInit> = (
   url: URL,
@@ -24,7 +30,8 @@ export type PinnedPublicFetch<H extends HeadersInit> = (
     dispatcher: Dispatcher;
     headers: H | Headers;
     method?: string;
-    redirect: 'manual';
+    redirect: 'manual' | 'error';
+    body?: BodyInit | null;
     signal: AbortSignal;
   }
 ) => Promise<PublicResponse>;
@@ -36,31 +43,18 @@ export interface PublicFetchDependencies<H extends HeadersInit> {
   resolveWorkerHost?: WorkerHostResolver;
 }
 
-export interface PublicUrlValidation {
-  httpsOnly?: boolean;
-  blockPlatformHosts?: boolean;
-  normalizeHostname?: boolean;
-  literalIpOptions?: PrivateIpPolicyOptions;
-  resolvedIpOptions?: PrivateIpPolicyOptions;
-  errors: {
-    scheme: string;
-    credentials: string;
-    port: string;
-    host: string;
-    emptyDns?: string;
-    dns: string;
-  };
-}
-
 interface PublicFetchOptions<H extends HeadersInit> {
   validation: PublicUrlValidation;
   cache?: 'no-store';
   headers: H;
   method?: string;
   maxRedirects: number;
-  timeoutMs: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
   maxBytes: number;
+  redirectMode?: 'error';
   redirectError?: string;
+  body?: BodyInit | null;
   statusError?: (status: number) => string;
   tooLargeMessage?: string;
   // Status-reporting callers consume a bounded prefix even on HTTP errors.
@@ -68,84 +62,12 @@ interface PublicFetchOptions<H extends HeadersInit> {
   truncate?: boolean;
   maxTextChars?: number;
   stripFragment?: boolean;
-  readBody?: (headers: Headers) => boolean;
+  readBody?: (
+    headers: Headers,
+    response: Pick<Response, 'ok' | 'status'>
+  ) => boolean;
   dependencies?: PublicFetchDependencies<H>;
   disposeDispatcher?: (dispatcher: Dispatcher) => Promise<void>;
-}
-
-function validatePublicUrl(url: URL, validation: PublicUrlValidation) {
-  const { errors, httpsOnly, literalIpOptions } = validation;
-  if (url.protocol !== 'https:' && (httpsOnly || url.protocol !== 'http:')) {
-    throw new Error(errors.scheme);
-  }
-  if (url.username || url.password) throw new Error(errors.credentials);
-  if (url.port === '0') throw new Error(errors.port);
-  if (
-    isBlockedLocalHostname(url.hostname) ||
-    (validation.blockPlatformHosts && isPlatformHostname(url.hostname)) ||
-    isPrivateOrReservedIp(url.hostname, literalIpOptions)
-  ) {
-    throw new Error(errors.host);
-  }
-}
-
-async function resolvePublicHost(hostname: string) {
-  const address = normalizeIpLiteral(hostname);
-  const family = isIP(address);
-  if (family) return [{ address, family }];
-  return lookup(hostname, { all: true, verbatim: true });
-}
-
-export async function resolvePublicUrlRecords(
-  url: URL,
-  validation: PublicUrlValidation,
-  resolveHost: PublicHostResolver = resolvePublicHost
-) {
-  validatePublicUrl(url, validation);
-  const { errors, normalizeHostname, resolvedIpOptions } = validation;
-  const records = await resolveHost(
-    normalizeHostname ? normalizeIpLiteral(url.hostname) : url.hostname
-  );
-  return validateResolvedRecords(records, errors, resolvedIpOptions);
-}
-
-function validateResolvedRecords(
-  records: LookupAddress[],
-  errors: PublicUrlValidation['errors'],
-  resolvedIpOptions?: PrivateIpPolicyOptions
-) {
-  if (records.length === 0) throw new Error(errors.emptyDns ?? errors.dns);
-  if (
-    records.some(({ address, family }) => {
-      return (
-        isIP(address) !== family ||
-        isPrivateOrReservedIp(address, {
-          ...resolvedIpOptions,
-          failClosedOnNonIp: true,
-        })
-      );
-    })
-  ) {
-    throw new Error(errors.dns);
-  }
-  return records as [LookupAddress, ...LookupAddress[]];
-}
-
-async function resolveWithDeadline(
-  resolve: () => Promise<LookupAddress[]>,
-  signal: AbortSignal
-) {
-  signal.throwIfAborted();
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-  try {
-    return await Promise.race([resolve(), aborted]);
-  } finally {
-    if (onAbort) signal.removeEventListener('abort', onAbort);
-  }
 }
 
 export function createPinnedPublicLookup(
@@ -175,7 +97,8 @@ export function createPinnedPublicLookup(
 async function readBodyPrefix(
   body: PublicResponse['body'],
   maxBytes: number,
-  maxTextChars?: number
+  maxTextChars: number | undefined,
+  signal: AbortSignal
 ) {
   const reader = body?.getReader();
   if (!reader) return new Uint8Array(0);
@@ -189,7 +112,10 @@ async function readBodyPrefix(
       bytes < maxBytes &&
       (maxTextChars === undefined || chars < maxTextChars)
     ) {
-      const { done, value } = await reader.read();
+      const { done, value } = await withPublicFetchSignal(
+        () => reader.read(),
+        signal
+      );
       if (done) break;
       const chunk = value.subarray(0, maxBytes - bytes);
       chunks.push(chunk);
@@ -210,6 +136,20 @@ async function readBodyPrefix(
   return result;
 }
 
+async function dispatchWithSignal(
+  dispatch: () => Promise<PublicResponse>,
+  signal: AbortSignal
+) {
+  return withPublicFetchSignal(async () => {
+    const response = await dispatch();
+    if (signal.aborted) {
+      await response.body?.cancel().catch(() => undefined);
+      signal.throwIfAborted();
+    }
+    return response;
+  }, signal);
+}
+
 export async function closePublicDispatcher(dispatcher: Dispatcher) {
   await dispatcher.close().catch(() => null);
 }
@@ -224,62 +164,74 @@ export async function fetchPublicUrl<H extends HeadersInit>(
   if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes < 0) {
     throw new RangeError('maxBytes must be a non-negative safe integer');
   }
-  // Workers expose this runtime-owned user agent even with nodejs_compat.
-  // The app's global_fetch_strictly_public flag keeps native fetch on public routing.
-  const worker = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
+  const worker = usesNativeWorkerFetch();
   let url = new URL(input);
   let headers: H | Headers = options.headers;
 
   for (let hop = 0; ; hop += 1) {
     if (options.stripFragment) url.hash = '';
+    const timeout =
+      options.timeoutMs === undefined
+        ? undefined
+        : AbortSignal.timeout(options.timeoutMs);
+    const signal =
+      timeout && options.signal
+        ? AbortSignal.any([timeout, options.signal])
+        : (timeout ?? options.signal ?? new AbortController().signal);
     const init = {
       ...(options.cache ? { cache: options.cache } : {}),
       headers,
       method: options.method,
       redirect: 'manual' as const,
-      signal: AbortSignal.timeout(options.timeoutMs),
+      signal,
+      ...(options.body === undefined ? {} : { body: options.body }),
     };
     let dispatcher: Dispatcher | undefined;
     let response: PublicResponse | undefined;
     try {
+      const records = await resolvePublicFetchDestination(
+        url,
+        options.validation,
+        { signal, ...options.dependencies }
+      );
       if (worker) {
-        validatePublicUrl(url, options.validation);
-        const { errors } = options.validation;
-        if (isIpLiteral(url.hostname)) throw new Error(errors.host);
-        const resolver =
-          options.dependencies?.resolveWorkerHost ?? resolveWorkerHost;
-        const hostname = normalizeHostname(url.hostname);
-        const records = await resolveWithDeadline(
-          () => resolver(hostname, init.signal),
-          init.signal
-        ).catch((error: unknown) => {
-          init.signal.throwIfAborted();
-          throw new Error(errors.dns, { cause: error });
-        });
-        validateResolvedRecords(records, errors);
-        init.signal.throwIfAborted();
-        // Native fetch resolves again. The pre-check complements the hosted
-        // global_fetch_strictly_public routing boundary without pinning DNS.
-        response = await globalThis.fetch(url, init);
-      } else {
-        const records = await resolveWithDeadline(
-          () =>
-            resolvePublicUrlRecords(
-              url,
-              options.validation,
-              options.dependencies?.resolveHost
-            ),
-          init.signal
+        response = await dispatchWithSignal(
+          () => globalThis.fetch(url, init),
+          signal
         );
-        init.signal.throwIfAborted();
+      } else {
         const { Agent, fetch } = await import('undici');
-        dispatcher =
+        signal.throwIfAborted();
+        const recordsToPin = options.validation.ipv4Only
+          ? [records[0]]
+          : records;
+        const pinned =
           options.dependencies?.createDispatcher?.(records[0]) ??
-          new Agent({ connect: { lookup: createPinnedPublicLookup(records) } });
+          new Agent({
+            connect: { lookup: createPinnedPublicLookup(recordsToPin) },
+          });
+        dispatcher = pinned;
         const fetchImpl =
           options.dependencies?.fetchImpl ??
           (fetch as unknown as PinnedPublicFetch<H>);
-        response = await fetchImpl(url, { ...init, dispatcher });
+        response = await dispatchWithSignal(
+          () =>
+            fetchImpl(url, {
+              ...init,
+              dispatcher: pinned,
+              redirect: options.redirectMode ?? 'manual',
+            }),
+          signal
+        );
+      }
+
+      if (
+        options.redirectMode === 'error' &&
+        FETCH_REDIRECT_STATUSES.has(response.status)
+      ) {
+        throw new TypeError('fetch failed', {
+          cause: new Error('unexpected redirect'),
+        });
       }
 
       if (
@@ -312,15 +264,17 @@ export async function fetchPublicUrl<H extends HeadersInit>(
       }
 
       let bytes: Uint8Array = new Uint8Array(0);
-      if (options.readBody?.(response.headers) !== false) {
+      if (options.readBody?.(response.headers, response) !== false) {
         bytes = options.truncate
           ? await readBodyPrefix(
               response.body,
               options.maxBytes,
-              options.maxTextChars
+              options.maxTextChars,
+              signal
             )
           : await readBoundedResponseBytes({
               response,
+              signal,
               maxBytes: options.maxBytes,
               tooLargeMessage: options.tooLargeMessage,
             });
@@ -331,6 +285,7 @@ export async function fetchPublicUrl<H extends HeadersInit>(
         headers: response.headers,
         ok: response.ok,
         status: response.status,
+        statusText: response.statusText ?? '',
       };
     } finally {
       await response?.body?.cancel().catch(() => null);

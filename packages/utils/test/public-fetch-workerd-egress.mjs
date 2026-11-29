@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 export const host = 'fixture.example.com';
 export const origin = `https://${host}`;
 
-export function fixtureResponse(request, seen) {
+export async function fixtureResponse(request, seen) {
   const url = new URL(request.url);
   if (url.origin === 'https://cloudflare-dns.com') {
     expect(url.pathname).toBe('/dns-query');
@@ -15,12 +15,15 @@ export function fixtureResponse(request, seen) {
     seen.push(`${name}:${type}`);
     if (name === 'dns-failure.example.com')
       return new Response(null, { status: 502 });
-    if (name === 'empty-dns.example.com')
+    if (
+      name === 'empty-dns.example.com' ||
+      (name === 'openlibrary.org' && type === 'A')
+    )
       return Response.json({ Status: 0, TC: false });
     const ipv4 = type === 'A';
     const data = ipv4
       ? '93.184.216.34'
-      : name === 'private-dns.example.com'
+      : name === 'private-dns.example.com' || name === 'arxiv.org'
         ? 'fd00::1'
         : name === 'invalid-dns.example.com'
           ? 'malformed'
@@ -40,9 +43,28 @@ export function fixtureResponse(request, seen) {
       expect(request.headers.has(name)).toBe(false);
     return new Response(request.headers.get('x-test'));
   }
+  if (
+    url.origin === 'https://api.crossref.org' &&
+    url.pathname === '/works/fixture'
+  ) {
+    expect(request.headers.get('accept')).toBe('application/json');
+    expect(request.headers.get('user-agent')).toBe('Tuturuuu-Cite/1.0');
+    return Response.json({ fixture: true });
+  }
   if (url.origin !== origin)
     throw new Error(`Unexpected egress to ${url.origin}`);
   switch (url.pathname) {
+    case '/control':
+      expect(request.method).toBe('POST');
+      expect(request.headers.get('x-control-signature')).toBe(
+        'fixture-signature'
+      );
+      expect(await request.text()).toBe('signed payload');
+      return new Response('control response', { status: 202 });
+    case '/control-redirect':
+      return Response.redirect(origin + '/must-not-fetch');
+    case '/control-oversize':
+      return new Response(new Uint8Array(1024 * 1024 + 1));
     case '/external':
       return new Response('external');
     case '/platform-redirect':
