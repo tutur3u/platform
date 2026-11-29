@@ -358,6 +358,13 @@ const storageAclReviewedLater = [
     reason:
       'Creates four dedicated NOLOGIN NOINHERIT credential roles. Its sole membership grant gives the migration user SET access to the credential definer with INHERIT FALSE. Object grants and revokes target the private schema and its credential tables and routines. It has no dynamic SQL, default privilege changes, or references to workspace_storage.',
   },
+  {
+    file: 'apps/database/supabase/migrations/20261130012500_workspace_review_grant_entitlement_boundaries.sql',
+    sourceDigest:
+      '78bb65ef80c9f2496557aadc3c696cf22c00da204cbf5b074ebfed9bb6d11619',
+    reason:
+      'Defines public workspace tier and storage limit routines and scopes EXECUTE grants to those exact routines. The public.get_workspace_storage_limit name shares a substring with workspace_storage. The migration changes no workspace_storage objects or privileges and uses no dynamic SQL, role membership changes, or default privilege changes.',
+  },
 ];
 
 function withoutReviewedLater(sources, reviewed = storageAclReviewedLater) {
