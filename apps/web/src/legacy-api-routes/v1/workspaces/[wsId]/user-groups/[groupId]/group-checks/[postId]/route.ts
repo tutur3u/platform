@@ -307,8 +307,8 @@ export async function DELETE(req: Request, { params }: Params) {
 
   if (error) {
     console.error(
-      `[DELETE /api/v1/workspaces/${wsId}/user-groups/${groupId}/group-checks/${postId}] Error clearing checks:`,
-      error.message || error
+      `[DELETE /api/v1/workspaces/${sanitizeLogValue(wsId)}/user-groups/${sanitizeLogValue(groupId)}/group-checks/${sanitizeLogValue(postId)}] Error clearing checks:`,
+      sanitizeLogValue(error.message || error)
     );
     return NextResponse.json(
       { message: 'Error clearing user_group_post_checks' },

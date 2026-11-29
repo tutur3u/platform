@@ -1,6 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PUT } from './route';
+import { DELETE, PUT } from './route';
 
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: vi.fn(),
@@ -108,3 +108,49 @@ it.each([
     expect(log).toHaveBeenCalledExactlyOnceWith(...expectedLog);
   }
 );
+
+it('keeps delete failure diagnostics on one line', async () => {
+  const from = vi.fn((table: string) =>
+    table === 'user_group_posts'
+      ? {
+          select: () => ({
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: async () => allowedPost,
+          }),
+        }
+      : {
+          delete: () => ({
+            eq: () => ({
+              in: async () => ({
+                error: { message: 'Database\rreturned\nan error' },
+              }),
+            }),
+          }),
+        }
+  );
+  const sbAdmin = { schema: () => ({ from }) };
+  vi.mocked(createAdminClient).mockResolvedValue(
+    sbAdmin as unknown as Awaited<ReturnType<typeof createAdminClient>>
+  );
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  const response = await DELETE(
+    new Request('http://localhost', {
+      method: 'DELETE',
+      body: JSON.stringify({ user_ids: [userId] }),
+    }),
+    {
+      params: Promise.resolve({
+        wsId: 'work\r\nspace',
+        groupId: 'gro\rup',
+        postId: 'po\nst',
+      }),
+    }
+  );
+
+  expect(response.status).toBe(500);
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    '[DELETE /api/v1/workspaces/workspace/user-groups/group/group-checks/post] Error clearing checks:',
+    'Databasereturnedan error'
+  );
+});
