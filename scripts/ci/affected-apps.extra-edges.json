@@ -22,6 +22,9 @@
   "apps/database/scripts/": ["apps/web"],
   "apps/database/supabase/": ["packages/utils"],
   "apps/database/supabase/migrations/": ["apps/web", "packages/meet-core"],
+  "apps/database/supabase/migrations/20260214120000_add_ai_credit_system.sql": [
+    "packages/ai"
+  ],
   "apps/database/supabase/migrations/20261129100100_docs_realtime_pilot.sql": [
     "apps/docs-realtime"
   ],

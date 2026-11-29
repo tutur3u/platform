@@ -1,35 +1,35 @@
 /**
  * Test support: plan tiers, plan default chat models and their gateway prices,
- * read from the database migrations so tool-loop budget tests follow the
+ * read from checked-in migrations so tool-loop budget tests follow the
  * catalog instead of hand-copied numbers.
  */
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import { MockLanguageModelV3 } from 'ai/test';
 import { estimateTokenCredits } from '../../credits/cap-output-tokens';
 import { AI_REQUEST_MAX_OUTPUT_TOKENS } from '../../credits/constants';
 import {
+  defaultsByTier,
+  getCatalogPrices,
+} from '../../test-fixtures/tool-first';
+import {
   type ChatStepCreditBudget,
   TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
 } from './chat-step-budget';
 
-const MIGRATIONS_DIR = fileURLToPath(
-  new URL('../../../../../apps/database/supabase/migrations/', import.meta.url)
+const tierAllocations = readFileSync(
+  new URL(
+    '../../../../../apps/database/supabase/migrations/20260214120000_add_ai_credit_system.sql',
+    import.meta.url
+  ),
+  'utf8'
 );
 
-/**
- * Gateway rates for defaults whose price rows are synced from the gateway
- * catalog rather than seeded by a migration. Migration rows take precedence.
- */
+/** Gateway rates for served defaults with no checked-in price row. */
 const GATEWAY_PRICE_FIXTURES: Record<
   string,
   { inputPricePerToken: number; outputPricePerToken: number }
 > = {
-  'google/gemini-3.1-flash-lite': {
-    inputPricePerToken: 0.25 / 1e6,
-    outputPricePerToken: 1.5 / 1e6,
-  },
   'google/gemini-3.6-flash': {
     inputPricePerToken: 0.5 / 1e6,
     outputPricePerToken: 3 / 1e6,
@@ -51,13 +51,6 @@ export type PlanDefaultModel = {
   outputPricePerToken: number;
 };
 
-function readMigrations() {
-  return readdirSync(MIGRATIONS_DIR)
-    .filter((name) => name.endsWith('.sql'))
-    .sort()
-    .map((name) => readFileSync(`${MIGRATIONS_DIR}${name}`, 'utf8'));
-}
-
 /** Per-request output caps and markups seeded for each plan tier. */
 export function readPlanTierPolicies(): Record<
   PlanTier,
@@ -69,77 +62,38 @@ export function readPlanTierPolicies(): Record<
   >;
   const row =
     /\(\s*'(FREE|PLUS|PRO|ENTERPRISE)'\s*,\s*\d+\s*,\s*(?:\d+|NULL)\s*,\s*(\d+|NULL)\s*,\s*([\d.]+)\s*,/gi;
-  for (const sql of readMigrations()) {
-    if (!/insert\s+into\s+public\.ai_credit_plan_allocations/i.test(sql)) {
-      continue;
-    }
-    for (const match of sql.matchAll(row)) {
-      const [, tier, cap, markup] = match;
-      policies[tier!.toUpperCase() as PlanTier] = {
-        maxOutputTokens:
-          cap!.toUpperCase() === 'NULL'
-            ? AI_REQUEST_MAX_OUTPUT_TOKENS
-            : Number(cap),
-        markupMultiplier: Number(markup),
-      };
-    }
+  for (const [, tier, cap, markup] of tierAllocations.matchAll(row)) {
+    policies[tier!.toUpperCase() as PlanTier] = {
+      maxOutputTokens:
+        cap!.toUpperCase() === 'NULL'
+          ? AI_REQUEST_MAX_OUTPUT_TOKENS
+          : Number(cap),
+      markupMultiplier: Number(markup),
+    };
   }
   return policies;
 }
 
-function readMigrationPrice(sqlFiles: string[], id: string) {
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const row = new RegExp(
-    `'${escaped}'\\s*,\\s*'[^']*'\\s*,\\s*'google'\\s*,\\s*'language'[\\s\\S]*?\\]\\s*,\\s*([\\d.eE-]+)\\s*,\\s*([\\d.eE-]+)`,
-    'i'
-  );
-  let price: PlanDefaultModel | null = null;
-  for (const sql of sqlFiles) {
-    if (!/ai_gateway_models/i.test(sql)) continue;
-    const match = sql.match(row);
-    if (match) {
-      price = {
-        id,
-        inputPricePerToken: Number(match[1]),
-        outputPricePerToken: Number(match[2]),
-      };
-    }
-  }
-  return price;
-}
-
 /**
  * Every current or recently served plan default chat model with its price.
- * Throws when a default has no migration price row and no fixture, so a new
- * default cannot skip the tool-loop budget regression.
+ * Checked-in catalog rates come from the tool-first fixture, which throws for a
+ * default without a price row, so a new default cannot skip this regression.
  */
 export function readPlanDefaultModels(): PlanDefaultModel[] {
-  const sqlFiles = readMigrations();
-  // The newest migration that assigns plan defaults sets the current ones.
-  let migrationDefaults: string[] = [];
-  for (const sql of sqlFiles) {
-    const assigned = [
-      ...sql.matchAll(/default_language_model\s*=\s*'(google\/[a-z0-9.-]+)'/gi),
-    ].map((match) => match[1]!);
-    if (assigned.length > 0) migrationDefaults = assigned;
-  }
-  const latestDefaults = [
-    ...new Set([
-      PLATFORM_LANGUAGE_MODEL_ID,
-      ...migrationDefaults,
-      ...KNOWN_PLAN_DEFAULTS,
-    ]),
-  ];
-  return latestDefaults.map((id) => {
-    const price =
-      readMigrationPrice(sqlFiles, id) ??
-      (GATEWAY_PRICE_FIXTURES[id]
-        ? { id, ...GATEWAY_PRICE_FIXTURES[id] }
-        : null);
-    if (!price) {
-      throw new Error(`No gateway price row or fixture for default ${id}`);
-    }
-    return price;
+  const ids = new Set([
+    PLATFORM_LANGUAGE_MODEL_ID,
+    ...defaultsByTier.map(({ modelId }) => modelId),
+    ...KNOWN_PLAN_DEFAULTS,
+  ]);
+  return [...ids].map((id) => {
+    const fixture = GATEWAY_PRICE_FIXTURES[id];
+    if (fixture) return { id, ...fixture };
+    const rates = getCatalogPrices(id);
+    return {
+      id,
+      inputPricePerToken: rates.input_price_per_token,
+      outputPricePerToken: rates.output_price_per_token,
+    };
   });
 }
 
