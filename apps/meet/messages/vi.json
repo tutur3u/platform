@@ -6532,6 +6532,21 @@
       "recordings_hint": "Bản ghi âm và bản chép lời của cuộc họp",
       "scheduled": "Giờ họp dự kiến"
     },
+    "event_rooms": {
+      "archived_hint": "Phòng sự kiện này đã được lưu trữ và không còn nhận người tham gia.",
+      "archived_title": "Sự kiện này đã kết thúc",
+      "go_to_meet": "Đến Meet",
+      "not_allowlisted_hint": "Phòng sự kiện này chỉ dành cho khách được mời. Hãy nhờ ban tổ chức thêm bạn.",
+      "not_allowlisted_hint_email": "Bạn đang đăng nhập bằng {email}, tài khoản này không có trong danh sách khách mời. Hãy nhờ ban tổ chức thêm bạn.",
+      "not_allowlisted_title": "Bạn không có trong danh sách khách mời",
+      "paused_hint": "Ban tổ chức đã tạm dừng nhận người tham gia mới. Vui lòng thử lại sau.",
+      "paused_title": "Đang tạm dừng tham gia",
+      "retry": "Thử lại",
+      "sign_in": "Đăng nhập để tham gia",
+      "sign_in_hint": "Phòng sự kiện này mở cho các tài khoản Tuturuuu đã đăng nhập.",
+      "sign_in_title": "Đăng nhập để tham gia sự kiện",
+      "switch_account": "Dùng tài khoản khác"
+    },
     "legacy_recorder": {
       "loading_recordings": "Đang tải các bản ghi",
       "retired": "Trình ghi âm cuộc họp cũ đã ngừng hoạt động. Hãy ghi âm trong Meet; các bản ghi hiện có vẫn ở đây."

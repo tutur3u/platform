@@ -21,6 +21,11 @@ const NativeCollaboration = lazy(() =>
     default: module.NativeCollaboration,
   }))
 );
+const EventRoomJoinState = lazy(() =>
+  import('@tuturuuu/meet-core/features/event-rooms/event-room-join-state').then(
+    (module) => ({ default: module.EventRoomJoinState })
+  )
+);
 const PlanLiveView = lazy(() => import('./plan-live-view'));
 const WorkspacePage = lazy(() => import('./workspace-page'));
 const PlansView = lazy(() =>
@@ -58,6 +63,15 @@ export function PageView({ model }: { model: MeetPageModel }) {
           <RoomView model={model} />
           {/* On a phone, a room link also offers the Tuturuuu app. */}
           <OpenInAppChoice />
+        </Suspense>
+      );
+    case 'event-room':
+      return (
+        <Suspense fallback={<Pending />}>
+          <EventRoomJoinState
+            resolution={model.resolution}
+            returnTo={model.returnTo}
+          />
         </Suspense>
       );
     case 'plan':

@@ -54,6 +54,7 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { loadMeetingCalendarEvent } from '../app/[locale]/[wsId]/meetings/[meetingId]/meeting-calendar-event';
 import { getMeetWorkspaceContext } from '../app/[locale]/[wsId]/workspace-context';
 import { markSignedInDocument } from './document-cache';
+import { eventRoomModel } from './event-room-model.server';
 import { getLocale, getTranslations } from './intl-server';
 import type { MeetPageMeta } from './page-head';
 import { meetPlanPolls } from './plan-polls';
@@ -500,6 +501,8 @@ async function loadResolvedPageModel(url: URL) {
       ...common,
       ...(await roomModel(segments[1], locale, url, common.showVersionBadge)),
     };
+  if (segments[0] === 'e' && segments[1] && segments.length === 2)
+    return { ...common, ...(await eventRoomModel(segments[1], locale)) };
   if (segments[0] === 'plans' && segments[1] && segments.length === 2) {
     const profilePromise = actor
       ? getSatelliteCurrentUser('meet').catch(() => null)

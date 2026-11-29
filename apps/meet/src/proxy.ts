@@ -62,6 +62,7 @@ const publicCallbackLocale = createIntlMiddleware({
   localePrefix: 'as-needed',
 });
 const LEGACY_PLAN_ID_PATTERN = /^[0-9a-f]{32}$/iu;
+const EVENT_ROOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 function getPathSegments(pathname: string) {
   return pathname.split('/').filter(Boolean);
@@ -85,10 +86,21 @@ function isPublicLegacyPlanPath(pathname: string) {
   );
 }
 
+/** Persistent event links resolve their own access (`/e/<slug>`). */
+function isPublicEventRoomPath(segments: string[]) {
+  return (
+    segments.length === 2 &&
+    segments[0] === 'e' &&
+    typeof segments[1] === 'string' &&
+    EVENT_ROOM_SLUG_PATTERN.test(segments[1])
+  );
+}
+
 function isPublicMeetPath(pathname: string) {
   const segments = getPathSegmentsWithoutLocale(pathname);
   return (
     (segments.length === 1 && segments[0] === 'og') ||
+    isPublicEventRoomPath(segments) ||
     isPublicLegacyPlanPath(pathname) ||
     !!normalizeMeetInvite(pathname) ||
     (pathname.endsWith('/preview') &&

@@ -38,6 +38,8 @@
 {"file":"[locale]/(dashboard)/[wsId]/guest-verification/page.tsx","path":"/[wsId]/guest-verification","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/holidays/page.tsx","path":"/[wsId]/holidays","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/internal-accounts/page.tsx","path":"/[wsId]/internal-accounts","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/meet/event-rooms/[roomId]/page.tsx","path":"/[wsId]/meet/event-rooms/[roomId]","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/meet/event-rooms/page.tsx","path":"/[wsId]/meet/event-rooms","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/migrations/page.tsx","path":"/[wsId]/migrations","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/mira/channels/page.tsx","path":"/[wsId]/mira/channels","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/mobile-deployment/page.tsx","path":"/[wsId]/mobile-deployment","methods":[{"method":"GET","classification":"ADMIN"}]}

@@ -48,6 +48,20 @@ describe('Infrastructure navigation', () => {
     }
   );
 
+  it('shows Meet event rooms only to platform admins', async () => {
+    const { getNavigationLinks } = await import('./navigation');
+    const hrefs = async (canManageMeetEventRooms: boolean) =>
+      flattenLinks(
+        await getNavigationLinks({
+          canManageMeetEventRooms,
+          personalOrWsId: 'internal',
+        })
+      ).map((link) => link.href);
+
+    expect(await hrefs(false)).not.toContain('/internal/meet/event-rooms');
+    expect(await hrefs(true)).toContain('/internal/meet/event-rooms');
+  });
+
   it('returns the expected full top-level operator groups', async () => {
     const { getNavigationLinks } = await import('./navigation');
 

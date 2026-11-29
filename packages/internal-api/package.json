@@ -291,6 +291,11 @@
       "import": "./dist/infrastructure/github-bot.js",
       "require": "./dist/infrastructure/github-bot.js"
     },
+    "./infrastructure/meet-event-rooms": {
+      "types": "./dist/infrastructure/meet-event-rooms.d.ts",
+      "import": "./dist/infrastructure/meet-event-rooms.js",
+      "require": "./dist/infrastructure/meet-event-rooms.js"
+    },
     "./infrastructure/mira": {
       "types": "./dist/infrastructure/mira.d.ts",
       "import": "./dist/infrastructure/mira.js",

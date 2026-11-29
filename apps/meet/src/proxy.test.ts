@@ -236,6 +236,19 @@ describe('Meet proxy auth handoff', () => {
     expect(options?.isPublicPath?.('/personal/meetings')).toBe(false);
   });
 
+  it('lets event links resolve their own access', () => {
+    const options = mocks.getCentralizedAuthOptions() as
+      | { isPublicPath?: (pathname: string) => boolean }
+      | undefined;
+
+    expect(options?.isPublicPath?.('/e/edufest-2026')).toBe(true);
+    expect(options?.isPublicPath?.('/vi/e/edufest-2026')).toBe(true);
+    expect(options?.isPublicPath?.('/e/EduFest')).toBe(false);
+    expect(options?.isPublicPath?.('/e/edufest--2026')).toBe(false);
+    expect(options?.isPublicPath?.('/e/edufest/private')).toBe(false);
+    expect(options?.isPublicPath?.('/e')).toBe(false);
+  });
+
   it('consumes verify-token requests before centralized auth redirects', async () => {
     const verifyResponse = NextResponse.redirect(
       'https://meet.tuturuuu.localhost/'

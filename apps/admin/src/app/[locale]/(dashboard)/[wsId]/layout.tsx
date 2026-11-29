@@ -112,6 +112,7 @@ export default async function Layout({ children, params }: LayoutProps) {
             canManageInternalAccounts: permissions.containsPermission(
               'manage_internal_accounts' as PermissionId
             ),
+            canManageMeetEventRooms: permissions.containsPermission('admin'),
             canOperateMira:
               permissions.containsPermission('admin') &&
               permissions.containsPermission(

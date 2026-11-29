@@ -42,6 +42,8 @@ export const pages = [
   { pattern: "/[wsId]/guest-verification", file: "src/app/[locale]/(dashboard)/[wsId]/guest-verification/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/holidays", file: "src/app/[locale]/(dashboard)/[wsId]/holidays/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/internal-accounts", file: "src/app/[locale]/(dashboard)/[wsId]/internal-accounts/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/meet/event-rooms/[roomId]", file: "src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/[roomId]/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/meet/event-rooms", file: "src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/migrations", file: "src/app/[locale]/(dashboard)/[wsId]/migrations/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/mira/channels", file: "src/app/[locale]/(dashboard)/[wsId]/mira/channels/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/mobile-deployment", file: "src/app/[locale]/(dashboard)/[wsId]/mobile-deployment/page.tsx", defaults: { "locale": "en" } },

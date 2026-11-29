@@ -7,6 +7,7 @@ import {
   Bot,
   Building2,
   Calendar,
+  CalendarClock,
   Clock,
   Cpu,
   Database,
@@ -30,6 +31,7 @@ import {
   ShieldCheck,
   Smartphone,
   Users,
+  Video,
   Wallet,
   Zap,
 } from '@tuturuuu/icons';
@@ -61,12 +63,14 @@ function href(wsId: string, path = '') {
 
 function getTopLevelNavigation({
   canManageInternalAccounts,
+  canManageMeetEventRooms,
   canOperateMira,
   canViewCosts,
   t,
   wsId,
 }: {
   canManageInternalAccounts: boolean;
+  canManageMeetEventRooms: boolean;
   canOperateMira: boolean;
   canViewCosts: boolean;
   t: Translator;
@@ -393,6 +397,22 @@ function getTopLevelNavigation({
         },
       ],
     },
+    // Event rooms are platform-admin only, like their pages and API.
+    canManageMeetEventRooms
+      ? {
+          href: href(wsId, '/meet/event-rooms'),
+          icon: icon(Video),
+          title: t('infrastructure-navigation.groups.meet.title'),
+          children: [
+            {
+              aliases: [href(wsId, '/meet/event-rooms/*')],
+              href: href(wsId, '/meet/event-rooms'),
+              icon: icon(CalendarClock),
+              title: t('infrastructure-tabs.meet_event_rooms'),
+            },
+          ],
+        }
+      : null,
     {
       href: href(wsId, '/users'),
       icon: icon(Users),
@@ -469,11 +489,13 @@ function getTopLevelNavigation({
 
 export async function getNavigationLinks({
   canManageInternalAccounts = false,
+  canManageMeetEventRooms = false,
   canOperateMira = false,
   canViewCosts = false,
   personalOrWsId,
 }: {
   canManageInternalAccounts?: boolean;
+  canManageMeetEventRooms?: boolean;
   canOperateMira?: boolean;
   canViewCosts?: boolean;
   personalOrWsId: string;
@@ -481,6 +503,7 @@ export async function getNavigationLinks({
   const t = await getTranslations();
   return getTopLevelNavigation({
     canManageInternalAccounts,
+    canManageMeetEventRooms,
     canOperateMira,
     canViewCosts,
     t,
