@@ -46,7 +46,9 @@ export async function getWorkspaceTierMap(
   admin: TypedSupabaseClient,
   authorizedWorkspaceIds: readonly string[]
 ): Promise<Map<string, WorkspaceProductTier>> {
-  const workspaceIds = [...new Set(authorizedWorkspaceIds)];
+  const workspaceIds = [
+    ...new Set(authorizedWorkspaceIds.map((id) => id.trim().toLowerCase())),
+  ];
   const tiers = new Map<string, WorkspaceProductTier>();
   const asOf = new Date().toISOString();
 
@@ -75,6 +77,7 @@ export async function getWorkspaceTierMap(
             .from('workspace_review_plan_grants')
             .select('ws_id, tier')
             .in('ws_id', ids)
+            .lte('created_at', asOf)
             .is('revoked_at', null)
             .gt('expires_at', asOf)
             .order('id')

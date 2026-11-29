@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(9);
+select plan(15);
 
 insert into public.calendar_event_colors (value)
 values ('BLUE'), ('PURPLE'), ('GREEN')
@@ -62,6 +62,8 @@ begin
 end;
 $$;
 
+select is(pg_temp.resolve_at_grant_boundary('1 microsecond', '1 day', false)::text,
+  'PLUS', 'a grant does not apply before its creation instant');
 select is(pg_temp.resolve_at_grant_boundary('0 seconds', '1 day', false)::text,
   'PRO', 'a grant applies at its creation instant');
 select is(pg_temp.resolve_at_grant_boundary('-1 day', '0 seconds', false)::text,
@@ -109,13 +111,46 @@ select ok(
   'authenticated members lack direct grant writes and revoke RPC access'
 );
 
-select todo_start('Storage defaults read the subscription product tier');
 select is(
   public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000002'),
   public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000003'),
   'grant-backed Pro and subscription-backed Pro receive the same default storage limit'
 );
-select todo_end();
+
+select is(
+  public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000002'),
+  107374182400::bigint,
+  'a Pro review grant gives the workspace 100 GiB'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.get_workspace_storage_limit(uuid)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public._resolve_workspace_tier(uuid)', 'EXECUTE')
+  and has_function_privilege('service_role', 'public._resolve_workspace_tier(uuid)', 'EXECUTE'),
+  'quota and tier resolver retain their execute boundaries'
+);
+
+set local role authenticated;
+set local request.jwt.claim.sub = '5c460000-0000-4000-8000-000000000001';
+select is(
+  public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000002'),
+  107374182400::bigint,
+  'a workspace member can read the effective quota'
+);
+set local request.jwt.claim.sub = '5c460000-0000-4000-8000-000000000009';
+select throws_ok(
+  $$select public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000002')$$,
+  '42501', 'Workspace access denied', 'a nonmember cannot learn the effective quota'
+);
+reset role;
+
+set local role service_role;
+select is(
+  public.get_workspace_storage_limit('5c460000-0000-4000-8000-000000000002'),
+  107374182400::bigint,
+  'the service role can read the effective quota without a workspace member session'
+);
+reset role;
 
 select * from finish();
 rollback;

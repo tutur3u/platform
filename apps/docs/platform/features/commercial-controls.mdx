@@ -243,7 +243,17 @@ Workspace dashboards show the effective tier to workspace members. The most
 recent active subscription with a matching product and any active review grants
 contribute to that tier. The higher tier applies, with Free as the default.
 A direct task-board share without workspace membership carries no workspace tier.
-Billing screens continue to show the provider subscription's product and terms.
+
+A review grant becomes active at its creation timestamp and stops applying at
+its expiry timestamp or upon revocation. Scheduled grants have no effect before
+their creation timestamp.
+
+The default workspace storage quota follows the effective tier. Free receives
+100 MiB, Plus receives 20 GiB, and Pro or higher receives 100 GiB. A Pro review
+grant therefore provides 100 GiB while it is active. Explicit storage overrides
+and the root workspace allowance still apply. Workspace members and trusted
+service callers can read the quota.
+Billing and seat counts follow the provider subscription.
 
 The [workspace summary tests](https://github.com/tutur3u/platform/blob/main/apps/web/src/__tests__/workspace-actions.test.ts)
 and [tier lookup tests](https://github.com/tutur3u/platform/blob/main/packages/utils/src/__tests__/workspace-tier-admin.test.ts)
