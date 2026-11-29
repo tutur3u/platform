@@ -166,6 +166,7 @@ function BankEditForm({
     >
       <BankField
         label={t('prompt')}
+        placeholder={t('promptPlaceholder')}
         value={draft.question}
         required
         maxLength={240}
@@ -195,6 +196,7 @@ function BankEditForm({
                   </div>
                   <BankField
                     label={label}
+                    placeholder={t('optionPlaceholder')}
                     value={option}
                     required
                     maxLength={120}
@@ -224,6 +226,7 @@ function BankEditForm({
       )}
       <BankField
         label={t('explanation')}
+        placeholder={t('explanationPlaceholder')}
         value={draft.explanation ?? ''}
         maxLength={500}
         onChange={(event) =>

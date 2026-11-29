@@ -10,13 +10,15 @@ import type { BankMetadata } from './schema';
 export function BankField({
   label,
   multiline,
+  placeholder,
   ...props
 }: {
   label: string;
   multiline?: boolean;
+  placeholder: string;
 } & Pick<
   ComponentProps<typeof Input>,
-  'value' | 'maxLength' | 'required' | 'disabled' | 'placeholder'
+  'value' | 'maxLength' | 'required' | 'disabled'
 > & {
     onChange: (
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -27,9 +29,9 @@ export function BankField({
     <div className="grid min-w-0 gap-2">
       <Label htmlFor={id}>{label}</Label>
       {multiline ? (
-        <Textarea id={id} {...props} />
+        <Textarea id={id} placeholder={placeholder} {...props} />
       ) : (
-        <Input id={id} {...props} />
+        <Input id={id} placeholder={placeholder} {...props} />
       )}
     </div>
   );
@@ -81,7 +83,7 @@ export function MetadataFields({
           <BankField
             key={field}
             label={t(field)}
-            placeholder={t(field === 'tags' ? 'tagsPlaceholder' : field)}
+            placeholder={t(`${field}Placeholder`)}
             value={draft[field]}
             maxLength={metadataFields[field]}
             onChange={(event) =>

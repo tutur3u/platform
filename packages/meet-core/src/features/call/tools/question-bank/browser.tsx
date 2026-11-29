@@ -92,7 +92,7 @@ export function QuestionBankBrowser({
           <BankField
             key={field}
             label={t(field)}
-            placeholder={t(field)}
+            placeholder={t(`${field}Placeholder`)}
             value={filter[field]}
             maxLength={fields[field]}
             onChange={(event) => {
