@@ -4367,6 +4367,7 @@
           "live-flashcards": "Ôn tập cùng nhau",
           "live-game": "Khởi động và trò chơi nhanh",
           "live-icebreaker": "Giúp cả phòng bắt chuyện",
+          "live-parley": "Nhập vai một tình huống đào tạo Parley",
           "live-qa": "Câu hỏi có bình chọn",
           "pen-whiteboard": "Cùng phác thảo bằng bút hoặc chạm",
           "polls": "Đặt câu hỏi và xem bình chọn trực tiếp",
@@ -4956,6 +4957,9 @@
           "generic": "Thao tác chưa thành công. Hãy thử lại.",
           "not_closed": "Hãy đóng nhận câu trả lời trước.",
           "outdated": "Trang này đã cũ. Hãy tải lại để tiếp tục dùng các hoạt động.",
+          "parley_changed": "Tình huống đã thay đổi. Hãy kiểm tra các vai trên màn hình rồi thử lại.",
+          "parley_role_taken": "Người khác đã nhận vai này trước.",
+          "parley_unavailable": "Phòng này không hỗ trợ tình huống.",
           "permission": "Chỉ chủ phòng và đồng chủ phòng mới làm được việc này.",
           "prompt_changed": "Câu hỏi đó không còn là câu hỏi hiện tại nên câu trả lời của bạn chưa được thêm.",
           "rate_limited": "Bạn thao tác hơi nhanh. Hãy chờ một chút rồi thử lại.",
@@ -5103,6 +5107,31 @@
           "option": "Lựa chọn {number}",
           "placeholder": "Nhập một lựa chọn",
           "remove": "Xóa lựa chọn {number}"
+        },
+        "parley": {
+          "consent": "Đây là tình huống đào tạo hư cấu. Hãy thống nhất về ghi hình và ghi chú trước khi bắt đầu.",
+          "controllers": {
+            "ai": "Mira",
+            "human": "Người",
+            "observer": "Quan sát"
+          },
+          "empty_participant": "Chủ phòng chưa trình bày tình huống nào.",
+          "end": "Kết thúc tình huống",
+          "leave_role": "Rời vai {role}",
+          "loading_scenarios": "Đang tải tình huống",
+          "no_matches": "Không có tình huống nào khớp với tìm kiếm.",
+          "no_scenarios": "Chưa có tình huống nào được xuất bản.",
+          "open_role": "Còn trống",
+          "present": "Trình bày cho phòng",
+          "retry": "Thử lại",
+          "roles": "Vai trò",
+          "scenarios_unavailable": "Không thể tải tình huống. Bạn cần quyền truy cập Parley để trình bày.",
+          "search": "Tìm tình huống",
+          "search_placeholder": "Ví dụ: đàm phán",
+          "switch_role": "Đổi vai",
+          "take_named_role": "Nhận vai {role}",
+          "take_role": "Nhận vai",
+          "title": "Tình huống"
         },
         "penboard": {
           "title": "Bảng vẽ bút"

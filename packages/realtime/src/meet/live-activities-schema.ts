@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  liveParleyCommandSchemas,
+  liveParleySnapshotSchema,
+} from './live-parley';
 
 export const LIVE_ACTIVITY_LIMITS = {
   assessmentItems: 20,
@@ -146,6 +150,7 @@ export const liveActivityCommandSchema = z.discriminatedUnion('kind', [
     responseId: id,
     hidden: z.boolean(),
   }),
+  ...liveParleyCommandSchemas,
 ]);
 
 export const liveActivityClientMessages = [
@@ -233,6 +238,8 @@ export const liveActivitiesSnapshotSchema = z.object({
     promptId: id.nullable(),
     responses: z.array(icebreakerResponse).max(LIVE_ACTIVITY_LIMITS.actors),
   }),
+  /** Present only while the room offers Parley and a scenario was presented. */
+  parley: liveParleySnapshotSchema.optional(),
 });
 export const liveActivitiesMineSchema = z.object({
   assessment: z.record(id, responseBody),

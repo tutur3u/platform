@@ -106,6 +106,7 @@
     "../../packages/realtime/src/meet/live-activity-game.ts",
     "../../packages/realtime/src/meet/live-activity-rate.ts",
     "../../packages/realtime/src/meet/live-activity-views.ts",
+    "../../packages/realtime/src/meet/live-parley.ts",
     "../../packages/realtime/src/meet/live-qa.ts",
     "../../packages/realtime/src/meet/live-qa-schema.ts",
     "../../packages/realtime/src/meet/live-qa-views.ts",

@@ -4367,6 +4367,7 @@
           "live-flashcards": "Review as a group",
           "live-game": "Warm-ups and quick games",
           "live-icebreaker": "Get the room talking",
+          "live-parley": "Roleplay a Parley training scenario",
           "live-qa": "Questions with upvotes",
           "pen-whiteboard": "Sketch together with pen or touch",
           "polls": "Ask and see votes live",
@@ -4956,6 +4957,9 @@
           "generic": "That did not go through. Try again.",
           "not_closed": "Close answers first.",
           "outdated": "This page is out of date. Reload to keep using activities.",
+          "parley_changed": "The scenario changed. Check the roles on screen and try again.",
+          "parley_role_taken": "Someone else took that role first.",
+          "parley_unavailable": "Scenarios are not available in this room.",
           "permission": "Only hosts and co-hosts can do that.",
           "prompt_changed": "That question is no longer the current one, so your answer was not added.",
           "rate_limited": "That was a lot at once. Wait a moment and try again.",
@@ -5103,6 +5107,31 @@
           "option": "Option {number}",
           "placeholder": "Type an option",
           "remove": "Remove option {number}"
+        },
+        "parley": {
+          "consent": "A fictional training scenario. Agree on recording and notes before you start.",
+          "controllers": {
+            "ai": "Mira",
+            "human": "Person",
+            "observer": "Observer"
+          },
+          "empty_participant": "The host has not presented a scenario yet.",
+          "end": "End the scenario",
+          "leave_role": "Leave the role {role}",
+          "loading_scenarios": "Loading scenarios",
+          "no_matches": "No scenarios match your search.",
+          "no_scenarios": "No published scenarios yet.",
+          "open_role": "Open",
+          "present": "Present to the room",
+          "retry": "Try again",
+          "roles": "Roles",
+          "scenarios_unavailable": "Scenarios are unavailable. You need Parley access to present one.",
+          "search": "Search scenarios",
+          "search_placeholder": "For example, negotiation",
+          "switch_role": "Switch",
+          "take_named_role": "Take the role {role}",
+          "take_role": "Take",
+          "title": "Scenario"
         },
         "penboard": {
           "title": "Pen whiteboard"

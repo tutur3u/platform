@@ -11,7 +11,12 @@ import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
+import { meetAppUrl } from './features/studio/meet-links';
 import { routing } from './i18n/routing';
+import {
+  parleyMeetRedirectEnabled,
+  parleyMeetRedirectUrl,
+} from './meet-redirect';
 
 const auth = createCentralizedAuthProxy({
   canonicalOrigins: [BASE_URL],
@@ -33,6 +38,11 @@ const auth = createCentralizedAuthProxy({
 });
 const intl = createIntlMiddleware(routing);
 async function handleProxy(request: NextRequest) {
+  // Retiring Parley: pages move to Meet before any Parley authentication.
+  if (parleyMeetRedirectEnabled()) {
+    const target = parleyMeetRedirectUrl(request.nextUrl, meetAppUrl);
+    if (target) return NextResponse.redirect(target, 308);
+  }
   if (request.nextUrl.pathname.startsWith('/api/')) {
     const denied = await guardApiProxyRequest(request, {
       prefixBase: 'proxy:parley:api',

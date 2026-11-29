@@ -13,6 +13,13 @@ export {
   MEET_LIVE_ASSESSMENT_ENABLED,
   readMeetClientFrame,
 } from './live-activities';
+export {
+  EMPTY_LIVE_PARLEY,
+  LIVE_PARLEY_LIMITS,
+  type LiveParleyScenario,
+  type LiveParleySnapshot,
+  MEET_LIVE_PARLEY_ENABLED,
+} from './live-parley';
 export { LIVE_QA_LIMITS } from './live-qa-schema';
 export {
   PENBOARD_LIMITS,

@@ -669,3 +669,20 @@ export function assistMeetDocument(
 export * from './meet-activity-instances';
 export * from './meet-live-activities';
 export * from './meet-room-mira';
+
+/** A published Parley scenario's public fields: no role briefs or instructions. */
+export type MeetParleyScenario = {
+  id: string;
+  title: string;
+  category: string;
+  briefing: string;
+  roles: Array<{ name: string; controller: 'human' | 'ai' | 'observer' }>;
+};
+
+/** Scenarios a room's host may present; requires Parley access. */
+export function listMeetParleyScenarios(meetingId: string) {
+  return getInternalApiClient().json<{ scenarios: MeetParleyScenario[] }>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/parley-scenarios`,
+    { cache: 'no-store' }
+  );
+}

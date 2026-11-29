@@ -1,9 +1,13 @@
-import { MEET_LIVE_ASSESSMENT_ENABLED } from '@tuturuuu/realtime/meet';
+import {
+  MEET_LIVE_ASSESSMENT_ENABLED,
+  MEET_LIVE_PARLEY_ENABLED,
+} from '@tuturuuu/realtime/meet';
 import type { ComponentType } from 'react';
 import { liveAssessmentTool } from './live-activities/assessment/definition';
 import { liveFlashcardsTool } from './live-activities/flashcards/definition';
 import { liveGameTool } from './live-activities/game/definition';
 import { liveIcebreakerTool } from './live-activities/icebreaker/definition';
+import { liveParleyTool } from './live-activities/parley/definition';
 import type { MeetToolPanelProps } from './live-activities/meet-tool';
 import { liveQaTool } from './live-activities/qa/definition';
 import { pollsTool } from './polls';
@@ -40,17 +44,19 @@ export const liveActivityTools: readonly MeetToolDefinition[] = [
 ];
 
 /**
- * The hub's tools. With the assessment switched off it is not among them, so
- * neither the Activities menu nor a co-host's list offers it.
+ * The hub's tools. An activity switched off is not among them, so neither the
+ * Activities menu nor a co-host's list offers it. Parley is off unless named.
  */
 export function meetToolsFor(features: {
   assessment: boolean;
+  parley?: boolean;
 }): readonly MeetToolDefinition[] {
   return [
     pollsTool,
     timersTool,
     quizTool,
     ...liveActivityTools,
+    ...(features.parley ? [liveParleyTool] : []),
     whiteboardTool,
     upskiiTool,
   ].filter((tool) => features.assessment || tool !== liveAssessmentTool);
@@ -58,6 +64,7 @@ export function meetToolsFor(features: {
 
 export const meetTools = meetToolsFor({
   assessment: MEET_LIVE_ASSESSMENT_ENABLED,
+  parley: MEET_LIVE_PARLEY_ENABLED,
 });
 
 export function findMeetTool(

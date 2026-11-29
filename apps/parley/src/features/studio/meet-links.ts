@@ -5,7 +5,13 @@ import { getLocalInternalAppUrl } from '@tuturuuu/utils/internal-domains';
 
 /** Always targets Meet, even when the shared runtime's BASE_URL targets Parley. */
 export function meetReviewUrl(wsId: string, meetingId: string) {
-  const path = `/${encodeURIComponent(wsId)}/meetings/${encodeURIComponent(meetingId)}`;
+  return meetAppUrl(
+    `/${encodeURIComponent(wsId)}/meetings/${encodeURIComponent(meetingId)}`
+  );
+}
+
+/** A Meet page URL for a path that starts with `/`. */
+export function meetAppUrl(path: string) {
   if (isAppMounted('meet')) return meetPublicUrl(path);
   const origin = resolveInternalAppUrl({
     appName: 'meet',

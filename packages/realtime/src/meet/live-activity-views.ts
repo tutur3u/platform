@@ -5,6 +5,7 @@ import type {
   LiveActivitiesMine,
   LiveActivitiesSnapshot,
 } from './live-activities-schema';
+import type { LiveParley } from './live-parley';
 import {
   EMPTY_ACTIVITY_GAME,
   type LiveActivityGame,
@@ -53,6 +54,8 @@ export type Activities = {
     promptId?: string | null;
     responses: IcebreakerResponse[];
   };
+  /** Absent until a Parley scenario is first presented in the room. */
+  parley?: LiveParley;
 };
 
 declare module './room' {
@@ -110,6 +113,7 @@ export function publicView({
   flashcards,
   game,
   icebreaker,
+  parley,
 }: Activities): LiveActivitiesSnapshot {
   const counts = Object.fromEntries(assessment.items.map(({ id }) => [id, 0]));
   for (const { itemId } of assessment.responses)
@@ -153,6 +157,8 @@ export function publicView({
         .filter(({ hidden }) => !hidden)
         .map(({ id, participantId, text }) => ({ id, participantId, text })),
     },
+    // The stored scenario is public already: briefs never reach the room.
+    ...(parley ? { parley } : {}),
   };
 }
 

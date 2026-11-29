@@ -67,6 +67,7 @@
     "src/app/api/meet-call/[meetingId]/costs/route.ts",
     "src/app/api/meet-call/[meetingId]/document/route.ts",
     "src/app/api/meet-call/[meetingId]/files/route.ts",
+    "src/app/api/meet-call/[meetingId]/parley-scenarios/route.ts",
     "src/app/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route.ts",
     "src/app/api/meet-call/[meetingId]/forms/[launchId]/extended/route.ts",
     "src/app/api/meet-call/[meetingId]/forms/[launchId]/extended/submit/route.ts",

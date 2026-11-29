@@ -6,6 +6,12 @@ import {
 } from './live-activities-schema';
 import { applyLiveActivityGame } from './live-activity-game';
 import {
+  applyLiveParley,
+  EMPTY_LIVE_PARLEY,
+  LIVE_PARLEY_PARTICIPANT_COMMANDS,
+  MEET_LIVE_PARLEY_ENABLED,
+} from './live-parley';
+import {
   LIVE_ACTIVITY_ACTIONS_PER_MINUTE,
   nextLiveActivityLimit,
   serializedMeetBytes,
@@ -27,6 +33,7 @@ import type { MeetRoomCommand, MeetRoomSnapshot } from './room';
 import { denied, outcome } from './room-outcome';
 
 export * from './live-activities-schema';
+export * from './live-parley';
 export {
   EMPTY_LIVE_ACTIVITIES_MINE,
   EMPTY_LIVE_ACTIVITIES_SNAPSHOT,
@@ -294,6 +301,13 @@ function applyActivity(
       responses[index] = { ...existing, hidden: command.hidden };
       return { ...state, icebreaker: { ...icebreaker, responses } };
     }
+    case 'parley.present':
+    case 'parley.claim': {
+      const parley = state.parley ?? EMPTY_LIVE_PARLEY;
+      const next = applyLiveParley(parley, command, participantId);
+      if (typeof next === 'string') return next;
+      return next === parley ? state : { ...state, parley: next };
+    }
   }
 }
 
@@ -332,13 +346,19 @@ function refreshActors(
   }
 }
 
-/** Which activities the room offers; see `MEET_LIVE_ASSESSMENT_ENABLED`. */
-export type LiveActivityFeatures = { assessment: boolean };
+/**
+ * Which activities the room offers; see `MEET_LIVE_ASSESSMENT_ENABLED` and
+ * `MEET_LIVE_PARLEY_ENABLED`. Parley is off unless named.
+ */
+export type LiveActivityFeatures = { assessment: boolean; parley?: boolean };
 
 export function applyLiveActivities(
   state: MeetRoomSnapshot,
   { message, token, now }: MeetRoomCommand,
-  features: LiveActivityFeatures = { assessment: MEET_LIVE_ASSESSMENT_ENABLED }
+  features: LiveActivityFeatures = {
+    assessment: MEET_LIVE_ASSESSMENT_ENABLED,
+    parley: MEET_LIVE_PARLEY_ENABLED,
+  }
 ) {
   if (message.type !== 'activity.read' && message.type !== 'activity.command')
     return null;
@@ -366,11 +386,14 @@ export function applyLiveActivities(
       : stored;
   const room = named === stored ? state : { ...state, liveActivities: named };
   const current = settleActivities(named);
-  // With the assessment switched off, nothing of it leaves the room.
-  const shown = (activities: Activities) =>
-    features.assessment
-      ? activities
-      : { ...activities, assessment: EMPTY_ACTIVITIES.assessment };
+  // With an activity switched off, nothing of it leaves the room.
+  const shown = (activities: Activities) => {
+    const { parley, ...rest } = activities;
+    const offered = features.parley && parley ? { ...rest, parley } : rest;
+    return features.assessment
+      ? offered
+      : { ...offered, assessment: EMPTY_ACTIVITIES.assessment };
+  };
   if (message.type === 'activity.read') {
     const reply: MeetRealtimeServerMessage[] = [
       {
@@ -396,12 +419,15 @@ export function applyLiveActivities(
   const { command } = message;
   if (!features.assessment && command.kind.startsWith('assessment.'))
     return denied(room, 'activity_assessment_disabled', requestId);
+  if (!features.parley && command.kind.startsWith('parley.'))
+    return denied(room, 'activity_parley_disabled', requestId);
   if (
     !manager &&
     command.kind !== 'assessment.submit' &&
     command.kind !== 'flashcards.mark' &&
     command.kind !== 'game.answer' &&
-    command.kind !== 'icebreaker.respond'
+    command.kind !== 'icebreaker.respond' &&
+    !LIVE_PARLEY_PARTICIPANT_COMMANDS.has(command.kind)
   )
     return denied(room, 'permission_denied', requestId);
   const limits = nextLiveActivityLimit(

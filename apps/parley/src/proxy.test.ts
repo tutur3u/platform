@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -28,6 +28,9 @@ vi.mock('@tuturuuu/meet-core/constants/common', () => ({
 vi.mock('@tuturuuu/meet-core/parley-access', () => ({
   hasParleyAccess: f.access,
 }));
+vi.mock('./features/studio/meet-links', () => ({
+  meetAppUrl: (path: string) => `https://meet.test${path}`,
+}));
 vi.mock('./i18n/routing', () => ({
   routing: { locales: ['en', 'vi'], defaultLocale: 'en' },
 }));
@@ -36,6 +39,8 @@ vi.mock('next-intl/middleware', () => ({
 }));
 
 import proxy from './proxy';
+
+afterEach(() => vi.unstubAllEnvs());
 
 const request = (path: string) =>
   new NextRequest(`http://localhost:7834${path}`);
@@ -165,3 +170,24 @@ it.each(['/r/code', '/api/meet-call/room/token', '/login'])(
     expect(f.access).not.toHaveBeenCalled();
   }
 );
+
+it('leaves every page on Parley while the Meet redirect is off', async () => {
+  const response = await proxy(request('/r/code'));
+  expect(response.headers.get('location')).toBeNull();
+  expect(f.auth).toHaveBeenCalled();
+});
+
+it('sends pages to Meet with a 308 before authentication when on', async () => {
+  vi.stubEnv('PARLEY_MEET_REDIRECT', 'on');
+  const response = await proxy(request('/vi/r/code?notes=1'));
+  expect(response.status).toBe(308);
+  expect(response.headers.get('location')).toBe(
+    'https://meet.test/vi/r/code?notes=1'
+  );
+  expect(f.auth).not.toHaveBeenCalled();
+  // Auth callbacks and APIs stay on Parley.
+  expect((await proxy(request('/api/auth/verify-app-token'))).status).toBe(200);
+  expect(
+    (await proxy(request('/api/meet-call/room/token'))).headers.get('location')
+  ).toBeNull();
+});

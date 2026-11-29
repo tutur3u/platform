@@ -3,6 +3,7 @@ import { formsEndpoints } from './forms-registry';
 import { meetActivityInstancesEndpoint } from './meet-activity-instances-registry';
 import { meetTranscriptEndpoints } from './meet-ai-self-registry';
 import { meetRecordEndpoints } from './meet-record-registry';
+import { parleyEndpoints } from './parley-registry';
 import {
   matchRoute,
   type RouteParams,
@@ -81,6 +82,7 @@ export interface Endpoint {
 export const meetEndpoints: Endpoint[] = [
   ...formsEndpoints,
   ...meetRecordEndpoints,
+  ...parleyEndpoints,
   ...meetTranscriptEndpoints,
   {
     pattern: '/api/auth/logout',

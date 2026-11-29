@@ -187,6 +187,7 @@
               "platform/features/meet-solo-mode",
               "platform/features/meet-together",
               "platform/features/meet-upskii-presenter",
+              "platform/features/meet-parley-activity",
               "platform/features/meet-whiteboard-timer",
               "platform/features/meet-mobile-parity",
               "platform/features/mobile-workspace-tools",

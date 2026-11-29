@@ -21,6 +21,7 @@ const ROOM_ACTIVITY_TOOLS = new Set([
   'live-flashcards',
   'live-game',
   'live-icebreaker',
+  'live-parley',
   'pen-whiteboard',
   'upskii',
 ]);

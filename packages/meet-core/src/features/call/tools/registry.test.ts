@@ -113,3 +113,29 @@ it('registers the Upskii presenter for hosts and co-hosts, and keeps plain parti
     canPresent: false,
   });
 });
+
+it('offers the Parley activity only when the flag names it', () => {
+  expect(findMeetTool('live-parley', meetToolsFor({ assessment: true }))).toBe(
+    null
+  );
+  const tools = meetToolsFor({ assessment: true, parley: true });
+  const parley = findMeetTool('live-parley', tools);
+  expect(parley?.label).toBe('meet.call.live_activities.parley.title');
+  for (const bundle of [en, vi]) {
+    expect(read(bundle, parley?.label ?? '')).toBeTypeOf('string');
+    expect(
+      (bundle.meet.call.activities.descriptions as Record<string, string>)[
+        'live-parley'
+      ]
+    ).toBeTypeOf('string');
+  }
+  // Workspace co-hosts who only run room activities may present scenarios.
+  expect(
+    browsableTools({
+      available: true,
+      enabled: true,
+      activitiesOnly: true,
+      tools,
+    })
+  ).toContain(parley);
+});

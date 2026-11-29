@@ -553,6 +553,8 @@
     "./routes/api/meet-call/[meetingId]/attendance/route.ts": "./src/routes/api/meet-call/[meetingId]/attendance/route.ts",
     "./routes/api/meet-call/[meetingId]/class-timer/route": "./src/routes/api/meet-call/[meetingId]/class-timer/route.ts",
     "./routes/api/meet-call/[meetingId]/class-timer/route.ts": "./src/routes/api/meet-call/[meetingId]/class-timer/route.ts",
+    "./routes/api/meet-call/[meetingId]/parley-scenarios/route": "./src/routes/api/meet-call/[meetingId]/parley-scenarios/route.ts",
+    "./routes/api/meet-call/[meetingId]/parley-scenarios/route.ts": "./src/routes/api/meet-call/[meetingId]/parley-scenarios/route.ts",
     "./routes/api/meet-call/[meetingId]/title/route": "./src/routes/api/meet-call/[meetingId]/title/route.ts",
     "./routes/api/meet-call/[meetingId]/title/route.ts": "./src/routes/api/meet-call/[meetingId]/title/route.ts",
     "./routes/api/meet-call/[meetingId]/rating/route": "./src/routes/api/meet-call/[meetingId]/rating/route.ts",

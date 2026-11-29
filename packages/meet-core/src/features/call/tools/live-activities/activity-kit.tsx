@@ -29,6 +29,12 @@ const ERRORS: Record<string, string> = {
   malformed_event: 'outdated',
   activity_card_changed: 'card_changed',
   activity_round_changed: 'round_changed',
+  activity_parley_disabled: 'parley_unavailable',
+  activity_parley_unavailable: 'parley_changed',
+  activity_parley_scenario_changed: 'parley_changed',
+  activity_parley_role_not_found: 'parley_changed',
+  activity_parley_role_not_human: 'parley_changed',
+  activity_parley_role_taken: 'parley_role_taken',
 };
 
 /**
