@@ -143,6 +143,14 @@ export function readPlanDefaultModels(): PlanDefaultModel[] {
   });
 }
 
+/** A held budget whose hold and prices are always known. */
+export type PreflightHoldBudget = ChatStepCreditBudget & {
+  reservedCredits: number;
+  inputPricePerToken: number;
+  outputPricePerToken: number;
+  markupMultiplier: number;
+};
+
 /**
  * The hold `performCreditPreflight` takes for a tool-loop turn with ample
  * credits: estimated message input plus the tier output cap for both output
@@ -154,7 +162,7 @@ export function preflightHoldBudget(
   policy: { maxOutputTokens: number; markupMultiplier: number },
   estimatedInputTokens: number,
   { toolLoopAnswer = true }: { toolLoopAnswer?: boolean } = {}
-): ChatStepCreditBudget & { reservedCredits: number } {
+): PreflightHoldBudget {
   const price = {
     inputPricePerToken: model.inputPricePerToken,
     outputPricePerToken: model.outputPricePerToken,
