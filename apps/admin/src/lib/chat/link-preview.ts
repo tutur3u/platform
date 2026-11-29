@@ -3,6 +3,11 @@ import 'server-only';
 import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import {
+  isBlockedLocalHostname,
+  isPrivateOrReservedIp,
+  normalizeIpLiteral,
+} from '@tuturuuu/utils/public-url-policy';
 import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
 
 const MAX_HTML_BYTES = 256 * 1024;
@@ -119,6 +124,14 @@ export async function resolveSafePreviewAddress(
     throw new Error('preview_url_scheme_forbidden');
   }
 
+  if (url.username || url.password) {
+    throw new Error('preview_url_credentials_forbidden');
+  }
+
+  if (url.port === '0') {
+    throw new Error('preview_url_port_forbidden');
+  }
+
   if (isBlockedHostname(url.hostname)) {
     throw new Error('preview_url_host_forbidden');
   }
@@ -128,7 +141,14 @@ export async function resolveSafePreviewAddress(
     throw new Error('preview_url_network_forbidden');
   }
 
-  if (records.some((record) => isPrivatePreviewIp(record.address))) {
+  if (
+    records.some((record) =>
+      isPrivateOrReservedIp(record.address, {
+        allowMappedPublicIpv4: true,
+        failClosedOnNonIp: true,
+      })
+    )
+  ) {
     throw new Error('preview_url_network_forbidden');
   }
 
@@ -152,89 +172,11 @@ async function resolvePreviewHost(hostname: string) {
 }
 
 function isBlockedHostname(hostname: string) {
-  const normalized = hostname.toLowerCase();
-  return (
-    normalized === 'localhost' ||
-    normalized.endsWith('.localhost') ||
-    normalized.endsWith('.local') ||
-    normalized.endsWith('.internal') ||
-    isPrivatePreviewIp(normalized)
-  );
+  return isBlockedLocalHostname(hostname) || isPrivatePreviewIp(hostname);
 }
 
 export function isPrivatePreviewIp(value: string) {
-  const ip = normalizeIpLiteral(value);
-  const mappedIpv4 = getIpv4FromMappedIpv6(ip);
-  if (mappedIpv4) return isPrivateIpv4(mappedIpv4);
-
-  const ipVersion = net.isIP(ip);
-  if (ipVersion === 0) return false;
-
-  if (ipVersion === 6) {
-    const normalized = ip.toLowerCase();
-    return (
-      normalized === '::' ||
-      normalized === '::1' ||
-      normalized.startsWith('fc') ||
-      normalized.startsWith('fd') ||
-      normalized.startsWith('fe8') ||
-      normalized.startsWith('fe9') ||
-      normalized.startsWith('fea') ||
-      normalized.startsWith('feb') ||
-      normalized.startsWith('ff') ||
-      normalized.startsWith('2001:db8')
-    );
-  }
-
-  return isPrivateIpv4(ip);
-}
-
-function isPrivateIpv4(value: string) {
-  const parts = value.split('.').map((part) => Number(part));
-  const [a, b] = parts;
-  if (
-    parts.length !== 4 ||
-    parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255) ||
-    a === undefined ||
-    b === undefined
-  ) {
-    return true;
-  }
-
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
-
-function normalizeIpLiteral(value: string) {
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.startsWith('[') && trimmed.endsWith(']')
-    ? trimmed.slice(1, -1)
-    : trimmed;
-}
-
-function getIpv4FromMappedIpv6(value: string) {
-  const normalized = normalizeIpLiteral(value);
-  const dotted = normalized.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/u)?.[1];
-  if (dotted && net.isIP(dotted) === 4) return dotted;
-
-  const hex = normalized.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u);
-  if (!hex) return null;
-
-  const high = Number.parseInt(hex[1] as string, 16);
-  const low = Number.parseInt(hex[2] as string, 16);
-  if (!Number.isFinite(high) || !Number.isFinite(low)) return null;
-
-  return [(high >> 8) & 255, high & 255, (low >> 8) & 255, low & 255].join('.');
+  return isPrivateOrReservedIp(value, { allowMappedPublicIpv4: true });
 }
 
 function createPinnedDispatcher(record: LookupAddress) {
@@ -242,13 +184,17 @@ function createPinnedDispatcher(record: LookupAddress) {
     connect: {
       lookup: ((
         _hostname: string,
-        _options: unknown,
+        options: { all?: boolean } | number | undefined,
         callback: (
           error: NodeJS.ErrnoException | null,
-          address: string,
-          family: number
+          address: string | LookupAddress[],
+          family?: number
         ) => void
       ) => {
+        if (typeof options === 'object' && options?.all) {
+          callback(null, [record]);
+          return;
+        }
         callback(null, record.address, record.family);
       }) as never,
     },
