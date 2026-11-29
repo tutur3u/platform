@@ -1217,6 +1217,44 @@ The control's label, "People ({count})", and the room clock's "Time left"
 they apply everywhere these controls render, including the classic room and
 Parley.
 
+### People panel
+
+The People panel lists everyone in the call in four groups, each with a count
+in its heading: **Host & co-hosts**, **Speakers**, **Attendees** (viewers) and,
+for hosts and co-hosts only, **Waiting room**. Empty groups are hidden. The
+panel header shows the total, including Mira when she is in the room, and hosts
+and co-hosts also see how many people are waiting.
+
+- Order within a group: raised hands first, in the order they were raised, then
+  the viewer's own row, then the host, then everyone else by name.
+- Rooms with five or more people (in the call or waiting) get a search field.
+  Search ignores case and Vietnamese diacritics, so "nguyen" finds "Nguyễn".
+- Each row shows the avatar, name, a **You** badge on the viewer's own row, the
+  identity marker below, Host or Co-host, where the person is (following
+  someone or inside an activity), and their raised hand, speaking, microphone
+  and camera state. Viewers and presence-only rooms show no media state.
+- The Waiting room offers **Admit all** and **Deny all**. Deny all always asks
+  first; Admit all asks first only in event mode, which also admits people
+  without proof.
+- Row actions appear only for people the viewer may manage, never on their own
+  row: mute (while the microphone is on), media permissions, **Make speaker**
+  (host only, for viewers), **Bring to my view** and **Have them follow me**
+  (hosts and co-hosts through Follow & Summon, hidden while it is paused) and
+  **Remove from call**, which asks for confirmation.
+- The roster takes one tab stop. Arrow keys, Home and End move between rows,
+  ArrowDown in the search field moves to the first row, and Enter or Space opens
+  the focused person's actions.
+- Off-screen rows skip layout and paint (`content-visibility: auto`), so long
+  rosters stay responsive without a windowed list.
+- The panel offers no spotlight for everyone, demotion to viewer, co-host
+  assignment or private messages: the room has no command for them. Focusing a
+  camera from its tile changes only the local view.
+
+Regression coverage: `participants-panel.test.tsx`, `participant-groups.test.ts`
+and `participant-actions.test.tsx`. The fixture scene `?scene=people` in
+`packages/meet-core/fixtures/meet-activities` renders the host and attendee
+views over a fixed room for screenshots.
+
 ### Participant identity markers
 
 Meet shows who is signed in with a compact icon next to a participant's name,
@@ -2112,9 +2150,10 @@ for hosts and the consent notice.
 [Control dock tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx),
 [transcript panel tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/meeting-ai-panel.test.tsx).
 
-People keeps join requests and the participant list ahead of optional room
-settings. Moderators use a per-person menu for mute, media permissions and
-removal. Removing someone requires confirmation.
+People keeps the waiting room and the grouped participant list ahead of optional
+room settings (see [People panel](#people-panel)). Moderators use a per-person
+menu for mute, media permissions, Follow & Summon and removal. Removing someone
+requires confirmation.
 
 ### Default activity
 

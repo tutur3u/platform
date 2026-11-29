@@ -1,53 +1,232 @@
 // @vitest-environment jsdom
-import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type {
+  MeetRealtimePresence,
+  MeetRealtimeWaitingParticipant,
+} from '@tuturuuu/realtime/meet';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { ParticipantsPanel } from './participants-panel';
 
 afterEach(cleanup);
 
-it('keeps the join request glyph outside the accordion chevron rotation', () => {
+const copy = messages.meet.call;
+const people = copy.people_panel;
+
+const person = (
+  userId: string,
+  displayName: string,
+  patch: Partial<MeetRealtimePresence> = {}
+) =>
+  ({
+    userId,
+    displayName,
+    role: 'speaker',
+    joinedAt: '',
+    lastSeenAt: '',
+    media: { audioEnabled: true, videoEnabled: false, screenEnabled: false },
+    ...patch,
+  }) as MeetRealtimePresence;
+
+const roster = [
+  person('host', 'Thanh', { role: 'host' }),
+  person('cohost', 'Lan', { canManageParticipants: true }),
+  person('minh', 'Minh'),
+  person('an', 'Ân Lê', { guest: true }),
+  person('ha', 'Nguyễn Hà', { role: 'viewer' }),
+];
+
+const waiting: MeetRealtimeWaitingParticipant[] = [
+  { userId: 'w1', displayName: 'Quân', requestedAt: '2026-01-01T00:00:00Z' },
+  { userId: 'w2', displayName: 'Vy', requestedAt: '2026-01-01T00:00:01Z' },
+];
+
+type Props = ComponentProps<typeof ParticipantsPanel>;
+
+function renderPanel(patch: Partial<Props> = {}) {
+  const props: Props = {
+    approved: [],
+    canManage: false,
+    onDecideAdmission: vi.fn(),
+    onForget: vi.fn(),
+    onMute: vi.fn(),
+    onRemove: vi.fn(),
+    participants: roster,
+    raisedHandUserIds: [],
+    selfUserId: 'host',
+    waiting: [],
+    ...patch,
+  };
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <ParticipantsPanel
-        approved={[]}
-        canManage
-        onDecideAdmission={vi.fn()}
-        onForget={vi.fn()}
-        onMute={vi.fn()}
-        onRemove={vi.fn()}
-        participants={[]}
-        raisedHandUserIds={[]}
-        selfUserId="host"
-        waiting={[
-          {
-            userId: 'guest',
-            displayName: 'Guest',
-            requestedAt: '2026-01-01T00:00:00Z',
-          },
-        ]}
-      />
+      <ParticipantsPanel {...props} />
     </NextIntlClientProvider>
   );
-  const trigger = screen.getByRole('button', { name: /Join requests\s*1/ });
-  const icon = trigger.querySelector('svg.lucide-user-round-plus');
-  expect(icon).not.toBeNull();
-  expect(icon?.closest('[aria-hidden="true"]')).not.toBeNull();
-  expect(icon?.parentElement).not.toBe(trigger);
-  expect(trigger.querySelectorAll(':scope > svg')).toHaveLength(1);
-  expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  fireEvent.click(trigger);
-  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  return props;
+}
+
+const group = (label: string) =>
+  screen.getByRole('heading', { name: new RegExp(`^${label}`) }).parentElement
+    ?.parentElement as HTMLElement;
+const names = (section: HTMLElement) =>
+  within(section)
+    .getAllByRole('listitem')
+    .map((row) => row.querySelector('.font-medium')?.textContent);
+const actionsFor = (name: string) =>
+  screen.queryByRole('button', { name: `Actions for ${name}`, hidden: true });
+
+describe('people panel', () => {
+  it('groups hosts and co-hosts, speakers and attendees with counts and badges', () => {
+    renderPanel({ raisedHandUserIds: ['minh'] });
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    ).toEqual([
+      `${people.group_hosts}2`,
+      `${people.group_speakers}2`,
+      `${people.group_attendees}1`,
+    ]);
+    expect(names(group(people.group_hosts))).toEqual(['Thanh', 'Lan']);
+    expect(names(group(people.group_speakers))).toEqual(['Minh', 'Ân Lê']);
+    const self = within(group(people.group_hosts)).getAllByRole('listitem')[0];
+    expect(within(self as HTMLElement).getByText(copy.you)).toBeTruthy();
+    expect(within(self as HTMLElement).getByText(people.host)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: copy.participant_identity.guest })
+    ).toBeTruthy();
+    expect(screen.getByText(copy.hand_raised)).toBeTruthy();
+  });
+
+  it('searches without case or diacritics and says when nothing matches', () => {
+    renderPanel();
+    const search = screen.getByRole('searchbox', { name: people.search });
+    fireEvent.change(search, { target: { value: 'nguyen' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Nguyễn Hà')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'nobody' } });
+    expect(screen.getByRole('status').textContent).toBe(
+      copy.room_tools.no_matches
+    );
+  });
+
+  it('offers row actions only to people who manage the room, never on themselves', () => {
+    renderPanel();
+    expect(actionsFor('Minh')).toBeNull();
+    cleanup();
+    const summon = vi.fn();
+    renderPanel({
+      canManage: true,
+      isHost: true,
+      onPromote: vi.fn(),
+      navigation: {
+        allowed: true,
+        paused: false,
+        leading: null,
+        summon,
+        startLeading: vi.fn(),
+      },
+    });
+    expect(actionsFor('Thanh')).toBeNull();
+    fireEvent.keyDown(actionsFor('Nguyễn Hà') as HTMLElement, {
+      key: 'Enter',
+    });
+    expect(
+      screen.getByRole('menuitem', { name: copy.promote_to_speaker })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: people.summon }));
+    expect(summon).toHaveBeenCalledWith(['ha']);
+  });
+
+  it('keeps host-only and Follow & Summon actions away from co-hosts without them', () => {
+    renderPanel({
+      canManage: true,
+      isHost: false,
+      onPromote: vi.fn(),
+      selfUserId: 'cohost',
+      navigation: {
+        allowed: false,
+        paused: false,
+        leading: null,
+        summon: vi.fn(),
+        startLeading: vi.fn(),
+      },
+    });
+    fireEvent.keyDown(actionsFor('Nguyễn Hà') as HTMLElement, {
+      key: 'Enter',
+    });
+    expect(
+      screen.queryByRole('menuitem', { name: copy.promote_to_speaker })
+    ).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: people.summon })).toBeNull();
+    expect(
+      screen.getByRole('menuitem', { name: copy.remove_participant })
+    ).toBeTruthy();
+  });
+
+  it('shows the waiting room to managers only, and confirms Deny all', () => {
+    renderPanel({ waiting });
+    expect(screen.queryByText(people.group_waiting)).toBeNull();
+    cleanup();
+    const onAdmitAll = vi.fn();
+    const onDenyAll = vi.fn();
+    const onDecideAdmission = vi.fn();
+    renderPanel({
+      canManage: true,
+      waiting,
+      onAdmitAll,
+      onDenyAll,
+      onDecideAdmission,
+    });
+    expect(names(group(people.group_waiting))).toEqual(['Quân', 'Vy']);
+    fireEvent.click(screen.getByRole('button', { name: `${copy.admit}: Vy` }));
+    expect(onDecideAdmission).toHaveBeenCalledWith('w2', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Admit all (2)' }));
+    expect(onAdmitAll).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Deny all (2)' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).getByText(people.deny_all_title)).toBeTruthy();
+    expect(onDenyAll).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Deny all (2)' })
+    );
+    expect(onDenyAll).toHaveBeenCalledOnce();
+  });
+
+  it('moves between rows with one tab stop and opens actions with Enter', () => {
+    renderPanel({ canManage: true });
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => row.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0] as HTMLElement, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rows[1]);
+    expect(rows[1]?.tabIndex).toBe(0);
+    fireEvent.keyDown(rows[1] as HTMLElement, { key: 'End' });
+    expect(document.activeElement).toBe(rows[4]);
+    fireEvent.keyDown(rows[4] as HTMLElement, { key: 'Home' });
+    expect(document.activeElement).toBe(rows[0]);
+    // The viewer's own row has no actions, so Enter does nothing there.
+    fireEvent.keyDown(rows[0] as HTMLElement, { key: 'Enter' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.keyDown(rows[0] as HTMLElement, { key: 'ArrowDown' });
+    fireEvent.keyDown(rows[1] as HTMLElement, { key: 'Enter' });
+    expect(
+      screen.getByRole('menuitem', { name: copy.remove_participant })
+    ).toBeTruthy();
+  });
 });
 
 it('hides the microphone badge in a presence-only room and keeps the name', () => {
-  const person = {
-    userId: 'self',
-    displayName: 'Ada',
+  const ada = person('self', 'Ada', {
     media: { audioEnabled: false, videoEnabled: false, screenEnabled: false },
-  } as MeetRealtimePresence;
+  });
   const props = {
     approved: [],
     canManage: false,
@@ -55,7 +234,7 @@ it('hides the microphone badge in a presence-only room and keeps the name', () =
     onForget: vi.fn(),
     onMute: vi.fn(),
     onRemove: vi.fn(),
-    participants: [person],
+    participants: [ada],
     raisedHandUserIds: ['self'],
     selfUserId: 'self',
     waiting: [],
@@ -66,41 +245,21 @@ it('hides the microphone badge in a presence-only room and keeps the name', () =
     </NextIntlClientProvider>
   );
   expect(screen.getByText('Ada')).toBeTruthy();
-  expect(screen.getByText('Microphone muted')).toBeTruthy();
+  expect(screen.getByText(copy.microphone_muted)).toBeTruthy();
   rerender(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ParticipantsPanel {...props} settings={{ transport: 'presence' }} />
     </NextIntlClientProvider>
   );
   expect(screen.getByText('Ada')).toBeTruthy();
-  expect(screen.queryByText('Microphone muted')).toBeNull();
+  expect(screen.queryByText(copy.microphone_muted)).toBeNull();
 });
 
 it('keeps notes sharing out of the host participants panel', () => {
-  render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <ParticipantsPanel
-        approved={[]}
-        canManage
-        isHost
-        onDecideAdmission={vi.fn()}
-        onForget={vi.fn()}
-        onMute={vi.fn()}
-        onRemove={vi.fn()}
-        participants={[]}
-        raisedHandUserIds={[]}
-        selfUserId="host"
-        waiting={[]}
-      />
-    </NextIntlClientProvider>
-  );
+  renderPanel({ canManage: true, isHost: true, participants: [] });
   expect(
-    screen.getByRole('button', {
-      name: new RegExp(messages.meet.call.approved_people),
-    })
+    screen.getByRole('button', { name: new RegExp(copy.approved_people) })
   ).toBeTruthy();
-  expect(
-    screen.queryByRole('switch', { name: messages.meet.call.share_notes })
-  ).toBeNull();
-  expect(screen.queryByText(messages.meet.call.share_notes_hint)).toBeNull();
+  expect(screen.queryByRole('switch', { name: copy.share_notes })).toBeNull();
+  expect(screen.queryByText(copy.share_notes_hint)).toBeNull();
 });

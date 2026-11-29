@@ -4,6 +4,7 @@ import { MessageSquare, Users } from '@tuturuuu/icons';
 import type {
   MeetApprovedParticipant,
   MeetRealtimePresence,
+  MeetRealtimeStageState,
   MeetRealtimeWaitingParticipant,
 } from '@tuturuuu/realtime/meet';
 import { useTranslations } from 'next-intl';
@@ -13,6 +14,7 @@ import { readRoomControls, subscribeRoomControls } from '../lib/room-actions';
 import type { CallChatMessage } from '../lib/call-state';
 import type { CallPanel } from './control-bar';
 import { ConversationPanel } from './conversation-panel';
+import type { ParticipantNavigation } from './participant-actions';
 import { ParticipantsPanel } from './participants-panel';
 import { ResizableCallPanel } from './resizable-call-panel';
 import { CallPanelHeader } from '../tools/tool-ui';
@@ -38,7 +40,8 @@ export function SidePanel({
   onSendChat,
   panel,
   participants,
-  raisedHandUserIds,
+  stage,
+  navigation,
   selfUserId,
   accountId,
   wsId,
@@ -65,7 +68,9 @@ export function SidePanel({
   onSendChat: (body: string, attachments?: string[]) => Promise<{ id: string }>;
   panel: Exclude<CallPanel, null>;
   participants: MeetRealtimePresence[];
-  raisedHandUserIds: string[];
+  /** Raised hands and active speakers, as the room reports them. */
+  stage: Pick<MeetRealtimeStageState, 'raisedHandUserIds' | 'activeSpeakerIds'>;
+  navigation?: ParticipantNavigation;
   selfUserId: string | null;
   accountId: string;
   wsId?: string;
@@ -82,13 +87,22 @@ export function SidePanel({
   const title =
     panel === 'chat'
       ? t('chat')
-      : t('participants', { count: participants.length });
+      : t('participants', {
+          count: participants.length + (miraActive ? 1 : 0),
+        });
+  const managing =
+    room?.state.canManageParticipants ?? controls?.canManage ?? canManage;
 
   return (
     <ResizableCallPanel label={title} onClose={onClose}>
       <CallPanelHeader
         icon={panel === 'chat' ? MessageSquare : Users}
         title={title}
+        subtitle={
+          panel !== 'chat' && managing && waiting.length
+            ? t('people_panel.waiting_count', { count: waiting.length })
+            : undefined
+        }
         closeLabel={t('close_panel')}
         onClose={onClose}
       />
@@ -113,11 +127,7 @@ export function SidePanel({
           miraActive={miraActive}
           approved={approved}
           onForget={onForget}
-          canManage={
-            room?.state.canManageParticipants ??
-            controls?.canManage ??
-            canManage
-          }
+          canManage={managing}
           isHost={
             room ? room.state.role === 'host' : (controls?.isHost ?? canManage)
           }
@@ -141,7 +151,9 @@ export function SidePanel({
           onMute={onMute}
           onRemove={onRemove}
           participants={participants}
-          raisedHandUserIds={raisedHandUserIds}
+          raisedHandUserIds={stage.raisedHandUserIds}
+          activeSpeakerIds={stage.activeSpeakerIds}
+          navigation={navigation}
           selfUserId={selfUserId}
           waiting={waiting}
         />

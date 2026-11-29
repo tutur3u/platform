@@ -600,7 +600,8 @@ function CallShellContent({
             onSendChat={room.sendChat}
             panel={panel}
             participants={participants}
-            raisedHandUserIds={state.stage.raisedHandUserIds}
+            stage={state.stage}
+            navigation={nav}
             selfUserId={state.selfUserId}
             waiting={state.waiting}
             approved={state.approved}

@@ -1,6 +1,12 @@
 'use client';
 
-import { Ellipsis, MicOff, UserMinus } from '@tuturuuu/icons';
+import {
+  Ellipsis,
+  MicOff,
+  Navigation,
+  UserMinus,
+  UserRoundCheck,
+} from '@tuturuuu/icons';
 import type {
   MeetRealtimePresence,
   MeetRoomSettings,
@@ -15,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@tuturuuu/ui/alert-dialog';
-import { Button } from '@tuturuuu/ui/button';
+import { Button, buttonVariants } from '@tuturuuu/ui/button';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -28,8 +34,15 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
 import { meetParticipantName } from '../lib/participant-identity';
+import type { RoomNavigation } from '../hooks/use-room-navigation';
 
 type Override = NonNullable<MeetRoomSettings['mediaOverrides']>[string];
+
+/** Follow & Summon for one person, from the room navigation hook. */
+export type ParticipantNavigation = Pick<
+  RoomNavigation,
+  'allowed' | 'paused' | 'leading' | 'summon' | 'startLeading'
+>;
 
 export function ParticipantActions({
   person,
@@ -38,6 +51,10 @@ export function ParticipantActions({
   onRemove,
   onMediaOverride,
   onPromote,
+  navigation,
+  open,
+  onOpenChange,
+  triggerTabIndex,
 }: {
   person: MeetRealtimePresence;
   settings?: MeetRoomSettings;
@@ -45,10 +62,21 @@ export function ParticipantActions({
   onRemove: (id: string) => void;
   onMediaOverride?: (id: string, override: Override) => void;
   onPromote?: (id: string) => void;
+  navigation?: ParticipantNavigation;
+  /** Controls the menu from outside, e.g. Enter on a roster row. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerTabIndex?: number;
 }) {
   const t = useTranslations('meet.call');
   const labels = useLargeRoomLabels();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const menuOpen = open ?? ownOpen;
+  const setMenuOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
+  const lead = navigation?.allowed && !navigation.paused ? navigation : null;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const canOverride =
@@ -66,6 +94,7 @@ export function ParticipantActions({
         <DropdownMenuTrigger asChild>
           <Button
             ref={trigger}
+            tabIndex={triggerTabIndex}
             aria-label={t('room_tools.member_actions', {
               name: meetParticipantName(person.displayName, person),
             })}
@@ -100,6 +129,23 @@ export function ParticipantActions({
                 name: meetParticipantName(person.displayName, person),
               })}
             </DropdownMenuItem>
+          )}
+          {lead && (
+            <>
+              <DropdownMenuItem onSelect={() => lead.summon([person.userId])}>
+                <Navigation />
+                {t('people_panel.summon')}
+              </DropdownMenuItem>
+              {!lead.leading && (
+                <DropdownMenuItem
+                  onSelect={() => lead.startLeading([person.userId])}
+                >
+                  <UserRoundCheck />
+                  {t('people_panel.lead')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+            </>
           )}
           {canOverride && (
             <>
@@ -147,13 +193,11 @@ export function ParticipantActions({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction asChild>
-              <Button
-                variant="destructive"
-                onClick={() => onRemove(person.userId)}
-              >
-                {t('remove_participant')}
-              </Button>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              onClick={() => onRemove(person.userId)}
+            >
+              {t('remove_participant')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
