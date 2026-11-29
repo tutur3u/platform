@@ -151,12 +151,24 @@ project and classifies diagnostics:
 
 In a fresh worktree on a validation host, build the cold declarations first
 (`bun turbo:local run build --filter=@tuturuuu/types --filter=@tuturuuu/internal-api
---filter=@tuturuuu/supabase ...` through `ttr resources run`). Programs that
-read emitted or generated files still fail under the gate's per-program
-`--noEmit` run there: the Calendar and Mail worker programs import
-`#calendar-handler`/`#mail-handler` from the app program's `.typecheck/`
-output, and Roadmap imports its generated `routeTree.gen.ts`. Confirm those
-apps with their own `bun run type-check`, which emits and generates in order.
+--filter=@tuturuuu/supabase ...` through `ttr resources run`).
+
+Selected type-checks also prepare local artifacts through their package's own
+build-free generator. The gate invokes the generator on fresh and warm
+checkouts so changes to inputs and removed routes are covered. A failed
+generator or missing output stops that package's type-check and prints the
+artifact path and the exact recovery command.
+
+| Workspace | Generated input | Command from the workspace |
+| --- | --- | --- |
+| Abuse Guard, Mastermind Store, SSO Signer, Workspace Secrets | `.cloudflare/types/index.d.ts` | `bun run cf workers types` |
+| Calendar, Mail | `.typecheck/app/src/runtime/handler.d.ts` | `bun run type-check:boundary` |
+| Roadmap | `src/routeTree.gen.ts` | `node scripts/generate-route-tree.cjs` |
+
+Calendar and Mail emit only app-side declarations to type-check the Worker
+handler boundary. The gate uses the packages' installed tools, with telemetry
+disabled for Cloudflare type generation.
+
 Where a host's `ttr` shims are bound to a different Bun runtime than the gate
 invokes, run the whole gate in one admitted slot,
 `ttr resources run -- node scripts/check-changed.js --no-ttr`, instead of
@@ -185,6 +197,14 @@ qualification set; unqualified-only plans fall back to tsc. Hook mode uses only
 an existing `TSRS_BIN`, with no network fetch. Outside hooks, pinned npm
 resolution disables install lifecycle scripts. See the
 [qualification limits](/build/development-tools/tsrs-shadow-type-check).
+
+## Root Vitest discovery
+
+Root Vitest discovers Vitest projects. If an app's test script starts with
+`bun test` or `node --test` and the app has no explicit Vitest config, root
+Vitest leaves the app to its own test script. This prevents discovery from
+loading that app's Vite build config and starting unrelated Cloudflare Workers.
+Run those suites with `bun run --cwd apps/<app> test`.
 
 ## Worktrees nested inside another checkout
 
@@ -269,16 +289,9 @@ a refused or failed gate (for example a disk admission refusal) would still let
 the push run. Write the output to a file and check the status instead. After a
 rebase, re-run the gate on the rebased commit before pushing.
 
-A run can leave generated output behind in the checkout: the type-check step
-writes untracked `apps/api/.cloudflare/types` and
-`apps/status-api/.cloudflare/types` and can rewrite
-`apps/cms-renderer/src/routeTree.gen.ts`. A second run in the same checkout then
-fails the source-size ceiling on those untracked type files. Before re-running
-the gate in a reused checkout, check `git status --short --untracked-files=all`
-(it lists every untracked file, not just the directory) and remove only that
-output: the two `types` directories when nothing else is untracked inside them
-(`git clean -fd apps/api/.cloudflare/types apps/status-api/.cloudflare/types`),
-and restore the route tree only when it had no edits of its own before the run.
+The listed type-check prerequisites write to ignored paths. If another command
+loads an app's Vite build config, inspect `git status --short --untracked-files=all`
+for generated files before running the gate. Keep edited source files intact.
 
 ### Bun upgrade and lock normalization
 

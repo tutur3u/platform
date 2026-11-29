@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 // Paused runtimes must also stay excluded when invoking Vitest directly.
@@ -9,6 +9,19 @@ const apps = readdirSync(new URL('./apps', import.meta.url), {
     (entry) =>
       entry.isDirectory() && !['backend', 'tanstack-web'].includes(entry.name)
   )
+  .filter((entry) => {
+    const directory = new URL(`./apps/${entry.name}/`, import.meta.url);
+    const files = readdirSync(directory);
+    if (files.some((file) => /^vitest\.config\.[cm]?[jt]s$/.test(file)))
+      return true;
+
+    // A directory project falls back to its Vite config. That can start a
+    // Worker even if a root test filter names a different workspace.
+    const manifest = new URL('package.json', directory);
+    if (!existsSync(manifest)) return true;
+    const script = JSON.parse(readFileSync(manifest, 'utf8')).scripts?.test;
+    return !/^(?:node --test|bun test)(?:$|\s)/.test(script ?? '');
+  })
   .map((entry) => `apps/${entry.name}`);
 
 export default defineConfig({

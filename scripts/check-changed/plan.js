@@ -2,6 +2,7 @@
 // often missed before pushing. Pure functions only; the runner executes steps.
 
 const path = require('node:path');
+const { typeCheckPrerequisite } = require('./type-check-prerequisites.js');
 const { isMeetConfigFile } = require('../check-meet-ai-containment.js');
 const { selectLocalChecks } = require('../ci/check-map.js');
 const { reverseDependents, assertSafePaths } = require('./workspaces.js');
@@ -187,10 +188,11 @@ function planChecks(changes, context) {
     .filter((workspace) => workspace !== 'apps/mobile')
     .sort();
   for (const workspace of typeTargets) {
+    const prerequisite = typeCheckPrerequisite(workspace);
     steps.push({
       id: `type-check:${workspace}`,
       label: `type-check ${workspace}`,
-      typeCheck: { workspace },
+      typeCheck: { workspace, ...(prerequisite && { prerequisite }) },
       heavy: true,
     });
   }
