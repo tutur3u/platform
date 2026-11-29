@@ -1,9 +1,22 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  attachSupabaseAuthUser,
+  createAppSessionUser,
+} from '@tuturuuu/auth/app-session';
+import {
+  CLI_APP_ACCESS_SCOPE,
+  CLI_APP_TARGET_APP,
+} from '@tuturuuu/auth/cli-session';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type { Database } from '@tuturuuu/types/db';
+import { isUserCurrentlySuspended } from '@tuturuuu/utils/abuse-protection/user-suspension';
+import { getBearerAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import {
@@ -25,7 +38,10 @@ import {
   WikiAccessError,
   type WikiWorkspaceViewer,
 } from './access';
+import { verifyConfiguredAppSessionRequest } from '../api-auth-app-session';
+import { checkRateLimit } from '../rate-limit';
 import type { WikiSpaceRow } from './db';
+import { scopeWikiDisplayNames } from './name-scope';
 
 export class WikiHttpError extends Error {
   constructor(
@@ -141,6 +157,58 @@ export function wikiPath(query: URLSearchParams) {
   return wikiInput(wikiSourcePathSchema, query.get('path'));
 }
 
+const CLI_MUTATION_RATE_LIMIT = { windowMs: 60_000, maxRequests: 120 };
+
+/**
+ * `ttr wiki` signs in with a CLI app session: an `Authorization: Bearer
+ * ttr_app_...` token carrying the `cli:access` scope. Only that bearer is
+ * read here; app-session cookies never select this path, so a browser keeps
+ * its Supabase session. A verified CLI user is checked for suspension (a
+ * failed lookup refuses the request) and write rate limits, then resolves to an admin-backed client plus an explicit
+ * principal so membership and space access are still checked for that user.
+ */
+async function resolveWikiActor(req: Request, routeParams: WorkspaceParams) {
+  const bearer = getBearerAppCoordinationToken(req);
+  if (bearer) {
+    const verification = await verifyConfiguredAppSessionRequest(
+      {
+        headers: new Headers({ authorization: `Bearer ${bearer}` }),
+        url: req.url,
+      },
+      { targetApp: CLI_APP_TARGET_APP, requiredScope: CLI_APP_ACCESS_SCOPE },
+      routeParams
+    );
+    if (!verification.ok) throw new WikiHttpError(401, 'Unauthorized');
+    const user = createAppSessionUser(verification.claims);
+    if (await isUserCurrentlySuspended(user.id))
+      throw new WikiHttpError(403, 'Account suspended');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const limit = await checkRateLimit(
+        `wiki:cli:mutate:${user.id}`,
+        CLI_MUTATION_RATE_LIMIT
+      );
+      if (!('allowed' in limit))
+        throw new WikiHttpError(429, 'Too many Wiki requests');
+    }
+    const admin = (await createAdminClient({
+      noCookie: true,
+    })) as SupabaseClient<Database>;
+    const supabase = attachSupabaseAuthUser(
+      admin,
+      user
+    ) as SupabaseClient<Database>;
+    return {
+      user,
+      supabase,
+      principal: { id: user.id, email: user.email ?? null },
+    };
+  }
+  const supabase = await createClient(req);
+  const { user, authError } = await resolveAuthenticatedSessionUser(supabase);
+  if (!user || authError) throw new WikiHttpError(401, 'Unauthorized');
+  return { user, supabase, principal: undefined };
+}
+
 export function wikiRoute<Params extends WorkspaceParams>(
   action: (context: WikiRequest, params: Params) => Promise<Response>,
   hidden?: (query: URLSearchParams) => Response
@@ -149,19 +217,25 @@ export function wikiRoute<Params extends WorkspaceParams>(
     let response: Response;
     try {
       await connection();
-      const supabase = await createClient(req);
-      const { user, authError } =
-        await resolveAuthenticatedSessionUser(supabase);
-      if (!user || authError) throw new WikiHttpError(401, 'Unauthorized');
-
       const resolvedParams = await params;
+      const { user, supabase, principal } = await resolveWikiActor(
+        req,
+        resolvedParams
+      );
+
       const wsId = await normalizeWorkspaceId(resolvedParams.wsId, supabase);
       if (!z.guid().safeParse(wsId).success) notFound('Workspace not found');
       const viewer = await loadWikiWorkspaceViewer({
         wsId,
         userId: user.id,
-        request: req,
+        ...(principal ? { principal } : { request: req }),
       });
+      if (principal)
+        scopeWikiDisplayNames(supabase, {
+          wsId,
+          actorId: user.id,
+          actorIsMember: viewer.workspaceMember,
+        });
       const rootRead =
         wsId === ROOT_WORKSPACE_ID &&
         (req.method === 'GET' || req.method === 'HEAD');

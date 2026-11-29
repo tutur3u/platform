@@ -16,6 +16,7 @@ import {
 } from './access';
 import { type WikiSpaceRow, wikiDb } from './db';
 import { WikiHttpError } from './http';
+import { wikiDisplayNameScope } from './name-scope';
 import { createWikiShareToken } from './share-token';
 
 export interface ReadableWikiSpace {
@@ -154,10 +155,25 @@ export async function loadWikiDisplayNames(
   userIds: string[]
 ) {
   if (!userIds.length) return new Map<string, string | null>();
+  let ids = userIds;
+  const scope = wikiDisplayNameScope(supabase);
+  if (scope && !scope.actorIsMember) {
+    ids = userIds.filter((id) => id === scope.actorId);
+  } else if (scope) {
+    const { data: members, error: memberError } = await supabase
+      .from('workspace_members')
+      .select('user_id')
+      .eq('ws_id', scope.wsId)
+      .in('user_id', userIds);
+    if (memberError) throw memberError;
+    const allowed = new Set(members.map((member) => member.user_id));
+    ids = userIds.filter((id) => allowed.has(id));
+  }
+  if (!ids.length) return new Map<string, string | null>();
   const { data, error } = await supabase
     .from('user_private_details')
     .select('user_id, full_name')
-    .in('user_id', userIds);
+    .in('user_id', ids);
   if (error) throw error;
   return new Map(data.map((profile) => [profile.user_id, profile.full_name]));
 }

@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import {
   resolveWikiSpaceAccess,
   type WikiSpaceAccess,
@@ -37,14 +40,25 @@ export async function loadWikiWorkspaceViewer({
   wsId,
   userId,
   request,
+  principal,
 }: {
   wsId: string;
   userId: string | null;
   request?: Request;
+  /**
+   * A user verified by an app-session bearer. Membership and permissions are
+   * then read for this id with the admin client, since no cookie session
+   * exists to scope a request client.
+   */
+  principal?: { id: string; email: string | null };
 }): Promise<WikiWorkspaceViewer> {
   if (!userId)
     return { userId: null, workspaceMember: false, canManageDocuments: false };
-  const supabase = await createClient(request);
+  if (principal && principal.id !== userId)
+    throw new WikiAccessError(401, 'Unauthorized');
+  const supabase = principal
+    ? await createAdminClient({ noCookie: true })
+    : await createClient(request);
   const membership = await verifyWorkspaceMembershipType({
     wsId,
     userId,
@@ -56,7 +70,7 @@ export async function loadWikiWorkspaceViewer({
     return { userId, workspaceMember: false, canManageDocuments: false };
   const permissions = await getPermissions({
     wsId,
-    ...(request && { request }),
+    ...(principal ? { user: principal } : request && { request }),
   });
   return {
     userId,

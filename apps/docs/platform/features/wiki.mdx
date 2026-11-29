@@ -120,6 +120,18 @@ Import files are Markdown with optional front matter (`title`, `slug`,
 import is idempotent. Unchanged pages report `unchanged`, keeping their
 revisions and reconciling only stale derived fields.
 
+The CLI sends its `ttr_app_` app-session bearer. The Wiki API reads that
+token only from the `Authorization` header and verifies it for the CLI target
+app with the `cli:access` scope. App-session cookies never select this path, so
+a browser keeps its Supabase session. A verified CLI user is checked for
+suspension (a failed lookup refuses the request), writes are rate-limited per
+user (120 per minute), and workspace membership, `manage_documents` and space
+roles are checked exactly as for a browser session. Author names shown to a CLI
+caller are limited to members of the route workspace, or to the caller alone
+when the caller is not a workspace member. A bearer that fails verification gets 401 before any Wiki
+read. Regression coverage:
+`apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-cli-session.test.ts`.
+
 ## EduFest workshop preparation
 
 `https://tuturuuu.com/workshops/edufest-2026/prep` requires sign-in. It renders
