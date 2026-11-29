@@ -9,6 +9,7 @@ import {
   listMeetEventRooms,
   meetEventRoomErrorCode,
   meetEventRoomShareUrl,
+  searchMeetEventRoomPeople,
   updateMeetEventRoom,
 } from './meet-event-rooms';
 
@@ -121,6 +122,28 @@ describe('Meet event room client', () => {
     expect(error).toBeInstanceOf(InternalApiError);
     expect((error as InternalApiError).status).toBe(410);
     expect(meetEventRoomErrorCode(error)).toBe('room_disabled');
+  });
+
+  it('searches people with an explicit query and keeps Retry-After', async () => {
+    const ok = client(json({ people: [] }));
+    await searchMeetEventRoomPeople('ngoc anh', ok.options);
+    expect(call(ok.fetchMock)).toMatchObject({
+      path: '/api/v1/admin/meet/event-rooms/people?query=ngoc+anh',
+      method: 'GET',
+    });
+
+    const limited = client(
+      new Response(JSON.stringify({ error: 'rate_limited' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '42' },
+      })
+    );
+    const error = await searchMeetEventRoomPeople(
+      'ngoc',
+      limited.options
+    ).catch((caught: unknown) => caught);
+    expect(meetEventRoomErrorCode(error)).toBe('rate_limited');
+    expect((error as InternalApiError).retryAfter).toBe(42);
   });
 
   it('shares the short link, falling back to the join URL', () => {

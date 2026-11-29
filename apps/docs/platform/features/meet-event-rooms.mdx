@@ -72,7 +72,7 @@ Platform admins manage event rooms in Admin under **Meet**, **Event rooms** (`/{
 | List | Pages of 50 rooms with **Load more**. Search and the Active, Paused, Archived and All filter apply to the loaded rooms. Rooms link to their detail view by slug. |
 | Create | Requires an owning workspace, picked from the admin's workspaces, a title, a slug and at least one host. The slug is suggested from the title (diacritics removed). Defaults match the API. `slug_taken`, `alias_conflict` and `alias_not_found` mark the slug or short link field; other errors show their own message. |
 | Edit | The owning workspace, slug and short link cannot change. Saving sends only edited settings; an unchanged form closes without a request. Archived rooms cannot be edited. |
-| People | Hosts, co-hosts and the allowlist take account UUIDs, pasted one or many at a time. |
+| People | Hosts, co-hosts and the allowlist use a people search by name or email. Input waits 300 ms and sends nothing below 3 characters. Pasted account UUIDs are added directly without a search. Picked accounts show as removable chips with name and email; Accounts not picked in the current tab show as their UUID. A `429` shows the `Retry-After` wait and is not retried. |
 | QR code | Encodes `shortUrl`, falling back to `joinUrl` if the short link is blank. PNG (2048 px) and SVG downloads use the same link. Modules stay black on white in both themes. |
 | Accepting joins | Sets `enabled`. Turning it off stops the room; people in the call are disconnected when its policy lease next renews. |
 | Archive and delete | Each needs a confirmation. Archive is permanent and has no restore. |
@@ -112,6 +112,7 @@ Recording, transcription, and Mira settings gate eligibility for those features.
 
 - Admin console form rules, payloads and list, detail and access states: `apps/admin/src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/_lib/event-room-form-schema.test.ts` and `.../_components/event-rooms-client.test.tsx`
 - QR destination: `.../_components/event-room-qr.test.tsx`
+- People picker debounce, minimum query, pasted IDs, empty, error and rate-limit states: `.../_components/event-room-people-picker.test.tsx`
 - Client routes and error codes: `packages/internal-api/src/infrastructure/meet-event-rooms.test.ts`
 - Join resolution order and states: `packages/meet-core/src/features/event-rooms/*.test.ts(x)`
 - [Workspace ownership, database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)

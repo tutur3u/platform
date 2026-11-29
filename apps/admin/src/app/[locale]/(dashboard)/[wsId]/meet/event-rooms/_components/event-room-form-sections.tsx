@@ -26,7 +26,7 @@ import {
   EVENT_ROOM_PEOPLE_MAX,
   type EventRoomFormValues,
 } from '../_lib/event-room-form-schema';
-import { AccountIdListEditor } from './account-id-list-editor';
+import { EventRoomPeoplePicker } from './event-room-people-picker';
 import { LocalizedFormMessage } from './localized-form-message';
 
 const TOGGLES = [
@@ -93,14 +93,15 @@ export function EventRoomFormSections({
           key={name}
           control={control}
           name={name}
-          render={({ field }) => (
+          render={({ field, fieldState }) => (
             <FormItem>
               <FormLabel htmlFor={`event-room-${name}`}>
                 {t(`field_${name}`)}
               </FormLabel>
-              <AccountIdListEditor
+              <EventRoomPeoplePicker
                 id={`event-room-${name}`}
                 max={EVENT_ROOM_PEOPLE_MAX}
+                invalid={fieldState.invalid}
                 value={field.value}
                 onChange={field.onChange}
               />
@@ -113,15 +114,16 @@ export function EventRoomFormSections({
         <FormField
           control={control}
           name="allowlistUserIds"
-          render={({ field }) => (
+          render={({ field, fieldState }) => (
             <FormItem>
               <FormLabel htmlFor="event-room-allowlist">
                 {t('field_allowlist')}
               </FormLabel>
               <FormDescription>{t('allowlist_hint')}</FormDescription>
-              <AccountIdListEditor
+              <EventRoomPeoplePicker
                 id="event-room-allowlist"
                 max={EVENT_ROOM_ALLOWLIST_MAX}
+                invalid={fieldState.invalid}
                 value={field.value}
                 onChange={field.onChange}
               />

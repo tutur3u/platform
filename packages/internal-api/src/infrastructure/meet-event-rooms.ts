@@ -165,6 +165,34 @@ export function updateMeetEventRoom(
   );
 }
 
+/** An account the people lookup returned. Either name or email may be null. */
+export interface MeetEventRoomPerson {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+}
+
+/** Shortest trimmed query the people lookup accepts. */
+export const MEET_EVENT_ROOM_PEOPLE_QUERY_MIN = 3;
+/** Longest trimmed query the people lookup accepts. */
+export const MEET_EVENT_ROOM_PEOPLE_QUERY_MAX = 160;
+
+/**
+ * Searches active accounts by display name or email for the host, co-host and
+ * allowlist fields. Returns at most 20 matches. Without `query` the same path
+ * reads the room whose slug is `people`, so callers must send a non-empty
+ * query.
+ */
+export function searchMeetEventRoomPeople(
+  query: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{ people: MeetEventRoomPerson[] }>(
+    `${BASE}/people`,
+    { cache: 'no-store', query: { query } }
+  );
+}
+
 /** Archiving is permanent; the slug stays reserved. */
 export function archiveMeetEventRoom(
   slug: string,
