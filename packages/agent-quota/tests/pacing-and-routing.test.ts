@@ -1,5 +1,4 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -22,10 +21,11 @@ import {
 } from '../src/routing-config';
 import { formatRecommendTable, formatStatusTable } from '../src/table';
 import type { AccountUsage, UsageWindow } from '../src/types';
+import { stateRoot } from '../src/state-root';
 
 const temporary: string[] = [];
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'agent-quota-pacing-'));
+  const dir = await mkdtemp(stateRoot('agent-quota-pacing-'));
   temporary.push(dir);
   return dir;
 }

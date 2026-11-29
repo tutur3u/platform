@@ -1,5 +1,4 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { admit } from '../src/admission';
@@ -13,6 +12,7 @@ import { emptyLedger } from '../src/hook-ledger';
 import type { AdmissionContext, AdmissionRequest } from '../src/hooks-types';
 import { recommend } from '../src/policy';
 import { gateDecision } from '../src/positional-admit';
+import { stateRoot } from '../src/state-root';
 
 const now = new Date('2026-10-23T05:30:00Z');
 const block = createBlock({
@@ -74,7 +74,7 @@ const request: AdmissionRequest = {
 };
 describe('orchestrator invoked hard-block gate', () => {
   it('keeps an interim block without a deadline blocked', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'quota-block-'));
+    const directory = await mkdtemp(stateRoot('quota-block-'));
     try {
       const path = join(directory, 'blocks.json');
       await writeFile(
@@ -222,7 +222,7 @@ describe('orchestrator invoked hard-block gate', () => {
     ).toBe(3);
   });
   it('preserves the interim schema and metadata and records repeated receipts once', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-blocks-'));
+    const dir = await mkdtemp(stateRoot('quota-blocks-'));
     const path = join(dir, 'blocks.json');
     try {
       await writeFile(
@@ -257,7 +257,7 @@ describe('orchestrator invoked hard-block gate', () => {
     }
   });
   it('fails closed on malformed ledger timestamps', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-invalid-blocks-'));
+    const dir = await mkdtemp(stateRoot('quota-invalid-blocks-'));
     try {
       const path = join(dir, 'blocks.json');
       await writeFile(

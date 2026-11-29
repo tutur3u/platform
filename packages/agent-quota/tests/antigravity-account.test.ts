@@ -3,7 +3,6 @@ import { renameSync, symlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { collectAllWith } from '../src/collectors';
@@ -12,6 +11,7 @@ import {
   collectAntigravityAccountMatches,
   refreshAntigravityAccount,
 } from '../src/collectors/antigravity-account';
+import { stateRoot } from '../src/state-root';
 
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
@@ -24,7 +24,7 @@ const line = (email: string) =>
   `server_oauth.go:42 OAuth: authenticated successfully as ${email}\n`;
 
 test('matches only the newest instance profile log and coalesces shared quota', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'quota-account-test-'));
+  const home = await mkdtemp(stateRoot('quota-account-test-'));
   const checkedAt = '2026-11-27T12:00:00Z';
   const instance = (id: string, file: string) =>
     join(

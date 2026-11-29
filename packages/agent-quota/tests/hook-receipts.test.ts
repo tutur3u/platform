@@ -1,6 +1,4 @@
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { processStartedAt } from '../src/process-identity';
 
@@ -27,9 +25,10 @@ vi.mock('../src/collectors/children', () => ({
 
 import { collectChildren } from '../src/collectors/children';
 import { runHook } from '../src/hook-cli';
+import { stateRoot } from '../src/state-root';
 
 it('plain admit automatically imports completed receipts and never prints account identity keys', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'quota-hook-home-'));
+  const dir = await mkdtemp(stateRoot('quota-hook-home-'));
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
     const now = new Date().toISOString();
@@ -116,7 +115,7 @@ it('plain admit automatically imports completed receipts and never prints accoun
 });
 
 it('redacts the account fingerprint in switch-lease stdout', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'quota-redaction-'));
+  const dir = await mkdtemp(stateRoot('quota-redaction-'));
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
     fixture.accounts = [

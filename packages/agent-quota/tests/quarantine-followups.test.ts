@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { accountKey } from '../src/accounts';
 import {
@@ -15,6 +13,7 @@ import { pruneLedger } from '../src/ledger-retention';
 import { validLedger } from '../src/ledger-validation';
 import { applyRecoveryReceipt } from '../src/recovery';
 import type { AccountUsage, UsageWindow } from '../src/types';
+import { stateRoot } from '../src/state-root';
 
 const now = new Date('2026-10-23T08:00:00Z');
 const freshWindow = (family: 'opus' | 'sonnet'): UsageWindow => ({
@@ -252,7 +251,7 @@ describe('future quarantine follow-ups', () => {
     });
     expect(validLedger(ledger)).toBe(true);
 
-    const dir = await mkdtemp(join(tmpdir(), 'quota-ledger-invalid-write-'));
+    const dir = await mkdtemp(stateRoot('quota-ledger-invalid-write-'));
     try {
       await expect(
         transactLedger((value) => {

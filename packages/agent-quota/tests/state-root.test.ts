@@ -8,9 +8,13 @@ import {
   t3StateDatabase,
 } from '../src/collectors/paths';
 import { hookDirectory, transactLedger } from '../src/hook-ledger';
-import { stateRoot } from '../src/state-root';
+import { assertSafeStateWrite, stateRoot } from '../src/state-root';
 
 describe('isolated state root', () => {
+  it('uses a fixture root that accepts guarded state writes', () => {
+    expect(() => assertSafeStateWrite(stateRoot())).not.toThrow();
+  });
+
   it('resolves all default state paths beneath the test root', () => {
     const root = process.env.AGENT_QUOTA_STATE_ROOT!;
     for (const path of [

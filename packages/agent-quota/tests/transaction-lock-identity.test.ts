@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { stateRoot } from '../src/state-root';
 
 const identity = vi.hoisted(() => ({ lookups: vi.fn(), failFirst: 1 }));
 vi.mock('../src/process-identity', async (original) => {
@@ -17,7 +16,7 @@ vi.mock('../src/process-identity', async (original) => {
 const { readLedger, transactLedger } = await import('../src/hook-ledger');
 
 it('treats a transient process-identity failure as retryable and looks up its own start time once', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'quota-lock-identity-'));
+  const dir = await mkdtemp(stateRoot('quota-lock-identity-'));
   try {
     for (const key of ['one', 'two', 'three'])
       await transactLedger((ledger) => {

@@ -1,5 +1,4 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { emptyLedger, readLedger, transactLedger } from '../src/hook-ledger';
@@ -7,10 +6,11 @@ import { pruneLedger } from '../src/ledger-retention';
 import { processStartedAt } from '../src/process-identity';
 import { acquireSwitchLease, releaseSwitchLease } from '../src/switch-safety';
 import { now } from './review-regressions-helpers';
+import { stateRoot } from '../src/state-root';
 
 describe('independent review regressions', () => {
   it('recovers a confirmed dead transaction owner and prunes old history', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-dead-'));
+    const dir = await mkdtemp(stateRoot('quota-dead-'));
     try {
       await writeFile(
         join(dir, 'transaction.lock'),
@@ -67,7 +67,7 @@ describe('independent review regressions', () => {
     expect(ledger.observations).toHaveLength(1);
   });
   it('releases a live expired lease through the real transaction cleanup path', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-expired-release-'));
+    const dir = await mkdtemp(stateRoot('quota-expired-release-'));
     try {
       const actual = new Date();
       const identity = {

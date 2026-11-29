@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { readLedger } from '../src/hook-ledger';
+import { stateRoot } from '../src/state-root';
 
 interface AdmissionChild {
   ready: Promise<void>;
@@ -19,9 +19,7 @@ let children: AdmissionChild[] = [];
 const CHILD_STARTUP_TIMEOUT_MS = 30_000;
 
 beforeEach(async () => {
-  const fixtureDirectory = await mkdtemp(
-    join(tmpdir(), 'quota-positional-admits-')
-  );
+  const fixtureDirectory = await mkdtemp(stateRoot('quota-positional-admits-'));
   directory = fixtureDirectory;
   let packageRoot = dirname(fileURLToPath(import.meta.url));
   while (!existsSync(resolve(packageRoot, 'src/positional-admit.ts'))) {

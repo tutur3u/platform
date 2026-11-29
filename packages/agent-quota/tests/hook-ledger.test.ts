@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readLedger, transactLedger } from '../src/hook-ledger';
 import { processStartedAt } from '../src/process-identity';
 import { acquireSwitchLease } from '../src/switch-safety';
+import { stateRoot } from '../src/state-root';
 
 const now = new Date();
 // Not a real pid: a hard-coded low pid can be a live system process on the host.
@@ -22,7 +22,7 @@ const lease = {
 };
 describe('atomic host-wide hook ledger', () => {
   it('admits exactly one concurrent transition on the same thread with different targets', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-hooks-'));
+    const dir = await mkdtemp(stateRoot('quota-hooks-'));
     try {
       const result = await Promise.allSettled([
         transactLedger((value) => acquireSwitchLease(value, lease, now), dir),
@@ -48,7 +48,7 @@ describe('atomic host-wide hook ledger', () => {
     }
   });
   it('allows two thread leases on a shared account and persists expired takeover', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-hooks-'));
+    const dir = await mkdtemp(stateRoot('quota-hooks-'));
     try {
       await transactLedger(
         (value) => acquireSwitchLease(value, lease, now),
@@ -84,7 +84,7 @@ describe('atomic host-wide hook ledger', () => {
     }
   });
   it('waits briefly for a live short transaction instead of returning malformed-state failure', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-hooks-'));
+    const dir = await mkdtemp(stateRoot('quota-hooks-'));
     try {
       const first = transactLedger(async (value) => {
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -101,7 +101,7 @@ describe('atomic host-wide hook ledger', () => {
     }
   });
   it('serializes three independent processes through lock create/open races', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-hooks-processes-'));
+    const dir = await mkdtemp(stateRoot('quota-hooks-processes-'));
     let packageRoot = dirname(fileURLToPath(import.meta.url));
     while (!existsSync(resolve(packageRoot, 'src/hook-ledger.ts'))) {
       const parent = dirname(packageRoot);
@@ -148,7 +148,7 @@ await transactLedger(async ledger => {
     }
   });
   it('returns a retryable contention reason when a live transaction outlasts the bounded wait', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'quota-hooks-'));
+    const dir = await mkdtemp(stateRoot('quota-hooks-'));
     try {
       const startedAt = processStartedAt(process.pid);
       if (!startedAt) throw Error('test process identity unavailable');

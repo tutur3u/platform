@@ -1,5 +1,4 @@
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import {
@@ -8,9 +7,10 @@ import {
   readPacingHistory,
 } from '../src/pacing-history';
 import type { AccountUsage } from '../src/types';
+import { stateRoot } from '../src/state-root';
 
 it('persists and reloads buckets whose IDs match inherited object methods', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'agent-quota-history-'));
+  const directory = await mkdtemp(stateRoot('agent-quota-history-'));
   const path = join(directory, 'pacing-history.json');
   const now = new Date('2026-11-23T03:00:00.000Z');
   const observedAt = now.toISOString();

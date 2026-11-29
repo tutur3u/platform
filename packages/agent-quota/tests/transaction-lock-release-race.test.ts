@@ -1,8 +1,8 @@
 import * as fs from 'node:fs/promises';
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stateRoot } from '../src/state-root';
 
 // Deterministic replay of the herd race: a reclaimer opens the existing lock,
 // then its owner releases it (releaseTransactionLock unlinks without taking
@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 async function staleLock(kind: 'dead-owner' | 'incomplete') {
-  const dir = await mkdtemp(join(tmpdir(), 'quota-lock-release-'));
+  const dir = await mkdtemp(stateRoot('quota-lock-release-'));
   dirs.push(dir);
   const lockPath = join(dir, 'transaction.lock');
   if (kind === 'dead-owner') {
