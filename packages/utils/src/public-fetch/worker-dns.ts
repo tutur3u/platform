@@ -1,8 +1,5 @@
 import type { LookupAddress } from 'node:dns';
-import {
-  isBlockedLocalHostname,
-  isPlatformHostname,
-} from '../public-url-policy';
+import { isBlockedLocalHostname } from '../public-url-policy';
 import { readBoundedResponseBytes } from '../read-bounded-response';
 
 export type WorkerHostResolver = (
@@ -15,8 +12,7 @@ const DNS_JSON_MAX_BYTES = 64 * 1024;
 async function queryAddresses(
   hostname: string,
   type: 'A' | 'AAAA',
-  signal: AbortSignal,
-  blockPlatformHosts: boolean
+  signal: AbortSignal
 ): Promise<LookupAddress[]> {
   const endpoint = new URL('https://cloudflare-dns.com/dns-query');
   endpoint.search = new URLSearchParams({ name: hostname, type }).toString();
@@ -56,10 +52,7 @@ async function queryAddresses(
         records.push({ address: answer.data, family: 6 });
         break;
       case 5:
-        if (
-          isBlockedLocalHostname(answer.data) ||
-          (blockPlatformHosts && isPlatformHostname(answer.data))
-        ) {
+        if (isBlockedLocalHostname(answer.data)) {
           throw new Error('Blocked DNS alias');
         }
         break;
@@ -72,13 +65,12 @@ async function queryAddresses(
 
 export async function resolveWorkerHost(
   hostname: string,
-  signal: AbortSignal,
-  blockPlatformHosts = false
+  signal: AbortSignal
 ): Promise<LookupAddress[]> {
   return (
     await Promise.all([
-      queryAddresses(hostname, 'A', signal, blockPlatformHosts),
-      queryAddresses(hostname, 'AAAA', signal, blockPlatformHosts),
+      queryAddresses(hostname, 'A', signal),
+      queryAddresses(hostname, 'AAAA', signal),
     ])
   ).flat();
 }

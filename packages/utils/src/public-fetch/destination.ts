@@ -137,8 +137,7 @@ export async function resolvePublicFetchDestination(
   {
     signal,
     resolveHost,
-    resolveWorkerHost = (hostname, signal) =>
-      defaultWorkerResolver(hostname, signal, validation.blockPlatformHosts),
+    resolveWorkerHost = defaultWorkerResolver,
   }: {
     signal: AbortSignal;
     resolveHost?: PublicHostResolver;

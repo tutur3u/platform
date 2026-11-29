@@ -103,8 +103,9 @@ export const ipOptionsCases = [
 
 export const aliasCases = [
   ['publicAlias', 'public-alias.example.com', true, true],
-  ['platformAliasBlocked', 'platform-alias.example.com', true, false],
-  ['platformAliasPermitted', 'platform-alias.example.com', false, true],
+  ['workspaceAlias', 'workspace-alias.example.com', true, true],
+  ['pagesAlias', 'pages-alias.example.com', true, true],
+  ['workersAlias', 'workers-alias.example.com', true, true],
   ['localAliasBlocked', 'local-alias.example.com', false, false],
 ];
 
@@ -114,7 +115,9 @@ const dnsAliasTargets = {
     'public-alias.example.com': ['ttr.gg.example.com.'],
   },
   AAAA: {
-    'platform-alias.example.com': ['edge.example.com.', 'App.TtR.gG.'],
+    'workspace-alias.example.com': ['edge.example.com.', 'SaaS.TtR.gG.'],
+    'pages-alias.example.com': ['site.pages.dev.'],
+    'workers-alias.example.com': ['site.other-account.workers.dev.'],
   },
 };
 
