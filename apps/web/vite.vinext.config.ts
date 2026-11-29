@@ -25,6 +25,25 @@ const family = process.env.WEB_VINEXT_FAMILY?.trim();
 // `--config` / `--vite-config`.
 export default defineConfig({
   plugins: [
+    {
+      name: 'browser-only-sheet-formulas',
+      enforce: 'pre',
+      resolveId(source) {
+        if (
+          this.environment.config.consumer === 'server' &&
+          source === '@tuturuuu/office-sheets-core/formula'
+        ) {
+          return '\0browser-only-sheet-formulas';
+        }
+      },
+      load(id) {
+        if (id === '\0browser-only-sheet-formulas') {
+          return `export function calculateFormulas() {
+            throw new Error('Sheet formulas are calculated in the browser');
+          }`;
+        }
+      },
+    },
     workersFetchFirst(),
     // Every family response and static asset carries x-tuturuuu-build:
     // <commit> (build-family.sh sets PLATFORM_BUILD_COMMIT).
