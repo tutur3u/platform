@@ -33,6 +33,7 @@ export function getGlobalHelp() {
     '  guest-verification <status|disable|enable>  staff-only guest verification overrides',
     '  accounts <command>          manage staff and disposable fleet accounts',
     '  qa <account issue|session|list|cleanup|users>  disposable QA accounts and sessions',
+    '  ai models                  list, inspect, and manage AI models',
     '  employees create <address> --name <name>  staff account with a mailbox',
     '  calendar <events|schedule|sources|calendars|categories|accounts|auth|provider-calendars|connections>',
     '  finance <wallets|checkpoints|transactions|transfers|categories|tags|budgets|recurring>',

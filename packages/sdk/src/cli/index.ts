@@ -111,9 +111,15 @@ const run = deploy
                                         ({ runQuotaCommand }) =>
                                           runQuotaCommand(args.slice(1))
                                       )
-                                    : import('./commands.js').then(
-                                        ({ runCli }) => runCli()
-                                      );
+                                    : args[0] === 'ai' ||
+                                        (args[0] === 'help' && args[1] === 'ai')
+                                      ? import('./ai-models.js').then(
+                                          ({ runAiModelsCli }) =>
+                                            runAiModelsCli(args)
+                                        )
+                                      : import('./commands.js').then(
+                                          ({ runCli }) => runCli()
+                                        );
 run.catch((error) => {
   process.stderr.write(
     `${error instanceof Error ? error.message : String(error)}\n`

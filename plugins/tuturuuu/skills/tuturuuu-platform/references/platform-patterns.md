@@ -1809,3 +1809,14 @@ Run `bun run --cwd packages/utils test:workerd` for the offline runtime regressi
 and the affected callers' Node SSRF suites for destination and DNS coverage. See
 the [native migration runbook](../../../../../apps/docs/build/devops/native-start-migration.mdx#fetching-public-urls)
 for the hosted routing boundary.
+
+## AI model catalog operations
+
+The root-admin model catalog API and `ttr ai models` share the private catalog
+RPCs. Keep entitlement writes and their audit rows in one transaction. Empty
+Studio and plan allowlists mean unrestricted access. The global language
+preference is a separate nullable column and applies when the plan has no
+explicit language default and allows the model. Refresh Vercel metadata only
+through the bounded catalog snapshot path, which preserves enablement and
+checks the durable stop lease at commit. See the
+[model catalog operator contract](../../../../../apps/docs/platform/ai/model-catalog.mdx).

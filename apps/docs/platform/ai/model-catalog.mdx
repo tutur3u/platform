@@ -1,7 +1,7 @@
 ---
 title: Model Catalog
 description: How Tuturuuu publishes, browses, and syncs AI gateway model metadata.
-updatedAt: "2026-10-29"
+updatedAt: "2026-11-29"
 audience: developers
 ---
 
@@ -46,6 +46,66 @@ Gemini 3.1 Flash Lite is stable under `gemini-3.1-flash-lite` and `google/gemini
 
 `private.ai_gateway_models` stores provider-owned catalog metadata, so its text fields are exempt from the global strict text-field length trigger and generated text check constraints. JSON payload fields on the same table still keep the standard payload-size checks.
 
+
+## Catalog and entitlement storage
+
+| Store | Responsibility |
+| --- | --- |
+| `private.ai_gateway_models` | Gateway identifiers, metadata, pricing, and operator-controlled enablement. |
+| `private.ai_studio_global_settings.default_models` | AI Studio's global allowlist. An empty array allows all enabled catalog models through this gate. |
+| `public.ai_credit_plan_allocations` | Active tier allocations, model allowlists, and language and image defaults. An empty model allowlist admits all models at the plan gate. |
+| `private.ai_live_model_prices` | Direct-provider Mira Live pricing, registered by migration separately from gateway pricing. |
+
+AI Studio checks exact catalog enablement and the global allowlist before plan, workspace and API-key restrictions. Meet notes and transcription use Gemini 3.1 Flash Lite, with paid tier access and a root-payer exception for verified staff. The admin AI credits panel uses the admin satellite's `/api/v1/admin/ai-credits/models`, `/allocations` and `/sync-models` routes. AI Studio manages its global policy in the admin Studio settings action. Local resets bootstrap catalog data through `apps/database/scripts/post-reset-ai-credits.js`; that development seed enables all seeded models.
+
+## Operate the catalog
+
+Sign in with `ttr login` using a current root-workspace member with `manage_workspace_roles`. The API checks the account's current MFA policy. Cookie-authenticated mutations require same-origin proof. CLI requests use the signed platform CLI access token.
+
+```sh
+ttr ai models list --q gemini --limit 50 --json
+ttr ai models show google/gemini-3.1-flash-lite --json
+ttr ai models sync --dry-run --json
+ttr ai models enable <provider/model> --dry-run
+ttr ai models link-plan <provider/model> --plan PRO --dry-run
+ttr ai models set-default <provider/model> --plan PRO --dry-run
+ttr ai models set-default <provider/model> --global --dry-run
+ttr ai models stop
+```
+
+Remove `--dry-run` to apply an approved mutation. `disable`, `unlink-plan`, and `resume` accept the same preview and JSON flags. Sync and entitlement previews use the server's validation and report the projected outcome without writing a lease, policy, catalog row, or audit row.
+
+A global default is a preferred language model for plans without an explicit language default, provided the model is enabled and allowed by that plan. A plan default takes precedence, and setting one adds the model to the plan if its allowlist is restricted. Linking or setting a default adds the ID to the Studio global allowlist when that list is restricted. An unrestricted list stays unrestricted. Disabling protects configured defaults and retains dormant plan links. Unlinking protects plan defaults and refuses a change that would turn an explicit list into unrestricted access. Narrow unrestricted plans through the allocation policy editor before removing an individual model.
+
+### Web API for the admin UI
+
+Use `/api/v1/admin/ai-model-catalog` on the Web origin. Browser callers can send their current same-origin platform or infrastructure-admin session. An authenticated CLI bearer is also supported. Responses use private, no-store caching.
+
+| Request | Response |
+| --- | --- |
+| `GET ?limit=50&q=gemini&after=provider/model` | `{ data, sync }` for active catalog browsing, ordered by ID. Rows include `is_enabled` and `gateway_missing_since`. Pass the last row's ID as `after` to continue. |
+| `GET ?id=provider/model` | `{ model, entitlements }`. Entitlements include `enabled`, `globalAllowed`, `globalDefault` and each active plan's `tier`, `allowed`, `unrestricted` and `default`. Studio can additionally restrict the workspace or key. |
+| `POST {"action":"enable","id":"provider/model","dryRun":true}` | `{ id, dryRun, before, after }`. Use `disable` to disable. |
+| `POST {"action":"set-default","id":"provider/model","tier":"PRO"}` | Sets the default for the model's supported plan capability. Omit `tier` for the global language preference. |
+| `POST {"action":"link-plan","id":"provider/model","tier":"PRO"}` | Updates the entitlement. Use `unlink-plan` to unlink. |
+| `POST {"action":"sync","dryRun":true}` | Returns status and `synced`, `new`, `updated`, `deprecated` and `restored` counts. |
+| `POST {"action":"stop"}` or `{"action":"resume"}` | Toggles the persistent sync fence and returns `{ stopped, dryRun }`. |
+
+POST requires JSON. `dryRun` defaults to false. Supported tiers are FREE, PLUS, PRO, MAX, ULTRA and ENTERPRISE. A tier must have an active credit allocation. HTTP 404 indicates a missing model or plan. HTTP 409 indicates a policy conflict or a stopped, busy, or invalidated sync. HTTP 502 indicates a failed refresh. Check the machine-readable `error` or `status` before presenting an operator message. The database commits each policy change with its actor and before/after audit row.
+
+### Schedule, stop and recovery
+
+Cron Control owns the daily `ai-model-catalog-sync` at 19:43 UTC. Before activating it, verify Web and Cron Control on the migration and add the job ID to `CRON_CONTROL_ENABLED_JOBS`. The database starts stopped. Use `ttr ai models resume` to open the database fence after approval. The Catalog GET shows the stop flag, active lease and last outcome. If a process loses its completion receipt, the lease expires and GET reports it as interrupted.
+
+The shared Vercel refresh uses the existing public one-page `/v1/models` endpoint. It accepts up to 1,500 models and 2 MiB per response, at most two five-second upstream attempts and a single atomic catalog apply. A partial, empty, duplicate, malformed, or oversized snapshot cannot mark models missing. PostgreSQL caps the local catalog at 4,096 rows and admits one write run per five minutes. A 60-second lease bounds an in-flight refresh. The scheduler has no dispatch retry, stores one claim per slot, and uses its existing failure budget. This job only reads catalog metadata and pricing. It makes no inference calls.
+
+Use `ttr ai models stop` as the database kill switch for both scheduled and manual refresh. It invalidates the active token under the same row lock required by apply. A refresh that has already committed remains visible. An upstream request already in flight can finish, but its stale snapshot cannot commit after stop. Stopping the Cron Control ledger stops scheduled dispatch only. Leave the schedule disabled until the hosted stop and operation-count checks are verified.
+
+Cron Control uses its existing `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `CRON_LEDGER`. `AI_GATEWAY_API_KEY` is optional for the public list and may be bound on both Web and Cron Control. Web can also use the existing `VERCEL_OIDC_TOKEN`. The Vercel request uses a fixed origin and never follows redirects.
+
+New rows start disabled. The deprecated timestamp indicates absence from Vercel and clears if the ID returns. Missing rows retain their enablement, price and entitlements. This matters for direct-provider models such as Mira Live. Upskii uses its own model and plan configuration in `upskii/platform`, including direct Google and personal-provider routes. Its release contract is verified separately from Tuturuuu plan allocations.
+
+Local regression coverage includes the catalog admin SQL tests, Meet transcription model entitlement, Mira Live model registration, Cron Control stop and deduplication, and the Web and CLI transport tests.
 
 ## Public generation admission
 
