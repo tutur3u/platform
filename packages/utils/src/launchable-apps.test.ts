@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getLaunchableApp,
   getLaunchableAppByHostname,
@@ -28,6 +28,8 @@ const teamWorkspace: LaunchableWorkspace = {
   personal: false,
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('launchable apps', () => {
   it('resolves apps by slug, title, and aliases', () => {
     expect(getLaunchableApp('calendar')?.title).toBe('Calendar');
@@ -47,6 +49,28 @@ describe('launchable apps', () => {
     expect(
       tools && getLaunchableAppOrigin(tools, { environment: 'production' })
     ).toBe('https://tools.tuturuuu.com');
+  });
+
+  it('switches Wiki workspace links only when the mount is active', () => {
+    const options = {
+      app: getLaunchableApp('wiki')!,
+      environment: 'production' as const,
+      workspace: teamWorkspace,
+    };
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+    expect(resolveLaunchableAppUrl(options)).toBe(
+      'https://tuturuuu.com/team-workspace/wiki'
+    );
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'wiki');
+    expect(resolveLaunchableAppUrl(options)).toBe(
+      'https://tuturuuu.com/wiki/team-workspace'
+    );
+    expect(resolveLaunchableAppUrl({ ...options, path: '/p/guide' })).toBe(
+      'https://tuturuuu.com/wiki/en/p/guide'
+    );
+    expect(resolveLaunchableAppUrl({ ...options, path: '/s' })).toBe(
+      'https://tuturuuu.com/wiki/en/s'
+    );
   });
 
   it('registers Documents at the apex /docs path, apart from the Docs site', () => {

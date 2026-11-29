@@ -2,6 +2,7 @@ import {
   APEX_MIGRATION_ACTIVE,
   getAppProductionBaseUrl,
   isAppMounted,
+  SHARED_APP_ORIGIN,
 } from './app-mounts';
 import { toWorkspaceSlug } from './constants';
 import { getTuturuuuPortlessAppOrigin } from './portless';
@@ -656,27 +657,28 @@ export function resolveLaunchableAppUrl({
 }) {
   const resolvedEnvironment =
     environment === 'auto' ? getAutoEnvironment(currentOrigin) : environment;
-  const legacyWiki =
-    app.slug === 'wiki' &&
-    resolvedEnvironment === 'production' &&
-    !isAppMounted('wiki');
-  const url = new URL(
-    legacyWiki
-      ? 'https://tuturuuu.com'
-      : getLaunchableAppOrigin(app, {
-          currentOrigin,
-          environment: resolvedEnvironment,
-        })
-  );
-  const resolvedPath = resolveLaunchableAppPath({
+  let origin = getLaunchableAppOrigin(app, {
+    currentOrigin,
+    environment: resolvedEnvironment,
+  });
+  let resolvedPath = resolveLaunchableAppPath({
     app,
     path,
     workspace,
     workspacePathResolver,
   });
-  url.pathname = legacyWiki
-    ? `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`
-    : resolvedPath === '/'
+  if (app.slug === 'wiki' && resolvedEnvironment === 'production') {
+    if (!isAppMounted('wiki')) {
+      origin = SHARED_APP_ORIGIN;
+      resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`;
+    } else if (/^\/[ps](?:\/|$)/u.test(resolvedPath)) {
+      // An explicit locale keeps historical handles out of the public share paths.
+      resolvedPath = `/en${resolvedPath}`;
+    }
+  }
+  const url = new URL(origin);
+  url.pathname =
+    resolvedPath === '/'
       ? trimTrailingSlashes(url.pathname) || '/'
       : `${trimTrailingSlashes(url.pathname)}${resolvedPath}`;
 

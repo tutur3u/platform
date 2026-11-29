@@ -131,7 +131,9 @@ The regression belongs alongside the Documents entry test in
   and `apps/gateway/src/office-mount.test.ts`. Use distinct exact path
   exclusions in `apps/gateway/src/mount-web-paths.ts` for any Web-owned
   public share paths. Reserve the product's mount and public path segments
-  in `packages/utils/src/workspace-handle.ts` and its tests. A mount is
+  in `packages/utils/src/workspace-handle.ts` and its tests. Where a public
+  path overlaps a historical workspace handle, keep an explicit app-first
+  locale in compatibility redirects, navigation and launcher URLs. A mount is
   active only when the gateway has both its exact/nested paths and binding.
 - Regenerate the app bridge registries and the repo's route and documentation
   inventories. Update the product decisions in `apps/docs/platform/features`
