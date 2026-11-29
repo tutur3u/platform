@@ -34,6 +34,7 @@ import {
   summarizeLiveUsage,
 } from './room-live-usage';
 import { applyRoomBoardAccess } from './room-board-access';
+import { applyRoomTitle } from './room-title';
 import { applyRoomProgramming } from './room-programming';
 import {
   applyRoomPolls,
@@ -199,6 +200,8 @@ export function roomService(
   }
   const boardAccess = applyRoomBoardAccess(snapshot, token, input);
   if (boardAccess) return boardAccess;
+  const title = applyRoomTitle(snapshot, token, input);
+  if (title) return title;
   const forms = applyRoomForms(snapshot, token, input, formsEnv);
   if (forms) return forms;
   const privateMira = applyPrivateMira(snapshot, token, input);

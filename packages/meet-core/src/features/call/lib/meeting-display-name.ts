@@ -1,4 +1,10 @@
 /**
+ * The longest meeting name the Meet API stores. It equals the realtime
+ * room's `MEET_TITLE_MAX_LENGTH`, so a stored name always reaches the call.
+ */
+export const MEETING_NAME_MAX_LENGTH = 255;
+
+/**
  * Defaults earlier clients stored as the name of a meeting created without
  * one, in every locale Meet has shipped. A stored name equal to one of these
  * is a default, not a title someone chose, so it renders in the viewer's

@@ -290,7 +290,22 @@ describe('persistent room controls', () => {
   });
 });
 
-it('restricts live title announcements to the host', () => {
+it('lets a present co-host announce a new title', () => {
+  const state = admitted();
+  const coHost = { ...guest, scopes: [...guest.scopes, 'class:cohost'] };
+  expect(
+    run(state, { type: 'room.title.update', title: 'Renamed' }, coHost)
+      .broadcast
+  ).toContainEqual({ type: 'room.title.changed', title: 'Renamed' });
+  const absent = run(
+    createMeetRoomSnapshot(),
+    { type: 'room.title.update', title: 'Renamed' },
+    coHost
+  );
+  expect(absent.broadcast).toEqual([]);
+});
+
+it('restricts live title announcements to the host and co-hosts', () => {
   const state = admitted();
   const denied = run(
     state,

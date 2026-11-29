@@ -3,8 +3,13 @@
 import {
   deleteWorkspaceMeeting,
   InternalApiError,
+  updateMeetCallTitle,
   updateWorkspaceMeeting,
 } from '@tuturuuu/internal-api';
+import {
+  isStoredDefaultMeetingName,
+  MEETING_NAME_MAX_LENGTH,
+} from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,6 +47,11 @@ type Submission =
   | { kind: 'pending' }
   | { kind: 'error'; message: string };
 
+/** A stored default name is shown as an empty field, not as a title. */
+function editableName(name: string) {
+  return isStoredDefaultMeetingName(name) ? '' : name;
+}
+
 /** datetime-local value in the browser's wall-clock time. */
 function toLocalInput(value: string | null) {
   if (!value) return '';
@@ -75,8 +85,12 @@ export function MeetingManageDialogs({
   const submitEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (target.kind !== 'edit' || pending) return;
+    const { meeting } = target;
     const form = new FormData(event.currentTarget);
-    const name = String(form.get('name') ?? '').trim();
+    // An untitled meeting may stay untitled while its time changes.
+    const name =
+      String(form.get('name') ?? '').trim() ||
+      (isStoredDefaultMeetingName(meeting.name) ? meeting.name : '');
     const time = String(form.get('time') ?? '');
     if (!name) {
       setSubmission({ kind: 'error', message: t('name_required') });
@@ -84,15 +98,26 @@ export function MeetingManageDialogs({
     }
     setSubmission({ kind: 'pending' });
     try {
-      await updateWorkspaceMeeting(wsId, target.meeting.id, {
-        name,
-        time: time ? normalizeMeetingTime(time) : new Date().toISOString(),
-      });
+      // A rename goes through the Meet title route, which announces it to the
+      // live room. A blank time field keeps the stored time.
+      if (name !== meeting.name) await updateMeetCallTitle(meeting.id, name);
+      if (time && time !== toLocalInput(meeting.time))
+        await updateWorkspaceMeeting(wsId, meeting.id, {
+          name,
+          time: normalizeMeetingTime(time),
+        });
       setSubmission({ kind: 'idle' });
       onClose();
       onChanged();
-    } catch {
-      setSubmission({ kind: 'error', message: t('update_failed') });
+    } catch (error) {
+      setSubmission({
+        kind: 'error',
+        message: t(
+          error instanceof InternalApiError && error.status === 403
+            ? 'update_forbidden'
+            : 'update_failed'
+        ),
+      });
     }
   };
 
@@ -134,10 +159,11 @@ export function MeetingManageDialogs({
               <div className="space-y-2">
                 <Label htmlFor="edit-meeting-name">{t('name')}</Label>
                 <Input
-                  defaultValue={target.meeting.name}
+                  defaultValue={editableName(target.meeting.name)}
                   id="edit-meeting-name"
+                  maxLength={MEETING_NAME_MAX_LENGTH}
                   name="name"
-                  required
+                  placeholder={t('name_placeholder')}
                 />
               </div>
               <div className="space-y-2">
@@ -146,6 +172,7 @@ export function MeetingManageDialogs({
                   defaultValue={toLocalInput(target.meeting.time)}
                   id="edit-meeting-time"
                   name="time"
+                  placeholder={t('time')}
                   type="datetime-local"
                 />
               </div>

@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { MEET_CAMERA_RID_VALUES } from './simulcast-layers';
 import { meetStreamEntitlementSchema } from './stream-tiers';
 
+/** The longest meeting title the Meet API stores and the room relays. */
+export const MEET_TITLE_MAX_LENGTH = 255;
+export const meetTitleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MEET_TITLE_MAX_LENGTH);
+
 export const meetRealtimeRoleSchema = z.enum(['host', 'speaker', 'viewer']);
 export const meetRealtimeRoomModeSchema = z.enum(['call', 'webinar', 'stream']);
 export const meetRealtimeTrackKindSchema = z.enum([

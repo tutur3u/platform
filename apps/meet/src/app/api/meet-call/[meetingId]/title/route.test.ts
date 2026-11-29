@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   eq: vi.fn(),
   select: vi.fn(),
   result: vi.fn(),
+  classRole: vi.fn(),
+  roomService: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
@@ -14,6 +16,12 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     status = 401;
   },
+}));
+vi.mock('@tuturuuu/meet-core/features/call/server/class-role', () => ({
+  resolveMeetClassRole: mocks.classRole,
+}));
+vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
+  callRoomService: mocks.roomService,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.admin,
@@ -30,7 +38,13 @@ const request = (body: string, origin = 'https://meet.tuturuuu.com') =>
   });
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.access.mockResolvedValue({ user: { id: 'owner' }, isHost: true });
+  mocks.access.mockResolvedValue({
+    user: { id: 'owner' },
+    isHost: true,
+    meeting: { id: 'meeting', ws_id: 'ws' },
+  });
+  mocks.classRole.mockResolvedValue({ coHost: false });
+  mocks.roomService.mockResolvedValue({ title: 'Renamed' });
   const query = {
     update: mocks.update,
     eq: mocks.eq,
@@ -42,13 +56,44 @@ beforeEach(() => {
   mocks.admin.mockResolvedValue({ from: () => query });
   mocks.result.mockResolvedValue({ data: { name: 'Renamed' }, error: null });
 });
-it('changes only name and constrains the update to its owner', async () => {
+it('changes only the name, scoped to the meeting workspace', async () => {
   const response = await PATCH(request('{"name":" Renamed "}'), { params });
   expect(response.status).toBe(200);
   expect(mocks.update).toHaveBeenCalledWith({ name: 'Renamed' });
-  expect(mocks.eq).toHaveBeenCalledWith('creator_id', 'owner');
   expect(mocks.eq).toHaveBeenCalledWith('id', 'meeting');
+  expect(mocks.eq).toHaveBeenCalledWith('ws_id', 'ws');
+  expect(mocks.eq).not.toHaveBeenCalledWith('creator_id', expect.anything());
   expect(response.headers.get('cache-control')).toBe('private, no-store');
+});
+it('announces the stored title to the live room', async () => {
+  await PATCH(request('{"name":"Renamed"}'), { params });
+  expect(mocks.roomService).toHaveBeenCalledWith(
+    expect.objectContaining({ guest: false }),
+    { action: 'room.title.set', title: 'Renamed' },
+    undefined
+  );
+});
+it('lets a co-host rename and announces as co-host', async () => {
+  mocks.access.mockResolvedValue({
+    user: { id: 'admin' },
+    isHost: false,
+    canReadWorkspace: true,
+    meeting: { id: 'meeting', ws_id: 'ws' },
+  });
+  mocks.classRole.mockResolvedValue({ coHost: true });
+  const response = await PATCH(request('{"name":"Renamed"}'), { params });
+  expect(response.status).toBe(200);
+  expect(mocks.roomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    { coHost: true }
+  );
+});
+it('keeps the rename when the live room cannot be reached', async () => {
+  mocks.roomService.mockRejectedValue(new Error('unreachable'));
+  const response = await PATCH(request('{"name":"Renamed"}'), { params });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ name: 'Renamed' });
 });
 it('rejects cross-origin requests before resolving the actor', async () => {
   expect(
@@ -57,11 +102,16 @@ it('rejects cross-origin requests before resolving the actor', async () => {
   expect(mocks.access).not.toHaveBeenCalled();
 });
 it('denies invited participants even though they can access the call', async () => {
-  mocks.access.mockResolvedValue({ user: { id: 'guest' }, isHost: false });
+  mocks.access.mockResolvedValue({
+    user: { id: 'guest' },
+    isHost: false,
+    meeting: { id: 'meeting', ws_id: 'ws' },
+  });
   expect((await PATCH(request('{"name":"Changed"}'), { params })).status).toBe(
     403
   );
   expect(mocks.admin).not.toHaveBeenCalled();
+  expect(mocks.roomService).not.toHaveBeenCalled();
 });
 it.each([
   '{"name":" "}',

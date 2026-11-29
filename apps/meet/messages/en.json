@@ -6471,6 +6471,7 @@
       "untitled": "Untitled meeting",
       "upcoming_empty": "Nothing scheduled",
       "update_failed": "Could not update the meeting. Please try again.",
+      "update_forbidden": "Only the meeting host or a workspace admin can change this meeting.",
       "yesterday": "Yesterday"
     },
     "mira_adults": {

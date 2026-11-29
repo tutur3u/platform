@@ -157,6 +157,7 @@ export {
   presentClassTimer,
 } from './class-timer';
 export { meetRoomStateView } from './room-class-view';
+export { applyRoomTitle } from './room-title';
 export {
   canMeetRealtimeControlRecording,
   clampMeetMedia,
@@ -165,6 +166,7 @@ export {
   meetTrackKind,
   canMeetRealtimeManageParticipants,
   canMeetRealtimeRunActivities,
+  canRenameMeetRoom,
   receivesMeetManagerMessage,
   receivesMeetToolFrame,
   canMeetRealtimePublish,
@@ -203,6 +205,8 @@ export {
   meetRealtimeTrackKindSchema,
   meetRealtimeWaitingParticipantSchema,
   meetRoomLimitsSchema,
+  MEET_TITLE_MAX_LENGTH,
+  meetTitleSchema,
   meetVideoLimitsSchema,
 } from './primitives';
 export type {

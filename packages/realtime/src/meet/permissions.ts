@@ -87,6 +87,19 @@ export function canMeetRealtimeRunActivities(
   );
 }
 
+/**
+ * Who may rename the meeting live: the host and a co-host (a workspace admin
+ * in someone else's meeting). The Meet API checks the same rule before it
+ * stores the title.
+ */
+export function canRenameMeetRoom(
+  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
+) {
+  return (
+    token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE)
+  );
+}
+
 export function canMeetRealtimeControlRecording(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
 ) {

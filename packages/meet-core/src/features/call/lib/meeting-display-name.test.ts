@@ -57,3 +57,11 @@ describe('meetingDisplayName', () => {
     expect(isStoredDefaultMeetingName(vi.meet.meetings.untitled)).toBe(true);
   });
 });
+
+describe('MEETING_NAME_MAX_LENGTH', () => {
+  it('matches the longest title the live room relays', async () => {
+    const { MEET_TITLE_MAX_LENGTH } = await import('@tuturuuu/realtime/meet');
+    const { MEETING_NAME_MAX_LENGTH } = await import('./meeting-display-name');
+    expect(MEETING_NAME_MAX_LENGTH).toBe(MEET_TITLE_MAX_LENGTH);
+  });
+});

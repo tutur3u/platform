@@ -3,10 +3,19 @@ import {
   getMeetCallAccess,
   MeetCallAccessError,
 } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { resolveMeetClassRole } from '@tuturuuu/meet-core/features/call/server/class-role';
+import { callRoomService } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { meetTitleSchema } from '@tuturuuu/realtime/meet';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 
-const titleSchema = z.object({ name: z.string().trim().min(1).max(255) });
+const titleSchema = z.object({ name: meetTitleSchema });
+
+/**
+ * Renames a meeting. The host (its creator) and a co-host (a workspace admin
+ * in the meeting's workspace) may rename it; the stored title is then
+ * announced to the live room so everyone in the call sees it at once.
+ */
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> }
@@ -16,8 +25,9 @@ export async function PATCH(
     return Response.json({ error: 'Invalid origin' }, { status: 403, headers });
   try {
     const { meetingId } = await params;
-    const { user, isHost } = await getMeetCallAccess(meetingId, '');
-    if (!isHost)
+    const access = await getMeetCallAccess(meetingId, '');
+    const { coHost } = await resolveMeetClassRole(access, { required: true });
+    if (!access.isHost && !coHost)
       return Response.json(
         { error: 'Permission denied' },
         { status: 403, headers }
@@ -63,7 +73,7 @@ export async function PATCH(
       .from('workspace_meetings')
       .update({ name: parsed.data.name })
       .eq('id', meetingId)
-      .eq('creator_id', user.id)
+      .eq('ws_id', access.meeting.ws_id)
       .select('name')
       .maybeSingle();
     if (error) throw new Error('title_update_failed');
@@ -73,6 +83,13 @@ export async function PATCH(
         { status: 404, headers }
       );
     invalidateMeetGuestHostCache(meetingId);
+    // The title is stored; a room that cannot be reached now shows it to the
+    // people who join next, and the renaming call still announces it itself.
+    await callRoomService(
+      { ...access, guest: false as const },
+      { action: 'room.title.set', title: data.name },
+      coHost ? { coHost: true } : undefined
+    ).catch(() => undefined);
     return Response.json({ name: data.name }, { headers });
   } catch (error) {
     return Response.json(

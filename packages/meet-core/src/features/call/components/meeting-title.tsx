@@ -14,6 +14,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { MEETING_NAME_MAX_LENGTH } from '../lib/meeting-display-name';
 import { MeetingActionHint } from './meeting-action-hint';
 
 export function MeetingTitle({
@@ -88,7 +89,7 @@ export function MeetingTitle({
                 <Input
                   id={id}
                   autoFocus
-                  maxLength={255}
+                  maxLength={MEETING_NAME_MAX_LENGTH}
                   placeholder={t('meeting_title_placeholder')}
                   value={draft}
                   disabled={busy}

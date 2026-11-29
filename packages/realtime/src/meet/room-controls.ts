@@ -6,6 +6,7 @@ import type {
 import {
   canEnableMeetClassViewers,
   canMeetRealtimeManageParticipants,
+  canRenameMeetRoom,
   clampMeetMedia,
   isMeetMediaLocked,
   meetTrackKind,
@@ -150,11 +151,18 @@ export function applyRoomControl(
       ].includes(key)
     );
   const requiresParticipantManagement = managesMedia || managesAdvancedTools;
+  // A present co-host renames the meeting like the host does.
+  const renamesAsCoHost =
+    message.type === 'room.title.update' &&
+    !!state.presence[token.userId] &&
+    canRenameMeetRoom(token);
   if (
     (requiresParticipantManagement &&
       (!state.presence[token.userId] ||
         !canMeetRealtimeManageParticipants(token))) ||
-    (!requiresParticipantManagement && token.role !== 'host')
+    (!requiresParticipantManagement &&
+      token.role !== 'host' &&
+      !renamesAsCoHost)
   )
     return denied(
       state,

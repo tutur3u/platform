@@ -104,7 +104,7 @@ export async function PUT(
     const body = await request.json();
     const { name, time } = body;
 
-    if (!name) {
+    if (typeof name !== 'string' || !name) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
@@ -123,8 +123,9 @@ export async function PUT(
       );
     }
 
-    // Validate time if provided
-    let validatedTime: string;
+    // A request without a time keeps the stored one, so renaming never
+    // moves a meeting.
+    let validatedTime: string | undefined;
     if (time) {
       const parsedTime = new Date(time);
       if (Number.isNaN(parsedTime.getTime())) {
@@ -134,16 +135,14 @@ export async function PUT(
         );
       }
       validatedTime = parsedTime.toISOString();
-    } else {
-      validatedTime = new Date().toISOString();
     }
 
     // Update the meeting
     const { data: meeting, error } = await supabase
       .from('workspace_meetings')
       .update({
-        name,
-        time: validatedTime,
+        name: trimmedName,
+        ...(validatedTime ? { time: validatedTime } : {}),
       })
       .eq('id', meetingId)
       .eq('ws_id', wsId)

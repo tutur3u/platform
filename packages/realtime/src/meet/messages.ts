@@ -38,6 +38,7 @@ import {
   meetRealtimeStageStateSchema,
   meetRealtimeStreamStateSchema,
   meetRealtimeTrackKindSchema,
+  meetTitleSchema,
 } from './primitives';
 import { normalizeDisplayNameText } from './room-display-name';
 import type { MeetRoomSettingsFeature } from './room-join-qr';
@@ -153,7 +154,7 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('room.title.update'),
     requestId,
-    title: z.string().trim().min(1).max(255),
+    title: meetTitleSchema,
   }),
   z.object({ type: z.literal('room.end'), requestId }),
   z.object({

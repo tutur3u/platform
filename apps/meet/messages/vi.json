@@ -6471,6 +6471,7 @@
       "untitled": "Cuộc họp chưa đặt tên",
       "upcoming_empty": "Chưa có lịch họp",
       "update_failed": "Không thể cập nhật cuộc họp. Vui lòng thử lại.",
+      "update_forbidden": "Chỉ người tổ chức cuộc họp hoặc quản trị viên không gian làm việc mới có thể thay đổi cuộc họp này.",
       "yesterday": "Hôm qua"
     },
     "mira_adults": {
