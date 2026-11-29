@@ -314,6 +314,11 @@ should stay behind dynamic imports when possible, and shell icons should use
 This prevents the public `/login` compile graph from pulling large Radix,
 footer, or full icon-package chunks into every `bun dev:web` session.
 
+Product pages and their configuration modules use `@tuturuuu/icons/lucide`
+for renderable icons. `public-shell-compile-graph.test.ts` checks these
+imports in the page, including the AI page's colocated icon config, and
+the shared product primitives.
+
 `bun dev:chat` also manages the local chat realtime sidecar. It reuses
 `localhost:7817` when a sidecar is already running; otherwise it starts
 `apps/chat-realtime` so `apps/web` can proxy chat SSE traffic for `apps/chat`.

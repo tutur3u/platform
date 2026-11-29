@@ -286,22 +286,26 @@ const canonicalLegalConfigSource = source(
 const thirdPartyProvidersSource = source(
   'src/data/legal/third-party-providers.ts'
 );
-const productPageIconBoundarySources = [
-  source('src/app/[locale]/(marketing)/products/ai/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/calendar/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/crm/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/documents/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/drive/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/finance/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/inventory/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/lms/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/mail/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/tasks/page.tsx'),
-  source('src/app/[locale]/(marketing)/products/workflows/page.tsx'),
-] as const;
-const productPagePrimitivesSource = source(
-  'src/app/[locale]/(marketing)/products/product-page-primitives.tsx'
+const productSource = (path: string) =>
+  source(`src/app/[locale]/(marketing)/products/${path}`);
+const aiProductPageSource = productSource('ai/page.tsx');
+const aiProductConfigSource = productSource('ai/config.ts');
+const productPageSources = [
+  productSource('calendar/page.tsx'),
+  productSource('crm/page.tsx'),
+  productSource('documents/page.tsx'),
+  productSource('drive/page.tsx'),
+  productSource('finance/page.tsx'),
+  productSource('inventory/page.tsx'),
+  productSource('lms/page.tsx'),
+  productSource('mail/page.tsx'),
+  productSource('tasks/page.tsx'),
+  productSource('workflows/page.tsx'),
+];
+const productPagePrimitivesSource = productSource(
+  'product-page-primitives.tsx'
 );
+const rootIconImport = /from\s+['"]@tuturuuu\/icons['"]/u;
 const legalSharedUiBoundarySources = [
   source('src/app/[locale]/(marketing)/privacy/page.tsx'),
   source('src/components/legal/animate-in-view.tsx'),
@@ -820,8 +824,7 @@ describe('public shell compile graph', () => {
 
   it('keeps legal page icons off the package root export', () => {
     for (const sourceText of legalIconBoundarySources) {
-      expect(sourceText).not.toContain("from '@tuturuuu/icons'");
-      expect(sourceText).not.toContain('from "@tuturuuu/icons"');
+      expect(sourceText).not.toMatch(rootIconImport);
     }
 
     expect(canonicalLegalConfigSource).toContain('@tuturuuu/icons/lucide');
@@ -848,26 +851,24 @@ describe('public shell compile graph', () => {
   });
 
   it('keeps product page icons off the package root export', () => {
-    for (const sourceText of productPageIconBoundarySources) {
-      expect(sourceText).not.toContain("from '@tuturuuu/icons'");
-      expect(sourceText).not.toContain('from "@tuturuuu/icons"');
-      expect(sourceText).toContain('@tuturuuu/icons/lucide');
+    expect(staticImportModules(aiProductPageSource)).toContain('./config');
+    expect(aiProductPageSource).not.toMatch(rootIconImport);
+    expect(productPagePrimitivesSource).not.toMatch(rootIconImport);
+    for (const sourceText of [aiProductConfigSource, ...productPageSources]) {
+      expect(sourceText).not.toMatch(rootIconImport);
+      const imports = staticImportModules(sourceText);
+      expect(imports).toContain('@tuturuuu/icons/lucide');
     }
   });
 
   it('keeps static product pages off shared UI primitive imports', () => {
-    for (const sourceText of productPageIconBoundarySources) {
-      for (const modulePath of [
-        '@tuturuuu/ui/badge',
-        '@tuturuuu/ui/button',
-        '@tuturuuu/ui/card',
-      ] as const) {
-        expect(staticImportModules(sourceText)).not.toContain(modulePath);
+    for (const sourceText of [aiProductPageSource, ...productPageSources]) {
+      const imports = staticImportModules(sourceText);
+      for (const component of ['badge', 'button', 'card']) {
+        expect(imports).not.toContain(`@tuturuuu/ui/${component}`);
       }
-
-      expect(sourceText).toContain('../product-page-primitives');
+      expect(imports).toContain('../product-page-primitives');
     }
-
     expect(staticImportModules(productPagePrimitivesSource)).not.toContain(
       'next/link'
     );
