@@ -1,17 +1,9 @@
 'use client';
 
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  Layers,
-  PencilLine,
-} from '@tuturuuu/icons';
+import { Check, Layers, PencilLine } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { ToolAction, ToolIconAction } from '../../tool-ui';
+import { ToolAction } from '../../tool-ui';
 import {
   ActivityEmpty,
   ActivityNotice,
@@ -20,31 +12,37 @@ import {
 } from '../activity-kit';
 import type { MeetToolPanelProps } from '../meet-tool';
 import { LiveActivityPanelFrame } from '../panel-frame';
+import { FlashcardCard } from './flashcard-card';
+import {
+  DeckNav,
+  DeckStrip,
+  FollowHostAction,
+  RevealAction,
+  SelfStudySwitch,
+} from './flashcards-controls';
 import { FlashcardsDeckEditor } from './flashcards-deck-editor';
-
-function CardSide({ label, text }: { label: string; text: string }) {
-  return (
-    <div className="space-y-2">
-      <p className="font-semibold text-muted-foreground text-xs">{label}</p>
-      <p className="wrap-break-word text-balance font-semibold text-lg">
-        {text}
-      </p>
-    </div>
-  );
-}
+import { useFlashcardView } from './flashcards-view';
 
 /**
- * A deck the room reviews together. Backs stay with hosts and co-hosts until
- * one of them reveals the card on show; everyone keeps their own progress.
+ * A deck the room reviews together. Hosts and co-hosts hold every back, turn
+ * the card on their own screen, reveal it to the room and move the room
+ * through the deck. Everyone else sees the side the host reveals; when a
+ * manager opens self-study they may turn any card and browse at their own
+ * pace. Everyone keeps their own progress.
  */
 export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
   const activity = useActivity();
   const t = useTranslations('meet.call.live_activities.flashcards');
-  const { cards, index, flipped } = activity.snapshot.flashcards;
-  const card = cards[index];
+  const room = activity.snapshot.flashcards;
+  const { cards, index, flipped } = room;
   // Managers hold the whole deck; the room's copy has fronts only.
   const deck = activity.host?.flashcards.cards ?? [];
-  const full = card ? deck.find(({ id }) => id === card.id) : undefined;
+  const view = useFlashcardView({
+    room,
+    deck,
+    canManage: activity.canManage,
+  });
+  const { card, position, total } = view;
   const known = activity.mine.flashcards.known;
   const [editing, setEditing] = useState(false);
   const progress = activity.host?.flashcards.progress ?? [];
@@ -60,85 +58,81 @@ export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
         flipped: side,
       });
   };
+  const isKnown = !!card && known.includes(card.id);
   return (
     <LiveActivityPanelFrame
       title={t('title')}
       icon={Layers}
       subtitle={
-        cards.length
-          ? t('position', { current: index + 1, total: cards.length })
-          : undefined
+        total ? t('position', { current: position + 1, total }) : undefined
       }
       onClose={onClose}
     >
       {card ? (
         <>
-          {/* The card is plain text, read out again whenever it changes. */}
-          <div
-            aria-live="polite"
-            aria-atomic="true"
-            className="grid min-h-44 place-items-center gap-5 rounded-3xl border bg-card p-6 text-center"
-          >
-            {activity.canManage ? (
-              <>
-                <CardSide label={t('front')} text={card.front} />
-                {full && <CardSide label={t('back')} text={full.back} />}
-              </>
-            ) : flipped && card.back ? (
-              <CardSide label={t('back')} text={card.back} />
-            ) : (
-              <CardSide label={t('front')} text={card.front} />
-            )}
-          </div>
-          {activity.canManage && (
+          <DeckStrip
+            ids={cards.map(({ id }) => id)}
+            position={position}
+            known={known}
+          />
+          <FlashcardCard
+            front={card.front}
+            back={card.back}
+            showBack={view.showBack}
+            known={isKnown}
+            onFlip={view.canFlip ? view.flip : undefined}
+          />
+          {activity.canManage ? (
             <>
-              <div className="flex items-center justify-center gap-2">
-                <ToolIconAction
-                  icon={ChevronLeft}
-                  label={t('previous')}
-                  disabled={index === 0}
-                  onClick={() => show(index - 1, false)}
+              <DeckNav
+                position={index}
+                total={total}
+                onGo={(next) => show(next, false)}
+              >
+                <RevealAction
+                  front={card.front}
+                  flipped={flipped}
+                  onReveal={() => show(index, !flipped)}
                 />
-                <ToolAction
-                  icon={flipped ? EyeOff : Eye}
-                  label={t(flipped ? 'hide' : 'reveal')}
-                  // The name starts with the visible label and says which card.
-                  aria-label={`${t(flipped ? 'hide' : 'reveal')}: ${card.front}`}
-                  variant={flipped ? 'outline' : 'default'}
-                  aria-pressed={flipped}
-                  onClick={() => show(index, !flipped)}
-                />
-                <ToolIconAction
-                  icon={ChevronRight}
-                  label={t('next')}
-                  disabled={index >= cards.length - 1}
-                  onClick={() => show(index + 1, false)}
-                />
-              </div>
+              </DeckNav>
               <p
                 role="status"
                 className="text-center text-muted-foreground text-xs"
               >
                 {t(flipped ? 'room_sees_back' : 'room_sees_front')}
               </p>
+              {room.study !== undefined && (
+                <SelfStudySwitch
+                  open={room.study}
+                  onChange={(open) =>
+                    activity.send({ kind: 'flashcards.study', open })
+                  }
+                />
+              )}
             </>
+          ) : (
+            view.canBrowse && (
+              <DeckNav position={position} total={total} onGo={view.go}>
+                {!view.following && <FollowHostAction onFollow={view.follow} />}
+              </DeckNav>
+            )
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <ToolAction
               icon={Check}
-              label={t(known.includes(card.id) ? 'still_learning' : 'know_it')}
-              variant={known.includes(card.id) ? 'secondary' : 'outline'}
-              aria-pressed={known.includes(card.id)}
+              label={t(isKnown ? 'still_learning' : 'know_it')}
+              variant={isKnown ? 'secondary' : 'outline'}
+              aria-pressed={isKnown}
               onClick={() =>
                 activity.send({
                   kind: 'flashcards.mark',
                   cardId: card.id,
-                  known: !known.includes(card.id),
+                  known: !isKnown,
                 })
               }
             />
             <span className="text-muted-foreground text-sm">
-              {t('my_progress', { known: known.length, total: cards.length })}
+              {t('my_progress', { known: known.length, total })}
             </span>
           </div>
         </>
@@ -156,10 +150,7 @@ export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
                   {activity.nameOf(entry.participantId)}
                 </span>
                 <span className="text-muted-foreground tabular-nums">
-                  {t('known_count', {
-                    known: entry.known,
-                    total: cards.length,
-                  })}
+                  {t('known_count', { known: entry.known, total })}
                 </span>
               </li>
             ))}

@@ -4393,7 +4393,25 @@
         "options": "QR options",
         "show": "Show join QR",
         "switch": "Join QR on stage",
-        "unavailable": "Available after the next Meet update"
+        "unavailable": "Available after the next Meet update",
+        "pin": "Pin for everyone",
+        "pin_update": "Update pin",
+        "unpin": "Unpin",
+        "pin_title": "Pin join QR to the stage",
+        "pinned_title": "Scan to join",
+        "placement": "Placement",
+        "placement_top_left": "Top left",
+        "placement_top_right": "Top right",
+        "placement_bottom_left": "Bottom left",
+        "placement_bottom_right": "Bottom right",
+        "placement_center": "Center",
+        "duration": "Keep pinned",
+        "duration_always": "Always",
+        "duration_custom": "Custom",
+        "minutes_short": "{minutes} min",
+        "custom_minutes": "Minutes",
+        "custom_placeholder": "1 to {max}",
+        "hides_in": "Hides in {time}"
       },
       "participant_identity": {
         "external": "From outside this workspace",
@@ -5258,7 +5276,12 @@
           "reveal": "Reveal to room",
           "hide": "Hide",
           "room_sees_front": "The room sees the front.",
-          "room_sees_back": "The room sees the back."
+          "room_sees_back": "The room sees the back.",
+          "flip": "Flip card",
+          "known": "Known",
+          "self_study": "Self-study",
+          "self_study_hint": "Everyone can flip any card and go through the deck at their own pace.",
+          "follow_host": "Back to the host's card"
         },
         "game": {
           "title": "Prep game",

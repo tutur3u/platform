@@ -110,6 +110,8 @@ export const liveActivityCommandSchema = z.discriminatedUnion('kind', [
       .max(LIVE_ACTIVITY_LIMITS.flashcards - 1),
     flipped: z.boolean(),
   }),
+  /** Opens or closes self-study for the room; managers only. */
+  z.object({ kind: z.literal('flashcards.study'), open: z.boolean() }),
   z.object({
     kind: z.literal('flashcards.mark'),
     cardId: id,
@@ -191,12 +193,19 @@ export const liveActivitiesSnapshotSchema = z.object({
   }),
   flashcards: z.object({
     // The room gets fronts only. A back is present for the one card the host
-    // is showing, and only while that card is flipped.
+    // is showing, and only while that card is flipped, unless self-study is
+    // open.
     cards: z
       .array(z.object({ id, front: text(200), back: text(400).optional() }))
       .max(LIVE_ACTIVITY_LIMITS.flashcards),
     index: z.number().int().nonnegative(),
     flipped: z.boolean(),
+    /**
+     * Self-study: everyone may flip any card and browse the deck at their
+     * own pace, so every back is present. Absent from an older room, which
+     * does not offer it.
+     */
+    study: z.boolean().optional(),
   }),
   game: z.object({
     phase: z.enum(['idle', 'question', 'reveal', 'done']),

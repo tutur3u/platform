@@ -11,35 +11,14 @@ import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { CallState } from '../lib/call-state';
+import { useClassTimerRemaining } from './class-timer-clock';
+import { ClassTimerDisplay } from './class-timer-display';
 
 type TimerAction = 'start' | 'pause' | 'resume' | 'stop';
 type Timer = CallState['classTimer'];
-
-/** The room's clock: this device's clock plus the skew the room measured. */
-function useSyncedClock(skew: number, running: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [running]);
-  return now + skew;
-}
-
-/** Remaining time on the room's clock; null without a timer. */
-function useRemaining(timer: Timer, clockSkew: number) {
-  const clock = useSyncedClock(clockSkew, timer?.status === 'running');
-  const remaining = !timer
-    ? null
-    : timer.status === 'paused'
-      ? timer.remainingMs
-      : timer.status === 'ended' || !timer.endsAt
-        ? 0
-        : Math.max(0, Date.parse(timer.endsAt) - clock);
-  return { remaining, ended: timer?.status === 'ended' || remaining === 0 };
-}
+const useRemaining = useClassTimerRemaining;
 
 /** Whether this person may start the room timer. */
 export function canStartClassTimer(state: CallState) {
@@ -153,7 +132,10 @@ export function ClassTimerControls({
   return (
     <div className="grid gap-4">
       {timer && (
-        <ClassTimerChip timer={timer} clockSkew={state.classTimerClockSkew} />
+        <ClassTimerDisplay
+          timer={timer}
+          clockSkew={state.classTimerClockSkew}
+        />
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {CLASS_TIMER_PRESETS_MS.map((durationMs) => (

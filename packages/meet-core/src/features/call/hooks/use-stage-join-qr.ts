@@ -32,6 +32,11 @@ export function roomKeepsJoinQr(state: Pick<CallState, 'settingsFeatures'>) {
   return state.settingsFeatures?.includes('joinQr') ?? false;
 }
 
+/** True once the room keeps the pinned QR: pin, placement, any auto-hide. */
+export function roomKeepsJoinQrPin(state: Pick<CallState, 'settingsFeatures'>) {
+  return state.settingsFeatures?.includes('joinQrPin') ?? false;
+}
+
 /** Hosts and co-hosts: the same permission as Activities settings. */
 export function managesJoinQr(
   state: Pick<CallState, 'canManageParticipants' | 'role'>
@@ -52,8 +57,9 @@ export function offersJoinQrOptions(
 
 /**
  * The stage join QR for one call: whether it shows (MEET_UX_V2 only, on by
- * default), whether it is a card or a chip, and whether the stage keeps its
- * bottom-left corner free for the card.
+ * default), whether it is pinned for everyone and where, whether it is a card
+ * or a chip, and whether the stage keeps its bottom-left corner free for the
+ * card.
  */
 export function useStageJoinQr(state: CallState, activityOpen: boolean) {
   const enabled = useMeetCallUx();
@@ -62,8 +68,13 @@ export function useStageJoinQr(state: CallState, activityOpen: boolean) {
   const [minimized, setMinimized] = useState(false);
   const [stageFilled, setStageFilled] = useState(false);
   const visible = enabled && shown && origin !== null;
+  // A pin presents the QR in the stage overlay for everyone; the corner chip
+  // and card step aside meanwhile. Its auto-hide ends the pin with the QR.
+  const pinned = visible && !!state.settings.joinQrPinned;
+  const placement = state.settings.joinQrPlacement ?? 'bottom-right';
   const card =
     visible &&
+    !pinned &&
     joinQrUsesCard({
       activityOpen,
       presenceOnly: state.settings.transport === 'presence',
@@ -74,6 +85,8 @@ export function useStageJoinQr(state: CallState, activityOpen: boolean) {
   return {
     visible,
     origin,
+    pinned,
+    placement,
     card,
     reserveCorner,
     minimized,

@@ -215,6 +215,12 @@ function applyActivity(
           flipped: command.flipped,
         },
       };
+    case 'flashcards.study':
+      if (command.open === (flashcards.study ?? false)) return state;
+      return {
+        ...state,
+        flashcards: { ...flashcards, study: command.open },
+      };
     case 'flashcards.mark': {
       if (!flashcards.cards.some(({ id }) => id === command.cardId))
         return 'activity_item_not_found';

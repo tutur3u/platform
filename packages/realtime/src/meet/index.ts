@@ -276,10 +276,15 @@ export {
   roomDocumentsForViewer,
 } from './room-documents-viewer';
 export {
+  isMeetJoinQrPinned,
   isMeetJoinQrShown,
+  MEET_JOIN_QR_AUTO_HIDE_MAX_MINUTES,
   MEET_JOIN_QR_AUTO_HIDE_MINUTES,
+  MEET_JOIN_QR_PIN_PRESETS_MINUTES,
+  MEET_JOIN_QR_PLACEMENTS,
   MEET_ROOM_SETTINGS_FEATURES,
   type MeetJoinQrAutoHide,
+  type MeetJoinQrPlacement,
   type MeetRoomSettingsFeature,
   meetJoinQrHidesAt,
 } from './room-join-qr';

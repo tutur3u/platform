@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import type { StageJoinQrState } from '../hooks/use-stage-join-qr';
 import { buildJoinUrl } from '../lib/room-code';
 import { JoinQrOptions, type JoinQrPatch } from './join-qr-controls';
+import { JoinQrPinMenu } from './join-qr-pin-menu';
 
 /**
  * Where the chip sits on the stage: above a bottom-left tile's name and
@@ -22,7 +23,16 @@ import { JoinQrOptions, type JoinQrPatch } from './join-qr-controls';
 export const STAGE_JOIN_QR_ANCHOR = 'bottom-16 left-3 sm:left-4';
 
 /** Scanners read dark modules on a light ground, so it stays black on white. */
-function JoinQrCode({ url, size }: { url: string; size: number }) {
+export function JoinQrCode({
+  url,
+  size,
+  fluid = false,
+}: {
+  url: string;
+  size: number;
+  /** Fills its container's width instead of a fixed size. */
+  fluid?: boolean;
+}) {
   const t = useTranslations('meet.call');
   return (
     <div className="rounded-lg bg-white p-1.5 text-black">
@@ -32,6 +42,7 @@ function JoinQrCode({ url, size }: { url: string; size: number }) {
         level="M"
         marginSize={1}
         title={t('share.qr')}
+        className={fluid ? 'block h-auto w-full' : undefined}
       />
     </div>
   );
@@ -50,21 +61,29 @@ export function StageJoinQr({
   qr,
   settings,
   onSettings,
+  pinnable = false,
 }: {
   meetingId: string;
   qr: StageJoinQrState;
   settings: MeetRoomSettings;
   /** Present for hosts and co-hosts in a room that keeps the QR settings. */
   onSettings?: (patch: JoinQrPatch) => void;
+  /** The room keeps the pinned QR, so the options offer pinning. */
+  pinnable?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const minimizeRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
-  if (!qr.visible || !qr.origin) return null;
+  // A pinned QR lives in the stage overlay instead (see `StagePinnedQr`).
+  if (!qr.visible || !qr.origin || qr.pinned) return null;
   const url = buildJoinUrl(qr.origin, meetingId);
-  const options = onSettings && (
-    <JoinQrOptions autoHide={settings.joinQrAutoHide} onChange={onSettings} />
-  );
+  const options =
+    onSettings &&
+    (pinnable ? (
+      <JoinQrPinMenu settings={settings} onChange={onSettings} />
+    ) : (
+      <JoinQrOptions autoHide={settings.joinQrAutoHide} onChange={onSettings} />
+    ));
   const { minimized, setMinimized } = qr;
   const card = qr.card && !minimized;
   // The button that hid itself hands focus to the one that replaces it.

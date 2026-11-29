@@ -1,16 +1,34 @@
 import { z } from 'zod';
 
-/** The auto-hide choices hosts get for the stage's join QR, in minutes. */
+/**
+ * The auto-hide choices of the QR menu in a room that only lists `joinQr`.
+ * Such a Worker refuses any other length.
+ */
 export const MEET_JOIN_QR_AUTO_HIDE_MINUTES = [2, 5, 10] as const;
-export type MeetJoinQrAutoHide =
-  (typeof MEET_JOIN_QR_AUTO_HIDE_MINUTES)[number];
+/** The auto-hide presets of the pinned QR, in minutes; any whole minute up to the max also works. */
+export const MEET_JOIN_QR_PIN_PRESETS_MINUTES = [1, 5, 15] as const;
+export const MEET_JOIN_QR_AUTO_HIDE_MAX_MINUTES = 240;
+/** Minutes after it was last shown that the QR hides itself. */
+export type MeetJoinQrAutoHide = number;
+
+/** Where the pinned QR sits on the stage. */
+export const MEET_JOIN_QR_PLACEMENTS = [
+  'top-left',
+  'top-right',
+  'bottom-left',
+  'bottom-right',
+  'center',
+] as const;
+export type MeetJoinQrPlacement = (typeof MEET_JOIN_QR_PLACEMENTS)[number];
 
 /**
  * Room settings features a room announces with its settings. A room on an
  * older realtime Worker announces none and drops the join QR keys, so
  * clients keep the QR's room controls off until the room lists `joinQr`.
+ * `joinQrPin` adds the pinned QR: pin, placement and any whole minute of
+ * auto-hide; until a room lists it, clients offer the older menu only.
  */
-export const MEET_ROOM_SETTINGS_FEATURES = ['joinQr'] as const;
+export const MEET_ROOM_SETTINGS_FEATURES = ['joinQr', 'joinQrPin'] as const;
 export type MeetRoomSettingsFeature =
   (typeof MEET_ROOM_SETTINGS_FEATURES)[number];
 
@@ -18,6 +36,8 @@ export type MeetRoomSettingsFeature =
 export const MEET_JOIN_QR_SETTING_KEYS = [
   'joinQrHidden',
   'joinQrAutoHide',
+  'joinQrPinned',
+  'joinQrPlacement',
 ] as const;
 
 export const meetJoinQrPatchSettings = {
@@ -25,9 +45,16 @@ export const meetJoinQrPatchSettings = {
   joinQrHidden: z.boolean().optional(),
   /** Minutes after it was last shown that the QR hides itself; null is off. */
   joinQrAutoHide: z
-    .union([z.literal(2), z.literal(5), z.literal(10)])
+    .number()
+    .int()
+    .min(1)
+    .max(MEET_JOIN_QR_AUTO_HIDE_MAX_MINUTES)
     .nullable()
     .optional(),
+  /** Presents the QR and its link large on everyone's stage. Unset means not. */
+  joinQrPinned: z.boolean().optional(),
+  /** Where the pinned QR sits; unset is the bottom-right corner. */
+  joinQrPlacement: z.enum(MEET_JOIN_QR_PLACEMENTS).optional(),
 };
 
 export const meetJoinQrSettings = {
@@ -40,14 +67,22 @@ type JoinQrSettings = {
   joinQrHidden?: boolean;
   joinQrAutoHide?: MeetJoinQrAutoHide | null;
   joinQrShownAt?: string;
+  joinQrPinned?: boolean;
 };
 
-/** True when a patch shows the QR or changes its auto-hide. */
-export function restartsMeetJoinQr(patch: {
+type JoinQrPatch = {
   joinQrHidden?: boolean;
   joinQrAutoHide?: unknown;
-}) {
-  return 'joinQrAutoHide' in patch || patch.joinQrHidden === false;
+  joinQrPinned?: boolean;
+};
+
+/** True when a patch shows or pins the QR, or changes its auto-hide. */
+export function restartsMeetJoinQr(patch: JoinQrPatch) {
+  return (
+    'joinQrAutoHide' in patch ||
+    patch.joinQrHidden === false ||
+    patch.joinQrPinned === true
+  );
 }
 
 /**
@@ -57,7 +92,7 @@ export function restartsMeetJoinQr(patch: {
  */
 export function stampMeetJoinQr<T extends JoinQrSettings>(
   settings: T,
-  patch: { joinQrHidden?: boolean; joinQrAutoHide?: unknown },
+  patch: JoinQrPatch,
   now: string
 ): T {
   return restartsMeetJoinQr(patch)
@@ -81,4 +116,15 @@ export function isMeetJoinQrShown(
   if (settings?.joinQrHidden) return false;
   const hidesAt = meetJoinQrHidesAt(settings);
   return hidesAt === null || now < hidesAt;
+}
+
+/**
+ * Whether everyone's stage presents the QR pinned at `now` (epoch ms). An
+ * auto-hide ends the pin with the QR, so no client has to send anything.
+ */
+export function isMeetJoinQrPinned(
+  settings: JoinQrSettings | undefined,
+  now: number
+) {
+  return !!settings?.joinQrPinned && isMeetJoinQrShown(settings, now);
 }

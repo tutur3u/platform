@@ -23,7 +23,7 @@ import { ControlSwitchRow } from './control-button';
 
 export type JoinQrPatch = Pick<
   Partial<MeetRoomSettings>,
-  'joinQrHidden' | 'joinQrAutoHide'
+  'joinQrHidden' | 'joinQrAutoHide' | 'joinQrPinned' | 'joinQrPlacement'
 >;
 
 const OFF = 'off';

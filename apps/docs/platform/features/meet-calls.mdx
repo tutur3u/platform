@@ -254,7 +254,15 @@ Its controls are an activity: the host, or a workspace admin co-host, opens
 **Activities** > **Run the room** > **Timer** and starts it for 1, 3, 5, or 10 minutes, or for a custom length from 1 to 180 minutes. Everyone admitted to the room sees the same remaining
 time in a read-only chip (clock icon and mm:ss) at the bottom left of the call
 bar (in the header on phones and tablets) while a timer is set, so participants
-see it without opening Activities. The ticking time is not a live region. One polite status stays mounted beside it,
+see it without opening Activities. The same timer also shows large at the top
+center of the stage for everyone, over the call and any open activity, in the
+shared stage overlay slot (`stage-overlay/`). It turns to a warning in the
+last minute (or the last fifth of a shorter timer), to critical in the last ten
+seconds, and rings briefly when time is up; paused timers say so. Each client
+counts down from the room's end time, so the room sends no ticks. The Timer
+page shows hosts and co-hosts the time in large digits with a bar of what
+remains. Regression coverage: `stage-overlay/stage-overlay.test.tsx` and
+`components/class-timer-clock.test.ts`. The ticking time is not a live region. One polite status stays mounted beside it,
 empty until the timer changes, and announces only changes (Timer started,
 Timer paused, Time's up, Timer stopped); a timer already running when someone
 joins is not re-announced. The server
@@ -864,9 +872,31 @@ alone.
 Flashcard backs stay with hosts and co-hosts until one of them reveals the card
 on show. The room's copy of the deck holds fronts only, plus the back of that
 one card while it is revealed; moving to another card or hiding it removes the
-back again. There is no private peek. Hosts read both sides in their panel.
-A reveal or a move names the card the host saw; the room refuses it when a
-newer deck has put a different card at that position.
+back again. A reveal or a move names the card the host saw; the room refuses
+it when a newer deck has put a different card at that position.
+
+Each card is a real flashcard with a front and a back that turns over in 3D
+(an instant switch with reduced motion). A polite status reads out the side
+on show; when a person may turn the card, the card itself is the **Flip card**
+button. A strip above the card shows the deck: the current card solid, cards
+this person knows tinted, with a **Known** badge on the card.
+
+- Hosts and co-hosts: follow the room's card, may turn it on their own screen
+  to check the back without telling the room, and keep **Reveal to room**,
+  previous/next and **Edit deck**.
+- Everyone else (default): sees the side the host reveals. Nothing on the card
+  turns it and there is no deck navigation, so there is no private peek.
+- Self-study (**Tự học**), default off: a host or co-host opens it with a
+  switch (`flashcards.study`). The room then sends every back, and everyone
+  may turn any card and move through the deck at their own pace, with
+  **Back to the host's card** to rejoin the room's card. Closing it removes
+  the backs again; a newer deck starts closed. A room on an older realtime
+  Worker sends no `study` state, and the switch stays hidden there.
+
+Regression coverage: `live-activities.test.ts` (self-study backs and
+permissions) under `packages/realtime/src/meet`; `flashcards-panel.test.tsx`
+and `flashcards-view.test.ts` under
+`packages/meet-core/src/features/call/tools/live-activities/flashcards`.
 
 Participants track their own known flashcards. A mark goes back to the
 person who made it, on every connection they have in the room, and as a small
@@ -1118,6 +1148,19 @@ cannot be recalled. Transcription mutations remain host-only.
   so until it does, the More switch is disabled with "Available after the
   next Meet update" (VI "Có sau bản cập nhật Meet tới") and the card has no
   options menu. The QR itself still shows by default.
+- Pinned QR: in a room that announces `joinQrPin`, the card's options open
+  **Pin join QR to the stage** for hosts and co-hosts: a placement (four
+  corners or center, default bottom right) and how long it stays (**Always**,
+  1, 5 or 15 minutes, or a custom 1 to 240 minutes). **Pin for everyone**
+  sends one `room.settings.update` (`joinQrPinned`, `joinQrPlacement`,
+  `joinQrAutoHide`, and `joinQrHidden: false`), and the room restamps
+  `joinQrShownAt`. Every client, including late joiners from the settings
+  snapshot, shows the QR with "Scan to join" and its short link in the stage
+  overlay slot, over the call and any open activity, and counts down "Hides
+  in mm:ss" locally; the room sends no ticks. At the deadline the QR hides for
+  everyone. Managers change or **Unpin** it from the pinned card at any time;
+  unpinning keeps the placement and returns the corner chip. A room that
+  lists only `joinQr` keeps the older options menu (Off, 2, 5 or 10 minutes).
 - Exceptions: absent with `MEET_UX_V2` off and in Parley. The draggable
   self-view card (`SelfPreviewPip`) is not mounted in the call shell, so it
   cannot overlap the QR; if it returns, its `z-30` keeps it above the QR.
@@ -1125,8 +1168,9 @@ cannot be recalled. Transcription mutations remain host-only.
 Regression coverage: `room-join-qr.test.ts` and `room-skip-lobby.test.ts`
 under `packages/realtime/src/meet`; `stage-join-qr.test.tsx`,
 `stage-join-qr-layout.test.tsx`, `participant-tile-blocked.test.tsx`,
-`class-timer.test.tsx`, `hooks/use-meet-room.test.tsx` and
-`lib/call-state-settings.test.ts` under `packages/meet-core/src/features/call`.
+`class-timer.test.tsx`, `stage-overlay/stage-overlay.test.tsx`,
+`hooks/use-meet-room.test.tsx` and `lib/call-state-settings.test.ts` under
+`packages/meet-core/src/features/call`.
 
 ### People control placement (`MEET_UX_V2`)
 

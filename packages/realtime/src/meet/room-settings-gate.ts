@@ -51,7 +51,7 @@ export function resolveRoomSettingsPatch(
   const { eventMode: _, ...settings } = patch.data;
   return stampMeetJoinQr(
     settings,
-    body as { joinQrHidden?: boolean; joinQrAutoHide?: unknown },
+    body as Parameters<typeof stampMeetJoinQr>[1],
     new Date().toISOString()
   );
 }

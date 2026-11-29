@@ -67,11 +67,11 @@ it('lets the host save a deck, see both sides and reveal the card to the room', 
   });
   // The host reads both sides while the room still has only the front.
   expect(screen.getByText('Stable sort')).toBeTruthy();
-  // The card is text, read out when it changes. The action is its own
+  // The side on show is read out when it changes. The reveal is its own
   // button, named by its visible label and the card it reveals.
   expect(
-    screen.getByText('Stable sort').closest('[aria-live="polite"]')
-  ).not.toBeNull();
+    screen.getByText(`${t.front}: Stable sort`).getAttribute('aria-live')
+  ).toBe('polite');
   const reveal = screen.getByRole('button', {
     name: `${t.reveal}: Stable sort`,
   });
@@ -79,6 +79,17 @@ it('lets the host save a deck, see both sides and reveal the card to the room', 
   expect(reveal.getAttribute('aria-pressed')).toBe('false');
   expect(screen.getByText('Keeps equal keys in order')).toBeTruthy();
   expect(screen.getByText(t.room_sees_front)).toBeTruthy();
+  // The host turns the card on their own screen; the room is not told.
+  const card = screen.getByRole('button', { name: t.flip });
+  expect(card.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(card);
+  expect(screen.getByTestId('flashcard').dataset.side).toBe('back');
+  expect(sent()).toEqual([
+    {
+      kind: 'flashcards.set',
+      cards: [{ front: 'Stable sort', back: 'Keeps equal keys in order' }],
+    },
+  ]);
   expect(screen.getByText('Ana')).toBeTruthy();
   expect(screen.getByText('1 of 2')).toBeTruthy();
   expect(screen.getByRole('button', { name: t.previous })).toHaveProperty(
@@ -130,7 +141,11 @@ it('shows a participant the back only once the host reveals it', () => {
   ).toBeNull();
   expect(screen.queryByText(t.room_sees_front)).toBeNull();
   expect(screen.queryByText(t.deck)).toBeNull();
-  fireEvent.click(screen.getByText('Stable sort'));
+  expect(screen.queryByRole('button', { name: t.flip })).toBeNull();
+  expect(screen.queryByRole('button', { name: t.next })).toBeNull();
+  expect(screen.queryByText(t.self_study)).toBeNull();
+  fireEvent.click(screen.getByTestId('flashcard'));
+  expect(screen.getByTestId('flashcard').dataset.side).toBe('front');
   expect(screen.queryByText('Keeps equal keys in order')).toBeNull();
   expect(sent()).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: t.know_it }));
@@ -145,11 +160,14 @@ it('shows a participant the back only once the host reveals it', () => {
     },
     mine: { flashcards: { known: [FIRST] } },
   });
-  const back = screen.getByText('Keeps equal keys in order');
-  // The revealed side is announced as text, under its own label.
-  expect(back.closest('[aria-live="polite"]')?.textContent).toBe(
-    `${t.back}Keeps equal keys in order`
-  );
+  expect(screen.getByText('Keeps equal keys in order')).toBeTruthy();
+  // The card turns to the revealed side, announced under its own label.
+  expect(screen.getByTestId('flashcard').dataset.side).toBe('back');
+  expect(
+    screen
+      .getByText(`${t.back}: Keeps equal keys in order`)
+      .getAttribute('aria-live')
+  ).toBe('polite');
   expect(screen.getByText('You know 1 of 2')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: t.still_learning }));
   expect(sent().at(-1)).toEqual({
@@ -181,4 +199,60 @@ it('toggles a card that another connection of this person marked', () => {
   expect(sent()).toEqual([
     { kind: 'flashcards.mark', cardId: FIRST, known: false },
   ]);
+});
+
+it('lets the host open self-study only in a room that offers it', () => {
+  renderPanel(FlashcardsPanel, true);
+  room({
+    manager: true,
+    snapshot: { flashcards: { cards: fronts, index: 0, flipped: false } },
+    host: { flashcards: { cards: deck, progress: [] } },
+  });
+  // An older room sends no self-study state, so there is no switch.
+  expect(screen.queryByRole('switch', { name: t.self_study })).toBeNull();
+  room({
+    manager: true,
+    snapshot: {
+      flashcards: { cards: fronts, index: 0, flipped: false, study: false },
+    },
+    host: { flashcards: { cards: deck, progress: [] } },
+  });
+  fireEvent.click(screen.getByRole('switch', { name: t.self_study }));
+  expect(sent()).toEqual([{ kind: 'flashcards.study', open: true }]);
+});
+
+it('lets a participant flip and browse during self-study, then follow the host again', () => {
+  renderPanel(FlashcardsPanel, false);
+  // Self-study hands out every back.
+  room({
+    snapshot: {
+      flashcards: { cards: deck, index: 0, flipped: false, study: true },
+    },
+  });
+  const card = () => screen.getByTestId('flashcard');
+  fireEvent.click(screen.getByRole('button', { name: t.flip }));
+  expect(card().dataset.side).toBe('back');
+  expect(screen.getByText(`${t.back}: Keeps equal keys in order`)).toBeTruthy();
+  // Moving on starts the next card on its front, at this person's own pace.
+  fireEvent.click(screen.getByRole('button', { name: t.next }));
+  expect(card().dataset.side).toBe('front');
+  expect(screen.getByText(`${t.front}: In place`)).toBeTruthy();
+  expect(sent()).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: t.know_it }));
+  expect(sent()).toEqual([
+    { kind: 'flashcards.mark', cardId: SECOND, known: true },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: t.follow_host }));
+  expect(screen.getByText(`${t.front}: Stable sort`)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: t.follow_host })).toBeNull();
+
+  // Closing self-study takes the flip away and the room's card is shown.
+  room({
+    snapshot: {
+      flashcards: { cards: fronts, index: 1, flipped: false, study: false },
+    },
+  });
+  expect(screen.getByText(`${t.front}: In place`)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: t.flip })).toBeNull();
+  expect(screen.queryByRole('button', { name: t.next })).toBeNull();
 });

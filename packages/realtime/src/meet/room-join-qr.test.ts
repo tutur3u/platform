@@ -10,7 +10,11 @@ import {
   applyMeetRoomCommand,
   createMeetRoomSnapshot,
 } from './room';
-import { isMeetJoinQrShown, meetJoinQrHidesAt } from './room-join-qr';
+import {
+  isMeetJoinQrPinned,
+  isMeetJoinQrShown,
+  meetJoinQrHidesAt,
+} from './room-join-qr';
 import { resolveRoomSettingsPatch } from './room-settings-gate';
 
 const hostId = '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691';
@@ -115,7 +119,7 @@ describe('stage join QR settings', () => {
     );
     const expected = {
       type: 'room.settings',
-      features: ['joinQr'],
+      features: ['joinQr', 'joinQrPin'],
       serverNow: later,
     };
     expect(result.reply).toEqual([
@@ -124,14 +128,67 @@ describe('stage join QR settings', () => {
     expect(result.broadcast).toContainEqual(expect.objectContaining(expected));
   });
 
-  it('rejects auto-hide values outside Off, 2, 5 and 10 minutes', () => {
+  it('takes Off or any whole minute up to four hours of auto-hide', () => {
     const parse = (joinQrAutoHide: unknown) =>
       meetRealtimeClientMessageSchema.safeParse({
         type: 'room.settings.update',
         settings: { joinQrAutoHide },
       }).success;
-    expect([null, 2, 5, 10].map(parse)).toEqual([true, true, true, true]);
-    expect([0, 1, 15, '5'].map(parse)).toEqual([false, false, false, false]);
+    expect([null, 1, 2, 5, 15, 240].map(parse)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([0, 1.5, 241, '5'].map(parse)).toEqual([false, false, false, false]);
+  });
+
+  it('lets managers pin the QR to a placement and restarts its clock', () => {
+    const state = admitted();
+    const later = '2026-11-25T08:05:00.000Z';
+    const pin = {
+      type: 'room.settings.update',
+      settings: {
+        joinQrPinned: true,
+        joinQrHidden: false,
+        joinQrPlacement: 'center',
+        joinQrAutoHide: 15,
+      },
+    } satisfies MeetRealtimeClientMessage;
+    expect(
+      run(state, pin, guest, later).state.settings?.joinQrPinned
+    ).toBeUndefined();
+    const pinned = run(state, pin, cohost, later);
+    expect(pinned.state.settings).toMatchObject({
+      joinQrPinned: true,
+      joinQrPlacement: 'center',
+      joinQrAutoHide: 15,
+      joinQrShownAt: later,
+    });
+    // One settings message reaches the room; clients count down themselves.
+    expect(
+      pinned.broadcast?.filter(({ type }) => type === 'room.settings')
+    ).toHaveLength(1);
+    const unpinned = run(
+      pinned.state,
+      { type: 'room.settings.update', settings: { joinQrPinned: false } },
+      host,
+      '2026-11-25T08:06:00.000Z'
+    ).state.settings;
+    // Unpinning keeps the stamp and the placement for the next pin.
+    expect(unpinned).toMatchObject({
+      joinQrPinned: false,
+      joinQrPlacement: 'center',
+      joinQrShownAt: later,
+    });
+    expect(
+      meetRealtimeClientMessageSchema.safeParse({
+        type: 'room.settings.update',
+        settings: { joinQrPlacement: 'middle' },
+      }).success
+    ).toBe(false);
   });
 
   it('stamps the HTTP settings write too', () => {
@@ -157,12 +214,26 @@ describe('isMeetJoinQrShown', () => {
   });
 
   it('hides the QR once the auto-hide minutes pass', () => {
-    const settings = { joinQrAutoHide: 2 as const, joinQrShownAt: now };
+    const settings = { joinQrAutoHide: 2, joinQrShownAt: now };
     expect(meetJoinQrHidesAt(settings)).toBe(at + 120_000);
     expect(isMeetJoinQrShown(settings, at + 119_999)).toBe(true);
     expect(isMeetJoinQrShown(settings, at + 120_000)).toBe(false);
     expect(
       isMeetJoinQrShown({ ...settings, joinQrAutoHide: null }, at + 600_000)
     ).toBe(true);
+  });
+});
+
+describe('isMeetJoinQrPinned', () => {
+  it('ends the pin when the QR hides or auto-hides', () => {
+    const pinned = { joinQrPinned: true, joinQrShownAt: now };
+    expect(isMeetJoinQrPinned(pinned, at)).toBe(true);
+    expect(isMeetJoinQrPinned({ ...pinned, joinQrHidden: true }, at)).toBe(
+      false
+    );
+    const timed = { ...pinned, joinQrAutoHide: 1 };
+    expect(isMeetJoinQrPinned(timed, at + 59_999)).toBe(true);
+    expect(isMeetJoinQrPinned(timed, at + 60_000)).toBe(false);
+    expect(isMeetJoinQrPinned({}, at)).toBe(false);
   });
 });

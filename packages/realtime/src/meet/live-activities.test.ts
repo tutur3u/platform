@@ -117,7 +117,7 @@ describe('flashcards', () => {
       {
         type: 'activity.snapshot',
         snapshot: expect.objectContaining({
-          flashcards: { cards: fronts, index: 0, flipped: false },
+          flashcards: { cards: fronts, index: 0, flipped: false, study: false },
         }),
       },
     ]);
@@ -174,6 +174,51 @@ describe('flashcards', () => {
         read(step.state, guest).reply.map(({ type }) => type)
       ).not.toContain('activity.host');
     }
+  });
+
+  it('hands every back to the room only while a manager opens self-study', () => {
+    const cards = [
+      { front: 'First front', back: 'First back' },
+      { front: 'Second front', back: 'Second back' },
+    ];
+    const set = action(room(), host, { kind: 'flashcards.set', cards });
+    const deck = set.state.liveActivities!.flashcards.cards;
+    const full = deck.map(({ id, front, back }) => ({ id, front, back }));
+    expect(
+      action(set.state, guest, { kind: 'flashcards.study', open: true }).reply
+    ).toMatchObject(error('permission_denied'));
+    const open = action(set.state, cohost, {
+      kind: 'flashcards.study',
+      open: true,
+    });
+    expect(open.broadcast).toMatchObject([
+      { snapshot: { flashcards: { cards: full, study: true } } },
+    ]);
+    // A late joiner reads the same open deck.
+    const [late] = read(open.state, other).reply;
+    expect(late).toMatchObject({
+      snapshot: { flashcards: { cards: full, study: true } },
+    });
+    // Opening twice changes nothing and sends nothing to the room.
+    expect(
+      action(open.state, host, { kind: 'flashcards.study', open: true })
+        .broadcast
+    ).toEqual([]);
+    const closed = action(open.state, host, {
+      kind: 'flashcards.study',
+      open: false,
+    });
+    expect(JSON.stringify(closed.broadcast)).not.toMatch(
+      /First back|Second back/
+    );
+    // A new deck starts closed.
+    const replaced = action(open.state, host, {
+      kind: 'flashcards.set',
+      cards,
+    });
+    expect(replaced.broadcast).toMatchObject([
+      { snapshot: { flashcards: { study: false } } },
+    ]);
   });
 
   it('refuses a reveal for a card that a newer deck replaced at that position', () => {

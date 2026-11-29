@@ -4393,7 +4393,25 @@
         "options": "Tùy chọn mã QR",
         "show": "Hiện mã QR tham gia",
         "switch": "Mã QR tham gia trên sân khấu",
-        "unavailable": "Có sau bản cập nhật Meet tới"
+        "unavailable": "Có sau bản cập nhật Meet tới",
+        "pin": "Ghim cho mọi người",
+        "pin_update": "Cập nhật ghim",
+        "unpin": "Bỏ ghim",
+        "pin_title": "Ghim mã QR tham gia lên sân khấu",
+        "pinned_title": "Quét để tham gia",
+        "placement": "Vị trí",
+        "placement_top_left": "Trên bên trái",
+        "placement_top_right": "Trên bên phải",
+        "placement_bottom_left": "Dưới bên trái",
+        "placement_bottom_right": "Dưới bên phải",
+        "placement_center": "Ở giữa",
+        "duration": "Thời gian ghim",
+        "duration_always": "Luôn hiện",
+        "duration_custom": "Tùy chỉnh",
+        "minutes_short": "{minutes} phút",
+        "custom_minutes": "Số phút",
+        "custom_placeholder": "Từ 1 đến {max}",
+        "hides_in": "Ẩn sau {time}"
       },
       "participant_identity": {
         "external": "Ngoài không gian làm việc này",
@@ -5258,7 +5276,12 @@
           "reveal": "Hiện cho cả phòng",
           "hide": "Ẩn",
           "room_sees_front": "Cả phòng đang thấy mặt trước.",
-          "room_sees_back": "Cả phòng đang thấy mặt sau."
+          "room_sees_back": "Cả phòng đang thấy mặt sau.",
+          "flip": "Lật thẻ",
+          "known": "Đã thuộc",
+          "self_study": "Tự học",
+          "self_study_hint": "Mọi người có thể lật bất kỳ thẻ nào và tự xem bộ thẻ theo nhịp riêng.",
+          "follow_host": "Về thẻ của chủ phòng"
         },
         "game": {
           "title": "Trò chơi khởi động",

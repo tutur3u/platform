@@ -42,6 +42,8 @@ export type Activities = {
     cards: LiveActivitiesHost['flashcards']['cards'];
     index: number;
     flipped: boolean;
+    /** Self-study: everyone may flip and browse. Absent in older state. */
+    study?: boolean;
     progress: Record<string, string[]>;
   };
   game: LiveActivityGame;
@@ -130,16 +132,18 @@ export function publicView({
     },
     flashcards: {
       // Backs stay with managers. The room gets one back: the card on show,
-      // while the host keeps it flipped.
+      // while the host keeps it flipped. Self-study hands out every back.
       cards: flashcards.cards.map(({ id, front, back }, position) => ({
         id,
         front,
-        ...(flashcards.flipped && position === flashcards.index
+        ...(flashcards.study ||
+        (flashcards.flipped && position === flashcards.index)
           ? { back }
           : {}),
       })),
       index: flashcards.index,
       flipped: flashcards.flipped,
+      study: flashcards.study ?? false,
     },
     game: liveGameSnapshot(game),
     icebreaker: {
