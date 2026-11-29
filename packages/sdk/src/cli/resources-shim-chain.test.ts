@@ -123,7 +123,6 @@ writeFileSync(${JSON.stringify(ran)},JSON.stringify({argv:process.argv.slice(2),
           ...process.env,
           PATH: [tools, '/usr/bin', '/bin'].join(delimiter),
           TTR_RESOURCES_HOME: path,
-          TTR_RESOURCES_IGNORE_DISK: '1',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       }

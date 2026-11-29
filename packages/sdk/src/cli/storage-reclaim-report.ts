@@ -95,7 +95,7 @@ export function blockerReport(input: BlockerInput) {
       `${high} high-risk item(s) omitted; review them with ttr storage suggest.`
     );
   lines.push(
-    `Resume: heavy admission reopens once this volume has at least ${formatBytes(recover.minFreeBytes)} and ${recover.minFreePercent}% free${volume.inodeFreePercent == null ? '' : ` with ${recover.minFreeInodePercent}% inodes free`}${needBytes || needPercentBytes ? ` (about ${formatBytes(Math.max(needBytes, needPercentBytes))} more)` : ''}; re-run the command after space is released. Override once with --ignore-disk or TTR_RESOURCES_IGNORE_DISK=1; with --offload the command runs on a devbox instead.`
+    `Resume: heavy admission reopens once this volume has at least ${formatBytes(recover.minFreeBytes)} and ${recover.minFreePercent}% free${volume.inodeFreePercent == null ? '' : ` with ${recover.minFreeInodePercent}% inodes free`}${needBytes || needPercentBytes ? ` (about ${formatBytes(Math.max(needBytes, needPercentBytes))} more)` : ''}; re-run the command after space is released. Use ttr storage suggest or ttr storage prune, or route the work to another host.`
   );
   return lines.join('\n');
 }

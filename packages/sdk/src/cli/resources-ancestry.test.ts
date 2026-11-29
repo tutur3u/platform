@@ -93,7 +93,7 @@ describe('ancestry without a trusted ps (REV-6492-7)', () => {
             home,
             process.execPath,
             ['-e', ''],
-            { ...process.env, TTR_RESOURCES_IGNORE_DISK: '1' },
+            { ...process.env },
             true,
             1
           )

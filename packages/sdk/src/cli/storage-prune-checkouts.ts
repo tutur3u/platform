@@ -1,5 +1,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { realExecutable } from './resources-command';
+import { resourceHome } from './resources-config';
 import { canonicalPath } from './storage-holds';
 import type { PruneContext, StepResult } from './storage-prune';
 import type { StorageCategory } from './storage-targets';
@@ -184,9 +186,13 @@ export function nodeModulesSteps(ctx: PruneContext, category: StorageCategory) {
     category,
     path: checkout,
     bytes: item.uniqueBytes,
-    description:
-      'remove node_modules, then ttr resources run -- bun install --frozen-lockfile',
+    description: 'remove node_modules, then bun install --frozen-lockfile',
     run: (): StepResult => {
+      const bun = process.versions.bun
+        ? process.execPath
+        : resolve(
+            realExecutable('bun', join(resourceHome(), 'bin'), ctx.env.PATH)
+          );
       const removed = removeTree(
         checkout,
         modules,
@@ -206,21 +212,11 @@ export function nodeModulesSteps(ctx: PruneContext, category: StorageCategory) {
         [checkout]
       )();
       if (removed !== null) return removed;
-      // The disk gate must not strand a checkout whose node_modules was just
-      // removed to free space.
-      return command(
-        [
-          ...(options.ttrArgv ?? ['ttr']),
-          'resources',
-          'run',
-          '--',
-          'bun',
-          'install',
-          '--frozen-lockfile',
-        ],
-        checkout,
-        { TTR_RESOURCES_IGNORE_DISK: '1' }
-      )();
+      // Finish this fenced replacement with a fixed install, without carrying
+      // any disk override to the install or its child processes.
+      return command([bun, 'install', '--frozen-lockfile'], checkout, {
+        TTR_RESOURCES_IGNORE_DISK: undefined,
+      })();
     },
   });
 }

@@ -1,4 +1,12 @@
-import { resourceDiskFloorGiB } from './resources-disk-gate';
+import {
+  resourceDiskEnvironment,
+  resourceDiskFloorGiB,
+} from './resources-disk-gate';
+import {
+  authorizeDiskException,
+  diskOverrideAllowed,
+  diskRecovery,
+} from './resources-disk-override';
 import type { AutoReclaimOutcome } from './storage-auto-reclaim';
 import {
   formatBytes,
@@ -51,9 +59,7 @@ const realHolds = async (env: NodeJS.ProcessEnv) => {
  * if it cannot recover the volume, the command is refused with the owners of
  * what is left and the resume condition. Alerts print once per storage
  * authority, volume and level. A failed probe is UNKNOWN: it never triggers
- * reclaim and is refused; only an explicit operator override (--ignore-disk
- * or TTR_RESOURCES_IGNORE_DISK=1) admits a command whose headroom could not
- * be measured.
+ * reclaim and is refused unless an override is authorized by operator policy.
  */
 export async function diskAdmission({
   cwd,
@@ -71,8 +77,9 @@ export async function diskAdmission({
   reclaim?: Reclaimer;
   holds?: (env: NodeJS.ProcessEnv) => Promise<Hold[]>;
 }): Promise<DiskAdmission> {
-  if (env.TTR_RESOURCES_IGNORE_DISK === '1')
+  if (await diskOverrideAllowed(env))
     return { pressure: 'unknown', refuse: false, message: null };
+  env = await resourceDiskEnvironment(env);
   let volume: VolumeProbe;
   try {
     volume = await probe(cwd);
@@ -83,7 +90,7 @@ export async function diskAdmission({
       message: [
         `refusing a heavy command: disk headroom is UNKNOWN for the volume holding ${cwd} (${error instanceof Error ? error.message : String(error)}).`,
         'Check the path and run ttr storage status; once it reports the volume, re-run the command.',
-        'If you have verified free space yourself, override once with --ignore-disk or TTR_RESOURCES_IGNORE_DISK=1; with --offload the command runs on a devbox instead.',
+        diskRecovery,
       ].join('\n'),
     };
   }
@@ -183,4 +190,21 @@ export async function diskAdmission({
       holds: held,
     }),
   };
+}
+
+export async function bypassDiskBlocked(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  args: string[]
+) {
+  if (
+    await authorizeDiskException([
+      ...args,
+      'TTR_RESOURCES_BYPASS disk exception',
+    ])
+  )
+    return false;
+  const disk = await diskAdmission({ cwd, env });
+  if (disk.message) process.stderr.write(`[ttr resources] ${disk.message}\n`);
+  return disk.refuse;
 }

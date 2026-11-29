@@ -357,10 +357,6 @@ export async function runStorageCommand(argv: string[]) {
     out(suggestions, () => renderSuggestions(suggestions));
     return;
   }
-  const ttrArgv =
-    process.argv[1] && /\.(c?js|ts)$/u.test(process.argv[1])
-      ? [process.execPath, process.argv[1]]
-      : ['ttr'];
   const result = pruneStorage({
     report,
     apply: options.apply,
@@ -375,7 +371,6 @@ export async function runStorageCommand(argv: string[]) {
     privacy: (path, root) => privateTreeProof(path, root),
     openFiles: (path, openOptions) => openFilesUnder(path, openOptions),
     prs: options.offline ? () => null : ghPullRequests,
-    ttrArgv,
   });
   out(result, () => renderPrune(result));
   if (result.steps.some((step) => step.status === 'failed'))

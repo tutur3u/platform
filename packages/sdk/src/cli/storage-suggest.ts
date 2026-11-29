@@ -140,7 +140,7 @@ export function suggestActions(
       risk: 'moderate',
       command: `ttr storage prune --category node-modules-stale --path ${quote(checkout)} --apply`,
       apply: 'named',
-      note: `${primary ? 'shared primary checkout: get owner approval first; ' : ''}removes node_modules, then runs ttr resources run -- bun install --frozen-lockfile`,
+      note: `${primary ? 'shared primary checkout: get owner approval first; ' : ''}removes node_modules, then runs bun install --frozen-lockfile`,
     });
   }
 

@@ -36,7 +36,6 @@ async function fixture(
   homes.push(home);
   vi.stubEnv('TTR_RESOURCES_HOME', home);
   vi.stubEnv('TTR_RESOURCES_BYPASS', '');
-  vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', '1');
   vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   await atomicJson(join(home, 'config.json'), {
     ...defaultResourceConfig(),

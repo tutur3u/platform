@@ -1,4 +1,8 @@
 import { statfs } from 'node:fs/promises';
+import {
+  authorizeDiskException,
+  diskOverrideAllowed,
+} from './resources-disk-override';
 
 // Minimal disk headroom gate used at dequeue, just before a queued job spawns.
 // It mirrors Lane ST's storage thresholds (TTR_STORAGE_MIN_FREE, default
@@ -6,6 +10,10 @@ import { statfs } from 'node:fs/promises';
 // the storage-* modules, and unlike an enqueue-time check it fails closed: a
 // volume whose free space cannot be read is never admitted.
 const GiB = 1024 ** 3;
+const defaultResourceFloor = 50;
+const defaultStorageBytes = 15 * GiB;
+const defaultInodePercent = 5;
+const inodeThreshold = 'TTR_STORAGE_MIN_FREE_INODE_PERCENT';
 const units: Record<string, number> = {
   '': 1,
   k: 1024,
@@ -34,13 +42,57 @@ function percent(
 
 export function resourceDiskFloorGiB(env: NodeJS.ProcessEnv = process.env) {
   const raw = env.TTR_RESOURCES_MIN_FREE_GIB;
-  if (raw === undefined) return 50;
+  if (raw === undefined) return defaultResourceFloor;
   const floor = Number(raw);
   if (!raw.trim() || !Number.isFinite(floor) || floor < 0)
     throw new Error(
       'TTR_RESOURCES_MIN_FREE_GIB must be a nonnegative finite number.'
     );
   return floor;
+}
+
+export async function resourceDiskEnvironment(
+  env: NodeJS.ProcessEnv,
+  args = process.argv.slice(2)
+) {
+  const thresholds = [
+    [
+      'TTR_RESOURCES_MIN_FREE_GIB',
+      defaultResourceFloor,
+      () => resourceDiskFloorGiB(env),
+    ],
+    [
+      'TTR_STORAGE_MIN_FREE',
+      defaultStorageBytes,
+      () => bytes(env.TTR_STORAGE_MIN_FREE, defaultStorageBytes),
+    ],
+    [
+      inodeThreshold,
+      defaultInodePercent,
+      () => percent(env[inodeThreshold], defaultInodePercent, inodeThreshold),
+    ],
+  ] as const;
+  const lowered = thresholds.filter(([key, minimum, parse]) => {
+    if (env[key] === undefined) return false;
+    try {
+      return parse() < minimum;
+    } catch {
+      // Admission retains its own reporting for invalid thresholds.
+      return false;
+    }
+  });
+  if (!lowered.length) return env;
+  const keys = lowered.map(([key]) => key);
+  if (
+    await authorizeDiskException([
+      ...args,
+      `blocked disk thresholds: ${keys.join(', ')}`,
+    ])
+  )
+    return env;
+  const safe = { ...env };
+  for (const key of keys) delete safe[key];
+  return safe;
 }
 
 export interface DiskProbe {
@@ -116,21 +168,22 @@ export async function diskGate(
   probe: (path: string) => Promise<DiskProbe> = (path) =>
     probeDiskWithTimeout(path)
 ): Promise<DiskGate> {
-  if (env.TTR_RESOURCES_IGNORE_DISK === '1')
+  if (await diskOverrideAllowed(env))
     return { admit: true, freeGiB: undefined };
+  env = await resourceDiskEnvironment(env);
   let minBytes: number;
   let minPercent: number;
   let minInodePercent: number;
   try {
     minBytes = Math.max(
-      bytes(env.TTR_STORAGE_MIN_FREE, 15 * GiB),
+      bytes(env.TTR_STORAGE_MIN_FREE, defaultStorageBytes),
       resourceDiskFloorGiB(env) * GiB
     );
     minPercent = percent(env.TTR_STORAGE_MIN_FREE_PERCENT, 0);
     minInodePercent = percent(
-      env.TTR_STORAGE_MIN_FREE_INODE_PERCENT,
-      5,
-      'TTR_STORAGE_MIN_FREE_INODE_PERCENT'
+      env[inodeThreshold],
+      defaultInodePercent,
+      inodeThreshold
     );
   } catch (error) {
     // Our own fixed messages; they name only the variable, never its value.
@@ -176,6 +229,10 @@ export async function resourceDiskStatus(
   path: string,
   env: NodeJS.ProcessEnv = process.env
 ) {
+  env = await resourceDiskEnvironment({
+    ...env,
+    TTR_RESOURCES_IGNORE_DISK: undefined,
+  });
   let floorGiB: number;
   try {
     floorGiB = resourceDiskFloorGiB(env);
@@ -192,6 +249,6 @@ export async function resourceDiskStatus(
   }
   return {
     floorGiB,
-    ...(await diskGate(path, { ...env, TTR_RESOURCES_IGNORE_DISK: undefined })),
+    ...(await diskGate(path, env)),
   };
 }

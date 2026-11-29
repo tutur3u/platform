@@ -20,6 +20,7 @@ const resourceConfigSchema = z
     // Optional cross-project budget (worker tokens, memory, per-project
     // shares) layered on the lanes; see resources-budget.ts.
     budget: budgetSchema.optional(),
+    allowIgnoreDisk: z.boolean().optional(),
   })
   .refine(
     (config) =>
@@ -52,6 +53,7 @@ const integerFields = {
 const fieldExpectations: Record<string, string> = {
   version: 'must be 1',
   enabled: 'must be true or false',
+  allowIgnoreDisk: 'must be true or false',
   roots: 'must be a list of absolute paths',
   repositories: 'must be a list of absolute paths',
   budget:
@@ -321,9 +323,12 @@ export async function atomicJson(path: string, data: unknown) {
   await rename(temporary, path);
 }
 
-export function resourceEnvironment(config: ResourceConfig): NodeJS.ProcessEnv {
+export function resourceEnvironment(
+  config: ResourceConfig,
+  env: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...env,
     VITEST_MAX_WORKERS: String(config.vitestWorkers),
     TURBO_CONCURRENCY: String(config.turboConcurrency),
     CARGO_BUILD_JOBS: String(config.buildJobs),

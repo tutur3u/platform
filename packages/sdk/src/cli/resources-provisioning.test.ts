@@ -39,7 +39,6 @@ async function fixture() {
   homes.push(home);
   vi.stubEnv('TTR_RESOURCES_HOME', home);
   vi.stubEnv('TTR_RESOURCES_BYPASS', '');
-  vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', '1');
   await atomicJson(join(home, 'config.json'), {
     ...defaultResourceConfig(),
     validationLanes: 1,
@@ -141,7 +140,6 @@ it('accepts the same runtime through another path and refuses a different runtim
   await expect(
     runResourcesCommand([
       'run',
-      '--ignore-disk',
       '--',
       process.execPath,
       '-e',
@@ -183,7 +181,6 @@ it('cold caller must explicitly setup before admission, and later run never prov
   homes.push(home);
   vi.stubEnv('TTR_RESOURCES_HOME', home);
   vi.stubEnv('TTR_RESOURCES_BYPASS', '');
-  vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', '1');
   const marker = join(home, 'marker');
   const command = [
     'run',

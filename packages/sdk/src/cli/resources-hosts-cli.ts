@@ -85,7 +85,7 @@ export function hostsDependencies({
         vitestWorkers: host.workers[jobClass],
         buildJobs: host.workers[jobClass],
       };
-      const childEnv = { ...env, ...resourceEnvironment(caps), ...marker };
+      const childEnv = { ...resourceEnvironment(caps, env), ...marker };
       if (jobClass === 'heavy')
         return queuedResourceCommand(
           home,

@@ -2,21 +2,13 @@ import { spawnSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import type { StorageItem, StorageReport } from './storage-analyze';
 import { formatBytes, GiB } from './storage-headroom';
-import {
-  type CwdLister,
-  canonicalPath,
-  type Hold,
-  holdOwners,
-  isBusy,
-  isInside,
-} from './storage-holds';
+import { canonicalPath, holdOwners, isBusy, isInside } from './storage-holds';
 import {
   checkPathIdle,
   type IdleLiveness,
   type ProcessScan,
 } from './storage-liveness';
 import { type Measurer, measureTrees } from './storage-measure';
-import type { PrivacyProof } from './storage-privacy';
 import {
   buildArtifactSteps,
   nodeModulesSteps,
@@ -31,13 +23,24 @@ import {
   supabaseVolumeSteps,
   tmpSteps,
 } from './storage-prune-machine';
+import type {
+  PruneOptions,
+  PruneStep,
+  StepResult,
+} from './storage-prune-options';
 import {
   captureIdentity,
   removeVerifiedTree,
   type TreeIdentity,
 } from './storage-safe-remove';
 import type { StorageCategory } from './storage-targets';
-import { type Git, type PullRequestLookup, realGit } from './storage-worktrees';
+import { type Git, realGit } from './storage-worktrees';
+
+export type {
+  PruneOptions,
+  PruneStep,
+  StepResult,
+} from './storage-prune-options';
 
 /** Applied by a plain `prune --apply`: rebuildable, stateless, bounded. */
 export const AUTO_CATEGORIES: StorageCategory[] = [
@@ -81,61 +84,6 @@ export const realExec: Exec = (argv, cwd, env) => {
     stderr: result.stderr || result.error?.message || '',
   };
 };
-
-export interface PruneStep {
-  category: StorageCategory;
-  path: string;
-  bytes: number;
-  /** Actual bytes reported by a measured apply step. */
-  reclaimedBytes?: number;
-  description: string;
-  status: 'planned' | 'done' | 'skipped' | 'failed';
-  reason?: string;
-  /** Every path the step touches; holds and busy checks cover all of them. */
-  fencePaths?: string[];
-  /** Rule root for the private-tree proof (default: each path's parent). */
-  root?: string;
-  /** Runs the step after re-verifying its fences. */
-  run?: () => StepResult;
-}
-
-/** A failure reason, null for success, or an outcome with measurement or detail. */
-export type StepResult =
-  | string
-  | null
-  | { note?: string; reclaimedBytes?: number; failure?: string };
-
-export interface PruneOptions {
-  report: StorageReport;
-  apply: boolean;
-  categories: StorageCategory[] | null;
-  olderThanDays: number;
-  maxRemoveBytes: number;
-  paths: string[];
-  names: string[];
-  holds: () => Hold[];
-  /** Strict cwd scan: throws unless every process could be inspected. */
-  cwds: CwdLister;
-  /** Open files under a path (lsof +D); see storage-liveness. */
-  openFiles: IdleLiveness['openFiles'];
-  /**
-   * Process scan that may report hidden foreign processes (macOS, non-root);
-   * each path then needs a private-tree proof from `privacy`.
-   */
-  scan?: () => ProcessScan;
-  privacy?: (path: string, root: string) => PrivacyProof;
-  git?: Git;
-  prs: PullRequestLookup;
-  exec?: Exec;
-  /** Removes a tree whose identity was captured before the checks ran. */
-  removeTree?: (identity: TreeIdentity) => void;
-  measure?: Measurer;
-  ttrArgv?: string[];
-  now?: number;
-  env?: NodeJS.ProcessEnv;
-  /** Whether a path is an existing unix socket (local Docker check). */
-  isSocket?: (path: string) => boolean;
-}
 
 export interface PruneContext {
   report: StorageReport;
@@ -246,7 +194,7 @@ export function pruneStorage(options: PruneOptions) {
   const holds = options.holds();
   // Without complete process visibility no path is provably unused: path
   // steps are planned as skipped with the reason, and apply re-checks anyway.
-  let cwds: ReturnType<CwdLister> = [];
+  let cwds: ReturnType<PruneOptions['cwds']> = [];
   let blind: string | null = null;
   let hidden: ProcessScan['hidden'] = [];
   try {

@@ -1,7 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   DevboxFleetRunner,
   DevboxFleetSnapshot,
@@ -13,6 +13,12 @@ import {
 import { diskAdmission } from './resources-disk-admission';
 import { fleetStorage, renderFleetStorage } from './storage-fleet';
 import { defaultStorageThresholds, GiB } from './storage-headroom';
+
+// These pressure and recovery scenarios use a synthetic small admission floor.
+vi.mock('./resources-disk-override', async (original) => ({
+  ...(await original<typeof import('./resources-disk-override')>()),
+  authorizeDiskException: async () => true,
+}));
 
 const now = Date.parse('2026-10-23T02:00:00.000Z');
 function runner(
@@ -175,20 +181,12 @@ describe('ttr resources disk admission', () => {
     expect(result).toMatchObject({ pressure: 'critical', refuse: true });
     expect(result.message).toContain('Remove DerivedData');
     expect(result.message).not.toContain('Empty Trash');
-    expect(result.message).toContain('--ignore-disk');
+    expect(result.message).not.toMatch(
+      /--ignore-disk|TTR_RESOURCES_IGNORE_DISK/u
+    );
   });
 
-  it('refuses UNKNOWN headroom unless the operator overrides explicitly', async () => {
-    expect(
-      (
-        await diskAdmission({
-          cwd: '/w',
-          env: { ...(await isolated()), TTR_RESOURCES_IGNORE_DISK: '1' },
-          probe: probe(1),
-          reclaim,
-        })
-      ).refuse
-    ).toBe(false);
+  it('refuses UNKNOWN headroom and points to disk recovery', async () => {
     const failing = async () => {
       throw new Error('statfs unsupported');
     };
@@ -201,17 +199,9 @@ describe('ttr resources disk admission', () => {
     expect(unknown).toMatchObject({ pressure: 'unknown', refuse: true });
     expect(unknown.message).toContain('UNKNOWN');
     expect(unknown.message).toContain('statfs unsupported');
-    expect(unknown.message).toContain('--ignore-disk');
-    expect(
-      (
-        await diskAdmission({
-          cwd: '/w',
-          env: { ...(await isolated()), TTR_RESOURCES_IGNORE_DISK: '1' },
-          probe: failing,
-          reclaim,
-        })
-      ).refuse
-    ).toBe(false);
+    expect(unknown.message).not.toMatch(
+      /--ignore-disk|TTR_RESOURCES_IGNORE_DISK/u
+    );
   });
 
   it('uses configured thresholds', async () => {

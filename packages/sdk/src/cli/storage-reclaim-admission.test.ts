@@ -1,7 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   DevboxFleetRunner,
   DevboxFleetSnapshot,
@@ -20,6 +20,12 @@ import {
   recordVolumeState,
 } from './storage-hysteresis';
 import type { ReclaimResult } from './storage-reclaim';
+
+// These pressure and recovery scenarios use a synthetic small admission floor.
+vi.mock('./resources-disk-override', async (original) => ({
+  ...(await original<typeof import('./resources-disk-override')>()),
+  authorizeDiskException: async () => true,
+}));
 
 const volume = (freeGiB: number, path = '/w'): VolumeProbe => ({
   path,
@@ -252,7 +258,9 @@ describe('admission with automatic reclaim', () => {
     });
     expect(result).toMatchObject({ pressure: 'unknown', refuse: true });
     expect(result.message).toContain('UNKNOWN');
-    expect(result.message).toContain('--ignore-disk');
+    expect(result.message).not.toMatch(
+      /--ignore-disk|TTR_RESOURCES_IGNORE_DISK/u
+    );
     expect(calls).toBe(0);
   });
 });

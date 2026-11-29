@@ -1,8 +1,4 @@
-import { availableParallelism, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { evaluateTrustedRunner, fleetSnapshotNow } from '../devbox-fleet-types';
-import { installedBuildIdentity } from './build-identity';
 import { parseDurationSeconds } from './devbox-duration';
 import {
   commandCwd,
@@ -12,9 +8,7 @@ import {
   trivialExecutable,
 } from './resources-command';
 import {
-  atomicJson,
   defaultResourceConfig,
-  hostLaneCeiling,
   laneResourceConfig,
   maxResourceLanes,
   nestedResourceSettings,
@@ -22,39 +16,31 @@ import {
   resourceEnvironment,
   resourceHome,
   resourceLanes,
-  resourceMaxLanes,
   resourceScope,
-  type ValidationLanes,
 } from './resources-config';
-import { resourceSnapshot } from './resources-diagnostics';
-import { diskAdmission } from './resources-disk-admission';
-import { resourceDiskStatus } from './resources-disk-gate';
+import { bypassDiskBlocked, diskAdmission } from './resources-disk-admission';
+import { resourceDiskEnvironment } from './resources-disk-gate';
 import {
   hasResourceOwner,
   queuedResourceCommand,
-  resourceQueueStatus,
   spawnResourceCommand,
 } from './resources-queue';
-import { reclaimReport } from './resources-reclaim-report';
-import {
-  installedResourceShims,
-  setupResources,
-  uninstallResources,
-} from './resources-setup';
-import {
-  nestedOwner,
-  reclaimResourceSlots,
-  withAdmission,
-} from './resources-slots';
-import {
-  renderResourceStatus,
-  resourceStatusDetails,
-} from './resources-status';
+import { installedResourceShims } from './resources-setup';
+import { nestedOwner } from './resources-slots';
 import {
   planTurboSummary,
   reportTurboSummary,
   snapshotTurboSummaries,
 } from './resources-turbo-summary';
+
+import { runResourceAdmin } from './resources-admin';
+import {
+  DiskOverrideDenied,
+  diskOverrideAllowed,
+} from './resources-disk-override';
+import { offloadRun, resourcesOffloadStatus } from './resources-offload';
+
+export { offloadRun };
 
 export function resourcesHelp() {
   return `ttr resources — keep concurrent local work responsive\n
@@ -83,8 +69,8 @@ Run option: --ignore-pressure skips only pressure admission for a deliberate sma
 The admission floor defaults to 50 GiB (TTR_RESOURCES_MIN_FREE_GIB).
 Heavy commands exit 75 when the disk holding their cwd is critical (below
 the admission byte floor or 5% free inodes; explicit storage percentage floors apply) and print the top
-\`ttr storage suggest\` actions; --ignore-disk or TTR_RESOURCES_IGNORE_DISK=1
-overrides once, and --offload auto then prefers a devbox runner.
+\`ttr storage suggest\` actions. Recover space with \`ttr storage prune\` or
+route the work to a devbox with --offload auto.
 Run options: --tokens N and --memory-gib N declare this job's worker tokens and
 memory under a cross-project budget (default: inferred from the tool).
 Run option: --offload auto|<runner-id> runs the exact pushed commit on a fresh,
@@ -115,7 +101,7 @@ Only read-only system tools (cat, echo...) skip the queue; ls, git and runtimes 
 Turbo, Vitest and Cargo get bounded concurrency (Turbo 1 unless --turbo). Commands
 outside those projects are unchanged. Running processes are never interrupted.
 macOS/Linux supported. Shell hooks cover new shells, not existing processes.
-Use TTR_RESOURCES_BYPASS=1 for a deliberate one-command opt-out.
+TTR_RESOURCES_BYPASS=1 skips queueing and worker limits. Disk policy still applies.
 Use TTR_RESOURCES_HOME to select a separate config/queue (primarily for tests).
 
 Examples:
@@ -130,6 +116,16 @@ Verify that the runner is on another machine; local CI runners still use RAM.
 }
 
 export async function runResourcesCommand(argv: string[]) {
+  try {
+    await dispatchResourcesCommand(argv);
+  } catch (error) {
+    if (!(error instanceof DiskOverrideDenied)) throw error;
+    process.stderr.write(`[ttr resources] ${error.message}\n`);
+    process.exitCode = 2;
+  }
+}
+
+async function dispatchResourcesCommand(argv: string[]) {
   const divider = argv.indexOf('--');
   const options = divider < 0 ? argv : argv.slice(0, divider);
   const action = options[0] || 'status';
@@ -141,6 +137,12 @@ export async function runResourcesCommand(argv: string[]) {
     process.stdout.write(resourcesHelp());
     return;
   }
+  const explicitDiskOverride = options
+    .slice(action === 'shim' ? 2 : 1)
+    .includes('--ignore-disk');
+  const auditArgs = ['resources', ...argv];
+  if (action === 'run' || action === 'shim')
+    await diskOverrideAllowed(process.env, explicitDiskOverride, auditArgs);
   const allowed: Record<string, string[]> = {
     run: [
       '--ignore-pressure',
@@ -157,7 +159,7 @@ export async function runResourcesCommand(argv: string[]) {
     ],
     hosts: ['--json', '--simulate'],
     offload: ['--json', '--runner'],
-    shim: [],
+    shim: ['--ignore-disk'],
     status: ['--json'],
     reclaim: ['--apply'],
     monitor: ['--seconds'],
@@ -206,6 +208,19 @@ export async function runResourcesCommand(argv: string[]) {
     const shim = action === 'shim';
     const name = shim ? options[1] : command.shift();
     if (!name) throw new Error('Use ttr resources run -- COMMAND [ARGS...].');
+    const shellEnv = await resourceDiskEnvironment(
+      { ...process.env },
+      auditArgs
+    );
+    if (explicitDiskOverride) shellEnv.TTR_RESOURCES_IGNORE_DISK = '1';
+    const bypass = shellEnv.TTR_RESOURCES_BYPASS === '1';
+    if (
+      bypass &&
+      (await bypassDiskBlocked(commandCwd(command), shellEnv, auditArgs))
+    ) {
+      process.exitCode = 75;
+      return;
+    }
     const real = realExecutable(name, join(home, 'bin'));
     let config: Awaited<ReturnType<typeof readResourceConfig>>;
     try {
@@ -216,13 +231,11 @@ export async function runResourcesCommand(argv: string[]) {
       process.stderr.write(
         `[ttr resources] ${error instanceof Error ? error.message : String(error)} Running ${basename(name)} without resource admission.\n`
       );
-      process.exitCode = await spawnResourceCommand(real, command, {
-        ...process.env,
-      });
+      process.exitCode = await spawnResourceCommand(real, command, shellEnv);
       return;
     }
     const enabled =
-      process.env.TTR_RESOURCES_BYPASS !== '1' &&
+      !bypass &&
       (!shim ||
         (config?.enabled && resourceScope(config, commandCwd(command))) ||
         (shim && (await hasResourceOwner(home))));
@@ -239,7 +252,7 @@ export async function runResourcesCommand(argv: string[]) {
     const args = enabled
       ? limitCommand(basename(name), command, settings)
       : command;
-    const env = enabled ? resourceEnvironment(settings) : { ...process.env };
+    const env = enabled ? resourceEnvironment(settings, shellEnv) : shellEnv;
     // Classify on the child's environment and spawn exactly the canonical
     // executable that was validated, never the swappable original name.
     const trivial = enabled && !shim ? trivialExecutable(name, env) : undefined;
@@ -261,15 +274,9 @@ export async function runResourcesCommand(argv: string[]) {
     // Disk headroom gate for heavy work; nested jobs were admitted already,
     // and --hosts dispatch applies its own local disk gate per placement.
     let diskCritical = false;
-    const diskGated =
-      queued &&
-      !parent &&
-      !(!shim && (options.includes('--ignore-disk') || multiHost));
-    // The queue re-checks disk at dequeue; one override covers both gates.
-    if (!shim && options.includes('--ignore-disk'))
-      env.TTR_RESOURCES_IGNORE_DISK = '1';
+    const diskGated = queued && !parent && !multiHost;
     if (diskGated) {
-      const disk = await diskAdmission({ cwd: commandCwd(command) });
+      const disk = await diskAdmission({ cwd: commandCwd(command), env });
       if (disk.message)
         process.stderr.write(`[ttr resources] ${disk.message}\n`);
       diskCritical = disk.refuse;
@@ -372,221 +379,13 @@ export async function runResourcesCommand(argv: string[]) {
     await reportTurboSummary(summary);
     return;
   }
-  if (action === 'offload') {
-    const box = await import('./resources-box-offload.js');
-    const config = await readResourceConfig(home);
-    const state = await resourceQueueStatus(
+  if (action === 'offload')
+    return resourcesOffloadStatus(
       home,
-      resourceLanes(config || defaultResourceConfig())
-    );
-    const snapshot = await (
-      await box.createSessionClient()
-    ).devboxes.fleet.snapshot();
-    const result = {
-      local: {
-        saturated:
-          state.occupied >= state.effectiveLanes || state.waiting.length > 0,
-        occupied: state.occupied,
-        effectiveLanes: state.effectiveLanes,
-        waiting: state.waiting.length,
-      },
-      selection: box.selectOffloadRunner(
-        snapshot,
-        optionValue(options, '--runner') ?? 'auto'
-      ),
-      runners: snapshot.runners
-        .filter((runner) => runner.status !== 'revoked')
-        .map((runner) => ({
-          id: runner.id,
-          name: runner.name,
-          ...evaluateTrustedRunner(runner, fleetSnapshotNow(snapshot)),
-        })),
-    };
-    process.stdout.write(
+      optionValue(options, '--runner') ?? 'auto',
       options.includes('--json')
-        ? `${JSON.stringify(result, null, 2)}\n`
-        : `Local: ${result.local.saturated ? 'saturated' : 'lanes available'} (${result.local.occupied}/${result.local.effectiveLanes}, ${result.local.waiting} waiting)\n${result.runners.map((runner) => `${runner.eligible ? 'eligible' : `blockedBy=${runner.blockedBy}`} ${runner.name} (${runner.id}): ${runner.reason}`).join('\n')}\n${'runner' in result.selection ? `Offload target: ${result.selection.runner.name}` : `Offload blockedBy=${result.selection.blockedBy}: ${result.selection.reason}`}\n`
     );
-    return;
-  }
-  if (action === 'setup') {
-    const roots: string[] = [];
-    let shell = basename(process.env.SHELL || 'none');
-    let workers: number | undefined;
-    let turbo: number | undefined;
-    let lanes: ValidationLanes | undefined;
-    let maxLanes: number | undefined;
-    for (let i = 1; i < options.length; i++) {
-      const arg = options[i]!;
-      if (/^--(?:root|shell|workers|turbo|lanes|max-lanes)$/u.test(arg)) {
-        const value = options[++i];
-        if (!value || value.startsWith('--'))
-          throw new Error(`Missing value for ${arg}.`);
-        if (arg === '--root') roots.push(value);
-        if (arg === '--shell') shell = value;
-        if (arg === '--workers') workers = Number(value);
-        if (arg === '--turbo') turbo = Number(value);
-        if (arg === '--max-lanes') maxLanes = Number(value);
-        if (arg === '--lanes') {
-          // The same bound setup enforces: maxResourceLanes, not a literal.
-          if (!/^[1-9]\d*$/u.test(value) || Number(value) > maxResourceLanes)
-            throw new Error(
-              `--lanes must be an integer from 1 to ${maxResourceLanes}.`
-            );
-          lanes = Number(value);
-        }
-      } else if (
-        !['--dry-run', '--force', '--json', '--no-update-check'].includes(arg)
-      )
-        throw new Error(`Unknown setup option: ${arg}`);
-    }
-    const plan = await setupResources({
-      home,
-      roots,
-      shell,
-      workers,
-      turbo,
-      lanes,
-      maxLanes,
-      dryRun: options.includes('--dry-run'),
-      force: options.includes('--force'),
-    });
-    if (!plan) throw new Error('Resource setup was cancelled.');
-    for (const replacement of plan.replacements) {
-      process.stderr.write(
-        `[ttr resources] ${options.includes('--dry-run') ? 'Would replace' : 'Replaced'} ${replacement.path}\nFrom: ${replacement.previous.trim()}\nTo: ${replacement.next.trim()}\n`
-      );
-    }
-    process.stdout.write(
-      options.includes('--json')
-        ? `${JSON.stringify(plan, null, 2)}\n`
-        : `${options.includes('--dry-run') ? 'Planned' : 'Installed'} resource control: ${resourceLanes(plan.config)} base lane(s), up to ${resourceMaxLanes(plan.config)} lane(s), ${plan.config.vitestWorkers} total Vitest workers, Turbo ${plan.config.turboConcurrency}.\nProjects: ${plan.config.roots.join(', ')}\nShell hooks: ${plan.shellFiles.join(', ') || 'none'}\nOpen a new shell; existing jobs keep their current settings.\n`
-    );
-    return;
-  }
-  if (action === 'reclaim') {
-    const apply = options.includes('--apply');
-    const slots = await reclaimResourceSlots(home, apply);
-    process.stdout.write(await reclaimReport(home, slots, apply));
-    return;
-  }
-  if (action === 'monitor') {
-    const index = options.indexOf('--seconds');
-    const seconds = index < 0 ? 60 : Number(options[index + 1]);
-    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
-      throw new Error('--seconds must be an integer from 1 to 3600.');
-    const deadline = Date.now() + seconds * 1000;
-    do {
-      process.stdout.write(`${JSON.stringify(await resourceSnapshot())}\n`);
-      if (Date.now() + 5000 >= deadline) break;
-      await sleep(5000);
-    } while (Date.now() < deadline);
-    return;
-  }
-  if (action === 'hosts') {
-    const { runHostsAction } = await import('./resources-hosts-cli.js');
-    await runHostsAction(home, options);
-    return;
-  }
-  if (action === 'status') {
-    // Status must explain an unusable config instead of failing with it.
-    let config: Awaited<ReturnType<typeof readResourceConfig>>;
-    let configError: string | undefined;
-    try {
-      config = await readResourceConfig(home);
-    } catch (error) {
-      configError = error instanceof Error ? error.message : String(error);
-    }
-    const limits = config || defaultResourceConfig();
-    // An invalid config's lane count is unknown: read every possible slot so
-    // running owners are still reported instead of closing status.
-    const state = await resourceQueueStatus(
-      home,
-      resourceLanes(limits),
-      configError ? { ...limits, maxValidationLanes: maxResourceLanes } : limits
-    );
-    const ceiling = hostLaneCeiling();
-    const configWarnings = [
-      ...(configError
-        ? [
-            `${configError} Explicit runs fail and shims run without admission until it is fixed.`,
-          ]
-        : []),
-      ...(config && !config.enabled
-        ? [
-            'Resource admission is disabled: shims run tools without queueing. Run `ttr resources enable` to restore it.',
-          ]
-        : []),
-      ...(resourceLanes(limits) > ceiling
-        ? [
-            `validationLanes ${resourceLanes(limits)} exceeds this host's lane ceiling ${ceiling}; at most ${state.effectiveLanes} lane(s) are admitted.`,
-          ]
-        : resourceMaxLanes(limits) > ceiling
-          ? [
-              `maxValidationLanes ${resourceMaxLanes(limits)} exceeds this host's lane ceiling ${ceiling}; burst admission stops at ${state.effectiveLanes} lane(s).`,
-            ]
-          : []),
-    ];
-    const details = await resourceStatusDetails(state);
-    const result = {
-      disk: await resourceDiskStatus(process.cwd()),
-      ...installedBuildIdentity(),
-      installed: Boolean(config) || Boolean(configError),
-      enabled: config?.enabled ?? false,
-      config: configError
-        ? { state: 'invalid', error: configError }
-        : {
-            state: !config
-              ? 'missing'
-              : config.enabled
-                ? 'enabled'
-                : 'disabled',
-          },
-      hostLaneCeiling: ceiling,
-      home,
-      machine: {
-        platform: process.platform,
-        memoryGiB: Math.round(totalmem() / 1024 ** 3),
-        cpus: availableParallelism(),
-      },
-      limits,
-      ...state,
-      ...details,
-      warnings: [...configWarnings, ...details.warnings],
-    };
-    process.stdout.write(
-      options.includes('--json')
-        ? `${JSON.stringify(result, null, 2)}\n`
-        : renderResourceStatus(result)
-    );
-    // Still a failure for scripts: admission cannot work with this config.
-    if (configError) {
-      process.stderr.write(`[ttr resources] ${configError}\n`);
-      process.exitCode = 1;
-    }
-    return;
-  }
-  if (action === 'enable' || action === 'disable') {
-    await withAdmission(home, async () => {
-      const config = await readResourceConfig(home);
-      if (!config) throw new Error('Run ttr resources setup first.');
-      await atomicJson(join(home, 'config.json'), {
-        ...config,
-        enabled: action === 'enable',
-      });
-    });
-    process.stdout.write(
-      `Resource admission ${action}d for future commands.\n`
-    );
-    return;
-  }
-  if (action === 'uninstall') {
-    await uninstallResources(home);
-    process.stdout.write(
-      'Resource hooks removed. Configuration and original shell backups preserved.\n'
-    );
-    return;
-  }
+  if (await runResourceAdmin(home, action, options)) return;
   throw new Error(
     `Unknown resources action: ${action}. Use ttr resources --help.`
   );
@@ -595,89 +394,4 @@ export async function runResourcesCommand(argv: string[]) {
 function optionValue(options: string[], name: string) {
   const index = options.indexOf(name);
   return index < 0 ? undefined : options[index + 1];
-}
-
-// `--offload auto` offloads only when local lanes are saturated and falls back
-// to the local queue when no eligible runner exists or the server rejected the
-// run; `--offload <runner-id>` always targets that runner and fails instead of
-// falling back. Once a remote run exists (or might exist) neither mode falls
-// back: runBoxOffload stops it and returns a non-zero code instead.
-export async function offloadRun({
-  home,
-  lanes,
-  target,
-  argv,
-  timeout,
-  cwd = process.cwd(),
-  saturated = false,
-  loadBox = () => import('./resources-box-offload.js'),
-  queueStatus = resourceQueueStatus,
-}: {
-  home: string;
-  lanes: number;
-  target: string;
-  argv: string[];
-  timeout?: string;
-  cwd?: string;
-  /** Treat local capacity as exhausted (critical disk) for `auto`. */
-  saturated?: boolean;
-  loadBox?: () => Promise<typeof import('./resources-box-offload.js')>;
-  queueStatus?: typeof resourceQueueStatus;
-}) {
-  const log = (text: string) =>
-    process.stderr.write(`[ttr resources] ${text}\n`);
-  const explicit = target !== 'auto';
-  if (!explicit && !saturated) {
-    const state = await queueStatus(home, lanes);
-    if (state.occupied < state.effectiveLanes && !state.waiting.length)
-      return undefined;
-  }
-  const box = await loadBox();
-  let creationStarted = false;
-  try {
-    const plan = box.offloadCommitPlan(cwd);
-    const client = await box.createSessionClient();
-    const selection = box.selectOffloadRunner(
-      await box.offloadRequest((signal) =>
-        client.devboxes.fleet.snapshot({ signal })
-      ),
-      target
-    );
-    if (!('runner' in selection)) {
-      if (explicit)
-        throw new Error(
-          `Offload to ${target} is blocked (blockedBy=${selection.blockedBy}): ${selection.reason}`
-        );
-      log(
-        `local lanes saturated; offload blockedBy=${selection.blockedBy}: ${selection.reason}. Queueing locally.`
-      );
-      return undefined;
-    }
-    creationStarted = true;
-    return await box.runBoxOffload({
-      client,
-      runnerId: selection.runner.id,
-      sha: plan.sha,
-      prefix: plan.prefix,
-      argv,
-      timeoutSeconds:
-        (timeout ? parseDurationSeconds(timeout) : undefined) ||
-        box.defaultOffloadTimeoutSeconds,
-    });
-  } catch (error) {
-    if (explicit) throw error;
-    if (
-      creationStarted &&
-      !(error instanceof box.OffloadNotCreatedError && error.rejected)
-    ) {
-      log(
-        `${error instanceof Error ? error.message : String(error)}. The run may exist remotely, so it is not repeated locally; check \`ttr box list\` and stop it with \`ttr box stop <run-id>\`.`
-      );
-      return 1;
-    }
-    log(
-      `offload unavailable: ${error instanceof Error ? error.message : String(error)} Queueing locally.`
-    );
-    return undefined;
-  }
 }

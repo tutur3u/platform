@@ -165,8 +165,21 @@ export function privateFixtures(ignorePressure = false) {
   ) {
     const shimEntry = join(home, 'fixture-shim.ts');
     const setup = resolve('src/cli/resources-setup.ts');
+    const account = resolve('src/cli/resources-policy-account.ts');
+    const diskFixture = `import * as diskFixtureFs from 'node:fs/promises';
+const volumeStat = diskFixtureFs.statfs;
+mock.module('node:fs/promises', () => ({
+  ...diskFixtureFs,
+  statfs: async (path) => {
+    const measured = await volumeStat(path);
+    return {...measured, bsize: 4096, blocks: 256 * 1024 ** 2, bavail: 128 * 1024 ** 2, files: 1000, ffree: 500};
+  },
+}));
+mock.module(${jsLiteral(account)}, () => ({
+  resourcePolicyAccount: async () => ({uid:process.getuid(), homedir:${jsLiteral(home)}}),
+}));`;
     // Only disposable test loaders mock the host. No production env switch/API.
-    const prefix = `import {mock} from 'bun:test';import * as os from 'node:os';import {appendFileSync} from 'node:fs';mock.module('node:os',()=>({...os,totalmem:()=>${budget.memory},availableParallelism:()=>${budget.cpus},loadavg:()=>[1,1,1]}));appendFileSync(${jsLiteral(join(home, 'fixture-host.jsonl'))},JSON.stringify({pid:process.pid,memory:os.totalmem(),cpus:os.availableParallelism(),shim:process.argv[1]===${jsLiteral(shimEntry)}})+'\\n');const actual=await import(${jsLiteral(setup)});const install=actual.installResourceShims;const prepare=actual.setupResources;const validate=actual.installedResourceShims;const stable=actual.stableResourceEntry;mock.module(${jsLiteral(setup)},()=>({...actual,stableResourceEntry:(value)=>value===${jsLiteral(entry)}?${jsLiteral(shimEntry)}:stable(value),installedResourceShims:(home)=>validate(home,${jsLiteral(shimEntry)}),installResourceShims:(home)=>install(home,${jsLiteral(shimEntry)}),setupResources:async(options)=>{const result=await prepare(options);if(!options.dryRun)await install(options.home,${jsLiteral(shimEntry)});return result;}}));`;
+    const prefix = `import {mock} from 'bun:test';${diskFixture}import * as os from 'node:os';import {appendFileSync} from 'node:fs';mock.module('node:os',()=>({...os,totalmem:()=>${budget.memory},availableParallelism:()=>${budget.cpus},loadavg:()=>[1,1,1]}));appendFileSync(${jsLiteral(join(home, 'fixture-host.jsonl'))},JSON.stringify({pid:process.pid,memory:os.totalmem(),cpus:os.availableParallelism(),shim:process.argv[1]===${jsLiteral(shimEntry)}})+'\\n');const actual=await import(${jsLiteral(setup)});const install=actual.installResourceShims;const prepare=actual.setupResources;const validate=actual.installedResourceShims;const stable=actual.stableResourceEntry;mock.module(${jsLiteral(setup)},()=>({...actual,stableResourceEntry:(value)=>value===${jsLiteral(entry)}?${jsLiteral(shimEntry)}:stable(value),installedResourceShims:(home)=>validate(home,${jsLiteral(shimEntry)}),installResourceShims:(home)=>install(home,${jsLiteral(shimEntry)}),setupResources:async(options)=>{const result=await prepare(options);if(!options.dryRun)await install(options.home,${jsLiteral(shimEntry)});return result;}}));`;
     const shimSource = `${prefix}await import(${jsLiteral(entry)});`;
     if (existsSync(shimEntry)) {
       if (readFileSync(shimEntry, 'utf8') !== shimSource)
@@ -199,9 +212,6 @@ export function privateFixtures(ignorePressure = false) {
       env: {
         ...process.env,
         PATH: fixturePath,
-        // CI volumes can sit below the dequeue disk floor; disk-gate tests
-        // opt back in explicitly.
-        TTR_RESOURCES_IGNORE_DISK: '1',
         ...env,
         TTR_RESOURCES_HOME: home,
       },

@@ -50,15 +50,14 @@ export default defineConfig({
     silent,
     // No test (or CLI child it spawns) may run a real automatic reclaim or
     // write this machine's storage pressure state, lease or receipts, and
-    // fixtures that launch real heavy commands must not depend on this
-    // machine's free disk; admission tests pass explicit env objects.
+    // resource fixtures inject synthetic headroom where needed.
     env: {
       // Fixtures that signal child PIDs must spawn the runtime directly.
       // Tests for resource admission install their own shims.
       PATH: fixturePath,
       TTR_STORAGE_AUTO_RECLAIM: '0',
       TTR_STORAGE_HOME: resolve(tmpdir(), 'ttr-sdk-test-storage'),
-      TTR_RESOURCES_IGNORE_DISK: '1',
+      TTR_RESOURCES_IGNORE_DISK: '',
       // Never touch this machine's real git guard (hook, shim, log).
       TTR_GIT_GUARD_HOME: resolve(tmpdir(), 'ttr-sdk-test-git-guard'),
     },

@@ -40,13 +40,6 @@ describe('disk gate (REV-6480-2)', () => {
     expect(
       await diskGate(
         '/work',
-        { TTR_STORAGE_MIN_FREE_INODE_PERCENT: '0' },
-        probe
-      )
-    ).toMatchObject({ admit: true });
-    expect(
-      await diskGate(
-        '/work',
         { TTR_STORAGE_MIN_FREE_INODE_PERCENT: 'bad' },
         probe
       )
@@ -156,16 +149,6 @@ describe('disk gate (REV-6480-2)', () => {
     ).resolves.toBeTruthy();
   });
 
-  it('honours the explicit one-command override', async () => {
-    const probe = vi.fn(volume(1));
-    expect(
-      await diskGate('/work', { TTR_RESOURCES_IGNORE_DISK: '1' }, probe)
-    ).toMatchObject({ admit: true });
-    expect(probe).not.toHaveBeenCalled();
-  });
-});
-
-describe('dequeue-time disk re-check (REV-6480-1)', { timeout: 40_000 }, () => {
   it('probes outside the admission mutex, so a hung volume stalls nobody (REV-6503-6)', async () => {
     const home = await realpath(
       await mkdtemp(join(tmpdir(), 'ttr-resources-disk-'))
@@ -200,61 +183,26 @@ describe('dequeue-time disk re-check (REV-6480-1)', { timeout: 40_000 }, () => {
     expect(await job).toBe(0);
   });
 
-  it('rechecks the effective command directory after waiting for inodes', async () => {
-    const home = await realpath(
-      await mkdtemp(join(tmpdir(), 'ttr-resources-disk-'))
-    );
-    dirs.push(home);
-    const calls: string[] = [];
-    const check = async (cwd: string) => {
-      calls.push(cwd);
-      return diskGate(cwd, {}, async () => ({
-        ...(await volume(100, 300)()),
-        inodeFreePercent: calls.length === 1 ? 1 : 50,
-      }));
-    };
-    const job = queuedResourceCommand(
-      home,
-      process.execPath,
-      ['--cwd', home, '-e', ''],
-      { ...process.env, TTR_RESOURCES_IGNORE_DISK: undefined },
-      true,
-      1,
-      undefined,
-      undefined,
-      check
-    );
-    // Node rejects --cwd only after admission; the check must run twice before launch.
-    expect(await job).not.toBe(0);
-    expect(calls).toEqual([home, home]);
-  });
-
-  it('holds a queued job until disk is known and sufficient, then starts it', async () => {
-    const home = await realpath(
-      await mkdtemp(join(tmpdir(), 'ttr-resources-disk-'))
-    );
-    dirs.push(home);
-    const marker = join(home, 'started');
-    let state: 'unknown' | 'low' | 'ok' = 'unknown';
-    const calls: string[] = [];
-    const check = vi.fn(async (): Promise<DiskGate> => {
-      calls.push(state);
-      if (state === 'ok') return { admit: true, freeGiB: 100 };
-      return {
-        admit: false,
-        unknown: state === 'unknown',
-        reason: state,
+  it(
+    'rechecks the effective command directory after waiting for inodes',
+    { timeout: 25_000 },
+    async () => {
+      const home = await realpath(
+        await mkdtemp(join(tmpdir(), 'ttr-resources-disk-'))
+      );
+      dirs.push(home);
+      const calls: string[] = [];
+      const check = async (cwd: string) => {
+        calls.push(cwd);
+        return diskGate(cwd, {}, async () => ({
+          ...(await volume(100, 300)()),
+          inodeFreePercent: calls.length === 1 ? 1 : 50,
+        }));
       };
-    });
-    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-    try {
       const job = queuedResourceCommand(
         home,
         process.execPath,
-        [
-          '-e',
-          `require('node:fs').writeFileSync(${JSON.stringify(marker)},'')`,
-        ],
+        ['--cwd', home, '-e', ''],
         { ...process.env, TTR_RESOURCES_IGNORE_DISK: undefined },
         true,
         1,
@@ -262,29 +210,74 @@ describe('dequeue-time disk re-check (REV-6480-1)', { timeout: 40_000 }, () => {
         undefined,
         check
       );
-      while (!calls.length) await sleep(20);
-      const started = () =>
-        readFile(marker).then(
-          () => true,
-          () => false
-        );
-      // Unknown disk at dequeue: the job is not started and stays queued.
-      expect(await started()).toBe(false);
-      expect((await resourceQueueStatus(home)).waiting).toHaveLength(1);
-      state = 'low';
-      while (calls.length < 2) await sleep(20);
-      expect(await started()).toBe(false);
-      state = 'ok';
-      expect(await job).toBe(0);
-      expect(await started()).toBe(true);
-      expect(calls).toEqual(['unknown', 'low', 'ok']);
-      expect(check.mock.calls[0]?.[0]).toBe(process.cwd());
-      // Disk blocks are labelled as disk, not memory pressure.
-      const printed = stderr.mock.calls.map((call) => String(call[0])).join('');
-      expect(printed).toContain('blockedBy=disk');
-      expect(printed).not.toContain('blockedBy=pressure');
-    } finally {
-      stderr.mockRestore();
+      // Node rejects --cwd only after admission; the check must run twice before launch.
+      expect(await job).not.toBe(0);
+      expect(calls).toEqual([home, home]);
     }
-  });
+  );
+
+  it(
+    'holds a queued job until disk is known and sufficient, then starts it',
+    { timeout: 25_000 },
+    async () => {
+      const home = await realpath(
+        await mkdtemp(join(tmpdir(), 'ttr-resources-disk-'))
+      );
+      dirs.push(home);
+      const marker = join(home, 'started');
+      let state: 'unknown' | 'low' | 'ok' = 'unknown';
+      const calls: string[] = [];
+      const check = vi.fn(async (): Promise<DiskGate> => {
+        calls.push(state);
+        if (state === 'ok') return { admit: true, freeGiB: 100 };
+        return {
+          admit: false,
+          unknown: state === 'unknown',
+          reason: state,
+        };
+      });
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        const job = queuedResourceCommand(
+          home,
+          process.execPath,
+          [
+            '-e',
+            `require('node:fs').writeFileSync(${JSON.stringify(marker)},'')`,
+          ],
+          { ...process.env, TTR_RESOURCES_IGNORE_DISK: undefined },
+          true,
+          1,
+          undefined,
+          undefined,
+          check
+        );
+        while (!calls.length) await sleep(20);
+        const started = () =>
+          readFile(marker).then(
+            () => true,
+            () => false
+          );
+        // Unknown disk at dequeue: the job is not started and stays queued.
+        expect(await started()).toBe(false);
+        expect((await resourceQueueStatus(home)).waiting).toHaveLength(1);
+        state = 'low';
+        while (calls.length < 2) await sleep(20);
+        expect(await started()).toBe(false);
+        state = 'ok';
+        expect(await job).toBe(0);
+        expect(await started()).toBe(true);
+        expect(calls).toEqual(['unknown', 'low', 'ok']);
+        expect(check.mock.calls[0]?.[0]).toBe(process.cwd());
+        // Disk blocks are labelled as disk, not memory pressure.
+        const printed = stderr.mock.calls
+          .map((call) => String(call[0]))
+          .join('');
+        expect(printed).toContain('blockedBy=disk');
+        expect(printed).not.toContain('blockedBy=pressure');
+      } finally {
+        stderr.mockRestore();
+      }
+    }
+  );
 });

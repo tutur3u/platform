@@ -143,7 +143,22 @@ for both triggers and manual `ttr storage reclaim --apply`.
 `ttr storage reclaim` shows the plan, the lease holder and the last run. A human
 still decides worktrees, `node_modules`, the Bun and pub caches, tmp, evidence,
 volumes, images and held paths, using `ttr storage suggest` / `ttr storage prune`.
-Don't use `--ignore-disk` / `TTR_RESOURCES_IGNORE_DISK=1` for those cases.
+Route the work to another host when local cleanup cannot recover enough space.
+
+Disk overrides (`--ignore-disk` and `TTR_RESOURCES_IGNORE_DISK=1`) are denied
+by default, including through shims. Only the operator may authorize them
+through a mode-0600 `~/.t3/USER-ALLOW-IGNORE-DISK` file or
+`"allowIgnoreDisk": true` in the canonical `~/.tuturuuu/resources/config.json`.
+Both use the OS account's home. Keep these allowance paths under operator
+custody. A direct override denial exits 2 and appends to `~/.t3/logs/ignore-disk-blocks.log`.
+An audit write failure leaves the disk policy in force. Admission environment
+thresholds can raise their defaults. Requests below the default 50 GiB resource
+floor, 15 GiB storage byte floor, or 5% inode floor are audited and ignored
+without that same operator allowance. `TTR_RESOURCES_BYPASS=1` skips the queue
+and worker limits and still checks disk unless the operator allows an override.
+The fenced stale dependency
+prune can run its fixed reinstall directly below the floor without exporting
+an override. See the [SDK disk override policy](../../../../apps/docs/reference/packages/sdk.mdx#disk-override-policy).
 
 With `--offload auto`, the command prefers a devbox runner. Offload skips
 runners whose heartbeat reports critical disk (`blockedBy=low_disk`).
@@ -223,7 +238,7 @@ activate it from an agent session.
 - Every lane-queued job re-checks disk at dequeue: `TTR_RESOURCES_MIN_FREE_GIB`
   (50 GiB absolute floor), with no default percentage floor; explicit
   `TTR_STORAGE_MIN_FREE_PERCENT` and inode checks still apply, fail closed;
-  `TTR_RESOURCES_IGNORE_DISK=1` overrides it for one command.
+  Disk override requests require operator authorization.
 
 Use `ttr resources hosts --simulate` for the offline dry run. The SDK reference
 has the measured old to new limits table.

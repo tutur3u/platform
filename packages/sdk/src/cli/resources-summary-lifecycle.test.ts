@@ -49,7 +49,7 @@ it('releases the lane while an escaped child still holds inherited stdout', asyn
     home,
     process.execPath,
     ['-e', script],
-    { ...process.env, TTR_RESOURCES_IGNORE_DISK: '1' },
+    { ...process.env },
     true,
     1,
     undefined,
