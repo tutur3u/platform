@@ -6,6 +6,7 @@ const CURRENT_USER_APP_SESSION_TARGETS = [
   'chat',
   'cms',
   'contacts',
+  'docs-app',
   'drive',
   'finance',
   'forms',

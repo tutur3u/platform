@@ -1,25 +1,14 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
-import type { Database } from '@tuturuuu/types/db';
-import {
-  getPermissions,
-  normalizeWorkspaceId,
-  verifyWorkspaceMembershipType,
-} from '@tuturuuu/utils/workspace-helper';
-import { connection } from 'next/server';
-import { NextResponse } from 'next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
+import { connection, NextResponse } from 'next/server';
+import { authorizeDocumentsRequest } from '@/lib/documents/authorize';
+import { loadDocumentOwners } from '@/lib/documents/owners';
 import {
   documentCreateSchema,
   hasHierarchyFields,
 } from '@/lib/documents/payload';
 import {
   attachDocumentOwner,
-  type DocumentOwner,
   type WorkspaceDocumentRow,
 } from '@/lib/documents/present';
 import {
@@ -35,39 +24,11 @@ interface Params {
 }
 
 export async function GET(req: Request, { params }: Params) {
-  const supabase = await createClient(req);
   const sbAdmin = await createAdminClient();
-
   const { wsId: id } = await params;
-  const wsId = await normalizeWorkspaceId(id, supabase);
-
-  const { user, authError } = await resolveAuthenticatedSessionUser(supabase);
-
-  if (authError || !user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
-
-  const membership = await verifyWorkspaceMembershipType({
-    wsId: wsId,
-    userId: user.id,
-    supabase: supabase,
-  });
-
-  if (membership.error === 'membership_lookup_failed') {
-    return NextResponse.json(
-      { message: 'Failed to verify workspace access' },
-      { status: 500 }
-    );
-  }
-
-  if (!membership.ok) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-  }
-
-  const permissions = await getPermissions({ wsId, request: req });
-  if (!permissions || permissions.withoutPermission('manage_documents')) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-  }
+  const auth = await authorizeDocumentsRequest(req, id);
+  if ('error' in auth) return auth.error;
+  const { wsId, userId } = auth;
 
   await connection();
   const hierarchyEnabled = await getFeatureFlag(
@@ -103,7 +64,8 @@ export async function GET(req: Request, { params }: Params) {
         .order('id', { ascending: false });
 
       if (search) {
-        query = query.ilike('name', `%${search}%`);
+        // Match the typed text literally rather than as LIKE wildcards.
+        query = query.ilike('name', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
       }
       return query.range(offset, offset + limit - 1);
     }
@@ -129,7 +91,7 @@ export async function GET(req: Request, { params }: Params) {
     seenOwners.add(ownerId);
     ownerIds.push(ownerId);
   }
-  const owners = await loadDocumentOwners(supabase, ownerIds);
+  const owners = await loadDocumentOwners(auth, ownerIds);
   if (owners == null) {
     return NextResponse.json(
       { message: 'Error listing documents' },
@@ -138,7 +100,7 @@ export async function GET(req: Request, { params }: Params) {
   }
 
   return NextResponse.json({
-    data: rows.map((row) => attachDocumentOwner(row, owners, user.id)),
+    data: rows.map((row) => attachDocumentOwner(row, owners, userId)),
     pagination: {
       limit,
       offset,
@@ -147,58 +109,12 @@ export async function GET(req: Request, { params }: Params) {
   });
 }
 
-async function loadDocumentOwners(
-  supabase: SupabaseClient<Database>,
-  ownerIds: string[]
-): Promise<DocumentOwner[] | null> {
-  if (ownerIds.length === 0) return [];
-  // The viewer's session applies profile RLS, so a former member's row is hidden.
-  // The display name is the only profile field this response may carry.
-  const { data, error } = await supabase
-    .from('user_private_details')
-    .select('user_id, full_name')
-    .in('user_id', ownerIds);
-  if (error) {
-    console.error('Error loading document owners:', error.message);
-    return null;
-  }
-  return data ?? [];
-}
-
 export async function POST(req: Request, { params }: Params) {
-  const supabase = await createClient(req);
   const sbAdmin = await createAdminClient();
-
   const { wsId: id } = await params;
-  const wsId = await normalizeWorkspaceId(id, supabase);
-
-  const { user, authError } = await resolveAuthenticatedSessionUser(supabase);
-
-  if (authError || !user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
-
-  const membership = await verifyWorkspaceMembershipType({
-    wsId: wsId,
-    userId: user.id,
-    supabase: supabase,
-  });
-
-  if (membership.error === 'membership_lookup_failed') {
-    return NextResponse.json(
-      { message: 'Failed to verify workspace access' },
-      { status: 500 }
-    );
-  }
-
-  if (!membership.ok) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-  }
-
-  const permissions = await getPermissions({ wsId, request: req });
-  if (!permissions || permissions.withoutPermission('manage_documents')) {
-    return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-  }
+  const auth = await authorizeDocumentsRequest(req, id);
+  if ('error' in auth) return auth.error;
+  const { wsId, userId } = auth;
 
   const parsed = documentCreateSchema.safeParse(
     await req.json().catch(() => undefined)
@@ -222,7 +138,7 @@ export async function POST(req: Request, { params }: Params) {
   const { data: doc, error } = await insertDocumentWithSchemaFallback(
     sbAdmin,
     { ...data, ws_id: wsId },
-    user.id
+    userId
   );
 
   if (error) {

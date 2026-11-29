@@ -33,6 +33,7 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   chat: '/chat',
   cms: '/cms',
   contacts: '/contacts',
+  'docs-app': '/docs',
   drive: '/drive',
   external: '/external',
   finance: '/finance',

@@ -43,6 +43,13 @@ export type CreateWorkspaceDocumentResponse = {
 
 export type GetWorkspaceDocumentResponse = {
   data: WorkspaceDocumentDetail;
+  /** The editor opens the live co-editing room for this document. */
+  realtime?: boolean;
+};
+
+export type WorkspaceDocumentsContext = {
+  ws_id: string;
+  hierarchy: boolean;
 };
 
 export type DeleteWorkspaceDocumentResponse = {
@@ -144,6 +151,17 @@ export function getWorkspaceDocument(
     {
       cache: 'no-store',
     }
+  );
+}
+
+/** Resolves a workspace handle and its Docs settings for a Docs surface. */
+export function getWorkspaceDocumentsContext(
+  workspaceId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<WorkspaceDocumentsContext>(
+    `${workspaceDocumentsPath(workspaceId)}/context`,
+    { cache: 'no-store' }
   );
 }
 

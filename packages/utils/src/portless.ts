@@ -15,6 +15,7 @@ export const TUTURUUU_PORTLESS_APP_ORIGINS = {
   colab: `https://colab.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   contacts: `https://contacts.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   docs: `https://docs.${TUTURUUU_PORTLESS_ROOT_HOST}`,
+  'docs-app': `https://docs-app.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   drive: `https://drive.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   wiki: `https://wiki.${TUTURUUU_PORTLESS_ROOT_HOST}`,
   external: `https://external.${TUTURUUU_PORTLESS_ROOT_HOST}`,

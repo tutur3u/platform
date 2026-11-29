@@ -78,8 +78,8 @@ describe('launchable apps', () => {
     const docs = getLaunchableApp('docs');
 
     expect(documents).toMatchObject({
+      appRoot: 'apps/docs-app',
       category: 'productivity',
-      defaultPath: '/docs',
       productionUrl: 'https://tuturuuu.com',
       title: 'Documents',
     });
@@ -100,6 +100,29 @@ describe('launchable apps', () => {
         workspace: personalWorkspace,
       })
     ).toBe('https://tuturuuu.com/personal/documents');
+  });
+
+  it('opens the Docs satellite once its apex mount is active', () => {
+    const documents = getLaunchableApp('documents')!;
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'docs-app');
+    expect(
+      resolveLaunchableAppUrl({
+        app: documents,
+        environment: 'production',
+        workspace: personalWorkspace,
+      })
+    ).toBe('https://tuturuuu.com/docs/personal');
+    expect(
+      resolveLaunchableAppUrl({ app: documents, environment: 'production' })
+    ).toBe('https://tuturuuu.com/docs/personal');
+    vi.unstubAllEnvs();
+    expect(
+      resolveLaunchableAppUrl({
+        app: documents,
+        environment: 'localhost',
+        workspace: personalWorkspace,
+      })
+    ).toBe('http://localhost:7848/personal');
   });
 
   it('resolves production and Portless hostnames', () => {

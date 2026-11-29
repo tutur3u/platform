@@ -398,7 +398,9 @@ export function createHandler(deps: HandlerDeps) {
     }
     const requestUrl = new URL(request.url);
     const { pathname } = requestUrl;
-    const localizedMount = /^\/(en|vi)\/(finance|wiki)\/?$/u.exec(pathname);
+    const localizedMount = /^\/(en|vi)\/(docs|finance|wiki)\/?$/u.exec(
+      pathname
+    );
     if (
       localizedMount &&
       (request.method === 'GET' || request.method === 'HEAD')
@@ -408,7 +410,7 @@ export function createHandler(deps: HandlerDeps) {
       url.pathname = `/${app}/${locale}`;
       if (mountedAppBinding(new Request(url), env)) {
         return new Response(null, {
-          status: app === 'wiki' ? 308 : 307,
+          status: app === 'finance' ? 307 : 308,
           headers: { Location: url.href, 'Cache-Control': 'no-store' },
         });
       }

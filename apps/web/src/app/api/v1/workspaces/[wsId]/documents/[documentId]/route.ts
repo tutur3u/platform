@@ -1,19 +1,18 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { Database } from '@tuturuuu/types/db';
 import { connection } from 'next/server';
 import { NextResponse } from 'next/server';
 import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
 import { authorizeDocumentsRequest } from '@/lib/documents/authorize';
+import { loadDocumentOwners } from '@/lib/documents/owners';
 import {
   documentPatchSchema,
   hasHierarchyFields,
 } from '@/lib/documents/payload';
 import {
   attachDocumentOwner,
-  type DocumentOwner,
   type WorkspaceDocumentRow,
 } from '@/lib/documents/present';
+import { offerDocsRealtime } from '@/lib/documents/realtime-config';
 import {
   restoreDocumentMetadata,
   selectDocumentsWithSchemaFallback,
@@ -119,9 +118,9 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   const document = restoreDocumentMetadata(row, legacy);
-  const owners = await loadViewerDocumentOwner(
-    auth.supabase,
-    document.owner_id
+  const owners = await loadDocumentOwners(
+    auth,
+    document.owner_id ? [document.owner_id] : []
   );
   if (owners == null) {
     return NextResponse.json(
@@ -132,24 +131,9 @@ export async function GET(request: Request, { params }: Params) {
 
   return NextResponse.json({
     data: attachDocumentOwner(document, owners, auth.userId),
+    // Whether the editor opens this document in the live co-editing room.
+    realtime: await offerDocsRealtime(auth.wsId, documentId),
   });
-}
-
-async function loadViewerDocumentOwner(
-  supabase: SupabaseClient<Database>,
-  ownerId: string | null
-): Promise<DocumentOwner[] | null> {
-  if (!ownerId) return [];
-  const { data, error } = await supabase
-    .from('user_private_details')
-    .select('user_id, full_name')
-    .eq('user_id', ownerId)
-    .maybeSingle();
-  if (error) {
-    console.error('Error loading document owner:', error.message);
-    return null;
-  }
-  return data ? [data] : [];
 }
 
 export async function DELETE(request: Request, { params }: Params) {

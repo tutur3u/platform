@@ -32,6 +32,7 @@ const protectedSurfaces = {
   shortener: ['frontend'],
   contacts: ['frontend'],
   wiki: ['frontend'],
+  'docs-app': ['frontend'],
 } as const;
 
 type ProtectedApp = keyof typeof protectedSurfaces;

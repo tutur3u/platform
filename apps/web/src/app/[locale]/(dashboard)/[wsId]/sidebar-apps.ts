@@ -1,3 +1,4 @@
+import { isAppMounted } from '@tuturuuu/utils/app-mounts';
 import {
   getLaunchableApp,
   type LaunchableAppSlug,
@@ -114,6 +115,10 @@ export function createSidebarAppLinks(
   });
   const icon = (name: Parameters<typeof createDashboardNavigationIcon>[0]) =>
     createDashboardNavigationIcon(name, 'h-5 w-5');
+  const docsMounted = isAppMounted('docs-app');
+  const docsHref = docsMounted
+    ? `/docs/${personalOrWsId}`
+    : `/${personalOrWsId}/documents`;
 
   return [
     {
@@ -160,14 +165,16 @@ export function createSidebarAppLinks(
       disabled: disabled.has('forms'),
     },
     {
-      // Documents lives in the platform; its notes, journal and whiteboards are
-      // part of the same app, so they sit one level down instead of at the root.
+      // Docs is the satellite at /docs once mounted, else Web's Documents
+      // pages. Notes, journal and whiteboards stay one level down.
       id: 'documents',
       appSlug: 'documents',
       title: titles.documents,
-      href: `/${personalOrWsId}/documents`,
+      href: docsHref,
+      external: docsMounted,
       aliases: [
         `/${personalOrWsId}/documents/*`,
+        `/docs/${personalOrWsId}/*`,
         `/${personalOrWsId}/notes/*`,
         `/${personalOrWsId}/personal-journal/*`,
         ...(whiteboardsIsApp ? [] : [`/${personalOrWsId}/whiteboards/*`]),
@@ -181,7 +188,8 @@ export function createSidebarAppLinks(
       children: [
         {
           title: titles.documents,
-          href: `/${personalOrWsId}/documents`,
+          href: docsHref,
+          external: docsMounted,
           icon: icon('FileText'),
         },
         {

@@ -21,7 +21,7 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
     const binding = { fetch };
     const legacyEnv = {
       SUBDOMAIN_REDIRECT_APPS: app,
-      [`APP_${app.toUpperCase()}`]: binding,
+      [`APP_${app.replace(/-/gu, '_').toUpperCase()}`]: binding,
     };
     const apexEnv = {
       PUBLIC_HOST: 'tuturuuu.com',

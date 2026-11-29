@@ -42,3 +42,45 @@ export function getLegacyWikiRedirect(url: URL, method: string) {
   location.pathname = target;
   return location;
 }
+
+/**
+ * `/{locale?}/{ws}/documents/{tail}` to the Docs mount at
+ * `/docs/{locale?}/{ws}/{tail}`. The tail is the document ID, so Web's
+ * public `/documents/{id}` share page never matches.
+ */
+export function docsLegacyRedirectPath(pathname: string): string | null {
+  const segments = pathname.slice(1).split('/');
+  const locale = supportedLocales.includes(segments[0] as Locale)
+    ? segments.shift()
+    : undefined;
+  const [workspace = '', section, ...tail] = segments;
+  if (section !== 'documents') return null;
+  let handle: string;
+  try {
+    handle = decodeURIComponent(workspace).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (!WORKSPACE_HANDLE_REGEX.test(handle) || handle === 'api') return null;
+  return [
+    '',
+    'docs',
+    ...(locale ? [locale] : []),
+    workspace,
+    ...tail.filter((segment, index) => segment || index < tail.length - 1),
+  ].join('/');
+}
+
+export function getLegacyDocsRedirect(url: URL, method: string) {
+  if (
+    (method !== 'GET' && method !== 'HEAD') ||
+    url.origin !== SHARED_APP_ORIGIN ||
+    !isAppMounted('docs-app')
+  )
+    return null;
+  const target = docsLegacyRedirectPath(url.pathname);
+  if (!target) return null;
+  const location = new URL(url);
+  location.pathname = target;
+  return location;
+}

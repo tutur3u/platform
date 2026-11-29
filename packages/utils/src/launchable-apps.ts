@@ -50,10 +50,6 @@ const workspaceRootPath: LaunchableAppWorkspacePathResolver = (workspace) =>
 const workspaceTasksPath: LaunchableAppWorkspacePathResolver = (workspace) =>
   `${workspaceRootPath(workspace)}/tasks`;
 
-const workspaceDocumentsPath: LaunchableAppWorkspacePathResolver = (
-  workspace
-) => `${workspaceRootPath(workspace)}/documents`;
-
 const meetWorkspacePath: LaunchableAppWorkspacePathResolver = (workspace) =>
   `/workspace/${toWorkspaceSlug(workspace.id, {
     personal: Boolean(workspace.personal),
@@ -101,17 +97,17 @@ export const LAUNCHABLE_APPS = [
   },
   {
     aliases: ['Writing', 'Pages', 'Shared documents'],
-    appRoot: 'apps/web',
+    appRoot: 'apps/docs-app',
     category: 'productivity',
-    defaultPath: '/docs',
+    defaultPath: '/personal',
     gatewayBasePath: '/docs',
-    localhostOrigin: 'http://localhost:7803',
-    packageName: '@tuturuuu/web',
-    portlessApp: 'platform',
+    localhostOrigin: 'http://localhost:7848',
+    packageName: '@tuturuuu/docs-app',
+    portlessApp: 'docs-app',
     productionUrl: 'https://tuturuuu.com',
     slug: 'documents',
     title: 'Documents',
-    workspacePathResolver: workspaceDocumentsPath,
+    workspacePathResolver: workspaceRootPath,
   },
   {
     aliases: ['Content', 'CMS'],
@@ -657,17 +653,26 @@ export function resolveLaunchableAppUrl({
 }) {
   const resolvedEnvironment =
     environment === 'auto' ? getAutoEnvironment(currentOrigin) : environment;
-  let origin = getLaunchableAppOrigin(app, {
-    currentOrigin,
-    environment: resolvedEnvironment,
-  });
+  const production = resolvedEnvironment === 'production';
+  // Docs serves production only at tuturuuu.com/docs; Web's Documents pages
+  // stay the target until that mount is active.
+  const docsApp = app.slug === 'documents';
+  const legacyDocs = docsApp && production && !isAppMounted('docs-app');
+  let origin = legacyDocs
+    ? SHARED_APP_ORIGIN
+    : docsApp && production
+      ? getAppProductionBaseUrl('docs-app', app.productionUrl)
+      : getLaunchableAppOrigin(app, {
+          currentOrigin,
+          environment: resolvedEnvironment,
+        });
   let resolvedPath = resolveLaunchableAppPath({
     app,
     path,
     workspace,
     workspacePathResolver,
   });
-  if (app.slug === 'wiki' && resolvedEnvironment === 'production') {
+  if (app.slug === 'wiki' && production) {
     if (!isAppMounted('wiki')) {
       origin = SHARED_APP_ORIGIN;
       resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`;
@@ -675,6 +680,10 @@ export function resolveLaunchableAppUrl({
       // An explicit locale keeps historical handles out of the public share paths.
       resolvedPath = `/en${resolvedPath}`;
     }
+  }
+  if (legacyDocs) {
+    resolvedPath =
+      workspace || path ? `${trimTrailingSlashes(resolvedPath)}/documents` : '/docs';
   }
   const url = new URL(origin);
   url.pathname =

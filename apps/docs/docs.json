@@ -678,6 +678,7 @@
                   "reference/repository/routes/devbox-control",
                   "reference/repository/routes/discord",
                   "reference/repository/routes/docs",
+                  "reference/repository/routes/docs-app",
                   "reference/repository/routes/docs-realtime",
                   "reference/repository/routes/drive",
                   "reference/repository/routes/external",

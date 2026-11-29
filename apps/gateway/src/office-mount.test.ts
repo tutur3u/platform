@@ -109,3 +109,88 @@ describe('Wiki mount', () => {
     }
   });
 });
+
+describe('Docs mount', () => {
+  function docs(admitted = true) {
+    const satellite = vi.fn(async (_request: Request) => new Response('docs'));
+    const web = vi.fn(async (_request: Request) => new Response('web'));
+    vi.stubGlobal('fetch', web);
+    const env: Env = {
+      PUBLIC_HOST: 'tuturuuu.com',
+      ...withWebRest(),
+      ...(admitted && {
+        GATEWAY_MOUNTED_PATHS: '/docs,/docs/*',
+        MOUNT_DOCS: { fetch: satellite },
+      }),
+    };
+    const handle = createHandler({
+      cache: () => ({
+        async match() {
+          return undefined;
+        },
+        async put() {},
+      }),
+      manifest,
+      now: () => 0,
+    });
+    return {
+      satellite,
+      web,
+      request: (path: string) =>
+        handle(new Request(new URL(path, 'https://tuturuuu.com')), env),
+    };
+  }
+
+  it.each([
+    '/docs',
+    '/docs/acme',
+    '/docs/vi/acme/0b6f4a8e-8f0e-4b8f-9d5c-1c2a3b4c5d6e',
+    '/docs/en/personal',
+  ])('dispatches %s to the Docs binding', async (path) => {
+    const t = docs();
+    const suffix = `${path}?search=a%20b&ref=c`;
+    expect((await t.request(suffix)).headers.get('x-gateway-cache')).toBe(
+      'MOUNT'
+    );
+    expect(t.satellite.mock.lastCall?.[0].url).toBe(
+      `https://tuturuuu.com${suffix}`
+    );
+    expect(t.web).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'vi'])(
+    'canonicalizes the %s root alias before dispatch',
+    async (locale) => {
+      const t = docs();
+      const alias = await t.request(`/${locale}/docs?ref=x&ref=y`);
+      expect(alias.status).toBe(308);
+      expect(alias.headers.get('Location')).toBe(
+        `https://tuturuuu.com/docs/${locale}?ref=x&ref=y`
+      );
+      expect(
+        await (await t.request(alias.headers.get('Location')!)).text()
+      ).toBe('docs');
+      expect(t.web).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    '/acme/documents',
+    '/vi/acme/documents/doc-id',
+    '/documents/doc-id',
+    '/api/v1/workspaces/acme/documents',
+    '/api/v1/workspaces/acme/documents/doc-id/realtime',
+    '/docs-team',
+  ])('keeps %s in Web', async (path) => {
+    const t = docs();
+    expect(await (await t.request(path)).text()).toBe('web');
+    expect(t.satellite).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Documents entry in Web until the binding is admitted', async () => {
+    const t = docs(false);
+    for (const path of ['/docs', '/en/docs', '/vi/docs', '/docs/acme']) {
+      expect(await (await t.request(path)).text(), path).toBe('web');
+    }
+  });
+});

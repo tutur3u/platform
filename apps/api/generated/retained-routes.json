@@ -4264,7 +4264,17 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.ts",
-    "sourceSha256": "06ba7af62c5b9af7f9d5026355a1740bbd2816f38630a4249df8df31fe4dbdc7",
+    "sourceSha256": "669db6fdfcbb9b71cf543e0fac5ab7bec4237c18fe35cdd9b55a52f20f6bd57f",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/documents/context",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.ts",
+    "sourceSha256": "d265e8238ac6e6124daa5f5fee4a0cf00f49d357d1377ae1a6cf985c8e291da5",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -4274,7 +4284,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/documents/route.ts",
-    "sourceSha256": "c52f0b1f02c6c3cf31bf53c3922449c52ac42ba774db80864f1de186c4498fba",
+    "sourceSha256": "ac51ab4c9a175cc11872d2f88e83c540991077e82e6ad24a8043d27fcbed788b",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

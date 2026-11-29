@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import type { Database } from '@tuturuuu/types/db';
@@ -9,22 +10,47 @@ import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
+
+/** App session key of the Docs satellite (`apps/docs-app`). */
+export const DOCS_APP_TARGET = 'docs-app';
+
+export type DocumentsRequestAuth = {
+  wsId: string;
+  userId: string;
+  supabase: SupabaseClient<Database>;
+  /**
+   * The request carried a verified Docs app session. Its client bypasses
+   * row-level security, so profile reads scope themselves to the workspace.
+   */
+  appSession: boolean;
+};
+
+const json = (message: string, status: number) => ({
+  error: NextResponse.json({ message }, { status }),
+});
+
+async function resolveDocsAppSession(request: Request) {
+  if (!getAppSessionClaimsFromRequest(request, { targetApp: DOCS_APP_TARGET }))
+    return null;
+  const { resolveSessionAuthContext } = await import('@/lib/api-auth');
+  return resolveSessionAuthContext(request, {
+    allowAppSessionAuth: { targetApp: DOCS_APP_TARGET },
+  });
+}
+
 export async function authorizeDocumentsRequest(
   request: Request,
   wsIdParam: string
-): Promise<
-  | { error: Response }
-  | { wsId: string; userId: string; supabase: SupabaseClient<Database> }
-> {
-  const supabase = await createClient(request);
+): Promise<{ error: Response } | DocumentsRequestAuth> {
+  const docsSession = await resolveDocsAppSession(request);
+  if (docsSession && !docsSession.ok) return json('Unauthorized', 401);
 
-  const { user, authError } = await resolveAuthenticatedSessionUser(supabase);
+  const supabase = docsSession?.supabase ?? (await createClient(request));
+  const { user, authError } = docsSession
+    ? { user: docsSession.user, authError: null }
+    : await resolveAuthenticatedSessionUser(supabase);
 
-  if (authError || !user) {
-    return {
-      error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
-    };
-  }
+  if (authError || !user) return json('Unauthorized', 401);
 
   const wsId = await normalizeWorkspaceId(wsIdParam, supabase);
   const membership = await verifyWorkspaceMembershipType({
@@ -33,27 +59,16 @@ export async function authorizeDocumentsRequest(
     supabase: supabase,
   });
 
-  if (membership.error === 'membership_lookup_failed') {
-    return {
-      error: NextResponse.json(
-        { message: 'Failed to verify workspace access' },
-        { status: 500 }
-      ),
-    };
-  }
+  if (membership.error === 'membership_lookup_failed')
+    return json('Failed to verify workspace access', 500);
 
-  if (!membership.ok) {
-    return {
-      error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
-    };
-  }
+  if (!membership.ok) return json('Forbidden', 403);
 
-  const permissions = await getPermissions({ wsId, request });
-  if (!permissions || permissions.withoutPermission('manage_documents')) {
-    return {
-      error: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
-    };
-  }
+  const permissions = await getPermissions(
+    docsSession ? { wsId, user } : { wsId, request }
+  );
+  if (!permissions || permissions.withoutPermission('manage_documents'))
+    return json('Forbidden', 403);
 
-  return { wsId, userId: user.id, supabase };
+  return { wsId, userId: user.id, supabase, appSession: !!docsSession };
 }

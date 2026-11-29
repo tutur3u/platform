@@ -1,0 +1,88 @@
+/*
+ * Print layout for Tuturuuu Docs. Everything outside the element marked
+ * `data-docs-print-root` is hidden, ancestors are unclipped so long documents
+ * flow across pages, and page breaks avoid splitting headings, code and tables.
+ */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body *:has([data-docs-print-root]) {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  body
+    *:has([data-docs-print-root])
+    > :not(:has([data-docs-print-root])):not([data-docs-print-root]),
+  [data-docs-print-hide],
+  [data-docs-print-root]
+    :has(.ProseMirror)
+    > :not(:has(.ProseMirror)):not(.ProseMirror),
+  [data-docs-print-root] .toggle-details-button {
+    display: none !important;
+  }
+
+  [data-docs-print-root],
+  [data-docs-print-root] * {
+    color: CanvasText !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  [data-docs-print-root] {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  [data-docs-print-root] .ProseMirror {
+    padding: 0 !important;
+  }
+
+  [data-docs-print-root] :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+
+  [data-docs-print-root] :is(pre, blockquote, img, figure, tr, li) {
+    break-inside: avoid;
+  }
+
+  [data-docs-print-root] :is(pre, code, table, th, td) {
+    border-color: GrayText !important;
+  }
+
+  [data-docs-print-root] pre {
+    white-space: pre-wrap;
+    border: 1px solid GrayText;
+    padding: 8px;
+  }
+
+  [data-docs-print-root] thead {
+    display: table-header-group;
+  }
+
+  [data-docs-print-root] a {
+    text-decoration: underline;
+  }
+}

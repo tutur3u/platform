@@ -5,12 +5,39 @@ description: 'Markdown export, import, paste and print for workspace documents.'
 
 ## Scope
 
-Workspace documents in Web appear as **Tuturuuu Docs**. Routes stay under
-`/[wsId]/documents`, access still requires workspace membership and
-`manage_documents`, and content remains TipTap JSON in
-`workspace_documents.content`. Public document pages and other apps are
-unchanged. The list filters by name through `?search=`, matching the typed text
-literally rather than as SQL wildcards.
+Workspace documents appear as **Tuturuuu Docs**. Access requires workspace
+membership and `manage_documents`, and content remains TipTap JSON in
+`workspace_documents.content`. The list filters by name through `?search=`,
+matching the typed text literally rather than as SQL wildcards, in the list
+page and the documents API alike.
+
+## URLs and delivery
+
+Docs is the native satellite `apps/docs-app` (`@tuturuuu/docs-app`, app session
+key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
+`/docs/{locale?}/{wsId}/{documentId}` for the editor, and the same paths on
+`docs-app.tuturuuu.com`. The `docs-app` name keeps `apps/docs` and
+`docs.tuturuuu.com` for developer documentation.
+
+- **Data and access stay in Web.** The satellite reads and writes through
+  `/api/v1/workspaces/{wsId}/documents/**`; `documents/context` resolves the
+  workspace handle and the `ENABLE_DOCUMENT_HIERARCHY` flag, and the document
+  read reports whether the live co-editing room is offered. Web accepts a
+  verified `docs-app` app session on these routes. Under that session, owner
+  names are limited to current members of the workspace.
+- **Denied reads render not-found.** A non-member, a caller without
+  `manage_documents` or a missing document gets the satellite's 404 before any
+  document data renders.
+- **Cutover.** Until the gateway binds `MOUNT_DOCS` for `/docs` and `/docs/*`,
+  `/docs`, `/en/docs` and `/vi/docs` stay on Web's Documents entry and the
+  workspace pages stay at `/[wsId]/documents`. Once `docs-app` is an active app
+  mount, Web answers `GET`/`HEAD` on `/{locale?}/{wsId}/documents/**` with a
+  308 to `/docs/{locale?}/{wsId}/**`, keeping the tail and query, and the
+  gateway sends `/en/docs` and `/vi/docs` to `/docs/en` and `/docs/vi`. The
+  sidebar and app launcher follow the same switch. Web's Documents pages stay
+  as the rollback target until the cutover stabilizes.
+- **Unchanged.** The public reader at `tuturuuu.com/documents/{id}`, share
+  links, notes, journal and whiteboards stay in Web.
 
 ## Markdown export
 
@@ -55,6 +82,13 @@ table rows. Saving as PDF uses the browser's print destination.
 ## Regression coverage
 
 Codec, sanitization and round-trip tests are in
-`apps/web/src/lib/documents/markdown/*.test.ts`. Source tests do not establish
+`packages/docs-core/src/markdown/*.test.ts`, shared by Web and the satellite.
+Admission and not-found mapping are in `apps/docs-app/src/lib/docs-api.test.ts`;
+the Web context and app-session gate in
+`apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.test.ts`;
+owner scoping in `apps/web/src/lib/documents/owners.test.ts`; legacy redirects
+in `apps/web/src/lib/office-legacy-redirect.test.ts`; and gateway routing for
+`/docs`, `/en/docs` and `/vi/docs` in `apps/gateway/src/office-mount.test.ts`
+and `apps/gateway/src/web-family.test.ts`. Source tests do not establish
 browser acceptance; render the list and editor at 390px and 1440px in both
 themes, and check print preview, before release.

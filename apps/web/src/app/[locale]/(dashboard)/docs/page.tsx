@@ -17,10 +17,11 @@ export const metadata: Metadata = {
 };
 
 /**
- * Apex entry for the Documents app (`tuturuuu.com/docs`). It resolves the
- * signed-in user's default workspace and opens its Documents. The workspace
- * deep links (`/<wsId>/documents`) keep working unchanged. Signed-out visitors
- * are normally sent to login by the auth proxy; this is the same fallback.
+ * Web's fallback for `tuturuuu.com/docs`. The gateway sends `/docs`,
+ * `/en/docs` and `/vi/docs` to the Docs satellite (`apps/docs-app`) once its
+ * mount is admitted; until then, and as the rollback target, this page opens
+ * the default workspace's Documents in Web. Signed-out visitors are normally
+ * sent to login by the auth proxy; this is the same fallback.
  */
 export default async function DocumentsAppEntryPage({
   params,

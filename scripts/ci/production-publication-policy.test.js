@@ -38,6 +38,7 @@ const apps = [
   'teach',
   'tools',
   'wiki',
+  'docs-app',
 ];
 test('retired Vercel apps are absent from the production plan', async () => {
   const { productionPublicationHold } =

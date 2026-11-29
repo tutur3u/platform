@@ -10,6 +10,7 @@ const REGISTERED_APPS = [
   'chat',
   'cms',
   'contacts',
+  'docs-app',
   'drive',
   'finance',
   'forms',
@@ -38,6 +39,7 @@ const REGISTERED_APP_TARGETS = {
   chat: 'chat',
   cms: 'cms',
   contacts: 'contacts',
+  'docs-app': 'docs-app',
   drive: 'drive',
   finance: 'finance',
   forms: 'forms',
@@ -441,6 +443,7 @@ const registeredProxyPaths = [
   'apps/track/src/proxy.ts',
   'apps/whiteboards/src/proxy.ts',
   'apps/wiki/src/proxy.ts',
+  'apps/docs-app/src/proxy.ts',
 ];
 
 for (const proxyPath of registeredProxyPaths) {
@@ -460,6 +463,7 @@ const registeredAppConstantPaths = [
   ['apps/contacts/src/constants/common.ts', REGISTERED_APP_TARGETS.contacts],
   ['apps/drive/src/constants/common.ts', REGISTERED_APP_TARGETS.drive],
   ['apps/wiki/src/constants/common.ts', REGISTERED_APP_TARGETS.wiki],
+  ['apps/docs-app/src/constants/common.ts', REGISTERED_APP_TARGETS['docs-app']],
   ['apps/finance/src/constants/common.ts', REGISTERED_APP_TARGETS.finance],
   ['apps/forms/src/constants/common.ts', REGISTERED_APP_TARGETS.forms],
   ['apps/lettin/src/constants/common.ts', REGISTERED_APP_TARGETS.lettin],

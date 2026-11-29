@@ -1,7 +1,7 @@
 import schemaSpec from '../../../../docs-realtime/src/docs-schema.json';
 import { richTextValidationSpec } from '@tuturuuu/ui/text-editor/schema';
 import { describe, expect, it } from 'vitest';
-import { markdownToDocument } from './markdown/from-markdown';
+import { markdownToDocument } from '@tuturuuu/docs-core/markdown';
 import { projectDocsContent, seedDocsContent } from './realtime-content';
 
 describe('Docs realtime seed and JSON projection', () => {

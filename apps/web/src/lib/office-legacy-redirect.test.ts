@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  docsLegacyRedirectPath,
+  getLegacyDocsRedirect,
   getLegacyWikiRedirect,
   wikiLegacyRedirectPath,
 } from './office-legacy-redirect';
@@ -44,6 +46,52 @@ describe('Wiki legacy URLs', () => {
     expect(getLegacyWikiRedirect(url, 'POST')).toBeNull();
     expect(
       getLegacyWikiRedirect(
+        new URL(url.pathname, 'https://other.example'),
+        'GET'
+      )
+    ).toBeNull();
+  });
+});
+
+describe('Docs legacy URLs', () => {
+  it.each([
+    ['/acme/documents', '/docs/acme'],
+    ['/acme/documents/', '/docs/acme'],
+    ['/personal/documents/doc-1', '/docs/personal/doc-1'],
+    ['/vi/acme/documents/doc-1', '/docs/vi/acme/doc-1'],
+    ['/en/acme/documents', '/docs/en/acme'],
+    ['/Acme-Team/documents/doc-1', '/docs/Acme-Team/doc-1'],
+  ])('maps %s to %s', (before, after) => {
+    expect(docsLegacyRedirectPath(before)).toBe(after);
+  });
+
+  it.each([
+    '/documents/doc-1',
+    '/en/documents/doc-1',
+    '/docs',
+    '/vi/docs',
+    '/api/documents',
+    '/api/v1/workspaces/acme/documents',
+    '/acme/notes',
+    '/%e0%a4%a/documents',
+  ])('leaves %s alone', (path) => {
+    expect(docsLegacyRedirectPath(path)).toBeNull();
+  });
+
+  it('redirects GET and HEAD only on the apex while the Docs mount is live', () => {
+    const url = new URL(
+      'https://tuturuuu.com/vi/acme/documents/doc-1?search=a%2Fb&tag=x&tag=y'
+    );
+    expect(getLegacyDocsRedirect(url, 'GET')).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'docs-app');
+    for (const method of ['GET', 'HEAD']) {
+      expect(getLegacyDocsRedirect(url, method)?.href).toBe(
+        'https://tuturuuu.com/docs/vi/acme/doc-1?search=a%2Fb&tag=x&tag=y'
+      );
+    }
+    expect(getLegacyDocsRedirect(url, 'POST')).toBeNull();
+    expect(
+      getLegacyDocsRedirect(
         new URL(url.pathname, 'https://other.example'),
         'GET'
       )

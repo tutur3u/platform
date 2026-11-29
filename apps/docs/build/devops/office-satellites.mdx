@@ -87,7 +87,11 @@ The regression belongs alongside the Documents entry test in
    `src/{router.tsx,start.ts,routeTree.gen.ts}` and `src/routes/*`. Copy
    `src/app/api/build-info/route.ts` and the app-specific
    `cloudflare/auth-redirect.runtime.mjs` fixture before running the
-   codemod. Substitute Wiki's `cloudflare/emitted-worker.fixture.mjs` and
+   codemod. The codemod loads `start-bridge.config.ts` with Node type
+   stripping (Node 22.18 or later) and refuses to overwrite a hand-written
+   runtime file, so run it before copying Wiki's files. Its workflow and
+   artifact script cover only staging; copy Wiki's `production` artifact job
+   and profile-aware Worker name. Substitute Wiki's `cloudflare/emitted-worker.fixture.mjs` and
    `cloudflare/native-built-worker.runtime.mjs` for the codemod's runtime
    launcher. Use the same pinned Miniflare dependency as Wiki. Exercise the
    emitted JavaScript in Workerd with the profile's hosts, local asset bytes,
