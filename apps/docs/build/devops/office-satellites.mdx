@@ -5,13 +5,12 @@ updatedAt: "2026-11-29"
 audience: developers
 ---
 
-Wiki is the reference implementation in `apps/wiki`. Each application
+The Office suite includes Docs, Slides and Sheets. Each application
 serves a locale and workspace after its app mount. Its Worker owns the
 workspace UI, app session and build identity. Web owns the workspace APIs.
 
 | Product | Directory and package | Auth key | Apex base | Subdomain |
 | --- | --- | --- | --- | --- |
-| Wiki | `apps/wiki`, `@tuturuuu/wiki` | `wiki` | `/wiki` | `wiki.tuturuuu.com` |
 | Docs | `apps/docs-app`, `@tuturuuu/docs-app` | `docs-app` | `/docs` | `docs-app.tuturuuu.com` |
 | Slides | `apps/slides`, `@tuturuuu/slides` | `slides` | `/slides` | `slides.tuturuuu.com` |
 | Sheets | `apps/sheets`, `@tuturuuu/sheets` | `sheets` | `/sheets` | `sheets.tuturuuu.com` |
@@ -22,6 +21,14 @@ currently serve Web's Documents entry. Keep that fallback until the gateway
 binds the Docs Worker. Keep the existing `public-docs` family independent.
 The regression belongs alongside the Documents entry test in
 `apps/gateway/src/web-family.test.ts`.
+
+## Tuturuuu Wiki
+
+Tuturuuu Wiki is a separate workspace knowledge base. Its satellite in
+`apps/wiki` (`@tuturuuu/wiki`) uses the `wiki` session audience and serves
+`/wiki` on the apex and `wiki.tuturuuu.com` on its subdomain. Web owns the
+Wiki API and public share routes. The Office satellites follow the same
+Worker and session patterns. See [Tuturuuu Wiki](/platform/features/wiki).
 
 ## Web API authentication
 
@@ -139,7 +146,7 @@ suspension lookup failures stop access before workspace reads.
   additive SQL migration with an exact rollback. Use the Wiki migration
   `20261129212000_wiki_cross_app_token_audience.sql` as the shape. Preserve
   grants and existing audiences, and coordinate the version and target list
-  with the other Office lanes. The app's auth key must be present before its
+  with the other satellite owners. The app's auth key must be present before its
   subdomain handoff is enabled.
 - Add or replace the app entry in `packages/utils/src/launchable-apps.ts`
   and its icon in `packages/satellite/src/components/apps-launcher-icons.ts`.

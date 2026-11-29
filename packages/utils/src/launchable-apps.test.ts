@@ -113,7 +113,7 @@ describe('launchable apps', () => {
 
     expect(documents).toMatchObject({
       appRoot: 'apps/docs-app',
-      category: 'productivity',
+      category: 'office',
       productionUrl: 'https://tuturuuu.com',
       title: 'Documents',
     });
@@ -187,6 +187,15 @@ describe('launchable apps', () => {
     expect(getLaunchableApp('apps')?.category).toBe('miscellaneous');
     expect(getLaunchableApp('cms')?.category).toBe('operations');
     expect(getLaunchableApp('rewise')?.category).toBe('ai');
+    expect(getLaunchableApp('wiki')).toMatchObject({
+      category: 'knowledge',
+      title: 'Tuturuuu Wiki',
+    });
+    expect(
+      LAUNCHABLE_APPS.filter((app) => app.category === 'office').map(
+        (app) => app.slug
+      )
+    ).toEqual(['documents', 'slides', 'sheets']);
     expect(getLaunchableApp('docs')?.category).toBe('miscellaneous');
     expect(getLaunchableApp('tools')?.category).toBe('miscellaneous');
     expect(getLaunchableApp('shortener')?.category).toBe('miscellaneous');

@@ -7,6 +7,7 @@ import { FixedAppBrand } from '@tuturuuu/satellite/fixed-app-brand';
 import { SidebarOverlayLayout as BaseStructure } from '@tuturuuu/satellite/sidebar-structure';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { SidebarWorkspaceSelectSection } from '@tuturuuu/ui/custom/satellite-workspace-section';
+import { getSidebarCategoryLabels } from '@tuturuuu/ui/custom/sidebar-categories';
 import { SidebarFooterActions } from '@tuturuuu/ui/custom/sidebar-footer-actions';
 import { SidebarNavSlide } from '@tuturuuu/ui/custom/sidebar-nav-slide';
 import { restsCollapsed } from '@tuturuuu/ui/custom/sidebar-behavior';
@@ -273,16 +274,7 @@ export function StructureImpl({
   const effectiveNavigationLayout =
     workspaceNavigationLayout ?? accountNavigationLayout ?? null;
   const categoryLabels = useMemo(
-    () => ({
-      ai: t('sidebar_sections.ai'),
-      communication: t('sidebar_sections.communication'),
-      files_content: t('sidebar_sections.files_content'),
-      office: t('sidebar_sections.office'),
-      operations: t('sidebar_sections.operations'),
-      overview: t('sidebar_sections.overview'),
-      productivity: t('sidebar_sections.productivity'),
-      utilities: t('sidebar_sections.utilities'),
-    }),
+    () => getSidebarCategoryLabels((id) => t(`sidebar_sections.${id}`)),
     [t]
   );
   const navigationPreferenceResult = useMemo(

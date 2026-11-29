@@ -385,7 +385,7 @@ export const productionPublicationExemptions = {
   },
   wiki: {
     reason:
-      'Office satellite held for its wave-2 cutover; no planner job calls wiki-cloudflare.yaml',
+      'Tuturuuu Wiki held for its wave-2 cutover; no planner job calls wiki-cloudflare.yaml',
     owner: 'vhpx',
     approvedOn: '2026-11-29',
     source: 'none',

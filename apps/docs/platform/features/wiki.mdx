@@ -33,6 +33,10 @@ Regression coverage: the Playwright journeys `apps/web/e2e/wiki-authoring.noauth
 
 ## Workspace delivery
 
+The launcher and sidebar place Tuturuuu Wiki under **Knowledge Base**.
+Docs, Slides and Sheets appear under **Office**. The launcher registry and
+sidebar category tests cover these assignments.
+
 The Wiki satellite serves the workspace home, spaces, reader, editor and
 history at `https://tuturuuu.com/wiki/{locale?}/{wsId}/…`. The workspace page
 requires a signed-in member and the workspace's `ENABLE_WIKI` flag. Missing,
@@ -48,7 +52,7 @@ Public sharing stays in Web at `/{locale}/wiki/s` and
 `/{locale}/wiki/p/{space-ref}/…`. Web also serves the locale-free public URLs
 and the EduFest prep route. The public reader's grant cookie stays scoped to
 its reader path. The signed-in Wiki Worker shares the apex account session.
-See [Office satellites](/build/devops/office-satellites).
+See [the Wiki satellite runbook](/build/devops/office-satellites#tuturuuu-wiki).
 
 ## Data and authorization
 

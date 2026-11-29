@@ -7,25 +7,26 @@ import type {
 const workspaceRootPath: LaunchableAppWorkspacePathResolver = (workspace) =>
   `/${toWorkspaceSlug(workspace.id, { personal: Boolean(workspace.personal) })}`;
 
-/** Office satellites: Wiki, Slides and Sheets, each opening a workspace root. */
+export const WIKI_LAUNCHABLE_APP = {
+  aliases: ['Knowledge base', 'Handbook'],
+  appRoot: 'apps/wiki',
+  category: 'knowledge',
+  defaultPath: '/personal',
+  localhostOrigin: 'http://localhost:7847',
+  packageName: '@tuturuuu/wiki',
+  portlessApp: 'wiki',
+  productionUrl: 'https://wiki.tuturuuu.com',
+  slug: 'wiki',
+  title: 'Tuturuuu Wiki',
+  workspacePathResolver: workspaceRootPath,
+} as const satisfies LaunchableApp;
+
+/** Slides and Sheets open the workspace root of their Office satellite. */
 export const OFFICE_LAUNCHABLE_APPS = [
-  {
-    aliases: ['Knowledge base', 'Handbook'],
-    appRoot: 'apps/wiki',
-    category: 'productivity',
-    defaultPath: '/personal',
-    localhostOrigin: 'http://localhost:7847',
-    packageName: '@tuturuuu/wiki',
-    portlessApp: 'wiki',
-    productionUrl: 'https://wiki.tuturuuu.com',
-    slug: 'wiki',
-    title: 'Wiki',
-    workspacePathResolver: workspaceRootPath,
-  },
   {
     aliases: ['Presentations', 'Decks'],
     appRoot: 'apps/slides',
-    category: 'productivity',
+    category: 'office',
     defaultPath: '/personal',
     localhostOrigin: 'http://localhost:7849',
     packageName: '@tuturuuu/slides',
@@ -38,7 +39,7 @@ export const OFFICE_LAUNCHABLE_APPS = [
   {
     aliases: ['Spreadsheets', 'Workbooks'],
     appRoot: 'apps/sheets',
-    category: 'productivity',
+    category: 'office',
     defaultPath: '/personal',
     localhostOrigin: 'http://localhost:7850',
     packageName: '@tuturuuu/sheets',
@@ -51,7 +52,7 @@ export const OFFICE_LAUNCHABLE_APPS = [
 ] as const satisfies readonly LaunchableApp[];
 
 /**
- * Web workspace segments that serve an Office app until its apex mount is
+ * Web workspace segments that serve a satellite app until its apex mount is
  * active; production links open there instead of an unadmitted subdomain.
  */
 export const LEGACY_WEB_APP_SEGMENTS: Partial<Record<string, string>> = {

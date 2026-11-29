@@ -24,4 +24,4 @@ ttr resources run -- bun run --cwd apps/wiki test
 `VITE_WIKI_NATIVE_PROFILE=staging` and serves `wiki.tutur3u.com`. The production
 profile admits the subdomain and the apex mount. The deployment config uses the
 `ASSETS` binding. Use the auth env names from the
-[Office satellite runbook](../docs/build/devops/office-satellites.mdx).
+[Tuturuuu Wiki satellite runbook](../docs/build/devops/office-satellites.mdx#tuturuuu-wiki).

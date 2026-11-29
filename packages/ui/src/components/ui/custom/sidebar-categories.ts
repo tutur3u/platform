@@ -22,7 +22,13 @@ export const SIDEBAR_CATEGORIES = [
   {
     id: 'office',
     collapsible: true,
-    itemIds: ['documents', 'wiki', 'slides', 'sheets'],
+    itemIds: ['documents', 'slides', 'sheets'],
+    showLabel: true,
+  },
+  {
+    id: 'knowledge',
+    collapsible: true,
+    itemIds: ['wiki'],
     showLabel: true,
   },
   {
@@ -58,6 +64,14 @@ export const SIDEBAR_CATEGORIES = [
 ] as const;
 
 export type SidebarCategoryId = (typeof SIDEBAR_CATEGORIES)[number]['id'];
+
+export function getSidebarCategoryLabels(
+  translate: (id: SidebarCategoryId) => string
+) {
+  return Object.fromEntries(
+    SIDEBAR_CATEGORIES.map(({ id }) => [id, translate(id)])
+  );
+}
 
 export const SIDEBAR_FALLBACK_CATEGORY: SidebarCategoryId = 'utilities';
 

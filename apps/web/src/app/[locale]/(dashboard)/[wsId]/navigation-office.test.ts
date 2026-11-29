@@ -139,7 +139,12 @@ describe('Office navigation entries (Slides and Sheets)', () => {
       id: 'slides',
       title: 'office-workspace.slides.title',
       href: `/${personalOrWsId}/office/slides`,
-      aliases: [`/${personalOrWsId}/office/slides/*`],
+      aliases: [
+        `/${personalOrWsId}/office/slides/*`,
+        `/slides/${personalOrWsId}/*`,
+      ],
+      appSlug: 'slides',
+      external: false,
       icon: {
         kind: 'dashboard-navigation-icon',
         name: 'ScreenShare',
@@ -160,7 +165,12 @@ describe('Office navigation entries (Slides and Sheets)', () => {
       id: 'sheets',
       title: 'office-workspace.sheet.title',
       href: `/${personalOrWsId}/office/sheets`,
-      aliases: [`/${personalOrWsId}/office/sheets/*`],
+      aliases: [
+        `/${personalOrWsId}/office/sheets/*`,
+        `/sheets/${personalOrWsId}/*`,
+      ],
+      appSlug: 'sheets',
+      external: false,
       icon: {
         kind: 'dashboard-navigation-icon',
         name: 'LayoutList',
@@ -180,11 +190,11 @@ describe('Office navigation entries (Slides and Sheets)', () => {
     });
     expect(findLink(personal, 'slides')).toMatchObject({
       href: '/personal/office/slides',
-      aliases: ['/personal/office/slides/*'],
+      aliases: ['/personal/office/slides/*', '/slides/personal/*'],
     });
     expect(findLink(personal, 'sheets')).toMatchObject({
       href: '/personal/office/sheets',
-      aliases: ['/personal/office/sheets/*'],
+      aliases: ['/personal/office/sheets/*', '/sheets/personal/*'],
     });
 
     const aiOnly = await loadNavigation({
@@ -213,9 +223,7 @@ describe('Office navigation entries (Slides and Sheets)', () => {
     const officeCategory = SIDEBAR_CATEGORIES.find(
       (category) => category.id === 'office'
     );
-    expect(officeCategory?.itemIds).toEqual(
-      expect.arrayContaining(['documents', 'wiki', 'slides', 'sheets'])
-    );
+    expect(officeCategory?.itemIds).toEqual(['documents', 'slides', 'sheets']);
 
     const links = await loadNavigation({
       secrets: { ENABLE_SLIDES: 'true', ENABLE_SHEETS: 'true' },

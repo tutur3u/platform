@@ -576,7 +576,7 @@
       "family": "workspace-secret",
       "kind": "workspace-gate",
       "scope": "workspace",
-      "description": "Enables the workspace Wiki section and its API.",
+      "description": "Enables the Tuturuuu Wiki knowledge base and its workspace API.",
       "owner": "wiki",
       "createdAt": "2026-11-29",
       "apps": ["web"],

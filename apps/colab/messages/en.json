@@ -162,8 +162,10 @@
     "app_access_unavailable": "Access unavailable",
     "app_categories": {
       "ai": "AI",
+      "knowledge": "Knowledge Base",
       "learning": "Learning",
       "miscellaneous": "More",
+      "office": "Office",
       "operations": "Operations",
       "productivity": "Productivity"
     },
@@ -239,7 +241,7 @@
       "tools": "Tools",
       "track": "Track",
       "whiteboards": "Whiteboards",
-      "wiki": "Wiki"
+      "wiki": "Tuturuuu Wiki"
     },
     "apps": "Apps",
     "apps_count": "{count, plural, one {# app} other {# apps}}",

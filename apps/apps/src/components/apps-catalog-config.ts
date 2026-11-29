@@ -63,6 +63,12 @@ export const APP_ICONS: Partial<Record<LaunchableAppSlug, LucideIcon>> = {
   whiteboards: PencilRuler,
 };
 
+const PRODUCT_CATEGORY_TONE = {
+  dot: 'bg-primary',
+  icon: 'border-border bg-accent text-accent-foreground',
+  surface: 'hover:border-ring hover:bg-accent/40',
+};
+
 export const CATEGORY_TONES: Record<
   LaunchableAppCategory,
   { dot: string; icon: string; surface: string }
@@ -72,6 +78,8 @@ export const CATEGORY_TONES: Record<
     icon: 'border-dynamic-cyan/30 bg-dynamic-cyan/10 text-dynamic-cyan',
     surface: 'hover:border-dynamic-cyan/30 hover:bg-dynamic-cyan/[0.035]',
   },
+  knowledge: PRODUCT_CATEGORY_TONE,
+  office: PRODUCT_CATEGORY_TONE,
   learning: {
     dot: 'bg-dynamic-orange',
     icon: 'border-dynamic-orange/30 bg-dynamic-orange/10 text-dynamic-orange',

@@ -27,6 +27,8 @@ export type ShowcaseCategory = LaunchableAppCategory;
 
 export const SHOWCASE_CATEGORY_LABELS: Record<ShowcaseCategory, string> = {
   productivity: 'Productivity',
+  office: 'Office',
+  knowledge: 'Knowledge Base',
   operations: 'Operations',
   learning: 'Learning',
   ai: 'AI',
@@ -77,6 +79,9 @@ const SUMMARIES: Record<LaunchableAppSlug | 'roadmap', string> = {
   parley: 'Scenario training and roleplay.',
   whiteboards:
     'Sketch, diagram and brainstorm together on real-time whiteboards.',
+  sheets: 'Build and calculate workspace spreadsheets.',
+  slides: 'Create and present workspace decks.',
+  wiki: 'Find and share knowledge in your workspace.',
   roadmap: 'What is shipping next across Tuturuuu.',
 };
 

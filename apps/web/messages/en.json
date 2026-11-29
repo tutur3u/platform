@@ -4785,8 +4785,10 @@
       "content": "Content",
       "core": "Core",
       "developer": "Developer",
+      "knowledge": "Knowledge Base",
       "learning": "Learning",
       "miscellaneous": "Miscellaneous",
+      "office": "Office",
       "operations": "Operations",
       "productivity": "Productivity"
     },
@@ -4796,8 +4798,10 @@
       "content": "Content apps for publishing, files, and delivery.",
       "core": "Core entrypoints for the Tuturuuu workspace platform.",
       "developer": "Developer utilities, gateways, and technical tools.",
+      "knowledge": "Find and share workspace knowledge.",
       "learning": "Learning apps for courses, practice, and teaching.",
       "miscellaneous": "Miscellaneous apps for docs, utilities, and public shortcuts.",
+      "office": "Create documents, spreadsheets, and presentations.",
       "operations": "Operations apps for money, inventory, and commerce.",
       "productivity": "Productivity apps for schedule, tasks, messages, and meetings."
     },
@@ -4874,7 +4878,7 @@
       "tools": "Tools",
       "track": "Track",
       "whiteboards": "Whiteboards",
-      "wiki": "Wiki"
+      "wiki": "Tuturuuu Wiki"
     },
     "apps": "Apps",
     "apps_count": "{count, plural, one {# app} other {# apps}}",
@@ -5117,7 +5121,7 @@
       "tools": "Tools",
       "track": "Track",
       "vault-witness": "Vault Witness",
-      "wiki": "Wiki",
+      "wiki": "Tuturuuu Wiki",
       "worlds": "Worlds"
     },
     "categories": {
@@ -18753,6 +18757,7 @@
     "ai": "AI",
     "communication": "Communication",
     "files_content": "Files & Content",
+    "knowledge": "Knowledge Base",
     "office": "Office",
     "operations": "Finance & Operations",
     "overview": "Overview",
@@ -23302,7 +23307,7 @@
       "taken": "A page already uses this path.",
       "title": "Move {title}"
     },
-    "nav_title": "Wiki",
+    "nav_title": "Tuturuuu Wiki",
     "new_space": {
       "cancel": "Cancel",
       "create": "Create space",

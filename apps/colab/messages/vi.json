@@ -162,8 +162,10 @@
     "app_access_unavailable": "Chưa thể kiểm tra quyền truy cập",
     "app_categories": {
       "ai": "AI",
+      "knowledge": "Kho tri thức",
       "learning": "Học tập",
       "miscellaneous": "Khác",
+      "office": "Office",
       "operations": "Vận hành",
       "productivity": "Năng suất"
     },
@@ -239,7 +241,7 @@
       "tools": "Công cụ",
       "track": "Theo dõi",
       "whiteboards": "Bảng trắng",
-      "wiki": "Wiki"
+      "wiki": "Tuturuuu Wiki"
     },
     "apps": "Ứng dụng",
     "apps_count": "{count, plural, one {# ứng dụng} other {# ứng dụng}}",

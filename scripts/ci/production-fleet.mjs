@@ -102,7 +102,7 @@ export const PRODUCTION_FLEET = {
   drive: held('native Switch cutover', 'Drive /drive lead'),
   contacts: held('wave-2 cutover', 'Contacts owner'),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
-  wiki: held('wave-2 cutover', 'Office program'),
+  wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),
   'docs-app': held('wave-2 cutover', 'Office program'),
   slides: held('wave-2 cutover', 'Office program'),
   sheets: held('wave-2 cutover', 'Office program'),

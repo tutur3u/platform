@@ -9,11 +9,14 @@ import { mountedDocsTarget } from './launchable-docs-target';
 import {
   LEGACY_WEB_APP_SEGMENTS,
   OFFICE_LAUNCHABLE_APPS,
+  WIKI_LAUNCHABLE_APP,
 } from './launchable-apps-office';
 import { getTuturuuuPortlessAppOrigin } from './portless';
 
 export const LAUNCHABLE_APP_CATEGORIES = [
   'productivity',
+  'office',
+  'knowledge',
   'operations',
   'learning',
   'ai',
@@ -103,7 +106,7 @@ export const LAUNCHABLE_APPS = [
   {
     aliases: ['Writing', 'Pages', 'Shared documents'],
     appRoot: 'apps/docs-app',
-    category: 'productivity',
+    category: 'office',
     defaultPath: '/personal',
     gatewayBasePath: '/docs',
     localhostOrigin: 'http://localhost:7848',
@@ -464,6 +467,7 @@ export const LAUNCHABLE_APPS = [
     slug: 'parley',
     title: 'Parley',
   },
+  WIKI_LAUNCHABLE_APP,
   ...OFFICE_LAUNCHABLE_APPS,
 ] as const satisfies readonly LaunchableApp[];
 

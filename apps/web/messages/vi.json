@@ -4785,8 +4785,10 @@
       "content": "Nội dung",
       "core": "Cốt lõi",
       "developer": "Lập trình",
+      "knowledge": "Kho tri thức",
       "learning": "Học tập",
       "miscellaneous": "Khác",
+      "office": "Office",
       "operations": "Vận hành",
       "productivity": "Năng suất"
     },
@@ -4796,8 +4798,10 @@
       "content": "Ứng dụng nội dung cho xuất bản, tệp và phân phối.",
       "core": "Điểm vào cốt lõi cho nền tảng workspace Tuturuuu.",
       "developer": "Tiện ích lập trình, gateway và công cụ kỹ thuật.",
+      "knowledge": "Tìm kiếm và chia sẻ tri thức của không gian làm việc.",
       "learning": "Ứng dụng học tập cho khóa học, luyện tập và giảng dạy.",
       "miscellaneous": "Ứng dụng khác cho tài liệu, tiện ích và lối tắt công khai.",
+      "office": "Tạo tài liệu, bảng tính và bài trình chiếu.",
       "operations": "Ứng dụng vận hành cho tài chính, kho hàng và thương mại.",
       "productivity": "Ứng dụng năng suất cho lịch, tác vụ, tin nhắn và họp."
     },
@@ -4874,7 +4878,7 @@
       "tools": "Công cụ",
       "track": "Theo dõi",
       "whiteboards": "Bảng trắng",
-      "wiki": "Wiki"
+      "wiki": "Tuturuuu Wiki"
     },
     "apps": "Ứng dụng",
     "apps_count": "{count, plural, one {# ứng dụng} other {# ứng dụng}}",
@@ -5117,7 +5121,7 @@
       "tools": "Công cụ",
       "track": "Theo dõi thời gian",
       "vault-witness": "Vault Witness",
-      "wiki": "Wiki",
+      "wiki": "Tuturuuu Wiki",
       "worlds": "Worlds"
     },
     "categories": {
@@ -18760,6 +18764,7 @@
     "ai": "AI",
     "communication": "Giao tiếp",
     "files_content": "Tệp & Nội dung",
+    "knowledge": "Kho tri thức",
     "office": "Văn phòng",
     "operations": "Tài chính & Vận hành",
     "overview": "Tổng quan",
@@ -23309,7 +23314,7 @@
       "taken": "Đã có trang dùng đường dẫn này.",
       "title": "Chuyển {title}"
     },
-    "nav_title": "Wiki",
+    "nav_title": "Tuturuuu Wiki",
     "new_space": {
       "cancel": "Hủy",
       "create": "Tạo không gian",

@@ -108,7 +108,7 @@ export function evaluateRootHosts(worker, config, profileHosts = []) {
 function profileRootHosts(app) {
   const directory = join(appsDir, app, 'cloudflare');
   if (!existsSync(directory)) return [];
-  // Office satellites select their hosts in cloudflare/profile.ts
+  // Native satellites can select their hosts in cloudflare/profile.ts
   // (`host: production ? '<production>' : '<staging>'`).
   const profileHost = read(join(directory, 'profile.ts')).match(
     /host:\s*production\s*\?\s*'([^']+)'/u

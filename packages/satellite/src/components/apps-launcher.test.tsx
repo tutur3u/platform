@@ -175,6 +175,8 @@ describe('AppsLauncherDialog', () => {
     }
     expect(sectionHeadings()).toEqual([
       'Productivity',
+      'Office',
+      'Knowledge Base',
       'Operations',
       'Learning',
       'AI',

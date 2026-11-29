@@ -18,6 +18,7 @@ describe('sidebar categories', () => {
       'overview',
       'productivity',
       'office',
+      'knowledge',
       'communication',
       'operations',
       'files_content',
@@ -32,7 +33,7 @@ describe('sidebar categories', () => {
 
   it('files each app under its category in a sensible order', () => {
     expect(getSidebarCategory('documents')).toBe('office');
-    expect(getSidebarCategory('wiki')).toBe('office');
+    expect(getSidebarCategory('wiki')).toBe('knowledge');
     expect(getSidebarCategory('time_tracker')).toBe('productivity');
     expect(getSidebarCategory('mail')).toBe('communication');
     expect(getSidebarCategory('chat')).toBe('communication');
@@ -47,7 +48,7 @@ describe('sidebar categories', () => {
       getSidebarItemRank('time_tracker')
     );
     expect(getSidebarItemRank('documents')).toBeLessThan(
-      getSidebarItemRank('wiki')
+      getSidebarItemRank('slides')
     );
   });
 

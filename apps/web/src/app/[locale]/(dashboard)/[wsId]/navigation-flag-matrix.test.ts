@@ -60,6 +60,7 @@ const categoryLabels = {
   ai: 'AI',
   communication: 'Communication',
   files_content: 'Files & Content',
+  knowledge: 'Knowledge Base',
   office: 'Office',
   operations: 'Operations',
   overview: 'Overview',
@@ -139,14 +140,17 @@ function findById(links: DashboardNavigationLink[], id: string) {
   return links.find((link) => link.id === id);
 }
 
-function officeSectionItems(links: DashboardNavigationLink[]) {
+function sectionItems(
+  links: DashboardNavigationLink[],
+  sectionId: 'office' | 'knowledge'
+) {
   const laidOut = applySidebarNavigationPreferences(
     links as unknown as NavLink[],
     null,
     { categoryLabels }
   );
   return laidOut.links.filter(
-    (link): link is NavLink => link?.sectionId === 'office'
+    (link): link is NavLink => link?.sectionId === sectionId
   );
 }
 
@@ -175,7 +179,9 @@ describe('Dashboard navigation flag and permission matrix', () => {
         id: 'wiki',
         title: 'wiki.nav_title',
         href: '/team-slug/wiki',
-        aliases: ['/team-slug/wiki/*'],
+        aliases: ['/team-slug/wiki/*', '/wiki/team-slug/*'],
+        appSlug: 'wiki',
+        external: false,
         icon: {
           className: 'h-5 w-5',
           kind: 'dashboard-navigation-icon',
@@ -207,6 +213,7 @@ describe('Dashboard navigation flag and permission matrix', () => {
         href: '/personal/documents',
         aliases: [
           '/personal/documents/*',
+          '/docs/personal/*',
           '/personal/notes/*',
           '/personal/personal-journal/*',
         ],
@@ -279,12 +286,16 @@ describe('Dashboard navigation flag and permission matrix', () => {
   });
 
   describe('Office sidebar section', () => {
-    it('groups documents before wiki under office when both are enabled', async () => {
-      const office = officeSectionItems(
-        await loadVisibleNavigation({ secrets: { ENABLE_WIKI: 'true' } })
-      );
-      expect(office.map((item) => item.id)).toEqual(['documents', 'wiki']);
-      expect(office.every((item) => item.sectionLabel === 'Office')).toBe(true);
+    it('groups Docs under Office and Wiki under Knowledge Base', async () => {
+      const links = await loadVisibleNavigation({
+        secrets: { ENABLE_WIKI: 'true' },
+      });
+      const office = sectionItems(links, 'office');
+      const knowledge = sectionItems(links, 'knowledge');
+      expect(office.map((item) => item.id)).toEqual(['documents']);
+      expect(office[0]?.sectionLabel).toBe('Office');
+      expect(knowledge.map((item) => item.id)).toEqual(['wiki']);
+      expect(knowledge[0]?.sectionLabel).toBe('Knowledge Base');
     });
 
     it.each<[string, MatrixOptions, string[]]>([
@@ -294,12 +305,12 @@ describe('Dashboard navigation flag and permission matrix', () => {
         ['documents'],
       ],
       [
-        'only wiki when manage_documents is denied',
+        'no Office links when manage_documents is denied',
         {
           secrets: { ENABLE_WIKI: 'true' },
           deniedPermissions: ['manage_documents'],
         },
-        ['wiki'],
+        [],
       ],
       [
         'no office section when ENABLE_AI_ONLY is true',
@@ -307,7 +318,10 @@ describe('Dashboard navigation flag and permission matrix', () => {
         [],
       ],
     ])('renders %s', async (_label, options, expectedIds) => {
-      const office = officeSectionItems(await loadVisibleNavigation(options));
+      const office = sectionItems(
+        await loadVisibleNavigation(options),
+        'office'
+      );
       expect(office.map((item) => item.id)).toEqual(expectedIds);
     });
   });
