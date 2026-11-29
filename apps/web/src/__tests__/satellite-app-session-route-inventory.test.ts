@@ -111,6 +111,8 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-call/[meetingId]/token/route.ts',
   // Read-only room policy is signed against Meet's Cloudflare Durable Object.
   'apps/meet/src/app/api/meet-call/[meetingId]/state/route.ts',
+  // Admitted participants can read the room's tier and included features.
+  'apps/meet/src/app/api/meet-call/[meetingId]/workspace-tier/route.ts',
   // Host-only public projection policy is persisted in the Meet room Durable Object.
   'apps/meet/src/app/api/meet-call/[meetingId]/public-info/route.ts',
   // Account-free guest join: host opt-in, plan check and per-room rate limit in
