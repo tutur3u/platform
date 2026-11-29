@@ -9,6 +9,7 @@ import { expect, test } from 'vitest';
 import { productionServingTopology } from '../../../tuturuuu.ci.ts';
 import { resolvePublicFetchDestination } from '../src/public-fetch/destination';
 import {
+  aliasCases,
   fixturePlugin,
   fixtureResponse,
   origin,
@@ -110,6 +111,12 @@ function workerEntry(app) {
       headers: {}, maxRedirects: 1, maxBytes: 8, timeoutMs: 3500, ...overrides,
     });
     const probes = {
+      ...Object.fromEntries(${JSON.stringify(aliasCases)}.map(([name, host, blockPlatformHosts]) =>
+        [name, async () => (await resolvePublicFetchDestination(
+          new URL('https://' + host), { errors, blockPlatformHosts },
+          { signal: AbortSignal.timeout(3500) }
+        )).length]
+      )),
       ...Object.fromEntries(${JSON.stringify(ipOptionsCases)}.map(([name, address, resolvedIpOptions]) =>
         [name, () => resolvePublicFetchDestination(
           new URL(origin),
@@ -290,6 +297,14 @@ test.each(platforms)(
 
     try {
       const expected = {
+        ...Object.fromEntries(
+          aliasCases.map(([name, , , allowed]) => [
+            name,
+            allowed
+              ? { value: 2 }
+              : { error: validationErrors.dns, cause: 'Blocked DNS alias' },
+          ])
+        ),
         ...Object.fromEntries(
           ipOptionsCases.map(([name, address, , allowed]) => [
             name,

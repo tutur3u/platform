@@ -65,6 +65,23 @@ export const fixturePlugin = {
   },
 };
 
+export const aliasCases = [
+  ['publicAlias', 'public-alias.example.com', true, true],
+  ['platformAliasBlocked', 'platform-alias.example.com', true, false],
+  ['platformAliasPermitted', 'platform-alias.example.com', false, true],
+  ['localAliasBlocked', 'local-alias.example.com', false, false],
+];
+
+const dnsAliasTargets = {
+  A: {
+    'local-alias.example.com': ['LocalHost.'],
+    'public-alias.example.com': ['ttr.gg.example.com.'],
+  },
+  AAAA: {
+    'platform-alias.example.com': ['edge.example.com.', 'App.TtR.gG.'],
+  },
+};
+
 export async function fixtureResponse(request, seen) {
   const url = new URL(request.url);
   if (url.origin === 'https://cloudflare-dns.com') {
@@ -89,10 +106,17 @@ export async function fixtureResponse(request, seen) {
         : name === 'invalid-dns.example.com'
           ? 'malformed'
           : '2606:4700:4700::1111';
+    const aliases = dnsAliasTargets[type][name] ?? [];
     return Response.json({
       Status: 0,
       TC: false,
-      Answer: [{ type: ipv4 ? 1 : 28, data }],
+      Answer: [
+        ...(dnsAliasTargets[type][name] ?? []).map((data) => ({
+          type: 5,
+          data,
+        })),
+        { type: ipv4 ? 1 : 28, data },
+      ],
     });
   }
   seen.push(url.pathname);
