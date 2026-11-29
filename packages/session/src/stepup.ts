@@ -35,3 +35,8 @@ export {
   type StepUpVerifyOptions,
   verifyStepUpProof,
 } from './stepup/verify-proof';
+export {
+  deriveVaultChallenge,
+  VAULT_ORIGIN,
+  VAULT_RP_ID,
+} from './stepup/vault-challenge';
