@@ -86,6 +86,8 @@ export default defineConfig({
       CHATGPT_FILES:
         (!family || family === 'api-ops') &&
         bindings.r2({ name: 'tuturuuu-web-chatgpt-files' }),
+      MEET_CLASSROOM_LIMITS_ENABLED: bindings.text('true'),
+      MEET_PAID_TIER_HOSTING_ENABLED: bindings.text('true'),
       NATIVE_INTEGRITY_STORE: bindings.text('abuse-guard'),
       APP_COORDINATION_TOKEN_DISABLE_SUPABASE_FALLBACK: bindings.text('1'),
       // Client IP comes only from cf-connecting-ip.

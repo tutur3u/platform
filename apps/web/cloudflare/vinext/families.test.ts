@@ -59,6 +59,36 @@ describe('vinext route families', () => {
     expect(keep).toContain('api/v1/product-feedback/route.ts');
   });
 
+  it('enables Meet hosting and classroom policy on Workers serving the gated routes', async () => {
+    const families = new Set(['']);
+    for (const route of [
+      'api/v1/workspaces/[wsId]/meetings/route.ts',
+      'api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token/route.ts',
+      'api/v1/integrations/upskii/live-class/route.ts',
+      '[locale]/(auth)/integrations/upskii/live-class-permission/page.tsx',
+    ]) {
+      const owners = plans.filter(({ keep }) => keep.includes(route));
+      expect(owners.length, route).toBeGreaterThan(0);
+      for (const { family } of owners) families.add(family);
+    }
+
+    try {
+      for (const family of families) {
+        vi.resetModules();
+        vi.stubEnv('WEB_VINEXT_FAMILY', family);
+        const { default: config } = await import('../../cloudflare.config');
+        expect(config.worker, family || 'unsplit').toMatchObject({
+          env: {
+            MEET_CLASSROOM_LIMITS_ENABLED: { type: 'text', value: 'true' },
+            MEET_PAID_TIER_HOSTING_ENABLED: { type: 'text', value: 'true' },
+          },
+        });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('serves the ChatGPT credential routes from api-ops', () => {
     expect(config.nodeOnly).toEqual([]);
     const { keep } = planVinextPrune('api-ops');
