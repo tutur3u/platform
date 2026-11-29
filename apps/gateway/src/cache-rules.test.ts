@@ -56,6 +56,16 @@ describe('bypassReason', () => {
     expect(reason('/about', { headers: { range: 'bytes=0-9' } })).toBe('range');
   });
 
+  it('lets static assets ignore session cookies but not Authorization', () => {
+    const path = '/_next/static/a.js';
+    expect(
+      reason(path, { headers: { cookie: 'sb-x-auth-token=1' } })
+    ).toBeNull();
+    expect(reason(path, { headers: { authorization: 'Bearer x' } })).toBe(
+      'authorization'
+    );
+  });
+
   it('keeps public Marketing assets cacheable in the absence of Authorization', () => {
     const path = '/assets/a.js';
     expect(
