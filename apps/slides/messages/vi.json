@@ -49,6 +49,9 @@
     "will_sign_in_as": "Sẽ đăng nhập với tên người dùng",
     "with_password": "Với mật khẩu"
   },
+  "office_sheets": {
+    "circular_reference": "Vòng lặp tham chiếu"
+  },
   "office-api": {
     "folder_not_empty": "Hãy di chuyển hoặc lưu trữ các mục trong thư mục trước khi lưu trữ thư mục.",
     "forbidden": "Bạn không có quyền thực hiện thao tác này.",
@@ -216,8 +219,5 @@
       "description": "Trình chỉnh sửa chưa hỗ trợ phiên bản nội dung này.",
       "title": "Không thể mở tệp này"
     }
-  },
-  "office_sheets": {
-    "circular_reference": "Vòng lặp tham chiếu"
   }
 }

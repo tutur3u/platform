@@ -1,28 +1,4 @@
 {
-  "account-integrations": {
-    "browse_all": "Browse all integrations",
-    "calendar": "Calendar",
-    "calendar_description": "Google Calendar and Outlook Calendar",
-    "coming_soon": "Coming soon",
-    "description": "Services connected to your account",
-    "mail": "Mail",
-    "mail_description": "Gmail and Outlook Mail",
-    "manage": "Manage",
-    "manage_label": "Manage {name}",
-    "title": "Integrations",
-    "upskii": "Upskii",
-    "upskii_description": "Your classes, lessons and assessments",
-    "cancel": "Cancel",
-    "connect": "Connect",
-    "connected": "Connected",
-    "disconnect": "Disconnect",
-    "retry": "Retry",
-    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
-    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
-    "upskii_disconnect_title": "Disconnect Upskii?",
-    "upskii_disconnected": "Upskii disconnected",
-    "upskii_linked_as": "Linked to {email}"
-  },
   "account_switcher": {
     "account_added_error": "Failed to add account",
     "account_added_success": "Account added successfully!",
@@ -73,6 +49,9 @@
     "switch_failed_description": "This account has been removed. Please add it again to continue using it.",
     "unknown_user": "Unknown User"
   },
+  "ai_chat": {
+    "incorrect": "incorrect"
+  },
   "ai-credits": {
     "beta": "Beta",
     "error_credits_exhausted": "Monthly AI credits used up. Upgrade your plan for more. Credit top-up coming soon.",
@@ -86,9 +65,6 @@
     "tier_label": "{tier} plan",
     "title": "AI Credits",
     "usage_tooltip": "{used} / {total} credits used this month"
-  },
-  "ai_chat": {
-    "incorrect": "incorrect"
   },
   "approvals": {
     "actions": {
@@ -1167,9 +1143,6 @@
       "task_link": "Task: {name}"
     }
   },
-  "calendar-sidebar": {
-    "ready": "Ready"
-  },
   "calendar_category_reorder_pilot": {
     "cancel": "Returned {label} to position {position} of {total}.",
     "drop": "Dropped {label} at position {position} of {total}.",
@@ -1178,6 +1151,9 @@
     "invalid": "Category names must be unique and nonempty to reorder.",
     "label": "Category order",
     "move": "{label}, position {position} of {total}."
+  },
+  "calendar-sidebar": {
+    "ready": "Ready"
   },
   "chat": {
     "accept_friend": "Accept",
@@ -4032,19 +4008,6 @@
     "undeliverable": "Undeliverable",
     "view_post": "View Post"
   },
-  "public_profile": {
-    "copyFailed": "The link could not be copied. Select it below to copy manually.",
-    "copyLink": "Copy public profile link",
-    "description": "Public Tuturuuu profile.",
-    "edit_profile": "Edit profile",
-    "linkCopied": "Public link copied.",
-    "load_failed": "Your profile could not be loaded. Try again later.",
-    "manualCopyLink": "Public profile link",
-    "no_username": "Choose a username in Profile to get a public profile link.",
-    "tab_description": "See your profile as others see it and share its link.",
-    "tab_label": "Public profile",
-    "title": "Tuturuuu profile"
-  },
   "qr": {
     "image_upload": {
       "browse": "browse files",
@@ -5122,6 +5085,151 @@
       "name": "Folder name"
     }
   },
+  "task_project_detail": {
+    "common": {
+      "untitled_list": "Untitled List"
+    },
+    "configuration": {
+      "archive_description": "Archived projects are hidden from default views",
+      "archive_project": "Archive Project",
+      "end_date_label": "End Date",
+      "health_status": {
+        "at_risk": "At Risk",
+        "off_track": "Off Track",
+        "on_track": "On Track"
+      },
+      "health_status_label": "Health Status",
+      "health_status_placeholder": "Select health status",
+      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
+      "key_label": "Key",
+      "key_preview": "Preview: {identifier}",
+      "priority": {
+        "critical": "Critical",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal"
+      },
+      "priority_label": "Priority",
+      "priority_placeholder": "Select priority",
+      "project_lead_label": "Project Lead",
+      "start_date_label": "Start Date",
+      "status": {
+        "active": "Active",
+        "backlog": "Backlog",
+        "cancelled": "Cancelled",
+        "completed": "Completed",
+        "in_progress": "In Progress",
+        "in_review": "In Review",
+        "in_testing": "In Testing",
+        "on_hold": "On Hold",
+        "planned": "Planned"
+      },
+      "status_label": "Status",
+      "title": "Project Configuration"
+    },
+    "documents_tab": {
+      "description": "{count} reference items linked through document lists.",
+      "document_list": "Document list",
+      "documents": "documents",
+      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
+      "empty_title": "No linked documents",
+      "title": "Linked documents"
+    },
+    "header": {
+      "cancel": "Cancel",
+      "edit_name_aria": "Edit project name",
+      "project_name_placeholder": "Project name",
+      "save_changes": "Save Changes",
+      "saving": "Saving..."
+    },
+    "lead_selector": {
+      "loading": "Loading...",
+      "no_lead": "No lead",
+      "select_lead": "Select lead"
+    },
+    "link_dialog": {
+      "description": "Search for existing tasks to link to this project",
+      "no_tasks_found": "No tasks found matching \"{query}\"",
+      "search_placeholder": "Search tasks by title...",
+      "start_typing": "Start typing to search for tasks",
+      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
+      "title": "Link Tasks to Project"
+    },
+    "metadata": {
+      "page_description": "View and manage project details.",
+      "page_title": "Project"
+    },
+    "overview": {
+      "describe_placeholder": "Describe your project...",
+      "description": "Description",
+      "document": "Document",
+      "document_list": "Document list",
+      "done": "Done",
+      "edit_description_aria": "Edit project description",
+      "hide_configuration": "Hide Configuration",
+      "link_tasks": "Link Tasks",
+      "linked_documents": "Linked Documents",
+      "linked_documents_description": "Reference items kept out of task counts.",
+      "linked_tasks": "Linked Tasks",
+      "no_description": "No description provided. Click the edit icon to add one.",
+      "no_documents_linked": "No documents linked yet",
+      "no_tasks_linked": "No tasks linked yet",
+      "no_updates_yet": "No updates yet. Share the first one!",
+      "post_update": "Post Update",
+      "recent_updates": "Recent Updates",
+      "rich_text_note": "Note: Rich text editing will be added in a future update",
+      "show_configuration": "Show Configuration",
+      "unknown_user": "Unknown",
+      "view_all": "View all"
+    },
+    "sidebar": {
+      "click_assign_lead": "Click to assign a lead",
+      "click_set_timeline": "Click to set timeline",
+      "completed": "Completed",
+      "edit_lead_aria": "Edit project lead",
+      "edit_timeline_aria": "Edit timeline",
+      "end_date": "End Date",
+      "end_label": "End:",
+      "in_progress": "In Progress",
+      "project_lead": "Project Lead",
+      "project_stats": "Project Stats",
+      "select_lead_label": "Select Lead",
+      "start_date": "Start Date",
+      "start_label": "Start:",
+      "timeline": "Timeline",
+      "total_tasks": "Total Tasks",
+      "unknown": "Unknown"
+    },
+    "tabs": {
+      "documents": "Documents",
+      "overview": "Overview",
+      "tasks": "Tasks",
+      "updates": "Updates"
+    },
+    "tasks_tab": {
+      "link_tasks": "Link Tasks",
+      "no_tasks_description": "Link existing tasks or create new ones to get started",
+      "no_tasks_title": "No tasks linked yet"
+    },
+    "update_card": {
+      "actions_aria": "Update actions",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "edit": "Edit",
+      "edited_badge": "Edited",
+      "save": "Save",
+      "unknown_user": "Unknown"
+    },
+    "updates_tab": {
+      "no_updates_description": "Be the first to share progress on this project!",
+      "no_updates_title": "No updates yet",
+      "post_update": "Post Update",
+      "posting": "Posting...",
+      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
+      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
+      "share_update": "Share an Update"
+    }
+  },
   "task-drafts": {
     "board_view_description": "Saved drafts",
     "cancel": "Cancel",
@@ -5507,151 +5615,6 @@
       "sort_priority": "Priority",
       "sort_status": "Status",
       "sort_task_count": "Task Count"
-    }
-  },
-  "task_project_detail": {
-    "common": {
-      "untitled_list": "Untitled List"
-    },
-    "configuration": {
-      "archive_description": "Archived projects are hidden from default views",
-      "archive_project": "Archive Project",
-      "end_date_label": "End Date",
-      "health_status": {
-        "at_risk": "At Risk",
-        "off_track": "Off Track",
-        "on_track": "On Track"
-      },
-      "health_status_label": "Health Status",
-      "health_status_placeholder": "Select health status",
-      "key_invalid": "Use 2–10 uppercase letters or digits, starting with a letter.",
-      "key_label": "Key",
-      "key_preview": "Preview: {identifier}",
-      "priority": {
-        "critical": "Critical",
-        "high": "High",
-        "low": "Low",
-        "normal": "Normal"
-      },
-      "priority_label": "Priority",
-      "priority_placeholder": "Select priority",
-      "project_lead_label": "Project Lead",
-      "start_date_label": "Start Date",
-      "status": {
-        "active": "Active",
-        "backlog": "Backlog",
-        "cancelled": "Cancelled",
-        "completed": "Completed",
-        "in_progress": "In Progress",
-        "in_review": "In Review",
-        "in_testing": "In Testing",
-        "on_hold": "On Hold",
-        "planned": "Planned"
-      },
-      "status_label": "Status",
-      "title": "Project Configuration"
-    },
-    "documents_tab": {
-      "description": "{count} reference items linked through document lists.",
-      "document_list": "Document list",
-      "documents": "documents",
-      "empty_description": "Document-list tasks linked to this project will appear here, separate from delivery work.",
-      "empty_title": "No linked documents",
-      "title": "Linked documents"
-    },
-    "header": {
-      "cancel": "Cancel",
-      "edit_name_aria": "Edit project name",
-      "project_name_placeholder": "Project name",
-      "save_changes": "Save Changes",
-      "saving": "Saving..."
-    },
-    "lead_selector": {
-      "loading": "Loading...",
-      "no_lead": "No lead",
-      "select_lead": "Select lead"
-    },
-    "link_dialog": {
-      "description": "Search for existing tasks to link to this project",
-      "no_tasks_found": "No tasks found matching \"{query}\"",
-      "search_placeholder": "Search tasks by title...",
-      "start_typing": "Start typing to search for tasks",
-      "tip": "Tip: Create new tasks directly in the Tasks tab and they will automatically be linked to this project.",
-      "title": "Link Tasks to Project"
-    },
-    "metadata": {
-      "page_description": "View and manage project details.",
-      "page_title": "Project"
-    },
-    "overview": {
-      "describe_placeholder": "Describe your project...",
-      "description": "Description",
-      "document": "Document",
-      "document_list": "Document list",
-      "done": "Done",
-      "edit_description_aria": "Edit project description",
-      "hide_configuration": "Hide Configuration",
-      "link_tasks": "Link Tasks",
-      "linked_documents": "Linked Documents",
-      "linked_documents_description": "Reference items kept out of task counts.",
-      "linked_tasks": "Linked Tasks",
-      "no_description": "No description provided. Click the edit icon to add one.",
-      "no_documents_linked": "No documents linked yet",
-      "no_tasks_linked": "No tasks linked yet",
-      "no_updates_yet": "No updates yet. Share the first one!",
-      "post_update": "Post Update",
-      "recent_updates": "Recent Updates",
-      "rich_text_note": "Note: Rich text editing will be added in a future update",
-      "show_configuration": "Show Configuration",
-      "unknown_user": "Unknown",
-      "view_all": "View all"
-    },
-    "sidebar": {
-      "click_assign_lead": "Click to assign a lead",
-      "click_set_timeline": "Click to set timeline",
-      "completed": "Completed",
-      "edit_lead_aria": "Edit project lead",
-      "edit_timeline_aria": "Edit timeline",
-      "end_date": "End Date",
-      "end_label": "End:",
-      "in_progress": "In Progress",
-      "project_lead": "Project Lead",
-      "project_stats": "Project Stats",
-      "select_lead_label": "Select Lead",
-      "start_date": "Start Date",
-      "start_label": "Start:",
-      "timeline": "Timeline",
-      "total_tasks": "Total Tasks",
-      "unknown": "Unknown"
-    },
-    "tabs": {
-      "documents": "Documents",
-      "overview": "Overview",
-      "tasks": "Tasks",
-      "updates": "Updates"
-    },
-    "tasks_tab": {
-      "link_tasks": "Link Tasks",
-      "no_tasks_description": "Link existing tasks or create new ones to get started",
-      "no_tasks_title": "No tasks linked yet"
-    },
-    "update_card": {
-      "actions_aria": "Update actions",
-      "cancel": "Cancel",
-      "delete": "Delete",
-      "edit": "Edit",
-      "edited_badge": "Edited",
-      "save": "Save",
-      "unknown_user": "Unknown"
-    },
-    "updates_tab": {
-      "no_updates_description": "Be the first to share progress on this project!",
-      "no_updates_title": "No updates yet",
-      "post_update": "Post Update",
-      "posting": "Posting...",
-      "rich_text_coming_soon": "Rich text editor, reactions, and attachments coming soon",
-      "share_placeholder": "Share progress, celebrate wins, or discuss challenges...",
-      "share_update": "Share an Update"
     }
   },
   "tasks": {
@@ -6685,49 +6648,6 @@
     "user": "Creator",
     "wallet": "Wallet"
   },
-  "upgrade_dialog": {
-    "title": "Upgrade",
-    "search": "Search",
-    "description": "Compare plans and upgrade this workspace.",
-    "tab_plans": "Plans",
-    "plans_description": "Choose a plan for this workspace.",
-    "tab_compare": "Compare plans",
-    "compare_description": "See what each plan includes side by side.",
-    "tab_current": "Current plan",
-    "current_description": "The plan this workspace is on today.",
-    "billing_cycle": "Billing cycle",
-    "cycle_month": "Monthly",
-    "cycle_year": "Yearly",
-    "free": "Free",
-    "price_month": "{price} per month",
-    "price_year": "{price} per year",
-    "price_per_seat_month": "{price} per seat per month",
-    "price_per_seat_year": "{price} per seat per year",
-    "seats_range": "{min} to {max} seats",
-    "seats_from": "From {min} seats",
-    "current_badge": "Current plan",
-    "your_plan": "Your current plan",
-    "manage_in_billing": "Manage in billing",
-    "continue_to_checkout": "Continue to checkout",
-    "checkout_note": "Checkout opens on the billing page, where you confirm seats and payment.",
-    "view_billing": "View full billing",
-    "compare_feature": "Feature",
-    "compare_price": "Price",
-    "compare_seats": "Seats",
-    "compare_includes": "Includes",
-    "not_applicable": "Not applicable",
-    "free_plan_name": "Free",
-    "free_plan_body": "This workspace is on the Free plan. Choose a paid plan to unlock more.",
-    "current_cycle": "Billing cycle",
-    "current_renews": "Renews on",
-    "current_ends": "Ends on",
-    "status_active": "Active",
-    "status_canceling": "Ends at period end",
-    "loading": "Loading plans",
-    "load_error": "Plans could not be loaded.",
-    "retry": "Retry",
-    "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
-  },
   "user-data-table": {
     "activity_tab": "Activity",
     "address": "Address",
@@ -7348,6 +7268,25 @@
     "temporarily_archived": "Temporarily Archived",
     "topic_announcements": "Topic Announcements",
     "tutoring": "Tutoring"
+  },
+  "ws_post_details": {
+    "bulk_update_error": "Could not update completion statuses. Please try again.",
+    "check_all": "Check all",
+    "check_all_success": "Marked all members as completed",
+    "completed": "Completed",
+    "history": "History",
+    "history_description": "Every completion change for this post, newest first.",
+    "history_empty": "No changes recorded yet.",
+    "reset_check": "Reset",
+    "reset_check_description": "Clear this member back to pending (removes the completion mark)",
+    "reset_check_error": "Could not reset the completion status. Please try again.",
+    "reset_check_success": "Completion status reset",
+    "status_pending": "Pending",
+    "status_save_error": "Could not save the completion status. Please try again.",
+    "status_save_success": "Completion status saved",
+    "uncheck_all": "Uncheck all",
+    "uncheck_all_description": "Clear every member back to pending",
+    "uncheck_all_success": "Reset all members to pending"
   },
   "ws-ai-workflows": {
     "include_module_content": "Include module content",
@@ -11486,23 +11425,84 @@
     "wallet": "Payment Method",
     "wallet_deleted": "Wallet deleted successfully"
   },
-  "ws_post_details": {
-    "bulk_update_error": "Could not update completion statuses. Please try again.",
-    "check_all": "Check all",
-    "check_all_success": "Marked all members as completed",
-    "completed": "Completed",
-    "history": "History",
-    "history_description": "Every completion change for this post, newest first.",
-    "history_empty": "No changes recorded yet.",
-    "reset_check": "Reset",
-    "reset_check_description": "Clear this member back to pending (removes the completion mark)",
-    "reset_check_error": "Could not reset the completion status. Please try again.",
-    "reset_check_success": "Completion status reset",
-    "status_pending": "Pending",
-    "status_save_error": "Could not save the completion status. Please try again.",
-    "status_save_success": "Completion status saved",
-    "uncheck_all": "Uncheck all",
-    "uncheck_all_description": "Clear every member back to pending",
-    "uncheck_all_success": "Reset all members to pending"
+  "account-integrations": {
+    "browse_all": "Browse all integrations",
+    "calendar": "Calendar",
+    "calendar_description": "Google Calendar and Outlook Calendar",
+    "coming_soon": "Coming soon",
+    "description": "Services connected to your account",
+    "mail": "Mail",
+    "mail_description": "Gmail and Outlook Mail",
+    "manage": "Manage",
+    "manage_label": "Manage {name}",
+    "title": "Integrations",
+    "upskii": "Upskii",
+    "upskii_description": "Your classes, lessons and assessments",
+    "cancel": "Cancel",
+    "connect": "Connect",
+    "connected": "Connected",
+    "disconnect": "Disconnect",
+    "retry": "Retry",
+    "upskii_disconnect_description": "Tuturuuu stops reading your Upskii classes, lessons and assessments. You can connect again from Upskii settings.",
+    "upskii_disconnect_failed": "Could not disconnect Upskii. Try again.",
+    "upskii_disconnect_title": "Disconnect Upskii?",
+    "upskii_disconnected": "Upskii disconnected",
+    "upskii_linked_as": "Linked to {email}"
+  },
+  "public_profile": {
+    "copyFailed": "The link could not be copied. Select it below to copy manually.",
+    "copyLink": "Copy public profile link",
+    "description": "Public Tuturuuu profile.",
+    "edit_profile": "Edit profile",
+    "linkCopied": "Public link copied.",
+    "load_failed": "Your profile could not be loaded. Try again later.",
+    "manualCopyLink": "Public profile link",
+    "no_username": "Choose a username in Profile to get a public profile link.",
+    "tab_description": "See your profile as others see it and share its link.",
+    "tab_label": "Public profile",
+    "title": "Tuturuuu profile"
+  },
+  "upgrade_dialog": {
+    "title": "Upgrade",
+    "search": "Search",
+    "description": "Compare plans and upgrade this workspace.",
+    "tab_plans": "Plans",
+    "plans_description": "Choose a plan for this workspace.",
+    "tab_compare": "Compare plans",
+    "compare_description": "See what each plan includes side by side.",
+    "tab_current": "Current plan",
+    "current_description": "The plan this workspace is on today.",
+    "billing_cycle": "Billing cycle",
+    "cycle_month": "Monthly",
+    "cycle_year": "Yearly",
+    "free": "Free",
+    "price_month": "{price} per month",
+    "price_year": "{price} per year",
+    "price_per_seat_month": "{price} per seat per month",
+    "price_per_seat_year": "{price} per seat per year",
+    "seats_range": "{min} to {max} seats",
+    "seats_from": "From {min} seats",
+    "current_badge": "Current plan",
+    "your_plan": "Your current plan",
+    "manage_in_billing": "Manage in billing",
+    "continue_to_checkout": "Continue to checkout",
+    "checkout_note": "Checkout opens on the billing page, where you confirm seats and payment.",
+    "view_billing": "View full billing",
+    "compare_feature": "Feature",
+    "compare_price": "Price",
+    "compare_seats": "Seats",
+    "compare_includes": "Includes",
+    "not_applicable": "Not applicable",
+    "free_plan_name": "Free",
+    "free_plan_body": "This workspace is on the Free plan. Choose a paid plan to unlock more.",
+    "current_cycle": "Billing cycle",
+    "current_renews": "Renews on",
+    "current_ends": "Ends on",
+    "status_active": "Active",
+    "status_canceling": "Ends at period end",
+    "loading": "Loading plans",
+    "load_error": "Plans could not be loaded.",
+    "retry": "Retry",
+    "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
   }
 }

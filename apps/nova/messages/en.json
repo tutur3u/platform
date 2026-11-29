@@ -9,18 +9,6 @@
     "switch_account_error": "Failed to switch account. Please try again.",
     "unknown_user": "Unknown User"
   },
-  "ai-prompts-data-table": {
-    "created_at": "Created At",
-    "id": "ID",
-    "input": "Input",
-    "model": "AI Model",
-    "name": "Name",
-    "output": "Output"
-  },
-  "ai-whitelist": {
-    "add_domain": "Add domain",
-    "add_email": "Add email"
-  },
   "ai_chat": {
     "add_attachments": "Add attachments",
     "ai_models": "AI Models",
@@ -96,6 +84,18 @@
     "which_is": "which is",
     "you": "You",
     "you_selected": "You selected"
+  },
+  "ai-prompts-data-table": {
+    "created_at": "Created At",
+    "id": "ID",
+    "input": "Input",
+    "model": "AI Model",
+    "name": "Name",
+    "output": "Output"
+  },
+  "ai-whitelist": {
+    "add_domain": "Add domain",
+    "add_email": "Add email"
   },
   "api-key-data-table": {
     "created_at": "Created at",
@@ -421,11 +421,6 @@
     },
     "week": "Week"
   },
-  "calendar-tabs": {
-    "calendar": "Calendar",
-    "events": "Events",
-    "overview": "Overview"
-  },
   "calendar_category_reorder_pilot": {
     "cancel": "Returned {label} to position {position} of {total}.",
     "drop": "Dropped {label} at position {position} of {total}.",
@@ -434,6 +429,11 @@
     "invalid": "Category names must be unique and nonempty to reorder.",
     "label": "Category order",
     "move": "{label}, position {position} of {total}."
+  },
+  "calendar-tabs": {
+    "calendar": "Calendar",
+    "events": "Events",
+    "overview": "Overview"
   },
   "chat": {
     "accept_friend": "Accept",
@@ -4433,6 +4433,9 @@
     "overview": "Overview",
     "reports": "Reports"
   },
+  "ws_post_details": {
+    "check_all": "Check all"
+  },
   "ws-activities": {
     "added": "Added",
     "change_address_from": "Changed address from",
@@ -5769,8 +5772,5 @@
     "edit_description": "Edit an existing wallet",
     "plural": "Wallets",
     "singular": "Wallet"
-  },
-  "ws_post_details": {
-    "check_all": "Check all"
   }
 }

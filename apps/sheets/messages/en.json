@@ -49,6 +49,9 @@
     "will_sign_in_as": "Will sign in as",
     "with_password": "Password"
   },
+  "office_sheets": {
+    "circular_reference": "Circular reference"
+  },
   "office-api": {
     "folder_not_empty": "Move or archive the folder’s items before archiving it.",
     "forbidden": "You do not have permission to do this.",
@@ -216,8 +219,5 @@
       "description": "The editor does not support this content version.",
       "title": "This file cannot be opened"
     }
-  },
-  "office_sheets": {
-    "circular_reference": "Circular reference"
   }
 }
