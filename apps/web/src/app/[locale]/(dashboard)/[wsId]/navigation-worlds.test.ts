@@ -76,7 +76,10 @@ const input = {
   isTuturuuuUser: true,
   user,
 };
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+});
 
 function registryHref(slug: 'mind' | 'hive') {
   const app = getLaunchableApp(slug);
@@ -187,6 +190,25 @@ describe('Worlds consolidation navigation', () => {
       },
       children: [],
     });
+  });
+
+  it('uses the configured Worlds mount for each enabled sidebar destination', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('WORLDS_CONSOLIDATION_URL', 'https://worlds.localhost/preview');
+    const navigation = await loadNavigation({
+      active: true,
+      withoutPermission: lacksWorkspaceSettings,
+    });
+
+    expect(findLink(navigation, 'mind')?.href).toBe(
+      'https://worlds.localhost/preview/mind/22222222-2222-4222-8222-222222222222'
+    );
+    expect(findLink(navigation, 'hive')?.href).toBe(
+      'https://worlds.localhost/preview/labs'
+    );
+    expect(findLink(navigation, 'worlds')?.href).toBe(
+      'https://worlds.localhost/preview/explore'
+    );
   });
 
   it('hides Worlds Explore when AI-only mode is on', async () => {

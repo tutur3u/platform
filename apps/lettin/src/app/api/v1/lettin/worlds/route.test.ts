@@ -40,3 +40,38 @@ it.each(['tag=', `tag=${'x'.repeat(41)}`, 'tag=one&tag=two', 'page=10001'])(
     expect(read).not.toHaveBeenCalled();
   }
 );
+
+it('rejects a malformed world ID before reading the public store', async () => {
+  const response = await GET(
+    new Request(
+      'https://lettin.tuturuuu.com/api/v1/lettin/worlds?worldId=not-a-guid'
+    )
+  );
+  expect(response.status).toBe(400);
+  expect(binding).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it.each(['false', 'true'])(
+  'serves published worlds when the separate consolidation flag is %s',
+  async (flag) => {
+    vi.stubEnv('WORLDS_CONSOLIDATION_ENABLED', flag);
+    try {
+      const worldId = '13c20381-54cd-4563-9c47-c9b499397daf';
+      const published = [{ id: worldId, published: { title: 'Atlas' } }];
+      read.mockResolvedValue(published);
+
+      const response = await GET(
+        new Request(
+          `https://lettin.tuturuuu.com/api/v1/lettin/worlds?worldId=${worldId}`
+        )
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(published);
+      expect(read).toHaveBeenCalledExactlyOnceWith('db', worldId, { page: 1 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+);

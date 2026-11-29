@@ -147,6 +147,55 @@ describe('Hive to Worlds Labs copy', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('keeps an existing target and its checkpoints intact while reporting the execute plan', async () => {
+    const f = mockSql();
+    f.target.add('1');
+    f.checkpoints.set('hive_members', { cursor_key: '1', completed: false });
+    const args = ['--batch-size', '2'];
+
+    const preview = await runHiveCopy(parseCopyArgs(args, local), f.connect);
+    expect([...f.target]).toEqual(['1']);
+    expect([...f.checkpoints]).toEqual([
+      ['hive_members', { cursor_key: '1', completed: false }],
+    ]);
+    expect(preview.batches).toBe(0);
+    expect(
+      preview.tables.find(({ source }) => source === 'hive_members')
+    ).toMatchObject({
+      sourceCount: 3,
+      targetCount: 1,
+      plannedBatches: 2,
+      copiedRows: 0,
+      skippedRows: 0,
+      parityOk: false,
+    });
+
+    const execution = await runHiveCopy(
+      parseCopyArgs([...args, ...ack], local),
+      f.connect
+    );
+    const plan = (summary: typeof preview) =>
+      summary.tables.map(({ source, target, sourceCount, plannedBatches }) => ({
+        source,
+        target,
+        sourceCount,
+        plannedBatches,
+      }));
+    expect(plan(execution)).toEqual(plan(preview));
+    expect(
+      execution.tables.find(({ source }) => source === 'hive_members')
+    ).toMatchObject({
+      targetCount: 3,
+      copiedRows: 2,
+      parityOk: true,
+    });
+    expect([...f.target]).toEqual(['1', '2', '3']);
+    expect(f.checkpoints.get('hive_members')).toEqual({
+      cursor_key: '3',
+      completed: true,
+    });
+  });
+
   it.each([
     [['--execute'], local],
     [['--execute', '--confirm-iris-ack', 'bogus!'], local],

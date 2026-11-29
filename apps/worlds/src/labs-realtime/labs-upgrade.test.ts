@@ -4,6 +4,7 @@ import { WORLDS_SESSION_COOKIE } from '../session/session.ts';
 import { labsRoomName, verifyLabsAdmission } from './labs-admission.ts';
 import {
   handleLabsRoomUpgrade,
+  type LabsAccessVerifier,
   LABS_ROOM_INTERNAL_URL,
   LABS_SOCKET_PATH,
 } from './labs-upgrade.ts';
@@ -25,7 +26,7 @@ function fixture() {
   const roomFetch = vi.fn<(request: Request) => Promise<Response>>();
   const get = vi.fn(() => ({ fetch: roomFetch }));
   const idFromName = vi.fn((name: string) => name);
-  const verifyAccess = vi.fn(async () => 'member' as const);
+  const verifyAccess = vi.fn<LabsAccessVerifier>().mockResolvedValue('member');
   const env = {
     WORLDS_CONSOLIDATION_ENABLED: 'true',
     WORLDS_VIEWER_ORIGIN: origin,
@@ -160,37 +161,114 @@ test('requires explicit server membership even for an authenticated actor', asyn
   expect(f.get).not.toHaveBeenCalled();
 });
 
-test('forwards only handshake headers and a 30-second server-scoped join grant', async () => {
-  const f = fixture();
-  // Standard Response implementations cannot construct status 101.
-  const switchingProtocols = new Response();
-  vi.spyOn(switchingProtocols, 'status', 'get').mockReturnValue(101);
-  f.roomFetch.mockResolvedValue(switchingProtocols);
+test.each(['member', 'admin'] as const)(
+  'forwards only handshake headers and a 30-second server-scoped %s grant',
+  async (role) => {
+    const f = fixture();
+    f.verifyAccess.mockResolvedValue(role);
+    // Standard Response implementations cannot construct status 101.
+    const switchingProtocols = new Response();
+    vi.spyOn(switchingProtocols, 'status', 'get').mockReturnValue(101);
+    f.roomFetch.mockResolvedValue(switchingProtocols);
 
-  const response = await handleLabsRoomUpgrade(
-    new Request(joinUrl, { headers: f.headers }),
+    const response = await handleLabsRoomUpgrade(
+      new Request(joinUrl, { headers: f.headers }),
+      f.env,
+      f.verifyAccess,
+      clock
+    );
+    expect(response).toBe(switchingProtocols);
+    expect(f.verifyAccess).toHaveBeenCalledExactlyOnceWith({
+      serverId,
+      actorId,
+    });
+    expect(f.idFromName).toHaveBeenCalledExactlyOnceWith(
+      labsRoomName(serverId)
+    );
+    expect(f.get).toHaveBeenCalledExactlyOnceWith(labsRoomName(serverId));
+    const forwarded = f.roomFetch.mock.calls[0]?.[0];
+    expect(forwarded?.url).toBe(LABS_ROOM_INTERNAL_URL);
+    expect(forwarded?.method).toBe('GET');
+    expect(forwarded?.redirect).toBe('manual');
+    expect(forwarded?.headers.get('origin')).toBe(origin);
+    expect(forwarded?.headers.get('upgrade')).toBe('websocket');
+    expect(forwarded?.headers.get('sec-websocket-version')).toBe('13');
+    expect(forwarded?.headers.has('cookie')).toBe(false);
+    expect(forwarded?.headers.has('x-forwarded-for')).toBe(false);
+    const grant = forwarded?.headers
+      .get('authorization')
+      ?.match(/^Bearer (.+)$/)?.[1];
+    expect(grant).toBeDefined();
+    const verified = await verifyLabsAdmission(grant ?? '', roomSecret, clock);
+    expect(verified).toMatchObject({ actorId, serverId, role });
+    expect(verified?.expiresAt).toBe(now / 1000 + 30);
+  }
+);
+
+test('does not reuse a previous admission after server access is revoked', async () => {
+  const f = fixture();
+  const accepted = new Response();
+  vi.spyOn(accepted, 'status', 'get').mockReturnValue(101);
+  f.roomFetch.mockResolvedValue(accepted);
+  const request = () => new Request(joinUrl, { headers: f.headers });
+
+  expect(
+    await handleLabsRoomUpgrade(request(), f.env, f.verifyAccess, clock)
+  ).toBe(accepted);
+
+  f.verifyAccess.mockResolvedValue(null);
+  const denied = await handleLabsRoomUpgrade(
+    request(),
     f.env,
     f.verifyAccess,
     clock
   );
-  expect(response).toBe(switchingProtocols);
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get('cache-control')).toBe('no-store');
+  expect(f.verifyAccess.mock.calls).toEqual([
+    [{ serverId, actorId }],
+    [{ serverId, actorId }],
+  ]);
+  expect(f.roomFetch).toHaveBeenCalledOnce();
+});
+
+test('server scope stays bound to the requested ID even with workspace guest credentials', async () => {
+  const f = fixture();
+  const otherServer = '00000000-0000-4000-8000-000000000003';
+  const access = vi.fn(async ({ serverId: requested }: { serverId: string }) =>
+    requested === serverId ? ('member' as const) : null
+  );
+  const request = new Request(joinUrl.replace(serverId, otherServer), {
+    headers: { ...f.headers, 'x-workspace-role': 'guest' },
+  });
+  const denied = await handleLabsRoomUpgrade(request, f.env, access, clock);
+  expect(denied.status).toBe(403);
+  expect(access).toHaveBeenCalledExactlyOnceWith({
+    serverId: otherServer,
+    actorId,
+  });
+  expect(f.idFromName).not.toHaveBeenCalled();
+});
+
+test('only admits an authorized socket when consolidation is enabled', async () => {
+  const f = fixture();
+  const accepted = new Response();
+  vi.spyOn(accepted, 'status', 'get').mockReturnValue(101);
+  f.roomFetch.mockResolvedValue(accepted);
+  const request = () => new Request(joinUrl, { headers: f.headers });
+  const denied = await handleLabsRoomUpgrade(
+    request(),
+    { ...f.env, WORLDS_CONSOLIDATION_ENABLED: 'false' },
+    f.verifyAccess,
+    clock
+  );
+  expect(denied.status).toBe(404);
+  expect(f.verifyAccess).not.toHaveBeenCalled();
+  expect(f.roomFetch).not.toHaveBeenCalled();
+
+  expect(
+    await handleLabsRoomUpgrade(request(), f.env, f.verifyAccess, clock)
+  ).toBe(accepted);
   expect(f.verifyAccess).toHaveBeenCalledExactlyOnceWith({ serverId, actorId });
-  expect(f.idFromName).toHaveBeenCalledExactlyOnceWith(labsRoomName(serverId));
   expect(f.get).toHaveBeenCalledExactlyOnceWith(labsRoomName(serverId));
-  const forwarded = f.roomFetch.mock.calls[0]?.[0];
-  expect(forwarded?.url).toBe(LABS_ROOM_INTERNAL_URL);
-  expect(forwarded?.method).toBe('GET');
-  expect(forwarded?.redirect).toBe('manual');
-  expect(forwarded?.headers.get('origin')).toBe(origin);
-  expect(forwarded?.headers.get('upgrade')).toBe('websocket');
-  expect(forwarded?.headers.get('sec-websocket-version')).toBe('13');
-  expect(forwarded?.headers.has('cookie')).toBe(false);
-  expect(forwarded?.headers.has('x-forwarded-for')).toBe(false);
-  const grant = forwarded?.headers
-    .get('authorization')
-    ?.match(/^Bearer (.+)$/)?.[1];
-  expect(grant).toBeDefined();
-  const verified = await verifyLabsAdmission(grant ?? '', roomSecret, clock);
-  expect(verified).toMatchObject({ actorId, serverId, role: 'member' });
-  expect(verified?.expiresAt).toBe(now / 1000 + 30);
 });
