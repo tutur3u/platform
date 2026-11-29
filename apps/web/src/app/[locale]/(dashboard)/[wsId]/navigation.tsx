@@ -281,6 +281,32 @@ export async function WorkspaceNavigationLinks({
       preferencePlacement: 'root',
     },
     ...appLinks,
+    ...(!ENABLE_AI_ONLY && hasSecret('ENABLE_SLIDES', 'true')
+      ? [
+          {
+            id: 'slides',
+            title: t('office-workspace.slides.title'),
+            href: `/${personalOrWsId}/office/slides`,
+            aliases: [`/${personalOrWsId}/office/slides/*`],
+            icon: createDashboardNavigationIcon('ScreenShare', 'h-5 w-5'),
+            children: [],
+            experimental: 'beta',
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
+    ...(!ENABLE_AI_ONLY && hasSecret('ENABLE_SHEETS', 'true')
+      ? [
+          {
+            id: 'sheets',
+            title: t('office-workspace.sheet.title'),
+            href: `/${personalOrWsId}/office/sheets`,
+            aliases: [`/${personalOrWsId}/office/sheets/*`],
+            icon: createDashboardNavigationIcon('LayoutList', 'h-5 w-5'),
+            children: [],
+            experimental: 'beta',
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
     ...(!ENABLE_AI_ONLY && hasSecret('ENABLE_WIKI', 'true')
       ? [
           {

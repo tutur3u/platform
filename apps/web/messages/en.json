@@ -12912,6 +12912,147 @@
     "request_failed": "The Office request failed.",
     "unauthorized": "Sign in to continue."
   },
+  "office-workspace": {
+    "conflict": {
+      "description": "Your draft is still in this tab. Open the latest version before saving again.",
+      "open_latest": "Open latest version",
+      "title": "A newer version is available"
+    },
+    "item": {
+      "read_only": "Read only"
+    },
+    "new": {
+      "create": "Create",
+      "sheet_placeholder": "Enter a workbook title",
+      "slides_placeholder": "Enter a deck title",
+      "title_label": "Title"
+    },
+    "presenter_route": {
+      "back_to_deck": "Back to deck",
+      "empty_description": "Add slides to the deck to present it.",
+      "empty_title": "No slides to present",
+      "open": "Present"
+    },
+    "sheet": {
+      "empty_description": "Create a workbook to get started.",
+      "empty_title": "No workbooks yet",
+      "new": "New workbook",
+      "next_page": "More workbooks",
+      "title": "Sheets"
+    },
+    "sheets_editor": {
+      "cell_editor": "Edit cell",
+      "file": {
+        "errors": {
+          "csv_parse": "Could not read this CSV file.",
+          "dimensions": "The workbook exceeds the supported size.",
+          "input_bytes": "This file is too large to import.",
+          "output_bytes": "This workbook is too large to export.",
+          "unknown": "Could not complete the file action.",
+          "value": "A cell contains an unsupported value.",
+          "xlsx_archive": "This XLSX file uses an unsupported format or exceeds the import limits."
+        },
+        "export_csv": "Export CSV",
+        "export_xlsx": "Export XLSX",
+        "import_file": "Import CSV or XLSX",
+        "menu": "File",
+        "working": "Processing file…"
+      },
+      "formula_bar": {
+        "formula": "Cell contents",
+        "formula_placeholder": "Enter a value or formula",
+        "invalid_reference": "Invalid cell reference",
+        "name_box": "Cell reference",
+        "name_box_placeholder": "Enter a cell or range"
+      },
+      "grid": {
+        "select_all": "Select all cells"
+      },
+      "new_sheet_name": "Sheet {position}",
+      "save": {
+        "failed": "Could not save",
+        "save": "Save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "tabs": {
+        "add_sheet": "Add sheet",
+        "tab_list": "Worksheets"
+      }
+    },
+    "slides": {
+      "empty_description": "Create a deck to get started.",
+      "empty_title": "No decks yet",
+      "new": "New deck",
+      "next_page": "More decks",
+      "title": "Slides"
+    },
+    "slides_editor": {
+      "notes": {
+        "empty": "No speaker notes",
+        "label": "Speaker notes"
+      },
+      "presentation": {
+        "exit_fullscreen": "Exit fullscreen",
+        "fullscreen": "Enter fullscreen",
+        "fullscreen_unavailable": "Fullscreen is unavailable"
+      },
+      "presenter": {
+        "controls": {
+          "exit": "Exit presentation",
+          "label": "Presenter controls",
+          "next": "Next slide",
+          "previous": "Previous slide"
+        },
+        "current": "Current slide",
+        "end": "End of deck",
+        "next": "Next slide",
+        "timer": {
+          "label": "Timer",
+          "pause": "Pause",
+          "reset": "Reset",
+          "resume": "Resume",
+          "start": "Start"
+        }
+      },
+      "preview": {
+        "empty_title": "No slide to preview",
+        "label": "Preview"
+      },
+      "slide_position": "Slide {position} of {total}",
+      "slides": {
+        "empty_description": "Add Markdown to create a slide.",
+        "empty_title": "No slides yet",
+        "label": "Slides"
+      },
+      "source": {
+        "label": "Markdown source",
+        "placeholder": "Write your slides in Markdown"
+      },
+      "status": {
+        "dirty": "Unsaved changes",
+        "error": "Could not save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "toolbar": {
+        "label": "Deck actions",
+        "present": "Present",
+        "print": "Print",
+        "save": "Save"
+      }
+    },
+    "states": {
+      "error_description": "Something went wrong while loading. Try again.",
+      "error_title": "Couldn't load this page",
+      "loading": "Loading",
+      "retry": "Try again"
+    },
+    "unsupported": {
+      "description": "The editor does not support this content version.",
+      "title": "This file cannot be opened"
+    }
+  },
   "onboarding": {
     "account-info": "Account Information",
     "account-info-desc": "Your current account details and profile information.",

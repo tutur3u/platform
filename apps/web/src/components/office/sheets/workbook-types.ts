@@ -1,15 +1,26 @@
+import type { ReactNode } from 'react';
+import type { SheetsFileTransfer } from './sheets-file-types';
+import type { SheetsWorkbookSource } from './use-sheets-workbook';
 import type {
   SheetFormulaBarLabels,
   SheetGridLabels,
   SheetTabsLabels,
 } from './types';
-import type { SheetsWorkbook, SheetsWorksheet } from './workbook-model';
+import type {
+  SheetsWorkbook,
+  SheetsWorksheet,
+  SheetsWorksheetBounds,
+} from './workbook-model';
 
 export interface SheetsEvaluationInput {
   readonly workbook: SheetsWorkbook;
   readonly sheet: SheetsWorksheet;
   readonly cell: { readonly column: number; readonly row: number };
-  /** Raw stored source, never empty. */
+  /**
+   * Raw stored source, never empty. Literal cells (see `isLiteralCell`) are
+   * shown as stored and never reach the evaluator; an evaluator resolving a
+   * reference should use `isFormulaCell` rather than a leading `=`.
+   */
   readonly source: string;
 }
 
@@ -61,3 +72,24 @@ export interface SheetsWorkbookLabels {
   /** Name for a new sheet, given its one-based position. */
   readonly newSheetName: (position: number) => string;
 }
+
+export type SheetsWorkbookEditorProps = SheetsWorkbookSource & {
+  readonly labels: SheetsWorkbookLabels;
+  /** Computes displayed values; without it cells show their raw source. */
+  readonly evaluate?: SheetsEvaluator;
+  /** Enables the save control and Ctrl/Cmd+S. */
+  readonly saveAdapter?: SheetsSaveAdapter;
+  readonly readOnly?: boolean;
+  readonly createSheetId?: () => string;
+  readonly newSheetBounds?: SheetsWorksheetBounds;
+  readonly defaultColumnWidth?: number;
+  readonly defaultRowHeight?: number;
+  /**
+   * Enables the file menu: CSV/XLSX export always, import only when the
+   * editor is not read-only.
+   */
+  readonly fileTransfer?: SheetsFileTransfer;
+  /** Extra toolbar content, placed before the save control. */
+  readonly toolbar?: ReactNode;
+  readonly className?: string;
+};

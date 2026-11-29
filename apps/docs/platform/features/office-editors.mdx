@@ -1,0 +1,41 @@
+---
+title: "Tuturuuu Slides and Sheets"
+description: "Create workspace presentations and spreadsheets, save drafts, and import or export files."
+audience: users
+---
+
+Slides and Sheets appear in the workspace **Office** sidebar for workspaces with
+`ENABLE_SLIDES` and `ENABLE_SHEETS` enabled, respectively. Both flags default
+to off. Each editor opens an Office item in its workspace and uses the access
+returned by the Office API. Viewers can open items in read-only mode.
+
+## Slides
+
+Create a presentation and write the slides in Markdown. A line containing only
+`---` starts another slide. A line containing only `<!-- notes -->` starts
+speaker notes for the current slide. Delimiters inside fenced code blocks stay
+in the slide.
+
+Use **Present** to open the presenter view with speaker notes, a preview of
+the next slide, and an elapsed timer. Use **Print** and select your browser's
+PDF destination to export the slides without the speaker notes.
+
+## Sheets
+
+Use the grid or formula bar to enter cell content. The name box accepts
+references such as `B3` and ranges such as `A1:C4`. Use the sheet tabs to
+switch between worksheets.
+
+Use **File** to import CSV or XLSX as new worksheets. CSV import treats every
+field as text, including text beginning with `=`. XLSX import accepts ordinary
+sparse worksheets with numbers, booleans, plain text, and supported formulas.
+The importer rejects unsupported workbook features and archives that exceed
+its limits before it adds any worksheets. **Export CSV** saves the active
+worksheet. **Export XLSX** saves the workbook.
+
+## Save and resolve conflicts
+
+Use **Save** or the editor's keyboard shortcut to save the current draft. Each
+save identifies the version from which the editor started. If a newer revision
+exists, the editor keeps the local draft and offers a link to open the latest
+version in a separate tab. Use that tab to review and reapply the intended edits.

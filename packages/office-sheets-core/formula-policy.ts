@@ -1,6 +1,6 @@
 import { parseAddress } from './grid.js';
 
-export const FORMULA_LIMITS = {
+export const FORMULA_LIMITS = Object.freeze({
   sheets: 8,
   rows: 1024,
   columns: 64,
@@ -10,9 +10,9 @@ export const FORMULA_LIMITS = {
   textLength: 4096,
   rangeCells: 4096,
   referencedCells: 65536,
-} as const;
+} as const);
 
-const functions = new Set([
+export const FORMULA_FUNCTIONS = Object.freeze([
   'ABS',
   'AND',
   'AVERAGE',
@@ -28,6 +28,12 @@ const functions = new Set([
   'SUM',
 ]);
 
+const functions = new Set<string>(FORMULA_FUNCTIONS);
+
+export function createFormulaTokenizer(): RegExp {
+  return /[ \t]+|"(?:[^"\r\n]|"")*"|([A-Z][A-Z0-9]*)[ \t]*(?=\()|(?:(?:[A-Z_][A-Z0-9_.]*|'[A-Z_][A-Z0-9_. ]{0,30}')!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?::(\$?[A-Z]{1,3}\$?[1-9][0-9]*))?(?![A-Z0-9_.])|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?|(?:TRUE|FALSE)(?![A-Z0-9_.])|[()+*/^%,=<>-]/iy;
+}
+
 /**
  * Restrict what reaches the engine. Univer owns parsing and evaluation.
  * In particular there is no syntax for external books, named expressions,
@@ -42,8 +48,7 @@ export function formulaReferenceCost(source: string): number {
     throw new RangeError('Expected a bounded formula beginning with =');
   }
 
-  const token =
-    /[ \t]+|"(?:[^"\r\n]|"")*"|([A-Z][A-Z0-9]*)[ \t]*(?=\()|(?:(?:[A-Z_][A-Z0-9_.]*|'[A-Z_][A-Z0-9_. ]{0,30}')!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?::(\$?[A-Z]{1,3}\$?[1-9][0-9]*))?(?![A-Z0-9_.])|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?|(?:TRUE|FALSE)(?![A-Z0-9_.])|[()+*/^%,=<>-]/iy;
+  const token = createFormulaTokenizer();
   let offset = 1;
   let cost = 0;
   while (offset < source.length) {

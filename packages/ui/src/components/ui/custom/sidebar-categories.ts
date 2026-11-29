@@ -22,7 +22,7 @@ export const SIDEBAR_CATEGORIES = [
   {
     id: 'office',
     collapsible: true,
-    itemIds: ['documents', 'wiki'],
+    itemIds: ['documents', 'wiki', 'slides', 'sheets'],
     showLabel: true,
   },
   {

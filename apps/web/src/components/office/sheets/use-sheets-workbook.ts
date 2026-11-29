@@ -17,6 +17,7 @@ import {
   type SheetsWorkbook,
   type SheetsWorksheetBounds,
   setActiveWorksheet,
+  type SheetsWorksheet,
   setCellSource,
 } from './workbook-model';
 
@@ -165,6 +166,12 @@ export function useSheetsWorkbook(options: UseSheetsWorkbookOptions) {
             options.newSheetBounds
           );
           update(addWorksheet(flush(workbook), created));
+        },
+    /** Adds imported sheets in one update; absent when read-only. */
+    importSheet: readOnly
+      ? undefined
+      : (imported: readonly SheetsWorksheet[]) => {
+          update(imported.reduce(addWorksheet, flush(workbook)));
         },
   };
 }

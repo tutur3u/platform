@@ -153,6 +153,7 @@
               "platform/features/colab",
               "platform/features/lettin",
               "platform/features/wiki",
+              "platform/features/office-editors",
               "platform/features/cms-site-contract-v1",
               "platform/features/cms-public-delivery-cache",
               "platform/features/external-project-studio",

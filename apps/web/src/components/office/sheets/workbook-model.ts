@@ -13,6 +13,11 @@ import {
  * each value is the raw source the user typed, so a formula is stored as
  * `=SUM(A1:A4)` and never as a computed result. Evaluation is injected by the
  * caller (see `SheetsEvaluator`).
+ *
+ * `literals` marks cells whose source is text even though it starts with `=`,
+ * such as an imported CSV field. The source keeps its original characters and
+ * is never evaluated. A worksheet without `literals` treats every `=` source
+ * as a formula, so documents stored without the field read the same way.
  */
 export interface SheetsWorksheet {
   readonly id: string;
@@ -22,6 +27,8 @@ export interface SheetsWorksheet {
   /** Number of rows, at least 1. */
   readonly rowCount: number;
   readonly cells: Readonly<Record<string, string>>;
+  /** A1 keys of stored cells whose formula-like source is literal text. */
+  readonly literals?: Readonly<Record<string, true>>;
 }
 
 export interface SheetsWorkbook {
@@ -86,22 +93,54 @@ export function isFormulaSource(source: string): boolean {
   return source.length > 1 && source.startsWith('=');
 }
 
-function replaceSheet(
-  workbook: SheetsWorkbook,
-  sheetId: string,
-  update: (sheet: SheetsWorksheet) => SheetsWorksheet
-): SheetsWorkbook {
-  let changed = false;
-  const sheets = workbook.sheets.map((sheet) => {
-    if (sheet.id !== sheetId) return sheet;
-    const next = update(sheet);
-    changed ||= next !== sheet;
-    return next;
-  });
-  return changed ? { ...workbook, sheets } : workbook;
+/** True when the cell's source is stored as literal text. */
+export function isLiteralCell(
+  sheet: SheetsWorksheet,
+  cell: CellAddress
+): boolean {
+  return sheet.literals?.[formatAddress(cell)] === true;
 }
 
-/** Stores raw source; an empty string removes the cell. */
+/** True when the cell holds a formula an evaluator may run. */
+export function isFormulaCell(
+  sheet: SheetsWorksheet,
+  cell: CellAddress
+): boolean {
+  const source = cellSource(sheet, cell);
+  return isFormulaSource(source) && !isLiteralCell(sheet, cell);
+}
+
+/** Literal marks left after dropping `keys`; undefined once none is left. */
+function remainingLiterals(
+  current: SheetsWorksheet['literals'],
+  keys: readonly string[]
+): SheetsWorksheet['literals'] {
+  if (!current || !keys.some((key) => current[key])) return current;
+  const literals = { ...current };
+  for (const key of keys) delete literals[key];
+  return Object.keys(literals).length > 0 ? literals : undefined;
+}
+
+type MutableWorksheet = {
+  -readonly [K in keyof SheetsWorksheet]: SheetsWorksheet[K];
+};
+
+function replaceLiterals(
+  sheet: SheetsWorksheet,
+  cells: Readonly<Record<string, string>>,
+  keys: readonly string[]
+): SheetsWorksheet {
+  const next: MutableWorksheet = { ...sheet, cells };
+  const literals = remainingLiterals(sheet.literals, keys);
+  if (literals) next.literals = literals;
+  else delete next.literals;
+  return next;
+}
+
+/**
+ * Stores raw source; an empty string removes the cell. A changed source is
+ * typed input, so any literal mark on the cell is dropped.
+ */
 export function setCellSource(
   workbook: SheetsWorkbook,
   sheetId: string,
@@ -115,7 +154,7 @@ export function setCellSource(
     const cells = { ...sheet.cells };
     if (source === '') delete cells[key];
     else cells[key] = source;
-    return { ...sheet, cells };
+    return replaceLiterals(sheet, cells, [key]);
   });
 }
 
@@ -129,9 +168,25 @@ export function clearRange(
     const doomed = [...worksheetGrid(sheet).cellsIn(range)];
     if (doomed.length === 0) return sheet;
     const cells = { ...sheet.cells };
-    for (const cell of doomed) delete cells[formatAddress(cell)];
-    return { ...sheet, cells };
+    const keys = doomed.map((cell) => formatAddress(cell));
+    for (const key of keys) delete cells[key];
+    return replaceLiterals(sheet, cells, keys);
   });
+}
+
+function replaceSheet(
+  workbook: SheetsWorkbook,
+  sheetId: string,
+  update: (sheet: SheetsWorksheet) => SheetsWorksheet
+): SheetsWorkbook {
+  let changed = false;
+  const sheets = workbook.sheets.map((sheet) => {
+    if (sheet.id !== sheetId) return sheet;
+    const next = update(sheet);
+    changed ||= next !== sheet;
+    return next;
+  });
+  return changed ? { ...workbook, sheets } : workbook;
 }
 
 export function addWorksheet(

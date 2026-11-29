@@ -4,8 +4,11 @@
   "type": "module",
   "exports": {
     "./file-csv": "./file-csv.ts",
+    "./file-ooxml": "./file-ooxml.ts",
     "./file-xlsx": "./file-xlsx.ts",
+    "./file-xlsx-import": "./file-xlsx-import.ts",
     "./formula": "./formula.ts",
+    "./formula-policy": "./formula-policy.ts",
     "./grid": "./grid.ts"
   },
   "scripts": {
@@ -21,6 +24,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@xmldom/xmldom": "0.9.12",
     "typescript": "7.0.2"
   }
 }

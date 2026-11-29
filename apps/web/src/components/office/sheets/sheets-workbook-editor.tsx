@@ -2,43 +2,25 @@
 
 import { AxisModel } from '@tuturuuu/office-sheets-core/grid';
 import { cn } from '@tuturuuu/utils/format';
-import { type ReactNode, useId, useMemo, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import { SheetCellEditor } from './sheet-cell-editor';
 import { SheetFormulaBar } from './sheet-formula-bar';
 import { SheetGrid } from './sheet-grid';
 import { type SheetEditMove, selectionReference } from './sheet-reference';
 import { SheetTabs } from './sheet-tabs';
 import { SheetsCellValue } from './sheets-cell-display';
+import { SheetsFileMenu } from './sheets-file-menu';
 import { SheetsSaveButton } from './sheets-save-button';
 import type { SheetCellAddress, SheetGridHandle } from './types';
 import { useSheetsSave } from './use-sheets-save';
-import {
-  type SheetsWorkbookSource,
-  useSheetsWorkbook,
-} from './use-sheets-workbook';
-import { cellSource, type SheetsWorksheetBounds } from './workbook-model';
+import { useSheetsWorkbook } from './use-sheets-workbook';
+import { cellSource, isLiteralCell } from './workbook-model';
 import type {
   SheetsCellDisplay,
-  SheetsEvaluator,
-  SheetsSaveAdapter,
-  SheetsWorkbookLabels,
+  SheetsWorkbookEditorProps,
 } from './workbook-types';
 
-export type SheetsWorkbookEditorProps = SheetsWorkbookSource & {
-  readonly labels: SheetsWorkbookLabels;
-  /** Computes displayed values; without it cells show their raw source. */
-  readonly evaluate?: SheetsEvaluator;
-  /** Enables the save control and Ctrl/Cmd+S. */
-  readonly saveAdapter?: SheetsSaveAdapter;
-  readonly readOnly?: boolean;
-  readonly createSheetId?: () => string;
-  readonly newSheetBounds?: SheetsWorksheetBounds;
-  readonly defaultColumnWidth?: number;
-  readonly defaultRowHeight?: number;
-  /** Extra toolbar content, placed before the save control. */
-  readonly toolbar?: ReactNode;
-  readonly className?: string;
-};
+export type { SheetsWorkbookEditorProps } from './workbook-types';
 
 /** Formula bar, sparse grid and sheet tabs over one controlled workbook. */
 export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
@@ -49,6 +31,7 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
     readOnly = false,
     createSheetId = () => crypto.randomUUID(),
     newSheetBounds,
+    fileTransfer,
     defaultColumnWidth = 96,
     defaultRowHeight = 24,
     toolbar,
@@ -99,7 +82,9 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
       return { kind: 'value', text: editsHere.draft };
     }
     const raw = cellSource(sheet, cell);
-    if (!raw || !evaluate) return { kind: 'value', text: raw };
+    if (!raw || !evaluate || isLiteralCell(sheet, cell)) {
+      return { kind: 'value', text: raw };
+    }
     return evaluate({ workbook, sheet, cell, source: raw });
   };
   const focusGrid = () => gridRef.current?.focus();
@@ -136,6 +121,16 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
           labels={labels.formulaBar}
         />
         {toolbar}
+        {fileTransfer ? (
+          <SheetsFileMenu
+            {...fileTransfer}
+            snapshot={book.finishEdit}
+            onImport={book.importSheet}
+            createSheetId={createSheetId}
+            newSheetName={labels.newSheetName}
+            newSheetBounds={newSheetBounds}
+          />
+        ) : null}
         {saving.save ? (
           <SheetsSaveButton
             state={saving.state}
