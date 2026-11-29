@@ -1,10 +1,36 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Cloud, ExternalLink, Info } from '@tuturuuu/icons';
+import { Cloud, ExternalLink, Info, Sparkles } from '@tuturuuu/icons';
 import { getMeetRoomCosts } from '@tuturuuu/internal-api';
 import { Badge } from '@tuturuuu/ui/badge';
+import {
+  SettingsSection,
+  SettingsSectionBlock,
+  SettingsSectionFooter,
+} from '@tuturuuu/ui/custom/settings-section';
 import { useTranslations } from 'next-intl';
-import { MeetSettingsCard } from './meet-settings-card';
+import type { ReactNode } from 'react';
+import { RoomPlanLimits } from './room-plan-limits';
+import { type SettingsFigureRow, SettingsFigures } from './settings-figures';
+
+const usd = (amount: number) => `$${amount.toFixed(6)}`;
+
+function BlockHeading({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <h4 className="flex items-center gap-2 font-medium text-sm [&_svg]:size-4 [&_svg]:text-muted-foreground">
+      {icon}
+      {children}
+    </h4>
+  );
+}
+
+/** Room plan limits, then Cloudflare and Mira spend as partial estimates. */
 export function CloudflareCosts({ meetingId }: { meetingId: string }) {
   const t = useTranslations('meet.call');
   const query = useQuery({
@@ -13,108 +39,107 @@ export function CloudflareCosts({ meetingId }: { meetingId: string }) {
     refetchInterval: 15000,
     retry: false,
   });
-  const data = query.data,
-    usage = data?.cloudflare;
-  const usd = (amount: number) => `$${amount.toFixed(6)}`;
+  const data = query.data;
+  const usage = data?.cloudflare;
+  const miraRows: SettingsFigureRow[] = data
+    ? [
+        [
+          t('mira_requests', { count: data.miraRequests }),
+          usd(data.miraCostUsd),
+          { mono: true },
+        ],
+      ]
+    : [];
+  if (data?.miraUnpriced)
+    miraRows.push([
+      t('unpriced_requests', { count: data.miraUnpriced }),
+      '—',
+      { muted: true },
+    ]);
+  if (data?.live && data.live.sessions > 0)
+    miraRows.push([
+      t('live_mira_periods', { count: data.live.sessions }),
+      usd(data.live.costUsd),
+      { mono: true },
+    ]);
   return (
-    // Dense figures read as one list, so its lines sit closer together.
-    <MeetSettingsCard className="gap-3">
-      <div className="flex items-center gap-2">
-        <Cloud className="size-4" />
-        <h3 className="flex-1 font-medium text-sm">Cloudflare</h3>
-        <Badge variant="outline">{t('estimated_partial')}</Badge>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t('cloudflare_cost_hint')}
-      </p>
-      <p className="text-muted-foreground text-xs">
-        {t('resource_limits_hint')}
-      </p>
-      {data?.budget && (
-        <p className="text-xs">
-          {t('participant_minutes', {
-            minutes: (data.budget.participantMilliseconds / 60000).toFixed(1),
-          })}
-        </p>
-      )}
-      {data?.budget?.historicalUsageUnknown && (
-        <p className="text-muted-foreground text-xs">
-          {t('historical_usage_unknown')}
-        </p>
-      )}
-      {!usage ? (
-        <p role="status" className="text-muted-foreground text-xs">
-          {t('cost_unavailable')}
-        </p>
-      ) : (
-        <>
-          <dl className="grid grid-cols-2 gap-2 text-xs">
-            <dt>{t('sfu_egress')}</dt>
-            <dd className="text-right font-mono">{usd(usage.sfuEgressUsd)}</dd>
-            <dt>{t('received_data')}</dt>
-            <dd className="text-right tabular-nums">
-              {(usage.receivedBytes / 1_000_000_000).toFixed(4)} GB
-            </dd>
-            <dt>{t('durable_requests')}</dt>
-            <dd className="text-right font-mono">
-              {usd(usage.durableRequestsUsd)}
-            </dd>
-            <dt>{t('reporting_devices')}</dt>
-            <dd className="text-right tabular-nums">
-              {usage.reportingDevices} / {usage.devices}
-            </dd>
-            <dt>{t('storage_writes')}</dt>
-            <dd className="text-right tabular-nums">
-              {usage.storageWrites.toLocaleString()}
-            </dd>
-            <dt>{t('cloudflare_other_costs')}</dt>
-            <dd className="text-right text-muted-foreground">
-              {t('unallocated')}
-            </dd>
-          </dl>
-          <p className="flex gap-2 rounded-lg bg-muted p-3 text-muted-foreground text-xs">
-            <Info className="size-4 shrink-0" />
-            {t('cloudflare_missing_costs')}
+    <SettingsSection
+      title={t('costs_title')}
+      description={t('cloudflare_cost_hint')}
+      action={<Badge variant="outline">{t('estimated_partial')}</Badge>}
+    >
+      <SettingsSectionBlock>
+        <RoomPlanLimits budget={data?.budget} />
+      </SettingsSectionBlock>
+      <SettingsSectionBlock className="grid gap-3">
+        <BlockHeading icon={<Cloud />}>Cloudflare</BlockHeading>
+        {!usage ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            {t('cost_unavailable')}
           </p>
-          {!!usage.limitedReports && (
+        ) : (
+          <>
+            <SettingsFigures
+              rows={[
+                [t('sfu_egress'), usd(usage.sfuEgressUsd), { mono: true }],
+                [
+                  t('received_data'),
+                  `${(usage.receivedBytes / 1_000_000_000).toFixed(4)} GB`,
+                ],
+                [
+                  t('durable_requests'),
+                  usd(usage.durableRequestsUsd),
+                  { mono: true },
+                ],
+                [
+                  t('reporting_devices'),
+                  `${usage.reportingDevices} / ${usage.devices}`,
+                ],
+                [t('storage_writes'), usage.storageWrites.toLocaleString()],
+                [
+                  t('cloudflare_other_costs'),
+                  t('unallocated'),
+                  { muted: true },
+                ],
+              ]}
+            />
+            <p className="flex gap-2 rounded-lg bg-muted p-3 text-muted-foreground text-xs">
+              <Info aria-hidden className="size-4 shrink-0" />
+              {t('cloudflare_missing_costs')}
+            </p>
+            {!!usage.limitedReports && (
+              <p role="status" className="text-muted-foreground text-xs">
+                {t('cost_reports_limited', { count: usage.limitedReports })}
+              </p>
+            )}
+          </>
+        )}
+      </SettingsSectionBlock>
+      {data && (
+        <SettingsSectionBlock className="grid gap-3">
+          <BlockHeading icon={<Sparkles />}>Mira</BlockHeading>
+          <SettingsFigures rows={miraRows} />
+          {!!data.live?.incomplete && (
             <p role="status" className="text-muted-foreground text-xs">
-              {t('cost_reports_limited', { count: usage.limitedReports })}
+              {t('incomplete_live_cost', { count: data.live.incomplete })}
             </p>
           )}
-          <p className="text-muted-foreground text-xs">
-            {t('pricing_date', { date: usage.pricingDate })}
-          </p>
-        </>
+        </SettingsSectionBlock>
       )}
-      {data && (
-        <p className="text-xs">
-          Mira · {usd(data.miraCostUsd)} ·{' '}
-          {t('mira_requests', { count: data.miraRequests })}
-          {data.miraUnpriced
-            ? ` · ${t('unpriced_requests', { count: data.miraUnpriced })}`
-            : ''}
-        </p>
-      )}
-      {data?.live && data.live.sessions > 0 && (
-        <p className="text-xs">
-          {t('live_assistant_cost', {
-            cost: usd(data.live.costUsd),
-            count: data.live.sessions,
-          })}
-          {data.live.incomplete > 0
-            ? ` · ${t('incomplete_live_cost', { count: data.live.incomplete })}`
-            : ''}
-        </p>
-      )}
-      <a
-        href="https://developers.cloudflare.com/realtime/sfu/pricing/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 text-xs underline"
-      >
-        {t('cloudflare_pricing')}
-        <ExternalLink className="size-3" />
-      </a>
-    </MeetSettingsCard>
+      <SettingsSectionFooter className="items-center justify-between text-muted-foreground text-xs">
+        <span>
+          {usage ? t('pricing_date', { date: usage.pricingDate }) : null}
+        </span>
+        <a
+          href="https://developers.cloudflare.com/realtime/sfu/pricing/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+        >
+          {t('cloudflare_pricing')}
+          <ExternalLink aria-hidden className="size-3" />
+        </a>
+      </SettingsSectionFooter>
+    </SettingsSection>
   );
 }

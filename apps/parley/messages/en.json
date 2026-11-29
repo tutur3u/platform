@@ -4580,7 +4580,12 @@
         "verification_unavailable": "Verification didn't load",
         "verification_unsupported_hint": "This browser can't run Cloudflare's check. Try another browser, sign in, or ask the host to let you in.",
         "verified": "Human check passed",
-        "verifying": "Verifying you are human..."
+        "verifying": "Verifying you are human...",
+        "event_mode_title": "Event mode",
+        "event_mode_hint": "Guests who can't pass the usual check complete a browser check and wait for you to admit them. Turns off after six hours.",
+        "event_mode_active": "On until {time}",
+        "event_mode_turn_on": "Turn on",
+        "event_mode_turn_off": "Turn off"
       },
       "guest_transcription_notice": "The host can enable live transcription with Gemini and save notes for workspace members.",
       "hand_raised": "Hand raised",
@@ -5471,7 +5476,31 @@
       "ask_mira": "Ask Mira",
       "ask_summarize": "Summary",
       "ask_decisions": "Decisions",
-      "ask_actions": "Action items"
+      "ask_actions": "Action items",
+      "device_select": "Device",
+      "troubleshooting": "Troubleshooting",
+      "restart": "Restart",
+      "round_trip": "Round trip",
+      "connection_quality": {
+        "measuring": "Checking your connection",
+        "connecting": "Connecting",
+        "offline": "Connection lost",
+        "connected": "Connected",
+        "good": "Connection is good",
+        "fair": "Connection is fair",
+        "poor": "Connection is slow",
+        "no_media": "No audio or video is flowing yet."
+      },
+      "room_media_health_summary": "{count, plural, one {# device reporting} other {# devices reporting}}",
+      "advanced": "Advanced",
+      "costs_title": "Costs",
+      "plan_limits": "Plan limits",
+      "participant_minutes_label": "Participant minutes",
+      "room_ends": "Room ends",
+      "plan_speakers": "Speakers",
+      "plan_viewers": "Viewers",
+      "live_mira_periods": "Live Mira · {count, plural, one {# billing period} other {# billing periods}}",
+      "ai_usage": "AI usage"
     },
     "collaboration": {
       "board_live_note": "Every change reaches the workspace whiteboard as you draw.",

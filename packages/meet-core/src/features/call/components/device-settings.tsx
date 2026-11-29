@@ -1,30 +1,37 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Headphones, Mic, RefreshCw, Video } from '@tuturuuu/icons';
+import { Bell, RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
+import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
 import { Label } from '@tuturuuu/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
+import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import type { MeetRoomController } from '../lib/room-controller';
 import { AudioProcessingSettings } from './audio-processing-settings';
+import { DeviceSelectRow } from './device-select-row';
+import { MeetSettingsStack } from './meet-settings-card';
 import { MicrophoneRecovery } from './microphone-recovery';
 
+/**
+ * The Devices settings page: one section per device, then the recovery
+ * actions people reach for when audio or a device goes missing.
+ */
 export function DeviceSettings({
   room,
   outputDeviceId,
   onOutput,
+  sound,
+  onSound,
 }: {
   room: MeetRoomController;
   outputDeviceId: string;
   onOutput: (id: string) => void;
+  /** Notification sounds play through the speakers, so they live here. */
+  sound?: boolean;
+  onSound?: () => void;
 }) {
   const t = useTranslations('meet.call');
   const [selected, setSelected] = useState(() => {
@@ -35,7 +42,6 @@ export function DeviceSettings({
     };
   });
   const [busy, setBusy] = useState(false);
-  const [bandwidth, setBandwidth] = useState(room.getBandwidthMode);
   const devices = useQuery({
     queryKey: ['meet-devices'],
     queryFn: () => navigator.mediaDevices.enumerateDevices(),
@@ -48,125 +54,96 @@ export function DeviceSettings({
     return () =>
       navigator.mediaDevices?.removeEventListener('devicechange', refresh);
   }, [devices.refetch]);
+  const outputSupported =
+    typeof HTMLMediaElement !== 'undefined' &&
+    'setSinkId' in HTMLMediaElement.prototype;
+  const change = async (key: 'audio' | 'video' | 'output', value: string) => {
+    setBusy(true);
+    try {
+      if (key === 'output') onOutput(value === 'default' ? '' : value);
+      else {
+        await room.selectDevice(key, value === 'default' ? '' : value);
+        setSelected((previous) => ({ ...previous, [key]: value }));
+      }
+    } catch {
+      toast.error(t('device_change_failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="space-y-5">
-      <AudioProcessingSettings room={room} />
-      <MicrophoneRecovery room={room} disabled={busy} />
-      {[
-        {
-          kind: 'audioinput',
-          key: 'audio',
-          Icon: Mic,
-          label: t('audio_input'),
-        },
-        {
-          kind: 'videoinput',
-          key: 'video',
-          Icon: Video,
-          label: t('video_input'),
-        },
-        {
-          kind: 'audiooutput',
-          key: 'output',
-          Icon: Headphones,
-          label: t('audio_output'),
-        },
-      ].map(({ kind, key, Icon, label }) => {
-        const supported =
-          key !== 'output' ||
-          (typeof HTMLMediaElement !== 'undefined' &&
-            'setSinkId' in HTMLMediaElement.prototype);
-        return (
-          <div key={kind} className="space-y-2">
-            <Label htmlFor={`meet-${kind}`} className="flex items-center gap-2">
-              <Icon className="size-4" />
-              {label}
-            </Label>
-            <Select
-              value={
-                key === 'output'
-                  ? outputDeviceId || 'default'
-                  : selected[key as 'audio' | 'video']
-              }
-              disabled={busy || !supported}
-              onValueChange={async (value) => {
-                setBusy(true);
-                try {
-                  if (key === 'output')
-                    onOutput(value === 'default' ? '' : value);
-                  else {
-                    await room.selectDevice(
-                      key as 'audio' | 'video',
-                      value === 'default' ? '' : value
-                    );
-                    setSelected((previous) => ({ ...previous, [key]: value }));
-                  }
-                } catch {
-                  toast.error(t('device_change_failed'));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <SelectTrigger id={`meet-${kind}`} className="w-full">
-                <SelectValue placeholder={t('system_default')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="default">{t('system_default')}</SelectItem>
-                {devices.data
-                  ?.filter(
-                    (d) =>
-                      d.kind === kind && d.deviceId && d.deviceId !== 'default'
-                  )
-                  .map((d, index) => (
-                    <SelectItem key={d.deviceId} value={d.deviceId}>
-                      {d.label || `${label} ${index + 1}`}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-            {!supported && (
-              <p className="text-muted-foreground text-xs">
-                {t('output_unsupported')}
-              </p>
-            )}
-          </div>
-        );
-      })}
-      <div className="space-y-2">
-        <Label htmlFor="meet-bandwidth">{t('bandwidth')}</Label>
-        <Select
-          value={bandwidth}
-          onValueChange={(value) => {
-            if (value !== 'auto' && value !== 'saver' && value !== 'quality')
-              return;
-            setBandwidth(value);
-            room.setBandwidthMode(value as 'auto' | 'saver' | 'quality');
-          }}
-        >
-          <SelectTrigger id="meet-bandwidth" className="w-full">
-            <SelectValue placeholder={t('bandwidth_auto')} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="auto">{t('bandwidth_auto')}</SelectItem>
-            <SelectItem value="saver">{t('bandwidth_saver')}</SelectItem>
-            <SelectItem value="quality">{t('bandwidth_quality')}</SelectItem>
-          </SelectContent>
-        </Select>
-        <p className="text-muted-foreground text-xs">{t('bandwidth_hint')}</p>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t('device_settings_hint')}
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={devices.isFetching}
-        onClick={() => void devices.refetch()}
+    <MeetSettingsStack className="gap-6">
+      <SettingsSection title={t('audio_input')}>
+        <DeviceSelectRow
+          kind="audioinput"
+          label={t('audio_input')}
+          devices={devices.data}
+          value={selected.audio}
+          disabled={busy}
+          onChange={(value) => void change('audio', value)}
+        />
+        <AudioProcessingSettings room={room} />
+      </SettingsSection>
+      <SettingsSection title={t('video_input')}>
+        <DeviceSelectRow
+          kind="videoinput"
+          label={t('video_input')}
+          devices={devices.data}
+          value={selected.video}
+          disabled={busy}
+          onChange={(value) => void change('video', value)}
+        />
+      </SettingsSection>
+      <SettingsSection title={t('audio_output')}>
+        <DeviceSelectRow
+          kind="audiooutput"
+          label={t('audio_output')}
+          devices={devices.data}
+          value={outputDeviceId || 'default'}
+          disabled={busy}
+          unsupported={!outputSupported}
+          onChange={(value) => void change('output', value)}
+        />
+        {onSound && (
+          <SettingItemTab
+            layout="compact"
+            icon={<Bell className="size-4" />}
+            title={
+              <Label htmlFor="meet-notification-sounds">
+                {t('notification_sounds')}
+              </Label>
+            }
+          >
+            <Switch
+              id="meet-notification-sounds"
+              checked={!!sound}
+              onCheckedChange={onSound}
+            />
+          </SettingItemTab>
+        )}
+      </SettingsSection>
+      <SettingsSection
+        title={t('troubleshooting')}
+        description={t('audio_echo_help')}
       >
-        <RefreshCw className="size-4" />
-        {t('refresh_devices')}
-      </Button>
-    </div>
+        <MicrophoneRecovery room={room} disabled={busy} />
+        <SettingItemTab
+          layout="compact"
+          title={t('refresh_devices')}
+          description={t('device_settings_hint')}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={devices.isFetching}
+            aria-label={t('refresh_devices')}
+            onClick={() => void devices.refetch()}
+          >
+            <RefreshCw className="size-4" />
+            {t('connection_refresh')}
+          </Button>
+        </SettingItemTab>
+      </SettingsSection>
+    </MeetSettingsStack>
   );
 }

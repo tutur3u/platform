@@ -1,5 +1,6 @@
 'use client';
 
+import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
@@ -38,39 +39,31 @@ export function AudioProcessingSettings({
       setBusy(false);
     }
   };
-  return (
-    <section className="space-y-3 rounded-lg border p-3">
-      <h3 className="font-medium text-sm">{t('audio_processing')}</h3>
-      <p className="text-muted-foreground text-xs">
-        {t('audio_processing_hint')}
-      </p>
-      {options.map(([key, label]) => (
-        <div key={key} className="flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <Label htmlFor={`meet-${key}`}>{t(label)}</Label>
-            <p className="text-muted-foreground text-xs">
-              {t(
-                !supported[key]
-                  ? 'audio_processing_unsupported'
-                  : actual?.[key] === true ||
-                      (key === 'echoCancellation' &&
-                        ['all', 'remote-only'].includes(String(actual?.[key])))
-                    ? 'audio_processing_active'
-                    : actual?.[key] === false
-                      ? 'audio_processing_inactive'
-                      : 'audio_processing_unverified'
-              )}
-            </p>
-          </div>
-          <Switch
-            id={`meet-${key}`}
-            checked={settings[key]}
-            disabled={busy || !supported[key]}
-            onCheckedChange={(value) => void update(key, value)}
-          />
-        </div>
-      ))}
-      <p className="text-muted-foreground text-xs">{t('audio_echo_help')}</p>
-    </section>
-  );
+  // Rows of the Microphone section: each switch says whether the browser
+  // actually applied it, which is what tells people a toggle did nothing.
+  return options.map(([key, label]) => (
+    <SettingItemTab
+      key={key}
+      layout="compact"
+      title={<Label htmlFor={`meet-${key}`}>{t(label)}</Label>}
+      description={t(
+        !supported[key]
+          ? 'audio_processing_unsupported'
+          : actual?.[key] === true ||
+              (key === 'echoCancellation' &&
+                ['all', 'remote-only'].includes(String(actual?.[key])))
+            ? 'audio_processing_active'
+            : actual?.[key] === false
+              ? 'audio_processing_inactive'
+              : 'audio_processing_unverified'
+      )}
+    >
+      <Switch
+        id={`meet-${key}`}
+        checked={settings[key]}
+        disabled={busy || !supported[key]}
+        onCheckedChange={(value) => void update(key, value)}
+      />
+    </SettingItemTab>
+  ));
 }

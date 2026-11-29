@@ -29,6 +29,12 @@ import { createLiveQaClient } from '../../src/features/call/tools/live-activitie
 import { PresenceSceneFixture } from './presence-scene';
 import { PrivateAppsFixtureScene } from './private-apps-scene';
 
+const SettingsScene = lazy(() =>
+  import('./settings-scene').then((module) => ({
+    default: module.SettingsScene,
+  }))
+);
+
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
 );
@@ -304,6 +310,10 @@ createRoot(document.getElementById('root')!).render(
         <TooltipProvider>
           {scene === 'mira-draft' ? (
             <MiraDraftScene role={isHost ? 'host' : 'guest'} />
+          ) : scene === 'settings' ? (
+            <Suspense fallback={null}>
+              <SettingsScene page={params.get('page') ?? 'connection'} />
+            </Suspense>
           ) : scene === 'polish' ? (
             <Suspense fallback={null}>
               <PolishScene />

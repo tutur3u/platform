@@ -2,6 +2,7 @@
 import { AudioLines, Info, LockKeyhole } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { LiveVoiceSelect } from '../../live-assistant/live-voice-select';
 import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
@@ -35,9 +36,11 @@ function VoiceSettings({ locked }: { locked: boolean }) {
 
 function AssistantInfo({
   permissions,
+  className,
   onOpenChange,
 }: {
   permissions?: MiraPermissionsProps;
+  className?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
   const t = useTranslations('meet.live');
@@ -50,7 +53,10 @@ function AssistantInfo({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 rounded-full pointer-coarse:size-11 text-muted-foreground"
+          className={cn(
+            'size-8 rounded-full pointer-coarse:size-11 text-muted-foreground',
+            className
+          )}
           aria-label={ta('info')}
         >
           <Info aria-hidden className="size-4" />
@@ -123,12 +129,16 @@ export function PersonalChatPrivacyRow({
   permissions: MiraPermissionsProps;
 }) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-start gap-1">
-        <p className="flex-1 text-pretty text-muted-foreground text-xs">
+    <div className="space-y-2 px-3 pt-2">
+      <div className="flex items-start gap-2 rounded-lg border bg-muted/40 py-1 ps-3 pe-1">
+        <LockKeyhole
+          aria-hidden
+          className="mt-2 size-3.5 shrink-0 text-muted-foreground"
+        />
+        <p className="flex-1 py-1.5 text-pretty text-muted-foreground text-xs leading-relaxed">
           {summary}
         </p>
-        <AssistantInfo permissions={permissions} />
+        <AssistantInfo permissions={permissions} className="size-7" />
       </div>
       {permissions.privateShare?.enabled && (
         <MiraPrivateShareChip share={permissions.privateShare} />

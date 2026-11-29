@@ -1,7 +1,6 @@
 'use client';
 import {
   Activity,
-  Bell,
   Globe,
   LayoutGrid,
   Lock,
@@ -16,17 +15,6 @@ import {
 } from '@tuturuuu/icons';
 import { MeetMemorySettings } from '@tuturuuu/meet-core/features/live-assistant/memory-settings';
 import type { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
 import {
@@ -34,9 +22,7 @@ import {
   type SettingsNavGroup,
 } from '@tuturuuu/ui/custom/settings-dialog-shell';
 import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
-import { SettingsField } from '../../../../../ui/src/components/ui/custom/settings-field';
-import { SettingItemTab } from '../../../../../ui/src/components/ui/custom/settings-item-tab';
-import { Switch } from '@tuturuuu/ui/switch';
+import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { Label } from '@tuturuuu/ui/label';
 import {
   Select,
@@ -66,6 +52,7 @@ import { ClassroomSettings } from './classroom-settings';
 import { CloudflareCosts } from './cloudflare-costs';
 import { ConnectionPanel } from './connection-panel';
 import { DeviceSettings } from './device-settings';
+import { EventModeSetting } from './event-mode-setting';
 import { MeetingActionHint } from './meeting-action-hint';
 import { MeetSettingsStack } from './meet-settings-card';
 import { MeetingPublicSettings } from './meeting-public-settings';
@@ -294,24 +281,13 @@ export function CallSettings({
           <CallAppearanceSettings signedIn={!!accountId} />
         )}
         {activeTab === 'devices' && (
-          <SettingsSection>
-            <SettingItemTab title={t('devices')} layout="stacked">
-              <DeviceSettings
-                room={room}
-                outputDeviceId={outputDeviceId}
-                onOutput={onOutput}
-              />
-            </SettingItemTab>
-            <SettingsField
-              label={t('notification_sounds')}
-              icon={<Bell className="size-4" />}
-              layout="compact"
-            >
-              {(field) => (
-                <Switch {...field} checked={sound} onCheckedChange={onSound} />
-              )}
-            </SettingsField>
-          </SettingsSection>
+          <DeviceSettings
+            room={room}
+            outputDeviceId={outputDeviceId}
+            onOutput={onOutput}
+            sound={sound}
+            onSound={onSound}
+          />
         )}
         {activeTab === 'media' && (
           <SettingsSection title={labels('settings_large_room')}>
@@ -352,46 +328,9 @@ export function CallSettings({
                 onSettingsChange={room.updateSettings}
                 isHost={isHost}
               />
-              {isHost &&
-                room.state.eventHost &&
-                (activeEvent ? (
-                  <AlertDialog key={activeEvent}>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="outline">
-                        {t('guest_join.event_mode_disable')}
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>
-                          {t('guest_join.event_mode_disable')}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                          {t('guest_join.event_mode_disable_description')}
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() =>
-                            room.updateSettings({
-                              eventMode: { disable: activeEvent },
-                            })
-                          }
-                        >
-                          {t('guest_join.event_mode_disable')}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                ) : (
-                  <Button
-                    variant="outline"
-                    onClick={() => room.updateSettings({ eventMode: true })}
-                  >
-                    {t('guest_join.event_mode_enable')}
-                  </Button>
-                ))}
+              {isHost && room.state.eventHost && (
+                <EventModeSetting room={room} activeUntil={activeEvent} />
+              )}
             </SettingsSection>
             <ClassroomSettings room={room} />
           </MeetSettingsStack>
@@ -407,14 +346,14 @@ export function CallSettings({
           />
         )}
         {activeTab === 'connection' && (
-          <MeetSettingsStack>
-            {playbackTrial && <PlaybackTrialPanel trial={playbackTrial} />}
+          <MeetSettingsStack className="gap-6">
             <ConnectionPanel
               embedded
               telemetry={telemetry}
               read={room.getMediaDiagnostics}
               reconnect={room.reconnectMedia}
             />
+            {playbackTrial && <PlaybackTrialPanel trial={playbackTrial} />}
             {managesMedia && (
               <RoomMediaHealth
                 meetingId={meetingId}

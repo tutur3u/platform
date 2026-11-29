@@ -1,5 +1,6 @@
 import { RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -15,11 +16,15 @@ export function MicrophoneRecovery({
   const t = useTranslations('meet.call');
   const [busy, setBusy] = useState(false);
   return (
-    <div className="space-y-2">
+    <SettingItemTab
+      layout="compact"
+      title={t('restart_microphone')}
+      description={t('restart_microphone_hint')}
+    >
       <Button
         size="sm"
         variant="outline"
-        className="rounded-full"
+        aria-label={t('restart_microphone')}
         disabled={disabled || busy || !room.media.audioEnabled}
         onClick={async () => {
           setBusy(true);
@@ -35,11 +40,8 @@ export function MicrophoneRecovery({
         }}
       >
         <RefreshCw className="size-4" />
-        {t('restart_microphone')}
+        {t('restart')}
       </Button>
-      <p className="text-muted-foreground text-xs">
-        {t('restart_microphone_hint')}
-      </p>
-    </div>
+    </SettingItemTab>
   );
 }

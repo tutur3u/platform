@@ -3142,6 +3142,32 @@ Changing an input replaces its track on the existing call. Output selection uses
 `HTMLMediaElement.setSinkId` where supported; unsupported browsers explain the
 limitation instead of presenting a non-working selector.
 
+### Settings page layout
+
+Scope: the in-call settings dialog in Meet and Parley (shared `meet-core`
+components) and the ended-meeting settings dialog, which reuses the cost cards.
+
+- **Devices** has one design-system section per device: **Microphone** (device
+  plus the three browser voice-processing switches, each showing whether the
+  browser applied it), **Camera**, **Speakers** (device plus notification
+  sounds) and **Troubleshooting** (restart microphone, refresh the device list).
+  Bandwidth lives only on **Audio & video**; Devices no longer repeats it.
+- **Connection & costs** opens with a status card: a single verdict from
+  signaling, both media peers and the round trip (good below 150 ms, fair below
+  300 ms, slow from 300 ms, lost when signaling or a peer fails), tiles for the
+  meeting cloud, sending and receiving, a latency bar chart, then Refresh, Copy
+  diagnostics and Reconnect media together. **Room media health** (hosts) starts
+  collapsed behind a reporting-device summary. **Costs** groups plan limits
+  (participant minutes, room end, speaker and viewer caps), the Cloudflare
+  estimate and Mira spend; **AI usage** follows.
+- **Permissions & locks** shows staff event mode as its own row with a short
+  description; when active it shows the end time and a confirmed Turn off.
+- The Private Assistant notice in the chat panel is inset to the panel gutter
+  with its info control inside the notice.
+
+Regression coverage: `settings-ds-polish.test.tsx` and
+`connection/connection-quality.test.ts` in `packages/meet-core`.
+
 ### Profile and appearance in call settings
 
 The settings dialog opens with a **You** group in Meet and Parley. **Profile**

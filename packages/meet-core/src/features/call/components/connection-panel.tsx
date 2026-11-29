@@ -56,54 +56,52 @@ export function ConnectionPanel({
     }
   };
 
+  const actions = (
+    <>
+      <Button
+        disabled={busy}
+        size="sm"
+        variant="outline"
+        onClick={() => void refresh()}
+      >
+        <RefreshCw className="size-4" />
+        {t('connection_refresh')}
+      </Button>
+      <Button
+        disabled={!data || busy}
+        size="sm"
+        variant="outline"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+            toast.success(t('connection_copied'));
+          } catch {
+            toast.error(t('connection_copy_failed'));
+          }
+        }}
+      >
+        <Copy className="size-4" />
+        {t('connection_copy')}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          requestId.current++;
+          setBusy(false);
+          reconnect();
+          setSnapshot(null);
+          setOpen(false);
+          toast.info(t('connection_reconnecting'));
+        }}
+      >
+        <PlugZap className="size-4" />
+        {t('connection_reconnect')}
+      </Button>
+    </>
+  );
   const content = (
-    <div className="grid min-w-0 gap-4">
-      <ConnectionOverview data={data} />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy}
-          size="sm"
-          variant="outline"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw className="size-4" />
-          {t('connection_refresh')}
-        </Button>
-        <Button
-          disabled={!data || busy}
-          size="sm"
-          variant="outline"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(
-                JSON.stringify(data, null, 2)
-              );
-              toast.success(t('connection_copied'));
-            } catch {
-              toast.error(t('connection_copy_failed'));
-            }
-          }}
-        >
-          <Copy className="size-4" />
-          {t('connection_copy')}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            requestId.current++;
-            setBusy(false);
-            reconnect();
-            setSnapshot(null);
-            setOpen(false);
-            toast.info(t('connection_reconnecting'));
-          }}
-        >
-          <PlugZap className="size-4" />
-          {t('connection_reconnect')}
-        </Button>
-      </div>
-    </div>
+    <ConnectionOverview data={data} actions={actions} embedded={embedded} />
   );
   if (embedded) return content;
   return (
