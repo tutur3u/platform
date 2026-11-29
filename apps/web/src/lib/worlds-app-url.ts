@@ -1,11 +1,13 @@
 import {
-  getAppBasePath,
   isAppMounted,
   joinAppUrl,
+  ONE_ORIGIN_APP_BASE_PATHS,
   SHARED_APP_ORIGIN,
 } from '@tuturuuu/utils/app-mounts';
-import { resolveAppUrl } from '@tuturuuu/utils/app-url';
 import { getLocalInternalAppUrl } from '@tuturuuu/utils/internal-domains';
+
+const worldsBasePath = ONE_ORIGIN_APP_BASE_PATHS.worlds;
+const apexWorldsBase = joinAppUrl(SHARED_APP_ORIGIN, worldsBasePath);
 
 /** Canonical Labs mount segment inside Worlds; `/worlds/hive` redirects here. */
 export const WORLDS_LABS_PATH = '/labs';
@@ -19,24 +21,44 @@ function encodeSafeSegment(segment: string, label: string): string {
   return encodeURIComponent(trimmed);
 }
 
-export function getWorldsAppOrigin(): string {
-  if (process.env.NODE_ENV === 'production' && isAppMounted('worlds')) {
-    return joinAppUrl(SHARED_APP_ORIGIN, getAppBasePath('worlds') ?? '/worlds');
+function validateWorldsOverride(candidate: string | undefined): string | null {
+  if (!candidate) return null;
+  const url = URL.parse(candidate);
+  if (!url || url.username || url.password || url.search || url.hash)
+    return null;
+
+  const base = joinAppUrl(url.origin, url.pathname);
+  if (url.protocol === 'https:' && base === apexWorldsBase) return base;
+
+  if (
+    process.env.NODE_ENV === 'development' &&
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    (url.hostname === 'localhost' || url.hostname.endsWith('.localhost'))
+  ) {
+    return base;
   }
 
-  return resolveAppUrl({
-    candidates: [
-      process.env.WORLDS_CONSOLIDATION_URL,
-      process.env.NEXT_PUBLIC_WORLDS_APP_URL,
-    ],
-    fallback:
-      process.env.NODE_ENV === 'production'
-        ? 'https://worlds.tuturuuu.com'
-        : joinAppUrl(
-            getLocalInternalAppUrl('platform', 'http://localhost:7803'),
-            '/worlds'
-          ),
-  });
+  return null;
+}
+
+export function resolveWorldsConsolidationOrigin(): string | null {
+  return (
+    validateWorldsOverride(process.env.WORLDS_CONSOLIDATION_URL) ??
+    validateWorldsOverride(process.env.NEXT_PUBLIC_WORLDS_APP_URL) ??
+    (isAppMounted('worlds') ? apexWorldsBase : null)
+  );
+}
+
+export function getWorldsAppOrigin(): string {
+  return (
+    resolveWorldsConsolidationOrigin() ??
+    (process.env.NODE_ENV === 'production'
+      ? 'https://worlds.tuturuuu.com'
+      : joinAppUrl(
+          getLocalInternalAppUrl('platform', 'http://localhost:7803'),
+          worldsBasePath
+        ))
+  );
 }
 
 export function getWorldsExploreUrl(): string {

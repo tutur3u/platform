@@ -156,6 +156,19 @@ test('releases the hold on abort before dispatch', async () => {
   });
 });
 
+test('releases the hold when the capacity check fails before dispatch', async () => {
+  mocks.capacity.mockRejectedValueOnce(new Error('Capacity unavailable'));
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).rejects.toThrow('Capacity unavailable');
+  expect(mocks.stream).not.toHaveBeenCalled();
+  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
+    runId: 'run',
+    actualCredits: 0,
+    status: 'failed',
+  });
+});
+
 test('decodes a Gemini SSE response and settles before returning the draft', async () => {
   const { streamText } = await vi.importActual<typeof import('ai')>('ai');
   mocks.stream.mockImplementation(streamText);
@@ -205,7 +218,7 @@ test('decodes a Gemini SSE response and settles before returning the draft', asy
   );
 });
 
-test('settles zero credits when the provider dispatch throws', async () => {
+test('settles the reservation when the provider dispatch throws', async () => {
   mocks.stream.mockImplementationOnce(() => {
     throw new Error('Provider unavailable');
   });
@@ -214,7 +227,7 @@ test('settles zero credits when the provider dispatch throws', async () => {
   ).rejects.toThrow('Provider unavailable');
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
     runId: 'run',
-    actualCredits: 0,
+    actualCredits: 100,
     status: 'failed',
   });
 });
@@ -240,7 +253,7 @@ test('blocks the provider SDK from opening a continuation request', async () => 
   expect(transport).toHaveBeenCalledOnce();
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
     runId: 'run',
-    actualCredits: 0,
+    actualCredits: 100,
     status: 'failed',
   });
 });
@@ -265,7 +278,25 @@ test('aborts the Gemini HTTP request and settles an unreported attempt', async (
   expect(transport.mock.calls[0]?.[1].signal?.aborted).toBe(true);
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
     runId: 'run',
-    actualCredits: 0,
+    actualCredits: 100,
     status: 'aborted',
+  });
+});
+
+test('settles the reservation when reported usage cannot be priced', async () => {
+  mocks.stream.mockReturnValue({
+    fullStream: [
+      { type: 'finish-step', usage: { inputTokens: 12, outputTokens: 10 } },
+    ],
+  });
+  mocks.cost.mockRejectedValueOnce(new Error('Pricing unavailable'));
+
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).rejects.toThrow('Pricing unavailable');
+  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
+    runId: 'run',
+    actualCredits: 100,
+    status: 'failed',
   });
 });

@@ -5,16 +5,16 @@ updatedAt: "2026-11-29"
 audience: users
 ---
 
-Mind boards are Tuturuuu Worlds Mind at
-`https://tuturuuu.com/worlds/mind/{wsId}` and
-`https://tuturuuu.com/worlds/mind/{wsId}/boards/{boardId}`. `apps/web` owns
-the canonical Mind REST and AI APIs. Worlds and other clients call them
-through `@tuturuuu/internal-api`. Product tables stay `private.mind_*`.
+Mind boards consolidate into `https://tuturuuu.com/worlds/mind/{wsId}` when
+the `MOUNT_WORLDS` gateway mount is active and
+`WORLDS_CONSOLIDATION_ENABLED` is `true`. Web serves `/worlds` while the mount
+is pending publication. `apps/web` owns the canonical Mind REST and AI APIs.
+Worlds and other clients call them through `@tuturuuu/internal-api`. Product
+tables stay `private.mind_*`.
 
 The Mind satellite in `apps/mind` runs locally on port `7816` and is served
-from `https://mind.tuturuuu.com` while `worlds_consolidation` is closed for
-that workspace. Local development should use Portless at
-`https://mind.tuturuuu.localhost`; the direct fallback is
+from `https://mind.tuturuuu.com` during the rollout. Local development uses
+Portless at `https://mind.tuturuuu.localhost` with a direct fallback at
 `http://localhost:7816`.
 
 Mind is available to signed-in Tuturuuu users, not only internal
@@ -53,11 +53,12 @@ The consolidated routes are `/worlds/mind/{wsId}` for the board library and
 `/worlds/mind/{wsId}/boards/{boardId}` for the studio. `/worlds/mind` with no
 workspace opens `/worlds/mind/personal`. The Worlds shell renders Mind when
 `WORLDS_CONSOLIDATION_ENABLED` is exactly `true`. Dashboard `/{wsId}/mind`
-and `/{wsId}/mind/boards/{boardId}` redirect to those Worlds paths when the
-`worlds_consolidation` feature flag is on for the workspace, or when the
-Worlds app mount is on. While that dashboard gate is closed, those routes
-open the Mind satellite at `/{wsId}` and `/{wsId}/boards/{boardId}` on
+and `/{wsId}/mind/boards/{boardId}` require the workspace's
+`worlds_consolidation` flag and either an active Worlds mount or a validated
+destination override to redirect to Worlds. While the dashboard gate is
+closed, those routes open `/{wsId}` and `/{wsId}/boards/{boardId}` on
 `https://mind.tuturuuu.com`.
+[Worlds hosting](/platform/features/worlds-hosting) covers activation.
 
 `@tuturuuu/mind-ui` supplies the shared board UI. `apps/web` owns the
 canonical Mind handlers. Worlds renders the library and studio against those

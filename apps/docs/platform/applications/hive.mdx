@@ -5,61 +5,53 @@ updatedAt: '2026-11-29'
 audience: users
 ---
 
-Hive research capabilities are Tuturuuu Worlds Labs at
-`https://tuturuuu.com/worlds/labs`. `/worlds/hive` and `/worlds/hive/...`
-resolve to `/worlds/labs` and `/worlds/labs/...`. The Worlds shell renders
-Labs when `WORLDS_CONSOLIDATION_ENABLED` is exactly `true`. Dashboard
-`/{wsId}/hive` redirects to Labs when the `worlds_consolidation` feature
-flag is on for the workspace, including staff-mode rules, or when the Worlds
-app mount is on. While that dashboard gate is closed, `/{wsId}/hive` opens
-the Hive satellite origin at `https://hive.tuturuuu.com`.
+Hive consolidates into Worlds Labs at `https://tuturuuu.com/worlds/labs` when
+the `MOUNT_WORLDS` gateway mount is active and
+`WORLDS_CONSOLIDATION_ENABLED` is `true`. The Worlds Worker redirects
+`/worlds/hive` and `/worlds/hive/...` to `/worlds/labs` and `/worlds/labs/...`.
+Web serves `/worlds` while the gateway mount is pending publication.
 
-The satellite host uses the centralized Tuturuuu login handoff. Protected
-product APIs live in `apps/hive/src/app/api/v1/hive`; unmatched API paths fall
-back to `apps/web`.
-The native Cloudflare plan records the
-target architecture and delivery gates. The separately approved
-maintenance Worker returns bilingual
-503 responses on the satellite host while the application is unavailable; it
-does not replace the embedded web host or restore product features.
+The dashboard route `/{wsId}/hive` requires the workspace's
+`worlds_consolidation` flag and either an active Worlds mount or a validated
+destination override to redirect to Labs. While the dashboard gate is closed,
+the route opens `https://hive.tuturuuu.com`.
+[Worlds hosting](/platform/features/worlds-hosting) covers activation.
 
-Hive consumes cross-app login tokens through `/verify-token`. That verifier
-posts the handoff token to `/api/auth/verify-app-token`, trusts the returned
-HttpOnly app-session cookies, and then redirects to the requested Hive path.
-Protected routes require both the Hive-local app-session cookie and the
-Web-issued app-session cookie used for forwarded central APIs. If only the
-Hive-local cookie remains, Hive sends the browser through local `/login` to
-recover the full cookie pair. Expired access tokens should rotate through
-same-origin `/api/auth/refresh-app-session` while refresh cookies remain valid.
-Hive must not create or refresh a Hive-domain Supabase Auth session. Hive local
-logout is intentionally app-local: `/api/auth/logout` clears
-`tuturuuu_app_session`, expires stale Supabase Auth cookies on the Hive host, and
-redirects browser form submissions back to `/login`. Keep that route outside the
-generic API proxy guard path so logout does not wait on product API rate-limit
-checks.
+The satellite host uses the centralized Tuturuuu login handoff. Protected product APIs live in
+`apps/hive/src/app/api/v1/hive`; unmatched API paths fall back to `apps/web`. The native Cloudflare plan
+records the target architecture and delivery gates. The separately approved maintenance Worker returns
+bilingual 503 responses on the satellite host while the application is unavailable; it does not replace
+the embedded web host or restore product features.
 
-Unmatched `/api/workspaces/*` requests, including workspace invitations and
-workspace details, use the Web fallback with their paths and queries intact.
-Local Hive API handlers retain precedence. Regression coverage lives in
-`apps/hive/src/next-config.test.ts`. The `/realtime/*` rewrite remains
-separate and continues to target the Hive realtime service.
+Hive consumes cross-app login tokens through `/verify-token`. That verifier posts the handoff token to
+`/api/auth/verify-app-token`, trusts the returned HttpOnly app-session cookies, and then redirects to
+the requested Hive path. Protected routes require both the Hive-local app-session cookie and the
+Web-issued app-session cookie used for forwarded central APIs. If only the Hive-local cookie remains,
+Hive sends the browser through local `/login` to recover the full cookie pair. Expired access tokens
+should rotate through same-origin `/api/auth/refresh-app-session` while refresh cookies remain valid.
+Hive must not create or refresh a Hive-domain Supabase Auth session. Hive local logout is intentionally
+app-local: `/api/auth/logout` clears `tuturuuu_app_session`, expires stale Supabase Auth cookies on the
+Hive host, and redirects browser form submissions back to `/login`. Keep that route outside the generic
+API proxy guard path so logout does not wait on product API rate-limit checks.
+
+Unmatched `/api/workspaces/*` requests, including workspace invitations and workspace details, use the
+Web fallback with their paths and queries intact. Local Hive API handlers retain precedence. Regression
+coverage lives in `apps/hive/src/next-config.test.ts`. The `/realtime/*` rewrite remains separate and
+continues to target the Hive realtime service.
 
 ## Worlds Labs
 
-Labs is the Hive research surface on the Worlds mount. Canonical paths are
-`/worlds/labs` and `/worlds/labs/...`. `packages/worlds` owns the section
-contract (`WORLDS_SECTIONS`, `WORLDS_LEGACY_SECTION_REDIRECTS`,
-`resolveCanonicalWorldsPath`). Regression coverage is
-`packages/worlds/src/sections.test.ts`. A workspace id on a dashboard Hive
-route is only the surrounding web context. It must not filter Labs servers,
-snapshots, realtime membership, or world data.
+Labs is the Hive research surface on the Worlds mount. Canonical paths are `/worlds/labs` and
+`/worlds/labs/...`. `packages/worlds` owns the section contract (`WORLDS_SECTIONS`,
+`WORLDS_LEGACY_SECTION_REDIRECTS`, `resolveCanonicalWorldsPath`). Regression coverage is
+`packages/worlds/src/sections.test.ts`. A workspace id on a dashboard Hive route is only the surrounding
+web context. It must not filter Labs servers, snapshots, realtime membership, or world data.
 
-Labs state lives in `private.worlds_labs_*`. Every Labs table enables and
-forces row level security, and table grants are service-role only. Copy from
-a `hive_*` source table is gated: record progress on
-`private.worlds_labs_migration_cursors`, and copy a table only after an
-operator acknowledgement that the source and destination row counts match.
-The global row in `private.worlds_labs_stop_fences` starts closed.
+Labs state lives in `private.worlds_labs_*`. Every Labs table enables and forces row level security, and
+table grants are service-role only. Copy from a `hive_*` source table is gated: record progress on
+`private.worlds_labs_migration_cursors`, and copy a table only after an operator acknowledgement that
+the source and destination row counts match. The global row in `private.worlds_labs_stop_fences` starts
+closed.
 
 `LabsRoom` (`apps/worlds/src/labs-realtime/labs-room.ts`) is the Cloudflare
 Durable Object for one Labs server. Join and stop require a bearer admission
@@ -71,11 +63,10 @@ fence before dispatch. A missing fence is closed. Coverage is
 `apps/worlds/src/labs-realtime/labs-room.test.ts` and
 `apps/worlds/src/labs-simulation/simulation-scheduler.test.ts`.
 
-Shared Studio UI, the engine, the realtime client, data hooks, and the
-access-request card stay in `@tuturuuu/hive-ui`. Feature work belongs in
-`packages/hive-ui`, `@tuturuuu/realtime/hive`, the Worlds Labs room, or the
-owning Hive APIs. Access, export, and timeline rules below remain the Hive
-API contracts those Labs tables and the research timeline read.
+Shared Studio UI, the engine, the realtime client, data hooks, and the access-request card stay in
+`@tuturuuu/hive-ui`. Feature work belongs in `packages/hive-ui`, `@tuturuuu/realtime/hive`, the Worlds
+Labs room, or the owning Hive APIs. Access, export, and timeline rules below remain the Hive API
+contracts those Labs tables and the research timeline read.
 
 ## Access Model
 
@@ -112,13 +103,11 @@ API contracts those Labs tables and the research timeline read.
 
 ## Data Model
 
-Current source routes product writes through `apps/hive/src/app/api/v1/hive`
-and `apps/hive/src/lib/hive/hive-db.ts`. `getHiveSql()` requires
-`HIVE_DATABASE_URL`; server creation, world snapshots/events, CRDT state,
-economy, NPCs and research data use that dedicated Postgres connection.
-`createHiveWorldEvent()` updates the world/CRDT state and appends the event
-inside `sql.begin()`. `apps/hive-realtime/src/hive-db.ts` uses the same environment
-variable for its own persistence adapter.
+Current source routes product writes through `apps/hive/src/app/api/v1/hive` and
+`apps/hive/src/lib/hive/hive-db.ts`. `getHiveSql()` requires `HIVE_DATABASE_URL`; server creation, world
+snapshots/events, CRDT state, economy, NPCs and research data use that dedicated Postgres connection.
+`createHiveWorldEvent()` updates the world/CRDT state and appends the event inside `sql.begin()`.
+`apps/hive-realtime/src/hive-db.ts` uses the same environment variable for its own persistence adapter.
 
 The baseline `apps/hive/db/001_schema.sql` and forward migrations describe that
 store. Legacy Supabase `public.hive_*` migrations and the historical
@@ -140,19 +129,15 @@ contain the same data. For the historical Supabase function failure, see
 
 ## Database Migrations
 
-The retained Docker deployment path forward-migrates Hive Postgres through
-the `hive-db-migrate` Compose job before its dependent services start. Docker is currently paused under the
-[active runtime policy](/build/devops/active-runtime); these retained procedures
-do not authorize restarting it. New delivery follows the Cloudflare plan.
-The deployment watcher also runs that job explicitly with
-`docker compose run --rm --no-build hive-db-migrate` on every blue/green
-deployment so an already-completed migration container cannot silently satisfy a
-new deploy.
-After the explicit run and after Hive services start, the watcher removes the
-one-shot migrator by Docker Compose project and service labels, including
-stopped containers named like `tuturuuu-hive-db-migrate-*`, so the migration
-job does not stay around consuming host resources or making the cluster look
-unhealthy.
+The retained Docker deployment path forward-migrates Hive Postgres through the `hive-db-migrate` Compose
+job before its dependent services start. Docker is currently paused under the [active runtime
+policy](/build/devops/active-runtime); these retained procedures do not authorize restarting it. New
+delivery follows the Cloudflare plan. The deployment watcher also runs that job explicitly with `docker
+compose run --rm --no-build hive-db-migrate` on every blue/green deployment so an already-completed
+migration container cannot silently satisfy a new deploy. After the explicit run and after Hive services
+start, the watcher removes the one-shot migrator by Docker Compose project and service labels, including
+stopped containers named like `tuturuuu-hive-db-migrate-*`, so the migration job does not stay around
+consuming host resources or making the cluster look unhealthy.
 
 The migration runner records successful work in `hive_schema_migrations` with a
 timestamp version, filename, checksum, `applied_at`, and `applied_by`. The
@@ -163,13 +148,11 @@ its timestamp is not newer than the last recorded migration version, or when its
 timestamp is not newer than the last recorded `applied_at` time at deployment
 start.
 
-The runner rejects reset-style SQL such as `DROP DATABASE`, `DROP SCHEMA`,
-`DROP TABLE`, `TRUNCATE`, `ALTER TABLE ... DROP COLUMN`, and mutation of
-`hive_schema_migrations`. A destructive Hive DB operation requires an explicit
-DevOps-admin override by setting `HIVE_DB_OPERATOR_ROLE=devops-admin`,
-`HIVE_DB_ALLOW_DESTRUCTIVE_RESET=1`, and
-`HIVE_DB_DEVOPS_ADMIN_APPROVED=1`; do not set those values in normal deploy
-environments.
+The runner rejects reset-style SQL such as `DROP DATABASE`, `DROP SCHEMA`, `DROP TABLE`, `TRUNCATE`,
+`ALTER TABLE ... DROP COLUMN`, and mutation of `hive_schema_migrations`. A destructive Hive DB operation
+requires an explicit DevOps-admin override by setting `HIVE_DB_OPERATOR_ROLE=devops-admin`,
+`HIVE_DB_ALLOW_DESTRUCTIVE_RESET=1`, and `HIVE_DB_DEVOPS_ADMIN_APPROVED=1`; do not set those values in
+normal deploy environments.
 
 When the migration runner finds an older Hive DB that already has runtime tables
 but no `hive_schema_migrations` history, it performs a forward-only compatibility
@@ -178,12 +161,10 @@ when needed and adds missing nullable `research_session_id` columns to legacy
 event, NPC run, and simulation tick tables so the immutable baseline can replay
 without failing on partial indexes.
 
-Shared editor state is a Yjs CRDT document per Hive server. Terrain blocks,
-objects, public NPC projections, farm tiles, and visual warehouse/crop
-projections live in keyed CRDT maps. Money, item ownership, trade settlement,
-warehouse transfers, LLM spend, and bankrupt elimination stay relational and
-transactional in Postgres so currency and inventory cannot be duplicated by CRDT
-merge behavior.
+Shared editor state is a Yjs CRDT document per Hive server. Terrain blocks, objects, public NPC
+projections, farm tiles, and visual warehouse/crop projections live in keyed CRDT maps. Money, item
+ownership, trade settlement, warehouse transfers, LLM spend, and bankrupt elimination stay relational
+and transactional in Postgres so currency and inventory cannot be duplicated by CRDT merge behavior.
 
 `revision` is now a compatibility display value backed by the monotonic `op_seq`
 audit counter. It is not a write precondition for normal CRDT world edits.
@@ -207,18 +188,16 @@ builds, but the final Hive `next build --turbopack` step must be launched with
 Node and `/tmp/web.env` instead of `bun --env-file` so production E2E image
 bakes do not depend on Bun's Next.js process shim.
 
-Hive graph workflows are server-scoped product data. Platform admins author
-shared workflow definitions in `hive_workflows`; enabled Hive members can run
-enabled, unarchived workflows manually, and every run writes a row in
-`hive_workflow_runs` with the input, output, step trace, status, and error
-message. Workflow definitions are JSON graphs with typed nodes and edges. V1
-manual execution disallows cycles, caps graphs at 80 nodes / 120 edges, and
-uses restricted `{{steps.nodeId.output.path}}` or `{{input.path}}` references
-only. Do not add arbitrary JavaScript evaluation to workflow config. Workflow
-`world_event` nodes can also include a `worldPatch` object with `blocks`,
-`objects`, `removeBlockIds`, `removeObjectIds`, or `clear: true`; the engine
-applies that patch to the latest server snapshot and persists the result through
-the same audited world-event path as manual editor saves.
+Hive graph workflows are server-scoped product data. Platform admins author shared workflow definitions
+in `hive_workflows`; enabled Hive members can run enabled, unarchived workflows manually, and every run
+writes a row in `hive_workflow_runs` with the input, output, step trace, status, and error message.
+Workflow definitions are JSON graphs with typed nodes and edges. V1 manual execution disallows cycles,
+caps graphs at 80 nodes / 120 edges, and uses restricted `{{steps.nodeId.output.path}}` or
+`{{input.path}}` references only. Do not add arbitrary JavaScript evaluation to workflow config.
+Workflow `world_event` nodes can also include a `worldPatch` object with `blocks`, `objects`,
+`removeBlockIds`, `removeObjectIds`, or `clear: true`; the engine applies that patch to the latest
+server snapshot and persists the result through the same audited world-event path as manual editor
+saves.
 
 Workflow `agent_interaction` nodes run configured NPC pairs through the same
 LLM-backed interaction path as Agent Studio pair queues, with deterministic
@@ -228,17 +207,14 @@ Mind board, create source graph interaction pairs, and save a Hive workflow that
 stamps the Mind source context before running those pairs. That import route is
 an admin operation because it creates shared Hive server state.
 
-Research sessions are the shared audit spine for multi-agent experiments. A
-running `hive_research_sessions` row can be attached to NPC runs, workflow
-runs, world events, and simulation ticks through nullable `research_session_id`
-columns. When a run payload omits `researchSessionId`, the backend attaches the
-active running session for that server when one exists. Session events in
-`hive_research_session_events` record operational actions such as session
-creation/update and pair queue start/complete markers. Session exports are
-available from
-`/api/v1/hive/servers/:serverId/research-sessions/:sessionId/export` as JSON or
-JSONL and should preserve enough identifiers to replay research timelines
-outside the app.
+Research sessions are the shared audit spine for multi-agent experiments. A running
+`hive_research_sessions` row can be attached to NPC runs, workflow runs, world events, and simulation
+ticks through nullable `research_session_id` columns. When a run payload omits `researchSessionId`, the
+backend attaches the active running session for that server when one exists. Session events in
+`hive_research_session_events` record operational actions such as session creation/update and pair queue
+start/complete markers. Session exports are available from
+`/api/v1/hive/servers/:serverId/research-sessions/:sessionId/export` as JSON or JSONL and should
+preserve enough identifiers to replay research timelines outside the app.
 
 Shared realtime payloads and Hive CRDT helpers live in
 `@tuturuuu/realtime/hive`. Keep protocol schemas there when both `apps/hive`,
@@ -298,64 +274,52 @@ server controls: creating a server creates its world, deleting a server deletes
 the world through database cascade, and clear/reseed actions persist typed audit
 events plus CRDT updates against the current server document.
 
-Manual editor changes persist through the local Hive world-event API, which
-calls `createHiveWorldEvent()` in `apps/hive/src/lib/hive/hive-db.ts`. The helper
-stores `world_data`, CRDT state and matching event metadata in one dedicated
-Hive Postgres transaction, then the client broadcasts the applied event through
-`hive-realtime`. Do not add a second client-side
-`sync.update` persistence write after the gateway event succeeds; duplicate
-writes can churn `op_seq`, slow visible save completion, and let older world
-snapshots overwrite newer local edits. Realtime and snapshot consumers must
-also ignore equal or older revisions so delayed broadcasts cannot revert an
-optimistic edit that already advanced locally.
+Manual editor changes persist through the local Hive world-event API, which calls
+`createHiveWorldEvent()` in `apps/hive/src/lib/hive/hive-db.ts`. The helper stores `world_data`, CRDT
+state and matching event metadata in one dedicated Hive Postgres transaction, then the client broadcasts
+the applied event through `hive-realtime`. Do not add a second client-side `sync.update` persistence
+write after the gateway event succeeds; duplicate writes can churn `op_seq`, slow visible save
+completion, and let older world snapshots overwrite newer local edits. Realtime and snapshot consumers
+must also ignore equal or older revisions so delayed broadcasts cannot revert an optimistic edit that
+already advanced locally.
 
 Keep full-world snapshots in `hive_world_states` only. `hive_world_events`
 should store event metadata and the compact event payload, not another copy of
 `world_data`, because normal editor saves can otherwise rewrite and insert the
 entire voxel world twice on every operation.
 
-The 3D editor treats the voxel grid as the source of truth. Perspective comes
-from the camera and controls, not from rotating the editable world group. World
-edits should commit only after click/drag threshold handling so orbit, pan,
-zoom, placement, erasing, moving, and rotating do not conflict with each other.
-The bottom dock uses explicit persistent panel toggles instead of hover-only
-expansion. Build catalog, editor settings, and live operations each have a
-visible icon control. Minimal tile gaps are the default terrain presentation;
-gapless rendering is an explicit settings toggle. The Settings dock tab owns the
-continuous 24-hour time slider, auto-time speed, season, weather, camera
-presets, and simulation/server toggles. Do not restore the older five fixed
-visible time buttons as the primary time control.
+The 3D editor treats the voxel grid as the source of truth. Perspective comes from the camera and
+controls, not from rotating the editable world group. World edits should commit only after click/drag
+threshold handling so orbit, pan, zoom, placement, erasing, moving, and rotating do not conflict with
+each other. The bottom dock uses explicit persistent panel toggles instead of hover-only expansion.
+Build catalog, editor settings, and live operations each have a visible icon control. Minimal tile gaps
+are the default terrain presentation; gapless rendering is an explicit settings toggle. The Settings
+dock tab owns the continuous 24-hour time slider, auto-time speed, season, weather, camera presets, and
+simulation/server toggles. Do not restore the older five fixed visible time buttons as the primary time
+control.
 
-Live operations in the dock must use existing Hive snapshot state rather than a
-new route: world counts, crops, warehouses, server currency, events, online
-users, realtime status, revision, and the last sync notice. Agent Studio owns
-multi-agent setup and ordered pair queues: multi-select NPCs, batch role/memory
-/autonomy edits, round-robin pairs, all-to-all pairs, custom target pairs, run
-prompt, turn count, and current AI context. NPC Lab remains the selected-agent
-detail editor only. When no NPC is selected, it should show a selection prompt
-instead of silently mutating the first NPC in the server.
+Live operations in the dock must use existing Hive snapshot state rather than a new route: world counts,
+crops, warehouses, server currency, events, online users, realtime status, revision, and the last sync
+notice. Agent Studio owns multi-agent setup and ordered pair queues: multi-select NPCs, batch
+role/memory /autonomy edits, round-robin pairs, all-to-all pairs, custom target pairs, run prompt, turn
+count, and current AI context. NPC Lab remains the selected-agent detail editor only. When no NPC is
+selected, it should show a selection prompt instead of silently mutating the first NPC in the server.
 
-The editor uses a single Research Studio panel state instead of separate
-full-screen World / Workflow graph / Timeline destinations. Workflow graph is a
-focused overlay on top of the persistent world viewport. Timeline is a drawer
-that reads `/api/v1/hive/servers/:serverId/timeline`, filters by research
-session and run metadata, and expands rows into input/output context, status,
-model/provider, credits, and export identifiers. Workflow mode is still a 2D
-React Flow graph builder for manual Hive automations, but it must reuse the same
-AI context, run trace, and research timeline contracts as NPC pair queues.
-Embedded `apps/web` Hive routes should load `@xyflow/react/dist/style.css` from
-the Hive route segment layout rather than the root web layout, so React Flow
-styles are available for workflow mode without adding that CSS to unrelated
-dashboard routes.
-Admins can drag nodes from the palette, use starter templates, edit JSON config
-in the inspector, save shared workflows, and run them against the selected
-server. Members see the same graph read-only and can manually run saved
-workflows. Workflow runs apply live effects through the same gateway-backed Hive
-actions used elsewhere: world events, simulation ticks, NPC decision records,
-farming, warehouses, and trades. Effects are audited through the workflow run
-trace, research session timeline, and existing Hive event/economy tables; v1 has
-no schedule, webhook trigger, retry queue, credential vault, or rollback
-approval layer.
+The editor uses a single Research Studio panel state instead of separate full-screen World / Workflow
+graph / Timeline destinations. Workflow graph is a focused overlay on top of the persistent world
+viewport. Timeline is a drawer that reads `/api/v1/hive/servers/:serverId/timeline`, filters by research
+session and run metadata, and expands rows into input/output context, status, model/provider, credits,
+and export identifiers. Workflow mode is still a 2D React Flow graph builder for manual Hive
+automations, but it must reuse the same AI context, run trace, and research timeline contracts as NPC
+pair queues. Embedded `apps/web` Hive routes should load `@xyflow/react/dist/style.css` from the Hive
+route segment layout rather than the root web layout, so React Flow styles are available for workflow
+mode without adding that CSS to unrelated dashboard routes. Admins can drag nodes from the palette, use
+starter templates, edit JSON config in the inspector, save shared workflows, and run them against the
+selected server. Members see the same graph read-only and can manually run saved workflows. Workflow
+runs apply live effects through the same gateway-backed Hive actions used elsewhere: world events,
+simulation ticks, NPC decision records, farming, warehouses, and trades. Effects are audited through the
+workflow run trace, research session timeline, and existing Hive event/economy tables; v1 has no
+schedule, webhook trigger, retry queue, credential vault, or rollback approval layer.
 
 Starter workflow templates should demonstrate a real server-side use case, not
 just create trace rows. The farm cycle template plants a relational crop, then
@@ -367,25 +331,21 @@ Keep manual and autonomous interaction rows grouped by `interaction_id` whenever
 a deeper transcript view is added. Pair queue runs must execute pairs in request
 order and return partial failures without dropping successful earlier pairs.
 
-NPC Lab is a draft editor for the selected NPC only. Identity, brain/model,
-behavior/autonomy, memory/prompt flags, system prompt, and interaction controls
-belong in the lab tabs. Save/Reset should protect large text and settings edits
-from accidental persistence, while manual run buttons can launch one-shot
-decisions or targeted NPC-to-NPC interactions using the current AI credit
-context.
+NPC Lab is a draft editor for the selected NPC only. Identity, brain/model, behavior/autonomy,
+memory/prompt flags, system prompt, and interaction controls belong in the lab tabs. Save/Reset should
+protect large text and settings edits from accidental persistence, while manual run buttons can launch
+one-shot decisions or targeted NPC-to-NPC interactions using the current AI credit context.
 
 The chat composer is opt-in from the editor chrome button, and the mini-map is
 a collapsible viewport overlay. If all Hive servers are deleted, the editor must
 clear local world, NPC, revision, selection, presence, and awareness state so it
 does not keep rendering the last server snapshot.
 
-Time of day still maps to authored scene backdrops and lerped lighting, fog,
-background, and cloud tint. Weather and season controls layer visual atmosphere
-over that time base without changing the durable CRDT world snapshot.
-Realtime multiplayer awareness is ephemeral. Avatar badges, terrain cursors,
-selection rings, active tool state, camera focus, and in-world user markers are
-sent as TTL-based awareness updates and must not be persisted into durable
-world snapshots.
+Time of day still maps to authored scene backdrops and lerped lighting, fog, background, and cloud tint.
+Weather and season controls layer visual atmosphere over that time base without changing the durable
+CRDT world snapshot. Realtime multiplayer awareness is ephemeral. Avatar badges, terrain cursors,
+selection rings, active tool state, camera focus, and in-world user markers are sent as TTL-based
+awareness updates and must not be persisted into durable world snapshots.
 
 Offline world edits are queued as CRDT updates and replayed on reconnect. The
 client uses token refresh, exponential backoff, state-vector resync, throttled
@@ -415,11 +375,9 @@ fallback ports.
 
 ## Economy And Farming
 
-Each Hive server has a total currency pool, NPC wallets, inventories,
-warehouses, trade offers, crops, and ledger-backed transfers. NPCs have hunger,
-energy, morale, upkeep, and optional LLM spend budgets. Crop rules cover
-soil/water/fertilizer state, growth stages, harvest yields, and day-cycle
-simulation.
+Each Hive server has a total currency pool, NPC wallets, inventories, warehouses, trade offers, crops,
+and ledger-backed transfers. NPCs have hunger, energy, morale, upkeep, and optional LLM spend budgets.
+Crop rules cover soil/water/fertilizer state, growth stages, harvest yields, and day-cycle simulation.
 
 Manual tools can plant, water, harvest, deposit, withdraw, and settle trades.
 Autonomous ticks can advance crops, choose NPC jobs, apply upkeep, record LLM

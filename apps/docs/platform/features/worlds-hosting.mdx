@@ -5,11 +5,11 @@ description: Hostname ownership, published-world routing, and the Automations de
 
 ## Public hostname policy
 
-The product shell is `https://tuturuuu.com/worlds`. Published user worlds never
-run on that origin. The only published hosts are `<label>.worlds.tuturuuu.com`
-and verified custom domains. A default hostname must be assigned explicitly to
-a workspace and world. `worlds.tuturuuu.com` is the namespace apex, not a
-published world and not the product shell. The `tuturuuu.com` zone, including
+The product shell is `https://tuturuuu.com/worlds`. The published-world design
+isolates untrusted scenes from platform cookies by serving them on
+`<label>.worlds.tuturuuu.com` and verified custom domains. Assign a default
+hostname explicitly to a workspace and world. `worlds.tuturuuu.com` is reserved
+as the hostname namespace apex. The `tuturuuu.com` zone, including
 `www.tuturuuu.com`, stays reserved for the platform.
 
 `packages/worlds` classifies that boundary.
@@ -53,7 +53,10 @@ Before the mount is live or while its binding is absent, Web handles ordinary
 `/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
 A throwing binding returns `502 gateway mounted app unreachable`. Web's
 active-mount inventory excludes Worlds during the pending phase, keeping mounted
-login returns gated on acceptance.
+login returns gated on acceptance. Enable the Web `worlds_consolidation` flag
+for the intended workspaces once the mount is live and the Worlds shell has
+consolidation enabled. Until then, dashboard Mind and Hive links retain their
+satellite destinations by default.
 
 After activation, Mind page navigations move to `/worlds/mind` and Hive page
 navigations move to `/worlds/labs` with a `301` and `Cache-Control: no-store`.
@@ -75,6 +78,13 @@ Each layer has a one-step rollback.
 The [Gateway runbook](/build/devops/gateway-worker#worlds-mount-and-legacy-redirects)
 covers mount and legacy hostname operations.
 
+## API authentication
+
+Web draft and generation routes under
+`/api/v1/workspaces/[wsId]/worlds/{draft,generation}` require a Web session and
+the workspace's `manage_workspace_settings` permission. The Mind AI route
+`/api/ai/mind` accepts verified satellite app sessions for `['mind', 'worlds']`.
+
 ## Custom domain lifecycle
 
 An authorized workspace actor can claim a hostname for a world in that workspace.
@@ -92,12 +102,15 @@ claim ID. Release disables routing immediately. A new claim uses a fresh ID
 and fresh proof. Reconcile provider detach and any in-flight writes before
 provisioning a replacement binding for that hostname.
 
-The source primitives are under `apps/worlds/src/hosting`. The regression
-suite covers default assignment, unknown and disabled hosts, tenant and
-verification mismatches, suspension and release, stale proof, and the provider
+`apps/worlds/src/hosting/` implements domain claims, host resolution, and
+bounded provider operations. Production viewer sessions and room admission
+accept only `WORLDS_VIEWER_ORIGIN` (`https://tuturuuu.com`). Custom-domain
+traffic requires wiring the hosting modules into the Worker adapter.
+
+The regression suite covers default assignment, unknown and disabled hosts,
+tenant and verification mismatches, suspension and release, stale proof, and the provider
 attempt budget. Run it from `apps/worlds` with
-`bun test ./src/hosting/hosting.test.ts`. The viewer Worker entry point and live
-routing remain unchanged until an adapter and an approved cutover are in place.
+`bun test ./src/hosting/hosting.test.ts`.
 
 ## Automations deployment handoff
 

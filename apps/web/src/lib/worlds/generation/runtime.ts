@@ -342,9 +342,10 @@ export async function generateWorldDraft(
     throw error;
   } finally {
     if (!settlementStarted) {
+      // A dispatched attempt can consume provider credits without reporting usage.
       await settleAiStudioRun({
         runId,
-        actualCredits: 0,
+        actualCredits: dispatched ? reservedCredits : 0,
         status: signal.aborted ? 'aborted' : 'failed',
       });
     }

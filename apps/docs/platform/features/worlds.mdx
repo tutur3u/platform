@@ -19,19 +19,42 @@ Tuturuuu Worlds unifies world exploration, spatial Mind boards, voxel and simula
 
 ### API, storage, and realtime ownership
 
-- **`apps/web` API ownership and `@tuturuuu/internal-api`**: `apps/web` owns canonical REST endpoints, including workspace Mind routes under `/api/v1/workspaces/{wsId}/mind/**` (`boards`, `boards/{boardId}`, `boards/{boardId}/graph`, `boards/{boardId}/patches`, `search`, and `ai/patches/{patchId}/apply`), Worlds draft persistence, and generation routes. Handlers authenticate through `resolveSessionAuthContext` (supporting both platform cookies and verified satellite app sessions) and enforce workspace membership before delegating to domain packages such as `@tuturuuu/mind-core`. First-party surfaces call platform endpoints through `@tuturuuu/internal-api` rather than raw client API fetches or direct client database queries.
+- `apps/web` owns workspace Mind REST routes under
+  `/api/v1/workspaces/[wsId]/mind/**` and the Mind AI route at `/api/ai/mind`.
+  Mind AI accepts verified satellite app sessions for `['mind', 'worlds']`.
+  The Web Worlds draft and generation routes under
+  `/api/v1/workspaces/[wsId]/worlds/{draft,generation}` require a Web session
+  and the workspace's `manage_workspace_settings` permission. First-party
+  surfaces call platform endpoints through `@tuturuuu/internal-api`.
 - **Labs data migration (`private.worlds_labs_*`)**: Labs persistence targets `private.worlds_labs_*` relations behind server-owned APIs. Production data migration from Hive tables is gated on read-only row-count verification and explicit release-authority approval prior to copying any production rows, and original Hive records are never deleted until the replacement store is durably confirmed.
 - **Cloudflare-first realtime and Durable Objects**: Live world rooms, spatial interest filtering, and simulation ticks run on Cloudflare Workers and SQLite-backed Durable Objects (`tuturuuu-worlds` / `WorldRoom`) with bounded message rates, bounded per-tick work, WebSocket hibernation recovery, and durable stop fences.
 
 ### Rollout gating, redirects, and off-apex UGC boundary
 
-- **Feature-flag and mount gating**: Consolidation redirects in `apps/web` (`/{wsId}/mind`, `/{wsId}/mind/boards/{boardId}`, and `/{wsId}/hive`) evaluate `await connection()` and gate behind `isFeatureEnabled('worlds_consolidation', { workspaceId })` or `isAppMounted('worlds')`. The runtime flag defaults to off and fails closed when absent or unavailable, supporting staff-only and workspace-scoped rollout before broad enablement.
-- **Redirect preservation**: When `worlds_consolidation` and the `worlds` mount are off, dashboard routes keep redirecting to `mind.tuturuuu.com` and `hive.tuturuuu.com`. When enabled, `/{wsId}/mind` redirects to `/worlds/mind/{wsId}`, `/{wsId}/mind/boards/{boardId}` redirects to `/worlds/mind/{wsId}/boards/{boardId}`, and `/{wsId}/hive` redirects to `/worlds/labs`. Within Worlds, `/worlds/hive` redirects to `/worlds/labs`, and `hive` and `mind` remain reserved handles and mount entries until legacy host retirement.
+- Web serves `/worlds` while the gateway mount is pending publication.
+  Dashboard Mind and Hive redirects require `worlds_consolidation` for the
+  workspace and a validated destination. The flag defaults to off and fails
+  closed when unavailable. An active `worlds` entry in
+  `NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS` supplies
+  `https://tuturuuu.com/worlds`. A valid `WORLDS_CONSOLIDATION_URL` or
+  `NEXT_PUBLIC_WORLDS_APP_URL` override can supply the apex URL or, in
+  development, an HTTP or HTTPS localhost URL.
+- With the gate closed, dashboard links open the Mind and Hive satellites.
+  With the gate open, `/{wsId}/mind` opens `/worlds/mind/{wsId}`, board
+  deep links keep `/boards/{boardId}`, and `/{wsId}/hive` opens
+  `/worlds/labs`. Within Worlds, `/worlds/hive` redirects to
+  `/worlds/labs`. Redirect regression coverage lives in
+  `apps/web/src/app/[locale]/(dashboard)/[wsId]/mind/worlds-redirect.test.ts`.
 - **Worlds app route gating**: `apps/worlds` reads `WORLDS_CONSOLIDATION_ENABLED` through a server function and treats a missing or unreadable value as closed.
   - Closed: `/worlds` shows the EduFest hall, and `/worlds/mind`, `/worlds/labs`, and `/worlds/studio` render `WorldsFlagGate` without loading platform data.
   - Open: `/worlds` shows the Worlds hub, and the Mind, Labs, and Studio routes load data in the browser through `@tuturuuu/internal-api/{mind,hive,worlds}` against same-origin Web APIs; failed requests surface only their HTTP status.
   - `/explore` always shows the EduFest hall. AI patch proposal and discard stay unavailable in `/worlds/mind` until the Mind Web API exposes them.
-- **Off-apex UGC boundary**: First-party management, Mind, Labs, and Studio surfaces run on `tuturuuu.com/worlds`, whereas user-published worlds and untrusted scene runtime surfaces stay isolated off the `tuturuuu.com` cookie apex on `<label>.worlds.tuturuuu.com` or verified custom domains. Off-apex hosts authenticate via a top-level Tuturuuu sign-in handoff with a one-use code bound to the verified origin and short-lived room admission grants, keeping session cookies scoped to the receiving host.
+- The published-world design isolates untrusted scenes from platform cookies
+  on `<label>.worlds.tuturuuu.com` and verified custom domains.
+  `apps/worlds/src/hosting/` implements domain claims, host resolution, and
+  bounded provider operations. Production viewer sessions and room admission
+  accept only `WORLDS_VIEWER_ORIGIN` (`https://tuturuuu.com`) until the Worker
+  adapter wires up custom-domain routing.
 
 ## World revisions
 
@@ -98,7 +121,10 @@ or UTF-8 text attachment to
 `/api/v1/workspaces/{wsId}/worlds/generation`. Supply UUIDs for the request and
 world. AI Studio claims the request ID and reserves workspace credits in one
 transaction. Model selection follows the workspace plan. The request allows one
-provider dispatch and settles reported usage against the reservation.
+provider dispatch and settles reported usage up to the reserved credits.
+Failures before dispatch release the hold. If usage or pricing is unavailable
+after dispatch, the full reservation covers the attempt. The runtime tests
+cover both settlement paths.
 
 A successful response contains a validated draft for the caller to preview.
 The workspace editor's draft table continues to store geometry overrides for the
@@ -108,14 +134,15 @@ output, and settlement of reported usage.
 
 ## Viewer, identity, and hosting
 
-Target TanStack Start and Vite+ on Cloudflare for the standalone viewer at
-`worlds.tuturuuu.com`. Use a Worlds satellite session to join with a Tuturuuu
-account. Resolve identity and access server-side before issuing a short-lived
-room admission grant bound to the actor, world, and revision. For custom domains,
-verify ownership, provision TLS through Cloudflare, bind the verified hostname to
-a published world, and use a top-level Tuturuuu sign-in handoff with a one-use
-code bound to the exact verified origin. Authenticate before redirecting and
-scope session cookies to the receiving host.
+The Worlds viewer uses TanStack Start and Vite+ on Cloudflare with
+`https://tuturuuu.com` as its configured viewer origin. Use a Worlds satellite
+session to join with a Tuturuuu account. Resolve identity and access server-side
+before issuing a short-lived room admission grant bound to the actor, world,
+and revision. The custom-domain design verifies ownership, provisions TLS
+through Cloudflare, and binds the verified hostname to a published world.
+The top-level Tuturuuu sign-in handoff uses a one-use code bound to the exact
+verified origin. Authenticate before redirecting and scope session cookies to
+the receiving host.
 
 ## Multiplayer
 

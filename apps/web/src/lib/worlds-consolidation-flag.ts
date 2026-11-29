@@ -1,16 +1,16 @@
 import 'server-only';
 
-import { isAppMounted } from '@tuturuuu/utils/app-mounts';
 import {
   isWorkspaceUuidLiteral,
   normalizeWorkspaceId,
 } from '@tuturuuu/utils/workspace-helper';
 import { isFeatureEnabled } from '@/lib/feature-flags/server';
+import { resolveWorldsConsolidationOrigin } from './worlds-app-url';
 
 export async function isWorldsConsolidationActive(
   wsId: string
 ): Promise<boolean> {
-  if (isAppMounted('worlds')) return true;
+  if (!resolveWorldsConsolidationOrigin()) return false;
 
   try {
     const workspaceId = isWorkspaceUuidLiteral(wsId)

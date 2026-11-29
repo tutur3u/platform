@@ -5,6 +5,7 @@ import {
   getWorldsLabsUrl,
   getWorldsMindUrl,
   getWorldsStudioUrl,
+  resolveWorldsConsolidationOrigin,
   resolveWorldsHiveRedirectUrl,
   WORLDS_HIVE_REDIRECT_PATH,
   WORLDS_LABS_PATH,
@@ -23,23 +24,68 @@ describe('worlds-app-url', () => {
 
   it('resolves https://tuturuuu.com/worlds in production when worlds is mounted', () => {
     vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'tasks, worlds');
+    expect(resolveWorldsConsolidationOrigin()).toBe(
+      'https://tuturuuu.com/worlds'
+    );
     expect(getWorldsAppOrigin()).toBe('https://tuturuuu.com/worlds');
   });
 
   it('honors WORLDS_CONSOLIDATION_URL and NEXT_PUBLIC_WORLDS_APP_URL when set', () => {
     vi.stubEnv('WORLDS_CONSOLIDATION_URL', 'https://tuturuuu.com/worlds/');
-    expect(getWorldsAppOrigin()).toBe('https://tuturuuu.com/worlds');
+    expect(resolveWorldsConsolidationOrigin()).toBe(
+      'https://tuturuuu.com/worlds'
+    );
 
     vi.stubEnv('WORLDS_CONSOLIDATION_URL', '');
     vi.stubEnv('NEXT_PUBLIC_WORLDS_APP_URL', 'https://tuturuuu.com/worlds');
-    expect(getWorldsAppOrigin()).toBe('https://tuturuuu.com/worlds');
+    expect(resolveWorldsConsolidationOrigin()).toBe(
+      'https://tuturuuu.com/worlds'
+    );
   });
 
-  it('uses clean production and local fallbacks when unmounted and unconfigured', () => {
+  it('keeps consolidation closed when only general Worlds fallbacks are available', () => {
+    expect(resolveWorldsConsolidationOrigin()).toBeNull();
     expect(getWorldsAppOrigin()).toBe('https://worlds.tuturuuu.com');
 
     vi.stubEnv('NODE_ENV', 'development');
+    expect(resolveWorldsConsolidationOrigin()).toBeNull();
     expect(getWorldsAppOrigin()).toBe('https://tuturuuu.localhost/worlds');
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    '//tuturuuu.com/worlds',
+    'http://tuturuuu.com/worlds',
+    'https://worlds.tuturuuu.com',
+    'https://tuturuuu.com.evil.example/worlds',
+    'https://tuturuuu.com@evil.example/worlds',
+    'https://user:pass@tuturuuu.com/worlds',
+    'https://tuturuuu.com:8443/worlds',
+    'https://tuturuuu.com/login',
+    'https://tuturuuu.com/worlds?next=https://evil.example',
+    'https://tuturuuu.com/worlds#fragment',
+    'http://localhost:7803/worlds',
+  ])('rejects the production override %s', (candidate) => {
+    vi.stubEnv('WORLDS_CONSOLIDATION_URL', candidate);
+    vi.stubEnv('NEXT_PUBLIC_WORLDS_APP_URL', candidate);
+    expect(resolveWorldsConsolidationOrigin()).toBeNull();
+  });
+
+  it('uses the active apex mount when an override is invalid', () => {
+    vi.stubEnv('WORLDS_CONSOLIDATION_URL', 'https://evil.example');
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+    expect(resolveWorldsConsolidationOrigin()).toBe(
+      'https://tuturuuu.com/worlds'
+    );
+  });
+
+  it.each([
+    'http://localhost:7803/worlds',
+    'https://tuturuuu.localhost/worlds',
+  ])('allows the development override %s', (candidate) => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('WORLDS_CONSOLIDATION_URL', candidate);
+    expect(resolveWorldsConsolidationOrigin()).toBe(candidate);
   });
 
   it('builds explore, mind, board, labs, and studio URLs under the Worlds base', () => {
