@@ -2,6 +2,7 @@
 
 import {
   UPSKII_NATIVE_REQUEST_LIMIT,
+  upskiiNativeAction,
   type UpskiiNativeAction,
   type UpskiiNativeAnswer,
   type UpskiiNativeQuestion,
@@ -72,13 +73,10 @@ function AnswerInput({
         max={question.max}
         step={question.step}
         value={typeof value === 'number' ? value : ''}
-        onChange={(event) =>
-          change(
-            event.currentTarget.value === ''
-              ? ''
-              : event.currentTarget.valueAsNumber
-          )
-        }
+        onChange={(event) => {
+          const value = event.currentTarget.valueAsNumber;
+          change(Number.isFinite(value) ? value : '');
+        }}
       />
     );
   const text = typeof value === 'string' ? value : '';
@@ -105,24 +103,27 @@ function AnswerInput({
 function AttemptForm({
   attempt,
   busy,
+  canSubmit,
   run,
 }: {
   attempt: Attempt;
   busy: boolean;
+  canSubmit: boolean;
   run: (operation: UpskiiNativeAction) => void;
 }) {
   const t = useTranslations('meet.call.upskii.native');
   const format = useFormatter();
   const [answers, setAnswers] = useState(attempt.answers ?? {});
-  const [sent, setSent] = useState<Submit | null>(null);
-  const [tooLarge, setTooLarge] = useState(false);
+  const [error, setError] = useState<
+    'invalid_answers' | 'answers_too_long' | null
+  >(null);
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy) return;
-        const operation: Submit = sent ?? {
+        if (busy || !canSubmit) return;
+        const operation: Submit = {
           action: 'submit',
           attemptId: attempt.id,
           answers: attempt.questions.flatMap(({ id }) => {
@@ -134,15 +135,18 @@ function AttemptForm({
               : [{ questionId: id, value }];
           }),
         };
+        if (!upskiiNativeAction.safeParse(operation).success) {
+          setError('invalid_answers');
+          return;
+        }
         if (
           new TextEncoder().encode(JSON.stringify(operation)).byteLength >
           UPSKII_NATIVE_REQUEST_LIMIT - 512
         ) {
-          setTooLarge(true);
+          setError('answers_too_long');
           return;
         }
-        setTooLarge(false);
-        setSent(operation);
+        setError(null);
         run(operation);
       }}
     >
@@ -160,7 +164,7 @@ function AttemptForm({
         {attempt.questions.map((question, index) => (
           <li key={question.id}>
             <fieldset
-              disabled={busy || !!sent}
+              disabled={busy || !canSubmit}
               className="space-y-2 rounded-xl border p-3"
             >
               <legend className="wrap-break-word px-1 font-medium text-sm">
@@ -177,14 +181,16 @@ function AttemptForm({
           </li>
         ))}
       </ol>
-      {tooLarge && (
+      {error && (
         <p role="alert" className="text-destructive text-sm">
-          {t('answers_too_long')}
+          {t(error)}
         </p>
       )}
-      <Button type="submit" disabled={busy}>
-        {t(sent ? 'retry_submission' : 'submit')}
-      </Button>
+      {canSubmit && (
+        <Button type="submit" disabled={busy}>
+          {t('submit')}
+        </Button>
+      )}
     </form>
   );
 }
@@ -192,14 +198,18 @@ function AttemptForm({
 export function UpskiiNativeAssessment({
   attempt,
   busy,
+  allowedActions,
   run,
 }: Pick<Assessment, 'attempt'> & {
   busy: boolean;
+  allowedActions: UpskiiNativeState['allowedActions'];
   run: (operation: UpskiiNativeAction) => void;
 }) {
   const t = useTranslations('meet.call.upskii.native');
   switch (attempt.status) {
     case 'ready':
+      if (!allowedActions?.includes('start'))
+        return <p>{t('consent_required')}</p>;
       return (
         <Button disabled={busy} onClick={() => run({ action: 'start' })}>
           {t('start')}
@@ -224,7 +234,18 @@ export function UpskiiNativeAssessment({
       );
     case 'in_progress':
       return (
-        <AttemptForm key={attempt.id} attempt={attempt} busy={busy} run={run} />
+        <div className="space-y-3">
+          {!allowedActions?.includes('submit') && (
+            <p>{t('consent_required')}</p>
+          )}
+          <AttemptForm
+            key={attempt.id}
+            attempt={attempt}
+            busy={busy}
+            canSubmit={allowedActions?.includes('submit') ?? false}
+            run={run}
+          />
+        </div>
       );
   }
 }

@@ -180,7 +180,7 @@ declare module './room' {
   interface MeetRoomSnapshot {
     upskiiPresentation?: UpskiiPresentation;
     upskiiPresentationLimits?: ActorLimitBuckets;
-    upskiiNativeLimits?: ActorLimitBuckets;
+    upskiiNativeMutationBudget?: ActorLimitBuckets;
   }
 }
 

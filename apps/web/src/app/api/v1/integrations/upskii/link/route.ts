@@ -18,7 +18,8 @@ import {
 import {
   UPSKII_APP_ID,
   UPSKII_LINK_WRITE_SCOPE,
-  UPSKII_READ_SCOPES,
+  isUpskiiMeetMutationScope,
+  UPSKII_LINK_SCOPES,
 } from '@/lib/integrations/upskii/constants';
 import {
   auditLinkEvent,
@@ -33,7 +34,10 @@ import {
 } from '@/lib/integrations/upskii/rate-limit';
 
 const linkSchema = z.object({
-  scopes: z.array(z.enum(UPSKII_READ_SCOPES)).min(1).max(3),
+  scopes: z
+    .array(z.enum(UPSKII_LINK_SCOPES))
+    .min(1)
+    .max(UPSKII_LINK_SCOPES.length),
   upskiiEmail: z.string().trim().toLowerCase().email().max(320).nullish(),
   upskiiUserId: z.string().trim().min(1).max(128),
 });
@@ -79,6 +83,16 @@ export async function POST(request: NextRequest) {
   const parsed = linkSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return jsonNoStore({ error: 'Invalid link payload' }, { status: 400 });
+  }
+
+  if (
+    parsed.data.scopes.some(
+      (scope) =>
+        isUpskiiMeetMutationScope(scope) &&
+        !verified.claims.scopes.includes(scope)
+    )
+  ) {
+    return jsonNoStore({ error: 'Consent scope missing' }, { status: 403 });
   }
 
   const userId = verified.claims.sub;

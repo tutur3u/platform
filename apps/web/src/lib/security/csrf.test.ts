@@ -245,6 +245,33 @@ describe('guardWebApiCsrf', () => {
     }
   });
 
+  it.each(['same-site', 'same-origin', undefined])(
+    'allows forwarded Meet origin only on the native activity route with %s metadata',
+    (site) => {
+      const headers = {
+        cookie: SESSION_COOKIE,
+        origin: 'https://meet.tuturuuu.com',
+        ...(site ? { 'sec-fetch-site': site } : {}),
+      };
+      expect(
+        guardWebApiCsrf(request('/api/v1/integrations/upskii/meet', headers), {
+          configuredOrigin: 'https://tuturuuu.com',
+          mode: 'enforce',
+        })
+      ).toBeNull();
+      if (site !== 'same-origin')
+        expect(
+          guardWebApiCsrf(
+            request('/api/v1/integrations/upskii/link', headers),
+            {
+              configuredOrigin: 'https://tuturuuu.com',
+              mode: 'enforce',
+            }
+          )?.status
+        ).toBe(403);
+    }
+  );
+
   it('still rejects lookalike and sibling origins in enforce mode', () => {
     for (const origin of [
       'https://workspace.tuturuuu.com.evil.example',

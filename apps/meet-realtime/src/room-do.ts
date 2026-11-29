@@ -33,6 +33,7 @@ import {
   liveRoomAnnouncements,
 } from '../../../packages/realtime/src/meet/room-live';
 import { roomCommand } from '../../../packages/realtime/src/meet/room-settings-gate';
+import { createUpskiiNativeAdmission } from '../../../packages/realtime/src/meet/room-upskii-native';
 import { createRoomUsage } from '../../../packages/realtime/src/meet/room-usage';
 import { hasMeetMediaContextConflict } from '../../../packages/realtime/src/meet/room-media-role';
 import {
@@ -78,6 +79,7 @@ export class MeetRoomDurableObject implements DurableObject {
   private loading: Promise<void> | null = null;
   private readonly presence = new MeetPresencePublisher();
   private readonly shares = new MiraShareStorage(() => this.state.storage);
+  private readonly admitUpskiiNative = createUpskiiNativeAdmission();
   private commands = new MeetCommandExecutor();
   private readonly delivery = createMeetRoomSocketDelivery({
     sockets: () => this.sockets(),
@@ -272,7 +274,11 @@ export class MeetRoomDurableObject implements DurableObject {
         token,
         body,
         meetClassFeatures(this.env),
-        { ...this.env, connectedUsers: this.delivery.connectedUsers() }
+        {
+          ...this.env,
+          connectedUsers: this.delivery.connectedUsers(),
+          upskiiNativeAdmission: this.admitUpskiiNative,
+        }
       );
       this.snapshot = result.state;
       // Refusals can carry state too (a spent token, a queued ending).

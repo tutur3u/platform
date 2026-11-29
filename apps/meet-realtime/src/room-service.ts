@@ -25,12 +25,16 @@ import {
   type RoomServiceState,
   roomService as applyRoomService,
 } from '../../../packages/realtime/src/meet/room-service';
-import { applyRoomUpskiiNative } from '../../../packages/realtime/src/meet/room-upskii-native';
+import {
+  applyRoomUpskiiNative,
+  createUpskiiNativeAdmission,
+} from '../../../packages/realtime/src/meet/room-upskii-native';
 export type { RoomServiceState };
 
 /** The room's environment, plus the room ids that have an open socket. */
 export type RoomServiceEnv = MeetRoomFormsEnv & {
   connectedUsers?: ReadonlySet<string>;
+  upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
   MEET_REALTIME_TOKEN_SECRET?: string;
 };
 
@@ -77,7 +81,8 @@ export function roomService(
     state,
     token,
     input,
-    formsEnv.connectedUsers ?? new Set()
+    formsEnv.connectedUsers ?? new Set(),
+    formsEnv.upskiiNativeAdmission ?? (() => false)
   );
   if (upskii) return upskii;
   if (

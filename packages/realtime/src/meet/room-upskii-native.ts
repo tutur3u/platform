@@ -1,14 +1,84 @@
 import { z } from 'zod';
-import { nextLiveActivityLimit } from './live-activity-rate';
+import type { ActorLimitBuckets } from './actor-rate-limit';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import { upskiiPresentationKey } from './room-upskii-presentation';
+
+const operations = [
+  'state',
+  'join',
+  'start',
+  'submit',
+  'approve',
+  'recheck',
+] as const;
+type Operation = (typeof operations)[number];
+type MeteredOperation = Exclude<Operation, 'recheck'>;
+
+const windowMs = 60_000;
+const actorLimit = 24;
+const maxActors = 10_000;
+const roomLimits = {
+  state: 20_000,
+  join: 10_000,
+  start: 10_000,
+  submit: 10_000,
+  approve: 120,
+};
+
+/** A live room meters reads and per-actor attempts without snapshot writes. */
+export function createUpskiiNativeAdmission() {
+  const windows = new Map<
+    MeteredOperation,
+    {
+      resetAt: number;
+      count: number;
+      actors: Map<string, number>;
+    }
+  >();
+  return (operation: MeteredOperation, actor: string, now: number) => {
+    let window = windows.get(operation);
+    if (!window || now >= window.resetAt) {
+      window = { resetAt: now + windowMs, count: 0, actors: new Map() };
+      windows.set(operation, window);
+    }
+    const count = window.actors.get(actor);
+    if (
+      (count ?? 0) >= actorLimit ||
+      (count === undefined && window.actors.size >= maxActors) ||
+      window.count >= roomLimits[operation]
+    )
+      return false;
+    window.actors.set(actor, (count ?? 0) + 1);
+    window.count++;
+    return true;
+  };
+}
+
+function takeMutationBudget(
+  previous: ActorLimitBuckets | undefined,
+  operation: Exclude<MeteredOperation, 'state'>,
+  now: number
+) {
+  const bucket = previous?.[operation];
+  const current = bucket && now < bucket.resetAt ? bucket : undefined;
+  if (current && current.count >= roomLimits[operation]) return null;
+  // Persist one counter per mutation type. Read or start traffic cannot
+  // occupy submission or approval capacity.
+  return {
+    ...previous,
+    [operation]: {
+      resetAt: current?.resetAt ?? now + windowMs,
+      count: (current?.count ?? 0) + 1,
+    },
+  };
+}
 
 const inputSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('upskii.native.context'),
     presentationKey: z.string().min(1).max(192),
-    review: z.boolean(),
+    operation: z.enum(operations),
   }),
   z.strictObject({
     action: z.literal('upskii.native.notify'),
@@ -22,6 +92,7 @@ export function applyRoomUpskiiNative(
   token: MeetRealtimeTokenPayload,
   input: unknown,
   connected: ReadonlySet<string>,
+  admit: ReturnType<typeof createUpskiiNativeAdmission>,
   now = Date.now()
 ): RoomServiceResult | null {
   const parsed = inputSchema.safeParse(input);
@@ -41,14 +112,13 @@ export function applyRoomUpskiiNative(
     return denied;
 
   const account = token.accountId ?? token.userId;
-  const participants = Object.values(state.presence).filter(
+  const isAdmitted = (person: RoomServiceState['presence'][string]) =>
+    !person.guest &&
+    connected.has(person.userId) &&
+    !state.waiting[person.userId];
+  const actor = Object.values(state.presence).find(
     (person) =>
-      !person.guest &&
-      connected.has(person.userId) &&
-      !state.waiting[person.userId]
-  );
-  const actor = participants.find(
-    (person) => (person.accountId ?? person.userId) === account
+      (person.accountId ?? person.userId) === account && isAdmitted(person)
   );
   if (!actor) return denied;
   const canReview = token.role === 'host' && actor.role === 'host';
@@ -59,22 +129,28 @@ export function applyRoomUpskiiNative(
     upskiiPresentationKey(presentation) !== args.presentationKey
   )
     return { state, body: { error: 'Presentation changed' }, status: 409 };
-  const presenter = participants.find(
-    (person) => person.userId === presentation.presenterId
-  );
-  if (!presenter?.accountId) return denied;
+  const presenter = state.presence[presentation.presenterId];
+  if (!presenter?.accountId || !isAdmitted(presenter)) return denied;
+
+  const context = {
+    itemId: presentation.item.id,
+    kind: presentation.item.kind,
+    presenterAccountId: presenter.accountId,
+    canReview,
+  };
 
   if (args.action === 'upskii.native.notify') {
     if (args.approvedAccountId && !canReview) return denied;
-    const recipients = participants.filter(
+    const recipients = Object.values(state.presence).filter(
       (person) =>
-        person.role === 'host' ||
-        (!!args.approvedAccountId &&
-          person.accountId === args.approvedAccountId)
+        isAdmitted(person) &&
+        (person.role === 'host' ||
+          (person.accountId === args.approvedAccountId &&
+            !!args.approvedAccountId))
     );
     return {
       state,
-      body: { ok: true },
+      body: context,
       directMessages: recipients.map(({ userId }) => ({
         userId,
         message: {
@@ -89,21 +165,21 @@ export function applyRoomUpskiiNative(
     };
   }
 
-  if (args.review && !canReview) return denied;
-  const limits = nextLiveActivityLimit(
-    state.upskiiNativeLimits,
-    account,
-    now,
-    24
-  );
-  if (!limits) return { state, body: { error: 'Rate limited' }, status: 429 };
-  return {
-    state: { ...state, upskiiNativeLimits: limits },
-    body: {
-      itemId: presentation.item.id,
-      kind: presentation.item.kind,
-      presenterAccountId: presenter.accountId,
-      canReview,
-    },
-  };
+  const operation = args.operation;
+  if (operation === 'approve' && !canReview) return denied;
+
+  const rateLimited = { state, body: { error: 'Rate limited' }, status: 429 };
+  if (operation !== 'recheck' && !admit(operation, account, now))
+    return rateLimited;
+  let next = state;
+  if (operation !== 'state' && operation !== 'recheck') {
+    const budget = takeMutationBudget(
+      state.upskiiNativeMutationBudget,
+      operation,
+      now
+    );
+    if (!budget) return rateLimited;
+    next = { ...state, upskiiNativeMutationBudget: budget };
+  }
+  return { state: next, body: context };
 }

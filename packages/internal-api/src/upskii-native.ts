@@ -8,6 +8,16 @@ const answerText = z.string().max(2000);
 
 const answer = z.union([answerText, z.array(id).max(20), z.number().finite()]);
 
+const unique = (values: string[]) => new Set(values).size === values.length;
+const submissionAnswers = z
+  .array(z.strictObject({ questionId: id, value: answer }))
+  .max(100)
+  .refine(
+    (answers) =>
+      unique(answers.map(({ questionId }) => questionId)) &&
+      answers.every(({ value }) => !Array.isArray(value) || unique(value))
+  );
+
 export const upskiiNativeAction = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('state') }),
   z.strictObject({ action: z.literal('join') }),
@@ -16,9 +26,7 @@ export const upskiiNativeAction = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('submit'),
     attemptId: id,
-    answers: z
-      .array(z.strictObject({ questionId: id, value: answer }))
-      .max(100),
+    answers: submissionAnswers,
   }),
 ]);
 
@@ -63,6 +71,7 @@ const content = z.discriminatedUnion('kind', [
     kind: z.enum([
       'link_required',
       'early_access',
+      'submission_received',
       'not_member',
       'pending',
       'unavailable',
@@ -91,6 +100,10 @@ const content = z.discriminatedUnion('kind', [
 
 export const upskiiNativeState = z.object({
   content,
+  allowedActions: z
+    .array(z.enum(['join', 'start', 'submit', 'approve']))
+    .max(4)
+    .optional(),
   requests: z
     .array(
       z.object({

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
 import { createMeetPresence, createMeetRoomSnapshot } from './room';
 import type { RoomServiceState } from './room-service';
-import { applyRoomUpskiiNative } from './room-upskii-native';
+import {
+  applyRoomUpskiiNative,
+  createUpskiiNativeAdmission,
+} from './room-upskii-native';
 
 const id = () => crypto.randomUUID();
 const room = {
@@ -57,15 +60,16 @@ const connected = new Set([
 const context = {
   action: 'upskii.native.context',
   presentationKey,
-  review: false,
+  operation: 'state',
 };
 const notify = { action: 'upskii.native.notify', presentationKey };
 const run = (
   who: typeof host,
   input: unknown,
   state = snapshot,
-  open = connected
-) => applyRoomUpskiiNative(state, who, input, open, Date.parse(now));
+  open = connected,
+  admit = createUpskiiNativeAdmission()
+) => applyRoomUpskiiNative(state, who, input, open, admit, Date.parse(now));
 
 describe('native Upskii room authorization', () => {
   it('derives the exact item and presenter for an admitted student', () => {
@@ -93,10 +97,14 @@ describe('native Upskii room authorization', () => {
     expect(
       run(student, context, snapshot, new Set([student.userId]))?.status
     ).toBe(403);
-    expect(run(student, { ...context, review: true })?.status).toBe(403);
-    expect(run(host, { ...context, review: true })?.body).toMatchObject({
-      canReview: true,
-    });
+    expect(run(student, { ...context, operation: 'approve' })?.status).toBe(
+      403
+    );
+    expect(run(host, { ...context, operation: 'approve' })?.body).toMatchObject(
+      {
+        canReview: true,
+      }
+    );
   });
 
   it('notifies the host about a request and only the selected learner about approval', () => {
@@ -118,13 +126,61 @@ describe('native Upskii room authorization', () => {
     ).toBeUndefined();
   });
 
-  it('limits a connected actor across requests using persisted counters', () => {
-    let state = snapshot;
+  it('limits reads without advancing the snapshot and lets rechecks bypass dispatch quotas', () => {
+    const admit = createUpskiiNativeAdmission();
     for (let i = 0; i < 24; i++) {
-      const result = run(student, context, state);
+      const result = run(student, context, snapshot, connected, admit);
       expect(result?.status).toBeUndefined();
-      if (result) state = result.state;
+      expect(result?.state).toBe(snapshot);
     }
-    expect(run(student, context, state)?.status).toBe(429);
+    expect(run(student, context, snapshot, connected, admit)?.status).toBe(429);
+    const recheck = { ...context, operation: 'recheck' };
+    expect(run(student, recheck, snapshot, connected, admit)?.state).toBe(
+      snapshot
+    );
+    expect(
+      run(student, recheck, { ...snapshot, ended: true }, connected, admit)
+        ?.status
+    ).toBe(403);
+  });
+
+  it('admits more than 256 distinct learners and reserves approval and submit capacity', () => {
+    const learners = Array.from({ length: 300 }, () => token('speaker'));
+    const presence = { ...snapshot.presence };
+    const open = new Set(connected);
+    for (const learner of learners) {
+      open.add(learner.userId);
+      presence[learner.userId] = createMeetPresence(learner, now);
+    }
+    let state = { ...snapshot, presence };
+    const admit = createUpskiiNativeAdmission();
+    for (const learner of learners) {
+      expect(run(learner, context, state, open, admit)?.state).toBe(state);
+      const result = run(
+        learner,
+        { ...context, operation: 'start' },
+        state,
+        open,
+        admit
+      )!;
+      expect(result.status).toBeUndefined();
+      state = result.state;
+    }
+    state = {
+      ...state,
+      upskiiNativeMutationBudget: {
+        start: { resetAt: Date.parse(now) + 60_000, count: 10_000 },
+      },
+    };
+    expect(
+      run(student, { ...context, operation: 'start' }, state, open)?.status
+    ).toBe(429);
+    expect(
+      run(student, { ...context, operation: 'submit' }, state, open)?.status
+    ).toBeUndefined();
+    expect(
+      run(host, { ...context, operation: 'approve' }, state, open)?.status
+    ).toBeUndefined();
+    expect(Object.keys(state.upskiiNativeMutationBudget!)).toEqual(['start']);
   });
 });

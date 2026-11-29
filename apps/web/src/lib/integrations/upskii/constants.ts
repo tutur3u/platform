@@ -11,6 +11,26 @@ export const UPSKII_READ_SCOPES = [
   'upskii:lessons:read',
 ] as const;
 
+export const UPSKII_MEET_MUTATION_SCOPES = {
+  join: 'upskii:meet:join',
+  start: 'upskii:meet:start',
+  submit: 'upskii:meet:submit',
+  approve: 'upskii:meet:approve',
+} as const;
+
+export const UPSKII_LINK_SCOPES = [
+  ...UPSKII_READ_SCOPES,
+  ...Object.values(UPSKII_MEET_MUTATION_SCOPES),
+] as const;
+
+export type UpskiiLinkScope = (typeof UPSKII_LINK_SCOPES)[number];
+
+export function isUpskiiMeetMutationScope(scope: string) {
+  return (
+    Object.values(UPSKII_MEET_MUTATION_SCOPES) as readonly string[]
+  ).includes(scope);
+}
+
 export type UpskiiReadScope = (typeof UPSKII_READ_SCOPES)[number];
 
 export function isUpskiiReadScope(value: string): value is UpskiiReadScope {

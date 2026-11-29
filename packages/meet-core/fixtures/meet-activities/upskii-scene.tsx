@@ -15,6 +15,7 @@ const item = {
 const presentationKey = 'e35cdc44-0229-4e5a-94d1-3af6aaada58f';
 
 const lesson: UpskiiNativeState = {
+  allowedActions: ['approve'],
   content: {
     kind: 'lesson',
     sections: [
@@ -34,6 +35,7 @@ const lesson: UpskiiNativeState = {
 };
 
 const assessment: UpskiiNativeState = {
+  allowedActions: ['submit'],
   content: {
     kind: 'assessment',
     attempt: {

@@ -13,7 +13,10 @@ decides what each person may see or take. The presenter can also share their scr
 
 The pilot renders published lesson sections in Meet and follows the
 presenter's section changes. Signed-in attendees can link Upskii from the
-activity through the existing Upskii account-link consent flow. An eligible
+activity through the Upskii account-link consent flow. Native reads require
+the viewer and presenter to grant read access for the presented item type.
+Join, start, submit and approval each require a matching Upskii consent grant.
+An eligible
 nonmember may request access, and the Meet host can approve a pending
 request if they also teach the class in Upskii. The host and newly approved
 attendee receive private updates in Meet. They can recheck from the activity
@@ -23,7 +26,12 @@ For assessments, an eligible learner starts or resumes their own Upskii
 attempt. Meet submits answers to Upskii and only displays scores when Upskii
 releases them. Upskii owns enrollment, attempts, deadlines, and grading. The
 room retains the presentation identity and section position. Private content
-and answer data are loaded per viewer and stay out of the room snapshot.
+and answers are loaded per viewer and stay out of the room snapshot. Meet
+rechecks live admission, presentation and active grants after provider calls.
+If access changes during a confirmed submission, only an acknowledgment
+can be returned. If a submission outcome is unknown, the learner checks the
+canonical attempt before submitting again. Clearing a saved draft answer
+removes it from the submitted answers.
 
 The pilot is off by default. It requires a compatible Upskii server endpoint
 and the Meet build flag `NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED` plus the Web
@@ -71,10 +79,14 @@ the constant, so staging Upskii links are refused there.
   including bidirectional controls, bodies stripped, read and write limits,
   and cleanup when the room ends.
 - `packages/realtime/src/meet/room-upskii-native.test.ts`: live admission, current
-  presentation, host-only approval, directed notification recipients and quotas.
+  presentation, host-only approval, directed notification recipients, read
+  quotas without snapshot writes and reserved mutation capacity.
 - `apps/web/src/lib/integrations/upskii/native-meet.test.ts`: linked session and
-  membership states, signed operation forwarding, pending requests and canonical
-  receipt projection.
+  membership states, signed scope enforcement, post-response revocation,
+  pending requests and canonical receipt projection.
+- `packages/meet-core/src/features/call/tools/upskii/upskii-native-panel.test.tsx`:
+  mutation cancellation, cleared draft answers, deterministic refusals and
+  canonical reconciliation after an unknown submission outcome.
 - `packages/internal-api/src/upskii-content.test.ts`: unsafe links dropped,
   the session route with no user or link id, a class required for lessons and
   assessments, and refusal codes.

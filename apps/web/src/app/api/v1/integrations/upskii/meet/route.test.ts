@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   admin: vi.fn(),
   user: { id: 'session-user' },
+  authOptions: undefined as unknown,
 }));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   getMeetCallAccessForUser: mocks.access,
@@ -17,10 +18,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.admin,
 }));
 vi.mock('@/lib/api-auth', () => ({
-  withSessionAuth:
-    (handler: (request: NextRequest, context: unknown) => unknown) =>
-    (request: NextRequest) =>
-      handler(request, { user: mocks.user }),
+  withSessionAuth: (
+    handler: (request: NextRequest, context: unknown) => unknown,
+    options: unknown
+  ) => {
+    mocks.authOptions = options;
+    return (request: NextRequest) => handler(request, { user: mocks.user });
+  },
 }));
 vi.mock('@/lib/integrations/upskii/access', () => ({
   jsonNoStore: (body: unknown, init?: ResponseInit) =>
@@ -37,11 +41,19 @@ const input = {
   presentationKey: 'activity-1',
   operation: { action: 'state' },
 };
-const post = (body: unknown, origin = 'https://tuturuuu.com') =>
+const post = (
+  body: unknown,
+  origin: string | null = 'https://tuturuuu.com',
+  fetchSite?: string
+) =>
   POST(
     new NextRequest('https://tuturuuu.com/api/v1/integrations/upskii/meet', {
       method: 'POST',
-      headers: { origin, 'content-type': 'application/json' },
+      headers: {
+        ...(origin === null ? {} : { origin }),
+        ...(fetchSite === undefined ? {} : { 'sec-fetch-site': fetchSite }),
+        'content-type': 'application/json',
+      },
       body: JSON.stringify(body),
     })
   );
@@ -82,8 +94,58 @@ describe('POST /api/v1/integrations/upskii/meet', () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['https://meet.tuturuuu.com', 'same-site'],
+    ['https://meet.tuturuuu.com', 'same-origin'],
+    ['https://meet.tuturuuu.com', undefined],
+    ['https://tuturuuu.com', 'same-origin'],
+  ])(
+    'allows an exact Meet browser origin %s with %s metadata',
+    async (origin, site) => {
+      expect((await post(input, origin, site)).status).toBe(200);
+    }
+  );
+
+  it.each([
+    ['https://meet.tuturuuu.com', 'Cross-Site'],
+    ['https://meet.tuturuuu.com', 'none'],
+    ['https://meet.tuturuuu.com', 'unexpected'],
+    ['https://meet.tuturuuu.com:443', undefined],
+    ['https://drive.tuturuuu.com', 'same-site'],
+    ['https://evil.example', 'same-origin'],
+    [null, 'same-origin'],
+  ])('rejects invalid proof %s with %s metadata', async (origin, site) => {
+    expect((await post(input, origin, site)).status).toBe(403);
+    expect(mocks.access).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-finite wire values and duplicate answers before dispatch', async () => {
+    for (const answers of [
+      [{ questionId: 'q1', value: null }],
+      [
+        { questionId: 'q1', value: 1 },
+        { questionId: 'q1', value: 2 },
+      ],
+      [{ questionId: 'q1', value: ['a', 'a'] }],
+    ]) {
+      expect(
+        (
+          await post({
+            ...input,
+            operation: { action: 'submit', attemptId: 'a1', answers },
+          })
+        ).status
+      ).toBe(400);
+    }
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
   it('derives the actor from the authenticated session', async () => {
     expect((await post(input)).status).toBe(200);
+    expect(mocks.authOptions).toMatchObject({
+      allowAppSessionAuth: { targetApp: 'meet' },
+      preferSupabaseSessionAuth: true,
+    });
     expect(mocks.access).toHaveBeenCalledWith(
       meetingId,
       'Participant',

@@ -1,15 +1,11 @@
-import type { AppAuthenticationEvent } from '@tuturuuu/auth/app-coordination';
-import { createPendingInvitationResponse } from '@/lib/auth/external-app-pending-invitation';
 import { createHash } from 'node:crypto';
-import { readExternalSessionTransfer } from '@/lib/auth/external-session-transfer';
-import { readExternalSessionState } from '@/lib/auth/external-session-state';
+import type { AppAuthenticationEvent } from '@tuturuuu/auth/app-coordination';
 import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
-import { getAppDomainMap } from '@tuturuuu/utils/internal-domains';
 import { isRequiredMfaProofAllowed } from '@tuturuuu/utils/required-mfa-app-session';
 import type { MfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
 import { readMfaTransfer } from '@tuturuuu/utils/required-mfa-transfer';
@@ -20,15 +16,11 @@ import {
 } from '@tuturuuu/utils/session-assurance-transfer';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  getAllowedAppTokenScopesWithWorkspaceSession,
-  requiresWorkspaceSessionAuthorization,
-} from '@/lib/app-coordination/exchange-scopes';
+import { requiresWorkspaceSessionAuthorization } from '@/lib/app-coordination/exchange-scopes';
 import {
   type ExchangeLogContext,
   runLoggedExchange,
 } from '@/lib/app-coordination/exchange-outcome-log';
-import { verifyExternalAppSecret } from '@/lib/app-coordination/external-apps';
 import {
   externalAppWorkspaceRequiredResponse,
   requiresExternalAppWorkspaceBinding,
@@ -38,6 +30,7 @@ import {
   logBoundOnRefresh,
   workspaceBoundSignInRequired,
 } from '@/lib/app-coordination/refresh-binding';
+import { resolveExchangeTarget } from '@/lib/app-coordination/resolve-exchange-target';
 import { getAppCoordinationSessionPolicy } from '@/lib/app-coordination/session-policy';
 import { isExternalAppStrictBinding } from '@/lib/app-coordination/strict-binding';
 import {
@@ -51,7 +44,10 @@ import {
   getExchangeUserProfile,
 } from '@/lib/auth/external-app-exchange-profile';
 import { createExchangeTokenResponse } from '@/lib/auth/external-app-exchange-response';
+import { createPendingInvitationResponse } from '@/lib/auth/external-app-pending-invitation';
 import { verifyExternalAppRefreshToken } from '@/lib/auth/external-app-refresh';
+import { readExternalSessionState } from '@/lib/auth/external-session-state';
+import { readExternalSessionTransfer } from '@/lib/auth/external-session-transfer';
 import {
   admitExternalAppExchange,
   limitVerifiedExternalAppExchange,
@@ -104,87 +100,6 @@ function getValidationRow(value: unknown): CrossAppValidationRow | null {
   }
 
   return value as CrossAppValidationRow;
-}
-
-function isConfiguredApp(targetApp: string) {
-  return getAppDomainMap().some((domain) => domain.name === targetApp);
-}
-
-async function resolveExchangeTarget({
-  appId,
-  appSecret,
-  requestedScopes,
-  signIn,
-  targetApp,
-  workspaceId,
-}: {
-  appId?: string;
-  appSecret?: string;
-  requestedScopes: string[];
-  signIn: boolean;
-  targetApp?: string;
-  workspaceId?: string;
-}) {
-  const target = targetApp ?? appId;
-
-  if (!target || target.trim().toLowerCase() === 'worlds') {
-    return {
-      error: 'Missing app coordination target',
-      status: 400,
-    } as const;
-  }
-
-  if (appId) {
-    if (targetApp && targetApp !== appId) {
-      return {
-        error: 'App credential target mismatch',
-        status: 400,
-      } as const;
-    }
-
-    if (!appSecret) {
-      return {
-        error: 'Missing app secret',
-        status: 401,
-      } as const;
-    }
-
-    const verification = await verifyExternalAppSecret({ appId, appSecret });
-
-    if (!verification.ok) {
-      return {
-        error: verification.error,
-        status: 401,
-      } as const;
-    }
-
-    return {
-      allowedWorkspaceIds: verification.app.allowedWorkspaceIds,
-      app: verification.app,
-      maxBearerTtlSeconds: verification.app.maxBearerTtlSeconds,
-      requirePkce: verification.app.requirePkce === true,
-      scopes: getAllowedAppTokenScopesWithWorkspaceSession({
-        allowedScopes: verification.app.allowedScopes,
-        identitySignInAppId: signIn ? verification.app.id : undefined,
-        allowedWorkspaceIds: verification.app.allowedWorkspaceIds,
-        requestedScopes,
-        workspaceId,
-      }),
-      targetApp: verification.app.id,
-    } as const;
-  }
-
-  if (!isConfiguredApp(target)) {
-    return {
-      error: 'Unknown app coordination target',
-      status: 400,
-    } as const;
-  }
-
-  return {
-    error: 'Missing app credentials',
-    status: 401,
-  } as const;
 }
 
 async function exchangeAppToken(

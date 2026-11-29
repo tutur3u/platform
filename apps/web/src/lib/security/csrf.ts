@@ -5,6 +5,7 @@ import {
   createCsrfReportLimiter,
   parseCsrfMode,
 } from '@tuturuuu/auth/csrf';
+import { UPSKII_NATIVE_PATH } from '@tuturuuu/internal-api/upskii-native';
 import { type NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -43,6 +44,38 @@ export const WEB_CSRF_TRUSTED_ORIGINS: readonly string[] = [
   'https://drive.tuturuuu.com',
 ];
 
+const MEET_ORIGIN = 'https://meet.tuturuuu.com';
+const PLATFORM_ORIGIN = 'https://tuturuuu.com';
+
+/** The browser-only Meet activity endpoint is forwarded from the Meet subdomain. */
+export function checkUpskiiMeetCsrf(req: NextRequest) {
+  const allowedOrigins = [
+    PLATFORM_ORIGIN,
+    MEET_ORIGIN,
+    ...(process.env.NODE_ENV === 'development' ? [req.nextUrl.origin] : []),
+  ];
+  const verdict = checkCsrf({
+    allowedOrigins,
+    trustedSameSiteOrigins: [MEET_ORIGIN],
+    method: req.method,
+    pathname: req.nextUrl.pathname,
+    requireOriginWithoutSessionCookie: true,
+    // Browser origin proof is required here even when a bearer is present.
+    headers: {
+      get: (name) => (name === 'authorization' ? null : req.headers.get(name)),
+    },
+  });
+  const origin = req.headers.get('origin');
+  if (!verdict.ok || (origin !== null && allowedOrigins.includes(origin)))
+    return verdict;
+  return {
+    ok: false,
+    reason: origin === null ? 'missing-origin' : 'origin-mismatch',
+    origin,
+    secFetchSite: req.headers.get('sec-fetch-site'),
+  } as const;
+}
+
 const shouldReportCsrfFailure = createCsrfReportLimiter();
 
 /**
@@ -58,25 +91,28 @@ export function guardWebApiCsrf(
 ): NextResponse | null {
   if (mode === 'off') return null;
 
-  const verdict = checkCsrf({
-    allowedOrigins: [
-      req.nextUrl.origin,
-      configuredOrigin,
-      ...WEB_CSRF_TRUSTED_ORIGINS,
-    ],
-    // A bearer string never stands in for origin proof on a cookie-bearing
-    // mutation. The global check rolls out independently of route-level checks.
-    bearerRequiresNoSessionCookie: true,
-    exemptions: WEB_CSRF_EXEMPTIONS,
-    trustedSameSiteOrigins: WEB_CSRF_TRUSTED_ORIGINS,
-    headers: req.headers,
-    method: req.method,
-    pathname: req.nextUrl.pathname,
-    requireOriginWithoutSessionCookie: WEB_SESSION_CLEARING_PATHS.has(
-      // `/api/auth/logout/` is the same endpoint.
-      req.nextUrl.pathname.replace(/\/+$/u, '') || '/'
-    ),
-  });
+  const verdict =
+    req.nextUrl.pathname.replace(/\/+$/u, '') === UPSKII_NATIVE_PATH
+      ? checkUpskiiMeetCsrf(req)
+      : checkCsrf({
+          allowedOrigins: [
+            req.nextUrl.origin,
+            configuredOrigin,
+            ...WEB_CSRF_TRUSTED_ORIGINS,
+          ],
+          // A bearer string never stands in for origin proof on a cookie-bearing
+          // mutation. The global check rolls out independently of route-level checks.
+          bearerRequiresNoSessionCookie: true,
+          exemptions: WEB_CSRF_EXEMPTIONS,
+          trustedSameSiteOrigins: WEB_CSRF_TRUSTED_ORIGINS,
+          headers: req.headers,
+          method: req.method,
+          pathname: req.nextUrl.pathname,
+          requireOriginWithoutSessionCookie: WEB_SESSION_CLEARING_PATHS.has(
+            // `/api/auth/logout/` is the same endpoint.
+            req.nextUrl.pathname.replace(/\/+$/u, '') || '/'
+          ),
+        });
   if (verdict.ok) return null;
 
   const reportKey = `${req.nextUrl.pathname}|${verdict.reason}|${verdict.origin}`;

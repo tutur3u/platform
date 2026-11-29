@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import {
   type UpskiiNativeAction,
   upskiiNativeState,
+  type UpskiiNativeState,
 } from '@tuturuuu/internal-api/upskii-native';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import {
@@ -13,6 +14,11 @@ import {
 import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import { z } from 'zod';
 import { canUserLinkUpskii } from './access';
+import {
+  isUpskiiMeetMutationScope,
+  isUpskiiReadScope,
+  UPSKII_MEET_MUTATION_SCOPES,
+} from './constants';
 import { upskiiApiOrigin } from './content';
 import {
   createExternalAccountLinkStore,
@@ -26,18 +32,42 @@ const roomContext = z.object({
   presenterAccountId: z.uuid(),
   canReview: z.boolean(),
 });
-const providerResult = upskiiNativeState.extend({
+const providerResult = upskiiNativeState.omit({ allowedActions: true }).extend({
   approvedAccountId: z.uuid().optional(),
 });
-type Link = Pick<ExternalAccountLinkRow, 'id' | 'external_subject' | 'user_id'>;
+type Link = Pick<
+  ExternalAccountLinkRow,
+  'id' | 'external_subject' | 'external_email' | 'user_id' | 'scopes'
+>;
 
 function linkedActor(link: Link) {
   return {
     linkId: link.id,
     upskiiUserId: link.external_subject,
     tuturuuuUserId: link.user_id,
+    scopes: [
+      ...new Set(
+        link.scopes.filter(
+          (scope) =>
+            isUpskiiReadScope(scope) || isUpskiiMeetMutationScope(scope)
+        )
+      ),
+    ].sort(),
   };
 }
+
+function sameLink(before: Link, current: Link | null) {
+  return (
+    current !== null &&
+    current.external_email === before.external_email &&
+    JSON.stringify(linkedActor(before)) === JSON.stringify(linkedActor(current))
+  );
+}
+
+const unavailable = {
+  content: { kind: 'unavailable' },
+  requests: [],
+} satisfies UpskiiNativeState;
 
 export function upskiiNativeConfig() {
   const secret = process.env.UPSKII_MEET_NATIVE_SECRET?.trim();
@@ -62,12 +92,13 @@ export async function runUpskiiNative({
   presentationKey: string;
   secret: string;
   signal: AbortSignal;
-}) {
+}): Promise<UpskiiNativeState> {
+  signal.throwIfAborted();
   const context = roomContext.parse(
     await callRoomService(access, {
       action: 'upskii.native.context',
       presentationKey,
-      review: operation.action === 'approve',
+      operation: operation.action,
     })
   );
   if (
@@ -88,28 +119,52 @@ export async function runUpskiiNative({
     return { content: { kind: 'early_access' }, requests: [] };
   if (!actor) return { content: { kind: 'link_required' }, requests: [] };
 
+  const readScope =
+    context.kind === 'lesson'
+      ? 'upskii:lessons:read'
+      : 'upskii:assessments:read';
+  if (!actor.scopes.includes(readScope)) {
+    if (operation.action === 'state') return unavailable;
+    throw new MeetCallAccessError(403, 'Upskii access denied');
+  }
+  const allowedActions = (
+    Object.keys(UPSKII_MEET_MUTATION_SCOPES) as Array<
+      keyof typeof UPSKII_MEET_MUTATION_SCOPES
+    >
+  ).filter(
+    (action) =>
+      actor.scopes.includes(UPSKII_MEET_MUTATION_SCOPES[action]) &&
+      (action !== 'approve' || context.canReview) &&
+      ((action !== 'start' && action !== 'submit') ||
+        context.kind === 'assessment')
+  );
+  if (
+    operation.action !== 'state' &&
+    !allowedActions.includes(operation.action)
+  )
+    throw new MeetCallAccessError(403, 'Upskii consent required');
+
   const presenter =
     context.presenterAccountId === access.user.id
       ? actor
       : await store.findActiveByUser(context.presenterAccountId);
-  if (
-    !presenter ||
-    !presenter.scopes.includes(
-      context.kind === 'lesson'
-        ? 'upskii:lessons:read'
-        : 'upskii:assessments:read'
-    )
-  )
-    return { content: { kind: 'unavailable' }, requests: [] };
+  if (!presenter?.scopes.includes(readScope)) {
+    if (operation.action === 'state') return unavailable;
+    throw new MeetCallAccessError(403, 'Upskii access denied');
+  }
 
   if (
     presenter !== actor &&
     !(await canUserLinkUpskii(admin, presenter.user_id, {
       upskiiEmail: presenter.external_email,
     }))
-  )
-    return { content: { kind: 'unavailable' }, requests: [] };
+  ) {
+    if (operation.action === 'state') return unavailable;
+    throw new MeetCallAccessError(403, 'Upskii access denied');
+  }
 
+  const canReview = allowedActions.includes('approve');
+  signal.throwIfAborted();
   const body = JSON.stringify({
     version: 1,
     meetingId: access.meeting.id,
@@ -117,7 +172,7 @@ export async function runUpskiiNative({
     item: { id: context.itemId, kind: context.kind },
     actor: linkedActor(actor),
     presenter: linkedActor(presenter),
-    canReview: context.canReview,
+    canReview,
     operation,
   });
   const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -140,7 +195,7 @@ export async function runUpskiiNative({
   if (!response.ok) {
     await response.body?.cancel();
     throw new MeetCallAccessError(
-      [403, 409, 429].includes(response.status) ? response.status : 503,
+      [400, 403, 409, 429].includes(response.status) ? response.status : 503,
       'Upskii activity unavailable'
     );
   }
@@ -152,24 +207,65 @@ export async function runUpskiiNative({
   const { content, requests, approvedAccountId } = providerResult.parse(
     JSON.parse(new TextDecoder().decode(bytes))
   );
-  const joined = operation.action === 'join' && content.kind === 'pending';
-  const approved =
-    operation.action === 'approve' && context.canReview && approvedAccountId;
-  if (joined || approved) {
-    try {
-      await callRoomService(access, {
-        action: 'upskii.native.notify',
+  const committedSubmission =
+    operation.action === 'submit' &&
+    content.kind === 'assessment' &&
+    content.attempt.status === 'submitted' &&
+    content.attempt.id === operation.attemptId;
+  if (operation.action === 'submit' && !committedSubmission)
+    throw new MeetCallAccessError(503, 'Upskii submission unconfirmed');
+
+  // No provider fields cross the browser boundary until live admission and
+  // the signed grants have been checked again.
+  try {
+    signal.throwIfAborted();
+    const [currentActor, currentPresenter] = await Promise.all([
+      store.findActiveByUser(actor.user_id),
+      presenter === actor ? null : store.findActiveByUser(presenter.user_id),
+    ]);
+    if (
+      !sameLink(actor, currentActor) ||
+      (presenter !== actor && !sameLink(presenter, currentPresenter))
+    )
+      throw new MeetCallAccessError(403, 'Upskii access changed');
+    const joined = operation.action === 'join' && content.kind === 'pending';
+    const approved =
+      operation.action === 'approve' && canReview && approvedAccountId;
+    const recheck = () =>
+      callRoomService(access, {
+        action: 'upskii.native.context',
         presentationKey,
-        ...(approved ? { approvedAccountId: approved } : {}),
+        operation: 'recheck',
       });
-    } catch {
-      // The canonical operation has already succeeded. A sync failure must not
-      // present it as a failed write or retry it.
-      console.warn('Upskii Meet notification unavailable', {
-        meetingId: access.meeting.id,
-        action: operation.action,
-      });
-    }
+    signal.throwIfAborted();
+    const current = roomContext.parse(
+      await (joined || approved
+        ? callRoomService(access, {
+            action: 'upskii.native.notify',
+            presentationKey,
+            ...(approved ? { approvedAccountId: approved } : {}),
+          }).catch(() => {
+            console.warn('Upskii Meet notification unavailable', {
+              meetingId: access.meeting.id,
+              action: operation.action,
+            });
+            signal.throwIfAborted();
+            return recheck();
+          })
+        : recheck())
+    );
+    signal.throwIfAborted();
+    if (
+      current.itemId !== context.itemId ||
+      current.kind !== context.kind ||
+      current.presenterAccountId !== context.presenterAccountId ||
+      (canReview && !current.canReview)
+    )
+      throw new MeetCallAccessError(403, 'Upskii access changed');
+  } catch {
+    if (committedSubmission)
+      return { content: { kind: 'submission_received' }, requests: [] };
+    return unavailable;
   }
-  return { content, requests: context.canReview ? requests : [] };
+  return { content, requests: canReview ? requests : [], allowedActions };
 }

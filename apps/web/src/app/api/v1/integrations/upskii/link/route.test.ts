@@ -106,6 +106,27 @@ describe('POST /api/v1/integrations/upskii/link', () => {
     expect(mocks.linkUpskiiAccount).not.toHaveBeenCalled();
   });
 
+  it('records only native mutation scopes carried by the scoped link bearer', async () => {
+    const scopes = ['upskii:classes:read', 'upskii:meet:join'];
+    const unscoped = await POST(
+      request(bearer('upskii', ['upskii-link:write']), { ...BODY, scopes })
+    );
+    expect(unscoped.status).toBe(403);
+    expect(mocks.linkUpskiiAccount).not.toHaveBeenCalled();
+
+    const scoped = await POST(
+      request(bearer('upskii', ['upskii-link:write', 'upskii:meet:join']), {
+        ...BODY,
+        scopes,
+      })
+    );
+    expect(scoped.status).toBe(201);
+    expect(mocks.linkUpskiiAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ scopes })
+    );
+  });
+
   it('refuses scopes outside the read-only set', async () => {
     const response = await POST(
       request(bearer('upskii', ['upskii-link:write']), {

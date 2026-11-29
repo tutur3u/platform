@@ -66,7 +66,7 @@ export function useMeetTools({
   activitiesOnly?: boolean;
   tools?: readonly MeetToolDefinition[];
 }) {
-  useUpskiiNativeNotices(meetingId, enabled);
+  useUpskiiNativeNotices(meetingId, enabled && !requiresAccount);
   // Each open tool keeps one context value and one close handler while
   // nothing about the call changes, so a re-render of the call does not
   // re-render every open panel through its context.

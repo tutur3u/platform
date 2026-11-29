@@ -15,24 +15,14 @@ import {
   upskiiNativeConfig,
 } from '@/lib/integrations/upskii/native-meet';
 
+import { checkUpskiiMeetCsrf } from '@/lib/security/csrf';
+
 const native = withSessionAuth(
   async (request, { user }) => {
     const config = upskiiNativeConfig();
     if (!config) return jsonNoStore({ code: 'NOT_AVAILABLE' }, { status: 404 });
 
-    const origin = request.headers.get('origin');
-    const allowedOrigins = [
-      'https://tuturuuu.com',
-      'https://meet.tuturuuu.com',
-      ...(process.env.NODE_ENV === 'development'
-        ? [request.nextUrl.origin]
-        : []),
-    ];
-    if (
-      !origin ||
-      !allowedOrigins.includes(origin) ||
-      request.headers.get('sec-fetch-site') === 'cross-site'
-    )
+    if (!checkUpskiiMeetCsrf(request).ok)
       return jsonNoStore({ code: 'CSRF_REJECTED' }, { status: 403 });
 
     const parsed = await readBoundedResponseBytes({
@@ -76,6 +66,7 @@ const native = withSessionAuth(
   },
   {
     allowAppSessionAuth: { targetApp: 'meet' },
+    preferSupabaseSessionAuth: true,
     maxPayloadSize: UPSKII_NATIVE_REQUEST_LIMIT,
     rateLimit: { windowMs: 60000, maxRequests: 120 },
   }

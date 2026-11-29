@@ -39,7 +39,7 @@ const actorLink = {
   user_id: userId,
   external_email: 'private@example.com',
   external_subject: 'learner-1',
-  scopes: [],
+  scopes: ['upskii:assessments:read', 'upskii:meet:join', 'upskii:meet:submit'],
 };
 const hostLink = {
   id: crypto.randomUUID(),
@@ -53,7 +53,10 @@ const ctx = {
   canReview: false,
   presenterAccountId: hostId,
 };
-const run = (operation: UpskiiNativeAction) =>
+const run = (
+  operation: UpskiiNativeAction,
+  signal = new AbortController().signal
+) =>
   runUpskiiNative({
     access: {
       user: { id: userId },
@@ -63,7 +66,7 @@ const run = (operation: UpskiiNativeAction) =>
     operation,
     presentationKey,
     secret,
-    signal: new AbortController().signal,
+    signal,
   });
 
 beforeEach(() => {
@@ -91,14 +94,88 @@ describe('native Upskii Meet gateway', () => {
   });
 
   it('fails closed before contacting Upskii when room admission or the link fails', async () => {
-    deps.room.mockRejectedValueOnce(new Error('lobby'));
-    await expect(run({ action: 'state' })).rejects.toThrow('lobby');
+    const refusal = new Error('lobby');
+    deps.room.mockRejectedValueOnce(refusal);
+    await expect(run({ action: 'state' })).rejects.toBe(refusal);
     expect(deps.findLink).not.toHaveBeenCalled();
     deps.findLink.mockResolvedValueOnce(null);
     expect(await run({ action: 'state' })).toMatchObject({
       content: { kind: 'link_required' },
     });
     expect(deps.provider).not.toHaveBeenCalled();
+  });
+
+  it('requires the actor item grant and the exact mutation grant', async () => {
+    deps.findLink.mockResolvedValueOnce({
+      ...actorLink,
+      scopes: ['upskii:lessons:read'],
+    });
+    expect(await run({ action: 'state' })).toMatchObject({
+      content: { kind: 'unavailable' },
+    });
+    deps.findLink.mockResolvedValueOnce({
+      ...actorLink,
+      scopes: ['upskii:assessments:read'],
+    });
+    await expect(run({ action: 'join' })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(run({ action: 'start' })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      run({ action: 'approve', requestId: 'r1' })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(deps.provider).not.toHaveBeenCalled();
+  });
+
+  it.each(['actor', 'presenter', 'scope', 'room', 'abort'])(
+    'withholds protected fields when the %s changes during provider execution',
+    async (change) => {
+      const controller = new AbortController();
+      deps.provider.mockImplementationOnce(async () => {
+        if (change === 'actor') deps.findLink.mockResolvedValueOnce(null);
+        if (change === 'presenter')
+          deps.findLink
+            .mockResolvedValueOnce(actorLink)
+            .mockResolvedValueOnce(null);
+        if (change === 'scope')
+          deps.findLink.mockResolvedValueOnce({ ...actorLink, scopes: [] });
+        if (change === 'room')
+          deps.room.mockRejectedValueOnce(new Error('room ended'));
+        if (change === 'abort') controller.abort();
+        return Response.json({
+          content: {
+            kind: 'lesson',
+            sections: [{ title: 'Private', markdown: 'Hidden' }],
+          },
+          requests: [{ id: 'private', displayName: 'Private name' }],
+        });
+      });
+      expect(await run({ action: 'state' }, controller.signal)).toEqual({
+        content: { kind: 'unavailable' },
+        requests: [],
+      });
+    }
+  );
+
+  it('keeps only a non-sensitive receipt for a confirmed submit after access ends', async () => {
+    deps.provider.mockImplementationOnce(async () => {
+      deps.room.mockRejectedValueOnce(new Error('room ended'));
+      return Response.json({
+        content: {
+          kind: 'assessment',
+          attempt: { status: 'submitted', id: 'a1', score: 1, maxScore: 2 },
+        },
+        requests: [{ id: 'private', displayName: 'Private name' }],
+      });
+    });
+    expect(
+      await run({ action: 'submit', attemptId: 'a1', answers: [] })
+    ).toEqual({
+      content: { kind: 'submission_received' },
+      requests: [],
+    });
   });
 
   it('uses the provider membership decision and sends the host signal after a pending request', async () => {
@@ -110,7 +187,7 @@ describe('native Upskii Meet gateway', () => {
     );
     expect((await run({ action: 'state' })).content.kind).toBe('not_member');
     expect((await run({ action: 'join' })).content.kind).toBe('pending');
-    expect(deps.room).toHaveBeenLastCalledWith(expect.anything(), {
+    expect(deps.room).toHaveBeenCalledWith(expect.anything(), {
       action: 'upskii.native.notify',
       presentationKey,
     });
@@ -148,6 +225,7 @@ describe('native Upskii Meet gateway', () => {
         },
       },
       requests: [],
+      allowedActions: ['join', 'submit'],
     });
     expect(deps.provider).toHaveBeenCalledTimes(1);
     const [url, init] = deps.provider.mock.calls[0]!;
@@ -158,6 +236,8 @@ describe('native Upskii Meet gateway', () => {
       presentationKey,
       item: { id: ctx.itemId, kind: ctx.kind },
       operation,
+      actor: { scopes: actorLink.scopes },
+      presenter: { scopes: hostLink.scopes },
     });
     const signed = createHmac('sha256', secret)
       .update(

@@ -10,6 +10,7 @@ import {
   UPSKII_CLASS_SCOPE_PREFIX,
   UPSKII_READ_TOKEN_TTL_SECONDS,
   type UpskiiReadScope,
+  type UpskiiLinkScope,
 } from './constants';
 import type {
   ExternalAccountLinkRow,
@@ -69,7 +70,7 @@ export async function linkUpskiiAccount(
   input: {
     /** jti of the link-only bearer making the request. */
     bearerJti: string;
-    scopes: UpskiiReadScope[];
+    scopes: UpskiiLinkScope[];
     upskiiEmail: string | null;
     upskiiUserId: string;
     userId: string;

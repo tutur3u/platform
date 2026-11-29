@@ -16,6 +16,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../../apps/meet/messages/vi.json';
+import { MeetToolProvider } from '../context';
 import { upskiiTool } from './definition';
 import { closeUpskiiRoom, handleUpskiiMessage } from './upskii-store';
 import { UpskiiToolPanel } from './upskii-tool-panel';
@@ -57,7 +58,7 @@ const presentation = {
   revision: 1,
 };
 
-function renderPanel(locale: 'en' | 'vi' = 'en') {
+function renderPanel(locale: 'en' | 'vi' = 'en', requiresAccount = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -70,7 +71,18 @@ function renderPanel(locale: 'en' | 'vi' = 'en') {
           throw error;
         }}
       >
-        <UpskiiToolPanel meetingId={meetingId} />
+        <MeetToolProvider
+          value={{
+            meetingId,
+            accountId: 'self',
+            requiresAccount,
+            enabled: true,
+            canManage: false,
+            close: () => undefined,
+          }}
+        >
+          <UpskiiToolPanel meetingId={meetingId} />
+        </MeetToolProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -82,6 +94,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   closeUpskiiRoom(meetingId);
 });
 
@@ -105,6 +118,18 @@ it('never reads Upskii for a participant and shows only what the room shares', (
   expect(open.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.queryByRole('button', { name: 'Stop presenting' })).toBeNull();
   expect(listUpskiiContent).not.toHaveBeenCalled();
+});
+
+it('gives anonymous guests the QR fallback directly when native activities are enabled', () => {
+  vi.stubEnv('NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED', 'true');
+  deliver(ready('speaker'));
+  deliver({ type: 'upskii.presentation', presentation });
+  const view = renderPanel('en', true);
+  expect(view.container.querySelector('details')).toBeNull();
+  expect(
+    screen.getByRole('link', { name: 'Open in Upskii' }).getAttribute('href')
+  ).toBe(presentation.item.url);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('never renders a link off the Upskii origin, whatever the room holds', () => {

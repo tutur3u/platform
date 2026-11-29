@@ -1,9 +1,9 @@
 'use client';
 
 import { ArrowLeft, GraduationCap, X } from '@tuturuuu/icons';
-import { upskiiPresentationKey } from '@tuturuuu/realtime/meet/room-upskii-presentation';
 import { useTranslations } from 'next-intl';
 import { useState, useSyncExternalStore } from 'react';
+import { useMeetTool } from '../context';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
 import type { MeetToolPanelProps } from '../live-activities/meet-tool';
 import { ToolAction } from '../tool-ui';
@@ -19,6 +19,7 @@ export function UpskiiToolPanel({
   onClose,
 }: MeetToolPanelProps) {
   const t = useTranslations('meet.call.upskii');
+  const { enabled, requiresAccount } = useMeetTool();
   const room = upskiiRoom(meetingId);
   const snapshot = useSyncExternalStore(room.subscribe, room.read, room.read);
   const [choosing, setChoosing] = useState(false);
@@ -52,9 +53,10 @@ export function UpskiiToolPanel({
         <UpskiiPresentingView
           presentation={view.presentation}
           nativePanel={
+            enabled &&
+            !requiresAccount &&
             process.env.NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED === 'true' && (
               <UpskiiNativePanel
-                key={`${participantId}:${upskiiPresentationKey(view.presentation)}`}
                 meetingId={meetingId}
                 participantId={participantId}
                 presentation={view.presentation}
