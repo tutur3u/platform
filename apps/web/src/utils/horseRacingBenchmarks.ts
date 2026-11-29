@@ -2,6 +2,7 @@
  * Pre-calculated benchmarks for the horse racing algorithm
  * These values represent the average performance across multiple runs
  */
+import { matrixToSafeCsv } from '@tuturuuu/utils/csv-safe';
 import { findHorseRanking } from './horseRacing';
 
 export interface HorseRacingBenchmark {
@@ -227,12 +228,7 @@ export function exportBenchmarksAsCSV(
     b.averageTimeMs || 'N/A',
   ]);
 
-  const csvContent = [
-    headers.join(','),
-    ...rows.map((row) => row.join(',')),
-  ].join('\n');
-
-  return csvContent;
+  return matrixToSafeCsv([headers, ...rows], { newline: '\n' });
 }
 
 /**

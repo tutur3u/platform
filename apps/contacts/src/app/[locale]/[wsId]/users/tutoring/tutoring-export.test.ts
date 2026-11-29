@@ -4,13 +4,8 @@ import type {
 } from '@tuturuuu/internal-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const jsonToCSV = vi.fn(() => 'csv');
 const exportTutoringSessions = vi.fn();
 const writeFile = vi.fn();
-
-vi.mock('react-papaparse', () => ({
-  jsonToCSV: (...args: unknown[]) => jsonToCSV(...(args as [])) as unknown,
-}));
 
 vi.mock('@tuturuuu/internal-api', () => ({
   exportTutoringSessions: (...args: unknown[]) =>
@@ -135,28 +130,57 @@ describe('tutoring export mappers', () => {
 
 describe('runTutoringExport', () => {
   beforeEach(() => {
-    jsonToCSV.mockClear();
     exportTutoringSessions.mockReset();
     writeFile.mockClear();
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
     globalThis.URL.revokeObjectURL = vi.fn();
   });
 
-  it('escapes spreadsheet formulae so exported content cannot execute', async () => {
-    exportTutoringSessions.mockResolvedValue({
-      data: [detailedRow],
-      mode: 'detailed',
+  async function exportedCsv(data: TutoringDetailedExportRow[]) {
+    exportTutoringSessions.mockResolvedValue({ data, mode: 'detailed' });
+    let captured: Blob | undefined;
+    globalThis.URL.createObjectURL = vi.fn((blob: Blob) => {
+      captured = blob;
+      return 'blob:csv';
     });
-
     await runTutoringExport({
       format: 'detailed-csv',
       query: {},
       wsId: 'ws-1',
     });
+    if (!(captured instanceof Blob)) throw new Error('No CSV downloaded');
+    return (await captured.text()).split('\r\n');
+  }
 
-    expect(jsonToCSV).toHaveBeenCalledWith(expect.any(Array), {
-      escapeFormulae: true,
-    });
+  it('escapes spreadsheet formulae so exported content cannot execute', async () => {
+    const [header, row] = await exportedCsv([
+      { ...detailedRow, student_name: '=HYPERLINK("https://x.test","y")' },
+    ]);
+
+    expect(header).toBe(
+      'AttendanceStatus,Content,Date,DurationMinutes,Group,ReasonType,Student,Teacher,Time'
+    );
+    expect(row).toBe(
+      `DONE,"'=cmd|/c calc",2026-08-29,45,Class A,CUSTOM,"'=HYPERLINK(""https://x.test"",""y"")",Binh,18:00`
+    );
+  });
+
+  it('escapes a formula that continues onto another line', async () => {
+    const lines = await exportedCsv([
+      { ...detailedRow, content: '=WEBSERVICE("https://x.test")\nnotes' },
+    ]);
+
+    expect(lines[1]).toContain(`"'=WEBSERVICE(""https://x.test"")\nnotes"`);
+  });
+
+  it('keeps negative numbers numeric and plain text unchanged', async () => {
+    const [, row] = await exportedCsv([
+      { ...detailedRow, content: 'Ôn tập - chương 2', duration_minutes: -15 },
+    ]);
+
+    expect(row).toBe(
+      'DONE,Ôn tập - chương 2,2026-08-29,-15,Class A,CUSTOM,Mai,Binh,18:00'
+    );
   });
 
   it('requests the payroll mode for a payroll format', async () => {
@@ -265,7 +289,7 @@ describe('runTutoringExport', () => {
 
     const complete = rowByStudent('Mai');
     const content = complete.getCell(contentColumn);
-    expect(content.value).toBe('=cmd|/c calc');
+    expect(content.value).toBe("'=cmd|/c calc");
     expect(content.type).not.toBe(ValueType.Formula);
     expect(complete.getCell(durationColumn).value).toBe(45);
     expect(rowByStudent('Lan').getCell(teacherColumn).value).toBe('');

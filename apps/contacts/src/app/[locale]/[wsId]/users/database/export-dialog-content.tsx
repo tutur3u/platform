@@ -23,7 +23,6 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import {
   type GroupMembershipFilter,
   getGroupMembershipTranslationKey,
@@ -36,7 +35,7 @@ import {
 } from '@tuturuuu/users-ui/database/resolved-filters';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
+import { rowsToCsvBlob, rowsToXlsxBlob } from '@/lib/spreadsheet-export';
 
 type ExportDataType = 'all-users' | 'users-with-promotions';
 type LinkStatus = 'all' | 'linked' | 'virtual';
@@ -541,28 +540,14 @@ async function fetchWorkspaceUsersPage(
 }
 
 function downloadCSV(data: Record<string, unknown>[], filename: string) {
-  const csv = jsonToCSV(data);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.setAttribute('download', filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  downloadBlob(rowsToCsvBlob(data), filename);
 }
 
 function downloadExcel(data: Record<string, unknown>[], filename: string) {
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
+  downloadBlob(rowsToXlsxBlob(data, 'Sheet1'), filename);
+}
 
-  const excelBuffer = XLSX.write(workbook, {
-    bookType: 'xlsx',
-    type: 'array',
-  });
-  const blob = new Blob([excelBuffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+function downloadBlob(blob: Blob, filename: string) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.setAttribute('download', filename);

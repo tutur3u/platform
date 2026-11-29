@@ -1,5 +1,9 @@
 import type { InventorySalesExportRpcRow } from '@tuturuuu/inventory-core/sales-export';
 import { XLSX } from '@tuturuuu/ui/xlsx';
+import {
+  escapeSpreadsheetFormula,
+  matrixToSafeCsv,
+} from '@tuturuuu/utils/csv-safe';
 import { minorToMajor } from '@tuturuuu/utils/money';
 import {
   CSV_TECHNICAL_COLUMNS,
@@ -42,16 +46,9 @@ export function normalizeInventorySalesExportRows(
   });
 }
 
-function neutralizeSpreadsheetFormula(value: string) {
-  const trimmedStart = value.trimStart();
-  return /^[=+\-@]/u.test(trimmedStart) ? `'${value}` : value;
-}
-
 function cellValue(value: unknown) {
   if (value === null || value === undefined) return '';
-  return typeof value === 'string'
-    ? neutralizeSpreadsheetFormula(value)
-    : value;
+  return escapeSpreadsheetFormula(value);
 }
 
 function valuesForColumns<
@@ -177,10 +174,6 @@ function productSummary(rows: NormalizedInventorySalesExportRow[]) {
     );
 }
 
-function csvCell(value: unknown) {
-  return `"${String(cellValue(value)).replaceAll('"', '""')}"`;
-}
-
 export function buildInventorySalesCsv(
   rows: NormalizedInventorySalesExportRow[]
 ) {
@@ -191,9 +184,7 @@ export function buildInventorySalesCsv(
     ...valuesForColumns(readableRow(row), READABLE_COLUMNS),
     ...valuesForColumns(row, CSV_TECHNICAL_COLUMNS),
   ]);
-  return `\uFEFF${[header, ...dataRows]
-    .map((row) => row.map(csvCell).join(','))
-    .join('\r\n')}`;
+  return `\uFEFF${matrixToSafeCsv([header, ...dataRows], { quoteAll: true })}`;
 }
 
 function toUtcDate(value: string | null) {

@@ -1,10 +1,14 @@
 'use client';
 
 import type { TimeTrackingSession } from '@tuturuuu/types';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import dayjs from 'dayjs';
 import { useCallback, useState } from 'react';
+import {
+  type ExportDataRow,
+  serializeTimeTrackingCsv,
+  serializeTimeTrackingWorkbook,
+} from './export-file-format';
 
 interface GroupedSession {
   title: string;
@@ -45,24 +49,6 @@ interface ExportParams {
   endDate: string;
 }
 
-interface ExportDataRow {
-  user: string;
-  period: string;
-  periodType: string;
-  sessionCount: number;
-  /** Period-specific duration (properly split for overnight sessions) */
-  periodDuration: string;
-  periodDurationSeconds: number;
-  /** Total duration across all sessions (for reference) */
-  totalDuration: string;
-  totalDurationSeconds: number;
-  averageDuration: string;
-  status: string;
-  firstStartTime: string;
-  lastEndTime: string;
-  sessionTitles: string;
-}
-
 export function useExportData(params: ExportParams) {
   const { wsId, period, searchQuery, startDate, endDate } = params;
 
@@ -93,20 +79,6 @@ export function useExportData(params: ExportParams) {
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Escape CSV values
-  const escapeCsvValue = (value: string | number): string => {
-    if (typeof value === 'number') return value.toString();
-    const stringValue = value.toString();
-    if (
-      stringValue.includes(',') ||
-      stringValue.includes('"') ||
-      stringValue.includes('\n')
-    ) {
-      return `"${stringValue.replace(/"/g, '""')}"`;
-    }
-    return stringValue;
-  };
-
   // Download file helper
   const downloadFile = (
     content: string | ArrayBuffer,
@@ -127,89 +99,6 @@ export function useExportData(params: ExportParams) {
       console.error('Export failed:', err);
       setError('Export failed. Please try again.');
     }
-  };
-
-  // Create XLSX file
-  const createXlsxFile = (data: ExportDataRow[]): ArrayBuffer => {
-    const headers = [
-      'User',
-      'Period',
-      'Period Type',
-      'Session Count',
-      'Period Duration',
-      'Period Duration (Seconds)',
-      'Total Duration',
-      'Total Duration (Seconds)',
-      'Average Duration',
-      'Status',
-      'First Start Time',
-      'Last End Time',
-      'Session Titles',
-    ];
-
-    const worksheetData = [
-      headers,
-      ...data.map((row) => [
-        row.user,
-        row.period,
-        row.periodType,
-        row.sessionCount,
-        row.periodDuration,
-        row.periodDurationSeconds,
-        row.totalDuration,
-        row.totalDurationSeconds,
-        row.averageDuration,
-        row.status,
-        row.firstStartTime,
-        row.lastEndTime,
-        row.sessionTitles,
-      ]),
-    ];
-
-    const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
-
-    worksheet['!cols'] = [
-      { wch: 20 },
-      { wch: 15 },
-      { wch: 12 },
-      { wch: 12 },
-      { wch: 15 },
-      { wch: 20 },
-      { wch: 15 },
-      { wch: 18 },
-      { wch: 15 },
-      { wch: 10 },
-      { wch: 20 },
-      { wch: 20 },
-      { wch: 30 },
-    ];
-
-    const headerStyle = {
-      font: { bold: true, color: { rgb: '000000' } },
-      fill: { fgColor: { rgb: 'E0E0E0' } },
-      alignment: { horizontal: 'center', vertical: 'center' },
-      border: {
-        top: { style: 'thin', color: { rgb: '000000' } },
-        bottom: { style: 'thin', color: { rgb: '000000' } },
-        left: { style: 'thin', color: { rgb: '000000' } },
-        right: { style: 'thin', color: { rgb: '000000' } },
-      },
-    };
-
-    for (let i = 0; i < headers.length; i++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: 0, c: i });
-      if (!worksheet[cellAddress]) continue;
-      worksheet[cellAddress].s = headerStyle;
-    }
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Time Tracking Sessions');
-
-    return XLSX.write(workbook, {
-      type: 'array',
-      bookType: 'xlsx',
-      compression: true,
-    });
   };
 
   // Prepare export data
@@ -385,42 +274,7 @@ export function useExportData(params: ExportParams) {
       }));
 
       const data = prepareExportData(allSessions);
-      const headers = [
-        'User',
-        'Period',
-        'Period Type',
-        'Session Count',
-        'Period Duration',
-        'Period Duration (Seconds)',
-        'Total Duration',
-        'Total Duration (Seconds)',
-        'Average Duration',
-        'Status',
-        'First Start Time',
-        'Last End Time',
-        'Session Titles',
-      ];
-
-      const csvContent = [
-        headers.join(','),
-        ...data.map((row) =>
-          [
-            escapeCsvValue(row.user),
-            escapeCsvValue(row.period),
-            escapeCsvValue(row.periodType),
-            escapeCsvValue(row.sessionCount),
-            escapeCsvValue(row.periodDuration),
-            escapeCsvValue(row.periodDurationSeconds),
-            escapeCsvValue(row.totalDuration),
-            escapeCsvValue(row.totalDurationSeconds),
-            escapeCsvValue(row.averageDuration),
-            escapeCsvValue(row.status),
-            escapeCsvValue(row.firstStartTime),
-            escapeCsvValue(row.lastEndTime),
-            escapeCsvValue(row.sessionTitles),
-          ].join(',')
-        ),
-      ].join('\n');
+      const csvContent = serializeTimeTrackingCsv(data);
 
       setExportState((prev) => ({
         ...prev,
@@ -457,7 +311,7 @@ export function useExportData(params: ExportParams) {
       }));
 
       const data = prepareExportData(allSessions);
-      const xlsxContent = createXlsxFile(data);
+      const xlsxContent = serializeTimeTrackingWorkbook(data);
 
       setExportState((prev) => ({
         ...prev,

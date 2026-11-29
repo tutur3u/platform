@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
+import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';
 import { useTranslations } from 'next-intl';
 import {
   parseAsArrayOf,
@@ -184,7 +185,9 @@ export default function ExportDialogContent({
       ]);
     }
 
-    const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+    const worksheet = XLSX.utils.aoa_to_sheet(
+      escapeSpreadsheetMatrix(worksheetData)
+    );
 
     // Set column widths for better readability
     worksheet['!cols'] = [

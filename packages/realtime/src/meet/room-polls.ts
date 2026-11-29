@@ -3,6 +3,7 @@ import { takeActorRateLimitWindow } from './actor-rate-limit';
 import type { MeetRealtimeServerMessage } from './messages';
 import { canMeetRealtimeManageParticipants } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
+import { spreadsheetCsvCell } from './csv-cell';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 
@@ -311,14 +312,6 @@ export function exportPollJson(poll: RoomPoll) {
   };
 }
 
-function csvCell(value: string | number) {
-  const text = String(value);
-  const safe = /^(?:\s*[=+@-]|[^\S\t\r]*[\t\r])/u.test(text)
-    ? `'${text}`
-    : text;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
 export function exportPollCsv(poll: RoomPoll) {
   const { responseCount, tally, average, answers } = pollResults(poll);
   const rows: Array<Array<string | number>> = [
@@ -355,7 +348,10 @@ export function exportPollCsv(poll: RoomPoll) {
       rows.push([userId, displayName, value]);
     }
   }
-  return rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return (
+    rows.map((row) => row.map(spreadsheetCsvCell).join(',')).join('\r\n') +
+    '\r\n'
+  );
 }
 
 export function applyRoomPolls(

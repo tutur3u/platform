@@ -51,7 +51,6 @@ import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { RequireAttentionName } from '@tuturuuu/users-ui/components/require-attention-name';
 import { useInfiniteWorkspaceUserGroups } from '@tuturuuu/users-ui/hooks/use-workspace-user-groups';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
@@ -59,7 +58,8 @@ import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { parseAsInteger, parseAsString, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
+import { rowsToCsvBlob, rowsToXlsxBlob } from '@/lib/spreadsheet-export';
+import { toFeedbackExportRows } from './feedback-export-rows';
 
 interface UserFeedbacksClientProps {
   wsId: string;
@@ -107,21 +107,6 @@ function downloadBlob(blob: Blob, filename: string) {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-}
-
-function toExportRows(feedbacks: WorkspaceUserFeedbackRecord[]) {
-  return feedbacks.map((feedback) => ({
-    ID: feedback.id,
-    'Target User': feedback.user_name,
-    Group: feedback.group_name,
-    Creator: feedback.creator_name,
-    'Requires Attention': feedback.require_attention ? 'Yes' : 'No',
-    Content: feedback.content,
-    'Created At': feedback.created_at,
-    'User ID': feedback.user_id,
-    'Group ID': feedback.group_id,
-    'Creator ID': feedback.creator_id ?? '',
-  }));
 }
 
 const USERS_INFINITE_PAGE_SIZE = 50;
@@ -594,30 +579,15 @@ export function UserFeedbacksClient({
         nextPage += 1;
       }
 
-      const exportRows = toExportRows(rows);
+      const exportRows = toFeedbackExportRows(rows);
       const fileStem = `user-feedbacks-${new Date().toISOString().slice(0, 10)}`;
 
-      if (format === 'csv') {
-        const csv = jsonToCSV(exportRows);
-        downloadBlob(
-          new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-          `${fileStem}.csv`
-        );
-      } else {
-        const worksheet = XLSX.utils.json_to_sheet(exportRows);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Feedbacks');
-        const excelBuffer = XLSX.write(workbook, {
-          bookType: 'xlsx',
-          type: 'array',
-        });
-        downloadBlob(
-          new Blob([excelBuffer], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          }),
-          `${fileStem}.xlsx`
-        );
-      }
+      downloadBlob(
+        format === 'csv'
+          ? rowsToCsvBlob(exportRows)
+          : rowsToXlsxBlob(exportRows, 'Feedbacks'),
+        `${fileStem}.${format === 'csv' ? 'csv' : 'xlsx'}`
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('export_error'));
     } finally {

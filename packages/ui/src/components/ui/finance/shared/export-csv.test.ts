@@ -1,3 +1,4 @@
+import { jsonToCSV } from 'react-papaparse';
 import { describe, expect, it } from 'vitest';
 import { financeRowsToCsv } from './export-csv';
 
@@ -40,5 +41,22 @@ describe('financeRowsToCsv', () => {
       header: 'amount,description,wallet,tags',
       rows: ['-50000,Cơm trưa - team,Cash,', '1234.56,Salary,Bank,a'],
     });
+  });
+
+  it('matches papaparse output for rows without formulas', () => {
+    const rows = [
+      {
+        amount: -1.5,
+        description: 'a, "quoted"\nnote',
+        when: new Date('2026-04-10T10:00:00.000Z'),
+        flag: true,
+        empty: undefined,
+        padded: ' edge ',
+      },
+      { amount: 0, description: 'Cơm', when: null, flag: false, padded: 'x' },
+    ];
+
+    expect(financeRowsToCsv(rows)).toBe(jsonToCSV(rows));
+    expect(financeRowsToCsv([])).toBe(jsonToCSV([]));
   });
 });

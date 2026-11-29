@@ -22,6 +22,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { escapeSpreadsheetRows } from '@tuturuuu/utils/csv-safe';
 import { useWorkspaceConfig } from '../../../../hooks/use-workspace-config';
 import { XLSX } from '../../../../xlsx';
 import { financeRowsToCsv } from '../shared/export-csv';
@@ -94,7 +95,7 @@ export default function ExportDialogContent({
   };
 
   const downloadExcel = (data: InvoiceExportRow[], filename: string) => {
-    const worksheet = XLSX.utils.json_to_sheet(data);
+    const worksheet = XLSX.utils.json_to_sheet(escapeSpreadsheetRows(data));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
 

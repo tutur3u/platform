@@ -61,7 +61,10 @@ export interface CsvFieldParser {
 }
 
 const CSV_SHEET = 'Sheet1';
-const FORMULA_TRIGGERS = '=+-@\t\r';
+// Mirrors SPREADSHEET_FORMULA_TRIGGER in packages/utils/src/csv-safe.ts. This
+// package has no workspace runtime dependencies, so the pattern is copied, and
+// scripts/check-csv-export-safety.js fails when the two copies differ.
+const SPREADSHEET_FORMULA_TRIGGER = /^[\s\p{Cc}\p{Cf}]*[=+\-@\t\r]/u;
 
 /**
  * Import CSV as string cells. Text that looks like a formula stays a string.
@@ -108,10 +111,7 @@ export function csvParserFromPapa(papa: PapaParseLike): CsvFieldParser {
 
 /** Prefix text a spreadsheet would treat as a formula. Other text is unchanged. */
 export function guardCsvText(text: string): string {
-  const head = text.trimStart();
-  const trigger =
-    /^[ \f\v]*[\t\r]/.test(text) || FORMULA_TRIGGERS.includes(head[0] ?? '\0');
-  return trigger ? `'${text}` : text;
+  return SPREADSHEET_FORMULA_TRIGGER.test(text) ? `'${text}` : text;
 }
 
 function decodeCsv(input: string | Uint8Array, maxInputBytes: number): string {

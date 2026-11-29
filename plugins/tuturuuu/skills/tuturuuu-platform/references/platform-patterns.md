@@ -386,6 +386,14 @@ protocol and its explicitly in-memory regression boundary.
   dependency or client method. Workerd rejects a call with the dependency
   object as its receiver, even when Node-based mocks accept it. Use the
   receiver-sensitive tests and the `fetch-receiver` gate to check the adapter.
+- Serialize every CSV export with `objectRowsToSafeCsv` / `matrixToSafeCsv`
+  from `@tuturuuu/utils/csv-safe`, and pass XLSX rows through
+  `escapeSpreadsheetRows` / `escapeSpreadsheetMatrix` before `json_to_sheet` /
+  `aoa_to_sheet` (exceljs: `escapeSpreadsheetFormula` per cell). Formula-leading
+  text gets an apostrophe; numbers stay numeric. Do not call papaparse
+  `jsonToCSV`/`unparse` or hand-roll cell quoting. The `csv-export-safety` guard
+  (`scripts/check-csv-export-safety.js`) enforces this, with a reasoned
+  allowlist and verbatim trigger mirrors for dependency-free packages.
 - Dashboard routes should stay thin server gates when the UI needs search,
   sorting, pagination, explorer state, or frequent mutation.
 - Protected workspace/user CRUD belongs behind `apps/web` API routes and

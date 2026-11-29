@@ -40,6 +40,11 @@ const AUTH_GUARDS = [
     summary:
       'Mounted satellite client /api calls use the app base, except verified Web passthroughs',
   },
+  {
+    name: 'csv-export-safety',
+    script: 'scripts/check-csv-export-safety.js',
+    summary: 'CSV and XLSX exports escape formulas with the shared helper',
+  },
 ];
 
 const authGuardChecks = AUTH_GUARDS.map(({ name, script, summary }) => ({

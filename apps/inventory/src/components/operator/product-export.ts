@@ -3,6 +3,12 @@ import type {
   InventoryListResponse,
   InventoryProductSummary,
 } from '@tuturuuu/internal-api/inventory';
+import { XLSX } from '@tuturuuu/ui/xlsx';
+import {
+  escapeSpreadsheetFormula,
+  escapeSpreadsheetRows,
+  objectRowsToSafeCsv,
+} from '@tuturuuu/utils/csv-safe';
 import { formatCurrency } from '@tuturuuu/utils/format';
 import type { InventoryFilters } from './operator-types';
 import { filterInventoryProducts } from './product-filters';
@@ -71,12 +77,8 @@ export async function loadProductsForExport({
   });
 }
 
-export function neutralizeSpreadsheetFormula(value: string) {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
-
 function text(value: unknown) {
-  return neutralizeSpreadsheetFormula(
+  return escapeSpreadsheetFormula(
     typeof value === 'string' ? value : value == null ? '' : String(value)
   );
 }
@@ -155,19 +157,22 @@ export function localizeProductExportRows(
   );
 }
 
-function csvCell(value: unknown) {
-  return `"${String(value ?? '').replaceAll('"', '""')}"`;
-}
-
 export function serializeProductExportCsv(
   rows: Array<Record<string, unknown>>
 ) {
-  if (rows.length === 0) return '';
-  const headers = Object.keys(rows[0] ?? {});
-  return [
-    headers.map(csvCell).join(','),
-    ...rows.map((row) =>
-      headers.map((header) => csvCell(row[header])).join(',')
-    ),
-  ].join('\n');
+  return objectRowsToSafeCsv(rows, { newline: '\n', quoteAll: true });
+}
+
+/** XLSX bytes of localized rows, strings written as escaped text cells. */
+export function serializeProductExportWorkbook(
+  rows: Array<Record<string, unknown>>,
+  sheetName: string
+): ArrayBuffer {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(escapeSpreadsheetRows(rows)),
+    sheetName
+  );
+  return XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
 }

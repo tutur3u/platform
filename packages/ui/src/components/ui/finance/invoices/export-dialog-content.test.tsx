@@ -25,7 +25,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { success: mocks.success, error: mocks.error },
 }));
-vi.mock('react-papaparse', () => ({ jsonToCSV: mocks.csv }));
+vi.mock('../shared/export-csv', () => ({ financeRowsToCsv: mocks.csv }));
 vi.mock('../../../../xlsx', () => ({
   XLSX: {
     utils: {
@@ -133,11 +133,6 @@ describe('invoice export download boundary', () => {
       const exported = (format === 'excel' ? mocks.sheet : mocks.csv).mock
         .calls[0]?.[0];
       expect(exported).toHaveLength(1001);
-      if (format === 'csv') {
-        expect(mocks.csv.mock.calls[0]?.[1]).toEqual({
-          escapeFormulae: expect.any(RegExp),
-        });
-      }
       expect(
         new Set(exported.map((row: { group_id: string }) => row.group_id)).size
       ).toBe(3);

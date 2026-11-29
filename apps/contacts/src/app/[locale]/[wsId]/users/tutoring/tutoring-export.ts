@@ -5,7 +5,8 @@ import type {
 } from '@tuturuuu/internal-api';
 import { exportTutoringSessions } from '@tuturuuu/internal-api';
 import { XLSX } from '@tuturuuu/ui/xlsx';
-import { jsonToCSV } from 'react-papaparse';
+import { escapeSpreadsheetFormula } from '@tuturuuu/utils/csv-safe';
+import { rowsToCsvBlob, rowsToWorkbook } from '@/lib/spreadsheet-export';
 
 export type TutoringExportFormat =
   | 'detailed-csv'
@@ -70,17 +71,11 @@ export function detailedStudentNeedsAttention(row: TutoringDetailedExportRow) {
   return row.teacher_user_id === null || !hasScheduledTime;
 }
 
+// Session content and learner names are operator-supplied, so every CSV and
+// XLSX writer escapes text a spreadsheet would run as a formula, including a
+// formula that continues onto further lines.
 function writeCsv(rows: object[], filename: string) {
-  downloadBlob(
-    new Blob(
-      // Session content and learner names are operator-supplied, so a cell
-      // starting with `=`, `+`, `-` or `@` would execute as a formula when the
-      // export is opened in Excel or LibreOffice.
-      [jsonToCSV(rows, { escapeFormulae: true })],
-      { type: 'text/csv;charset=utf-8;' }
-    ),
-    filename
-  );
+  downloadBlob(rowsToCsvBlob(rows), filename);
 }
 
 export function toPayrollExportRows(rows: TutoringPayrollExportRow[]) {
@@ -93,10 +88,7 @@ export function toPayrollExportRows(rows: TutoringPayrollExportRow[]) {
 }
 
 function writeXlsx(rows: object[], sheetName: string, filename: string) {
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-  XLSX.writeFile(workbook, filename);
+  XLSX.writeFile(rowsToWorkbook(rows, sheetName), filename);
 }
 
 function workbookBytes(written: ArrayBuffer | ArrayBufferView) {
@@ -121,7 +113,9 @@ export async function buildDetailedTutoringXlsx(
   for (const source of rows) {
     const display = detailedDisplayRow(source);
     const excelRow = sheet.addRow(
-      DETAILED_HEADERS.map((header) => display[header])
+      DETAILED_HEADERS.map((header) =>
+        escapeSpreadsheetFormula(display[header])
+      )
     );
     if (detailedStudentNeedsAttention(source)) {
       excelRow.getCell(studentColumn).font = {

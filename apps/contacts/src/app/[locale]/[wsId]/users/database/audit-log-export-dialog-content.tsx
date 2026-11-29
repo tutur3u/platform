@@ -21,7 +21,6 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { getAuditLogTimeRange } from '@tuturuuu/users-core/database/audit-log-time';
 import type {
   AuditLogEventKindFilter,
@@ -30,7 +29,7 @@ import type {
 } from '@tuturuuu/users-core/database/audit-log-types';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
+import { rowsToCsvBlob, rowsToXlsxBlob } from '@/lib/spreadsheet-export';
 
 interface Props {
   wsId: string;
@@ -170,30 +169,12 @@ export function AuditLogExportDialogContent({
           ? `${(filename || defaultFilename).replace(/\.csv/gi, '')}.csv`
           : `${(filename || defaultFilename).replace(/\.xlsx/gi, '')}.xlsx`;
 
-      if (exportFileType === 'csv') {
-        const csv = jsonToCSV(exportRows);
-        downloadBlob(
-          new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-          nextFilename
-        );
-      } else {
-        const worksheet = XLSX.utils.json_to_sheet(exportRows);
-        const workbook = XLSX.utils.book_new();
-
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'User Audit');
-
-        const excelBuffer = XLSX.write(workbook, {
-          bookType: 'xlsx',
-          type: 'array',
-        });
-
-        downloadBlob(
-          new Blob([excelBuffer], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          }),
-          nextFilename
-        );
-      }
+      downloadBlob(
+        exportFileType === 'csv'
+          ? rowsToCsvBlob(exportRows)
+          : rowsToXlsxBlob(exportRows, 'User Audit'),
+        nextFilename
+      );
 
       setProgress(100);
       toast.success(commonT('common.export-success'));

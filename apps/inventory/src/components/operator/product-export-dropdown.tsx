@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { toast } from '@tuturuuu/ui/sonner';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { useTranslations } from 'next-intl';
 import type { InventoryFilters } from './operator-types';
 import {
@@ -20,6 +19,7 @@ import {
   loadProductsForExport,
   localizeProductExportRows,
   serializeProductExportCsv,
+  serializeProductExportWorkbook,
 } from './product-export';
 import { useWorkspaceCurrency } from './workspace-currency';
 
@@ -72,11 +72,8 @@ export function ProductExportDropdown({
         return;
       }
 
-      const worksheet = XLSX.utils.json_to_sheet(localizedRows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, t('sheet'));
       downloadBlob(
-        new Blob([XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })], {
+        new Blob([serializeProductExportWorkbook(localizedRows, t('sheet'))], {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         }),
         `${fileStem}.xlsx`

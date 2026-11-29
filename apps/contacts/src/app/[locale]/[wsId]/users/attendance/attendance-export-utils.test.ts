@@ -1,5 +1,6 @@
 import type { WorkspaceAttendanceExportRecord } from '@tuturuuu/internal-api/users';
 import { describe, expect, it } from 'vitest';
+import { rowsToCsvBlob } from '@/lib/spreadsheet-export';
 import {
   buildAttendanceExportFilename,
   toAttendanceExportRows,
@@ -81,5 +82,28 @@ describe('attendance export utils', () => {
         'User ID': 'user-b',
       },
     ]);
+  });
+
+  it('escapes formula-leading notes in the CSV export', async () => {
+    const record: WorkspaceAttendanceExportRecord = {
+      date: '2026-04-09',
+      groupId: 'group-a',
+      groupName: 'Alpha - tối',
+      notes: '=HYPERLINK("https://attacker.example")\nlate',
+      status: 'LATE',
+      userDisplayName: null,
+      userEmail: null,
+      userFullName: null,
+      userId: 'user-a',
+      userName: '@An',
+    };
+
+    const csv = await rowsToCsvBlob(
+      toAttendanceExportRows([record], labels)
+    ).text();
+
+    expect(csv).toContain(`"'=HYPERLINK(""https://attacker.example"")\nlate"`);
+    expect(csv).toContain(`"'@An"`);
+    expect(csv).toContain(',Alpha - tối,');
   });
 });

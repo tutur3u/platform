@@ -52,6 +52,7 @@ import {
   TableRow,
 } from '@tuturuuu/ui/table';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type FlatTranslation, translationsCsvBlob } from './translations-csv';
 
 type TranslationMessages = Record<string, any>;
 
@@ -59,13 +60,6 @@ interface TranslationComparisonProps {
   enMessages: TranslationMessages;
   viMessages: TranslationMessages;
   canGenerateWithAI: boolean;
-}
-
-interface FlatTranslation {
-  key: string;
-  enValue: string | null;
-  viValue: string | null;
-  status: 'complete' | 'missing-vi' | 'missing-en';
 }
 
 function flattenMessages(
@@ -193,22 +187,7 @@ export default function TranslationsComparison({
 
   // Export functions
   const exportToCSV = useCallback(() => {
-    const headers = ['Key', 'English', 'Vietnamese', 'Status'];
-    const rows = filteredTranslations.map((t) => [
-      t.key,
-      t.enValue || '',
-      t.viValue || '',
-      t.status,
-    ]);
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')
-      ),
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = translationsCsvBlob(filteredTranslations);
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
@@ -291,22 +270,7 @@ export default function TranslationsComparison({
     const selectedTranslations = filteredTranslations.filter((t) =>
       selectedKeys.has(t.key)
     );
-    const headers = ['Key', 'English', 'Vietnamese', 'Status'];
-    const rows = selectedTranslations.map((t) => [
-      t.key,
-      t.enValue || '',
-      t.viValue || '',
-      t.status,
-    ]);
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')
-      ),
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = translationsCsvBlob(selectedTranslations);
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);

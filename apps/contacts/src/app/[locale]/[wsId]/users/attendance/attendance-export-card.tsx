@@ -33,7 +33,6 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { cn } from '@tuturuuu/utils/format';
 import {
   differenceInCalendarDays,
@@ -44,12 +43,12 @@ import {
 } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import { jsonToCSV } from 'react-papaparse';
 import {
   type AttendanceExportFileType,
   buildAttendanceExportFilename,
   toAttendanceExportRows,
 } from './attendance-export-utils';
+import { rowsToCsvBlob, rowsToXlsxBlob } from '@/lib/spreadsheet-export';
 
 function downloadBlob(blob: Blob, filename: string) {
   const link = document.createElement('a');
@@ -68,26 +67,10 @@ function exportRowsToFile(
   filename: string,
   fileType: AttendanceExportFileType
 ) {
-  if (fileType === 'csv') {
-    const csv = jsonToCSV(rows);
-    downloadBlob(
-      new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-      filename
-    );
-    return;
-  }
-
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance');
-  const workbookBuffer = XLSX.write(workbook, {
-    type: 'array',
-    bookType: 'xlsx',
-  });
   downloadBlob(
-    new Blob([workbookBuffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    }),
+    fileType === 'csv'
+      ? rowsToCsvBlob(rows)
+      : rowsToXlsxBlob(rows, 'Attendance'),
     filename
   );
 }

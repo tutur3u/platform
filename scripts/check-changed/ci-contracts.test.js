@@ -365,6 +365,10 @@ const guardCases = [
     'mounted-client-api',
     ['scripts/check-mounted-client-api.js', 'scripts/auth-guards.js'],
   ],
+  [
+    'csv-export-safety',
+    ['scripts/check-csv-export-safety.js', 'scripts/auth-guards.js'],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {

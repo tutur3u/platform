@@ -13,6 +13,10 @@ import {
   reconcileData,
   usesCompositeKey,
 } from '../utils/reconciliation';
+import {
+  MIGRATION_SUMMARY_CSV_TYPE,
+  migrationSummaryCsv,
+} from './migration-summary-csv';
 import type { useMigrationState } from './use-migration-state';
 
 type MigrationState = ReturnType<typeof useMigrationState>;
@@ -863,36 +867,9 @@ export function useMigrationActions({ state }: UseMigrationActionsProps) {
       })
       .filter((m) => !modules.find((mod) => mod.module === m.module)?.disabled);
 
-    const csv = [
-      [
-        'Module',
-        'Status',
-        'External Total',
-        'Internal Synced',
-        'Existing Records',
-        'New Records',
-        'Updates',
-        'Duplicates',
-        'Current Stage',
-        'Error',
-      ].join(','),
-      ...summary.map((s) =>
-        [
-          s.module,
-          s.status,
-          s.externalTotal,
-          s.internalTotal,
-          s.existingTotal,
-          s.newRecords,
-          s.updates,
-          s.duplicates,
-          s.stage,
-          `"${s.error}"`,
-        ].join(',')
-      ),
-    ].join('\n');
+    const csv = migrationSummaryCsv(summary);
 
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: MIGRATION_SUMMARY_CSV_TYPE });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

@@ -12,6 +12,7 @@ import {
 } from '@tuturuuu/ui/card';
 import { useTranslations } from 'next-intl';
 import { calculateCost } from '../utils/cost-calculator';
+import { costExportCsvBlob } from './cost-export-csv';
 
 interface CostExportProps {
   executions: WorkspaceAIExecution[];
@@ -21,44 +22,7 @@ export function CostExport({ executions }: CostExportProps) {
   const t = useTranslations('ai-execution-charts');
 
   const exportToCSV = () => {
-    const headers = [
-      'ID',
-      'Model',
-      'Input Tokens',
-      'Output Tokens',
-      'Reasoning Tokens',
-      'Total Tokens',
-      'Cost (USD)',
-      'Cost (VND)',
-      'Created At',
-    ];
-
-    const csvData = executions.map((execution) => {
-      const cost = calculateCost(execution.model_id, {
-        inputTokens: execution.input_tokens,
-        outputTokens: execution.output_tokens,
-        reasoningTokens: execution.reasoning_tokens,
-        totalTokens: execution.total_tokens,
-      });
-
-      return [
-        execution.id,
-        execution.model_id,
-        execution.input_tokens,
-        execution.output_tokens,
-        execution.reasoning_tokens,
-        execution.total_tokens,
-        cost.totalCostUSD.toFixed(8),
-        cost.totalCostVND.toFixed(2),
-        new Date(execution.created_at).toISOString(),
-      ];
-    });
-
-    const csvContent = [headers, ...csvData]
-      .map((row) => row.map((cell) => `"${cell}"`).join(','))
-      .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = costExportCsvBlob(executions);
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);

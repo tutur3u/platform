@@ -98,7 +98,7 @@ describe('ExportDialogContent', () => {
               {
                 id: 'user-1',
                 full_name: 'Alice',
-                archival_note: 'Moved to another class',
+                archival_note: '=HYPERLINK("https://x.test")\nMoved',
               },
             ],
             count: 2,
@@ -169,7 +169,7 @@ describe('ExportDialogContent', () => {
         expect.objectContaining({
           id: 'user-1',
           full_name: 'Alice',
-          'ws-users.archival_note': 'Moved to another class',
+          'ws-users.archival_note': `'=HYPERLINK("https://x.test")\nMoved`,
         }),
       ])
     );

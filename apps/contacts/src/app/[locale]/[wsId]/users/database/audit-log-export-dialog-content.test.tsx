@@ -91,6 +91,31 @@ function renderExportDialog() {
   );
 }
 
+const auditEntry = {
+  auditRecordId: 10,
+  eventKind: 'archived',
+  summary: 'Archived Alice',
+  changedFields: ['archived'],
+  fieldChanges: [],
+  before: { archived: 'false' },
+  after: { archived: 'true' },
+  affectedUser: {
+    id: 'user-1',
+    name: 'Alice',
+    email: 'alice@example.com',
+  },
+  actor: {
+    authUid: 'actor-1',
+    workspaceUserId: 'workspace-actor-1',
+    id: 'actor-1',
+    name: 'Bob',
+    email: 'bob@example.com',
+  },
+  occurredAt: '2026-03-10T10:00:00.000Z',
+  source: 'live',
+  archivalNote: 'Family requested a break',
+};
+
 describe('AuditLogExportDialogContent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -103,32 +128,7 @@ describe('AuditLogExportDialogContent', () => {
     );
     HTMLAnchorElement.prototype.click = vi.fn();
     listWorkspaceUserAuditLogsMock.mockResolvedValue({
-      data: [
-        {
-          auditRecordId: 10,
-          eventKind: 'archived',
-          summary: 'Archived Alice',
-          changedFields: ['archived'],
-          fieldChanges: [],
-          before: { archived: 'false' },
-          after: { archived: 'true' },
-          affectedUser: {
-            id: 'user-1',
-            name: 'Alice',
-            email: 'alice@example.com',
-          },
-          actor: {
-            authUid: 'actor-1',
-            workspaceUserId: 'workspace-actor-1',
-            id: 'actor-1',
-            name: 'Bob',
-            email: 'bob@example.com',
-          },
-          occurredAt: '2026-03-10T10:00:00.000Z',
-          source: 'live',
-          archivalNote: 'Family requested a break',
-        },
-      ],
+      data: [auditEntry],
       count: 1,
     });
   });
@@ -146,6 +146,33 @@ describe('AuditLogExportDialogContent', () => {
       ]);
     });
     expect(toastSuccessMock).toHaveBeenCalledWith('common.export-success');
+  });
+
+  it('escapes formula-leading audit text in the workbook', async () => {
+    listWorkspaceUserAuditLogsMock.mockResolvedValue({
+      data: [
+        {
+          ...auditEntry,
+          summary: '=HYPERLINK("https://attacker.example","Open")',
+          archivalNote: '+1+cmd|calc\nsecond line',
+          affectedUser: { ...auditEntry.affectedUser, name: 'Alice - B2' },
+        },
+      ],
+      count: 1,
+    });
+    renderExportDialog();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.export' }));
+
+    await waitFor(() => {
+      expect(xlsxJsonToSheetMock).toHaveBeenCalledWith([
+        expect.objectContaining({
+          summary: `'=HYPERLINK("https://attacker.example","Open")`,
+          archival_note: "'+1+cmd|calc\nsecond line",
+          affected_user: 'Alice - B2',
+        }),
+      ]);
+    });
   });
 
   it('does not create an empty workbook when no audit events exist', async () => {

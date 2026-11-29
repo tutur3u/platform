@@ -1,4 +1,3 @@
-import { XLSX } from '@tuturuuu/ui/xlsx';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { isAnswerableQuestionType } from '@/features/forms/block-utils';
 import { normalizeMarkdownToText } from '@/features/forms/content';
@@ -10,6 +9,11 @@ import {
   fetchFormDefinition,
   listFormResponses,
 } from '@/features/forms/server';
+import {
+  formResponseCell,
+  serializeFormResponsesCsv,
+  serializeFormResponsesWorkbook,
+} from './export-format';
 
 export async function GET(
   request: NextRequest,
@@ -82,7 +86,7 @@ export async function GET(
     ];
     const rows = responses.records.map((record) => {
       const values = columns.map((column) =>
-        String(record.answers[column.key]?.value ?? '')
+        formResponseCell(record.answers[column.key]?.value)
       );
 
       return [
@@ -93,15 +97,7 @@ export async function GET(
     });
 
     if (resolvedFormat === 'xlsx') {
-      const worksheet = XLSX.utils.aoa_to_sheet([header, ...rows]);
-      const workbook = XLSX.utils.book_new();
-
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Responses');
-
-      const excelBuffer = XLSX.write(workbook, {
-        bookType: 'xlsx',
-        type: 'array',
-      });
+      const excelBuffer = serializeFormResponsesWorkbook([header, ...rows]);
 
       return new NextResponse(excelBuffer, {
         headers: {
@@ -112,11 +108,7 @@ export async function GET(
       });
     }
 
-    const csv = [header, ...rows]
-      .map((row) =>
-        row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')
-      )
-      .join('\n');
+    const csv = serializeFormResponsesCsv([header, ...rows]);
 
     return new NextResponse(csv, {
       headers: {

