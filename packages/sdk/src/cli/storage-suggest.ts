@@ -1,6 +1,11 @@
 import { join } from 'node:path';
 import type { StorageItem, StorageReport } from './storage-analyze';
+import {
+  type DockerImagePlanOptions,
+  dockerImagePrunePlan,
+} from './storage-docker-prune';
 import { formatBytes, GiB } from './storage-headroom';
+import { realExec } from './storage-prune';
 import type { StorageCategory, StorageRisk } from './storage-targets';
 import { WORKTREE_MIN_IDLE_DAYS } from './storage-worktrees';
 
@@ -43,7 +48,18 @@ function sumBy(items: StorageItem[], category: StorageCategory) {
     .reduce((sum, item) => sum + item.uniqueBytes, 0);
 }
 
-export function suggestActions(report: StorageReport): {
+export function suggestActions(
+  report: StorageReport,
+  {
+    olderThanDays = 7,
+    now = Date.now(),
+    exec = realExec,
+    ...dockerOptions
+  }: Partial<DockerImagePlanOptions> & {
+    olderThanDays?: number;
+    now?: number;
+  } = {}
+): {
   actions: StorageAction[];
   review: StorageReview[];
 } {
@@ -278,29 +294,34 @@ export function suggestActions(report: StorageReport): {
     });
   }
 
+  const dockerCommand = `ttr storage prune --category docker --older-than ${olderThanDays} --apply  # local daemon only`;
   const build = report.docker?.usage.find((row) => /build/iu.test(row.type));
   if (build && build.reclaimableBytes >= MIN_BYTES)
     actions.push({
       category: 'docker',
-      title: 'Prune Docker build cache older than 7 days',
+      title: `Prune Docker build cache older than ${olderThanDays} days`,
       path: 'docker:build-cache',
       reclaimableBytes: build.reclaimableBytes,
       risk: 'safe',
-      command:
-        'ttr storage prune --category docker --apply  # local daemon only',
+      command: dockerCommand,
       apply: 'named',
+      note: 'Docker reports reclaimable build cache across all ages',
     });
-  const images = report.docker?.usage.find((row) => /image/iu.test(row.type));
-  if (images && images.reclaimableBytes >= MIN_BYTES)
+  const images = dockerImagePrunePlan(
+    report,
+    now - olderThanDays * 86_400_000,
+    { exec, ...dockerOptions }
+  );
+  if (images?.ok && images.bytes >= MIN_BYTES)
     actions.push({
       category: 'docker',
-      title: 'Remove unused Docker images older than 7 days',
+      title: `Remove unused Docker images older than ${olderThanDays} days`,
       path: 'docker:images',
-      reclaimableBytes: images.reclaimableBytes,
+      reclaimableBytes: images.bytes,
       risk: 'moderate',
-      command:
-        'ttr storage prune --category docker --apply  # local daemon only',
+      command: dockerCommand,
       apply: 'named',
+      note: 'estimate includes shared layers; Docker reports actual reclaim on apply',
     });
   for (const volume of report.docker?.supabaseVolumes ?? [])
     if (!volume.links && volume.sizeBytes >= MIN_BYTES)

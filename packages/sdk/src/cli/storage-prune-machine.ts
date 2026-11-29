@@ -2,6 +2,10 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { dockerOverrides, verifyLocalDocker } from './storage-docker-local';
+import {
+  dockerImagePrunePlan,
+  dockerPruneResult,
+} from './storage-docker-prune';
 import { canonicalPath, isInside } from './storage-holds';
 import { systemTool } from './storage-liveness';
 import type { Exec, PruneContext, StepResult } from './storage-prune';
@@ -193,7 +197,7 @@ export function supabaseVolumeSteps(
 }
 
 export function dockerSteps(ctx: PruneContext, category: StorageCategory) {
-  const { report, options, push, olderThanDays } = ctx;
+  const { report, options, steps, push, olderThanDays } = ctx;
   const build = report.docker?.usage.find((row) => /build/iu.test(row.type));
   if (build?.reclaimableBytes)
     push({
@@ -201,30 +205,42 @@ export function dockerSteps(ctx: PruneContext, category: StorageCategory) {
       path: 'docker:build-cache',
       bytes: build.reclaimableBytes,
       description: `docker builder prune (unused > ${olderThanDays}d)`,
-      run: localDocker(ctx, [
-        'builder',
-        'prune',
-        '--force',
-        '--filter',
-        `until=${olderThanDays * 24}h`,
-      ]),
+      run: localDocker(
+        ctx,
+        [
+          'builder',
+          'prune',
+          '--force',
+          '--filter',
+          `until=${olderThanDays * 24}h`,
+        ],
+        { onSuccess: dockerPruneResult }
+      ),
     });
-  const images = report.docker?.usage.find((row) => /image/iu.test(row.type));
-  if (options.categories?.includes('docker') && images?.reclaimableBytes)
-    push({
-      category,
-      path: 'docker:images',
-      bytes: images.reclaimableBytes,
-      description: `docker image prune --all (unused > ${olderThanDays}d)`,
-      run: localDocker(ctx, [
-        'image',
-        'prune',
-        '--all',
-        '--force',
-        '--filter',
-        `until=${olderThanDays * 24}h`,
-      ]),
-    });
+  const images = dockerImagePrunePlan(report, ctx.cutoff, {
+    exec: ctx.exec,
+    env: ctx.env,
+    isSocket: options.isSocket,
+  });
+  if (!images) return;
+  const step = {
+    category,
+    path: 'docker:images',
+    description: `docker image prune --all (unused, Docker age > ${olderThanDays}d)`,
+  };
+  if (!images.ok) {
+    steps.push({ ...step, bytes: 0, status: 'failed', reason: images.reason });
+    return;
+  }
+  push({
+    ...step,
+    bytes: images.bytes,
+    run: localDocker(
+      ctx,
+      ['image', 'prune', '--all', '--force', '--filter', images.filter],
+      { onSuccess: dockerPruneResult, expectedHost: images.host }
+    ),
+  });
 }
 
 export function cacheCommandSteps(
@@ -350,11 +366,28 @@ function ownedRealDirectory(path: string) {
  * Runs a Docker command only against a verified local daemon, pinned to its
  * socket; the endpoint is verified again right before the command runs.
  */
-function localDocker(ctx: PruneContext, args: string[]) {
+function localDocker(
+  ctx: PruneContext,
+  args: string[],
+  {
+    expectedHost,
+    onSuccess,
+  }: {
+    expectedHost?: string;
+    onSuccess?: (stdout: string) => StepResult;
+  } = {}
+) {
   return (): StepResult => {
     const docker = verifyLocalDocker(ctx.exec, ctx.env, ctx.options.isSocket);
     if (!docker.ok) return docker.reason;
-    return ctx.command(docker.argv(args), undefined, dockerOverrides)();
+    if (expectedHost && docker.host !== expectedHost)
+      return 'Docker endpoint changed after planning';
+    return ctx.command(
+      docker.argv(args),
+      undefined,
+      dockerOverrides,
+      onSuccess
+    )();
   };
 }
 

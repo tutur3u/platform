@@ -86,6 +86,8 @@ export interface PruneStep {
   category: StorageCategory;
   path: string;
   bytes: number;
+  /** Actual bytes reported by a measured apply step. */
+  reclaimedBytes?: number;
   description: string;
   status: 'planned' | 'done' | 'skipped' | 'failed';
   reason?: string;
@@ -97,8 +99,11 @@ export interface PruneStep {
   run?: () => StepResult;
 }
 
-/** A failure reason, null for success, or success with a note. */
-export type StepResult = string | null | { note: string };
+/** A failure reason, null for success, or an outcome with measurement or detail. */
+export type StepResult =
+  | string
+  | null
+  | { note?: string; reclaimedBytes?: number; failure?: string };
 
 export interface PruneOptions {
   report: StorageReport;
@@ -161,7 +166,8 @@ export interface PruneContext {
   command: (
     argv: string[],
     cwd?: string,
-    env?: NodeJS.ProcessEnv
+    env?: NodeJS.ProcessEnv,
+    onSuccess?: (stdout: string) => StepResult
   ) => () => StepResult;
   items: (category: StorageCategory) => StorageItem[];
   wanted: (path: string) => boolean;
@@ -356,10 +362,16 @@ export function pruneStorage(options: PruneOptions) {
       return null;
     };
   const command =
-    (argv: string[], cwd?: string, env?: NodeJS.ProcessEnv) => () => {
+    (
+      argv: string[],
+      cwd?: string,
+      env?: NodeJS.ProcessEnv,
+      onSuccess?: (stdout: string) => StepResult
+    ) =>
+    () => {
       const result = exec(argv, cwd, env);
       return result.status === 0
-        ? null
+        ? (onSuccess?.(result.stdout) ?? null)
         : `${argv.join(' ')} exited ${result.status}: ${result.stderr.trim().slice(0, 300)}`;
     };
   const items = (category: StorageCategory) =>
@@ -394,9 +406,12 @@ export function pruneStorage(options: PruneOptions) {
       if (step.status !== 'planned' || !step.run) continue;
       try {
         const result = step.run();
-        step.status = typeof result === 'string' ? 'failed' : 'done';
-        if (typeof result === 'string') step.reason = result;
-        else if (result) step.reason = result.note;
+        const failure = typeof result === 'string' ? result : result?.failure;
+        step.status = failure === undefined ? 'done' : 'failed';
+        step.reason =
+          failure ?? (typeof result === 'object' ? result?.note : undefined);
+        if (typeof result === 'object' && result?.reclaimedBytes !== undefined)
+          step.reclaimedBytes = result.reclaimedBytes;
       } catch (error) {
         step.status = 'failed';
         step.reason = error instanceof Error ? error.message : String(error);
@@ -411,6 +426,22 @@ export function pruneStorage(options: PruneOptions) {
       ({ run: _run, fencePaths: _paths, root: _root, ...step }) => step
     ),
   };
+}
+
+export function renderPrune(result: ReturnType<typeof pruneStorage>) {
+  return [
+    `${result.apply ? 'Applied' : 'Dry run'}: ${formatBytes(result.plannedBytes)} planned (bound ${formatBytes(result.maxRemoveBytes)}, idle > ${result.olderThanDays}d)`,
+    ...result.steps.map(
+      (step) =>
+        `  ${step.status.padEnd(7)} ${formatBytes(step.reclaimedBytes ?? step.bytes).padStart(8)}  [${step.category}] ${step.description}  ${step.path}${step.reason ? `\n            ${step.reason}` : ''}`
+    ),
+    ...(result.apply
+      ? []
+      : [
+          '',
+          'Nothing was removed. Re-run with --apply to re-verify every fence and apply this plan.',
+        ]),
+  ].join('\n');
 }
 
 export const defaultMaxRemoveBytes = 20 * GiB;

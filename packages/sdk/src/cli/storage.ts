@@ -26,6 +26,7 @@ import {
   defaultMaxRemoveBytes,
   NAMED_CATEGORIES,
   pruneStorage,
+  renderPrune,
 } from './storage-prune';
 import {
   renderSuggestions,
@@ -73,7 +74,8 @@ Every removal first re-checks holds, every process's cwd and open files (lsof);
 when another user's or root's processes cannot be inspected nothing is proven
 unused, so the step is skipped. An invalid hold line stops the run. Trees are
 removed by verified directory identity, never across a symlink or mount.
-Docker steps run only against a verified local unix-socket daemon.
+Docker steps run only against a verified local unix-socket daemon. Image
+estimates use the same Docker age filter as apply. Apply reports bytes reclaimed.
 Merged-clean worktrees are removed with plain \`git worktree remove\` and their
 branch with \`git branch -d\` (never -D). Sizes use APFS private bytes on macOS
 and allocated blocks with hard links counted once on Linux; never \`du -L\`.
@@ -348,7 +350,9 @@ export async function runStorageCommand(argv: string[]) {
     return;
   }
   if (options.action === 'suggest') {
-    const suggestions = suggestActions(report);
+    const suggestions = suggestActions(report, {
+      olderThanDays: options.olderThanDays,
+    });
     await writeSuggestionCache(suggestions.actions).catch(() => undefined);
     out(suggestions, () => renderSuggestions(suggestions));
     return;
@@ -373,21 +377,7 @@ export async function runStorageCommand(argv: string[]) {
     prs: options.offline ? () => null : ghPullRequests,
     ttrArgv,
   });
-  out(result, () =>
-    [
-      `${options.apply ? 'Applied' : 'Dry run'}: ${formatBytes(result.plannedBytes)} planned (bound ${formatBytes(result.maxRemoveBytes)}, idle > ${result.olderThanDays}d)`,
-      ...result.steps.map(
-        (step) =>
-          `  ${step.status.padEnd(7)} ${formatBytes(step.bytes).padStart(8)}  [${step.category}] ${step.description}  ${step.path}${step.reason ? `\n            ${step.reason}` : ''}`
-      ),
-      ...(options.apply
-        ? []
-        : [
-            '',
-            'Nothing was removed. Re-run with --apply to re-verify every fence and apply this plan.',
-          ]),
-    ].join('\n')
-  );
+  out(result, () => renderPrune(result));
   if (result.steps.some((step) => step.status === 'failed'))
     process.exitCode = 1;
 }

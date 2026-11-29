@@ -654,6 +654,16 @@ the primary checkout, `preserve/*` branches, or any path listed in a hold file
 Machine storage health for
 thresholds, categories and per-OS commands.
 
+Docker image suggestions and prune plans use the daemon's `until` filter with
+`--older-than` (default 7 days). Image age depends on the daemon's image store.
+The containerd store uses the local image record's creation time, which can be
+newer than the creation date displayed by `docker image ls`. The apply step
+uses the same cutoff against the verified local daemon. Image sizes in the plan
+can include shared layers, and build-cache estimates cover all ages. Apply
+reports the bytes Docker says it reclaimed (`reclaimedBytes` in JSON), and a
+prune step reporting zero bytes makes the command exit 1. Docker-reported
+reclaim can differ from the change in free space on the host filesystem.
+
 ### Scoped Help
 
 Use scoped help when you know the area but not the exact flags. Help commands do
