@@ -242,7 +242,7 @@ function NativeActivity({
         <p className="text-sm">{t('early_access')}</p>
       )}
       {content?.kind === 'not_member' &&
-        (data.allowedActions?.includes('join') ? (
+        (data?.allowedActions?.includes('join') ? (
           <Button
             disabled={busy || !!uncertain}
             onClick={() => run({ action: 'join' })}
@@ -266,7 +266,7 @@ function NativeActivity({
       {content?.kind === 'assessment' && (
         <UpskiiNativeAssessment
           {...content}
-          allowedActions={data.allowedActions}
+          allowedActions={data?.allowedActions}
           run={run}
           busy={busy || !!uncertain}
         />
