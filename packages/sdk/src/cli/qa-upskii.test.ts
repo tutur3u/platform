@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest';
 import { runUpskiiQaCommand } from './qa-upskii';
 
 const now = Date.parse('2026-11-28T09:00:00Z');
-const expiresAt = '2026-11-28T11:00:00.000Z';
 const password = 'disposable-password';
 const token = 'fixture-session-token';
 const bearer = 'fixture-provisioner-bearer';
@@ -15,6 +14,9 @@ it.each([false, true])(
   async (mismatch) => {
     const dir = await mkdtemp(join(tmpdir(), 'ttr-upskii-'));
     const out = join(dir, 'state.json');
+    const ttl = mismatch ? undefined : '15m';
+    const ttlSecondsExpected = ttl ? 900 : 7200;
+    const expiresAt = new Date(now + ttlSecondsExpected * 1000).toISOString();
     let identity = { id: '', email: '' };
     const fetch = vi
       .fn<typeof globalThis.fetch>()
@@ -27,7 +29,7 @@ it.each([false, true])(
           const { requestId, runLabel, role, ttlSeconds } = JSON.parse(
             String(options?.body)
           );
-          expect(ttlSeconds).toBe(7200);
+          expect(ttlSeconds).toBe(ttlSecondsExpected);
           expect(role).toBe('teacher');
           identity = {
             id: requestId,
@@ -80,7 +82,12 @@ it.each([false, true])(
     try {
       const operation = runUpskiiQaCommand(
         {
-          flags: { product: 'upskii', role: 'teacher', out },
+          flags: {
+            product: 'upskii',
+            role: 'teacher',
+            out,
+            ...(ttl ? { ttl } : {}),
+          },
           positionals: ['session'],
         },
         { fetch, write, now: () => now, readBearer: async () => bearer }
@@ -142,3 +149,68 @@ it('does not retry or print a provisioner denial body', async () => {
   ).rejects.toThrow(/Reconcile request/u);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each(['59s', '7201s'])(
+  'rejects an out-of-bounds TTL %s before reading credentials',
+  async (ttl) => {
+    const readBearer = vi.fn();
+    const fetch = vi.fn();
+    await expect(
+      runUpskiiQaCommand(
+        {
+          flags: { product: 'upskii', role: 'teacher', ttl },
+          positionals: ['account', 'issue'],
+        },
+        { fetch, write: vi.fn(), now: () => now, readBearer }
+      )
+    ).rejects.toThrow(/60s and 7200s/u);
+    expect(readBearer).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  }
+);
+
+it.each([false, true])(
+  'requires confirmation before seeding a private class (confirmed=%s)',
+  async (yes) => {
+    const teacherId = crypto.randomUUID();
+    const classId = crypto.randomUUID();
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      expect(String(input)).toBe(
+        `https://admin.upskii.com/api/admin/qa/users/${teacherId}`
+      );
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        requestId: expect.any(String),
+      });
+      return Response.json({
+        outcome: 'class-ready',
+        userId: teacherId,
+        classId,
+      });
+    });
+    const write = vi.fn();
+    const readBearer = vi.fn(async () => bearer);
+    const operation = runUpskiiQaCommand(
+      {
+        flags: { product: 'upskii', ...(yes ? { yes } : {}) },
+        positionals: ['seed-class', teacherId],
+      },
+      { fetch, write, now: () => now, readBearer }
+    );
+    if (!yes) {
+      await expect(operation).rejects.toThrow(/--yes/u);
+      expect(readBearer).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      return;
+    }
+
+    await operation;
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(write.mock.calls[0]?.[0] ?? '')).toEqual({
+      product: 'upskii',
+      outcome: 'class-ready',
+      userId: teacherId,
+      classId,
+    });
+  }
+);

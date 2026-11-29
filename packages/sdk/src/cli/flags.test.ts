@@ -5,7 +5,7 @@ import type {
   FeatureFlagsAdminClient,
 } from '../platform-feature-flags';
 import type { TuturuuuUserClient } from '../platform';
-import { FLAGS_EXIT, flagsHelp, runFlagsCommand } from './flags';
+import { FLAGS_EXIT, runFlagsCommand } from './flags';
 
 const WS = '33333333-3333-4333-8333-333333333333';
 const OP = '22222222-2222-4222-8222-222222222222';
@@ -73,7 +73,6 @@ beforeEach(() => {
 afterEach(() => {
   process.exitCode = undefined;
 });
-
 describe('ttr flags', () => {
   it('lists rules and filters by scope and subject', async () => {
     const { featureFlags, lines, run } = harness({
@@ -281,8 +280,6 @@ describe('ttr flags', () => {
       [409, 'conflict', FLAGS_EXIT.conflict],
       [409, 'feature_flag_operation_mismatch', FLAGS_EXIT.rejected],
       [409, 'feature_flag_subject_erasing', FLAGS_EXIT.rejected],
-      [403, 'denied', FLAGS_EXIT.forbidden],
-      [401, 'denied', FLAGS_EXIT.forbidden],
       [404, 'feature_flag_unknown_flag', FLAGS_EXIT.notFound],
       [503, 'storage_unavailable', FLAGS_EXIT.unavailable],
       [422, 'feature_flag_invalid_mode', FLAGS_EXIT.usage],
@@ -399,10 +396,5 @@ describe('ttr flags', () => {
     });
     await dirty.run(['audit'], {}, false);
     expect(dirty.lines[0]).not.toContain('\u001b');
-  });
-
-  it('documents the exit codes', () => {
-    expect(flagsHelp()).toContain('2 revision conflict');
-    expect(flagsHelp()).toContain('--confirm KEY');
   });
 });

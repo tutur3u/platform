@@ -24,7 +24,15 @@ export function accountsHelp(
   action?: string,
   subaction?: string
 ) {
-  if (group === 'qa') return qaHelp(action === 'users' ? subaction : undefined);
+  if (group === 'qa') {
+    const help = qaHelp(action === 'users' ? subaction : undefined);
+    if (action === 'users') return help;
+    return (
+      help +
+      '\nUpskii account issue and session accept --ttl <60s..7200s> (default 2h).\n' +
+      '  ttr qa seed-class <teacher-user-id> --product upskii --yes [--json]\n'
+    );
+  }
   if (group === 'employees') return employeesHelp();
   if (group === 'workspaces') return workspaceRolesHelp();
   return [

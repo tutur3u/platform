@@ -265,6 +265,14 @@ ends instead of waiting for expiry. QA accounts never pass staff checks; only
 Meet hosting admits an unexpired `--staff` host, so give hosts `--tier pro`. See
 `apps/docs/build/development-tools/qa-test-users.mdx`.
 
+
+For Upskii, the default production QA profile is shared by the top-level QA
+commands and `ttr external upskii qa --env prod`. Both fall back to the existing
+fleet macOS Keychain entry. Account issue and session support 60s to 7200s.
+`ttr qa seed-class <teacher-user-id> --product upskii --yes` provisions one
+private release-smoke class for an active QA teacher. Reconcile an unknown
+result in the provisioner audit. E3 consent stays in the browser-bound PKCE flow.
+
 ## Accounts
 
 Use `ttr accounts` for platform account administration and the bounded fleet

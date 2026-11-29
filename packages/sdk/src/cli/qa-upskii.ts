@@ -1,8 +1,6 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { z } from 'zod';
 import { type ParsedArgs, getFlag } from './args';
 import {
@@ -10,13 +8,15 @@ import {
   qaHome,
   writePrivateFile,
 } from './qa-users-secrets';
+import { parseQaTtlSeconds } from './upskii/qa-bundle';
+import { readUpskiiQaBearer } from './upskii/qa-credential';
+import { createUpskiiQaClient } from './upskii/qa-client';
 
 const app = 'https://app.upskii.com';
 const provisioner = 'https://admin.upskii.com/api/admin/qa/users';
 const passwordEndpoint = 'https://upskii.com/api/auth/password';
 const sessionEndpoint =
   app + '/api/auth/get-session?disableCookieCache=true&disableRefresh=true';
-const ttlSeconds = 7200;
 
 const issuedIdentity = z.object({
   outcome: z.literal('created'),
@@ -36,36 +36,9 @@ const sessionIdentity = z.object({
   user: z.object({ id: z.uuid(), email: z.email() }),
 });
 
-async function readKeychainBearer() {
-  if (process.platform !== 'darwin') {
-    throw new Error(
-      'Upskii QA requires the provisioner entry in macOS Keychain.'
-    );
-  }
-  try {
-    const { stdout } = await promisify(execFile)(
-      '/usr/bin/security',
-      [
-        'find-generic-password',
-        '-s',
-        'com.upskii.qa-provisioner.production',
-        '-a',
-        'fleet',
-        '-w',
-      ],
-      { timeout: 10_000, maxBuffer: 8192 }
-    );
-    return stdout.trim();
-  } catch {
-    throw new Error(
-      'Could not read the Upskii QA provisioner entry from Keychain.'
-    );
-  }
-}
-
 interface UpskiiQaDeps {
   fetch: typeof fetch;
-  readBearer: () => Promise<string>;
+  readBearer: () => Promise<string | null>;
   write: (text: string) => void;
   now: () => number;
 }
@@ -167,22 +140,81 @@ async function browserState(
   return { cookies, origins: [] };
 }
 
+async function requireQaBearer(deps: UpskiiQaDeps) {
+  const bearer = await deps.readBearer();
+  if (!bearer || !/^[!-~]+$/u.test(bearer)) {
+    throw new Error(
+      'Upskii QA requires a production QA provisioner credential. Configure the default prod profile with ttr external upskii auth login --mode qa --env prod --token-stdin --yes, or use the fleet macOS Keychain entry.'
+    );
+  }
+  return bearer;
+}
+
 export async function runUpskiiQaCommand(
   { flags, positionals }: ParsedArgs,
   deps: UpskiiQaDeps = {
     fetch,
-    readBearer: readKeychainBearer,
+    readBearer: () => readUpskiiQaBearer({ env: 'prod' }),
     write: (line) => process.stdout.write(line),
     now: Date.now,
   }
 ) {
+  if (positionals[0] === 'seed-class') {
+    const parsed = z.uuid().safeParse(positionals[1]);
+    if (
+      positionals.length !== 2 ||
+      !parsed.success ||
+      flags.yes !== true ||
+      Object.keys(flags).some(
+        (flag) => !['product', 'yes', 'json'].includes(flag)
+      )
+    ) {
+      throw new Error(
+        'Usage: ttr qa seed-class <teacher-user-id> --product upskii --yes [--json].'
+      );
+    }
+    const teacherId = parsed.data.toLowerCase();
+    const token = await requireQaBearer(deps);
+    try {
+      const client = createUpskiiQaClient({
+        command: 'qa seed-class',
+        env: 'prod',
+        fetch: deps.fetch,
+        token,
+      });
+      const result = await client.seedClass(teacherId);
+      if (
+        result.userId !== teacherId ||
+        result.outcome !== 'class-ready' ||
+        !z.uuid().safeParse(result.classId).success
+      ) {
+        throw new Error('Invalid class receipt.');
+      }
+      deps.write(
+        JSON.stringify({
+          product: 'upskii',
+          outcome: result.outcome,
+          userId: teacherId,
+          classId: result.classId,
+        }) + '\n'
+      );
+    } catch {
+      throw new Error(
+        `Upskii QA class seeding did not complete. Reconcile the release_smoke reservation for teacher ${teacherId} before retrying.`
+      );
+    }
+    return;
+  }
+
   const issue =
     positionals.length === 2 &&
     positionals[0] === 'account' &&
     positionals[1] === 'issue';
   const session = positionals.length === 1 && positionals[0] === 'session';
   if (!issue && !session)
-    throw new Error('Upskii QA supports account issue and session.');
+    throw new Error(
+      'Upskii QA supports account issue, session, and seed-class.'
+    );
   const allowed = ['product', 'role', 'ttl', 'workspace', 'json'];
   if (session) allowed.push('out');
   for (const key of Object.keys(flags)) {
@@ -193,21 +225,16 @@ export async function runUpskiiQaCommand(
   const role = getFlag(flags, 'role');
   if (role !== 'teacher' && role !== 'student')
     throw new Error('Upskii QA supports teacher and student roles.');
-  if (
-    (getFlag(flags, 'ttl') ?? '2h') !== '2h' ||
-    (getFlag(flags, 'workspace') ?? 'qa') !== 'qa'
-  ) {
-    throw new Error('Upskii QA requires --ttl 2h and --workspace qa.');
+  if ((getFlag(flags, 'workspace') ?? 'qa') !== 'qa') {
+    throw new Error('Upskii QA requires --workspace qa.');
   }
+  const ttlSeconds = parseQaTtlSeconds(getFlag(flags, 'ttl'));
   const output = getFlag(flags, 'out');
   if (session && !output) throw new Error('Pass --out <storageState.json>.');
   if (output && !(await stat(dirname(resolve(output)))).isDirectory()) {
     throw new Error('Upskii QA output directory does not exist.');
   }
-  const bearer = await deps.readBearer();
-  if (!/^[!-~]+$/u.test(bearer))
-    throw new Error('Upskii QA provisioner bearer is missing or malformed.');
-
+  const bearer = await requireQaBearer(deps);
   const requestId = randomUUID();
   const runLabel = 'ttr-' + requestId.replaceAll('-', '').slice(0, 24);
   const sentAt = deps.now();

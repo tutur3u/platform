@@ -297,3 +297,32 @@ only.
   request order, leased unknown outcomes, key headers. The processor was also
   run once against the local Supabase and Auth stack.
 - `packages/sdk/src/cli/qa-users.test.ts`: secret handling and file modes.
+
+## Upskii CLI provisioning
+
+`ttr qa account issue --product upskii` and `ttr qa session --product upskii`
+target production and accept `--ttl` from 60 seconds to two hours (default
+`2h`). Both use the default production QA provisioner credential. The external
+CLI uses that same credential with `--env prod` and the default profile.
+
+The store checks a scoped environment variable such as
+`TTR_UPSKII_QA_TOKEN_PROD` or the environment's provisioner profile stored by
+`ttr external upskii auth login --mode qa --env prod --token-stdin --yes`.
+When the default production profile has no credential, both entry points
+check the macOS Keychain service `com.upskii.qa-provisioner.production` under
+account `fleet`. The Keychain fallback applies only to the default prod profile.
+
+```bash
+ttr qa account issue --product upskii --role teacher --ttl 20m --json
+ttr external upskii qa users list --env prod --json
+ttr qa seed-class <teacher-user-id> --product upskii --yes --json
+```
+
+The class command uses the Upskii Admin provisioner's `release_smoke`
+reservation for an active QA teacher. The class is private with enrollment
+and invites disabled. If the result is unknown, reconcile the teacher's exact
+reservation using the provisioner audit before retrying.
+
+For an Upskii–Tuturuuu E3 link, open the connect URL in the browser with the
+intended test accounts and complete the browser-bound PKCE consent flow.
+QA identity and class provisioning are independent of that consent.

@@ -13,13 +13,7 @@ import { FeatureFlagsAdminClient } from '../platform-feature-flags';
 import type { TuturuuuUserClient } from '../platform';
 import { type FlagValue, getFlag, isDryRun, parseCsv } from './args';
 
-// `ttr flags`: platform admin control of runtime feature flag rules. The
-// server authorizes every call from the session token; a rule write also
-// carries a compare-and-swap revision, an idempotent operation id and a reason
-// that lands in the audit log.
-//
-// Exit codes: 0 ok, 1 usage or validation, 2 revision conflict, 3 forbidden,
-// 4 not found, 5 store unavailable.
+export { flagsHelp } from './flags-help';
 
 export const FLAGS_EXIT = {
   conflict: 2,
@@ -66,7 +60,6 @@ function exitCodeFor(status: number, error: string) {
   if (status === 409) {
     return error === 'conflict' ? FLAGS_EXIT.conflict : FLAGS_EXIT.rejected;
   }
-  if (status === 401 || status === 403) return FLAGS_EXIT.forbidden;
   if (status === 404) return FLAGS_EXIT.notFound;
   if (status >= 500) return FLAGS_EXIT.unavailable;
   return FLAGS_EXIT.usage;
@@ -76,6 +69,22 @@ function fail(
   options: Options,
   result: Extract<FeatureFlagApiResult<unknown>, { ok: false }>
 ) {
+  if (result.status === 401 || result.status === 403) {
+    const write = ['set', 'unset'].includes(options.positionals[0] ?? '');
+    const permission = write
+      ? 'manage_feature_flags'
+      : 'view_infrastructure or manage_feature_flags';
+    const unauthorized = result.status === 401;
+    const error = unauthorized
+      ? 'Infrastructure could not authenticate the feature flag request.'
+      : 'Infrastructure denied the feature flag request.';
+    const hint = unauthorized
+      ? `The API requires a valid Supabase user access token and root workspace membership with ${permission}. The CLI app token from ttr login is unsupported here. Use the Infrastructure Feature Flags page with an authorized account.`
+      : `Verify root workspace membership and the ${permission} permission. For writes, the server also checks mutation policy.`;
+    emit(options, { error, hint, ok: false }, `Error: ${error}\n${hint}\n`);
+    process.exitCode = FLAGS_EXIT.forbidden;
+    return;
+  }
   const payload = {
     error: result.error,
     ok: false,
@@ -368,30 +377,6 @@ async function audit(options: Options) {
           .join('\n')}\n`
       : 'No audit rows.\n'
   );
-}
-
-export function flagsHelp() {
-  return `ttr flags - platform admin control of runtime feature flag rules
-
-  ttr flags list [KEY] [--scope platform|workspace|user] [--workspace ID | --user ID] [--env production|development] [--all] [--json]
-  ttr flags get KEY [--workspace ID | --user ID] [--env ...] [--json]
-  ttr flags set KEY --mode on|off|staff|rollout [--percent N] [--allow-workspaces a,b] [--allow-users a,b]
-                [--workspace ID | --user ID] [--env production] --reason "<text>"
-                [--expected-revision N] [--operation-id UUID] [--confirm KEY] [--dry-run] [--json]
-  ttr flags unset KEY [--workspace ID | --user ID] [--env ...] --reason "<text>" --confirm KEY [--json]
-  ttr flags audit [KEY] [--limit N] [--before ISO --before-id UUID] [--json]
-
-Production writes need --confirm KEY (or --dry-run to preview). Without
---expected-revision the CLI reads the current revision first, so a concurrent
-change fails with exit code 2 instead of being overwritten. Retrying a write
-with the same --operation-id is safe.
-
-Exit codes: 0 ok, 1 usage or validation, 2 revision conflict (re-read, then
-retry), 3 forbidden, 4 not found, 5 store unavailable, 6 rejected (operation id
-reused for a different rule, or the subject is being erased). Rules take effect
-within about a minute. A script should pass --expected-revision when it must
-not overwrite a concurrent change.
-`;
 }
 
 export async function runFlagsCommand(options: Options) {
