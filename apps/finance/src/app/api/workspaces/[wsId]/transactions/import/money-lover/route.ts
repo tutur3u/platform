@@ -1,6 +1,7 @@
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { parseMoneyLoverAmount, parseMoneyLoverDate } from './parse';
 
 interface MoneyLoverTransaction {
   id: string;
@@ -154,12 +155,6 @@ export async function POST(req: Request, { params }: Params) {
       existingWallets?.map((w) => [w?.name?.toLowerCase(), w]) || []
     );
 
-    // Helper function to parse DD/MM/YYYY to ISO date
-    const parseDate = (dateStr: string): string => {
-      const [day, month, year] = dateStr.split('/');
-      return `${year}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}`;
-    };
-
     const errors: string[] = [];
 
     // Step 1: Extract unique wallets from transactions
@@ -227,8 +222,8 @@ export async function POST(req: Request, { params }: Params) {
     for (const transaction of transactions) {
       const categoryKey = transaction.category.toLowerCase();
       if (!categoryMap.has(categoryKey) && !categoryTypeMap.has(categoryKey)) {
-        const amount = parseFloat(transaction.amount);
-        if (!Number.isNaN(amount)) {
+        const amount = parseMoneyLoverAmount(transaction.amount);
+        if (amount !== null) {
           categoryTypeMap.set(categoryKey, amount < 0);
         }
       }
@@ -287,8 +282,8 @@ export async function POST(req: Request, { params }: Params) {
 
     for (const transaction of transactions) {
       try {
-        const amount = parseFloat(transaction.amount);
-        if (Number.isNaN(amount)) {
+        const amount = parseMoneyLoverAmount(transaction.amount);
+        if (amount === null) {
           console.error('[Money Lover Import] Invalid amount', {
             transaction,
             wsId,
@@ -312,7 +307,13 @@ export async function POST(req: Request, { params }: Params) {
           continue;
         }
 
-        const parsedDate = parseDate(transaction.date);
+        const parsedDate = parseMoneyLoverDate(transaction.date);
+        if (!parsedDate) {
+          errors.push(
+            `Invalid date "${transaction.date}" for transaction with amount ${transaction.amount}`
+          );
+          continue;
+        }
 
         transactionsToInsert.push({
           wallet_id: wallet.id,
