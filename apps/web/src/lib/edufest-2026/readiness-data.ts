@@ -99,14 +99,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     segment: 's2',
     product: 'upskii',
     feature: { en: 'Class lessons load', vi: 'Tải danh sách bài học của lớp' },
-    status: 'pending_fix',
+    status: 'ready',
     ownerLane: 'Upskii team',
-    lastVerifiedAt: '2026-11-29T01:42:00+07:00',
+    lastVerifiedAt: '2026-11-30T00:40:00+07:00',
     evidence: [],
-    blocker: {
-      en: 'A fix for the intermittent load failure is live; the signed-in lesson check follows (E2E-15).',
-      vi: 'Bản sửa lỗi tải không ổn định đã được triển khai; sẽ kiểm tra danh sách bài học khi đăng nhập (E2E-15).',
-    },
+    blocker: null,
     fallback: {
       en: 'Keep Lesson 2 open in a tab on the presenter device before doors.',
       vi: 'Mở sẵn Bài 2 trong một tab trên máy người trình bày trước giờ mở cửa.',
@@ -161,11 +158,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     },
     status: 'at_risk',
     ownerLane: 'Upskii team + Platform team',
-    lastVerifiedAt: '2026-11-29T23:17:00+07:00',
+    lastVerifiedAt: '2026-11-30T00:40:00+07:00',
     evidence: [],
     blocker: {
-      en: 'The Upskii side of starting a live class passes; the Meet host sign-in step is checked in the next test window.',
-      vi: 'Phần Upskii của bước bắt đầu lớp trực tiếp đã đạt; bước đăng nhập chủ phòng Meet sẽ được kiểm tra ở đợt thử tiếp theo.',
+      en: 'Linking the teacher to a Tuturuuu account does not save after sign-in; fix in progress.',
+      vi: 'Liên kết tài khoản Tuturuuu của giáo viên chưa được lưu sau khi đăng nhập; đang sửa.',
     },
     fallback: {
       en: 'Start the room from tuturuuu.com/meet and project the Meet room QR.',
