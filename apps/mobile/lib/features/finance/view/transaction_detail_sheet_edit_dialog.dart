@@ -368,6 +368,9 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog>
                             ? l10n.financeSourceWallet
                             : l10n.financeWallet,
                         wallet: selectedWallet,
+                        placeholder: _isTransfer
+                            ? l10n.financeSelectSourceWallet
+                            : l10n.financeSelectWallet,
                         isLoading: _isLoadingOptions && _wallets.isEmpty,
                         onPressed: _wallets.isEmpty ? null : _pickWallet,
                       ),
@@ -376,8 +379,7 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog>
                         _WalletSelectorButton(
                           label: l10n.financeDestinationWallet,
                           wallet: selectedDestinationWallet,
-                          placeholder: '-',
-                          isPlaceholder: true,
+                          placeholder: l10n.financeSelectDestinationWallet,
                           isLoading: _isLoadingOptions && _wallets.isEmpty,
                           onPressed: _wallets.length < 2
                               ? null
@@ -387,6 +389,7 @@ class _TransactionFormDialogState extends State<_TransactionFormDialog>
                         _CategorySelectorButton(
                           label: l10n.financeCategory,
                           categoryName: selectedCategory?.name,
+                          placeholder: l10n.financeSelectCategory,
                           icon: _selectedCategoryIcon,
                           color: _selectedCategoryColor,
                           isLoading: _isLoadingOptions && _categories.isEmpty,

@@ -39,6 +39,32 @@ List<String> findInputsWithoutPlaceholder(String path, String source) {
   return missing;
 }
 
+/// Matches a placeholder argument whose literal is only dashes, such as
+/// `hintText: '—'`, which tells the user nothing about the expected input.
+final _dashPlaceholder = RegExp(
+  r'\b(placeholder|hintText|hint)\s*:\s*(const\s+)?(Text\(\s*)?'
+  r"'\s*[\-‒-―]+\s*'",
+);
+
+/// Returns `file:line` for placeholder arguments that are dash-only literals.
+List<String> findDashPlaceholders(String path, String source) => [
+  for (final match in _dashPlaceholder.allMatches(source))
+    '$path:${'\n'.allMatches(source.substring(0, match.start)).length + 1}',
+];
+
+List<File> _libDartFiles() => Directory('lib')
+    .listSync(recursive: true)
+    .whereType<File>()
+    .where(
+      (file) =>
+          file.path.endsWith('.dart') &&
+          !file.path.contains(
+            '${Platform.pathSeparator}l10n'
+            '${Platform.pathSeparator}',
+          ),
+    )
+    .toList();
+
 bool _isDeclaration(String source, int argumentsStart) {
   final arguments = _argumentList(source, argumentsStart);
   return RegExp(r'\bthis\.\w+').hasMatch(arguments) &&
@@ -78,20 +104,36 @@ final e = AppTextFormField(label: 'Title');
     ]);
   });
 
+  test('scanner flags dash-only placeholder literals', () {
+    const source = '''
+final a = InputDecoration(hintText: '—');
+final b = AppTextField(placeholder: '-');
+final c = shad.TextArea(placeholder: const Text('–'));
+final d = AppTextField(placeholder: l10n.financeTransactionNotePlaceholder);
+final e = InputDecoration(hintText: '-1.5');
+''';
+    expect(findDashPlaceholders('x.dart', source), [
+      'x.dart:1',
+      'x.dart:2',
+      'x.dart:3',
+    ]);
+  });
+
+  test('no app placeholder is a dash-only literal', () {
+    final found = [
+      for (final file in _libDartFiles())
+        ...findDashPlaceholders(file.path, file.readAsStringSync()),
+    ]..sort();
+    expect(
+      found,
+      isEmpty,
+      reason: 'Use a localized placeholder that describes the input.',
+    );
+  });
+
   test('every app text input has placeholder text', () {
     final missing = <String>[];
-    final files = Directory('lib')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where(
-          (file) =>
-              file.path.endsWith('.dart') &&
-              !file.path.contains(
-                '${Platform.pathSeparator}l10n'
-                '${Platform.pathSeparator}',
-              ),
-        );
-    for (final file in files) {
+    for (final file in _libDartFiles()) {
       missing.addAll(
         findInputsWithoutPlaceholder(file.path, file.readAsStringSync()),
       );

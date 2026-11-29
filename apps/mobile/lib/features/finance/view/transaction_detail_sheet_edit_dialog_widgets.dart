@@ -463,17 +463,15 @@ class _DatePickerCard extends StatelessWidget {
 class _WalletSelectorButton extends StatelessWidget {
   const _WalletSelectorButton({
     required this.label,
+    required this.placeholder,
     required this.onPressed,
     this.wallet,
-    this.placeholder,
-    this.isPlaceholder = false,
     this.isLoading = false,
   });
 
   final String label;
   final Wallet? wallet;
-  final String? placeholder;
-  final bool isPlaceholder;
+  final String placeholder;
   final bool isLoading;
   final VoidCallback? onPressed;
 
@@ -481,7 +479,7 @@ class _WalletSelectorButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SelectorSurface(
       label: label,
-      title: wallet?.name ?? placeholder ?? '-',
+      title: wallet?.name ?? placeholder,
       subtitle: wallet?.currency?.toUpperCase(),
       leading: WalletVisualAvatar(
         icon: wallet?.icon,
@@ -489,7 +487,7 @@ class _WalletSelectorButton extends StatelessWidget {
         fallbackIcon: Icons.wallet_outlined,
         size: 28,
       ),
-      isPlaceholder: wallet == null || isPlaceholder,
+      isPlaceholder: wallet == null,
       isLoading: isLoading,
       onPressed: onPressed,
     );
@@ -501,12 +499,14 @@ class _CategorySelectorButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.color,
+    required this.placeholder,
     required this.onPressed,
     this.categoryName,
     this.isLoading = false,
   });
 
   final String label;
+  final String placeholder;
   final String? categoryName;
   final IconData icon;
   final Color color;
@@ -517,7 +517,7 @@ class _CategorySelectorButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SelectorSurface(
       label: label,
-      title: categoryName ?? '-',
+      title: categoryName ?? placeholder,
       leading: Container(
         width: 28,
         height: 28,

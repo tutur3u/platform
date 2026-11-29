@@ -48,7 +48,12 @@ extension on _TransactionFormDialogState {
             title: Text(
               _isTransfer ? l10n.financeSourceWallet : l10n.financeWallet,
             ),
-            trailing: _CreateDetailValue(_displaySelectedWallet?.name ?? '—'),
+            trailing: _CreateDetailValue.orPlaceholder(
+              _displaySelectedWallet?.name,
+              _isTransfer
+                  ? l10n.financeSelectSourceWallet
+                  : l10n.financeSelectWallet,
+            ),
             showChevron: true,
             onTap: _isSaving || _wallets.isEmpty ? null : _pickWallet,
           ),
@@ -56,8 +61,9 @@ extension on _TransactionFormDialogState {
             divider,
             AppGroupedRow(
               title: Text(l10n.financeDestinationWallet),
-              trailing: _CreateDetailValue(
-                _displaySelectedDestinationWallet?.name ?? '—',
+              trailing: _CreateDetailValue.orPlaceholder(
+                _displaySelectedDestinationWallet?.name,
+                l10n.financeSelectDestinationWallet,
               ),
               showChevron: true,
               onTap: _isSaving || _wallets.length < 2
@@ -122,11 +128,13 @@ extension on _TransactionFormDialogState {
                         ),
                         selectionControls: platformTextSelectionControls(),
                         contextMenuBuilder: platformTextContextMenuBuilder(),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           border: InputBorder.none,
-                          hintText: '—',
+                          hintText: l10n.financeTransactionNotePlaceholder,
                           isCollapsed: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 14),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 14,
+                          ),
                         ),
                       ),
                     ),
@@ -208,9 +216,15 @@ class _CreateAmount extends StatelessWidget {
 }
 
 class _CreateDetailValue extends StatelessWidget {
-  const _CreateDetailValue(this.value);
+  const _CreateDetailValue(this.value) : isPlaceholder = false;
+
+  /// Shows [value], or the muted [placeholder] while nothing is selected.
+  const _CreateDetailValue.orPlaceholder(String? value, String placeholder)
+    : value = value ?? placeholder,
+      isPlaceholder = value == null;
 
   final String value;
+  final bool isPlaceholder;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -219,10 +233,15 @@ class _CreateDetailValue extends StatelessWidget {
     ),
     child: Text(
       value,
-      semanticsLabel: financeAmountSemantics(context, value),
+      semanticsLabel: isPlaceholder
+          ? null
+          : financeAmountSemantics(context, value),
       textAlign: TextAlign.end,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
+      style: isPlaceholder
+          ? TextStyle(color: context.tokens.colorScheme.mutedForeground)
+          : null,
     ),
   );
 }

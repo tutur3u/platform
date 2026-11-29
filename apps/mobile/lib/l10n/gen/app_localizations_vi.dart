@@ -4476,6 +4476,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeTransactionNote => 'Ghi chú';
 
   @override
+  String get financeTransactionNotePlaceholder => 'Thêm ghi chú';
+
+  @override
   String get financeTransactionSaved => 'Đã lưu giao dịch';
 
   @override
@@ -5102,10 +5105,19 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeSearchWallets => 'Tìm ví';
 
   @override
+  String get financeSelectCategory => 'Chọn danh mục';
+
+  @override
   String get financeSelectDestinationWallet => 'Chọn ví đích';
 
   @override
   String get financeSelectIcon => 'Chọn biểu tượng';
+
+  @override
+  String get financeSelectSourceWallet => 'Chọn ví nguồn';
+
+  @override
+  String get financeSelectWallet => 'Chọn ví';
 
   @override
   String get financeSelectWalletAndCategoryFirst => 'Hãy chọn ví và danh mục trước';

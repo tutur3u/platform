@@ -4494,6 +4494,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeTransactionNote => 'Note';
 
   @override
+  String get financeTransactionNotePlaceholder => 'Add a note';
+
+  @override
   String get financeTransactionSaved => 'Transaction saved';
 
   @override
@@ -5132,10 +5135,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeSearchWallets => 'Search wallets';
 
   @override
+  String get financeSelectCategory => 'Select category';
+
+  @override
   String get financeSelectDestinationWallet => 'Select destination wallet';
 
   @override
   String get financeSelectIcon => 'Select icon';
+
+  @override
+  String get financeSelectSourceWallet => 'Select source wallet';
+
+  @override
+  String get financeSelectWallet => 'Select wallet';
 
   @override
   String get financeSelectWalletAndCategoryFirst => 'Choose a wallet and category first';

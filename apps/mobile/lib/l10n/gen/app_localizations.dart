@@ -8521,6 +8521,12 @@ abstract class AppLocalizations {
   /// **'Note'**
   String get financeTransactionNote;
 
+  /// No description provided for @financeTransactionNotePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a note'**
+  String get financeTransactionNotePlaceholder;
+
   /// No description provided for @financeTransactionSaved.
   ///
   /// In en, this message translates to:
@@ -9655,6 +9661,12 @@ abstract class AppLocalizations {
   /// **'Search wallets'**
   String get financeSearchWallets;
 
+  /// No description provided for @financeSelectCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Select category'**
+  String get financeSelectCategory;
+
   /// No description provided for @financeSelectDestinationWallet.
   ///
   /// In en, this message translates to:
@@ -9666,6 +9678,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select icon'**
   String get financeSelectIcon;
+
+  /// No description provided for @financeSelectSourceWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Select source wallet'**
+  String get financeSelectSourceWallet;
+
+  /// No description provided for @financeSelectWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Select wallet'**
+  String get financeSelectWallet;
 
   /// No description provided for @financeSelectWalletAndCategoryFirst.
   ///

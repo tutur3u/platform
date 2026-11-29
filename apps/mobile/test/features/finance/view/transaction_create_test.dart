@@ -192,9 +192,14 @@ void main() {
             widget is Semantics &&
             widget.properties.label == l10n.financeTransactionNote,
       );
+      final noteField = find.descendant(
+        of: note,
+        matching: find.byType(TextField),
+      );
+      expect(noteField, findsOneWidget);
       expect(
-        find.descendant(of: note, matching: find.byType(TextField)),
-        findsOneWidget,
+        tester.widget<TextField>(noteField).decoration?.hintText,
+        l10n.financeTransactionNotePlaceholder,
       );
 
       await _tap(tester, save);
@@ -204,6 +209,20 @@ void main() {
       );
       expect(created, isNull);
       await tester.drainShadToastTimers();
+
+      await tapVisibleScreenControl(tester, find.text(l10n.financeTransfer));
+      final destination = find.ancestor(
+        of: find.text(l10n.financeDestinationWallet),
+        matching: find.byType(AppGroupedRow),
+      );
+      expect(
+        find.descendant(
+          of: destination,
+          matching: find.text(l10n.financeSelectDestinationWallet),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('—'), findsNothing);
       await _tap(tester, close);
       expect(created, isFalse);
       expectSingleTopNavbarAndDockBack(tester);
