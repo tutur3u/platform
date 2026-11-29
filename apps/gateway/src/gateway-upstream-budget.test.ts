@@ -14,9 +14,12 @@ const UPSTREAM_ERROR = 'unpublished upstream diagnostic';
 afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
+  const entries = new Map<string, Response>();
   const cache = {
-    match: vi.fn(async (): Promise<Response | undefined> => undefined),
-    put: vi.fn(async () => {}),
+    match: vi.fn(async (request: Request) => entries.get(request.url)?.clone()),
+    put: vi.fn(async (request: Request, response: Response) => {
+      entries.set(request.url, response);
+    }),
   };
   const upstream = vi.fn(
     async (_request: Request, _init?: RequestInit): Promise<Response> => {
@@ -182,6 +185,43 @@ describe('upstream cost per request', () => {
     expect(upstream).toHaveBeenCalledTimes(0);
   });
 });
+
+it.each([
+  ['Accept-Language', 'vi'],
+  ['Cookie', 'NEXT_LOCALE=vi'],
+])(
+  'keeps the Marketing GET cache aligned when the HTTP hop strips %s',
+  async (header, value) => {
+    const { handle, upstream, cache } = setup();
+    upstream.mockImplementation(
+      async (request) =>
+        new Response(
+          request.headers.get(header) === value ? 'Vietnamese' : 'English'
+        )
+    );
+    const withConnection = () =>
+      new Request(ABOUT, {
+        headers: { [header]: value, Connection: header },
+      });
+
+    const defaultLocale = await handle(withConnection(), MARKETING_ENV);
+    expect(defaultLocale.headers.get('x-gateway-cache')).toBe('MISS');
+    expect(await defaultLocale.text()).toBe('English');
+
+    const vietnamese = await handle(
+      new Request(ABOUT, { headers: { [header]: value } }),
+      MARKETING_ENV
+    );
+    expect(await vietnamese.text()).toBe('Vietnamese');
+    expect(vietnamese.headers.get('x-gateway-cache')).toBe('MISS');
+
+    const cachedDefault = await handle(withConnection(), MARKETING_ENV);
+    expect(await cachedDefault.text()).toBe('English');
+    expect(cachedDefault.headers.get('x-gateway-cache')).toBe('HIT');
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(cache.put).toHaveBeenCalledTimes(2);
+  }
+);
 
 it('rebuilds public forwarding headers and strips hop-by-hop fields for Marketing HTTP', async () => {
   const { handle, upstream, cache, ctx } = setup();

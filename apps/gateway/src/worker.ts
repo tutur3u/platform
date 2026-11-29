@@ -374,7 +374,7 @@ function withGatewayHeader(
 }
 
 async function proxy(
-  request: Request,
+  outgoing: Request,
   origin: URL,
   env: Env,
   state: string,
@@ -382,10 +382,7 @@ async function proxy(
 ) {
   let response: Response;
   try {
-    response = await fetch(
-      originRequest(request, origin, env.PUBLIC_HOST),
-      NO_FOLLOW
-    );
+    response = await fetch(outgoing, NO_FOLLOW);
   } catch {
     return plain(502, 'gateway origin unreachable');
   }
@@ -439,7 +436,7 @@ function storedCopy(
 
 export function createHandler(deps: HandlerDeps) {
   async function refresh(
-    request: Request,
+    outgoing: Request,
     origin: URL,
     key: string,
     options: {
@@ -451,7 +448,7 @@ export function createHandler(deps: HandlerDeps) {
   ) {
     try {
       let response = withPublicLink(
-        await fetch(originRequest(request, origin, publicHost), NO_FOLLOW),
+        await fetch(outgoing, NO_FOLLOW),
         origin,
         publicHost
       );
@@ -561,8 +558,14 @@ export function createHandler(deps: HandlerDeps) {
       return plain(400, 'invalid gateway forwarding URL');
 
     const reason = bypassReason(request, match);
+    let outgoing: Request;
+    try {
+      outgoing = originRequest(request, origin, env.PUBLIC_HOST);
+    } catch {
+      return plain(502, 'gateway origin unreachable');
+    }
     if (reason) {
-      return proxy(request, origin, env, 'BYPASS', {
+      return proxy(outgoing, origin, env, 'BYPASS', {
         'x-gateway-bypass': reason,
       });
     }
@@ -574,7 +577,8 @@ export function createHandler(deps: HandlerDeps) {
     };
     const isPage = match.cache === 'page';
     const head = request.method === 'HEAD';
-    const locale = localeBucket(request, match, deps.manifest);
+    // Partition by the locale signals that survive the HTTP hop.
+    const locale = localeBucket(outgoing, match, deps.manifest);
     const key = cacheKey(
       request,
       chosen.flagged ? `${locale}|marketing` : locale
@@ -593,7 +597,7 @@ export function createHandler(deps: HandlerDeps) {
       }
       if (state === 'stale') {
         const revalidate = refresh(
-          new Request(request),
+          outgoing,
           origin,
           key,
           options,
@@ -606,12 +610,12 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
 
-    if (head) return proxy(request, origin, env, 'MISS');
+    if (head) return proxy(outgoing, origin, env, 'MISS');
 
     let response: Response;
     try {
       response = withPublicLink(
-        await fetch(originRequest(request, origin, env.PUBLIC_HOST), NO_FOLLOW),
+        await fetch(outgoing, NO_FOLLOW),
         origin,
         env.PUBLIC_HOST
       );
