@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { manifest } from './manifest';
+import { withWebRest } from './web-rest.test-helper';
+import { createHandler, type Env } from './worker';
+
+function setup(admitted = true) {
+  const satellite = vi.fn(async (_request: Request) => new Response('wiki'));
+  const web = vi.fn(async (_request: Request) => new Response('web'));
+  vi.stubGlobal('fetch', web);
+  const env: Env = {
+    PUBLIC_HOST: 'tuturuuu.com',
+    ...withWebRest(),
+    ...(admitted && {
+      GATEWAY_MOUNTED_PATHS: '/wiki,/wiki/*',
+      MOUNT_WIKI: { fetch: satellite },
+    }),
+  };
+  const handle = createHandler({
+    cache: () => ({
+      async match() {
+        return undefined;
+      },
+      async put() {},
+    }),
+    manifest,
+    now: () => 0,
+  });
+  return {
+    satellite,
+    web,
+    request: (path: string) =>
+      handle(new Request(new URL(path, 'https://tuturuuu.com')), env),
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Wiki mount', () => {
+  it.each([
+    '/wiki',
+    '/wiki/acme',
+    '/wiki/vi/acme/handbook/home/_edit',
+    '/wiki/en/p',
+  ])('dispatches %s to the Wiki binding', async (path) => {
+    const t = setup();
+    const suffix = `${path}?ref=a%20b&ref=c`;
+    expect((await t.request(suffix)).headers.get('x-gateway-cache')).toBe(
+      'MOUNT'
+    );
+    expect(t.satellite.mock.lastCall?.[0].url).toBe(
+      `https://tuturuuu.com${suffix}`
+    );
+    expect(t.web).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'vi'])(
+    'canonicalizes the %s root alias before dispatch',
+    async (locale) => {
+      const t = setup();
+      const alias = await t.request(`/${locale}/wiki?ref=x&ref=y`);
+      expect(alias.status).toBe(308);
+      expect(alias.headers.get('Location')).toBe(
+        `https://tuturuuu.com/wiki/${locale}?ref=x&ref=y`
+      );
+      expect(
+        await (await t.request(alias.headers.get('Location')!)).text()
+      ).toBe('wiki');
+      expect(t.web).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    '/wiki/s',
+    '/wiki/p/ref/guide',
+    '/vi/wiki/s',
+    '/en/wiki/p/ref/guide',
+    '/workshops/edufest-2026/prep',
+    '/acme/wiki/handbook/overview',
+    '/api/v1/wiki/share/exchange',
+    '/api/v1/workspaces/acme/wiki/spaces',
+    '/wiki-team',
+  ])('keeps %s in Web', async (path) => {
+    const t = setup();
+    expect(await (await t.request(path)).text()).toBe('web');
+    expect(t.satellite).not.toHaveBeenCalled();
+  });
+
+  it('requires an admitted binding before dispatch or canonicalization', async () => {
+    const t = setup(false);
+    for (const path of ['/wiki', '/en/wiki', '/vi/wiki']) {
+      expect(await (await t.request(path)).text()).toBe('web');
+    }
+  });
+});

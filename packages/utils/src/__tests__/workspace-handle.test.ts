@@ -33,6 +33,14 @@ describe('reserved workspace handles', () => {
     }
   });
 
+  it.each(['docs', 'wiki', 'slides', 'sheets', 'p', 's'])(
+    'reserves the Office URL segment %s',
+    (handle) => {
+      expect(isReservedWorkspaceHandle(handle)).toBe(true);
+      expect(isReservedWorkspaceHandle(`${handle}-team`)).toBe(false);
+    }
+  );
+
   it('matches case-insensitively after trimming', () => {
     expect(isReservedWorkspaceHandle(' Tasks ')).toBe(true);
     expect(isReservedWorkspaceHandle('CALENDAR')).toBe(true);

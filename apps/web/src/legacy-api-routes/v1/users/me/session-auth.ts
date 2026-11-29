@@ -26,6 +26,7 @@ const CURRENT_USER_APP_SESSION_TARGETS = [
   'teach',
   'track',
   'whiteboards',
+  'wiki',
   CLI_APP_TARGET_APP,
 ] as const;
 

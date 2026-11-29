@@ -30,6 +30,7 @@ const REGISTERED_APPS = [
   'teach',
   'track',
   'whiteboards',
+  'wiki',
 ];
 const REGISTERED_APP_TARGETS = {
   ai: 'ai',
@@ -57,6 +58,7 @@ const REGISTERED_APP_TARGETS = {
   teach: 'teach',
   track: 'track',
   whiteboards: 'whiteboards',
+  wiki: 'wiki',
 };
 const COMPATIBLE_SESSION_FALLBACK_FILES = new Set([
   'apps/calendar/src/lib/api-auth.ts',
@@ -438,6 +440,7 @@ const registeredProxyPaths = [
   'apps/teach/src/proxy.ts',
   'apps/track/src/proxy.ts',
   'apps/whiteboards/src/proxy.ts',
+  'apps/wiki/src/proxy.ts',
 ];
 
 for (const proxyPath of registeredProxyPaths) {
@@ -456,6 +459,7 @@ const registeredAppConstantPaths = [
   ['apps/cms/src/constants/common.ts', REGISTERED_APP_TARGETS.cms],
   ['apps/contacts/src/constants/common.ts', REGISTERED_APP_TARGETS.contacts],
   ['apps/drive/src/constants/common.ts', REGISTERED_APP_TARGETS.drive],
+  ['apps/wiki/src/constants/common.ts', REGISTERED_APP_TARGETS.wiki],
   ['apps/finance/src/constants/common.ts', REGISTERED_APP_TARGETS.finance],
   ['apps/forms/src/constants/common.ts', REGISTERED_APP_TARGETS.forms],
   ['apps/lettin/src/constants/common.ts', REGISTERED_APP_TARGETS.lettin],

@@ -398,16 +398,17 @@ export function createHandler(deps: HandlerDeps) {
     }
     const requestUrl = new URL(request.url);
     const { pathname } = requestUrl;
-    const financeLocale = /^\/(en|vi)\/finance\/?$/u.exec(pathname)?.[1];
+    const localizedMount = /^\/(en|vi)\/(finance|wiki)\/?$/u.exec(pathname);
     if (
-      financeLocale &&
+      localizedMount &&
       (request.method === 'GET' || request.method === 'HEAD')
     ) {
-      const url = new URL(request.url);
-      url.pathname = `/finance/${financeLocale}`;
+      const [, locale, app] = localizedMount;
+      const url = new URL(requestUrl);
+      url.pathname = `/${app}/${locale}`;
       if (mountedAppBinding(new Request(url), env)) {
         return new Response(null, {
-          status: 307,
+          status: app === 'wiki' ? 308 : 307,
           headers: { Location: url.href, 'Cache-Control': 'no-store' },
         });
       }

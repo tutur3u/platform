@@ -1,0 +1,180 @@
+---
+title: "Office satellites"
+description: "Add a native Office satellite while keeping workspace APIs in Web."
+updatedAt: "2026-11-29"
+audience: developers
+---
+
+Wiki is the reference implementation in `apps/wiki`. Each application
+serves a locale and workspace after its app mount. Its Worker owns the
+workspace UI, app session and build identity. Web owns the workspace APIs.
+
+| Product | Directory and package | Auth key | Apex base | Subdomain |
+| --- | --- | --- | --- | --- |
+| Wiki | `apps/wiki`, `@tuturuuu/wiki` | `wiki` | `/wiki` | `wiki.tuturuuu.com` |
+| Docs | `apps/docs-app`, `@tuturuuu/docs-app` | `docs-app` | `/docs` | `docs-app.tuturuuu.com` |
+| Slides | `apps/slides`, `@tuturuuu/slides` | `slides` | `/slides` | `slides.tuturuuu.com` |
+| Sheets | `apps/sheets`, `@tuturuuu/sheets` | `sheets` | `/sheets` | `sheets.tuturuuu.com` |
+
+The Docs identity is `docs-app` because `apps/docs` and `docs.tuturuuu.com`
+belong to developer documentation. The apex `/docs`, `/en/docs` and `/vi/docs`
+currently serve Web's Documents entry. Keep that fallback until the gateway
+binds the Docs Worker. Keep the existing `public-docs` family independent.
+The regression belongs alongside the Documents entry test in
+`apps/gateway/src/web-family.test.ts`.
+
+## Scaffold
+
+1. Create the target workspace manifest with its name, private flag and
+   scripts matching `apps/wiki/package.json`. Run `bun add` in the target
+   workspace for the dependencies used by its editor, its shared
+   `internal-api` client and the Start runtime. Commit the resulting root
+   `bun.lock` delta. Copy `tsconfig.json`, `tsconfig.cloudflare.json`,
+   `vitest.config.mts`, `src/i18n/request.ts` and `src/i18n/routing.ts`. Supply
+   matching `messages/en.json` and `messages/vi.json` keys and placeholders.
+   Copy the shared shell namespaces in `src/i18n/shell-messages/`. Adapt
+   `src/lib/server-only.test-stub.ts` and the test alias if the test uses RSC
+   modules.
+2. Copy `src/constants/common.ts`, `src/proxy.ts`, and
+   `src/app/[locale]/(auth)/verify-token/page.tsx`. Substitute the auth key
+   for `wiki` in the URL resolver, mounted session and centralized proxy.
+   Copy `src/app/api/auth/{verify-app-token,refresh-app-session}/route.ts`
+   with the same key. The shared bridge refuses these writers on an apex
+   mount. Keep the app-scoped account and login return targets consistent.
+3. Copy `src/app/[locale]/{layout,page}.tsx` for the shell and default
+   workspace entry. Put the feature pages in
+   `src/app/[locale]/(dashboard)/[wsId]/`, keeping app-specific components
+   with their routes and reusable editor components in `packages/ui`.
+   Build hrefs relative to the app root. Use locale-aware navigation, and
+   pass the locale and `withAppBase` where a shared editor builds raw links.
+4. Adapt `src/lib/wiki-api.ts` and the feature's server page loader. Resolve
+   `getSatelliteAppSessionUser('<key>')`, then forward request auth through
+   the first-party internal API client to the profile's exact Web origin.
+   Reject access before rendering and preserve 404s for missing/unreadable
+   workspaces or items. Keep data and access checks in Web. For Docs use the
+   Web documents APIs. For Slides and Sheets use the Web Office items API
+   and enforce the item kind. Keep existing share permissions and revision
+   checks. Local endpoints are reserved for app auth and build information.
+5. Copy `cloudflare/profile.ts`, `start-bridge.config.ts` and
+   `start-bridge.routes.json`, substituting the key, host, Web origin and
+   apex base from the table. Staging serves the reserved
+   `<key>.tutur3u.com` host. Production serves the two canonical mounts.
+   Generate the app's bridge wiring and fill in the same profile selection
+   as Wiki in `vite.config.mts` and `void.config.ts`.
+
+   ```bash
+   export PATH="$HOME/.bun/bin:$PATH:/usr/local/bin"
+   app=docs-app  # slides or sheets
+   node scripts/start-bridge-codemod/cli.mjs "$app" --hold --report
+   node scripts/start-bridge-codemod/cli.mjs "$app" --hold --apply
+   bun packages/start-bridge/src/codegen/cli.ts generate "apps/$app"
+   ```
+
+   Retain the generated `cloudflare/worker.ts`, `src/start-bridge/*`,
+   `src/{router.tsx,start.ts,routeTree.gen.ts}` and `src/routes/*`. Copy
+   `src/app/api/build-info/route.ts` and the app-specific
+   `cloudflare/auth-redirect.runtime.mjs` fixture before running the
+   codemod. Adapt the generated `cloudflare/native-built-worker.runtime.mjs`
+   to qualify the two profiles. The only catch-all is Start's document
+   adapter and the feature's bounded nested item route. A catch-all under
+   the workspace root can capture API requests in a Next satellite.
+
+## Registers and legacy routes
+
+- Add the key and mount to `packages/utils/src/app-mounts.ts`. Use
+  `'docs-app': '/docs'` for Docs. Register the app origins in
+  `packages/utils/src/internal-domain-entries.ts` and its local origin in
+  `packages/utils/src/portless.ts`. Update
+  `scripts/check-internal-app-auth.js` for the directory, target, proxy and
+  URL constants. Add the key to
+  `apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts` and allow it
+  explicitly on Web endpoints that take subdomain app credentials.
+- Add or replace the app entry in `packages/utils/src/launchable-apps.ts`
+  and its icon in `packages/satellite/src/components/apps-launcher-icons.ts`.
+  Wire workspace feature and permissions in
+  `apps/web/src/lib/workspace-app-access.ts` and the Web
+  `/api/v1/workspaces/[wsId]/app-access` route.
+  Use Web's `[wsId]/navigation.tsx` and `[wsId]/sidebar-apps.ts` for
+  links and aliases, and `packages/ui/src/components/ui/custom/sidebar-categories.ts`
+  for the Office category. Keep the existing `documents` sidebar preference
+  ID for Docs. Add EN and VI labels and run `bun i18n:sort`.
+- Extend `apps/web/src/lib/office-legacy-redirect.ts` with the app's legacy
+  path and an active-mount check. Map `/{wsId}/documents/**` to
+  `/docs/{wsId}/**`, `/{wsId}/office/slides/**` to `/slides/{wsId}/**` and
+  `/{wsId}/office/sheets/**` to `/sheets/{wsId}/**`. Keep the tail, encoded
+  query and app-first explicit locale. Scope compatibility redirects to
+  GET and HEAD. The existing Web UI is the rollback target before admission.
+  Retire the duplicate workspace UI after the cutover has stabilized, keeping
+  compatibility route shapes and redirects.
+- Extend the gateway's locale-root aliases in `apps/gateway/src/worker.ts`
+  and `apps/gateway/src/office-mount.test.ts`. Use distinct exact path
+  exclusions in `apps/gateway/src/mount-web-paths.ts` for any Web-owned
+  public share paths. Reserve the product's mount and public path segments
+  in `packages/utils/src/workspace-handle.ts` and its tests. A mount is
+  active only when the gateway has both its exact/nested paths and binding.
+- Regenerate the app bridge registries and the repo's route and documentation
+  inventories. Update the product decisions in `apps/docs/platform/features`
+  with the new routes and compatibility ownership. Link the route, permission
+  and share regression coverage.
+
+  ```bash
+  bun run --cwd apps/api generate
+  bun apps/web/cloudflare/generate-inventory.ts
+  bun apps/web/cloudflare/vinext/gateway-routes.ts
+  node scripts/generate-docs-inventory.js
+  ```
+
+## CI and release
+
+- Adapt `.github/workflows/wiki-cloudflare.yaml` to
+  `.github/workflows/<key>-cloudflare.yaml`. The reusable workflow is
+  `.github/workflows/native-start-app.yaml`. Keep its affected check,
+  `ready-for-ci` gating, exact-source build metadata, dry run, hash/seal,
+  emitted-Worker tests and restore tests. Copy
+  `scripts/ci/wiki-native-artifact.py` to
+  `scripts/ci/<key>-native-artifact.py` and substitute the Worker names,
+  receipt name and source SHA env. Wire the workflow in the `ci` map and
+  the `held` record in `tuturuuu.ci.ts`. Register the protected frontend
+  and policy regression in `scripts/ci/production-publication-policy.ts`
+  and `scripts/ci/production-publication-policy.test.js`.
+- Use `VITE_DOCS_APP_NATIVE_PROFILE`, `VITE_SLIDES_NATIVE_PROFILE` and
+  `VITE_SHEETS_NATIVE_PROFILE` respectively, with `staging` and `production`
+  values. Use `DOCS_APP_SOURCE_SHA`, `SLIDES_SOURCE_SHA` and
+  `SHEETS_SOURCE_SHA` for artifact sealing. For a base-bound build use
+  `TUTURUUU_BASE_PATH` with the table's apex path. An emitted artifact used
+  on both hosts derives its base per request.
+- Build runtime configuration from `NEXT_PUBLIC_APP_URL`,
+  `NEXT_PUBLIC_WEB_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL` and
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. CI reads the public
+  `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_PUBLISHABLE_KEY`,
+  `PRODUCTION_SUPABASE_URL` and `PRODUCTION_SUPABASE_PUBLISHABLE_KEY`
+  variables. Register stage callback origins in
+  `NEXT_PUBLIC_TUTURUUU_INTERNAL_APP_DOMAINS` on staging Web.
+  Provision `TUTURUUU_APP_COORDINATION_SECRET` with the matching Web stage
+  value for handoff verification. The shared auth boundary uses Supabase
+  configuration for session and MFA verification. Provision
+  `SUPABASE_SECRET_KEY` for the shared auth authority with the same custody
+  and review as the other mounted satellites.
+  The Office feature adapters receive Web API data and never need a DB
+  binding or an R2 binding to render it. The release publisher uses the
+  environment's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- Run `node scripts/check-internal-app-auth.js`, the app's
+  `routes:check`, `type-check`, `test` and the exact-head
+  `ttr resources run -- bun check:changed` gate. Require redirect tests for
+  both locales, membership denial before data rendering, share entry/reader
+  parity, full callback return URL preservation, and mounted cookie
+  isolation. In staging, check authenticated editor flows in both locales,
+  MFA, logout, denied workspaces and the expected `x-tuturuuu-runtime`
+  header.
+- Cutover needs release-authority approval for staging providers, domains,
+  DNS, routes and the explicit per-app publication decision. Capture the
+  current gateway version, routes, content and rollback routing first.
+  The cutover uses `apps/gateway/wrangler.jsonc` to add the exact and nested
+  paths to `GATEWAY_MOUNTED_PATHS` and bind `MOUNT_DOCS`, `MOUNT_SLIDES` or
+  `MOUNT_SHEETS` to its Worker. Derive
+  `NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS` using
+  `scripts/active-app-mounts.mjs` after the binding passes acceptance.
+  Register a pending Web mount there if Web and the gateway publish in
+  different steps. Verify the live list with `--live <version.json>`.
+  Follow the [native Start runbook](/build/devops/native-start-migration)
+  for artifact acceptance, activation and rollback.

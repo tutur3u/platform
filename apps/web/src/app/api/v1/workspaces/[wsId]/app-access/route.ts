@@ -52,6 +52,7 @@ export const GET = withSessionAuth<{ wsId: string }>(
             canUseMail: isExactTuturuuuDotComEmail(user.email),
             hasPermission: permissions.containsPermission,
             isAiEnabled: hasFlag('ENABLE_AI'),
+            isWikiEnabled: hasFlag('ENABLE_WIKI'),
             isShortenerEnabled:
               workspaceId === ROOT_WORKSPACE_ID ||
               hasFlag('ENABLE_LINK_SHORTENER'),

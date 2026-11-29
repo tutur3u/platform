@@ -5,8 +5,7 @@ description: "Workspace knowledge base with Markdown pages, spaces, permissions,
 audience: users
 ---
 
-Tuturuuu Wiki is the workspace knowledge base in `apps/web` under
-`/{locale}/{wsId}/wiki`. A workspace holds **spaces**; each space holds a
+Tuturuuu Wiki is the workspace knowledge base. A workspace holds **spaces**; each space holds a
 nested **page tree**. Pages are written in Markdown and rendered with the shared
 renderer in `packages/ui` (`@tuturuuu/ui/wiki/wiki-markdown`), so Wiki and
 Tuturuuu Docs render the same way.
@@ -31,6 +30,25 @@ Regression coverage: the Playwright journeys `apps/web/e2e/wiki-authoring.noauth
 `wiki-links-search.noauth.spec.ts` (wikilinks, backlinks, search),
 `wiki-permissions.noauth.spec.ts` (members, invited guests, strangers) and
 `wiki-edufest-prep.noauth.spec.ts` (workshop preparation gate).
+
+## Workspace delivery
+
+The Wiki satellite serves the workspace home, spaces, reader, editor and
+history at `https://tuturuuu.com/wiki/{locale?}/{wsId}/…`. The workspace page
+requires a signed-in member and the workspace's `ENABLE_WIKI` flag. Missing,
+disabled and non-member workspaces return 404 on the satellite. The Web API
+continues to decide space visibility, edit and management permissions.
+
+Once the gateway admits Wiki, a GET or HEAD at `/{locale?}/{wsId}/wiki/…`
+redirects to the satellite with HTTP 308. The locale moves after `/wiki`, and
+the page path, view suffix and query carry through. Until activation, Web serves
+the legacy workspace URL. Gateway mount and redirect tests cover both paths.
+
+Public sharing stays in Web at `/{locale}/wiki/s` and
+`/{locale}/wiki/p/{space-ref}/…`. Web also serves the locale-free public URLs
+and the EduFest prep route. The public reader's grant cookie stays scoped to
+its reader path. The signed-in Wiki Worker shares the apex account session.
+See [Office satellites](/build/devops/office-satellites).
 
 ## Data and authorization
 

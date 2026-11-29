@@ -254,6 +254,7 @@
                   "build/devops/active-runtime",
                   "build/devops/standalone-api",
                   "build/devops/native-start-migration",
+                  "build/devops/office-satellites",
                   "build/devops/serving-workers-publication",
                   "build/devops/production-auto-publish-reconciler",
                   "build/devops/wave1-cutover-packets",
@@ -728,6 +729,7 @@
                   "reference/repository/routes/web-5",
                   "reference/repository/routes/web-6",
                   "reference/repository/routes/whiteboards",
+                  "reference/repository/routes/wiki",
                   "reference/repository/routes/workspace",
                   "reference/repository/routes/workspace-domains",
                   "reference/repository/routes/workspace-secrets",
@@ -739,7 +741,9 @@
           },
           {
             "group": "Smart Scheduling API",
-            "pages": ["platform/features/smart-scheduling/api-reference"]
+            "pages": [
+              "platform/features/smart-scheduling/api-reference"
+            ]
           }
         ]
       },
@@ -769,7 +773,9 @@
               "learn/overview",
               {
                 "group": "Examples",
-                "pages": ["learn/examples/overview"]
+                "pages": [
+                  "learn/examples/overview"
+                ]
               },
               {
                 "group": "Workshops",

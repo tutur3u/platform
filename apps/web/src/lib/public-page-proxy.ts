@@ -1,4 +1,5 @@
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import { getLegacyWikiRedirect } from './office-legacy-redirect';
 import { proxyRoadmapPublicRequest } from './roadmap-public-proxy';
 import { publicWikiRoutePattern } from './wiki/public-share-policy';
 
@@ -8,5 +9,10 @@ export async function proxyPublicPageRequest(request: NextRequest) {
       await import('./wiki/public-share-proxy');
     return handlePublicWikiRequest(request);
   }
+  const wikiLocation = getLegacyWikiRedirect(
+    new URL(request.nextUrl.href),
+    request.method
+  );
+  if (wikiLocation) return NextResponse.redirect(wikiLocation, 308);
   return proxyRoadmapPublicRequest(request);
 }

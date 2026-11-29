@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   attachSupabaseAuthUser,
@@ -169,6 +170,27 @@ const CLI_MUTATION_RATE_LIMIT = { windowMs: 60_000, maxRequests: 120 };
  */
 async function resolveWikiActor(req: Request, routeParams: WorkspaceParams) {
   const bearer = getBearerAppCoordinationToken(req);
+  const wikiRequest = bearer
+    ? {
+        headers: new Headers({ authorization: `Bearer ${bearer}` }),
+        url: req.url,
+      }
+    : req;
+  if (
+    getAppSessionClaimsFromRequest(req, { targetApp: 'wiki' }) &&
+    getAppSessionClaimsFromRequest(wikiRequest, { targetApp: 'wiki' })
+  ) {
+    const { resolveSessionAuthContext } = await import('@/lib/api-auth');
+    const session = await resolveSessionAuthContext(wikiRequest, {
+      allowAppSessionAuth: { targetApp: 'wiki' },
+    });
+    if (!session.ok) throw new WikiHttpError(401, 'Unauthorized');
+    return {
+      user: session.user,
+      supabase: session.supabase,
+      principal: { id: session.user.id, email: session.user.email ?? null },
+    };
+  }
   if (bearer) {
     const verification = await verifyConfiguredAppSessionRequest(
       {

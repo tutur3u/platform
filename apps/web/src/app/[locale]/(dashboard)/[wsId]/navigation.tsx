@@ -1,3 +1,4 @@
+import { isAppMounted } from '@tuturuuu/utils/app-mounts';
 import {
   getLaunchableApp,
   resolveLaunchableAppUrl,
@@ -312,8 +313,12 @@ export async function WorkspaceNavigationLinks({
           {
             id: 'wiki',
             title: t('wiki.nav_title'),
-            href: `/${personalOrWsId}/wiki`,
-            aliases: [`/${personalOrWsId}/wiki/*`],
+            href: isAppMounted('wiki')
+              ? `/wiki/${personalOrWsId === 'p' || personalOrWsId === 's' ? 'en/' : ''}${personalOrWsId}`
+              : `/${personalOrWsId}/wiki`,
+            aliases: [`/${personalOrWsId}/wiki/*`, `/wiki/${personalOrWsId}/*`],
+            external: isAppMounted('wiki'),
+            appSlug: 'wiki',
             icon: createDashboardNavigationIcon('BookOpenCheck', 'h-5 w-5'),
             children: [],
             experimental: 'beta',

@@ -1,4 +1,8 @@
-import { APEX_MIGRATION_ACTIVE, getAppProductionBaseUrl } from './app-mounts';
+import {
+  APEX_MIGRATION_ACTIVE,
+  getAppProductionBaseUrl,
+  isAppMounted,
+} from './app-mounts';
 import { toWorkspaceSlug } from './constants';
 import { getTuturuuuPortlessAppOrigin } from './portless';
 
@@ -55,6 +59,19 @@ const meetWorkspacePath: LaunchableAppWorkspacePathResolver = (workspace) =>
   })}`;
 
 export const LAUNCHABLE_APPS = [
+  {
+    aliases: ['Knowledge base', 'Handbook'],
+    appRoot: 'apps/wiki',
+    category: 'productivity',
+    defaultPath: '/personal',
+    localhostOrigin: 'http://localhost:7847',
+    packageName: '@tuturuuu/wiki',
+    portlessApp: 'wiki',
+    productionUrl: 'https://wiki.tuturuuu.com',
+    slug: 'wiki',
+    title: 'Wiki',
+    workspacePathResolver: workspaceRootPath,
+  },
   {
     aliases: ['Tuturuuu', 'Dashboard', 'Workspace'],
     appRoot: 'apps/web',
@@ -637,8 +654,19 @@ export function resolveLaunchableAppUrl({
   workspace?: LaunchableWorkspace | null;
   workspacePathResolver?: LaunchableAppWorkspacePathResolver;
 }) {
+  const resolvedEnvironment =
+    environment === 'auto' ? getAutoEnvironment(currentOrigin) : environment;
+  const legacyWiki =
+    app.slug === 'wiki' &&
+    resolvedEnvironment === 'production' &&
+    !isAppMounted('wiki');
   const url = new URL(
-    getLaunchableAppOrigin(app, { currentOrigin, environment })
+    legacyWiki
+      ? 'https://tuturuuu.com'
+      : getLaunchableAppOrigin(app, {
+          currentOrigin,
+          environment: resolvedEnvironment,
+        })
   );
   const resolvedPath = resolveLaunchableAppPath({
     app,
@@ -646,9 +674,9 @@ export function resolveLaunchableAppUrl({
     workspace,
     workspacePathResolver,
   });
-
-  url.pathname =
-    resolvedPath === '/'
+  url.pathname = legacyWiki
+    ? `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}/wiki`
+    : resolvedPath === '/'
       ? trimTrailingSlashes(url.pathname) || '/'
       : `${trimTrailingSlashes(url.pathname)}${resolvedPath}`;
 

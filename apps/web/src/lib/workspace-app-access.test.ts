@@ -15,6 +15,7 @@ function available(
       hasPermission: (permission) => grants.includes(permission),
       isAiEnabled: false,
       isShortenerEnabled: false,
+      isWikiEnabled: false,
       ...policy,
     },
     tiers
@@ -29,6 +30,7 @@ describe('workspace app availability', () => {
         hasPermission: () => true,
         isAiEnabled: true,
         isShortenerEnabled: true,
+        isWikiEnabled: true,
       })
     ).toEqual(LAUNCHABLE_APPS.map(({ slug }) => slug));
   });
@@ -49,6 +51,7 @@ describe('workspace app availability', () => {
       'mail',
       'shortener',
       'tasks',
+      'wiki',
     ]) {
       expect(available([])).not.toContain(slug);
     }

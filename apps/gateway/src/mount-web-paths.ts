@@ -6,6 +6,9 @@
 export const WEB_OWNED_MOUNT_SUBPATHS: readonly string[] = [
   // Publicly shared AI chat pages, linked from Web and Rewise.
   '/ai/chats',
+  // Capability exchange and public Wiki reader share Web's cookie scope.
+  '/wiki/p',
+  '/wiki/s',
 ];
 
 const UNRESERVED = /^[A-Za-z0-9._~-]$/u;

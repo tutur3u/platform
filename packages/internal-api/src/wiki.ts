@@ -187,6 +187,8 @@ export function workspaceWiki(
   }
 
   return {
+    getWorkspaceContext: () =>
+      json<{ ws_id: string; can_create: boolean }>('/context'),
     listSpaces: () => json<{ spaces: WikiSpaceSummary[] }>('/spaces'),
     getSpace: (space: string) =>
       json<{ space: WikiSpaceSummary; pages: WikiPageSummary[] }>(

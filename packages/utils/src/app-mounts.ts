@@ -54,6 +54,7 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   tools: '/tools',
   track: '/track',
   whiteboards: '/whiteboards',
+  wiki: '/wiki',
   workspace: '/workspace',
   worlds: '/worlds',
 } as const;

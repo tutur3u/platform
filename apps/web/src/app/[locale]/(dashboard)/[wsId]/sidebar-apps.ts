@@ -90,6 +90,7 @@ export function createSidebarAppLinks(
     canUseMail: isMailUser,
     hasPermission: (permission) => !withoutPermission(permission),
     isAiEnabled: hasSecret('ENABLE_AI', 'true'),
+    isWikiEnabled: hasSecret('ENABLE_WIKI', 'true'),
     isShortenerEnabled:
       resolvedWorkspaceId === rootWorkspaceId ||
       hasSecret('ENABLE_LINK_SHORTENER', 'true'),

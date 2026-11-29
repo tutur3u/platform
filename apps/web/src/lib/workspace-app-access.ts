@@ -10,12 +10,14 @@ export function getDisabledWorkspaceApps({
   hasPermission,
   isAiEnabled,
   isShortenerEnabled,
+  isWikiEnabled,
 }: {
   aiOnly: boolean;
   canUseMail: boolean;
   hasPermission: (permission: PermissionId) => boolean;
   isAiEnabled: boolean;
   isShortenerEnabled: boolean;
+  isWikiEnabled: boolean;
 }): ReadonlySet<LaunchableAppSlug> {
   const disabled = new Set<LaunchableAppSlug>();
   if (aiOnly) {
@@ -48,6 +50,7 @@ export function getDisabledWorkspaceApps({
   if (!canUseMail) disabled.add('mail');
   if (!isAiEnabled || !hasPermission('ai_lab')) disabled.add('ai');
   if (!isShortenerEnabled) disabled.add('shortener');
+  if (aiOnly || !isWikiEnabled) disabled.add('wiki');
   return disabled;
 }
 

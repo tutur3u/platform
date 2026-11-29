@@ -59,6 +59,7 @@ const APP_ICONS: Partial<Record<LaunchableApp['slug'], LucideIcon>> = {
   tools: QrCode,
   track: History,
   whiteboards: PencilRuler,
+  wiki: BookOpen,
 };
 
 export function getAppLauncherIcon(app: LaunchableApp): LucideIcon {

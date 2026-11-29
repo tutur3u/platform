@@ -29,6 +29,9 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'mira',
   'onboarding',
   'personal',
+  // Wiki's public reader and share entry own the locale-free paths.
+  'p',
+  's',
   // Apps mounted, or planned to mount, at tuturuuu.com/<path>.
   'admin',
   'ai',
@@ -61,8 +64,10 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'playground',
   'products',
   'rewise',
+  'sheets',
   'roadmap',
   'shortener',
+  'slides',
   'store',
   'storefront',
   'tasks',
@@ -70,6 +75,7 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'tools',
   'track',
   'whiteboards',
+  'wiki',
   'workspace',
   'worlds',
 ];

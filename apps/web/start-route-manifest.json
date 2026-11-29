@@ -7302,6 +7302,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/wiki/context",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/context/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/wiki/recent",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wiki/recent/route.ts",
       "category": "api",
