@@ -48,7 +48,6 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   nova: '/nova',
   pay: '/pay',
   playground: '/playground',
-  rewise: '/rewise',
   storefront: '/storefront',
   tasks: '/tasks',
   teach: '/teach',

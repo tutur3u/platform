@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -18,6 +18,16 @@ const SCRIPT = fileURLToPath(
   new URL('./active-app-mounts.mjs', import.meta.url)
 );
 const registry = await import('../packages/utils/src/app-mounts.ts');
+// Renamed apps (apps/gateway/src/renamed-app-redirect.ts) redirect their
+// legacy host to another product's address and have no mount of their own.
+const RENAMED_APPS = new Set(
+  [
+    ...readFileSync(
+      new URL('../apps/gateway/src/renamed-app-redirect.ts', import.meta.url),
+      'utf8'
+    ).matchAll(/\['([a-z][a-z0-9-]*)', '\/[a-z]/gu),
+  ].map((match) => match[1])
+);
 const config = (paths) => ({ vars: { GATEWAY_MOUNTED_PATHS: paths } });
 
 test('parses the committed JSONC inventory', () => {
@@ -178,6 +188,10 @@ test('every candidate legacy redirect has a binding to its mounted Worker', () =
     ['storefronts', 'storefront'],
   ]);
   for (const host of redirect.vars.SUBDOMAIN_REDIRECT_APPS.split(',')) {
+    if (RENAMED_APPS.has(host)) {
+      assert.equal(registry.getAppBasePath(host), null, `${host} is mounted`);
+      continue;
+    }
     const base = registry.getAppBasePath(aliasApps.get(host) ?? host);
     assert.ok(bases.has(base), `Missing gateway mount for ${host}`);
     const upstream = gateway.services.find(
@@ -188,5 +202,29 @@ test('every candidate legacy redirect has a binding to its mounted Worker', () =
     );
     assert.ok(upstream && legacy, `Missing service binding for ${host}`);
     assert.equal(legacy.service, upstream.service);
+  }
+});
+
+test('renamed apps keep their legacy host binding but no mount', () => {
+  assert.deepEqual([...RENAMED_APPS], ['rewise']);
+  const gateway = readCommittedConfig(true);
+  const redirect = readRedirectConfig(true);
+  for (const app of RENAMED_APPS) {
+    assert.ok(
+      redirect.vars.SUBDOMAIN_REDIRECT_APPS.split(',').includes(app),
+      `${app} is not a candidate legacy redirect`
+    );
+    assert.ok(
+      redirect.services.some(
+        (entry) => entry.binding === `APP_${app.toUpperCase()}`
+      ),
+      `${app} lost its legacy binding`
+    );
+    assert.ok(
+      !gateway.services.some(
+        (entry) => entry.binding === `MOUNT_${app.toUpperCase()}`
+      ),
+      `${app} is still mounted on the gateway`
+    );
   }
 });

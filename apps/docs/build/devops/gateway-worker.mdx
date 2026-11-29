@@ -497,12 +497,22 @@ custom domain to the redirect Worker. Capture the prior attachment first.
   native collaboration endpoints for mobile clients.
 - An unlisted app is served through its binding without redirecting, so the
   hostname can be attached before the redirect is switched on.
+- A renamed app (`RENAMED_APP_DESTINATIONS` in
+  `apps/gateway/src/renamed-app-redirect.ts`) has no mount of its own. Rewise
+  is Mira, so a listed `rewise.tuturuuu.com` answers navigations with `301` to
+  `tuturuuu.com/mira`, or `/vi/mira` for a Vietnamese path. The old path and
+  query are dropped because Mira has no equivalent page. Machine paths and other
+  requests still reach `APP_REWISE` while it is bound. Once the Rewise Worker
+  is retired and the binding removed, they answer `410 Gone`, and the host
+  keeps redirecting navigations. `renamed-app-redirect.test.ts` covers both
+  states.
 
 ### Apex migration status
 
 | Surface | Candidate | Acceptance required |
 | --- | --- | --- |
-| Drive, Chat, AI Studio, CMS, Forms, Git, Mind, Storefront, Rewise and Workspace | Gateway mount and legacy redirect | Mounted sign-in, locale, deep link, asset and legacy callback |
+| Drive, Chat, AI Studio, CMS, Forms, Git, Mind, Storefront and Workspace | Gateway mount and legacy redirect | Mounted sign-in, locale, deep link, asset and legacy callback |
+| Rewise | Renamed to Mira; legacy redirect only, no mount | Navigation `301` to `/mira`, machine-path passthrough while `APP_REWISE` is bound, `410` after retirement |
 | External and Playground | Gateway mount and legacy redirect | Public navigation, assets and app-specific fetches. Excluded from the Web session callback list |
 | Inventory, Pay, Track and Hive | Gateway mount and legacy redirect | Exact production-profile artifact, path-scoped cookies and signed-in smoke |
 | Tasks, Finance, Calendar, Mail, Meet, Contacts, Admin, Learn, Teach, Tools and Nova | Legacy redirects for existing mounts | Signed-in smoke where supported and legacy machine-path passthrough. Tools is public |

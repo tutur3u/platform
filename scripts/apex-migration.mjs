@@ -8,7 +8,6 @@ export const APEX_MIGRATION = {
     git: 'tuturuuu-git',
     mind: 'tuturuuu-mind',
     storefront: 'tuturuuu-storefront-wave1',
-    rewise: 'tuturuuu-rewise',
     external: 'tuturuuu-external',
     playground: 'tuturuuu-playground',
     workspace: 'tuturuuu-workspace',

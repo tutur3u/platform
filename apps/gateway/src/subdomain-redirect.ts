@@ -1,5 +1,9 @@
 import { getAppBasePath } from '../../../packages/utils/src/app-mounts';
 import { decideOneOriginRequest } from '../../../packages/utils/src/one-origin-routing';
+import {
+  handleRenamedAppRequest,
+  RENAMED_APP_DESTINATIONS,
+} from './renamed-app-redirect';
 
 /** A Worker service binding. */
 interface ServiceBinding {
@@ -92,12 +96,16 @@ export function subdomainApp(url: URL, env: SubdomainRedirectEnv) {
   if (!host.endsWith(`.${shared}`)) return null;
   const app = host.slice(0, -(shared.length + 1));
   if (!APP_LABEL.test(app)) return null;
-  const binding = env[`APP_${app.replace(/-/gu, '_').toUpperCase()}`];
-  return binding &&
-    typeof binding === 'object' &&
-    typeof binding.fetch === 'function'
-    ? { app, shared, binding }
-    : null;
+  const candidate = env[`APP_${app.replace(/-/gu, '_').toUpperCase()}`];
+  const binding =
+    candidate &&
+    typeof candidate === 'object' &&
+    typeof candidate.fetch === 'function'
+      ? candidate
+      : null;
+  // A renamed app's host stays served after its Worker is retired.
+  if (!binding && !RENAMED_APP_DESTINATIONS.has(app)) return null;
+  return { app, shared, binding };
 }
 
 /**
@@ -117,6 +125,18 @@ export async function handleSubdomainRedirect(
     .split(',')
     .map((entry) => entry.trim().toLowerCase())
     .includes(target.app);
+  const renamedDestination = RENAMED_APP_DESTINATIONS.get(target.app);
+  if (listed && renamedDestination) {
+    return handleRenamedAppRequest(request, {
+      destination: renamedDestination,
+      shared: target.shared,
+      binding: target.binding,
+      machinePaths: [
+        ...MACHINE_PATHS,
+        ...(APP_MACHINE_PATHS.get(target.app) ?? []),
+      ],
+    });
+  }
   if (listed && target.app !== 'mastermind') {
     const registryApp = LEGACY_MOUNT_APPS.get(target.app) ?? target.app;
     const basePath =
@@ -156,5 +176,7 @@ export async function handleSubdomainRedirect(
       return response;
     }
   }
-  return target.binding.fetch(request);
+  return target.binding
+    ? target.binding.fetch(request)
+    : plain(404, 'Not Found');
 }
