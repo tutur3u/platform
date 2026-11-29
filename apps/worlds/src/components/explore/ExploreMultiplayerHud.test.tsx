@@ -146,3 +146,41 @@ describe('ExploreHallMap on narrow screens', () => {
     expect(list?.querySelectorAll(':scope > li > button')).toHaveLength(55);
   });
 });
+
+it('keeps hall avatar markers free of role and outfit captions', () => {
+  const self = {
+    ...joined.self,
+    role: 'Fixture host',
+    outfit: 'Fixture jacket',
+  };
+  const peer = {
+    id: 'p1',
+    x: 20,
+    z: 31,
+    role: 'Fixture visitor',
+    outfit: 'Fixture hat',
+  };
+  const view = renderForTest(
+    <ExploreHallMap
+      t={createWorldsTranslator('en')}
+      matchedIds={null}
+      selectedId={null}
+      onSelect={() => {}}
+      self={self}
+      peers={[peer]}
+    />
+  );
+  cleanup = view.unmount;
+
+  const markers = [
+    ...view.container.querySelectorAll('[role="img"][data-marker]'),
+  ];
+  expect(markers.map((marker) => marker.getAttribute('data-marker'))).toEqual([
+    'peer',
+    'self',
+  ]);
+  expect(markers.map((marker) => marker.textContent)).toEqual(['', '']);
+  const visibleCopy = view.container.textContent;
+  for (const caption of [self.role, self.outfit, peer.role, peer.outfit])
+    expect(visibleCopy).not.toContain(caption);
+});

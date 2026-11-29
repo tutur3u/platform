@@ -7,7 +7,11 @@ import {
   verifyRoomAdmission,
 } from './admission.ts';
 import { createWorldRoom, type RoomEvent, type RoomSocket } from './room.ts';
-import { MAX_FRAMES_PER_SECOND, ROOM_CAPACITY } from './room-state.ts';
+import {
+  MAX_FRAME_BYTES,
+  MAX_FRAMES_PER_SECOND,
+  ROOM_CAPACITY,
+} from './room-state.ts';
 
 const secret = 'synthetic-fixture-secret-not-used-by-any-service';
 const scope = { worldId: 'test-world', revision: 'test-r1', shard: 0 };
@@ -394,4 +398,186 @@ test('rejects unsupported emote and malformed frames after hibernation', async (
       ['ready']
     );
   }
+});
+
+async function joinFixtureRoom(
+  f: ReturnType<typeof fixture>,
+  room: ReturnType<ReturnType<typeof fixture>['wake']>,
+  actor: string
+) {
+  assert.equal((await room.fetch(f.request(await f.mint(actor)))).status, 200);
+  const socket = f.sockets.at(-1);
+  const ready = socket?.events[0];
+  assert.ok(socket && ready?.type === 'ready');
+  return { socket, ready };
+}
+
+test('keeps free text out of presence broadcasts', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: observer } = await joinFixtureRoom(f, room, 'observer');
+  const { socket, ready } = await joinFixtureRoom(f, room, 'sender');
+  observer.events.length = 0;
+  f.advance(250);
+
+  await room.webSocketMessage(
+    socket,
+    JSON.stringify({ type: 'move', x: 1, z: 0, text: 'fixture message' })
+  );
+
+  assert.equal(socket.code, 1008);
+  assert.deepEqual(socket.events, [ready]);
+  assert.deepEqual(observer.events, [{ type: 'leave', id: ready.self.id }]);
+});
+
+test('rejects an unknown preset ID without sending a bubble to peers', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: observer } = await joinFixtureRoom(f, room, 'observer');
+  const { socket, ready } = await joinFixtureRoom(f, room, 'sender');
+  observer.events.length = 0;
+
+  await room.webSocketMessage(
+    socket,
+    JSON.stringify({ type: 'emote', presetId: 'fixture-unknown-preset' })
+  );
+
+  assert.equal(socket.code, 1008);
+  assert.deepEqual(socket.events, [ready]);
+  assert.deepEqual(observer.events, [{ type: 'leave', id: ready.self.id }]);
+});
+
+test('does not let an attendee change another attendee through a mute frame', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: target, ready } = await joinFixtureRoom(f, room, 'target');
+  const { socket: sender } = await joinFixtureRoom(f, room, 'sender');
+  target.events.length = 0;
+  f.advance(250);
+
+  await room.webSocketMessage(
+    sender,
+    JSON.stringify({ type: 'mute', peerId: ready.self.id, muted: true })
+  );
+
+  assert.equal(sender.code, 1008);
+  assert.equal(target.readyState, 1);
+  assert.deepEqual(
+    target.events.map(({ type }) => type),
+    ['leave']
+  );
+  await room.webSocketMessage(target, '{"type":"move","x":1,"z":0}');
+  assert.deepEqual(target.events.at(-1), {
+    type: 'position',
+    self: { ...ready.self, x: 1 },
+  });
+});
+
+test('accepts a movement frame at the byte limit and rejects one byte more', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket, ready } = await joinFixtureRoom(f, room, 'sender');
+  const frame = '{"type":"move","x":1,"z":0}'.padEnd(MAX_FRAME_BYTES, ' ');
+  f.advance(250);
+
+  await room.webSocketMessage(socket, frame);
+  assert.deepEqual(socket.events.at(-1), {
+    type: 'position',
+    self: { ...ready.self, x: 1 },
+  });
+  await room.webSocketMessage(socket, frame + ' ');
+  assert.equal(socket.code, 1008);
+  assert.equal(socket.events.length, 2);
+});
+
+test('rejects boolean coordinates even when coercion would allow the move', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket, ready } = await joinFixtureRoom(f, room, 'sender');
+  f.advance(250);
+
+  await room.webSocketMessage(socket, '{"type":"move","x":true,"z":0}');
+
+  assert.equal(socket.code, 1008);
+  assert.deepEqual(socket.events, [ready]);
+});
+
+test('rejects signed admission for another shard after the room is bound', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket, ready } = await joinFixtureRoom(f, room, 'observer');
+  const otherShard = await f.mint('visitor', { ...scope, shard: 1 });
+  assert.ok(otherShard);
+
+  assert.equal((await room.fetch(f.request(otherShard))).status, 403);
+  assert.equal(f.sockets.length, 1);
+  assert.deepEqual(socket.events, [ready]);
+});
+
+test('counts frames per connection and refills the window at one second', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: first } = await joinFixtureRoom(f, room, 'first');
+  const { socket: second } = await joinFixtureRoom(f, room, 'second');
+  const frame = '{"type":"move","x":0,"z":0}';
+  for (let i = 0; i < MAX_FRAMES_PER_SECOND; i += 1)
+    await room.webSocketMessage(first, frame);
+  assert.equal(first.readyState, 1);
+
+  f.advance(999);
+  await room.webSocketMessage(second, frame);
+  assert.equal(second.events.at(-1)?.type, 'position');
+
+  f.advance(1);
+  await room.webSocketMessage(first, frame);
+  assert.equal(first.readyState, 1);
+  assert.equal(
+    first.events.filter(({ type }) => type === 'position').length,
+    MAX_FRAMES_PER_SECOND + 1
+  );
+});
+
+test('fans out a full room move once per peer and acknowledges the sender once', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket, ready } = await joinFixtureRoom(f, room, 'mover');
+  for (let i = 1; i < ROOM_CAPACITY; i += 1)
+    await joinFixtureRoom(f, room, `peer-${i}`);
+  for (const peer of f.sockets) peer.events.length = 0;
+  f.advance(250);
+
+  await room.webSocketMessage(socket, '{"type":"move","x":1,"z":0}');
+
+  const position = { ...ready.self, x: 1 };
+  assert.deepEqual(socket.events, [{ type: 'position', self: position }]);
+  const observers = f.sockets.slice(1);
+  assert.equal(observers.length, ROOM_CAPACITY - 1);
+  for (const observer of observers)
+    assert.deepEqual(observer.events, [{ type: 'peer', peer: position }]);
+});
+
+test('ignores stale departure callbacks after an attendee reconnects', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: observer, ready: observing } = await joinFixtureRoom(
+    f,
+    room,
+    'observer'
+  );
+  const old = await joinFixtureRoom(f, room, 'attendee');
+  observer.events.length = 0;
+
+  await room.webSocketError(old.socket);
+  const woke = f.wake();
+  const current = await joinFixtureRoom(f, woke, 'attendee');
+  await woke.webSocketClose(old.socket, 1000, 'Closed');
+  await woke.webSocketError(old.socket);
+
+  assert.notEqual(current.ready.self.id, old.ready.self.id);
+  assert.deepEqual(current.ready.peers, [observing.self]);
+  assert.equal(current.socket.readyState, 1);
+  assert.deepEqual(observer.events, [
+    { type: 'leave', id: old.ready.self.id },
+    { type: 'peer', peer: current.ready.self },
+  ]);
 });
