@@ -97,9 +97,12 @@ describe('WikiPageComments', () => {
     expect(screen.getByText('Unknown member')).toBeTruthy();
     expect(screen.getAllByText('2 hours ago')).toHaveLength(2);
     expect(screen.getByText('Resolved')).toBeTruthy();
-    const [body] = screen.getAllByTestId('comment-body');
-    expect(body.getAttribute('data-variant')).toBe('compact');
-    expect(body?.dataset.prefixes).toContain('/wiki/spaces/guide/assets/');
+    const bodies = screen.getAllByTestId('comment-body');
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body.getAttribute('data-variant')).toBe('compact');
+      expect(body.dataset.prefixes).toContain('/wiki/spaces/guide/assets/');
+    }
     // A reader-only member sees no actions on other people's comments.
     expect(screen.queryByLabelText('Comment actions')).toBeNull();
   });
