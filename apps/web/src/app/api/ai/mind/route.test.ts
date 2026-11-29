@@ -178,7 +178,7 @@ describe('Web Mind AI route', () => {
     expect(mocks.streamText).toHaveBeenCalledWith(
       expect.objectContaining({
         maxOutputTokens: 512,
-        reasoning: 'none',
+        reasoning: 'minimal',
         providerOptions: {
           google: { thinkingConfig: { includeThoughts: false } },
         },
