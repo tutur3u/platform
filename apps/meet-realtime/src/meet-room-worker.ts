@@ -32,8 +32,9 @@ export async function meetRoomRequest(
   if (!token) return new Response('Unauthorized', { status: 401 });
 
   if (
-    token.scopes.includes(MEET_EXTERNAL_CLASS_SCOPE) &&
-    url.pathname !== '/room-service'
+    url.pathname === '/room-service'
+      ? !token.scopes.includes('meet:server')
+      : token.scopes.includes(MEET_EXTERNAL_CLASS_SCOPE)
   ) {
     return new Response('Forbidden', { status: 403 });
   }

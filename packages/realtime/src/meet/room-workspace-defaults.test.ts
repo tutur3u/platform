@@ -8,6 +8,7 @@ import {
 } from './room';
 import {
   MEET_WORKSPACE_ROOM_DEFAULT_KEYS,
+  meetRoomDefaultsTokenSchema,
   meetWorkspaceRoomDefaultsSchema,
 } from './room-defaults-schema';
 import { meetRoomSettingsPatchSchema } from './room-options';
@@ -38,6 +39,15 @@ const apply = (
 ) => applyWorkspaceRoomDefaults(state, token, notesEligible, now);
 
 describe('workspace room defaults schema', () => {
+  it('requires a decimal revision in the realtime token', () => {
+    for (const revision of ['', 'r1', '-1', '1.0', '1e2', ' 1 ', '0x10']) {
+      expect(
+        meetRoomDefaultsTokenSchema.safeParse({ revision, settings: {} })
+          .success
+      ).toBe(false);
+    }
+  });
+
   it('only holds fields the host room settings already accept', () => {
     const roomKeys = Object.keys(meetRoomSettingsPatchSchema.shape);
     for (const key of MEET_WORKSPACE_ROOM_DEFAULT_KEYS)
@@ -46,6 +56,7 @@ describe('workspace room defaults schema', () => {
       { mediaOverrides: {} },
       { admissionClosed: true },
       { eventMode: true },
+      { participantNavigation: true },
     ])
       expect(
         meetWorkspaceRoomDefaultsSchema.safeParse(perMeeting).success
@@ -58,6 +69,32 @@ describe('workspace room defaults schema', () => {
 });
 
 describe('room settings resolution', () => {
+  it('compares large revisions without rounding and recognizes equal numeric revisions', () => {
+    const state = apply(
+      createMeetRoomSnapshot(),
+      hostToken({
+        revision: '9007199254740992',
+        settings: { micsLocked: false },
+      })
+    ).state;
+    const next = apply(
+      state,
+      hostToken({
+        revision: '9007199254740993',
+        settings: { micsLocked: true },
+      })
+    ).state;
+    expect(next.settings?.micsLocked).toBe(true);
+    for (const revision of ['9007199254740992', '09007199254740993']) {
+      const result = apply(
+        next,
+        hostToken({ revision, settings: { micsLocked: false } })
+      );
+      expect(result.state).toBe(next);
+      expect(result.broadcast).toEqual([]);
+    }
+  });
+
   it('keeps the platform default when the workspace sets nothing', () => {
     const state = createMeetRoomSnapshot();
     const result = apply(state, hostToken());
@@ -69,18 +106,24 @@ describe('room settings resolution', () => {
     const result = apply(
       createMeetRoomSnapshot(),
       hostToken({
-        revision: 'r1',
-        settings: { skipLobby: true, micsLocked: true, shareNotes: true },
+        revision: '1',
+        settings: {
+          skipLobby: true,
+          micsLocked: true,
+          navigationAutoAccept: false,
+          shareNotes: true,
+        },
       })
     );
     expect(result.state.settings).toEqual({
       shareNotes: true,
       skipLobby: true,
       micsLocked: true,
+      navigationAutoAccept: false,
     });
     expect(result.state.settingsDefaults).toEqual({
-      revision: 'r1',
-      keys: ['skipLobby', 'micsLocked', 'shareNotes'],
+      revision: '1',
+      keys: ['skipLobby', 'micsLocked', 'navigationAutoAccept', 'shareNotes'],
     });
     expect(result.broadcast).toContainEqual(
       expect.objectContaining({ type: 'room.settings' })
@@ -89,7 +132,7 @@ describe('room settings resolution', () => {
     expect(
       apply(
         result.state,
-        hostToken({ revision: 'r1', settings: { skipLobby: false } })
+        hostToken({ revision: '1', settings: { skipLobby: false } })
       ).state
     ).toBe(result.state);
   });
@@ -98,7 +141,7 @@ describe('room settings resolution', () => {
     const first = apply(
       createMeetRoomSnapshot(),
       hostToken({
-        revision: 'r1',
+        revision: '1',
         settings: { skipLobby: true, micsLocked: true },
       })
     ).state;
@@ -117,7 +160,7 @@ describe('room settings resolution', () => {
     const next = apply(
       overridden,
       hostToken({
-        revision: 'r2',
+        revision: '2',
         settings: { skipLobby: false, micsLocked: true },
       })
     ).state;
@@ -131,16 +174,13 @@ describe('room settings resolution', () => {
     const first = apply(
       createMeetRoomSnapshot(),
       hostToken({
-        revision: 'r1',
+        revision: '1',
         settings: { saveChat: true, shareNotes: true },
       })
     ).state;
-    const next = apply(
-      first,
-      hostToken({ revision: 'r2', settings: {} })
-    ).state;
+    const next = apply(first, hostToken({ revision: '2', settings: {} })).state;
     expect(next.settings).toEqual({ shareNotes: false });
-    expect(next.settingsDefaults).toEqual({ revision: 'r2', keys: [] });
+    expect(next.settingsDefaults).toEqual({ revision: '2', keys: [] });
   });
 
   it('treats presets a room held before defaults existed as chosen', () => {
@@ -151,7 +191,7 @@ describe('room settings resolution', () => {
     const next = apply(
       legacy,
       hostToken({
-        revision: 'r1',
+        revision: '1',
         settings: { skipLobby: true, shareNotes: true },
       })
     ).state;
@@ -167,7 +207,7 @@ describe('room settings resolution', () => {
     };
     const limited = apply(
       createMeetRoomSnapshot(),
-      hostToken({ revision: 'r1', settings }, { maxParticipants: 20 }),
+      hostToken({ revision: '1', settings }, { maxParticipants: 20 }),
       false
     ).state;
     expect(limited.settings).toEqual({
@@ -176,14 +216,14 @@ describe('room settings resolution', () => {
     });
     const noCapacity = apply(
       createMeetRoomSnapshot(),
-      hostToken({ revision: 'r1', settings: { maxParticipants: 10 } }, {})
+      hostToken({ revision: '1', settings: { maxParticipants: 10 } }, {})
     ).state;
     expect(noCapacity.settings).toEqual({ shareNotes: false });
   });
 
   it('adds a capacity preset once a token with plan limits connects', () => {
     const defaults = {
-      revision: 'r1',
+      revision: '1',
       settings: { maxParticipants: 30, saveChat: true },
     };
     const service = apply(
@@ -203,7 +243,7 @@ describe('room settings resolution', () => {
   it('does not change an ended room', () => {
     const ended = { ...createMeetRoomSnapshot(), ended: true };
     expect(
-      apply(ended, hostToken({ revision: 'r1', settings: { saveChat: true } }))
+      apply(ended, hostToken({ revision: '1', settings: { saveChat: true } }))
         .state
     ).toBe(ended);
   });

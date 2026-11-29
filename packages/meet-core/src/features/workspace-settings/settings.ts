@@ -10,7 +10,7 @@ import { z } from 'zod';
 export type WorkspaceMeetSettings = {
   /** Room presets for every meeting; a missing key keeps the platform default. */
   roomDefaults: MeetWorkspaceRoomDefaults;
-  /** Off: nobody can turn room Mira on in this workspace's meetings. */
+  /** Off: room Mira activation, generation and review writes are unavailable. */
   roomMiraEnabled: boolean;
   /** 0 until the workspace saves defaults; increases on every save. */
   revision: number;
@@ -96,7 +96,7 @@ export const PLATFORM_ROOM_DEFAULTS = {
   camerasLocked: false,
   screensLocked: false,
   advancedTools: 'hosts',
-  participantNavigation: true,
+  navigationAutoAccept: true,
   saveChat: true,
   shareNotes: false,
   shareNotesAfterMeeting: false,

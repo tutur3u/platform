@@ -6746,7 +6746,7 @@
         "camerasLocked": "Lock cameras",
         "maxParticipants": "Room size",
         "micsLocked": "Lock microphones",
-        "participantNavigation": "Participants can follow and summon each other",
+        "navigationAutoAccept": "Follow & Summon move people without asking",
         "publicLinkPreview": "Show meeting details on invite links",
         "roomMiraEnabled": "Room Mira",
         "roomMiraEnabled_hint": "Off: no one can turn Mira on for a whole meeting.",

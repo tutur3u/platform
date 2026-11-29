@@ -75,6 +75,12 @@ export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
           ? 'MIRA_WORKSPACE_UNAVAILABLE'
           : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
+  if (!(await workspaceAllowsRoomMira(workspaceId)))
+    throw new MeetCallAccessError(
+      403,
+      'Room Mira is unavailable in this workspace',
+      'MIRA_WORKSPACE_UNAVAILABLE'
+    );
   if (!(await attested(workspaceId)))
     throw new MeetCallAccessError(
       403,
@@ -92,6 +98,16 @@ export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
     billingWorkspaceId: miraBillingWorkspaceId(authority.payer, workspaceId),
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
   };
+}
+
+async function workspaceAllowsRoomMira(workspaceId: string) {
+  try {
+    return (
+      (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled === true
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -128,7 +144,7 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
       (env?.MEET_AI_DISABLED === 'false' || env?.MEET_AI_DISABLED === '0') &&
       !!env.GOOGLE_GENERATIVE_AI_API_KEY &&
       isMeetAiEnabledForWorkspace(workspaceId, env) &&
-      (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled &&
+      (await workspaceAllowsRoomMira(workspaceId)) &&
       (await attested(workspaceId))
     );
   } catch {

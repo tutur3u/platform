@@ -28,6 +28,7 @@ import {
   stampMeetJoinQr,
 } from './room-join-qr';
 import type { MeetApprovedParticipant, MeetRoomSettings } from './room-options';
+import type { MeetWorkspaceRoomDefaults } from './room-defaults-schema';
 import { publicationCleanupKey } from './room-tracks';
 import { recordRoomSettingOverrides } from './room-workspace-defaults';
 import { meetClassFeatures } from './class-features';
@@ -288,7 +289,8 @@ export function applyRoomControl(
               now
             ),
             token,
-            now
+            now,
+            patch
           );
     if (disabling) {
       for (const waiter of Object.values(state.waiting))
@@ -390,13 +392,10 @@ export function applyMeetRoomSettings(
   settings: MeetRoomSettings,
   token: MeetRealtimeTokenPayload,
   now: string,
-  /** Workspace defaults are not a host choice, so they record no override. */
-  source: 'host' | 'workspace-defaults' = 'host'
+  hostPatch?: MeetWorkspaceRoomDefaults
 ) {
   const settingsOverrides =
-    source === 'host'
-      ? recordRoomSettingOverrides(state, settings)
-      : state.settingsOverrides;
+    hostPatch && recordRoomSettingOverrides(state, hostPatch);
   const next = {
     ...state,
     settings,

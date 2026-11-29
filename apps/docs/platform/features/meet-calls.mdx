@@ -2149,21 +2149,24 @@ permission.
 
 - Presets: waiting room, guests without an account, invite link details,
   viewer mode, room size, microphone/camera/screen locks, activity visibility,
-  Follow and Summon, keeping chat, sharing notes (during and after), sharing
+  whether Follow & Summon move people immediately (on by default) or ask
+  them to accept, keeping chat, sharing notes (during and after), sharing
   recordings and participant recording. They are the host's own room settings;
   per-person overrides, event mode, join QR, programming and closing a room to
   new joins stay per meeting.
-- Room Mira: a workspace switch (on by default). Off, room Mira reads as
-  unavailable in the workspace's meetings, so no one can turn it on; an
-  unreadable setting also reads as off.
+- Room Mira: a workspace switch (on by default). When off or unreadable, the
+  workspace blocks Room Mira activation, new generation requests and review
+  actions in its meetings, including calls with an active Room Mira session.
 - Resolution order: meeting override, then workspace default, then platform
-  default. A preset the host changed in a call is an override for that
-  meeting. A workspace only stores presets that differ from the platform;
+  default. A preset the host explicitly saves in a call is an override for
+  that meeting, even if it matches the current value. A workspace only stores
+  presets that differ from the platform;
   setting one back follows the platform again.
 - Existing meetings: realtime tokens carry the workspace's defaults and a
-  revision that increases on every save. A room applies a new revision when
-  someone connects or the Meet server calls it, to presets its host has not
-  changed; a preset the workspace removed returns to the platform default.
+  revision that increases on every save. A room accepts newer revisions on a
+  WebSocket join or a Meet server request. New defaults apply to presets the
+  host has left unset. A preset the workspace removed returns to the platform
+  default.
   Rooms from before workspace defaults treat the presets they already hold as
   chosen. Ended rooms do not change.
 - Plan limits still apply: room size stays within the room's plan capacity,
@@ -2175,13 +2178,15 @@ permission.
   presets it holds.
 
 Regression coverage: `room-workspace-defaults.test.ts` under
-`packages/realtime/src/meet` (resolution order, removal, legacy rooms, plan
-gates), `room-do-workspace-defaults.test.ts` under `apps/meet-realtime/src`
-(the real room object), `call-session.test.ts` (token signing),
+`packages/realtime/src/meet` (resolution order, revision ordering, removal,
+legacy rooms, plan gates), `room-do-workspace-defaults.test.ts` under
+`apps/meet-realtime/src` (stale joins, host choices, service scope and
+persistence before broadcast), `call-session.test.ts` (token signing),
 `settings.test.ts` and `workspace-meet-settings-page.test.tsx` under
 `packages/meet-core/src/features/workspace-settings`, `route.test.ts` under
 `apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings` (permission,
-validation, size), `room-mira-authority.test.ts` (the Mira switch),
+validation, size), `room-mira-authority.test.ts` (Mira generation and review
+after a workspace disables the feature),
 `page-model.server.test.ts` (page access) and
 `apps/database/supabase/tests/meet-workspace-settings.sql`.
 

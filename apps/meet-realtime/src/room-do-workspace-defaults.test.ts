@@ -6,6 +6,8 @@ import {
   type MeetRealtimeServerMessage,
   type MeetRoomSnapshot,
 } from '../../../packages/realtime/src/meet';
+import { signMeetRealtimeToken } from '../../../packages/realtime/src/meet/token';
+import { meetRoomRequest } from './meet-room-worker';
 import { MeetRoomDurableObject, type MeetRoomEnv } from './room-do';
 
 globalThis.WebSocketRequestResponsePair =
@@ -39,7 +41,9 @@ function tokenFor(n: number, extra: Record<string, unknown> = {}) {
   });
 }
 
-function fixture() {
+function fixture(
+  beforeSnapshotWrite?: (snapshot: MeetRoomSnapshot) => Promise<void>
+) {
   const values = new Map<string, unknown>();
   const sockets: WebSocket[] = [];
   let joining: WebSocket | undefined;
@@ -60,6 +64,8 @@ function fixture() {
     storage: {
       get: async (key: string) => values.get(key),
       put: async (key: string, value: unknown) => {
+        if (key === 'snapshot')
+          await beforeSnapshotWrite?.(value as MeetRoomSnapshot);
         values.set(key, structuredClone(value));
       },
       getAlarm: async () => null,
@@ -151,6 +157,102 @@ test("a host's choice in the call wins over a later workspace default", async ()
         (message) =>
           message.type === 'room.settings' &&
           message.settings.saveChat === false
+      )
+  );
+});
+
+test('an explicit host choice matching the current default survives an update', async () => {
+  const { join, send, snapshot } = fixture();
+  const host = await join(tokenFor(1, defaults('1', { micsLocked: true })));
+  await send(host.socket, {
+    type: 'room.settings.update',
+    settings: { micsLocked: true },
+  });
+  await join(
+    tokenFor(2, defaults('2', { micsLocked: false, camerasLocked: true }))
+  );
+  assert.deepEqual(snapshot().settingsOverrides, ['micsLocked']);
+  assert.equal(snapshot().settings?.micsLocked, true);
+  assert.equal(snapshot().settings?.camerasLocked, true);
+});
+
+test('WebSocket admission keeps the latest workspace revision', async () => {
+  const { join, snapshot } = fixture();
+  await join(tokenFor(1, defaults('10', { skipLobby: false })));
+  await join(tokenFor(2, defaults('9', { skipLobby: true })));
+  assert.equal(snapshot().settingsDefaults?.revision, '10');
+  assert.equal(snapshot().settings?.skipLobby, false);
+  assert.ok(snapshot().waiting[id(2)]);
+});
+
+test('the Worker refuses non-service room requests before routing to storage', async () => {
+  const secret = 'synthetic-room-secret';
+  const url = new URL('https://meet.test/room-service');
+  const response = await meetRoomRequest(
+    new Request(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${signMeetRealtimeToken(tokenFor(2), secret)}`,
+      },
+    }),
+    url,
+    {
+      MEET_REALTIME_TOKEN_SECRET: secret,
+      MEET_ROOM: {
+        idFromName: () => assert.fail('Forbidden request reached room routing'),
+      } as unknown as MeetRoomEnv['MEET_ROOM'],
+    }
+  );
+  assert.equal(response.status, 403);
+});
+
+test('a participant cannot write or announce defaults through room service', async () => {
+  const { join, service, snapshot } = fixture();
+  const host = await join(tokenFor(1, defaults('1', { micsLocked: false })));
+  const stored = snapshot();
+  const sent = host.messages.length;
+  const response = await service(
+    tokenFor(2, defaults('2', { micsLocked: true })),
+    { action: 'room.title.set', title: 'Weekly sync' }
+  );
+  assert.equal(response.status, 403);
+  assert.equal(snapshot(), stored);
+  assert.equal(host.messages.length, sent);
+});
+
+test('room service announces a defaults update only after persistence', async () => {
+  const started = Promise.withResolvers<void>();
+  const write = Promise.withResolvers<void>();
+  const { join, service, snapshot } = fixture(async (state) => {
+    if (state.settingsDefaults?.revision !== '2') return;
+    started.resolve();
+    await write.promise;
+  });
+  const host = await join(tokenFor(1, defaults('1', { micsLocked: false })));
+  const sent = host.messages.length;
+  const response = service(
+    tokenFor(1, {
+      ...defaults('2', { micsLocked: true }),
+      scopes: [...getMeetRealtimeScopesForRole('host'), 'meet:server'],
+    }),
+    { action: 'room.title.set', title: 'Weekly sync' }
+  );
+  try {
+    await started.promise;
+    assert.equal(snapshot().settingsDefaults?.revision, '1');
+    assert.equal(host.messages.length, sent);
+  } finally {
+    write.resolve();
+  }
+  assert.equal((await response).status, 200);
+  assert.equal(snapshot().settings?.micsLocked, true);
+  assert.ok(
+    host.messages
+      .slice(sent)
+      .some(
+        (message) =>
+          message.type === 'room.settings' &&
+          message.settings.micsLocked === true
       )
   );
 });

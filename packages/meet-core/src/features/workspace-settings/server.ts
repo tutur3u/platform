@@ -1,12 +1,13 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { Database } from '@tuturuuu/types';
 import {
   parseWorkspaceMeetSettings,
   type WorkspaceMeetSettings,
   type WorkspaceMeetSettingsUpdate,
 } from './settings';
 
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
+type AdminClient = Awaited<ReturnType<typeof createAdminClient<Database>>>;
 
 const COLUMNS = 'room_defaults, room_mira_enabled, revision, updated_at';
 

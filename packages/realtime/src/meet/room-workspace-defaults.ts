@@ -23,7 +23,7 @@ function isDefaultKey(key: string): key is MeetWorkspaceRoomDefaultKey {
 }
 
 /**
- * Settings a host changed in this room. A room that predates workspace
+ * Settings a host chose in this room. A room that predates workspace
  * defaults counts every preset it holds as chosen, except the platform's own
  * note-sharing default.
  */
@@ -41,19 +41,18 @@ export function roomSettingOverrides(state: MeetRoomSnapshot) {
 }
 
 /**
- * Records which presets a host write changed, so later workspace defaults
- * leave them alone. Writes from the defaults themselves are not recorded.
+ * Records presets explicitly set by the host, including choices that match
+ * the current room settings.
  */
 export function recordRoomSettingOverrides(
   state: MeetRoomSnapshot,
-  next: MeetRoomSettings
+  patch: MeetWorkspaceRoomDefaults
 ) {
-  const previous = state.settings ?? { shareNotes: false };
-  const changed = MEET_WORKSPACE_ROOM_DEFAULT_KEYS.filter(
-    (key) => previous[key] !== next[key]
+  const chosen = MEET_WORKSPACE_ROOM_DEFAULT_KEYS.filter(
+    (key) => patch[key] !== undefined
   );
-  if (!changed.length) return state.settingsOverrides;
-  return [...new Set([...roomSettingOverrides(state), ...changed])];
+  if (!chosen.length) return state.settingsOverrides;
+  return [...new Set([...roomSettingOverrides(state), ...chosen])];
 }
 
 /**
@@ -95,8 +94,8 @@ function admittedDefaults(
 /**
  * Resolves the room's settings as meeting override, then workspace default,
  * then platform default. It runs when a participant connects with a token
- * carrying workspace defaults. For a revision the room has not applied,
- * presets the host has not changed take the workspace value and a preset the
+ * carrying workspace defaults. For a newer revision,
+ * presets the host has not chosen take the workspace value and a preset the
  * workspace removed returns to the platform default. For the applied
  * revision, it only adds presets an earlier token could not apply (capacity
  * without plan limits, viewer mode without a class plan). Returns null when
@@ -114,7 +113,10 @@ export function resolveWorkspaceRoomDefaults(
   const defaults = token.roomDefaults;
   if (!defaults || state.ended) return null;
   const current = state.settingsDefaults;
-  const sameRevision = current?.revision === defaults.revision;
+  const revision = BigInt(defaults.revision);
+  const currentRevision = current ? BigInt(current.revision) : undefined;
+  if (currentRevision !== undefined && revision < currentRevision) return null;
+  const sameRevision = currentRevision === revision;
   const overrides = new Set<MeetWorkspaceRoomDefaultKey>(
     roomSettingOverrides(state)
   );
@@ -173,8 +175,7 @@ export function applyWorkspaceRoomDefaults<State extends MeetRoomSnapshot>(
     },
     resolved.settings,
     token,
-    now,
-    'workspace-defaults'
+    now
   );
   // The room keeps every other field it holds; only settings change.
   return { state: applied.state as State, broadcast: applied.broadcast };

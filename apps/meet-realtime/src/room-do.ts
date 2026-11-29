@@ -247,7 +247,13 @@ export class MeetRoomDurableObject implements DurableObject {
     this.roomName = token.roomId;
 
     if (url.pathname === '/room-service') {
+      if (!token.scopes.includes('meet:server'))
+        return Response.json(
+          { error: 'Forbidden' },
+          { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+        );
       const body = await request.json().catch(() => null);
+      const action = (body as { action?: string } | null)?.action;
       const owned = await privateRoomStorage(
         this.state.storage,
         this.snapshot,
@@ -256,40 +262,32 @@ export class MeetRoomDurableObject implements DurableObject {
       );
       if (owned) return owned;
       const loaded = this.snapshot;
-      const defaults = roomDefaults(
-        loaded,
-        token,
-        this.env,
-        new Date().toISOString()
-      );
-      this.snapshot = defaults.state;
-      if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
+      const now = new Date().toISOString();
+      const defaults = roomDefaults(loaded, token, this.env, now);
       const result = roomService(
-        this.snapshot,
+        defaults.state,
         token,
         body,
         meetClassFeatures(this.env),
         { ...this.env, connectedUsers: this.delivery.connectedUsers() }
       );
-      const changed = loaded !== result.state;
       this.snapshot = result.state;
       // Refusals can carry state too (a spent token, a queued ending).
       if (
-        changed &&
-        !['live.audio', 'live.share.audio'].includes(
-          (body as { action?: string } | null)?.action ?? ''
-        )
-      )
+        defaults.state !== loaded ||
+        (loaded !== result.state &&
+          !['live.audio', 'live.share.audio'].includes(action ?? ''))
+      ) {
         await this.persist();
+        if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
+      }
       await this.scheduleEmptyRoom();
       if (!result.status) {
         await this.scheduleMediaCleanup();
         this.broadcast(result.messages ?? []);
         if (
           this.snapshot.liveAssistant &&
-          ['live.reserve', 'live.heartbeat'].includes(
-            String((body as { action?: string } | null)?.action)
-          )
+          ['live.reserve', 'live.heartbeat'].includes(action ?? '')
         )
           await this.scheduleSweep(
             expiryDeadline(this.snapshot.liveAssistant.expiresAt, Date.now())

@@ -178,10 +178,10 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
           onChange={(advancedTools) => set({ advancedTools })}
         />
         <PresetSwitch
-          name="participantNavigation"
-          checked={values.roomDefaults.participantNavigation}
+          name="navigationAutoAccept"
+          checked={values.roomDefaults.navigationAutoAccept}
           disabled={pending}
-          onChange={(participantNavigation) => set({ participantNavigation })}
+          onChange={(navigationAutoAccept) => set({ navigationAutoAccept })}
         />
         <PresetSwitch
           name="roomMiraEnabled"

@@ -6746,7 +6746,7 @@
         "camerasLocked": "Khóa camera",
         "maxParticipants": "Số người tối đa",
         "micsLocked": "Khóa micrô",
-        "participantNavigation": "Người tham gia có thể theo dõi và mời nhau",
+        "navigationAutoAccept": "Theo dõi & Triệu tập chuyển mọi người không cần hỏi",
         "publicLinkPreview": "Hiển thị thông tin cuộc họp trên liên kết mời",
         "roomMiraEnabled": "Mira cho cả phòng",
         "roomMiraEnabled_hint": "Tắt: không ai có thể bật Mira cho cả cuộc họp.",

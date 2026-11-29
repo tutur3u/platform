@@ -21,7 +21,7 @@ export const meetWorkspaceRoomDefaultsSchema = z
     camerasLocked: z.boolean().optional(),
     screensLocked: z.boolean().optional(),
     advancedTools: z.enum(['hosts', 'showcase', 'everyone']).optional(),
-    participantNavigation: z.boolean().optional(),
+    navigationAutoAccept: z.boolean().optional(),
     saveChat: z.boolean().optional(),
     shareNotes: z.boolean().optional(),
     shareNotesAfterMeeting: z.boolean().optional(),
@@ -41,7 +41,7 @@ export const MEET_WORKSPACE_ROOM_DEFAULT_KEYS = Object.keys(
 
 /** Carried in the signed realtime token; the revision changes on every save. */
 export const meetRoomDefaultsTokenSchema = z.object({
-  revision: z.string().trim().min(1).max(64),
+  revision: z.string().max(64).regex(/^\d+$/),
   settings: meetWorkspaceRoomDefaultsSchema,
 });
 

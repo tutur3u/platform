@@ -9,6 +9,7 @@ const f = vi.hoisted(() => ({
   workspace: vi.fn(),
   getUserById: vi.fn(),
   meetSettings: vi.fn(),
+  aiConsent: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -30,7 +31,49 @@ vi.mock('../../meeting-ai/server/workspace-gate', () => ({
   meetAiGateEnv: f.env,
   isMeetAiEnabledForWorkspace: f.gate,
 }));
-vi.mock('../../call/server/room-service', () => ({ callRoomService: f.room }));
+vi.mock('../../call/server/room-service', () => ({
+  callRoomService: f.room,
+  personalWorkspace: vi.fn(),
+  roomRoute: async (
+    _request: Request,
+    _meetingId: string,
+    work: (actor: typeof access) => Promise<unknown>
+  ) => {
+    try {
+      return Response.json(await work(access));
+    } catch (error) {
+      const problem = error as { status?: number; code?: string };
+      if (!problem.status) throw error;
+      return Response.json({ code: problem.code }, { status: problem.status });
+    }
+  },
+}));
+vi.mock('../../call/server/ai-data-consent', () => ({
+  requireMeetAiDataConsent: f.aiConsent,
+}));
+vi.mock('next/server', () => ({ connection: async () => undefined }));
+vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
+  capMaxOutputTokensByCredits: vi.fn(),
+}));
+vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
+  checkAiCredits: vi.fn(),
+}));
+vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: vi.fn() }));
+vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
+  createMeetWorkspaceTools: vi.fn(),
+}));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: vi.fn(),
+  verifyWorkspaceMembershipType: vi.fn(async () => ({ ok: false })),
+}));
+vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
+  getScenarioPrompt: vi.fn(),
+}));
+vi.mock('../../call/server/chat-billing', () => ({
+  billMeetChat: vi.fn(),
+  withObservedUsage: vi.fn(),
+}));
+vi.mock('../../call/server/chat-model', () => ({ getMeetChatModel: vi.fn() }));
 vi.mock('../../call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
@@ -48,6 +91,8 @@ import {
   requireRoomMiraAuthority,
   requireRoomMiraFence,
 } from './room-mira-authority';
+import { POST as assistantPost } from '../../../routes/api/meet-call/[meetingId]/assistant/route';
+import { POST as reviewPost } from '../../../routes/api/meet-call/[meetingId]/assistant/review/route';
 
 const WS = '00000000-0000-4000-8000-0000000000a1';
 const access = {
@@ -167,6 +212,43 @@ it('requires a current acceptance and the requester to be on', async () => {
   f.room.mockResolvedValue({ ready: true, status: { included: 1 } });
   await expect(requireRoomMiraFence(access)).resolves.toBeUndefined();
 });
+
+const params = { params: Promise.resolve({ meetingId: 'meeting' }) };
+const post = (body: object) =>
+  new Request('https://meet.example.invalid/api', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+it.each(['disabled', 'unreadable'])(
+  'blocks generation and review when the active meeting workspace setting is %s',
+  async (state) => {
+    await expect(requireRoomMiraAuthority(access)).resolves.toMatchObject({
+      billingWorkspaceId: WS,
+    });
+    f.room.mockResolvedValue({ ready: true });
+    if (state === 'disabled')
+      f.meetSettings.mockResolvedValue({ roomMiraEnabled: false });
+    else f.meetSettings.mockRejectedValue(new Error('synthetic'));
+
+    for (const response of [
+      await assistantPost(post({ messageId: 'message' }), params),
+      await reviewPost(
+        post({ messageId: 'message', revision: 1, action: 'approve' }),
+        params
+      ),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        code: 'MIRA_WORKSPACE_UNAVAILABLE',
+      });
+    }
+    expect(f.room).not.toHaveBeenCalled();
+    expect(f.aiConsent).toHaveBeenCalledTimes(1);
+    expect(f.meetSettings).toHaveBeenNthCalledWith(2, WS);
+    expect(f.meetSettings).toHaveBeenNthCalledWith(3, WS);
+  }
+);
 
 it('offers the notice only when the deployment, gate, attestation and provider allow it', async () => {
   expect(await readRoomMiraAvailability(access)).toBe(true);

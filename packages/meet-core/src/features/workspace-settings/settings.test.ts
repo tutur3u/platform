@@ -28,19 +28,20 @@ describe('workspace Meet settings', () => {
       row({
         skipLobby: true,
         maxParticipants: 500,
-        retired: true,
+        participantNavigation: false,
+        navigationAutoAccept: false,
         micsLocked: 'x',
       })
     );
     expect(settings).toEqual({
-      roomDefaults: { skipLobby: true },
+      roomDefaults: { skipLobby: true, navigationAutoAccept: false },
       roomMiraEnabled: false,
       revision: 3,
       updatedAt: '2026-11-29T03:00:00.000Z',
     });
     expect(roomDefaultsToken(settings)).toEqual({
       revision: '3',
-      settings: { skipLobby: true },
+      settings: { skipLobby: true, navigationAutoAccept: false },
     });
     expect(parseWorkspaceMeetSettings(row('broken')).roomDefaults).toEqual({});
   });
