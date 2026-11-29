@@ -32,12 +32,14 @@ export function hasRootExternalProjectsAdminPermission(
 
 export async function requireExternalControlPlaneAccess(
   request: Request,
-  area: 'projects' | 'apps'
+  area: 'projects' | 'apps' | 'storage'
 ) {
   const { resolveSessionAuthContext } = await import('@/lib/api-auth');
   const session = await resolveSessionAuthContext(request, {
     allowAppSessionAuth: [
-      { targetApp: area === 'apps' ? 'infra' : 'cms' },
+      ...(area === 'storage'
+        ? []
+        : [{ targetApp: area === 'apps' ? 'infra' : 'cms' } as const]),
       { targetApp: CLI_APP_TARGET_APP, requiredScope: CLI_APP_ACCESS_SCOPE },
     ],
   });

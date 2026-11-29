@@ -5,7 +5,7 @@ import { PUBLIC_ASSET_MAX_BYTES } from './asset-publication-bytes';
 import { cachedVerifiedAsset } from './verified-asset-cache';
 
 const inlineAssetType =
-  /^(?:image\/(?:avif|bmp|gif|jpeg|png|svg\+xml|webp|x-icon)|audio\/(?:aac|mpeg|ogg|wav|webm)|video\/(?:mp4|ogg|webm))$/i;
+  /^(?:image\/(?:avif|bmp|gif|jpeg|png|svg\+xml|webp|x-icon)|audio\/(?:aac|mp4|mpeg|ogg|wav|webm)|video\/(?:mp4|ogg|webm))$/i;
 
 export async function publicExternalProjectAssetResponse(
   object: { buffer: Buffer; contentType: string | null },

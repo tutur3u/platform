@@ -34,6 +34,9 @@ const denialShapes = {
   requireExternalAppWorkspaceMembersAccess: [
     'const access = await requireExternalAppWorkspaceMembersAccess(req, wsId);\nif (!access.ok) return access.response;',
   ],
+  requireExternalControlPlaneAccess: [
+    "const access = await requireExternalControlPlaneAccess(request, 'storage');\nif (!access.ok) return access.response;",
+  ],
   requireFinanceStatsAccess: [
     'const access = await requireFinanceStatsAccess(req, wsId);\nif (access.response) return access.response;',
   ],
@@ -42,6 +45,9 @@ const denialShapes = {
   ],
   requireQaOperator: [
     'const access = await requireQaOperator(req);\nif (!access.ok) return access.response;',
+  ],
+  requireRootExternalProjectsAdmin: [
+    'const access = await requireRootExternalProjectsAdmin(request);\nif (!access.ok) return access.response;',
   ],
   requireSepayAccess: [
     'const access = await requireSepayAccess(req, wsId);\nif (!access.ok) return access.response;',

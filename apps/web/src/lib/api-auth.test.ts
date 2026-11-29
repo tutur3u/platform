@@ -39,7 +39,7 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
 
 vi.mock('@tuturuuu/auth/cli-session', () => ({
   CLI_APP_ACCESS_SCOPE: 'cli:access',
-  CLI_APP_TARGET_APP: 'cli',
+  CLI_APP_TARGET_APP: 'platform',
 }));
 
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
@@ -103,7 +103,7 @@ vi.mock('./rate-limit', () => ({
   checkRateLimit: mocks.checkRateLimit,
 }));
 
-import { withSessionAuth } from './api-auth';
+import { resolveSessionAuthContext, withSessionAuth } from './api-auth';
 
 function appSessionRequest() {
   return new NextRequest('https://app.test/api/v1/users/me/profile', {
@@ -156,6 +156,35 @@ describe('withSessionAuth app-session step-up controls', () => {
       },
       ok: true,
     });
+  });
+
+  it('marks the server client as CLI-backed only for verified CLI claims', async () => {
+    const claims = {
+      origin_app: 'cli',
+      target_app: 'platform',
+      scopes: ['internal-app:session', 'cli:access'],
+    };
+    mocks.verifyAppSessionRequest.mockReturnValue({ ok: true, claims });
+
+    const request = appSessionRequest();
+    const options = {
+      allowAppSessionAuth: {
+        targetApp: 'platform',
+        requiredScope: 'cli:access',
+      },
+    } as const;
+    await expect(
+      resolveSessionAuthContext(request, options)
+    ).resolves.toMatchObject({
+      ok: true,
+      isCliAppSession: true,
+      user: { id: 'user-1' },
+    });
+    expect(mocks.verifyAppSessionRequest).toHaveBeenCalledWith(
+      request,
+      options.allowAppSessionAuth
+    );
+    expect(mocks.createAdminClient).toHaveBeenCalledWith({ noCookie: true });
   });
 
   it('keeps app-session mutation step-up challenges enabled by default', async () => {

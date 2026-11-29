@@ -652,6 +652,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/admin/workspace-storage/[workspaceId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/ai/chats/[chatId]"
     },
     {

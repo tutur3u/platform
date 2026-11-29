@@ -194,6 +194,7 @@ export async function authorize(
 export interface SessionAuthContext {
   /** Exact verified app credential selected by the wrapper, if applicable. */
   appSessionToken?: string;
+  isCliAppSession?: boolean;
   user: SupabaseUser;
   supabase: TypedSupabaseClient;
 }
@@ -245,6 +246,7 @@ export async function resolveSessionAuthContext(
 
       return {
         ok: true,
+        isCliAppSession: isCliAppSessionClaims(appSessionVerification.claims),
         supabase: attachSupabaseAuthUser(
           (await createAdminClient({
             noCookie: true,
@@ -268,11 +270,7 @@ export async function resolveSessionAuthContext(
 
   writeVerifiedSessionCacheForRequest(request, user.id);
 
-  return {
-    ok: true,
-    supabase,
-    user,
-  };
+  return { ok: true, supabase, user };
 }
 
 type SessionAuthRateLimitKind = 'method' | 'read' | 'mutate';

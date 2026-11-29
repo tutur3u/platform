@@ -22,19 +22,74 @@ import type {
   WorkspaceStorageResolvedProvider,
 } from './workspace-storage-provider-types';
 
+function configuredStorageProvider(value: string | undefined) {
+  const normalized = value?.trim().toLowerCase();
+  return WORKSPACE_STORAGE_PROVIDER_OPTIONS.find(
+    (provider) => provider === normalized
+  );
+}
+
 export function parseWorkspaceStorageProvider(
   value?: string
 ): WorkspaceStorageProvider {
-  if (!value) {
-    return WORKSPACE_STORAGE_PROVIDER_SUPABASE;
-  }
+  return (
+    configuredStorageProvider(value) ?? WORKSPACE_STORAGE_PROVIDER_SUPABASE
+  );
+}
 
-  const normalized = value.trim().toLowerCase();
-  return WORKSPACE_STORAGE_PROVIDER_OPTIONS.includes(
-    normalized as WorkspaceStorageProvider
-  )
-    ? (normalized as WorkspaceStorageProvider)
-    : WORKSPACE_STORAGE_PROVIDER_SUPABASE;
+export const WORKSPACE_STORAGE_PROVIDER_SECRET_NAMES = [
+  DRIVE_STORAGE_PROVIDER_SECRET,
+  DRIVE_R2_BUCKET_SECRET,
+  DRIVE_R2_ENDPOINT_SECRET,
+  ...DRIVE_R2_CREDENTIAL_SECRET_NAMES,
+] as const;
+
+async function readR2Config(wsId: string, configMap: Map<string, string>) {
+  const secrets = await revealWorkspaceStorageCredentials(
+    wsId,
+    configMap,
+    DRIVE_R2_CREDENTIAL_SECRET_NAMES
+  );
+  return {
+    bucket: secrets.get(DRIVE_R2_BUCKET_SECRET)?.trim(),
+    endpoint: secrets.get(DRIVE_R2_ENDPOINT_SECRET)?.trim(),
+    accessKeyId: secrets.get(DRIVE_R2_ACCESS_KEY_ID_SECRET)?.trim(),
+    secretAccessKey: secrets.get(DRIVE_R2_SECRET_ACCESS_KEY_SECRET)?.trim(),
+  };
+}
+
+export async function getWorkspaceStorageProviderStatus(
+  wsId: string,
+  configMap: Map<string, string>
+) {
+  const providerValue = configMap.get(DRIVE_STORAGE_PROVIDER_SECRET);
+  const configuredProvider = configuredStorageProvider(providerValue) ?? null;
+  const { bucket, endpoint, accessKeyId, secretAccessKey } = await readR2Config(
+    wsId,
+    configMap
+  );
+  const readiness = {
+    [DRIVE_STORAGE_PROVIDER_SECRET]: Boolean(providerValue?.trim()),
+    [DRIVE_R2_BUCKET_SECRET]: Boolean(bucket),
+    [DRIVE_R2_ENDPOINT_SECRET]: Boolean(endpoint),
+    [DRIVE_R2_ACCESS_KEY_ID_SECRET]: Boolean(accessKeyId),
+    [DRIVE_R2_SECRET_ACCESS_KEY_SECRET]: Boolean(secretAccessKey),
+  };
+  const r2Ready = Boolean(bucket && endpoint && accessKeyId && secretAccessKey);
+  const r2Selected = configuredProvider === WORKSPACE_STORAGE_PROVIDER_R2;
+
+  return {
+    configuredProvider,
+    activeProvider:
+      r2Selected && r2Ready
+        ? WORKSPACE_STORAGE_PROVIDER_R2
+        : WORKSPACE_STORAGE_PROVIDER_SUPABASE,
+    activeProviderMisconfigured:
+      (readiness[DRIVE_STORAGE_PROVIDER_SECRET] && !configuredProvider) ||
+      (r2Selected && !r2Ready),
+    r2Ready,
+    readiness,
+  };
 }
 
 export async function resolveWorkspaceStorageConfigForProvider(
@@ -49,17 +104,10 @@ export async function resolveWorkspaceStorageConfigForProvider(
     };
   }
 
-  const secretMap = await revealWorkspaceStorageCredentials(
+  const { bucket, endpoint, accessKeyId, secretAccessKey } = await readR2Config(
     wsId,
-    configMap,
-    DRIVE_R2_CREDENTIAL_SECRET_NAMES
+    configMap
   );
-  const bucket = secretMap.get(DRIVE_R2_BUCKET_SECRET)?.trim();
-  const endpoint = secretMap.get(DRIVE_R2_ENDPOINT_SECRET)?.trim();
-  const accessKeyId = secretMap.get(DRIVE_R2_ACCESS_KEY_ID_SECRET)?.trim();
-  const secretAccessKey = secretMap
-    .get(DRIVE_R2_SECRET_ACCESS_KEY_SECRET)
-    ?.trim();
 
   if (!bucket || !endpoint || !accessKeyId || !secretAccessKey) {
     console.warn(

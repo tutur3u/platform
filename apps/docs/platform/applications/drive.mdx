@@ -17,6 +17,20 @@ Drive explorer inside `apps/web`.
   `manage_drive`, preserves the query string, and redirects to the Drive app.
 - Drive uses local port `7817` and Portless host `drive.tuturuuu.localhost`.
 
+## Workspace storage readiness
+
+`GET /api/v1/admin/workspace-storage/{workspaceId}` accepts a browser session
+or a verified CLI session with `cli:access`. The caller needs
+`manage_workspace_secrets` or `manage_workspace_roles` in the root workspace.
+Use the workspace UUID. The response reports the configured and effective
+providers, R2 configuration readiness as booleans, and the workspace-wide
+quota limit in bytes. An unset or invalid provider is reported as a null
+`configuredProvider`. Incomplete R2 configuration reports `supabase` as the
+effective provider and sets `activeProviderMisconfigured`. A rollout gate
+should require `activeProvider === 'r2'`.
+
+Coverage: `admin/workspace-storage/[workspaceId]/route.test.ts`.
+
 ## Native mobile directory behavior
 
 The mobile Drive screen uses the shared floating dock for search, view, sort,

@@ -133,6 +133,12 @@ enabled, so an unavailable studio is never a resting error screen.
   behavior, and expose shared access through `packages/internal-api`.
 - The root linking console reads the workspace-indexed binding summary from the
   CMS-local `GET /api/v1/admin/external-project-bindings` handler.
+- On the central Web API, a verified CLI session can bind or unbind a workspace
+  through `PATCH /api/v1/admin/external-project-bindings/{workspaceId}`. Send
+  `canonicalId: null` to unbind. Both browser and CLI paths recheck root
+  permission in Postgres and record the verified actor in the binding audit.
+  Coverage: `external-project-bindings/[workspaceId]/route.test.ts` and
+  `external-project-binding-cli-actor.sql`.
 - The root linking console may load its initial server-render payload directly with the request-scoped CMS Supabase admin path after `getCmsWorkspaceAccess` proves root admin access. Avoid server-to-server Internal API fetches during that initial render, because production auth/origin forwarding failures turn `/internal/projects` into a hard RSC error page. Keep workspace-secret lookups batched; one `.in('ws_id', allWorkspaceIds)` query can exceed PostgREST/proxy URL limits and return `400 Bad Request` in production.
 - Backend naming stays on `external-project*` contracts even though the product surface is branded as Tuturuuu CMS.
 - Add or update the CMS product-copy hygiene test whenever new visible CMS
@@ -252,5 +258,10 @@ the shared Web API consumed by CMS, including its native migration path.
 ### Public asset publication
 
 An uploaded asset is private until publication records its storage revision. Public delivery and direct asset reads, including WebGL package files, require a published parent and a matching asset revision. Publish records media referenced by the entry's media slots or by a linked block. An asset changed after publication needs a new publish. Existing published entries can use a matching historical publish snapshot. An entry without publication evidence needs a new publish to expose its media.
+
+Published `.m4a` assets are served inline as `audio/mp4`. Byte-range requests
+receive partial content for playback and seeking. Missing or generic binary
+storage metadata resolves to `audio/mp4` for the `.m4a` extension.
+Coverage: `public-asset-response.test.ts`.
 
 The workspace manage-decision endpoint accepts an external app bearer with the exact manage scope. It checks the linked app, current workspace membership, and current workspace-level manage permission on each request. Publish-only grants are denied. Responses are private, and timeouts deny access.

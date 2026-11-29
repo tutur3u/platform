@@ -66910,6 +66910,14 @@ export type Database = {
         Args: { p_destination_ws_id: string; p_next_canonical_id?: string };
         Returns: Json;
       };
+      set_workspace_external_project_binding_as_actor: {
+        Args: {
+          p_actor_id: string;
+          p_destination_ws_id: string;
+          p_next_canonical_id?: string;
+        };
+        Returns: Json;
+      };
       settle_metered_ai_credit_reservation: {
         Args: {
           p_input_tokens: number;

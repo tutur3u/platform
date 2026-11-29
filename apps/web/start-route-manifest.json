@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 978,
+    "total": 979,
     "categories": {
-      "api": 760,
+      "api": 761,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 966 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 967 }
   },
   "routes": [
     {
@@ -2272,6 +2272,14 @@
     {
       "pattern": "/api/v1/admin/qa/test-users",
       "source": "apps/web/src/app/api/v1/admin/qa/test-users/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/admin/workspace-storage/[workspaceId]",
+      "source": "apps/web/src/app/api/v1/admin/workspace-storage/[workspaceId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

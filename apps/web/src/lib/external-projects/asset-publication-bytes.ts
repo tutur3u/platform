@@ -66,7 +66,13 @@ export async function readExternalProjectAssetBytes(
       }
       if (!size) return null;
       const buffer = Buffer.concat(chunks, size);
-      return { buffer, contentType: upstream.headers.get('content-type') };
+      const storedType = upstream.headers.get('content-type');
+      const mime = storedType?.split(';', 1)[0]?.trim().toLowerCase();
+      const contentType =
+        /\.m4a$/i.test(path) && (!mime || mime === 'application/octet-stream')
+          ? 'audio/mp4'
+          : storedType;
+      return { buffer, contentType };
     } catch (error) {
       if (
         error instanceof WorkspaceStorageError &&
