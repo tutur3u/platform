@@ -61,6 +61,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({ from: mocks.from }),
 }));
 
+vi.mock('@/lib/documents/realtime-config', () => ({
+  offerDocsRealtime: async () => false,
+}));
+
 vi.mock('@/components/workspace-wrapper', () => ({
   default: async ({
     params,
@@ -300,6 +304,7 @@ describe('Documents flag-gated and permission-gated routes', () => {
       documentId: 'doc-1',
       wsId: 'ws-1',
       initialDocument: { id: 'doc-1', name: 'Roadmap' },
+      realtime: false,
     });
   });
 });

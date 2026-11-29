@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({
     user: mocks.user ? { id: 'actor-1' } : null,
