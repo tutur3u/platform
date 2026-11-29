@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { manifest } from './manifest';
 import { handleSubdomainRedirect } from './subdomain-redirect';
+import { createHandler } from './worker';
 
 function setup(apps = 'tasks', app = 'tasks') {
   const fetch = vi.fn(
@@ -145,7 +147,7 @@ describe('handleSubdomainRedirect', () => {
     );
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe(
-      'https://tuturuuu.com/tasks/ws/boards/b1?x=1&y=2'
+      'https://tuturuuu.com/tasks/en/ws/boards/b1?x=1&y=2'
     );
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(fetch).not.toHaveBeenCalled();
@@ -170,15 +172,17 @@ describe('handleSubdomainRedirect', () => {
   );
 
   it.each([
-    ['/en/', ''],
-    ['/en', ''],
-    ['/enigma', '/enigma'],
-    ['/vi/', '/vi'],
-    ['/vi/ws/r%C3%A9sum%C3%A9/', '/vi/ws/r%C3%A9sum%C3%A9'],
-  ])('maps %s to %s and preserves the query in HEAD', async (path, suffix) => {
+    '/en/',
+    '/en',
+    '/enigma',
+    '/vi/',
+    '/vi/ws/r%C3%A9sum%C3%A9/%2f/',
+    '//other.example/',
+  ])('preserves the Tasks path %s and raw query in HEAD', async (path) => {
     const { env, fetch } = setup();
+    const query = '?x=%2f&x=a+b&x=a%20b&flag&empty=';
     const response = await handleSubdomainRedirect(
-      new Request(`https://tasks.tuturuuu.com${path}?x=%2F&x=a+b`, {
+      new Request(`https://tasks.tuturuuu.com${path}${query}`, {
         method: 'HEAD',
         headers: navigation,
       }),
@@ -186,10 +190,47 @@ describe('handleSubdomainRedirect', () => {
     );
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe(
-      `https://tuturuuu.com/tasks${suffix}?x=%2F&x=a+b`
+      `https://tuturuuu.com/tasks${path}${query}`
     );
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each(['/?tab=board', '/vi/personal?tab=board'])(
+    'routes the Tasks destination for %s to the apex binding without a loop',
+    async (suffix) => {
+      const { env, fetch } = setup();
+      const redirect = await handleSubdomainRedirect(
+        new Request(`https://tasks.tuturuuu.com${suffix}`, {
+          headers: navigation,
+        }),
+        env
+      );
+      expect(redirect.status).toBe(301);
+      const destination = new Request(redirect.headers.get('location') ?? '', {
+        headers: navigation,
+      });
+      const legacy = await handleSubdomainRedirect(destination, env);
+      expect(legacy.status).toBe(404);
+      expect(legacy.headers.get('location')).toBeNull();
+
+      const apex = createHandler({
+        cache: () => {
+          throw new Error('mounted Tasks must bypass the gateway cache');
+        },
+        now: () => 0,
+        manifest,
+      });
+      const mounted = await apex(destination, {
+        PUBLIC_HOST: 'tuturuuu.com',
+        GATEWAY_MOUNTED_PATHS: '/tasks,/tasks/*',
+        MOUNT_TASKS: { fetch },
+      });
+      expect(mounted.status).toBe(200);
+      expect(mounted.headers.get('location')).toBeNull();
+      expect(mounted.headers.get('x-gateway-cache')).toBe('MOUNT');
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(destination);
+    }
+  );
 
   it.each([
     'https://tasks.tuturuuu.com/api/v1/workspaces/w/tasks',
@@ -253,6 +294,7 @@ describe('handleSubdomainRedirect', () => {
   });
 
   it.each([
+    ['tasks', 'apps'],
     ['finance', 'apps,calendar,mail,meet,tasks'],
     ['mastermind', 'apps,mastermind'],
   ])('leaves the %s subdomain in service', async (app, apps) => {

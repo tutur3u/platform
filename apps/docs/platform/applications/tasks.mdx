@@ -9,6 +9,14 @@ audience: users
 
 Tasks is Tuturuuu's intelligent task management system featuring a 6-level hierarchy, bucket dump for rapid capture, and cross-board project coordination.
 
+## Legacy Tasks links
+
+With the Tasks gateway redirect enabled, page links to `tasks.tuturuuu.com`
+redirect permanently to `tuturuuu.com/tasks`, keeping the path and query. API
+calls, authentication callbacks, assets, and other machine requests continue to
+use the legacy host. The [gateway routing contract](/build/devops/gateway-worker#legacy-subdomain-redirect)
+links to regression coverage for these routes.
+
 ## Tasks and Calendar planning
 
 Both satellite apps expose local planning views without changing workspace or

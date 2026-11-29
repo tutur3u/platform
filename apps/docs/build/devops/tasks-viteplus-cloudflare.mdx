@@ -70,10 +70,12 @@ exported Worker.
 
 Rollout order: the gateway mount goes first. Web's switcher and logins keep the
 subdomain while `/tasks` is in `PENDING_WEB_MOUNTS`. Removing it is a separate
-change, made after signed-in acceptance. The legacy-host redirect comes last:
-`TTR_ONE_ORIGIN_TASKS=on` with `TTR_ONE_ORIGIN_TASKS_REDIRECT_STATUS=301` on the
-Worker, which never redirects API, asset or other machine paths. Rolling it back
-is removing the variable.
+change, made after signed-in acceptance. For the legacy-host redirect, use the
+[gateway redirect Worker](./gateway-worker#legacy-subdomain-redirect) with
+`APP_TASKS` bound to the Tasks Worker and `tasks` in `SUBDOMAIN_REDIRECT_APPS`.
+Verify the `301` and its exact path and query, including localized links, and
+check passthrough for the legacy callback, API and asset paths. Removing `tasks`
+from the allowlist restores legacy serving through the binding.
 
 Every response carries `x-tuturuuu-runtime: native` and the Next build's
 production headers: `X-Robots-Tag` from the Tasks SEO policy

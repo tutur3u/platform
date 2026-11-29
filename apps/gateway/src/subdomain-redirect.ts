@@ -139,7 +139,13 @@ export async function handleSubdomainRedirect(
       // non-navigation requests (fetches, webhook retries) to the same URL.
       const response = new Response(null, decision.response);
       const location = response.headers.get('Location');
-      if (location && /^\/en(?:\/|$)/u.test(url.pathname)) {
+      if (target.app === 'tasks') {
+        const path = url.pathname === '/' ? '' : url.pathname;
+        response.headers.set(
+          'Location',
+          `${sharedOrigin}${basePath}${path}${url.search}`
+        );
+      } else if (location && /^\/en(?:\/|$)/u.test(url.pathname)) {
         const mount = `${sharedOrigin}${basePath}`;
         response.headers.set(
           'Location',
