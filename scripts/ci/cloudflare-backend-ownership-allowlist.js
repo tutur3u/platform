@@ -230,7 +230,6 @@ const LEGACY_OWNERS = Object.freeze([
     ['apps/pay', 'payment/products'],
     ['apps/pay', 'payment/subscriptions'],
     ['apps/tasks', 'tasks/cleanup-media', TARGETS.workerProcessor],
-    ['apps/web', 'ai/sync-models'],
     ['apps/web', 'discord/daily-report'],
     ['apps/web', 'discord/wol/daily/remind'],
     ['apps/web', 'finance/exchange-rates'],
