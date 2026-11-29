@@ -13,4 +13,5 @@ export type Metadata = DocsRoomLease & {
   checkpointAt: number;
   retry?: RetryBudget;
   blocked?: boolean;
+  flushBlocked?: boolean;
 };

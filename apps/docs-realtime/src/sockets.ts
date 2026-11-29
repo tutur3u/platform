@@ -187,8 +187,8 @@ export class DocsSockets {
     for (const socket of this.peers(exclude)) socket.send(message);
   }
 
-  close(socket: WebSocket, reason: string) {
-    if (socket.readyState === WebSocket.OPEN) socket.close(1008, reason);
+  close(socket: WebSocket, reason: string, code = 1008) {
+    if (socket.readyState === WebSocket.OPEN) socket.close(code, reason);
     this.removePresence(socket);
   }
 
@@ -206,8 +206,9 @@ export class DocsSockets {
     }
   }
 
-  closeAll(reason: string) {
-    for (const socket of this.state.getWebSockets()) this.close(socket, reason);
+  closeAll(reason: string, code?: number) {
+    for (const socket of this.state.getWebSockets())
+      this.close(socket, reason, code);
   }
 
   expire() {

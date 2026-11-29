@@ -16,6 +16,13 @@ import { DocsSockets, MAX_SOCKETS } from './sockets';
 const MAX_JOINS = 240;
 const MAX_UPDATES = 12_000;
 const MAX_UPDATE_BYTES = 16 * 1024 * 1024;
+const FLUSH_MS = 1000;
+const FLUSH_KEEPALIVE_GRACE_MS = 500;
+const FLUSH_RETRY_BASE_MS = 1000;
+const FLUSH_RETRY_MAX_DELAY_MS = 60_000;
+const FLUSH_RETRY_WINDOW_MS = 120_000;
+const FLUSH_RETRY_JITTER = 0.1;
+const MAX_FLUSH_RETRIES = 7;
 const CHECKPOINT_MS = 30_000;
 const retryPolicy = {
   maxAttempts: 3,
@@ -32,6 +39,8 @@ export class DocsRoom implements DurableObject {
   private pending: Pending[] = [];
   private pendingBytes = 0;
   private flushAt = Infinity;
+  private flushFailures = 0;
+  private flushRetryUntil?: number;
   private publishing = false;
   private alarmAt: number | null = null;
   private sockets: DocsSockets;
@@ -53,13 +62,14 @@ export class DocsRoom implements DurableObject {
     });
   }
 
-  private active(now = Date.now()) {
+  private active(now = Date.now(), meta = this.meta) {
     return (
       this.env.DOCS_REALTIME_ENABLED === 'true' &&
-      this.meta &&
-      !this.meta.stopped &&
-      this.meta.expiresAt > now &&
-      this.allowedIds.has(this.meta.document)
+      meta &&
+      !meta.stopped &&
+      !meta.flushBlocked &&
+      meta.expiresAt > now &&
+      this.allowedIds.has(meta.document)
     );
   }
 
@@ -96,8 +106,7 @@ export class DocsRoom implements DurableObject {
       );
     }
     if (operation === 'initialize') {
-      if (this.meta)
-        return new Response(null, { status: this.active() ? 204 : 409 });
+      if (this.meta) return this.initializeExisting(this.meta);
       const expiresAt = Number(request.headers.get('x-docs-expiry'));
       if (
         !Number.isSafeInteger(expiresAt) ||
@@ -107,8 +116,7 @@ export class DocsRoom implements DurableObject {
         return new Response(null, { status: 400 });
       const seed = await readDocsBytes(request, DOCS_SNAPSHOT_BYTES);
       if (!seed?.length) return new Response(null, { status: 400 });
-      if (this.meta)
-        return new Response(null, { status: this.active() ? 204 : 409 });
+      if (this.meta) return this.initializeExisting(this.meta);
       const doc = new Y.Doc();
       try {
         Y.applyUpdate(doc, seed);
@@ -164,6 +172,31 @@ export class DocsRoom implements DurableObject {
     return response;
   }
 
+  private async initializeExisting(meta: Metadata) {
+    if (!meta.flushBlocked)
+      return new Response(null, { status: this.active() ? 204 : 409 });
+
+    const ready = { ...meta, flushBlocked: undefined };
+    if (
+      !this.active(Date.now(), ready) ||
+      !this.durable ||
+      meta.blocked ||
+      meta.joins >= MAX_JOINS
+    )
+      return new Response(null, { status: 409 });
+
+    // A fresh claim tests the storage transaction before reopening the room.
+    try {
+      await this.state.storage.transaction(async (tx) => {
+        await tx.put('meta', ready);
+      });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+    Object.assign(meta, ready);
+    return new Response(null, { status: 204 });
+  }
+
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     const meta = this.meta;
     if (!meta) return this.sockets.close(socket, 'Room closed');
@@ -199,11 +232,8 @@ export class DocsRoom implements DurableObject {
       this.candidate = next;
       this.pending.push({ socket, id, update });
       this.pendingBytes += update.length;
-      this.flushAt = Math.min(this.flushAt, Date.now() + 1000);
-      // Prevent socket hibernation from discarding a batch before its alarm.
-      this.flushKeepalive ??= setTimeout(() => {
-        this.flushKeepalive = undefined;
-      }, 1500);
+      if (this.flushAt === Infinity) this.flushAt = Date.now() + FLUSH_MS;
+      if (this.flushKeepalive === undefined) this.keepFlushAlive();
       await this.schedule();
     } catch {
       this.sockets.close(socket, 'Invalid frame');
@@ -224,8 +254,9 @@ export class DocsRoom implements DurableObject {
     let next = Infinity;
     if (meta && this.active()) {
       const expiry = this.sockets.deadline();
+      const retryingFlush = this.flushFailures > 0 && flushAt < Infinity;
       const publish =
-        !meta.blocked && meta.cursor > meta.published
+        !retryingFlush && !meta.blocked && meta.cursor > meta.published
           ? meta.checkpointAt
           : Infinity;
       next = Math.min(expiry, publish, flushAt);
@@ -242,16 +273,86 @@ export class DocsRoom implements DurableObject {
         await this.state.storage.deleteAlarm();
       }
     } else if (next !== this.alarmAt) {
-      this.alarmAt = next;
       await this.state.storage.setAlarm(next);
+      this.alarmAt = next;
     }
+  }
+
+  private keepFlushAlive() {
+    // A pending timer prevents hibernation between flush alarms.
+    clearTimeout(this.flushKeepalive);
+    const delay = this.flushAt + FLUSH_KEEPALIVE_GRACE_MS - Date.now();
+    this.flushKeepalive =
+      delay > 0
+        ? setTimeout(() => {
+            this.flushKeepalive = undefined;
+          }, delay)
+        : undefined;
+  }
+
+  private clearPending() {
+    clearTimeout(this.flushKeepalive);
+    this.flushKeepalive = undefined;
+    this.pending = [];
+    this.pendingBytes = 0;
+    this.candidate = undefined;
+    this.flushAt = Infinity;
+    this.flushFailures = 0;
+    this.flushRetryUntil = undefined;
+  }
+
+  private async retryFlush(meta: Metadata) {
+    const room = this.state.id.toString();
+    console.error('Docs room flush failed', {
+      room,
+      cursor: meta.cursor,
+      pendingCount: this.pending.length,
+      pendingBytes: this.pendingBytes,
+    });
+    const now = Date.now();
+    this.flushRetryUntil ??= now + FLUSH_RETRY_WINDOW_MS;
+    if (this.flushFailures >= MAX_FLUSH_RETRIES || now >= this.flushRetryUntil)
+      return this.fenceFlush(meta);
+
+    const delay = Math.min(
+      FLUSH_RETRY_MAX_DELAY_MS,
+      FLUSH_RETRY_BASE_MS * 2 ** this.flushFailures
+    );
+    this.flushFailures++;
+    const jitteredDelay = Math.round(
+      delay * (1 - FLUSH_RETRY_JITTER * Math.random())
+    );
+    this.flushAt = Math.min(
+      meta.expiresAt,
+      this.flushRetryUntil,
+      now + jitteredDelay
+    );
+    this.keepFlushAlive();
+    await this.schedule();
+  }
+
+  private async fenceFlush(meta: Metadata) {
+    meta.flushBlocked = true;
+    this.clearPending();
+    this.sockets.closeAll('Room storage unavailable', 1013);
+    try {
+      await this.state.storage.put('meta', meta);
+    } catch {
+      console.warn('Docs room flush fence could not be persisted', {
+        room: this.state.id.toString(),
+      });
+    }
+    await this.schedule();
   }
 
   async alarm() {
     this.alarmAt = null;
     this.sockets.expire();
     if (!this.active() || !this.meta) return;
-    if (this.candidate && this.flushAt <= Date.now()) {
+    const now = Date.now();
+    if (this.candidate && this.flushAt <= now) {
+      if (this.flushRetryUntil !== undefined && now > this.flushRetryUntil)
+        return this.fenceFlush(this.meta);
       const pending = this.pending;
       const snapshot = this.candidate;
       const meta = this.meta;
@@ -267,19 +368,18 @@ export class DocsRoom implements DurableObject {
           Date.now() + CHECKPOINT_MS
         );
       const next = this.deadline(flushed, Infinity);
-      await this.state.storage.transaction(async (tx) => {
-        await tx.put({ snapshot, meta: flushed });
-        if (next < Infinity) await tx.setAlarm(next);
-      });
+      try {
+        await this.state.storage.transaction(async (tx) => {
+          await tx.put({ snapshot, meta: flushed });
+          if (next < Infinity) await tx.setAlarm(next);
+        });
+      } catch {
+        return this.retryFlush(meta);
+      }
       // Reconnects and replay acknowledgments can expose only committed state.
       Object.assign(meta, flushed);
       this.durable = snapshot;
-      clearTimeout(this.flushKeepalive);
-      this.flushKeepalive = undefined;
-      this.pendingBytes = 0;
-      this.pending = [];
-      this.candidate = undefined;
-      this.flushAt = Infinity;
+      this.clearPending();
       if (next < Infinity) this.alarmAt = next;
       for (const update of pending)
         this.sockets.broadcast(
@@ -291,7 +391,7 @@ export class DocsRoom implements DurableObject {
         this.sockets.send(socket, 'docs-ack', { id, cursor: meta.cursor });
       }
     }
-    await this.checkpoint();
+    if (this.flushFailures === 0) await this.checkpoint();
     await this.schedule();
   }
 
@@ -375,12 +475,7 @@ export class DocsRoom implements DurableObject {
     if (meta.fenced) return new Response(null, { status: 204 });
     meta.stopped = true;
     this.meta = meta;
-    clearTimeout(this.flushKeepalive);
-    this.flushKeepalive = undefined;
-    this.pending = [];
-    this.pendingBytes = 0;
-    this.candidate = undefined;
-    this.flushAt = Infinity;
+    this.clearPending();
     await this.state.storage.put('meta', meta);
     await this.state.storage.deleteAlarm();
     this.alarmAt = null;

@@ -173,9 +173,27 @@ consume room count and byte budgets before a write, and rejected work adds no
 snapshot writes or platform callbacks. A failed platform stop leaves a local
 fence that blocks upgrades and schedules no more work after reconstruction.
 
-Reconnects receive the last committed snapshot and cursor. A failed snapshot
-transaction leaves the pending batch unacknowledged so the alarm can retry
-during the same room instance, or editors can resend their pending updates
-after a restart. The room recovery tests inject the transaction failure and
-check the reconnect snapshot, then verify the next successful flush delivers
-the delta and acknowledgment at the committed cursor.
+Reconnects receive the last committed snapshot and cursor. The room logs only
+metadata when a flush fails. The pending batch stays unacknowledged, and edits
+received during backoff join the batch without shortening the next delay.
+Checkpoints wait while the batch retries. After the initial attempt, the room
+allows up to seven retries within two minutes, with exponential delays of
+one to 60 seconds before jitter. A timer covers each delay, and a committed
+batch resets the retry budget. The room recovery tests verify the retry schedule,
+batch delivery, and fence recovery.
+
+An exhausted room closes sockets with code 1013 and ends scheduled work. It
+keeps the last committed snapshot and records the fence in metadata. If the
+fence write fails, the live instance still blocks upgrades and stops retrying.
+A fresh authenticated claim invokes initialization. Initialization clears the
+fence only after a storage transaction succeeds, then editors can rejoin the
+same epoch at the committed cursor. Each fresh claim still counts against the
+epoch's admission limit.
+
+A connected editor waiting ten seconds for an acknowledgment shows “Live
+editing is unavailable.” If the tab has unsent edits, users can download the
+draft before reopening. Once storage heals, reopening the document starts a
+fresh claim. A client that reconnects while its draft is still active can replay
+its edits. REST content writes stay fenced while the room owns the document.
+Returning an expired, stopped or exhausted lease to REST uses the existing
+stop and recovery path to preserve its committed edits.

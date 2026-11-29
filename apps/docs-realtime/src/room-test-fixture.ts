@@ -113,6 +113,7 @@ export async function roomFixture(
     }),
   };
   const state = {
+    id: { toString: () => docsRoomKey(scope) },
     storage,
     blockConcurrencyWhile(run: () => Promise<unknown>) {
       boot = run();
