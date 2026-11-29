@@ -56,22 +56,25 @@ export function MiraChatHeader({
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-2">
+    <div
+      data-mira-chat-header=""
+      className="flex min-w-0 items-center justify-between gap-1 pb-1 sm:flex-wrap sm:gap-2 sm:pb-2"
+    >
       {/* Left: workspace context badge */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:flex-none">
         {workspaceContextBadge}
         {modeControl}
       </div>
 
       {/* Right: actions */}
-      <div className="flex max-w-full flex-wrap items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5 sm:max-w-full sm:flex-wrap sm:gap-1">
         {/* New conversation */}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="size-11 sm:size-8"
               onClick={onNewConversation}
               aria-label={t('new_conversation')}
             >
@@ -91,16 +94,21 @@ export function MiraChatHeader({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 gap-1.5 px-2"
+                  className="size-11 gap-1.5 px-0 sm:h-8 sm:w-auto sm:px-2"
                   aria-label={t('more_actions')}
                 >
                   <Ellipsis className="h-4 w-4" />
-                  <span className="text-xs">{t('more_actions')}</span>
+                  <span className="hidden text-xs sm:inline">
+                    {t('more_actions')}
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent>{t('more_actions')}</TooltipContent>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent
+              align="end"
+              className="w-56 max-sm:[&_[role=menuitem]]:min-h-11"
+            >
               {hasMessages && (
                 <DropdownMenuItem
                   onSelect={() => {

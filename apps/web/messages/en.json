@@ -6752,6 +6752,7 @@
         "using_plan": "Using ChatGPT plan",
         "welcome": "You're using your ChatGPT plan"
       },
+      "composer_options": "Chat options",
       "copied_image": "Image copied",
       "copy_image": "Copy image",
       "copy_message": "Copy message",
@@ -6805,6 +6806,7 @@
         "tasks_unavailable": "I couldn't read your tasks for this day."
       },
       "delete_file_failed": "Failed to remove file from storage",
+      "dismiss": "Dismiss",
       "download_image": "Download image",
       "download_qr_code": "Download QR code",
       "empty_state": "Ask {name} anything — tasks, schedule, expenses, or just chat.",
@@ -6855,6 +6857,8 @@
       "quick_tasks_desc": "Show pending items assigned to me",
       "reasoned": "Reasoned",
       "reasoning": "Reasoning...",
+      "recent_chats": "Recent",
+      "reply_failed": "Couldn't get a reply.",
       "request_denied": {
         "credits": {
           "description": "You have used all available AI credits for this billing workspace. Your prompt is still in the box so you can retry after topping up or upgrading.",
@@ -6882,6 +6886,7 @@
       "response_status_streaming": "Getting the response ready...",
       "response_status_using_tools": "Running the needed actions...",
       "response_status_wrapping_up": "Pulling results together...",
+      "retry": "Retry",
       "send_message": "Send message",
       "show_input_panel": "Show input panel",
       "show_less": "Show less",

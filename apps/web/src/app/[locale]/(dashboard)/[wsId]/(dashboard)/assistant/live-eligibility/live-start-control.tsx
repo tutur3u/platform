@@ -14,9 +14,12 @@ import type { LiveEntryState } from '@/hooks/use-live-eligibility';
 export function LiveStartControl({
   entry,
   onStart,
+  variant = 'icon',
 }: {
   entry?: LiveEntryState;
   onStart: () => void;
+  /** `row` is a full-width labelled 44px row for menus. */
+  variant?: 'icon' | 'row';
 }) {
   const t = useTranslations('dashboard.voice_assistant');
   if (entry?.status === 'blocked') {
@@ -24,7 +27,10 @@ export function LiveStartControl({
     return (
       <Button
         variant="ghost"
-        className="h-9 shrink-0 gap-1.5 px-2.5 text-muted-foreground text-xs"
+        className={cn(
+          'h-9 shrink-0 gap-1.5 px-2.5 text-muted-foreground text-xs',
+          variant === 'row' && 'min-h-11 w-full justify-start gap-3 px-3'
+        )}
         aria-haspopup="dialog"
         aria-label={t('live_blocked.locked_label', { reason })}
         data-live-entry="blocked"
@@ -37,6 +43,26 @@ export function LiveStartControl({
   }
   const checking = entry?.status === 'checking';
   const label = checking ? t('live_blocked.checking') : t('live_mode');
+  if (variant === 'row')
+    return (
+      <Button
+        variant="ghost"
+        className="min-h-11 w-full justify-start gap-3 px-3"
+        aria-busy={checking || undefined}
+        data-live-entry={entry?.status ?? 'eligible'}
+        disabled={checking}
+        onClick={onStart}
+      >
+        <AudioLines
+          aria-hidden
+          className={cn(
+            'size-4',
+            checking && 'animate-pulse motion-reduce:animate-none'
+          )}
+        />
+        {label}
+      </Button>
+    );
   return (
     <Tooltip>
       <TooltipTrigger asChild>

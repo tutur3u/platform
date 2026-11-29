@@ -13,7 +13,7 @@ export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <div
       className={cn(
-        'relative z-10 grid min-h-0 min-w-0 flex-1 gap-3 overflow-auto',
+        'relative z-10 grid min-h-0 min-w-0 flex-1 gap-3 overflow-y-auto overflow-x-hidden',
         grid && count === 2 && '@3xl:[&>section:last-child]:col-span-2',
         count === 0
           ? 'grid-cols-1 grid-rows-1'

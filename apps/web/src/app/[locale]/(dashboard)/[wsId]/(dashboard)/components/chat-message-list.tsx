@@ -309,8 +309,8 @@ export default function ChatMessageList({
               isContinuation ? 'mt-0.5' : 'mt-3 first:mt-0'
             )}
           >
-            {/* Avatar — show for first message in a group, invisible spacer for continuations */}
-            <div className="flex w-7 shrink-0 flex-col items-center">
+            {/* Avatar — show for first message in a group, invisible spacer for continuations; phones drop it for width */}
+            <div className="hidden w-7 shrink-0 flex-col items-center sm:flex">
               {!isContinuation ? (
                 isUser && userAvatarUrl ? (
                   <Avatar className="h-7 w-7">
@@ -343,7 +343,7 @@ export default function ChatMessageList({
             {/* Message content — min-w-0 so bubble can shrink and wrap inside chat area */}
             <div
               className={cn(
-                'flex min-w-0 max-w-[calc(100%-2.25rem)] flex-1 flex-col',
+                'flex min-w-0 max-w-full flex-1 flex-col sm:max-w-[calc(100%-2.25rem)]',
                 isUser ? 'items-end' : 'items-start'
               )}
             >
@@ -351,7 +351,7 @@ export default function ChatMessageList({
               {!isContinuation && (
                 <span
                   className={cn(
-                    'mb-1 px-1 font-medium text-[11px] text-muted-foreground',
+                    'mb-1 px-1 font-medium text-[11px] text-muted-foreground max-sm:sr-only',
                     isUser && 'text-right'
                   )}
                 >
@@ -368,10 +368,10 @@ export default function ChatMessageList({
               >
                 <div
                   className={cn(
-                    'min-w-0 max-w-full overflow-hidden rounded-2xl px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]',
+                    'min-w-0 max-w-full overflow-hidden rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere] sm:px-3.5 sm:py-2.5',
                     isUser
-                      ? 'bg-foreground text-background'
-                      : 'w-full px-0 text-foreground'
+                      ? 'max-sm:max-w-[85%] bg-foreground text-background'
+                      : 'w-full px-0 text-foreground sm:px-0'
                   )}
                 >
                   {isUser ? (

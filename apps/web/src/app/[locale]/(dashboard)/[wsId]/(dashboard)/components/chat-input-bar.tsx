@@ -6,14 +6,14 @@ import { useEnterSubmit } from '@tuturuuu/ui/hooks/use-enter-submit';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type RefObject, useCallback, useRef } from 'react';
+import { type ReactNode, type RefObject, useCallback, useRef } from 'react';
 import Textarea from 'react-textarea-autosize';
 import type { ChatFile } from './file-preview-chips';
 import FilePreviewChips from './file-preview-chips';
 
 /** Max file size: 50 MB (accommodates short video clips) */
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const MAX_FILE_COUNT = 5;
+export const MAX_FILE_COUNT = 5;
 
 const ACCEPTED_MIME_TYPES = new Set([
   'image/png',
@@ -103,6 +103,17 @@ interface ChatInputBarProps {
   onFileRemove?: (id: string) => void;
   /** Whether file uploads are permitted for the current model */
   canUploadFiles?: boolean;
+  /**
+   * Phone-only leading control (below `sm`). It receives the file picker so
+   * attachments can live behind it; the inline attach button then shows from
+   * `sm` up only.
+   */
+  leading?: (composer: ChatInputLeadingContext) => ReactNode;
+}
+
+export interface ChatInputLeadingContext {
+  canAttach: boolean;
+  openFilePicker: () => void;
 }
 
 export default function ChatInputBar({
@@ -119,6 +130,7 @@ export default function ChatInputBar({
   onFilesSelected,
   onFileRemove,
   canUploadFiles = true,
+  leading,
 }: ChatInputBarProps) {
   const t = useTranslations('dashboard.mira_chat');
   const internalRef = useRef<HTMLTextAreaElement>(null);
@@ -221,7 +233,18 @@ export default function ChatInputBar({
       )}
 
       {/* Textarea + action buttons row */}
-      <div className="flex min-w-0 items-center gap-2 p-2">
+      <div className="flex min-w-0 items-end gap-1 p-1 sm:items-center sm:gap-2 sm:p-2">
+        {leading ? (
+          <div className="shrink-0 sm:hidden">
+            {leading({
+              canAttach:
+                fileUploadsEnabled &&
+                !disabled &&
+                files.length < MAX_FILE_COUNT,
+              openFilePicker: handleAttachClick,
+            })}
+          </div>
+        ) : null}
         <Textarea
           ref={textareaRef}
           tabIndex={0}
@@ -234,10 +257,10 @@ export default function ChatInputBar({
           placeholder={t('placeholder', { name: assistantName })}
           spellCheck={false}
           disabled={disabled}
-          className="scrollbar-none min-h-10.5 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm placeholder-muted-foreground focus:outline-none"
+          className="scrollbar-none min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base placeholder-muted-foreground focus:outline-none sm:min-h-10.5 sm:py-2 sm:text-sm"
         />
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {/* Attach files button */}
           {fileUploadsEnabled && (
             <Tooltip>
@@ -248,6 +271,7 @@ export default function ChatInputBar({
                   size="icon"
                   className={cn(
                     'h-9 w-9 shrink-0 transition-colors',
+                    leading && 'max-sm:hidden',
                     hasFiles && 'text-dynamic-purple'
                   )}
                   onClick={handleAttachClick}
@@ -295,7 +319,7 @@ export default function ChatInputBar({
                 type="submit"
                 size="icon"
                 className={cn(
-                  'h-9 w-9 shrink-0 transition-all',
+                  'size-11 shrink-0 transition-all sm:size-9',
                   canSubmit
                     ? 'bg-dynamic-purple text-white hover:bg-dynamic-purple/90'
                     : 'bg-muted text-muted-foreground'

@@ -122,7 +122,7 @@ export function MiraWorkspaceContextSelector({ wsId }: { wsId: string }) {
           size="sm"
           variant="outline"
           className={cn(
-            'h-8 gap-1.5 border-border/50 bg-background/60 text-xs backdrop-blur-sm',
+            'h-11 min-w-0 max-w-full gap-1.5 border-border/50 bg-background/60 text-xs backdrop-blur-sm sm:h-8',
             isPersonalWorkspaceContext ? 'px-2' : 'max-w-40 px-2'
           )}
           aria-busy={isLoading && !workspaceName}
@@ -140,7 +140,10 @@ export function MiraWorkspaceContextSelector({ wsId }: { wsId: string }) {
           <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-52 p-0" align="end">
+      <PopoverContent
+        className="w-52 p-0 max-sm:[&_[cmdk-item]]:min-h-11"
+        align="end"
+      >
         <Command>
           <CommandInput placeholder={t('workspace_context_search')} />
           <CommandEmpty>{t('workspace_context_unknown')}</CommandEmpty>

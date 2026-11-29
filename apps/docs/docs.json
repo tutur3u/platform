@@ -109,6 +109,7 @@
               "platform/features/docs-markdown",
               "platform/personal-journal",
               "platform/features/assistant-live",
+              "platform/features/mira-web-phone-layout",
               "platform/features/mira-mail-tools",
               "platform/features/email-domains-newsletter-design",
               "platform/features/assistant-reaction-retention",

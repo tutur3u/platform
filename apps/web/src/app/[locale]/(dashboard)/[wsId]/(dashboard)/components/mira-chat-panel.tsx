@@ -4,7 +4,6 @@ import type { AIChat } from '@tuturuuu/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChat } from '@tuturuuu/ai/react';
 import type { UIMessage } from '@tuturuuu/ai/types';
-import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -29,6 +28,7 @@ import {
 import { MiraChatDenialBanner } from './mira-chat-denial-banner';
 import { MiraChatEmptyState } from './mira-chat-empty-state';
 import { MiraChatHeader } from './mira-chat-header';
+import { MiraChatStreamError } from './mira-chat-stream-error';
 import { MiraVoiceModeSwitcher } from './mira-voice-mode-switcher';
 import { useMiraChatActions } from './use-mira-chat-actions';
 import { useMiraChatAttachments } from './use-mira-chat-attachments';
@@ -80,6 +80,7 @@ export default function MiraChatPanel({
     null
   );
   const [viewOnly, setViewOnly] = useState(false);
+  const [streamFailed, setStreamFailed] = useState(false);
   const lastSubmittedPromptRef = useRef<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -242,6 +243,7 @@ export default function MiraChatPanel({
     messages,
     setMessages,
     sendMessage,
+    regenerate,
     status,
     stop,
   } = useChat({
@@ -280,11 +282,7 @@ export default function MiraChatPanel({
       console.error('[Mira Chat] Stream failed', {
         name: error instanceof Error ? error.name : 'UnknownError',
       });
-      toast.error(
-        model.value.startsWith('chatgpt/')
-          ? t('chatgpt.request_error')
-          : t('stream_error')
-      );
+      setStreamFailed(true);
     },
   });
 
@@ -325,6 +323,21 @@ export default function MiraChatPanel({
 
   useMiraUiActions(messages, status);
 
+  const requestBodyForSend = useCallback(() => {
+    const identity = liveChatIdentity.current;
+    const savedChatId =
+      identity && identity.localId === stableChatId && identity.wsId === wsId
+        ? identity.savedId
+        : undefined;
+    return { ...chatRequestBody, ...(savedChatId && { savedChatId }) };
+  }, [chatRequestBody, stableChatId, wsId]);
+
+  const retryLastTurn = useCallback(() => {
+    setStreamFailed(false);
+    timing.begin();
+    void regenerate({ body: requestBodyForSend() });
+  }, [regenerate, requestBodyForSend, timing]);
+
   const sendMessageWithCurrentConfig = useCallback(
     async (message: UIMessage, isCurrent?: () => boolean) => {
       if (model.disabled) return false;
@@ -340,25 +353,17 @@ export default function MiraChatPanel({
       }
       if (isCurrent && !isCurrent()) return false;
       setRequestDenial(null);
+      setStreamFailed(false);
       lastSubmittedPromptRef.current = promptText || null;
-      const identity = liveChatIdentity.current;
-      const savedChatId =
-        identity && identity.localId === stableChatId && identity.wsId === wsId
-          ? identity.savedId
-          : undefined;
-      await sendMessage(message, {
-        body: { ...chatRequestBody, ...(savedChatId && { savedChatId }) },
-      });
+      await sendMessage(message, { body: requestBodyForSend() });
       return true;
     },
     [
       model.disabled,
-      chatRequestBody,
+      requestBodyForSend,
       sendMessage,
       flushLiveConversation,
       restorePrompt,
-      stableChatId,
-      wsId,
     ]
   );
   sendMessageRef.current = sendMessageWithCurrentConfig;
@@ -461,6 +466,7 @@ export default function MiraChatPanel({
   const handlePromptSubmit = useCallback(
     (value: string) => {
       setRequestDenial(null);
+      setStreamFailed(false);
       handleSubmit(value);
     },
     [handleSubmit]
@@ -505,6 +511,7 @@ export default function MiraChatPanel({
       stop();
     }
     setRequestDenial(null);
+    setStreamFailed(false);
     lastSubmittedPromptRef.current = null;
     resetQueue();
     timing.cancel();
@@ -605,6 +612,14 @@ export default function MiraChatPanel({
                 assistantName={assistantName}
                 greetingKey={greetingKey}
                 greetingT={greetingT}
+                onOpenChat={
+                  // The remounted panel restores the stored chat on mount.
+                  onResetPanelState &&
+                  ((id) => {
+                    localStorage.setItem(`${STORAGE_KEY_PREFIX}${wsId}`, id);
+                    onResetPanelState();
+                  })
+                }
                 onQuickAction={handlePromptSubmit}
                 t={t}
                 userName={userName}
@@ -618,6 +633,12 @@ export default function MiraChatPanel({
                     billingWsId={creditWsId ?? personalWorkspaceId ?? wsId}
                     denial={requestDenial}
                     onDismiss={() => setRequestDenial(null)}
+                  />
+                ) : streamFailed && !isBusy ? (
+                  <MiraChatStreamError
+                    subscription={model.value.startsWith('chatgpt/')}
+                    onDismiss={() => setStreamFailed(false)}
+                    onRetry={model.disabled ? undefined : retryLastTurn}
                   />
                 ) : null
               }

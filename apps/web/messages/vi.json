@@ -6752,6 +6752,7 @@
         "using_plan": "Đang sử dụng gói ChatGPT",
         "welcome": "Bạn đang sử dụng gói ChatGPT"
       },
+      "composer_options": "Tùy chọn trò chuyện",
       "copied_image": "Đã sao chép hình ảnh",
       "copy_image": "Sao chép hình ảnh",
       "copy_message": "Sao chép tin nhắn",
@@ -6805,6 +6806,7 @@
         "tasks_unavailable": "Mình chưa đọc được công việc của bạn cho ngày này."
       },
       "delete_file_failed": "Không thể xóa tệp khỏi bộ nhớ",
+      "dismiss": "Đóng",
       "download_image": "Tải hình ảnh",
       "download_qr_code": "Tải mã QR",
       "empty_state": "Hỏi {name} bất cứ điều gì — công việc, lịch trình, chi tiêu, hay chỉ trò chuyện.",
@@ -6855,6 +6857,8 @@
       "quick_tasks_desc": "Hiển thị các mục đang chờ xử lý",
       "reasoned": "Đã suy luận",
       "reasoning": "Đang suy luận...",
+      "recent_chats": "Gần đây",
+      "reply_failed": "Không nhận được phản hồi.",
       "request_denied": {
         "credits": {
           "description": "Bạn đã dùng hết tín dụng AI khả dụng cho không gian làm việc thanh toán này. Nội dung bạn nhập vẫn được giữ lại để thử lại sau khi nạp thêm hoặc nâng cấp.",
@@ -6882,6 +6886,7 @@
       "response_status_streaming": "Đang chuẩn bị câu trả lời...",
       "response_status_using_tools": "Đang chạy các thao tác cần thiết...",
       "response_status_wrapping_up": "Đang tổng hợp kết quả...",
+      "retry": "Thử lại",
       "send_message": "Gửi tin nhắn",
       "show_input_panel": "Hiện khung nhập",
       "show_less": "Thu gọn",

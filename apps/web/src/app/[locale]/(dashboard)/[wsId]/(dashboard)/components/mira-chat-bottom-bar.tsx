@@ -10,6 +10,8 @@ import ChatInputBar from './chat-input-bar';
 import type { ChatFile } from './file-preview-chips';
 import type { CreditSource, ThinkingMode } from './mira-chat-constants';
 import MiraChatInputToolbar from './mira-chat-input-toolbar';
+import { MiraComposerOptions } from './mira-composer-options';
+import { useMiraKeyboardAvoidance } from './use-mira-keyboard-avoidance';
 
 interface MiraChatBottomBarProps {
   denialBanner?: ReactNode;
@@ -92,17 +94,39 @@ export function MiraChatBottomBar({
   const reducedMotion = useReducedMotion();
   const toolbarShown = bottomBarVisible || !!input || attachedFiles.length > 0;
   const inputVisible = !voiceActive || !!liveInputOpen;
+  useMiraKeyboardAvoidance(composerRef);
+  const toolbar = (
+    <MiraChatInputToolbar
+      activeCreditSource={activeCreditSource}
+      creditWsId={creditWsId}
+      hotkeyLabels={hotkeyLabels}
+      isPersonalWorkspace={isPersonalWorkspace}
+      model={model}
+      modelPickerHotkeySignal={modelPickerHotkeySignal}
+      onCreditSourceChange={onCreditSourceChange}
+      onModelChange={onModelChange}
+      onThinkingModeChange={onThinkingModeChange}
+      personalWsId={personalWsId}
+      thinkingMode={thinkingMode}
+      workspaceCreditLocked={workspaceCreditLocked}
+      wsId={wsId}
+    />
+  );
   return (
     <div
       ref={composerRef}
       data-mira-composer=""
-      className="relative z-10 flex min-w-0 max-w-full shrink-0 flex-col gap-2 p-3 sm:p-4"
+      className="relative z-10 flex min-w-0 max-w-full shrink-0 scroll-mb-2 flex-col gap-2 px-0 pt-2 pb-0 sm:p-4"
     >
       {denialBanner}
       <div
         data-mira-toolset=""
         hidden={!voiceActive && !toolbarShown}
-        className="min-w-0 rounded-2xl border border-border/60 bg-muted/20 p-2 shadow-xs"
+        className={cn(
+          'min-w-0 rounded-2xl border border-border/60 bg-muted/20 p-2 shadow-xs',
+          // Phones reach the chat tools through the composer's "+" menu.
+          !voiceActive && 'max-sm:hidden'
+        )}
       >
         <motion.div
           key={voiceActive ? 'live' : 'chat'}
@@ -115,21 +139,7 @@ export function MiraChatBottomBar({
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div ref={toolbarContentRef} className="min-w-0 flex-1">
-                <MiraChatInputToolbar
-                  activeCreditSource={activeCreditSource}
-                  creditWsId={creditWsId}
-                  hotkeyLabels={hotkeyLabels}
-                  isPersonalWorkspace={isPersonalWorkspace}
-                  model={model}
-                  modelPickerHotkeySignal={modelPickerHotkeySignal}
-                  onCreditSourceChange={onCreditSourceChange}
-                  onModelChange={onModelChange}
-                  onThinkingModeChange={onThinkingModeChange}
-                  personalWsId={personalWsId}
-                  thinkingMode={thinkingMode}
-                  workspaceCreditLocked={workspaceCreditLocked}
-                  wsId={wsId}
-                />
+                {toolbar}
               </div>
               {onVoiceToggle && (
                 <LiveStartControl entry={liveEntry} onStart={onVoiceToggle} />
@@ -164,6 +174,30 @@ export function MiraChatBottomBar({
               onFilesSelected={onFilesSelected}
               onFileRemove={onFileRemove}
               canUploadFiles={canUploadFiles}
+              leading={
+                voiceActive
+                  ? undefined
+                  : (composer) => (
+                      <MiraComposerOptions
+                        composer={composer}
+                        toolbar={toolbar}
+                        live={
+                          onVoiceToggle
+                            ? (close) => (
+                                <LiveStartControl
+                                  entry={liveEntry}
+                                  variant="row"
+                                  onStart={() => {
+                                    close();
+                                    onVoiceToggle();
+                                  }}
+                                />
+                              )
+                            : undefined
+                        }
+                      />
+                    )
+              }
             />
           </div>
         </div>
