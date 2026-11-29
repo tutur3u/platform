@@ -344,10 +344,8 @@ export class EnvironmentCore {
         this.#supersedeQueuedDeploys(deployment.lane, deployment, now);
       return deployment;
     }
-    if (
-      (deployment.status === 'succeeded' || deployment.status === 'failed') &&
-      deployment.attempt?.attemptId === input.grant.attemptId
-    ) {
+    if (deployment.status === 'succeeded' || deployment.status === 'failed') {
+      this.#matching(deployment, input.grant);
       if (deployment.status !== input.outcome)
         fail('CONFLICT', 'A different outcome is already recorded');
       return deployment;
