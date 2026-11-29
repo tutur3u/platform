@@ -169,6 +169,7 @@ export function WikiShareDialog({
                     </Button>
                   )}
                   <Button
+                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                     className="gap-2"
                     disabled={
                       update.isPending ||

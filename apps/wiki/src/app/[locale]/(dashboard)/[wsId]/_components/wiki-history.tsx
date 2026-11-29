@@ -132,6 +132,7 @@ export function WikiHistory({
           </h2>
           {canEdit && selected !== currentRevision && (
             <Button
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="gap-2"
               onClick={() => setConfirming(true)}
               size="sm"

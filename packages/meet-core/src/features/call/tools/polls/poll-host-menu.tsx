@@ -73,6 +73,7 @@ export function PollHostMenu({
             variant="ghost"
             aria-label={t('more_actions', { question })}
             title={t('more_actions', { question })}
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
           >
             <Ellipsis className="size-4" />
@@ -104,6 +105,7 @@ export function PollHostMenu({
                 <Sparkles className="size-4" />
                 {t('mira_summarize')}
               </DropdownMenuItem>
+              {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
               <DropdownMenuLabel className="pt-0 font-normal">
                 <MiraAdultNotice id={noticeId} />
               </DropdownMenuLabel>

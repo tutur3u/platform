@@ -21,6 +21,7 @@ export function DocsImportButton({ wsId }: { wsId: string }) {
     <>
       <Button
         variant="outline"
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         className="gap-2"
         disabled={importDocument.isPending}
         onClick={() => inputRef.current?.click()}

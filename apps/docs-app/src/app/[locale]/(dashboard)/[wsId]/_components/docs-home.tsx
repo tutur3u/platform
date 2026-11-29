@@ -22,6 +22,7 @@ function NewDocumentButton({ wsId }: { wsId: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
+        {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
         <Button className="gap-2">
           <FilePlus className="size-4" />
           {t('new-document')}

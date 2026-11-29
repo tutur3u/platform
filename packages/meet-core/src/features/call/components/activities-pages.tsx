@@ -206,6 +206,7 @@ function PlacementPreferenceBar({
               size="sm"
               variant={selected ? 'secondary' : 'ghost'}
               aria-pressed={selected}
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="h-7 rounded-full px-2.5 text-xs"
               onClick={() => control.onChange(option.value)}
             >

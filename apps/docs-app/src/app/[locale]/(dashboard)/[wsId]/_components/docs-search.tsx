@@ -45,6 +45,7 @@ export function DocsSearch() {
         placeholder={t('search_placeholder')}
         aria-label={t('search_placeholder')}
         aria-busy={isPending}
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         className="pl-9"
         onChange={(event) => {
           setValue(event.target.value);

@@ -33,6 +33,7 @@ export function ParticipantActivityChip({
     <PresenceTooltip
       label={label(presence, true)}
       content={<PresenceTooltipBody person={presence} withActivity />}
+      // oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor
       className="absolute top-2 left-2 z-10 block max-w-[calc(100%-3rem)] truncate border border-border/70 bg-background/85 px-2 py-0.5 font-medium text-[11px] text-foreground backdrop-blur-sm"
     >
       <span data-participant-activity={badge.title}>{text}</span>

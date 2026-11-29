@@ -30,7 +30,9 @@ export function WorkspaceTierBadge({
     <Badge
       variant="outline"
       className={cn(
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         'h-4 shrink-0 px-1 py-0 font-medium text-[10px]',
+        // oxlint-disable-next-line shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
         workspaceTierBadgeClassName(tier),
         className
       )}

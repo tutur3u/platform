@@ -72,6 +72,7 @@ export function ScenarioPicker({
         <Input
           value={search}
           maxLength={120}
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="pl-9"
           aria-label={t('search')}
           placeholder={t('search_placeholder')}
@@ -87,7 +88,9 @@ export function ScenarioPicker({
                 variant="outline"
                 aria-pressed={scenario.id === selectedId}
                 className={cn(
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   'h-auto min-h-11 w-full flex-col items-start gap-0.5 whitespace-normal rounded-2xl px-4 py-2 text-left',
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   scenario.id === selectedId && 'border-primary bg-primary/5'
                 )}
                 onClick={() => setSelectedId(scenario.id)}

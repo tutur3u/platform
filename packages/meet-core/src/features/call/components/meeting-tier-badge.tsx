@@ -62,6 +62,7 @@ export function MeetingTierBadge({
                   ? t('label', { workspace: workspaceName, tier })
                   : t('tier', { tier })
               }
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="cursor-default focus-visible:outline-none"
               role="button"
               tabIndex={0}

@@ -43,6 +43,7 @@ export function WikiSpaceActions({
   return (
     <div className="flex flex-wrap gap-2">
       <Button
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         className="gap-2"
         disabled={exportSpace.isPending}
         onClick={() => exportSpace.mutate()}
@@ -55,6 +56,7 @@ export function WikiSpaceActions({
       {canManage && (
         <>
           <Button
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="gap-2"
             onClick={() => setSharing(true)}
             size="sm"

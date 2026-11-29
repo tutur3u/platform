@@ -92,6 +92,7 @@ export function DocumentEditor({
           yjsProvider={room?.loaded ? room.provider : undefined}
           collaborationUser={room?.user}
           writePlaceholder={t('start_writing')}
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
           workspaceId={wsId}
           onImageUpload={actions.uploadImage}

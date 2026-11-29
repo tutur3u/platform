@@ -31,6 +31,7 @@ export function WikiSearchResults({
 
   if (results.isPending)
     return (
+      // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
       <LoadingRegion className="space-y-4" srLabel={t('searching')}>
         <SkeletonText lines={2} />
         <SkeletonText lines={2} />

@@ -81,6 +81,7 @@ export function WikiPageActions({
         </Button>
       )}
       {canEdit && (
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         <Button asChild className="gap-2" size="sm" variant="outline">
           <Link href={href.edit(space.slug, path)}>
             <PencilLine aria-hidden className="size-4" />
@@ -88,6 +89,7 @@ export function WikiPageActions({
           </Link>
         </Button>
       )}
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <Button asChild className="gap-2" size="sm" variant="ghost">
         <Link href={href.history(space.slug, path)}>
           <History aria-hidden className="size-4" />
@@ -96,6 +98,7 @@ export function WikiPageActions({
       </Button>
       {canManage && (
         <Button
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="gap-2"
           onClick={() => setSharing(true)}
           size="sm"
@@ -105,6 +108,7 @@ export function WikiPageActions({
           <span className={label}>{t('share')}</span>
         </Button>
       )}
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <Button asChild className="gap-2" size="sm" variant="ghost">
         <a download href={wikiMarkdownExportHref(wsId, space.slug, path)}>
           <Download aria-hidden className="size-4" />

@@ -53,6 +53,7 @@ export function WikiHome({
             />
             <Input
               aria-label={t('search_label')}
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="ps-9"
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('search_placeholder')}
@@ -77,10 +78,12 @@ export function WikiHome({
             </h2>
             {spaces.isPending ? (
               <LoadingRegion
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
                 srLabel={t('loading_spaces')}
               >
                 {[0, 1, 2].map((key) => (
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   <Skeleton className="h-32 rounded-lg" key={key} />
                 ))}
               </LoadingRegion>

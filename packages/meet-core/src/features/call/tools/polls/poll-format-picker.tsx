@@ -67,6 +67,7 @@ export function PollFormatPicker({
           <ToggleGroupItem
             key={type}
             value={type}
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-auto min-h-11 min-w-0 flex-1 flex-col gap-1 whitespace-normal px-1.5 py-2 text-center text-xs leading-tight"
           >
             <Icon aria-hidden className="size-4" />
@@ -82,7 +83,9 @@ export function PollFormatPicker({
             aria-label={more ? undefined : t('format_more')}
             title={t('format_more')}
             className={cn(
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               'h-auto min-h-11 shrink-0 gap-1 px-2.5 text-xs',
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               more && 'bg-accent text-accent-foreground'
             )}
           >

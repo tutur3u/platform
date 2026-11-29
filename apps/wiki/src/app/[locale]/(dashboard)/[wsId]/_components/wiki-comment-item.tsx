@@ -118,6 +118,7 @@ export function WikiCommentItem({
         )}
       </div>
       <WikiMarkdown
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         className={cn(resolved && 'text-muted-foreground')}
         hrefForPage={wikiPageHrefFactory(target.wikiBase, spaceSlug)}
         internalPrefixes={[`${target.wikiBase}/`, `${target.assetPrefix}/`]}

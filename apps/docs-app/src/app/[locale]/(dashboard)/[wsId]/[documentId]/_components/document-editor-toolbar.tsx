@@ -54,6 +54,7 @@ export function DocumentEditorToolbar({
           <Button
             variant="ghost"
             size="sm"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="shrink-0 gap-1 px-2 text-muted-foreground hover:text-foreground"
             asChild
           >
@@ -74,6 +75,7 @@ export function DocumentEditorToolbar({
               defaultValue={document.name || ''}
               placeholder={t('docs-markdown.untitled')}
               aria-label={t('documents.document-name')}
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="h-9 w-fit min-w-0 border bg-transparent px-2 font-medium text-lg focus-visible:ring-0"
               onChange={onTyping}
               onBlur={rename}
@@ -88,6 +90,7 @@ export function DocumentEditorToolbar({
               <Button
                 variant="ghost"
                 size="sm"
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="gap-1.5 text-muted-foreground hover:text-foreground"
                 aria-label={t('common.share')}
                 disabled={!document.id}

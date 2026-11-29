@@ -85,7 +85,9 @@ export function ParticipantRow({
     >
       <Avatar
         className={cn(
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           'size-8 shrink-0 ring-offset-2 ring-offset-background transition-shadow',
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           speaking && 'ring-2 ring-dynamic-green'
         )}
       >
@@ -96,6 +98,7 @@ export function ParticipantRow({
         <span className="flex min-w-0 items-center gap-1.5 text-sm">
           <span className="truncate font-medium">{name}</span>
           {isSelf && (
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             <Badge variant="outline" className="shrink-0 px-1.5 py-0">
               {t('you')}
             </Badge>

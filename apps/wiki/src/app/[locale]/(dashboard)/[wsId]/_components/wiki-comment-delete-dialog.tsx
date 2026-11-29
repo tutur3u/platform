@@ -36,6 +36,7 @@ export function WikiCommentDeleteDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('cancel')}</AlertDialogCancel>
           <AlertDialogAction
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             disabled={busy}
             onClick={(event) => {

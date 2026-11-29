@@ -16,6 +16,7 @@ export async function WikiHistoryHeader({
       <h1 className="font-semibold text-2xl tracking-tight">
         {t('title', { title })}
       </h1>
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <Button asChild className="gap-2" size="sm" variant="ghost">
         <Link href={href}>
           <ArrowLeft aria-hidden className="size-4" />

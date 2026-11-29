@@ -56,7 +56,8 @@ function ConfirmButton({
           <AlertDialogAction
             className={
               destructive
-                ? buttonVariants({ variant: 'destructive' })
+                ? // oxlint-disable-next-line shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
+                  buttonVariants({ variant: 'destructive' })
                 : undefined
             }
             onClick={onConfirm}
@@ -160,11 +161,13 @@ export function ParticipantsWaitingGroup({
                 <span className="truncate font-medium">{name}</span>
                 <ParticipantIdentityBadge participant={entry} />
                 {!event && (entry.eventProof ?? 0) > now && (
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   <Badge variant="secondary" className="shrink-0 px-1.5 py-0">
                     {t('guest_join.event_waiting_individual')}
                   </Badge>
                 )}
                 {entry.unverified && (
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   <Badge variant="destructive" className="shrink-0 px-1.5 py-0">
                     {t('guest_join.unverified_badge')}
                   </Badge>

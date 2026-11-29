@@ -91,6 +91,7 @@ export function PresenceAvatar({
     <Avatar className={cn('size-6', className)}>
       {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
       <AvatarFallback
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         className={cn('font-medium text-[10px]', fallbackClassName)}
       >
         {Array.from(person.displayName)[0]?.toLocaleUpperCase() ?? '?'}

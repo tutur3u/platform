@@ -69,12 +69,14 @@ export function MeetingAiUnavailable({
     <Alert
       variant={reason === 'error' ? 'destructive' : 'default'}
       role={reason === 'error' ? 'alert' : 'status'}
+      // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
       className="bg-muted/40"
     >
       <Icon aria-hidden className="size-4" />
       <AlertTitle className="font-semibold text-sm leading-snug">
         {title}
       </AlertTitle>
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <AlertDescription className="text-muted-foreground">
         {reason === 'audience' && wsId ? (
           <MiraWorkspaceOff wsId={wsId} />

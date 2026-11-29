@@ -104,6 +104,7 @@ export function DocsMarkdownActions({
           <Button
             size="icon"
             variant="ghost"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
             aria-label={t('actions')}
           >

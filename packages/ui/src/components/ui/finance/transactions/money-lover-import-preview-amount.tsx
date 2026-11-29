@@ -29,6 +29,7 @@ export function MoneyLoverImportPreviewAmount({
     >
       {cell.text}
       {cell.invalid && (
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         <Badge variant="destructive" className="ml-2 font-medium">
           {invalidLabel}
         </Badge>

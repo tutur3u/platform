@@ -43,6 +43,7 @@ export function DocumentSyncIndicator({
           {status.type === 'error' && <AlertCircle className="h-3.5 w-3.5" />}
         </div>
       </TooltipTrigger>
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <TooltipContent side="bottom" sideOffset={4} className="text-xs">
         {status.type === 'error' ? (
           <div className="flex flex-col gap-1">
@@ -51,6 +52,7 @@ export function DocumentSyncIndicator({
               <Button
                 variant="ghost"
                 size="sm"
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="h-7 text-xs"
                 onClick={onRetry}
               >

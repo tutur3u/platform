@@ -72,6 +72,7 @@ export function WikiSpaceMembers({
         workspaceId={wsId}
       />
       {members.isPending ? (
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         <LoadingRegion className="space-y-2" srLabel={t('loading')}>
           <SkeletonLine />
           <SkeletonLine />

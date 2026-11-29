@@ -227,6 +227,7 @@ export function PollComposer({
             min={1}
             max={MAX_CHOICES}
             required
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="w-20 text-center tabular-nums"
             placeholder={t('placeholder_limit')}
             value={limit || ''}
@@ -249,6 +250,7 @@ export function PollComposer({
               <ToggleGroupItem
                 key={max}
                 value={String(max)}
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="px-3 tabular-nums"
               >
                 {t('range', { min: 1, max })}

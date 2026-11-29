@@ -56,6 +56,7 @@ export function HierarchyRow({
         'flex items-center gap-1 rounded-md py-1',
         selected && 'bg-accent'
       )}
+      // oxlint-disable-next-line shadcn/no-inline-styles -- pin-2c follow-up: design-preserving refactor
       style={{ paddingInlineStart: `${(depth - 1) * 16}px` }}
       onDragOver={(event) => {
         if (canManage && !disabled) event.preventDefault();

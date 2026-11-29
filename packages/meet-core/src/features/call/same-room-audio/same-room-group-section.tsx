@@ -151,6 +151,7 @@ export function SameRoomGroupSection({
 
         <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/50 px-2.5 py-2">
           <div className="min-w-0">
+            {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor */}
             <p className="text-muted-foreground text-[11px]">
               {t('code_label')}
             </p>
@@ -315,6 +316,7 @@ export function SameRoomGroupSection({
             autoComplete="off"
             spellCheck={false}
             maxLength={10}
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-8 font-mono text-xs uppercase"
             aria-invalid={Boolean(errorKey)}
             aria-describedby={errorKey ? `${codeInputId}-error` : undefined}

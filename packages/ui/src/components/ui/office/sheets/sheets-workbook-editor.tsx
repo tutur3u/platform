@@ -105,6 +105,7 @@ export function SheetsWorkbookEditor(props: SheetsWorkbookEditorProps) {
     >
       <div className="flex items-center gap-2 border-border border-b pe-2">
         <SheetFormulaBar
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="min-w-0 flex-1 border-b-0"
           reference={selectionReference(selection)}
           onNavigate={(reference) => {

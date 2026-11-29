@@ -159,6 +159,7 @@ function LiveBoard({
           <Button
             size="sm"
             variant="outline"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-7 gap-1 rounded-full px-2.5 text-xs"
             disabled={creatingFresh}
             onClick={onCreateFresh}

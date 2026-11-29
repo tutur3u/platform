@@ -75,9 +75,12 @@ export function PollResults({
                 <Progress
                   aria-label={label}
                   value={share * 100}
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   className="h-2 bg-muted"
                   indicatorClassName={cn(
+                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                     'rounded-full motion-safe:duration-300',
+                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                     !leading && 'bg-primary/60'
                   )}
                 />

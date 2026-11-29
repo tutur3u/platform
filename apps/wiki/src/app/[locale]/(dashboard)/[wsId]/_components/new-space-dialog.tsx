@@ -68,6 +68,7 @@ export function NewSpaceDialog({ wsId, ws }: { wsId: string; ws: string }) {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogTrigger asChild>
+        {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
         <Button className="gap-2">
           <Plus aria-hidden className="size-4" />
           {t('trigger')}

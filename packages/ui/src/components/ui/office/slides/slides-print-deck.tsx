@@ -35,6 +35,7 @@ export function SlidesPrintDeck({
           aria-label={labels.slidePosition(index + 1, slides.length)}
           className="break-inside-avoid break-after-page last:break-after-auto"
         >
+          {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
           <SlidesSlideFrame className="rounded-none ring-0 [print-color-adjust:exact]">
             {renderSlide(slide, { index, surface: 'preview' })}
           </SlidesSlideFrame>

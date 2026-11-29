@@ -18,6 +18,7 @@ import { useId, useState } from 'react';
 import { ToolAction } from '../tool-ui';
 
 const choiceRowClass =
+  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
   'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 font-normal leading-snug transition-colors hover:bg-accent has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:bg-transparent';
 
 export function responseSummary(poll: ProjectedPoll, response: PollResponse) {
@@ -74,6 +75,7 @@ export function PollBallot({
           type="button"
           size="sm"
           variant="ghost"
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="shrink-0 rounded-full"
           onClick={() => setEditing(true)}
         >
@@ -154,6 +156,7 @@ export function PollBallot({
                 <RadioGroupItem
                   id={`${id}-${option.id}`}
                   value={option.id}
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   className="border-muted-foreground/50"
                 />
                 <span className="min-w-0 wrap-break-word">{option.label}</span>
@@ -173,6 +176,7 @@ export function PollBallot({
                 <Checkbox
                   id={`${id}-${option.id}`}
                   aria-describedby={`${id}-limit`}
+                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   className="border-muted-foreground/50"
                   checked={checked}
                   disabled={atLimit && !checked}
@@ -207,6 +211,7 @@ export function PollBallot({
               <ToggleGroupItem
                 key={rating}
                 value={String(rating)}
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="h-10 flex-1 tabular-nums"
               >
                 {rating}
@@ -260,6 +265,7 @@ export function PollBallot({
                 type="button"
                 size="sm"
                 variant="ghost"
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="rounded-full"
                 onClick={() => {
                   setResponse(poll.myResponse);

@@ -194,6 +194,7 @@ export function ParticipantActions({
           <AlertDialogFooter>
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction
+              // oxlint-disable-next-line shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
               className={buttonVariants({ variant: 'destructive' })}
               onClick={() => onRemove(person.userId)}
             >

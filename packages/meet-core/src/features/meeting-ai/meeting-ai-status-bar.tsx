@@ -131,6 +131,7 @@ export function MeetingAiStatusBar({
           <AlertTitle className="font-semibold text-sm leading-snug">
             {credits ? t('credits_stopped') : t('status_failed_title')}
           </AlertTitle>
+          {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
           <AlertDescription className="text-muted-foreground">
             <p>{credits ? t(credits) : t('failure_unavailable')}</p>
             {billing && (
@@ -138,6 +139,7 @@ export function MeetingAiStatusBar({
                 asChild
                 size="sm"
                 variant="outline"
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="mt-3 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               >
                 <a href={billing} target="_blank" rel="noreferrer">
@@ -151,6 +153,7 @@ export function MeetingAiStatusBar({
                 type="button"
                 size="sm"
                 variant="outline"
+                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                 className="mt-3 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
                 disabled={busy}
                 onClick={() => onRetryNotes(retry.id)}

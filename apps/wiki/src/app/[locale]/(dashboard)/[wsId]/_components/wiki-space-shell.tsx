@@ -60,6 +60,7 @@ export async function WikiSpaceShell({
           {ctx.access.canEdit && (
             <Button
               asChild
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="w-full justify-start gap-2"
               size="sm"
               variant="ghost"

@@ -43,6 +43,7 @@ export function PollOptionsEditor({
             aria-hidden
             className={cn(
               'size-4 shrink-0 border border-muted-foreground/40',
+              // oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor
               multiple ? 'rounded-[4px]' : 'rounded-full'
             )}
           />

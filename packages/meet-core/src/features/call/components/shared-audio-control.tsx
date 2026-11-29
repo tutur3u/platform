@@ -86,6 +86,7 @@ export function SharedAudioControl({
                   'relative size-9 shrink-0 rounded-full',
                   inGroup &&
                     audio.sameRoomMembership === 'primary' &&
+                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                     'bg-success/10 text-success',
                   (audio.shared ||
                     (inGroup && audio.sameRoomMembership === 'companion')) &&
@@ -193,6 +194,7 @@ export function SharedAudioControl({
           size="sm"
           variant="outline"
           disabled={busy || audio.groupBusy}
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="hidden h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-xs sm:inline-flex"
           onClick={() => void audio.leaveGroup()}
         >

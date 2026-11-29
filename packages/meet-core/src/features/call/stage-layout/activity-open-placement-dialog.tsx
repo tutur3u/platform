@@ -68,6 +68,7 @@ export function ActivityOpenPlacementDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <DialogContent className="gap-4 rounded-2xl sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -81,6 +82,7 @@ export function ActivityOpenPlacementDialog({
           <Button
             type="button"
             variant="outline"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-auto flex-col items-start gap-1.5 rounded-xl p-3.5 text-left whitespace-normal"
             onClick={() => choose('only')}
           >
@@ -95,6 +97,7 @@ export function ActivityOpenPlacementDialog({
           <Button
             type="button"
             variant="outline"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-auto flex-col items-start gap-1.5 rounded-xl p-3.5 text-left whitespace-normal"
             onClick={() => choose('alongside')}
           >
@@ -114,6 +117,7 @@ export function ActivityOpenPlacementDialog({
               checked={remember}
               onCheckedChange={(checked) => setRemember(checked === true)}
             />
+            {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
             <Label htmlFor={rememberId} className="cursor-pointer text-sm">
               {t('remember_session')}
             </Label>
@@ -127,6 +131,7 @@ export function ActivityOpenPlacementDialog({
                   setBroadcastOverride(checked === true)
                 }
               />
+              {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
               <Label htmlFor={broadcastId} className="cursor-pointer text-sm">
                 {t('broadcast_room')}
               </Label>
@@ -137,6 +142,7 @@ export function ActivityOpenPlacementDialog({
           <Button
             type="button"
             variant="ghost"
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="rounded-full"
             onClick={() => handleOpenChange(false)}
           >

@@ -27,9 +27,11 @@ export function WikiSaveConflict({
   const t = useTranslations('wiki.conflict');
   const [comparing, setComparing] = useState(false);
   return (
+    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
     <Alert className="space-y-3" variant="warning">
       <TriangleAlert aria-hidden />
       <AlertTitle>{t('title')}</AlertTitle>
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <AlertDescription className="space-y-3">
         <p>
           {latest.updatedBy
@@ -58,6 +60,7 @@ export function WikiSaveConflict({
           <WikiDiffView
             after={mine}
             before={latest.body}
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="bg-background"
           />
         )}

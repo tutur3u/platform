@@ -147,7 +147,8 @@ export function PollCard({
                 className={cn(
                   'size-3.5 shrink-0 border border-muted-foreground/50',
                   poll.type === 'multiple_choice'
-                    ? 'rounded-[4px]'
+                    ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor
+                      'rounded-[4px]'
                     : 'rounded-full'
                 )}
               />

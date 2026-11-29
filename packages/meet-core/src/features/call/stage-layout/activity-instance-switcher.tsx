@@ -62,6 +62,7 @@ export function ActivityInstanceSwitcher({
           size="sm"
           variant="ghost"
           aria-label={t('switcher_label', { activity: activityLabel })}
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="h-7 max-w-44 gap-1 rounded-full px-2 text-muted-foreground text-xs hover:text-foreground"
         >
           <span className="truncate">
@@ -126,12 +127,14 @@ export function ActivityInstanceSwitcher({
               maxLength={120}
               aria-label={t('new_name_label')}
               placeholder={t('new_name_placeholder')}
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="h-8 text-xs"
               onChange={(event) => setFreshTitle(event.target.value)}
             />
             <Button
               type="submit"
               size="sm"
+              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               className="h-8 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
               disabled={state.pending}
             >

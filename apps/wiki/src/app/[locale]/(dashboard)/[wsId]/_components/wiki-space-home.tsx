@@ -20,6 +20,7 @@ export async function WikiSpaceHome({
   const href = wikiHref(ws);
   const roots = buildWikiTree(ctx.pages);
   const newPage = ctx.access.canEdit && (
+    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
     <Button asChild className="gap-2" size="sm">
       <Link href={href.create(ctx.space.slug)}>
         <FilePlus aria-hidden className="size-4" />

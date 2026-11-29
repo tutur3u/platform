@@ -24,6 +24,7 @@ export function WikiSpaceDrawer({
   return (
     <Sheet onOpenChange={setOpen} open={open}>
       <SheetTrigger asChild>
+        {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
         <Button className="gap-2" size="sm" variant="outline">
           <PanelLeft aria-hidden className="size-4" />
           {t('pages')}

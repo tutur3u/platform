@@ -56,6 +56,7 @@ export function MeetingAiStatusPill({ status }: { status: MeetingAiStatus }) {
     <Badge
       variant="outline"
       data-state={pill}
+      // oxlint-disable-next-line shadcn/no-restyle, shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
       className={cn('gap-1.5 rounded-full', tone[pill].badge)}
     >
       <span

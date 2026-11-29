@@ -26,6 +26,7 @@ export function WikiPageList({
         {heading}
       </h2>
       {query.isPending ? (
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         <LoadingRegion className="space-y-2" srLabel={t('loading_pages')}>
           <SkeletonLine />
           <SkeletonLine />

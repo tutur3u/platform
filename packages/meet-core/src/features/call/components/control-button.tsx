@@ -244,6 +244,7 @@ export function ControlSwitchRow({
       className={cn(
         controlRowClass,
         'flex items-center text-sm leading-snug',
+        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
         disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent'
       )}
     >
