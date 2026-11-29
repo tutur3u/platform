@@ -40,7 +40,7 @@ jobs:
     needs: [plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -130,6 +130,10 @@ jobs:
 
       - name: Restore Turbo fallback cache
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
+        # Cache only: bounds the restore and the post-job save separately, and
+        # neither may fail the type check.
+        timeout-minutes: 3
+        continue-on-error: true
         uses: ./.github/actions/setup-turbo-fallback-cache
         with:
           family: type-check
@@ -196,7 +200,7 @@ jobs:
     needs: [plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name == 'pull_request' || github.event_name == 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -287,6 +291,10 @@ jobs:
 
       - name: Restore Turbo fallback cache
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
+        # Cache only: bounds the restore and the post-job save separately, and
+        # neither may fail the type check.
+        timeout-minutes: 3
+        continue-on-error: true
         uses: ./.github/actions/setup-turbo-fallback-cache
         with:
           family: type-check

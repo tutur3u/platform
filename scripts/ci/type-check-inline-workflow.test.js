@@ -149,7 +149,10 @@ test('same preflight scripts precede every heavy step without error overrides', 
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
     assert.equal(step.if, decision);
-    assert.equal(step['continue-on-error'], undefined);
+    // Only the cache accelerator may fail open, and only with a time bound.
+    const isCache = name === 'Restore Turbo fallback cache';
+    assert.equal(step['continue-on-error'], isCache ? true : undefined);
+    assert.equal(step['timeout-minutes'], isCache ? 3 : undefined);
   }
   const summary = job.steps.at(-1);
   assert.equal(summary.name, 'Report skipped type check');
