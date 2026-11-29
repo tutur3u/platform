@@ -92,6 +92,7 @@ describe('Meet en/vi message parity', () => {
       'meet.call.activity_instances.numbered_title',
       'meet.call.device_camera',
       'meet.call.guest_join.verification_disabled_scope_product',
+      'meet.call.live_activities.parley.controllers.ai',
       'meet.call.phone.mira_caption_prefix',
       'meet.call.phone.overflow_participants',
       'meet.call.phone.turnstile_badge',
