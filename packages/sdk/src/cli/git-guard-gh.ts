@@ -6,6 +6,7 @@ import {
   readGitGuardConfig,
   repoSlugFromRemote,
 } from './git-guard-config';
+import { parseGhApi } from './gh-read-args';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 
 export interface GhClassification {
@@ -16,8 +17,6 @@ export interface GhClassification {
   explicitRepo?: string | null;
   head?: string;
 }
-
-const FIELD_FLAGS = new Set(['-f', '-F', '--field', '--raw-field', '--input']);
 
 function flagValue(argv: string[], names: string[]) {
   for (let index = 0; index < argv.length; index += 1) {
@@ -90,26 +89,19 @@ export function classifyGh(argv: string[]): GhClassification {
     };
   if (command === 'stack' && (sub === 'submit' || sub === 'push'))
     return { createsPr: true, via: 'stack submit', explicitRepo };
-  if (command !== 'api' || !sub) return { createsPr: false };
-
-  const method = (flagValue(argv, ['-X', '--method']) ?? '').toUpperCase();
-  const hasFields = argv.some(
-    (arg) =>
-      FIELD_FLAGS.has(arg) ||
-      [...FIELD_FLAGS].some(
-        (flag) => flag.startsWith('--') && arg.startsWith(`${flag}=`)
-      )
-  );
-  if (sub === 'graphql') {
-    const body = `${argv.join(' ')} ${readInputFile(flagValue(argv, ['--input']))}`;
+  if (command !== 'api') return { createsPr: false };
+  const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
+  const endpoint = api.positionals[0] ?? sub;
+  if (!endpoint) return { createsPr: false };
+  if (endpoint === 'graphql') {
+    const body = `${argv.join(' ')} ${readInputFile(api.one('input'))}`;
     return /createPullRequest/u.test(body)
       ? { createsPr: true, via: 'api graphql', explicitRepo }
       : { createsPr: false };
   }
-  const effective = method || (hasFields ? 'POST' : 'GET');
-  const path = sub.replace(/^\/+/u, '').split('?')[0]!;
+  const path = endpoint.replace(/^\/+/u, '').split('?')[0]!;
   const match = /^repos\/([^/]+)\/([^/]+)\/pulls\/?$/u.exec(path);
-  if (effective === 'POST' && match) {
+  if (api.method === 'POST' && match) {
     const pathRepo = match[1]!.startsWith('{')
       ? null
       : `${match[1]}/${match[2]}`.toLowerCase();

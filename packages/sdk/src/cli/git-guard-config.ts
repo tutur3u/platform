@@ -3,7 +3,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /** Bump when the managed hook or gh shim template changes. */
-export const GIT_GUARD_VERSION = 1;
+export const GIT_GUARD_VERSION = 2;
 
 export const DEFAULT_GUARDED_REPOS = ['tutur3u/platform', 'upskii/platform'];
 export const DEFAULT_FF_ONLY_BRANCHES = ['main', 'production'];

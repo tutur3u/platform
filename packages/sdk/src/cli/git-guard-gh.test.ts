@@ -181,6 +181,39 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     expect(api.stdout).toBe('');
   });
 
+  it('intercepts status commands and preserves write arguments', () => {
+    expect(gh(['run', 'watch', '42', '--compact'])).toMatchObject({
+      stdout: '',
+      status: 2,
+      stderr: expect.stringContaining('ttr ci wait'),
+    });
+    expect(gh(['run', 'ls', '--invalid'])).toMatchObject({
+      stdout: '',
+      status: 2,
+    });
+    expect(gh(['run', 'view', '--invalid'])).toMatchObject({
+      stdout: '',
+      status: 2,
+    });
+    expect(
+      gh([
+        'api',
+        'repos/tutur3u/platform/actions/runs',
+        '-H',
+        'Authorization: synthetic',
+      ])
+    ).toMatchObject({ stdout: '', status: 2 });
+    const write = [
+      'api',
+      '-iXPOST',
+      'repos/tutur3u/platform/actions/runs/42/rerun',
+    ];
+    expect(gh(write).stdout).toBe(`REAL GH ${write.join(' ')}\n`);
+    expect(gh(['api', '-iXPOST', 'repos/tutur3u/platform/pulls']).status).toBe(
+      1
+    );
+  });
+
   it('lets an unguarded repo through', () => {
     expect(gh(['pr', 'create', '-R', 'someone/else']).stdout).toBe(
       'REAL GH pr create -R someone/else\n'

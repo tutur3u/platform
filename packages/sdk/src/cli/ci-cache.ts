@@ -22,6 +22,7 @@ export interface CacheEntry {
   key: string;
   body: unknown;
   etag?: string;
+  link?: string;
   fetchedAt: number;
   ttlMs: number;
 }
@@ -57,6 +58,7 @@ export interface CachedResult<T = unknown> {
   /** Why a stale entry was served instead of fresh data. */
   staleReason?: string;
   resetAt?: number;
+  link?: string;
 }
 
 export class RateBudgetError extends Error {
@@ -81,6 +83,11 @@ export interface CiCacheOptions {
   lockPollMs?: number;
   sleep?: (ms: number) => Promise<void>;
   isAlive?: (pid: number) => boolean;
+  entries?: {
+    key: (key: string) => string;
+    seal: (entry: CacheEntry) => string;
+    open: (serialized: string, key: string) => CacheEntry;
+  };
 }
 
 export interface GetOptions {
@@ -150,13 +157,22 @@ export function createCiCache(options: CiCacheOptions) {
   const lockPath = (key: string) => join(dir, `${hash(key)}.lock`);
 
   const readEntry = async (key: string) => {
-    const entry = await readJson<CacheEntry>(entryPath(key));
-    return entry && entry.key === key ? entry : undefined;
+    try {
+      const data = await readFile(entryPath(key), 'utf8');
+      const entry = options.entries
+        ? options.entries.open(data, key)
+        : (JSON.parse(data) as CacheEntry);
+      return entry.key === key ? entry : undefined;
+    } catch {
+      return undefined;
+    }
   };
   const writeEntry = (entry: CacheEntry) =>
-    writeFileAtomically(entryPath(entry.key), JSON.stringify(entry), {
-      mode: 0o600,
-    });
+    writeFileAtomically(
+      entryPath(entry.key),
+      options.entries?.seal(entry) ?? JSON.stringify(entry),
+      { mode: 0o600 }
+    );
   const fresh = (entry: CacheEntry) => now() - entry.fetchedAt < entry.ttlMs;
 
   const readLedger = async () => (await readJson<RateLedger>(ledgerPath)) ?? {};
@@ -200,7 +216,6 @@ export function createCiCache(options: CiCacheOptions) {
     });
   };
 
-  /** 'open' | 'conditional-only' | 'blocked' for a budgeted upstream call. */
   const budget = (ledger: RateLedger) => {
     const t = now();
     if (ledger.blockedUntil && ledger.blockedUntil > t)
@@ -210,7 +225,7 @@ export function createCiCache(options: CiCacheOptions) {
       if (ledger.remaining <= 0)
         return { state: 'blocked' as const, resetAt: ledger.resetAt };
       if (ledger.remaining < floor)
-        return { state: 'conditional-only' as const, resetAt: ledger.resetAt };
+        return { state: 'reserve' as const, resetAt: ledger.resetAt };
     }
     return { state: 'open' as const, resetAt: undefined };
   };
@@ -226,6 +241,7 @@ export function createCiCache(options: CiCacheOptions) {
     fetchedAt: entry.fetchedAt,
     staleReason: reason,
     resetAt,
+    link: entry.link,
   });
 
   const tryLock = async (key: string, token: string) => {
@@ -322,7 +338,7 @@ export function createCiCache(options: CiCacheOptions) {
     try {
       response = await options.upstream(url, { etag: entry?.etag });
     } catch (error) {
-      if (entry) return stale(entry, `upstream error: ${String(error)}`);
+      if (entry) return stale(entry, 'upstream transport error');
       throw error;
     }
     const headers = get.free
@@ -340,13 +356,20 @@ export function createCiCache(options: CiCacheOptions) {
     }
     const t = now();
     if (response.status === 304 && entry) {
-      const next = { ...entry, fetchedAt: t, ttlMs: get.ttl(entry.body) };
+      const next = {
+        ...entry,
+        etag: response.headers.get('etag') ?? entry.etag,
+        link: response.headers.get('link') ?? entry.link,
+        fetchedAt: t,
+        ttlMs: get.ttl(entry.body),
+      };
       await writeEntry(next);
       return {
         body: next.body,
         source: 'revalidated',
         stale: false,
         fetchedAt: t,
+        link: next.link,
       };
     }
     if (response.status >= 200 && response.status < 300) {
@@ -354,11 +377,18 @@ export function createCiCache(options: CiCacheOptions) {
         key,
         body: response.body,
         etag: response.headers.get('etag') ?? undefined,
+        link: response.headers.get('link') ?? undefined,
         fetchedAt: t,
         ttlMs: get.ttl(response.body),
       };
       await writeEntry(next);
-      return { body: next.body, source: 'fetched', stale: false, fetchedAt: t };
+      return {
+        body: next.body,
+        source: 'fetched',
+        stale: false,
+        fetchedAt: t,
+        link: next.link,
+      };
     }
     if (response.status === 403 || response.status === 429) {
       const retryAfter = headerNumber(response.headers, 'retry-after');
@@ -381,7 +411,7 @@ export function createCiCache(options: CiCacheOptions) {
     }
     if (entry && response.status >= 500)
       return stale(entry, `upstream HTTP ${response.status}`);
-    throw new Error(`GitHub request failed: HTTP ${response.status} ${url}`);
+    throw new Error(`GitHub request failed: HTTP ${response.status}`);
   };
 
   const load = async (
@@ -400,6 +430,7 @@ export function createCiCache(options: CiCacheOptions) {
           source: 'cache',
           stale: false,
           fetchedAt: entry.fetchedAt,
+          link: entry.link,
         };
       if (await tryLock(key, token)) {
         try {
@@ -411,21 +442,19 @@ export function createCiCache(options: CiCacheOptions) {
               source: 'cache',
               stale: false,
               fetchedAt: current.fetchedAt,
+              link: current.link,
             };
           if (get.free) return await fetchUpstream(key, url, current, get);
           return await withLedgerLock(async () => {
             const gate = budget(await readLedger());
-            const allowed =
-              gate.state === 'open' ||
-              (gate.state === 'conditional-only' && !!current?.etag);
-            if (!allowed) {
+            if (gate.state !== 'open') {
               const reason =
                 gate.state === 'blocked'
                   ? 'rate limit exhausted'
                   : `rate budget below reserve floor ${floor}`;
               if (current) return stale(current, reason, gate.resetAt);
               throw new RateBudgetError(
-                `${reason}; no cached answer${gate.resetAt ? `; resets ${new Date(gate.resetAt).toISOString()}` : ''}`,
+                `${reason}; no cached answer${gate.resetAt ? `; wait until ${new Date(gate.resetAt).toISOString()} for reset` : ''}`,
                 gate.resetAt
               );
             }
@@ -437,7 +466,7 @@ export function createCiCache(options: CiCacheOptions) {
       }
       if (now() - started > lockWaitMs) {
         if (entry) return stale(entry, 'timed out waiting for peer fetch');
-        throw new Error(`Timed out waiting for a peer fetch of ${url}`);
+        throw new Error('Timed out waiting for a peer GitHub fetch');
       }
       if (!(await breakStaleLock(key))) await sleep(lockPollMs);
     }
@@ -449,6 +478,7 @@ export function createCiCache(options: CiCacheOptions) {
     recordLedger: (update: RateLedger) =>
       withLedgerLock(() => recordLedger(update)),
     get<T = unknown>(key: string, url: string, get: GetOptions) {
+      key = options.entries?.key(key) ?? key;
       const running = inflight.get(key);
       if (running) return running as Promise<CachedResult<T>>;
       const promise = load(key, url, get).finally(() => inflight.delete(key));

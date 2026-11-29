@@ -203,3 +203,47 @@ On each machine, after `ttr upgrade` and `ttr git guard install`:
 
 Regression coverage lives in `packages/sdk/src/cli/git-guard-*.test.ts` and
 `scripts/install-git-hooks.test.js`.
+
+
+## GitHub CI cache
+
+CI status via `ttr ci status/wait` only (no `gh run watch`, no polling <120s).
+Activate the updated wrapper on each host through `ttr upgrade` or
+`ttr git guard refresh` with the updated CLI. `ttr git guard status` reports
+the installed template and PATH status.
+
+The wrapper routes `gh run watch ID` to the exact-run wait. It preserves
+`--repo` and optional `--exit-status` and clamps the interval to at least
+120 seconds. Use an explicit run ID and omit `--compact` for the run summary.
+
+The wrapper shares cached JSON for run lists, individual runs and eligible
+`gh api` GETs under repository `actions`, `pulls`, commit
+`check-runs`, `status` and `statuses`, and organization Actions runner inventory.
+Run list filters, run attempts,
+`--json` fields and `--jq` are supported. Install the local `jq` binary
+for `--jq`. For API reads, use `--hostname`, scalar GET query fields,
+`--paginate` (up to 30 pages), `--slurp`, or `--silent` as needed. Cache durations are
+set by the shared resource policy, including for callers that pass `--cache`.
+Custom headers, request bodies, templates, interactive selection and
+`gh run view` log-rendering flags are outside the cached interface. Use
+`gh api repos/OWNER/REPO/actions/jobs/ID/logs` for cached raw job logs.
+Raw job logs and Actions archives up to 8 MiB use credential-free signed
+redirects. The wrapper honors `--allow-escape-sequences` for raw downloads.
+Write commands
+use the real GitHub CLI with the same arguments and PR guard.
+
+The cache uses one in-flight request per key and sends `If-None-Match`
+after the TTL. A GitHub `304` refreshes the TTL without spending primary
+REST quota. Active runs and status reads refresh after 20 seconds,
+completed run lists and pull requests after 120 seconds, and completed
+check-runs on a full SHA after 300 seconds. Checks on moving refs retain
+the shorter TTL. Below the REST reserve floor (default 300), stale results
+keep their original stdout shape and the wrapper prints the reset time to
+stderr. A cache miss exits 75. Cached bodies, ETags, and pagination links
+are encrypted with a key derived from the selected GitHub credential, which
+also scopes cache hits. The host's rate ledger contains numeric metadata only.
+
+A small set of exact `--jq` projections on a single GitHub.com pull request
+or combined commit status use the separate GraphQL quota. Raw REST output,
+check-run listings, and `ttr ci status` retain REST semantics for pagination,
+workflow events and attempts, and check filtering.

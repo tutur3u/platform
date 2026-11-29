@@ -118,7 +118,7 @@ if [ -z "$real" ]; then
   exit 127
 fi
 case " $* " in
-  *" pr "*|*" api "*|*" stack "*) ;;
+  *" pr "*|*" api "*|*" stack "*|*" run watch "*|*" run list "*|*" run ls "*|*" run view "*) ;;
   *) exec "$real" "$@" ;;
 esac
 runtime=${shellQuote(context.runtime)}
@@ -127,6 +127,9 @@ if [ -x "$runtime" ] && [ -f "$entry" ]; then
   TTR_GIT_GUARD_REAL_GH="$real" exec "$runtime" "$entry" git guard gh -- "$@"
 fi
 case " $* " in
+  *" run watch "*|*" run list "*|*" run ls "*|*" run view "*)
+    echo "ttr git guard: cached CI reads require ttr. Restore the CLI and run: ttr git guard refresh" >&2
+    exit 1 ;;
   *" pr create "*|*" pr new "*|*" api "*|*" stack submit "*)
     echo "ttr git guard: the ttr CLI ($entry) is missing; refusing a gh command that may create a pull request. Reinstall with: ttr git guard install" >&2
     exit 1 ;;

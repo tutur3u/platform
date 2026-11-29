@@ -224,6 +224,8 @@ Treat relative plan size and reset credit as planning inputs, not measured
 headroom. Keep Claude and Antigravity for task fit, parallel capacity and
 reviewer independence, and do not migrate healthy running writers.
 
+CI status via `ttr ci status/wait` only (no `gh run watch`, no polling <120s).
+
 Give each lane a bounded end-to-end chunk under the shared
 [decision rights](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#autonomous-ownership-and-decision-rights),
 and record reusable lessons through

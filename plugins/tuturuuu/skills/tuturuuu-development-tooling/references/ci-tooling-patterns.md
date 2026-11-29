@@ -1687,3 +1687,15 @@ admission. Its fixed-target Linux launcher fails closed when unavailable; never
 substitute mocked subprocess results for kernel namespace or teardown evidence.
 Keep production endpoints, secrets and arbitrary command inputs out of this
 fixture. Its README records host-runtime mounts and source-mutation limitations.
+
+
+## Fleet GitHub reads
+
+Use `ttr ci status/wait` for lane status, with a 120-second minimum wait
+interval. Verify the active git guard template before trusting the shared
+cache path. With synthetic transport fixtures, exercise 304 handling,
+cross-invocation single-flight, the strict reserve floor, credential-scoped
+cache files, unchanged write arguments and PR creation refusals. Raw REST
+schemas and workflow identity keep their original data sources. Only exact
+equivalent selectors use GraphQL. The [git guard runbook](../../../../../apps/docs/build/development-tools/git-guard.mdx#github-ci-cache)
+lists supported CLI options and TTLs.

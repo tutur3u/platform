@@ -86,7 +86,7 @@ describe('arguments', () => {
       repo: 'tutur3u/platform',
       workflows: ['CI'],
       timeoutMs: 600_000,
-      intervalMs: 15_000,
+      intervalMs: 120_000,
     });
     expect(() => parseCiArgs(['status', 'not-a-repo', SHA])).toThrow();
     expect(() => parseCiArgs(['status', 'a/b'])).toThrow();
@@ -149,7 +149,35 @@ describe('ttr ci wait', () => {
     );
     expect(code).toBe(0);
     expect(get).toHaveBeenCalledTimes(3);
-    expect(clock.t).toBe(120_000);
+    expect(clock.t).toBe(240_000);
+  });
+
+  it('reads the exact run ID and treats a completed skipped run as non-success for watch', async () => {
+    const { cache, get } = fakeCache([
+      () => ({
+        body: run({
+          id: 42,
+          head_sha: SHA,
+          status: 'completed',
+          conclusion: 'skipped',
+        }),
+        source: 'fetched',
+        stale: false,
+        fetchedAt: 0,
+      }),
+    ]);
+    const code = await runCiCommand(
+      ['wait', 'a/b', '--run-id', '42'],
+      base(cache, { t: 0 })
+    );
+    expect(code).toBe(1);
+    expect(get.mock.calls).toEqual([
+      [
+        'GET:https://api.github.com/repos/a/b/actions/runs/42',
+        'https://api.github.com/repos/a/b/actions/runs/42',
+        expect.objectContaining({ ttl: expect.any(Function) }),
+      ],
+    ]);
   });
 
   it('exits 1 on a failed run', async () => {

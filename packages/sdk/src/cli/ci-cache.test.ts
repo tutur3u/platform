@@ -293,13 +293,13 @@ describe('rate budget backpressure', () => {
     expect(result.staleReason).toMatch(/floor/);
   });
 
-  it('still allows a free conditional revalidation below the floor', async () => {
+  it('holds the reserve even when a conditional request could return 304', async () => {
     await seed('"e"');
     await lowLedger(100);
     const { calls, upstream } = recorder(() => response(304, ''));
     const result = await cacheWith(upstream).get('k', 'u', { ttl });
-    expect(calls).toHaveLength(1);
-    expect(result.source).toBe('revalidated');
+    expect(calls).toHaveLength(0);
+    expect(result.source).toBe('stale');
   });
 
   it('makes no call at all once the limit is exhausted', async () => {

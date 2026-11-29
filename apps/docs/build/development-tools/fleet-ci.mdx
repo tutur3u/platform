@@ -97,6 +97,15 @@ process-group signals, filesystem case or timing should be confirmed on a CI
 runner before treating it as a regression. Record confirmed flakes and timing
 evidence in the development-tooling skill's `references/ci-learnings.md`.
 
+## Shared GitHub status reads
+
+CI status via `ttr ci status/wait` only (no `gh run watch`, no polling <120s).
+Use the exact repository and SHA, or `ttr ci wait owner/repo --run-id ID`
+for one run. The installed git guard routes legacy run watches into the same
+wait path and enforces a 120-second minimum interval. See the
+[git guard](/build/development-tools/git-guard#github-ci-cache) for cache
+behavior and supported flags.
+
 ## Fleet status webhook Worker
 
 The Worker stores a bounded projection of signed GitHub Actions, check-suite,

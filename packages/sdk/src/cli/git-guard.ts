@@ -96,6 +96,12 @@ export async function runGitCommand(args: string[]) {
       process.exitCode = 1;
       return;
     }
+    const { runCachedGhRead } = await import('./gh-read.js');
+    const cached = await runCachedGhRead(ghArgs, { realGh: real });
+    if (cached !== undefined) {
+      process.exitCode = cached;
+      return;
+    }
     const result = spawnSync(real, ghArgs, { stdio: 'inherit' });
     process.exitCode = result.status ?? 1;
     return;
