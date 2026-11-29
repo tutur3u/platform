@@ -109,6 +109,8 @@ describe('platform feature flag migration contract', () => {
       'ENABLE_JOURNAL_MOOD_TRACKING',
       'ENABLE_DOCUMENT_HIERARCHY',
       'ENABLE_WIKI',
+      'ENABLE_DOCS_REALTIME',
+      'ENABLE_SHEETS',
     ];
     // Runtime flags belong to the rule store, not this migration's family map.
     const migratedFlags = featureFlagCatalog.flags.filter(
@@ -153,7 +155,7 @@ describe('platform feature flag migration contract', () => {
     }
     expect(
       featureFlagCatalog.flags.filter((flag) => flag.family !== 'runtime')
-    ).toHaveLength(54);
+    ).toHaveLength(56);
     expect(RUNTIME_FLAG_KEYS).toHaveLength(16);
     expect(registry).toHaveLength(17);
   });

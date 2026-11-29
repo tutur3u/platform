@@ -281,6 +281,13 @@ export const features2: ComparisonFeature[] = [
     detail: 'standard',
   },
   {
+    id: 'docs-realtime_0',
+    app: 'docs-realtime',
+    category: 'internal',
+    values: ['internal', 'internal', 'internal', 'internal'],
+    detail: 'standard',
+  },
+  {
     id: 'tanstack-web_0',
     app: 'tanstack-web',
     category: 'internal',
