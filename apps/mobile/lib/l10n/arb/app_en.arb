@@ -2150,6 +2150,7 @@
   "calendarEventStartTime": "Start time",
   "calendarEventTitle": "Title",
   "calendarEventTitleHint": "Add title",
+  "calendarEventTitleRequired": "Title is required",
   "calendarEventUnavailable": "This event is no longer available.",
   "calendarEventUpdate": "Update event",
   "calendarEventUpdated": "Event updated",

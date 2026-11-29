@@ -46,6 +46,7 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
   bool _failedLists = false;
   bool _saving = false;
   bool _saveFailed = false;
+  bool _titleTouched = false;
 
   @override
   void dispose() {
@@ -117,6 +118,7 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
     final name = _title.text.trim();
     final board = _board;
     final list = _list;
+    if (name.isEmpty && !_titleTouched) setState(() => _titleTouched = true);
     if (_saving ||
         name.isEmpty ||
         board == null ||
@@ -174,10 +176,13 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
             controller: _title,
             label: l10n.taskBoardDetailTaskTitleLabel,
             placeholder: l10n.taskBoardDetailUntitledTask,
+            errorText: _titleTouched && _title.text.trim().isEmpty
+                ? l10n.taskBoardDetailTaskTitleRequired
+                : null,
             autofocus: true,
             enabled: !_saving,
             textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => _titleTouched = true),
             onSubmitted: (_) => unawaited(_save()),
           ),
           AppButton.outline(

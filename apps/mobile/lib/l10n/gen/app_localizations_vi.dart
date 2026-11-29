@@ -1833,6 +1833,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get calendarEventTitleHint => 'Thêm tiêu đề';
 
   @override
+  String get calendarEventTitleRequired => 'Tiêu đề là bắt buộc';
+
+  @override
   String get calendarEventUnavailable => 'Sự kiện này không còn khả dụng.';
 
   @override

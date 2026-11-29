@@ -97,13 +97,21 @@ void main() {
           of: fields.first,
           matching: find.byType(EditableText),
         );
+        final titleRequired = find.text(l10n.calendarEventTitleRequired);
+        expect(titleRequired, findsNothing);
         await tester.ensureVisible(title);
+        await tester.showKeyboard(title);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await pumpScreenFrames(tester);
+        expect(titleRequired, findsOneWidget);
         await tester.enterText(title, '   ');
         await pumpScreenFrames(tester);
+        expect(titleRequired, findsOneWidget);
         expect(tester.widget<AppButton>(save).onPressed, isNull);
         await tester.enterText(title, 'Planning session');
         tester.testTextInput.hide();
         await pumpScreenFrames(tester);
+        expect(titleRequired, findsNothing);
         await tapVisibleScreenControl(tester, saveText);
         expect(drafts, hasLength(1));
         expect(find.text(l10n.calendarRecurrenceSaving), findsOneWidget);

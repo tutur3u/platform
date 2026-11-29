@@ -73,6 +73,16 @@ Future<void> runQuickAddScenario(WidgetTester tester, Locale locale) async {
   expect(find.text(l10n.taskBoardDetailSetDueDate), findsOneWidget);
   expect(tester.widget<AppButton>(save).onPressed, isNull);
 
+  final input = find.descendant(of: title, matching: find.byType(EditableText));
+  final titleRequired = find.text(l10n.taskBoardDetailTaskTitleRequired);
+  expect(titleRequired, findsNothing);
+  await tester.showKeyboard(input);
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await pumpScreenFrames(tester);
+  expect(titleRequired, findsOneWidget);
+  expect(tester.widget<AppButton>(save).onPressed, isNull);
+  expect(repository.creates, isEmpty);
+
   Future<void> selectBoard(String name) async {
     await tapVisibleScreenControl(tester, board);
     await tapVisibleScreenControl(tester, find.text(name).last);
@@ -96,9 +106,12 @@ Future<void> runQuickAddScenario(WidgetTester tester, Locale locale) async {
     l10n.taskBoardDetailTaskListSelect,
   );
 
-  final input = find.descendant(of: title, matching: find.byType(EditableText));
+  await tester.enterText(input, '   ');
+  await pumpScreenFrames(tester);
+  expect(titleRequired, findsOneWidget);
   await tester.enterText(input, 'Release checklist');
   await pumpScreenFrames(tester);
+  expect(titleRequired, findsNothing);
   expect(tester.widget<AppButton>(save).onPressed, isNull);
   expect(repository.creates, isEmpty);
   await tapVisibleScreenControl(

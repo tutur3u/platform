@@ -1847,6 +1847,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarEventTitleHint => 'Add title';
 
   @override
+  String get calendarEventTitleRequired => 'Title is required';
+
+  @override
   String get calendarEventUnavailable => 'This event is no longer available.';
 
   @override

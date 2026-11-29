@@ -1956,6 +1956,7 @@
   "calendarEventStartTime": "Giờ bắt đầu",
   "calendarEventTitle": "Tiêu đề",
   "calendarEventTitleHint": "Thêm tiêu đề",
+  "calendarEventTitleRequired": "Tiêu đề là bắt buộc",
   "calendarEventUnavailable": "Sự kiện này không còn khả dụng.",
   "calendarEventUpdate": "Cập nhật sự kiện",
   "calendarEventUpdated": "Đã cập nhật sự kiện",

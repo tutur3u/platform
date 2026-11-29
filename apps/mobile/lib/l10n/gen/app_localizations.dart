@@ -3589,6 +3589,12 @@ abstract class AppLocalizations {
   /// **'Add title'**
   String get calendarEventTitleHint;
 
+  /// No description provided for @calendarEventTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Title is required'**
+  String get calendarEventTitleRequired;
+
   /// No description provided for @calendarEventUnavailable.
   ///
   /// In en, this message translates to:

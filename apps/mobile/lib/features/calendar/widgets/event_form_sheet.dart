@@ -95,6 +95,7 @@ class _EventFormContentState extends State<_EventFormContent> {
   late String _ruleZone;
   bool _patternChanged = false;
   bool _busy = false;
+  bool _titleTouched = false;
   CalendarSeriesFailure? _failure;
 
   bool get _canUseProviderColors =>
@@ -222,7 +223,10 @@ class _EventFormContentState extends State<_EventFormContent> {
       return;
     }
     final title = _titleController.text.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty) {
+      setState(() => _titleTouched = true);
+      return;
+    }
 
     final startAt = _isAllDay
         ? calendarDate(_startDate.year, _startDate.month, _startDate.day)
@@ -503,9 +507,13 @@ class _EventFormContentState extends State<_EventFormContent> {
               controller: _titleController,
               textCapitalization: TextCapitalization.sentences,
               autofocus: !_isEditing,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => _titleTouched = true),
+              onSubmitted: (_) => setState(() => _titleTouched = true),
               label: l10n.calendarEventTitle,
               placeholder: l10n.calendarEventTitleHint,
+              errorText: _titleTouched && _titleController.text.trim().isEmpty
+                  ? l10n.calendarEventTitleRequired
+                  : null,
             ),
           ),
           const SizedBox(height: 12),
