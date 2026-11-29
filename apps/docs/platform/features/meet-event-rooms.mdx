@@ -17,10 +17,15 @@ Admin requests go to `/api/v1/admin/meet/event-rooms` on Web. Use a same-origin 
 | --- | --- | --- |
 | `GET /` | Optional UUID `after` query parameter | `200 { rooms, nextCursor }` |
 | `POST /` | Create fields below | `201 { room }` |
+| `GET /people?query=…` | Trimmed display name or email search | `200 { people }` |
 | `GET /{slug}` | Stable event slug | `200 { room }` |
 | `PATCH /{slug}` | Partial mutable fields | `200 { room }` |
 | `POST /{slug}/archive` | No body | `200 { room }` |
 | `DELETE /{slug}` | No body | `204` |
+
+The people lookup supplies account IDs for the host, co-host, and allowlist fields. It searches active platform accounts by case-insensitive display name or email substring and returns up to 20 distinct matches with only `id`, `displayName`, and `email`. Display names and emails may be null. Queries must contain 3–160 characters after trimming. An asterisk or a control character within the trimmed text returns `400 invalid_input`. The lookup has no pagination or total count. `GET /people` without a `query` parameter reads the room with the slug `people`.
+
+The lookup uses the same root workspace admin, trusted session, and required MFA checks as room administration. It works with the event-room flag off. In addition to shared session and IP protection, the lookup allows up to 30 searches per admin account per minute. Quota exhaustion returns `429 rate_limited` with `Retry-After`. If the lookup or its limiter is unavailable, the response is `503 unavailable`.
 
 Create requires `slug`, `wsId`, `title`, and `hostIds` (one or more UUIDs). The remaining fields are optional.
 
@@ -89,5 +94,7 @@ Recording, transcription, and Mira settings gate eligibility for those features.
 
 - [Workspace ownership, database privileges, alias adoption, and create retries](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-event-rooms.sql)
 - [Admin authorization and feature flag](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/route.test.ts)
+- [People lookup authorization, rate limiting, and response fields](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/people.test.ts)
+- [Room page admission, rollout switch, and attendee data projection](https://github.com/tutur3u/platform/blob/main/apps/meet/src/runtime/page-model.server.test.ts)
 - [Workspace-scoped event tokens and tier-limit policy](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/realtime-token/route.test.ts)
 - [Realtime duration, capacity, and stop fences](https://github.com/tutur3u/platform/blob/main/apps/meet-realtime/src/room-do-empty-lifecycle.test.ts)

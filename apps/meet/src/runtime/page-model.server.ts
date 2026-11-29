@@ -241,6 +241,7 @@ async function roomModel(
           expiresAt: verificationPolicy.activeOverride.expiresAt,
         }
       : null;
+  const { eventRoom: _eventRoom, ...clientAccess } = access;
   return {
     kind: 'room' as const,
     formsEnabled: !access.guest && isMeetFormsEnabled(),
@@ -251,7 +252,7 @@ async function roomModel(
     formsTurnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
     meta: roomMeta(info),
     access: {
-      ...access,
+      ...clientAccess,
       user: { id: access.user.id },
       meeting: {
         id: access.meeting.id,

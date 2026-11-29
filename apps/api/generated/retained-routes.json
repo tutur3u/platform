@@ -864,7 +864,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/admin/meet/event-rooms/[slug]/route.ts",
-    "sourceSha256": "d7ec29f9a8ce67a700b526b37ba372fe40c5dd716d6d62b82ad0b086f3412500",
+    "sourceSha256": "a4df07797686a109d24fae5ad7b1231acfc9e00e751c0a0ff8c997e3cb723c0a",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

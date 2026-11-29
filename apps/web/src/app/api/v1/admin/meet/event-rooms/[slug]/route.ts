@@ -1,9 +1,12 @@
 import { getRoom, mutateRoom, withEventRoomAdmin } from '../operations';
+import { searchPeople } from '../people';
 
 type Params = { slug: string };
 
-export const GET = withEventRoomAdmin<Params>((_request, _actorId, { slug }) =>
-  getRoom(slug)
+export const GET = withEventRoomAdmin<Params>((request, actorId, { slug }) =>
+  slug === 'people' && request.nextUrl.searchParams.has('query')
+    ? searchPeople(request, actorId)
+    : getRoom(slug)
 );
 export const PATCH = withEventRoomAdmin<Params>((request, actorId, { slug }) =>
   mutateRoom(request, actorId, { action: 'update', slug })
