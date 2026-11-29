@@ -9,13 +9,25 @@ const { parse, parseExpression } = require('@babel/parser');
 // The pins below that do not depend on it always apply.
 const CONTAINMENT_IN_FORCE = false;
 
+const MEET_CONFIG_DIRECTORIES = ['apps/meet', 'apps/meet-realtime'];
+
+function meetConfigNames(names) {
+  return names.filter((name) =>
+    /^(?:wrangler.*\.jsonc?|void.*\.config\.ts)$/.test(name)
+  );
+}
+
+function isMeetConfigFile(file) {
+  const slash = file.lastIndexOf('/');
+  return (
+    MEET_CONFIG_DIRECTORIES.includes(file.slice(0, slash)) &&
+    meetConfigNames([file.slice(slash + 1)]).length > 0
+  );
+}
+
 function configFiles() {
-  return ['apps/meet', 'apps/meet-realtime'].flatMap((directory) =>
-    readdirSync(directory)
-      .filter((name) =>
-        /^(?:wrangler.*\.jsonc?|void.*\.config\.ts)$/.test(name)
-      )
-      .map((name) => join(directory, name))
+  return MEET_CONFIG_DIRECTORIES.flatMap((directory) =>
+    meetConfigNames(readdirSync(directory)).map((name) => join(directory, name))
   );
 }
 
@@ -131,4 +143,4 @@ if (require.main === module) {
         : 'SR-919 Meet AI source pins verified (kill switch lifted)'
     );
 }
-module.exports = { containmentErrors, configFiles };
+module.exports = { containmentErrors, configFiles, isMeetConfigFile };

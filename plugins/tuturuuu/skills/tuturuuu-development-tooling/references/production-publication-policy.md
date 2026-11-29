@@ -36,3 +36,9 @@ Old-source reruns retain their original policy. A source fix cannot retrofit an
 already-admitted run. Release-owner reconciliation and hosted acceptance remain
 separate from these source checks; see
 `tutur3u/internal-docs: docs-internal/build/devops/wave1-native-cutover.mdx` for the cutover gates.
+
+`bun check:changed` selects the production publication coverage and serving
+topology tests when their planner configuration, profiles or publisher inputs
+change. Add supplier-path regressions in
+`scripts/check-changed/ci-contracts.test.js` when either test takes a new
+repository input. The exact-commit production workflows own execution proof.

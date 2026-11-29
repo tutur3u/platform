@@ -1,0 +1,249 @@
+const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
+const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
+const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
+const WORKSPACE_SOURCE = /^(?:apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/;
+const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
+const CI_PLANNER =
+  /^scripts\/ci\/(?:affected-apps[^/]*|affected-gate|ci-plan|ci-plan-catalog)\.(?:mjs|json)$/;
+const CI_CONFIG = /^tuturuuu(?:\.ci)?\.ts$/;
+const CATALOG = 'config/feature-flag-catalog.json';
+
+// These tests read repository inputs through filesystem scans, JSON
+// registries or subprocesses, outside the colocated test discovery path.
+const CONTRACT_TESTS = [
+  {
+    file: 'scripts/ci/production-publication-coverage.test.mjs',
+    inputs: [
+      CI_CONFIG,
+      /^scripts\/ci\/(?:production-publication-(?:coverage|policy)\.ts|serving-workers-apps\.mjs|wave1-native-profiles\.json|(?:mobile-build-selection|production-test-only-paths|mastermind-production-target|tasks-production-inputs|workspace-dependency-closure)\.ts)$/,
+      /^\.github\/workflows\/(?:[^/]+-cloudflare|vercel-production|serving-workers-production|wave1-native-production)\.ya?ml$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/production-serving-topology.test.mjs',
+    inputs: [
+      /^tuturuuu\.ci\.ts$/,
+      /^scripts\/ci\/(?:production-serving-topology\.ts|wave1-native-profiles\.json)$/,
+    ],
+  },
+  {
+    file: 'scripts/generate-app-seo.test.js',
+    inputs: [
+      APP_MANIFEST,
+      /^packages\/utils\/src\/seo-policy\.json$/,
+      /^scripts\/(?:app-directories\.json|generate-app-seo\.js|safe-fs\.js)$/,
+      /^apps\/[^/]+\/public\/(?:robots\.txt|sitemap\.xml)$/,
+      /^apps\/colab\/index\.html$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/affected-apps.test.mjs',
+    inputs: [
+      WORKSPACE_MANIFEST,
+      WORKSPACE_SOURCE,
+      /^scripts\/ci\/affected-apps[^/]*\.(?:mjs|json)$/,
+    ],
+    // Tracked non-source paths can introduce or remove package-less workspaces.
+    changesWorkspaceInventory: true,
+  },
+  {
+    file: 'scripts/ci/affected-gate-workflows.test.js',
+    inputs: [APP_MANIFEST, CI_PLANNER, /^\.github\/actions\/affected-gate\//],
+  },
+  {
+    file: 'scripts/ci/ci-plan.test.mjs',
+    inputs: [CI_PLANNER, CI_CONFIG],
+  },
+  {
+    file: 'scripts/ci/pr-blast-radius.test.mjs',
+    inputs: [WORKFLOW, CI_PLANNER, /^scripts\/ci\/pr-blast-radius\.mjs$/],
+  },
+  {
+    file: 'scripts/ci/web-e2e-dependency-context.test.js',
+    inputs: [
+      WORKSPACE_MANIFEST,
+      /^package\.json$/,
+      /^apps\/(?:web|hive|hive-realtime|meet-realtime|supermemory)\/Dockerfile$/,
+      /^scripts\/(?:check-docker-web\.js|docker-web\/prod-compose-include\.js|paused-runtimes\.js)$/,
+    ],
+  },
+  {
+    file: 'scripts/docs-audit.test.js',
+    inputs: [/^scripts\/ci\/check-agent-budget\.js$/],
+  },
+  {
+    file: 'scripts/paused-runtimes.test.js',
+    inputs: [
+      /^(?:package\.json|vitest\.config\.ts|renovate\.json|release-please-config\.json)$/,
+      /^scripts\/(?:paused-runtimes|run-script-tests|package-update|check-docker-web|local-docs|check)\.js$/,
+      /^apps\/(?:web|chat-realtime|meet-realtime)\/Dockerfile$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/paused-migration-workflows.test.js',
+    inputs: [
+      /^(?:package\.json|\.oxfmtrc\.json|scripts\/ci\/test-shards\.js)$/,
+      /^\.github\/workflows\/(?:type-check|turbo-unit-tests|oxc-check|check-migrations|tanstack-route-manifest|rust-backend|rust-verify|docker-setup-check)\.ya?ml$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/check-workflow-config.test.js',
+    inputs: [
+      CI_CONFIG,
+      /^scripts\/ci\/(?:check-workflow-config|workflow-config-core|workspace-dependency-closure)\.ts$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/type-check-inline-workflow.test.js',
+    inputs: [/^\.github\/workflows\/(?:type-check\.yaml|ci-check\.yml)$/],
+  },
+  {
+    file: 'scripts/ci/security-gitleaks-suppression.test.js',
+    inputs: [
+      /^\.github\/(?:security\/gitleaks\.toml|workflows\/security-checks\.yaml)$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/web-e2e-input-cache.test.js',
+    inputs: [/^\.github\/workflows\/e2e-smoke-report-only\.yaml$/],
+  },
+  {
+    file: 'apps/database/scripts/public-schema-catalog.test.mjs',
+    inputs: [
+      /^(?:apps\/database\/scripts\/public-schema-catalog\.mjs|\.github\/workflows\/public-schema-guard\.yaml)$/,
+    ],
+  },
+  ...['api', 'gateway', 'status-api'].map((app) => ({
+    file: `scripts/ci/${app}-cloudflare-workflow.test.js`,
+    inputs: [new RegExp(`^\\.github/workflows/${app}-cloudflare\\.yaml$`)],
+  })),
+  {
+    file: 'scripts/ci/worlds-cloudflare-workflow.test.js',
+    inputs: [
+      /^\.github\/workflows\/(?:worlds|deploy-coordinator)-cloudflare\.yaml$/,
+      /^scripts\/ci\/fixtures\/cf-worker-parity\/worlds\.json$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/turbo-cache-workflow.test.js',
+    inputs: [CI_CONFIG, /^\.github\/workflows\/turbo-cache-cloudflare\.yaml$/],
+  },
+  {
+    file: 'scripts/has-workspace-permission-caller-scope.test.js',
+    inputs: [
+      /^apps\/database\/supabase\/migrations\/[^/]+\.sql$/,
+      /^\.github\/workflows\/workspace-permission-scope-contract\.yaml$/,
+    ],
+  },
+];
+
+function selectedContractTests(changes) {
+  const files = changes.map(({ file }) => file);
+  const workspaceInventoryChanged = changes.some(
+    ({ file, status }) =>
+      (status === 'A' || status === 'D') && WORKSPACE_FILE.test(file)
+  );
+  return CONTRACT_TESTS.filter(
+    ({ inputs, changesWorkspaceInventory }) =>
+      (changesWorkspaceInventory && workspaceInventoryChanged) ||
+      files.some((file) => inputs.some((input) => input.test(file)))
+  ).map(({ file }) => file);
+}
+
+function catalogSourcePaths(context) {
+  if (!context.readSource || !context.exists(CATALOG)) return [];
+  try {
+    const { flags } = JSON.parse(context.readSource(CATALOG));
+    return Array.isArray(flags)
+      ? flags.flatMap((flag) =>
+          Array.isArray(flag?.sources)
+            ? flag.sources.filter(
+                (source) =>
+                  typeof source === 'string' &&
+                  /^(apps|packages|config)\//.test(source)
+              )
+            : []
+        )
+      : [];
+  } catch {
+    // A changed malformed catalog is selected by its own path. Vitest
+    // reports the validation failure.
+    return [];
+  }
+}
+
+function featureFlagCatalogStep(files, context) {
+  const inputs = [
+    /^config\/feature-flag(?:s|-catalog)\.json$/,
+    /^packages\/feature-flags\/(?:src\/(?:catalog(?:\.test)?\.ts|lifecycle\.mjs|runtime-policy\.ts|registry\.generated\.ts)|vitest\.config\.ts|package\.json)$/,
+    /^packages\/utils\/src\/feature-flags\//,
+    /^apps\/admin\/src\/(?:app\/\[locale\]\/\(dashboard\)\/\[wsId\]\/secrets\/constants\.ts|lib\/(?:topic-announcements|mobile-deployment\/constants)\.ts)$/,
+    /^apps\/mobile\/lib\/core\/config\/env\.dart$/,
+  ];
+  const sourcePaths = new Set(catalogSourcePaths(context));
+  if (
+    !files.some(
+      (file) =>
+        sourcePaths.has(file) || inputs.some((pattern) => pattern.test(file))
+    )
+  )
+    return null;
+  return vitestStep({
+    id: 'vitest:feature-flag-catalog',
+    label: 'feature flag catalog coverage',
+    cwd: 'packages/feature-flags',
+    tests: ['src/catalog.test.ts'],
+    inputDirectories: ['config', ...sourcePaths],
+  });
+}
+
+function vitestStep({ id, label, cwd, tests, inputDirectories }) {
+  return {
+    id,
+    label,
+    cwd,
+    command: 'bun',
+    args: ['x', '--no-install', 'vitest', 'run', '--maxWorkers=2', ...tests],
+    explicitVitestTests: tests,
+    inputDirectories,
+    heavy: true,
+  };
+}
+
+function seoContractStep(files) {
+  const inputs = [
+    APP_MANIFEST,
+    /^scripts\/app-directories\.json$/,
+    /^packages\/utils\/(?:package\.json|vitest\.config\.ts|src\/(?:seo-policy\.json|(?:seo|next-config)(?:\.test)?\.ts|common\/(?:metadata(?:\.test)?|apex-metadata-assets)\.ts))$/,
+    /^apps\/[^/]+\/(?:next\.config\.ts|next-config\.[\w.-]+\.ts|public\/(?:robots\.txt|sitemap\.xml)|src\/app\/(?:robots|sitemap)\.ts)$/,
+    /^apps\/[^/]+\/src\/app\/(?:\[locale\]\/)?layout\.tsx$/,
+    /^apps\/(?:apps|learn|teach|tools)\/src\/app\/\[locale\]\/page\.tsx$/,
+    /^apps\/tools\/src\/app\/\[locale\]\/(?:qr|random)\/page\.tsx$/,
+    /^apps\/storefront\/src\/app\/\[locale\]\/\[storeSlug\]\/\(shop\)\/(?:products\/\[listingId\]\/)?page\.tsx$/,
+    /^apps\/nova\/src\/app\/\[locale\]\/\(marketing\)\/(?:learn\/)?layout\.tsx$/,
+    /^apps\/web\/src\/app\/\[locale\]\/\(marketing\)\/(?:.*\/)?layout\.tsx$/,
+    /^apps\/(?:docs\/docs\.json|mobile\/web\/index\.html|web\/src\/lib\/seo\/public-routes\.generated\.json)$/,
+    /^bun\.lock$/,
+  ];
+  if (!files.some((file) => inputs.some((pattern) => pattern.test(file))))
+    return null;
+  return vitestStep({
+    id: 'vitest:app-seo-contracts',
+    label: 'public and private SEO route contracts',
+    cwd: 'packages/utils',
+    tests: [
+      'src/seo.test.ts',
+      'src/next-config.test.ts',
+      'src/common/metadata.test.ts',
+    ],
+  });
+}
+
+function selectedVitestContracts(files, context) {
+  return [
+    featureFlagCatalogStep(files, context),
+    seoContractStep(files),
+  ].filter(Boolean);
+}
+
+module.exports = { selectedContractTests, selectedVitestContracts };
