@@ -30,6 +30,11 @@ export async function forwardToRetainedOrigin(
     throw new ApiError('unavailable', 503, 'Retained origin is not configured');
   }
   const incoming = new URL(request.url);
+  const originHost = origin.hostname.replace(/\.+$/u, '');
+  const incomingHost = incoming.hostname.replace(/\.+$/u, '');
+  const originPort = origin.port || '443';
+  const incomingPort =
+    incoming.port || (incoming.protocol === 'http:' ? '80' : '443');
   if (
     origin.protocol !== 'https:' ||
     origin.username ||
@@ -37,9 +42,10 @@ export async function forwardToRetainedOrigin(
     origin.pathname !== '/' ||
     origin.search ||
     origin.hash ||
-    origin.host === incoming.host ||
-    origin.hostname === 'tuturuuu.com' ||
-    origin.hostname.endsWith('.tuturuuu.com')
+    !originHost ||
+    (originHost === incomingHost && originPort === incomingPort) ||
+    originHost === 'tuturuuu.com' ||
+    originHost.endsWith('.tuturuuu.com')
   ) {
     throw new ApiError(
       'unavailable',
