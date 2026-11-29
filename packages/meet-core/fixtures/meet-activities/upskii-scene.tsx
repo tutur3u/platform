@@ -27,7 +27,12 @@ const lesson: UpskiiNativeState = {
       {
         title: 'Try it together',
         markdown:
-          'Write down an example of an input that your program should reject.',
+          'Write down an example of an input that your program should reject.\n\n- An empty string\n- A negative count\n- A value that is too large',
+      },
+      {
+        title: 'Edge cases',
+        markdown:
+          'Check what your program does at the boundaries before you share it with the class.',
       },
     ],
   },
@@ -63,9 +68,15 @@ const assessment: UpskiiNativeState = {
   requests: [],
 };
 
-export function UpskiiFixtureScene({ quiz }: { quiz: boolean }) {
+export function UpskiiFixtureScene({
+  quiz,
+  attendee = false,
+}: {
+  quiz: boolean;
+  attendee?: boolean;
+}) {
   const client = useQueryClient();
-  const [section, setSection] = useState(0);
+  const [section, setSection] = useState(attendee ? 1 : 0);
   useState(() => {
     const key = [
       'meet',
@@ -79,7 +90,14 @@ export function UpskiiFixtureScene({ quiz }: { quiz: boolean }) {
       staleTime: Infinity,
       refetchOnWindowFocus: false,
     });
-    client.setQueryData(key, quiz ? assessment : lesson);
+    client.setQueryData(
+      key,
+      quiz
+        ? assessment
+        : attendee
+          ? { ...lesson, allowedActions: [], requests: [] }
+          : lesson
+    );
   });
   const presentation: UpskiiPresentation = {
     item: quiz
@@ -106,7 +124,7 @@ export function UpskiiFixtureScene({ quiz }: { quiz: boolean }) {
               meetingId={meetingId}
               presentation={presentation}
               changed={0}
-              navigate={quiz ? undefined : setSection}
+              navigate={quiz || attendee ? undefined : setSection}
             />
           }
         />

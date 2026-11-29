@@ -47,6 +47,11 @@ const UpskiiScene = lazy(() =>
     default: module.UpskiiFixtureScene,
   }))
 );
+const UpskiiBrowserScene = lazy(() =>
+  import('./upskii-browser-scene').then((module) => ({
+    default: module.UpskiiBrowserScene,
+  }))
+);
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
 );
@@ -324,7 +329,18 @@ createRoot(document.getElementById('root')!).render(
             <StageOverlayScene params={params} />
           ) : scene === 'upskii' ? (
             <Suspense fallback={null}>
-              <UpskiiScene quiz={params.get('quiz') === '1'} />
+              <UpskiiScene
+                quiz={params.get('quiz') === '1'}
+                attendee={params.get('role') === 'attendee'}
+              />
+            </Suspense>
+          ) : scene === 'upskii-browser' ? (
+            <Suspense fallback={null}>
+              <UpskiiBrowserScene
+                view={params.get('view')}
+                rich={params.get('rich') === '1'}
+                width={params.get('width') === 'stage' ? 'stage' : 'panel'}
+              />
             </Suspense>
           ) : scene === 'mira-draft' ? (
             <MiraDraftScene role={isHost ? 'host' : 'guest'} />
