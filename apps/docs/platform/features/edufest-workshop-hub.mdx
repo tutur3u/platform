@@ -1,6 +1,6 @@
 ---
 title: EduFest workshop hub
-updatedAt: '2026-11-29'
+updatedAt: '2026-11-30'
 description: Public EduFest 2026 workshop agenda with a live session clock, and the staff-only demo readiness board.
 audience: developers
 ---
@@ -35,13 +35,28 @@ The EduFest 2026 Workshop 4 material is split into three surfaces by audience.
   security or incident detail, people, tokens or contact data. The test
   `readiness-data.test.ts` enforces this.
 
+## Workspace ownership
+
+EduFest resources live in the workspace of the people who run them.
+
+| Workspace | Resources | Why |
+| --- | --- | --- |
+| IEEAI | The Meet event room `edufest-2026-workshop-4`, the EduFest Drive, the `edufest` and `ieeai-admin` app registrations, and the event's AI billing | The event organiser owns and pays for event-day resources |
+| Root | The `edufest-2026-workshop` Wiki space (presenter preparation), the staff readiness board and its staff gate, platform-admin `ttr.gg` short links, and the payer for staff Meet AI | Presenter material and staff tooling stay with the Tuturuuu team |
+| Personal or QA | Rehearsal and QA Meet rooms | Disposable test fixtures, removed with their QA run |
+
+- **Exception:** the disabled legacy `edufest-booth` app registration stays
+  until a separate reviewed cleanup removes it.
+
 ## Updating readiness
 
 Edit `apps/web/src/lib/edufest-2026/readiness-data.ts` after each signed-in
 check on production: set `status`, `lastVerifiedAt` (ISO with `+07:00`),
-`blocker` (`null` once cleared) and add `evidence` links. The board's counts,
-ordering (by step, then urgency) and filters (`?status=at_risk`,
-`?status=stale`) follow automatically.
+`blocker` (`null` once cleared) and add `evidence` links. Evidence links must
+point at `github.com/tutur3u/platform`, `tuturuuu.com`, `ttr.gg` or the
+booth hall host. The test derives the newest check from the data, so a status
+update needs no test edit. The board's counts, ordering (by step, then urgency)
+and filters (`?status=at_risk`, `?status=stale`) follow automatically.
 
 ## Regression coverage
 
