@@ -48,6 +48,15 @@ insert into private.task_project_links (project_id, ws_id, entity_kind, entity_i
   ('4c0b0000-0000-4000-8000-0000000000f1', '4c0b0000-0000-4000-8000-0000000000a1', 'meeting', '4c0b0000-0000-4000-8000-0000000000b1', '4c0b0000-0000-4000-8000-000000000002'),
   ('4c0b0000-0000-4000-8000-0000000000f1', '4c0b0000-0000-4000-8000-0000000000a1', 'meeting', '4c0b0000-0000-4000-8000-0000000000b2', '4c0b0000-0000-4000-8000-000000000002');
 
+insert into public.workspace_whiteboards (id, ws_id, creator_id, title) values
+  ('4c0b0000-0000-4000-8000-0000000000d1', '4c0b0000-0000-4000-8000-0000000000a1', '4c0b0000-0000-4000-8000-000000000002', 'Architecture Board'),
+  ('4c0b0000-0000-4000-8000-0000000000d2', '4c0b0000-0000-4000-8000-0000000000a1', '4c0b0000-0000-4000-8000-000000000004', 'Sprint 2 Board'),
+  ('4c0b0000-0000-4000-8000-0000000000d3', '4c0b0000-0000-4000-8000-0000000000a2', '4c0b0000-0000-4000-8000-000000000005', 'Foreign Board');
+
+insert into private.learn_playgrounds (id, actor_id, personal_ws_id, name, language) values
+  ('4c0b0000-0000-4000-8000-0000000000e1', '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000a1', 'Host Playground', 'python'),
+  ('4c0b0000-0000-4000-8000-0000000000e2', '4c0b0000-0000-4000-8000-000000000004', '4c0b0000-0000-4000-8000-0000000000a1', 'Admin Playground', 'python');
+
 -- Catalog and ACL contract.
 select ok((select relrowsecurity from pg_class where oid = 'private.meet_activity_instances'::regclass),
   'meet_activity_instances keeps row level security enabled');
@@ -145,6 +154,55 @@ select is(
   )).id,
   (select first_id from mai_created),
   'reuse_or_create reuses the active instance in the next meeting of the same series'
+);
+
+select throws_ok(
+  format($sql$select private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002',
+    '4c0b0000-0000-4000-8000-0000000000b1',
+    'board', 'Foreign Board', '4c0b0000-0000-4000-8000-0000000000d3', '{}', %L
+  )$sql$, mode),
+  'P0002', null, mode || ' rejects a board from another workspace'
+)
+from unnest(array['reuse_or_create', 'create_fresh', 'link_or_activate']) as modes(mode);
+
+select throws_ok(
+  $$select private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002',
+    '4c0b0000-0000-4000-8000-0000000000b1',
+    'unknown', 'Invalid Kind'
+  )$$,
+  '22023', null, 'unknown activity kind is rejected before table writes'
+);
+
+select throws_ok(
+  $$select private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002',
+    '4c0b0000-0000-4000-8000-0000000000b1',
+    'polls', 'Invalid Link', '4c0b0000-0000-4000-8000-0000000000d1'
+  )$$,
+  '22023', null, 'metadata-only activities cannot attach resource ids'
+);
+
+select throws_ok(
+  $$select private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002',
+    '4c0b0000-0000-4000-8000-0000000000b3',
+    'programming', 'Admin Playground', '4c0b0000-0000-4000-8000-0000000000e2',
+    '{"kind":"playground","language":"python"}', 'link_or_activate'
+  )$$,
+  'P0002', null, 'a playground must belong to the meeting host'
+);
+
+select is(
+  (private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002',
+    '4c0b0000-0000-4000-8000-0000000000b3',
+    'programming', 'Host Playground', '4c0b0000-0000-4000-8000-0000000000e1',
+    '{"kind":"playground","language":"python"}', 'link_or_activate'
+  )).external_resource_id,
+  '4c0b0000-0000-4000-8000-0000000000e1'::uuid,
+  'the meeting host can link their own playground'
 );
 
 -- Start fresh creates a second instance and marks only it active.
@@ -261,7 +319,7 @@ grant select on table private.meet_activity_instances to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '4c0b0000-0000-4000-8000-000000000003', true);
 select is(
-  (select count(*)::integer from private.meet_activity_instances),
+  (select count(*)::integer from private.meet_activity_instances where activity_kind = 'board'),
   2,
   'RLS allows active workspace MEMBER to see only their workspace instances'
 );

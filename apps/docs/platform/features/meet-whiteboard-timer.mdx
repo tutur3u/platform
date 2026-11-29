@@ -88,6 +88,11 @@ series instances; they continue to view or draw on linked whiteboards under the
 existing `MEET_GUEST_WHITEBOARD` and `guest_access` rules. Parley ships the
 same EN/VI strings without enabling Meet-only activity routes.
 
+Board links must point to an active board in the meeting's workspace.
+Co-Programming selects resources through the host's programming controls,
+which check playground ownership and published problem access. Other activity
+instances store their state as metadata.
+
 ### Opening layout ("Only this" vs "Alongside")
 
 **Scope.** Meet stage layout (`useStageLayout`), Activities dialog, and
@@ -443,7 +448,8 @@ Under `packages/meet-core/src/features/call`:
   for now)** while guest drawing is held.
 - `server/activity-instances.test.ts`, `apps/database/supabase/migrations/20261130050103_meet_activity_instances.sql`, and `apps/database/supabase/tests/meet-activity-instances.sql`:
   series key resolution, create-once reuse across recurring meetings, fresh
-  instance creation, switching, workspace-membership RLS, and role isolation.
+  instance creation, switching, workspace-membership RLS, role isolation,
+  cross-workspace board rejection, and host-only playground linkage.
 - `stage-layout/activity-open.test.tsx`: `only` vs `alongside` placement
   semantics, prompt decision logic, session memory and reset, DS dialog, and
   host broadcast via `navigation.request`.

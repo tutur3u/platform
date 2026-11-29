@@ -215,6 +215,12 @@ export async function runMeetingActivityInstanceAction(
     action.action === 'create' ||
     action.action === 'link'
   ) {
+    if (action.externalResourceId && action.activityKind !== 'board') {
+      throw new MeetCallAccessError(
+        400,
+        'Use the owning activity to link this resource'
+      );
+    }
     const mode =
       action.action === 'ensure'
         ? 'reuse_or_create'

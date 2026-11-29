@@ -206,6 +206,21 @@ describe('activity-instances server service', () => {
     );
   });
 
+  it.each(['ensure', 'create', 'link'] as const)(
+    'keeps programming links out of the generic %s action',
+    async (action) => {
+      await expect(
+        mod.runMeetingActivityInstanceAction(member(), {
+          action,
+          activityKind: 'programming',
+          title: 'Playground',
+          externalResourceId: resourceId,
+        })
+      ).rejects.toMatchObject({ status: 400 });
+      expect(fx.rpc).not.toHaveBeenCalled();
+    }
+  );
+
   it('validates action payloads strictly', () => {
     const parse = mod.activityInstanceActionSchema.safeParse;
     expect(

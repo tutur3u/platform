@@ -15856,6 +15856,70 @@ export type Database = {
         };
         Relationships: [];
       };
+      meet_activity_instances: {
+        Row: {
+          activity_kind: string;
+          created_at: string;
+          created_by: string | null;
+          external_resource_id: string | null;
+          id: string;
+          is_active: boolean;
+          last_used_at: string;
+          meeting_id: string | null;
+          metadata: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          activity_kind: string;
+          created_at?: string;
+          created_by?: string | null;
+          external_resource_id?: string | null;
+          id?: string;
+          is_active?: boolean;
+          last_used_at?: string;
+          meeting_id?: string | null;
+          metadata?: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at?: string;
+          ws_id: string;
+        };
+        Update: {
+          activity_kind?: string;
+          created_at?: string;
+          created_by?: string | null;
+          external_resource_id?: string | null;
+          id?: string;
+          is_active?: boolean;
+          last_used_at?: string;
+          meeting_id?: string | null;
+          metadata?: NonNullable<Json>;
+          series_key?: string;
+          title?: string;
+          updated_at?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'meet_activity_instances_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'meet_activity_instances_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       meet_ai_account_fences: {
         Row: {
           account_id: string | null;
@@ -30100,6 +30164,34 @@ export type Database = {
         };
         Returns: string;
       };
+      activate_meet_activity_instance: {
+        Args: {
+          p_actor_id: string;
+          p_instance_id: string;
+          p_meeting_id: string;
+        };
+        Returns: {
+          activity_kind: string;
+          created_at: string;
+          created_by: string | null;
+          external_resource_id: string | null;
+          id: string;
+          is_active: boolean;
+          last_used_at: string;
+          meeting_id: string | null;
+          metadata: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at: string;
+          ws_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'meet_activity_instances';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       adjudicate_employee_creation_rejection: {
         Args: {
           p_actor_id: string;
@@ -34770,6 +34862,34 @@ export type Database = {
         Args: { p_limit?: number; p_offset?: number; p_search?: string };
         Returns: Json;
       };
+      list_meet_activity_instances: {
+        Args: {
+          p_activity_kind?: string;
+          p_actor_id: string;
+          p_meeting_id: string;
+        };
+        Returns: {
+          activity_kind: string;
+          created_at: string;
+          created_by: string | null;
+          external_resource_id: string | null;
+          id: string;
+          is_active: boolean;
+          last_used_at: string;
+          meeting_id: string | null;
+          metadata: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at: string;
+          ws_id: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'meet_activity_instances';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       list_meet_ai_self_v1_coverage: {
         Args: { p_reader_id: string; p_session_id: string };
         Returns: {
@@ -35148,6 +35268,10 @@ export type Database = {
       materialize_workspace_user_group_session_series: {
         Args: { p_series_id: string; p_until?: string };
         Returns: number;
+      };
+      meet_activity_can_manage: {
+        Args: { p_actor_id: string; p_meeting_id: string };
+        Returns: boolean;
       };
       meet_ai_self_v1_account_gone: {
         Args: { p_account_id: string };
@@ -37063,6 +37187,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      resolve_meet_series_key: {
+        Args: { p_meeting_id: string };
+        Returns: string;
+      };
       resolve_user_groups_table_timezone: {
         Args: { p_ws_id: string };
         Returns: string;
@@ -38003,6 +38131,36 @@ export type Database = {
         Args: { p_actor_id?: string; p_domain: string; p_enabled: boolean };
         Returns: undefined;
       };
+      update_meet_activity_instance_state: {
+        Args: {
+          p_actor_id: string;
+          p_instance_id: string;
+          p_meeting_id: string;
+          p_metadata?: Json;
+          p_title?: string;
+        };
+        Returns: {
+          activity_kind: string;
+          created_at: string;
+          created_by: string | null;
+          external_resource_id: string | null;
+          id: string;
+          is_active: boolean;
+          last_used_at: string;
+          meeting_id: string | null;
+          metadata: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at: string;
+          ws_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'meet_activity_instances';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       update_richfield_contact_submission_status: {
         Args: {
           p_email_notification_status: string;
@@ -38175,6 +38333,38 @@ export type Database = {
           p_enabled?: boolean;
         };
         Returns: Json;
+      };
+      upsert_meet_activity_instance: {
+        Args: {
+          p_activity_kind: string;
+          p_actor_id: string;
+          p_external_resource_id?: string;
+          p_meeting_id: string;
+          p_metadata?: Json;
+          p_mode?: string;
+          p_title: string;
+        };
+        Returns: {
+          activity_kind: string;
+          created_at: string;
+          created_by: string | null;
+          external_resource_id: string | null;
+          id: string;
+          is_active: boolean;
+          last_used_at: string;
+          meeting_id: string | null;
+          metadata: NonNullable<Json>;
+          series_key: string;
+          title: string;
+          updated_at: string;
+          ws_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'meet_activity_instances';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
       upsert_scheduling_metadata: {
         Args: {
