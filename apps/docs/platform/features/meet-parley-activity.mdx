@@ -49,9 +49,10 @@ A host picks a scenario from `GET /api/meet-call/[meetingId]/parley-scenarios`,
 which requires the meeting's host or room activity runner and `hasParleyAccess`
 for the signed-in account. It returns at most 100 published scenarios through
 `listScenarios`, which already blanks role briefs. Presenting copies only the
-title, category, briefing and role names into the room. A host can already
-broadcast free text through Icebreaker, so presenting a briefing adds no new
-trust.
+title, category, briefing and role names into the room. The room validates
+these fields and the sender's permission. It does not verify whether the
+content came from the published library. The Meet attendee panel labels an
+active presentation **Host-provided scenario**. The activity defaults to off.
 
 Rate limits and size limits are the live-activities ones: one shared action
 budget per account per minute, a 112 KiB view and a 256 KiB stored state.

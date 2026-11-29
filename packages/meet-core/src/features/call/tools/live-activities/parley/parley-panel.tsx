@@ -50,6 +50,11 @@ export function ParleyPanel({ onClose }: MeetToolPanelProps) {
                   {scenario.title}
                 </p>
                 <Badge variant="secondary">{scenario.category}</Badge>
+                {!activity.canManage && (
+                  <p className="text-muted-foreground text-xs">
+                    {t('host_provided')}
+                  </p>
+                )}
               </div>
               {activity.canManage && (
                 <ToolIconAction

@@ -5117,6 +5117,7 @@
           },
           "empty_participant": "The host has not presented a scenario yet.",
           "end": "End the scenario",
+          "host_provided": "Host-provided scenario",
           "leave_role": "Leave the role {role}",
           "loading_scenarios": "Loading scenarios",
           "no_matches": "No scenarios match your search.",

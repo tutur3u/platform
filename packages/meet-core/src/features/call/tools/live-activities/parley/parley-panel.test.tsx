@@ -83,6 +83,7 @@ it('lets a host search published scenarios and present only public fields', () =
 it('tells a participant to wait while no scenario is presented', () => {
   renderPanel(ParleyPanel, false);
   expect(screen.getByText(t.empty_participant)).toBeTruthy();
+  expect(screen.queryByText('Host-provided scenario')).toBeNull();
   expect(screen.queryByLabelText(t.search)).toBeNull();
 });
 
@@ -98,6 +99,7 @@ it('lets a participant take, switch and leave a human role', () => {
     },
   });
   expect(screen.getByText(scenario.briefing)).toBeTruthy();
+  expect(screen.getByText('Host-provided scenario')).toBeTruthy();
   expect(screen.getByText('Ana')).toBeTruthy();
   // Taken and AI roles offer nothing to take.
   expect(
