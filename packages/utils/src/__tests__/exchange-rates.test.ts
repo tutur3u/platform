@@ -41,4 +41,19 @@ describe('convertCurrency', () => {
       ])
     ).toBeNull();
   });
+
+  it('uses the first matching row and never falls back to a later one', () => {
+    expect(
+      convertCurrency(10, 'USD', 'VND', [rate('VND', 25_000), rate('VND', 1)])
+    ).toBe(250_000);
+    expect(
+      convertCurrency(10, 'USD', 'VND', [rate('VND', 0), rate('VND', 25_000)])
+    ).toBeNull();
+    expect(
+      convertCurrency(10, 'USD', 'VND', [
+        rate('VND', Number.NaN),
+        rate('VND', 25_000),
+      ])
+    ).toBeNull();
+  });
 });

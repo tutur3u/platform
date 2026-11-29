@@ -19,6 +19,11 @@ function usableRate(rate: unknown): number | null {
  * @param amount - The amount to convert
  * @param fromCurrency - Source currency code (e.g., 'EUR')
  * @param toCurrency - Target currency code (e.g., 'VND')
+ * The first USD-based row for a currency in `rates` is authoritative: when that
+ * row's rate is zero, negative, non-finite or missing, the conversion returns
+ * null rather than falling back to a later row for the same currency. Callers
+ * order `rates` (for example newest date first) to choose which row wins.
+ *
  * @param rates - Array of USD-based exchange rates
  * @returns The converted amount, or null if conversion is not possible
  */
