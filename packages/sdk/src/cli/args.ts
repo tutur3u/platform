@@ -48,7 +48,9 @@ function editDistance(input: string, flag: string) {
 
 export function parseArgs(
   args: string[],
-  validFlags = argumentFlags
+  validFlags:
+    | ReadonlySet<string>
+    | ((group: string | undefined) => ReadonlySet<string>) = argumentFlags
 ): ParsedArgs {
   const flags: Record<string, FlagValue> = {};
   const positionals: string[] = [];
@@ -66,8 +68,12 @@ export function parseArgs(
 
     const [rawKey, inlineValue] = arg.slice(2).split(/=(.*)/su, 2);
     const key = rawKey || '';
-    if (/\s/u.test(key) || !validFlags.has(key))
-      throw new InvalidFlagError(key, validFlags);
+    const allowedFlags =
+      typeof validFlags === 'function'
+        ? validFlags(positionals[0])
+        : validFlags;
+    if (/\s/u.test(key) || !allowedFlags.has(key))
+      throw new InvalidFlagError(key, allowedFlags);
 
     if (inlineValue !== undefined) {
       flags[key] = inlineValue;

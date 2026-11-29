@@ -111,9 +111,9 @@ describe('ttr links', () => {
     ],
     [
       'update',
-      [slug, '--protected', 'false', '--force-protected'],
+      [slug, '--url', link.link, '--protected', 'false', '--force-protected'],
       'PATCH',
-      { protected: false, forceProtected: true },
+      { url: link.link, protected: false, forceProtected: true },
     ],
     [
       'delete',
@@ -163,6 +163,17 @@ describe('ttr links', () => {
       expect(fetcher).not.toHaveBeenCalled();
     }
   );
+
+  it('restricts link options to their owning command and action', async () => {
+    await expect(
+      runCli(['tasks', 'list', '--force-protected'])
+    ).rejects.toThrow('Unknown flag "--force-protected"');
+    await expect(
+      runCli(['links', 'get', slug, '--force-protected'])
+    ).rejects.toThrow(/unknown option.*--force-protected/i);
+    expect(config).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 
   it('propagates protection conflicts and forwards a real override when explicit', async () => {
     const write = output();

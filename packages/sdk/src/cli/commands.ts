@@ -60,7 +60,7 @@ import { getClient, runAccountGroup } from './account-group';
 import { runHostCommand } from './host-command';
 import { runFeedbackCli } from './feedback';
 import { runFinanceCommand } from './finance';
-import { runLinksCommand } from './links';
+import { resolveLinkArgumentFlags, runLinksCommand } from './links';
 import {
   parseTaskSearchMode,
   parseTaskSearchPositiveInteger,
@@ -1732,7 +1732,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     return;
   }
 
-  const { flags, positionals } = parseArgs(argv);
+  const { flags, positionals } = parseArgs(argv, resolveLinkArgumentFlags);
   const [rawGroup, rawAction, rawFirstId] = positionals;
   const group = rawGroup === 'devbox' ? 'box' : rawGroup;
   const helpRequested =

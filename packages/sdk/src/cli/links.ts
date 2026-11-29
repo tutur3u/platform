@@ -10,6 +10,7 @@ import {
 import { ShortenerLinksClient } from '../platform-shortener-links';
 import { getClient } from './account-group';
 import type { FlagValue } from './args';
+import { argumentFlags } from './argument-flags';
 import { readCommandConfig } from './command-config';
 import { render } from './render';
 
@@ -39,6 +40,15 @@ const flagsByAction = {
   },
   stats: {},
 };
+
+const linkArgumentFlags = new Set([
+  ...argumentFlags,
+  ...Object.values(flagsByAction).flatMap((options) => Object.keys(options)),
+]);
+
+export function resolveLinkArgumentFlags(group?: string) {
+  return group === 'links' ? linkArgumentFlags : argumentFlags;
+}
 
 type Action = keyof typeof flagsByAction;
 
