@@ -188,6 +188,37 @@ entries.
   audit and coalesces pending pushes. Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
 
+### Recover Security Checks with an audited base
+
+Security Checks on a main push can use the repository Actions variable
+`SECURITY_TRUSTED_BASE_OVERRIDE` for a one-push recovery. The resolver first
+requires a normal last-green base, then accepts a full 40-hex commit SHA only
+when it is a strict descendant of that base and a strict ancestor of the push
+head. An invalid value leaves the normal base in effect. A head-equal value
+would produce an empty scan range and is rejected.
+
+1. Land the reviewed resolver with the variable unset. The range step loads
+   the resolver from the push's `before` commit, so a subsequent push whose
+   `before` includes the resolver is required.
+2. Before setting the variable, record the exact normal base, audited base and
+   intended push head. Include the complete set of commits and changes omitted
+   by moving the base, independent security review evidence for that set, and
+   approval to use the audited commit's trusted security scripts and policy.
+   Check that the audited base still strictly advances the latest green base.
+3. With other main pushes paused, set and read back the variable to the exact
+   reviewed SHA. Make one qualifying main push and check the **Audited Security
+   Checks base override** warning on that exact run. It records the normal
+   base, the base used and the head. Use the warning to confirm capture before
+   clearing the variable, and compare all three SHAs with the review record.
+   A successful Git push alone does not establish that the workflow captured
+   the variable.
+4. Unset the variable immediately after that confirmation and verify it is
+   absent before allowing more main pushes. If the resolver finishes without
+   the warning, the run ends before the resolver can execute, or the warning's
+   SHAs differ, clear the value and investigate before another attempt. Verify
+   the recovery run is green and that a subsequent main push is green with the
+   normal base and no override warning. Record both exact run IDs and heads.
+
 ### Protect a promotion pin
 
 Automations sets the repository Actions variable `PROMOTION_PIN_SHAS` to the

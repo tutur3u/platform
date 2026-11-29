@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   lastGreenMainBase,
@@ -139,6 +143,112 @@ test('every unknown base fails open', async () => {
     assert.equal(result.base, null);
     assert.ok(result.reason);
   }
+});
+
+test('the audited security override strictly advances the normal main push base', async (t) => {
+  const rootDir = mkdtempSync(join(tmpdir(), 'security-base-'));
+  t.after(() => rmSync(rootDir, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-C',
+        rootDir,
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.test',
+        ...args,
+      ],
+      { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }
+    ).trim();
+  git('init', '--quiet');
+  const tree = git('mktree');
+  const commit = (message, parent) =>
+    git('commit-tree', tree, '-m', message, ...(parent ? ['-p', parent] : []));
+  const older = commit('older');
+  const normal = commit('normal', older);
+  const audited = commit('audited', normal);
+  const head = commit('head', audited);
+  const divergent = commit('divergent', normal);
+  const behindNormal = commit('divergent before normal', older);
+  const merge = git(
+    'commit-tree',
+    tree,
+    '-m',
+    'merge',
+    '-p',
+    head,
+    '-p',
+    behindNormal
+  );
+  git('tag', '-a', '--no-sign', 'alias', audited, '-m', 'alias');
+  const tag = git('rev-parse', 'refs/tags/alias');
+  const annotation = t.mock.method(console, 'error', () => {});
+  const resolve = (
+    override,
+    overrides = {},
+    runs = [run({ head_sha: normal })]
+  ) =>
+    lastGreenMainBase({
+      rootDir,
+      env: env({
+        GITHUB_SHA: merge,
+        GITHUB_WORKFLOW_REF: `${REPO}/.github/workflows/security-checks.yaml@refs/heads/main`,
+        SECURITY_TRUSTED_BASE_OVERRIDE: override,
+        ...overrides,
+      }),
+      fetch: answer(runs),
+    });
+
+  for (const rejected of [
+    undefined,
+    '',
+    audited.slice(1),
+    `${audited}\n`,
+    'z'.repeat(40),
+    '0'.repeat(40),
+    older,
+    normal.toUpperCase(),
+    merge,
+    divergent,
+    behindNormal,
+    tag,
+    tree,
+  ]) {
+    assert.deepEqual(
+      await resolve(rejected),
+      { base: normal, runId: 1 },
+      rejected
+    );
+  }
+  for (const context of [
+    { GITHUB_REF: 'refs/heads/topic' },
+    { GITHUB_EVENT_NAME: 'workflow_dispatch' },
+    { GITHUB_WORKFLOW_REF: env().GITHUB_WORKFLOW_REF },
+  ]) {
+    assert.deepEqual(await resolve(audited, context), {
+      base: normal,
+      runId: 1,
+    });
+  }
+  assert.equal((await resolve(audited, {}, [])).base, null);
+  assert.equal(annotation.mock.callCount(), 0);
+
+  assert.deepEqual(await resolve(audited.toUpperCase()), {
+    base: audited,
+    runId: 1,
+  });
+  assert.equal(annotation.mock.callCount(), 1);
+  assert.match(
+    annotation.mock.calls[0].arguments[0],
+    /^::warning title=Audited Security Checks base override::/u
+  );
+  assert.ok(
+    annotation.mock.calls[0].arguments[0].includes(
+      `${audited} replaces last green base ${normal} for head ${merge}`
+    )
+  );
 });
 
 test('ci-plan follows the supersession decision its workflow step passes', async () => {

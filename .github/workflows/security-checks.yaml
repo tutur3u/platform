@@ -166,6 +166,7 @@ jobs:
         env:
           PUSH_BASE: ${{ github.event.before }}
           GITHUB_TOKEN: ${{ github.token }}
+          SECURITY_TRUSTED_BASE_OVERRIDE: ${{ vars.SECURITY_TRUSTED_BASE_OVERRIDE }}
         run: |
           set -euo pipefail
           dir=$(mktemp -d "$RUNNER_TEMP/security-main-range.XXXXXX")

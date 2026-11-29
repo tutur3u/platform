@@ -56,14 +56,61 @@ function defaultIsAncestor(rootDir, base, head) {
 
 const failOpen = (reason) => ({ base: null, reason });
 
+function isExactCommit(rootDir, sha) {
+  try {
+    return (
+      execFileSync(
+        'git',
+        ['-C', rootDir, 'rev-parse', '--verify', `${sha}^{commit}`],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+      ).trim() === sha
+    );
+  } catch {
+    return false;
+  }
+}
+
+function securityBaseOverride({
+  env,
+  file,
+  rootDir,
+  base,
+  headSha,
+  isAncestor,
+}) {
+  if (
+    file !== 'security-checks.yaml' ||
+    env.GITHUB_EVENT_NAME !== 'push' ||
+    env.GITHUB_REF !== 'refs/heads/main'
+  )
+    return base;
+
+  const override = env.SECURITY_TRUSTED_BASE_OVERRIDE?.toLowerCase();
+  if (
+    !SHA.test(override ?? '') ||
+    override === headSha ||
+    override === base ||
+    !isExactCommit(rootDir, override) ||
+    !isAncestor(rootDir, base, override) ||
+    !isAncestor(rootDir, override, headSha)
+  )
+    return base;
+
+  // The workflow captures stdout as the base SHA.
+  console.error(
+    `::warning title=Audited Security Checks base override::SECURITY_TRUSTED_BASE_OVERRIDE=${override} replaces last green base ${base} for head ${headSha}`
+  );
+  return override;
+}
+
 function runsUrl(env, repository, file) {
   const api = env.GITHUB_API_URL || 'https://api.github.com';
   const workflow = encodeURIComponent(file);
   return `${api}/repos/${repository}/actions/workflows/${workflow}/runs?branch=main&status=success&per_page=${LOOKUP_PAGE_SIZE}`;
 }
 
-// Returns { base } with the newest green main run's commit that is an
-// ancestor of headSha, or { base: null, reason } to fail open.
+// Resolves the newest green ancestor before considering an audited Security
+// Checks override. An unknown range returns { base: null, reason }.
 export async function lastGreenMainBase({
   env = process.env,
   fetch: fetchImpl = globalThis.fetch,
@@ -106,8 +153,20 @@ export async function lastGreenMainBase({
       run.head_repository?.full_name !== repository
     )
       continue;
-    if (run.head_sha === headSha || isAncestor(rootDir, run.head_sha, headSha))
-      return { base: run.head_sha, runId: run.id };
+    if (
+      run.head_sha === headSha ||
+      isAncestor(rootDir, run.head_sha, headSha)
+    ) {
+      const base = securityBaseOverride({
+        env,
+        file,
+        rootDir,
+        base: run.head_sha,
+        headSha,
+        isAncestor,
+      });
+      return { base, runId: run.id };
+    }
   }
   return failOpen('no green main run is an ancestor of this commit');
 }

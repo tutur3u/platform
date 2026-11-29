@@ -195,6 +195,18 @@ test('Security Checks shares one cumulative base across all push scans', () => {
   );
   const main = jobs.scope.steps.find((step) => step.id === 'main_changes');
   assert.equal(main.env.PUSH_BASE, '${{ github.event.before }}');
+  assert.equal(
+    main.env.SECURITY_TRUSTED_BASE_OVERRIDE,
+    '${{ vars.SECURITY_TRUSTED_BASE_OVERRIDE }}'
+  );
+  assert.equal(
+    [
+      ...fs
+        .readFileSync(path.join(workflowRoot, 'security-checks.yaml'), 'utf8')
+        .matchAll(/vars\.SECURITY_TRUSTED_BASE_OVERRIDE\b/gu),
+    ].length,
+    1
+  );
   assert.match(main.if, /github\.event_name == 'push'.*refs\/heads\/main/u);
   assert.match(
     main.run,

@@ -423,7 +423,7 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
-    '9938bc372c31bbbb4b33369e1d6e1e9eb4ea6ff88a41abff0ad3ea55524af1fe'
+    '7cdf2694fd44ed49298511eedc56c49f46e88454a98892317851c39973281b69'
   );
 });
 
