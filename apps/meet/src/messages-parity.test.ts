@@ -96,6 +96,7 @@ describe('Meet en/vi message parity', () => {
       'meet.call.phone.turnstile_badge',
       'meet.call.private_tools.drive',
       'meet.call.upskii.title',
+      'meet.call.workspace_tier.mira',
       'meet.collaboration.mira_source_chat',
       'meet.live.tile_caption_speaker',
       'meet.live.title',
