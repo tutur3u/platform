@@ -151,8 +151,12 @@ export async function rewrapPlatformCredential(
 export function fingerprintPlatformCredentialMutation(
   key: Uint8Array,
   canonicalRequest: CanonicalObject
-): Promise<Uint8Array> {
+): Uint8Array {
   requireLength(key, KEY_BYTES, 'Credential idempotency key');
   const input = contextBytes('platform-provider/idempotency', canonicalRequest);
-  return hmacSha256(key, input).finally(() => input.fill(0));
+  try {
+    return hmacSha256(key, input);
+  } finally {
+    input.fill(0);
+  }
 }

@@ -61,23 +61,20 @@ it('rejects empty and oversized credential input', async () => {
   }
 });
 
-it('binds operation retries to the canonical request and its secret bytes', async () => {
+it('binds operation retries to the canonical request and its secret bytes', () => {
   const request = { operation: 'rotate', revision: 3, plaintext };
-  const fingerprint = await fingerprintPlatformCredentialMutation(
-    key.bytes,
-    request
-  );
-  await expect(
+  const fingerprint = fingerprintPlatformCredentialMutation(key.bytes, request);
+  expect(
     fingerprintPlatformCredentialMutation(key.bytes, {
       plaintext,
       revision: 3,
       operation: 'rotate',
     })
-  ).resolves.toEqual(fingerprint);
-  await expect(
+  ).toEqual(fingerprint);
+  expect(
     fingerprintPlatformCredentialMutation(key.bytes, {
       ...request,
       plaintext: new Uint8Array([1]),
     })
-  ).resolves.not.toEqual(fingerprint);
+  ).not.toEqual(fingerprint);
 });
