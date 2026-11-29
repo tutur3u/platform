@@ -60,6 +60,7 @@ const PRODUCTION_WEB = {
       [
         'ab2363d42b718755e0d6e6ef410fa17f9ce3e6f7',
         'ebc3d08da04b3c74a89c44c2a385e15cb36ff1ba',
+        '78eaeec6670db12b0a7e431242ac5514c5c0ee5a',
       ],
     ],
     [

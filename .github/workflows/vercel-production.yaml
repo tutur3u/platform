@@ -118,8 +118,10 @@ jobs:
       deployments: write
     secrets: inherit
 
+  # Satellite Apps pickers call the shared Web workspace app-access endpoint.
+  # Require serving Web compatibility before publishing those clients.
   deploy-colab-cloudflare:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'colab-cloudflare.yaml')
     uses: ./.github/workflows/colab-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
@@ -184,7 +186,7 @@ jobs:
     secrets: inherit
 
   deploy-lettin-cloudflare:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'lettin-cloudflare.yaml')
     uses: ./.github/workflows/lettin-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
@@ -196,7 +198,7 @@ jobs:
     secrets: inherit
 
   deploy-calendar-native:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'calendar-cloudflare.yaml')
     uses: ./.github/workflows/calendar-cloudflare.yaml
     # wave1-native-production.yaml reports its upload to the deployment
@@ -209,7 +211,7 @@ jobs:
     secrets: inherit
 
   deploy-mail-native:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'mail-cloudflare.yaml')
     uses: ./.github/workflows/mail-cloudflare.yaml
     # wave1-native-production.yaml reports its upload to the deployment
@@ -222,7 +224,7 @@ jobs:
     secrets: inherit
 
   deploy-apps-native:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'apps-cloudflare.yaml')
     uses: ./.github/workflows/apps-cloudflare.yaml
     # wave1-native-production.yaml reports its upload to the deployment
@@ -235,7 +237,7 @@ jobs:
     secrets: inherit
 
   deploy-meet-cloudflare:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'meet-cloudflare.yaml')
     uses: ./.github/workflows/meet-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
@@ -247,7 +249,7 @@ jobs:
     secrets: inherit
 
   deploy-parley-cloudflare:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'parley-cloudflare.yaml')
     uses: ./.github/workflows/parley-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
@@ -271,7 +273,7 @@ jobs:
     secrets: inherit
 
   deploy-tasks:
-    needs: plan
+    needs: [plan, deploy-web-cloudflare]
     if: contains(fromJSON(needs.plan.outputs.workflows_json), 'tasks-cloudflare.yaml')
     uses: ./.github/workflows/tasks-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.

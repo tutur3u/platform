@@ -11,6 +11,16 @@ const {
 } = require('./protected-workflow-concurrency-helpers.js');
 
 const planner = readWorkflow('vercel-production.yaml');
+const appsPickerClientJobs = new Set([
+  'deploy-apps-native',
+  'deploy-calendar-native',
+  'deploy-colab-cloudflare',
+  'deploy-lettin-cloudflare',
+  'deploy-mail-native',
+  'deploy-meet-cloudflare',
+  'deploy-parley-cloudflare',
+  'deploy-tasks',
+]);
 
 test('the serialized production planner calls only Cloudflare production workflows', () => {
   assert.deepEqual(planner.on.push.branches, ['production']);
@@ -30,7 +40,11 @@ test('the serialized production planner calls only Cloudflare production workflo
   );
   for (const [id, job] of Object.entries(planner.jobs)) {
     if (id === 'plan') continue;
-    assert.equal(job.needs, 'plan', id);
+    assert.deepEqual(
+      job.needs,
+      appsPickerClientJobs.has(id) ? ['plan', 'deploy-web-cloudflare'] : 'plan',
+      id
+    );
     assert.match(
       job.uses,
       /^\.\/\.github\/workflows\/(?:.*-cloudflare|web-cloudflare-production)\.yaml$/
@@ -42,6 +56,15 @@ test('the serialized production planner calls only Cloudflare production workflo
     planner.jobs['deploy-tasks'].uses,
     './.github/workflows/tasks-cloudflare.yaml'
   );
+});
+
+test('Apps picker clients require successful Web verification before deployment', () => {
+  for (const id of appsPickerClientJobs) {
+    const job = planner.jobs[id];
+    assert.deepEqual(job.needs, ['plan', 'deploy-web-cloudflare'], id);
+    // A status function can override the implicit success() dependency check.
+    assert.doesNotMatch(job.if, /\b(?:always|cancelled|failure)\s*\(/u, id);
+  }
 });
 
 test('the planner verifies Web for each admitted production revision', () => {

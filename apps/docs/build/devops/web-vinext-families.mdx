@@ -626,6 +626,13 @@ traffic, and unknown routing withhold the marker. The job retries at two-minute
 intervals for up to 20 minutes. A public build-info response can support a smoke
 test.
 
+The planner waits for this Web proof before calling the Apps, Calendar, Colab,
+Lettin, Mail, Meet, Parley, and Tasks production workflows. Their shared Apps
+picker calls Web's `GET /api/v1/workspaces/:wsId/app-access` on `api-core`.
+A client published ahead of that route receives a 404 and shows
+"Access unavailable" for workspace-scoped entries. The planner workflow test
+covers the dependency and keeps independent Worker jobs eligible in parallel.
+
 The job records `cloudflare-production-web` with `GITHUB_TOKEN`, binding the
 marker to the exact production SHA and planner attempt. The database workflow
 checks the pinned caller, reusable workflow, verifier and recorder blobs,
