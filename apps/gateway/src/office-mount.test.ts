@@ -40,6 +40,7 @@ describe('Wiki mount', () => {
     '/wiki',
     '/wiki/acme',
     '/wiki/vi/acme/handbook/home/_edit',
+    '/wiki/vi/acme.corp/handbook',
     '/wiki/en/p',
   ])('dispatches %s to the Wiki binding', async (path) => {
     const t = setup();
@@ -83,6 +84,22 @@ describe('Wiki mount', () => {
     const t = setup();
     expect(await (await t.request(path)).text()).toBe('web');
     expect(t.satellite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/wiki//s',
+    '/wiki//p/ref',
+    '/wiki/%73',
+    '/wiki/%70/ref',
+    '/wiki/S',
+    '/wiki/P/ref',
+    '/wiki/p%2fref',
+    '/wiki/s/%zz',
+  ])('rejects ambiguous share paths at %s before dispatch', async (path) => {
+    const t = setup();
+    expect((await t.request(path)).status).toBe(400);
+    expect(t.satellite).not.toHaveBeenCalled();
+    expect(t.web).not.toHaveBeenCalled();
   });
 
   it('requires an admitted binding before dispatch or canonicalization', async () => {

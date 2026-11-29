@@ -156,10 +156,11 @@ The regression belongs alongside the Documents entry test in
 - Extend the gateway's locale-root aliases in `apps/gateway/src/worker.ts`
   and `apps/gateway/src/office-mount.test.ts`. Use distinct exact path
   exclusions in `apps/gateway/src/mount-web-paths.ts` for any Web-owned
-  public share paths. Apply the gateway's shared canonicalization before
-  deciding ownership. Test equivalent paths with repeated slashes, valid
-  percent-escapes and case variants, and assert that malformed escapes,
-  encoded separators and dot-segments cannot select a satellite binding.
+  public share paths. Use the gateway's shared `matchMountWebPath` check
+  after mount admission. Test that canonical share URLs stay on Web and
+  that ambiguous spellings fail before dispatch, including repeated slashes,
+  malformed escapes, encoded share-path letters or separators, case
+  variants and dot-segments.
   Reserve the product's mount and public path segments
   in `packages/utils/src/workspace-handle.ts` and its tests. Where a public
   path overlaps a historical workspace handle, keep an explicit app-first
