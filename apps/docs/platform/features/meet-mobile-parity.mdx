@@ -1,0 +1,191 @@
+---
+title: "Meet Mobile Parity & Concept"
+description: "Feature parity audit between web Meet and the Flutter mobile app, shell-compliant mobile experience concept, and ordered implementation slices."
+updatedAt: "2026-11-29"
+audience: developers
+---
+
+## Overview
+
+Tuturuuu Meet ships a native Flutter call implementation in `apps/mobile/lib/features/meet/**` backed by Cloudflare SFU (`flutter_webrtc`), the `apps/meet-realtime` room Durable Object WebSocket, Bearer-auth API routes under `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/**`, and a nonce-authenticated `InAppWebView` collaboration bridge (`apps/meet/src/features/call/components/native-collaboration.tsx`).
+
+Web Meet (`packages/meet-core/src/features/call/**`, `apps/meet/**`, `packages/realtime/src/meet/**`) covers a broader set of classroom, engagement, AI, moderation, and guest-join workflows. This document records the current parity matrix, defines a shell-compliant mobile Meet concept aligned with `AGENTS.md` and `apps/mobile/AGENTS.md`, and sequences delivery into eight implementation slices.
+
+## Parity summary
+
+| Status | Count | Feature areas |
+| --- | --- | --- |
+| `present` | 0 | — |
+| `partial` | 11 | Join/lobby/guest, media controls, room chat, private & room Mira, collaborative document, co-programming, recording/transcript/notes, participants management, in-call & room settings, share & short links, open-in-app |
+| `missing` | 9 | Whiteboard, polls, live Q&A, flashcards, quiz arena, timer, assessments & Upskii presenter, Follow & Summon, pinned join QR |
+| **Total** | **20** | Audited core Meet feature areas |
+
+Secondary web-only tools outside the 20 core rows (`live-icebreaker`, `live-game`, `forms`, `breakouts` under `packages/meet-core/src/features/call/tools/live-activities/**` and `packages/realtime/src/meet/room-forms.ts`, `room-breakouts.ts`) are also absent on mobile and follow the Activities Hub pattern defined in Slices 6–7.
+
+## Web vs. Mobile Parity Matrix
+
+| Feature area | Mobile status | Web reference paths | Mobile reference paths | Implemented on mobile vs. gaps |
+| --- | --- | --- | --- | --- |
+| **Join, lobby & guest access** | `partial` | `packages/meet-core/src/features/call/components/lobby.tsx`, `call-lobby.tsx`, `guest-join.tsx`, `guest-turnstile.tsx`, `waiting-room.tsx`, `device-session-gate.tsx`, `call-display-name-card.tsx` | `apps/mobile/lib/features/meet/view/meet_page.dart`, `meet_portal_page.dart`, `meet_native_room_page.dart`, `meet_device_choice.dart`, `apps/mobile/lib/data/repositories/meet_repository.dart` | **Has:** Workspace meeting list/CRUD, pre-join mic/camera preview, ended-room check, waiting-room status, multi-device switch/additional choice. **Gaps:** Anonymous guest join (`guest/route.ts`, Turnstile), cross-workspace join by code without active workspace match, pre-join display-name edit, device selector, join-by-code/QR scan on `MeetPage`. |
+| **Media controls & transport** | `partial` | `packages/meet-core/src/features/call/components/control-bar.tsx`, `device-settings.tsx`, `audio-processing-settings.tsx`, `camera-effects-dialog.tsx`, `playback-volume.tsx`, `packages/meet-core/src/features/call/lib/video-ladder.ts`, `subscriber-layers.ts` | `apps/mobile/lib/features/meet/data/meet_native_media.dart`, `meet_screen_capture.dart`, `meet_peer_negotiation.dart`, `meet_media_health.dart`, `apps/mobile/lib/features/meet/view/meet_native_room_page.dart`, `meet_room_notices.dart` | **Has:** Native Cloudflare SFU publish/subscribe, solo-mode idle deferral, mic/camera toggle, camera switch, Android MediaProjection & iOS ReplayKit screen share, hand raise, 6 reactions, stall retry. **Gaps:** Simulcast/bandwidth ladder, audio route picker (speaker/earpiece/Bluetooth), audio processing/noise suppression, camera blur/effects, remote local mute/volume, screen audio share, active-speaker spotlight + PiP stage. |
+| **Room chat** | `partial` | `packages/meet-core/src/features/call/components/chat-panel.tsx`, `conversation-panel.tsx`, `chat-message-body.tsx`, `chat-author.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/files/route.ts` | `apps/mobile/lib/features/meet/view/meet_room_sheets.dart`, `meet_room_message_body.dart`, `meet_room_notices.dart`, `apps/mobile/lib/features/meet/data/meet_call_controller.dart` | **Has:** Live room chat over WS (`chat.message`, 100-message buffer), markdown body with link-open confirmation, SnackBar + sound notifications, `@mira`/`@ttr`/`@tuturuuu` detection. **Gaps:** File attachments (`attachmentIds`, `/files`), author avatars & guest/external badges, unread count badge on dock control, idempotent `clientMessageId`, `/mira` slash-command helpers. |
+| **Private Mira & room Mira** | `partial` | `packages/meet-core/src/features/call/components/personal-chat.tsx`, `room-mira-notice.tsx`, `room-mira-popover.tsx`, `assistant-private-review.tsx`, `mira-permissions-card.tsx`, `apps/meet/src/app/api/meet-live/[meetingId]/route.ts`, `apps/meet/src/app/api/meet-call/[meetingId]/mira-room/route.ts` | `apps/mobile/lib/features/meet/data/meet_personal_chat.dart`, `meet_room_assistant.dart`, `meet_room_audio.dart`, `meet_room_mira_status.dart`, `meet_ai_consent.dart`, `apps/mobile/lib/features/meet/view/meet_personal_chat_panel.dart`, `meet_assistant_review_card.dart`, `meet_room_mira_notice.dart`, `meet_ai_consent_gate.dart` | **Has:** Private Mira text chat with draft-before-share dialog, `@mira` room queries, private tool-approval/share review cards, persistent room Mira banner (`mira.on`/`mira.off`), Mira AI consent gate, passive room Mira Live PCM audio playback (`MeetRoomAudio`). **Gaps:** Starting/stopping Room Mira voice sessions from mobile, host toggle for room Mira on/off, Mira voice/audience/memory settings, Private Mira live voice & opt-in tutor-chat sharing, Mira activity/poll drafting. |
+| **Activity: Collaborative document** | `partial` | `packages/meet-core/src/features/call/components/document-panel.tsx`, `document-workspace.tsx`, `document-assist.tsx`, `document-mira-presence.tsx` | `apps/mobile/lib/features/meet/view/meet_collaboration_page.dart`, `apps/mobile/lib/features/meet/data/meet_collaboration_policy.dart`, `apps/meet/src/features/call/components/native-collaboration.tsx`, `apps/web/src/app/api/v1/meetings/[meetingId]/collaboration/route.ts` | **Has:** Shared Yjs rich-text document inside the nonce-authenticated `InAppWebView` bridge. **Gaps:** Opens via inner `MaterialPageRoute` + `AppBar` instead of root-navigator fullscreen modal, single document only (no multi-doc tabs/workspace picker), no call PiP return pill while editing. |
+| **Activity: Whiteboard** | `missing` | `packages/meet-core/src/features/call/whiteboard/board-room.tsx`, `board-panel.tsx`, `board-picker.tsx`, `packages/meet-core/src/features/call/tools/whiteboard/whiteboard-panel.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/whiteboard/route.ts`, `apps/meet-realtime/src/whiteboard-room-do.ts` | None (`MeetCollaborationPage` mounts only Document and Programming; `MeetCallController` ignores `penboard.*`) | **Gaps:** No Tuturuuu Whiteboard (Excalidraw) bridge or native pen-board canvas, no board picker/linking, no guest view-only policy handling. |
+| **Activity: Co-programming** | `partial` | `packages/meet-core/src/features/call/components/programming-panel.tsx`, `programming-setup.tsx`, `programming-resource-picker.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/programming/route.ts` | `apps/mobile/lib/features/meet/view/meet_collaboration_page.dart`, `apps/mobile/lib/features/meet/data/meet_collaboration_policy.dart`, `meet_preview_proxy.dart`, `apps/meet/src/features/call/components/native-collaboration.tsx`, `apps/web/src/app/api/v1/meetings/[meetingId]/collaboration/route.ts` | **Has:** Bridged WebView playground selection/creation, collaborative editing, run/test execution, checkpoints, and `127.0.0.1` web preview proxy (`MeetPreviewProxy`). **Gaps:** Mira code-fix diff review (`programming-mira-fix.ts`), phone-ergonomic split/keyboard layout, root-navigator presentation with call PiP. |
+| **Activity: Polls** | `missing` | `packages/meet-core/src/features/call/tools/polls/polls-tool-panel.tsx`, `packages/meet-core/src/features/call/components/polls-panel.tsx`, `poll-stage-toast.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/polls/route.ts` | None (`MeetCallController` ignores `polls.changed`) | **Gaps:** No Bearer-auth polls API route, no mobile poll ballot/results sheet, no host poll composer, no stage poll toast. |
+| **Activity: Live Q&A** | `missing` | `packages/meet-core/src/features/call/tools/live-activities/qa/qa-panel.tsx`, `qa-board.tsx`, `qa-composer.tsx`, `qa-on-screen.tsx`, `packages/realtime/src/meet/live-qa.ts` | None (`MeetCallController` ignores `liveQa.*` WS messages) | **Gaps:** No mobile Q&A submission, upvote, answer thread, or on-screen pinned question banner. |
+| **Activity: Flashcards** | `missing` | `packages/meet-core/src/features/call/tools/live-activities/flashcards/definition.ts`, `packages/realtime/src/meet/live-activities.ts` | None (`MeetCallController` ignores `liveActivity.*` WS messages) | **Gaps:** No mobile flashcard deck viewer, flip/progress state, or host deck launch controls. |
+| **Activity: Quiz Arena** | `missing` | `packages/meet-core/src/features/call/components/quiz-arena-panel.tsx`, `quiz-arena-play.tsx`, `quiz-arena-leaderboard.tsx`, `packages/meet-core/src/features/call/tools/quiz/quiz-tool-panel.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/quiz-arena/route.ts` | None (`MeetCallController` ignores `quizArena.changed`) | **Gaps:** No Bearer-auth quiz-arena API route, no mobile play/countdown/leaderboard UI, no host round controls. |
+| **Activity: Timer (room & personal)** | `missing` | `packages/meet-core/src/features/call/tools/timers/timer-tool-panel.tsx`, `personal-timer.tsx`, `packages/meet-core/src/features/call/components/class-timer.tsx`, `apps/meet/src/app/api/meet-call/[meetingId]/class-timer/route.ts` | None (`MeetCallController` ignores `classTimer` / `classTimer.command`; only `roomExpiresAt` countdown exists in `meet_time_format.dart`) | **Gaps:** No room timer display/commands (`start`/`pause`/`resume`/`stop`), no personal countdown timer. |
+| **Activity: Assessments & Upskii presenter** | `missing` | `packages/meet-core/src/features/call/tools/live-activities/assessment/definition.ts`, `packages/meet-core/src/features/call/tools/upskii/upskii-tool-panel.tsx`, `upskii-presenting-view.tsx`, `packages/realtime/src/meet/room-upskii-presentation.ts` | None (`MeetCallController` ignores `upskii.*` and `liveActivity.*`) | **Gaps:** No live assessment runner, no Upskii presented-item card/QR/pinned-origin launcher (`https://app.upskii.com`), no host Upskii content picker. |
+| **Follow & Summon (room navigation)** | `missing` | `packages/meet-core/src/features/call/components/room-navigation-controls.tsx`, `room-navigation-targets.tsx`, `packages/meet-core/src/features/call/hooks/use-room-navigation.ts`, `use-follow-broadcast.ts`, `packages/realtime/src/meet/room-navigation.ts` | None (`MeetCallController` does not handle `navigation` or send `navigation.request` / `followingUserId`) | **Gaps:** Mobile clients ignore forced host Summons and opt-in Follow prompts, cannot publish `activeActivityId`, and hosts cannot summon or lead followers from mobile. |
+| **Pinned join QR** | `missing` | `packages/meet-core/src/features/call/components/stage-join-qr.tsx`, `join-qr-controls.tsx`, `packages/meet-core/src/features/call/hooks/use-stage-join-qr.ts`, `packages/realtime/src/meet/room-join-qr.ts` | None (`qr_flutter` is already in `apps/mobile/pubspec.yaml`, unused by Meet) | **Gaps:** No stage join-QR chip/card, no local minimize/expand, no host `joinQrVisible` / `joinQrAutoHide` controls. |
+| **Recording, transcript & meeting notes** | `partial` | `packages/meet-core/src/features/call/hooks/use-room-recording.ts`, `packages/meet-core/src/features/call/components/recording-settings.tsx`, `recording-history.tsx`, `ended-notes-panel.tsx`, `ended-manual-task.tsx`, `apps/meet/src/features/meeting-notes/**`, `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/record/route.ts` | `apps/mobile/lib/features/meet/view/meet_ended_review.dart`, `meet_review_transcript.dart`, `meet_room_sheets.dart`, `apps/mobile/lib/features/meet/data/meet_call_controller.dart` | **Has:** Post-call review renders summary, decisions, action items, open questions, per-speaker timestamped transcript, and AI cost breakdown (`/review`); host settings toggle `shareNotes`, `shareRecordings`, `allowParticipantRecording`; WS tracks `recordingState`. **Gaps:** Starting/stopping recording from mobile, live recording badge on stage, per-speaker transcription consent & capture (`transcription.*`), saved recording audio playback, manual follow-up task creation, post-call rating. |
+| **Participants management** | `partial` | `packages/meet-core/src/features/call/components/participants-panel.tsx`, `participant-actions.tsx`, `call-waiting-banner.tsx`, `attendance-panel.tsx`, `call-presence-roster.tsx`, `packages/realtime/src/meet/room-controls.ts` | `apps/mobile/lib/features/meet/view/meet_room_sheets.dart`, `meet_native_room_page.dart`, `apps/mobile/lib/features/meet/data/meet_call_controller.dart` | **Has:** Roster, raised-hand state, waiting-room banner, host admit/decline individual, forget approval, mute audio, remove participant. **Gaps:** `presence.delta` incremental sync (large rooms drift until full snapshot), bulk `admission.decideAll`, promote co-host (`participant.promote`), mute video/screen & `room.mediaOverride`, room-wide permission toggles, roster search/filter, guest/external badges, attendance panel. |
+| **In-call & room settings** | `partial` | `packages/meet-core/src/features/call/components/call-settings.tsx`, `call-activity-settings.tsx`, `call-appearance-settings.tsx`, `call-profile-settings.tsx`, `classroom-settings.tsx`, `connection-panel.tsx`, `meeting-public-settings.tsx`, `room-media-health.tsx` | `apps/mobile/lib/features/meet/view/meet_room_sheets.dart`, `meet_room_exit_actions.dart` | **Has:** Host-only settings sheet (room lock, `saveChat`, `shareNotes`, `shareRecordings`, `allowParticipantRecording`), room costs sheet, toolbar sound toggle. **Gaps:** Participant-accessible settings (self display-name rename, audio output, bandwidth/thumbnail mode, connection diagnostics via `media.quality.read`), host room-title rename, activity access mode & default activity, public/event mode, classroom & Mira settings. |
+| **Share & short links** | `partial` | `packages/meet-core/src/features/call/components/share-meeting.tsx`, `copy-invite.tsx`, `meet-mail-share.tsx`, `apps/meet/src/features/share-link/meeting-share-dialog.tsx`, `meeting-qr-dialog.tsx`, `vanity-links.tsx`, `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/route.ts` | `apps/mobile/lib/features/meet/view/meet_room_sheets.dart` (`_shareMeetInvite`), `apps/mobile/lib/core/config/env.dart` | **Has:** Native OS share sheet (`SharePlus`) from participants sheet sharing `https://tuturuuu.com/meet/r/<code>?openInBrowser=1`. **Gaps:** Copy-link action, share from `MeetPage` cards/header, `ttr.gg/meet/<code>` short-link generation & staff vanity slugs, QR dialog with fullscreen Present mode, mail invite share. |
+| **Open-in-app & deep links** | `partial` | `apps/docs/platform/features/meet-calls.mdx` (Native mobile sharing), `packages/meet-core/src/features/call/hooks/call-media-actions.ts`, `packages/meet-core/src/features/call/lib/room-code.ts` | `apps/mobile/lib/core/router/deep_links.dart`, `apps/mobile/lib/features/meet/view/meet_portal_page.dart`, `apps/mobile/lib/features/meet/data/meet_room_code.dart` | **Has:** `resolveMobileDeepLink` resolves `meet.tuturuuu.com/r/<code>`, `tuturuuu.com/meet/r/<code>`, and `tuturuuu.com/<ws>/meet?room=<code>` to `/meet?room=<code>` and honors `openInBrowser=1`/`openInApp=0`. **Gaps:** Canonical `/meet/<wsId>/meetings/<meetingId>` and `ttr.gg/meet/<code>` links do not resolve natively; `MeetPortalPage` binds every room to `WorkspaceCubit.currentWorkspace`, breaking cross-workspace invites and requiring `?openInBrowser=1` on shared links. |
+
+## Mobile Meet Experience Concept
+
+### Current shell compliance gaps
+
+`AGENTS.md` and `apps/mobile/AGENTS.md` establish four hard shell invariants for Flutter routes inside `ShellPage`:
+
+1. **Single top navbar:** Shell-contained screens inherit the shell background, top navbar title/actions, and header clearance, with no Back button in any top navbar.
+2. **Floating bottom navbar owns Back:** In-app Back lives exclusively in the shell's floating dock (`ShellDockBackZone`) and deduped Android system Back (`ShellPage._handleBackNavigation`).
+3. **No duplicate app bars or inner top `SafeArea`:** Never stack a nested `AppBar`, body topbar, or second top `SafeArea` inside the shell body.
+4. **Dock clearance & root-navigator boundary:** Scrollable and pinned body content consumes shell-provided bottom `MediaQuery.paddingOf(context).bottom` clearance; explicit full-screen or canvas-owned flows open above the shell on the root navigator.
+
+The current mobile Meet implementation breaks three of these rules:
+
+- `apps/mobile/lib/features/meet/view/meet_native_room_page.dart` mounts an inner `Scaffold` + `SafeArea` + `MeetRoomContentHeader` below the shell top navbar, producing a duplicate topbar and double top safe-area inset.
+- Its active-call `GridView.builder` and bottom control `Wrap` ignore shell-provided bottom `MediaQuery` clearance, creating overlap with the floating bottom dock.
+- `apps/mobile/lib/features/meet/view/meet_collaboration_page.dart` opens with `Navigator.of(context).push` and renders a nested `Scaffold(appBar: AppBar(...))` inside the shell instead of opening above the shell on the root navigator.
+
+### Target shell architecture
+
+```mermaid
+flowchart TD
+  Hub["Meetings Hub (/meet) - Shell Top Bar + ShellMiniNav Dock"] --> Lobby["Pre-Join Lobby (/meet?room=code) - ShellTitleOverride + Dock Back + Join CTA"]
+  Lobby --> Active["Active Call Stage (/meet?room=code) - ShellTitleOverride + ShellDockActionGroup"]
+  Active --> Sheets["Adaptive Sheets (root navigator) - Chat & Mira, Participants, Activities, Share, Settings"]
+  Active --> Fullscreen["Fullscreen Above Shell (root navigator) - Document, Co-Programming, Whiteboard, Present QR"]
+  Active --> Ended["Ended Review (/meet?room=code) - ShellTitleOverride + AppPageListView"]
+```
+
+#### 1. Meetings Hub (`Routes.meet`)
+
+- **Top navbar (shell-owned):** Title `Meet`; `ShellChromeActions` registers `New meeting` (in-dock primary on compact phones), `Join by code / QR` (opens code entry + `mobile_scanner` sheet), `Search`, and `Refresh`.
+- **Floating bottom navbar (shell-owned):** `ShellMiniNav` provides leading Back (`Routes.apps`) and the Meet root destination.
+- **Body:** `AppPageListView(kind: AppPageKind.root)` inherits the shell background and floating-dock bottom clearance. Meeting cards include quick `Join`, `Share`, `Edit`, and `Delete` actions.
+
+#### 2. Pre-Join Lobby & Ended Review (`Routes.meet?room=<code>`)
+
+- **Top navbar (shell-owned):** `ShellTitleOverride` sets the room title and optional status subtitle (such as `Waiting for host` or `Call ended`). No inner `Scaffold`, no `MeetRoomContentHeader`, and no inner top `SafeArea`.
+- **Floating bottom navbar (shell-owned):** `ShellChromeActions(onBack: _leave)` keeps Back in `ShellDockBackZone` and Android system Back.
+- **Body:** Responsive lobby layout (`AppPageListView` on phones, two-column split on tablets) showing self video preview, mic/camera/audio-route toggles, editable display name (or guest name + Turnstile challenge), and primary `Join` button with full bottom dock clearance. Ended Review keeps `AppPageListView` for notes, transcript, recording playback, follow-up actions, rating, and costs.
+
+#### 3. Active Call Stage (`Routes.meet?room=<code>`, admitted)
+
+- **Single top navbar (shell-owned):**
+  - `ShellTitleOverride` owns the room title (editable inline via `onTitleSubmitted` for hosts), live subtitle (remaining time + active recording/Room Mira indicator), and `showAvatar: false`.
+  - `ShellChromeActions.actions` owns compact trailing actions: Participants (with waiting-room badge), Share/QR, and Settings. No top-bar Back button and no body topbar.
+- **Single floating bottom navbar (shell-owned `ShellDockActionGroup`):**
+  - Published through `ShellChromeActions(actionGroup: ..., onBack: _leave)` so Meet reuses the shell's single floating dock material and geometry without mounting a second control bar.
+  - **Leading Back zone (`ShellDockBackZone`):** Owned by the floating dock; triggers host leave/end sheet or participant leave.
+  - **Center dock pill (`actions`):** Four high-frequency controls — **Microphone**, **Camera**, **Chat & Mira** (with unread/review badge), and **Activities** (with active-tool badge), plus the shell-managed **More** button.
+  - **Trailing primary circle (`primary`):** **Leave / End call** (`destructive: true`), swapping to **Stop sharing** while screen capture is active so stopping capture stays one tap away.
+  - **Dock More sheet (`more` sections):**
+    1. *Media:* Switch camera, Audio output route, Share screen, Room Mira voice audio, Notification sound.
+    2. *Interaction:* Raise hand, Reactions, Pinned Join QR, Follow & Summon.
+    3. *Room:* Recording start/stop, Call settings, Estimated costs.
+- **Stage viewport & clearance:**
+  - Modeled on `MeetPhoneCallLayout` (`packages/meet-core/src/features/call/components/meet-phone-call-layout.tsx`): primary spotlight tile (active speaker or remote shared screen), draggable 104dp self-PiP corner tile, and a compact horizontal secondary strip (next participants + Mira presence + `+N` overflow).
+  - Non-blocking floating banners inside the stage viewport handle Room Mira active notice, Follow/Summon prompt or leader bar, live recording badge, and Pinned Join QR chip — positioned above `MediaQuery.paddingOf(context).bottom` so the floating dock never obscures tiles or controls.
+
+#### 4. Sheets & Full-Screen Canvases
+
+- **Adaptive Bottom Sheets (`showAdaptiveSheet(..., useRootNavigator: true)`):** Used for Chat & Private Mira, Participants & Admission, Activities Hub, Polls, Live Q&A, Flashcards, Quiz Arena, Timer, Upskii Presenter card, Follow & Summon target picker, Share & Short Links, and Settings. Sheets handle IME insets cleanly and dismiss via `BackButtonListener` / `Navigator.maybePop`.
+- **Full-Screen Surfaces above the shell (`Navigator.of(context, rootNavigator: true).push(..., fullscreenDialog: true)`):** Used for `MeetCollaborationPage` (Yjs Document, Co-Programming, Excalidraw Whiteboard) and fullscreen **Present QR** mode, following `AssistantLiveCallScreen.show` (`apps/mobile/lib/features/assistant/view/assistant_live_call_screen.dart`). Opening above the shell avoids stacking nested app bars inside `ShellPage`, keeps WebRTC audio/video alive underneath, and displays a compact return-to-call pill.
+
+## Ordered Implementation Slices
+
+| # | Slice | Effort | Primary dependency |
+| --- | --- | --- | --- |
+| 1 | Shell compliance, spotlight stage & dock integration | `M` | Existing `apps/meet-realtime` WS |
+| 2 | Cross-workspace deep links, share/short links & pinned join QR | `M` | Workspace-agnostic Bearer token route |
+| 3 | Participants moderation, in-call settings & media controls | `M` | Existing WS commands + attendance Bearer route |
+| 4 | Guest join & unauthenticated lobby parity | `M` | Public guest token & Turnstile APIs |
+| 5 | Room chat enhancements & full Mira parity | `L` | Bearer proxies for files, room Mira, live voice |
+| 6 | Native Activities Hub: Timer, Polls, Q&A, Follow & Summon | `L` | Existing WS + Bearer polls route |
+| 7 | Learning & creation activities: Whiteboard, Flashcards, Quiz Arena, Assessments & Upskii | `L` | Collaboration bridge extension + Bearer quiz/Upskii routes |
+| 8 | Recording controls, live per-speaker transcription & post-call follow-ups | `M` | Existing recording routes + Bearer transcript/followup/rating routes |
+
+### Slice 1 — Shell Compliance, Spotlight Stage & Dock Integration (`M`)
+
+- **Scope:** Remove the nested `Scaffold`, `SafeArea`, and `MeetRoomContentHeader` from `MeetNativeRoomPage`. Bind room title, countdown/status subtitle, and host rename (`room.title.update`) to `ShellTitleOverride`. Move active-call controls into `ShellChromeActions.actionGroup` (`ShellDockActionGroup`) with floating-dock Back ownership and bottom `MediaQuery` clearance. Push `MeetCollaborationPage` via `Navigator.of(context, rootNavigator: true)` with `fullscreenDialog: true`. Replace the flat participant grid on compact phones with a spotlight + self-PiP + secondary strip stage, and handle `presence.delta` in `MeetCallController`.
+- **Files:** `apps/mobile/lib/features/meet/view/meet_native_room_page.dart`, `meet_room_content_header.dart` (remove), `meet_collaboration_page.dart`, `meet_participant_tile.dart`, `apps/mobile/lib/features/meet/data/meet_call_controller.dart`; new `meet_call_dock_group.dart`, `meet_stage_view.dart`.
+- **Server / API dependencies:** None; consumes existing `presence.delta` and `room.title.update` on `apps/meet-realtime`.
+- **Test plan:** `ShellPage` widget harness tests asserting a single top navbar, zero inner `AppBar`/top `SafeArea`, floating-dock Back + Android system Back behavior, compact (390×844) and 1.5× text-scale dock clearance, root-navigator collaboration open/dismiss, and unit tests for `presence.delta` upsert/remove ordering.
+
+### Slice 2 — Cross-Workspace Deep Links, Share/Short Links & Pinned Join QR (`M`)
+
+- **Scope:** Decouple room joins from `WorkspaceCubit.currentWorkspace` so signed-in invitees join any authorized room by code natively (removing the forced `?openInBrowser=1` workaround on shared links). Extend `resolveMobileDeepLink` for canonical `/meet/<wsId>/meetings/<meetingId>` and `ttr.gg/meet/<code>` URLs. Add Join-by-code and QR scan (`mobile_scanner`) to `MeetPage`. Build a native Share sheet backed by `ttr.gg` short links, staff vanity slugs, copy link, and root-navigator fullscreen Present QR (`qr_flutter`). Add the stage Pinned Join QR chip/card honoring `joinQrVisible` and `joinQrAutoHide`.
+- **Files:** `apps/mobile/lib/core/router/deep_links.dart`, `apps/mobile/lib/core/config/meet_endpoints.dart`, `apps/mobile/lib/data/repositories/meet_repository.dart`, `apps/mobile/lib/features/meet/view/meet_portal_page.dart`, `meet_page.dart`, `meet_room_sheets.dart`; new `meet_share_sheet.dart`, `meet_stage_join_qr.dart`, `meet_join_code_sheet.dart`; server route `apps/web/src/app/api/v1/meetings/[meetingId]/realtime-token/route.ts`.
+- **Server / API dependencies:** Add Bearer-auth workspace-agnostic `POST /api/v1/meetings/[meetingId]/realtime-token` using `getMeetCallAccessForUser`; verify `resolveMeetShortLinkContext` on `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/**` accepts mobile Bearer auth; verify Universal/App Link domain association for `ttr.gg/meet/*` (requires release-authority approval if DNS/well-known routes change).
+- **Test plan:** Unit tests for `resolveMobileDeepLink` across `meet.tuturuuu.com`, `tuturuuu.com/meet`, canonical meeting paths, `ttr.gg/meet/*`, and `openInBrowser` opt-outs; repository tests for short-link CRUD and cross-workspace token resolution; widget tests for Pinned Join QR minimize/auto-hide and Present QR dismissal.
+
+### Slice 3 — Participants Moderation, In-Call Settings & Media Controls (`M`)
+
+- **Scope:** Expand participants management with bulk admit/decline all (`admission.decideAll`), promote co-host (`participant.promote`), video/screen mute & `room.mediaOverride`, room-wide permission toggles, roster search/filter, guest/external badges, and attendance view. Open Call Settings to every participant with self display-name rename (`participant.rename`), audio output route picker (speaker/earpiece/Bluetooth), bandwidth/video quality preference, connection diagnostics (`media.quality.read`), and sound toggle; expose host activity-access mode, default activity, and public/event-mode controls.
+- **Files:** `apps/mobile/lib/features/meet/data/meet_call_controller.dart`, `meet_native_media.dart`, `apps/mobile/lib/features/meet/view/meet_room_sheets.dart`; new `meet_participants_sheet.dart`, `meet_settings_sheet.dart`, `meet_media_quality_sheet.dart`.
+- **Server / API dependencies:** Existing WS messages cover moderation, rename, settings, and `media.quality.read`; add Bearer-auth `GET /api/v1/meetings/[meetingId]/attendance` if the attendance roster/export is surfaced on mobile.
+- **Test plan:** Signaling unit tests for all new WS commands/replies; widget tests checking role gating (host vs. co-host vs. speaker vs. viewer) on controls; device test pass for iOS/Android Bluetooth and speakerphone route switching.
+
+### Slice 4 — Guest Join & Unauthenticated Lobby Parity (`M`)
+
+- **Scope:** Permit unauthenticated users opening a Meet deep link or Join-by-code flow to enter the Meet lobby without signing in. Implement guest display-name entry, `cloudflare_turnstile` human verification when required, waiting-room status, `guest.eventRejoinRequired` recovery, and optional sign-in upgrade from the lobby.
+- **Files:** `apps/mobile/lib/core/router/app_router.dart`, `app_router_access_redirects.dart`, `apps/mobile/lib/features/meet/data/meet_guest_session.dart`, `meet_call_controller.dart`, `apps/mobile/lib/features/meet/view/meet_guest_lobby_page.dart`, `meet_native_room_page.dart`.
+- **Server / API dependencies:** Public (cookie-free) mobile endpoints under `/api/v1/meetings/[meetingId]/public-info` and `/api/v1/meetings/[meetingId]/guest/**` mirroring `apps/meet/src/app/api/meet-call/[meetingId]/public-info` and `/guest/**`, returning a short-lived guest realtime token after Turnstile/rate-limit checks.
+- **Test plan:** Router redirect tests verifying unauthenticated `/meet?room=<code>` opens the guest lobby instead of forcing sign-in; Turnstile failure/retry and rate-limit tests; waiting-room admit, deny, remove, and `guest.eventRejoinRequired` unit/widget tests.
+
+### Slice 5 — Room Chat Enhancements & Full Mira Parity (`L`)
+
+- **Scope:** Add chat file attachments (`attachmentIds`), participant avatars, guest/external identity badges, unread badge count on the dock Chat button, idempotent `clientMessageId`, and `/mira` command suggestions. Add host Room Mira on/off control, starting/stopping Room Mira live voice sessions from mobile (reusing `AssistantLiveRecorder` and `MeetRoomAudio`), Private Mira live voice & opt-in tutor-chat sharing chip, Mira account/memory/audience settings, and Mira draft preview cards.
+- **Files:** `apps/mobile/lib/features/meet/data/meet_personal_chat.dart`, `meet_room_assistant.dart`, `meet_room_audio.dart`, new `meet_live_voice_controller.dart`, `apps/mobile/lib/features/meet/view/meet_room_sheets.dart`, `meet_personal_chat_panel.dart`, `meet_room_mira_notice.dart`, new `meet_chat_attachments.dart`, `meet_mira_settings_sheet.dart`.
+- **Server / API dependencies:** Bearer-auth routes under `apps/web/src/app/api/v1/meetings/[meetingId]/` (or workspace-scoped equivalents) mirroring `apps/meet` `/files`, `/mira-room`, `/meet-live/[meetingId]`, `/meet-live/memory`, and `/meet-mira/account`, enforcing `resolveSessionAuthContext` and Mira AI data consent.
+- **Test plan:** Consent-gate refusal/retry tests across private, room, and voice Mira paths; attachment MIME/size validation tests; unread counter & chat-open reset tests; `MeetRoomAudio` interruption/mute recovery tests.
+
+### Slice 6 — Native Activities Hub: Timer, Polls, Live Q&A, Follow & Summon (`L`)
+
+- **Scope:** Add a shell-compliant Activities Hub sheet triggered from the dock and implement native Flutter surfaces for the highest-frequency live meeting tools: unified Room & Personal Timer (`classTimer` / `classTimer.command`), Polls (ballot, live results, host composer, stage poll toast), Live Q&A (question composer, upvoting, answers, host on-screen pin banner), and Follow & Summon (`navigation` / `navigation.request` handling forced host summons, consent prompts, leader status bar, and target selection).
+- **Files:** New `apps/mobile/lib/features/meet/activities/` (`meet_activities_sheet.dart`, `meet_timer_controller.dart`, `meet_timer_sheet.dart`, `meet_polls_sheet.dart`, `meet_qa_controller.dart`, `meet_qa_sheet.dart`, `meet_navigation_controller.dart`, `meet_follow_banner.dart`, `meet_summon_sheet.dart`); updates to `meet_call_controller.dart` and `meet_native_room_page.dart`.
+- **Server / API dependencies:** Timer, Live Q&A, and Follow & Summon run on the existing `apps/meet-realtime` WebSocket protocol; Polls requires a Bearer-auth `/api/v1/meetings/[meetingId]/polls` route mirroring `apps/meet/src/app/api/meet-call/[meetingId]/polls/route.ts`.
+- **Test plan:** Protocol tests for `classTimer`, `liveQa.*`, `polls.changed`, and `navigation` (forced vs. consent, activity deep-open); compact-viewport widget tests with IME keyboard open for poll and Q&A creation.
+
+### Slice 7 — Learning & Creation Activities: Whiteboard, Flashcards, Quiz Arena, Assessments & Upskii (`L`)
+
+- **Scope:** Extend `NativeCollaboration` and `MeetCollaborationPage` (root-navigator fullscreen) to support the Tuturuuu Whiteboard (Excalidraw saved board + pen-board fallback with guest view-only enforcement) and Mira code-fix diffs in Co-Programming. Add native Flutter sheets for Flashcards, Quiz Arena (join, timed answers, live leaderboard), Live Assessments, and Upskii Presenter (item title, QR code, strict `https://app.upskii.com` origin-checked external launch, and host picker for linked Upskii accounts).
+- **Files:** `apps/meet/src/features/call/components/native-collaboration.tsx`, `apps/web/src/app/api/v1/meetings/[meetingId]/collaboration/route.ts`, `apps/mobile/lib/features/meet/view/meet_collaboration_page.dart`, `apps/mobile/lib/features/meet/data/meet_collaboration_policy.dart`; new `apps/mobile/lib/features/meet/activities/` (`meet_flashcards_sheet.dart`, `meet_quiz_arena_sheet.dart`, `meet_assessment_sheet.dart`, `meet_upskii_sheet.dart`).
+- **Server / API dependencies:** Extend `/api/v1/meetings/[meetingId]/collaboration` with `whiteboard` ticket/list/link actions; add Bearer-auth `/api/v1/meetings/[meetingId]/quiz-arena` and Upskii content catalog route (reusing `@tuturuuu/internal-api/upskii-content`); Flashcards, Assessments, and Upskii presentation state use existing WS messages (`liveActivity.*`, `upskii.*`).
+- **Test plan:** Bridge security tests (`meet_collaboration_policy_test.dart`) verifying nonce/origin/action allowlist for whiteboard; strict Upskii URL-origin and redirect-param rejection unit tests; widget tests for Quiz Arena countdown/scoring and Flashcards deck state.
+
+### Slice 8 — Recording Controls, Live Per-Speaker Transcription & Post-Call Follow-ups (`M`)
+
+- **Scope:** Add host and permitted-participant recording start/stop controls with a live recording stage indicator and saved-recording audio playback in `MeetEndedReview`. Add per-speaker live transcription consent prompt and opt-in audio chunk upload (`transcription.consent` / `transcription.state` + self-capture routes) gated on confirmed device echo cancellation. Extend `MeetEndedReview` with manual follow-up task creation, AI follow-ups view, post-call meeting rating, and host notes-visibility controls.
+- **Files:** New `apps/mobile/lib/features/meet/data/meet_recording_controller.dart`, `meet_transcription_controller.dart`; updates to `apps/mobile/lib/features/meet/view/meet_ended_review.dart`, `meet_review_transcript.dart`, `meet_native_room_page.dart`, `apps/mobile/lib/data/repositories/meet_repository.dart`.
+- **Server / API dependencies:** Existing Bearer routes `/api/v1/workspaces/[wsId]/meetings/[meetingId]/record`, `/recordings/**`, and `/review` cover recording control and playback; add Bearer-auth routes mirroring `apps/meet` `/transcript-consent`, `/meet-ai/[wsId]/[meetingId]/self/*`, `/meet-ai/[wsId]/[meetingId]/followups`, and `/rating`.
+- **Test plan:** Controller tests for recording state transitions, transcription consent opt-in/out, upload retry + durable stop fence on call exit; widget tests for `MeetEndedReview` playback controls, rating submit, and follow-up task creation.
+
+## Related documentation
+
+- [Meet calls](/platform/features/meet-calls)
+- [Meet Whiteboard and Timer](/platform/features/meet-whiteboard-timer)
+- [Upskii in Meet](/platform/features/meet-upskii-presenter)
+- [Meet short links](/platform/features/meet-short-links)
+- [Meet solo mode and recovery](/platform/features/meet-solo-mode)
+- [Mira permissions in meetings](/platform/features/meet-mira-permissions)
+- [Meeting follow-ups](/platform/features/meet-followups)
+- [Mobile Workspace Tools](/platform/features/mobile-workspace-tools)
