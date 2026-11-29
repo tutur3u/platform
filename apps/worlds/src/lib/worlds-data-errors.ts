@@ -26,13 +26,22 @@ function toWorldsDataError(error: unknown) {
   ) {
     return error;
   }
-  const status =
-    typeof error === 'object' && error !== null && 'status' in error
-      ? error.status
-      : null;
-  return new WorldsDataRequestError(
-    typeof status === 'number' && Number.isInteger(status) ? status : null
-  );
+  try {
+    const status =
+      typeof error === 'object' && error !== null && 'status' in error
+        ? error.status
+        : null;
+    if (
+      typeof status === 'number' &&
+      Number.isInteger(status) &&
+      status >= 100 &&
+      status <= 599
+    )
+      return new WorldsDataRequestError(status);
+  } catch {
+    // Reading status must not allow another upstream error to escape.
+  }
+  return new WorldsDataRequestError(null);
 }
 
 type AsyncMethods = Record<string, (...args: never[]) => Promise<unknown>>;

@@ -57,7 +57,7 @@ function decode(value: string) {
 }
 
 async function key(secret: string, usage: 'sign' | 'verify') {
-  if (encoder.encode(secret).length < 32)
+  if (!secret.trim() || encoder.encode(secret).length < 32)
     throw new Error('Worlds admission key is missing or too short');
   return crypto.subtle.importKey(
     'raw',
@@ -83,6 +83,8 @@ export async function issueRoomAdmission(
   const actor = await resolveAuthorizedActor({ ...target });
   const issuedAt = Math.floor(clock() / 1000);
   if (
+    !Number.isSafeInteger(issuedAt) ||
+    issuedAt < 0 ||
     !actor ||
     !isActorId(actor.id) ||
     !Number.isSafeInteger(actor.sessionExpiresAt) ||
@@ -119,12 +121,11 @@ export async function verifyRoomAdmission(
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined || signature.length !== 43)
     return null;
-  const verificationKey = await key(secret, 'verify');
   try {
     if (
       !(await crypto.subtle.verify(
         'HMAC',
-        verificationKey,
+        await key(secret, 'verify'),
         decode(signature),
         encoder.encode(DOMAIN + payload)
       ))
@@ -146,6 +147,8 @@ export async function verifyRoomAdmission(
     } = value;
     const now = Math.floor(clock() / 1000);
     if (
+      !Number.isSafeInteger(now) ||
+      now < 0 ||
       typeof issuedAt !== 'number' ||
       !Number.isSafeInteger(issuedAt) ||
       typeof expiresAt !== 'number' ||

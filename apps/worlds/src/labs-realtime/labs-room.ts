@@ -161,9 +161,10 @@ export function createLabsRoom(options = { clock: Date.now, upgrade }) {
       const now = options.clock();
       return this.ctx.getWebSockets().flatMap((socket) => {
         const connection = attachment(socket);
-        if (socket.readyState !== 1 || !connection) return [];
-        if (this.isActive(socket, connection, now))
+        if (socket.readyState !== 1) return [];
+        if (connection && this.isActive(socket, connection, now))
           return [{ socket, connection }];
+        socket.serializeAttachment(null);
         socket.close(1008, 'Labs admission ended');
         return [];
       });
@@ -245,6 +246,7 @@ export function createLabsRoom(options = { clock: Date.now, upgrade }) {
       const connection = attachment(socket);
       const now = options.clock();
       if (!connection || !this.isActive(socket, connection, now)) {
+        socket.serializeAttachment(null);
         socket.close(1008, 'Labs admission ended');
         return;
       }

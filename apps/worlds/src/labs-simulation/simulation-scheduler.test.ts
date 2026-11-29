@@ -210,3 +210,32 @@ describe('Labs simulation scheduler', () => {
     expect(f.execute).not.toHaveBeenCalled();
   });
 });
+
+it.each([0, -1, 1.5, NaN, Infinity, 1_000_001])(
+  'never dispatches an invalid provider spend reservation (%s)',
+  async (maxSpendUnits) => {
+    const f = fixture({ maxServersPerRun: 1 });
+    f.planAction.mockResolvedValue({
+      kind: 'llm',
+      maxSpendUnits,
+      execute: f.execute,
+    });
+    await expect(f.restart().run('window-1')).resolves.toMatchObject({
+      status: 'failed',
+      actions: 0,
+      reservedSpendUnits: 0,
+    });
+    expect(f.planAction).toHaveBeenCalledTimes(1);
+    expect(f.execute).not.toHaveBeenCalled();
+  }
+);
+
+it('allows exactly the remaining reservation and suppresses further billable dispatch', async () => {
+  const f = fixture({ maxLlmSpendPerTick: 2 });
+  await expect(f.restart().run('window-1')).resolves.toMatchObject({
+    status: 'completed',
+    actions: 1,
+    reservedSpendUnits: 2,
+  });
+  expect(f.execute).toHaveBeenCalledTimes(1);
+});

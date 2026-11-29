@@ -336,3 +336,62 @@ test('removes expired neighbors from an active mover after wake', async () => {
   assert.equal(expired.code, 1008);
   assert.deepEqual(active.events.at(-2), { type: 'leave', id: ready.self.id });
 });
+
+test('rejects invalid clocks, weak verifier configuration and malformed scope', async () => {
+  const f = fixture();
+  const token = await f.mint('fixture-account');
+  assert.ok(token);
+  for (const clock of [() => NaN, () => Infinity, () => -1]) {
+    const actor = async () => ({
+      id: 'fixture-account',
+      sessionExpiresAt: start,
+    });
+    assert.equal(await issueRoomAdmission(scope, actor, secret, clock), null);
+    assert.equal(await verifyRoomAdmission(token, secret, clock), null);
+  }
+  for (const key of ['', 'short', ' '.repeat(32)]) {
+    assert.equal(await verifyRoomAdmission(token, key, f.clock), null);
+  }
+  for (const shard of [-1, 16, 1.5, NaN, Infinity]) {
+    assert.equal(
+      await issueRoomAdmission(
+        { ...scope, shard },
+        async () => {
+          assert.fail('Invalid scope must not reach the actor resolver');
+        },
+        secret,
+        f.clock
+      ),
+      null
+    );
+  }
+  assert.ok(await f.mint('fixture-account', { ...scope, shard: 15 }));
+});
+
+test('rejects unsupported emote and malformed frames after hibernation', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const malformed = [
+    '{',
+    'null',
+    '{"type":"move","x":1e309,"z":0}',
+    '{"type":"move","x":0,"z":"0"}',
+    '{"type":"move","x":0,"z":0,"extra":"' + 'é'.repeat(110) + '"}',
+    '{"type":"emote","text":"wave"}',
+  ];
+  for (const [index, raw] of malformed.entries()) {
+    assert.equal(
+      (await room.fetch(f.request(await f.mint(`fixture-${index}`)))).status,
+      200
+    );
+    const socket = f.sockets.at(-1);
+    assert.ok(socket);
+    await f.wake().webSocketMessage(socket, raw);
+    assert.equal(socket.code, 1008);
+    assert.equal(socket.attachment, null);
+    assert.deepEqual(
+      socket.events.map(({ type }) => type),
+      ['ready']
+    );
+  }
+});

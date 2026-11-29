@@ -17,7 +17,7 @@ export function createProviderOperation(
   id: string,
   deadline: number
 ): ProviderOperation | null {
-  if (!id || !Number.isFinite(deadline)) return null;
+  if (!id.trim() || !Number.isFinite(deadline)) return null;
   return { id, deadline, attempts: 0, state: 'ready' };
 }
 
@@ -28,7 +28,10 @@ export function beginProviderAttempt(
 ): ProviderOperation | null {
   if (
     operation.state !== 'ready' ||
+    !Number.isInteger(operation.attempts) ||
+    operation.attempts < 0 ||
     operation.attempts >= MAX_ATTEMPTS ||
+    !Number.isFinite(operation.deadline) ||
     !Number.isFinite(now) ||
     now >= operation.deadline
   ) {
@@ -55,18 +58,27 @@ export function completeProviderAttempt(
 ): ProviderOperation | null {
   if (
     operation.state !== 'running' ||
+    !Number.isInteger(operation.attempts) ||
+    operation.attempts < 1 ||
+    operation.attempts > MAX_ATTEMPTS ||
     operation.id !== receipt.operationId ||
     operation.attempts !== receipt.attempt
   ) {
     return null;
   }
-  const state =
-    receipt.outcome === 'retryable-no-effect'
-      ? operation.attempts < MAX_ATTEMPTS
-        ? 'ready'
-        : 'failed'
-      : receipt.outcome;
-  return { ...operation, state };
+  switch (receipt.outcome) {
+    case 'succeeded':
+    case 'failed':
+    case 'unknown':
+      return { ...operation, state: receipt.outcome };
+    case 'retryable-no-effect':
+      return {
+        ...operation,
+        state: operation.attempts < MAX_ATTEMPTS ? 'ready' : 'failed',
+      };
+    default:
+      return null;
+  }
 }
 
 export function stopProviderOperation(

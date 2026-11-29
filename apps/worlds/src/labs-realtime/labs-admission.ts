@@ -78,6 +78,8 @@ export async function issueLabsAdmission(
   const actor = await resolveAuthorizedActor(serverId);
   const issuedAt = Math.floor(clock() / 1000);
   if (
+    !Number.isSafeInteger(issuedAt) ||
+    issuedAt < 0 ||
     !actor ||
     !isLabsId(actor.id) ||
     !isLabsRole(actor.role) ||
@@ -131,6 +133,8 @@ export async function verifyLabsAdmission(
     const { serverId, actorId, role, issuedAt, expiresAt, leaseUntil } = value;
     const now = Math.floor(clock() / 1000);
     if (
+      !Number.isSafeInteger(now) ||
+      now < 0 ||
       !isLabsId(serverId) ||
       !isLabsId(actorId) ||
       !isLabsRole(role) ||

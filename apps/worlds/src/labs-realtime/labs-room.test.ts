@@ -331,3 +331,21 @@ describe('LabsRoom', () => {
     expect(peer.messages).toEqual([]);
   });
 });
+
+it('clears orphaned and expired attachments before using room capacity after wake', async () => {
+  const f = fixture();
+  const expired = await f.connect();
+  const orphan = new FixtureSocket();
+  f.sockets.push(orphan);
+  f.advance(900_000);
+  const restarted = f.restart();
+
+  const response = await restarted.fetch(f.request(await f.grant()));
+  expect(response.ok).toBe(true);
+  expect(expired.closed).toBe(1008);
+  expect(expired.attachment).toBeNull();
+  expect(orphan.closed).toBe(1008);
+  expect(orphan.attachment).toBeNull();
+  expect(f.persistence.loadSnapshot).not.toHaveBeenCalled();
+  expect(f.persistence.appendUpdate).not.toHaveBeenCalled();
+});
