@@ -272,19 +272,10 @@ export class MeetLiveDurableObject {
     });
   }
   private async connect() {
+    if (this.connecting || this.provider || !this.socket) return;
     const saved = this.saved;
-    if (
-      !saved ||
-      saved.ended ||
-      this.connecting ||
-      this.provider ||
-      !this.socket
-    )
-      return;
-    if (!this.allowed(saved)) {
-      await this.stop('workspace_not_enabled');
-      return;
-    }
+    if (!saved || saved.ended) return;
+    if (!this.allowed(saved)) return this.stop('workspace_not_enabled');
     this.connecting = true;
     const generation = ++this.generation;
     try {
@@ -349,7 +340,12 @@ export class MeetLiveDurableObject {
       this.retry = 0;
       this.emit({ type: 'state', state: this.paused ? 'paused' : 'listening' });
       await this.state.storage.setAlarm(Date.now() + 20_000);
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === MIRA_WORKSPACE_UNAVAILABLE
+      )
+        return await this.stop('workspace_not_enabled');
       if (this.retry >= 2 && saved.handle) {
         saved.handle = undefined;
         saved.coverageGap = true;
@@ -645,7 +641,8 @@ export class MeetLiveDurableObject {
         this.saved.handle = undefined;
       }
       if (!this.provider) await this.connect();
-      await this.state.storage.setAlarm(Date.now() + 20_000);
+      if (!this.saved.ended)
+        await this.state.storage.setAlarm(Date.now() + 20_000);
     } catch (error) {
       if (this.saved.ended) await this.finalizeBilling();
       else

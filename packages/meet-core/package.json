@@ -166,8 +166,6 @@
     "./features/meeting-ai/server/notes-admin.ts": "./src/features/meeting-ai/server/notes-admin.ts",
     "./features/meeting-ai/server/room-access": "./src/features/meeting-ai/server/room-access.ts",
     "./features/meeting-ai/server/room-access.ts": "./src/features/meeting-ai/server/room-access.ts",
-    "./features/meeting-ai/server/room-gate": "./src/features/meeting-ai/server/room-gate.ts",
-    "./features/meeting-ai/server/room-gate.ts": "./src/features/meeting-ai/server/room-gate.ts",
     "./features/meeting-ai/server/workspace-gate": "./src/features/meeting-ai/server/workspace-gate.ts",
     "./features/meeting-ai/server/workspace-gate.ts": "./src/features/meeting-ai/server/workspace-gate.ts",
     "./features/meeting-ai/server/followup-task": "./src/features/meeting-ai/server/followup-task.ts",

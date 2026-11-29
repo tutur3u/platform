@@ -10,13 +10,16 @@ const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
   finalize: vi.fn(),
   drain: vi.fn(),
+  workspaceAccepted: true,
 }));
 vi.mock('./storage', async (load) => ({
   ...(await load<typeof import('./storage')>()),
   liveDatabase: async (_env: unknown, path: string) => {
     const workspaceId = '00000000-0000-4000-8000-000000000004';
     const ownerId = '00000000-0000-4000-8000-000000000002';
-    return path.startsWith('workspaces?')
+    const isWorkspace = path.startsWith('workspaces?');
+    if (!isWorkspace && !mocks.workspaceAccepted) return [];
+    return isWorkspace
       ? [
           {
             id: workspaceId,
@@ -153,6 +156,7 @@ function reconnect(
 beforeEach(() => {
   now = 1_800_000_000_000;
   sockets = [];
+  mocks.workspaceAccepted = true;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   mocks.room.mockReset();
   mocks.connect.mockReset().mockResolvedValue({
@@ -294,6 +298,28 @@ describe('durable disconnected recovery', () => {
     sockets[0]!.disconnect(1000);
     await h.drain();
     expect(h.saved().ended).toBe(true);
+  });
+
+  it('ends without retrying when workspace acceptance is withdrawn before connect', async () => {
+    const h = harness();
+    const object = await h.construct();
+    const grant = { choice: continueChoice(h.saved()) };
+    mocks.room.mockResolvedValueOnce(grant).mockImplementationOnce(async () => {
+      mocks.workspaceAccepted = false;
+      return grant;
+    });
+    h.storage.setAlarm.mockClear();
+
+    expect((await reconnect(object, h.saved())).status).toBe(101);
+    await h.drain();
+
+    expect(h.saved().ended).toBe(true);
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(h.storage.setAlarm).not.toHaveBeenCalled();
+    expect(sockets[0]!.send).toHaveBeenCalledWith(
+      expect.stringContaining('workspace_not_enabled')
+    );
+    expect(sockets[0]!.close).toHaveBeenCalledWith(1000, 'Session ended');
   });
 
   it('stops an active session on its next turn without sending that input upstream', async () => {

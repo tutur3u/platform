@@ -34,6 +34,8 @@ turn (including a client stop), on an abnormal socket close and on its
 20-second tick, before any end-of-input signal, recovery or reconnect.
 The Worker checks current workspace acceptance at initialization, resume,
 connection, and on the tick.
+A withdrawal between WebSocket upgrade and provider connection ends the session
+immediately with `workspace_not_enabled` and schedules no provider retry.
 A closed gate ends the session with `workspace_not_enabled`. Every stop path,
 including the internal `/control` stop, alarms and failure stops, passes the
 current gate to the provider drain, so a revoked session's provider is closed
@@ -365,7 +367,8 @@ Pause before admission, between admission and transport, and in flight),
 `room-mira-withdrawal.test.ts` (Pause before and after admission, overlapping
 requests, release, expiry, cancel, pending to effective) and
 `room-mira-notice.test.tsx` (the Pausing… state), `workspace-gate.test.ts` and
-`session.recovery.test.ts` and `provider-drain.test.ts` (a revoked turn, client
+`session.recovery.test.ts` and `provider-drain.test.ts` (withdrawal between
+upgrade and connection ends the session without a retry, a revoked turn, client
 stop or abnormal close sends no input upstream and never arms recovery, a
 disconnected revoked session ends, billing finalizes with pending usage marked
 incomplete), `personal-assistant.test.ts`, `phase-a-denial.test.ts`,
