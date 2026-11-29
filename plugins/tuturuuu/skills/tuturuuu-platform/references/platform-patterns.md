@@ -1812,6 +1812,10 @@ Keep both REST document update paths under the database guard and keep Meet-owne
 documents outside this pilot. For loopback drills, fixture boundaries, cleanup
 and stop verification, use the
 [co-editing runbook](../../../../../apps/docs/build/development-tools/docs-realtime-coediting.mdx#local-runtime-drill).
+Keep the reconnect snapshot, cursor and replay acknowledgments behind the
+snapshot transaction. The focused room recovery tests inject a failed storage
+transaction and verify that the pending batch remains unacknowledged.
+
 
 ## Fetching public URLs from a server
 

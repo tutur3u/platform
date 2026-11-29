@@ -220,8 +220,7 @@ export class DocsRoom implements DurableObject {
     await this.schedule();
   }
 
-  private deadline() {
-    const meta = this.meta;
+  private deadline(meta = this.meta, flushAt = this.flushAt) {
     let next = Infinity;
     if (meta && this.active()) {
       const expiry = this.sockets.deadline();
@@ -229,7 +228,7 @@ export class DocsRoom implements DurableObject {
         !meta.blocked && meta.cursor > meta.published
           ? meta.checkpointAt
           : Infinity;
-      next = Math.min(expiry, publish, this.flushAt);
+      next = Math.min(expiry, publish, flushAt);
       if (next < Infinity) next = Math.min(meta.expiresAt, next);
     }
     return next;
@@ -255,27 +254,32 @@ export class DocsRoom implements DurableObject {
     if (this.candidate && this.flushAt <= Date.now()) {
       const pending = this.pending;
       const snapshot = this.candidate;
+      const meta = this.meta;
+      const flushed = {
+        ...meta,
+        bytes: meta.bytes + this.pendingBytes,
+        updates: meta.updates + pending.length,
+        cursor: meta.cursor + 1,
+      };
+      if (flushed.cursor === flushed.published + 1 && !flushed.retry)
+        flushed.checkpointAt = Math.max(
+          flushed.checkpointAt,
+          Date.now() + CHECKPOINT_MS
+        );
+      const next = this.deadline(flushed, Infinity);
+      await this.state.storage.transaction(async (tx) => {
+        await tx.put({ snapshot, meta: flushed });
+        if (next < Infinity) await tx.setAlarm(next);
+      });
+      // Reconnects and replay acknowledgments can expose only committed state.
+      Object.assign(meta, flushed);
+      this.durable = snapshot;
       clearTimeout(this.flushKeepalive);
       this.flushKeepalive = undefined;
-      this.meta.bytes += this.pendingBytes;
       this.pendingBytes = 0;
       this.pending = [];
       this.candidate = undefined;
       this.flushAt = Infinity;
-      const meta = this.meta;
-      meta.cursor++;
-      meta.updates += pending.length;
-      if (meta.cursor === meta.published + 1 && !meta.retry)
-        meta.checkpointAt = Math.max(
-          meta.checkpointAt,
-          Date.now() + CHECKPOINT_MS
-        );
-      this.durable = snapshot;
-      const next = this.deadline();
-      await this.state.storage.transaction(async (tx) => {
-        await tx.put({ snapshot, meta });
-        if (next < Infinity) await tx.setAlarm(next);
-      });
       if (next < Infinity) this.alarmAt = next;
       for (const update of pending)
         this.sockets.broadcast(

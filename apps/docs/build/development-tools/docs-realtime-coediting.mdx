@@ -172,3 +172,10 @@ checks that the final allowed upgrade survives reconstruction, pending updates
 consume room count and byte budgets before a write, and rejected work adds no
 snapshot writes or platform callbacks. A failed platform stop leaves a local
 fence that blocks upgrades and schedules no more work after reconstruction.
+
+Reconnects receive the last committed snapshot and cursor. A failed snapshot
+transaction leaves the pending batch unacknowledged so the alarm can retry
+during the same room instance, or editors can resend their pending updates
+after a restart. The room recovery tests inject the transaction failure and
+check the reconnect snapshot, then verify the next successful flush delivers
+the delta and acknowledgment at the committed cursor.
