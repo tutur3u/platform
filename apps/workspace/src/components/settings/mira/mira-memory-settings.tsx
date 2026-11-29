@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Search, Trash2 } from '@tuturuuu/icons';
 import {
+  aiMemoryProductsFor,
   exportWorkspaceAiMemoryItems,
   getWorkspaceAiMemorySettings,
   updateWorkspaceAiMemorySettings,
@@ -54,7 +55,6 @@ const AI_MEMORY_PRODUCT_OPTIONS = [
   'memories',
   'object_generation',
   'playground',
-  'rewise',
 ] as const;
 
 interface MiraMemorySettingsProps {
@@ -218,7 +218,15 @@ export function MiraMemorySettings({ wsId }: MiraMemorySettingsProps) {
                   onCheckedChange={(enabled) =>
                     updateSettingsMutation.mutate({
                       enabled: globallyEnabled,
-                      products: { ...products, [product]: enabled },
+                      products: {
+                        ...products,
+                        ...Object.fromEntries(
+                          aiMemoryProductsFor(product).map((stored) => [
+                            stored,
+                            enabled,
+                          ])
+                        ),
+                      },
                     })
                   }
                 />

@@ -126,7 +126,12 @@ export function MemoriesClient({ wsId }: { wsId: string }) {
       );
       const items: StoredMemoryItem[] = lists
         .flat()
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        // A search ranks by similarity; a plain listing is newest first.
+        .sort((a, b) =>
+          activeQuery && (a.score ?? b.score) !== undefined
+            ? (b.score ?? 0) - (a.score ?? 0)
+            : b.updatedAt.localeCompare(a.updatedAt)
+        )
         .slice(0, parsedLimit);
       return { items };
     },
