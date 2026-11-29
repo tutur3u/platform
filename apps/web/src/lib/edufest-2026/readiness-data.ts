@@ -117,11 +117,14 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'Teacher seat: AI lesson and quiz results',
       vi: 'Góc giáo viên: bài học AI và kết quả kiểm tra',
     },
-    status: 'ready',
+    status: 'at_risk',
     ownerLane: 'Upskii team',
-    lastVerifiedAt: '2026-11-29T01:18:00+07:00',
+    lastVerifiedAt: '2026-11-30T00:40:00+07:00',
     evidence: [],
-    blocker: null,
+    blocker: {
+      en: 'AI lesson drafts generate; publishing still leaves a draft, lesson cards link to the wrong page, and quiz results are unverified. Fixes in progress.',
+      vi: 'Bản nháp bài học AI đã tạo được; xuất bản vẫn để ở dạng nháp, thẻ bài học dẫn sai trang và kết quả kiểm tra chưa được xác minh. Đang sửa.',
+    },
     fallback: {
       en: 'Cover the outline and the results on one slide in two minutes.',
       vi: 'Trình bày dàn ý và kết quả trên một slide trong hai phút.',
