@@ -16,7 +16,7 @@ import { liveActivitiesRoom } from '../../src/features/call/tools/live-activitie
 import { FlashcardsPanel } from '../../src/features/call/tools/live-activities/flashcards/flashcards-panel';
 
 // Scene params: role=host|guest, study=1, timer=calm|warning|critical|ended|paused,
-// pin=<placement>|off, view=stage|timer-panel.
+// pin=<placement>|off, hide=always (a pin that stays), view=stage|timer-panel.
 const MEETING = '00000000-0000-4000-8000-0000000000f1';
 const SELF = '11111111-1111-4111-8111-111111111111';
 const DECK = [
@@ -152,7 +152,7 @@ export function StageOverlayScene({ params }: { params: URLSearchParams }) {
                   shareNotes: false,
                   joinQrPinned: true,
                   joinQrPlacement: pin as MeetJoinQrPlacement,
-                  joinQrAutoHide: 5,
+                  joinQrAutoHide: params.get('hide') === 'always' ? null : 5,
                   joinQrShownAt: new Date().toISOString(),
                 }}
                 onSettings={host ? () => {} : undefined}
