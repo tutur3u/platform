@@ -3,7 +3,10 @@ import {
   callRoomService,
   roomRoute,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
-import { isVerifiedMeetStaffUser } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
+import {
+  isMeetSameRoomAudioEnabled,
+  isVerifiedMeetStaffUser,
+} from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { connection } from 'next/server';
 
 export async function GET(
@@ -11,10 +14,16 @@ export async function GET(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   await connection();
+  const sameRoomTelemetry =
+    new URL(request.url).searchParams.get('scope') === 'same-room-telemetry';
+  if (sameRoomTelemetry && !isMeetSameRoomAudioEnabled())
+    return new Response(null, {
+      status: 404,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   const { meetingId } = await params;
-  const scope = new URL(request.url).searchParams.get('scope');
   return roomRoute(request, meetingId, async (access) => {
-    if (scope === 'same-room-telemetry') {
+    if (sameRoomTelemetry) {
       const email =
         'email' in access.user && typeof access.user.email === 'string'
           ? access.user.email

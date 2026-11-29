@@ -30,10 +30,7 @@ export async function isVerifiedMeetStaffUser(
   userId: string | null | undefined,
   emailHint?: string | null
 ): Promise<boolean> {
-  if (!userId) return false;
-  if (emailHint !== undefined && !isExactTuturuuuDotComEmail(emailHint)) {
-    return false;
-  }
+  if (!userId || !isExactTuturuuuDotComEmail(emailHint)) return false;
   try {
     const admin = await createAdminClient({ noCookie: true });
     const { data, error } = await admin.auth.admin.getUserById(userId);

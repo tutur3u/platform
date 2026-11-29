@@ -59,6 +59,14 @@ describe('same-room audio server flags and staff gate', () => {
     expect(isMeetSameRoomAudioStaffOnly()).toBe(false);
   });
 
+  it.each([undefined, null, '', 'external@example.com'])(
+    'rejects an ineligible email hint (%s) before looking up the user',
+    async (email) => {
+      expect(await isVerifiedMeetStaffUser('user-1', email)).toBe(false);
+      expect(mocks.getUserById).not.toHaveBeenCalled();
+    }
+  );
+
   it('enforces kill switch first, then verified @tuturuuu.com staff session during trial', async () => {
     vi.stubEnv('MEET_SAME_ROOM_AUDIO_ENABLED', 'false');
     expect(
