@@ -14,6 +14,11 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/users/merge` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/merge/route.ts) |
+| `/api/v1/workspaces/[wsId]/users/reports/[reportId]/delivery` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/delivery/route.ts) |
+| `/api/v1/workspaces/[wsId]/users/reports/[reportId]/generate` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/generate/route.ts) |
+| `/api/v1/workspaces/[wsId]/users/reports/[reportId]/logs` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/logs/route.ts) |
+| `/api/v1/workspaces/[wsId]/users/reports/[reportId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/%5BreportId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/users/reports/groups/[groupId]/bulk-export` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/groups/%5BgroupId%5D/bulk-export/route.ts) |
 | `/api/v1/workspaces/[wsId]/users/reports/groups/[groupId]/dashboard` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/groups/%5BgroupId%5D/dashboard/route.ts) |
 | `/api/v1/workspaces/[wsId]/users/reports/groups` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/users/reports/groups/route.ts) |

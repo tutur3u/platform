@@ -14,6 +14,11 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/users/me/identities` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/identities/route.ts) |
+| `/api/v1/users/me/password/reauth` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/password/reauth/route.ts) |
+| `/api/v1/users/me/password` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/password/route.ts) |
+| `/api/v1/users/me/playgrounds/[projectId]/collaboration` | GET, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/collaboration/route.ts) |
+| `/api/v1/users/me/playgrounds/[projectId]/preview/[port]/[[...path]]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/preview/%5Bport%5D/%5B%5B...path%5D%5D/route.ts) |
 | `/api/v1/users/me/playgrounds/[projectId]` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/route.ts) |
 | `/api/v1/users/me/playgrounds/[projectId]/runs/[runId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/runs/%5BrunId%5D/route.ts) |
 | `/api/v1/users/me/playgrounds/[projectId]/runs` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/playgrounds/%5BprojectId%5D/runs/route.ts) |
@@ -189,10 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/costs` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/costs/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/realtime-token/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/record` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/record/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/chunks` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/recordings/%5BsessionId%5D/chunks/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/play` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/recordings/%5BsessionId%5D/play/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]` | DELETE, PATCH, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/recordings/%5BsessionId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/upload` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/recordings/%5BsessionId%5D/upload/route.ts) |
-| `/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/recordings/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

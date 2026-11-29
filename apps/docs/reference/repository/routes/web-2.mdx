@@ -109,6 +109,9 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/admin/external-project-bindings` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/external-project-bindings/route.ts) |
 | `/api/v1/admin/external-projects/[canonicalId]` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/external-projects/%5BcanonicalId%5D/route.ts) |
 | `/api/v1/admin/external-projects` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/external-projects/route.ts) |
+| `/api/v1/admin/meet/event-rooms/[slug]/archive` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/%5Bslug%5D/archive/route.ts) |
+| `/api/v1/admin/meet/event-rooms/[slug]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/%5Bslug%5D/route.ts) |
+| `/api/v1/admin/meet/event-rooms` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/meet/event-rooms/route.ts) |
 | `/api/v1/admin/qa/test-users/[userId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/qa/test-users/%5BuserId%5D/route.ts) |
 | `/api/v1/admin/qa/test-users/[userId]/session` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/qa/test-users/%5BuserId%5D/session/route.ts) |
 | `/api/v1/admin/qa/test-users/[userId]/upskii-live-class` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/admin/qa/test-users/%5BuserId%5D/upskii-live-class/route.ts) |
@@ -191,8 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/external-ai/chat/completions` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/external-ai/chat/completions/route.ts) |
 | `/api/v1/feature-flags/snapshot` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/feature-flags/snapshot/route.ts) |
 | `/api/v1/fleet/access` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/access/route.ts) |
-| `/api/v1/fleet/consumer/claim` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/consumer/claim/route.ts) |
-| `/api/v1/fleet/consumer/purge` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/consumer/purge/route.ts) |
-| `/api/v1/fleet/consumer/receipt` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/consumer/receipt/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
