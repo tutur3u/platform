@@ -18,13 +18,19 @@ Tuturuuu Docs render the same way.
 | Markdown is the canonical page body. | Every Wiki page. The editor stores and versions raw Markdown (GFM, footnotes, Mermaid, KaTeX, callouts, `[[wikilinks]]`). | The structured document schema in `@tuturuuu/wiki-core` (W1) stays the contract for the docs-corpus importer and publication scanner. |
 | Page identity is its path inside the space (`guides/setup`, up to eight kebab-case segments). | Moves rewrite the whole subtree and leave redirects, so old links keep working. | A new page created at a redirected path takes the path back. |
 | Space visibility is one of `workspace`, `restricted`, `authenticated` or `public`. | Default `workspace`: workspace members plus invited space members can read. | `restricted`: invited members only (plus workspace document managers). `authenticated`: any signed-in account can read, and the share UI warns before you select it. `public`: anyone holding an active share link can read the space on the public Wiki reader without an account. The reader supports navigation and Markdown only. Dashboard pages ignore URL share tokens. |
-| Writes need an editor/admin space role or `manage_documents` in the workspace. | Every write API and the editor. | Managing sharing and members needs a space admin role or `manage_documents`. |
+| Writes need an editor/admin space role or `manage_documents` in the workspace. | Every write API and the editor. | Managing sharing and members needs a space admin role or `manage_documents`. Creating a space needs `manage_documents`, and the Wiki home offers **New space** only to those viewers. |
 | Missing and unreadable spaces or pages look the same (404). | API routes and server pages. | None. Responses never reveal titles of pages the viewer cannot read. |
 | The Wiki ships behind the `ENABLE_WIKI` workspace flag. | Off by default; the migration turns it on for the root workspace. | The EduFest workshop preparation page reads the root workspace space regardless of the viewer's own workspace flags. |
 | Comments are for members only. | Workspace members and invited space members read and post on any page they can read; the thread is hidden for everyone else, including share-link readers. Authors resolve, reopen and delete their own comments. | Space editors (editor/admin role or `manage_documents`) also resolve any comment; space managers also delete any comment. |
 | Uploaded images are content-addressed per space. | The editor uploads PNG, JPEG and WebP up to 10 MB, at most 16384 px a side and 64 megapixels; anything else is refused. Metadata (EXIF/GPS, XMP, text) is stripped before storage. Pages reference `/api/v1/workspaces/{wsId}/wiki/spaces/{space}/assets/{sha256}`. | GIF uploads are refused (415) until a bounded GIF metadata stripper ships. SVG and other non-raster bytes are never stored; a stored object that does not sniff as PNG, JPEG or WebP is served as an `application/octet-stream` attachment. |
 | "Linked from" spans the workspace. | The reader lists pages linking here, grouped by space, from every space the viewer can read. | Links from unreadable spaces are never shown or counted. |
 | Search ignores Vietnamese diacritics. | `kich ban` matches `kịch bản`; titles rank above body text. | Code fence contents are searchable; fence markers and link targets are not. |
+
+Regression coverage: the Playwright journeys `apps/web/e2e/wiki-authoring.noauth.spec.ts`
+(spaces, pages, rendering, edit, history and restore),
+`wiki-links-search.noauth.spec.ts` (wikilinks, backlinks, search),
+`wiki-permissions.noauth.spec.ts` (members, invited guests, strangers) and
+`wiki-edufest-prep.noauth.spec.ts` (workshop preparation gate).
 
 ## Data and authorization
 

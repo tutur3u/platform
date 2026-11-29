@@ -17,11 +17,15 @@ import { WikiSpaceCard } from './wiki-space-card';
 export function WikiHome({
   wsId,
   ws,
-  canCreate,
+  canStar,
+  canCreateSpace,
 }: {
   wsId: string;
   ws: string;
-  canCreate: boolean;
+  /** Workspace members keep a starred list. */
+  canStar: boolean;
+  /** Creating spaces needs `manage_documents`, matching the spaces API. */
+  canCreateSpace: boolean;
 }) {
   const t = useTranslations('wiki.home');
   const [query, setQuery] = useState('');
@@ -38,7 +42,7 @@ export function WikiHome({
   const starred = useQuery({
     queryKey: wikiKeys.starred(wsId),
     queryFn: () => client.starred().then((data) => data.pages),
-    enabled: canCreate,
+    enabled: canStar,
   });
 
   return (
@@ -60,7 +64,7 @@ export function WikiHome({
               value={query}
             />
           </div>
-          {canCreate && <NewSpaceDialog ws={ws} wsId={wsId} />}
+          {canCreateSpace && <NewSpaceDialog ws={ws} wsId={wsId} />}
         </div>
       </header>
 
@@ -104,7 +108,7 @@ export function WikiHome({
             )}
           </section>
           <aside className="space-y-6">
-            {canCreate && (
+            {canStar && (
               <WikiPageList
                 emptyLabel={t('starred_empty')}
                 heading={t('starred')}

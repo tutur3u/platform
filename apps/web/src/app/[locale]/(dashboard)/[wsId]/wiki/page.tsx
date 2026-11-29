@@ -16,5 +16,12 @@ export default async function WikiHomePage({
   await connection();
   const { wsId: ws } = await params;
   const { wsId, viewer } = await loadWikiWorkspace(ws);
-  return <WikiHome canCreate={viewer.workspaceMember} ws={ws} wsId={wsId} />;
+  return (
+    <WikiHome
+      canCreateSpace={viewer.canManageDocuments}
+      canStar={viewer.workspaceMember}
+      ws={ws}
+      wsId={wsId}
+    />
+  );
 }
