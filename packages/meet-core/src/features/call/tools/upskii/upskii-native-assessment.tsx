@@ -131,19 +131,15 @@ function AttemptForm({
   const hostPaced = live?.run.mode === 'host-paced';
   const finalQuestion =
     !hostPaced || live.run.questionIndex + 1 === live.run.questionCount;
-  const [draft, setDraft] = useState<LiveAssessmentDraft>(() => ({
-    attemptId: attempt.id,
-    answers: {
-      ...attempt.answers,
-      ...(live?.draft.current?.attemptId === attempt.id
-        ? live.draft.current.answers
-        : {}),
-    },
-    leaderboardOptIn:
-      live?.draft.current?.attemptId === attempt.id
-        ? live.draft.current.leaderboardOptIn
-        : false,
-  }));
+  const [draft, setDraft] = useState<LiveAssessmentDraft>(() => {
+    const local = live?.draft.current;
+    const saved = local && local.attemptId === attempt.id ? local : undefined;
+    return {
+      attemptId: attempt.id,
+      answers: { ...attempt.answers, ...saved?.answers },
+      leaderboardOptIn: saved?.leaderboardOptIn ?? false,
+    };
+  });
   const updateDraft = (next: LiveAssessmentDraft) => {
     setDraft(next);
     if (live) live.draft.current = next;

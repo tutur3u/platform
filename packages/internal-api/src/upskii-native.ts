@@ -3,7 +3,7 @@ import {
   upskiiLiveLeaderboard,
 } from '@tuturuuu/realtime/meet/upskii-live-schema';
 import { z } from 'zod';
-import { getInternalApiClient } from './client';
+import { getInternalApiClient, InternalApiError } from './client';
 
 export const UPSKII_NATIVE_PATH = '/api/v1/integrations/upskii/meet';
 export const UPSKII_NATIVE_REQUEST_LIMIT = 96 * 1024;
@@ -137,6 +137,14 @@ export type UpskiiNativeState = z.output<typeof upskiiNativeState>;
 export type UpskiiNativeAction = z.infer<typeof upskiiNativeAction>;
 export type UpskiiNativeAnswer = z.infer<typeof answer>;
 export type UpskiiNativeQuestion = z.infer<typeof question>;
+
+/** These refusals confirm that the request did not commit a submission. */
+export function isUpskiiSubmitRefusal(error: unknown) {
+  return (
+    error instanceof InternalApiError &&
+    [400, 401, 403, 404, 409, 413, 429].includes(error.status)
+  );
+}
 
 export async function requestUpskiiNative(
   input: z.infer<typeof upskiiNativeRequest>,

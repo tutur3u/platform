@@ -6,8 +6,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
+  isUpskiiSubmitRefusal,
   requestUpskiiNative,
   type UpskiiNativeAction,
 } from '@tuturuuu/internal-api/upskii-native';
@@ -122,10 +122,7 @@ function NativeActivity({
         if (
           !controller.signal.aborted &&
           operation.action === 'submit' &&
-          !(
-            error instanceof InternalApiError &&
-            [400, 401, 403, 404, 409, 413, 429].includes(error.status)
-          )
+          !isUpskiiSubmitRefusal(error)
         )
           setUncertain(operation.attemptId);
         throw error;
