@@ -7,6 +7,7 @@ import type { CreditDeductionResult } from '../../credits/types';
 import { assistantMessageContentPreview } from '../assistant-message-content';
 import { collectAssistantMessageParts } from './assistant-message-parts';
 import { countGoogleSearchQueries } from './google-search-usage';
+import { hasVisibleAssistantReply } from './mira-empty-reply';
 
 type UsageLike = {
   inputTokens?: number;
@@ -510,8 +511,10 @@ export async function persistAssistantResponse({
     ...response,
     sources: serializedSources,
   });
-  if (!parts.some((part) => part.type !== 'step-start')) {
-    console.warn('onFinish: no message parts — skipping DB save');
+  // A turn with no visible reply is not saved, so its persistence lease is
+  // released and the same request can be retried for an answer.
+  if (!hasVisibleAssistantReply(parts)) {
+    console.warn('onFinish: no visible reply — skipping DB save');
     if (settleCreditReservation && !skipCreditDeduction) {
       await settleCreditReservation({
         inputTokens,

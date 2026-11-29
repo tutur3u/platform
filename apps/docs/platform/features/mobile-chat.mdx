@@ -1,7 +1,7 @@
 ---
 title: Mobile Chat navigation and pagination
 description: Native conversation browsing and scoped background loading.
-updatedAt: "2026-11-26"
+updatedAt: "2026-11-29"
 audience: users
 ---
 
@@ -340,12 +340,24 @@ The JSON, NDJSON, and replay responses keep its tool metadata and request ID.
 Ordinary Chat requests retain the saved message content. This error mapping does not establish the cause of any
 customer save incident or repair database persistence.
 
+A shared `/api/ai/chat` turn that finishes without a visible reply, such as a
+tool-only turn with no text, ends its stream with an explicit error event and
+saves no assistant row. A visible reply is non-blank text, a generated file, or
+a `render_ui` or `show_workspace_artifact` result. The provider usage of the
+empty turn is still settled, and its persistence lease is released rather than
+completed, so retrying the same request ID generates a new answer instead of
+returning `ai_request_completed`. Held tool loops end with a tools-disabled
+answer sized to the remaining credit hold; see `chat-step-budget.ts`.
+
 Regression coverage: `ai-stream-error-regression.test.ts` and
 `mira-tool-first.test.ts` beside the canonical
 `apps/web/src/app/api/v1/workspaces/[wsId]/chat/conversations/[conversationId]/messages/route.ts`.
 The migration backend owns GET only; POST remains tracked Next.js backlog until
 mutation parity is implemented. Live native build and save/reopen verification
-remain separate delivery requirements.
+remain separate delivery requirements. Empty-reply and held tool-loop coverage:
+`stream-finish-empty-reply.test.ts`, `mira-empty-reply.test.ts`,
+`route-tool-first.test.ts` and `chat-step-budget.chain.test.ts` in
+`packages/ai/src/chat/google/`.
 
 ## Explicit mobile Assistant model and credit settings
 

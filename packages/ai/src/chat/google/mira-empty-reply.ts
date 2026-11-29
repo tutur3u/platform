@@ -11,6 +11,26 @@ export const MIRA_EMPTY_REPLY_MESSAGE =
 const PRESENTING_TOOLS = new Set(['render_ui', 'show_workspace_artifact']);
 
 /**
+ * Whether saved assistant message parts show the user a reply: non-blank text,
+ * a generated file, or a presenting tool's result. Reasoning, sources and
+ * other tool calls alone are not a reply.
+ */
+export function hasVisibleAssistantReply(
+  parts: ReadonlyArray<Readonly<Record<string, unknown>>>
+): boolean {
+  return parts.some(
+    (part) =>
+      (part.type === 'text' &&
+        typeof part.text === 'string' &&
+        part.text.trim().length > 0) ||
+      part.type === 'file' ||
+      (part.type === 'dynamic-tool' &&
+        part.state === 'output-available' &&
+        PRESENTING_TOOLS.has(String(part.toolName)))
+  );
+}
+
+/**
  * Ends a turn that produced no visible reply with an explicit error event, so
  * clients show a retryable failure instead of an empty assistant message. A
  * presenting tool's result, a pending tool approval or an abort is a complete
