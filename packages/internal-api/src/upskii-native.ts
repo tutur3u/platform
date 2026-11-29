@@ -1,3 +1,7 @@
+import {
+  upskiiLiveControl,
+  upskiiLiveLeaderboard,
+} from '@tuturuuu/realtime/meet/upskii-live-schema';
 import { z } from 'zod';
 import { getInternalApiClient } from './client';
 
@@ -27,14 +31,26 @@ export const upskiiNativeAction = z.discriminatedUnion('action', [
     action: z.literal('submit'),
     attemptId: id,
     answers: submissionAnswers,
+    leaderboardOptIn: z.literal(true).optional(),
   }),
+  ...upskiiLiveControl.options,
 ]);
 
-export const upskiiNativeRequest = z.strictObject({
-  meetingId: z.uuid(),
-  presentationKey: z.string().min(1).max(192),
-  operation: upskiiNativeAction,
-});
+export const upskiiNativeRequest = z
+  .strictObject({
+    meetingId: z.uuid(),
+    presentationKey: z.string().min(1).max(192),
+    operation: upskiiNativeAction,
+    live: z.literal(true).optional(),
+    guest: z.literal(true).optional(),
+  })
+  .refine(
+    ({ live, guest, operation }) =>
+      live ||
+      (!guest &&
+        !operation.action.startsWith('live_') &&
+        !(operation.action === 'submit' && operation.leaderboardOptIn))
+  );
 
 const choice = z.object({ id, label: z.string().min(1).max(500) });
 const prompt = { id, prompt: z.string().min(1).max(4000) };
@@ -100,6 +116,8 @@ const content = z.discriminatedUnion('kind', [
 
 export const upskiiNativeState = z.object({
   content,
+  liveQuestionIndex: z.number().int().min(0).max(99).optional(),
+  leaderboard: upskiiLiveLeaderboard.optional(),
   allowedActions: z
     .array(z.enum(['join', 'start', 'submit', 'approve']))
     .max(4)

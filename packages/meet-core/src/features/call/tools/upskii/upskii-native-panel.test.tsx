@@ -252,3 +252,84 @@ it.each(['replace', 'leave'] as const)(
     );
   }
 );
+
+it('keeps prior host-paced answers for the final explicit submission and leaves ranking opt-in off', async () => {
+  const client = new QueryClient();
+  const run = {
+    startAt: 1000,
+    deadlineAt: 31000,
+    mode: 'host-paced' as const,
+    questionCount: 2,
+    questionIndex: 0,
+    allowGuests: false,
+    closed: false,
+    revealed: false,
+    leaderboard: true,
+  };
+  const question = (id: string, prompt: string): UpskiiNativeState => ({
+    ...draft,
+    content: {
+      kind: 'assessment',
+      attempt: {
+        status: 'in_progress',
+        id: 'a1',
+        deadlineAt: null,
+        questions: [{ kind: 'short', id, prompt }],
+      },
+    },
+  });
+  request
+    .mockResolvedValueOnce(question('first', 'First question'))
+    .mockResolvedValueOnce(question('last', 'Last question'))
+    .mockResolvedValueOnce(submitted);
+  const tree = (questionIndex: number) => (
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <UpskiiNativePanel
+          meetingId="m1"
+          presentation={presentation}
+          changed={0}
+          live={{ run: { ...run, questionIndex }, phase: 'open', guest: false }}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  const view = render(tree(0));
+  fireEvent.change(
+    await screen.findByRole('textbox', { name: 'First question' }),
+    {
+      target: { value: 'First answer' },
+    }
+  );
+  expect(
+    screen.queryByRole('button', {
+      name: messages.meet.call.upskii.native.submit,
+    })
+  ).toBeNull();
+  view.rerender(tree(1));
+  expect(screen.queryByRole('textbox', { name: 'First question' })).toBeNull();
+  fireEvent.change(
+    await screen.findByRole('textbox', { name: 'Last question' }),
+    {
+      target: { value: 'Last answer' },
+    }
+  );
+  expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe(
+    'false'
+  );
+  fireEvent.click(submit());
+  await screen.findByText(messages.meet.call.upskii.native.submitted);
+  expect(request.mock.lastCall?.[0]).toEqual({
+    meetingId: 'm1',
+    presentationKey: 'p1',
+    live: true,
+    operation: {
+      action: 'submit',
+      attemptId: 'a1',
+      answers: [
+        { questionId: 'first', value: 'First answer' },
+        { questionId: 'last', value: 'Last answer' },
+      ],
+    },
+  });
+});

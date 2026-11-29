@@ -2,6 +2,14 @@ import { z } from 'zod';
 import type { ActorLimitBuckets } from './actor-rate-limit';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
+import {
+  canManageUpskiiLive,
+  controlUpskiiLive,
+  matchesUpskiiLive,
+  recordUpskiiLiveReceipt,
+  upskiiLiveRoomCommand,
+  upskiiLiveView,
+} from './room-upskii-live';
 import { upskiiPresentationKey } from './room-upskii-presentation';
 
 const operations = [
@@ -11,6 +19,7 @@ const operations = [
   'submit',
   'approve',
   'recheck',
+  'live_launch',
 ] as const;
 type Operation = (typeof operations)[number];
 type MeteredOperation = Exclude<Operation, 'recheck'>;
@@ -24,6 +33,7 @@ const roomLimits = {
   start: 10_000,
   submit: 10_000,
   approve: 120,
+  live_launch: 30,
 };
 
 /** A live room meters reads and per-actor attempts without snapshot writes. */
@@ -94,12 +104,16 @@ const inputSchema = z.discriminatedUnion('action', [
     action: z.literal('upskii.native.context'),
     presentationKey: z.string().min(1).max(192),
     operation: z.enum(operations),
+    live: z.literal(true).optional(),
+    receipt: z.enum(['started', 'submitted']).optional(),
   }),
   z.strictObject({
     action: z.literal('upskii.native.notify'),
     presentationKey: z.string().min(1).max(192),
     approvedAccountId: z.uuid().optional(),
+    live: z.literal(true).optional(),
   }),
+  upskiiLiveRoomCommand,
 ]);
 
 export function applyRoomUpskiiNative(
@@ -108,7 +122,8 @@ export function applyRoomUpskiiNative(
   input: unknown,
   connected: ReadonlySet<string>,
   admit: ReturnType<typeof createUpskiiNativeAdmission>,
-  now = Date.now()
+  now = Date.now(),
+  liveEnabled = false
 ): RoomServiceResult | null {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return null;
@@ -120,7 +135,6 @@ export function applyRoomUpskiiNative(
   };
   if (
     !token.scopes.includes('meet:server') ||
-    token.guest ||
     state.ended ||
     (state.budget && now >= state.budget.expiresAt)
   )
@@ -128,14 +142,30 @@ export function applyRoomUpskiiNative(
 
   const account = token.accountId ?? token.userId;
   const isAdmitted = (person: RoomServiceState['presence'][string]) =>
-    !person.guest &&
-    connected.has(person.userId) &&
-    !state.waiting[person.userId];
+    connected.has(person.userId) && !state.waiting[person.userId];
   const actor = Object.values(state.presence).find(
     (person) =>
-      (person.accountId ?? person.userId) === account && isAdmitted(person)
+      (person.accountId ?? person.userId) === account &&
+      Boolean(person.guest) === Boolean(token.guest) &&
+      isAdmitted(person)
   );
   if (!actor) return denied;
+  const launchCheck =
+    args.action === 'upskii.native.context' && args.operation === 'live_launch';
+  const control = args.action === 'upskii.native.live';
+  const live = !control && args.live === true;
+  const run = state.upskiiLive;
+  if ((live || control || launchCheck) && !liveEnabled) return denied;
+  if (
+    token.guest &&
+    (!live ||
+      !run?.allowGuests ||
+      args.action !== 'upskii.native.context' ||
+      args.operation === 'join' ||
+      args.operation === 'approve' ||
+      launchCheck)
+  )
+    return denied;
   const canReview = token.role === 'host' && actor.role === 'host';
 
   const presentation = state.upskiiPresentation;
@@ -144,14 +174,56 @@ export function applyRoomUpskiiNative(
     upskiiPresentationKey(presentation) !== args.presentationKey
   )
     return { state, body: { error: 'Presentation changed' }, status: 409 };
+  const canManage =
+    !token.guest &&
+    (token.role === 'host'
+      ? actor.role === 'host'
+      : canManageUpskiiLive(token));
+  // A manager can stop an existing run even if its presenter disconnects.
+  if (control && args.operation.action === 'live_close') {
+    if (!canManage || presentation.item.kind !== 'assessment') return denied;
+    return controlUpskiiLive(state, args, now);
+  }
   const presenter = state.presence[presentation.presenterId];
-  if (!presenter?.accountId || !isAdmitted(presenter)) return denied;
+  if (!presenter?.accountId || presenter.guest || !isAdmitted(presenter))
+    return denied;
+  if (control || launchCheck) {
+    if (!canManage || presentation.item.kind !== 'assessment') return denied;
+    if (control) {
+      if (
+        args.operation.action === 'live_advance' &&
+        !admit('live_launch', account, now)
+      )
+        return { state, body: { error: 'Rate limited' }, status: 429 };
+      return controlUpskiiLive(state, args, now);
+    }
+    if (run)
+      return { state, body: { error: 'Live assessment changed' }, status: 409 };
+  } else if (
+    !matchesUpskiiLive(
+      state,
+      live,
+      args.action === 'upskii.native.context' ? args.operation : 'state',
+      now
+    )
+  ) {
+    return { state, body: { error: 'Live assessment changed' }, status: 409 };
+  }
 
   const context = {
     itemId: presentation.item.id,
     kind: presentation.item.kind,
     presenterAccountId: presenter.accountId,
     canReview,
+    ...(run
+      ? {
+          live: {
+            ...upskiiLiveView(run, now),
+            revision: run.revision,
+            serverNow: now,
+          },
+        }
+      : {}),
   };
 
   if (args.action === 'upskii.native.notify') {
@@ -161,6 +233,7 @@ export function applyRoomUpskiiNative(
     }
     const recipients = Object.values(state.presence).filter(
       (person) =>
+        !person.guest &&
         isAdmitted(person) &&
         (person.role === 'host' ||
           (person.accountId === args.approvedAccountId &&
@@ -185,6 +258,25 @@ export function applyRoomUpskiiNative(
 
   const operation = args.operation;
   if (operation === 'approve' && !canReview) return denied;
+  if (
+    operation === 'submit' &&
+    run?.mode === 'host-paced' &&
+    run.questionIndex + 1 !== run.questionCount
+  )
+    return { state, body: { error: 'Live assessment changed' }, status: 409 };
+  if (args.receipt) {
+    if (operation !== 'recheck' || !live) return denied;
+    return {
+      ...recordUpskiiLiveReceipt(
+        state,
+        args.presentationKey,
+        account,
+        args.receipt,
+        now
+      ),
+      body: context,
+    };
+  }
 
   const rateLimited = { state, body: { error: 'Rate limited' }, status: 429 };
   if (operation !== 'recheck' && !admit(operation, account, now))

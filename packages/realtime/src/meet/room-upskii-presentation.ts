@@ -3,6 +3,12 @@ import type { ActorLimitBuckets } from './actor-rate-limit';
 import { liveActivityRequestIdSchema as requestId } from './live-activities-schema';
 import { nextLiveActivityLimit } from './live-activity-rate';
 import { canMeetRealtimeRunActivities } from './permissions';
+import {
+  canManageUpskiiLive,
+  upskiiLiveProgressEvent,
+  upskiiLiveView,
+} from './room-upskii-live';
+import type { UpskiiLiveView } from './upskii-live-schema';
 import type { MeetRoomCommand, MeetRoomSnapshot } from './room';
 import { denied, outcome } from './room-outcome';
 
@@ -173,6 +179,8 @@ export const upskiiPresentationClientMessages = [
 export type UpskiiPresentationServerMessage = {
   type: 'upskii.presentation';
   presentation: UpskiiPresentation | null;
+  live?: UpskiiLiveView;
+  serverNow?: number;
   requestId?: string;
 };
 
@@ -186,13 +194,17 @@ declare module './room' {
 
 export const UPSKII_PRESENTATION_ACTIONS_PER_MINUTE = 30;
 
-function snapshot(
-  presentation: UpskiiPresentation | undefined,
+export function upskiiPresentationEvent(
+  state: MeetRoomSnapshot,
+  now: number,
   requestId?: string
 ): UpskiiPresentationServerMessage {
   return {
     type: 'upskii.presentation',
-    presentation: presentation ?? null,
+    presentation: state.upskiiPresentation ?? null,
+    ...(state.upskiiLive
+      ? { live: upskiiLiveView(state.upskiiLive, now), serverNow: now }
+      : {}),
     ...(requestId ? { requestId } : {}),
   };
 }
@@ -225,10 +237,25 @@ export function applyUpskiiPresentation(
     return denied(state, 'awaiting_admission', requestId);
   if (message.type === 'upskii.present.read')
     return outcome(state, {
-      reply: [snapshot(state.upskiiPresentation, requestId)],
+      reply: [
+        upskiiPresentationEvent(state, timestamp, requestId),
+        ...(state.upskiiLive &&
+        state.upskiiPresentation &&
+        canManageUpskiiLive(token)
+          ? [
+              upskiiLiveProgressEvent(
+                upskiiPresentationKey(state.upskiiPresentation),
+                state.upskiiLive
+              ),
+            ]
+          : []),
+      ],
     });
 
-  if (!canMeetRealtimeRunActivities(token))
+  if (
+    !canMeetRealtimeRunActivities(token) ||
+    (state.upskiiLive && !canManageUpskiiLive(token))
+  )
     return denied(state, 'permission_denied', requestId);
   const limits = nextLiveActivityLimit(
     state.upskiiPresentationLimits,
@@ -260,19 +287,21 @@ export function applyUpskiiPresentation(
       return denied(state, 'upskii_presentation_changed', requestId);
     presentation = { ...current, section: message.section };
   } else if (!state.upskiiPresentation) {
-    return outcome(state, { reply: [snapshot(undefined, requestId)] });
+    return outcome(state, {
+      reply: [upskiiPresentationEvent(state, timestamp, requestId)],
+    });
   }
 
-  const event = snapshot(presentation);
-  return outcome(
-    {
-      ...state,
-      upskiiPresentation: presentation,
-      upskiiPresentationLimits: limits,
-    },
-    {
-      broadcast: [event],
-      reply: requestId ? [snapshot(presentation, requestId)] : [],
-    }
-  );
+  const next = {
+    ...state,
+    upskiiPresentation: presentation,
+    upskiiPresentationLimits: limits,
+    upskiiLive: undefined,
+  };
+  return outcome(next, {
+    broadcast: [upskiiPresentationEvent(next, timestamp)],
+    reply: requestId
+      ? [upskiiPresentationEvent(next, timestamp, requestId)]
+      : [],
+  });
 }

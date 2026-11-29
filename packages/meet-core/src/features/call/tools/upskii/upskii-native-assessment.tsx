@@ -8,17 +8,29 @@ import {
   type UpskiiNativeQuestion,
   type UpskiiNativeState,
 } from '@tuturuuu/internal-api/upskii-native';
+import type { UpskiiLiveView } from '@tuturuuu/realtime/meet/upskii-live-schema';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Input } from '@tuturuuu/ui/input';
 import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type RefObject, useState } from 'react';
 
 type Assessment = Extract<UpskiiNativeState['content'], { kind: 'assessment' }>;
 type Attempt = Extract<Assessment['attempt'], { status: 'in_progress' }>;
 type Submit = Extract<UpskiiNativeAction, { action: 'submit' }>;
+
+export type LiveAssessmentDraft = {
+  attemptId: string;
+  answers: Record<string, UpskiiNativeAnswer>;
+  leaderboardOptIn: boolean;
+};
+
+type LiveAssessment = {
+  run: UpskiiLiveView;
+  draft: RefObject<LiveAssessmentDraft | null>;
+};
 
 function AnswerInput({
   question,
@@ -105,15 +117,37 @@ function AttemptForm({
   busy,
   canSubmit,
   run,
+  live,
 }: {
   attempt: Attempt;
   busy: boolean;
   canSubmit: boolean;
+  live?: LiveAssessment;
   run: (operation: UpskiiNativeAction) => void;
 }) {
   const t = useTranslations('meet.call.upskii.native');
   const format = useFormatter();
-  const [answers, setAnswers] = useState(attempt.answers ?? {});
+  const liveText = useTranslations('meet.call.upskii.live');
+  const hostPaced = live?.run.mode === 'host-paced';
+  const finalQuestion =
+    !hostPaced || live.run.questionIndex + 1 === live.run.questionCount;
+  const [draft, setDraft] = useState<LiveAssessmentDraft>(() => ({
+    attemptId: attempt.id,
+    answers: {
+      ...attempt.answers,
+      ...(live?.draft.current?.attemptId === attempt.id
+        ? live.draft.current.answers
+        : {}),
+    },
+    leaderboardOptIn:
+      live?.draft.current?.attemptId === attempt.id
+        ? live.draft.current.leaderboardOptIn
+        : false,
+  }));
+  const updateDraft = (next: LiveAssessmentDraft) => {
+    setDraft(next);
+    if (live) live.draft.current = next;
+  };
   const [error, setError] = useState<
     'invalid_answers' | 'answers_too_long' | null
   >(null);
@@ -122,12 +156,20 @@ function AttemptForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !canSubmit) return;
+        if (busy || !canSubmit || !finalQuestion) return;
         const operation: Submit = {
           action: 'submit',
           attemptId: attempt.id,
-          answers: attempt.questions.flatMap(({ id }) => {
-            const value = answers[id];
+          ...(live?.run.leaderboard && draft.leaderboardOptIn
+            ? { leaderboardOptIn: true }
+            : {}),
+          answers: (hostPaced
+            ? Object.keys(draft.answers)
+            : attempt.questions.map(({ id }) => id)
+          ).flatMap((id) => {
+            const value = Object.hasOwn(draft.answers, id)
+              ? draft.answers[id]
+              : undefined;
             return value === undefined ||
               value === '' ||
               (Array.isArray(value) && !value.length)
@@ -150,7 +192,7 @@ function AttemptForm({
         run(operation);
       }}
     >
-      {attempt.deadlineAt && (
+      {!live && attempt.deadlineAt && (
         <p className="text-muted-foreground text-sm">
           {t('deadline', {
             deadline: format.dateTime(new Date(attempt.deadlineAt), {
@@ -168,13 +210,21 @@ function AttemptForm({
               className="space-y-2 rounded-xl border p-3"
             >
               <legend className="wrap-break-word px-1 font-medium text-sm">
-                {index + 1}. {question.prompt}
+                {(hostPaced ? live.run.questionIndex : index) + 1}.{' '}
+                {question.prompt}
               </legend>
               <AnswerInput
                 question={question}
-                value={answers[question.id]}
+                value={
+                  Object.hasOwn(draft.answers, question.id)
+                    ? draft.answers[question.id]
+                    : undefined
+                }
                 change={(value) =>
-                  setAnswers((prev) => ({ ...prev, [question.id]: value }))
+                  updateDraft({
+                    ...draft,
+                    answers: { ...draft.answers, [question.id]: value },
+                  })
                 }
               />
             </fieldset>
@@ -186,7 +236,19 @@ function AttemptForm({
           {t(error)}
         </p>
       )}
-      {canSubmit && (
+      {canSubmit && finalQuestion && live?.run.leaderboard && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={draft.leaderboardOptIn}
+            disabled={busy}
+            onCheckedChange={(value) =>
+              updateDraft({ ...draft, leaderboardOptIn: value === true })
+            }
+          />
+          {liveText('leaderboard_opt_in')}
+        </label>
+      )}
+      {canSubmit && finalQuestion && (
         <Button type="submit" disabled={busy}>
           {t('submit')}
         </Button>
@@ -200,9 +262,11 @@ export function UpskiiNativeAssessment({
   busy,
   allowedActions,
   run,
+  live,
 }: Pick<Assessment, 'attempt'> & {
   busy: boolean;
   allowedActions: UpskiiNativeState['allowedActions'];
+  live?: LiveAssessment;
   run: (operation: UpskiiNativeAction) => void;
 }) {
   const t = useTranslations('meet.call.upskii.native');
@@ -239,7 +303,8 @@ export function UpskiiNativeAssessment({
             <p>{t('consent_required')}</p>
           )}
           <AttemptForm
-            key={attempt.id}
+            key={JSON.stringify([attempt.id, live?.run.questionIndex])}
+            live={live}
             attempt={attempt}
             busy={busy}
             canSubmit={allowedActions?.includes('submit') ?? false}

@@ -224,6 +224,7 @@ const PRIVATE_TOOL_FRAMES = new Set([
   'qa.host',
   'upskii.presentation',
   'upskii.native.changed',
+  'upskii.live.progress',
 ]);
 
 /** Frames that carry one person's or the managers' activity data. */
@@ -253,6 +254,9 @@ export function receivesMeetToolFrame(
     !state.waiting[token.userId] &&
     (!MANAGER_ACTIVITY_FRAMES.has(message.type) ||
       canMeetRealtimeRunActivities(token)) &&
+    (message.type !== 'upskii.live.progress' ||
+      token.role === 'host' ||
+      token.scopes.includes(MEET_CLASS_COHOST_SCOPE)) &&
     // The full Q&A view names anonymous askers and holds hidden questions.
     (message.type !== 'qa.host' || token.role === 'host')
   );

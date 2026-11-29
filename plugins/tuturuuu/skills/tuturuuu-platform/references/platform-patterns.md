@@ -1860,3 +1860,21 @@ explicit language default and allows the model. Refresh Vercel metadata only
 through the bounded catalog snapshot path, which preserves enablement and
 checks the durable stop lease at commit. See the
 [model catalog operator contract](../../../../../apps/docs/platform/ai/model-catalog.mdx).
+
+### Meet live Upskii assessment verification
+
+Keep live assessment commands on the existing native Upskii gateway and
+room service. Provider preparation authorizes and pins the assessment
+revision. The durable room owns pacing and elapsed-time admission. It
+stores only readiness, timing and receipt status, so neither a countdown
+tick nor an answer requires a room write. Use the same provider attempt
+and canonical submit on a deliberate retry after checking disposition.
+
+Run the realtime Meet Vitest suites, the Meet Core Upskii Vitest suites, the
+Web gateway and CSRF Vitest suites, and the Bun
+`apps/meet-realtime/src/room-do-settings.test.ts` fixture. Exercise closure
+after room restoration, after provider authorization and before dispatch,
+and during an already admitted submission. Provider acceptance must cover
+canonical gradebook writes, guest eligibility, revision isolation, and
+name-only ranking after canonical release. Configuration and behavior
+are documented in the [Meet Upskii feature](/platform/features/meet-upskii-presenter).

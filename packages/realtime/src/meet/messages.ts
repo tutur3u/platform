@@ -4,6 +4,7 @@ import {
   type LiveActivitiesServerMessage,
 } from './live-activities-schema';
 import { penboardClientMessages, type PenboardServerMessage } from './penboard';
+import type { UpskiiLiveProgressMessage } from './upskii-live-schema';
 import {
   upskiiPresentationClientMessages,
   type UpskiiPresentationServerMessage,
@@ -349,6 +350,7 @@ export type MeetRealtimeServerMessage =
   | LiveActivitiesServerMessage
   | PenboardServerMessage
   | UpskiiPresentationServerMessage
+  | UpskiiLiveProgressMessage
   | {
       type: 'upskii.native.changed';
       reason: 'join_requested' | 'join_approved' | 'updated';

@@ -7,6 +7,10 @@ import {
   type UpskiiPresentation,
   type UpskiiPresentationItem,
 } from '@tuturuuu/realtime/meet/room-upskii-presentation';
+import type {
+  UpskiiLiveProgress,
+  UpskiiLiveView,
+} from '@tuturuuu/realtime/meet/upskii-live-schema';
 import { runsRoomActivities } from '../live-activities/activity-manager';
 
 type Send = (message: MeetRealtimeClientMessage) => boolean;
@@ -20,6 +24,9 @@ export type UpskiiRoomSnapshot = {
   connected: boolean;
   presentation: UpskiiPresentation | null;
   canPresent: boolean;
+  canManageLive?: boolean;
+  live?: { run: UpskiiLiveView; serverNow: number; receivedAt: number };
+  progress?: UpskiiLiveProgress;
   nativeChanged: number;
   nativeReason?: Extract<
     MeetRealtimeServerMessage,
@@ -44,6 +51,7 @@ function createUpskiiRoomStore() {
   let snapshot = CLOSED;
   let send: Send | undefined;
   let manager = false;
+  let liveManager = false;
   let readRequest: string | undefined;
   let pendingRequest: string | undefined;
   const listeners = new Set<() => void>();
@@ -83,12 +91,17 @@ function createUpskiiRoomStore() {
         listeners.delete(listener);
       };
     },
-    identify(canManage: boolean) {
+    identify(canManage: boolean, canManageLive: boolean) {
       manager = canManage;
+      liveManager = canManageLive;
     },
     open(channel: Send) {
       send = channel;
-      publish({ connected: true, canPresent: manager });
+      publish({
+        connected: true,
+        canPresent: manager,
+        canManageLive: liveManager,
+      });
       readRoom();
     },
     receive(message: MeetRealtimeServerMessage) {
@@ -100,6 +113,28 @@ function createUpskiiRoomStore() {
         });
         return;
       }
+      if (message.type === 'upskii.live.progress') {
+        if (
+          liveManager &&
+          snapshot.live &&
+          snapshot.presentation &&
+          upskiiPresentationKey(snapshot.presentation) ===
+            message.presentationKey
+        )
+          publish({
+            progress: {
+              started: Math.max(
+                snapshot.progress?.started ?? 0,
+                message.progress.started
+              ),
+              submitted: Math.max(
+                snapshot.progress?.submitted ?? 0,
+                message.progress.submitted
+              ),
+            },
+          });
+        return;
+      }
       if (message.type === 'upskii.presentation') {
         if (message.requestId === readRequest) readRequest = undefined;
         const answered =
@@ -107,6 +142,22 @@ function createUpskiiRoomStore() {
         if (answered) pendingRequest = undefined;
         publish({
           presentation: message.presentation,
+          live:
+            message.live && message.serverNow !== undefined
+              ? {
+                  run: message.live,
+                  serverNow: message.serverNow,
+                  receivedAt: performance.now(),
+                }
+              : undefined,
+          progress:
+            message.live &&
+            message.presentation &&
+            snapshot.presentation &&
+            upskiiPresentationKey(message.presentation) ===
+              upskiiPresentationKey(snapshot.presentation)
+              ? snapshot.progress
+              : undefined,
           ...(answered ? { request: IDLE } : {}),
         });
         return;
@@ -142,12 +193,14 @@ function createUpskiiRoomStore() {
         requestId,
       }));
     },
+    refresh: readRoom,
     dismissError() {
       if (snapshot.request.kind === 'failed') publish({ request: IDLE });
     },
     close() {
       send = undefined;
       manager = false;
+      liveManager = false;
       readRequest = undefined;
       pendingRequest = undefined;
       if (snapshot !== CLOSED) {
@@ -183,7 +236,10 @@ export function handleUpskiiMessage(
     case 'ready': {
       const room = upskiiRoom(meetingId);
       room.close();
-      room.identify(runsRoomActivities(message));
+      room.identify(
+        runsRoomActivities(message),
+        message.role === 'host' || message.classRole === 'cohost'
+      );
       if (message.admission === 'admitted') room.open(send);
       break;
     }
@@ -196,6 +252,7 @@ export function handleUpskiiMessage(
       break;
     case 'upskii.presentation':
     case 'upskii.native.changed':
+    case 'upskii.live.progress':
       upskiiRoom(meetingId).receive(message);
       break;
     case 'error':

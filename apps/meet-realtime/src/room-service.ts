@@ -36,6 +36,7 @@ export type RoomServiceEnv = MeetRoomFormsEnv & {
   connectedUsers?: ReadonlySet<string>;
   upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
   MEET_REALTIME_TOKEN_SECRET?: string;
+  MEET_UPSKII_LIVE_ENABLED?: string;
 };
 
 const aliases = new Map<string, MeetAccountAlias>();
@@ -82,7 +83,9 @@ export function roomService(
     token,
     input,
     formsEnv.connectedUsers ?? new Set(),
-    formsEnv.upskiiNativeAdmission ?? (() => false)
+    formsEnv.upskiiNativeAdmission ?? (() => false),
+    Date.now(),
+    formsEnv.MEET_UPSKII_LIVE_ENABLED === 'true'
   );
   if (upskii) return upskii;
   if (

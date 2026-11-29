@@ -39,7 +39,7 @@ function tokenFor(n: number, extra: Record<string, unknown> = {}) {
   });
 }
 
-function fixture() {
+function fixture(env: Partial<MeetRoomEnv> = {}) {
   const values = new Map<string, unknown>();
   const sockets: WebSocket[] = [];
   let joining: WebSocket | undefined;
@@ -66,7 +66,7 @@ function fixture() {
       setAlarm: async () => undefined,
     },
   } as unknown as DurableObjectState;
-  const room = new MeetRoomDurableObject(state, {} as MeetRoomEnv);
+  let room = new MeetRoomDurableObject(state, env as MeetRoomEnv);
   async function join(token: ReturnType<typeof tokenFor>) {
     const messages: MeetRealtimeServerMessage[] = [];
     const socket = {
@@ -96,7 +96,18 @@ function fixture() {
         headers: { 'x-meet-token': JSON.stringify(token) },
       })
     );
-  return { join, send, snapshot, readEventAudit };
+  const service = (token: ReturnType<typeof tokenFor>, body: object) =>
+    room.fetch(
+      new Request('https://meet.test/room-service', {
+        method: 'POST',
+        headers: { 'x-meet-token': JSON.stringify(token) },
+        body: JSON.stringify(body),
+      })
+    );
+  const restart = () => {
+    room = new MeetRoomDurableObject(state, env as MeetRoomEnv);
+  };
+  return { join, send, snapshot, readEventAudit, service, restart };
 }
 
 const heldSettings = (messages: MeetRealtimeServerMessage[]) =>
@@ -205,4 +216,92 @@ test('reads persisted event audit records only for authenticated staff hosts', a
   });
   assert.equal((await readEventAudit(tokenFor(1))).status, 403);
   assert.equal((await readEventAudit(tokenFor(2))).status, 403);
+});
+
+test('live Upskii closure survives room restart and blocks starting an attempt', async () => {
+  const { join, send, service, snapshot, restart } = fixture({
+    MEET_UPSKII_LIVE_ENABLED: 'true',
+  });
+  const hostToken = tokenFor(1);
+  const learnerToken = tokenFor(2, { admission: 'open' });
+  const host = await join(hostToken);
+  const learner = await join(learnerToken);
+  await send(host.socket, {
+    type: 'upskii.present.set',
+    item: {
+      kind: 'assessment',
+      id: 'upskii-quiz',
+      title: 'Quiz',
+      url: 'https://app.upskii.com',
+    },
+  });
+  const presentationKey = snapshot().upskiiPresentation?.instanceId;
+  assert.ok(presentationKey);
+  const control = (operation: object) => ({
+    action: 'upskii.native.live',
+    presentationKey,
+    operation,
+  });
+  const hostService = {
+    ...hostToken,
+    scopes: [...hostToken.scopes, 'meet:server'],
+  };
+  const learnerService = {
+    ...learnerToken,
+    scopes: [...learnerToken.scopes, 'meet:server'],
+  };
+  const launch = await service(hostService, {
+    ...control({
+      action: 'live_launch',
+      mode: 'self-paced',
+      durationSeconds: 60,
+      leaderboard: false,
+    }),
+    policy: {
+      revision: 'v1',
+      allowGuests: false,
+      questionCount: 1,
+      maxDurationSeconds: 60,
+    },
+  });
+  assert.equal(launch.status, 200);
+  assert.ok(
+    learner.messages.some(
+      (message) => message.type === 'upskii.presentation' && message.live
+    )
+  );
+  assert.ok(
+    host.messages.some((message) => message.type === 'upskii.live.progress')
+  );
+  assert.ok(
+    !learner.messages.some((message) => message.type === 'upskii.live.progress')
+  );
+  assert.equal(
+    (await service(hostService, control({ action: 'live_close' }))).status,
+    200
+  );
+  assert.equal(snapshot().upskiiLive?.closed, true);
+  restart();
+  const context = {
+    action: 'upskii.native.context',
+    presentationKey,
+    live: true,
+  };
+  const read = await service(learnerService, {
+    ...context,
+    operation: 'state',
+  });
+  assert.equal(read.status, 200);
+  assert.equal(
+    ((await read.json()) as { live?: { closed: boolean } }).live?.closed,
+    true
+  );
+  assert.equal(
+    (await service(learnerService, { ...context, operation: 'start' })).status,
+    409
+  );
+  assert.equal(
+    (await service(hostService, control({ action: 'live_reveal' }))).status,
+    200
+  );
 });

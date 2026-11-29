@@ -16,13 +16,17 @@ import {
   type UpskiiPresentation,
   upskiiPresentationKey,
 } from '@tuturuuu/realtime/meet/room-upskii-presentation';
+import type { UpskiiLiveView } from '@tuturuuu/realtime/meet/upskii-live-schema';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { UpskiiLessonViewer } from './upskii-lesson-viewer';
-import { UpskiiNativeAssessment } from './upskii-native-assessment';
+import {
+  type LiveAssessmentDraft,
+  UpskiiNativeAssessment,
+} from './upskii-native-assessment';
 
 type UpskiiNativePanelProps = {
   meetingId: string;
@@ -30,13 +34,19 @@ type UpskiiNativePanelProps = {
   presentation: UpskiiPresentation;
   changed: number;
   navigate?: (section: number) => void;
+  live?: { run: UpskiiLiveView; phase: 'open' | 'closed'; guest: boolean };
 };
 
 export function UpskiiNativePanel(props: UpskiiNativePanelProps) {
   const key = upskiiPresentationKey(props.presentation);
   return (
     <NativeActivity
-      key={JSON.stringify([props.meetingId, props.participantId, key])}
+      key={JSON.stringify([
+        props.meetingId,
+        props.participantId,
+        key,
+        Boolean(props.live),
+      ])}
       {...props}
       presentationKey={key}
     />
@@ -50,8 +60,16 @@ function NativeActivity({
   presentationKey,
   changed,
   navigate,
+  live,
 }: UpskiiNativePanelProps & { presentationKey: string }) {
   const t = useTranslations('meet.call.upskii.native');
+  const liveText = useTranslations('meet.call.upskii.live');
+  const draft = useRef<LiveAssessmentDraft | null>(null);
+  const liveInput = live
+    ? { live: true as const, ...(live.guest ? { guest: true as const } : {}) }
+    : {};
+  const closed = live?.phase === 'closed';
+
   const queryClient = useQueryClient();
   const inFlight = useRef<AbortController | null>(null);
   const [uncertain, setUncertain] = useState<string | null>(null);
@@ -63,6 +81,9 @@ function NativeActivity({
     participantId,
     presentationKey,
     changed,
+    live?.run.questionIndex,
+    live?.run.revealed,
+    closed,
   ] as const;
   const query = useQuery({
     queryKey,
@@ -72,10 +93,11 @@ function NativeActivity({
           meetingId,
           presentationKey,
           operation: { action: 'state' },
+          ...liveInput,
         },
         signal
       ),
-    placeholderData: keepPreviousData,
+    placeholderData: live ? undefined : keepPreviousData,
     gcTime: 0,
     retry: false,
   });
@@ -91,7 +113,7 @@ function NativeActivity({
         await queryClient.cancelQueries({ queryKey, exact: true });
         controller.signal.throwIfAborted();
         const result = await requestUpskiiNative(
-          { meetingId, presentationKey, operation },
+          { meetingId, presentationKey, operation, ...liveInput },
           controller.signal
         );
         controller.signal.throwIfAborted();
@@ -117,7 +139,7 @@ function NativeActivity({
   const run = (operation: UpskiiNativeAction) => {
     if (
       inFlight.current ||
-      (uncertain &&
+      ((uncertain || closed) &&
         (operation.action === 'start' || operation.action === 'submit'))
     )
       return;
@@ -222,13 +244,35 @@ function NativeActivity({
           navigate={navigate}
         />
       )}
-      {content?.kind === 'assessment' && (
-        <UpskiiNativeAssessment
-          {...content}
-          allowedActions={data?.allowedActions}
-          run={run}
-          busy={busy || !!uncertain}
-        />
+      {content?.kind === 'assessment' &&
+        (!closed ||
+          content.attempt.status === 'submitted' ||
+          content.attempt.status === 'unavailable') && (
+          <UpskiiNativeAssessment
+            {...content}
+            allowedActions={data?.allowedActions}
+            run={run}
+            busy={busy || !!uncertain}
+            live={live && { run: live.run, draft }}
+          />
+        )}
+      {live?.run.revealed && live.run.leaderboard && data?.leaderboard && (
+        <div className="space-y-2 border-t pt-3">
+          <h3 className="font-medium">{liveText('leaderboard')}</h3>
+          {data.leaderboard.length ? (
+            <ol className="list-decimal space-y-1 pl-5 text-sm">
+              {data.leaderboard.map((name, index) => (
+                // The payload deliberately has no stable identity, and names can repeat.
+                // oxlint-disable-next-line react/no-array-index-key
+                <li key={index} className="wrap-break-word">
+                  {name}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm">{liveText('leaderboard_empty')}</p>
+          )}
+        </div>
       )}
       {data?.allowedActions?.includes('approve') && !!data.requests.length && (
         <div className="space-y-2 border-t pt-3">
@@ -261,6 +305,7 @@ function NativeActivity({
       {!query.isPending &&
         (!content ||
           ['link_required', 'unavailable', 'pending'].includes(content.kind) ||
+          live?.run.revealed ||
           awaitingConfirmation ||
           showMutationError) && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>

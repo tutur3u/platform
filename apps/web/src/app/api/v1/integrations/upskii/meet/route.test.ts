@@ -35,6 +35,14 @@ vi.mock('@/lib/integrations/upskii/native-meet', () => ({
   upskiiNativeConfig: mocks.config,
 }));
 
+vi.mock('@/lib/integrations/upskii/native-meet-guest', () => ({
+  hasUpskiiLiveGuestCookie: () => false,
+  runUpskiiLiveGuestRequest: vi.fn(),
+}));
+vi.mock('@tuturuuu/meet-core/features/call/server/class-role', () => ({
+  resolveMeetClassRole: vi.fn(),
+}));
+
 const meetingId = 'a14199b1-d213-4aeb-a9f7-d74cd279c857';
 const input = {
   meetingId,

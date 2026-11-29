@@ -1,20 +1,23 @@
-import {
-  getMeetCallAccessForUser,
-  MeetCallAccessError,
-} from '@tuturuuu/meet-core/features/call/lib/call-access';
-import {
-  UPSKII_NATIVE_REQUEST_LIMIT,
-  upskiiNativeRequest,
-} from '@tuturuuu/internal-api/upskii-native';
+import { UPSKII_NATIVE_REQUEST_LIMIT } from '@tuturuuu/internal-api/upskii-native';
+import { getMeetCallAccessForUser } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { resolveMeetClassRole } from '@tuturuuu/meet-core/features/call/server/class-role';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
+import type { NextRequest } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
 import { jsonNoStore } from '@/lib/integrations/upskii/access';
 import {
   runUpskiiNative,
+  upskiiLiveEnabled,
   upskiiNativeConfig,
 } from '@/lib/integrations/upskii/native-meet';
-
+import {
+  hasUpskiiLiveGuestCookie,
+  runUpskiiLiveGuestRequest,
+} from '@/lib/integrations/upskii/native-meet-guest';
+import {
+  readUpskiiNativeRequest,
+  upskiiNativeError,
+} from '@/lib/integrations/upskii/native-meet-request';
 import { checkUpskiiMeetCsrf } from '@/lib/security/csrf';
 
 const native = withSessionAuth(
@@ -25,43 +28,36 @@ const native = withSessionAuth(
     if (!checkUpskiiMeetCsrf(request).ok)
       return jsonNoStore({ code: 'CSRF_REJECTED' }, { status: 403 });
 
-    const parsed = await readBoundedResponseBytes({
-      response: request,
-      maxBytes: UPSKII_NATIVE_REQUEST_LIMIT,
-    })
-      .then((bytes) =>
-        upskiiNativeRequest.safeParse(
-          JSON.parse(new TextDecoder().decode(bytes))
-        )
-      )
-      .catch(() => null);
-    if (!parsed?.success)
+    const parsed = await readUpskiiNativeRequest(request);
+    if (!parsed?.success || parsed.data.guest)
       return jsonNoStore({ code: 'INVALID_REQUEST' }, { status: 400 });
+    if (parsed.data.live && !upskiiLiveEnabled())
+      return jsonNoStore({ code: 'NOT_AVAILABLE' }, { status: 404 });
 
     try {
-      const { meetingId, operation, presentationKey } = parsed.data;
+      const { meetingId, operation, presentationKey, live } = parsed.data;
       const access = await getMeetCallAccessForUser(
         meetingId,
         'Participant',
         user
       );
+      const role = operation.action.startsWith('live_')
+        ? await resolveMeetClassRole(access, { required: true })
+        : undefined;
       return jsonNoStore(
         await runUpskiiNative({
           access,
           admin: await createAdminClient({ noCookie: true }),
           operation,
           presentationKey,
+          live,
+          coHost: role?.coHost,
           ...config,
           signal: request.signal,
         })
       );
     } catch (error) {
-      return jsonNoStore(
-        { code: 'UPSKII_UNAVAILABLE' },
-        {
-          status: error instanceof MeetCallAccessError ? error.status : 503,
-        }
-      );
+      return upskiiNativeError(error);
     }
   },
   {
@@ -72,4 +68,8 @@ const native = withSessionAuth(
   }
 );
 
-export const POST = native;
+export function POST(request: NextRequest) {
+  return hasUpskiiLiveGuestCookie(request)
+    ? runUpskiiLiveGuestRequest(request)
+    : native(request);
+}

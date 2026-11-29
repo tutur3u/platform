@@ -64,6 +64,36 @@ QR code and **Open in Upskii**. Anonymous guests, accounts outside the link
 program, and people without class access use that fallback. Unsupported
 media and question types are available through the fallback as well.
 
+## Live assessments
+
+Hosts and co-hosts can launch a presented assessment with a shared start time
+and deadline. Host-paced sessions reveal one question at a time. Self-paced
+sessions open the full assessment at the start. Learners submit explicitly
+before the deadline. Keep the panel open to preserve unsent edits. Upskii
+records the attempt and grade in its canonical gradebook. Guests can take
+only assessments that Upskii authorizes for verified Meet guests.
+
+The room stores timing, pacing and per-attendee receipt status. Host and
+co-host progress shows aggregate start and submission counts. Answers stay
+in the learner's browser until submission to Upskii. Hosts can close
+submissions early and reveal results after closure. Individual scores require
+Upskii release too. The leaderboard is off by default. When enabled for a
+session, it shows only the display names of learners who opted in and have a
+released result.
+
+Meet calculates the countdown from room timestamps. The room sends frames on
+launch, question changes, closure, reveal and verified progress updates.
+Expiry checks run on requests and the client countdown, with zero scheduled
+timer work. Clearing or replacing the presentation and ending the room fence
+new requests. An already admitted submit can finish within the provider's
+atomic deadline and returns at most a receipt if Meet access has ended.
+
+The live extension defaults off. It requires the native pilot flags, a
+compatible Upskii endpoint, `NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED` in the
+Meet build, and `MEET_UPSKII_LIVE_ENABLED` on both Web and Meet Realtime.
+Keep the flags off until paired provider acceptance covers canonical grading,
+guest eligibility and release. Existing presentation links remain available.
+
 ## Decision
 
 | Item | Rule |
@@ -112,6 +142,10 @@ the constant, so staging Upskii links are refused there.
 - `apps/web/src/lib/integrations/upskii/native-meet.test.ts`: linked session and
   membership states, signed scope enforcement, post-response revocation,
   pending requests and canonical receipt projection.
+- `packages/realtime/src/meet/room-upskii-live.test.ts`: launch authority,
+  timing, pacing, guest eligibility, aggregate projection and the durable
+  stop fence. `apps/web/src/lib/integrations/upskii/native-meet.test.ts` covers
+  the signed live provider extension, replay forwarding and result privacy.
 - `packages/meet-core/src/features/call/tools/upskii/upskii-native-panel.test.tsx`:
   mutation cancellation, cleared draft answers, deterministic refusals and
   canonical reconciliation after an unknown submission outcome.
