@@ -53,6 +53,7 @@ type MenuState =
 export function SheetsFileMenu(props: SheetsFileMenuProps) {
   const { labels, limits, onImport } = props;
   const [state, setState] = useState<MenuState>({ status: 'idle' });
+  const [menuOpen, setMenuOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   const latest = useRef(props);
@@ -73,6 +74,7 @@ export function SheetsFileMenu(props: SheetsFileMenuProps) {
 
   const run = async (action: SheetsFileAction, work: () => Promise<void>) => {
     if (state.status === 'busy') return;
+    setMenuOpen(false);
     setState({ status: 'busy', action });
     try {
       await work();
@@ -137,7 +139,7 @@ export function SheetsFileMenu(props: SheetsFileMenuProps) {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -156,7 +158,12 @@ export function SheetsFileMenu(props: SheetsFileMenuProps) {
         <DropdownMenuContent align="end">
           {onImport ? (
             <>
-              <DropdownMenuItem onSelect={() => inputRef.current?.click()}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setMenuOpen(false);
+                  inputRef.current?.click();
+                }}
+              >
                 <Upload className="size-4" aria-hidden />
                 {labels.importFile}
               </DropdownMenuItem>
