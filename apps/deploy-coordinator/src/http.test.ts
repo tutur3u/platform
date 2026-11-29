@@ -109,6 +109,35 @@ describe('router', () => {
     expect(await response.json()).toEqual({ stopped: false, lanes: [] });
   });
 
+  it('requires operator credentials for stop and CI credentials for create', async () => {
+    const token = await signer.sign();
+    const stopPath = `${PROD}/stop`;
+    const deployPath = `${PROD}/deployments`;
+
+    expect(
+      (
+        await request(stopPath, {
+          ...op,
+          token,
+          body: { reason: 'maintenance' },
+        })
+      ).status
+    ).toBe(404);
+    expect((await request(deployPath, { ...op, body: {} })).status).toBe(401);
+    expect(calls).toEqual([]);
+
+    const stopped = await request(stopPath, {
+      ...op,
+      body: { reason: 'maintenance' },
+    });
+    expect(stopped.status).toBe(200);
+    expect(await stopped.json()).toMatchObject({
+      stopped: true,
+      stoppedBy: op.actor,
+    });
+    expect(calls).toEqual(['meet:production:stop']);
+  });
+
   it('isolates Upskii CI by flag, repository, workflow, ref, SHA and attempt', async () => {
     const path = '/v1/projects/upskii/environments/production/deployments';
     const workflow =

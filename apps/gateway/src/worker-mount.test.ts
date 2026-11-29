@@ -200,6 +200,32 @@ describe('mounted app ingress', () => {
     }
   );
 
+  it('keeps an admitted mount authoritative when the app returns not found', async () => {
+    const { cache, handle } = handler();
+    const { env, fetch } = mountEnv(
+      '/learn',
+      vi.fn(
+        async (_request: Request) =>
+          new Response('Course absent', {
+            status: 404,
+            headers: { 'Cache-Control': 'private, no-store' },
+          })
+      )
+    );
+    const web = vi.fn(async () => new Response('Web fallback'));
+    const response = await handle(new Request('https://tuturuuu.com/learn'), {
+      ...env,
+      WEB_FAMILY_WEB_REST: { fetch: web },
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('Course absent');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(web).not.toHaveBeenCalled();
+    expect(cache.entries.size).toBe(0);
+  });
+
   it('keeps refusing a request that carries the gateway hop header', async () => {
     const { handle } = handler();
     const { env, fetch } = mountEnv('/learn');

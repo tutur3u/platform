@@ -47,6 +47,32 @@ describe('handleSubdomainRedirect', () => {
     }
   );
 
+  it('canonicalizes navigation only within the configured shared host', async () => {
+    const { env, fetch } = setup('infra', 'infra');
+    const settings = { ...env, SHARED_HOST: 'preview.example' };
+    const admitted = await handleSubdomainRedirect(
+      new Request('https://infra.preview.example/vi/settings?tab=access', {
+        headers: navigation,
+      }),
+      settings
+    );
+
+    expect(admitted.status).toBe(301);
+    expect(admitted.headers.get('location')).toBe(
+      'https://preview.example/admin/vi/settings?tab=access'
+    );
+
+    const outside = await handleSubdomainRedirect(
+      new Request('https://infra.tuturuuu.com/vi/settings', {
+        headers: navigation,
+      }),
+      settings
+    );
+    expect(outside.status).toBe(404);
+    expect(outside.headers.has('location')).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('301s a Finance deep link with its query and leaves its callback in place', async () => {
     const { fetch } = setup();
     const env = {

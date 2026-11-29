@@ -77,6 +77,62 @@ describe('gateway handler', () => {
     );
   });
 
+  it('keeps the order of repeated query values in Marketing cache entries', async () => {
+    const t = setup(
+      (request) => new Response(new URL(request.url).searchParams.get('sort'))
+    );
+    const first = await t.call('/about?sort=recent&sort=popular');
+    const second = await t.call('/about?sort=popular&sort=recent');
+
+    expect(await first.text()).toBe('recent');
+    expect(await second.text()).toBe('popular');
+    expect(second.headers.get('x-gateway-cache')).toBe('MISS');
+
+    const repeated = await t.call('/about?sort=popular&sort=recent');
+    expect(repeated.headers.get('x-gateway-cache')).toBe('HIT');
+    expect(await repeated.text()).toBe('popular');
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the origin once the stale window expires', async () => {
+    let body = 'old';
+    const t = setup(() => new Response(body));
+    await t.call('/about');
+    body = 'new';
+    t.advance(300 + 3600 + 1);
+
+    const response = await t.call('/about');
+
+    expect(response.headers.get('x-gateway-cache')).toBe('MISS');
+    expect(await response.text()).toBe('new');
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes through upstream throttling without caching it or retrying', async () => {
+    let throttled = true;
+    const t = setup(() =>
+      throttled
+        ? new Response('Try again later', {
+            status: 429,
+            headers: { 'Retry-After': '15' },
+          })
+        : new Response('Recovered')
+    );
+    const response = await t.call('/about');
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('15');
+    expect(await response.text()).toBe('Try again later');
+    expect(t.cache.entries.size).toBe(0);
+    expect(t.fetchMock).toHaveBeenCalledOnce();
+
+    throttled = false;
+    const recovered = await t.call('/about');
+    expect(recovered.status).toBe(200);
+    expect(await recovered.text()).toBe('Recovered');
+    expect(t.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('answers HEAD from the GET entry', async () => {
     const t = setup(() => new Response('body'));
     await t.call('/about');
