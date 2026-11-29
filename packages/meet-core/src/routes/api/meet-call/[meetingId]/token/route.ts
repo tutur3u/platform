@@ -1,7 +1,4 @@
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
-import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
-import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import {
   getMeetCallAccess,
@@ -15,6 +12,10 @@ import {
   getHostMeetingDurationSeconds,
   getParticipantStreamTier,
 } from '@tuturuuu/meet-core/features/call/lib/meeting-duration';
+import {
+  isMeetSameRoomAudioEnabled,
+  isVerifiedMeetStaffUser,
+} from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { z } from 'zod';
 
 export async function POST(
@@ -65,20 +66,13 @@ export async function POST(
       getHostMeetingDurationSeconds(meeting.creator_id),
       guest ? ('free' as const) : getParticipantStreamTier(user.id),
     ]);
+    const canHostEvent = isHost && MEETING_APP === 'meet';
     const verifiedStaff =
       !resolved.guest &&
+      (canHostEvent || isMeetSameRoomAudioEnabled()) &&
       'email' in resolved.user &&
-      typeof resolved.user.email === 'string' &&
-      isExactTuturuuuDotComEmail(resolved.user.email)
-        ? await (async () => {
-            const admin = await createAdminClient({ noCookie: true });
-            const { data, error } = await admin.auth.admin.getUserById(user.id);
-            return (
-              !error &&
-              data.user?.id === user.id &&
-              isVerifiedTuturuuuStaffSession(data.user)
-            );
-          })().catch(() => false)
+      typeof resolved.user.email === 'string'
+        ? await isVerifiedMeetStaffUser(user.id, resolved.user.email)
         : false;
     const qaExclusion = resolved.guest
       ? resolved.qaTest
@@ -101,7 +95,7 @@ export async function POST(
           }
         : {};
 
-    const eventHost = verifiedStaff && isHost && MEETING_APP === 'meet';
+    const eventHost = verifiedStaff && canHostEvent;
     const session = await getMeetCallSession({
       guest,
       ...qaExclusion,

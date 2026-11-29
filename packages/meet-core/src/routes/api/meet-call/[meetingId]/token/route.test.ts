@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   class MeetCallAccessError extends Error {
@@ -12,15 +12,25 @@ const mocks = vi.hoisted(() => {
   return {
     MeetCallAccessError,
     guestAccess: vi.fn(),
+    signedInAccess: vi.fn(),
+    getUserById: vi.fn(),
+    isStaffSession: vi.fn(),
     session: vi.fn(),
   };
 });
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   MeetCallAccessError: mocks.MeetCallAccessError,
-  getMeetCallAccess: async () => {
-    throw new mocks.MeetCallAccessError(401, 'Sign in');
-  },
+  getMeetCallAccess: mocks.signedInAccess,
+}));
+vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    auth: { admin: { getUserById: mocks.getUserById } },
+  }),
+}));
+vi.mock('@tuturuuu/utils/email/staff-session', () => ({
+  isVerifiedTuturuuuStaffSession: mocks.isStaffSession,
 }));
 vi.mock('@tuturuuu/meet-core/features/call/lib/guest-access', () => ({
   getMeetGuestCallAccess: mocks.guestAccess,
@@ -76,7 +86,10 @@ function guest(verified: boolean) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mocks.signedInAccess.mockRejectedValue(
+    new mocks.MeetCallAccessError(401, 'Sign in')
+  );
   mocks.session.mockResolvedValue({
     token: 't',
     realtimeUrl: 'wss://rt.test/realtime',
@@ -134,3 +147,35 @@ it('propagates QA analytics and billing exclusion claims into the realtime token
     })
   );
 });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it.each([
+  { audio: false, host: false, verified: true, lookup: false },
+  { audio: true, host: false, verified: true, lookup: true },
+  { audio: false, host: true, verified: true, lookup: true },
+  { audio: true, host: true, verified: false, lookup: true },
+])(
+  'checks staff only when needed (audio: $audio, host: $host, verified: $verified)',
+  async ({ audio, host, verified, lookup }) => {
+    vi.stubEnv('MEET_SAME_ROOM_AUDIO_ENABLED', String(audio));
+    const user = { id: 'staff-1', email: 'staff@tuturuuu.com' };
+    mocks.signedInAccess.mockResolvedValue({
+      ...guest(false),
+      isHost: host,
+      user,
+    });
+    mocks.getUserById.mockResolvedValue({ data: { user }, error: null });
+    mocks.isStaffSession.mockReturnValue(verified);
+
+    expect((await POST(request(), params)).status).toBe(200);
+    expect(mocks.getUserById.mock.calls).toEqual(lookup ? [[user.id]] : []);
+    const claims = mocks.session.mock.calls[0]?.[0];
+    expect(claims?.eventHost).toBe(host && verified ? true : undefined);
+    expect(claims?.sameRoomAudioStaff).toBe(
+      lookup && verified ? true : undefined
+    );
+  }
+);
