@@ -295,9 +295,9 @@ counts as moved only when its subdomain redirects navigations to its
 `tuturuuu.com` path, and as in progress when its own Worker already answers
 there. A build that cannot observe (for example `ROADMAP_OFFLINE=1`) shows
 every value as not verifiable, with that build's time; the page never shows a
-provider or migration value from an earlier build. The Cloudflare Workers
-group and legend show Cloudflare's official cloud mark, unaltered, where the
-Vercel group shows its triangle (`packages/roadmap-core/src/assets/brands/CLOUDFLARE-MARK.md`).
+provider or migration value from an earlier build. The hosting group and
+legend identify Cloudflare in plain text in English and Vietnamese. Using the
+Cloudflare logo requires written permission.
 
 `GET|HEAD /roadmap/api/hosts` probes the fixed allowlist in
 `packages/roadmap-core/src/live/host-probe.ts` (request input never selects a host), with manual

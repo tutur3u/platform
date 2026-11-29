@@ -1,5 +1,4 @@
 import { ServerOff } from '@tuturuuu/icons';
-import cloudflareMark from '../assets/brands/cloudflare-mark.svg?no-inline';
 import { hostBadge } from '../live/host-badge';
 import { type HostingSnapshot, hostingAsOf } from '../live/hosting';
 import { REPO_URL } from '../live/model';
@@ -9,26 +8,9 @@ import { EmptyState } from './empty-state';
 const PLATFORM_ORDER = ['workers', 'vercel', 'store', 'unknown'] as const;
 type Platform = (typeof PLATFORM_ORDER)[number];
 
-/**
- * A small glyph per platform; the label next to it carries the meaning, so
- * every glyph is hidden from assistive tech. Workers shows Cloudflare's
- * official cloud mark, unaltered and served by this Worker
- * (assets/brands/CLOUDFLARE-MARK.md), where Vercel shows its triangle.
- */
+/** Provider labels carry the meaning for these decorative glyphs. */
 function PlatformMark({ platform }: { platform: Platform }) {
-  if (platform === 'workers') {
-    return (
-      <img
-        className="platform-mark workers"
-        src={cloudflareMark}
-        alt=""
-        aria-hidden
-        width={341}
-        height={156}
-        decoding="async"
-      />
-    );
-  }
+  if (platform === 'workers') return null;
   return <span className={`platform-mark ${platform}`} aria-hidden />;
 }
 

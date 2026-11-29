@@ -5,7 +5,6 @@ import { readStyles } from './style-source.ts';
  * has a broken variant that must fail.
  */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import en from '../messages/en.json' with { type: 'json' };
@@ -250,222 +249,44 @@ describe('hosting: subdomain-to-apex migration states', () => {
   });
 });
 
-/** cloudflare-mark.svg as committed (assets/brands/CLOUDFLARE-MARK.md). */
-const MARK_SHA256 =
-  '4812db5be0468fb53d92a6647c69b0b7930da8ed46289b505166a7352bbb8c5d';
-/** https://www.cloudflare.com/logo.svg as retrieved, before optimisation. */
-const SOURCE_SHA256 =
-  'c9ec1d5d5e4b0924666756a70179395c26b010372f8d7eec3539575281cebf1b';
-/** The official mark's two paths, `d` hashed, with their published fills. */
-const OFFICIAL_PATHS = [
-  {
-    d: '2065d87928d463b013228483fcef313db2e1712a1bf6ef9322c4427de97dc085',
-    fill: '#FAAE40',
-  },
-  {
-    d: '6adf438c428e4b32c41274778c2d9a9a4e5ca5d2b2bb7b2b3fac6bec01d020c3',
-    fill: '#F38020',
-  },
-];
-const sha256 = (bytes: Buffer | string) =>
-  createHash('sha256').update(bytes).digest('hex');
-/** The shapes in an SVG, as `d` hash and fill; anything else is listed raw. */
-const shapesOf = (svg: string) =>
-  [
-    ...svg.matchAll(
-      /<(path|text|tspan|image|use|rect|circle|ellipse|polygon|polyline|line|g|style|foreignObject)\b[^>]*>/g
-    ),
-  ].map(([tag, name]) =>
-    name === 'path'
-      ? {
-          d: sha256(/\bd="([^"]+)"/.exec(tag)?.[1] ?? ''),
-          fill: /\bfill="([^"]+)"/.exec(tag)?.[1],
-        }
-      : { other: name }
-  );
-/** Declarations of one exact selector (outside media unless asked). */
-const ruleOf = (css: string, selector: string, media = '') =>
-  Object.fromEntries(
-    cssDeclarations(css)
-      .filter(
-        (d) =>
-          d.selector.split(/\s*,\s*/).includes(selector) &&
-          d.media.join(' ') === media
-      )
-      .map((d) => [d.property, d.value])
-  );
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** The ways an image gets altered rather than shown as published. */
-const ALTERS =
-  /^(filter|opacity|mix-blend-mode|clip-path|mask|transform|object-fit|background|color|fill)/;
-const alters = (css: string, selector: string) =>
-  cssDeclarations(css).filter(
-    (d) =>
-      d.selector
-        .split(/\s*,\s*/)
-        .some((s) => new RegExp(`${escapeRegExp(selector)}$`).test(s.trim())) &&
-      ALTERS.test(d.property)
-  );
-
-describe('hosting: Cloudflare mark', () => {
+describe('hosting: Cloudflare provider label', () => {
   const component = read('./components/hosting.tsx');
   const css = readStyles();
-  const mark = readFileSync(
-    new URL('./assets/brands/cloudflare-mark.svg', import.meta.url)
-  );
-  const svg = mark.toString('utf8');
 
-  it('ships Cloudflare’s official mark, served by this Worker', () => {
-    assert.equal(sha256(mark), MARK_SHA256);
-    const doc = read('./assets/brands/CLOUDFLARE-MARK.md');
-    assert.ok(doc.includes(MARK_SHA256) && doc.includes(SOURCE_SHA256));
-    assert.ok(doc.includes('https://www.cloudflare.com/logo.svg'));
+  it('uses the same plain-text name in the group and legend in EN and VI', () => {
+    assert.equal(en.hosting.workers, 'Cloudflare');
+    assert.equal(vi.hosting.workers, 'Cloudflare');
     assert.match(
       component,
-      /import cloudflareMark from '\.\.\/assets\/brands\/cloudflare-mark\.svg\?no-inline';/
+      /<PlatformMark platform=\{entry.platform\} \/>\s*\{t.hosting\[entry.platform\]\}/
     );
-    // Broken variants: one changed byte, or a hotlinked copy.
-    const edited = Buffer.from(mark);
-    edited[edited.length - 2] ^= 1;
-    assert.notEqual(sha256(edited), MARK_SHA256);
-    assert.ok(!/src=["{]['"`]?(https?|data):/.test(component));
-    assert.ok(
-      /src=["{]['"`]?(https?|data):/.test(
-        '<img src="https://www.cloudflare.com/logo.svg" />'
-      )
-    );
-  });
-
-  it('is the cloud alone: the official paths and colours, no wordmark', () => {
     assert.match(
-      svg,
-      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 341 156" fill="none">/
+      component,
+      /<PlatformMark platform=\{platform\} \/>\s*\{t.hosting\[platform\]\}/
     );
-    assert.deepEqual(shapesOf(svg), OFFICIAL_PATHS);
-    // Nothing that could carry letters, styles or an embedded raster.
-    assert.ok(!/<(text|image|style|script)\b|data:|xlink/.test(svg));
-    // Broken variants: the full logo adds wordmark paths; a recolour or a
-    // redrawn path no longer matches.
-    const wordmark = svg.replace(
-      '</svg>',
-      '<path d="M0 0h9v9z" fill="#000"/></svg>'
-    );
-    assert.notDeepEqual(shapesOf(wordmark), OFFICIAL_PATHS);
-    assert.notDeepEqual(
-      shapesOf(svg.replace('#F38020', '#F6821F')),
-      OFFICIAL_PATHS
-    );
-    assert.notDeepEqual(
-      shapesOf(svg.replace('275.125', '275.12')),
-      OFFICIAL_PATHS
-    );
-  });
-
-  it('replaces the wordmark plate and the badge, with their copy', () => {
-    for (const gone of [
+    assert.match(component, /if \(platform === 'workers'\) return null;/);
+    assert.doesNotMatch(component, /<(img|svg)\b/);
+    assert.doesNotMatch(css, /\.platform-mark\.workers\b/);
+    for (const name of [
+      'cloudflare-mark.svg',
       'cloudflare-logo.png',
       'cloudflare-protected-badge.png',
-      'CLOUDFLARE-LOGO.md',
     ]) {
-      assert.ok(
-        !existsSync(new URL(`./assets/brands/${gone}`, import.meta.url)),
-        gone
+      assert.equal(
+        existsSync(new URL(`./assets/brands/${name}`, import.meta.url)),
+        false
       );
     }
-    assert.ok(!/CloudflareLogo|cf-logo|logoAlt/.test(component));
-    assert.ok(!/\.cf-logo/.test(css));
-    for (const key of ['logoAlt', 'badgeAlt']) {
-      assert.ok(!(key in en.hosting) && !(key in vi.hosting), key);
-    }
-    assert.ok(en.hosting.trademark.includes('Cloudflare, Inc.'));
-    assert.ok(vi.hosting.trademark.includes('Cloudflare, Inc.'));
   });
 
-  it('is the decorative Workers glyph, wherever the Vercel triangle is', () => {
-    const fn = component.slice(
-      component.indexOf('function PlatformMark('),
-      component.indexOf('/** How many apps run on each platform')
-    );
-    const tag = /<img\b[^>]*\/>/.exec(fn)?.[0] ?? '';
-    assert.match(fn, /if \(platform === 'workers'\) \{\s*return \(\s*<img\b/);
-    assert.match(tag, /className="platform-mark workers"/);
-    assert.match(tag, /src=\{cloudflareMark\}/);
-    assert.match(tag, /alt=""/);
-    assert.match(tag, /aria-hidden\b/);
-    assert.match(tag, /width=\{341\}/);
-    assert.match(tag, /height=\{156\}/);
-    // One glyph component for every platform, so the mark appears in exactly
-    // the places the Vercel triangle does: the legend and the group heading.
-    const uses = component.match(/<PlatformMark platform=\{[^}]+\} \/>/g) ?? [];
-    assert.deepEqual(uses, [
-      '<PlatformMark platform={entry.platform} />',
-      '<PlatformMark platform={platform} />',
-    ]);
-    assert.equal((component.match(/cloudflareMark/g) ?? []).length, 2);
-    // Broken variant: an alt text would read "Cloudflare" twice.
-    assert.doesNotMatch('<img alt="Cloudflare" />', /alt=""/);
-  });
-
-  it('appears only when a Workers host exists', () => {
-    // Legend entries are platforms with at least one host…
-    const summary = component.slice(
-      component.indexOf('function HostSummary('),
-      component.indexOf('export function HostingSection(')
-    );
-    assert.match(summary, /\.filter\(\(entry\) => entry\.count > 0\)/);
+  it('keeps the Workers chart segment styled', () => {
     assert.ok(
-      summary.indexOf('entry.count > 0') < summary.indexOf('<PlatformMark')
-    );
-    // …and each group heading renders only for a non-empty group.
-    const section = component.slice(
-      component.indexOf('export function HostingSection(')
-    );
-    const empty = section.indexOf('if (!group.length) return null;');
-    assert.ok(empty > 0 && empty < section.indexOf('<PlatformMark'));
-  });
-
-  it('keeps the triangle’s height at its own ratio, unaltered in both themes', () => {
-    const rule = ruleOf(css, '.platform-mark.workers');
-    assert.equal(rule.height, ruleOf(css, '.platform-mark').height);
-    assert.equal(rule.height, '10px');
-    assert.equal(rule.width, 'auto');
-    assert.equal(rule['aspect-ratio'], '341 / 156');
-    assert.equal(rule['border-radius'], '0');
-    assert.deepEqual(alters(css, '.platform-mark.workers'), []);
-    // The Workers bar segment keeps its colour, apart from the mark.
-    assert.equal(
-      ruleOf(css, '.host-seg.workers').background,
-      'var(--ws-cf, #f6821f)'
-    );
-    // No theme or media rule touches the mark.
-    const themed = cssDeclarations(css).filter(
-      (d) =>
-        /\.platform-mark\.workers\b/.test(d.selector) &&
-        (d.selector !== '.platform-mark.workers' || d.media.length > 0)
-    );
-    assert.deepEqual(themed, []);
-    // Broken variants: a filled box behind the cloud, an inverted dark-theme
-    // mark, or a stretched one.
-    assert.equal(
-      alters(
-        '.platform-mark.workers, .host-seg.workers { background: #f6821f; }',
-        '.platform-mark.workers'
-      ).length,
-      1
-    );
-    assert.equal(
-      alters(
-        '.dark .platform-mark.workers { filter: invert(1); }',
-        '.platform-mark.workers'
-      ).length,
-      1
-    );
-    assert.notEqual(
-      ruleOf(
-        '.platform-mark.workers { width: 12px; height: 10px; }',
-        '.platform-mark.workers'
-      )['aspect-ratio'],
-      '341 / 156'
+      cssDeclarations(css).some(
+        ({ selector, property, value }) =>
+          selector === '.host-seg.workers' &&
+          property === 'background' &&
+          value === 'var(--ws-cf, #f6821f)'
+      )
     );
   });
 });
