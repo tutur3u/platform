@@ -13,20 +13,22 @@ class EventGuestsPanel extends StatefulWidget {
     required this.event,
     required this.workspaceId,
     required this.scopeIsCurrent,
+    this.repositoryFactory,
   });
 
   final CalendarEvent event;
   final String workspaceId;
   final bool Function() scopeIsCurrent;
+  final CalendarGuestsRepository Function()? repositoryFactory;
 
   @override
   State<EventGuestsPanel> createState() => _EventGuestsPanelState();
 }
 
 class _EventGuestsPanelState extends State<EventGuestsPanel> {
-  late final _repository = CalendarGuestsRepository(
-    scopeIsCurrent: widget.scopeIsCurrent,
-  );
+  late final CalendarGuestsRepository _repository =
+      widget.repositoryFactory?.call() ??
+      CalendarGuestsRepository(scopeIsCurrent: widget.scopeIsCurrent);
   List<CalendarEventGuest>? _nativeGuests;
   List<CalendarProviderAttendee>? _providerGuests;
   CalendarGuestFailure? _failure;

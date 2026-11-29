@@ -75,6 +75,7 @@ Future<GoRouter> pumpTaskExperience(
   WidgetTester tester, {
   required TaskExperienceRepository repository,
   required String initialLocation,
+  Locale locale = const Locale('en'),
   Brightness brightness = Brightness.light,
   SorbetTheme? sorbet,
   bool forGolden = false,
@@ -194,7 +195,7 @@ Future<GoRouter> pumpTaskExperience(
       ],
       child: routedSorbetTestApp(
         router: router,
-        locale: const Locale('en'),
+        locale: locale,
         brightness: brightness,
         sorbet: sorbet,
         boundaryKey: forGolden ? taskExperienceRenderKey : null,

@@ -401,6 +401,16 @@ Future<void> expectReachableAboveFloatingDock(
 Future<void> expectPhoneScreenMatrix(
   WidgetTester tester, {
   bool expectDockBack = true,
+}) => expectPhoneViewportMatrix(
+  tester,
+  checkViewport: () =>
+      expectSingleTopNavbarAndDockBack(tester, expectDockBack: expectDockBack),
+);
+
+/// Visits the six phone viewports with the current page or overlay mounted.
+Future<void> expectPhoneViewportMatrix(
+  WidgetTester tester, {
+  required VoidCallback checkViewport,
 }) async {
   final initialSize = tester.view.physicalSize;
   final initialScale = tester.platformDispatcher.textScaleFactor;
@@ -419,10 +429,7 @@ Future<void> expectPhoneScreenMatrix(
           isNull,
           reason: '${size.width.toInt()} px at ${scale}x text',
         );
-        expectSingleTopNavbarAndDockBack(
-          tester,
-          expectDockBack: expectDockBack,
-        );
+        checkViewport();
       }
     }
   } finally {
