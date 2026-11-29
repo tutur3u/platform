@@ -110,7 +110,7 @@ export function MeetingShareDialog({
               </p>
             ) : null}
           </div>
-          {state?.staff && generated ? (
+          {state?.staff && state.canCreate && generated ? (
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="meeting-share-prefix">{t('meet_prefix')}</Label>
               <Switch

@@ -47,6 +47,11 @@ export async function GET(request: NextRequest, { params }: Params) {
 export async function POST(request: NextRequest, { params }: Params) {
   const resolved = await resolveMeetShortLinkContext(request, params);
   if (!resolved.ok) return resolved.response;
+  if (!resolved.ctx.manager)
+    return NextResponse.json(
+      { error: 'forbidden', code: 'forbidden' },
+      { headers: NO_STORE_HEADERS, status: 403 }
+    );
   const oversized = await guardApiProxyBody(request, MAX_SHORT_LINK_BODY_BYTES);
   if (oversized) return oversized;
   const body = CreateBody.safeParse(await request.json().catch(() => null));

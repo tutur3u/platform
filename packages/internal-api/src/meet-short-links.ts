@@ -20,6 +20,7 @@ export interface MeetShortLink {
 
 export interface MeetShortLinksState {
   eligible: boolean;
+  canCreate: boolean;
   staff: boolean;
   canonicalUrl: string;
   links: MeetShortLink[];

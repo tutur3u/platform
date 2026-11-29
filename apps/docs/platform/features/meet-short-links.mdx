@@ -6,13 +6,15 @@ audience: users
 ---
 
 The Meet share dialog (`/meet/{wsId}/meetings/{meetingId}`, **Share meeting**)
-shows one link, a copy button and **Show QR**. Eligible meetings get a short
-`ttr.gg` link. Every other meeting shows the canonical
+shows one link, a copy button and **Show QR**. Eligible hosts and co-hosts use
+this dialog to create or renew a `ttr.gg` link. When no short link is available,
+the dialog shows the canonical
 `https://tuturuuu.com/meet/{wsId}/meetings/{meetingId}` link.
 
-During a Meet call, workspace members can open **Short link** from **Share** or
-**More**. An eligible member can create the link explicitly or copy a saved one.
-Verified staff can also enter a custom slug. The call's Share QR, full invite and
+During a Meet call, eligible hosts and co-hosts can create a link from **Share**
+or **More**. Eligible workspace members can copy a saved link from either
+surface. Hosts and co-hosts who are verified staff can also enter a custom slug.
+The call's Share QR, full invite and
 pinned stage QR use the selected short link when available. They default to the
 saved generated link, then an available custom link. Outside attendees, guests,
 Parley and ineligible viewers keep the standard join link.
@@ -23,11 +25,12 @@ Parley and ineligible viewers keep the standard join link.
 | --- | --- |
 | Rollout | Off unless the Web server flag `MEET_SHORT_LINKS_ENABLED` is exactly `true`. Set it only once `ttr.gg` serves `/meet/{code}` from the native Shortener Worker. While it is off, everyone gets the canonical link. |
 | Eligibility | The meeting host (`workspace_meetings.creator_id`) has a paid personal plan (Plus, Pro or Enterprise, from `getHostMeetingTier`), **or** the requester is verified Tuturuuu staff (`isVerifiedTuturuuuStaffSession` on the subject-bound Auth record). Ineligible users keep the canonical link. |
+| Creation access | The meeting creator or a workspace admin (co-host) may create or renew links. Both must be non-anonymous workspace members. |
 | URL scheme | `https://ttr.gg/meet/{code}`, where the code is 7 random base62 characters (about 3.5 × 10¹² values) drawn with uniform rejection sampling. Codes never contain meeting or workspace IDs. |
 | Prefix | Only verified staff may drop the `/meet/` prefix (`ttr.gg/{code}`) or set vanity slugs. Paid users who are not staff always get `/meet/`. |
 | Vanity slugs | Staff only. `[a-z0-9-]`, 3–40 characters, starting and ending with a letter or digit, no `--`, and no reserved word (`api`, `assets`, `meet`, `admin`, …, see `MEET_RESERVED_SLUGS`). Each meeting has at most 5. A vanity slug is unique across all of `ttr.gg`, either at the root or under `meet/`. Staff can rename or delete only their own vanity slugs. |
 | Destination | Exactly the canonical join URL. A short link only redirects, and Meet's join authentication and access rules still apply. |
-| Lifetime | Generated links expire **30 days** after the later of creation and the scheduled meeting time, and are renewed (at most daily) whenever an eligible member opens the share dialog. Vanity links expire **365 days** after they are set or renamed. Deleting the meeting deletes all of its links. Expired links resolve as not found and are purged the next time the meeting's links load. |
+| Lifetime | Generated links expire **30 days** after the later of creation and the scheduled meeting time, and are renewed (at most daily) when an eligible host or co-host opens the meeting details share dialog. Vanity links expire **365 days** after they are set or renamed. Deleting the meeting deletes all of its links. Expired links resolve as not found and are purged during link management. |
 | Abuse limits | 20 generated-link changes and 10 vanity changes per actor per hour, counted from the audit log. These limits are best-effort under parallel requests. The database enforces the cap of 5 vanity slugs per meeting under a per-meeting lock. |
 | Passwords | Meeting links never take a password. The join page owns access. |
 | QR | Rendered client-side (`qrcode.react`) from the displayed link. It is dark on light in both themes and has a full-screen **Present** mode for scanning across a room. |
@@ -38,7 +41,8 @@ Parley and ineligible viewers keep the standard join link.
 - `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links`
   serves `GET`/`POST` and `…/[linkId]` serves `PATCH`/`DELETE`. They require
   an authenticated, non-anonymous workspace member and write with the service
-  role. The call reads with `?view=call`, which skips cleanup writes and analytics
+  role. The POST handler checks the host or workspace admin role before any
+  shortener write. The call reads with `?view=call`, which skips cleanup writes and analytics
   reads. The call sends creation requests only on explicit user action.
 - The database migration `20261121160000_meet_short_links.sql` adds
   `expires_at`, `meet_meeting_id` (cascading from the meeting) and

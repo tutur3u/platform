@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   createAdminClient: vi.fn(),
   membership: vi.fn(),
+  verifiedUser: vi.fn(),
+  hostTier: vi.fn(),
+  permission: vi.fn(),
   ensureGenerated: vi.fn(),
   createVanity: vi.fn(),
 }));
@@ -15,12 +18,21 @@ vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: mocks.auth }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
+vi.mock('@tuturuuu/supabase/next/user', () => ({
+  getVerifiedAuthUser: mocks.verifiedUser,
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (id: string) => id,
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 vi.mock('@tuturuuu/utils/meet-duration', () => ({
-  getHostMeetingTier: vi.fn(),
+  getHostMeetingTier: mocks.hostTier,
+}));
+vi.mock('@tuturuuu/utils/meet-short-link-policy', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/utils/meet-short-link-policy')
+  >()),
+  meetShortLinksEnabled: () => true,
 }));
 vi.mock('./service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./service')>()),
@@ -52,6 +64,47 @@ function post(body: { kind: 'generated' } | { kind: 'vanity'; slug: string }) {
 }
 
 describe('meeting short-link creation access', () => {
+  it.each([
+    ['host', 'user', false, 200],
+    ['co-host', 'host', true, 200],
+    ['workspace member', 'host', false, 403],
+  ])(
+    'enforces meeting role for a %s',
+    async (_label, creatorId, admin, status) => {
+      mocks.membership.mockResolvedValue({
+        ok: true,
+        membershipType: 'MEMBER',
+      });
+      mocks.verifiedUser.mockResolvedValue({ id: 'user' });
+      mocks.hostTier.mockResolvedValue('PLUS');
+      mocks.permission.mockResolvedValue({ data: admin, error: null });
+      const meeting = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: { id: meetingId, creator_id: creatorId, time: null },
+          error: null,
+        }),
+      };
+      mocks.createAdminClient.mockResolvedValue({
+        from: vi.fn().mockReturnValue(meeting),
+        rpc: mocks.permission,
+      });
+
+      expect((await post({ kind: 'generated' })).status).toBe(status);
+      expect(mocks.ensureGenerated).toHaveBeenCalledTimes(
+        status === 200 ? 1 : 0
+      );
+      if (status === 403) {
+        expect((await post({ kind: 'vanity', slug: 'team-sync' })).status).toBe(
+          403
+        );
+        expect(mocks.createVanity).not.toHaveBeenCalled();
+      }
+      expect(meeting.eq).toHaveBeenCalledWith('ws_id', wsId);
+    }
+  );
+
   it.each([
     ['workspace guest', 'membership_type_mismatch'],
     ['outside attendee', 'membership_missing'],

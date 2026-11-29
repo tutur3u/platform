@@ -42,6 +42,7 @@ describe('meeting short links loader', () => {
   it('keeps the canonical link for ineligible meetings', async () => {
     api.get.mockResolvedValue({
       eligible: false,
+      canCreate: true,
       staff: false,
       canonicalUrl,
       links: [link],
@@ -54,6 +55,7 @@ describe('meeting short links loader', () => {
   it('asks for (and renews) the generated link when eligible', async () => {
     api.get.mockResolvedValue({
       eligible: true,
+      canCreate: true,
       staff: false,
       canonicalUrl,
       links: [link],
@@ -65,9 +67,22 @@ describe('meeting short links loader', () => {
     expect(displayLink(generatedLink(state)!.url)).toBe('ttr.gg/meet/Ab3dE9x');
   });
 
+  it('lets members read an existing link without renewing it', async () => {
+    api.get.mockResolvedValue({
+      eligible: true,
+      canCreate: false,
+      staff: false,
+      canonicalUrl,
+      links: [link],
+    });
+    expect(generatedLink(await loadMeetingShortLinks('ws', 'm'))).toEqual(link);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
   it('falls back when creation fails and maps error codes', async () => {
     api.get.mockResolvedValue({
       eligible: true,
+      canCreate: true,
       staff: false,
       canonicalUrl,
       links: [],

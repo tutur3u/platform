@@ -5,7 +5,6 @@ import {
   type CreateMeetShortLinkPayload,
   createWorkspaceMeetingShortLink,
   getWorkspaceMeetingCallShortLinks,
-  InternalApiError,
   type MeetShortLink,
 } from '@tuturuuu/internal-api';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
@@ -23,9 +22,9 @@ function useShortLinks(wsId: string, meetingId: string, accountId: string) {
     staleTime: 60_000,
   });
   const [selectedId, setSelectedId] = useState<string>();
-  const denied =
-    query.error instanceof InternalApiError &&
-    (query.error.status === 401 || query.error.status === 403);
+  const status =
+    query.error && 'status' in query.error ? query.error.status : undefined;
+  const denied = status === 401 || status === 403;
   const links =
     !denied && query.data?.eligible
       ? query.data.links.filter((link) => !isMeetLinkExpired(link.expiresAt))
@@ -35,7 +34,11 @@ function useShortLinks(wsId: string, meetingId: string, accountId: string) {
     links.find((link) => link.kind === 'generated') ??
     links[0];
 
-  const create = useMutation({
+  const create = useMutation<
+    { link: MeetShortLink },
+    Error,
+    CreateMeetShortLinkPayload
+  >({
     mutationFn: (payload: CreateMeetShortLinkPayload) =>
       createWorkspaceMeetingShortLink(wsId, meetingId, payload),
     retry: false,
@@ -53,7 +56,15 @@ function useShortLinks(wsId: string, meetingId: string, accountId: string) {
     },
   });
   const [shareOpen, setShareOpen] = useState(false);
-  return { create, current, denied, query, shareOpen, setShareOpen };
+  return {
+    canCreate: !!query.data?.canCreate,
+    create,
+    current,
+    denied,
+    query,
+    shareOpen,
+    setShareOpen,
+  };
 }
 
 type CallShortLinks = ReturnType<typeof useShortLinks>;

@@ -161,7 +161,7 @@ describe('generated meeting links', () => {
 
   it('reads unexpired call links without analytics or cleanup writes', async () => {
     const { repo } = memoryRepo();
-    const ctx = context(repo);
+    const ctx = context(repo, { manager: true });
     const link = await ensureGeneratedMeetShortLink(ctx);
     const purgeExpired = vi.spyOn(repo, 'purgeExpired');
     const clicks = vi.spyOn(repo, 'clicks');
@@ -174,6 +174,18 @@ describe('generated meeting links', () => {
     expect(expired.links).toEqual([]);
     expect(purgeExpired).not.toHaveBeenCalled();
     expect(clicks).not.toHaveBeenCalled();
+  });
+
+  it('lists existing links for members without allowing cleanup writes', async () => {
+    const { repo } = memoryRepo();
+    const ctx = context(repo);
+    const link = await ensureGeneratedMeetShortLink(ctx);
+    const purgeExpired = vi.spyOn(repo, 'purgeExpired');
+    expect(await listMeetShortLinks(ctx)).toMatchObject({
+      canCreate: false,
+      links: [{ id: link.id }],
+    });
+    expect(purgeExpired).not.toHaveBeenCalled();
   });
 
   it('lets only staff drop the meet/ prefix', async () => {
@@ -210,7 +222,7 @@ describe('generated meeting links', () => {
     ).rejects.toMatchObject({ code: 'rate_limited', status: 429 });
   });
 
-  it('hides and purges expired links', async () => {
+  it('hides and purges expired links for a meeting manager', async () => {
     const { repo, rows } = memoryRepo([
       {
         id: 'old',
@@ -220,7 +232,8 @@ describe('generated meeting links', () => {
         expiresAt: new Date(NOW - 1).toISOString(),
       },
     ]);
-    expect((await listMeetShortLinks(context(repo))).links).toEqual([]);
+    const state = await listMeetShortLinks(context(repo, { manager: true }));
+    expect(state.links).toEqual([]);
     expect(rows).toEqual([]);
   });
 });

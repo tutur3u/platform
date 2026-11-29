@@ -14,17 +14,15 @@ export function meetingShortLinksKey(wsId: string, meetingId: string) {
 }
 
 /**
- * Load the meeting's share links. An eligible meeting always asks for its
- * generated link, which creates it on first use and renews its expiry, so
- * the share surface shows ttr.gg whenever the plan allows it. A failed
- * request keeps the canonical link.
+ * Load the meeting's share links. Hosts and co-hosts create or renew the
+ * generated link for eligible meetings.
  */
 export async function loadMeetingShortLinks(
   wsId: string,
   meetingId: string
 ): Promise<MeetShortLinksState> {
   const state = await getWorkspaceMeetingShortLinks(wsId, meetingId);
-  if (!state.eligible) return state;
+  if (!state.eligible || !state.canCreate) return state;
   try {
     const { link } = await createWorkspaceMeetingShortLink(wsId, meetingId, {
       kind: 'generated',

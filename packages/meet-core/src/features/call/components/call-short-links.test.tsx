@@ -61,13 +61,15 @@ afterEach(cleanup);
 function renderCall({
   links = [],
   canReadWorkspace = true,
+  canCreate = true,
   staff = false,
 }: {
   links?: MeetShortLink[];
   canReadWorkspace?: boolean;
+  canCreate?: boolean;
   staff?: boolean;
 } = {}) {
-  api.read.mockResolvedValue({ eligible: true, staff, links });
+  api.read.mockResolvedValue({ eligible: true, canCreate, staff, links });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
@@ -103,18 +105,29 @@ function renderCall({
 const qrValue = (size: number) =>
   screen.getByTestId(`join-qr-${size}`).getAttribute('data-value');
 
-it('reuses a saved link in both QRs and copies it from the More shortcut', async () => {
-  renderCall({ links: [generated] });
+it('lets a member copy a saved link from More and uses it in both QRs', async () => {
+  renderCall({ links: [generated], canCreate: false, staff: true });
   await waitFor(() => expect(qrValue(120)).toBe(generated.url));
   fireEvent.click(screen.getByRole('button', { name: shortCopy.title }));
   await screen.findByRole('dialog', { name: shareCopy.title });
   expect(qrValue(136)).toBe(generated.url);
+  expect(screen.queryByLabelText(shortCopy.custom)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: shortCopy.copy }));
   await waitFor(() => {
     expect(clipboard.writeText).toHaveBeenCalledWith(generated.url);
     expect(clipboard.success).toHaveBeenCalledWith(shortCopy.copied);
   });
   expect(api.create).not.toHaveBeenCalled();
+});
+
+it('hides creation when a workspace member has no link to copy', async () => {
+  renderCall({ canCreate: false });
+  fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: shortCopy.title })).toBeNull();
+  });
+  expect(screen.queryByRole('button', { name: shortCopy.create })).toBeNull();
+  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
 });
 
 it('creates only after an explicit action and updates both QRs', async () => {

@@ -126,6 +126,7 @@ export interface MeetShortLinkView {
 
 export interface MeetShortLinksState {
   eligible: boolean;
+  canCreate: boolean;
   staff: boolean;
   canonicalUrl: string;
   links: MeetShortLinkView[];
@@ -169,7 +170,7 @@ export async function listMeetShortLinks(
   { callView = false }: { callView?: boolean } = {}
 ): Promise<MeetShortLinksState> {
   const now = nowOf(ctx);
-  if (!callView)
+  if (!callView && ctx.manager)
     await ctx.repo.purgeExpired(ctx.meetingId, new Date(now).toISOString());
   // Links stay listed after a plan change so managers can still remove them;
   // the share surface uses them only while the meeting is eligible.
@@ -185,6 +186,7 @@ export async function listMeetShortLinks(
       : {};
   return {
     eligible: ctx.eligible,
+    canCreate: ctx.manager,
     staff: ctx.staff,
     canonicalUrl: meetCanonicalJoinUrl(ctx.wsId, ctx.meetingId),
     links: rows.map((row) => view(ctx, row, clicks)),

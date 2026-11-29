@@ -1,7 +1,6 @@
 'use client';
 
 import { Copy } from '@tuturuuu/icons';
-import { InternalApiError } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
@@ -35,8 +34,9 @@ export function CallShortLinkFields({
   const [validationError, setValidationError] = useState<
     'invalid_slug' | 'reserved_slug'
   >();
-  const { create, current, query } = shortLinks;
+  const { canCreate, create, current, query } = shortLinks;
   if (shortLinks.denied || query.data?.eligible === false) return null;
+  if (query.data && !canCreate && !current) return null;
   if (query.isPending)
     return (
       <p role="status" className="text-muted-foreground text-sm">
@@ -60,7 +60,7 @@ export function CallShortLinkFields({
     );
 
   const code =
-    create.error instanceof InternalApiError ? create.error.code : undefined;
+    create.error && 'code' in create.error ? create.error.code : undefined;
   const mutationError = create.isError
     ? (knownErrors.find((value) => value === code) ?? 'unavailable')
     : undefined;
@@ -108,7 +108,7 @@ export function CallShortLinkFields({
           {create.isPending ? t('creating') : t('create')}
         </Button>
       )}
-      {query.data?.staff && (
+      {canCreate && query.data?.staff && (
         <form
           className="grid gap-1.5"
           onSubmit={(event) => {

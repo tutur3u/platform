@@ -165,38 +165,42 @@ export function VanityLinks({
           )}
         </ul>
       ) : null}
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.slug) create.mutate(draft);
-        }}
-      >
-        <span className="text-muted-foreground text-sm">
-          {draft.prefixed ? 'ttr.gg/meet/' : 'ttr.gg/'}
-        </span>
-        <Input
-          aria-label={t('vanity_title')}
-          placeholder={t('vanity_placeholder')}
-          value={draft.slug}
-          maxLength={40}
-          className="flex-1 font-mono"
-          onChange={(event) =>
-            setDraft({ ...draft, slug: event.target.value.toLowerCase() })
-          }
-        />
-        <Button type="submit" disabled={!draft.slug || create.isPending}>
-          {t('add')}
-        </Button>
-      </form>
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="meeting-vanity-prefix">{t('meet_prefix')}</Label>
-        <Switch
-          id="meeting-vanity-prefix"
-          checked={draft.prefixed}
-          onCheckedChange={(prefixed) => setDraft({ ...draft, prefixed })}
-        />
-      </div>
+      {state.canCreate ? (
+        <>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (draft.slug) create.mutate(draft);
+            }}
+          >
+            <span className="text-muted-foreground text-sm">
+              {draft.prefixed ? 'ttr.gg/meet/' : 'ttr.gg/'}
+            </span>
+            <Input
+              aria-label={t('vanity_title')}
+              placeholder={t('vanity_placeholder')}
+              value={draft.slug}
+              maxLength={40}
+              className="flex-1 font-mono"
+              onChange={(event) =>
+                setDraft({ ...draft, slug: event.target.value.toLowerCase() })
+              }
+            />
+            <Button type="submit" disabled={!draft.slug || create.isPending}>
+              {t('add')}
+            </Button>
+          </form>
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="meeting-vanity-prefix">{t('meet_prefix')}</Label>
+            <Switch
+              id="meeting-vanity-prefix"
+              checked={draft.prefixed}
+              onCheckedChange={(prefixed) => setDraft({ ...draft, prefixed })}
+            />
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }

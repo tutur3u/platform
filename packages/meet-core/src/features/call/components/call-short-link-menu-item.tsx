@@ -11,6 +11,7 @@ export function CallShortLinkMenuItem() {
   if (
     !shortLinks ||
     shortLinks.denied ||
+    (shortLinks.query.data && !shortLinks.canCreate && !shortLinks.current) ||
     shortLinks.query.data?.eligible === false
   )
     return null;
