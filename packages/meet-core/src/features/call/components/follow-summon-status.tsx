@@ -16,10 +16,12 @@ function Faces({ people }: { people: readonly NavigationPerson[] }) {
   return (
     <span className="flex -space-x-2">
       {people.slice(0, SHOWN).map((person) => (
-        <Avatar key={person.userId} className="size-6 ring-2 ring-background">
+        <Avatar key={person.userId} className="size-6" ring="background">
           {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
-          <AvatarFallback className="font-semibold text-[10px]">
-            {personInitials(person.displayName)}
+          <AvatarFallback>
+            <span className="font-semibold text-2xs">
+              {personInitials(person.displayName)}
+            </span>
           </AvatarFallback>
         </Avatar>
       ))}
@@ -72,7 +74,7 @@ export function FollowSelfState({ nav }: { nav: RoomNavigation }) {
           type="button"
           size="sm"
           variant="outline"
-          className="rounded-full"
+          shape="pill"
           onClick={nav.stopLeading}
         >
           {t('stop_presenting')}
@@ -90,7 +92,7 @@ export function FollowSelfState({ nav }: { nav: RoomNavigation }) {
           type="button"
           size="sm"
           variant="outline"
-          className="rounded-full"
+          shape="pill"
           onClick={nav.stopFollowing}
         >
           {t('return')}
@@ -104,12 +106,7 @@ export function FollowSelfState({ nav }: { nav: RoomNavigation }) {
         <p className="min-w-0 flex-1 font-medium">
           {t('presenter', { name: nav.presenter.name })}
         </p>
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-full"
-          onClick={nav.follow}
-        >
+        <Button type="button" size="sm" shape="pill" onClick={nav.follow}>
           {t('accept')}
         </Button>
       </div>

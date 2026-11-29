@@ -24,6 +24,14 @@ export const CLASS_TIMER_TONE: Record<
   ended: { text: 'text-dynamic-red', bar: 'bg-dynamic-red' },
 };
 
+const PROGRESS_TONE = {
+  calm: 'default',
+  warning: 'warning',
+  critical: 'critical',
+  paused: 'muted',
+  ended: 'critical',
+} as const;
+
 /**
  * The room timer as hosts and co-hosts see it on the Timer page: the time
  * left at a glance from across the room, with a bar of what remains. It is
@@ -71,8 +79,9 @@ export function ClassTimerDisplay({
       </p>
       <Progress
         aria-label={label}
-        className="h-2 w-full max-w-md bg-muted"
-        indicatorClassName={tone.bar}
+        className="max-w-md"
+        indicatorTone={PROGRESS_TONE[urgency]}
+        track="muted"
         value={classTimerLeftPercent(left, timer.durationMs)}
       />
     </div>

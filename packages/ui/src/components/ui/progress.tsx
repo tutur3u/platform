@@ -4,21 +4,33 @@ import * as ProgressPrimitive from '@radix-ui/react-progress';
 import { cn } from '@tuturuuu/utils/format';
 import type * as React from 'react';
 
+const INDICATOR_TONES = {
+  default: 'bg-primary',
+  warning: 'bg-dynamic-orange',
+  critical: 'bg-dynamic-red',
+  muted: 'bg-muted-foreground',
+} as const;
+
 function Progress({
   className,
   indicatorClassName,
   indicatorStyle,
+  indicatorTone = 'default',
+  track = 'primary',
   value,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root> & {
   indicatorClassName?: string;
   indicatorStyle?: React.CSSProperties;
+  indicatorTone?: keyof typeof INDICATOR_TONES;
+  track?: 'primary' | 'muted';
 }) {
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
       className={cn(
-        'relative h-2 w-full overflow-hidden rounded-full bg-primary/20',
+        'relative h-2 w-full overflow-hidden rounded-full',
+        track === 'muted' ? 'bg-muted' : 'bg-primary/20',
         className
       )}
       {...props}
@@ -26,7 +38,8 @@ function Progress({
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(
-          'h-full w-full flex-1 bg-primary transition-all',
+          'h-full w-full flex-1 transition-all',
+          INDICATOR_TONES[indicatorTone],
           indicatorClassName
         )}
         style={{

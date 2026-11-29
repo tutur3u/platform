@@ -84,7 +84,9 @@ export function AiProvidersClient({ canManage }: { canManage: boolean }) {
       case 'loading':
         return (
           <LoadingRegion srLabel={t('list.loading')}>
-            <SkeletonList className="py-2" rows={3} withTrailing />
+            <div className="py-2">
+              <SkeletonList rows={3} withTrailing />
+            </div>
           </LoadingRegion>
         );
       case 'error':
@@ -116,75 +118,78 @@ export function AiProvidersClient({ canManage }: { canManage: boolean }) {
         );
       case 'ready':
         return (
-          <FadeIn className="space-y-6">
-            {view.stale && (
-              <SettingsSectionMessage
-                action={
+          <FadeIn>
+            <div className="flex flex-col gap-6">
+              {view.stale && (
+                <div className="rounded-xl border">
+                  <SettingsSectionMessage
+                    action={
+                      <Button
+                        onClick={() => void list.refetch()}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('actions.retry')}
+                      </Button>
+                    }
+                    tone="error"
+                  >
+                    {t('list.stale')}
+                  </SettingsSectionMessage>
+                </div>
+              )}
+              {AI_PROVIDER_CREDENTIAL_PROVIDERS.map((provider) => {
+                const group = rows.filter((row) => row.provider === provider);
+                const slot = slots[provider];
+                const slotMessage = (() => {
+                  if (slot.defaultCredentialId) return null;
+                  if (slot.managed) return 'list.managed_no_default' as const;
+                  return group.length === 0
+                    ? ('list.provider_empty' as const)
+                    : ('list.no_default' as const);
+                })();
+                return (
+                  <SettingsSection
+                    key={provider}
+                    title={t(`providers.${provider}`)}
+                  >
+                    {slotMessage && (
+                      <SettingsSectionMessage
+                        tone={slot.managed ? 'default' : 'muted'}
+                      >
+                        {t(slotMessage)}
+                      </SettingsSectionMessage>
+                    )}
+                    {group.map((credential) => (
+                      <CredentialRow
+                        canManage={canManage}
+                        credential={credential}
+                        isBusy={rowAction.pendingId === credential.id}
+                        key={credential.id}
+                        onAction={rowAction.run}
+                        onOpen={(target, kind) =>
+                          setDialog({ credential: target, kind })
+                        }
+                      />
+                    ))}
+                  </SettingsSection>
+                );
+              })}
+              {list.hasNextPage && (
+                <SettingsSectionFooter className="justify-center px-0">
                   <Button
-                    onClick={() => void list.refetch()}
-                    size="sm"
+                    disabled={list.isFetchingNextPage}
+                    onClick={() => void list.fetchNextPage()}
                     variant="outline"
                   >
-                    {t('actions.retry')}
+                    {list.isFetchingNextPage && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    {t('actions.load_more')}
                   </Button>
-                }
-                className="rounded-xl border"
-                tone="error"
-              >
-                {t('list.stale')}
-              </SettingsSectionMessage>
-            )}
-            {AI_PROVIDER_CREDENTIAL_PROVIDERS.map((provider) => {
-              const group = rows.filter((row) => row.provider === provider);
-              const slot = slots[provider];
-              const slotMessage = (() => {
-                if (slot.defaultCredentialId) return null;
-                if (slot.managed) return 'list.managed_no_default' as const;
-                return group.length === 0
-                  ? ('list.provider_empty' as const)
-                  : ('list.no_default' as const);
-              })();
-              return (
-                <SettingsSection
-                  key={provider}
-                  title={t(`providers.${provider}`)}
-                >
-                  {slotMessage && (
-                    <SettingsSectionMessage
-                      tone={slot.managed ? 'default' : 'muted'}
-                    >
-                      {t(slotMessage)}
-                    </SettingsSectionMessage>
-                  )}
-                  {group.map((credential) => (
-                    <CredentialRow
-                      canManage={canManage}
-                      credential={credential}
-                      isBusy={rowAction.pendingId === credential.id}
-                      key={credential.id}
-                      onAction={rowAction.run}
-                      onOpen={(target, kind) =>
-                        setDialog({ credential: target, kind })
-                      }
-                    />
-                  ))}
-                </SettingsSection>
-              );
-            })}
-            {list.hasNextPage && (
-              <SettingsSectionFooter className="justify-center px-0">
-                <Button
-                  disabled={list.isFetchingNextPage}
-                  onClick={() => void list.fetchNextPage()}
-                  variant="outline"
-                >
-                  {list.isFetchingNextPage && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  )}
-                  {t('actions.load_more')}
-                </Button>
-              </SettingsSectionFooter>
-            )}
+                </SettingsSectionFooter>
+              )}
+            </div>
           </FadeIn>
         );
       default: {

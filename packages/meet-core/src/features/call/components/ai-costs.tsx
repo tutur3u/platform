@@ -34,26 +34,32 @@ export function AiCosts({
         </a>
       }
     >
-      <SettingsSectionBlock className="grid gap-3">
-        <SettingsFigures
-          rows={[
-            [at('transcript'), usd(data.transcriptionCostUsd), { mono: true }],
-            [at('notes'), usd(data.notesCostUsd), { mono: true }],
-            [at('input_tokens'), data.inputTokens?.toLocaleString() ?? '—'],
-            [at('output_tokens'), data.outputTokens?.toLocaleString() ?? '—'],
-            [
-              at('model'),
-              <span key="model" className="break-all text-xs">
-                {data.model}
-              </span>,
-            ],
-          ]}
-        />
-        {!!data.unpricedRequests && (
-          <p role="status" className="text-muted-foreground text-xs">
-            {at('unpriced', { count: data.unpricedRequests })}
-          </p>
-        )}
+      <SettingsSectionBlock>
+        <div className="grid gap-3">
+          <SettingsFigures
+            rows={[
+              [
+                at('transcript'),
+                usd(data.transcriptionCostUsd),
+                { mono: true },
+              ],
+              [at('notes'), usd(data.notesCostUsd), { mono: true }],
+              [at('input_tokens'), data.inputTokens?.toLocaleString() ?? '—'],
+              [at('output_tokens'), data.outputTokens?.toLocaleString() ?? '—'],
+              [
+                at('model'),
+                <span key="model" className="break-all text-xs">
+                  {data.model}
+                </span>,
+              ],
+            ]}
+          />
+          {!!data.unpricedRequests && (
+            <p role="status" className="text-muted-foreground text-xs">
+              {at('unpriced', { count: data.unpricedRequests })}
+            </p>
+          )}
+        </div>
       </SettingsSectionBlock>
     </SettingsSection>
   );

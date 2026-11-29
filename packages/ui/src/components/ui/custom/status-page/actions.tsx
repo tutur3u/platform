@@ -31,7 +31,7 @@ export function StatusBackLink({
   };
 
   return (
-    <a className="ttr-sp__btn" data-action="back" href={href} onClick={onClick}>
+    <a data-action="back" href={href} onClick={onClick}>
       {children}
     </a>
   );
@@ -47,7 +47,6 @@ export function StatusRetryButton({
 }) {
   return (
     <button
-      className="ttr-sp__btn"
       data-action="retry"
       data-primary=""
       onClick={() => onRetry()}

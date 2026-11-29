@@ -52,8 +52,8 @@ function SwitchRow({
   const id = useId();
   return (
     <div className="flex min-h-11 items-center justify-between gap-3 px-2.5">
-      <Label htmlFor={id} className="font-normal text-sm">
-        {label}
+      <Label htmlFor={id}>
+        <span className="font-normal">{label}</span>
       </Label>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
     </div>
@@ -127,13 +127,17 @@ function LeaderPanel({
               if (next === 'only' || next === 'alongside') setPlacement(next);
             }}
           >
-            <ToggleGroupItem className="flex-1 gap-1.5" value="only">
-              <Maximize2 aria-hidden="true" className="size-4" />
-              {t('summon.only')}
+            <ToggleGroupItem className="flex-1" value="only">
+              <span className="inline-flex items-center gap-1.5">
+                <Maximize2 aria-hidden="true" className="size-4" />
+                {t('summon.only')}
+              </span>
             </ToggleGroupItem>
-            <ToggleGroupItem className="flex-1 gap-1.5" value="alongside">
-              <LayoutPanelLeft aria-hidden="true" className="size-4" />
-              {t('summon.alongside')}
+            <ToggleGroupItem className="flex-1" value="alongside">
+              <span className="inline-flex items-center gap-1.5">
+                <LayoutPanelLeft aria-hidden="true" className="size-4" />
+                {t('summon.alongside')}
+              </span>
             </ToggleGroupItem>
           </ToggleGroup>
         )}
@@ -144,7 +148,7 @@ function LeaderPanel({
             type="button"
             size="sm"
             variant="outline"
-            className="rounded-full"
+            shape="pill"
             disabled={busy}
             onClick={() => {
               if (selection.targets) nav.startLeading(selection.targets);
@@ -158,7 +162,7 @@ function LeaderPanel({
         <Button
           type="button"
           size="sm"
-          className="rounded-full"
+          shape="pill"
           disabled={busy}
           onClick={() => {
             if (!selection.targets) return;

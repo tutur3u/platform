@@ -166,16 +166,21 @@ function DropdownMenuRadioItem({
 function DropdownMenuLabel({
   className,
   inset,
+  variant = 'default',
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
   inset?: boolean;
+  variant?: 'default' | 'hint';
 }) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
       className={cn(
-        'px-2 py-1.5 font-medium text-sm data-inset:pl-8',
+        'px-2 data-inset:pl-8',
+        variant === 'hint'
+          ? 'py-1 font-normal text-muted-foreground text-xs'
+          : 'py-1.5 font-medium text-sm',
         className
       )}
       {...props}

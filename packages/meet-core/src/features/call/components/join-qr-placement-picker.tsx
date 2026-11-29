@@ -10,15 +10,6 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 
-/** Each placement's cell on the miniature stage (a 3 by 3 grid). */
-const CELL: Record<MeetJoinQrPlacement, string> = {
-  'top-left': 'col-start-1 row-start-1',
-  'top-right': 'col-start-3 row-start-1',
-  center: 'col-start-2 row-start-2',
-  'bottom-left': 'col-start-1 row-start-3',
-  'bottom-right': 'col-start-3 row-start-3',
-};
-
 const LABEL = {
   'top-left': 'placement_top_left',
   'top-right': 'placement_top_right',
@@ -47,7 +38,8 @@ export function JoinQrPlacementPicker({
       </p>
       <ToggleGroup
         aria-labelledby={labelId}
-        className="grid aspect-video w-full grid-cols-3 grid-rows-3 gap-1 rounded-lg border bg-muted/40 p-1.5"
+        className="aspect-video w-full grid-cols-3 grid-rows-3"
+        layout="tiles"
         onValueChange={(next) => isPlacement(next) && onChange(next)}
         type="single"
         value={value}
@@ -56,10 +48,13 @@ export function JoinQrPlacementPicker({
           <ToggleGroupItem
             key={placement}
             aria-label={t(LABEL[placement])}
-            className={cn(
-              'size-full rounded-md border border-transparent first:rounded-md last:rounded-md data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary',
-              CELL[placement]
-            )}
+            className={cn('size-full', {
+              'col-start-1 row-start-1': placement === 'top-left',
+              'col-start-3 row-start-1': placement === 'top-right',
+              'col-start-2 row-start-2': placement === 'center',
+              'col-start-1 row-start-3': placement === 'bottom-left',
+              'col-start-3 row-start-3': placement === 'bottom-right',
+            })}
             value={placement}
           >
             <QrCode className="size-4" />

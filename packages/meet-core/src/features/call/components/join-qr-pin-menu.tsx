@@ -94,24 +94,25 @@ export function JoinQrPinForm({
           aria-labelledby={`${customId}-duration`}
           className="grid w-full grid-cols-5"
           onValueChange={(next) => next && setDuration(next)}
+          density="compact"
           size="sm"
           type="single"
           value={duration}
           variant="outline"
         >
-          <ToggleGroupItem className="px-1 text-xs" value={ALWAYS}>
+          <ToggleGroupItem value={ALWAYS}>
             {t('duration_always')}
           </ToggleGroupItem>
           {MEET_JOIN_QR_PIN_PRESETS_MINUTES.map((minutes) => (
             <ToggleGroupItem
               key={minutes}
-              className="px-1 text-xs"
+
               value={`${minutes}`}
             >
               {t('minutes_short', { minutes })}
             </ToggleGroupItem>
           ))}
-          <ToggleGroupItem className="px-1 text-xs" value={CUSTOM}>
+          <ToggleGroupItem value={CUSTOM}>
             {t('duration_custom')}
           </ToggleGroupItem>
         </ToggleGroup>
@@ -184,7 +185,8 @@ export function JoinQrPinMenu({
       <PopoverTrigger asChild>
         <Button
           aria-label={t('options')}
-          className="size-7 shrink-0 rounded-full pointer-coarse:size-11"
+          className="size-7 shrink-0 pointer-coarse:size-11"
+          shape="pill"
           size="icon"
           type="button"
           variant="ghost"

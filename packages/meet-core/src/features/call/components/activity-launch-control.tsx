@@ -82,10 +82,7 @@ export function ActivityLaunchControl({
         </Tooltip>
         <DropdownMenuContent align="end">
           {navigation.paused && (
-            <DropdownMenuLabel
-              id={pausedId}
-              className="px-2 py-1 font-normal text-muted-foreground text-xs"
-            >
+            <DropdownMenuLabel id={pausedId} variant="hint">
               {t('navigation.rate_limited')}
             </DropdownMenuLabel>
           )}

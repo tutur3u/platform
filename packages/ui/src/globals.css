@@ -625,6 +625,8 @@
   --color-calendar-bg-cyan: var(--calendar-bg-cyan);
   --color-calendar-bg-gray: var(--calendar-bg-gray);
 
+  --text-2xs: 10px;
+  --animate-ping-thrice: ping 1s cubic-bezier(0, 0, 0.2, 1) 3;
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-aurora: aurora 80s linear infinite;

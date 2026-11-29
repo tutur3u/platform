@@ -116,6 +116,7 @@ export function SettingsSectionMessage({
   icon,
   role,
   tone = 'muted',
+  inset = 'responsive',
 }: {
   action?: ReactNode;
   children: ReactNode;
@@ -124,11 +125,13 @@ export function SettingsSectionMessage({
   /** Set for a non-error tone that must still be announced. */
   role?: 'alert';
   tone?: keyof typeof MESSAGE_TONES;
+  inset?: 'responsive' | 'desktop';
 }) {
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-4 px-4 py-6 text-sm md:px-5',
+        'flex items-center justify-between gap-4 py-6 text-sm md:px-5',
+        inset === 'responsive' && 'px-4',
         className
       )}
       role={role ?? (tone === 'error' ? 'alert' : undefined)}

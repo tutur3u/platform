@@ -78,7 +78,8 @@ export function StagePinnedQr({
               <JoinQrPinMenu settings={settings} onChange={onSettings} />
               <Button
                 aria-label={t('unpin')}
-                className="size-7 shrink-0 rounded-full pointer-coarse:size-11"
+                className="size-7 shrink-0 pointer-coarse:size-11"
+                shape="pill"
                 onClick={() => onSettings({ joinQrPinned: false })}
                 size="icon"
                 type="button"

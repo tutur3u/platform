@@ -59,7 +59,7 @@ export function CredentialAuditSheet({
               {t('actions.retry')}
             </Button>
           }
-          className="px-0"
+          inset="desktop"
           tone="error"
         >
           {t('audit.error')}

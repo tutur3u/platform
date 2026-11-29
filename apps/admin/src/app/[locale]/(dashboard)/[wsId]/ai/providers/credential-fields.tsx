@@ -126,7 +126,7 @@ export function CredentialFields({
         <Textarea
           {...fieldProps('serviceAccountJson')}
           autoComplete="off"
-          className="max-h-60 min-h-32 font-mono text-xs"
+          className="max-h-60 min-h-32"
           data-1p-ignore
           data-lpignore="true"
           onChange={(event) =>
@@ -134,6 +134,7 @@ export function CredentialFields({
           }
           spellCheck={false}
           value={draft.serviceAccountJson}
+          variant="code"
         />
       </div>
       {errorText}

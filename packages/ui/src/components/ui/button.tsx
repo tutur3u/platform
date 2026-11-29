@@ -58,14 +58,17 @@ function Button({
   variant,
   size,
   asChild = false,
+  shape,
   ...props
 }: React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    shape?: 'pill';
   }) {
   const classNames = cn(
     buttonVariants({ variant, size }),
     buttonSlotClassName(variant),
+    shape === 'pill' && 'rounded-full',
     className
   );
 

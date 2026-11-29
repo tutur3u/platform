@@ -50,62 +50,72 @@ export function RoomMediaHealth({
   return (
     <SettingsSection>
       <Collapsible>
-        <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-xl px-4 py-4 text-start outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring md:px-5">
-          <Activity aria-hidden className="size-4 text-muted-foreground" />
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="font-medium text-sm">
-              {t('room_media_health')}
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="group flex w-full items-center gap-3 rounded-xl px-4 py-4 text-start outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring md:px-5"
+          >
+            <Activity aria-hidden className="size-4 text-muted-foreground" />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="font-medium text-sm">
+                {t('room_media_health')}
+              </span>
+              <span role="status" className="text-muted-foreground text-sm">
+                {summary}
+              </span>
             </span>
-            <span role="status" className="text-muted-foreground text-sm">
-              {summary}
-            </span>
-          </span>
-          <Badge variant="outline">{t('advanced')}</Badge>
-          <ChevronDown
-            aria-hidden
-            className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-          />
+            <Badge variant="outline">{t('advanced')}</Badge>
+            <ChevronDown
+              aria-hidden
+              className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+            />
+          </button>
         </CollapsibleTrigger>
         {data && data.reporters > 0 && (
-          <CollapsibleContent className="grid gap-4 border-t px-4 py-4 md:px-5">
-            <MeetStatGrid>
-              <MeetStatTile label={t('media_rtt_p95')} value={ms(data.rttMs)} />
-              <MeetStatTile
-                label={t('media_loss_p95')}
-                value={percent(data.recvLoss)}
+          <CollapsibleContent asChild>
+            <div className="grid gap-4 border-t px-4 py-4 md:px-5">
+              <MeetStatGrid>
+                <MeetStatTile
+                  label={t('media_rtt_p95')}
+                  value={ms(data.rttMs)}
+                />
+                <MeetStatTile
+                  label={t('media_loss_p95')}
+                  value={percent(data.recvLoss)}
+                />
+                <MeetStatTile
+                  label={t('media_freezes_per_minute')}
+                  value={
+                    data.freezesPerMinute === null
+                      ? '—'
+                      : data.freezesPerMinute.toFixed(2)
+                  }
+                />
+              </MeetStatGrid>
+              <SettingsFigures
+                rows={[
+                  [t('reporting_devices'), data.reporters],
+                  [t('media_camera_reporters'), data.cameraReporters],
+                  [t('media_freeze_reporters'), data.freezeReporters],
+                  [t('media_send_rate'), kbps(data.sendKbps)],
+                  [t('media_receive_rate'), kbps(data.recvVideoKbps)],
+                  [
+                    t('media_layers'),
+                    `${data.layers.high} / ${data.layers.mid} / ${data.layers.low}`,
+                  ],
+                  [t('media_over_entitlement'), data.overEntitlement],
+                  [
+                    t('media_limited_devices'),
+                    t('media_limited_counts', {
+                      cpu: data.cpuLimited,
+                      audioOnly: data.audioOnly,
+                      hidden: data.hidden,
+                      thumbnails: data.smallMode,
+                    }),
+                  ],
+                ]}
               />
-              <MeetStatTile
-                label={t('media_freezes_per_minute')}
-                value={
-                  data.freezesPerMinute === null
-                    ? '—'
-                    : data.freezesPerMinute.toFixed(2)
-                }
-              />
-            </MeetStatGrid>
-            <SettingsFigures
-              rows={[
-                [t('reporting_devices'), data.reporters],
-                [t('media_camera_reporters'), data.cameraReporters],
-                [t('media_freeze_reporters'), data.freezeReporters],
-                [t('media_send_rate'), kbps(data.sendKbps)],
-                [t('media_receive_rate'), kbps(data.recvVideoKbps)],
-                [
-                  t('media_layers'),
-                  `${data.layers.high} / ${data.layers.mid} / ${data.layers.low}`,
-                ],
-                [t('media_over_entitlement'), data.overEntitlement],
-                [
-                  t('media_limited_devices'),
-                  t('media_limited_counts', {
-                    cpu: data.cpuLimited,
-                    audioOnly: data.audioOnly,
-                    hidden: data.hidden,
-                    thumbnails: data.smallMode,
-                  }),
-                ],
-              ]}
-            />
+            </div>
           </CollapsibleContent>
         )}
       </Collapsible>

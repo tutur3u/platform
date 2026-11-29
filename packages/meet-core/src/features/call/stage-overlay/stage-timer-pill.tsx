@@ -4,6 +4,7 @@ import { Clock3, Pause } from '@tuturuuu/icons';
 import { formatClassTimer } from '@tuturuuu/realtime/meet';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import type { CSSProperties } from 'react';
 import {
   type ClassTimer,
   type ClassTimerUrgency,
@@ -66,7 +67,7 @@ export function StageTimerPill({
       {urgency === 'ended' && (
         <span
           aria-hidden="true"
-          className="absolute inset-0 rounded-full border-2 border-dynamic-red motion-safe:animate-ping motion-safe:[animation-iteration-count:3]"
+          className="absolute inset-0 rounded-full border-2 border-dynamic-red motion-safe:animate-(--animate-ping-thrice)"
         />
       )}
       <Icon aria-hidden="true" className="size-5 shrink-0 sm:size-6" />
@@ -83,10 +84,15 @@ export function StageTimerPill({
           className="absolute inset-x-4 bottom-1 h-0.5 overflow-hidden rounded-full bg-muted"
         >
           <span
-            className={cn('block h-full rounded-full', tone.bar)}
-            style={{
-              width: `${classTimerLeftPercent(left, timer.durationMs)}%`,
-            }}
+            className={cn(
+              'block h-full w-(--timer-left) rounded-full',
+              tone.bar
+            )}
+            style={
+              {
+                '--timer-left': `${classTimerLeftPercent(left, timer.durationMs)}%`,
+              } as CSSProperties
+            }
           />
         </span>
       )}

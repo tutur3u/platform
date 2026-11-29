@@ -138,23 +138,17 @@ export function StatusPage({
         {backNavigation === 'history' ? (
           <StatusBackLink href={backTarget}>{backLabel}</StatusBackLink>
         ) : (
-          <a className="ttr-sp__btn" data-action="back" href={backTarget}>
+          <a data-action="back" href={backTarget}>
             {backLabel}
           </a>
         )}
         {showSignIn ? (
-          <a
-            className="ttr-sp__btn"
-            data-action="sign-in"
-            data-primary=""
-            href={signInHref}
-          >
+          <a data-action="sign-in" data-primary="" href={signInHref}>
             {copy.signIn}
           </a>
         ) : null}
         {showAppLink ? (
           <a
-            className="ttr-sp__btn"
             data-action="app"
             data-primary={
               variant === 'not-found' && !showSignIn ? '' : undefined
@@ -165,7 +159,6 @@ export function StatusPage({
           </a>
         ) : null}
         <a
-          className="ttr-sp__btn"
           data-action="home"
           data-primary={
             variant === 'not-found' && !showAppLink && !showSignIn

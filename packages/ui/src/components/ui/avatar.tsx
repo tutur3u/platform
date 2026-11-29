@@ -7,13 +7,17 @@ import type * as React from 'react';
 
 function Avatar({
   className,
+  ring,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root>) {
+}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
+  ring?: 'background';
+}) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
       className={cn(
         'relative flex size-8 shrink-0 overflow-hidden rounded-full',
+        ring === 'background' && 'ring-2 ring-background',
         className
       )}
       {...props}

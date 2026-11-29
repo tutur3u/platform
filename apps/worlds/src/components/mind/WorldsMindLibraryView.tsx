@@ -135,13 +135,12 @@ function LibraryBody({
     case 'loading':
       return (
         <div aria-busy="true">
-          <LoadingRegion
-            srLabel={copy.loading}
-            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
-            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
-            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
+          <LoadingRegion srLabel={copy.loading}>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Skeleton aria-hidden="true" className="h-28" radius="lg" />
+              <Skeleton aria-hidden="true" className="h-28" radius="lg" />
+              <Skeleton aria-hidden="true" className="h-28" radius="lg" />
+            </div>
           </LoadingRegion>
         </div>
       );
