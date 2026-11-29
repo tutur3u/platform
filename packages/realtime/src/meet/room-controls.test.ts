@@ -51,21 +51,21 @@ function admitted() {
 }
 
 describe('persistent room controls', () => {
-  it('lets room managers decide whether participants may summon each other', () => {
+  it('lets room managers decide whether Follow & Summon ask before moving people', () => {
     const state = admitted();
     const patch = {
       type: 'room.settings.update',
-      settings: { participantNavigation: false, advancedTools: 'everyone' },
+      settings: { navigationAutoAccept: false, advancedTools: 'everyone' },
     } satisfies MeetRealtimeClientMessage;
     const cohost = {
       ...guest,
       scopes: [...guest.scopes, 'participants:manage'],
     };
     expect(
-      run(state, patch, guest).state.settings?.participantNavigation
+      run(state, patch, guest).state.settings?.navigationAutoAccept
     ).toBeUndefined();
     expect(run(state, patch, cohost).state.settings).toMatchObject({
-      participantNavigation: false,
+      navigationAutoAccept: false,
       advancedTools: 'everyone',
     });
   });

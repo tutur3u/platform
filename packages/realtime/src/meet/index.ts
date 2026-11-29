@@ -51,6 +51,7 @@ export { MeetCommandExecutor } from './command-executor';
 export { MEET_REALTIME_URL, resolveMeetRealtimeUrl } from './endpoint';
 export type {
   MeetNavigationMode,
+  MeetNavigationPlacement,
   MeetRealtimeClientMessage,
   MeetRealtimeRoomTrack,
   MeetRealtimeServerMessage,
@@ -60,6 +61,7 @@ export type {
 export {
   MEET_NAVIGATION_MAX_TARGETS,
   MEET_NAVIGATION_MODES,
+  MEET_NAVIGATION_PLACEMENTS,
   meetRealtimeClientMessageSchema,
   meetRoomViewSchema,
 } from './messages';

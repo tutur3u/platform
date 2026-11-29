@@ -123,7 +123,7 @@ export function ControlBar({
   activities?: ReactNode;
   /** Root-bar reactions; phones in media rooms reach them through More. */
   reactions?: ReactNode;
-  /** Follow and Summon rows for the More menu. */
+  /** The Follow & Summon entry for the More menu. */
   navigation?: ReactNode;
   /** Opens the meeting settings from the More menu. */
   onOpenSettings?: () => void;

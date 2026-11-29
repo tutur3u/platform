@@ -21,16 +21,16 @@ const modes = ['hosts', 'showcase', 'everyone'] as const;
 export function CallActivitySettings({
   mode = 'hosts',
   onMode,
-  participantNavigation,
-  onParticipantNavigation,
+  navigationAutoAccept,
+  onNavigationAutoAccept,
   defaultActivity,
   onDefaultActivity,
 }: {
   mode?: RoomToolsMode;
   onMode: (mode: RoomToolsMode) => void;
-  /** Whether participants may send Follow and Summon (hosts always may). */
-  participantNavigation?: boolean;
-  onParticipantNavigation?: (enabled: boolean) => void;
+  /** Follow & Summon move people at once; off asks them first. */
+  navigationAutoAccept?: boolean;
+  onNavigationAutoAccept?: (enabled: boolean) => void;
   /** The activity that opens for everyone who joins (`tool:<id>`). */
   defaultActivity?: string | null;
   onDefaultActivity?: (activityId: string | null) => void;
@@ -76,14 +76,14 @@ export function CallActivitySettings({
           ))}
         </RadioGroup>
       </MeetSettingsCard>
-      {onParticipantNavigation && (
+      {onNavigationAutoAccept && (
         <MeetSettingsCard>
           <MeetSettingsToggle
             id={`${id}-navigation`}
-            label={settingsT('participant_navigation')}
-            hint={settingsT('participant_navigation_hint')}
-            checked={participantNavigation !== false}
-            onCheckedChange={onParticipantNavigation}
+            label={settingsT('navigation_auto_accept')}
+            hint={settingsT('navigation_auto_accept_hint')}
+            checked={navigationAutoAccept !== false}
+            onCheckedChange={onNavigationAutoAccept}
           />
         </MeetSettingsCard>
       )}
@@ -102,14 +102,14 @@ export function CallActivitySettings({
 export function roomActivitySettings(room: MeetRoomController): ComponentProps<
   typeof CallActivitySettings
 > & {
-  onParticipantNavigation: (enabled: boolean) => void;
+  onNavigationAutoAccept: (enabled: boolean) => void;
 } {
   return {
     mode: room.state.settings.advancedTools,
     onMode: (advancedTools) => room.updateSettings({ advancedTools }),
-    participantNavigation: room.state.settings.participantNavigation !== false,
-    onParticipantNavigation: (participantNavigation) =>
-      room.updateSettings({ participantNavigation }),
+    navigationAutoAccept: room.state.settings.navigationAutoAccept !== false,
+    onNavigationAutoAccept: (navigationAutoAccept) =>
+      room.updateSettings({ navigationAutoAccept }),
     defaultActivity: room.state.settings.defaultActivity,
     onDefaultActivity: (defaultActivity) =>
       room.updateSettings({ defaultActivity }),

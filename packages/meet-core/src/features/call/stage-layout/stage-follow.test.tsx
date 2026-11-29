@@ -17,12 +17,14 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), dismiss: vi.fn() }),
 }));
 
-const people = {
+const people: Record<
+  string,
+  { userId: string; displayName: string; followingUserId?: string }
+> = {
   leader: { userId: 'leader', displayName: 'Lan' },
   me: { userId: 'me', displayName: 'Minh' },
 };
 let events: NavigationEvent[] = [];
-let allowed = true;
 let canManage = false;
 let sharers: readonly string[] = [];
 let presenting: ReturnType<typeof useActivityPresentation>;
@@ -50,7 +52,7 @@ function Harness() {
     participants: people,
     selfUserId: 'me',
     navigation: events,
-    settings: { participantNavigation: allowed },
+    settings: {},
     role: canManage ? 'host' : 'participant',
     canManageParticipants: canManage,
     error: null,
@@ -96,17 +98,24 @@ const mount = () => render(tree());
 const deliver = (
   view: NavigationEvent['view'],
   mode: NavigationEvent['mode'],
-  forced = true
+  forced = true,
+  extra: Partial<NavigationEvent> = {}
 ) => {
   events = [
     ...events,
-    { id: `e${events.length + 1}`, mode, from: 'leader', view, forced },
+    {
+      id: `e${events.length + 1}`,
+      mode,
+      from: 'leader',
+      view,
+      forced,
+      ...extra,
+    },
   ];
 };
 
 beforeEach(() => {
   events = [];
-  allowed = true;
   canManage = false;
   sharers = [];
   requestNavigation.mockClear();
@@ -249,13 +258,135 @@ it('only closes the brought-in activity once the person has moved on', () => {
   expect(onDrawer).not.toHaveBeenCalled();
 });
 
-it('does not send a Summon from a participant when room navigation is disallowed', () => {
-  allowed = false;
+it('sends no Follow or Summon from someone who cannot manage participants', () => {
   mount();
   expect(nav.allowed).toBe(false);
   act(() => nav.summon(['leader'], { surface: 'document' }));
+  act(() => nav.startLeading('everyone'));
   expect(requestNavigation).not.toHaveBeenCalled();
+  expect(nav.leading).toBeNull();
   expect(nav.paused).toBe(false);
+});
+
+it('summons a host’s chosen people into an activity with its placement', () => {
+  canManage = true;
+  mount();
+  act(() =>
+    nav.summon(['leader'], { surface: 'tool', toolId: 'live-qa' }, 'only')
+  );
+  expect(requestNavigation).toHaveBeenCalledWith({
+    mode: 'summon',
+    targets: ['leader'],
+    view: { surface: 'tool', toolId: 'live-qa' },
+    placement: 'only',
+  });
+  // The room paces requests; a second one waits instead of being sent.
+  act(() => nav.summon('everyone'));
+  expect(requestNavigation).toHaveBeenCalledOnce();
+});
+
+it('shows a summoned activity alone and goes back to the person’s own view', () => {
+  const view = mount();
+  act(() => {
+    stage.open('programming');
+    stage.open('document');
+  });
+  deliver({ surface: 'tool', toolId: 'live-qa' }, 'summon', true, {
+    placement: 'only',
+  });
+  view.rerender(tree());
+  expect(stage.openIds).toEqual(['tool:live-qa']);
+  clickToastAction();
+  expect(stage.openIds).toEqual(['programming', 'document']);
+});
+
+it('asks before moving the person when the room requires it', () => {
+  const view = mount();
+  act(() => stage.open('programming'));
+  deliver({ surface: 'document' }, 'summon', true, { ask: true });
+  view.rerender(tree());
+  // Nothing moved until they accept.
+  expect(stage.openIds).toEqual(['programming']);
+  expect(vi.mocked(toast).mock.calls.at(-1)?.[0]).toBe(
+    `Lan summons you to ${messages.meet.call.surfaces.document}`
+  );
+  clickToastAction();
+  expect(stage.focused).toBe('document');
+});
+
+it('returns to the person’s own view on breaking away, then follows again', () => {
+  const view = mount();
+  act(() => stage.open('programming'));
+  deliver({ surface: 'document' }, 'follow');
+  view.rerender(tree());
+  expect(nav.following?.leaderId).toBe('leader');
+  expect(stage.openIds).toEqual(['programming', 'document']);
+
+  act(() => nav.stopFollowing());
+  view.rerender(tree());
+  expect(nav.following).toBeNull();
+  expect(stage.locked).toBe(false);
+  expect(stage.openIds).toEqual(['programming']);
+  // The presenter still leads them, so they can follow again.
+  expect(nav.presenter?.leaderId).toBe('leader');
+
+  deliver({ surface: 'tool', toolId: 'live-qa' }, 'follow.update');
+  view.rerender(tree());
+  // Updates do not pull someone who broke away.
+  expect(stage.focused).toBe('programming');
+  act(() => nav.follow());
+  view.rerender(tree());
+  expect(nav.following?.leaderId).toBe('leader');
+  expect(stage.focused).toBe('tool:live-qa');
+
+  deliver(undefined, 'follow.stop');
+  view.rerender(tree());
+  expect(nav.following).toBeNull();
+  expect(nav.presenter).toBeNull();
+});
+
+it('shows everyone who follows whom from room presence', () => {
+  people.peer = {
+    userId: 'peer',
+    displayName: 'Phong',
+    followingUserId: 'leader',
+  };
+  try {
+    const view = mount();
+    expect(nav.groups).toEqual([
+      {
+        leader: { userId: 'leader', displayName: 'Lan', avatarUrl: undefined },
+        followers: [
+          { userId: 'peer', displayName: 'Phong', avatarUrl: undefined },
+        ],
+      },
+    ]);
+    deliver({ surface: 'document' }, 'follow');
+    view.rerender(tree());
+    expect(nav.groups[0]?.followers.map((person) => person.userId)).toEqual([
+      'me',
+      'peer',
+    ]);
+  } finally {
+    delete people.peer;
+  }
+});
+
+it('asks before following a presenter when auto-follow is off', () => {
+  localStorage.setItem('meet:auto-follow', 'off');
+  const view = mount();
+  expect(nav.autoFollow).toBe(false);
+  deliver({ surface: 'document' }, 'follow');
+  view.rerender(tree());
+  expect(nav.following).toBeNull();
+  expect(nav.presenter?.leaderId).toBe('leader');
+  expect(stage.openIds).toEqual([]);
+  clickToastAction();
+  view.rerender(tree());
+  expect(nav.following?.leaderId).toBe('leader');
+  expect(stage.openIds).toEqual(['document']);
+  act(() => nav.setAutoFollow(true));
+  expect(localStorage.getItem('meet:auto-follow')).toBeNull();
 });
 
 it.each(['summon', 'follow'] as const)(

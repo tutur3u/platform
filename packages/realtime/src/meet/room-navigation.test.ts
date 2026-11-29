@@ -186,25 +186,103 @@ describe('applyRoomNavigation', () => {
     ]);
   });
 
-  it('forces only for people who manage participants', () => {
-    const fromHost = applyRoomNavigation(
-      room(host, alice),
-      request(),
+  it('rejects every mode from people who cannot manage participants', () => {
+    const state = room(host, alice, bob);
+    for (const mode of [
+      'summon',
+      'follow',
+      'follow.update',
+      'follow.stop',
+      'activity.close',
+    ] as const) {
+      const result = applyRoomNavigation(
+        state,
+        request({
+          mode,
+          targets: [bobId],
+          ...(mode === 'follow.stop' ? { view: undefined } : {}),
+        }),
+        alice,
+        now
+      );
+      expect(result?.direct).toEqual([]);
+      expect(result?.reply).toEqual([
+        { type: 'error', error: 'permission_denied', requestId: 'nav-1' },
+      ]);
+      // A refused request costs the room no pacing write.
+      expect(result?.state).toBe(state);
+    }
+    expect(
+      applyRoomNavigation(state, request(), host, now)?.direct[0]?.message
+    ).toMatchObject({ forced: true, from: hostId });
+  });
+
+  it('lets a co-host summon and lead the room', () => {
+    const coHost = meetRealtimeTokenPayloadSchema.parse({
+      ...alice,
+      scopes: [...alice.scopes, 'participants:manage'],
+    });
+    const result = applyRoomNavigation(
+      room(host, coHost, bob),
+      request({ targets: [bobId] }),
+      coHost,
+      now
+    );
+    expect(result?.direct).toEqual([
+      {
+        userId: bobId,
+        message: expect.objectContaining({ from: aliceId, forced: true }),
+      },
+    ]);
+  });
+
+  it('asks people to accept starts when the room turns auto-accept off', () => {
+    const state = room(host, alice);
+    state.settings = { shareNotes: false, navigationAutoAccept: false };
+    for (const mode of ['summon', 'follow'] as const)
+      expect(
+        applyRoomNavigation(state, request({ mode }), host, now)?.direct[0]
+          ?.message
+      ).toMatchObject({ mode, ask: true, forced: true });
+    // Updates and stops belong to a follow the person already accepted.
+    expect(
+      applyRoomNavigation(state, request({ mode: 'follow.update' }), host, now)
+        ?.direct[0]?.message
+    ).not.toHaveProperty('ask');
+    state.settings = { shareNotes: false };
+    expect(
+      applyRoomNavigation(state, request(), host, now)?.direct[0]?.message
+    ).not.toHaveProperty('ask');
+  });
+
+  it('relays a placement on Summon only', () => {
+    const state = room(host, alice);
+    const summon = applyRoomNavigation(
+      state,
+      request({
+        view: { surface: 'tool', toolId: 'live-qa' },
+        placement: 'only',
+      }),
       host,
       now
     );
-    const fromAlice = applyRoomNavigation(
-      room(host, alice),
-      request(),
-      alice,
+    expect(summon?.direct[0]?.message).toMatchObject({
+      mode: 'summon',
+      placement: 'only',
+    });
+    const follow = applyRoomNavigation(
+      state,
+      request({ mode: 'follow', placement: 'only' }),
+      host,
       now
     );
-    expect(fromHost?.direct[0]?.message).toMatchObject({ forced: true });
-    expect(fromAlice?.direct[0]?.message).toMatchObject({
-      forced: false,
-      from: aliceId,
-    });
-    expect(fromAlice?.direct.map((entry) => entry.userId)).toEqual([hostId]);
+    expect(follow?.direct[0]?.message).not.toHaveProperty('placement');
+    expect(
+      meetRealtimeClientMessageSchema.safeParse({
+        ...request(),
+        placement: 'everywhere',
+      }).success
+    ).toBe(false);
   });
 
   it('relays follow.stop without a view', () => {
@@ -263,23 +341,6 @@ describe('applyRoomNavigation', () => {
     ).toHaveLength(1);
   });
 
-  it('paces invitations from people who cannot manage participants', () => {
-    const first = applyRoomNavigation(
-      room(host, alice),
-      request(),
-      alice,
-      now
-    )!;
-    expect(
-      applyRoomNavigation(first.state, request(), alice, later(1000))?.reply
-    ).toEqual([
-      { type: 'error', error: 'navigation_rate_limited', requestId: 'nav-1' },
-    ]);
-    expect(
-      applyRoomNavigation(first.state, request(), alice, later(5000))?.direct
-    ).toHaveLength(1);
-  });
-
   it('always relays a stop right after a start or an update', () => {
     const stopRequest = request({ mode: 'follow.stop', view: undefined });
     const started = applyRoomNavigation(
@@ -333,17 +394,6 @@ describe('applyRoomNavigation', () => {
         later(1000)
       )?.direct
     ).toHaveLength(1);
-  });
-
-  it('keeps Follow and Summon to managers when the room turns it off', () => {
-    const state = room(host, alice);
-    state.settings = { shareNotes: false, participantNavigation: false };
-    expect(applyRoomNavigation(state, request(), alice, now)?.reply).toEqual([
-      { type: 'error', error: 'permission_denied', requestId: 'nav-1' },
-    ]);
-    expect(applyRoomNavigation(state, request(), host, now)?.direct).toEqual([
-      expect.objectContaining({ userId: aliceId }),
-    ]);
   });
 
   it('keeps the throttle map to people still in the room', () => {

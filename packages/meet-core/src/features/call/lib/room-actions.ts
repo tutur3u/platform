@@ -4,6 +4,7 @@ import { type CallState, localMediaLocks } from './call-state';
 import type {
   MeetMediaState,
   MeetNavigationMode,
+  MeetNavigationPlacement,
   MeetReaction,
   MeetRealtimeClientMessage,
   MeetRealtimeTrackKind,
@@ -293,12 +294,13 @@ export function createRoomActions(
     },
     react: (reaction: MeetReaction) =>
       signaling.current?.send({ type: 'reaction.send', reaction }),
-    /** Follow and Summon: relay this person's view to chosen people. */
+    /** Follow & Summon (hosts and co-hosts): relay this view to chosen people. */
     requestNavigation: (request: {
       mode: MeetNavigationMode;
       targets: 'everyone' | string[];
       view?: MeetRoomView;
       layout?: MeetStageLayoutSnapshot;
+      placement?: MeetNavigationPlacement;
     }) =>
       signaling.current?.send({
         type: 'navigation.request',

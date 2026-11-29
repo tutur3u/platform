@@ -17,13 +17,13 @@ import { denied, outcome } from './room-outcome';
  */
 export const MEET_NAVIGATION_UPDATE_INTERVAL_MS = 1000;
 export const MEET_NAVIGATION_REQUEST_INTERVAL_MS = 1000;
-/** Invitations from people who cannot manage participants reach others as prompts. */
-export const MEET_NAVIGATION_INVITE_INTERVAL_MS = 5000;
 
 /**
- * Follow and Summon relay one person's current view to chosen people in the
- * room. Hosts and co-hosts move people directly (`forced`); everyone else's
- * request reaches the targets as an invitation they may decline.
+ * Follow & Summon relay a host's or co-host's current view to chosen people
+ * in the room. Nobody else may send any navigation request: the room denies
+ * it before pacing or fan-out. The room's `navigationAutoAccept` policy
+ * decides whether people move at once or are asked first (`ask`); a person
+ * may always leave follow mode on their own.
  */
 export function applyRoomNavigation(
   state: MeetRoomSnapshot,
@@ -35,11 +35,7 @@ export function applyRoomNavigation(
   const sender = token.userId;
   if (!state.presence[sender])
     return denied(state, 'awaiting_admission', message.requestId);
-
-  const forced = canMeetRealtimeManageParticipants(token);
-  if (message.mode === 'activity.close' && !forced)
-    return denied(state, 'permission_denied', message.requestId);
-  if (!forced && state.settings?.participantNavigation === false)
+  if (!canMeetRealtimeManageParticipants(token))
     return denied(state, 'permission_denied', message.requestId);
 
   const time = Date.parse(now);
@@ -57,9 +53,7 @@ export function applyRoomNavigation(
     const update = message.mode === 'follow.update';
     const interval = update
       ? MEET_NAVIGATION_UPDATE_INTERVAL_MS
-      : forced
-        ? MEET_NAVIGATION_REQUEST_INTERVAL_MS
-        : MEET_NAVIGATION_INVITE_INTERVAL_MS;
+      : MEET_NAVIGATION_REQUEST_INTERVAL_MS;
     const last = state.lastNavigationAt?.[sender];
     if (last !== undefined && time - last < interval)
       return update
@@ -78,6 +72,10 @@ export function applyRoomNavigation(
   if (!targets.length)
     return denied(state, 'navigation_no_targets', message.requestId);
 
+  // Only a start asks: updates and stops belong to a follow already accepted.
+  const asks =
+    (message.mode === 'summon' || message.mode === 'follow') &&
+    state.settings?.navigationAutoAccept === false;
   const event: MeetRealtimeServerMessage = {
     type: 'navigation',
     mode: message.mode,
@@ -88,7 +86,11 @@ export function applyRoomNavigation(
     (message.mode === 'follow' || message.mode === 'follow.update')
       ? { layout: message.layout }
       : {}),
-    forced,
+    ...(message.placement && message.mode === 'summon'
+      ? { placement: message.placement }
+      : {}),
+    forced: true,
+    ...(asks ? { ask: true } : {}),
     createdAt: now,
   };
   // Both pacing maps keep only people still in the room.

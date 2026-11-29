@@ -86,6 +86,13 @@ export const MEET_NAVIGATION_MODES = [
 ] as const;
 export type MeetNavigationMode = (typeof MEET_NAVIGATION_MODES)[number];
 export const MEET_NAVIGATION_MAX_TARGETS = 200;
+/**
+ * How a Summon into an activity lands: alone on the stage, or next to what
+ * the person already has open (the default).
+ */
+export const MEET_NAVIGATION_PLACEMENTS = ['only', 'alongside'] as const;
+export type MeetNavigationPlacement =
+  (typeof MEET_NAVIGATION_PLACEMENTS)[number];
 
 const navigationRequestSchema = z
   .object({
@@ -99,6 +106,8 @@ const navigationRequestSchema = z
     view: meetRoomViewSchema.optional(),
     /** The leader's stage arrangement; Follow mirrors it, Summon ignores it. */
     layout: meetStageLayoutSnapshotSchema.optional(),
+    /** Summon only: show the activity alone or alongside what is open. */
+    placement: z.enum(MEET_NAVIGATION_PLACEMENTS).optional(),
   })
   .refine((message) => message.mode === 'follow.stop' || !!message.view, {
     message: 'view is required',
@@ -355,8 +364,18 @@ export type MeetRealtimeServerMessage =
       view?: MeetRoomView;
       /** The leader's stage arrangement on `follow` and `follow.update`. */
       layout?: MeetStageLayoutSnapshot;
-      /** Hosts and co-hosts move people directly; others ask for consent. */
+      /**
+       * Always true for an accepted request: only hosts and co-hosts may
+       * send one, and they may open activities for the people they move.
+       */
       forced: boolean;
+      /**
+       * The room asks people to accept a Summon or a Follow before it moves
+       * them (`navigationAutoAccept` off). Absent means move at once.
+       */
+      ask?: boolean;
+      /** Summon only: show the activity alone or alongside what is open. */
+      placement?: MeetNavigationPlacement;
       createdAt: string;
       /** Set on the reply to `activity.close`, so the host knows it landed. */
       requestId?: string;

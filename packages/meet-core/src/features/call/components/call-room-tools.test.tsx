@@ -194,24 +194,24 @@ it('sets activity visibility from the settings section', () => {
   expect(onMode).toHaveBeenCalledWith('everyone');
 });
 
-it('lets managers turn participant Follow and Summon off', () => {
-  const onParticipantNavigation = vi.fn();
+it('lets managers make Follow & Summon ask people first', () => {
+  const onNavigationAutoAccept = vi.fn();
   render(
     <Intl>
       <CallActivitySettings
         mode="hosts"
         onMode={noAction}
-        participantNavigation
-        onParticipantNavigation={onParticipantNavigation}
+        navigationAutoAccept
+        onNavigationAutoAccept={onNavigationAutoAccept}
       />
     </Intl>
   );
   fireEvent.click(
     screen.getByRole('switch', {
       name: new RegExp(
-        messages.meet.call.activities_settings.participant_navigation
+        messages.meet.call.activities_settings.navigation_auto_accept
       ),
     })
   );
-  expect(onParticipantNavigation).toHaveBeenCalledWith(false);
+  expect(onNavigationAutoAccept).toHaveBeenCalledWith(false);
 });

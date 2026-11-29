@@ -344,17 +344,13 @@ it('ignores a request while there is nothing to show and registers once there is
 function activityNavigation(allowed: boolean) {
   return {
     allowed,
-    canManage: allowed,
-    leading: null,
     others: [{ userId: 'peer', displayName: 'Peer' }],
-    paused: false,
     reveal: vi.fn(),
-    summon: vi.fn(),
-    openFollow: vi.fn(),
-    openSummon: vi.fn(),
-    stopLeading: vi.fn(),
-  };
+    openPanel: vi.fn(),
+  } satisfies ActivityNavigation;
 }
+
+const followSummon = (label: string) => `Follow & Summon for ${label}`;
 
 it('opens an activity locally with one primary button', () => {
   const navigation = activityNavigation(true);
@@ -365,26 +361,34 @@ it('opens an activity locally with one primary button', () => {
   expect(buttons).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name, exact: true }));
   expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
-  expect(navigation.summon).not.toHaveBeenCalled();
+  expect(navigation.openPanel).not.toHaveBeenCalled();
 });
 
-it('shows Bring everyone in the split menu and summons the selected activity', () => {
+it('opens Follow & Summon with the activity after closing Activities', async () => {
   const navigation = activityNavigation(true);
   renderMenu({ navigation });
-  open();
-  fireEvent.keyDown(
-    screen.getByRole('button', { name: `More ways to open ${pollsLabel}` }),
-    { key: 'Enter' }
-  );
-  fireEvent.click(screen.getByRole('menuitem', { name: a.bring_everyone }));
-  expect(navigation.summon).toHaveBeenCalledWith('everyone', {
-    surface: 'tool',
-    toolId: 'polls',
+  const trigger = screen.getByRole('button', { name: a.button });
+  navigation.openPanel.mockImplementation((_view, origin) => {
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(origin).toBe(trigger);
   });
+  open();
+  // One entry per activity: no separate Bring everyone, Choose people, Follow.
+  expect(screen.queryByRole('menuitem')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: followSummon(pollsLabel) })
+  );
+  await waitFor(() =>
+    expect(navigation.openPanel).toHaveBeenCalledWith(
+      { surface: 'tool', toolId: 'polls' },
+      trigger
+    )
+  );
   expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
 });
 
-it('offers Bring everyone for the Tuturuuu Whiteboard', () => {
+it('offers Follow & Summon for the Tuturuuu Whiteboard', async () => {
   const navigation = activityNavigation(true);
   const action = { active: false, toggle: vi.fn() };
   const boardLabel = messages.meet.collaboration.board;
@@ -393,154 +397,32 @@ it('offers Bring everyone for the Tuturuuu Whiteboard', () => {
     collaboration: { programming: action, document: action, board: action },
   });
   open();
-  fireEvent.keyDown(
-    screen.getByRole('button', { name: `More ways to open ${boardLabel}` }),
-    { key: 'Enter' }
+  fireEvent.click(
+    screen.getByRole('button', { name: followSummon(boardLabel) })
   );
-  fireEvent.click(screen.getByRole('menuitem', { name: a.bring_everyone }));
-  expect(navigation.summon).toHaveBeenCalledWith('everyone', {
-    surface: 'board',
-  });
+  await waitFor(() =>
+    expect(navigation.openPanel).toHaveBeenCalledWith(
+      { surface: 'board' },
+      expect.anything()
+    )
+  );
   expect(navigation.reveal).toHaveBeenCalledWith('board');
 });
 
-it('keeps local Open available when the room disallows navigation', () => {
-  const navigation = activityNavigation(false);
-  renderMenu({ navigation });
-  open();
-
-  expect(
-    screen.queryByRole('button', { name: /^More ways to open/ })
-  ).toBeNull();
-  expect(screen.queryByRole('menuitem', { name: a.bring_everyone })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: `Open ${pollsLabel}` }));
-  expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
-  expect(navigation.summon).not.toHaveBeenCalled();
-});
-
-const showPollOptions = () => {
-  const options = screen.getByRole('button', {
-    name: `More ways to open ${pollsLabel}`,
-  });
-  options.focus();
-  fireEvent.keyDown(options, { key: 'Enter' });
-  return options;
-};
-
-it('closes Activities and returns focus to its trigger before opening Follow', async () => {
-  const navigation = activityNavigation(true);
-  renderMenu({ navigation });
-  const trigger = screen.getByRole('button', { name: a.button });
-  navigation.openFollow.mockImplementation((origin) => {
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    expect(origin).toBe(trigger);
-  });
-  open();
-  showPollOptions();
-  fireEvent.click(
-    screen.getByRole('menuitem', { name: messages.meet.call.follow.button })
-  );
-  await waitFor(() => expect(navigation.openFollow).toHaveBeenCalledOnce());
-  expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
-});
-
-it('stops leading without launching an activity or closing Activities', async () => {
-  const navigation = {
-    ...activityNavigation(true),
-    leading: { targets: 'everyone', count: 1 },
-  } satisfies ActivityNavigation;
-  renderMenu({ navigation });
-  open();
-  const activities = screen.getByRole('dialog');
-  const options = showPollOptions();
-  const stop = within(screen.getByRole('menu')).getByRole('menuitem', {
-    name: messages.meet.call.follow.stop,
-  });
-  stop.focus();
-  expect(document.activeElement).toBe(stop);
-  fireEvent.click(stop);
-  await waitFor(() => expect(document.activeElement).toBe(options));
-  expect(navigation.stopLeading).toHaveBeenCalledOnce();
-  expect(navigation.openFollow).not.toHaveBeenCalled();
-  expect(navigation.reveal).not.toHaveBeenCalled();
-  expect(dialog()).toBe(activities);
-  expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
-});
-
-it('keeps activity options closed when room navigation is restored', () => {
-  const navigation = activityNavigation(true);
-  const view = (allowed: boolean) => (
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <NuqsTestingAdapter>
-        <ActivitiesMenu
-          tools={[polls]}
-          openToolIds={[]}
-          onTool={vi.fn()}
-          navigation={{ ...navigation, allowed }}
-        />
-      </NuqsTestingAdapter>
-    </NextIntlClientProvider>
-  );
-  const { rerender } = render(view(true));
-  open();
-  showPollOptions();
-  expect(screen.getByRole('menu')).toBeTruthy();
-
-  rerender(view(false));
-  const optionsName = `More ways to open ${pollsLabel}`;
-  expect(screen.queryByRole('button', { name: optionsName })).toBeNull();
-  expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
-
-  rerender(view(true));
-  const options = screen.getByRole('button', { name: optionsName });
-  expect(options.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
-  showPollOptions();
-  expect(screen.getByRole('menu')).toBeTruthy();
-});
-
-it('opens targeted Summon with the selected activity after closing Activities', async () => {
-  const navigation = activityNavigation(true);
-  renderMenu({ navigation });
-  const trigger = screen.getByRole('button', { name: a.button });
-  open();
-  showPollOptions();
-  fireEvent.click(screen.getByRole('menuitem', { name: a.choose_people }));
-  await waitFor(() =>
-    expect(navigation.openSummon).toHaveBeenCalledWith(
-      { surface: 'tool', toolId: 'polls' },
-      trigger
-    )
-  );
-  expect(dialog()).toBeNull();
-  expect(navigation.summon).not.toHaveBeenCalled();
-});
-
 it.each([
-  { paused: false, others: [], reason: messages.meet.call.navigation.alone },
-  {
-    paused: true,
-    others: [{ userId: 'peer', displayName: 'Peer' }],
-    reason: messages.meet.call.navigation.rate_limited,
-  },
+  { allowed: false, others: [{ userId: 'peer', displayName: 'Peer' }] },
+  { allowed: true, others: [] },
 ])(
-  'describes disabled room actions with "$reason"',
-  ({ paused, others, reason }) => {
-    renderMenu({ navigation: { ...activityNavigation(true), paused, others } });
+  'keeps only local Open for attendees and hosts alone (allowed: $allowed)',
+  ({ allowed, others }) => {
+    const navigation = { ...activityNavigation(allowed), others };
+    renderMenu({ navigation });
     open();
-    showPollOptions();
-    for (const label of [
-      a.bring_everyone,
-      a.choose_people,
-      messages.meet.call.follow.button,
-    ]) {
-      const item = screen.getByRole('menuitem', { name: label });
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      const description = item.getAttribute('aria-describedby');
-      expect(document.getElementById(description ?? '')?.textContent).toBe(
-        reason
-      );
-    }
+    expect(
+      screen.queryByRole('button', { name: /^Follow & Summon for/ })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: `Open ${pollsLabel}` }));
+    expect(navigation.reveal).toHaveBeenCalledWith('tool:polls');
+    expect(navigation.openPanel).not.toHaveBeenCalled();
   }
 );

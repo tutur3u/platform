@@ -101,6 +101,49 @@ it('opens a summoned activity beside what is open and keeps the chat drawer', ()
   });
 });
 
+it('shows a summoned activity alone for the "only" placement and restores on back', () => {
+  act(() => {
+    stage.open('programming');
+    stage.open('document');
+  });
+  const next = surfaceFromView({ surface: 'tool', toolId: 'live-qa' }, 'chat');
+  let result: ReturnType<Options['apply']>;
+  act(() => {
+    result = navigation().apply(next, {
+      forced: true,
+      placement: 'only',
+      source,
+    });
+  });
+  expect(stage.openIds).toEqual(['tool:live-qa']);
+  expect(stage.focused).toBe('tool:live-qa');
+  act(() => result?.back?.());
+  expect(stage.openIds).toEqual(['programming', 'document']);
+});
+
+it('keeps the person’s own arrangement while following and restores it on return', () => {
+  act(() => stage.open('programming'));
+  act(() => navigation().onFollowStart?.());
+  act(() => {
+    navigation().apply(surfaceFromView({ surface: 'document' }, 'chat'), {
+      forced: true,
+      layout: {
+        root: {
+          kind: 'pane',
+          id: 'p1',
+          tabs: ['document'],
+          active: 'document',
+        },
+        focusedPaneId: 'p1',
+        maximizedPaneId: null,
+      },
+    });
+  });
+  expect(stage.openIds).toEqual(['document']);
+  act(() => navigation().onReturn?.());
+  expect(stage.openIds).toEqual(['programming']);
+});
+
 it('focuses the pane that already has a summoned activity, even as a hidden tab', () => {
   act(() => {
     for (const id of ['a', 'b', 'c', 'tool:live-qa', 'd']) stage.open(id);
@@ -183,4 +226,39 @@ it('lets a guest follow onto the Tuturuuu Whiteboard only when allowed', () => {
   expect(canMirrorActivity('programming', guest, true, true)).toBe(false);
   expect(canMirrorActivity('document', guest, true, true)).toBe(false);
   expect(canMirrorActivity('whiteboard', guest, false)).toBe(true);
+});
+
+it('hands Summon placements to a shared activity opener when one is given', () => {
+  cleanup();
+  const openActivity = vi.fn();
+  function WithOpener() {
+    stage = useStageLayout({
+      accountId: 'u',
+      meetingId: 'm',
+      isAvailable: () => true,
+      tier: 'desktop',
+    });
+    useStageNavigation({
+      room: {} as Options['room'],
+      stage,
+      drawer: null,
+      onDrawer,
+      onBroughtIn,
+      openActivity,
+      access: { browse: true, account: true, tools: true, toolIds: [] },
+    });
+    return null;
+  }
+  render(<WithOpener />);
+  const next = surfaceFromView({ surface: 'tool', toolId: 'polls' }, null);
+  act(() => {
+    navigation().apply(next, { forced: true, placement: 'only', source });
+  });
+  act(() => {
+    navigation().apply(next, { forced: true, source });
+  });
+  expect(openActivity.mock.calls).toEqual([
+    [{ id: 'tool:polls', placement: 'only' }],
+    [{ id: 'tool:polls', placement: 'alongside' }],
+  ]);
 });

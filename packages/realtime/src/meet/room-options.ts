@@ -26,8 +26,11 @@ const mediaSettings = {
     .optional(),
 };
 const advancedTools = z.enum(['hosts', 'showcase', 'everyone']).optional();
-/** Off: only hosts and co-hosts may send Follow and Summon requests. Unset means on. */
-const participantNavigation = z.boolean().optional();
+/**
+ * Follow & Summon from hosts and co-hosts move people at once (unset or on);
+ * off asks each person to accept first. Only hosts and co-hosts ever send them.
+ */
+const navigationAutoAccept = z.boolean().optional();
 /**
  * The registered tool (`tool:<id>`) that opens for everyone who joins. Null
  * clears it; hosts and co-hosts set it.
@@ -43,7 +46,7 @@ export const meetRoomSettingsPatchSchema = z.object({
   ...mediaSettings,
   transport: z.enum(['media', 'presence']).optional(),
   advancedTools,
-  participantNavigation,
+  navigationAutoAccept,
   defaultActivity,
   ...meetJoinQrPatchSettings,
   eventMode: z
@@ -70,7 +73,7 @@ export const meetRoomSettingsSchema = z.object({
   ...mediaSettings,
   transport: z.enum(['media', 'presence']).default('media').optional(),
   advancedTools,
-  participantNavigation,
+  navigationAutoAccept,
   defaultActivity,
   ...meetJoinQrSettings,
   eventModeExpiresAt: z.number().int().positive().optional(),

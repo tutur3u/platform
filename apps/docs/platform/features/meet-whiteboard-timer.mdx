@@ -40,12 +40,10 @@ panes is titled **Whiteboard** with the pen icon.
 **Exceptions.**
 
 - The Tuturuuu Whiteboard has its own room view (`board`), so its entry offers
-  **Bring everyone** and **Choose people** like the other activities, and
-  Summon or Follow from the people panel while the board is focused brings
-  people to the board. A host's
-  Summon opens it for members without room tools and for guests the guest
-  switch admits; an invitation from someone else opens it only for people who
-  may already browse the room's activities. A client older than the `board`
+  **Follow & Summon** like the other activities, and Present or Summon from
+  the Follow & Summon panel while the board is focused brings people to the
+  board. A host's or co-host's Summon opens it for members without room tools
+  and for guests the guest switch admits. A client older than the `board`
   view does not ignore such a Summon: a forced board Summon moves an older
   member to the stage until they refresh.
 - Opening the Whiteboard shows the boards linked to the meeting. The host links
@@ -354,7 +352,7 @@ Under `packages/meet-core/src/features/call`:
 - `components/activities-menu-merged.test.tsx`: the Activities menu with and
   without `MEET_UX_V2`, no "saved" wording, and the host and member catalogs
   both opening the Tuturuuu Whiteboard.
-- `components/activities-dialog.test.tsx`: Bring everyone on the Tuturuuu
+- `components/activities-dialog.test.tsx`: Follow & Summon on the Tuturuuu
   Whiteboard entry.
 - `components/room-navigation-policy.test.ts` and
   `stage-layout/availability.test.ts`: the `board` room view and who it opens

@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { useRoomRecording } from '../hooks/use-room-recording';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
-import type { RoomNavigation } from '../hooks/use-room-navigation';
 import { managesJoinQr, roomKeepsJoinQr } from '../hooks/use-stage-join-qr';
 import type { MeetRoomController } from '../lib/room-controller';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
@@ -29,6 +28,7 @@ import {
 } from './call-settings-link';
 import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlSwitchRow } from './control-bar';
+import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrSwitch } from './join-qr-controls';
 import { useRoomNavigationControls } from './room-navigation-controls';
 
@@ -39,7 +39,7 @@ type Toggle = { active: boolean; toggle: () => void };
  * Quiet label of where this person is, shown left of the root controls. It is
  * text only: the surface's own header already carries its icon.
  */
-function SurfaceContext({ nav }: { nav: RoomNavigation }) {
+function SurfaceContext({ nav }: { nav: FollowSummonNavigation }) {
   const t = useTranslations('meet.call.navigation');
   if (nav.onStage) return null;
   return (
@@ -52,7 +52,7 @@ function SurfaceContext({ nav }: { nav: RoomNavigation }) {
 /**
  * The call's root bar with everything it opens: reactions, Activities (with
  * the room timer and Room activities pages), the More menu with Transcript,
- * Follow, Summon and Settings, and the dialogs those rows launch.
+ * Follow & Summon and Settings, and the dialogs those rows launch.
  */
 export function CallControlDock({
   meetingId,
@@ -119,7 +119,7 @@ export function CallControlDock({
   penBoardFirst?: boolean;
   layout: CallLayout;
   setLayout: (layout: CallLayout) => void;
-  nav: RoomNavigation;
+  nav: FollowSummonNavigation;
   revealActivity?: (activityId: string) => void;
   /** Present for people allowed to read the transcript and notes. */
   transcript?: Toggle;
@@ -159,8 +159,7 @@ export function CallControlDock({
         revealActivity
           ? {
               ...nav,
-              openFollow: navControls.openFollow,
-              openSummon: navControls.openSummon,
+              openPanel: navControls.open,
               reveal: revealActivity,
             }
           : undefined
@@ -191,7 +190,7 @@ export function CallControlDock({
         activePanel={panel}
         activities={activitiesMenu}
         reactions={<CallReactionsMenu react={room.react} />}
-        navigation={nav.allowed ? navControls.menu : undefined}
+        navigation={navControls.menu}
         onOpenSettings={
           settingsLinked ? () => settingsDialog.setOpen(true) : undefined
         }

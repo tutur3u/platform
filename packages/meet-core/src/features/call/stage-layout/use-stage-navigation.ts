@@ -1,6 +1,9 @@
 'use client';
 
-import type { MeetStageLayoutSnapshot } from '@tuturuuu/realtime/meet';
+import type {
+  MeetNavigationPlacement,
+  MeetStageLayoutSnapshot,
+} from '@tuturuuu/realtime/meet';
 import { useLayoutEffect, useRef } from 'react';
 import {
   canOpenRoomView,
@@ -36,6 +39,26 @@ export function canMirrorActivity(
   return !view || canOpenRoomView(view, allowed, forced);
 }
 
+/**
+ * Opens an activity for a Summon: `only` shows it alone on the stage,
+ * `alongside` next to what is open. This is the integration point for the
+ * shared `openActivity({ id, placement })` helper of activity persistence;
+ * until a caller passes it, the stage's own layout model implements it.
+ */
+export type OpenActivity = (request: {
+  id: string;
+  placement: MeetNavigationPlacement;
+}) => void;
+
+/** The arrangement that shows one activity alone, in a single pane. */
+export function soloLayout(id: string): MeetStageLayoutSnapshot {
+  return {
+    root: { kind: 'pane', id: 'p1', tabs: [id], active: id },
+    focusedPaneId: 'p1',
+    maximizedPaneId: null,
+  };
+}
+
 export type ActivityNavigation = {
   id: string;
   leader: string;
@@ -46,7 +69,7 @@ export type ActivityNavigation = {
 );
 
 /**
- * Follow and Summon over the stage. A leader shares the activity in their
+ * Follow & Summon over the stage. A leader shares the activity in their
  * focused pane and their whole arrangement. Following mirrors that
  * arrangement (open activities, panes, sizes, focus and a maximized pane)
  * and locks the person's own rearranging until they leave follow mode. A
@@ -61,6 +84,7 @@ export function useStageNavigation({
   onBroughtIn,
   onSummoned,
   onNavigate,
+  openActivity,
   access,
   guestBoard = false,
 }: {
@@ -68,6 +92,7 @@ export function useStageNavigation({
   stage: Pick<
     StageLayoutController,
     | 'focused'
+    | 'openIds'
     | 'open'
     | 'close'
     | 'isOpen'
@@ -83,6 +108,8 @@ export function useStageNavigation({
   /** A host or co-host opened this tool for the person; it is theirs this session. */
   onSummoned?: (activityId: string) => void;
   onNavigate?: (navigation: ActivityNavigation) => void;
+  /** Shared activity opener; the stage's own layout model when absent. */
+  openActivity?: OpenActivity;
   access: Parameters<typeof useRoomNavigation>[0]['access'];
   /** A guest may follow a leader onto the Tuturuuu Whiteboard. */
   guestBoard?: boolean;
@@ -128,17 +155,33 @@ export function useStageNavigation({
     }
     return stage.mirror(layout, keep);
   };
+  const openFor: OpenActivity =
+    openActivity ??
+    (({ id, placement }) =>
+      placement === 'only'
+        ? latest.current.mirror(soloLayout(id), () => true)
+        : latest.current.bring(id));
+  // The person's own arrangement from before following, to return to.
+  const ownLayout = useRef<MeetStageLayoutSnapshot | null>(null);
   const navigation = useRoomNavigation({
     room,
     surface,
     layout: stage.snapshot,
+    onFollowStart: () => {
+      ownLayout.current = latest.current.snapshot;
+    },
+    onReturn: () => {
+      const own = ownLayout.current;
+      ownLayout.current = null;
+      if (own) latest.current.mirror(own, () => true);
+    },
     onCloseActivity: (view) => {
       const id = activityOfView(view);
       if (!id || !latest.current.isOpen(id)) return false;
       latest.current.close(id, { force: true });
       return true;
     },
-    apply: (next, { forced, layout, source }) => {
+    apply: (next, { forced, layout, placement, source }) => {
       const before = focusedActivity.current;
       const notify = (activityId: string) => {
         if (!source || (source.kind === 'follow' && activityId === before))
@@ -178,9 +221,23 @@ export function useStageNavigation({
         // Going back returns to the activity the person was in, and closes
         // the one they were brought to if it was not open before.
         const brought = !stage.isOpen(target);
+        if (placement === 'only') {
+          const own = stage.snapshot;
+          openFor({ id: target, placement });
+          focusedActivity.current = target;
+          notify(target);
+          return {
+            back: () => {
+              // Only undo while the person is still on what they were shown.
+              if (latest.current.focused !== target) return;
+              onDrawerRef.current(drawerBefore);
+              latest.current.mirror(own, () => true);
+            },
+          };
+        }
         // Being brought somewhere is not the person's own edit, so it lands
         // even while follow mode still locks the stage.
-        stage.bring(target);
+        openFor({ id: target, placement: 'alongside' });
         focusedActivity.current = target;
         notify(target);
         return {
@@ -213,6 +270,8 @@ export function useStageNavigation({
   useLayoutEffect(() => setLocked(following), [following, setLocked]);
   return {
     ...navigation,
+    /** Activities open on this person's stage, as Summon destinations. */
+    openActivityIds: stage.openIds,
     closeActivityForEveryone: (activityId: string) => {
       const view = viewOfActivity(activityId);
       if (!view) return;

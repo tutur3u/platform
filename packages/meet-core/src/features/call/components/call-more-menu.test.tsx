@@ -60,9 +60,18 @@ afterEach(() => {
 function nav(others: number): RoomNavigation {
   return {
     allowed: true,
+    autoAccept: true,
+    autoFollow: true,
     canManage: true,
+    follow: vi.fn(),
+    followers: [],
     following: null,
+    groups: [],
     leading: null,
+    presenter: null,
+    selfUserId: 'self',
+    setAutoAccept: vi.fn(),
+    setAutoFollow: vi.fn(),
     onStage: true,
     others: Array.from({ length: others }, (_, index) => ({
       userId: `user-${index}`,
@@ -148,32 +157,25 @@ const openMore = () =>
 const menu = () =>
   within(screen.getByRole('dialog', { name: call.more_actions }));
 
-const description = (element: HTMLElement) =>
-  document.getElementById(element.getAttribute('aria-describedby') ?? '')
-    ?.textContent;
+const title = call.follow.title;
 
-it('moves Follow and Summon into More under Guide the room with their hints', () => {
+it('offers one Follow & Summon entry in More that opens one panel', () => {
   renderDock({});
-  expect(screen.queryByRole('button', { name: call.follow.button })).toBeNull();
+  expect(screen.queryByRole('button', { name: title })).toBeNull();
   openMore();
-  expect(menu().getByText(call.navigation.guide)).toBeTruthy();
-  const follow = menu().getByRole('button', { name: call.follow.button });
-  const summon = menu().getByRole('button', { name: call.summon.button });
-  expect(description(follow)).toBe(call.navigation.follow_hint_host);
-  expect(description(summon)).toBe(call.navigation.summon_hint_host);
-  expect(menu().queryByText(call.activities.hint)).toBeNull();
-  fireEvent.click(follow);
-  expect(screen.getByRole('dialog', { name: call.follow.button })).toBeTruthy();
+  expect(menu().getAllByRole('button', { name: title })).toHaveLength(1);
+  // The old separate rows and their label are gone.
+  expect(menu().queryByText('Guide the room')).toBeNull();
+  expect(menu().queryByRole('button', { name: 'Summon' })).toBeNull();
+  fireEvent.click(menu().getByRole('button', { name: title }));
+  const panel = within(screen.getByRole('dialog', { name: title }));
+  // Leading the room and a one-off Summon share the people picker.
+  expect(panel.getByRole('button', { name: 'Present' })).toBeTruthy();
+  expect(panel.getByRole('button', { name: 'Summon' })).toBeTruthy();
+  expect(panel.getByLabelText(call.navigation.auto_accept)).toBeTruthy();
 });
 
-it('keeps Follow and Summon in More with the activity split controls enabled', () => {
-  renderDock({ revealActivity: vi.fn() });
-  openMore();
-  expect(menu().getByRole('button', { name: call.follow.button })).toBeTruthy();
-  expect(menu().getByRole('button', { name: call.summon.button })).toBeTruthy();
-});
-
-it('moves keyboard focus into Follow and back to the Activities trigger', async () => {
+it('opens the same panel from an activity and returns focus to Activities', async () => {
   renderDock({
     revealActivity: vi.fn(),
     tools: {
@@ -184,45 +186,50 @@ it('moves keyboard focus into Follow and back to the Activities trigger', async 
   });
   const trigger = screen.getByRole('button', { name: call.activities.button });
   fireEvent.click(trigger);
-  const options = screen.getByRole('button', {
-    name: `More ways to open ${call.polls.title}`,
+  const entry = screen.getByRole('button', {
+    name: `Follow & Summon for ${call.polls.title}`,
   });
-  options.focus();
-  fireEvent.keyDown(options, { key: 'Enter' });
-  fireEvent.click(screen.getByRole('menuitem', { name: call.follow.button }));
+  // One entry per activity; the old three-row menu is gone.
+  expect(screen.queryByRole('menuitem')).toBeNull();
+  fireEvent.click(entry);
 
-  const follow = await screen.findByRole('dialog', {
-    name: call.follow.button,
-  });
-  expect(follow.contains(document.activeElement)).toBe(true);
-  fireEvent.keyDown(follow, { key: 'Escape' });
+  const panel = await screen.findByRole('dialog', { name: title });
+  expect(panel.contains(document.activeElement)).toBe(true);
+  // The activity is the Summon destination, shown alone or alongside.
+  expect(within(panel).getByText(call.summon.only)).toBeTruthy();
+  expect(within(panel).getByText(call.summon.alongside)).toBeTruthy();
+  fireEvent.keyDown(panel, { key: 'Escape' });
   await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-it('keeps Follow and Summon visible but disabled with the reason when alone', () => {
+it('tells a host alone in the call that Follow & Summon need someone else', () => {
   renderDock({ nav: nav(0) });
   openMore();
-  const follow = menu().getByRole('button', {
-    name: call.follow.button,
-  });
-  const summon = menu().getByRole('button', { name: call.summon.button });
-  for (const row of [follow, summon]) {
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(description(row)).toBe(call.navigation.alone);
-  }
-  fireEvent.click(follow);
-  expect(screen.queryByRole('dialog', { name: call.follow.button })).toBeNull();
+  fireEvent.click(menu().getByRole('button', { name: title }));
+  const panel = within(screen.getByRole('dialog', { name: title }));
+  expect(panel.getByText(call.navigation.alone)).toBeTruthy();
+  expect(panel.queryByRole('button', { name: 'Present' })).toBeNull();
 });
 
-it('words the hints as invitations for people who cannot move others', () => {
-  renderDock({ nav: { ...nav(2), canManage: false } as RoomNavigation });
+it('shows attendees whom they follow, the way back and auto-follow', () => {
+  const stopFollowing = vi.fn();
+  renderDock({
+    nav: {
+      ...nav(2),
+      allowed: false,
+      canManage: false,
+      following: { leaderId: 'user-0', name: 'Lan' },
+      stopFollowing,
+    } as unknown as RoomNavigation,
+  });
   openMore();
-  expect(
-    description(menu().getByRole('button', { name: call.follow.button }))
-  ).toBe(call.navigation.follow_hint);
-  expect(
-    description(menu().getByRole('button', { name: call.summon.button }))
-  ).toBe(call.navigation.summon_hint);
+  fireEvent.click(menu().getByRole('button', { name: title }));
+  const panel = within(screen.getByRole('dialog', { name: title }));
+  expect(panel.getByText("You're following Lan")).toBeTruthy();
+  expect(panel.queryByRole('button', { name: 'Present' })).toBeNull();
+  expect(panel.getByLabelText(call.follow.auto)).toBeTruthy();
+  fireEvent.click(panel.getByRole('button', { name: call.follow.return }));
+  expect(stopFollowing).toHaveBeenCalledOnce();
 });
 
 it('adds no live shortcut rows to More while nothing is live', () => {

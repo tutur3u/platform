@@ -81,8 +81,8 @@ export function CallSettings({
   activities?: {
     mode?: RoomToolsMode;
     onMode: (mode: RoomToolsMode) => void;
-    participantNavigation?: boolean;
-    onParticipantNavigation: (enabled: boolean) => void;
+    navigationAutoAccept?: boolean;
+    onNavigationAutoAccept: (enabled: boolean) => void;
     defaultActivity?: string | null;
     onDefaultActivity?: (activityId: string | null) => void;
   };
@@ -339,8 +339,8 @@ export function CallSettings({
           <CallActivitySettings
             mode={activities.mode}
             onMode={activities.onMode}
-            participantNavigation={activities.participantNavigation}
-            onParticipantNavigation={activities.onParticipantNavigation}
+            navigationAutoAccept={activities.navigationAutoAccept}
+            onNavigationAutoAccept={activities.onNavigationAutoAccept}
             defaultActivity={activities.defaultActivity}
             onDefaultActivity={activities.onDefaultActivity}
           />

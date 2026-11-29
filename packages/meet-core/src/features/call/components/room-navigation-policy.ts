@@ -1,5 +1,6 @@
 import type {
   MeetNavigationMode,
+  MeetNavigationPlacement,
   MeetRoomView,
   MeetStageLayoutSnapshot,
 } from '@tuturuuu/realtime/meet';
@@ -22,7 +23,12 @@ export interface NavigationEvent {
   view?: MeetRoomView;
   /** The leader's stage arrangement, which Follow mirrors. */
   layout?: MeetStageLayoutSnapshot;
+  /** A host or co-host sent it, so it may open what they bring people to. */
   forced: boolean;
+  /** The room asks people to accept before moving (`navigationAutoAccept` off). */
+  ask?: boolean;
+  /** Summon only: show the activity alone or alongside what is open. */
+  placement?: MeetNavigationPlacement;
 }
 
 export type NavigationTargets = 'everyone' | string[];
@@ -113,8 +119,12 @@ export function canOpenRoomView(
 
 export type NavigationDecision =
   | { kind: 'ignore' }
-  | { kind: 'navigate'; view: MeetRoomView }
-  | { kind: 'invite'; view: MeetRoomView }
+  | {
+      kind: 'navigate';
+      view: MeetRoomView;
+      placement?: MeetNavigationPlacement;
+    }
+  | { kind: 'invite'; view: MeetRoomView; placement?: MeetNavigationPlacement }
   | { kind: 'blocked'; view: MeetRoomView }
   | {
       kind: 'follow-start';
@@ -151,7 +161,9 @@ export function followUpdateDelay(lastSentAt: number, now: number) {
 
 /**
  * One incoming navigation event, decided against what this person is doing.
- * Forced events come from hosts and co-hosts; everyone else needs consent.
+ * Only hosts and co-hosts reach anyone (`forced`). A Summon moves people at
+ * once unless the room asks first; a Follow start also asks when this person
+ * turned auto-follow off. Anything not forced, as from an older client, asks.
  */
 export function decideNavigation(
   event: NavigationEvent,
@@ -159,17 +171,23 @@ export function decideNavigation(
     selfUserId: string | null;
     following: string | null;
     canOpen: (view: MeetRoomView, forced: boolean) => boolean;
+    /** This person's own choice; unset means follow presenters at once. */
+    autoFollow?: boolean;
   }
 ): NavigationDecision {
   if (event.from === context.selfUserId) return { kind: 'ignore' };
+  const asks = !!event.ask || !event.forced;
   switch (event.mode) {
-    case 'summon':
-      if (!event.view) return { kind: 'ignore' };
-      if (!context.canOpen(event.view, event.forced))
-        return { kind: 'blocked', view: event.view };
-      return event.forced
-        ? { kind: 'navigate', view: event.view }
-        : { kind: 'invite', view: event.view };
+    case 'summon': {
+      const { view, placement } = event;
+      if (!view) return { kind: 'ignore' };
+      if (!context.canOpen(view, event.forced))
+        return { kind: 'blocked', view };
+      const where = placement ? { placement } : {};
+      return asks
+        ? { kind: 'invite', view, ...where }
+        : { kind: 'navigate', view, ...where };
+    }
     case 'follow': {
       const { view, layout } = event;
       // A repeated start from the leader already followed brings their
@@ -178,9 +196,9 @@ export function decideNavigation(
         return view && (layout || context.canOpen(view, event.forced))
           ? { kind: 'follow-apply', view, layout }
           : { kind: 'ignore' };
-      return event.forced
-        ? { kind: 'follow-start', leaderId: event.from, view, layout }
-        : { kind: 'follow-invite', leaderId: event.from, view, layout };
+      return asks || context.autoFollow === false
+        ? { kind: 'follow-invite', leaderId: event.from, view, layout }
+        : { kind: 'follow-start', leaderId: event.from, view, layout };
     }
     case 'follow.update':
       if (context.following !== event.from || !event.view)
@@ -191,7 +209,7 @@ export function decideNavigation(
         ? { kind: 'follow-apply', view: event.view, layout: event.layout }
         : { kind: 'blocked', view: event.view };
     case 'follow.stop':
-      // Not following yet: the leader withdrew an invitation still on screen.
+      // Not following (declined or broke away): the presenter stopped anyway.
       return context.following === event.from
         ? { kind: 'follow-end', leaderId: event.from }
         : { kind: 'follow-withdrawn', leaderId: event.from };

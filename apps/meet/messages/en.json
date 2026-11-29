@@ -4336,11 +4336,8 @@
         "all": "All activities",
         "all_description": "What's live and what you can start",
         "back": "Back to call",
-        "bring_everyone": "Bring everyone",
-        "bring_hint": "Opens for you; Bring everyone moves others",
         "button": "Activities",
         "button_open": "Activities, {count} open",
-        "choose_people": "Choose people…",
         "descriptions": {
           "board": "Draw together on a Tuturuuu Whiteboard that stays saved",
           "breakouts": "Split people into small groups",
@@ -4361,6 +4358,7 @@
           "upskii": "Present a lesson or assessment from Upskii",
           "whiteboard": "Draw and explain on a shared board"
         },
+        "follow_summon_named": "Follow & Summon for {name}",
         "groups": {
           "create": "Create together",
           "engage": "Engage",
@@ -4370,7 +4368,6 @@
           "run": "Run the room"
         },
         "hint": "Opens for you; Summon brings others",
-        "invite_hint": "Opens for you; Bring everyone invites others",
         "merged": {
           "timer": "Class timer",
           "timer_description": "Count down for yourself or the whole room",
@@ -4381,7 +4378,6 @@
         "open_count": "{count} open",
         "open_named": "Open {name}",
         "open_now": "Open now",
-        "open_options": "More ways to open {name}",
         "open_state": "Open",
         "search": "Search activities",
         "settings": "Activities",
@@ -4394,8 +4390,8 @@
         "default_activity": "Open for everyone who joins",
         "default_activity_hint": "People who join see this activity already open. Those already here keep what they have open.",
         "default_activity_none": "None",
-        "participant_navigation": "Let participants summon each other",
-        "participant_navigation_hint": "They always need the other person to accept"
+        "navigation_auto_accept": "Follow & Summon move people at once",
+        "navigation_auto_accept_hint": "Off: people accept first"
       },
       "admission_closed": "The host has stopped new admissions. Ask the host to reopen the room.",
       "admit": "Admit",
@@ -4612,19 +4608,21 @@
       "focus_view": "Focus on screen",
       "follow": {
         "accept": "Follow",
-        "active": "Following you · {count}",
-        "ask": "{name} asks you to follow them",
+        "ask": "{name} is presenting. Follow them?",
+        "auto": "Follow presenters automatically",
         "banner": "Following {name} · {surface}",
-        "button": "Follow",
-        "ended_by_leader": "{name} stopped leading",
-        "ended_manual": "You stopped following {name}",
-        "hint": "They switch whenever you change tools",
-        "leading": "{count, plural, one {# person follows you} other {# people follow you}}",
-        "start": "Start",
-        "started": "You are following {name}",
-        "stop": "Stop",
-        "stop_following": "Stop following",
-        "title": "Ask people to follow you"
+        "ended_by_leader": "{name} stopped presenting",
+        "following": "You're following {name}",
+        "group": "{name} · {count, plural, =0 {no one following} other {# following}}",
+        "presenter": "{name} is presenting",
+        "presenting": "{count, plural, =0 {You're presenting} other {You're presenting · # following}}",
+        "presenting_short": "{count, plural, other {# following}}",
+        "return": "Return to my view",
+        "room_state": "Who is following whom",
+        "start": "{count, plural, =0 {Present} other {Present to #}}",
+        "started": "You're following {name}",
+        "stop_presenting": "Stop presenting",
+        "title": "Follow & Summon"
       },
       "forget_approval": "Require approval next time",
       "forms": {
@@ -5281,19 +5279,15 @@
       "name_verify_failed": "We couldn’t verify this browser. Please try again.",
       "name_verify_prompt": "Complete the check to save your name.",
       "navigation": {
-        "alone": "Follow and Summon need someone else in the call",
+        "alone": "Follow & Summon need someone else in the call",
+        "auto_accept": "Move people without asking",
         "context": "You are in {surface}",
         "everyone": "Everyone",
-        "follow_hint": "People you pick are asked to move with you whenever you change what you have open",
-        "follow_hint_host": "People you pick move with you whenever you change what you have open",
-        "guide": "Guide the room",
         "no_targets": "Those people are no longer in the call",
         "not_now": "Not now",
         "people_count": "{count, plural, one {# person} other {# people}}",
         "rate_limited": "Wait a moment before sending another request",
-        "someone": "Someone",
-        "summon_hint": "Invites the people you pick to what you have open",
-        "summon_hint_host": "Brings the people you pick to what you have open, once"
+        "someone": "Someone"
       },
       "new_meeting": "New meeting",
       "notes_private": "The host has not shared transcript and notes yet.",
@@ -5961,18 +5955,20 @@
       "storage_writes": "Snapshot writes",
       "summarize_prompt": "Summarize this meeting so far.",
       "summon": {
-        "blocked": "{name} invited you to {surface}, but the host has not opened activities to everyone",
+        "alongside": "Alongside",
+        "blocked": "{name} summoned you to {surface}, but it isn't available to you here",
         "brought": "{name} brought you to {surface}",
-        "button": "Summon",
+        "destination": "Summon to",
+        "destination_placeholder": "Choose where to summon",
         "go_back": "Go back",
-        "hint": "They get an invite they can accept",
-        "hint_host": "Hosts move people; others send an invite",
-        "invite": "{name} invites you to {surface}",
+        "invite": "{name} summons you to {surface}",
         "join": "Join",
         "moved": "{count, plural, one {Brought # person here} other {Brought # people here}}",
-        "sent": "{count, plural, one {Invite sent to # person} other {Invites sent to # people}}",
+        "only": "Show only this",
+        "placement": "How it opens",
+        "sent": "{count, plural, one {Asked # person to join} other {Asked # people to join}}",
         "submit": "{count, plural, =0 {Summon} other {Summon #}}",
-        "title": "Bring people to {surface}"
+        "your_view": "Your view · {surface}"
       },
       "surfaces": {
         "board": "Whiteboard",

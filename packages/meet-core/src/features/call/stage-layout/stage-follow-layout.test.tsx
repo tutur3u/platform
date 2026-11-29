@@ -229,25 +229,28 @@ it('keeps activities minimized when Follow only resizes panes', () => {
   expect(presentation.notice).toBeNull();
 });
 
-it('unlocks on leaving follow mode and keeps what was on screen', () => {
+it('unlocks on returning to the person’s own view and stops mirroring', () => {
   const view = render(tree());
+  act(() => stage.open('tool:polls'));
   deliver('follow', sideBySide);
   view.rerender(tree());
+  expect(stage.openIds).toEqual(['programming', 'tool:live-qa']);
   act(() => nav.stopFollowing());
   view.rerender(tree());
   expect(nav.following).toBeNull();
   expect(stage.locked).toBe(false);
-  expect(stage.openIds).toEqual(['programming', 'tool:live-qa']);
-  act(() => stage.resize('s3', 0, 25));
-  expect(splitSizes()).toEqual([25, 75]);
-  // The former leader's changes no longer reach them.
+  // Their own arrangement from before following comes back.
+  expect(stage.openIds).toEqual(['tool:polls']);
+  act(() => stage.open('programming'));
+  expect(stage.openIds).toEqual(['tool:polls', 'programming']);
+  // The presenter's later changes no longer reach them.
   deliver('follow.update', {
-    root: pane('p1', ['tool:polls']),
+    root: pane('p1', ['tool:live-qa']),
     focusedPaneId: 'p1',
     maximizedPaneId: null,
   });
   view.rerender(tree());
-  expect(stage.openIds).toEqual(['programming', 'tool:live-qa']);
+  expect(stage.openIds).toEqual(['tool:polls', 'programming']);
 });
 
 it('switches to a new leader’s arrangement and ignores the old leader', () => {

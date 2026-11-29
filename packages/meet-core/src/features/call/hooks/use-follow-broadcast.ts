@@ -11,12 +11,6 @@ import {
 } from '../components/room-navigation-policy';
 import type { MeetRoomController } from '../lib/room-controller';
 
-/**
- * Gap before a leader who cannot manage participants invites someone who
- * joined after they started leading; the room paces their starts at 5 s.
- */
-export const FOLLOW_INVITE_GAP_MS = 5100;
-
 /** What a leader shares: the surface in focus and the whole arrangement. */
 export const shareKey = (viewKey: string, layout?: MeetStageLayoutSnapshot) =>
   layout ? `${viewKey}|${JSON.stringify(layout)}` : viewKey;
@@ -26,12 +20,12 @@ export const shareKey = (viewKey: string, layout?: MeetStageLayoutSnapshot) =>
  * are spaced just above the room's pacing and the latest one always goes out,
  * so nobody is left one change behind. Someone who joins the call (or comes
  * back) while targeted gets a start of their own with the current
- * arrangement, which waits for the room's start pacing before updates resume.
+ * arrangement, which waits for the room's pacing before updates resume. Only
+ * hosts and co-hosts lead, so every send uses the room's 1 s pacing.
  */
 export function useFollowBroadcast({
   request,
   leading,
-  canManage,
   otherIds,
   viewKey,
   view,
@@ -39,7 +33,6 @@ export function useFollowBroadcast({
 }: {
   request: MeetRoomController['requestNavigation'];
   leading: NavigationTargets | null;
-  canManage: boolean;
   otherIds: readonly string[];
   viewKey: string;
   view: MeetRoomView;
@@ -50,9 +43,6 @@ export function useFollowBroadcast({
   latest.current = { key, view, layout };
   const leadingRef = useRef(leading);
   leadingRef.current = leading;
-  const startGap = canManage ? FOLLOW_UPDATE_GAP_MS : FOLLOW_INVITE_GAP_MS;
-  const startGapRef = useRef(startGap);
-  startGapRef.current = startGap;
   const requestRef = useRef(request);
   requestRef.current = request;
 
@@ -73,7 +63,7 @@ export function useFollowBroadcast({
       timer.current = setTimeout(flush, wait);
     };
     if (joiners.current.size) {
-      const wait = Math.max(0, lastSentAt.current + startGapRef.current - now);
+      const wait = Math.max(0, lastSentAt.current + FOLLOW_UPDATE_GAP_MS - now);
       if (wait) return later(wait);
       const ids = [...joiners.current].filter((id) => known.current.has(id));
       joiners.current.clear();

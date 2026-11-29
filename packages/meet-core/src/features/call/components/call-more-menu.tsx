@@ -21,8 +21,8 @@ import {
 
 /**
  * The root bar's More menu. Phone fallbacks for controls the bar hides at
- * narrow widths come first, then recording and the room rows, Guide the room
- * (Follow and Summon), Settings and the presence-only switch.
+ * narrow widths come first, then recording and the room rows, Follow &
+ * Summon, Settings and the presence-only switch.
  */
 export function CallMoreMenu({
   phone,
@@ -51,7 +51,7 @@ export function CallMoreMenu({
   toolsMenu?: ReactNode;
   recording?: { on?: boolean; busy?: boolean; toggle: () => void };
   extraControls?: ReactNode;
-  /** Follow and Summon rows under their own label. */
+  /** The Follow & Summon entry, in its own group. */
   navigation?: ReactNode;
   onOpenSettings?: () => void;
   presence?: { on: boolean; onChange: (enabled: boolean) => void };

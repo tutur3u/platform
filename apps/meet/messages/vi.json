@@ -4336,11 +4336,8 @@
         "all": "Tất cả hoạt động",
         "all_description": "Hoạt động đang diễn ra và hoạt động bạn có thể bắt đầu",
         "back": "Quay lại cuộc gọi",
-        "bring_everyone": "Đưa mọi người vào",
-        "bring_hint": "Chỉ mở cho bạn. Chọn Đưa mọi người vào để chuyển họ sang hoạt động này.",
         "button": "Hoạt động",
         "button_open": "Hoạt động, {count} đang mở",
-        "choose_people": "Chọn người…",
         "descriptions": {
           "board": "Cùng vẽ trên Bảng trắng Tuturuuu và giữ lại sau cuộc họp",
           "breakouts": "Chia mọi người thành nhóm nhỏ",
@@ -4361,6 +4358,7 @@
           "upskii": "Trình bày bài học hoặc bài kiểm tra từ Upskii",
           "whiteboard": "Vẽ và giải thích trên bảng chung"
         },
+        "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
         "groups": {
           "create": "Cùng sáng tạo",
           "engage": "Tương tác",
@@ -4370,7 +4368,6 @@
           "run": "Điều phối phòng"
         },
         "hint": "Mở cho bạn; Triệu tập để đưa người khác đến",
-        "invite_hint": "Chỉ mở cho bạn. Chọn Đưa mọi người vào để mời họ tham gia.",
         "merged": {
           "timer": "Hẹn giờ lớp học",
           "timer_description": "Đếm ngược cho riêng bạn hoặc cả phòng",
@@ -4381,7 +4378,6 @@
         "open_count": "{count} đang mở",
         "open_named": "Mở {name}",
         "open_now": "Đang mở",
-        "open_options": "Cách mở khác cho {name}",
         "open_state": "Đang mở",
         "search": "Tìm hoạt động",
         "settings": "Hoạt động",
@@ -4394,8 +4390,8 @@
         "default_activity": "Mở sẵn cho mọi người tham gia",
         "default_activity_hint": "Người tham gia sau sẽ thấy hoạt động này đã được mở sẵn. Người đang ở trong cuộc gọi giữ nguyên những gì họ đang mở.",
         "default_activity_none": "Không có",
-        "participant_navigation": "Cho phép người tham gia triệu tập nhau",
-        "participant_navigation_hint": "Người được mời luôn cần chấp nhận"
+        "navigation_auto_accept": "Theo dõi & Triệu tập chuyển mọi người ngay",
+        "navigation_auto_accept_hint": "Tắt: mọi người cần chấp nhận trước"
       },
       "admission_closed": "Chủ phòng đã dừng nhận người tham gia mới. Hãy yêu cầu chủ phòng mở lại phòng.",
       "admit": "Cho vào",
@@ -4612,19 +4608,21 @@
       "focus_view": "Tập trung vào màn hình",
       "follow": {
         "accept": "Theo dõi",
-        "active": "Đang theo bạn · {count}",
-        "ask": "{name} mời bạn theo dõi họ",
+        "ask": "{name} đang trình bày. Theo dõi họ?",
+        "auto": "Tự động theo dõi người trình bày",
         "banner": "Đang theo dõi {name} · {surface}",
-        "button": "Theo dõi",
-        "ended_by_leader": "{name} đã ngừng dẫn dắt",
-        "ended_manual": "Bạn đã ngừng theo dõi {name}",
-        "hint": "Họ sẽ chuyển theo mỗi khi bạn đổi công cụ",
-        "leading": "{count, plural, other {# người đang theo dõi bạn}}",
-        "start": "Bắt đầu",
+        "ended_by_leader": "{name} đã ngừng trình bày",
+        "following": "Bạn đang theo dõi {name}",
+        "group": "{name} · {count, plural, =0 {chưa ai theo dõi} other {# người theo dõi}}",
+        "presenter": "{name} đang trình bày",
+        "presenting": "{count, plural, =0 {Bạn đang trình bày} other {Bạn đang trình bày · # người theo dõi}}",
+        "presenting_short": "{count, plural, other {# người theo dõi}}",
+        "return": "Quay lại màn hình của tôi",
+        "room_state": "Ai đang theo dõi ai",
+        "start": "{count, plural, =0 {Trình bày} other {Trình bày cho #}}",
         "started": "Bạn đang theo dõi {name}",
-        "stop": "Dừng",
-        "stop_following": "Ngừng theo dõi",
-        "title": "Mời mọi người theo dõi bạn"
+        "stop_presenting": "Dừng trình bày",
+        "title": "Theo dõi & Triệu tập"
       },
       "forget_approval": "Yêu cầu phê duyệt lần sau",
       "forms": {
@@ -5281,19 +5279,15 @@
       "name_verify_failed": "Không thể xác minh trình duyệt này. Vui lòng thử lại.",
       "name_verify_prompt": "Hoàn tất bước xác minh để lưu tên.",
       "navigation": {
-        "alone": "Cần thêm người khác trong cuộc gọi để dùng Theo dõi và Triệu tập",
+        "alone": "Cần thêm người khác trong cuộc gọi để dùng Theo dõi & Triệu tập",
+        "auto_accept": "Chuyển mọi người không cần hỏi",
         "context": "Bạn đang ở {surface}",
         "everyone": "Mọi người",
-        "follow_hint": "Người bạn chọn được mời chuyển theo mỗi khi bạn đổi nội dung đang mở",
-        "follow_hint_host": "Người bạn chọn chuyển theo mỗi khi bạn đổi nội dung đang mở",
-        "guide": "Dẫn dắt phòng",
         "no_targets": "Những người đó không còn trong cuộc gọi",
         "not_now": "Để sau",
         "people_count": "{count, plural, other {# người}}",
         "rate_limited": "Đợi một chút rồi gửi yêu cầu tiếp",
-        "someone": "Một người",
-        "summon_hint": "Mời người bạn chọn đến nội dung bạn đang mở",
-        "summon_hint_host": "Đưa người bạn chọn đến nội dung bạn đang mở, một lần"
+        "someone": "Một người"
       },
       "new_meeting": "Cuộc họp mới",
       "notes_private": "Chủ phòng chưa chia sẻ bản chép lời và ghi chú.",
@@ -5961,18 +5955,20 @@
       "storage_writes": "Lượt ghi trạng thái",
       "summarize_prompt": "Tóm tắt cuộc họp đến thời điểm này.",
       "summon": {
-        "blocked": "{name} mời bạn đến {surface}, nhưng chủ trì chưa mở hoạt động cho mọi người",
+        "alongside": "Mở bên cạnh",
+        "blocked": "{name} triệu tập bạn đến {surface}, nhưng bạn chưa thể mở nội dung này ở đây",
         "brought": "{name} đã đưa bạn đến {surface}",
-        "button": "Triệu tập",
+        "destination": "Triệu tập đến",
+        "destination_placeholder": "Chọn nơi triệu tập",
         "go_back": "Quay lại",
-        "hint": "Họ sẽ nhận lời mời và có thể chấp nhận",
-        "hint_host": "Chủ trì đưa mọi người đến ngay; người khác gửi lời mời",
-        "invite": "{name} mời bạn đến {surface}",
+        "invite": "{name} triệu tập bạn đến {surface}",
         "join": "Tham gia",
         "moved": "{count, plural, other {Đã đưa # người đến đây}}",
-        "sent": "{count, plural, other {Đã gửi lời mời đến # người}}",
+        "only": "Chỉ hiện nội dung này",
+        "placement": "Cách mở",
+        "sent": "{count, plural, other {Đã mời # người tham gia}}",
         "submit": "{count, plural, =0 {Triệu tập} other {Triệu tập #}}",
-        "title": "Đưa mọi người đến {surface}"
+        "your_view": "Màn hình của bạn · {surface}"
       },
       "surfaces": {
         "board": "Bảng trắng",

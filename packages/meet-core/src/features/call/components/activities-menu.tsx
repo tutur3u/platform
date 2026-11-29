@@ -87,7 +87,7 @@ export function ActivitiesMenu({
    */
   board?: { active: boolean; toggle: () => void };
   preview?: { onFeedback: () => void };
-  /** Whether this person may Follow and Summon (`nav.allowed`). */
+  /** Whether this person may lead and summon (`nav.allowed`). */
   navigationAllowed?: boolean;
   navigation?: ActivityNavigation;
   /** Meet UX v2: the Whiteboard opens the pen board (`whiteboardPolicy`). */
@@ -265,9 +265,7 @@ export function ActivitiesMenu({
             legacyAllowed: !navigation && navigationAllowed,
             navigation: navigation && {
               ...navigation,
-              openFollow: () => navigation.openFollow(trigger.current),
-              openSummon: (view) =>
-                navigation.openSummon(view, trigger.current),
+              openPanel: (view) => navigation.openPanel(view, trigger.current),
             },
           }}
         >

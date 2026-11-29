@@ -1,5 +1,6 @@
 'use client';
 import type {
+  MeetNavigationPlacement,
   MeetRoomView,
   MeetStageLayoutSnapshot,
 } from '@tuturuuu/realtime/meet';
@@ -10,36 +11,28 @@ import {
   type CallSurfaceState,
   canOpenRoomView,
   currentRoomView,
-  decideNavigation,
   type NavigationTargets,
   type RoomViewAccess,
   sameRoomView,
   surfaceFromView,
   targetCount,
-  unseenNavigation,
 } from '../components/room-navigation-policy';
 import type { MeetRoomController } from '../lib/room-controller';
 import { findMeetTool } from '../tools/registry';
+import { useAutoFollow } from './use-auto-follow';
 import { useFollowBroadcast } from './use-follow-broadcast';
+import {
+  type ApplyOptions,
+  followToast,
+  type PresenterView,
+  useNavigationInbox,
+} from './use-navigation-inbox';
 
-export type { NavigationTargets };
+export type { ApplyOptions, NavigationTargets };
 
 export interface ApplyResult {
   reached?: MeetRoomView;
   back?: () => void;
-}
-
-interface NavigationSource {
-  id: string;
-  leader: string;
-  kind: 'summon' | 'follow';
-}
-
-interface ApplyOptions {
-  forced: boolean;
-  layout?: MeetStageLayoutSnapshot;
-  /** Absent when restoring the previous surface through Go back. */
-  source?: NavigationSource;
 }
 
 export interface NavigationPerson {
@@ -48,12 +41,14 @@ export interface NavigationPerson {
   avatarUrl?: string;
 }
 
+/** Someone leading the room, with the people following them right now. */
+export interface FollowGroup {
+  leader: NavigationPerson;
+  followers: NavigationPerson[];
+}
+
 const viewKey = (view: MeetRoomView) =>
   view.surface === 'tool' ? `tool:${view.toolId}` : view.surface;
-// One toast per sender: a repeated invitation replaces the earlier one.
-const summonToast = (userId: string) => `meet-summon:${userId}`;
-const followToast = (userId: string) => `meet-follow:${userId}`;
-const blockedToast = (userId: string) => `meet-navigation-blocked:${userId}`;
 
 /** Display names for room surfaces, shared by the menus, banner and toasts. */
 export function useSurfaceLabel() {
@@ -70,10 +65,11 @@ export function useSurfaceLabel() {
 }
 
 /**
- * Follow and Summon for one person in the call. Outgoing requests go through
- * the room; incoming ones are handled once each, by id. Hosts and co-hosts
- * move people directly (the room marks those events forced); everyone else
- * gets an invitation they can accept or dismiss.
+ * Follow & Summon for one person in the call. Hosts and co-hosts lead the
+ * room (people follow their view) or summon people once; the room refuses
+ * either from anyone else. Everyone sees who follows whom, may follow a
+ * presenter again after declining or breaking away, and may always return
+ * to their own view.
  */
 export function useRoomNavigation({
   room,
@@ -81,6 +77,8 @@ export function useRoomNavigation({
   layout,
   apply,
   onCloseActivity,
+  onFollowStart,
+  onReturn,
   access,
 }: {
   room: MeetRoomController;
@@ -100,6 +98,10 @@ export function useRoomNavigation({
    * Return `false` if the activity was not open locally, to suppress the toast.
    */
   onCloseActivity?: (view: MeetRoomView) => boolean | void;
+  /** Following starts from this person's own view: keep it to return to. */
+  onFollowStart?: () => void;
+  /** The person chose to return to their own view. */
+  onReturn?: () => void;
   access: RoomViewAccess;
 }) {
   const t = useTranslations('meet.call');
@@ -107,16 +109,22 @@ export function useRoomNavigation({
   const { state } = room;
   const view = currentRoomView(surface);
   const key = viewKey(view);
+  const people = useMemo(
+    () =>
+      Object.values(state.participants).map((person) => ({
+        userId: person.userId,
+        displayName: person.displayName,
+        avatarUrl: person.avatarUrl ?? undefined,
+        followingUserId: person.followingUserId ?? null,
+      })),
+    [state.participants]
+  );
   const others = useMemo<NavigationPerson[]>(
     () =>
-      Object.values(state.participants)
+      people
         .filter((person) => person.userId !== state.selfUserId)
-        .map((person) => ({
-          userId: person.userId,
-          displayName: person.displayName,
-          avatarUrl: person.avatarUrl,
-        })),
-    [state.participants, state.selfUserId]
+        .map(({ followingUserId: _, ...person }) => person),
+    [people, state.selfUserId]
   );
   const otherIds = useMemo(() => others.map((p) => p.userId), [others]);
   const nameOf = useCallback(
@@ -126,8 +134,9 @@ export function useRoomNavigation({
   );
 
   const canManage = !!state.canManageParticipants || state.role === 'host';
+  const { autoFollow, setAutoFollow } = useAutoFollow();
   const [leading, setLeading] = useState<NavigationTargets | null>(null);
-  // The room paces starts (hosts 1 s, everyone else 5 s); wait it out here.
+  // The room paces requests at 1 s; wait it out here.
   const [paused, setPaused] = useState(false);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined
@@ -136,22 +145,22 @@ export function useRoomNavigation({
   const pace = () => {
     setPaused(true);
     clearTimeout(pauseTimer.current);
-    pauseTimer.current = setTimeout(
-      () => setPaused(false),
-      canManage ? 1000 : 5000
-    );
+    pauseTimer.current = setTimeout(() => setPaused(false), 1000);
   };
-  const [following, setFollowing] = useState<string | null>(null);
+  const [following, setFollowingState] = useState<string | null>(null);
   const followingRef = useRef(following);
   followingRef.current = following;
-  const seen = useRef(new Set<string>());
+  const setFollowing = useCallback((next: string | null) => {
+    followingRef.current = next;
+    setFollowingState(next);
+  }, []);
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
   const applyRef = useRef(apply);
   applyRef.current = apply;
-  const onCloseActivityRef = useRef(onCloseActivity);
-  onCloseActivityRef.current = onCloseActivity;
-  // Read through a ref so an invitation accepted later is checked against the
+  const hooks = useRef({ onCloseActivity, onFollowStart, onReturn });
+  hooks.current = { onCloseActivity, onFollowStart, onReturn };
+  // Read through a ref so a request accepted later is checked against the
   // access the person has at that moment, not when the toast appeared.
   const accessRef = useRef(access);
   accessRef.current = access;
@@ -160,20 +169,23 @@ export function useRoomNavigation({
       canOpenRoomView(next, accessRef.current, forced),
     []
   );
-  // Follow invitations still on screen, with the leader's latest surface.
-  const invitations = useRef(
-    new Map<
-      string,
-      { view?: MeetRoomView; layout?: MeetStageLayoutSnapshot; forced: boolean }
-    >()
+  // Presenters leading this person, with their latest surface.
+  const presenters = useRef(new Map<string, PresenterView>()).current;
+  const [presenterIds, setPresenterIds] = useState<readonly string[]>([]);
+  const syncPresenters = useCallback(
+    () => setPresenterIds([...presenters.keys()]),
+    [presenters]
   );
 
   const go = useCallback((next: MeetRoomView, options: ApplyOptions) => {
+    const previous = surfaceRef.current;
     const result = applyRef.current(
-      surfaceFromView(next, surfaceRef.current.drawer),
+      surfaceFromView(next, previous.drawer),
       options
     );
-    return result?.back;
+    return (
+      result?.back ?? (() => applyRef.current(previous, { forced: false }))
+    );
   }, []);
 
   const startFollowing = useCallback(
@@ -182,157 +194,36 @@ export function useRoomNavigation({
       next: MeetRoomView | undefined,
       options: ApplyOptions
     ) => {
-      const { forced, layout } = options;
-      setFollowing(leaderId);
-      followingRef.current = leaderId;
+      if (followingRef.current !== leaderId) {
+        if (!followingRef.current) hooks.current.onFollowStart?.();
+        setFollowing(leaderId);
+      }
       // An arrangement is mirrored even when its focused surface is one this
       // person may not open; the mirror leaves such activities out.
-      if (next && (layout || canOpen(next, forced))) go(next, options);
+      if (next && (options.layout || canOpen(next, options.forced)))
+        go(next, options);
     },
-    [canOpen, go]
+    [canOpen, go, setFollowing]
   );
+  const endFollowing = useCallback(() => setFollowing(null), [setFollowing]);
 
-  useEffect(() => {
-    for (const event of unseenNavigation(state.navigation, seen.current)) {
-      const invited = invitations.current.get(event.from);
-      if (invited && event.mode === 'follow.update')
-        invitations.current.set(event.from, {
-          ...invited,
-          view: event.view,
-          layout: event.layout,
-        });
-      const decision = decideNavigation(event, {
-        selfUserId: state.selfUserId,
-        following: followingRef.current,
-        canOpen,
-      });
-      const name = nameOf(event.from);
-      const source: NavigationSource = {
-        id: event.id,
-        leader: name,
-        kind: event.mode === 'summon' ? 'summon' : 'follow',
-      };
-      switch (decision.kind) {
-        case 'navigate': {
-          const previous = surfaceRef.current;
-          setFollowing(null);
-          followingRef.current = null;
-          const back = go(decision.view, { forced: true, source });
-          toast(t('summon.brought', { name, surface: label(decision.view) }), {
-            action: {
-              label: t('summon.go_back'),
-              onClick: () =>
-                back ? back() : applyRef.current(previous, { forced: false }),
-            },
-          });
-          break;
-        }
-        case 'invite': {
-          const blocked = t('summon.blocked', {
-            name,
-            surface: label(decision.view),
-          });
-          toast(t('summon.invite', { name, surface: label(decision.view) }), {
-            id: summonToast(event.from),
-            duration: 15_000,
-            action: {
-              label: t('summon.join'),
-              onClick: () => {
-                if (!canOpen(decision.view, false))
-                  return void toast(blocked, { id: blockedToast(event.from) });
-                // Joining someone else's surface leaves follow mode.
-                setFollowing(null);
-                followingRef.current = null;
-                go(decision.view, { forced: false, source });
-              },
-            },
-            cancel: { label: t('navigation.not_now'), onClick: () => {} },
-          });
-          break;
-        }
-        case 'blocked':
-          toast(t('summon.blocked', { name, surface: label(decision.view) }), {
-            id: blockedToast(event.from),
-          });
-          break;
-        case 'follow-start':
-          startFollowing(decision.leaderId, decision.view, {
-            forced: true,
-            layout: decision.layout,
-            source,
-          });
-          toast(t('follow.started', { name }));
-          break;
-        case 'follow-invite': {
-          const leaderId = decision.leaderId;
-          invitations.current.set(leaderId, {
-            view: decision.view,
-            layout: decision.layout,
-            forced: event.forced,
-          });
-          const forget = () => invitations.current.delete(leaderId);
-          toast(t('follow.ask', { name }), {
-            id: followToast(leaderId),
-            duration: 15_000,
-            onDismiss: forget,
-            onAutoClose: forget,
-            action: {
-              label: t('follow.accept'),
-              onClick: () => {
-                // The leader may have moved since asking; follow them there.
-                const latest = invitations.current.get(leaderId);
-                forget();
-                startFollowing(leaderId, latest?.view ?? decision.view, {
-                  forced: latest?.forced ?? false,
-                  layout: latest ? latest.layout : decision.layout,
-                  source,
-                });
-              },
-            },
-            cancel: { label: t('navigation.not_now'), onClick: forget },
-          });
-          break;
-        }
-        case 'follow-apply':
-          go(decision.view, {
-            forced: event.forced,
-            layout: decision.layout,
-            source,
-          });
-          break;
-        case 'follow-end':
-          setFollowing(null);
-          followingRef.current = null;
-          toast(t('follow.ended_by_leader', { name }));
-          break;
-        case 'follow-withdrawn':
-          invitations.current.delete(decision.leaderId);
-          toast.dismiss(followToast(decision.leaderId));
-          break;
-        case 'activity-close':
-          if (onCloseActivityRef.current?.(decision.view) !== false) {
-            toast(
-              t('stage_layout.closed_for_everyone_notice', {
-                name,
-                surface: label(decision.view),
-              })
-            );
-          }
-          break;
-      }
-    }
-  }, [
-    state.navigation,
-    state.selfUserId,
+  useNavigationInbox({
+    events: state.navigation,
+    selfUserId: state.selfUserId,
+    followingRef,
+    autoFollow,
+    presenters,
+    onPresenters: syncPresenters,
     canOpen,
     go,
-    label,
-    nameOf,
     startFollowing,
-    t,
-  ]);
+    endFollowing,
+    closeActivity: (closed) => hooks.current.onCloseActivity?.(closed),
+    nameOf,
+    label,
+  });
 
-  // The room refuses bursts and empty target sets; say so quietly once.
+  // The room refuses bursts, empty target sets and non-managers; say so once.
   const lastError = useRef<string | null>(null);
   useEffect(() => {
     const error = state.error;
@@ -344,53 +235,76 @@ export function useRoomNavigation({
       toast(t('navigation.no_targets'));
   }, [state.error, t]);
 
-  // An invitation from someone who left the call is withdrawn with them.
+  // A presenter who left the call stops leading with them, and following
+  // them ends. The stage is locked while following, so nothing else does.
   useEffect(() => {
-    for (const leaderId of invitations.current.keys())
+    let changed = false;
+    for (const leaderId of [...presenters.keys()])
       if (!state.participants[leaderId]) {
-        invitations.current.delete(leaderId);
+        presenters.delete(leaderId);
         toast.dismiss(followToast(leaderId));
+        changed = true;
       }
-  }, [state.participants]);
-
-  // The leader leaving the call ends following. Nothing else on this side
-  // does: the stage is locked while following, so what is on screen may
-  // differ from the leader's view only through access, which the mirror
-  // already accounts for.
-  useEffect(() => {
+    if (changed) syncPresenters();
     if (following && !state.participants[following]) setFollowing(null);
-  }, [following, state.participants]);
+  }, [following, presenters, setFollowing, state.participants, syncPresenters]);
 
-  // Losing permission mid-session ends leading; the room would refuse updates.
-  const allowed = canManage || state.settings.participantNavigation !== false;
+  // Losing host or co-host rights mid-session ends leading.
   useEffect(() => {
-    if (!allowed) setLeading(null);
-  }, [allowed]);
+    if (!canManage) setLeading(null);
+  }, [canManage]);
 
   const broadcast = useFollowBroadcast({
     request: room.requestNavigation,
     leading,
-    canManage,
     otherIds,
     viewKey: key,
     view,
     layout,
   });
 
+  // Who follows whom, from everyone's presence: the room shows it to all.
+  const selfId = state.selfUserId;
+  const groups = useMemo<FollowGroup[]>(() => {
+    const byLeader = new Map<string, NavigationPerson[]>();
+    for (const person of people) {
+      const leaderId =
+        person.userId === selfId ? following : person.followingUserId;
+      if (!leaderId || !state.participants[leaderId]) continue;
+      const { followingUserId: _, ...follower } = person;
+      byLeader.set(leaderId, [...(byLeader.get(leaderId) ?? []), follower]);
+    }
+    return [...byLeader].map(([leaderId, followers]) => ({
+      leader: {
+        userId: leaderId,
+        displayName: nameOf(leaderId),
+        avatarUrl: state.participants[leaderId]?.avatarUrl ?? undefined,
+      },
+      followers,
+    }));
+  }, [people, selfId, following, state.participants, nameOf]);
+
   const reached = (targets: NavigationTargets) =>
     targetCount(targets, otherIds);
+  const presenterId = presenterIds.at(-1) ?? null;
   return {
+    selfUserId: selfId,
     view,
     surfaceName: label(view),
     onStage: view.surface === 'stage',
     others,
     canManage,
-    /** Off when the room limits Follow and Summon to hosts and co-hosts. */
-    allowed,
+    /** Only hosts and co-hosts may lead or summon; the room enforces it. */
+    allowed: canManage,
     paused,
     leading: leading ? { targets: leading, count: reached(leading) } : null,
+    /** Who follows whom across the room, for everyone to see. */
+    groups,
+    /** People following this person right now. */
+    followers:
+      groups.find((group) => group.leader.userId === selfId)?.followers ?? [],
     startLeading: (targets: NavigationTargets) => {
-      if (!reached(targets) || paused) return;
+      if (!canManage || !reached(targets) || paused) return;
       setLeading(targets);
       broadcast.start(targets);
       pace();
@@ -400,12 +314,28 @@ export function useRoomNavigation({
         room.requestNavigation({ mode: 'follow.stop', targets: leading });
       setLeading(null);
     },
-    summon: (targets: NavigationTargets, destination = view) => {
+    summon: (
+      targets: NavigationTargets,
+      destination: MeetRoomView = view,
+      placement?: MeetNavigationPlacement
+    ) => {
       const count = reached(targets);
-      if (!allowed || !count || paused) return;
-      room.requestNavigation({ mode: 'summon', targets, view: destination });
+      if (!canManage || !count || paused) return;
+      room.requestNavigation({
+        mode: 'summon',
+        targets,
+        view: destination,
+        ...(placement && destination.surface !== 'stage' ? { placement } : {}),
+      });
       pace();
-      toast.success(t(canManage ? 'summon.moved' : 'summon.sent', { count }));
+      toast.success(
+        t(
+          state.settings.navigationAutoAccept === false
+            ? 'summon.sent'
+            : 'summon.moved',
+          { count }
+        )
+      );
     },
     closeForEveryone: async (destination: MeetRoomView): Promise<boolean> => {
       if (!canManage || paused) return false;
@@ -421,7 +351,36 @@ export function useRoomNavigation({
     following: following
       ? { leaderId: following, name: nameOf(following) }
       : null,
-    stopFollowing: () => setFollowing(null),
+    /** A presenter leading this person whom they are not following now. */
+    presenter:
+      presenterId && presenterId !== following
+        ? { leaderId: presenterId, name: nameOf(presenterId) }
+        : null,
+    /** Follows the presenter again, where they are now. */
+    follow: () => {
+      const leaderId = presenterIds.at(-1);
+      const latest = leaderId ? presenters.get(leaderId) : undefined;
+      if (!leaderId || !latest) return;
+      toast.dismiss(followToast(leaderId));
+      startFollowing(leaderId, latest.view, {
+        forced: latest.forced,
+        layout: latest.layout,
+      });
+    },
+    /** Leaves follow mode and returns to this person's own view. */
+    stopFollowing: () => {
+      if (!followingRef.current) return;
+      setFollowing(null);
+      hooks.current.onReturn?.();
+    },
+    autoFollow,
+    setAutoFollow,
+    /** Whether Follow & Summon ask people first (room policy). */
+    autoAccept: state.settings.navigationAutoAccept !== false,
+    setAutoAccept: canManage
+      ? (navigationAutoAccept: boolean) =>
+          room.updateSettings({ navigationAutoAccept })
+      : undefined,
     sameView: (other: MeetRoomView) => sameRoomView(view, other),
   };
 }

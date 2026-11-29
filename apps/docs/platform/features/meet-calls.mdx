@@ -1995,8 +1995,7 @@ it is never confused with the room's Timer. Every sidebar entry has a distinct
 name. All activities lists **Open now** first, then **Start an activity** as
 cards with an icon, name, one-line description and a Start or Open action.
 With `MEET_UX_V2` off, Start and Open on launchable activities carry the
-tooltip "Opens for you; Summon brings others" for people who may use room
-navigation. Starting opens the activity locally and closes the dialog. An
+tooltip "Opens for you; Summon brings others" for hosts and co-hosts. Starting opens the activity locally and closes the dialog. An
 activity that is already open stays open. Timer and
 Room activities render inside the dialog. While open, the dialog keeps its tab
 in the `activitiesTab` URL parameter, apart from Settings' `settingsTab`;
@@ -2024,13 +2023,10 @@ More holds the remaining actions as rows that share one grid (a 20px icon
 slot, the label, a trailing slot; 40px tall, 44px on touch screens): phone
 fallbacks, recording, **Transcript & notes** (a switch, only for people who may
 read notes), Layout, Camera effects, **Meeting settings** and the presence-only
-switch for hosts. People allowed to guide the room also have **Follow** and
-**Summon** under **Guide the room**, between Camera effects and Meeting settings. Each row's tooltip
-also provides its accessible description. For a host or co-host: Follow "People you pick move with you whenever
-you change what you have open" and Summon "Brings the people you pick to what
-you have open, once". For anyone else, both are worded as invitations. Alone in
-the call, the rows stay listed and focusable with a reason when disabled. A
-leader can still stop Follow. Layout, Camera effects, Follow and Summon each
+switch for hosts. Everyone also has one **Follow & Summon** row, between
+Camera effects and Meeting settings, which opens the Follow & Summon panel
+(below); while presenting or following, the row is lit and names the follower
+count or the person followed. Layout, Camera effects and Follow & Summon each
 open their own dialog.
 [Control dock tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx).
 
@@ -2101,54 +2097,75 @@ Regression coverage: `room-skip-lobby.test.ts` under `packages/realtime/src/meet
 (arrival, people already waiting, guests, denied accounts, closed admission) and
 `room-do-settings.test.ts` (the same through the real room object).
 
-### Follow and Summon
+### Follow & Summon
 
-Scope: admitted participants of one Meet room, on the web. Both actions move
-people between the room's surfaces: the stage, Co-Programming, the live document
-and any tool panel. They never change admission, media, or tool access.
+Scope: admitted participants of one Meet or Parley room, on the web. Follow &
+Summon moves people between the room's surfaces: the stage, Co-Programming,
+the live document, the whiteboard and any tool panel. It never changes
+admission, media, or tool access. Product decision (2026-11-29): Follow and
+Summon are one feature with **one entry and one panel**; they were two rows
+under "Guide the room" plus three items per activity before.
 
-- **Summon** brings the chosen people to the surface the sender has open, once.
-- **Follow** mirrors the sender's whole stage layout as the sender changes it,
-  until the sender stops or the follower leaves follow mode. See Follow mode
-  below.
-
-With `MEET_UX_V2` on in Meet, activities that support room navigation have
-one **Open** control in the Activities picker. Its primary button opens or
-focuses the activity locally. The adjacent menu appears for people allowed to
-guide the room. **Bring everyone** summons the whole room to that activity
-once. **Choose people…** opens the Summon picker for that activity, and **Follow**
-opens the picker for ongoing Follow. If you are already leading, **Stop**
-ends Follow and keeps the Activities picker open. The primary
-button's tooltip tells hosts and co-hosts "Opens for you; Bring everyone moves
-others". Other permitted participants see that Summon sends an invitation.
-
-In both layouts, the dock's **More** menu offers **Follow** and **Summon** for
-the current view. Each picker can target one person, several people, or everyone.
-[Activities picker tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/activities-dialog.test.tsx) ·
-[Control dock tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx) ·
-[Room navigation tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/stage-layout/stage-follow.test.tsx).
+- **Entry.** One **Follow & Summon** row in the dock's More menu, for everyone.
+  In the Activities picker, an activity's Open control has one adjacent
+  **Follow & Summon** button for hosts and co-hosts with someone else in the
+  call; it opens the activity here, then the same panel with that activity as
+  the Summon destination. No other Follow or Summon controls exist.
+- **Panel for hosts and co-hosts.** Pick everyone or chosen people once, then
+  **Present** (they follow your view until you stop) or **Summon** (move them
+  once). Summon goes to **your view** or to an activity open on your stage; for
+  an activity, choose **Show only this** (it replaces the recipient's stage,
+  Go back restores it) or **Alongside** (the default: it opens next to what
+  they have open). The panel also holds the room policy switch **Move people
+  without asking** (also in Settings, Activities) and who follows whom.
+- **Panel for everyone else.** Their own state (following someone with
+  **Return to my view**, or a presenter leading them with **Follow**), the
+  device-local switch **Follow presenters automatically** (on by default), and
+  who follows whom across the room, from presence.
+- **Banner.** A slim banner above the main area always shows the state: "You're
+  presenting · N following" with Stop presenting, "Following Lan · surface"
+  with Return to my view, or "Lan is presenting" with Follow.
 
 Default and permissions:
 
-- A host or co-host (anyone with participant management) moves people
-  immediately. The recipient sees who moved them and can go back or stop
-  following at any time.
-- Any other participant sends an invitation. The recipient chooses Join or
-  Follow, or dismisses it. Nothing moves without that consent.
-- A banner names the person being followed and offers Stop following for as
-  long as it applies. Stop following is the way out of follow mode.
+- **Hosts and co-hosts only.** The room Durable Object refuses every
+  navigation request (Summon, Follow start, update and stop, Close for
+  everyone) from anyone without participant management with
+  `permission_denied`, before pacing or fan-out. The former "Let participants
+  summon each other" setting (`participantNavigation`) is retired.
+- **Auto-accept by default.** With `navigationAutoAccept` unset or on, a
+  Summon moves people at once (they can Go back) and a Follow start makes them
+  follow. Off, the room marks Summon and Follow starts `ask`, and recipients
+  accept (Join or Follow) or dismiss. Updates and stops never ask. An attendee
+  who turned auto-follow off is asked before following too; auto-follow never
+  turns a Summon into a prompt.
+- **Breaking away.** Attendees can always leave follow mode with Return to my
+  view, which restores the stage arrangement they had before following. While
+  the presenter keeps presenting, Follow (banner or panel) rejoins them where
+  they are now, from the latest update the client kept; no new request is sent.
 - A host or co-host who brings someone to an activity also opens it for them,
   which is how a room with Activity visibility set to Hosts and co-hosts shares
-  one. An invitation from anyone else opens only what the recipient could
-  already browse; otherwise the recipient is told and stays where they are.
-- Co-Programming and the live document need an account, so a guest is told and
-  not moved there.
+  one. Co-Programming and the live document need an account, so a guest is told
+  and not moved there.
+- **Exceptions.** Mobile (Flutter) clients have no Follow & Summon surface.
+  Older web clients still receiving `forced` events move people at once; they
+  ignore `ask` and `placement` until they update.
 
-The room Durable Object validates the sender's presence, resolves targets to
-people present in the room, delivers the request only to those targets, and
-rate-limits each sender. It stores no navigation history. Regression coverage:
-`room-navigation.test.ts` (permissions, targeting and limits) and
-`room-navigation-policy.test.ts` (recipient decisions and the follow lifecycle).
+The room validates the sender's presence and role, resolves targets to people
+present in the room, delivers the request only to those targets, and paces
+each sender at one request a second (updates beyond that are dropped
+silently, other requests get `navigation_rate_limited`). A placement rides
+only on Summon and is one of `only` or `alongside`. It stores no navigation
+history. Regression coverage: `room-navigation.test.ts` (non-manager
+rejection, co-hosts, `ask`, placement, targeting and limits),
+`room-navigation-policy.test.ts` (recipient decisions),
+[stage-follow.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/stage-layout/stage-follow.test.tsx)
+(summon all, selected and into an activity, ask policy, follow, break-away and
+rejoin, auto-follow, who follows whom),
+`use-stage-navigation.test.tsx` (placements and the shared activity opener),
+[call-more-menu.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-more-menu.test.tsx)
+(one entry, one panel) and
+[activities-dialog.test.tsx](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/activities-dialog.test.tsx).
 
 #### Follow mode
 
@@ -2166,22 +2183,22 @@ opens or focuses that activity as a Summon would.
   opening, closing, focusing, tab switching, resizing, reordering or
   maximizing. Pane grips, separators, maximize and close are hidden. Where the
   video strip sits stays the follower's own choice.
-- **Leaving.** Stop following ends follow mode explicitly and unlocks the
-  stage, keeping the layout on screen as the follower's own. Being summoned,
+- **Leaving.** Return to my view ends follow mode explicitly, unlocks the
+  stage and restores the follower's own arrangement from before following.
+  Being summoned,
   or joining someone's Summon invitation, also ends it, as does the leader
   stopping or leaving the call. Nothing else does: the follower cannot drift
   away on their own while the stage is locked. Updates from the former leader
   are ignored afterwards.
 - **Leader change.** A follow start from another host or co-host switches the
-  follower to that leader's layout at once; one from anyone else is an
-  invitation. Updates from the previous leader are ignored.
+  follower to that leader's layout at once (or asks, under the policies
+  above). Updates from the previous leader are ignored.
 - **Late joiners.** Someone who joins the call (or reconnects) while a leader is
   leading them, everyone included, gets a follow start of their own with the
-  current layout: immediately from a host or co-host, as an invitation from
-  anyone else. Non-host leaders wait out the room's five-second start pacing
-  first, and their followers' updates resume right after.
-- **Access.** An activity the follower may not open (an unknown tool, a tool or
-  collaboration surface they cannot browse on an invitation, Co-Programming,
+  current layout, after the room's one-second pacing; updates resume right
+  after.
+- **Access.** An activity the follower may not open (an unknown tool,
+  Co-Programming,
   the live document or the saved whiteboard for a guest) is left out of the
   mirrored layout rather than shown, and the rest of the layout still mirrors.
   Activities a host or co-host's Follow brings are opened for the follower, as

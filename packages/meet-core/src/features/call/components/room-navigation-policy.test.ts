@@ -168,6 +168,39 @@ describe('decideNavigation', () => {
     });
   });
 
+  it('asks first when the room requires it, and carries the placement', () => {
+    const placed = event({ forced: true, placement: 'only' });
+    expect(decideNavigation(placed, context)).toEqual({
+      kind: 'navigate',
+      view: { surface: 'programming' },
+      placement: 'only',
+    });
+    expect(decideNavigation({ ...placed, ask: true }, context)).toEqual({
+      kind: 'invite',
+      view: { surface: 'programming' },
+      placement: 'only',
+    });
+    // A host's Follow asks when the room or this person's choice says so.
+    const follow = event({ mode: 'follow', forced: true });
+    expect(decideNavigation({ ...follow, ask: true }, context)).toMatchObject({
+      kind: 'follow-invite',
+      leaderId: 'leader',
+    });
+    expect(
+      decideNavigation(follow, { ...context, autoFollow: false })
+    ).toMatchObject({ kind: 'follow-invite', leaderId: 'leader' });
+    expect(
+      decideNavigation(follow, { ...context, autoFollow: true })
+    ).toMatchObject({ kind: 'follow-start', leaderId: 'leader' });
+    // Auto-follow never turns a Summon into a prompt.
+    expect(
+      decideNavigation(event({ forced: true }), {
+        ...context,
+        autoFollow: false,
+      })
+    ).toMatchObject({ kind: 'navigate' });
+  });
+
   it('explains a summon this person cannot open instead of moving them', () => {
     expect(
       decideNavigation(event({ forced: true }), {

@@ -144,7 +144,7 @@ export function applyRoomControl(
     activityKeys.every((key) =>
       [
         'advancedTools',
-        'participantNavigation',
+        'navigationAutoAccept',
         'defaultActivity',
         ...MEET_JOIN_QR_SETTING_KEYS,
       ].includes(key)
