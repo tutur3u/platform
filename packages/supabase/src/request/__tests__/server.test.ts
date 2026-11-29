@@ -370,4 +370,18 @@ describe('framework-neutral Supabase request client', () => {
       { name: 'sb-test-auth-token', value: validSession },
     ]);
   });
+
+  it('parses Authorization Bearer scheme case-insensitively without falling back to cookies', async () => {
+    const validSession = encodeSupabaseSession();
+    await createRequestClient({
+      headers: new Headers({
+        authorization: 'bearer lower-case-jwt',
+        cookie: `sb-test-auth-token=${validSession}`,
+      }),
+    });
+    expect(vi.mocked(createBrowserClient).mock.calls[0]?.[2]?.global).toEqual({
+      headers: { Authorization: 'Bearer lower-case-jwt' },
+    });
+    expect(createServerClient).not.toHaveBeenCalled();
+  });
 });

@@ -241,6 +241,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/guest-verification/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/guest-verification/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/holidays/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/holidays/page'),
     layouts: [

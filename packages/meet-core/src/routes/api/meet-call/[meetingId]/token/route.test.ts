@@ -112,3 +112,25 @@ it('passes the exact request headers to the guest access boundary before minting
   );
   expect(mocks.session).not.toHaveBeenCalled();
 });
+
+it('propagates QA analytics and billing exclusion claims into the realtime token', async () => {
+  mocks.guestAccess.mockResolvedValue({
+    ...guest(true),
+    qaTest: true,
+    qaTag: 'qa-meet-guest:abcd1234',
+    excludeAnalytics: true,
+    excludeBilling: true,
+  });
+  const response = await POST(request(), params);
+  expect(response.status).toBe(200);
+  expect(mocks.session).toHaveBeenCalledWith(
+    expect.objectContaining({
+      guest: true,
+      guestTurnstileVerified: true,
+      qaTest: true,
+      qaTag: 'qa-meet-guest:abcd1234',
+      excludeAnalytics: true,
+      excludeBilling: true,
+    })
+  );
+});

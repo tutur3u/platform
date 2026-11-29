@@ -45,6 +45,10 @@ export async function getMeetCallSession({
   guest = false,
   guestTurnstileVerified,
   guestEventProof,
+  qaTest,
+  qaTag,
+  excludeAnalytics,
+  excludeBilling,
   eventHost,
   coHost = false,
   participantKind,
@@ -68,6 +72,10 @@ export async function getMeetCallSession({
   guest?: boolean;
   guestTurnstileVerified?: true;
   guestEventProof?: number;
+  qaTest?: true;
+  qaTag?: string;
+  excludeAnalytics?: true;
+  excludeBilling?: true;
   eventHost?: true;
   /** Workspace admins who are not the meeting creator. */
   coHost?: boolean;
@@ -102,6 +110,10 @@ export async function getMeetCallSession({
   const payload = meetRealtimeTokenPayloadSchema.parse({
     admission: role === 'host' ? 'open' : guest ? 'lobby' : admission,
     ...(guest ? { guest: true, guestTurnstileVerified, guestEventProof } : {}),
+    ...(qaTest ? { qaTest } : {}),
+    ...(qaTag ? { qaTag } : {}),
+    ...(excludeAnalytics ? { excludeAnalytics } : {}),
+    ...(excludeBilling ? { excludeBilling } : {}),
     ...(role === 'host' && eventHost ? { eventHost } : {}),
     ...(participantKind ? { participantKind } : {}),
     avatarUrl,

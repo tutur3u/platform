@@ -1,5 +1,7 @@
 import { CallEnded } from '@tuturuuu/meet-core/features/call/components/call-ended';
 import { MeetGuestJoin } from '@tuturuuu/meet-core/features/call/components/guest-join';
+import { GuestVerificationOverrideBanner } from '@tuturuuu/meet-core/features/call/components/guest-verification-override-banner';
+import { resolveMeetGuestVerificationPolicy } from '@tuturuuu/meet-core/features/call/server/guest-verification-override';
 import {
   readMiraBoxTickedByDefaultForMeeting,
   readOpenMiraAcceptanceRevision,
@@ -89,6 +91,12 @@ export default async function RoomPage({
               guestJoin: {
                 siteKey,
                 eventMode: Boolean(join.eventExpiresAt),
+                guestVerificationOverride: join.guestVerificationOverride
+                  ? {
+                      scope: join.guestVerificationOverride.scope,
+                      expiresAt: join.guestVerificationOverride.expiresAt,
+                    }
+                  : null,
                 title: info?.title,
                 miraBoxTickedByDefault:
                   await readMiraBoxTickedByDefaultForMeeting(meetingId),
@@ -110,6 +118,7 @@ export default async function RoomPage({
       <MeetGuestJoin
         meetingId={meetingId}
         eventMode={access.guestJoin.eventMode}
+        guestVerificationOverride={access.guestJoin.guestVerificationOverride}
         meetingTitle={access.guestJoin.title}
         returnTo={access.returnTo}
         siteKey={access.guestJoin.siteKey}
@@ -190,8 +199,32 @@ export default async function RoomPage({
       />
     );
 
+  const verificationPolicy =
+    'guestVerificationOverride' in access && access.guestVerificationOverride
+      ? {
+          verificationRequired: false,
+          activeOverride: access.guestVerificationOverride,
+        }
+      : await resolveMeetGuestVerificationPolicy({ wsId, meetingId });
+  const guestVerificationOverride =
+    !verificationPolicy.verificationRequired &&
+    verificationPolicy.activeOverride
+      ? {
+          scope: verificationPolicy.activeOverride.scope,
+          expiresAt: verificationPolicy.activeOverride.expiresAt,
+        }
+      : null;
+
   return (
     <WorkspaceVisibilityProvider actorId={user.id}>
+      {guestVerificationOverride ? (
+        <div className="border-b bg-background px-4 py-2">
+          <GuestVerificationOverrideBanner
+            override={guestVerificationOverride}
+            className="mx-auto max-w-4xl"
+          />
+        </div>
+      ) : null}
       <CallShell
         formsEnabled={isMeetFormsEnabled()}
         formsTurnstileSiteKey={turnstileSiteKey}

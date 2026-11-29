@@ -51,6 +51,7 @@ import {
 import {
   blockAutoAdmission,
   isEarlyClosedWaiter,
+  qaWaitingExclusionFlags,
   skipsLobby,
   skipsLobbyAsVerifiedGuest,
 } from './room-admission-policy';
@@ -219,6 +220,7 @@ export function admitOrHold(
           ...(token.guest && token.guestTurnstileVerified
             ? { verified: true as const }
             : {}),
+          ...qaWaitingExclusionFlags(token),
           ...(token.participantKind
             ? { participantKind: token.participantKind }
             : {}),
@@ -260,18 +262,23 @@ export function admitOrHold(
   }
   const waiting = { ...state.waiting };
   delete waiting[token.userId];
-  const attendance = features.attendance
-    ? previous
-      ? renameOpenAttendance(state.attendance, token.userId, person.displayName)
-      : openAttendanceInterval(state.attendance, {
-          deviceUserId: token.userId,
-          joinedAt: person.joinedAt,
-          ...attendanceIdentity({
-            ...token,
-            displayName: person.displayName,
-          }),
-        })
-    : undefined;
+  const attendance =
+    features.attendance && !token.excludeAnalytics && !token.qaTest
+      ? previous
+        ? renameOpenAttendance(
+            state.attendance,
+            token.userId,
+            person.displayName
+          )
+        : openAttendanceInterval(state.attendance, {
+            deviceUserId: token.userId,
+            joinedAt: person.joinedAt,
+            ...attendanceIdentity({
+              ...token,
+              displayName: person.displayName,
+            }),
+          })
+      : undefined;
   const next: MeetRoomSnapshot = {
     ...state,
     ...(attendance ? attendancePatch(state, attendance) : {}),
@@ -430,17 +437,18 @@ function decideParticipant(
     role,
     userId: targetId,
   };
-  const attendance = features.attendance
-    ? openAttendanceInterval(state.attendance, {
-        deviceUserId: targetId,
-        kind: admittedKind,
-        displayName: stripLegacyGuestSuffix(pending.displayName),
-        joinedAt: now,
-        ...(admittedKind === 'member'
-          ? { userId: admittedId }
-          : { guestId: admittedId }),
-      })
-    : undefined;
+  const attendance =
+    features.attendance && !pending.excludeAnalytics
+      ? openAttendanceInterval(state.attendance, {
+          deviceUserId: targetId,
+          kind: admittedKind,
+          displayName: stripLegacyGuestSuffix(pending.displayName),
+          joinedAt: now,
+          ...(admittedKind === 'member'
+            ? { userId: admittedId }
+            : { guestId: admittedId }),
+        })
+      : undefined;
   const next: MeetRoomSnapshot = {
     ...state,
     ...(attendance ? attendancePatch(state, attendance) : {}),
@@ -449,21 +457,22 @@ function decideParticipant(
       [targetId]: person,
     },
     waiting,
-    usage: state.usage
-      ? {
-          ...state.usage,
-          devices:
-            Object.keys(state.usage.devices).length < 4096
-              ? { ...state.usage.devices, [targetId]: true }
-              : state.usage.devices,
-          limitedReports:
-            (state.usage.limitedReports ?? 0) +
-            (Object.keys(state.usage.devices).length >= 4096 &&
-            !state.usage.devices[targetId]
-              ? 1
-              : 0),
-        }
-      : undefined,
+    usage:
+      state.usage && !pending.excludeBilling && !pending.excludeAnalytics
+        ? {
+            ...state.usage,
+            devices:
+              Object.keys(state.usage.devices).length < 4096
+                ? { ...state.usage.devices, [targetId]: true }
+                : state.usage.devices,
+            limitedReports:
+              (state.usage.limitedReports ?? 0) +
+              (Object.keys(state.usage.devices).length >= 4096 &&
+              !state.usage.devices[targetId]
+                ? 1
+                : 0),
+          }
+        : state.usage,
     approved: rememberAdmission(state, person, undefined, {
       eventProof: pending.eventProof,
       admissionEventExpiresAt: pending.guest

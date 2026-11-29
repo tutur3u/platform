@@ -177,19 +177,50 @@ export async function verifyJigsawAttempt(input: {
     return { ok: false, reason: 'motion', retry, challengeId: cid };
   if ((await input.store.incr(`hc:done:${cid}`, ttl)) !== 1)
     return { ok: false, reason: 'attempts', retry: false, challengeId: cid };
+  const issued = await issuePassToken({
+    secret: input.secret,
+    scope: state.scope,
+    subjectHash: state.sub,
+    challengeId: cid,
+    now,
+  });
+  return {
+    ok: true,
+    passToken: issued.passToken,
+    challengeId: cid,
+    expiresAt: issued.expiresAt,
+  };
+}
+
+/**
+ * Signs a short-lived, single-use pass token using the exact format redeemed by
+ * `redeemPassToken`. Server-only: requires `HUMAN_CHECK_SECRET`.
+ */
+export async function issuePassToken(input: {
+  secret: string;
+  scope: string;
+  subject?: string;
+  subjectHash?: string;
+  challengeId?: string;
+  now?: number;
+}): Promise<{ passToken: string; challengeId: string; expiresAt: number }> {
+  const now = input.now ?? Date.now();
   const expiresAt = now + PASS_TTL_MS;
+  const challengeId = input.challengeId ?? crypto.randomUUID();
+  const sub =
+    input.subjectHash ??
+    (await hashSubject(input.secret, input.subject ?? 'unknown'));
   const pass: PassPayload = {
     v: 1,
     jti: crypto.randomUUID(),
-    cid,
-    scope: state.scope,
-    sub: state.sub,
+    cid: challengeId,
+    scope: input.scope,
+    sub,
     exp: expiresAt,
   };
   return {
-    ok: true,
     passToken: await sign(input.secret, pass),
-    challengeId: cid,
+    challengeId,
     expiresAt,
   };
 }

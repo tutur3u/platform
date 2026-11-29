@@ -10,7 +10,17 @@
 export const MEET_GUEST_COOKIE = '__Host-meet-guest';
 /** A guest stays recognised for one long class or workshop, never longer. */
 export const MEET_GUEST_TTL_SECONDS = 12 * 60 * 60;
+/** Disposable QA guest sessions auto-expire within 60 minutes. */
+export const MEET_QA_GUEST_MAX_TTL_SECONDS = 60 * 60;
 export const MEET_GUEST_NAME_MAX = 60;
+
+export type MeetGuestQaTag = {
+  sessionId: string;
+  runId: string;
+  tag: string;
+  excludeAnalytics: true;
+  excludeBilling: true;
+};
 
 export type MeetGuestSession = {
   guestId: string;
@@ -20,10 +30,13 @@ export type MeetGuestSession = {
   displayName: string;
   /** Expiry in Unix seconds. */
   exp: number;
+  /** Immutable server-signed QA tag; never set by public guest join. */
+  qa?: MeetGuestQaTag;
 };
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const QA_RUN_ID = /^[a-z0-9]{8}$/u;
 
 const encoder = new TextEncoder();
 
@@ -93,6 +106,17 @@ export async function signMeetGuestSession(
         e: session.exp,
         ...(session.eventProof ? { p: session.eventProof } : {}),
         ...(session.turnstileVerified ? { t: true } : {}),
+        ...(session.qa
+          ? {
+              q: {
+                s: session.qa.sessionId,
+                r: session.qa.runId,
+                t: session.qa.tag,
+                a: true,
+                b: true,
+              },
+            }
+          : {}),
       })
     )
   );
@@ -132,8 +156,33 @@ export async function verifyMeetGuestSession(
       e?: unknown;
       t?: unknown;
       p?: unknown;
+      q?: unknown;
     };
     const displayName = normalizeMeetGuestName(parsed.n);
+    let qa: MeetGuestQaTag | undefined;
+    if (parsed.q !== undefined) {
+      const q = parsed.q as Record<string, unknown> | null;
+      if (
+        !q ||
+        typeof q !== 'object' ||
+        typeof q.s !== 'string' ||
+        !UUID.test(q.s) ||
+        typeof q.r !== 'string' ||
+        !QA_RUN_ID.test(q.r) ||
+        q.t !== `qa-meet-guest:${q.r}` ||
+        q.a !== true ||
+        q.b !== true
+      )
+        return null;
+      qa = {
+        sessionId: q.s,
+        runId: q.r,
+        tag: q.t,
+        excludeAnalytics: true,
+        excludeBilling: true,
+      };
+    }
+    const maxTtl = qa ? MEET_QA_GUEST_MAX_TTL_SECONDS : MEET_GUEST_TTL_SECONDS;
     if (
       parsed.v !== 1 ||
       typeof parsed.g !== 'string' ||
@@ -143,7 +192,7 @@ export async function verifyMeetGuestSession(
       typeof parsed.e !== 'number' ||
       !Number.isSafeInteger(parsed.e) ||
       parsed.e <= nowSeconds ||
-      parsed.e > nowSeconds + MEET_GUEST_TTL_SECONDS
+      parsed.e > nowSeconds + maxTtl
     )
       return null;
     return {
@@ -157,6 +206,7 @@ export async function verifyMeetGuestSession(
         ? { eventProof: parsed.p }
         : {}),
       ...(parsed.t === true ? { turnstileVerified: true } : {}),
+      ...(qa ? { qa } : {}),
     };
   } catch {
     return null;

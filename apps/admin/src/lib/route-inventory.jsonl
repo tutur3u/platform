@@ -34,6 +34,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/fleet/machines/[runnerId]/page.tsx","path":"/[wsId]/fleet/machines/[runnerId]","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/fleet/page.tsx","path":"/[wsId]/fleet","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/github-bot/page.tsx","path":"/[wsId]/github-bot","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/guest-verification/page.tsx","path":"/[wsId]/guest-verification","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/holidays/page.tsx","path":"/[wsId]/holidays","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/internal-accounts/page.tsx","path":"/[wsId]/internal-accounts","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/migrations/page.tsx","path":"/[wsId]/migrations","methods":[{"method":"GET","classification":"ADMIN"}]}
@@ -162,6 +163,7 @@
 {"file":"api/v1/infrastructure/github-bot/installation-token/route.ts","path":"/api/v1/infrastructure/github-bot/installation-token","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/github-bot/route.ts","path":"/api/v1/infrastructure/github-bot","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/github-bot/test/route.ts","path":"/api/v1/infrastructure/github-bot/test","methods":[{"method":"POST","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/guest-verification/route.ts","path":"/api/v1/infrastructure/guest-verification","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/internal-accounts/[userId]/route.ts","path":"/api/v1/infrastructure/internal-accounts/[userId]","methods":[{"method":"PATCH","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/internal-accounts/route.ts","path":"/api/v1/infrastructure/internal-accounts","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/languages/route.ts","path":"/api/v1/infrastructure/languages","methods":[{"method":"POST","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}

@@ -2,6 +2,7 @@ import 'server-only';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
+import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { getMeetCallAccess, MeetCallAccessError } from '../lib/call-access';
@@ -158,6 +159,22 @@ export async function callRoomService<T>(
     guestTurnstileVerified: anonymousGuest
       ? access.turnstileVerified
       : undefined,
+    ...(anonymousGuest && access.qaTest
+      ? {
+          qaTest: true as const,
+          ...(access.qaTag ? { qaTag: access.qaTag } : {}),
+          ...(access.excludeAnalytics
+            ? { excludeAnalytics: true as const }
+            : {}),
+          ...(access.excludeBilling ? { excludeBilling: true as const } : {}),
+        }
+      : !anonymousGuest && isQaTestAccount(access.user)
+        ? {
+            qaTest: true as const,
+            excludeAnalytics: true as const,
+            excludeBilling: true as const,
+          }
+        : {}),
     meetingId: access.meeting.id,
     wsId: access.meeting.ws_id,
     userId: access.user.id,

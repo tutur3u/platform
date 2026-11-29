@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEET_GUEST_TTL_SECONDS,
+  MEET_QA_GUEST_MAX_TTL_SECONDS,
   meetGuestCookieHeader,
   normalizeMeetGuestName,
   signMeetGuestSession,
@@ -91,5 +92,50 @@ describe('meet guest session', () => {
     expect(header).toContain('Path=/');
     expect(header).not.toContain('Domain');
     expect(meetGuestCookieHeader('', 0)).toContain('Max-Age=0');
+  });
+
+  it('round-trips server-signed QA guest tags and enforces the 60-minute max TTL', async () => {
+    const qa = {
+      sessionId: '33333333-3333-4333-8333-333333333333',
+      runId: 'abcd1234',
+      tag: 'qa-meet-guest:abcd1234',
+      excludeAnalytics: true as const,
+      excludeBilling: true as const,
+    };
+    const valid = await signMeetGuestSession(
+      {
+        guestId: '22222222-2222-4222-8222-222222222222',
+        meetingId,
+        displayName: 'QA Guest',
+        exp: now + MEET_QA_GUEST_MAX_TTL_SECONDS,
+        turnstileVerified: true,
+        qa,
+      },
+      secret
+    );
+    const verified = await verifyMeetGuestSession(
+      valid,
+      meetingId,
+      secret,
+      now
+    );
+    expect(verified?.qa).toEqual(qa);
+    expect(verified?.turnstileVerified).toBe(true);
+
+    // Exceeding 60 minutes must be refused for QA guest cookies.
+    const tooLong = await signMeetGuestSession(
+      {
+        guestId: '22222222-2222-4222-8222-222222222222',
+        meetingId,
+        displayName: 'QA Guest',
+        exp: now + MEET_QA_GUEST_MAX_TTL_SECONDS + 60,
+        turnstileVerified: true,
+        qa,
+      },
+      secret
+    );
+    await expect(
+      verifyMeetGuestSession(tooLong, meetingId, secret, now)
+    ).resolves.toBeNull();
   });
 });

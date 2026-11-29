@@ -13,15 +13,40 @@ session, or legacy users create to choose a name for new fixtures.
 
 ```sh
 ttr qa account issue --product tuturuuu --role member --ttl 2h --workspace qa --json
-ttr qa session --product meet --role member --out ./storageState.json --json
+ttr qa session --product meet --role member --ttl 60m --out ./storageState.json --json
+ttr qa session --product meet --guest-verified --meeting <meeting-uuid> --ttl 60m --out ./guestState.json --json
 ttr qa list
 ttr qa cleanup
 ```
 
 The CLI writes credentials and Playwright state to owner-only files. Use a
 private output directory. Both products share the same operator ledger.
-Cleanup acts on expired identities. To recover a failed session command,
-use the reported run and user IDs with the legacy session and cleanup commands.
+Meet QA sessions auto-expire within 60 minutes, cache minted sessions locally
+per run to stay within Supabase Auth token verification limits, and support
+`--exec "<cmd>"` to automatically revoke or delete the session on exit.
+`--guest-verified` issues a server-tagged QA guest session (`qa-meet-guest:<run>`)
+excluded from analytics and billing by redeeming a single-use human-check pass
+through the standard `POST /api/meet-call/[meetingId]/guest` verification path.
+Cleanup acts on expired identities (`ttr qa cleanup --product meet --run <id>`
+revokes Meet QA guest sessions and removes local caches immediately). To recover
+a failed session command, use the reported run and user IDs with the legacy
+session and cleanup commands.
+
+## Staff-only guest verification overrides
+
+Verified `@tuturuuu.com` staff with active root workspace membership can
+temporarily turn guest verification off for a specific room, workspace, or
+product (default posture is always ON). Every override requires a reason and a
+mandatory expiry (default `2h`, max `24h`), writes an immutable audit log entry,
+auto-reverts upon expiry, and renders a visible banner in the product while off.
+
+```sh
+ttr guest-verification status --product meet --json
+ttr guest-verification disable --product meet --room <meeting-uuid> --for 2h --reason "Live event verification mitigation"
+ttr guest-verification enable --product meet --room <meeting-uuid> --reason "Incident resolved"
+```
+
+The internal Admin console also provides the same control under **Security → Guest Verification**.
 
 The product commands currently support the member role on Tuturuuu and Meet.
 

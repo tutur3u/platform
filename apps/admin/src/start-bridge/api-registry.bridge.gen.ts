@@ -101,6 +101,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/github-bot/installation-token", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/github-bot/installation-token/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/github-bot", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/github-bot/route'), ["GET","PUT"]) },
   { pattern: "/api/v1/infrastructure/github-bot/test", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/github-bot/test/route'), ["POST"]) },
+  { pattern: "/api/v1/infrastructure/guest-verification", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/guest-verification/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/internal-accounts/[userId]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/internal-accounts/[userId]/route'), ["PATCH"]) },
   { pattern: "/api/v1/infrastructure/internal-accounts", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/internal-accounts/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/languages", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/languages/route'), ["POST","DELETE"]) },

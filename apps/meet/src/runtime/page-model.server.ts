@@ -29,6 +29,7 @@ import {
 } from '@tuturuuu/meet-core/features/live-assistant/server/room-mira-evidence';
 import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/server/room-access';
 import { isMeetFormsEnabled } from '@tuturuuu/meet-core/features/call/server/forms/enabled';
+import { resolveMeetGuestVerificationPolicy } from '@tuturuuu/meet-core/features/call/server/guest-verification-override';
 import { isMeetGuestWhiteboardEnabled } from '@tuturuuu/meet-core/features/call/server/guest-whiteboard';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
@@ -142,6 +143,12 @@ async function roomModel(code: string, locale: string, url: URL) {
                 meetingId,
                 siteKey,
                 eventMode: Boolean(join.eventExpiresAt),
+                guestVerificationOverride: join.guestVerificationOverride
+                  ? {
+                      scope: join.guestVerificationOverride.scope,
+                      expiresAt: join.guestVerificationOverride.expiresAt,
+                    }
+                  : null,
               },
               returnTo,
               info,
@@ -161,6 +168,7 @@ async function roomModel(code: string, locale: string, url: URL) {
       meetingId: guestJoin.meetingId,
       siteKey: guestJoin.siteKey,
       eventMode: guestJoin.eventMode,
+      guestVerificationOverride: guestJoin.guestVerificationOverride,
       // Lets the join page server-render the Turnstile script under the
       // response's CSP nonce, so it loads while the page hydrates.
       scriptNonce: globalThis.__meetCspNonce?.(),
@@ -187,23 +195,42 @@ async function roomModel(code: string, locale: string, url: URL) {
       meta: roomMeta(null),
     };
   }
-  const [info, policy, classroomToolsEnabled] = await Promise.all([
-    infoPromise,
-    access.isHost
-      ? sources.hostPolicy(access.meeting)
-      : readMeetingRoomPolicy({
-          meetingId,
-          wsId: access.meeting.ws_id,
-          userId: access.user.id,
-          isHost: access.isHost,
-        }),
-    isMeetClassroomEnabled(access.meeting.ws_id),
-  ]);
+  const [info, policy, classroomToolsEnabled, verificationPolicy] =
+    await Promise.all([
+      infoPromise,
+      access.isHost
+        ? sources.hostPolicy(access.meeting)
+        : readMeetingRoomPolicy({
+            meetingId,
+            wsId: access.meeting.ws_id,
+            userId: access.user.id,
+            isHost: access.isHost,
+          }),
+      isMeetClassroomEnabled(access.meeting.ws_id),
+      'guestVerificationOverride' in access && access.guestVerificationOverride
+        ? Promise.resolve({
+            verificationRequired: false,
+            activeOverride: access.guestVerificationOverride,
+          })
+        : resolveMeetGuestVerificationPolicy({
+            wsId: access.meeting.ws_id,
+            meetingId,
+          }),
+    ]);
+  const guestVerificationOverride =
+    !verificationPolicy.verificationRequired &&
+    verificationPolicy.activeOverride
+      ? {
+          scope: verificationPolicy.activeOverride.scope,
+          expiresAt: verificationPolicy.activeOverride.expiresAt,
+        }
+      : null;
   return {
     kind: 'room' as const,
     formsEnabled: !access.guest && isMeetFormsEnabled(),
     meetUxV2: isMeetUxV2Enabled(),
     guestWhiteboard: isMeetGuestWhiteboardEnabled(),
+    guestVerificationOverride,
     formsTurnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
     meta: roomMeta(info),
     access: {

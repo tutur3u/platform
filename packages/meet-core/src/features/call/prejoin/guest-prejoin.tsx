@@ -7,6 +7,10 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode, Ref } from 'react';
 import { GuestTurnstile } from '../components/guest-turnstile';
+import {
+  type GuestVerificationBannerInfo,
+  GuestVerificationOverrideBanner,
+} from '../components/guest-verification-override-banner';
 import { MEET_GUEST_NAME_MAX } from '../lib/guest-session';
 import { rememberGuestMedia } from './guest-prejoin-media';
 import { PrejoinNameField } from './prejoin-name-field';
@@ -47,6 +51,7 @@ export function GuestPrejoin({
   returnTo,
   script,
   miraConsent,
+  guestVerificationOverride,
 }: {
   title: string;
   meetingId: string;
@@ -71,10 +76,12 @@ export function GuestPrejoin({
   /** The early Turnstile script the server rendered under the response nonce. */
   script?: ReactNode;
   miraConsent: ReactNode;
+  guestVerificationOverride?: GuestVerificationBannerInfo | null;
 }) {
   const t = useTranslations('meet.call.guest_join');
   const capture = usePrejoinCapture();
   const busy = state.kind === 'submitting';
+  const verificationDisabled = Boolean(guestVerificationOverride);
   const label = t('ask_to_join');
   const phase: PrejoinPhase =
     state.kind === 'submitting'
@@ -82,7 +89,9 @@ export function GuestPrejoin({
       : {
           kind: 'ready',
           label,
-          disabled: state.kind !== 'verified' || !name.trim(),
+          disabled:
+            (!verificationDisabled && state.kind !== 'verified') ||
+            !name.trim(),
         };
   return (
     <>
@@ -91,6 +100,11 @@ export function GuestPrejoin({
         capture={capture}
         fields={
           <>
+            {guestVerificationOverride ? (
+              <GuestVerificationOverrideBanner
+                override={guestVerificationOverride}
+              />
+            ) : null}
             <PrejoinNameField
               disabled={busy}
               hint={t('name_hint')}
@@ -101,38 +115,44 @@ export function GuestPrejoin({
               onChange={onNameChange}
               placeholder={t('name_placeholder')}
             />
-            <div className="min-h-[93px] space-y-2">
-              <GuestTurnstile
-                key={widget}
-                meetingId={meetingId}
-                onHumanPass={onHumanPass}
-                onStalledChange={onStalledChange}
-                onToken={onToken}
-                onTokenLost={onTokenLost}
-                siteKey={siteKey}
-              />
-              <p
-                aria-live="polite"
-                className={
-                  state.kind === 'failed'
-                    ? 'text-destructive text-sm'
-                    : 'flex items-center gap-1.5 text-muted-foreground text-sm'
-                }
-              >
-                {state.kind === 'verified' || state.kind === 'submitting' ? (
-                  <ShieldCheck
-                    aria-hidden="true"
-                    className="size-4 text-primary"
-                  />
-                ) : state.kind === 'verifying' ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="size-4 motion-safe:animate-spin"
-                  />
-                ) : null}
+            {!verificationDisabled ? (
+              <div className="min-h-[93px] space-y-2">
+                <GuestTurnstile
+                  key={widget}
+                  meetingId={meetingId}
+                  onHumanPass={onHumanPass}
+                  onStalledChange={onStalledChange}
+                  onToken={onToken}
+                  onTokenLost={onTokenLost}
+                  siteKey={siteKey}
+                />
+                <p
+                  aria-live="polite"
+                  className={
+                    state.kind === 'failed'
+                      ? 'text-destructive text-sm'
+                      : 'flex items-center gap-1.5 text-muted-foreground text-sm'
+                  }
+                >
+                  {state.kind === 'verified' || state.kind === 'submitting' ? (
+                    <ShieldCheck
+                      aria-hidden="true"
+                      className="size-4 text-primary"
+                    />
+                  ) : state.kind === 'verifying' ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="size-4 motion-safe:animate-spin"
+                    />
+                  ) : null}
+                  {statusLabel}
+                </p>
+              </div>
+            ) : state.kind === 'failed' ? (
+              <p aria-live="polite" className="text-destructive text-sm">
                 {statusLabel}
               </p>
-            </div>
+            ) : null}
             {miraConsent}
           </>
         }
@@ -144,7 +164,7 @@ export function GuestPrejoin({
         phase={phase}
         secondary={
           <>
-            {state.kind !== 'verified' && (
+            {!verificationDisabled && state.kind !== 'verified' && (
               <div className="space-y-2">
                 <Button
                   className="w-full"

@@ -115,9 +115,7 @@ function getBearerAccessToken(request: Pick<Request, 'headers'>) {
     request.headers.get('authorization') ??
     request.headers.get('Authorization');
 
-  return authHeader?.startsWith('Bearer ')
-    ? authHeader.replace('Bearer ', '').trim()
-    : undefined;
+  return /^Bearer\s+(\S+)$/iu.exec(authHeader?.trim() ?? '')?.[1];
 }
 
 function requestHasAppSessionAuth(request: Pick<Request, 'headers'>) {

@@ -82,7 +82,15 @@ async function guestJoinLimiter() {
  */
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ meetingId: string }> }
+  context: { params: Promise<{ meetingId: string }> }
+) {
+  return handleMeetGuestJoinPost(request, context);
+}
+
+export async function handleMeetGuestJoinPost(
+  request: Request,
+  { params }: { params: Promise<{ meetingId: string }> },
+  options: { existingCookie?: string | null } = {}
 ) {
   if (request.headers.get('origin') !== new URL(request.url).origin)
     return Response.json({ error: 'Invalid origin' }, { status: 403, headers });
@@ -117,11 +125,12 @@ export async function POST(
       { error: 'Guest join is unavailable', code: 'MEET_GUEST_UNAVAILABLE' },
       { status: 403, headers }
     );
+  const verificationDisabled = Boolean(state.guestVerificationOverride);
   const event = state.eventExpiresAt;
   const network = event
     ? meetEventClientIp(request.headers)
     : extractTurnstileRemoteIp(request);
-  if (event && !network)
+  if (event && !network && !verificationDisabled)
     return Response.json(
       {
         error: 'Verification required',
@@ -145,6 +154,34 @@ export async function POST(
         },
       }
     );
+  const tokenSecret = getMeetRealtimeTokenSecret();
+  const rawExistingCookie =
+    options.existingCookie !== undefined
+      ? options.existingCookie
+      : (await cookies()).get(MEET_GUEST_COOKIE)?.value;
+  const existing = await verifyMeetGuestSession(
+    rawExistingCookie,
+    meetingId,
+    tokenSecret
+  );
+  // Staff-only temporary override: while unexpired, guests may join without
+  // Turnstile/puzzle verification. Rate limits and host admission still apply.
+  // Reverts automatically the instant the override expires or is revoked.
+  if (
+    verificationDisabled &&
+    !parsed.data.turnstileToken &&
+    !parsed.data.humanPassToken &&
+    !eventWork &&
+    !beginEventWork
+  ) {
+    return guestSessionResponse({
+      guestId: existing?.guestId ?? crypto.randomUUID(),
+      meetingId,
+      displayName,
+      secret: tokenSecret,
+      verified: false,
+    });
+  }
   const requestWork =
     beginEventWork ||
     (hostApproval &&
@@ -194,12 +231,6 @@ export async function POST(
       difficulty = 20;
     }
   }
-  const tokenSecret = getMeetRealtimeTokenSecret();
-  const existing = await verifyMeetGuestSession(
-    (await cookies()).get(MEET_GUEST_COOKIE)?.value,
-    meetingId,
-    tokenSecret
-  );
   if (
     !eventWork &&
     ((!manualProof && existing?.turnstileVerified) ||

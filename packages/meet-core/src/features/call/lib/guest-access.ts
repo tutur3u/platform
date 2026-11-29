@@ -9,8 +9,16 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
+import type {
+  GuestVerificationActiveOverride,
+  GuestVerificationPolicy,
+} from '@tuturuuu/utils/guest-verification-override';
 import { meetEventClientIp } from '../server/guest-event-network';
 import { assessMeetGuestUnverifiedJoin } from '../server/guest-unverified-risk';
+import {
+  isMeetQaGuestSessionActive,
+  resolveMeetGuestVerificationPolicy,
+} from '../server/guest-verification-override';
 import { getMeetRealtimeTokenSecret } from './call-session';
 import { assertMeetGuestAdmissionAllowed } from './guest-admission';
 import { verifyMeetGuestSession } from './guest-session';
@@ -31,10 +39,19 @@ export type MeetGuestJoinSources = {
   ) => ReturnType<typeof readMeetingRoomPolicy>;
   hostCanHost?: (meeting: GuestMeeting) => Promise<boolean>;
   turnstileConfigured?: () => boolean;
+  verificationPolicy?: (
+    meeting: GuestMeeting
+  ) => Promise<GuestVerificationPolicy>;
+  qaSessionActive?: (sessionId: string, meetingId: string) => Promise<boolean>;
 };
 
 export type MeetGuestJoinState =
-  | { kind: 'available'; meeting: GuestMeeting; eventExpiresAt?: number }
+  | {
+      kind: 'available';
+      meeting: GuestMeeting;
+      eventExpiresAt?: number;
+      guestVerificationOverride?: GuestVerificationActiveOverride;
+    }
   | { kind: 'unavailable' };
 
 /** Production needs both keys; local development runs Turnstile in test mode. */
@@ -123,11 +140,23 @@ export async function resolveMeetGuestJoin(
     // Recheck every admission, including positive host-cache hits.
     if ((await checkMeetQaEntitlement(meeting.id)) !== 'allowed')
       return { kind: 'unavailable' };
+    const verificationPolicy = await (sources.verificationPolicy
+      ? sources.verificationPolicy(meeting)
+      : resolveMeetGuestVerificationPolicy({
+          wsId: meeting.ws_id,
+          meetingId: meeting.id,
+        }));
+    const activeOverride =
+      !verificationPolicy.verificationRequired &&
+      verificationPolicy.activeOverride
+        ? verificationPolicy.activeOverride
+        : undefined;
     const eventExpiresAt = activeMeetEvent(settings.eventModeExpiresAt);
     return {
       kind: 'available',
       meeting,
       ...(eventExpiresAt ? { eventExpiresAt } : {}),
+      ...(activeOverride ? { guestVerificationOverride: activeOverride } : {}),
     };
   } catch (error) {
     console.warn('Meet guest join check failed; keeping guests out', {
@@ -142,6 +171,11 @@ export type MeetGuestCallAccess = {
   turnstileVerified?: true;
   eventProof?: number;
   eventExpiresAt?: number;
+  guestVerificationOverride?: GuestVerificationActiveOverride;
+  qaTest?: true;
+  qaTag?: string;
+  excludeAnalytics?: true;
+  excludeBilling?: true;
   user: { id: string };
   meeting: GuestMeeting;
   isHost: false;
@@ -171,9 +205,17 @@ export async function getMeetGuestCallAccess(
     getMeetRealtimeTokenSecret()
   );
   if (!session) return null;
+  if (session.qa) {
+    const active = await (
+      sources.qaSessionActive ?? isMeetQaGuestSessionActive
+    )(session.qa.sessionId, meetingId);
+    if (!active) return null;
+  }
   const state = await resolveMeetGuestJoin(meetingId, sources);
   if (state.kind !== 'available') return null;
+  const verificationDisabled = Boolean(state.guestVerificationOverride);
   if (
+    !verificationDisabled &&
     !acceptsMeetGuestProof(
       state.eventExpiresAt,
       session.eventProof,
@@ -181,7 +223,7 @@ export async function getMeetGuestCallAccess(
     )
   )
     return null;
-  if (state.eventExpiresAt) {
+  if (state.eventExpiresAt && !verificationDisabled) {
     if (!requestHeaders) return null;
     const risk = await assessMeetGuestUnverifiedJoin(
       { headers: requestHeaders },
@@ -203,8 +245,19 @@ export async function getMeetGuestCallAccess(
   const access: MeetGuestCallAccess = {
     guest: true,
     ...(state.eventExpiresAt ? { eventExpiresAt: state.eventExpiresAt } : {}),
+    ...(state.guestVerificationOverride
+      ? { guestVerificationOverride: state.guestVerificationOverride }
+      : {}),
     ...(session.eventProof ? { eventProof: session.eventProof } : {}),
     ...(session.turnstileVerified ? { turnstileVerified: true } : {}),
+    ...(session.qa
+      ? {
+          qaTest: true as const,
+          qaTag: session.qa.tag,
+          excludeAnalytics: true as const,
+          excludeBilling: true as const,
+        }
+      : {}),
     user: { id: session.guestId },
     meeting: state.meeting,
     isHost: false,

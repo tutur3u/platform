@@ -65,3 +65,19 @@ export function blockAutoAdmission(state: MeetRoomSnapshot, id: string) {
         deniedAutoAdmission: [...blocked, id],
       };
 }
+
+export function qaWaitingExclusionFlags(
+  token: Pick<
+    MeetRealtimeTokenPayload,
+    'qaTest' | 'excludeAnalytics' | 'excludeBilling'
+  >
+) {
+  return {
+    ...(token.excludeAnalytics || token.qaTest
+      ? { excludeAnalytics: true as const }
+      : {}),
+    ...(token.excludeBilling || token.qaTest
+      ? { excludeBilling: true as const }
+      : {}),
+  };
+}

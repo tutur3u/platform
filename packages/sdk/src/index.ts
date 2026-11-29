@@ -102,6 +102,27 @@ export type {
   QaUserTier,
 } from './platform-qa-users';
 export { QaClient, QaUsersAdminClient } from './platform-qa-users';
+export type {
+  MeetQaGuestRevokeResult,
+  MeetQaGuestSessionResult,
+} from './platform-qa-meet';
+export { MeetQaGuestClient, resolveMeetOrigin } from './platform-qa-meet';
+export {
+  GUEST_VERIFICATION_PRODUCTS,
+  GuestVerificationAdminClient,
+} from './platform-guest-verification';
+export type {
+  GuestVerificationApiResult,
+  GuestVerificationAuditEntry,
+  GuestVerificationDisableInput,
+  GuestVerificationDisableResult,
+  GuestVerificationEnableInput,
+  GuestVerificationEnableResult,
+  GuestVerificationOverrideRecord,
+  GuestVerificationProduct,
+  GuestVerificationScope,
+  GuestVerificationStatusResult,
+} from './platform-guest-verification';
 export { FeatureFlagsAdminClient } from './platform-feature-flags';
 export type {
   FeatureFlagApiResult,

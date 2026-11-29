@@ -38,6 +38,7 @@ export const pages = [
   { pattern: "/[wsId]/fleet/machines/[runnerId]", file: "src/app/[locale]/(dashboard)/[wsId]/fleet/machines/[runnerId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/fleet", file: "src/app/[locale]/(dashboard)/[wsId]/fleet/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/github-bot", file: "src/app/[locale]/(dashboard)/[wsId]/github-bot/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/guest-verification", file: "src/app/[locale]/(dashboard)/[wsId]/guest-verification/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/holidays", file: "src/app/[locale]/(dashboard)/[wsId]/holidays/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/internal-accounts", file: "src/app/[locale]/(dashboard)/[wsId]/internal-accounts/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/migrations", file: "src/app/[locale]/(dashboard)/[wsId]/migrations/page.tsx", defaults: { "locale": "en" } },

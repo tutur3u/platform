@@ -226,7 +226,7 @@ describe('qa users', () => {
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
       purpose: 'fleet-meet',
       displayName: 'QA Meet Host',
-      ttlSeconds: 7200,
+      ttlSeconds: 3600,
       workspace: true,
       staff: false,
       count: 1,

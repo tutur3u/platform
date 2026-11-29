@@ -300,6 +300,11 @@ function getTopLevelNavigation({
           icon: icon(Lock),
           title: t('infrastructure-tabs.otp_limits'),
         },
+        {
+          href: href(wsId, '/guest-verification'),
+          icon: icon(ShieldCheck),
+          title: t('infrastructure-tabs.guest_verification'),
+        },
       ],
     },
     {

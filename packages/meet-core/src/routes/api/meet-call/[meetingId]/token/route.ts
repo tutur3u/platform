@@ -1,6 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
+import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import {
   getMeetCallAccess,
   MeetCallAccessError,
@@ -80,8 +81,29 @@ export async function POST(
             );
           })().catch(() => false)
         : false;
+    const qaExclusion = resolved.guest
+      ? resolved.qaTest
+        ? {
+            qaTest: true as const,
+            ...(resolved.qaTag ? { qaTag: resolved.qaTag } : {}),
+            ...(resolved.excludeAnalytics
+              ? { excludeAnalytics: true as const }
+              : {}),
+            ...(resolved.excludeBilling
+              ? { excludeBilling: true as const }
+              : {}),
+          }
+        : {}
+      : isQaTestAccount(resolved.user)
+        ? {
+            qaTest: true as const,
+            excludeAnalytics: true as const,
+            excludeBilling: true as const,
+          }
+        : {};
     const session = await getMeetCallSession({
       guest,
+      ...qaExclusion,
       ...(eventHost ? { eventHost: true as const } : {}),
       ...(resolved.guest ? { guestEventProof: resolved.eventProof } : {}),
       // A guest verified by Turnstile or the human check carries it into the

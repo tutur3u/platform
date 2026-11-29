@@ -376,7 +376,11 @@ export class MeetRoomDurableObject implements DurableObject {
       await this.scheduleSweep(
         expiryDeadline(this.snapshot.budget.expiresAt, now)
       );
-    if (this.snapshot.usage && this.snapshot.presence[token.userId])
+    if (
+      !(token.excludeBilling || token.excludeAnalytics || token.qaTest) &&
+      this.snapshot.usage &&
+      this.snapshot.presence[token.userId]
+    )
       if (Object.keys(this.snapshot.usage.devices).length < 4096)
         this.snapshot.usage.devices[token.userId] = true;
       else if (!this.snapshot.usage.devices[token.userId])
@@ -431,8 +435,10 @@ export class MeetRoomDurableObject implements DurableObject {
       this.delivery.sendTo(socket, { error: 'malformed_json', type: 'error' });
       return;
     }
-    this.snapshot.usage ??= createRoomUsage();
-    this.snapshot.usage.webSocketMessages++;
+    if (!(token.excludeBilling || token.excludeAnalytics || token.qaTest)) {
+      this.snapshot.usage ??= createRoomUsage();
+      this.snapshot.usage.webSocketMessages++;
+    }
     const parsed = readMeetClientFrame(json);
     if (!parsed.success) {
       this.delivery.sendTo(socket, parsed.reply);

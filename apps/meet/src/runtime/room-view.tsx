@@ -2,6 +2,7 @@ import { CallEnded } from '@tuturuuu/meet-core/features/call/components/call-end
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { MeetGuestJoin } from '@tuturuuu/meet-core/features/call/components/guest-join';
 import { GuestVerificationProvider } from '@tuturuuu/meet-core/features/call/components/guest-verification-context';
+import { GuestVerificationOverrideBanner } from '@tuturuuu/meet-core/features/call/components/guest-verification-override-banner';
 import { ParticipantNameForm } from '@tuturuuu/meet-core/features/call/components/participant-name-form';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
@@ -26,6 +27,7 @@ export function RoomView({
     return (
       <MeetGuestJoin
         eventMode={model.eventMode}
+        guestVerificationOverride={model.guestVerificationOverride}
         meetingId={model.meetingId}
         meetingTitle={model.meetingTitle}
         returnTo={model.returnTo}
@@ -113,6 +115,14 @@ export function RoomView({
   return (
     <WorkspaceVisibilityProvider actorId={user.id}>
       <GuestVerificationProvider value={guestVerification}>
+        {model.guestVerificationOverride ? (
+          <div className="border-b bg-background px-4 py-2">
+            <GuestVerificationOverrideBanner
+              override={model.guestVerificationOverride}
+              className="mx-auto max-w-4xl"
+            />
+          </div>
+        ) : null}
         <CallShell
           accountId={user.id}
           defaultDisplayName={access.displayName}

@@ -43,6 +43,8 @@ const apiGuestHumanCheck = () =>
   import('../app/api/meet-call/[meetingId]/guest/human-check/route');
 const apiGuestHumanCheckVerify = () =>
   import('../app/api/meet-call/[meetingId]/guest/human-check/verify/route');
+const apiGuestQaSession = () =>
+  import('../app/api/meet-call/[meetingId]/guest/qa-session/route');
 const apiPolls = () => import('../app/api/meet-call/[meetingId]/polls/route');
 const apiMiraRoom = () =>
   import('../app/api/meet-call/[meetingId]/mira-room/route');
@@ -277,6 +279,23 @@ export const meetEndpoints: Endpoint[] = [
     methods: {
       POST: async (request, params) =>
         (await apiGuestHumanCheckVerify()).POST(request, {
+          params: Promise.resolve({
+            meetingId: routeParam(params, 'meetingId'),
+          }),
+        }),
+    },
+  },
+  {
+    pattern: '/api/meet-call/[meetingId]/guest/qa-session',
+    methods: {
+      POST: async (request, params) =>
+        (await apiGuestQaSession()).POST(request, {
+          params: Promise.resolve({
+            meetingId: routeParam(params, 'meetingId'),
+          }),
+        }),
+      DELETE: async (request, params) =>
+        (await apiGuestQaSession()).DELETE(request, {
           params: Promise.resolve({
             meetingId: routeParam(params, 'meetingId'),
           }),

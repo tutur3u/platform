@@ -24,6 +24,10 @@ import { GUEST_TURNSTILE_SCRIPT_SRC } from '../lib/guest-turnstile-recovery';
 import { meetingDisplayName } from '../lib/meeting-display-name';
 import { GuestPrejoin } from '../prejoin/guest-prejoin';
 import { GuestTurnstile } from './guest-turnstile';
+import {
+  type GuestVerificationBannerInfo,
+  GuestVerificationOverrideBanner,
+} from './guest-verification-override-banner';
 
 /** One state at a time: the check and the request never disagree. */
 export type GuestJoinState =
@@ -77,11 +81,14 @@ export function MeetGuestJoin({
   miraBoxTickedByDefault = false,
   miraAcceptanceRevision = 0,
   meetUxV2 = false,
+  guestVerificationOverride,
 }: {
   meetingId: string;
   eventMode?: boolean;
   /** Shows the redesigned pre-join stage instead of the guest card. */
   meetUxV2?: boolean;
+  /** Active staff override temporarily disabling guest verification. */
+  guestVerificationOverride?: GuestVerificationBannerInfo | null;
   /** The workspace default for the Mira box; the same on server and client. */
   miraBoxTickedByDefault?: boolean;
   /** The Mira acceptance open when the page loaded; 0 when none. */
@@ -130,10 +137,18 @@ export function MeetGuestJoin({
   const [refreshing, startTransition] = useTransition();
   const busy =
     state.kind === 'submitting' || state.kind === 'solving' || refreshing;
-  const canSubmit = state.kind === 'verified' && !!name.trim() && !busy;
+  const verificationDisabled = Boolean(guestVerificationOverride);
+  const canSubmit =
+    (verificationDisabled || state.kind === 'verified') &&
+    !!name.trim() &&
+    !busy;
   // Asking the host is always available: no browser is ever left without a
   // way in. It stays secondary to the verified join.
-  const canAskHost = state.kind !== 'verified' && !!name.trim() && !busy;
+  const canAskHost =
+    !verificationDisabled &&
+    state.kind !== 'verified' &&
+    !!name.trim() &&
+    !busy;
   const onToken = useCallback(
     (token: string) =>
       setState((current) =>
@@ -174,13 +189,15 @@ export function MeetGuestJoin({
       const displayName = name.trim();
       const response = await joinMeetCallAsGuest(meetingId, {
         displayName,
-        ...(!token
-          ? eventMode
-            ? { beginEventWork: true }
-            : { hostApproval: true }
-          : via === 'human'
-            ? { humanPassToken: token }
-            : { turnstileToken: token }),
+        ...(verificationDisabled && !token
+          ? {}
+          : !token
+            ? eventMode
+              ? { beginEventWork: true }
+              : { hostApproval: true }
+            : via === 'human'
+              ? { humanPassToken: token }
+              : { turnstileToken: token }),
       });
       if (response && 'challenge' in response) {
         const { ticket, difficulty, expiresAt } = response.challenge;
@@ -250,6 +267,7 @@ export function MeetGuestJoin({
       <GuestPrejoin
         canAskHost={canAskHost}
         eventMode={eventMode}
+        guestVerificationOverride={guestVerificationOverride}
         meetingId={meetingId}
         miraConsent={miraConsent}
         name={name}
@@ -259,8 +277,16 @@ export function MeetGuestJoin({
         onNameChange={setName}
         onStalledChange={setStalled}
         onSubmit={() => {
-          if (state.kind !== 'verified' || !name.trim() || busy) return;
-          void join(state.token, state.via);
+          if (
+            (!verificationDisabled && state.kind !== 'verified') ||
+            !name.trim() ||
+            busy
+          )
+            return;
+          void join(
+            state.kind === 'verified' ? state.token : null,
+            state.kind === 'verified' ? state.via : undefined
+          );
         }}
         onToken={onToken}
         onTokenLost={onTokenLost}
@@ -290,8 +316,16 @@ export function MeetGuestJoin({
         className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-sm sm:p-8"
         onSubmit={(event) => {
           event.preventDefault();
-          if (state.kind !== 'verified' || !name.trim() || busy) return;
-          void join(state.token, state.via);
+          if (
+            (!verificationDisabled && state.kind !== 'verified') ||
+            !name.trim() ||
+            busy
+          )
+            return;
+          void join(
+            state.kind === 'verified' ? state.token : null,
+            state.kind === 'verified' ? state.via : undefined
+          );
         }}
       >
         <div className="flex items-center gap-3 text-muted-foreground">
@@ -301,6 +335,11 @@ export function MeetGuestJoin({
         <h1 className="break-words font-semibold text-2xl tracking-tight">
           {title}
         </h1>
+        {guestVerificationOverride ? (
+          <GuestVerificationOverrideBanner
+            override={guestVerificationOverride}
+          />
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor="meet-guest-display-name">{t('name_label')}</Label>
           <Input
@@ -315,35 +354,44 @@ export function MeetGuestJoin({
           />
           <p className="text-muted-foreground text-xs">{t('name_hint')}</p>
         </div>
-        <div className="min-h-[93px] space-y-2">
-          <GuestTurnstile
-            key={widget}
-            meetingId={meetingId}
-            siteKey={siteKey}
-            onToken={onToken}
-            onHumanPass={onHumanPass}
-            onTokenLost={onTokenLost}
-            onStalledChange={setStalled}
-          />
-          <p
-            aria-live="polite"
-            className={
-              state.kind === 'failed'
-                ? 'text-destructive text-sm'
-                : 'flex items-center gap-1.5 text-muted-foreground text-sm'
-            }
-          >
-            {state.kind === 'verified' || state.kind === 'submitting' ? (
-              <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
-            ) : state.kind === 'verifying' ? (
-              <Loader2
-                aria-hidden="true"
-                className="size-4 motion-safe:animate-spin"
-              />
-            ) : null}
+        {!verificationDisabled ? (
+          <div className="min-h-[93px] space-y-2">
+            <GuestTurnstile
+              key={widget}
+              meetingId={meetingId}
+              siteKey={siteKey}
+              onToken={onToken}
+              onHumanPass={onHumanPass}
+              onTokenLost={onTokenLost}
+              onStalledChange={setStalled}
+            />
+            <p
+              aria-live="polite"
+              className={
+                state.kind === 'failed'
+                  ? 'text-destructive text-sm'
+                  : 'flex items-center gap-1.5 text-muted-foreground text-sm'
+              }
+            >
+              {state.kind === 'verified' || state.kind === 'submitting' ? (
+                <ShieldCheck
+                  aria-hidden="true"
+                  className="size-4 text-primary"
+                />
+              ) : state.kind === 'verifying' ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="size-4 motion-safe:animate-spin"
+                />
+              ) : null}
+              {status}
+            </p>
+          </div>
+        ) : state.kind === 'failed' ? (
+          <p aria-live="polite" className="text-destructive text-sm">
             {status}
           </p>
-        </div>
+        ) : null}
         {miraConsent}
         <Button
           type="submit"
@@ -354,7 +402,7 @@ export function MeetGuestJoin({
           {busy && <Loader2 aria-hidden="true" className="animate-spin" />}
           {t('ask_to_join')}
         </Button>
-        {state.kind !== 'verified' ? (
+        {!verificationDisabled && state.kind !== 'verified' ? (
           <div className="space-y-2">
             <Button
               type="button"

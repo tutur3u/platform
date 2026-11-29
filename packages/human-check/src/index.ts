@@ -2,6 +2,7 @@ export {
   CHALLENGE_TTL_MS,
   createJigsawChallenge,
   type HumanCheckStore,
+  issuePassToken,
   type JigsawChallenge,
   type JigsawVerdict,
   MAX_ATTEMPTS,

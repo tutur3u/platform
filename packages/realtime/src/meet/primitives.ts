@@ -112,6 +112,11 @@ export const meetRealtimeTokenPayloadSchema = z.object({
   /** Browser proof bound to the event expiry. It carries no auto-admit authority. */
   guestEventProof: z.number().int().positive().optional(),
   guestTurnstileVerified: z.literal(true).optional(),
+  /** Server-signed QA identity markers; excluded from analytics and billing. */
+  qaTest: z.literal(true).optional(),
+  qaTag: z.string().trim().min(1).max(64).optional(),
+  excludeAnalytics: z.literal(true).optional(),
+  excludeBilling: z.literal(true).optional(),
   admission: meetRealtimeAdmissionSchema.default('open'),
   avatarUrl: z
     .url()
@@ -187,6 +192,9 @@ export const meetRealtimeWaitingParticipantSchema = z.object({
   eventProof: z.number().int().positive().optional(),
   /** An anonymous guest eligible for automatic admission. */
   verified: z.literal(true).optional(),
+  /** Server-signed QA exclusion flags carried through lobby approval. */
+  excludeAnalytics: z.literal(true).optional(),
+  excludeBilling: z.literal(true).optional(),
   avatarUrl: z
     .url()
     .max(2048)

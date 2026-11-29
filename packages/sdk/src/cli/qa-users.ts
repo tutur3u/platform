@@ -1,6 +1,10 @@
-import { InternalApiError } from '@tuturuuu/internal-api/client';
+import {
+  type InternalApiClientOptions,
+  InternalApiError,
+} from '@tuturuuu/internal-api/client';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { MeetQaGuestClient } from '../platform-qa-meet';
 import type {
   CreateQaUsersResult,
   QaSessionResult,
@@ -8,6 +12,7 @@ import type {
   QaUsersAdminClient,
 } from '../platform-qa-users';
 import { type FlagValue, getFlag } from './args';
+import { runMeetQaCleanup, runMeetQaSession } from './qa-meet';
 import {
   createQaSecretStore,
   keychainAvailable,
@@ -25,7 +30,10 @@ const MIN_TTL_SECONDS = 15 * 60;
 const MAX_TTL_SECONDS = 72 * 60 * 60;
 
 export interface QaCliOptions {
-  client: { qa: { users: QaUsersAdminClient } };
+  client: {
+    qa: { users: QaUsersAdminClient };
+    getClientOptions?: (baseUrlOverride?: string) => InternalApiClientOptions;
+  };
   flags: Record<string, FlagValue>;
   json: boolean;
   positionals: string[];
@@ -36,6 +44,11 @@ export interface QaCliDeps {
   keychain: boolean;
   write: (text: string) => void;
   now: () => number;
+  meetGuestClient?: MeetQaGuestClient;
+  execCommand?: (
+    command: string,
+    env: Record<string, string>
+  ) => Promise<number>;
 }
 
 const defaultDeps = (): QaCliDeps => ({
@@ -211,31 +224,43 @@ async function create(
   return summary;
 }
 
+async function mintSessionWithRetry(
+  client: { qa: { users: QaUsersAdminClient } },
+  userId: string,
+  origin?: string
+): Promise<QaSessionResult> {
+  const mint = () => client.qa.users.session(userId, origin ? { origin } : {});
+  const result = await mint().catch(async (error: unknown) => {
+    const rateLimited =
+      error instanceof InternalApiError
+        ? (error as { status?: number; code?: string; retryAfter?: number })
+        : null;
+    if (
+      !rateLimited ||
+      rateLimited.status !== 429 ||
+      rateLimited.code !== 'QA_AUTH_RATE_LIMITED' ||
+      typeof rateLimited.retryAfter !== 'number' ||
+      !Number.isFinite(rateLimited.retryAfter) ||
+      rateLimited.retryAfter <= 0 ||
+      rateLimited.retryAfter > 300
+    ) {
+      throw error;
+    }
+    await delay(Math.ceil(rateLimited.retryAfter) * 1_000);
+    return mint();
+  });
+  if (result.userId !== userId || !RUN_ID.test(result.runId))
+    throw new Error('Unexpected QA session response.');
+  return result;
+}
+
 async function session(options: QaCliOptions, deps: QaCliDeps, id?: string) {
   const userId = requireUserId(id);
   const format = getFlag(options.flags, 'format') ?? 'storage-state';
   if (format !== 'storage-state' && format !== 'tokens')
     throw new Error('--format must be storage-state or tokens.');
   const origin = getFlag(options.flags, 'origin');
-  const mint = () =>
-    options.client.qa.users.session(userId, origin ? { origin } : {});
-  const result = await mint().catch(async (error: unknown) => {
-    if (
-      !(error instanceof InternalApiError) ||
-      error.status !== 429 ||
-      error.code !== 'QA_AUTH_RATE_LIMITED' ||
-      typeof error.retryAfter !== 'number' ||
-      !Number.isFinite(error.retryAfter) ||
-      error.retryAfter <= 0 ||
-      error.retryAfter > 300
-    ) {
-      throw error;
-    }
-    await delay(Math.ceil(error.retryAfter) * 1_000);
-    return mint();
-  });
-  if (result.userId !== userId || !RUN_ID.test(result.runId))
-    throw new Error('Unexpected QA session response.');
+  const result = await mintSessionWithRetry(options.client, userId, origin);
   const out = getFlag(options.flags, 'out');
   const path = out
     ? resolve(out)
@@ -351,10 +376,24 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
   }
 
   const allowed = ['product', 'json'];
+  const booleanFlags = new Set(['json']);
   if (issue || mint) allowed.push('role', 'ttl', 'workspace', 'display-name');
   if (mint) allowed.push('out');
+  if (product === 'meet' && mint) {
+    allowed.push('guest-verified', 'meeting', 'run', 'origin', 'fresh', 'exec');
+    booleanFlags.add('guest-verified');
+    booleanFlags.add('fresh');
+  }
+  if (product === 'meet' && sweeping) {
+    allowed.push('run', 'meeting', 'session', 'origin');
+  }
   for (const key of Object.keys(flags)) {
-    if (!allowed.includes(key) || (key !== 'json' && !getFlag(flags, key))) {
+    if (!allowed.includes(key)) {
+      throw new Error(
+        'Unsupported or missing QA option value. Run `ttr qa --help`.'
+      );
+    }
+    if (!booleanFlags.has(key) && !getFlag(flags, key)) {
       throw new Error(
         'Unsupported or missing QA option value. Run `ttr qa --help`.'
       );
@@ -362,7 +401,70 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
   }
 
   if (listing) return list({ ...options, flags: {} }, deps);
-  if (sweeping) return cleanup({ ...options, flags: { expired: true } }, deps);
+  if (sweeping) {
+    if (product === 'meet') {
+      await runMeetQaCleanup({
+        client: options.client,
+        meetGuestClient: deps.meetGuestClient,
+        flags,
+        json: options.json,
+        write: deps.write,
+        now: deps.now,
+      });
+      return;
+    }
+    return cleanup({ ...options, flags: { expired: true } }, deps);
+  }
+  if (product === 'meet' && mint) {
+    await runMeetQaSession({
+      client: options.client,
+      meetGuestClient: deps.meetGuestClient,
+      flags,
+      json: options.json,
+      write: deps.write,
+      now: deps.now,
+      execCommand: deps.execCommand,
+      mintMemberSession: async ({
+        ttlSeconds,
+        displayName,
+        origin,
+        runId: existingRunId,
+      }) => {
+        const account = await create(
+          {
+            ...options,
+            flags: {
+              ...(existingRunId
+                ? { run: existingRunId }
+                : {
+                    purpose: 'fleet-meet',
+                    ttl: `${Math.round(ttlSeconds / 60)}m`,
+                  }),
+              workspace: true,
+              ...(displayName ? { 'display-name': displayName } : {}),
+              'password-store': 'file',
+            },
+          },
+          { ...deps, write: () => {} },
+          true
+        );
+        const user = account.users[0];
+        if (!user) throw new Error('The QA account could not be created.');
+        try {
+          return await mintSessionWithRetry(
+            options.client,
+            user.userId,
+            origin
+          );
+        } catch {
+          throw new Error(
+            `Session issuance failed for QA user ${user.userId} in run ${account.runId}. Recover with \`ttr qa users session\` or clean up the run.`
+          );
+        }
+      },
+    });
+    return;
+  }
   if (getFlag(flags, 'role') !== 'member') {
     throw new Error('Tuturuuu and Meet support --role member.');
   }
@@ -503,11 +605,13 @@ export function qaHelp(action?: string) {
   return `QA test users (root permission manage_qa_test_users)
 
   ttr qa account issue --product <tuturuuu|meet> --role member [--ttl 2h] [--workspace qa] [--display-name <name>] [--json]
-  ttr qa session --product <tuturuuu|meet> --role member --out <storageState.json> [--display-name <name>] [--json]
+  ttr qa session --product tuturuuu --role member --out <storageState.json> [--display-name <name>] [--json]
+  ttr qa session --product meet [--role member] [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
+  ttr qa session --product meet --guest-verified --meeting <meeting-id> [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
   ttr qa account issue --product upskii --role <teacher|student> [--json]
   ttr qa session --product upskii --role <teacher|student> --out <storageState.json> [--json]
   ttr qa list [--product <tuturuuu|meet>] [--json]
-  ttr qa cleanup [--product <tuturuuu|meet>] [--json]
+  ttr qa cleanup [--product <tuturuuu|meet>] [--run <id>] [--meeting <meeting-id>] [--json]
 
 ${lines.join('\n')}
 

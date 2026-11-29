@@ -217,18 +217,19 @@ function dispatchMeetRoomCommand(
         joinedAt: prior?.joinedAt ?? now,
         assistantAudio: prior?.assistantAudio,
       };
-      const attendance = classFeatures.attendance
-        ? prior
-          ? renameOpenAttendance(state.attendance, userId, joined.displayName)
-          : openAttendanceInterval(state.attendance, {
-              deviceUserId: userId,
-              joinedAt: joined.joinedAt,
-              ...attendanceIdentity({
-                ...token,
-                displayName: joined.displayName,
-              }),
-            })
-        : undefined;
+      const attendance =
+        classFeatures.attendance && !token.excludeAnalytics && !token.qaTest
+          ? prior
+            ? renameOpenAttendance(state.attendance, userId, joined.displayName)
+            : openAttendanceInterval(state.attendance, {
+                deviceUserId: userId,
+                joinedAt: joined.joinedAt,
+                ...attendanceIdentity({
+                  ...token,
+                  displayName: joined.displayName,
+                }),
+              })
+          : undefined;
       const next = {
         ...state,
         ...(attendance ? attendancePatch(state, attendance) : {}),
@@ -320,6 +321,9 @@ function dispatchMeetRoomCommand(
 
     case 'usage.report':
       if (!state.presence[userId]) return denied(state, 'awaiting_admission');
+      if (token.excludeBilling || token.excludeAnalytics || token.qaTest) {
+        return outcome(state);
+      }
       return outcome({
         ...state,
         usage: applyUsageReport(

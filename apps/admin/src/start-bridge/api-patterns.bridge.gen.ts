@@ -95,6 +95,7 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/github-bot/clients/[clientId]",
   "/api/v1/infrastructure/github-bot/installation-token",
   "/api/v1/infrastructure/github-bot/test",
+  "/api/v1/infrastructure/guest-verification",
   "/api/v1/infrastructure/internal-accounts",
   "/api/v1/infrastructure/internal-accounts/[userId]",
   "/api/v1/infrastructure/languages",
