@@ -3601,6 +3601,7 @@
     "import_from_money_lover": "Import from Money Lover",
     "import_successful": "Import completed successfully!",
     "import_with_errors": "{errors} transactions failed to import",
+    "invalid_row": "Invalid",
     "no_file_selected": "Please select a file to import",
     "note": "Note",
     "preview": "Preview (First 5 rows)",

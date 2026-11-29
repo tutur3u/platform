@@ -1,3 +1,4 @@
+import { parseMoneyLoverRow } from '@tuturuuu/utils/money-lover-import';
 import { FINANCE_HIDDEN_AMOUNT } from '../shared/use-finance-confidential-visibility';
 
 export function formatMoneyLoverImportPreviewAmount(
@@ -14,4 +15,32 @@ export function formatMoneyLoverImportPreviewAmount(
     maximumFractionDigits: 0,
     signDisplay: 'always',
   }).format(amount);
+}
+
+/**
+ * Preview cell for one parsed row, using the import route's own rules: a row
+ * the server would reject is `invalid` and shows its raw amount text.
+ */
+export function moneyLoverImportPreviewCell(
+  row: { amount: string; date: string; wallet: string },
+  currency: string,
+  areNumbersHidden: boolean
+) {
+  const parsed = parseMoneyLoverRow(row);
+  if (!parsed) {
+    return {
+      invalid: true,
+      isExpense: false,
+      text: areNumbersHidden ? FINANCE_HIDDEN_AMOUNT : row.amount,
+    };
+  }
+  return {
+    invalid: false,
+    isExpense: parsed.amount < 0,
+    text: formatMoneyLoverImportPreviewAmount(
+      parsed.amount,
+      currency,
+      areNumbersHidden
+    ),
+  };
 }

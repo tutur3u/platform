@@ -59,7 +59,7 @@ import {
   importMoneyLoverTransactionsWithInternalApi,
   type MoneyLoverTransactionImportRow,
 } from './internal-api';
-import { formatMoneyLoverImportPreviewAmount } from './money-lover-import-dialog-utils';
+import { MoneyLoverImportPreviewAmount } from './money-lover-import-preview-amount';
 
 interface MoneyLoverImportDialogProps {
   wsId: string;
@@ -728,9 +728,6 @@ export default function MoneyLoverImportDialog({
                         </thead>
                         <tbody className="divide-y">
                           {previewData.map((row, idx) => {
-                            const amount = parseFloat(row.amount);
-                            const isExpense = amount < 0;
-
                             return (
                               <tr
                                 key={idx}
@@ -747,20 +744,14 @@ export default function MoneyLoverImportDialog({
                                     {row.category}
                                   </Badge>
                                 </td>
-                                <td
-                                  className={cn(
-                                    'p-2.5 text-right font-bold tabular-nums',
-                                    isExpense
-                                      ? 'text-dynamic-red'
-                                      : 'text-dynamic-green'
+                                <MoneyLoverImportPreviewAmount
+                                  row={row}
+                                  currency={currency}
+                                  areNumbersHidden={areNumbersHidden}
+                                  invalidLabel={t(
+                                    'money-lover-import.invalid_row'
                                   )}
-                                >
-                                  {formatMoneyLoverImportPreviewAmount(
-                                    amount,
-                                    currency,
-                                    areNumbersHidden
-                                  )}
-                                </td>
+                                />
                                 <td className="p-2.5">
                                   <Badge
                                     variant="secondary"

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseMoneyLoverAmount, parseMoneyLoverDate } from './parse';
+import {
+  parseMoneyLoverAmount,
+  parseMoneyLoverDate,
+  parseMoneyLoverRow,
+} from '../money-lover-import';
 
 describe('parseMoneyLoverAmount', () => {
   it.each([
@@ -47,5 +51,25 @@ describe('parseMoneyLoverDate', () => {
     '',
   ])('rejects %j', (input) => {
     expect(parseMoneyLoverDate(input)).toBeNull();
+  });
+});
+
+describe('parseMoneyLoverRow', () => {
+  it('accepts a row with a strict amount, a real date and a wallet', () => {
+    expect(
+      parseMoneyLoverRow({
+        amount: '-50000',
+        date: '30/11/2026',
+        wallet: 'Cash',
+      })
+    ).toEqual({ amount: -50_000, date: '2026-11-30' });
+  });
+
+  it.each([
+    { amount: '-50,000', date: '30/11/2026', wallet: 'Cash' },
+    { amount: '-50000', date: '31/02/2026', wallet: 'Cash' },
+    { amount: '-50000', date: '30/11/2026', wallet: '  ' },
+  ])('rejects %j like the import route', (row) => {
+    expect(parseMoneyLoverRow(row)).toBeNull();
   });
 });
