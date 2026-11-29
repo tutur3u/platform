@@ -7,9 +7,10 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { expect, test } from 'vitest';
 import { productionServingTopology } from '../../../tuturuuu.ci.ts';
+import { resolvePublicFetchDestination } from '../src/public-fetch/destination';
 import {
+  fixturePlugin,
   fixtureResponse,
-  host,
   origin,
 } from './public-fetch-workerd-egress.mjs';
 
@@ -33,66 +34,55 @@ const platforms = [
   ['web', '2026-11-21', 'apps/web/cloudflare.config.ts'],
 ];
 
-// Keep workerd, HTTP dispatch and fetcher code real. Stub only external services
-// (and Node DNS for the dispatcher regression's offline negative control).
-const fixtures = {
-  'server-only': 'export {};',
-  'node:dns/promises':
-    "export const lookup = async () => [{ address: '93.184.216.34', family: 4 }];",
-  '@tuturuuu/storage-core/workspace-storage-provider': `
-    export async function uploadWorkspaceStorageFileDirect(_wsId, path) {
-      return { path, fullPath: path };
-    }
-    export function deleteWorkspaceStorageObjectByPath() { throw Error('unexpected delete'); }
-  `,
-  '@tuturuuu/utils/uuid-helper':
-    'export const generateRandomUUID = () => crypto.randomUUID();',
-  '@tuturuuu/supabase/next/server':
-    "export function createAdminClient() { throw Error('unexpected database access'); }",
-  './cache':
-    "export function invalidateWorkspaceExternalProjectCache() { throw Error('unexpected cache invalidation'); }",
-  './upload-sanitize': `
-    export const MALFORMED_IMAGE_MESSAGE = 'unused';
-    export function sanitizeExternalProjectUpload() { throw Error('unexpected sanitization'); }
-  `,
-  './domain-repository': `export async function listEnabledManagedCronDomains() { return ['${host}']; }`,
-  './rpc': `
-    export const ensureRpcArray = (rows) => rows;
-    export async function callManagedCronRpc(name) {
-      if (name === 'managed_cron_claim_external_job') {
-        return [{
-          active: true, endpoint_url: '${origin}/cron', headers_config: [],
-          http_method: 'POST', id: 'fixture-job', name: 'fixture',
-          retry_count: 0, schedule: '0 * * * *', schedule_timezone: 'UTC',
-          timeout_ms: 5000, ws_id: 'fixture-workspace',
-        }];
-      }
-      if (name === 'managed_cron_record_execution') return null;
-      throw new Error('Unexpected cron RPC: ' + name);
-    }
-  `,
+const validationErrors = {
+  scheme: 'bad scheme',
+  credentials: 'bad credentials',
+  port: 'bad port',
+  host: 'blocked host',
+  dns: 'blocked DNS',
 };
+const ipOptionsCases = [
+  ['mappedPublicDefault', '::ffff:8.8.8.8', {}, false],
+  [
+    'mappedPublicAllowed',
+    '::ffff:8.8.8.8',
+    { allowMappedPublicIpv4: true },
+    true,
+  ],
+  [
+    'mappedPrivateDenied',
+    '::ffff:10.0.0.1',
+    { allowMappedPublicIpv4: true },
+    false,
+  ],
+  ['nat64PublicDefault', '64:ff9b::8.8.8.8', {}, false],
+  [
+    'nat64PublicAllowed',
+    '64:ff9b::8.8.8.8',
+    { allowNat64PublicIpv4: true },
+    true,
+  ],
+  [
+    'nat64PrivateDenied',
+    '64:ff9b::10.0.0.1',
+    { allowNat64PublicIpv4: true },
+    false,
+  ],
+];
 
-const fixturePlugin = {
-  name: 'public-fetch-fixtures',
-  setup(builder) {
-    builder.onResolve({ filter: /.*/ }, ({ path, importer }) => {
-      if (!Object.hasOwn(fixtures, path)) return;
-      if (path.startsWith('./') && !importer.includes('/apps/')) return;
-      if (
-        path.startsWith('node:') &&
-        !importer.includes('/apps/') &&
-        !importer.includes('/packages/')
-      )
-        return;
-      return { path, namespace: 'fixture' };
-    });
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
-      contents: fixtures[path],
-      loader: 'js',
-    }));
-  },
-};
+test.each(ipOptionsCases)(
+  'Node validates resolved IP options for %s',
+  async (_name, address, resolvedIpOptions, allowed) => {
+    const records = [{ address, family: 6 }];
+    const result = resolvePublicFetchDestination(
+      new URL(origin),
+      { errors: validationErrors, resolvedIpOptions },
+      { resolveHost: async () => records, signal: AbortSignal.timeout(3500) }
+    );
+    if (allowed) await expect(result).resolves.toEqual(records);
+    else await expect(result).rejects.toThrow(validationErrors.dns);
+  }
+);
 
 function workerEntry(app) {
   const lib = `./apps/${app}/src/lib`;
@@ -112,15 +102,24 @@ function workerEntry(app) {
     `
         : ''
     }
+    import { resolvePublicFetchDestination } from './packages/utils/src/public-fetch/destination';
     const origin = '${origin}';
+    const errors = ${JSON.stringify(validationErrors)};
     const helper = (path, overrides) => fetchPublicUrl(origin + path, {
-      validation: { errors: {
-        scheme: 'bad scheme', credentials: 'bad credentials', port: 'bad port',
-        host: 'blocked host', dns: 'blocked DNS',
-      } },
+      validation: { errors },
       headers: {}, maxRedirects: 1, maxBytes: 8, timeoutMs: 3500, ...overrides,
     });
     const probes = {
+      ...Object.fromEntries(${JSON.stringify(ipOptionsCases)}.map(([name, address, resolvedIpOptions]) =>
+        [name, () => resolvePublicFetchDestination(
+          new URL(origin),
+          { errors, resolvedIpOptions },
+          {
+            resolveWorkerHost: async () => [{ address, family: 6 }],
+            signal: AbortSignal.timeout(3500),
+          }
+        )]
+      )),
       ${
         app === 'web'
           ? `
@@ -291,6 +290,14 @@ test.each(platforms)(
 
     try {
       const expected = {
+        ...Object.fromEntries(
+          ipOptionsCases.map(([name, address, , allowed]) => [
+            name,
+            allowed
+              ? { value: [{ address, family: 6 }] }
+              : { error: validationErrors.dns },
+          ])
+        ),
         external: { value: 'external' },
         externalMirror: { value: 8 },
         ...Object.fromEntries(

@@ -4,6 +4,67 @@ import { expect } from 'vitest';
 export const host = 'fixture.example.com';
 export const origin = `https://${host}`;
 
+// Keep workerd, HTTP dispatch and fetcher code real. Stub only external services
+// (and Node DNS for the dispatcher regression's offline negative control).
+const fixtures = {
+  'server-only': 'export {};',
+  'node:dns/promises':
+    "export const lookup = async () => [{ address: '93.184.216.34', family: 4 }];",
+  '@tuturuuu/storage-core/workspace-storage-provider': `
+    export async function uploadWorkspaceStorageFileDirect(_wsId, path) {
+      return { path, fullPath: path };
+    }
+    export function deleteWorkspaceStorageObjectByPath() { throw Error('unexpected delete'); }
+  `,
+  '@tuturuuu/utils/uuid-helper':
+    'export const generateRandomUUID = () => crypto.randomUUID();',
+  '@tuturuuu/supabase/next/server':
+    "export function createAdminClient() { throw Error('unexpected database access'); }",
+  './cache':
+    "export function invalidateWorkspaceExternalProjectCache() { throw Error('unexpected cache invalidation'); }",
+  './upload-sanitize': `
+    export const MALFORMED_IMAGE_MESSAGE = 'unused';
+    export function sanitizeExternalProjectUpload() { throw Error('unexpected sanitization'); }
+  `,
+  './domain-repository': `export async function listEnabledManagedCronDomains() { return ['${host}']; }`,
+  './rpc': `
+    export const ensureRpcArray = (rows) => rows;
+    export async function callManagedCronRpc(name) {
+      if (name === 'managed_cron_claim_external_job') {
+        return [{
+          active: true, endpoint_url: '${origin}/cron', headers_config: [],
+          http_method: 'POST', id: 'fixture-job', name: 'fixture',
+          retry_count: 0, schedule: '0 * * * *', schedule_timezone: 'UTC',
+          timeout_ms: 5000, ws_id: 'fixture-workspace',
+        }];
+      }
+      if (name === 'managed_cron_record_execution') return null;
+      throw new Error('Unexpected cron RPC: ' + name);
+    }
+  `,
+};
+
+export const fixturePlugin = {
+  name: 'public-fetch-fixtures',
+  setup(builder) {
+    builder.onResolve({ filter: /.*/ }, ({ path, importer }) => {
+      if (!Object.hasOwn(fixtures, path)) return;
+      if (path.startsWith('./') && !importer.includes('/apps/')) return;
+      if (
+        path.startsWith('node:') &&
+        !importer.includes('/apps/') &&
+        !importer.includes('/packages/')
+      )
+        return;
+      return { path, namespace: 'fixture' };
+    });
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
+      contents: fixtures[path],
+      loader: 'js',
+    }));
+  },
+};
+
 export async function fixtureResponse(request, seen) {
   const url = new URL(request.url);
   if (url.origin === 'https://cloudflare-dns.com') {

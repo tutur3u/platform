@@ -152,7 +152,7 @@ export async function resolvePublicFetchDestination(
   }
 
   validatePublicUrl(url, validation, true);
-  const { errors, ipv4Only } = validation;
+  const { errors, ipv4Only, resolvedIpOptions } = validation;
   const records = await withPublicFetchSignal(
     () => resolveWorkerHost(normalizeHostname(url.hostname), signal),
     signal
@@ -162,7 +162,7 @@ export async function resolvePublicFetchDestination(
   });
   // Native fetch resolves again. The pre-check complements the hosted
   // global_fetch_strictly_public routing boundary without pinning DNS.
-  const vetted = validateResolvedRecords(records, errors);
+  const vetted = validateResolvedRecords(records, errors, resolvedIpOptions);
   if (ipv4Only) {
     validateIpv4Records(
       vetted.filter(({ family }) => family === 4),
