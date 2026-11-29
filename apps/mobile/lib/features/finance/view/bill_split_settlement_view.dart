@@ -96,9 +96,11 @@ class BillSplitSettlementView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   spacing: AppSpacing.xs,
                   children: [
-                    FinanceAmountText(
-                      (row['amountMinor'] as num) / divisor,
-                      code,
+                    Flexible(
+                      child: FinanceAmountText(
+                        (row['amountMinor'] as num) / divisor,
+                        code,
+                      ),
                     ),
                     if (showNavigation)
                       const Icon(LucideIcons.chevronRight, size: 16),

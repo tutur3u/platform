@@ -287,9 +287,7 @@ void expectNoLayoutOrFrameworkErrors(WidgetTester tester) {
 AppLocalizations screenL10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(ShellPage)));
 
-Finder findSingleTopNavbar() => find.byWidgetPredicate(
-  (widget) => widget.runtimeType.toString() == 'AppBar',
-);
+Finder findSingleTopNavbar() => find.byType(ShadcnAppBar);
 
 /// Verifies the mobile shell invariant: a single top navbar with no Back
 /// button, and Back navigation owned by the floating dock.

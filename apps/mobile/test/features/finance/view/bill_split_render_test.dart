@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/router/deep_links.dart';
 import 'package:mobile/core/router/routes.dart';
+import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/finance/view/bill_split_settlement_view.dart';
-
+import 'package:mobile/features/settings/cubit/finance_preferences_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/design_render_harness.dart';
 
@@ -74,6 +77,62 @@ void main() {
       expect(tester.takeException(), isNull);
       await DesignRender.capture(tester, 'bill-split-$variant');
     }
+  });
+
+  testWidgets('fits a visible balance at 320 px with enlarged text', (
+    tester,
+  ) async {
+    DesignRender.setSize(tester, const Size(320, 568));
+    SharedPreferences.setMockInitialValues({});
+    final preferences = FinancePreferencesCubit(
+      settingsRepository: SettingsRepository(),
+    );
+    addTearDown(preferences.close);
+    await preferences.setShowAmounts(value: true);
+    const largeBalanceSplit = {
+      'title': 'Large balance',
+      'currency': {'code': 'VND', 'minorDigits': 0},
+      'participants': [
+        {'id': 'a', 'displayName': 'Anh'},
+      ],
+      'ledger': {
+        'balances': [
+          {'participantId': 'a', 'amountMinor': 123456789012},
+        ],
+        'settlement': {'optimal': true, 'transfers': <Map<String, Object>>[]},
+      },
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: preferences,
+            child: const AppPageListView(
+              children: [
+                BillSplitSettlementView(
+                  split: largeBalanceSplit,
+                  workspaceId: workspaceId,
+                  splitId: splitId,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Anh'), findsOneWidget);
+    expect(find.text('123.456.789.012 ₫'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

@@ -49,6 +49,10 @@ class AppMetaItem extends StatelessWidget {
 /// Rows work inside an `AppGroupedCard` or on their own. [selected] marks
 /// the open item in a master/detail layout. Settings-style rows without
 /// metadata use `AppGroupedRow` instead.
+///
+/// Uses [LayoutBuilder] to size the trailing slot. Parents that measure
+/// intrinsic dimensions, such as [IntrinsicHeight] or [IntrinsicWidth],
+/// are unsupported.
 class AppRichRow extends StatelessWidget {
   const AppRichRow({
     required this.title,
@@ -143,7 +147,8 @@ class AppRichRow extends StatelessWidget {
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth.isFinite
-                        ? constraints.maxWidth * 0.5
+                        ? constraints.maxWidth *
+                              AppLayout.rowTrailingMaxFraction
                         : double.infinity,
                   ),
                   child: Column(

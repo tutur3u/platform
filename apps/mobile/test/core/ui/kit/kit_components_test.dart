@@ -191,6 +191,34 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('AppRichRow caps wide trailing content at half the inner width', (
+    tester,
+  ) async {
+    const trailingKey = ValueKey('wide-trailing');
+    final row = find.byType(AppRichRow);
+    final trailing = find.byKey(trailingKey);
+    final title = find.text('Design retainer');
+
+    await _pump(
+      tester,
+      const AppRichRow(
+        title: 'Design retainer',
+        trailing: SizedBox(key: trailingKey, width: 1000),
+      ),
+      size: const Size(320, 568),
+    );
+
+    final innerWidth =
+        tester.getSize(row).width - 2 * AppLayout.rowHorizontalPadding;
+    final trailingWidth = tester.getSize(trailing).width;
+    expect(trailingWidth, closeTo(innerWidth / 2, 0.01));
+    expect(
+      tester.renderObject<RenderBox>(title).constraints.maxWidth,
+      closeTo(innerWidth - trailingWidth - AppSpacing.md, 0.01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('AppMeter clamps its value and reports a percentage', (
     tester,
   ) async {

@@ -313,6 +313,7 @@ class _DetailChip extends StatelessWidget {
           Flexible(
             child: Text(
               label,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: shad.Theme.of(context).typography.xSmall.copyWith(
                 color: color,

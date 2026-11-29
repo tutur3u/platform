@@ -108,6 +108,9 @@ abstract final class AppLayout {
   /// Horizontal padding inside a grouped row.
   static const double rowHorizontalPadding = AppSpacing.lg;
 
+  /// Maximum fraction of the inner row width for trailing content.
+  static const double rowTrailingMaxFraction = 0.5;
+
   /// Size of a row's leading icon tile.
   static const double rowLeadingSize = 32;
 

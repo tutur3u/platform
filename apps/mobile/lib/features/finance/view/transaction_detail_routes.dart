@@ -86,6 +86,7 @@ extension on _TransactionDetailSheetState {
           Flexible(
             child: Text(
               l10n.financeDeleteTransaction,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),

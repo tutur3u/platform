@@ -13,6 +13,8 @@ import 'package:mobile/core/widgets/shadcn_material_bridge.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
+typedef ShadcnAppBar = shad.AppBar;
+
 extension PumpApp on WidgetTester {
   void showLegacyToast(BuildContext context, Widget content) {
     shad.showToast(context: context, builder: (_, _) => content);
