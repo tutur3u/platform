@@ -47,7 +47,6 @@ function isFiniteRoomLifecycleStep(step) {
     'cd "$RUNNER_TEMP"',
     'bun test \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-empty-lifecycle.test.ts" \\',
-    '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-event-rooms.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-lifecycle-race.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-recovery.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-alarm.test.ts" \\',
