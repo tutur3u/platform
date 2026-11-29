@@ -35,6 +35,7 @@ explicit activity request can be the first Private Mira action after the
 account’s 18+ confirmation. A saved Mute or Leave choice blocks later activity
 requests. Each tool still checks room admission, its own role requirements,
 workspace eligibility, consent and credits before sending data to the provider.
+The live-activity draft capability is available to workspace hosts and co-hosts.
 
 | Activity | Mira capability | Previous blocker | Current behavior |
 | --- | --- | --- | --- |
@@ -43,7 +44,7 @@ workspace eligibility, consent and credits before sending data to the provider.
 | Flashcards, games, icebreakers and assessments | Draft editable activity content | The native Meet Worker had no route for live-activity drafts. The server also expected a saved Private Mira choice. | The Worker dispatches to the same authorized, metered draft handler as the Next route. |
 | Forms | Draft a form or summarize results | Both actions required a saved Private Mira choice. | An eligible, explicit request can establish first-use consent. The existing form and response permissions apply. |
 | Room Docs | Draft action items and suggest attributed edits | The editor required a saved Private Mira choice before generating. | Eligible document participants can request a draft from the editor. Edit records retain requester attribution and undo. |
-| Co-programming | Suggest a code diff | Chat review required a saved Private Mira choice. | The host can request a suggestion from selected lines. The persisted diff still requires explicit acceptance before code changes. |
+| Co-programming | Suggest a code diff | Chat review required a saved Private Mira choice. | The host can request a suggestion from selected lines. A Voice Live request without an active session leaves the meeting's Private Mira choice untouched. The persisted diff still requires explicit acceptance before code changes. |
 
 Regression coverage includes the native API registry, the Private Mira consent
 and capability policy, the document assist route and the programming review

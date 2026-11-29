@@ -11,7 +11,11 @@ import {
 import { POST as review } from './review/route';
 import { POST as live } from './route';
 
+const isMeetingNotesAdmin = vi.hoisted(() => vi.fn());
 vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/notes-admin', () => ({
+  isMeetingNotesAdmin,
+}));
 // Mira AI data consent has its own route-ai-consent tests.
 vi.mock('../../../../features/call/server/ai-data-consent', () => ({
   requireMeetAiDataConsent: async () => undefined,
@@ -217,11 +221,24 @@ it('refuses private Continue without account confirmation under Meet UX v2', asy
   expect(f.sign).not.toHaveBeenCalled();
 });
 
-it('advertises the authenticated host’s capabilities only while private policy permits them', async () => {
-  const eligible = await call(live, { action: 'policy' });
-  expect(await eligible.json()).toMatchObject({
-    capabilities: { draft: true, editDocs: true, suggestCode: true },
-  });
+it.each([
+  { role: 'host', host: true, coHost: false, draft: true },
+  { role: 'co-host', host: false, coHost: true, draft: true },
+  { role: 'attendee', host: false, coHost: false, draft: false },
+])(
+  'advertises the correct Private Mira capabilities for a $role',
+  async ({ host, coHost, draft }) => {
+    f.host = host;
+    isMeetingNotesAdmin.mockResolvedValue(coHost);
+    const response = await call(live, { action: 'policy' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      capabilities: { draft, editDocs: true, suggestCode: host },
+    });
+  }
+);
+
+it('withholds capabilities when private policy denies access', async () => {
   f.choice = { ...f.choice!, choice: 'mute' };
   expect(
     await (await call(live, { action: 'policy' })).json()

@@ -183,30 +183,43 @@ describe('draftMeetLiveActivity security boundaries', () => {
     expect(mocks.answer).not.toHaveBeenCalled();
   });
 
-  it('passes room-verified admitted into readMiraDemoAuthority and re-checks before/after generation', async () => {
-    mocks.answer.mockResolvedValue({
-      text: JSON.stringify({
-        prompt: 'What made you smile this week?',
-        starters: ['A win'],
-      }),
-    });
+  it.each([
+    { role: 'host', isHost: true, coHost: false, roomRole: undefined },
+    {
+      role: 'co-host',
+      isHost: false,
+      coHost: true,
+      roomRole: { coHost: true },
+    },
+  ])(
+    'checks room authorization before and after generation for a $role',
+    async ({ isHost, coHost, roomRole }) => {
+      const access = { ...hostAccess, isHost };
+      mocks.classRole.mockResolvedValue({ coHost, participantKind: 'member' });
+      mocks.answer.mockResolvedValue({
+        text: JSON.stringify({
+          prompt: 'What made you smile this week?',
+          starters: ['A win'],
+        }),
+      });
 
-    await draftMeetLiveActivity(hostAccess, {
-      kind: 'icebreaker',
-      prompt: 'Weekly standup warmup',
-    });
+      await draftMeetLiveActivity(access, {
+        kind: 'icebreaker',
+        prompt: 'Weekly standup warmup',
+      });
 
-    expect(mocks.roomService).toHaveBeenCalledTimes(3);
-    expect(mocks.roomService).toHaveBeenNthCalledWith(
-      1,
-      hostAccess,
-      { action: 'activities.authorize' },
-      undefined
-    );
-    expect(mocks.authority).toHaveBeenCalledWith(
-      expect.objectContaining({ admitted: true })
-    );
-  });
+      expect(mocks.roomService).toHaveBeenCalledTimes(3);
+      expect(mocks.roomService).toHaveBeenNthCalledWith(
+        1,
+        access,
+        { action: 'activities.authorize' },
+        roomRole
+      );
+      expect(mocks.authority).toHaveBeenCalledWith(
+        expect.objectContaining({ admitted: true })
+      );
+    }
+  );
 
   it('refuses under-18 / unattested workspaces via readMiraDemoAuthority', async () => {
     mocks.authority.mockResolvedValue({

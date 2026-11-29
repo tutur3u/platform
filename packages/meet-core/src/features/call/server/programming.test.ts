@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   metadata: vi.fn(),
   miraCode: vi.fn(),
   miraChoice: vi.fn(),
+  readMiraChoice: vi.fn(),
   miraChat: vi.fn(),
   authority: vi.fn(),
   cloudflare: vi.fn(),
@@ -99,7 +100,7 @@ vi.mock('../../live-assistant/server/demo-authority', () => ({
   readMiraDemoAuthority: mocks.authority,
 }));
 vi.mock('../../live-assistant/server/private-consent', () => ({
-  readPrivateMiraChoice: vi.fn(),
+  readPrivateMiraChoice: mocks.readMiraChoice,
   requirePrivateMiraChoice: mocks.miraChoice,
 }));
 
@@ -315,6 +316,19 @@ describe('Mira coding routes', () => {
   const dispatch = vi.fn(() => ({
     text: '{"explanation":"Review","replacement":"print(2)"}',
   }));
+
+  it('rejects Voice Live analysis without a session before initializing consent', async () => {
+    const review = setupReview();
+    mocks.authority.mockResolvedValue(grant);
+    mocks.readMiraChoice.mockResolvedValue({ choice: null, sessions: [] });
+
+    await expect(
+      changeMeetingProgrammingMira(access, { ...review, source: 'live' })
+    ).rejects.toMatchObject({ status: 409, code: 'MIRA_LIVE_REQUIRED' });
+    expect(mocks.readMiraChoice).toHaveBeenCalledWith(access);
+    expect(mocks.miraChoice).not.toHaveBeenCalled();
+    expect(mocks.miraCode).not.toHaveBeenCalled();
+  });
 
   it('publishes a code suggestion without writing the selected code', async () => {
     const review = setupReview();

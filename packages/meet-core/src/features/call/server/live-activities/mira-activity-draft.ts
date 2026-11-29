@@ -13,12 +13,12 @@ import { isMeetAiEnabledForWorkspace } from '../../../meeting-ai/server/workspac
 import { MeetCallAccessError } from '../../lib/call-access';
 import { billMeetChat } from '../chat-billing';
 import { getMeetChatModel } from '../chat-model';
-import { resolveMeetClassRole } from '../class-role';
 import {
   callRoomService,
   type MeetCallRouteAccess,
   type SignedInMeetCallAccess,
 } from '../room-service';
+import { canDraftMiraActivity } from './mira-activity-draft-permission';
 import {
   buildMiraActivityPrompt,
   type MiraActivityDraftResult,
@@ -96,16 +96,8 @@ export async function draftMeetLiveActivity(
   const access = requireSignedInAccess(rawAccess);
   const input = miraActivityDraftRequestSchema.parse(rawInput);
 
-  if (!access.canReadWorkspace) {
+  if (!(await canDraftMiraActivity(access))) {
     throw unavailableError();
-  }
-  let coHost = false;
-  if (!access.isHost) {
-    const role = await resolveMeetClassRole(access);
-    if (!role.coHost) {
-      throw unavailableError();
-    }
-    coHost = true;
   }
 
   const cloudflare = await getCloudflareContext({ async: true }).catch(
@@ -123,7 +115,7 @@ export async function draftMeetLiveActivity(
     const raw = await callRoomService(
       access,
       { action: 'activities.authorize' },
-      coHost ? { coHost: true } : undefined
+      access.isHost ? undefined : { coHost: true }
     );
     const parsed = roomAuthSchema.safeParse(raw);
     if (!parsed.success) {

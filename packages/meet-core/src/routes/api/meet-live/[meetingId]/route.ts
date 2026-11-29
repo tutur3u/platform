@@ -24,6 +24,7 @@ import {
   usesMiraAccountConfirmation,
 } from '../../../../features/live-assistant/server/account-confirmation';
 import { requireMeetAiDataConsent } from '../../../../features/call/server/ai-data-consent';
+import { canDraftMiraActivity } from '../../../../features/call/server/live-activities/mira-activity-draft-permission';
 import { readMiraDemoAuthority } from '../../../../features/live-assistant/server/demo-authority';
 import { privateMiraBillingWorkspace } from '../../../../features/live-assistant/server/mira-billing';
 import {
@@ -161,7 +162,7 @@ export async function POST(
         ...(mayUseMira
           ? {
               capabilities: {
-                draft: access.isHost,
+                draft: await canDraftMiraActivity(access),
                 editDocs: true,
                 suggestCode: access.isHost,
               },

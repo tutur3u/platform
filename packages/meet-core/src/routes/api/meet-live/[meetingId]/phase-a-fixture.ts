@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   callRoom: vi.fn(),
   sign: vi.fn(),
   authorized: true,
+  host: true,
   member: true,
   payer: 'account' as 'account' | 'tuturuuu',
   choice: null as null | {
@@ -54,7 +55,7 @@ export const phaseAModules = {
           await work({
             user: { id: '00000000-0000-4000-8000-000000000001' },
             canReadWorkspace: mocks.member,
-            isHost: true,
+            isHost: mocks.host,
             displayName: 'Synthetic person',
             meeting: {
               id,
@@ -133,6 +134,7 @@ export const bind = (
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.authorized = true;
+  mocks.host = true;
   mocks.member = true;
   mocks.payer = 'account';
   mocks.sessions = [];

@@ -185,7 +185,6 @@ export async function changeMeetingProgrammingMira(
       'Private Mira provider is unavailable',
       'MIRA_PROVIDER_UNAVAILABLE'
     );
-  const consent = await requirePrivateMiraChoice(access, { initialize: true });
   const sessionId =
     data.source === 'live'
       ? (await readPrivateMiraChoice(access)).sessions.at(-1)
@@ -196,6 +195,7 @@ export async function changeMeetingProgrammingMira(
       'Start Private Mira Voice Live first',
       'MIRA_LIVE_REQUIRED'
     );
+  const consent = await requirePrivateMiraChoice(access, { initialize: true });
   let linkedFailure: string | undefined;
   let failureDetail: string | undefined;
   if (data.failure && selection.kind === 'problem') {
