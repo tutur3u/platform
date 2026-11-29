@@ -1,3 +1,4 @@
+import type { AppSessionTargetApp } from '@tuturuuu/auth/app-session';
 import { InstantThemeSwap } from '@tuturuuu/ui/custom/instant-theme-swap';
 import { SorbetPrePaintScript } from '@tuturuuu/ui/custom/sorbet-pre-paint';
 import { tuturuuuThemeProviderProps } from '@tuturuuu/ui/custom/theme-provider-preset';
@@ -19,6 +20,7 @@ export function Providers({
   currentApp,
   loadingFallback = null,
   nonce,
+  sessionApp,
   themeProvider: ThemeProvider = DefaultThemeProvider,
 }: {
   appName?: string;
@@ -31,6 +33,11 @@ export function Providers({
    * before hydration instead of being blocked.
    */
   nonce?: string;
+  /**
+   * The app-session audience, when it differs from the launcher slug (Docs
+   * launches as `documents` and verifies `docs-app` sessions).
+   */
+  sessionApp?: AppSessionTargetApp;
   themeProvider?: typeof DefaultThemeProvider;
 }) {
   const launchableApp =
@@ -50,7 +57,10 @@ export function Providers({
       */}
       <Suspense fallback={loadingFallback}>
         <NextIntlClientProvider>
-          <VerifiedClientProviders currentApp={launchableApp}>
+          <VerifiedClientProviders
+            currentApp={launchableApp}
+            sessionApp={sessionApp ?? launchableApp}
+          >
             {children}
             <Suspense fallback={null}>
               <SatelliteVersionBadge appName={appName} />
@@ -65,15 +75,17 @@ export function Providers({
 async function VerifiedClientProviders({
   children,
   currentApp,
+  sessionApp,
 }: {
   children: ReactNode;
   currentApp?: LaunchableAppSlug;
+  sessionApp?: AppSessionTargetApp;
 }) {
   // Session verification reads the current clock even when cookies/headers
   // were resolved by an ancestor. Suspense permits suspension but does not
   // itself exclude that clock read from Cache Components prerendering.
   await connection();
-  const user = currentApp ? await getSatelliteAppSessionUser(currentApp) : null;
+  const user = sessionApp ? await getSatelliteAppSessionUser(sessionApp) : null;
   return (
     <ClientProviders actorId={user?.id} currentApp={currentApp}>
       {children}

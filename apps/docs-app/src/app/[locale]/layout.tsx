@@ -12,6 +12,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <Providers
           appName="Tuturuuu Docs"
           currentApp="documents"
+          sessionApp="docs-app"
           nonce={requestNonce()}
         >
           <main className="min-h-dvh pb-24 md:pb-0">{children}</main>

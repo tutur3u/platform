@@ -26,8 +26,10 @@ import { Providers } from './providers';
 
 type ChildrenElement = ReactElement<{ children: ReactNode }>;
 
-function verifiedProvider() {
-  const theme = Providers({ children: 'content', currentApp: 'tasks' });
+function verifiedProvider(
+  props: Partial<Parameters<typeof Providers>[0]> = { currentApp: 'tasks' }
+) {
+  const theme = Providers({ children: 'content', ...props });
   const suspense = Children.toArray(theme.props.children).find(
     (child) => isValidElement(child) && child.type === Suspense
   ) as ChildrenElement;
@@ -38,8 +40,10 @@ function verifiedProvider() {
   }>;
 }
 
-async function runVerifiedProvider() {
-  const element = verifiedProvider();
+async function runVerifiedProvider(
+  props?: Partial<Parameters<typeof Providers>[0]>
+) {
+  const element = verifiedProvider(props);
   const render = element.type as (
     props: typeof element.props
   ) => Promise<
@@ -98,6 +102,16 @@ describe('satellite providers', () => {
     expect(mocks.session).toHaveBeenCalledWith('tasks');
     expect(rendered.props.actorId).toBe('actor-1');
     expect(rendered.props.currentApp).toBe('tasks');
+  });
+
+  it('verifies the app-session audience apart from the launcher slug', async () => {
+    const rendered = await runVerifiedProvider({
+      currentApp: 'documents',
+      sessionApp: 'docs-app',
+    });
+    expect(mocks.session).toHaveBeenCalledWith('docs-app');
+    expect(rendered.props.actorId).toBe('actor-1');
+    expect(rendered.props.currentApp).toBe('documents');
   });
 
   it('does not resolve a session when the request boundary rejects', async () => {
