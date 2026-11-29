@@ -318,9 +318,9 @@ function addWorkspaceTests({
       });
     }
     if (!context.hasVitest(workspace)) continue;
-    const covered =
-      vitestContracts.find((step) => step.cwd === workspace)
-        ?.explicitVitestTests ?? [];
+    const covered = vitestContracts
+      .filter((step) => step.cwd === workspace)
+      .flatMap((step) => step.explicitVitestTests ?? []);
     const inputs = vitestRelatedInputs(files, relatedTests, runnerOf, exists)
       .map((file) => path.posix.relative(workspace, file))
       .filter((file) => !covered.includes(file));

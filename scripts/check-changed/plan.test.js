@@ -12,6 +12,8 @@ const {
   workspaceOf,
 } = require('./plan.js');
 
+const { addWorkspaceTests } = require('./plan-tests.js');
+
 const ROOT = path.resolve(__dirname, '../..');
 const MEET_CI_TEST = 'apps/meet-realtime/src/room-do-recovery.test.ts';
 
@@ -80,6 +82,46 @@ test('Meet durable room tests follow Worker, dependency and workflow changes', (
       file
     );
   }
+});
+
+test('workspace Vitest excludes tests from every matching contract step', () => {
+  const workspace = 'packages/feature-flags';
+  const first = 'src/first.test.ts';
+  const second = 'src/second.test.ts';
+  const uncovered = 'src/uncovered.test.ts';
+  const present = [first, second, uncovered].map(
+    (file) => `${workspace}/${file}`
+  );
+  const steps = [];
+  addWorkspaceTests({
+    present,
+    context: context(present),
+    steps,
+    relatedTests: new Map(),
+    runnerOf: () => 'vitest',
+    vitestContracts: [
+      { cwd: workspace, explicitVitestTests: [first] },
+      { cwd: workspace, explicitVitestTests: [second] },
+      { cwd: 'packages/utils', explicitVitestTests: [uncovered] },
+    ],
+  });
+
+  assert.deepEqual(
+    steps.map(({ id }) => id),
+    [`vitest:${workspace}`]
+  );
+  assert.deepEqual(steps[0].explicitVitestTests, [uncovered]);
+  assert.deepEqual(steps[0].args, [
+    'x',
+    'vitest',
+    'related',
+    '--maxWorkers=2',
+    '--exclude',
+    first,
+    '--exclude',
+    second,
+    uncovered,
+  ]);
 });
 
 test('branch-name pattern mirrors the branch-name-check workflow', () => {
