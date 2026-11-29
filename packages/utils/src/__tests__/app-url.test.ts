@@ -327,6 +327,7 @@ describe('Portless app origin registry', () => {
       'https://colab.tuturuuu.localhost',
       'https://contacts.tuturuuu.localhost',
       'https://docs.tuturuuu.localhost',
+      'https://docs-app.tuturuuu.localhost',
       'https://drive.tuturuuu.localhost',
       'https://wiki.tuturuuu.localhost',
       'https://external.tuturuuu.localhost',

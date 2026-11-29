@@ -36,6 +36,7 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // CodeQL push and pull_request runs share one security-sensitive path list;
 // the nightly security-checks.yaml schedule is the complete scan.
 const PROTECTED_TRIGGERS = {
+  'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
   'rewise-cloudflare.yaml': 'dcf35ec256ec440b',
   'git-cloudflare.yaml': '518ca2530d7a63ef',
   'external-cloudflare.yaml': '0a3cc2c97958f5cd',

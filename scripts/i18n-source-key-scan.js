@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { readAppMessageBundle } = require('./i18n-common');
 
 const TRANSLATOR_METHODS = new Set(['has', 'markup', 'raw', 'rich']);
 const TRANSLATOR_DECLARATION_REGEX =
@@ -628,11 +629,9 @@ function isKeyExcepted(keyExceptionSet, namespace, key) {
   return false;
 }
 
+/** The English bundle the app serves, including its shell namespaces. */
 function getAppTranslations(rootDir, appDir) {
-  const enJsonPath = path.join(rootDir, appDir, 'messages', 'en.json');
-  if (!fs.existsSync(enJsonPath)) return null;
-
-  return JSON.parse(fs.readFileSync(enJsonPath, 'utf-8'));
+  return readAppMessageBundle(path.join(rootDir, appDir), 'en');
 }
 
 function discoverAppsWithMessageBundles(rootDir) {

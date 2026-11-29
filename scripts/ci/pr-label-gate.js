@@ -53,6 +53,7 @@ const HEAVY_PR_WORKFLOWS = [
   'desktop-beta.yaml',
   'devbox-control-cloudflare.yaml',
   'discord-python-ci.yml',
+  'docs-app-cloudflare.yaml',
   'drive-cloudflare-artifact.yaml',
   'e2e-framework-report-only.yaml',
   'external-cloudflare.yaml',

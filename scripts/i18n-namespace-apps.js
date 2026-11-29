@@ -30,6 +30,7 @@ const APPS = [
   { name: 'apps/track', dir: 'apps/track' },
   { name: 'apps/whiteboards', dir: 'apps/whiteboards' },
   { name: 'apps/wiki', dir: 'apps/wiki' },
+  { name: 'apps/docs-app', dir: 'apps/docs-app' },
   { name: 'apps/nova', dir: 'apps/nova' },
   { name: 'apps/rewise', dir: 'apps/rewise' },
   { name: 'apps/storefront', dir: 'apps/storefront' },

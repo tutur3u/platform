@@ -21,6 +21,7 @@ const DEFAULT_TRANSLATION_DIRS = [
   'apps/track/messages',
   'apps/whiteboards/messages',
   'apps/wiki/messages',
+  'apps/docs-app/messages',
 ];
 
 const UNSAFE_KEY_PARTS = new Set(['__proto__', 'constructor', 'prototype']);

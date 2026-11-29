@@ -286,3 +286,41 @@ test('checkAppSourceKeys does not use shared package key exceptions for local ap
     []
   );
 });
+
+test('checkAppSourceKeys reads the shell namespaces an app serves', (t) => {
+  const projectRoot = createProject(t);
+  writeJson(projectRoot, 'apps/office/messages/en.json', { office: {} });
+  writeJson(
+    projectRoot,
+    'apps/office/src/i18n/shell-messages/en.common-1.json',
+    {
+      saved: 'Saved',
+    }
+  );
+  writeJson(
+    projectRoot,
+    'apps/office/src/i18n/shell-messages/vi.common-1.json',
+    {
+      missing: 'Only in Vietnamese',
+    }
+  );
+  writeFile(
+    projectRoot,
+    'apps/office/src/status.tsx',
+    `
+      import { useTranslations } from 'next-intl';
+
+      export function Status() {
+        const t = useTranslations();
+        return [t('common.saved'), t('common.missing')].join(' ');
+      }
+    `
+  );
+
+  assert.deepEqual(
+    checkAppSourceKeys({ rootDir: projectRoot }).map(({ missing }) =>
+      missing.map(({ key }) => key)
+    ),
+    [['common.missing']]
+  );
+});

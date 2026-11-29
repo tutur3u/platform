@@ -6,6 +6,22 @@
 const APP_NAMESPACE_ALLOWLIST = new Map([
   ['apps/inventory', new Set(['ws-members', 'ws-roles'])],
   [
+    'apps/docs-app',
+    new Set([
+      'cite',
+      'command_launcher',
+      'common',
+      'docs-app',
+      'docs-markdown',
+      'docs-realtime',
+      'document-hierarchy',
+      'documents',
+      'mobile_dock',
+      'version-badge',
+      'ws-documents',
+    ]),
+  ],
+  [
     'apps/wiki',
     new Set([
       'command_launcher',

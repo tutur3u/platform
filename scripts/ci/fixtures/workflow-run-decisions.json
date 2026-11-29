@@ -45,6 +45,7 @@
   "discord-modal-deploy.yml": ["always"],
   "discord-python-ci.yml": ["path-filters"],
   "docker-setup-check.yaml": ["path-filters"],
+  "docs-app-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "docs-seo-check.yaml": ["planner-job"],
   "docs-realtime-qualification.yaml": ["always"],
   "drive-cloudflare-artifact.yaml": ["path-filters"],
