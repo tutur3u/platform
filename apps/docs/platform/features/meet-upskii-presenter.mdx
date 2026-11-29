@@ -38,7 +38,9 @@ answers.
 
 The pilot is off by default. It requires a compatible Upskii server endpoint
 and the Meet build flag `NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED` plus the Web
-runtime flag `MEET_UPSKII_NATIVE_ENABLED`. The activity continues to offer the
+runtime flag `MEET_UPSKII_NATIVE_ENABLED`. Activation requires provider
+review, consent-revocation and submission-replay checks, and joint acceptance
+at both `meet.tuturuuu.com` and `tuturuuu.com/meet`. The activity continues to offer the
 QR code and **Open in Upskii**. Anonymous guests, accounts outside the link
 program, and people without class access use that fallback. Unsupported
 media and question types are available through the fallback as well.
@@ -84,6 +86,10 @@ the constant, so staging Upskii links are refused there.
 - `packages/realtime/src/meet/room-upskii-native.test.ts`: live admission, current
   presentation, host-only approval, directed notification recipients, read
   quotas without snapshot writes and reserved mutation capacity.
+- `apps/meet-realtime/src/room-do-upskii-native.test.ts`: the room handler
+  persists a mutation budget, avoids snapshot writes for state reads and
+  notices, delivers notices privately and clears the budget when the room ends.
+  Run this Bun test outside the repository root to use the direct test runner.
 - `apps/web/src/lib/integrations/upskii/native-meet.test.ts`: linked session and
   membership states, signed scope enforcement, post-response revocation,
   pending requests and canonical receipt projection.
