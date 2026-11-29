@@ -12,6 +12,7 @@ import 'package:mobile/features/calendar/cubit/calendar_series_cubit.dart';
 import 'package:mobile/features/calendar/utils/calendar_date_time.dart';
 import 'package:mobile/features/calendar/utils/calendar_recurrence_draft.dart';
 import 'package:mobile/features/calendar/utils/event_colors.dart';
+import 'package:mobile/features/calendar/widgets/event_date_time_row.dart';
 import 'package:mobile/features/calendar/widgets/event_recurrence_rows.dart';
 import 'package:mobile/features/calendar/widgets/google_calendar_color_picker.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -540,7 +541,7 @@ class _EventFormContentState extends State<_EventFormContent> {
           ),
 
           // Start date/time.
-          _DateTimeRow(
+          EventDateTimeRow(
             label: l10n.calendarEventStartDate,
             dateText: dateFormat.format(_startDate),
             timeText: _isAllDay ? null : _startTime.format(context),
@@ -550,7 +551,7 @@ class _EventFormContentState extends State<_EventFormContent> {
           const SizedBox(height: 8),
 
           // End date/time.
-          _DateTimeRow(
+          EventDateTimeRow(
             label: l10n.calendarEventEndDate,
             dateText: dateFormat.format(_endDate),
             timeText: _isAllDay ? null : _endTime.format(context),
@@ -623,38 +624,6 @@ class _EventFormContentState extends State<_EventFormContent> {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _DateTimeRow extends StatelessWidget {
-  const _DateTimeRow({
-    required this.label,
-    required this.dateText,
-    required this.onDateTap,
-    this.timeText,
-    this.onTimeTap,
-  });
-
-  final String label;
-  final String dateText;
-  final String? timeText;
-  final VoidCallback onDateTap;
-  final VoidCallback? onTimeTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-        AppChip(label: Text(dateText), onPressed: onDateTap),
-        if (timeText != null) ...[
-          const SizedBox(width: 8),
-          AppChip(label: Text(timeText!), onPressed: onTimeTap),
-        ],
-      ],
     );
   }
 }
