@@ -37,6 +37,12 @@ export function WorldsShell({
   const href = currentHref ?? worldsSectionHref(activeSection);
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <a
+        href="#worlds-main"
+        className="sr-only rounded-md bg-background font-medium text-sm focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:z-30 focus-visible:px-3 focus-visible:py-2 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {t('shell.skip_to_content')}
+      </a>
       <header className="sticky top-0 z-20 border-border border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:flex-nowrap md:px-6">
           <a
@@ -72,7 +78,11 @@ export function WorldsShell({
           </div>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 md:px-6 md:py-8">
+      <main
+        id="worlds-main"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 outline-none md:px-6 md:py-8"
+      >
         {children}
       </main>
     </div>

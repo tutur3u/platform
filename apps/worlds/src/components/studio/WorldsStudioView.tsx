@@ -111,10 +111,7 @@ export function WorldsStudioView({
   }
 
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 md:px-10 md:py-10"
-    >
+    <section aria-labelledby={`${id}-title`} className="w-full space-y-6">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <h1
           id={`${id}-title`}
@@ -131,10 +128,10 @@ export function WorldsStudioView({
           </span>
         </div>
       </header>
-      <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section
           aria-label={copy.geometry}
-          className="rounded-lg border border-border bg-card p-4 sm:p-6"
+          className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-6"
         >
           <StudioGeometryForm
             copy={copy}
@@ -154,7 +151,7 @@ export function WorldsStudioView({
             onLoadLatest={loadLatest}
           />
         </section>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="rounded-lg border border-border bg-card p-4">
             <StudioGenerationPanel
               copy={copy}

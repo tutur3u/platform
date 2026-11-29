@@ -1,1 +1,12 @@
 @import "@tuturuuu/ui/globals.css";
+
+/* Keeps focused and anchored content clear of the sticky shell header. */
+html {
+  scroll-padding-top: 6rem;
+}
+
+@media (min-width: 48rem) {
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+}

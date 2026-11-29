@@ -1,5 +1,6 @@
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
+import { useId } from 'react';
 import type { RoomState } from '../../multiplayer/room-client.ts';
 import type { WorldsTranslator } from '../../i18n/messages.ts';
 import {
@@ -63,13 +64,16 @@ export function ExploreMultiplayerHud({
   onMove,
 }: ExploreMultiplayerHudProps) {
   const inRoom = room.status === 'joining' || room.status === 'joined';
+  const failed = room.status === 'expired' || room.status === 'unavailable';
+  const hintId = useId();
+  const status = t(`explore.hud.status.${room.status}`);
   return (
     <section
       aria-labelledby="explore-hud-title"
       data-room-status={room.status}
       className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-elevation-1"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="explore-hud-title"
           className="font-semibold text-base tracking-tight"
@@ -84,17 +88,18 @@ export function ExploreMultiplayerHud({
         )}
       </div>
 
-      {room.status === 'expired' || room.status === 'unavailable' ? (
+      {failed && (
         <Alert variant={room.status === 'expired' ? 'warning' : 'destructive'}>
-          <AlertDescription>
-            {t(`explore.hud.status.${room.status}`)}
-          </AlertDescription>
+          <AlertDescription>{status}</AlertDescription>
         </Alert>
-      ) : (
-        <p role="status" className="text-muted-foreground text-sm">
-          {t(`explore.hud.status.${room.status}`)}
-        </p>
       )}
+      {/* Stays mounted so screen readers hear each later status change. */}
+      <p
+        role="status"
+        className={failed ? 'sr-only' : 'text-muted-foreground text-sm'}
+      >
+        {failed ? '' : status}
+      </p>
 
       <div className="flex flex-wrap gap-2">
         {!inRoom && (
@@ -116,7 +121,7 @@ export function ExploreMultiplayerHud({
       </div>
 
       {room.status === 'joined' && (
-        <fieldset className="space-y-2">
+        <fieldset className="space-y-2" aria-describedby={hintId}>
           <legend className="font-medium text-sm">
             {t('explore.hud.movement_label')}
           </legend>
@@ -136,18 +141,18 @@ export function ExploreMultiplayerHud({
               </Button>
             ))}
           </div>
-          <p className="text-muted-foreground text-xs">
-            {t('explore.hud.keyboard_hint')}
-          </p>
-          {notice && (
+          <div>
+            <p id={hintId} className="text-muted-foreground text-xs">
+              {t('explore.hud.keyboard_hint')}
+            </p>
             <p
               role="status"
-              aria-live="polite"
-              className="text-sm text-warning"
+              data-testid="explore-hud-notice"
+              className={notice ? 'mt-2 text-sm text-warning' : 'sr-only'}
             >
               {notice}
             </p>
-          )}
+          </div>
         </fieldset>
       )}
     </section>

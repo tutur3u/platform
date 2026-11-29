@@ -2,7 +2,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { Empty } from '@tuturuuu/ui/empty';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { useId, useState } from 'react';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
+import { useId, useRef, useState } from 'react';
 import {
   type CreateBoardInput,
   MindCreateBoardDialog,
@@ -49,11 +50,16 @@ export function WorldsMindLibraryView({
   const searchId = useId();
   const [query, setQuery] = useState(initialQuery);
   const [creating, setCreating] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const noMatches =
+    state.status === 'ready' &&
+    state.boards.length > 0 &&
+    filterBoards(state.boards, query).length === 0;
 
   return (
     <section
       aria-labelledby={`${searchId}-title`}
-      className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 md:px-10 md:py-10"
+      className="mx-auto w-full max-w-5xl space-y-6"
     >
       <header className="flex flex-wrap items-end justify-between gap-4">
         <h1
@@ -62,7 +68,11 @@ export function WorldsMindLibraryView({
         >
           {copy.libraryTitle}
         </h1>
-        <Button type="button" onClick={() => setCreating(true)}>
+        <Button
+          ref={createButton}
+          type="button"
+          onClick={() => setCreating(true)}
+        >
           {copy.createBoard}
         </Button>
       </header>
@@ -78,6 +88,9 @@ export function WorldsMindLibraryView({
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
+      <p role="status" className="sr-only">
+        {noMatches ? copy.noMatchesTitle : ''}
+      </p>
       <LibraryBody
         copy={copy}
         locale={locale}
@@ -93,6 +106,7 @@ export function WorldsMindLibraryView({
         open={creating}
         onOpenChange={setCreating}
         onCreate={onCreateBoard}
+        returnFocusRef={createButton}
       />
     </section>
   );
@@ -120,9 +134,16 @@ function LibraryBody({
   switch (state.status) {
     case 'loading':
       return (
-        <p role="status" aria-busy="true" className="text-muted-foreground">
-          {copy.loading}
-        </p>
+        <div aria-busy="true">
+          <LoadingRegion
+            srLabel={copy.loading}
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
+            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
+            <Skeleton aria-hidden="true" className="h-28 rounded-lg" />
+          </LoadingRegion>
+        </div>
       );
     case 'error':
       return (
@@ -155,7 +176,6 @@ function LibraryBody({
         return (
           <Empty
             compact
-            announce
             title={copy.noMatchesTitle}
             description={copy.noMatchesDescription}
           />
@@ -166,12 +186,12 @@ function LibraryBody({
           {boards.map((board) => {
             const updated = formatUpdatedAt(locale, board.updatedAt);
             return (
-              <li key={board.id}>
+              <li key={board.id} className="min-w-0">
                 <a
                   href={boardHref(wsId, board.id)}
                   className="block h-full space-y-1 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-elevation-1 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <span className="block truncate font-medium">
+                  <span className="line-clamp-2 block break-words font-medium">
                     {board.title}
                   </span>
                   {board.description && (

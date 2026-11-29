@@ -18,10 +18,12 @@ export function HubDestinationCard({
 }: HubDestinationCardProps) {
   const Icon = worldsSectionIcons[destination.id];
   const titleId = `hub-destination-${destination.id}`;
+  const descriptionId = `${titleId}-description`;
   return (
     <a
       href={withWorldsLocale(destination.href, locale)}
       aria-labelledby={titleId}
+      aria-describedby={descriptionId}
       data-destination={destination.id}
       className="group flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-elevation-1 transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -35,7 +37,7 @@ export function HubDestinationCard({
         <h3 id={titleId} className="font-semibold text-base tracking-tight">
           {t(`hub.destinations.${destination.id}.title`)}
         </h3>
-        <p className="text-muted-foreground text-sm">
+        <p id={descriptionId} className="text-muted-foreground text-sm">
           {t(`hub.destinations.${destination.id}.description`)}
         </p>
       </div>

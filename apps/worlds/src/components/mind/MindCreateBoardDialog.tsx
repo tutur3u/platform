@@ -1,7 +1,6 @@
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -10,7 +9,8 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, type RefObject, useId, useState } from 'react';
+import { WorldsDialogContent } from '../shell/WorldsDialogContent.tsx';
 import type { MindCopy } from './surface-copy.ts';
 
 export type CreateBoardInput = { title: string; description: string };
@@ -39,6 +39,7 @@ export function MindCreateBoardForm({
     const description = String(form.get('description') ?? '').trim();
     if (!title) {
       setState('invalid');
+      event.currentTarget.querySelector('input')?.focus();
       return;
     }
     setState('submitting');
@@ -66,8 +67,9 @@ export function MindCreateBoardForm({
           name="title"
           maxLength={200}
           placeholder={copy.titlePlaceholder}
+          aria-required="true"
           aria-invalid={state === 'invalid' || undefined}
-          aria-describedby={message ? `${id}-status` : undefined}
+          aria-describedby={state === 'invalid' ? `${id}-status` : undefined}
           disabled={submitting}
         />
       </div>
@@ -108,16 +110,22 @@ export function MindCreateBoardDialog({
   open,
   onOpenChange,
   onCreate,
+  returnFocusRef,
 }: {
   copy: MindCopy;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (input: CreateBoardInput) => Promise<void>;
+  /** Receives focus on close when the opener is gone. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <WorldsDialogContent
+        closeLabel={copy.close}
+        returnFocusRef={returnFocusRef}
+      >
+        <DialogHeader className="px-8 sm:pl-0">
           <DialogTitle>{copy.createTitle}</DialogTitle>
           <DialogDescription>{copy.createDescription}</DialogDescription>
         </DialogHeader>
@@ -129,7 +137,7 @@ export function MindCreateBoardDialog({
             onOpenChange(false);
           }}
         />
-      </DialogContent>
+      </WorldsDialogContent>
     </Dialog>
   );
 }

@@ -28,14 +28,14 @@ export function StudioHostingNotice({
       <h2 id={titleId} className="font-semibold text-sm tracking-tight">
         {copy.hostingTitle}
       </h2>
-      <p className="text-sm">
+      <p className="break-words text-sm">
         {fill(copy.hostingBody, { host })
           .split(host)
           .flatMap((part, index) =>
             index === 0
               ? [part]
               : [
-                  <code key={index} className="font-mono text-xs">
+                  <code key={index} className="break-all font-mono text-xs">
                     {host}
                   </code>,
                   part,
@@ -45,10 +45,10 @@ export function StudioHostingNotice({
       {customDomains.length > 0 && (
         <div className="space-y-1">
           <p className="text-muted-foreground text-xs">{copy.customDomains}</p>
-          <ul className="flex flex-wrap gap-2">
+          <ul className="flex min-w-0 flex-wrap gap-2">
             {customDomains.map((domain) => (
-              <li key={domain}>
-                <code className="rounded bg-background px-1.5 py-0.5 font-mono text-xs">
+              <li key={domain} className="min-w-0">
+                <code className="break-all rounded bg-background px-1.5 py-0.5 font-mono text-xs">
                   {domain}
                 </code>
               </li>

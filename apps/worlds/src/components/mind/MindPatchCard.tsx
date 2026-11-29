@@ -1,5 +1,7 @@
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { useId, useRef } from 'react';
+import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import type { MindCopy } from './surface-copy.ts';
 
 export type MindPatchProposal = {
@@ -23,13 +25,28 @@ export function MindPatchCard({
 }) {
   const reviewable = patch.state === 'pending' || patch.state === 'failed';
   const applying = patch.state === 'applying';
+  const summaryId = useId();
+  const card = useRef<HTMLElement>(null);
+  // Apply and Discard disable or remove themselves; keep focus on this card.
+  const keepFocus = useRestoreFocus(patch.state, !applying, () => card.current);
+  const outcome =
+    patch.state === 'applied'
+      ? copy.patchApplied
+      : patch.state === 'discarded'
+        ? copy.patchDiscarded
+        : null;
 
   return (
     <article
+      ref={card}
+      tabIndex={-1}
+      aria-labelledby={summaryId}
       aria-busy={applying || undefined}
-      className="space-y-3 rounded-lg border border-dynamic-purple/30 border-dashed bg-background p-3"
+      className="space-y-3 rounded-lg border border-border border-dashed bg-background p-3 focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <p className="text-sm">{patch.summary}</p>
+      <p id={summaryId} className="break-words text-sm">
+        {patch.summary}
+      </p>
       <p className="text-muted-foreground text-xs">
         +{patch.additions} {copy.additions} · −{patch.removals} {copy.removals}
       </p>
@@ -38,19 +55,24 @@ export function MindPatchCard({
           {copy.patchFailed}
         </p>
       )}
-      {patch.state === 'applied' && (
-        <Badge variant="success">{copy.patchApplied}</Badge>
-      )}
-      {patch.state === 'discarded' && (
-        <Badge variant="secondary">{copy.patchDiscarded}</Badge>
-      )}
+      {/* Stays mounted so the outcome is announced when it arrives. */}
+      <p role="status" className={outcome ? undefined : 'sr-only'}>
+        {outcome && (
+          <Badge variant={patch.state === 'applied' ? 'success' : 'secondary'}>
+            {outcome}
+          </Badge>
+        )}
+      </p>
       {(reviewable || applying) && (
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
             disabled={applying}
-            onClick={() => onApply(patch.id)}
+            onClick={() => {
+              keepFocus();
+              onApply(patch.id);
+            }}
           >
             {applying ? copy.applying : copy.apply}
           </Button>
@@ -59,7 +81,10 @@ export function MindPatchCard({
             size="sm"
             variant="outline"
             disabled={applying}
-            onClick={() => onDiscard(patch.id)}
+            onClick={() => {
+              keepFocus();
+              onDiscard(patch.id);
+            }}
           >
             {copy.discard}
           </Button>

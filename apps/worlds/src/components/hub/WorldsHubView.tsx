@@ -28,6 +28,13 @@ export function WorldsHubView({
   useSlashFocus(search);
   const { destinations, recent } = filterHub(query, t, recentItems);
   const searching = query.trim() !== '';
+  const noResults = destinations.length === 0 && recent.length === 0;
+
+  // The clear button unmounts, so focus goes back to the field it cleared.
+  function clearSearch() {
+    setQuery('');
+    search.current?.focus();
+  }
 
   return (
     <div className="space-y-8">
@@ -51,13 +58,13 @@ export function WorldsHubView({
             }}
             placeholder={t('shell.search_placeholder')}
             autoComplete="off"
-            className="pr-9 pl-9"
+            className="pr-9 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
           />
           {searching && (
             <button
               type="button"
               aria-label={t('common.clear_search')}
-              onClick={() => setQuery('')}
+              onClick={clearSearch}
               className="absolute top-1/2 right-1.5 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <CloseIcon className="size-3.5" />
@@ -66,11 +73,18 @@ export function WorldsHubView({
         </div>
       </div>
 
-      <section aria-labelledby="hub-destinations-title" className="space-y-3">
-        <h2 id="hub-destinations-title" className="sr-only">
-          {t('hub.destinations_label')}
-        </h2>
-        {destinations.length > 0 ? (
+      <p
+        role="status"
+        className={noResults ? 'text-muted-foreground text-sm' : 'sr-only'}
+      >
+        {noResults ? t('hub.no_results') : ''}
+      </p>
+
+      {destinations.length > 0 && (
+        <section aria-labelledby="hub-destinations-title" className="space-y-3">
+          <h2 id="hub-destinations-title" className="sr-only">
+            {t('hub.destinations_label')}
+          </h2>
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {destinations.map((destination) => (
               <li key={destination.id}>
@@ -82,19 +96,12 @@ export function WorldsHubView({
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-muted-foreground text-sm" role="status">
-            {t('hub.no_results')}
-          </p>
-        )}
-      </section>
+        </section>
+      )}
 
-      <HubRecentList
-        t={t}
-        locale={locale}
-        items={recent}
-        filtered={searching && recentItems.length > 0}
-      />
+      {(!searching || recent.length > 0) && (
+        <HubRecentList t={t} locale={locale} items={recent} />
+      )}
     </div>
   );
 }

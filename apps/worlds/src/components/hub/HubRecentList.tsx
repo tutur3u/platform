@@ -6,7 +6,6 @@ import {
   LabsIcon,
   MindIcon,
   RecentIcon,
-  SearchIcon,
 } from '../shell/icons.tsx';
 import { withWorldsLocale } from '../shell/paths.ts';
 import type { WorldsRecentItem, WorldsRecentKind } from './hub-model.ts';
@@ -39,16 +38,9 @@ type HubRecentListProps = {
   t: WorldsTranslator;
   locale: WorldsLocale;
   items: readonly WorldsRecentItem[];
-  /** True when a search is hiding items that exist. */
-  filtered: boolean;
 };
 
-export function HubRecentList({
-  t,
-  locale,
-  items,
-  filtered,
-}: HubRecentListProps) {
+export function HubRecentList({ t, locale, items }: HubRecentListProps) {
   const formatter = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeZone: 'UTC',
@@ -65,9 +57,9 @@ export function HubRecentList({
         <Empty
           compact
           dashed
-          icon={filtered ? SearchIcon : RecentIcon}
-          title={filtered ? t('hub.no_results') : t('hub.recent.empty_title')}
-          description={filtered ? undefined : t('hub.recent.empty_description')}
+          icon={RecentIcon}
+          title={t('hub.recent.empty_title')}
+          description={t('hub.recent.empty_description')}
         />
       ) : (
         <ul

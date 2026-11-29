@@ -1,7 +1,6 @@
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -9,7 +8,8 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, type RefObject, useId, useState } from 'react';
+import { WorldsDialogContent } from '../shell/WorldsDialogContent.tsx';
 import type { LabsCopy } from './surface-copy.ts';
 
 export type LabsImportableBoard = { id: string; title: string };
@@ -41,10 +41,18 @@ export function LabsMindImportForm({
   const visible = needle
     ? boards.filter((board) => board.title.toLocaleLowerCase().includes(needle))
     : boards;
+  // A board hidden by the search cannot be imported unseen.
+  const canImport = visible.some((board) => board.id === selected);
+  const emptyMessage =
+    boards.length === 0
+      ? copy.importEmpty
+      : visible.length === 0
+        ? copy.importNoMatches
+        : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected || importing) return;
+    if (!selected || !canImport || importing) return;
     setState('importing');
     try {
       await onImport(selected);
@@ -55,7 +63,7 @@ export function LabsMindImportForm({
   }
 
   return (
-    <form className="grid gap-4" onSubmit={submit}>
+    <form className="grid min-w-0 gap-4" onSubmit={submit}>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-search`} className="sr-only">
           {copy.importSearchLabel}
@@ -68,20 +76,22 @@ export function LabsMindImportForm({
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      {boards.length === 0 || visible.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {boards.length === 0 ? copy.importEmpty : copy.importNoMatches}
-        </p>
-      ) : (
+      <p
+        role="status"
+        className={emptyMessage ? 'text-muted-foreground text-sm' : 'sr-only'}
+      >
+        {emptyMessage}
+      </p>
+      {!emptyMessage && (
         <fieldset
           disabled={importing}
-          className="max-h-64 space-y-1 overflow-y-auto"
+          className="max-h-64 min-w-0 space-y-1 overflow-y-auto"
         >
           <legend className="sr-only">{copy.importTitle}</legend>
           {visible.map((board) => (
             <label
               key={board.id}
-              className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent"
+              className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset"
             >
               <input
                 type="radio"
@@ -91,7 +101,7 @@ export function LabsMindImportForm({
                 onChange={() => setSelected(board.id)}
                 className="accent-primary"
               />
-              <span className="truncate">{board.title}</span>
+              <span className="min-w-0 break-words">{board.title}</span>
             </label>
           ))}
         </fieldset>
@@ -107,7 +117,7 @@ export function LabsMindImportForm({
         </Button>
         <Button
           type="submit"
-          disabled={!selected || importing}
+          disabled={!canImport || importing}
           aria-busy={importing || undefined}
         >
           {importing ? copy.importing : copy.importConfirm}
@@ -124,8 +134,11 @@ export function LabsMindImportDialog({
   boards,
   initialBoardId,
   onImport,
+  returnFocusRef,
 }: {
   copy: LabsCopy;
+  /** Receives focus on close when the dialog had no opener, as from a link. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   boards: readonly LabsImportableBoard[];
@@ -134,8 +147,11 @@ export function LabsMindImportDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <WorldsDialogContent
+        closeLabel={copy.close}
+        returnFocusRef={returnFocusRef}
+      >
+        <DialogHeader className="px-8 sm:pl-0">
           <DialogTitle>{copy.importTitle}</DialogTitle>
           <DialogDescription>{copy.importDescription}</DialogDescription>
         </DialogHeader>
@@ -149,7 +165,7 @@ export function LabsMindImportDialog({
             onOpenChange(false);
           }}
         />
-      </DialogContent>
+      </WorldsDialogContent>
     </Dialog>
   );
 }

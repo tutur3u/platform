@@ -2,7 +2,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import type { World, WorldObject } from '@tuturuuu/worlds';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import {
   geometryFields,
   headings,
@@ -45,6 +46,19 @@ export function StudioGeometryForm({
   const selected = world.objects.find((object) => object.id === selectedId);
   const locked = isLocked(saveState);
   const saving = saveState.kind === 'saving';
+  const objectSelect = useRef<HTMLSelectElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const loadButton = useRef<HTMLButtonElement>(null);
+  // Saving disables Save; a conflict moves the next step to Load latest.
+  const focusAfterSave = useRestoreFocus(saveState.kind, !saving, () =>
+    saveState.kind === 'stale' ? loadButton.current : saveButton.current
+  );
+  // Loading the latest draft removes the banner and its button.
+  const focusAfterLoad = useRestoreFocus(
+    saveState.kind,
+    saveState.kind !== 'stale',
+    () => objectSelect.current
+  );
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,6 +70,7 @@ export function StudioGeometryForm({
       return;
     }
     setStatus('idle');
+    focusAfterSave();
     onSave(result.object);
   }
 
@@ -73,12 +88,17 @@ export function StudioGeometryForm({
         <StudioConflictBanner
           copy={copy}
           revision={saveState.latest.revision}
-          onLoadLatest={onLoadLatest}
+          actionRef={loadButton}
+          onLoadLatest={() => {
+            focusAfterLoad();
+            onLoadLatest();
+          }}
         />
       )}
       <div className="grid gap-2">
         <Label htmlFor={`${id}-object`}>{copy.object}</Label>
         <select
+          ref={objectSelect}
           id={`${id}-object`}
           className={selectClass}
           disabled={locked}
@@ -143,7 +163,7 @@ export function StudioGeometryForm({
           </div>
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={locked}>
+          <Button ref={saveButton} type="submit" disabled={locked}>
             {saving ? copy.saving : copy.save}
           </Button>
           <p

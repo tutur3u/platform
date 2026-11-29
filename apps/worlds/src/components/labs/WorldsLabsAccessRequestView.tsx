@@ -2,7 +2,8 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import {
   accessStatusLabel,
   accessStatusVariant,
@@ -45,10 +46,19 @@ export function WorldsLabsAccessRequestView({
   const [pending, setPending] = useState<Pending>('idle');
   const busy = pending === 'submitting' || pending === 'refreshing';
   const canRequest = status === 'none' || status === 'rejected';
+  const statusRow = useRef<HTMLDivElement>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  // Sending removes the form once stored; a failure keeps it for another try.
+  const keepFocus = useRestoreFocus(
+    pending,
+    !busy,
+    () => noteField.current ?? statusRow.current
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    keepFocus();
     const note = String(new FormData(event.currentTarget).get('note') ?? '');
     setPending('submitting');
     try {
@@ -73,7 +83,7 @@ export function WorldsLabsAccessRequestView({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="mx-auto w-full max-w-xl space-y-6 px-4 py-6 md:py-10"
+      className="mx-auto w-full max-w-xl space-y-6"
     >
       <header className="space-y-2">
         <h1
@@ -87,7 +97,12 @@ export function WorldsLabsAccessRequestView({
         </p>
       </header>
       <div className="space-y-4 rounded-lg border border-border bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap items-center gap-3" role="status">
+        <div
+          ref={statusRow}
+          tabIndex={-1}
+          role="status"
+          className="flex flex-wrap items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <Badge variant={accessStatusVariant[status]}>
             {copy[accessStatusLabel[status]]}
           </Badge>
@@ -104,6 +119,10 @@ export function WorldsLabsAccessRequestView({
           <form className="grid gap-3" onSubmit={submit}>
             <Label htmlFor={`${id}-note`}>{copy.noteLabel}</Label>
             <Textarea
+              ref={noteField}
+              aria-describedby={
+                pending === 'failed' ? `${id}-note-error` : undefined
+              }
               id={`${id}-note`}
               name="note"
               rows={4}
@@ -112,7 +131,11 @@ export function WorldsLabsAccessRequestView({
               disabled={busy}
             />
             {pending === 'failed' && (
-              <p role="alert" className="text-destructive text-sm">
+              <p
+                id={`${id}-note-error`}
+                role="alert"
+                className="text-destructive text-sm"
+              >
                 {copy.requestFailed}
               </p>
             )}

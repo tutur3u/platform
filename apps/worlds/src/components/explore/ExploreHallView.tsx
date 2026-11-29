@@ -136,8 +136,8 @@ export function ExploreHallView({
               })
             : t('explore.no_booth_matches'))}
       </p>
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <ExploreHallMap
             t={t}
             matchedIds={matchedIds}
@@ -147,7 +147,7 @@ export function ExploreHallView({
             peers={room.status === 'joined' ? room.peers : []}
           />
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <ExploreMultiplayerHud
             t={t}
             room={room}

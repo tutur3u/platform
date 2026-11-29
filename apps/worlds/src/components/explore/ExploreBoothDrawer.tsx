@@ -85,24 +85,20 @@ export function ExploreBoothDrawer({
       }}
       className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-elevation-1"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="space-y-1">
-          <h2
-            id="explore-booth-title"
-            ref={heading}
-            tabIndex={-1}
-            className="rounded-sm font-semibold text-base tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t('explore.booth', { number: booth.number })}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {t('explore.drawer.description')}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="explore-booth-title"
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 rounded-sm font-semibold text-base tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t('explore.booth', { number: booth.number })}
+        </h2>
         <Button
           type="button"
           variant="ghost"
           size="icon"
+          className="shrink-0"
           aria-label={t('common.close')}
           title={t('common.close')}
           onClick={onClose}
@@ -112,9 +108,14 @@ export function ExploreBoothDrawer({
       </div>
       <dl className="divide-y divide-border text-sm">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-4 py-2">
+          <div
+            key={label}
+            className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2"
+          >
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-right font-medium tabular-nums">{value}</dd>
+            <dd className="ml-auto text-right font-medium tabular-nums">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>

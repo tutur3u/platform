@@ -1,7 +1,7 @@
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { LabsBudgetBanner } from './LabsBudgetBanner.tsx';
 import {
   type LabsImportableBoard,
@@ -61,16 +61,20 @@ export function WorldsLabsWorkspaceView({
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(Boolean(initialImportBoardId));
   const visibleSessions = filterSessions(sessions, query);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const timelineMessage =
+    sessions.length === 0
+      ? copy.timelineEmpty
+      : visibleSessions.length === 0
+        ? copy.timelineNoMatches
+        : null;
   const dateFormat = new Intl.DateTimeFormat(
     locale === 'vi' ? 'vi-VN' : 'en-US',
     { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }
   );
 
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 md:px-10 md:py-10"
-    >
+    <section aria-labelledby={`${id}-title`} className="w-full space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <h1
           id={`${id}-title`}
@@ -82,7 +86,7 @@ export function WorldsLabsWorkspaceView({
           {servers.length === 0 ? (
             <p className="text-muted-foreground text-sm">{copy.noServers}</p>
           ) : (
-            <div className="grid w-56 gap-2">
+            <div className="grid w-full gap-2 sm:w-56">
               <Label htmlFor={`${id}-server`}>{copy.serverLabel}</Label>
               <select
                 id={`${id}-server`}
@@ -99,7 +103,11 @@ export function WorldsLabsWorkspaceView({
               </select>
             </div>
           )}
-          <Button type="button" onClick={() => setImporting(true)}>
+          <Button
+            ref={importButton}
+            type="button"
+            onClick={() => setImporting(true)}
+          >
             {copy.importBoard}
           </Button>
         </div>
@@ -107,8 +115,11 @@ export function WorldsLabsWorkspaceView({
       {budget && (
         <LabsBudgetBanner copy={copy} locale={locale} budget={budget} />
       )}
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <section aria-labelledby={`${id}-timeline`} className="space-y-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section
+          aria-labelledby={`${id}-timeline`}
+          className="min-w-0 space-y-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2
               id={`${id}-timeline`}
@@ -129,16 +140,18 @@ export function WorldsLabsWorkspaceView({
               />
             </div>
           </div>
-          {visibleSessions.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              {sessions.length === 0
-                ? copy.timelineEmpty
-                : copy.timelineNoMatches}
-            </p>
-          ) : (
+          <p
+            role="status"
+            className={
+              timelineMessage ? 'text-muted-foreground text-sm' : 'sr-only'
+            }
+          >
+            {timelineMessage}
+          </p>
+          {visibleSessions.length > 0 && (
             <ol className="space-y-2 border-border border-l pl-4">
               {visibleSessions.map((session) => (
-                <li key={session.id} className="space-y-0.5">
+                <li key={session.id} className="space-y-0.5 break-words">
                   <p className="font-medium text-sm">{session.name}</p>
                   <time
                     dateTime={session.startedAt}
@@ -170,6 +183,7 @@ export function WorldsLabsWorkspaceView({
         boards={importableBoards}
         initialBoardId={initialImportBoardId}
         onImport={onImportBoard}
+        returnFocusRef={importButton}
       />
     </section>
   );

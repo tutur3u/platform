@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { WorldsLocale, WorldsTranslator } from '../../i18n/messages.ts';
 import { cx } from './class-names.ts';
 import {
@@ -34,15 +34,23 @@ type WorldsSectionNavProps = {
 export function WorldsSectionNav({ t, locale, active }: WorldsSectionNavProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
     <nav
       aria-label={t('shell.nav_label')}
-      className="order-last w-full md:order-none md:w-auto"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) setOpen(false);
+        if (event.key !== 'Escape' || !open) return;
+        setOpen(false);
+        toggle.current?.focus();
+      }}
+      // Tabbing past the menu closes it, so it cannot cover the next control.
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) setOpen(false);
       }}
     >
       <button
+        ref={toggle}
         type="button"
         className="inline-flex size-9 items-center justify-center rounded-md text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:hidden"
         aria-expanded={open}
@@ -55,8 +63,10 @@ export function WorldsSectionNav({ t, locale, active }: WorldsSectionNavProps) {
       <ul
         id={listId}
         className={cx(
-          'gap-1 md:flex md:flex-row md:items-center',
-          open ? 'mt-2 flex flex-col' : 'hidden'
+          'gap-1 md:static md:flex md:flex-row md:items-center md:border-0 md:bg-transparent md:p-0 md:shadow-none',
+          open
+            ? 'absolute inset-x-0 top-full flex flex-col border-border border-b bg-background px-4 py-2 shadow-elevation-2'
+            : 'hidden'
         )}
       >
         {WORLDS_SECTIONS.map((section) => {

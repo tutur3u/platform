@@ -1,6 +1,13 @@
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
-import { type ChangeEvent, type DragEvent, useId, useState } from 'react';
+import {
+  type ChangeEvent,
+  type DragEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import {
   type AttachmentKind,
   attachmentAccept,
@@ -47,6 +54,12 @@ export function StudioAttachmentField({
 }) {
   const id = useId();
   const [error, setError] = useState<AttachmentError | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  // Choosing and removing swap the control that held focus.
+  const keepFocus = useRestoreFocus(value ? 'attached' : 'empty', true, () =>
+    value ? removeButton.current : input.current
+  );
 
   async function accept(file: File) {
     const result = await readAttachment(file);
@@ -61,7 +74,9 @@ export function StudioAttachmentField({
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (file) void accept(file);
+    if (!file) return;
+    keepFocus();
+    void accept(file);
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -77,31 +92,39 @@ export function StudioAttachmentField({
       onDrop={drop}
     >
       <Label htmlFor={`${id}-file`}>{copy.attachmentLabel}</Label>
-      <p className="text-muted-foreground text-xs">
+      <p id={`${id}-hint`} className="text-muted-foreground text-xs">
         {fill(copy.attachmentHint, { size: attachmentMegabytes })}
       </p>
       {value ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="min-w-0 truncate">{value.file.name}</span>
+          <span id={`${id}-name`} className="min-w-0 break-all">
+            {value.file.name}
+          </span>
           <Button
+            ref={removeButton}
+            aria-describedby={`${id}-name`}
             type="button"
             size="sm"
             variant="ghost"
             disabled={disabled}
-            onClick={() => onChange(null)}
+            onClick={() => {
+              keepFocus();
+              onChange(null);
+            }}
           >
             {copy.attachmentRemove}
           </Button>
         </div>
       ) : (
         <input
+          ref={input}
           id={`${id}-file`}
           type="file"
           accept={attachmentAccept}
           disabled={disabled}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
           onChange={pick}
-          className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-secondary-foreground"
+          className="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-secondary-foreground"
         />
       )}
       {error && (

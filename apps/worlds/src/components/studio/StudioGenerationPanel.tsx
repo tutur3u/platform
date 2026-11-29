@@ -2,7 +2,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import type { World } from '@tuturuuu/worlds';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import {
   type StudioAttachment,
   StudioAttachmentField,
@@ -53,15 +54,32 @@ export function StudioGenerationPanel({
   const busy = state.status === 'dispatching' || state.status === 'running';
   const tooLong = instruction.length > instructionLimit;
   const blocked = busy || disabled || tooLong || !affordable;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+  const focusAfterGenerate = useRestoreFocus(
+    state.status,
+    !busy,
+    () => generateButton.current
+  );
+  // Applying or discarding removes the preview card and its buttons.
+  const focusAfterPreview = useRestoreFocus(
+    state.status,
+    state.status !== 'preview',
+    () => heading.current
+  );
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = instruction.trim();
     if (!text) {
       setMissingPrompt(true);
+      prompt.current?.focus();
       return;
     }
-    if (!blocked) onGenerate({ instruction: text, attachment });
+    if (blocked) return;
+    focusAfterGenerate();
+    onGenerate({ instruction: text, attachment });
   }
 
   const progress =
@@ -84,13 +102,24 @@ export function StudioGenerationPanel({
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-4">
-      <h2 id={`${id}-title`} className="font-semibold text-base tracking-tight">
+      <h2
+        ref={heading}
+        id={`${id}-title`}
+        tabIndex={-1}
+        className="rounded-sm font-semibold text-base tracking-tight focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {copy.generationTitle}
       </h2>
       <form className="grid gap-3" onSubmit={submit} noValidate>
         <Label htmlFor={`${id}-prompt`}>{copy.promptLabel}</Label>
         <Textarea
+          ref={prompt}
           id={`${id}-prompt`}
+          aria-describedby={
+            [credits && `${id}-credits`, problem && `${id}-problem`]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           rows={4}
           value={instruction}
           placeholder={copy.promptPlaceholder}
@@ -108,16 +137,21 @@ export function StudioGenerationPanel({
           onChange={setAttachment}
         />
         {credits && (
-          <p className="text-muted-foreground text-sm">
+          <p id={`${id}-credits`} className="text-muted-foreground text-sm">
             {fill(copy.creditsCost, credits)}
           </p>
         )}
         {problem && (
-          <p role="alert" className="text-destructive text-sm">
+          <p
+            id={`${id}-problem`}
+            role="alert"
+            className="text-destructive text-sm"
+          >
             {problem}
           </p>
         )}
         <Button
+          ref={generateButton}
           type="submit"
           className="justify-self-start"
           disabled={blocked}
@@ -125,19 +159,27 @@ export function StudioGenerationPanel({
         >
           {copy.generate}
         </Button>
-        {progress && (
-          <p role="status" className="text-muted-foreground text-sm">
-            {progress}
-          </p>
-        )}
+        {/* Stays mounted; a ready preview is announced to screen readers. */}
+        <p
+          role="status"
+          className={progress ? 'text-muted-foreground text-sm' : 'sr-only'}
+        >
+          {progress ?? (state.status === 'preview' ? copy.previewTitle : null)}
+        </p>
       </form>
       {state.status === 'preview' && (
         <StudioPreviewCard
           copy={copy}
           draft={state.draft}
           disabled={disabled}
-          onApply={onApplyPreview}
-          onDiscard={onDiscardPreview}
+          onApply={() => {
+            focusAfterPreview();
+            onApplyPreview();
+          }}
+          onDiscard={() => {
+            focusAfterPreview();
+            onDiscardPreview();
+          }}
         />
       )}
     </section>
@@ -157,9 +199,15 @@ function StudioPreviewCard({
   onApply: () => void;
   onDiscard: () => void;
 }) {
+  const titleId = useId();
   return (
-    <article className="space-y-3 rounded-lg border border-dynamic-orange/30 bg-dynamic-orange/10 p-4">
-      <h3 className="font-medium text-sm">{copy.previewTitle}</h3>
+    <article
+      aria-labelledby={titleId}
+      className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4"
+    >
+      <h3 id={titleId} className="font-medium text-sm">
+        {copy.previewTitle}
+      </h3>
       <p className="text-sm">
         {fill(copy.previewSummary, {
           objects: draft.objects.length,

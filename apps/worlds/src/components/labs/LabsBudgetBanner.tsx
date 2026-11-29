@@ -32,12 +32,18 @@ export function LabsBudgetBanner({
   const readout = readBudget(budget);
   const fence = budget.stopFence;
   const tripped = fence.state === 'tripped';
+  const nearLimit = !tripped && readout.nearLimit;
+  const ticks = `${formatNumber(locale, budget.ticksUsed)} / ${formatNumber(locale, budget.tickBudget)}`;
+  const spend = new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
   return (
     <section
       aria-label={copy.budgetLabel}
       data-fence={fence.state}
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
         <Badge
@@ -53,17 +59,13 @@ export function LabsBudgetBanner({
         </Badge>
         <p className="text-sm">
           <span className="text-muted-foreground">{copy.ticksUsed}</span>{' '}
-          <span className="font-medium tabular-nums">
-            {formatNumber(locale, budget.ticksUsed)} /{' '}
-            {formatNumber(locale, budget.tickBudget)}
-          </span>
+          <span className="font-medium tabular-nums">{ticks}</span>
         </p>
         {budget.llmSpend && (
           <p className="text-sm">
             <span className="text-muted-foreground">{copy.llmSpend}</span>{' '}
             <span className="font-medium tabular-nums">
-              {budget.llmSpend.used.toFixed(2)} /{' '}
-              {budget.llmSpend.cap.toFixed(2)}
+              {`${spend.format(budget.llmSpend.used)} / ${spend.format(budget.llmSpend.cap)}`}
             </span>
           </p>
         )}
@@ -79,7 +81,7 @@ export function LabsBudgetBanner({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={readout.percent}
-        aria-valuetext={`${readout.percent}%`}
+        aria-valuetext={`${ticks} (${readout.percent}%)`}
         className="h-2 overflow-hidden rounded-full bg-muted"
       >
         <div
@@ -93,7 +95,7 @@ export function LabsBudgetBanner({
           style={{ width: `${readout.percent}%` }}
         />
       </div>
-      {tripped ? (
+      {fence.state === 'tripped' && (
         <div role="alert" className="space-y-1">
           <p className="font-medium text-destructive text-sm">
             {copy.fenceTripped}
@@ -102,13 +104,14 @@ export function LabsBudgetBanner({
             {copy[fenceReason[fence.reason]]} {copy.fenceHolds}
           </p>
         </div>
-      ) : (
-        readout.nearLimit && (
-          <p role="status" className="text-sm text-warning">
-            {copy.budgetNearLimit}
-          </p>
-        )
       )}
+      {/* Stays mounted so crossing the limit is announced. */}
+      <p
+        role="status"
+        className={nearLimit ? 'text-sm text-warning' : 'sr-only'}
+      >
+        {nearLimit ? copy.budgetNearLimit : ''}
+      </p>
     </section>
   );
 }
