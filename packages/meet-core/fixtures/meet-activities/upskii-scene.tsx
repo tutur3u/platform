@@ -12,7 +12,7 @@ const item = {
   classTitle: 'Engineering Computing 1',
   url: 'https://app.upskii.com/classes/example/lessons/week-1',
 };
-const presentationKey = 'e35cdc44-0229-4e5a-94d1-3af6aaada58f';
+const presentationKey = '00000000-0000-4000-8000-000000000001';
 
 const lesson: UpskiiNativeState = {
   allowedActions: ['approve'],
