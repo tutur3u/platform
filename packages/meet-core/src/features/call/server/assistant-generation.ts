@@ -84,6 +84,7 @@ export async function generateMeetAssistant(
     locale?: string;
     timing?: AssistantTiming;
     stream?: AssistantStream;
+    signal?: AbortSignal;
     workspaceId?: string;
     attendee?: true;
     proactive?: true;

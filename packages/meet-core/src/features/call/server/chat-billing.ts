@@ -92,6 +92,14 @@ export async function billMeetChat(
     app: MEETING_APP,
     source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
     ...(input.meetingId ? { meetingId: input.meetingId } : {}),
+    ...(input.onReserved
+      ? {
+          meet_stream_settlement: {
+            state: 'pending',
+            recovery: 'reservation_expiry',
+          },
+        }
+      : {}),
   };
   const base = await calculateAiStudioUsageCost({
     workspaceId: input.workspaceId,
@@ -211,6 +219,9 @@ export async function billMeetChat(
         : { errorClass: 'provider_failed' }),
       metadata: {
         ...(tracking?.metadata() ?? metadata),
+        ...(input.onReserved
+          ? { meet_stream_settlement: { state: 'finalized' } }
+          : {}),
         usage_source: success
           ? 'provider'
           : !mayHaveIncurredCost

@@ -103,6 +103,7 @@ export async function POST(
         ...input.data,
         timing,
         stream,
+        signal: stream?.signal ?? request.signal,
         locale: requesterLocale(request),
       });
     };

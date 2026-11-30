@@ -41,16 +41,26 @@ export async function rememberPrivateChatFailedSettlement(
     inputTokens: settlement.inputTokens,
     outputTokens: settlement.outputTokens,
   });
+  const metadata =
+    settlement.metadata &&
+    typeof settlement.metadata === 'object' &&
+    !Array.isArray(settlement.metadata)
+      ? settlement.metadata
+      : {};
   const db = await createAdminClient({ noCookie: true });
   const { error } = await db
     .schema('private')
     .from('ai_studio_runs')
     .update({
       metadata: {
-        ...(typeof settlement.metadata === 'object' &&
-        settlement.metadata !== null &&
-        !Array.isArray(settlement.metadata)
-          ? settlement.metadata
+        ...metadata,
+        ...(metadata.meet_stream_settlement
+          ? {
+              meet_stream_settlement: {
+                state: 'pending',
+                recovery: 'reservation_expiry',
+              },
+            }
           : {}),
         meet_failed_settlement: billing,
       },

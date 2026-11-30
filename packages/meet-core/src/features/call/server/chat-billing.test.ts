@@ -1,3 +1,4 @@
+import { createServer, get } from 'node:http';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
@@ -227,7 +228,16 @@ it.each([true, false])(
         if (!stream) throw new Error('Missing stream');
         await expect(
           billMeetChat({ ...input, onReserved: stream.open }, async () => {
-            expect(f.begin).toHaveBeenCalledOnce();
+            expect(f.begin).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({
+                metadata: expect.objectContaining({
+                  meet_stream_settlement: {
+                    state: 'pending',
+                    recovery: 'reservation_expiry',
+                  },
+                }),
+              })
+            );
             stream.emit({ type: 'token_delta', delta: 'Rated segment' });
             await new Promise<void>((resolve) => {
               stream.signal.addEventListener('abort', () => resolve(), {
@@ -253,14 +263,40 @@ it.each([true, false])(
       'private',
       (work) => retained.push(work)
     );
-    const reader = response
-      .body!.pipeThrough(new TextDecoderStream())
-      .getReader();
-    expect(JSON.parse((await reader.read()).value!)).toEqual({
-      type: 'token_delta',
-      delta: 'Rated segment',
+    const server = createServer((_req, res) => {
+      const reader = response.body!.getReader();
+      res.once('close', () => {
+        void reader.cancel();
+      });
+      void (async () => {
+        const { value } = await reader.read();
+        res.write(value);
+      })();
     });
-    await reader.cancel();
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string')
+        throw new Error('Missing listener');
+      const event = await new Promise<string>((resolve, reject) => {
+        const client = get(`http://127.0.0.1:${address.port}`, (reply) => {
+          reply.once('data', (data: Buffer) => {
+            resolve(data.toString());
+            client.destroy();
+          });
+        });
+        client.once('error', reject);
+      });
+      expect(JSON.parse(event)).toEqual({
+        type: 'token_delta',
+        delta: 'Rated segment',
+      });
+      await Promise.all(retained);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
     expect(retained).toHaveLength(1);
     await Promise.all(retained);
     expect(f.settle).toHaveBeenCalledExactlyOnceWith(
@@ -268,6 +304,9 @@ it.each([true, false])(
         runId: 'run',
         status: 'failed',
         actualCredits: known ? 12 : 40,
+        metadata: expect.objectContaining({
+          meet_stream_settlement: { state: 'finalized' },
+        }),
       })
     );
   }

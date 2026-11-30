@@ -1,5 +1,16 @@
 import { streamText, type ToolSet } from 'ai';
+import { z } from 'zod';
 import { createMeetSegmentRelease, isRatedMeetSegment } from './chat-segments';
+
+const tokenCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const usageFrame = z.object({
+  usageMetadata: z.object({
+    promptTokenCount: tokenCount,
+    candidatesTokenCount: tokenCount,
+    thoughtsTokenCount: tokenCount.optional(),
+    cachedContentTokenCount: tokenCount.optional(),
+  }),
+});
 
 export type MeetChatProgress =
   | { type: 'token_delta'; delta: string }
@@ -18,6 +29,7 @@ export async function streamMeetChat(
     onProgress?: (event: MeetChatProgress) => void;
     authorizeSegment?: () => Promise<void>;
     includeReasoning?: boolean;
+    onIncompleteUsage?: (metadata: Record<string, unknown> | undefined) => void;
   }
 ) {
   const started = performance.now();
@@ -43,31 +55,44 @@ export async function streamMeetChat(
       settings.abortSignal
     );
   const response = streamText(settings);
-  for await (const part of response.fullStream) {
-    if (part.type === 'raw') rated = isRatedMeetSegment(part.rawValue);
-    if (part.type === 'error') throw part.error;
-    if (part.type === 'abort') throw new Error('Meeting AI generation aborted');
-    if (part.type === 'text-delta') {
-      if (firstToken && part.text) {
-        options.recordTiming?.(
-          'model_first_token',
-          performance.now() - started
-        );
-        firstToken = false;
+  let incompleteUsage: Record<string, unknown> | undefined;
+  try {
+    for await (const part of response.fullStream) {
+      if (part.type === 'start-step' || part.type === 'finish-step')
+        incompleteUsage = undefined;
+      if (part.type === 'raw') {
+        rated = isRatedMeetSegment(part.rawValue);
+        const frame = usageFrame.safeParse(part.rawValue);
+        if (frame.success) incompleteUsage = frame.data.usageMetadata;
       }
-      const delta = part.text.slice(0, Math.max(0, 16000 - emitted));
-      if (delta) {
-        emitted += delta.length;
-        await release?.(delta, rated);
+      if (part.type === 'error') throw part.error;
+      if (part.type === 'abort')
+        throw new Error('Meeting AI generation aborted');
+      if (part.type === 'text-delta') {
+        if (firstToken && part.text) {
+          options.recordTiming?.(
+            'model_first_token',
+            performance.now() - started
+          );
+          firstToken = false;
+        }
+        const delta = part.text.slice(0, Math.max(0, 16000 - emitted));
+        if (delta) {
+          emitted += delta.length;
+          await release?.(delta, rated);
+        }
+      }
+      if (options.includeReasoning && part.type === 'reasoning-delta') {
+        const summary = part.text.slice(0, Math.max(0, 2000 - summaryLength));
+        if (summary) {
+          summaryLength += summary.length;
+          options.onProgress?.({ type: 'reasoning_summary', summary });
+        }
       }
     }
-    if (options.includeReasoning && part.type === 'reasoning-delta') {
-      const summary = part.text.slice(0, Math.max(0, 2000 - summaryLength));
-      if (summary) {
-        summaryLength += summary.length;
-        options.onProgress?.({ type: 'reasoning_summary', summary });
-      }
-    }
+  } catch (error) {
+    options.onIncompleteUsage?.(incompleteUsage);
+    throw error;
   }
   return {
     content: await response.content,
