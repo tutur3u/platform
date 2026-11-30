@@ -344,6 +344,7 @@ export async function POST(
       .from('tasks')
       .update(updatePayload)
       .eq('id', taskId)
+      .is('deleted_at', null)
       .select('id, list_id')
       .maybeSingle();
 
@@ -354,6 +355,7 @@ export async function POST(
       );
     }
 
+    // No row means the task was trashed or deleted after it was read.
     if (!updatedTask || updatedTask.list_id !== body.list_id) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }

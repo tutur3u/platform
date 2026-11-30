@@ -39,12 +39,24 @@ const TARGET_LIST = '00000000-0000-4000-8000-000000000021';
 type Row = Record<string, unknown> | null;
 
 /**
- * A small admin-client fake: `tasks` reads honour `deleted_at` filters the
- * way PostgREST would, and every update payload is recorded.
+ * A small admin-client fake: `tasks` reads and writes honour `deleted_at`
+ * filters the way PostgREST would. `updates` records every attempted payload
+ * and `applied` the ones that matched a row. `trashAfterRead` trashes the task
+ * between the route's read and its write.
  */
-function arrange({ task, list }: { task: Record<string, unknown>; list: Row }) {
+function arrange({
+  task,
+  list,
+  trashAfterRead = false,
+}: {
+  task: Record<string, unknown>;
+  list: Row;
+  trashAfterRead?: boolean;
+}) {
   const updates: unknown[] = [];
+  const applied: unknown[] = [];
   let taskReads = 0;
+  let deletedAt = task.deleted_at ?? null;
   const from = (table: string) => {
     const filters: [string, unknown][] = [];
     let updating = false;
@@ -62,14 +74,17 @@ function arrange({ task, list }: { task: Record<string, unknown>; list: Row }) {
       },
       maybeSingle: async () => {
         if (table === 'task_lists') return { data: list, error: null };
-        if (updating) {
-          return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
-        }
-        taskReads += 1;
         const hidesTrashed = filters.some(
           ([column, value]) => column === 'deleted_at' && value === null
         );
-        if (hidesTrashed && task.deleted_at) return { data: null, error: null };
+        if (updating) {
+          if (hidesTrashed && deletedAt) return { data: null, error: null };
+          applied.push(updates.at(-1));
+          return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
+        }
+        taskReads += 1;
+        if (hidesTrashed && deletedAt) return { data: null, error: null };
+        if (trashAfterRead) deletedAt = '2026-11-29T00:00:00.000Z';
         return {
           data:
             taskReads === 1
@@ -82,7 +97,7 @@ function arrange({ task, list }: { task: Record<string, unknown>; list: Row }) {
     return query;
   };
   mocks.createAdminClient.mockResolvedValue({ from });
-  return { updates };
+  return { applied, updates };
 }
 
 const sourceTask = (overrides: Record<string, unknown> = {}) => ({
@@ -159,6 +174,22 @@ describe('task move data integrity', () => {
 
     expect(response.status).toBe(404);
     expect(updates).toEqual([]);
+  });
+
+  it('does not move a task trashed between the read and the write', async () => {
+    const { applied } = arrange({
+      task: sourceTask(),
+      list: targetList(),
+      trashAfterRead: true,
+    });
+
+    const response = await move({ target_board_id: TARGET_BOARD });
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Task not found',
+    });
+    expect(applied).toEqual([]);
   });
 
   it.each([
