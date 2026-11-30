@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseArgs } from '../args';
 import { runUpskiiQaCommand } from '../qa-upskii';
 import {
   demoOperator,
@@ -55,7 +56,14 @@ const hex = (value: string, length: number) =>
 function fakeUpskii() {
   const identities = new Map<
     string,
-    { email: string; runLabel: string; banned: boolean; revoked: boolean }
+    {
+      email: string;
+      runLabel: string;
+      banned: boolean;
+      revoked: boolean;
+      classId?: string;
+      provisionerIdentity?: boolean;
+    }
   >();
   const deletes: string[] = [];
   const expiresAt = new Date(now + 14400_000).toISOString();
@@ -119,7 +127,8 @@ function fakeUpskii() {
         return Response.json({
           userId: id,
           createdByRequestId: id,
-          isTest: true,
+          isTest: user.provisionerIdentity ?? true,
+          ...(user.classId ? { classId: user.classId } : {}),
           identity: { email: user.email, expiresAt },
           user: {
             userId: id,
@@ -292,12 +301,37 @@ describe('ttr qa upskii revoke', () => {
     user.email = 'qa-fleet+' + legacy(emailSource) + '-student@tuturuuu.com';
   }
 
-  it('revokes a pre-cohort learner at its exact legacy label and address, then verifies the session refusal', async () => {
+  it.each([undefined, '21b3c8e7-64ed-4e34-b41d-c2bf5cafa22c'])(
+    'requires the server to attest the legacy learner’s class association (%s)',
+    async (learnerClassId) => {
+      const out = await scratch();
+      const h = harness();
+      await h.run('provision', { 'out-dir': out, yes: true });
+      const { runDir, users } = h.output();
+      makeLegacyLearner(h, users[1].userId);
+      h.identities.get(users[0].userId)!.classId = classId;
+      if (learnerClassId)
+        h.identities.get(users[1].userId)!.classId = learnerClassId;
+
+      await expect(
+        h.run('revoke', { 'run-dir': runDir, yes: true })
+      ).rejects.toThrow(/operation incomplete/u);
+      expect(h.deletes).toEqual([users[0].userId]);
+      expect(h.output().users[1]).toMatchObject({
+        legacy: true,
+        disabled: false,
+        sessionRefused: null,
+      });
+    }
+  );
+
+  it('revokes a legacy learner and verifies its session refusal when both server records identify the same class', async () => {
     const out = await scratch();
     const h = harness();
     await h.run('provision', { 'out-dir': out, yes: true });
     const { runDir, users } = h.output();
     makeLegacyLearner(h, users[1].userId);
+    for (const user of h.identities.values()) user.classId = classId;
 
     await h.run('revoke', { 'run-dir': runDir, yes: true });
 
@@ -312,6 +346,45 @@ describe('ttr qa upskii revoke', () => {
         sessionRefused: true,
       }),
     ]);
+  });
+
+  it('revokes only the explicitly confirmed legacy account after provisioner verification', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { users } = h.output();
+    const teacherId = users[0].userId as string;
+    const studentId = users[1].userId as string;
+    const account = h.identities.get(studentId)!;
+    const targeted = (confirm: string) =>
+      runUpskiiQaCommand(
+        parseArgs([
+          'upskii',
+          'revoke-legacy-account',
+          '--user-id',
+          studentId,
+          '--confirm',
+          confirm,
+        ]),
+        h.deps
+      );
+
+    makeLegacyLearner(h, studentId);
+    await expect(
+      h.run('revoke-legacy-account', { 'user-id': studentId })
+    ).rejects.toThrow(/confirm/u);
+    await expect(targeted(teacherId)).rejects.toThrow(/confirm/u);
+    account.provisionerIdentity = false;
+    await expect(targeted(studentId)).rejects.toThrow(/verify/u);
+    expect(h.deletes).toEqual([]);
+
+    account.provisionerIdentity = true;
+    await targeted(studentId);
+    expect(h.deletes).toEqual([studentId]);
+    expect(h.output()).toMatchObject({
+      userId: studentId,
+      outcome: 'disabled',
+    });
   });
 
   it('lists a pre-cohort learner as legacy', async () => {

@@ -174,23 +174,19 @@ const secretPatterns = [
   /\bAKIA[0-9A-Z]{16}\b/u,
   /\bAIza[0-9A-Za-z_-]{30,}/u,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/u,
+  /\b(?:xapp-|glpat-|hf_|npm_|pypi-|whsec_)[A-Za-z0-9_-]{12,}/u,
   /\bbearer\s+[A-Za-z0-9._~+/-]{16,}/iu,
-  /session_token=/iu,
-  /\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*\S{8,}/iu,
   /(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}(?![0-9A-Fa-f])/u,
 ];
 
-/** A long unbroken run mixing upper case, lower case and digits. */
-function looksLikeKeyMaterial(value: string) {
-  return value
-    .split(/[^A-Za-z0-9_+/=-]+/u)
-    .some(
-      (run) =>
-        run.length >= 32 &&
-        /[A-Z]/u.test(run) &&
-        /[a-z]/u.test(run) &&
-        /\d/u.test(run)
-    );
+function isCredentialField(name: string) {
+  const normalized = name
+    .replace(/([A-Z])([A-Z][a-z])/gu, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/gu, '$1_$2')
+    .toLowerCase();
+  return /(?:^|[. _-])(?:api[ _-]?key|private[ _-]?key|signing[ _-]?key|access[ _-]?key|tokens?|passwords?|passwd|secrets?|credentials?|authorization|cookies?|bearer|jwt)(?:$|[. _-])/u.test(
+    normalized
+  );
 }
 
 function characterClass(char: string) {
@@ -198,34 +194,93 @@ function characterClass(char: string) {
   return char === char.toLowerCase() ? 1 : 2;
 }
 
-/**
- * Base64, base64url or base32 encoded key material of 32 or more characters.
- * Random encodings switch between lower case, upper case and digits on most
- * characters, while words, slugs and paths switch only at word boundaries.
- */
+function characterEntropy(value: string) {
+  const counts = new Map<string, number>();
+  for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const frequency = count / value.length;
+    entropy -= frequency * Math.log2(frequency);
+  }
+  return entropy;
+}
+
+function looksLikeBase32(token: string) {
+  const match = /^([A-Z2-7]+)(=*)$/iu.exec(token);
+  if (!match) return false;
+  const [, encoded = '', padding = ''] = match;
+  const length = encoded.length;
+  if (
+    length < 16 ||
+    ![0, 2, 4, 5, 7].includes(length % 8) ||
+    (padding.length > 0 && (length % 8) + padding.length !== 8)
+  )
+    return false;
+  const alphabet = encoded.toUpperCase();
+  const entropy = characterEntropy(alphabet);
+  if (length >= 24) return entropy >= 3.65;
+  // Padding and digits are strong signals for short seeds. Unpadded,
+  // letter-only short seeds need the uppercase alphabet and more variety.
+  return padding || /[2-7]/u.test(encoded)
+    ? entropy >= 3.3
+    : encoded === alphabet && entropy >= 3.65;
+}
+
+function looksLikeBase64(token: string) {
+  const match = /^([A-Za-z0-9+/]+|[A-Za-z0-9_-]+)(={0,2})$/u.exec(token);
+  if (!match) return false;
+  const [, encoded = '', padding = ''] = match;
+  const length = encoded.length;
+  const urlSafe = /[-_]/u.test(encoded);
+  if (
+    length < (padding ? 22 : 32) ||
+    (padding
+      ? (length % 4) + padding.length !== 4
+      : !urlSafe && length % 4 === 1)
+  )
+    return false;
+  const alnum = encoded.replace(/[^A-Za-z0-9]/gu, '');
+  if (alnum.length < 20) return false;
+  let switches = 0;
+  for (let index = 1; index < alnum.length; index += 1)
+    if (characterClass(alnum[index]!) !== characterClass(alnum[index - 1]!))
+      switches += 1;
+  return (
+    switches / (alnum.length - 1) >= 0.3 ||
+    (encoded.includes('_') && characterEntropy(encoded) >= 4)
+  );
+}
+
 function looksLikeEncodedToken(value: string) {
-  // UUIDs are identifiers, not key material.
+  // Keep UUID identifiers while inspecting any adjacent key material.
   const withoutUuids = value.replace(
     /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu,
     ' '
   );
-  return withoutUuids.split(/[^A-Za-z0-9+/=_-]+/u).some((run) => {
-    if (run.length < 32) return false;
-    const alnum = run.replace(/[^A-Za-z0-9]/gu, '');
-    if (alnum.length < 28 || !/\d/u.test(alnum) || !/[A-Za-z]/u.test(alnum))
-      return false;
-    let switches = 0;
-    for (let index = 1; index < alnum.length; index += 1)
-      if (characterClass(alnum[index]!) !== characterClass(alnum[index - 1]!))
-        switches += 1;
-    return switches / (alnum.length - 1) >= 0.3;
-  });
+  return withoutUuids
+    .split(/[^A-Za-z0-9+/=_-]+/u)
+    .some(
+      (token) =>
+        looksLikeBase64(token) ||
+        token
+          .split('/')
+          .some((part) => looksLikeBase32(part) || looksLikeBase64(part))
+    );
+}
+
+function containsCredentialAssignment(value: string) {
+  for (const match of value.matchAll(
+    /\b([A-Za-z][A-Za-z0-9_.-]{0,63})["']?\s*[:=]\s*(?=\S)/gu
+  )) {
+    if (isCredentialField(match[1]!)) return true;
+  }
+  return false;
 }
 
 export function looksLikeSecret(value: string) {
   return (
     secretPatterns.some((pattern) => pattern.test(value)) ||
-    looksLikeKeyMaterial(value) ||
+    containsCredentialAssignment(value) ||
     looksLikeEncodedToken(value)
   );
 }
@@ -235,7 +290,8 @@ function containsSecret(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(containsSecret);
   if (value && typeof value === 'object')
     return Object.entries(value).some(
-      ([key, item]) => looksLikeSecret(key) || containsSecret(item)
+      ([key, item]) =>
+        isCredentialField(key) || looksLikeSecret(key) || containsSecret(item)
     );
   return false;
 }

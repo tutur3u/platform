@@ -33,6 +33,7 @@ export const upskiiDemoHelp = [
   'ttr qa upskii provision --out-dir <dir> [--ttl 4h] --yes',
   'ttr qa upskii list (--run-dir <dir> | --out-dir <dir>) [--all]',
   'ttr qa upskii revoke --run-dir <dir> --yes',
+  'ttr qa upskii revoke-legacy-account --user-id <uuid> --confirm <same uuid>',
   'Issues a private class with a teacher and learner. TTL range: 60s–24h.',
   'list shows runs issued by the current operator; --all shows every run.',
 ].join('\n');
@@ -212,6 +213,7 @@ const lookupSchema = (userId: string) =>
     userId: z.literal(userId),
     isTest: z.literal(true),
     createdByRequestId: z.literal(userId),
+    classId: z.uuid().optional(),
     identity: z.object({ email: z.email(), expiresAt: z.iso.datetime() }),
     user: z.object({
       userId: z.literal(userId),
@@ -240,27 +242,36 @@ function legacyLearnerEmail(studentId: string) {
   return 'qa-fleet+' + legacyLearnerLabel(studentId) + '-student@tuturuuu.com';
 }
 
+type DemoLookup = z.infer<ReturnType<typeof lookupSchema>>;
+
+function matchesIdentity(lookup: DemoLookup, runLabel: string, email: string) {
+  return (
+    lookup.user.runLabel === runLabel &&
+    lookup.user.email === email &&
+    lookup.identity.email === email
+  );
+}
+
+function matchesLegacyLearner(lookup: DemoLookup, studentId: string) {
+  return matchesIdentity(
+    lookup,
+    legacyLearnerLabel(studentId),
+    legacyLearnerEmail(studentId)
+  );
+}
+
 /**
- * How the server's readback places this account in the run: `cohort` when
- * the run label it derives is the cohort of the run's teacher and its address
- * is this run's address for the role; `legacy` for a learner issued before
- * cohorts, whose stored label and immutable address are exactly the ones this
- * run's learner id produced then. Anything else is `null`.
+ * Cohort identity is bound to the teacher. A legacy identity derives from
+ * the learner alone, so run revoke also needs the provisioner's class link.
  */
 function lookupRunMatch(
-  lookup: z.infer<ReturnType<typeof lookupSchema>>,
+  lookup: DemoLookup,
   run: DemoRun,
   role: Role
 ): 'cohort' | 'legacy' | null {
-  const matches = (runLabel: string, email: string) =>
-    lookup.user.runLabel === runLabel &&
-    lookup.user.email === email &&
-    lookup.identity.email === email;
-  if (matches(demoCohort(run.teacher), demoEmail(run, role))) return 'cohort';
-  if (
-    role === 'student' &&
-    matches(legacyLearnerLabel(run.student), legacyLearnerEmail(run.student))
-  )
+  if (matchesIdentity(lookup, demoCohort(run.teacher), demoEmail(run, role)))
+    return 'cohort';
+  if (role === 'student' && matchesLegacyLearner(lookup, run.student))
     return 'legacy';
   return null;
 }
@@ -375,13 +386,9 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
 
 /**
  * Revokes each account independently: one account's missing storage file or
- * failed check never stops the other. An account is deleted only after the
- * server's lookup places it in this run: in the cohort derived from the run's
- * teacher at this run's address, or, for a learner issued before cohorts, at
- * the exact legacy label and address of this run's learner id (reported as
- * `legacy`). A mismatch reports `mismatch`, and a failed or unverifiable
- * lookup reports `unverified`; neither sends a DELETE. The DELETE itself is
- * permanent and idempotent, and a moderation ban also reads as `disabled`.
+ * failed check leaves the other eligible if its run binding is verified.
+ * A legacy learner needs a server-attested enrollment in the teacher's
+ * reserved class. The class ID in local metadata is informational.
  */
 async function revokeRun(
   anchor: VerifiedDirectory,
@@ -390,6 +397,7 @@ async function revokeRun(
   admin: Admin
 ) {
   let complete = true;
+  let teacherClassId: string | undefined;
   const users = [];
   for (const role of ['teacher', 'student'] as const) {
     const userId = run[role];
@@ -427,14 +435,18 @@ async function revokeRun(
       complete = false;
       continue;
     }
-    result.lookup = 'matched';
-    if (match === 'legacy') result.legacy = true;
     result.expiresAt = metadata.data.identity.expiresAt;
+    if (match === 'legacy') {
+      result.legacy = true;
+      if (!teacherClassId || metadata.data.classId !== teacherClassId) {
+        complete = false;
+        continue;
+      }
+    }
+    if (role === 'teacher') teacherClassId = metadata.data.classId;
+    result.lookup = 'matched';
     try {
-      z.object({
-        userId: z.literal(userId),
-        outcome: z.literal('disabled'),
-      }).parse(await admin('DELETE', userId, { requestId: randomUUID() }));
+      await disableDemoIdentity(userId, admin);
       result.disabled = true;
     } catch {
       complete = false;
@@ -471,6 +483,36 @@ async function revokeRun(
       '\n'
   );
   if (!complete) throw incomplete(anchor.realDir);
+}
+
+async function disableDemoIdentity(userId: string, admin: Admin) {
+  return z
+    .object({
+      userId: z.literal(userId),
+      outcome: z.literal('disabled'),
+    })
+    .parse(await admin('DELETE', userId, { requestId: randomUUID() }));
+}
+
+async function revokeLegacyAccount(
+  flags: ParsedArgs['flags'],
+  deps: UpskiiQaDeps
+) {
+  const target = z.uuid().safeParse(getFlag(flags, 'user-id'));
+  if (
+    !target.success ||
+    getFlag(flags, 'confirm') !== target.data ||
+    Object.keys(flags).some((key) => key !== 'user-id' && key !== 'confirm')
+  ) {
+    throw new Error('Pass a UUID with --user-id and repeat it in --confirm.');
+  }
+  const userId = target.data.toLowerCase();
+  const admin = adminClient(deps, await requireQaBearer(deps));
+  const verified = lookupSchema(userId).safeParse(await admin('GET', userId));
+  if (!verified.success || !matchesLegacyLearner(verified.data, userId))
+    throw new Error('Could not verify a legacy Upskii QA learner.');
+  const receipt = await disableDemoIdentity(userId, admin);
+  deps.write(JSON.stringify(receipt) + '\n');
 }
 
 async function listRoot(
@@ -521,6 +563,8 @@ export async function runDemoCommand(
     deps.write(upskiiDemoHelp + '\n');
     return;
   }
+  if (action === 'revoke-legacy-account')
+    return revokeLegacyAccount(flags, deps);
   const allowed =
     action === 'provision'
       ? ['out-dir', 'ttl', 'yes']

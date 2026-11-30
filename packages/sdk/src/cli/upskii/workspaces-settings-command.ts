@@ -69,15 +69,16 @@ function parsePlainObjectJson(
 }
 
 function validateSettingsSection(
-  section: string | undefined
+  section: FlagValue | undefined
 ): string | undefined {
-  if (!section) return undefined;
-  const normalized = section.trim().toLowerCase();
+  if (section === undefined) return undefined;
+  const normalized =
+    typeof section === 'string' ? section.trim().toLowerCase() : '';
   if (!VALID_SETTINGS_SECTIONS.has(normalized)) {
     throw new CliError({
       code: 'INVALID_SETTINGS_SECTION',
       exitCode: CLI_EXIT.usage,
-      message: `Invalid --section "${section}". Use one of: ${[...VALID_SETTINGS_SECTIONS].join(', ')}.`,
+      message: `Pass a supported value to --section (${[...VALID_SETTINGS_SECTIONS].join(', ')}).`,
     });
   }
   return normalized;
@@ -372,8 +373,7 @@ export async function runUpskiiSettingsCommand(
   const { client, env, json, noColor } = options;
 
   if (action === 'get' || action === 'show') {
-    const section =
-      validateSettingsSection(getFlag(flags, 'section')) ?? 'membership';
+    const section = validateSettingsSection(flags.section) ?? 'membership';
     let path = resolveSettingsPath(client.apiBase, section);
     if (section === 'class') {
       const classId = getFlag(flags, 'class')?.trim();
@@ -444,8 +444,7 @@ export async function runUpskiiSettingsCommand(
   }
 
   if (action === 'update' || action === 'set') {
-    const section =
-      validateSettingsSection(getFlag(flags, 'section')) ?? 'membership';
+    const section = validateSettingsSection(flags.section) ?? 'membership';
     const payload = await resolveSettingsPayload(flags, section);
     const keys = Object.keys(payload);
     if (keys.length === 0) {

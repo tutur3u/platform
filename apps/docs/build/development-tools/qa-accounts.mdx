@@ -105,6 +105,7 @@ ttr qa upskii provision --out-dir ./private-qa --ttl 4h --yes
 ttr qa upskii list --out-dir ./private-qa [--all]
 ttr qa upskii list --run-dir <runDir> [--all]
 ttr qa upskii revoke --run-dir <runDir> --yes
+ttr qa upskii revoke-legacy-account --user-id <uuid> --confirm <same uuid>
 ```
 
 Each run creates a teacher, seeds a private class, and enrolls a learner.
@@ -133,13 +134,17 @@ Revoke handles each account independently. It first looks the account up and
 sends the permanent, idempotent revocation `DELETE` only when the server's
 lookup places the account in this run's cohort: its run label is the cohort
 of the run's teacher and its email is this run's address for the role
-(`lookup: "matched"`). Mixed or edited metadata therefore cannot disable a
-learner from another run. A learner issued before cohorts keeps its immutable
-address and a run label derived from its own id; revoke accepts it only when
-the server reports exactly that label and that address for this run's learner
-id, and marks it `legacy: true`. Anything else is a mismatch. The `DELETE` is
-sent even when the account already reads as `disabled`, because a moderation
-ban also sets that flag. A lookup that fails, is refused, or does not verify
+(`lookup: "matched"`). For a pre-cohort learner, the provisioner must attest
+that the class recorded at learner issuance matches the teacher's reserved
+demo class. A class ID in the run directory cannot authorize revocation. If
+the provisioner cannot establish the link, the learner remains untouched,
+with `legacy: true` and `lookup: "unverified"` in the output. Use
+`revoke-legacy-account` for a specific pre-cohort learner whose exact UUID you
+can confirm. It verifies the provisioner record and the legacy learner's email
+before disabling only that account. It does not need a run directory.
+
+Revoke sends the `DELETE` even when the account reads as `disabled`, because
+a moderation ban also sets that flag. A lookup that fails or cannot verify
 sends no `DELETE`; the output reports `lookup: "unverified"` for that account
 (`"mismatch"` for another identity) and the command exits as incomplete.
 After the `DELETE`, revoke checks the stored session against Upskii with
@@ -155,12 +160,12 @@ world-writable. The settings payload is untrusted input and is validated
 against the schema of the chosen `--section`: only the fields that section's
 Upskii endpoint reads, with their types and length caps, and no unknown keys.
 A schema refusal reports only counts of unknown keys and invalid fields, never
-a key name or value. Any key or value that looks like a credential is refused
-without echoing it, before a request is built: PEM blocks, JWTs, `sk-` and
-other provider keys, bearer tokens, session cookies, `key=value` credentials,
-32 or more hex characters, and base64, base64url or base32 runs of 32 or more
-characters that switch between letters and digits like encoded key material.
-Words, slugs, paths and UUIDs pass. `seats` has no update endpoint.
+a key name or value. Invalid `--section` values use a fixed error message.
+Before building a request, the CLI checks nested fields and text for credential
+names, assignments, PEM blocks, JWTs, provider prefixes, bearer tokens,
+session cookies, and common hex, Base64, Base64url, and Base32 encodings.
+Encoded values can be flagged even when they contain only letters. Ordinary
+prose, slugs, paths, and UUIDs are supported. `seats` has no update endpoint.
 
 Run-directory writes pin the verified directory with an open handle and
 re-verify it around each step. Node has no `openat`/`renameat`, so the

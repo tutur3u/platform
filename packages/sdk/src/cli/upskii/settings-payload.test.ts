@@ -266,6 +266,77 @@ async function execSettings(args: string[]) {
   return { exitCode: process.exitCode, requests, stderr, stdout };
 }
 
+describe('ttr external upskii settings update refuses credentials before apply', () => {
+  it('applies a valid profile payload containing prose and a URL', async () => {
+    const result = await execSettings([
+      '--section',
+      'profile',
+      '--json-payload',
+      JSON.stringify({
+        section: 'about',
+        bio: 'Find my lessons at https://example.test/teaching/fractions-week-12.',
+      }),
+    ]);
+    expect(result.stderr).toBe('');
+    expect(result.requests).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ applied: true });
+  });
+
+  it('uses fixed stderr for an invalid section', async () => {
+    const value = 'private-section-argument';
+    const result = await execSettings([
+      '--section',
+      value,
+      '--json-payload',
+      '{"hideVersionBadge":true}',
+    ]);
+    expect(result.stderr).toContain('INVALID_SETTINGS_SECTION');
+    expect(result.stderr).not.toContain(value);
+    expect(result.stdout).not.toContain(value);
+    expect(result.requests).toBe(0);
+  });
+
+  it.each([
+    ['digit-free base64', 'QabcDefGhijKlmNo' + 'PqrStuVwxYzAbCde'],
+    ['base32 seed', 'JBSWYUBPEHPKZQVT' + 'ONSWOMZUGRJXKZLS'],
+    ['short base32 seed', 'JBSWYUBPEHPKZQVT'],
+    [
+      'digit-free lower-case base32 seed',
+      'jbswyubpehpkzqvt' + 'onswomzugrjxkzls',
+    ],
+    ['hex without digits', 'fabadceabedacdef' + 'dbfacedbadcafeed'],
+    ['URL-safe token', 'qZp_wL-QnTkRxVbJc' + 'yHmDsGaUe_PxWzA'],
+    ['provider prefix', 'whsec_' + 'abcdefghijklmnopqrstuvwxyz'],
+    ['structured credential assignment', '{"client_secret":"short-value"}'],
+  ])('refuses %s without echoing it', async (_format, value) => {
+    const result = await execSettings([
+      '--section',
+      'profile',
+      '--json-payload',
+      JSON.stringify({ section: 'about', bio: value }),
+    ]);
+    expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
+    expect(result.stderr).not.toContain(value);
+    expect(result.stdout).not.toContain(value);
+    expect(result.requests).toBe(0);
+  });
+
+  it('refuses structured credential fields of any type without echoing them', async () => {
+    const result = await execSettings([
+      '--section',
+      'profile',
+      '--json-payload',
+      JSON.stringify({
+        section: 'section',
+        item: { type: 'link', title: 'Lesson', privateKey: { value: 1 } },
+      }),
+    ]);
+    expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
+    expect(result.stderr).not.toContain('privateKey');
+    expect(result.requests).toBe(0);
+  });
+});
+
 describe('ttr external upskii settings update --file', () => {
   it.skipIf(typeof process.getuid !== 'function')(
     'refuses a group- or world-writable payload file before any request',
