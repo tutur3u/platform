@@ -158,6 +158,27 @@ export function signedSsrFixtureResponse(
     ].includes(url.origin)
   )
     return null;
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/rest/v1/rpc/_resolve_workspace_tier' &&
+    !url.search &&
+    request.headers.has('authorization')
+  ) {
+    return request.json().then(
+      (args) => {
+        if (
+          !args ||
+          Object.keys(args).length !== 1 ||
+          args.p_ws_id !== fixtureWorkspaceId
+        ) {
+          return null;
+        }
+        calls.push(url.pathname);
+        return Response.json('FREE');
+      },
+      () => null
+    );
+  }
   if (request.method !== 'GET') return null;
   if (
     url.pathname === `/auth/v1/admin/users/${fixtureUserId}` ||

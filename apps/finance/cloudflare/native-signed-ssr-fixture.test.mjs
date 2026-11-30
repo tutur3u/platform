@@ -111,3 +111,30 @@ for (const [label, options] of [
     assert.deepEqual(calls, []);
   });
 }
+
+test('models the effective tier RPC for the signed-in fixture workspace', async () => {
+  const rpc = '/rest/v1/rpc/_resolve_workspace_tier';
+  const calls = [];
+  const respond = (origin, args, authorized = true) =>
+    signedSsrFixtureResponse(
+      new Request(origin + rpc, {
+        method: 'POST',
+        headers: authorized
+          ? { authorization: 'Bearer synthetic-fixture' }
+          : {},
+        body: JSON.stringify(args),
+      }),
+      calls,
+      financeOrigin
+    );
+  const origin = 'https://finance-fixture.invalid';
+  const args = { p_ws_id: fixtureWorkspaceId };
+  const response = await respond(origin, args);
+  assert.ok(response instanceof Response);
+  assert.equal(await response.json(), 'FREE');
+  assert.equal(await respond(origin, { p_ws_id: 'other-workspace' }), null);
+  assert.equal(await respond(origin, { ...args, extra: true }), null);
+  assert.equal(await respond(origin, args, false), null);
+  assert.equal(await respond('https://other.invalid', args), null);
+  assert.deepEqual(calls, [rpc]);
+});
