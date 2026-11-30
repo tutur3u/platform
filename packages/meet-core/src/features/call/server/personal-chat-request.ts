@@ -99,6 +99,8 @@ export async function requestPersonalMeetChat(
     );
     return { text, ...(notices ? { notices } : {}) };
   };
+  const streaming = !!provider?.stream;
+  const queueStarted = performance.now();
   const receipt = await callRoomService<{
     started?: boolean;
     supportsFinalization?: boolean;
@@ -108,6 +110,7 @@ export async function requestPersonalMeetChat(
     notices?: string[];
   }>(access, {
     action: 'personal.begin',
+    ...(streaming ? { streamed: true } : {}),
     id: input.requestId,
     startedAt: input.startedAt,
     fingerprint,
@@ -152,7 +155,6 @@ export async function requestPersonalMeetChat(
   }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
-  const streaming = !!provider?.stream;
   if (streaming && receipt.supportsFinalization !== true) {
     // Old Realtime instances cannot stage the answer. Release the unused
     // claim so the same request can be retried after the rollout.

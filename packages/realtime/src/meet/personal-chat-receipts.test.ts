@@ -158,7 +158,12 @@ it('stages an immutable answer with the requester’s fingerprint and keeps it r
 
 it('seals an unstaged receipt after the server staging window before asking for a refund', () => {
   const claimedAt = 20_000;
-  const started = personalChatReceipt(undefined, 'actor', command, claimedAt);
+  const started = personalChatReceipt(
+    undefined,
+    'actor',
+    { ...command, streamed: true },
+    claimedAt
+  );
   const recoverAt = claimedAt + PERSONAL_CHAT_STAGING_MS;
   expect(
     personalChatReceipt(started.receipts, 'actor', command, recoverAt - 1)
@@ -201,13 +206,14 @@ it('seals an unstaged receipt after the server staging window before asking for 
   ).toMatchObject({ code: 'MIRA_PRIVATE_REQUEST_FAILED' });
 });
 
-it('initializes old receipts with a server time before permitting recovery', () => {
+it('initializes a streamed receipt with missing claim time before permitting recovery', () => {
   const olderReceipt: PersonalChatReceipts = {
     actor: {
       [command.id]: {
         startedAt: command.startedAt,
         fingerprint: command.fingerprint,
         status: 'pending',
+        streamed: true,
       },
     },
   };
@@ -222,4 +228,26 @@ it('initializes old receipts with a server time before permitting recovery', () 
       now + PERSONAL_CHAT_STAGING_MS
     ).body
   ).toEqual({ settleUnstaged: true });
+});
+
+it('does not change a JSON claim into a streamed claim when a retry changes transport', () => {
+  const initial = personalChatReceipt(undefined, 'actor', command, 1000);
+  const late = 1000 + PERSONAL_CHAT_STAGING_MS + 1;
+  const retry = personalChatReceipt(
+    initial.receipts,
+    'actor',
+    { ...command, streamed: true },
+    late
+  );
+  expect(retry.status).toBe(409);
+  expect(retry.receipts).toEqual(initial.receipts);
+  const finished = personalChatReceipt(
+    retry.receipts,
+    'actor',
+    { action: 'personal.finish', id: command.id, text: 'JSON answer' },
+    late
+  );
+  expect(
+    personalChatReceipt(finished.receipts, 'actor', command, late).body
+  ).toEqual({ text: 'JSON answer' });
 });

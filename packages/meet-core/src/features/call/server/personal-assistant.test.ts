@@ -1,6 +1,12 @@
 import { MeetAiGenerationError } from '@tuturuuu/ai/meetings/failure';
 import { AiStudioError } from '@tuturuuu/ai/studio/errors';
 import { beforeEach, expect, it, vi } from 'vitest';
+import {
+  PERSONAL_CHAT_STAGING_MS,
+  type PersonalChatReceipts,
+  personalChatReceipt,
+  personalChatReceiptCommand,
+} from '../../../../../realtime/src/meet/personal-chat-receipts';
 
 const f = vi.hoisted(() => ({
   answer: vi.fn(),
@@ -78,6 +84,7 @@ vi.mock('../lib/call-access', () => ({
 
 import { answerPersonalMeetChat } from './personal-assistant';
 import { requestPersonalMeetChat } from './personal-chat-request';
+import { MeetCallAccessError } from '../lib/call-access';
 
 const meeting = {
   id: '1f93de4c-aa24-4567-a9f7-cadb0123b8df',
@@ -555,4 +562,67 @@ it('settles legacy JSON before saving with a room that does not implement finali
     id: requestId,
     text: 'Private reply',
   });
+});
+
+it('finishes and replays a paid JSON answer after a same-ID retry crosses the staging window', async () => {
+  const access = {
+    user: { id: requester.userId },
+    meeting,
+  } as Parameters<typeof requestPersonalMeetChat>[0];
+  let now = 1_000;
+  let receipts: PersonalChatReceipts | undefined;
+  f.service.mockImplementation(async (_access, command: unknown) => {
+    const result = personalChatReceipt(
+      receipts,
+      requester.userId,
+      personalChatReceiptCommand.parse(command),
+      now
+    );
+    receipts = result.receipts;
+    if (result.status) {
+      const { error, code } = result.body as { error: string; code?: string };
+      throw new MeetCallAccessError(result.status, error, code);
+    }
+    return result.body;
+  });
+  const billableAnswer = Promise.withResolvers<{
+    text: string;
+    searchCount: number;
+    usage: { available: true; inputTokens: number; outputTokens: number };
+  }>();
+  f.answer.mockReturnValueOnce(billableAnswer.promise);
+  const turn = { ...input, requestId: crypto.randomUUID(), startedAt: now };
+  const original = requestPersonalMeetChat(access, turn);
+  await vi.waitFor(() => expect(f.answer).toHaveBeenCalledOnce());
+
+  now += PERSONAL_CHAT_STAGING_MS + 1;
+  await expect(requestPersonalMeetChat(access, turn)).rejects.toMatchObject({
+    code: 'MIRA_PRIVATE_REQUEST_PENDING',
+  });
+  expect(f.settle).not.toHaveBeenCalled();
+
+  billableAnswer.resolve({
+    text: 'Paid answer',
+    searchCount: 0,
+    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+  });
+  await expect(original).resolves.toEqual({ text: 'Paid answer' });
+  await expect(requestPersonalMeetChat(access, turn)).resolves.toEqual({
+    text: 'Paid answer',
+  });
+  expect(f.answer).toHaveBeenCalledOnce();
+  expect(f.begin).toHaveBeenCalledOnce();
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: 'run',
+      status: 'succeeded',
+      actualCredits: 30,
+    })
+  );
+  expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
+    'personal.begin',
+    'personal.begin',
+    'personal.finish',
+    'personal.begin',
+  ]);
 });

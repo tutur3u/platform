@@ -7,6 +7,7 @@ import {
 export const personalChatReceiptCommand = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('personal.begin'),
+    streamed: z.literal(true).optional(),
     id: z.uuid(),
     startedAt: z.number().int(),
     fingerprint: z.string().length(64),
@@ -44,6 +45,7 @@ export function isPersonalChatReceiptCommand(input: {
 type Receipt = {
   startedAt: number;
   claimedAt?: number;
+  streamed?: true;
   stagingClosed?: boolean;
   fingerprint: string;
   status: 'pending' | 'done' | 'failed';
@@ -158,7 +160,7 @@ export function personalChatReceipt(
       ...own,
       [input.id]: {
         startedAt: input.startedAt,
-        claimedAt: now,
+        ...(input.streamed ? { streamed: true, claimedAt: now } : {}),
         fingerprint: input.fingerprint,
         status: 'pending',
       },
