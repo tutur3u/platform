@@ -2,6 +2,7 @@ import { getFlag, parseArgs } from '../args';
 import { CLI_EXIT, CliError } from '../cli-contracts';
 import {
   type CliEnv,
+  normalizeCliEnv,
   resolveCliEnv,
   resolveTuturuuuOrigins,
   resolveUpskiiOrigins,
@@ -129,33 +130,31 @@ export async function runUpskiiCommand(
   const noColor = flags['no-color'] === true;
   const [subfamily] = positionals;
 
-  if (
-    !subfamily ||
-    subfamily === 'help' ||
-    (positionals.length === 0 && (flags.help === true || flags.h === true))
-  ) {
-    write(`${upskiiHelp()}\n`);
-    return;
-  }
-
   try {
+    const explicitEnv = Object.hasOwn(flags, 'env')
+      ? normalizeCliEnv(getFlag(flags, 'env') ?? '')
+      : undefined;
+    if (!subfamily || subfamily === 'help') {
+      write(`${upskiiHelp()}\n`);
+      return;
+    }
     rejectSecretFlags(flags);
 
-    const store =
-      deps.credentialStore ?? createCredentialStore({ env: deps.envVars });
-    const explicitEnvFlag = getFlag(flags, 'env');
-    const hasExplicitEnvFlag = Boolean(explicitEnvFlag?.trim());
+    const hasExplicitEnvFlag = explicitEnv !== undefined;
     const needsCliConfig = !hasExplicitEnvFlag || subfamily === 'link';
     const config = needsCliConfig
       ? await (deps.readConfig ?? readCliConfig)().catch(() => undefined)
       : undefined;
-    const env = resolveCliEnv({
-      configuredEnv: (config as { defaultEnv?: CliEnv } | undefined)
-        ?.defaultEnv,
-      defaultEnv: 'staging',
-      env: deps.envVars,
-      explicitFlag: explicitEnvFlag,
-    });
+    const env =
+      explicitEnv ??
+      resolveCliEnv({
+        configuredEnv: (config as { defaultEnv?: CliEnv } | undefined)
+          ?.defaultEnv,
+        defaultEnv: 'staging',
+        env: deps.envVars,
+      });
+    const store =
+      deps.credentialStore ?? createCredentialStore({ env: deps.envVars });
     const profile = getFlag(flags, 'profile') ?? 'default';
     const subArgs = argv.slice(argv.indexOf(subfamily) + 1);
 

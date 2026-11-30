@@ -176,8 +176,20 @@ const secretPatterns = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/u,
   /\b(?:xapp-|glpat-|hf_|npm_|pypi-|whsec_)[A-Za-z0-9_-]{12,}/u,
   /\bbearer\s+[A-Za-z0-9._~+/-]{16,}/iu,
-  /(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}(?![0-9A-Fa-f])/u,
+  /(?<![0-9A-Fa-f])[0-9A-Fa-f]{24,}(?![0-9A-Fa-f])/u,
+  /\/\/[^\s/?#\\<>"'`]*@/u,
 ];
+
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const BASE64URL_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const identifierFields = new Set([
+  'classId',
+  'connectionId',
+  'expectedRevision',
+  'id',
+  'userId',
+]);
 
 function isCredentialField(name: string) {
   const normalized = name
@@ -205,7 +217,22 @@ function characterEntropy(value: string) {
   return entropy;
 }
 
-function looksLikeBase32(token: string) {
+function hasCanonicalEnd(value: string, alphabet: string, bitsPerChar: number) {
+  const paddingBits = (value.length * bitsPerChar) % 8;
+  return (alphabet.indexOf(value.at(-1)!) & ((1 << paddingBits) - 1)) === 0;
+}
+
+function looksLikeTextWord(value: string) {
+  const vowels = value.match(/[aeiouy]/giu)?.length ?? 0;
+  return (
+    /^(?:[A-Z]?[a-z]+|[A-Z]+)$/u.test(value) &&
+    vowels * 5 >= value.length &&
+    !/[b-df-hj-np-tv-xz]{5}/iu.test(value) &&
+    new Set(value.toLowerCase()).size >= 6
+  );
+}
+
+function looksLikeBase32(token: string, allowsWords: boolean) {
   const match = /^([A-Z2-7]+)(=*)$/iu.exec(token);
   if (!match) return false;
   const [, encoded = '', padding = ''] = match;
@@ -216,6 +243,8 @@ function looksLikeBase32(token: string) {
     (padding.length > 0 && (length % 8) + padding.length !== 8)
   )
     return false;
+  // Unpadded letter-only encodings can have the shape of a word.
+  if (!padding && allowsWords && looksLikeTextWord(encoded)) return false;
   const alphabet = encoded.toUpperCase();
   // Recognize 10- to 20-byte seeds by shape. Padding or digits also mark
   // lowercase encodings while allowing ordinary lowercase words.
@@ -224,17 +253,37 @@ function looksLikeBase32(token: string) {
     (encoded === alphabet || padding !== '' || /[2-7]/u.test(encoded))
   )
     return true;
+  if (encoded === encoded.toLowerCase())
+    return length >= 21 && hasCanonicalEnd(alphabet, BASE32_ALPHABET, 5);
   return length >= 24 && characterEntropy(alphabet) >= 3.65;
 }
 
-function looksLikeBase64(token: string) {
+function looksLikeBase64(token: string, allowsWords: boolean) {
   const match = /^([A-Za-z0-9+/]+|[A-Za-z0-9_-]+)(={0,2})$/u.exec(token);
   if (!match) return false;
   const [, encoded = '', padding = ''] = match;
   const length = encoded.length;
+  if (
+    !padding &&
+    length >= 22 &&
+    length <= 86 &&
+    length % 4 !== 1 &&
+    /^[A-Za-z0-9_-]+$/u.test(encoded) &&
+    /[a-z]/u.test(encoded) &&
+    /[A-Z]/u.test(encoded) &&
+    /[0-9_-]/u.test(encoded) &&
+    hasCanonicalEnd(encoded, BASE64URL_ALPHABET, 6)
+  )
+    return true;
   // A 16-byte encoding ends with two data bits and four zero pad bits.
-  if (length === 22 && /[AQgw]$/u.test(encoded))
-    return !padding || padding === '==';
+  if (length === 22 && /[AQgw]$/u.test(encoded)) {
+    if (padding) return padding === '==';
+    return (
+      !allowsWords ||
+      (!looksLikeTextWord(encoded) &&
+        !/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/u.test(encoded))
+    );
+  }
   const urlSafe = /[-_]/u.test(encoded);
   if (
     length < (padding ? 22 : 32) ||
@@ -255,7 +304,7 @@ function looksLikeBase64(token: string) {
   );
 }
 
-function looksLikeEncodedToken(value: string) {
+function looksLikeEncodedToken(value: string, allowsWords: boolean) {
   // Keep UUID identifiers while inspecting any adjacent key material.
   const withoutUuids = value.replace(
     /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu,
@@ -265,10 +314,14 @@ function looksLikeEncodedToken(value: string) {
     .split(/[^A-Za-z0-9+/=_-]+/u)
     .some(
       (token) =>
-        looksLikeBase64(token) ||
+        looksLikeBase64(token, allowsWords) ||
         token
           .split('/')
-          .some((part) => looksLikeBase32(part) || looksLikeBase64(part))
+          .some(
+            (part) =>
+              looksLikeBase32(part, allowsWords) ||
+              looksLikeBase64(part, allowsWords)
+          )
     );
 }
 
@@ -281,21 +334,24 @@ function containsCredentialAssignment(value: string) {
   return false;
 }
 
-export function looksLikeSecret(value: string) {
+export function looksLikeSecret(value: string, allowsWords = true) {
   return (
     secretPatterns.some((pattern) => pattern.test(value)) ||
     containsCredentialAssignment(value) ||
-    looksLikeEncodedToken(value)
+    looksLikeEncodedToken(value, allowsWords)
   );
 }
 
-function containsSecret(value: unknown): boolean {
-  if (typeof value === 'string') return looksLikeSecret(value);
-  if (Array.isArray(value)) return value.some(containsSecret);
+function containsSecret(value: unknown, allowsWords = true): boolean {
+  if (typeof value === 'string') return looksLikeSecret(value, allowsWords);
+  if (Array.isArray(value))
+    return value.some((item) => containsSecret(item, allowsWords));
   if (value && typeof value === 'object')
     return Object.entries(value).some(
       ([key, item]) =>
-        isCredentialField(key) || looksLikeSecret(key) || containsSecret(item)
+        isCredentialField(key) ||
+        looksLikeSecret(key) ||
+        containsSecret(item, !identifierFields.has(key))
     );
   return false;
 }

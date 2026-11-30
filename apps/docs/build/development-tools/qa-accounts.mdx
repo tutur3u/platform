@@ -159,13 +159,16 @@ infra change packets) may be group- or world-readable, but never group- or
 world-writable. The settings payload is untrusted input and is validated
 against the schema of the chosen `--section`: only the fields that section's
 Upskii endpoint reads, with their types and length caps, and no unknown keys.
-A schema refusal reports only counts of unknown keys and invalid fields, never
-a key name or value. Invalid `--section` values use a fixed error message.
+A schema refusal reports only counts of unknown keys and invalid fields. Invalid
+`--section` and `--env` values use fixed usage errors. These errors omit input
+keys and values.
 Before building a request, the CLI checks nested fields and text for credential
 names, assignments, PEM blocks, JWTs, provider prefixes, bearer tokens,
-session cookies, and common hex, Base64, Base64url, and Base32 encodings.
-Encoded values can be flagged even when they contain only letters. Ordinary
-prose, slugs, paths, and UUIDs are supported. `seats` has no update endpoint.
+session cookies, URLs with userinfo, and common hex, Base64, Base64url, and
+Base32 encodings. Free-text fields allow ordinary words and slugs that happen
+to match encoding lengths. The CLI still screens those fields for credential
+shapes, including encoded tokens embedded in prose. UUIDs are supported.
+`seats` has no update endpoint.
 
 Run-directory writes pin the verified directory with an open handle and
 re-verify it around each step. Node has no `openat`/`renameat`, so the

@@ -1,3 +1,5 @@
+import { CLI_EXIT, CliError } from './cli-contracts';
+
 export const CLI_ENVS = ['prod', 'staging', 'sandbox', 'local'] as const;
 export type CliEnv = (typeof CLI_ENVS)[number];
 
@@ -27,13 +29,13 @@ export interface TuturuuuOrigins {
 }
 
 export function normalizeCliEnv(value: string): CliEnv {
-  const normalized = ENV_ALIASES[value.trim().toLowerCase()];
-  if (!normalized) {
-    throw new Error(
-      `Invalid --env "${value}". Expected one of: prod, staging, sandbox, local.`
-    );
-  }
-  return normalized;
+  const alias = value.trim().toLowerCase();
+  if (Object.hasOwn(ENV_ALIASES, alias)) return ENV_ALIASES[alias]!;
+  throw new CliError({
+    code: 'INVALID_ENV',
+    exitCode: CLI_EXIT.usage,
+    message: `Invalid --env. Expected one of: ${CLI_ENVS.join(', ')}.`,
+  });
 }
 
 export interface ResolveCliEnvOptions {

@@ -218,11 +218,17 @@ describe('parseSettingsPayload', () => {
   it('keeps ordinary prose, slugs and identifiers', () => {
     for (const bio of [
       'courses/2024/math/grade10/lesson12/intro',
+      'project-status-meeting',
+      'project_status_meeting',
+      'institutionalizations',
+      'INSTITUTIONALIZATIONS',
+      'psychopharmacological',
       'lesson-plan-week-12-unit-3-fractions-and-decimals',
       'introduction-to-quadratic-equations-2024',
       'Lớp 10A1 học kỳ 2 năm học 2025-2026, chương trình chuẩn',
       'Teaching physics-and-chemistry-for-grade-ten-students-in-hanoi',
       'Visit https://example.com/teachers/some-long-path-name-with-words',
+      'Visit https://example.com/teachers/@teacher',
       '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f',
     ])
       expect(
@@ -274,12 +280,26 @@ describe('ttr external upskii settings update refuses credentials before apply',
       '--json-payload',
       JSON.stringify({
         section: 'about',
-        bio: 'Find interoperability and electroencephalography lessons at https://example.test/teaching/fractions-week-12.',
+        bio: 'Find psychopharmacological and interoperability lessons at https://example.test/teaching/project-status-meeting.',
       }),
     ]);
     expect(result.stderr).toBe('');
     expect(result.requests).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({ applied: true });
+  });
+
+  it('applies a profile slug at the canonical length of a 16-byte Base64url token', async () => {
+    const result = await execSettings([
+      '--section',
+      'profile',
+      '--json-payload',
+      JSON.stringify({
+        section: 'identity',
+        publicSlug: 'project-status-meeting',
+      }),
+    ]);
+    expect(result.stderr).toBe('');
+    expect(result.requests).toBe(1);
   });
 
   it('uses fixed stderr for an invalid section', async () => {
@@ -334,6 +354,46 @@ describe('ttr external upskii settings update refuses credentials before apply',
     expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
     expect(result.stderr).not.toContain(value);
     expect(result.stdout).not.toContain(value);
+    expect(result.requests).toBe(0);
+  });
+
+  it.each([
+    ['20-byte unpadded Base64url in bio', 'A'.repeat(22) + '9k_wQ', 'bio'],
+    ['64-byte unpadded Base64url in a list', 'Z'.repeat(80) + '9k_wAA', 'list'],
+    ['13-byte lowercase Base32 in bio', 'jbswyubpehpkzqvtonswu', 'bio'],
+    ['24 hex characters in bio', 'a3f9c2e1b7d84f6a9e0c1d2b', 'bio'],
+    [
+      'URL with password userinfo in a link',
+      'https://fixture-user:fixture-pass@example.test/lessons',
+      'link',
+    ],
+    [
+      'URL with encoded password userinfo in bio',
+      'https://fixture-user:fixture%40pass@example.test',
+      'bio',
+    ],
+  ])('refuses %s before any request', async (_format, value, field) => {
+    const payload =
+      field === 'list'
+        ? { section: 'teaching', subjects: [value] }
+        : field === 'link'
+          ? {
+              section: 'section',
+              item: { type: 'link', title: 'Site', url: value },
+            }
+          : { section: 'about', bio: `Review ${value} today.` };
+    const result = await execSettings([
+      '--section',
+      'profile',
+      '--json-payload',
+      JSON.stringify(payload),
+    ]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
+    expect(result.stderr).not.toContain(value);
+    expect(result.stderr).not.toContain('fixture-user');
+    expect(result.stderr).not.toContain('fixture-pass');
+    expect(result.stdout).toBe('');
     expect(result.requests).toBe(0);
   });
 

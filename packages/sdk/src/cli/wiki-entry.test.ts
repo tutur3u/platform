@@ -123,6 +123,56 @@ describe('ttr wiki HTTP and filesystem integration', () => {
     }
   );
 
+  it.each([
+    ['spaced', ['--env', 'fixture-environment-material'], false],
+    ['inline', ['--env=fixture-environment-material', '--json'], true],
+    ['empty', ['--env='], false],
+    ['missing', ['--env'], false],
+    ['inherited property', ['--env=constructor', '--json'], true],
+  ])(
+    'refuses a %s invalid environment before any request',
+    async (_form, args, json) => {
+      const error = await runFailingCommand(
+        1,
+        'external',
+        'upskii',
+        'settings',
+        'update',
+        '--section',
+        'display',
+        '--json-payload',
+        '{"hideVersionBadge":true}',
+        '--yes',
+        '--no-color',
+        ...args
+      );
+      const message =
+        'Invalid --env. Expected one of: prod, staging, sandbox, local.';
+      if (json) {
+        expect(JSON.parse(error)).toEqual({
+          ok: false,
+          error: { code: 'INVALID_ENV', message },
+        });
+      } else {
+        expect(error).toBe(`error: ${message}\ncode: INVALID_ENV\n`);
+      }
+      expect(transport).not.toHaveBeenCalled();
+    }
+  );
+
+  it('validates the environment on the Upskii help entry point', async () => {
+    const error = await runFailingCommand(
+      1,
+      'external',
+      'upskii',
+      '--env=fixture-environment-material',
+      '--json'
+    );
+    expect(JSON.parse(error)).toMatchObject({ error: { code: 'INVALID_ENV' } });
+    expect(error).not.toContain('fixture-environment-material');
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it('exports a paginated handbook and imports it with paths, front matter and body intact', async () => {
     const out = join(root, 'export');
     const parent =
