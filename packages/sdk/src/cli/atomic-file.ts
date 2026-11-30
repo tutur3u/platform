@@ -12,6 +12,27 @@ import {
 import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 
+export interface ParentIdentity {
+  dev: number;
+  ino: number;
+}
+
+async function assertParentIdentity(parent: string, expected: ParentIdentity) {
+  const handle = await open(
+    parent,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
+  ).catch(() => {
+    throw new Error('Atomic file parent changed during the write');
+  });
+  try {
+    const info = await handle.stat();
+    if (info.dev !== expected.dev || info.ino !== expected.ino)
+      throw new Error('Atomic file parent changed during the write');
+  } finally {
+    await handle.close();
+  }
+}
+
 /** Write a complete file beside its destination, then atomically replace it. */
 export async function writeFileAtomically(
   path: string,
@@ -20,10 +41,19 @@ export async function writeFileAtomically(
     mode?: number;
     createDirectory?: boolean;
     directoryMode?: number;
+    /**
+     * Identity of the directory the caller verified. The write refuses to
+     * proceed, and removes its own temporary file, when the parent path no
+     * longer resolves to this inode before or after the rename.
+     */
+    parentIdentity?: ParentIdentity;
   } = {}
 ) {
   const target = resolve(path);
   const parent = dirname(target);
+  const expected = options.parentIdentity;
+  if (expected && options.createDirectory)
+    throw new Error('A verified parent cannot be created implicitly');
   if (options.createDirectory)
     await mkdir(parent, {
       mode: options.directoryMode,
@@ -45,18 +75,38 @@ export async function writeFileAtomically(
   let failed = false;
   let primaryError: unknown;
   try {
+    if (expected) await assertParentIdentity(parent, expected);
     const file = await open(
       temporary,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_EXCL |
+        constants.O_NOFOLLOW,
       mode
     );
+    let written: { dev: number; ino: number };
     try {
       await file.writeFile(contents, 'utf8');
-      if (info) await file.chmod(mode);
+      if (info || expected) await file.chmod(mode);
+      written = await file.stat();
     } finally {
       await file.close();
     }
+    if (expected) {
+      // The descriptor's file must be the one at the verified path before
+      // the rename publishes it.
+      await assertParentIdentity(parent, expected);
+      const placed = await lstat(temporary);
+      if (placed.dev !== written.dev || placed.ino !== written.ino)
+        throw new Error('Atomic file parent changed during the write');
+    }
     await rename(temporary, target);
+    if (expected) {
+      await assertParentIdentity(parent, expected);
+      const published = await lstat(target);
+      if (published.dev !== written.dev || published.ino !== written.ino)
+        throw new Error('Atomic file parent changed during the write');
+    }
   } catch (error) {
     failed = true;
     primaryError = error;

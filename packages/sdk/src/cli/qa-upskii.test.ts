@@ -373,7 +373,11 @@ it('provisions a private class cohort, lists it, and verifies session refusal on
         deps
       )
     ).rejects.toThrow(/operation incomplete/u);
-    expect(write).toHaveBeenCalledTimes(3);
+    expect(write).toHaveBeenCalledTimes(4);
+    expect(JSON.parse(write.mock.calls[3]?.[0]).users).toEqual([
+      expect.objectContaining({ disabled: true, sessionRefused: false }),
+      expect.objectContaining({ disabled: true, sessionRefused: false }),
+    ]);
     for (const secret of [bearer, token, password]) {
       expect(JSON.stringify(write.mock.calls)).not.toContain(secret);
     }

@@ -1,0 +1,447 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdtemp, readdir, realpath } from 'node:fs/promises';
+import { hostname, userInfo } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
+import { type ParsedArgs, getFlag } from '../args';
+import { ensurePrivateDirectory, writePrivateFile } from '../qa-users-secrets';
+import {
+  assertNoUntrustedPathSymlinks,
+  assertTrustedDirectoryAncestors,
+  assertVerifiedDirectory,
+  captureVerifiedDirectory,
+  readPrivateJsonFile,
+  type VerifiedDirectory,
+} from './http';
+import {
+  browserState,
+  issuedIdentity,
+  provisioner,
+  request,
+  requireQaBearer,
+  sessionEndpoint,
+  type UpskiiQaDeps,
+} from './qa-session';
+
+export const upskiiDemoHelp = [
+  'ttr qa upskii provision --out-dir <dir> [--ttl 4h] --yes',
+  'ttr qa upskii list (--run-dir <dir> | --out-dir <dir>) [--all]',
+  'ttr qa upskii revoke --run-dir <dir> --yes',
+  'Issues a private class with a teacher and learner. TTL range: 60s–24h.',
+  'list shows runs issued by the current operator; --all shows every run.',
+].join('\n');
+
+const RUN_PREFIX = 'upskii-demo-';
+
+const operatorSchema = z.object({
+  user: z.string().min(1).max(256),
+  host: z.string().min(1).max(256),
+  credential: z.string().regex(/^[0-9a-f]{16}$/u),
+});
+type DemoOperator = z.infer<typeof operatorSchema>;
+
+const demoRun = z.object({
+  teacher: z.uuid(),
+  student: z.uuid(),
+  classId: z.uuid().optional(),
+  operator: operatorSchema.optional(),
+});
+type DemoRun = z.infer<typeof demoRun>;
+
+const demoStorage = z.object({
+  cookies: z.tuple([
+    z.object({
+      name: z.enum(['upskii.session_token', '__Secure-upskii.session_token']),
+      value: z.string().regex(/^[^\s;,]+$/u),
+    }),
+  ]),
+});
+
+/**
+ * The operator a run belongs to: the local account, the host and a short
+ * fingerprint of the provisioner credential (never the credential itself).
+ */
+export function demoOperator(bearer: string): DemoOperator {
+  return {
+    user: userInfo().username,
+    host: hostname(),
+    credential: createHash('sha256')
+      .update('upskii-qa-demo-operator\0' + bearer)
+      .digest('hex')
+      .slice(0, 16),
+  };
+}
+
+function sameOperator(a: DemoOperator | undefined, b: DemoOperator) {
+  return (
+    a !== undefined &&
+    a.user === b.user &&
+    a.host === b.host &&
+    a.credential === b.credential
+  );
+}
+
+/**
+ * Validates the deepest existing ancestor (owner, permissions, no symlinks)
+ * before creating anything, then creates the directory owner-only and
+ * returns its verified identity.
+ */
+export async function ensureVerifiedPrivateDir(
+  dirPath: string
+): Promise<VerifiedDirectory> {
+  const resolved = resolve(dirPath);
+  await assertNoUntrustedPathSymlinks(resolved);
+  let existing = resolved;
+  while (!(await lstat(existing).catch(() => null))) {
+    const parent = dirname(existing);
+    if (parent === existing) break;
+    existing = parent;
+  }
+  await assertTrustedDirectoryAncestors(await realpath(existing));
+  await ensurePrivateDirectory(resolved);
+  return captureVerifiedDirectory(resolved);
+}
+
+function demoEmail(id: string, role: 'teacher' | 'student') {
+  const hash = createHash('sha256').update(id).digest('hex').slice(0, 20);
+  return 'qa-fleet+class-demo-' + hash + '-' + role + '@tuturuuu.com';
+}
+
+function demoTtl(value: string | undefined) {
+  const match = /^(\d+)(s|m|h)?$/u.exec(value ?? '4h');
+  const seconds = match
+    ? Number(match[1]) * (match[2] === 'h' ? 3600 : match[2] === 'm' ? 60 : 1)
+    : 0;
+  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)
+    throw new Error('Upskii QA TTL must be between 60s and 24h.');
+  return seconds;
+}
+
+function incomplete(runDir: string) {
+  return new Error(
+    'Upskii demo operation incomplete. Reconcile the exact UUIDs in the run directory before retrying: ' +
+      runDir
+  );
+}
+
+type Admin = (method: string, id: string, body?: object) => Promise<unknown>;
+
+function adminClient(deps: UpskiiQaDeps, token: string): Admin {
+  return async (method, id, body) => {
+    const response = await request(
+      deps.fetch,
+      provisioner + (id ? '/' + id : ''),
+      {
+        method,
+        headers: {
+          authorization: 'Bearer ' + token,
+          'x-qa-request-id': randomUUID(),
+          'content-type': 'application/json',
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }
+    );
+    if (response.status !== (method === 'POST' && !id ? 201 : 200)) {
+      await response.body?.cancel();
+      throw new Error('Upskii demo provisioner refused the operation.');
+    }
+    return response.json() as Promise<unknown>;
+  };
+}
+
+const lookupSchema = (userId: string) =>
+  z.object({
+    userId: z.literal(userId),
+    isTest: z.literal(true),
+    createdByRequestId: z.literal(userId),
+    identity: z.object({ email: z.email(), expiresAt: z.iso.datetime() }),
+    state: z.object({
+      disabled: z.boolean().optional(),
+      revoked: z.boolean().optional(),
+    }),
+  });
+
+async function readRun(anchor: VerifiedDirectory): Promise<DemoRun> {
+  return demoRun.parse(
+    await readPrivateJsonFile(
+      join(anchor.realDir, 'metadata.json'),
+      'demo metadata'
+    )
+  );
+}
+
+async function provision(
+  outDir: string,
+  ttlSeconds: number,
+  deps: UpskiiQaDeps,
+  admin: Admin,
+  operator: DemoOperator
+) {
+  // Ancestors are validated before anything is created, and the run
+  // directory is a fresh 0700 mkdtemp child of that verified parent.
+  const parent = await ensureVerifiedPrivateDir(outDir);
+  let runDir = parent.realDir;
+  try {
+    const created = await mkdtemp(join(parent.realDir, RUN_PREFIX));
+    runDir = created;
+    await assertVerifiedDirectory(parent);
+    const anchor = await captureVerifiedDirectory(created);
+    if (dirname(anchor.realDir) !== parent.realDir) throw incomplete(runDir);
+    runDir = anchor.realDir;
+    const save = async (name: string, value: unknown) => {
+      await assertVerifiedDirectory(anchor);
+      await writePrivateFile(
+        join(anchor.realDir, name),
+        JSON.stringify(value) + '\n',
+        { parentIdentity: anchor }
+      );
+    };
+    const ids = { teacher: randomUUID(), student: randomUUID(), operator };
+    await save('metadata.json', ids);
+    const users = [];
+    let classId: string | undefined;
+    for (const role of ['teacher', 'student'] as const) {
+      const userId = ids[role];
+      const sentAt = deps.now();
+      const receipt = issuedIdentity.parse(
+        await admin('POST', '', {
+          requestId: userId,
+          purpose: 'demo',
+          role,
+          ttlSeconds,
+          ...(role === 'student' ? { teacherId: ids.teacher } : {}),
+        })
+      );
+      const user = receipt.user;
+      if (
+        receipt.userId !== userId ||
+        receipt.createdByRequestId !== userId ||
+        user.userId !== userId ||
+        user.email !== demoEmail(userId, role) ||
+        user.role !== role ||
+        Date.parse(user.expiresAt) > sentAt + ttlSeconds * 1000 + 15000
+      )
+        throw new Error('Invalid demo identity receipt.');
+      await save(role + '.storage-state.json', await browserState(deps, user));
+      users.push({ userId, role, expiresAt: user.expiresAt });
+      if (role === 'teacher') {
+        const seeded = z
+          .object({
+            userId: z.literal(userId),
+            classId: z.uuid(),
+            outcome: z.literal('class-ready'),
+          })
+          .parse(
+            await admin('POST', userId, {
+              requestId: randomUUID(),
+              purpose: 'demo',
+            })
+          );
+        classId = seeded.classId;
+      }
+    }
+    await save('metadata.json', { ...ids, classId, users });
+    deps.write(JSON.stringify({ runDir, classId, users }) + '\n');
+  } catch {
+    throw incomplete(runDir);
+  }
+}
+
+async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
+  const users = [];
+  for (const role of ['teacher', 'student'] as const) {
+    const userId = run[role];
+    const metadata = lookupSchema(userId).parse(await admin('GET', userId));
+    if (metadata.identity.email !== demoEmail(userId, role))
+      throw new Error('Demo identity mismatch.');
+    users.push({
+      userId,
+      role,
+      expiresAt: metadata.identity.expiresAt,
+      disabled: metadata.state.disabled === true,
+      ...(metadata.state.revoked === undefined
+        ? {}
+        : { revoked: metadata.state.revoked }),
+    });
+  }
+  return { runDir: anchor.realDir, classId: run.classId, users };
+}
+
+/**
+ * Revokes each account independently: one account's missing storage file or
+ * failed check never stops the other. The DELETE is always sent because it is
+ * permanent and idempotent, and a moderation ban also reads as `disabled`.
+ */
+async function revokeRun(
+  anchor: VerifiedDirectory,
+  run: DemoRun,
+  deps: UpskiiQaDeps,
+  admin: Admin
+) {
+  let complete = true;
+  const users = [];
+  for (const role of ['teacher', 'student'] as const) {
+    const userId = run[role];
+    const result: {
+      userId: string;
+      role: typeof role;
+      disabled: boolean;
+      sessionRefused: boolean | null;
+      expiresAt?: string;
+    } = { userId, role, disabled: false, sessionRefused: null };
+    users.push(result);
+    try {
+      const metadata = lookupSchema(userId).safeParse(
+        await admin('GET', userId).catch(() => null)
+      );
+      // A readable identity must match this run before it is revoked; an
+      // unreadable lookup still gets the idempotent DELETE.
+      if (metadata.success) {
+        if (metadata.data.identity.email !== demoEmail(userId, role))
+          throw new Error('Demo identity mismatch.');
+        result.expiresAt = metadata.data.identity.expiresAt;
+      }
+      z.object({
+        userId: z.literal(userId),
+        outcome: z.literal('disabled'),
+      }).parse(await admin('DELETE', userId, { requestId: randomUUID() }));
+      result.disabled = true;
+    } catch {
+      complete = false;
+      continue;
+    }
+    try {
+      await assertVerifiedDirectory(anchor);
+      const [cookie] = demoStorage.parse(
+        await readPrivateJsonFile(
+          join(anchor.realDir, role + '.storage-state.json'),
+          'demo storage state'
+        )
+      ).cookies;
+      const response = await request(deps.fetch, sessionEndpoint, {
+        headers: {
+          cookie: cookie.name + '=' + cookie.value,
+          accept: 'application/json',
+        },
+        cache: 'no-store',
+      });
+      if (response.status === 200)
+        result.sessionRefused = (await response.json()) === null;
+      else {
+        await response.body?.cancel();
+        result.sessionRefused = false;
+      }
+    } catch {
+      result.sessionRefused = null;
+    }
+    if (result.sessionRefused !== true) complete = false;
+  }
+  deps.write(
+    JSON.stringify({ runDir: anchor.realDir, classId: run.classId, users }) +
+      '\n'
+  );
+  if (!complete) throw incomplete(anchor.realDir);
+}
+
+async function listRoot(
+  rootDir: string,
+  operator: DemoOperator,
+  all: boolean,
+  deps: UpskiiQaDeps,
+  admin: Admin
+) {
+  const root = await captureVerifiedDirectory(resolve(rootDir));
+  const entries = await readdir(root.realDir, { withFileTypes: true });
+  const runs = [];
+  let otherOperators = 0;
+  let unreadable = 0;
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || !entry.name.startsWith(RUN_PREFIX)) continue;
+    try {
+      await assertVerifiedDirectory(root);
+      const anchor = await captureVerifiedDirectory(
+        join(root.realDir, entry.name)
+      );
+      const run = await readRun(anchor);
+      if (!all && !sameOperator(run.operator, operator)) {
+        otherOperators += 1;
+        continue;
+      }
+      runs.push(await listRun(anchor, run, admin));
+    } catch {
+      unreadable += 1;
+    }
+  }
+  deps.write(
+    JSON.stringify({
+      outDir: root.realDir,
+      runs,
+      ...(all ? {} : { otherOperators }),
+      unreadable,
+    }) + '\n'
+  );
+}
+
+export async function runDemoCommand(
+  action: string | undefined,
+  flags: ParsedArgs['flags'],
+  deps: UpskiiQaDeps
+) {
+  if (!action || action === 'help' || flags.help === true) {
+    deps.write(upskiiDemoHelp + '\n');
+    return;
+  }
+  const allowed =
+    action === 'provision'
+      ? ['out-dir', 'ttl', 'yes']
+      : action === 'revoke'
+        ? ['run-dir', 'yes']
+        : action === 'list'
+          ? ['run-dir', 'out-dir', 'all']
+          : null;
+  const runDirFlag = getFlag(flags, 'run-dir');
+  const outDirFlag = getFlag(flags, 'out-dir');
+  if (
+    !allowed ||
+    Object.keys(flags).some((key) => !allowed.includes(key)) ||
+    (action !== 'list' && flags.yes !== true) ||
+    (action === 'provision' && !outDirFlag) ||
+    (action === 'revoke' && !runDirFlag) ||
+    (action === 'list' && !runDirFlag === !outDirFlag) ||
+    (flags.all !== undefined && flags.all !== true)
+  )
+    throw new Error(upskiiDemoHelp);
+  if (flags.ttl === true) throw new Error('Pass a value to --ttl.');
+  const ttlSeconds = demoTtl(getFlag(flags, 'ttl'));
+  const token = await requireQaBearer(deps);
+  const admin = adminClient(deps, token);
+  const operator = demoOperator(token);
+
+  if (action === 'provision')
+    return provision(outDirFlag!, ttlSeconds, deps, admin, operator);
+  if (outDirFlag)
+    return listRoot(outDirFlag, operator, flags.all === true, deps, admin);
+
+  const runDir = resolve(runDirFlag!);
+  let anchor: VerifiedDirectory;
+  let run: DemoRun;
+  try {
+    anchor = await captureVerifiedDirectory(runDir);
+    run = await readRun(anchor);
+  } catch {
+    throw incomplete(runDir);
+  }
+  if (action === 'list') {
+    if (flags.all !== true && !sameOperator(run.operator, operator))
+      throw new Error(
+        'This Upskii demo run belongs to another operator. Pass --all to list it.'
+      );
+    try {
+      deps.write(JSON.stringify(await listRun(anchor, run, admin)) + '\n');
+    } catch {
+      throw incomplete(anchor.realDir);
+    }
+    return;
+  }
+  return revokeRun(anchor, run, deps, admin);
+}

@@ -215,7 +215,9 @@ export async function readChangePacketFile(
   let parsed: unknown;
   try {
     await assertNoUntrustedPathSymlinks(target);
-    parsed = await readPrivateJsonFile(target, 'change packet');
+    parsed = await readPrivateJsonFile(target, 'change packet', {
+      allowSharedMode: true,
+    });
   } catch (error) {
     if (error instanceof CliError && error.exitCode === CLI_EXIT.notFound) {
       throw new CliError({

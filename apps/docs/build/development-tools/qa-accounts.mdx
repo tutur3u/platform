@@ -102,17 +102,38 @@ Upskii teacher to close admission immediately. The QA grant route and
 
 ```sh
 ttr qa upskii provision --out-dir ./private-qa --ttl 4h --yes
-ttr qa upskii list --run-dir <runDir>
+ttr qa upskii list --out-dir ./private-qa [--all]
+ttr qa upskii list --run-dir <runDir> [--all]
 ttr qa upskii revoke --run-dir <runDir> --yes
 ```
 
 Each run creates a teacher, seeds a private class, and enrolls a learner.
-The CLI returns `runDir`, which contains `teacher.storage-state.json`,
+The CLI checks every existing ancestor of `--out-dir` (no symlinks, owned by
+you or root, not group- or world-writable) before creating it with mode
+`0700`. The run itself is a fresh `0700` `upskii-demo-*` directory, and every
+file write is bound to that directory's verified inode. The CLI returns
+`runDir`, which contains `teacher.storage-state.json`,
 `student.storage-state.json`, and `metadata.json` with mode `0600`. The
 default lifetime is four hours and the range is 60 seconds to 24 hours.
-The learner expires by the teacher's expiry. List reads authoritative
-status for the two recorded identities. Revoke checks their existing sessions
-against Upskii with cookie caching and refresh disabled.
+The learner expires by the teacher's expiry.
+
+`metadata.json` records the operator that issued the run: the local account,
+the host, and a short fingerprint of the provisioner credential. `list`
+reads authoritative status for the recorded identities and shows only the
+current operator's runs; pass `--all` to include runs from other operators.
+
+Revoke handles each account independently. It always sends the permanent,
+idempotent revocation `DELETE`, because a moderation ban also reads as
+`disabled`, and then checks the stored session against Upskii with cookie
+caching and refresh disabled. A missing or unreadable storage file for one
+account does not stop the other; the output reports `sessionRefused: null`
+for it and the command exits as incomplete.
+
+QA credential and session files are read only when they are owned by you and
+have no group or world permission bits (`0600` or stricter).
+
+Upskii confines every disposable QA identity to QA classes from its own run,
+so these accounts cannot join or be enrolled in a real class.
 
 The production bearer can be supplied in `UPSKII_QA_PROVISIONER_TOKEN` or
 the default production QA credential profile. See the fleet procedure for

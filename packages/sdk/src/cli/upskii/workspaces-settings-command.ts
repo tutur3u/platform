@@ -107,7 +107,9 @@ async function resolveSettingsPayload(
 
   if (filePath) {
     await assertNoUntrustedPathSymlinks(filePath);
-    const loaded = await readPrivateJsonFile(filePath, 'settings payload');
+    const loaded = await readPrivateJsonFile(filePath, 'settings payload', {
+      allowSharedMode: true,
+    });
     if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
       throw new CliError({
         code: 'INVALID_JSON_PAYLOAD',

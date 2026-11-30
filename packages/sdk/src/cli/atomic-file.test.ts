@@ -1,6 +1,10 @@
 import {
   lstat,
+  mkdir,
   mkdtemp,
+  readdir,
+  rename,
+  stat,
   readFile,
   rm,
   symlink,
@@ -63,5 +67,57 @@ describe('atomic file writes', () => {
       'Atomic file target must be a regular file'
     );
     expect(await readFile(referent, 'utf8')).toBe('private');
+  });
+
+  it('binds a write to a verified parent inode', async () => {
+    const directory = await temporaryDirectory();
+    const parent = join(directory, 'run');
+    await mkdir(parent, { mode: 0o700 });
+    const identity = await stat(parent);
+    const path = join(parent, 'state.json');
+
+    await writeFileAtomically(path, 'state', {
+      mode: 0o600,
+      parentIdentity: identity,
+    });
+
+    expect(await readFile(path, 'utf8')).toBe('state');
+    expect((await lstat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it('refuses a parent directory swapped for another directory', async () => {
+    const directory = await temporaryDirectory();
+    const parent = join(directory, 'run');
+    await mkdir(parent, { mode: 0o700 });
+    const identity = await stat(parent);
+    await rename(parent, join(directory, 'moved'));
+    await mkdir(parent, { mode: 0o700 });
+
+    await expect(
+      writeFileAtomically(join(parent, 'state.json'), 'secret', {
+        mode: 0o600,
+        parentIdentity: identity,
+      })
+    ).rejects.toThrow(/parent changed/u);
+    expect(await readdir(parent)).toEqual([]);
+    expect(await readdir(join(directory, 'moved'))).toEqual([]);
+  });
+
+  it('refuses a parent directory swapped for a symlink to the original', async () => {
+    const directory = await temporaryDirectory();
+    const parent = join(directory, 'run');
+    await mkdir(parent, { mode: 0o700 });
+    const identity = await stat(parent);
+    const moved = join(directory, 'moved');
+    await rename(parent, moved);
+    await symlink(moved, parent);
+
+    await expect(
+      writeFileAtomically(join(parent, 'state.json'), 'secret', {
+        mode: 0o600,
+        parentIdentity: identity,
+      })
+    ).rejects.toThrow(/parent changed/u);
+    expect(await readdir(moved)).toEqual([]);
   });
 });

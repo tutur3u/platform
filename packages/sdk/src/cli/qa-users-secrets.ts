@@ -3,7 +3,7 @@ import { constants, existsSync } from 'node:fs';
 import { lstat, mkdir, open, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { writeFileAtomically } from './atomic-file';
+import { type ParentIdentity, writeFileAtomically } from './atomic-file';
 
 // Credentials for QA test accounts live only in the macOS Keychain or in
 // owner-only files under ~/.tuturuuu/qa. Nothing here writes them to stdout,
@@ -91,8 +91,15 @@ export async function runDirectory(runId: string) {
   return directory;
 }
 
-/** Atomic 0600 write. Refuses a symlink or non-file at the destination. */
-export async function writePrivateFile(path: string, contents: string) {
+/**
+ * Atomic 0600 write. Refuses a symlink or non-file at the destination. With
+ * `parentIdentity`, the write is bound to that verified directory inode.
+ */
+export async function writePrivateFile(
+  path: string,
+  contents: string,
+  options: { parentIdentity?: ParentIdentity } = {}
+) {
   const target = resolve(path);
   const existing = await lstat(target).catch(() => undefined);
   if (existing && (existing.isSymbolicLink() || !existing.isFile()))
@@ -101,7 +108,10 @@ export async function writePrivateFile(path: string, contents: string) {
   if (!parent?.isDirectory())
     throw new Error('Credential output directory does not exist.');
   // The temporary file is created (or fchmod-ed) 0600 before the rename.
-  await writeFileAtomically(target, contents, { mode: 0o600 });
+  await writeFileAtomically(target, contents, {
+    mode: 0o600,
+    parentIdentity: options.parentIdentity,
+  });
   return target;
 }
 
@@ -119,11 +129,15 @@ const MAX_CREDENTIALS_BYTES = 1024 * 1024;
  * Opens a private JSON file once without following a symlink, checks the
  * type, owner and size on that descriptor, and parses only the bytes read
  * from it, so a path swapped after the check is never read. O_NONBLOCK makes
- * a FIFO fail the type check instead of blocking for a writer. A missing file
+ * a FIFO fail the type check instead of blocking for a writer. On POSIX the
+ * file must be owned by the current user and carry no group or world
+ * permission bits (0600 or stricter); `allowSharedMode` relaxes only the
+ * mode check for operator-authored inputs that hold no secret. A missing file
  * reads as undefined.
  */
 export async function readPrivateJsonFile(
-  path: string
+  path: string,
+  options: { allowSharedMode?: boolean } = {}
 ): Promise<unknown | undefined> {
   let handle: Awaited<ReturnType<typeof open>>;
   try {
@@ -143,6 +157,14 @@ export async function readPrivateJsonFile(
       info.size > MAX_CREDENTIALS_BYTES
     )
       throw new Error('Refusing to read credentials through a non-file path.');
+    if (
+      !options.allowSharedMode &&
+      typeof process.getuid === 'function' &&
+      (info.mode & 0o077) !== 0
+    )
+      throw new Error(
+        'Refusing to read a group- or world-accessible credentials file.'
+      );
     const buffer = Buffer.alloc(MAX_CREDENTIALS_BYTES + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     if (bytesRead > MAX_CREDENTIALS_BYTES)

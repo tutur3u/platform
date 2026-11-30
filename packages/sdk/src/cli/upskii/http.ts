@@ -179,7 +179,9 @@ export async function assertNoUntrustedPathSymlinks(
  * Verifies every ancestor directory from `realDir` to filesystem root is owned by
  * the current user or root and is not group- or world-writable without the sticky bit.
  */
-async function assertTrustedDirectoryAncestors(realDir: string): Promise<void> {
+export async function assertTrustedDirectoryAncestors(
+  realDir: string
+): Promise<void> {
   if (typeof process.getuid !== 'function') return;
   const currentUid = process.getuid();
   let current = realDir;
@@ -577,7 +579,8 @@ export async function writePrivateFile(
 
 export async function readPrivateJsonFile(
   filePath: string,
-  label: string
+  label: string,
+  options: { allowSharedMode?: boolean } = {}
 ): Promise<unknown> {
   const resolved = resolve(filePath);
   await assertNoUntrustedPathSymlinks(resolved);
@@ -601,13 +604,13 @@ export async function readPrivateJsonFile(
   const anchoredPath = join(parentReal, basename(resolved));
   let parsed: unknown;
   try {
-    parsed = await readPrivateJsonFileStrict(anchoredPath);
+    parsed = await readPrivateJsonFileStrict(anchoredPath, options);
   } catch (error) {
     throw new CliError({
       cause: error,
       code: 'FILE_UNREADABLE',
       exitCode: CLI_EXIT.policy,
-      message: `Failed to securely read ${label} file (must be a non-symlink regular file owned by current user): ${filePath}`,
+      message: `Failed to securely read ${label} file (must be a non-symlink regular file owned by current user${options.allowSharedMode ? '' : ' with mode 0600'}): ${filePath}`,
     });
   }
   if (parsed === undefined) {

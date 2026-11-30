@@ -1,0 +1,297 @@
+import { createHash } from 'node:crypto';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  symlink,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runUpskiiQaCommand } from '../qa-upskii';
+import { ensureVerifiedPrivateDir } from './qa-demo';
+
+const now = Date.parse('2026-11-28T09:00:00Z');
+const password = 'disposable-password';
+const token = 'fixture-session-token';
+const bearer = 'fixture-provisioner-bearer';
+const otherBearer = 'fixture-other-operator-bearer';
+const classId = 'd61dcba5-58af-4801-ad23-a2848522ae9b';
+
+const directories: string[] = [];
+afterEach(async () => {
+  await Promise.all(
+    directories.splice(0).map(async (directory) => {
+      await chmod(directory, 0o700).catch(() => undefined);
+      await rm(directory, { recursive: true, force: true });
+    })
+  );
+});
+
+async function scratch() {
+  const directory = await mkdtemp(join(tmpdir(), 'ttr-upskii-demo-'));
+  directories.push(directory);
+  return directory;
+}
+
+/** An in-memory Upskii provisioner and session endpoint. */
+function fakeUpskii() {
+  const identities = new Map<
+    string,
+    { email: string; banned: boolean; revoked: boolean }
+  >();
+  const deletes: string[] = [];
+  const expiresAt = new Date(now + 14400_000).toISOString();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(async (url, options) => {
+      const target = new URL(String(url));
+      if (target.hostname === 'admin.upskii.com') {
+        const id = target.pathname.split('/').at(-1) ?? '';
+        if (options?.method === 'POST') {
+          const { requestId, role } = JSON.parse(String(options.body));
+          if (identities.has(id))
+            return Response.json({
+              userId: id,
+              outcome: 'class-ready',
+              classId,
+            });
+          const runLabel =
+            'class-demo-' +
+            createHash('sha256').update(requestId).digest('hex').slice(0, 20);
+          const email = 'qa-fleet+' + runLabel + '-' + role + '@tuturuuu.com';
+          identities.set(requestId, { email, banned: false, revoked: false });
+          return Response.json(
+            {
+              userId: requestId,
+              createdByRequestId: requestId,
+              outcome: 'created',
+              isTest: true,
+              user: {
+                userId: requestId,
+                email,
+                role,
+                runLabel,
+                expiresAt,
+                password,
+              },
+            },
+            { status: 201 }
+          );
+        }
+        const user = identities.get(id);
+        if (!user) return new Response(null, { status: 404 });
+        if (options?.method === 'DELETE') {
+          deletes.push(id);
+          user.revoked = true;
+          return Response.json({ userId: id, outcome: 'disabled' });
+        }
+        return Response.json({
+          userId: id,
+          createdByRequestId: id,
+          isTest: true,
+          identity: { email: user.email, expiresAt },
+          state: {
+            disabled: user.banned || user.revoked,
+            revoked: user.revoked,
+          },
+        });
+      }
+      if (target.pathname === '/api/auth/password') {
+        const email = new URLSearchParams(String(options?.body)).get('email');
+        const id = [...identities].find(([, user]) => user.email === email);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            'set-cookie': `upskii.session_token=${token}-${id?.[0]}; Domain=.upskii.com; Path=/; Secure; HttpOnly`,
+          },
+        });
+      }
+      const id =
+        new Headers(options?.headers).get('cookie')?.split(token + '-')[1] ??
+        '';
+      const user = identities.get(id);
+      // A moderation ban alone still serves the session in this fixture,
+      // so only the revocation DELETE makes the session read back as null.
+      return Response.json(
+        !user || user.revoked ? null : { user: { id, email: user.email } }
+      );
+    });
+  return { fetch, identities, deletes };
+}
+
+function harness(key = bearer, server = fakeUpskii()) {
+  const write = vi.fn();
+  const deps = {
+    fetch: server.fetch,
+    write,
+    now: () => now,
+    readBearer: async () => key,
+  };
+  const run = (action: string, flags: Record<string, string | true>) =>
+    runUpskiiQaCommand({ flags, positionals: ['upskii', action] }, deps);
+  const output = (index = -1) => JSON.parse(write.mock.calls.at(index)?.[0]);
+  return { ...server, deps, write, run, output };
+}
+
+describe('ttr qa upskii revoke', () => {
+  it('always sends the permanent DELETE, even for a banned account that reads as disabled', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir } = h.output();
+    for (const user of h.identities.values()) user.banned = true;
+
+    await h.run('revoke', { 'run-dir': runDir, yes: true });
+
+    expect(h.deletes).toHaveLength(2);
+    expect(h.output().users).toEqual([
+      expect.objectContaining({ disabled: true, sessionRefused: true }),
+      expect.objectContaining({ disabled: true, sessionRefused: true }),
+    ]);
+    // Revoking again stays idempotent and re-verifies refusal.
+    await h.run('revoke', { 'run-dir': runDir, yes: true });
+    expect(h.deletes).toHaveLength(4);
+  });
+
+  it('revokes every account when one storage file is missing, then reports the run incomplete', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir } = h.output();
+    await rm(join(runDir, 'teacher.storage-state.json'));
+
+    await expect(
+      h.run('revoke', { 'run-dir': runDir, yes: true })
+    ).rejects.toThrow(/operation incomplete/u);
+
+    expect(h.deletes).toHaveLength(2);
+    expect(h.output().users).toEqual([
+      expect.objectContaining({
+        role: 'teacher',
+        disabled: true,
+        sessionRefused: null,
+      }),
+      expect.objectContaining({
+        role: 'student',
+        disabled: true,
+        sessionRefused: true,
+      }),
+    ]);
+    expect(JSON.stringify(h.write.mock.calls)).not.toContain(token);
+  });
+
+  it('refuses to revoke an identity whose readback does not match the run', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir, users } = h.output();
+    h.identities.get(users[0].userId)!.email =
+      'qa-fleet+class-demo-00000000000000000000-teacher@tuturuuu.com';
+
+    await expect(
+      h.run('revoke', { 'run-dir': runDir, yes: true })
+    ).rejects.toThrow(/operation incomplete/u);
+    expect(h.deletes).toEqual([users[1].userId]);
+  });
+});
+
+describe('ttr qa upskii list', () => {
+  it('lists only the current operator’s runs unless --all is passed', async () => {
+    const out = await scratch();
+    const server = fakeUpskii();
+    const mine = harness(bearer, server);
+    const theirs = harness(otherBearer, server);
+    await mine.run('provision', { 'out-dir': out, yes: true });
+    const own = mine.output().runDir;
+    await theirs.run('provision', { 'out-dir': out, yes: true });
+    const foreign = theirs.output().runDir;
+
+    await mine.run('list', { 'out-dir': out });
+    expect(mine.output()).toMatchObject({
+      otherOperators: 1,
+      unreadable: 0,
+      runs: [expect.objectContaining({ runDir: own })],
+    });
+    expect(mine.output().runs).toHaveLength(1);
+
+    await mine.run('list', { 'out-dir': out, all: true });
+    expect(
+      mine
+        .output()
+        .runs.map((run: { runDir: string }) => run.runDir)
+        .sort()
+    ).toEqual([own, foreign].sort());
+
+    await expect(mine.run('list', { 'run-dir': foreign })).rejects.toThrow(
+      /another operator/u
+    );
+    await mine.run('list', { 'run-dir': foreign, all: true });
+    expect(mine.output().users).toHaveLength(2);
+    expect(JSON.stringify(mine.write.mock.calls)).not.toContain(otherBearer);
+  });
+
+  it('requires exactly one of --run-dir or --out-dir', async () => {
+    const h = harness();
+    await expect(h.run('list', {})).rejects.toThrow(/provision/u);
+    await expect(
+      h.run('list', { 'run-dir': '/a', 'out-dir': '/b' })
+    ).rejects.toThrow(/provision/u);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('ttr qa upskii provision output directory', () => {
+  it('creates a 0700 mkdtemp run directory under a verified parent', async () => {
+    const out = join(await scratch(), 'nested', 'runs');
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir } = h.output();
+    expect(dirname(runDir)).toBe(await realpath(out));
+    expect(basename(runDir)).toMatch(/^upskii-demo-/u);
+    expect((await stat(runDir)).mode & 0o777).toBe(0o700);
+    expect((await stat(out)).mode & 0o777).toBe(0o700);
+  });
+
+  it('refuses a symlinked output directory before creating anything', async () => {
+    const base = await scratch();
+    const real = join(base, 'real');
+    await mkdir(real, { mode: 0o700 });
+    const link = join(base, 'link');
+    await symlink(real, link);
+    const h = harness();
+    await expect(
+      h.run('provision', { 'out-dir': join(link, 'runs'), yes: true })
+    ).rejects.toThrow(/symlink/u);
+    expect(await readdir(real)).toEqual([]);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a group- or world-writable ancestor before creating anything', async () => {
+    const base = await scratch();
+    const shared = join(base, 'shared');
+    await mkdir(shared, { mode: 0o700 });
+    await chmod(shared, 0o777);
+    await expect(
+      ensureVerifiedPrivateDir(join(shared, 'a', 'b'))
+    ).rejects.toThrow(/group\/world-writable/u);
+    expect(await readdir(shared)).toEqual([]);
+  });
+
+  it('refuses when an ancestor is swapped after verification', async () => {
+    const base = await scratch();
+    const out = join(base, 'out');
+    const anchor = await ensureVerifiedPrivateDir(out);
+    await rename(out, join(base, 'moved'));
+    await mkdir(out, { mode: 0o700 });
+    const { assertVerifiedDirectory } = await import('./http');
+    await expect(assertVerifiedDirectory(anchor)).rejects.toThrow(
+      /identity changed/u
+    );
+  });
+});
