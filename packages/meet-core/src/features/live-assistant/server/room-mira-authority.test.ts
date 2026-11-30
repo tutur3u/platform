@@ -145,7 +145,11 @@ beforeEach(() => {
   f.recoveryAvailable.mockResolvedValue(true);
   f.credentialContext.mockResolvedValue({
     broker: {
-      fetch: async () => Response.json({ platform: { state: 'unmanaged' } }),
+      fetch: vi.fn(),
+      resolveAiProvider: async () => ({
+        status: 'ok',
+        resolution: { platform: { state: 'unmanaged' } },
+      }),
     },
   });
   f.env.mockResolvedValue({
@@ -440,16 +444,19 @@ it('does not use the environment key without a broker for an attendee turn', asy
   f.model.mockResolvedValue({ id: 'google/test' });
   f.credits.mockResolvedValue({ allowed: true, remainingCredits: 100 });
   f.cap.mockResolvedValue(128);
-  f.room.mockResolvedValueOnce({ ready: true }).mockResolvedValueOnce({
-    chat: [],
-    prompt: '@Mira question',
-    meetingContext: {
-      observedAt: '2026-11-30T00:00:00Z',
-      participantCount: 1,
-      deviceCount: 1,
-      participants: [],
-    },
-  });
+  f.room
+    .mockResolvedValueOnce({ ready: true })
+    .mockResolvedValueOnce({
+      chat: [],
+      prompt: '@Mira question',
+      meetingContext: {
+        observedAt: '2026-11-30T00:00:00Z',
+        participantCount: 1,
+        deviceCount: 1,
+        participants: [],
+      },
+    })
+    .mockResolvedValueOnce({ ok: true });
 
   const response = await assistantPost(
     post({ attendee: true, messageId: 'question' }),
