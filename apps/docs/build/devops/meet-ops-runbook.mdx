@@ -306,7 +306,6 @@ completion. The fixture uses synthetic work and does not contact Gemini or
 the billing database. It stops its Workerd process and removes its temporary
 files.
 
-
 ### Private Mira recovery during rollout
 
 Until `supabase-production` applies `20261201020100`, the missing database
@@ -320,3 +319,15 @@ failure. The old room supplies no server claim time, so an unreserved pending
 claim follows its existing one-hour receipt expiry. Upgraded rooms use a
 two-minute server-side claim clock and fence an unreserved attempt before
 reclaiming it.
+
+Receipt retention lasts one hour from the server claim and renews when the
+answer is staged or completed. The room alarm uses that same deadline.
+Private token previews are backed by a credit hold, a durable dispatch
+checkpoint and settlement or expiry recovery. Returning a final answer
+or replaying it requires a positive terminal charge.
+
+`IRIS-RISK-ACCEPT mira-speed-rollout-window` covers the fallback while either
+the room lacks finalization support or the database lacks the settlement
+capability. It requires approval of server-owned receipt retention and a
+coordinated Realtime and migration deployment. It expires at the verified
+rollout or 2026-12-03 00:00 ICT, whichever comes first.

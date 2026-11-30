@@ -58,6 +58,7 @@ export function isPersonalChatReceiptCommand(input: {
 type Receipt = {
   startedAt: number;
   claimedAt?: number;
+  retainUntil?: number;
   attempt?: number;
   streamed?: true;
   stagingClosed?: boolean;
@@ -77,7 +78,11 @@ export function nextPersonalChatReceiptExpiry(
   let earliest = Infinity;
   for (const account of Object.values(receipts ?? {}))
     for (const receipt of Object.values(account))
-      earliest = Math.min(earliest, receipt.startedAt + PERSONAL_CHAT_RETRY_MS);
+      earliest = Math.min(
+        earliest,
+        // Locate the old alarm index until the row receives a server deadline.
+        receipt.retainUntil ?? receipt.startedAt + PERSONAL_CHAT_RETRY_MS
+      );
   return Number.isFinite(earliest) ? earliest : undefined;
 }
 
@@ -86,14 +91,19 @@ export function prunePersonalChatReceipts(
   now: number
 ) {
   const expiry = nextPersonalChatReceiptExpiry(current);
-  if (expiry === undefined || expiry > now) return current;
+  if (expiry === undefined) return current;
   const receipts: PersonalChatReceipts = {};
   for (const [account, entries] of Object.entries(current ?? {})) {
-    const kept = Object.fromEntries(
-      Object.entries(entries).filter(
-        ([, r]) => r.startedAt + PERSONAL_CHAT_RETRY_MS > now
-      )
-    );
+    const kept: Record<string, Receipt> = {};
+    for (const [id, receipt] of Object.entries(entries)) {
+      const retainUntil =
+        receipt.retainUntil ??
+        (receipt.status === 'pending' && !receipt.finalization
+          ? (receipt.claimedAt ?? now)
+          : now) + PERSONAL_CHAT_RETRY_MS;
+      if (retainUntil > now)
+        kept[id] = receipt.retainUntil ? receipt : { ...receipt, retainUntil };
+    }
     if (Object.keys(kept).length) receipts[account] = kept;
   }
   return Object.keys(receipts).length ? receipts : undefined;
@@ -117,18 +127,18 @@ export function personalChatReceipt(
     status,
   });
   if (input.action === 'personal.begin') {
-    if (
-      input.startedAt > now + 5000 ||
-      input.startedAt + PERSONAL_CHAT_RETRY_MS <= now
-    )
-      return result({ error: 'Request retry window expired' }, 410);
     if (existing) {
       if (existing.fingerprint !== input.fingerprint)
         return result({ error: 'Request changed' }, 409);
       if (existing.status === 'released') {
         receipts[accountId] = {
           ...own,
-          [input.id]: { ...existing, claimedAt: now, status: 'pending' },
+          [input.id]: {
+            ...existing,
+            claimedAt: now,
+            retainUntil: now + PERSONAL_CHAT_RETRY_MS,
+            status: 'pending',
+          },
         };
         return result({
           started: true,
@@ -188,6 +198,11 @@ export function personalChatReceipt(
         existing.status === 'done' ? undefined : 409
       );
     }
+    if (
+      input.startedAt > now + 5000 ||
+      input.startedAt + PERSONAL_CHAT_RETRY_MS <= now
+    )
+      return result({ error: 'Request retry window expired' }, 410);
     if (Object.keys(own).length >= 40)
       return result({ error: 'Personal request limit reached' }, 429);
     receipts[accountId] = {
@@ -195,6 +210,7 @@ export function personalChatReceipt(
       [input.id]: {
         startedAt: input.startedAt,
         claimedAt: now,
+        retainUntil: now + PERSONAL_CHAT_RETRY_MS,
         ...(input.streamed ? { streamed: true } : {}),
         fingerprint: input.fingerprint,
         status: 'pending',
@@ -220,6 +236,7 @@ export function personalChatReceipt(
         ...existing,
         attempt: attempt + 1,
         claimedAt: now,
+        retainUntil: now + PERSONAL_CHAT_RETRY_MS,
         stagingClosed: false,
       },
     };
@@ -256,7 +273,11 @@ export function personalChatReceipt(
     }
     receipts[accountId] = {
       ...own,
-      [input.id]: { ...existing, finalization: input.finalization },
+      [input.id]: {
+        ...existing,
+        retainUntil: now + PERSONAL_CHAT_RETRY_MS,
+        finalization: input.finalization,
+      },
     };
     return result({ ok: true });
   }
@@ -295,6 +316,7 @@ export function personalChatReceipt(
     ...own,
     [input.id]: {
       startedAt: existing.startedAt,
+      retainUntil: now + PERSONAL_CHAT_RETRY_MS,
       fingerprint: existing.fingerprint,
       ...attemptField,
       status: input.text === undefined ? 'failed' : 'done',

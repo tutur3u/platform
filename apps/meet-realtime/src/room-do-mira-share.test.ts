@@ -223,55 +223,78 @@ test('sweeps expired chat on the alarm with no further requests', async () => {
   assert.equal(f.snapshot().miraShares?.[account]?.context, undefined);
 });
 
-test('removes a private staged answer when the room goes idle past its retry window', async () => {
-  const f = fixture();
-  const id = '00000000-0000-4000-8000-000000000008';
-  const fingerprint = 'a'.repeat(64);
-  assert.equal(
-    (
-      await f.call({
-        action: 'personal.begin',
-        id,
-        fingerprint,
-        startedAt: start,
-      })
-    ).status,
-    200
-  );
-  assert.equal(
-    (
-      await f.call({
-        action: 'personal.stage',
-        id,
-        fingerprint,
-        finalization: {
-          runId: '00000000-0000-4000-8000-000000000009',
-          status: 'succeeded',
-          actualCredits: 1,
-          usageSource: 'provider',
-          answer: 'private staged reply',
-        },
-      })
-    ).status,
-    200
-  );
-  const receiptKey = `personal-receipts:${account}`;
-  const receipts = f.values.get(receiptKey) as PersonalChatReceipts[string];
-  assert.equal(receipts[id]?.finalization?.status, 'succeeded');
-  assert.equal(f.snapshot().personalChatReceipts, undefined);
-  assert.ok(
-    f.deadline() !== null && f.deadline()! <= start + PERSONAL_CHAT_RETRY_MS
-  );
-  f.advance(PERSONAL_CHAT_RETRY_MS);
-  await f.alarm();
-  assert.equal(f.values.has(receiptKey), false);
-  assert.equal(
-    [...f.values.keys()].some((key) =>
-      key.startsWith('personal-receipt-expiry')
-    ),
-    false
-  );
-});
+for (const complete of [false, true]) {
+  const state = complete ? 'completed' : 'staged';
+  test(`retains a ${state} private answer using the server clock and prunes it on expiry`, async () => {
+    const f = fixture();
+    const id = '00000000-0000-4000-8000-000000000008';
+    const fingerprint = 'a'.repeat(64);
+    const begin = {
+      action: 'personal.begin',
+      id,
+      fingerprint,
+      startedAt: start - PERSONAL_CHAT_RETRY_MS + 1000,
+    };
+    const finalization = {
+      runId: '00000000-0000-4000-8000-000000000009',
+      status: 'succeeded',
+      actualCredits: 1,
+      usageSource: 'provider',
+      answer: 'private staged reply',
+    };
+    assert.equal((await f.call(begin)).status, 200);
+    f.advance(2000);
+    await f.alarm();
+    assert.equal(
+      (
+        await f.call({
+          action: 'personal.stage',
+          id,
+          fingerprint,
+          finalization,
+        })
+      ).status,
+      200
+    );
+    if (complete) {
+      f.advance(1000);
+      assert.equal(
+        (
+          await f.call({
+            action: 'personal.finish',
+            id,
+            text: finalization.answer,
+          })
+        ).status,
+        200
+      );
+    }
+    const receiptKey = `personal-receipts:${account}`;
+    const receipts = f.values.get(receiptKey) as PersonalChatReceipts[string];
+    const expiry = Date.now() + PERSONAL_CHAT_RETRY_MS;
+    assert.equal(receipts[id]?.retainUntil, expiry);
+    assert.equal(f.snapshot().personalChatReceipts, undefined);
+
+    f.advance(PERSONAL_CHAT_RETRY_MS - 1);
+    await f.alarm();
+    assert.equal(f.values.has(receiptKey), true);
+    assert.equal(f.deadline(), expiry);
+    assert.deepEqual(
+      (await f.call(begin)).body,
+      complete ? { text: finalization.answer } : { finalization }
+    );
+
+    f.advance(1);
+    await f.alarm();
+    assert.equal(f.values.has(receiptKey), false);
+    assert.equal(
+      [...f.values.keys()].some((key) =>
+        key.startsWith('personal-receipt-expiry')
+      ),
+      false
+    );
+  });
+}
 
 test('deletes an evicted person’s stored chat when the room cap is reached', async () => {
   let initial = seed();
