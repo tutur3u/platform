@@ -124,9 +124,17 @@ weak credential cannot be confirmed offline from a copied run. `list`
 reads authoritative status for the recorded identities and shows only the
 current operator's runs; pass `--all` to include runs from other operators.
 
+The teacher and the learner share one cohort: Upskii stamps the teacher's
+run label (`class-demo-` plus a hash of the teacher's id) on both, so the
+learner can use the teacher's class, lessons and progress under run
+confinement.
+
 Revoke handles each account independently. It first looks the account up and
-sends the permanent, idempotent revocation `DELETE` only when the lookup
-verifies and its email matches the run (`lookup: "matched"`). The `DELETE` is
+sends the permanent, idempotent revocation `DELETE` only when the server's
+lookup places the account in this run's cohort: its run label is the cohort
+of the run's teacher and its email is this run's address for the role
+(`lookup: "matched"`). Mixed or edited metadata therefore cannot disable a
+learner from another run. The `DELETE` is
 sent even when the account already reads as `disabled`, because a moderation
 ban also sets that flag. A lookup that fails, is refused, or does not verify
 sends no `DELETE`; the output reports `lookup: "unverified"` for that account
@@ -140,9 +148,12 @@ QA credential and session files are read only when they are owned by you and
 have no group or world permission bits (`0600` or stricter). Non-secret
 operator inputs (the `ttr external upskii settings update --file` payload and
 infra change packets) may be group- or world-readable, but never group- or
-world-writable. The settings payload is schema-validated as untrusted input:
-a JSON object with identifier keys (at most 64) and JSON values nested at
-most three levels.
+world-writable. The settings payload is untrusted input and is validated
+against the schema of the chosen `--section`: only the fields that section's
+Upskii endpoint reads, with their types, and no unknown keys. Any key or value
+that looks like a credential (private keys, JWTs, provider keys, bearer
+tokens, session cookies, long mixed-case key material) is refused without
+echoing it, before a request is built. `seats` has no update endpoint.
 
 Run-directory writes pin the verified directory with an open handle and
 re-verify it around each step. Node has no `openat`/`renameat`, so the

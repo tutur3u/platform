@@ -20,37 +20,135 @@ async function makeTempDir() {
 }
 
 describe('parseSettingsPayload', () => {
-  it('accepts identifier keys with bounded JSON values', () => {
-    const payload = {
-      displayName: 'Lan',
-      reminders: true,
-      limit: 3,
-      tags: ['a', 'b'],
-      tutor: { voice: { speed: 1.2 } },
-      cleared: null,
-    };
-    expect(parseSettingsPayload(payload, 'payload')).toEqual(payload);
+  it.each([
+    [
+      'tutor',
+      {
+        tone: 'warm',
+        responseLanguage: 'match_learner',
+        hintLevel: 'step',
+        teachingStyle: 'socratic',
+      },
+    ],
+    ['voice', { voice: 'Kore', pace: 'normal', language: 'vi' }],
+    ['voice', { reset: true }],
+    ['models', { task: 'tutor', connectionId: null }],
+    [
+      'assessment',
+      {
+        gradingStrictness: 'balanced',
+        feedbackStyle: 'guided',
+        rubricDefault: 'criteria',
+        expectedRevision: null,
+      },
+    ],
+    ['class', { classId: 'cls-1', title: 'Physics', keywordTags: ['a'] }],
+    ['class', { classId: 'cls-1', regenerateJoinCode: true }],
+    ['membership', { classId: 'cls-1', role: 'student', userId: 'user-1' }],
+    ['display', { hideVersionBadge: true }],
+    ['profile', { section: 'about', headline: 'Teacher', bio: 'Hello' }],
+    [
+      'profile',
+      {
+        section: 'section',
+        item: { type: 'link', title: 'Site', url: 'https://example.com' },
+      },
+    ],
+  ])('accepts a valid %s payload', (section, payload) => {
+    expect(parseSettingsPayload(payload, 'payload', section)).toEqual(payload);
   });
 
   it.each([
-    ['an array', [{ a: 1 }]],
-    ['a scalar', 'x'],
-    ['an empty object', {}],
-    ['a prototype key', JSON.parse('{"__proto__":{"admin":true}}')],
-    ['a constructor key', { constructor: 1 }],
-    ['a non-identifier key', { 'a b': 1 }],
-    ['a non-finite number', { a: Number.POSITIVE_INFINITY }],
-    ['an over-long string', { a: 'x'.repeat(4097) }],
+    ['an array', 'membership', [{ a: 1 }]],
+    ['a scalar', 'membership', 'x'],
+    ['an empty object', 'display', {}],
+    ['a prototype key', 'display', JSON.parse('{"__proto__":{"admin":true}}')],
+    ['a class instance', 'class', { classId: 'c', title: new Date(0) }],
+    ['nesting beyond three levels', 'class', { a: { b: { c: { d: 1 } } } }],
+    ['a non-finite number', 'profile', { section: 'section', a: Infinity }],
     [
-      'too many keys',
-      Object.fromEntries([...Array(65)].map((_, i) => ['k' + i, i])),
+      'an unknown key',
+      'tutor',
+      {
+        tone: 'warm',
+        responseLanguage: 'vi',
+        hintLevel: 'step',
+        teachingStyle: 'direct',
+        webhook: 'https://example.com',
+      },
     ],
-    ['nesting beyond three levels', { a: { b: { c: { d: 1 } } } }],
-    ['a class instance', { a: new Date(0) }],
-  ])('refuses %s', (_label, input) => {
-    expect(() => parseSettingsPayload(input, 'payload')).toThrow(
-      /JSON object of settings/u
+    ['a missing field', 'tutor', { tone: 'warm' }],
+    ['a wrong type', 'display', { hideVersionBadge: 'yes' }],
+    [
+      'an out-of-range enum',
+      'voice',
+      { voice: 'Robot', pace: 'normal', language: 'vi' },
+    ],
+    ['a profile section the endpoint lacks', 'profile', { section: 'billing' }],
+    [
+      'a class key the endpoint ignores',
+      'class',
+      { classId: 'c', ownerId: 'u' },
+    ],
+  ])('refuses %s', (_label, section, input) => {
+    expect(() => parseSettingsPayload(input, 'payload', section)).toThrow(
+      /settings/u
     );
+  });
+
+  it('refuses a section with no update endpoint', () => {
+    expect(() =>
+      parseSettingsPayload({ seats: 1 }, 'payload', 'seats')
+    ).toThrow(/no update endpoint/u);
+  });
+
+  const secrets = [
+    ['a private key', '-----BEGIN RSA PRIVATE KEY-----'],
+    ['a JWT', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln'],
+    ['a provider key', 'sk-proj-' + 'a1B2c3D4e5F6g7H8i9J0'],
+    ['a GitHub token', 'ghp_' + 'A'.repeat(36)],
+    ['an AWS key', 'AKIA' + 'ABCDEFGHIJKLMNOP'],
+    ['a Google key', 'AIza' + 'b'.repeat(35)],
+    ['a bearer header', 'Bearer abcdefghijklmnopqrstuvwxyz'],
+    ['a session cookie', 'upskii.session_token=abc'],
+    ['an assignment', 'api_key=abcdefgh12345'],
+    ['high-entropy key material', 'Zx9' + 'aB3cD4eF5gH6iJ7kL8mN9oP0qR1sT2u'],
+  ] as const;
+
+  it.each(secrets)(
+    'refuses %s in any value without echoing it',
+    (_label, secret) => {
+      const attempt = () =>
+        parseSettingsPayload(
+          { section: 'about', bio: 'note ' + secret },
+          'payload',
+          'profile'
+        );
+      expect(attempt).toThrow(/looks like a credential/u);
+      try {
+        attempt();
+      } catch (error) {
+        expect(String((error as Error).message)).not.toContain(secret);
+      }
+    }
+  );
+
+  it('refuses a credential-shaped key name and never echoes it', () => {
+    const key = 'ghp_' + 'A'.repeat(36);
+    expect(() =>
+      parseSettingsPayload({ [key]: true }, 'payload', 'display')
+    ).toThrow(/looks like a credential/u);
+  });
+
+  it('keeps ordinary prose, slugs and identifiers', () => {
+    for (const bio of [
+      'Teaching physics-and-chemistry-for-grade-ten-students-in-hanoi',
+      'Visit https://example.com/teachers/some-long-path-name-with-words',
+      '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f',
+    ])
+      expect(
+        parseSettingsPayload({ section: 'about', bio }, 'payload', 'profile')
+      ).toEqual({ section: 'about', bio });
   });
 });
 
@@ -94,7 +192,7 @@ describe('ttr external upskii settings update --file', () => {
     'refuses a group- or world-writable payload file before any request',
     async () => {
       const file = join(await makeTempDir(), 'settings.json');
-      await writeFile(file, JSON.stringify({ reminders: true }));
+      await writeFile(file, JSON.stringify({ hideVersionBadge: true }));
       await chmod(file, 0o664);
       const result = await execSettings(['--file', file]);
       expect(result.exitCode).not.toBeUndefined();
@@ -114,10 +212,39 @@ describe('ttr external upskii settings update --file', () => {
 
   it('applies a valid group-readable payload', async () => {
     const file = join(await makeTempDir(), 'settings.json');
-    await writeFile(file, JSON.stringify({ reminders: true }));
+    await writeFile(
+      file,
+      JSON.stringify({ classId: 'cls-1', role: 'student', userId: 'user-1' })
+    );
     await chmod(file, 0o644);
     const result = await execSettings(['--file', file]);
     expect(result.exitCode).toBeUndefined();
     expect(result.requests).toBeGreaterThan(0);
+  });
+
+  it('refuses a credential-bearing payload file before any request', async () => {
+    const file = join(await makeTempDir(), 'settings.json');
+    await writeFile(
+      file,
+      JSON.stringify({
+        classId: 'cls-1',
+        role: 'student',
+        userId: 'ghp_' + 'A'.repeat(36),
+      })
+    );
+    await chmod(file, 0o600);
+    const result = await execSettings(['--file', file]);
+    expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
+    expect(result.stderr).not.toContain('A'.repeat(36));
+    expect(result.requests).toBe(0);
+  });
+
+  it('refuses an object of another shape before any request', async () => {
+    const file = join(await makeTempDir(), 'settings.json');
+    await writeFile(file, JSON.stringify({ webhookUrl: 'https://x.test' }));
+    await chmod(file, 0o600);
+    const result = await execSettings(['--file', file]);
+    expect(result.stderr).toContain('INVALID_JSON_PAYLOAD');
+    expect(result.requests).toBe(0);
   });
 });

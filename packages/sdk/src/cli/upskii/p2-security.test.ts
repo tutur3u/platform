@@ -123,7 +123,11 @@ describe('ttr external upskii P2 credential and output screening', () => {
     const settingsFile = join(settingsDir, 'settings.json');
     await writeFile(
       settingsFile,
-      JSON.stringify({ webhookSecret: 'very-sensitive-file-value-9911' }),
+      JSON.stringify({
+        classId: 'very-sensitive-file-value-9911',
+        role: 'student',
+        userId: 'user-safe-1',
+      }),
       { mode: 0o600 }
     );
     const settingsPreview = await execCli(
@@ -142,7 +146,9 @@ describe('ttr external upskii P2 credential and output screening', () => {
       'very-sensitive-file-value-9911'
     );
     expect(JSON.parse(settingsPreview.stdout).preview.changes).toEqual([
-      { after: '[redacted]', field: 'webhookSecret' },
+      { after: '[redacted]', field: 'classId' },
+      { after: '[redacted]', field: 'role' },
+      { after: '[redacted]', field: 'userId' },
     ]);
 
     const settingsApplied = await execCli(
@@ -170,7 +176,9 @@ describe('ttr external upskii P2 credential and output screening', () => {
       'very-sensitive-file-value-9911'
     );
     expect(JSON.parse(settingsApplied.stdout).updatedFields).toEqual([
-      'webhookSecret',
+      'classId',
+      'role',
+      'userId',
     ]);
 
     const missingParentSession = await execCli(

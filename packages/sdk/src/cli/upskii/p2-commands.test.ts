@@ -191,7 +191,8 @@ describe('ttr external upskii P2 subfamilies', () => {
       deps
     );
     expect(unsupportedDisplay.exitCode).toBe(1);
-    expect(unsupportedDisplay.stderr).toContain('INVALID_DISPLAY_PREFERENCE');
+    expect(unsupportedDisplay.stderr).toContain('INVALID_JSON_PAYLOAD');
+    expect(unsupportedDisplay.stderr).toContain('compact');
     expect(calls).toHaveLength(0);
 
     const applied = await execCli(
@@ -206,7 +207,7 @@ describe('ttr external upskii P2 subfamilies', () => {
     expect(calls[0]?.body).toEqual({ hideVersionBadge: true });
 
     const prodNoReason = await execCli(
-      'settings update --key locale --value vi --env prod --yes --json',
+      'settings update --section display --key hideVersionBadge --value true --env prod --yes --json',
       deps
     );
     expect(prodNoReason.exitCode).toBe(6);

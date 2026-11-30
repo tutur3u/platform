@@ -99,7 +99,8 @@ function renderRecordTable(
 }
 
 async function resolveSettingsPayload(
-  flags: Record<string, FlagValue>
+  flags: Record<string, FlagValue>,
+  section: string
 ): Promise<Record<string, unknown>> {
   const jsonPayload = getFlag(flags, 'json-payload');
   const filePath = getFlag(flags, 'file');
@@ -113,13 +114,14 @@ async function resolveSettingsPayload(
     const loaded = await readPrivateJsonFile(filePath, 'settings payload', {
       allowSharedMode: true,
     });
-    return parseSettingsPayload(loaded, 'Settings payload file');
+    return parseSettingsPayload(loaded, 'Settings payload file', section);
   }
 
   if (jsonPayload) {
     return parseSettingsPayload(
       parsePlainObjectJson(jsonPayload, '--json-payload'),
-      '--json-payload'
+      '--json-payload',
+      section
     );
   }
 
@@ -133,7 +135,8 @@ async function resolveSettingsPayload(
     }
     return parseSettingsPayload(
       { [key]: parseScalarValue(rawValue) },
-      '--key/--value'
+      '--key/--value',
+      section
     );
   }
 
@@ -157,27 +160,6 @@ export function upskiiWorkspacesHelp(): string {
     '',
     'Mutations preview a diff unless --yes is passed (and --dry-run always previews).',
   ].join('\n');
-}
-
-const VALID_DISPLAY_PREFERENCE_KEYS = new Set([
-  'hideVersionBadge',
-  'marketplaceEnabled',
-  'slideStudioEnabled',
-]);
-
-function validateDisplayPreferencePayload(
-  payload: Record<string, unknown>
-): void {
-  for (const [key, value] of Object.entries(payload)) {
-    if (!VALID_DISPLAY_PREFERENCE_KEYS.has(key) || typeof value !== 'boolean') {
-      throw new CliError({
-        code: 'INVALID_DISPLAY_PREFERENCE',
-        exitCode: CLI_EXIT.usage,
-        hint: `Supported boolean display preferences: ${[...VALID_DISPLAY_PREFERENCE_KEYS].join(', ')}.`,
-        message: `Unsupported display preference "${key}" or non-boolean value.`,
-      });
-    }
-  }
 }
 
 export function upskiiSettingsHelp(): string {
@@ -464,7 +446,7 @@ export async function runUpskiiSettingsCommand(
   if (action === 'update' || action === 'set') {
     const section =
       validateSettingsSection(getFlag(flags, 'section')) ?? 'membership';
-    const payload = await resolveSettingsPayload(flags);
+    const payload = await resolveSettingsPayload(flags, section);
     const keys = Object.keys(payload);
     if (keys.length === 0) {
       throw new CliError({
@@ -472,9 +454,6 @@ export async function runUpskiiSettingsCommand(
         exitCode: CLI_EXIT.usage,
         message: 'Settings update payload must include at least one field.',
       });
-    }
-    if (section === 'display') {
-      validateDisplayPreferencePayload(payload);
     }
 
     const gate = await requireMutationGate({

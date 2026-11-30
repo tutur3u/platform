@@ -343,7 +343,7 @@ describe('ttr external upskii live-route contracts', () => {
     for (const cmd of [
       'settings preferences --env prod --json',
       'settings get --section assessment --env prod --json',
-      'settings update --section assessment --key enabled --value true --env prod --reason test --yes --json',
+      'settings update --section assessment --json-payload {"gradingStrictness":"strict","feedbackStyle":"brief","rubricDefault":"criteria","expectedRevision":null} --env prod --reason test --yes --json',
       'settings update --section display --key hideVersionBadge --value true --env prod --reason test --yes --json',
       'tutor sessions list --env prod --json',
       'link status --env prod --json',
