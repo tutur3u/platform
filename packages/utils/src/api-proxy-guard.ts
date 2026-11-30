@@ -101,6 +101,7 @@ export type GuardOptions = {
   routePolicies?: ProxyRoutePolicy[];
   skipContentValidation?: boolean;
   maxPayloadBytes?: number;
+  rateLimitBeforeBody?: boolean;
   trustedBypassRules?: TrustedProxyBypassRule[];
   /** App-token `target_app` values that may supply the session rate-limit actor. */
   sessionActorTargetApps?: readonly string[];
@@ -605,14 +606,9 @@ export function hasSupabaseSessionCookie(req: NextRequest): boolean {
 }
 
 export function hasAuthenticatedApiSession(req: NextRequest): boolean {
-  if (
-    hasAuthenticatedBearerToken(req.headers) ||
-    hasSupabaseSessionCookie(req)
-  ) {
-    return true;
-  }
-
-  return false;
+  return (
+    hasAuthenticatedBearerToken(req.headers) || hasSupabaseSessionCookie(req)
+  );
 }
 
 /**
@@ -909,9 +905,11 @@ export async function guardApiProxyRequest(
   // Rate limits key either verified actor; offline admission keys a session
   // partition on the Bearer credential, so only a Bearer actor may open it.
   const authenticatedActor: string | null = bearerActor ?? sessionActor;
-  const payloadResponse = await guardApiProxyBody(req, options.maxPayloadBytes);
-  if (payloadResponse)
-    return guardRejection(req, payloadResponse, 'proxy-payload-too-large');
+  const { rateLimitBeforeBody, maxPayloadBytes } = options;
+  const checkPayload = () => guardApiProxyBody(req, maxPayloadBytes);
+  const earlyPayload = rateLimitBeforeBody ? null : await checkPayload();
+  if (earlyPayload)
+    return guardRejection(req, earlyPayload, 'proxy-payload-too-large');
 
   const routePolicies = [
     ...(options.additionalRoutePolicies ?? []),
@@ -961,10 +959,8 @@ export async function guardApiProxyRequest(
               )
             : false);
 
-        if (hasTemporaryRelief) {
-          // Keep processing: appeal submissions and matching temporary relief
-          // still go through the route limiter below.
-        } else {
+        // Appeal submissions and matching temporary relief still use the limiter.
+        if (!hasTemporaryRelief) {
           const retryAfter = Math.max(
             1,
             Math.ceil((blockInfo.expiresAt.getTime() - Date.now()) / 1000)
@@ -1078,6 +1074,10 @@ export async function guardApiProxyRequest(
       if (rejection) return rejection;
     }
   }
+
+  const latePayload = rateLimitBeforeBody ? await checkPayload() : null;
+  if (latePayload)
+    return guardRejection(req, latePayload, 'proxy-payload-too-large');
 
   const offlineResponse = await guardOfflineDownloadRequest(req, {
     verifiedActor: bearerActor,

@@ -1,10 +1,12 @@
 import { match } from '@formatjs/intl-localematcher';
 import { MEET_AUDIO_REQUEST_MAX_BYTES } from '@tuturuuu/ai/meetings/audio-contract';
 import {
+  APP_SESSION_COOKIE_NAME,
   clearSupabaseAuthCookies,
   getAppSessionClaimsFromRequest,
   hasSupportedSupabaseAuthCookie,
   hasWebAppSessionTokenFromRequest,
+  WEB_APP_SESSION_COOKIE_NAME,
 } from '@tuturuuu/auth/app-session';
 import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
 import {
@@ -26,6 +28,7 @@ import {
 import { MEET_CANONICAL_ORIGIN } from '@tuturuuu/utils/meet-url';
 import { resolveMeetGuestRateLimitActor } from '@tuturuuu/meet-core/features/call/lib/guest-rate-limit-actor';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { isAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
 import { isTrustedMeetSelfOutboxRequest } from '@tuturuuu/utils/realtime-service-ticket';
 import Negotiator from 'negotiator';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -67,12 +70,15 @@ const EVENT_ROOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const MEET_AI_CHUNKS_PATH = /^\/api\/meet-ai\/[^/]+\/[^/]+\/chunks$/u;
 
 function meetAiAudioProxyPayloadLimit(req: NextRequest): number | undefined {
-  // The bridge exposes the pathname without the mount base, just like Next.
   if (
-    req.method === 'POST' &&
-    MEET_AI_CHUNKS_PATH.test(req.nextUrl.pathname) &&
     (req.headers.get('x-meet-audio-batch') === '1' ||
-      req.nextUrl.searchParams.get('audioBatch') === '1')
+      req.nextUrl.searchParams.get('audioBatch') === '1') &&
+    (req.headers.get('authorization') ||
+      hasSupportedSupabaseAuthCookie(req) ||
+      isAppCoordinationToken(req.cookies.get(APP_SESSION_COOKIE_NAME)?.value) ||
+      isAppCoordinationToken(
+        req.cookies.get(WEB_APP_SESSION_COOKIE_NAME)?.value
+      ))
   ) {
     return MEET_AUDIO_REQUEST_MAX_BYTES;
   }
@@ -272,6 +278,12 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
         status: 403,
         headers: LEGACY_MEET_AI_API_HEADERS,
       });
+    // The bridge exposes the pathname without the mount base, just like Next.
+    const isMeetAiChunksUpload =
+      req.method === 'POST' && MEET_AI_CHUNKS_PATH.test(req.nextUrl.pathname);
+    const maxPayloadBytes = isMeetAiChunksUpload
+      ? meetAiAudioProxyPayloadLimit(req)
+      : undefined;
     const isLocalAuthApi = req.nextUrl.pathname.startsWith(
       LOCAL_AUTH_API_PREFIX
     );
@@ -304,7 +316,8 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
     const guardResponse = await guardApiProxyRequest(req, {
       prefixBase: 'proxy:meet:api',
-      maxPayloadBytes: meetAiAudioProxyPayloadLimit(req),
+      maxPayloadBytes,
+      rateLimitBeforeBody: isMeetAiChunksUpload,
       // The web app session is the shared-origin platform session.
       sessionActorTargetApps: ['meet', 'web'],
       // A verified guest cookie gives that guest its own bounded budget.
