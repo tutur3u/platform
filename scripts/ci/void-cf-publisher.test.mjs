@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   assign,
   cfCommand,
+  cfFailure,
   publish,
   readBack,
   servingVersion,
@@ -354,6 +355,54 @@ test('publish uploads without traffic and proves the version', () => {
   } finally {
     rmSync(build, { recursive: true, force: true });
   }
+});
+
+test('publish surfaces cf stdout from a failed upload, redacted', () => {
+  const build = buildDir('live-v1');
+  const token = 'cf-test-token-value-0123456789';
+  try {
+    const deps = fakeCf({ serving: V1, live: live() });
+    const fake = deps.exec;
+    deps.env = { CLOUDFLARE_API_TOKEN: token };
+    deps.exec = (bin, args, options) => {
+      if (args.join(' ').includes('workers versions create'))
+        throw Object.assign(new Error('Command failed: cf'), {
+          status: 1,
+          stdout: `${'progress\n'.repeat(2000)}✘ binding FLAG clashes [code: 10053]\nsent ${token}\n`,
+          stderr: '',
+        });
+      return fake(bin, args, options);
+    };
+    assert.throws(
+      () => publish({ build, worker: 'app', message: 'sha' }, deps),
+      (error) => {
+        assert.match(error.message, /^cf workers versions create failed \(1\)/);
+        assert.match(error.message, /--- cf stdout ---/);
+        assert.match(error.message, /binding FLAG clashes \[code: 10053\]/);
+        assert.match(error.message, /sent \[REDACTED\]/);
+        assert.ok(!error.message.includes(token));
+        assert.ok(error.message.length < 4096 + 200);
+        return true;
+      }
+    );
+  } finally {
+    rmSync(build, { recursive: true, force: true });
+  }
+});
+
+test('cfFailure keeps stderr, stdout and status for retry checks', () => {
+  const error = cfFailure(
+    ['workers', 'versions', 'get', V2, '--worker-id', 'app'],
+    { status: 1, stderr: '404 Not Found [10007]\n', stdout: 'detail\n' },
+    {}
+  );
+  assert.equal(
+    error.message,
+    `cf workers versions get failed (1)\n--- cf stderr ---\n404 Not Found [10007]\n--- cf stdout ---\ndetail`
+  );
+  assert.equal(error.status, 1);
+  assert.match(error.stderr, /10007/);
+  assert.equal(error.stdout, 'detail');
 });
 
 test('publish refuses a pending tag migration before uploading', () => {

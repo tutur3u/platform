@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCfVersionId, VERSION_ID } from './cf-build-output-publisher.mjs';
+import { redact } from './production-migration-only.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 import { assertScriptObservability } from './wave1-native-profile.mjs';
 
@@ -37,16 +38,53 @@ export function cfCommand(env = process.env, packagePath = wave1CfPackagePath) {
   return [process.execPath, [bin]];
 }
 
+const CF_OUTPUT_TAIL = 4096;
+
+/**
+ * A failed cf call as an error carrying cf's own diagnostics: the exit
+ * status plus the redacted tails of stderr and stdout (cf reports many API
+ * errors on stdout only). Credential-named environment values are removed
+ * before the tail is cut, so no secret survives a split at the boundary.
+ */
+export function cfFailure(args, error, env = process.env) {
+  const clean = (text) => redact(text, [env]);
+  const tail = (text) => {
+    const safe = clean(text).trimEnd();
+    return safe.length > CF_OUTPUT_TAIL
+      ? `…${safe.slice(-CF_OUTPUT_TAIL)}`
+      : safe;
+  };
+  const stderr = tail(error?.stderr ?? '');
+  const stdout = tail(error?.stdout ?? '');
+  const exit =
+    error?.status ?? error?.signal ?? error?.code ?? 'unknown status';
+  const command = args.filter((arg) => !arg.startsWith('-')).slice(0, 3);
+  const lines = [`cf ${command.join(' ')} failed (${exit})`];
+  if (stderr) lines.push('--- cf stderr ---', stderr);
+  if (stdout) lines.push('--- cf stdout ---', stdout);
+  if (!stderr && !stdout && error?.message)
+    lines.push(tail(String(error.message)));
+  return Object.assign(new Error(lines.join('\n')), {
+    status: error?.status,
+    stderr,
+    stdout,
+  });
+}
+
 function cf(args, { cwd, exec = execFileSync, env = process.env } = {}) {
   const [command, prefix] = exec === execFileSync ? cfCommand(env) : ['cf', []];
-  return exec(command, [...prefix, ...args], {
-    cwd,
-    env: { ...env, CF_SEND_TELEMETRY: 'false' },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    maxBuffer: 16 * 1024 * 1024,
-    timeout: 600000,
-  });
+  try {
+    return exec(command, [...prefix, ...args], {
+      cwd,
+      env: { ...env, CF_SEND_TELEMETRY: 'false' },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: 600000,
+    });
+  } catch (error) {
+    throw cfFailure(args, error, env);
+  }
 }
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
