@@ -4013,6 +4013,7 @@
     "apps/meet/package.json": 1,
     "apps/parley/package.json": 1,
     "apps/tanstack-web/package.json": 1,
-    "scripts/ci/meet-release-operations.sh": 1
+    "scripts/ci/meet-release-operations.sh": 1,
+    "scripts/ci/web-vinext-hosted-provider.mjs": 1
   }
 }
