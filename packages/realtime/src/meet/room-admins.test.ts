@@ -166,6 +166,11 @@ describe('room admins', () => {
     expect(
       isMeetRoomAdmin({ role: 'speaker', guest: true, roomAdmin: true })
     ).toBe(false);
+    // Not even a token that claims the host role.
+    expect(isMeetRoomAdmin({ role: 'host', guest: true })).toBe(false);
+    expect(isMeetRoomAdmin({ role: 'host', participantKind: 'guest' })).toBe(
+      false
+    );
   });
 
   it('keeps an assigned admin across a rejoin of the same account', () => {

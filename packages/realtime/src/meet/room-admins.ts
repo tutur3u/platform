@@ -28,8 +28,9 @@ type RoomAdminActor = {
  * all check this.
  */
 export function isMeetRoomAdmin(actor: RoomAdminActor) {
-  if (actor.role === 'host') return true;
+  // Checked first: no guest token is a room admin, whatever role it claims.
   if (isGuestActor(actor)) return false;
+  if (actor.role === 'host') return true;
   return !!actor.roomAdmin || !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
 }
 
