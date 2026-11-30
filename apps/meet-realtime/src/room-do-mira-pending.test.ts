@@ -10,7 +10,9 @@ import {
   admit,
   alice,
   host,
+  ok,
   env as selfEnv,
+  svc,
   tokenOf,
   transcriptChoice,
 } from '../../../packages/realtime/src/meet/room-self-capture.fixtures';
@@ -24,7 +26,15 @@ afterEach(() => setSystemTime());
 function seed() {
   let state: RoomServiceState = createMeetRoomSnapshot();
   for (const id of [host, alice]) state = admit(state, id);
-  return acceptMira(state, host, 1, Date.now() - 60_000);
+  const now = Date.now();
+  return ok(
+    svc(
+      acceptMira(state, host, 1, now - 60_000),
+      host,
+      { action: 'transcript.mode.set', mode: 'room' },
+      now
+    )
+  );
 }
 
 function fixture(initial: RoomServiceState) {
