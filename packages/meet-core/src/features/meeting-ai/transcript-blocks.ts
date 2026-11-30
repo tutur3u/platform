@@ -103,7 +103,12 @@ export function transcriptBlocks(chunks: MeetAiChunk[]): TranscriptBlock[] {
     if (noise) {
       // Consecutive markers of one kind collapse into one row, whoever's
       // microphone produced them.
-      if (last?.type === 'noise' && last.noise === noise) {
+      // A run ends where time goes back, as when a new session starts.
+      if (
+        last?.type === 'noise' &&
+        last.noise === noise &&
+        line.startSeconds >= last.toSeconds
+      ) {
         last.toSeconds = Math.max(last.toSeconds, line.startSeconds);
         last.count++;
       } else

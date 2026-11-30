@@ -6,6 +6,14 @@
  */
 export type TranscriptNoiseKind = 'silence' | 'music' | 'inaudible' | 'overlap';
 
+/** Mixed markers read as the most specific kind present. */
+const rank: Record<TranscriptNoiseKind, number> = {
+  music: 3,
+  overlap: 2,
+  inaudible: 1,
+  silence: 0,
+};
+
 const patterns: [TranscriptNoiseKind, RegExp][] = [
   [
     'silence',
@@ -33,8 +41,10 @@ const patterns: [TranscriptNoiseKind, RegExp][] = [
 export function transcriptNoiseKind(
   text: string | null | undefined
 ): TranscriptNoiseKind | null {
-  const markers = text?.trim().match(/^(?:[[(][^\])]{1,60}[\])]\s*)+$/u)
-    ? text.trim().match(/[[(]([^\])]{1,60})[\])]/gu)
+  // Models may write Vietnamese in decomposed form; match composed text.
+  const source = text?.normalize('NFC').trim() ?? '';
+  const markers = /^(?:[[(][^\])]{1,60}[\])]\s*)+$/u.test(source)
+    ? source.match(/[[(]([^\])]{1,60})[\])]/gu)
     : null;
   if (!markers?.length) return null;
   let kind: TranscriptNoiseKind | null = null;
@@ -46,8 +56,7 @@ export function transcriptNoiseKind(
       .replace(/[.!…]+$/u, '');
     const match = patterns.find(([, pattern]) => pattern.test(body));
     if (!match) return null;
-    // Mixed markers read as the first one; silence never hides music.
-    kind ??= match[0];
+    if (kind === null || rank[match[0]] > rank[kind]) kind = match[0];
   }
   return kind;
 }

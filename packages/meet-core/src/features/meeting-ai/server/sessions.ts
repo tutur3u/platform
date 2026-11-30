@@ -1,8 +1,6 @@
-import { isTranscriptNoise } from '@tuturuuu/ai/meetings/transcript-noise';
 import {
   formatTranscriptChunk,
-  hasErasedTranscript,
-  readTranscriptSegments,
+  hasTranscriptSpeech,
   resolveTranscriptActionOwners,
 } from '@tuturuuu/ai/meetings/transcript';
 import { MEETING_APP } from '../../../runtime';
@@ -245,19 +243,7 @@ export async function changeMeetAi(
       parsed.data.expectedChunks !== chunks.length ||
       chunks.some((chunk) => chunk.status !== 'completed');
     // Metadata and missing-audio warnings are not saved speech to bill for.
-    const hasSavedSpeech = chunks.some((chunk) => {
-      const segments = readTranscriptSegments(chunk.usage);
-      return segments.length
-        ? segments.some(
-            (segment) =>
-              !('erased' in segment) &&
-              Boolean(segment.transcript.trim()) &&
-              !isTranscriptNoise(segment.transcript)
-          )
-        : !hasErasedTranscript(chunk.usage) &&
-            Boolean(chunk.transcript?.trim()) &&
-            !isTranscriptNoise(chunk.transcript);
-    });
+    const hasSavedSpeech = chunks.some(hasTranscriptSpeech);
     const transcript =
       (incomplete
         ? '[This transcript is incomplete. Audio was lost or capture was interrupted.]\n'

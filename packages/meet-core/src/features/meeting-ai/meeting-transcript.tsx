@@ -89,6 +89,8 @@ function NoiseRow({ block }: { block: TranscriptNoiseBlock }) {
   return (
     <p
       data-testid="transcript-noise"
+      // A growing run is not news; speech lines carry the live updates.
+      aria-live="off"
       className={cn(row, 'items-center text-muted-foreground text-xs')}
     >
       <time className="tabular-nums">{from}</time>
@@ -96,7 +98,9 @@ function NoiseRow({ block }: { block: TranscriptNoiseBlock }) {
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">
           {t(`noise_${block.noise}`)}
-          {block.count > 1 && from !== to ? ` · ${from}–${to}` : ''}
+          {block.count > 1 && from !== to
+            ? ` · ${t('noise_until', { time: to })}`
+            : ''}
         </span>
       </span>
     </p>
@@ -130,7 +134,8 @@ export function MeetingTranscript({
   const blocks = showNoise
     ? all
     : all.filter((block) => block.type === 'speech');
-  const lines = all.reduce(
+  // Hidden noise rows never count as unseen lines.
+  const lines = blocks.reduce(
     (sum, block) => sum + (block.type === 'speech' ? block.lines.length : 1),
     0
   );
@@ -163,7 +168,6 @@ export function MeetingTranscript({
               size="xs"
               variant="ghost"
               className="group/noise"
-              aria-pressed={!showNoise}
               onClick={() => setShowNoise((value) => !value)}
             >
               <VolumeX

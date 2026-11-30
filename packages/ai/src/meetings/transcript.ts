@@ -139,3 +139,24 @@ export function resolveTranscriptActionOwners<
     owner: item.ownerId ? (roster.get(item.ownerId) ?? null) : null,
   }));
 }
+
+/**
+ * True when a saved chunk holds words worth notes: not erased, not blank
+ * and not only a no-speech, music, inaudible or overlap marker.
+ */
+export function hasTranscriptSpeech(chunk: {
+  transcript: string | null;
+  usage: unknown;
+}) {
+  const segments = readTranscriptSegments(chunk.usage);
+  return segments.length
+    ? segments.some(
+        (segment) =>
+          !('erased' in segment) &&
+          Boolean(segment.transcript.trim()) &&
+          !isTranscriptNoise(segment.transcript)
+      )
+    : !hasErasedTranscript(chunk.usage) &&
+        Boolean(chunk.transcript?.trim()) &&
+        !isTranscriptNoise(chunk.transcript);
+}

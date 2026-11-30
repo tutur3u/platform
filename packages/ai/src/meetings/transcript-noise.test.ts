@@ -15,6 +15,9 @@ describe('transcriptNoiseKind', () => {
     ['[crosstalk]', 'overlap'],
     ['[Nói chồng lên nhau]', 'overlap'],
     ['[Music] [No audible speech]', 'music'],
+    ['[No audible speech] [Music]', 'music'],
+    ['[inaudible] [crosstalk]', 'overlap'],
+    ['[Không có lời nói nghe được]'.normalize('NFD'), 'silence'],
   ])('reads %s as %s', (text, kind) => {
     expect(transcriptNoiseKind(text)).toBe(kind);
   });

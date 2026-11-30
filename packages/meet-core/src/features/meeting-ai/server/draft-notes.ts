@@ -1,8 +1,6 @@
-import { isTranscriptNoise } from '@tuturuuu/ai/meetings/transcript-noise';
 import {
   formatTranscriptChunk,
-  hasErasedTranscript,
-  readTranscriptSegments,
+  hasTranscriptSpeech,
   resolveTranscriptActionOwners,
 } from '@tuturuuu/ai/meetings/transcript';
 import 'server-only';
@@ -31,20 +29,6 @@ export type MeetAiDraft = {
   notices?: string[];
   providerWarning?: MeetAiRefusal;
 };
-
-function hasSpeech(chunk: Chunk) {
-  const segments = readTranscriptSegments(chunk.usage);
-  return segments.length
-    ? segments.some(
-        (segment) =>
-          !('erased' in segment) &&
-          Boolean(segment.transcript.trim()) &&
-          !isTranscriptNoise(segment.transcript)
-      )
-    : !hasErasedTranscript(chunk.usage) &&
-        Boolean(chunk.transcript?.trim()) &&
-        !isTranscriptNoise(chunk.transcript);
-}
 
 /**
  * Live notes for the host's running session, from the transcript saved so
@@ -89,7 +73,7 @@ export async function draftMeetAiNotes(input: {
     .range(0, 1080);
   if (chunkError) throw new MeetAiError(500, 'Transcript lookup failed');
   const chunks = (data ?? []) as unknown as Chunk[];
-  if (!chunks.some(hasSpeech))
+  if (!chunks.some(hasTranscriptSpeech))
     return { sessionId, basedOnChunks: chunks.length, notes: null };
   const transcript = [...chunks]
     .sort(

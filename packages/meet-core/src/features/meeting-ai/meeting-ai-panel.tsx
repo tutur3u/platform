@@ -82,7 +82,12 @@ export function MeetingAiPanel({
       // The dialog names its own failure; a refused start keeps its reason.
       onEnabled: () =>
         start().catch((error: unknown) => {
-          showMeetingAiFailure(t, error, roomMira);
+          // The dialog has turned Mira on, so the refusal is not about it.
+          showMeetingAiFailure(
+            t,
+            error,
+            roomMira ? { ...roomMira, on: true } : undefined
+          );
           throw error;
         }),
     });

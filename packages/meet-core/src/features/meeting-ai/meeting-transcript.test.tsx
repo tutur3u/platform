@@ -155,7 +155,9 @@ it('collapses repeated no-speech chunks into one quiet row that can be hidden', 
   const ai = messages.meet.ai;
   const rows = screen.getAllByTestId('transcript-noise');
   expect(rows).toHaveLength(1);
-  expect(rows[0]?.textContent).toContain(`${ai.noise_silence} · 0:21–0:51`);
+  expect(rows[0]?.textContent).toBe(
+    `0:21${ai.noise_silence} · ${ai.noise_until.replace('{time}', '0:51')}`
+  );
   expect(screen.queryByText('[Không có lời nói nghe được]')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: ai.noise_hide }));
   expect(screen.queryByTestId('transcript-noise')).toBeNull();

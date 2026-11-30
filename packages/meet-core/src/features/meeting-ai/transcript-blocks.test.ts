@@ -109,3 +109,20 @@ it('keeps speech that mentions a marker and pending or failed lines', () => {
     null,
   ]);
 });
+
+it('starts a new noise row where a new session restarts the clock', () => {
+  const silent = '[No audible speech]';
+  const blocks = transcriptBlocks([
+    chunk('a', 0, [say(null, 40, silent)]),
+    chunk('b', 1, [say(null, 50, silent)]),
+    chunk('restart', 0, [say(null, 0, silent)]),
+  ]);
+  expect(
+    blocks.map((block) =>
+      block.type === 'noise' ? [block.fromSeconds, block.toSeconds] : null
+    )
+  ).toEqual([
+    [40, 50],
+    [0, 0],
+  ]);
+});

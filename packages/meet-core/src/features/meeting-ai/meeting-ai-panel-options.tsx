@@ -37,7 +37,7 @@ export function MeetingAiPanelOptions({
           />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent align="end" className="w-[min(20rem,calc(100vw-2rem))]">
         <div className="grid gap-4">
           {settings ? <div className="grid gap-3">{settings}</div> : null}
           <section
