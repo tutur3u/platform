@@ -25478,6 +25478,19 @@
       "title": "Không lấy được trạng thái pull request",
       "no_token": "Ứng dụng admin chưa có GITHUB_TOKEN, nên trạng thái dùng theo kế hoạch đã soạn.",
       "request_failed": "GitHub không phản hồi. Trạng thái dùng theo kế hoạch đã soạn cho đến lần làm mới sau."
+    },
+    "analytics": {
+      "throughput": "Giao mỗi tuần",
+      "cycle_time": "Thời gian chu kỳ trung vị",
+      "shipped_total": "{count} trong {weeks} tuần",
+      "median_overall": "{days} ngày tổng thể",
+      "no_merges": "Chưa có lần gộp",
+      "bar_tooltip": "Tuần {week}: giao {count} hạng mục",
+      "line_tooltip": "Tuần {week}: trung vị {days} ngày trên {count} pull request",
+      "days_unit": " ngày",
+      "days_value": "{days} ngày",
+      "week": "Tuần",
+      "show_table": "Hiện bảng"
     }
   }
 }

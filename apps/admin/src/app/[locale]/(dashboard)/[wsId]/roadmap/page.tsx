@@ -8,6 +8,7 @@ import { connection } from 'next/server';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatUtcTime } from '@/lib/fleet/format';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
+import { buildRoadmapAnalytics } from '@/lib/roadmap-admin/analytics';
 import {
   filterRows,
   parseRoadmapFilter,
@@ -17,6 +18,7 @@ import {
 import { getRoadmapAdminView } from '@/lib/roadmap-admin/roadmap-admin.server';
 import { enforceInfrastructureRootWorkspace } from '../enforce-infrastructure-root';
 import type { ProductionTranslator } from '../production/production-summary';
+import { RoadmapAnalyticsCharts } from './roadmap-analytics';
 import { RoadmapTrack } from './roadmap-track';
 
 export const metadata: Metadata = {
@@ -66,6 +68,10 @@ export default async function RoadmapAdminPage({
       : entry === 'attention'
         ? view.attention
         : view.totals[entry];
+  const analytics = buildRoadmapAnalytics(
+    view.tracks.flatMap((track) => track.rows),
+    new Date(generatedAt)
+  );
   const tracks = view.tracks
     .map((track) => ({ ...track, rows: filterRows(track.rows, filter) }))
     .filter((track) => track.rows.length > 0);
@@ -145,6 +151,8 @@ export default async function RoadmapAdminPage({
           value={view.shippedLast7Days}
         />
       </div>
+
+      <RoadmapAnalyticsCharts analytics={analytics} locale={locale} t={t} />
 
       <nav aria-label={t('filter_label')} className="flex flex-wrap gap-2">
         {ROADMAP_FILTERS.map((entry) => (

@@ -25478,6 +25478,19 @@
       "title": "Pull request state is unavailable",
       "no_token": "GITHUB_TOKEN is not set for the admin app, so statuses fall back to the curated plan.",
       "request_failed": "GitHub did not answer. Statuses fall back to the curated plan until the next refresh."
+    },
+    "analytics": {
+      "throughput": "Shipped per week",
+      "cycle_time": "Median cycle time",
+      "shipped_total": "{count} in {weeks} weeks",
+      "median_overall": "{days} d overall",
+      "no_merges": "No merges yet",
+      "bar_tooltip": "Week of {week}: {count, plural, one {# deliverable} other {# deliverables}} shipped",
+      "line_tooltip": "Week of {week}: median {days} d across {count, plural, one {# pull request} other {# pull requests}}",
+      "days_unit": "d",
+      "days_value": "{days} d",
+      "week": "Week",
+      "show_table": "Show table"
     }
   }
 }
