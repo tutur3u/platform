@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+export const MEET_APPROVAL_MAX_AGE_MS = 30 * 60_000;
 
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 const keyPath = 'scripts/ci/meet-release-authority.pem';
@@ -114,9 +116,50 @@ export function approvedOverride(
       approval.attempt === expected.attempt &&
       Number.isSafeInteger(approval.expires) &&
       approval.expires > now &&
-      approval.expires <= now + 30 * 60_000 &&
+      approval.expires <= now + MEET_APPROVAL_MAX_AGE_MS &&
+      (expected.expires === undefined ||
+        approval.expires === expected.expires) &&
       /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(approval.version),
     'Meet release approval does not match this artifact, run or validity window'
   );
   return approval.version;
+}
+
+export function verifyReleaseTuple(token, prepared, context, options) {
+  assert.ok(token, 'Missing Meet release approval');
+  assert.ok(
+    prepared?.worker === 'tuturuuu-meet' &&
+      prepared.source === context.source &&
+      prepared.run === context.run &&
+      prepared.attempt === context.attempt &&
+      Number.isSafeInteger(prepared.expires),
+    'Meet approval tuple does not match this workflow run'
+  );
+  const version = approvedOverride(token, prepared, options);
+  assert.ok(
+    version === prepared.version,
+    'Meet approval does not match the serving version'
+  );
+  return version;
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  try {
+    assert.equal(process.argv[2], 'verify-tuple');
+    verifyReleaseTuple(
+      process.env.MEET_SCRIPT_API_APPROVAL,
+      JSON.parse(process.env.MEET_APPROVAL_PREFLIGHT ?? 'null'),
+      {
+        source: process.env.SOURCE_SHA,
+        run: process.env.GITHUB_RUN_ID,
+        attempt: process.env.GITHUB_RUN_ATTEMPT,
+      }
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

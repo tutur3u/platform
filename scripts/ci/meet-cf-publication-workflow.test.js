@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const test = require('node:test');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
@@ -8,6 +10,16 @@ const step = (job, name) => {
   assert.equal(matches.length, 1, `unique step: ${name}`);
   return matches[0];
 };
+
+const outputBuilder = readFileSync(
+  join(__dirname, 'meet-frontend-release-output.sh'),
+  'utf8'
+);
+const verifyApproval = 'Verify Meet release approval before writes';
+const frontendOutput = () => ({
+  ...step('deploy', verifyApproval),
+  run: outputBuilder,
+});
 
 test('Meet publishes the sealed frontend through the cf Void publisher', () => {
   const publish = step('deploy', 'Deploy the verified frontend');
@@ -31,7 +43,7 @@ test('Meet publishes the sealed frontend through the cf Void publisher', () => {
 });
 
 test('every Meet release carries the shared-origin repository variables', () => {
-  const publish = step('deploy', 'Deploy the verified frontend');
+  const publish = frontendOutput();
   assert.equal(
     publish.env.TTR_ONE_ORIGIN_MEET,
     "${{ vars.TTR_ONE_ORIGIN_MEET || 'off' }}"
@@ -55,7 +67,7 @@ test('every Meet release carries the shared-origin repository variables', () => 
 });
 
 test('every Meet frontend release carries the declared MEET_UX_V2 flag', () => {
-  const publish = step('deploy', 'Deploy the verified frontend');
+  const publish = frontendOutput();
   assert.equal(publish.env.MEET_UX_V2, "${{ vars.MEET_UX_V2 || 'false' }}");
   const check =
     'case "$MEET_UX_V2" in true|false) ;; *) echo \'::error::MEET_UX_V2 must be true or false\'; exit 1 ;; esac';
@@ -82,7 +94,7 @@ const GUEST_BOARD_SWITCHES = [
 ];
 
 test('both Meet Workers carry the declared guest whiteboard switches', () => {
-  const frontend = step('deploy', 'Deploy the verified frontend');
+  const frontend = frontendOutput();
   const signaling = step('deploy', 'Deploy signaling before the frontend');
   const outputArgs = frontend.run.slice(
     frontend.run.indexOf('output_args=('),
@@ -128,7 +140,7 @@ test('both Meet Workers carry the declared guest whiteboard switches', () => {
 });
 
 test('Mira stays contained unless the release opts in to paid-and-staff', () => {
-  const publish = step('deploy', 'Deploy the verified frontend');
+  const publish = frontendOutput();
   assert.equal(
     publish.env.MEET_AI_RELEASE,
     "${{ vars.MEET_AI_RELEASE || 'contained' }}"
@@ -153,10 +165,7 @@ test('Mira stays contained unless the release opts in to paid-and-staff', () => 
     /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+output_args\+=\(--var MEET_AI_DISABLED=false\)/
   );
   // Paid-tier hosting is a var unless a same-named secret exists.
-  assert.equal(
-    publish.env.PAID_TIER_SECRET,
-    '${{ steps.secret-names.outputs.paid_tier_secret }}'
-  );
+  assert.match(publish.run, /PAID_TIER_SECRET=.*paidTierSecret/);
   assert.match(
     publish.run,
     /if \[ "\$PAID_TIER_SECRET" = true \]; then\n\s+echo '::notice::paid-tier hosting comes from the Worker secret MEET_PAID_TIER_HOSTING_ENABLED; only its exact value true enables it'\n\s+else\n\s+output_args\+=\(--var MEET_PAID_TIER_HOSTING_ENABLED=true\)/
@@ -195,7 +204,7 @@ test('paid-and-staff smoke checks enable and revoke notes sharing in a synthetic
   );
 });
 
-test('the secret-names step reports whether paid-tier hosting is a secret', () => {
+test('the secret-names step validates the release mode before reading', () => {
   const verify = step('deploy', 'Verify required production secret names');
   assert.equal(verify.id, 'secret-names');
   // The mode is validated before any secret read or deploy step runs.
@@ -203,9 +212,6 @@ test('the secret-names step reports whether paid-tier hosting is a secret', () =
     verify.run,
     /^case "\$MEET_AI_RELEASE" in contained\|paid-and-staff\) ;; \*\) echo '::error::[^']*'; exit 1 ;; esac\n/
   );
-  assert.match(verify.run, /index\("MEET_PAID_TIER_HOSTING_ENABLED"\)/);
-  assert.match(verify.run, /paid_tier_secret=true' >> "\$GITHUB_OUTPUT"/);
-  assert.match(verify.run, /paid_tier_secret=false' >> "\$GITHUB_OUTPUT"/);
 });
 
 test('a contained release turns the realtime kill switch back on', () => {
@@ -285,7 +291,7 @@ test('the canonical build identity check expects the published source', () => {
 });
 
 test('Meet frontend publication pins the workshop guest budgets', () => {
-  const publish = step('deploy', 'Deploy the verified frontend');
+  const publish = frontendOutput();
   for (const [name, value] of Object.entries({
     MEET_EVENT_GUEST_JOIN_LIMIT: '150',
     MEET_GUEST_JOIN_NETWORK_HOURLY_LIMIT: '600',
@@ -297,7 +303,7 @@ test('Meet frontend publication pins the workshop guest budgets', () => {
 });
 
 test('containment keeps a plain paid-tier binding unless a secret owns it', () => {
-  const { run } = step('deploy', 'Deploy the verified frontend');
+  const { run } = frontendOutput();
   assert.match(
     run,
     /contained \]; then\s+output_args\+=\(--var MEET_AI_DISABLED=true\)\s+if \[ "\$PAID_TIER_SECRET" != true \]; then\s+output_args\+=\(--var MEET_PAID_TIER_HOSTING_ENABLED=false\)/
@@ -323,4 +329,57 @@ test('Meet records each activation preimage and tags realtime by run attempt', (
   );
   const frontendAssign = frontend.indexOf('void-cf-publisher.mjs assign');
   assert.ok(frontendPreimage >= 0 && frontendAssign > frontendPreimage);
+});
+
+test('approval preparation is read-only and uses the same Build Output inputs', () => {
+  const prepare = workflow.jobs['prepare-approval'];
+  assert.equal(prepare.environment, 'meet-cloudflare-production');
+  assert.deepEqual(prepare.permissions, { contents: 'read' });
+  assert.equal(
+    prepare.steps.filter(({ env }) => env?.CLOUDFLARE_API_TOKEN).length,
+    1
+  );
+  assert.deepEqual(
+    prepare.steps.filter(({ run }) => run).map(({ name, run }) => name ?? run),
+    [
+      'Verify immutable checkout identity',
+      'bun install --frozen-lockfile',
+      'Restore and verify exact frontend artifact',
+      'Discover restored native Void Start output',
+      'Prepare Meet release approval tuple',
+    ]
+  );
+  const tuple = step('prepare-approval', 'Prepare Meet release approval tuple');
+  const verify = step('deploy', verifyApproval);
+  assert.match(tuple.run, /meet-frontend-release-output\.sh .* prepare$/);
+  assert.match(verify.run, /meet-frontend-release-output\.sh .* verify$/);
+  const { CLOUDFLARE_API_TOKEN, ...preparedVars } = tuple.env;
+  const { MEET_SCRIPT_API_APPROVAL, MEET_APPROVAL_PREFLIGHT, ...verifyVars } =
+    verify.env;
+  delete verifyVars.CLOUDFLARE_API_TOKEN;
+  assert.ok(CLOUDFLARE_API_TOKEN && MEET_SCRIPT_API_APPROVAL);
+  assert.deepEqual(verifyVars, preparedVars);
+  assert.equal(
+    MEET_APPROVAL_PREFLIGHT,
+    '${{ needs.prepare-approval.outputs.meet_approval }}'
+  );
+  assert.doesNotMatch(
+    outputBuilder,
+    /versions (?:create|deploy)|deploy --no-bundle/
+  );
+});
+
+test('deploy checks the signed tuple first and confirms the live digest before writes', () => {
+  const deploy = workflow.jobs.deploy;
+  assert.ok(deploy.needs.includes('prepare-approval'));
+  assert.equal(deploy.steps[0].id, 'signed-approval');
+  assert.match(
+    deploy.steps[0].run,
+    /meet-frontend-release-approval\.mjs" verify-tuple/
+  );
+  const position = (name) => deploy.steps.indexOf(step('deploy', name));
+  const verify = position(verifyApproval);
+  assert.ok(verify > 0);
+  assert.ok(verify < position('Deploy signaling before the frontend'));
+  assert.ok(verify < position('Deploy the verified frontend'));
 });

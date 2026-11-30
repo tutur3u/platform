@@ -18,7 +18,10 @@ import {
   approvedOverride,
   canonicalApproval,
 } from './meet-frontend-release-approval.mjs';
-import { publishMeetFrontend } from './meet-frontend-release.mjs';
+import {
+  publishMeetFrontend,
+  verifyPreparedApproval,
+} from './meet-frontend-release.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 
 const CURRENT = '11111111-1111-4111-8111-111111111111';
@@ -173,6 +176,34 @@ test('signed approval is bound to output, source and the exact run attempt', () 
   const signature = sign(null, payload, privateKey).toString('base64url');
   const approval = `${payload.toString('base64url')}.${signature}`;
   const options = { key: publicKey, now: 0 };
+  const prepared = {
+    ...expected,
+    worker: 'tuturuuu-meet',
+    version: CURRENT,
+    expires: 1000,
+  };
+  assert.equal(
+    verifyPreparedApproval(approval, prepared, prepared, options),
+    CURRENT
+  );
+  assert.throws(
+    () => verifyPreparedApproval('', prepared, prepared, options),
+    /Missing Meet release approval/u
+  );
+  assert.throws(
+    () =>
+      verifyPreparedApproval(
+        approval,
+        prepared,
+        { ...prepared, digest: 'd'.repeat(64) },
+        options
+      ),
+    /preflight tuple changed/u
+  );
+  assert.throws(
+    () => approvedOverride(approval, expected, { ...options, now: -1_800_000 }),
+    /validity window/u
+  );
   assert.equal(approvedOverride(approval, expected, options), CURRENT);
   for (const change of [
     { source: 'c'.repeat(40) },

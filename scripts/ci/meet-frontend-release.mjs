@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
 import {
-  approvedOverride,
   buildOutputDigest,
+  MEET_APPROVAL_MAX_AGE_MS,
+  verifyReleaseTuple,
 } from './meet-frontend-release-approval.mjs';
 import {
   CF_SCRIPT_CONFLICT_MODULE,
@@ -179,29 +180,92 @@ export function publishMeetFrontend(
   return result;
 }
 
+export function verifyPreparedApproval(token, prepared, current, options) {
+  assert.ok(
+    prepared &&
+      Object.keys(prepared).length === Object.keys(current).length &&
+      Object.entries(current).every(([key, value]) => prepared[key] === value),
+    'Meet approval preflight tuple changed'
+  );
+  return verifyReleaseTuple(token, prepared, current, options);
+}
+
+function approvalTuple(build, source, version, expires) {
+  assert.ok(VERSION_ID.test(version), 'Invalid serving Meet version');
+  return {
+    worker: WORKER,
+    source,
+    digest: buildOutputDigest(build),
+    version,
+    run: process.env.GITHUB_RUN_ID,
+    attempt: process.env.GITHUB_RUN_ATTEMPT,
+    expires,
+  };
+}
+
+function checkPrepared(build, source, version) {
+  const prepared = JSON.parse(process.env.MEET_APPROVAL_PREFLIGHT ?? 'null');
+  return verifyPreparedApproval(
+    process.env.MEET_SCRIPT_API_APPROVAL,
+    prepared,
+    approvalTuple(build, source, version, prepared?.expires)
+  );
+}
+
+function inspectServing() {
+  assert.ok(
+    process.env.CLOUDFLARE_API_TOKEN,
+    'Missing Meet Worker read credential'
+  );
+  const { versionId, version } = capture(WORKER);
+  return {
+    version: versionId,
+    paidTierSecret: version.bindings.some(
+      ({ name, type }) =>
+        name === 'MEET_PAID_TIER_HOSTING_ENABLED' && type === 'secret_text'
+    ),
+  };
+}
+
+function main([phase, build, source, version]) {
+  if (phase === 'inspect') return inspectServing();
+  if (phase === 'prepare') {
+    const tuple = approvalTuple(
+      build,
+      source,
+      version,
+      Date.now() + MEET_APPROVAL_MAX_AGE_MS
+    );
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `tuple=${JSON.stringify(tuple)}\n`
+    );
+    return tuple;
+  }
+  if (phase === 'verify') {
+    checkPrepared(build, source, version);
+    return { verified: true };
+  }
+
+  const uploadBuild = phase;
+  const message = build;
+  const initial = inspectServing();
+  const checkApproval = () =>
+    checkPrepared(uploadBuild, message, initial.version);
+  return publishMeetFrontend({
+    build: uploadBuild,
+    message,
+    expectedVersion: checkApproval(),
+    recheckApproval: checkApproval,
+  });
+}
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const [build, message] = process.argv.slice(2);
   try {
-    const digest = buildOutputDigest(build);
-    console.error(`Meet finalized Build Output SHA-256: ${digest}`);
-    const checkApproval = () =>
-      approvedOverride(process.env.MEET_SCRIPT_API_APPROVAL, {
-        digest,
-        source: message,
-        run: process.env.GITHUB_RUN_ID,
-        attempt: process.env.GITHUB_RUN_ATTEMPT,
-      });
-    const expectedVersion = checkApproval();
-    const result = publishMeetFrontend({
-      build,
-      message,
-      expectedVersion,
-      recheckApproval: checkApproval,
-    });
-    console.log(JSON.stringify(result));
+    console.log(JSON.stringify(main(process.argv.slice(2))));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
