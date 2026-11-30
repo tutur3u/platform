@@ -115,7 +115,7 @@ export const settingsSectionSchemas = {
             ]),
             title: text(200),
             subtitle: text(200).optional(),
-            description: text(2000).optional(),
+            description: text(4000).optional(),
             url: text(1000).optional(),
             startedAt: text(10).nullable().optional(),
             endedAt: text(10).nullable().optional(),

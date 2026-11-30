@@ -190,6 +190,21 @@ describe('parseSettingsPayload', () => {
     }
   });
 
+  it('accepts a profile item description up to 4,000 characters, the Upskii limit', () => {
+    const item = (description: string) => ({
+      section: 'section',
+      item: { type: 'experience', title: 'Teacher', description },
+    });
+    const longest = 'Lesson notes. '.repeat(286).slice(0, 4000);
+    expect(longest).toHaveLength(4000);
+    expect(parseSettingsPayload(item(longest), 'payload', 'profile')).toEqual(
+      item(longest)
+    );
+    expect(() =>
+      parseSettingsPayload(item(longest + 'x'), 'payload', 'profile')
+    ).toThrow(/1 invalid or missing field\b/u);
+  });
+
   it('refuses free text beyond its length cap', () => {
     expect(() =>
       parseSettingsPayload(
