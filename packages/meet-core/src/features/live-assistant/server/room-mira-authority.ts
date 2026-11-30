@@ -18,7 +18,10 @@ import {
   usesMiraAccountConfirmation,
 } from './account-confirmation';
 import { readMiraDemoAuthority } from './demo-authority';
-import { readStoredMeetAiWorkspaceAcceptance } from './workspace-acceptance';
+import {
+  readStoredMeetAiWorkspaceAcceptance,
+  readStoredMeetAiWorkspaceOptIn,
+} from './workspace-acceptance';
 
 type MiraEnv = {
   MEET_AI_DISABLED?: string;
@@ -135,17 +138,29 @@ export async function requireMiraAttendeeAuthority(
         MEET_MIRA_ATTENDEE_ENABLED?: string;
       })
     | undefined;
-  if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
+  const workspaceId = access.meeting.ws_id;
+  if (
+    env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true' ||
+    (env.MEET_AI_DISABLED !== 'false' && env.MEET_AI_DISABLED !== '0') ||
+    !passesMeetAiOperatorControls(workspaceId, env)
+  )
     throw new MeetCallAccessError(
       403,
       'Mira attendee is unavailable',
       'MIRA_DEPLOYMENT_DISABLED'
     );
-  if (!(await readRoomMiraAvailability(access)))
+  if (!(await workspaceAllowsRoomMira(workspaceId)))
     throw new MeetCallAccessError(
       403,
       'Room Mira is unavailable',
-      'MIRA_WORKSPACE_UNAVAILABLE'
+      'owner_must_enable'
+    );
+  const optIn = await readStoredMeetAiWorkspaceOptIn(workspaceId);
+  if (optIn !== 'accepted')
+    throw new MeetCallAccessError(
+      optIn === 'unreadable' ? 503 : 403,
+      'Room Mira is unavailable',
+      workspaceOptInErrorCode(optIn)
     );
   if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
     throw new MeetCallAccessError(

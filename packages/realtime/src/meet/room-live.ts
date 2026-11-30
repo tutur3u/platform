@@ -1,3 +1,4 @@
+import { miraAttendeeEvent } from './room-mira-attendee';
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { meetPresenceMessage } from './room';
@@ -210,10 +211,12 @@ export function expireRoomLive(snapshot: RoomServiceState, now = Date.now()) {
 
 export function liveRoomAnnouncements(
   snapshot: RoomServiceState,
+  showMiraAttendee = false,
   now = Date.now()
 ) {
   const messages: import('./messages').MeetRealtimeServerMessage[] = [];
   if (snapshot.ended) return messages;
+  if (showMiraAttendee) messages.push(miraAttendeeEvent(snapshot, true));
   if (snapshot.liveAssistant && snapshot.liveAssistant.expiresAt > now)
     messages.push({
       type: 'assistant.live',

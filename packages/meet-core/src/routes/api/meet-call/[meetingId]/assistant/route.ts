@@ -2,7 +2,6 @@ import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/s
 import { miraAttendeeCommand } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
-import { resolveMeetClassRole } from '../../../../../features/call/server/class-role';
 import {
   callRoomService,
   roomRoute,
@@ -60,12 +59,7 @@ export async function POST(
           'Mira attendee is unavailable',
           'MIRA_DEPLOYMENT_DISABLED'
         );
-      if (control.success) {
-        const { coHost } = await resolveMeetClassRole(access, {
-          required: true,
-        });
-        return callRoomService(access, control.data, { coHost });
-      }
+      if (control.success) return callRoomService(access, control.data);
     }
     const input = z
       .object({

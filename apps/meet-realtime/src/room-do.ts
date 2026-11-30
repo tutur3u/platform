@@ -57,7 +57,6 @@ import {
 import { roomDefaults } from './room-defaults';
 import { handleMeetRoomState } from './room-state-request';
 import { handleMeetRoomDevice } from './room-device-request';
-import { miraAttendeeEvent } from '../../../packages/realtime/src/meet/room-mira-attendee';
 import { MiraShareStorage } from './mira-share-storage';
 import { privateRoomStorage } from './private-room-storage';
 import {
@@ -93,13 +92,11 @@ export class MeetRoomDurableObject implements DurableObject {
     sockets: () => this.sockets(),
     read: () => this.snapshot,
     fullPresence: (roomId) => this.presence.full(roomId),
-    announcements: () => [
-      ...liveRoomAnnouncements(this.snapshot),
-      miraAttendeeEvent(
+    announcements: () =>
+      liveRoomAnnouncements(
         this.snapshot,
         this.env.MEET_MIRA_ATTENDEE_ENABLED === 'true'
       ),
-    ],
     accountAlias: createMeetRoomAccountAlias(
       () => this.env?.MEET_REALTIME_TOKEN_SECRET
     ),

@@ -734,12 +734,13 @@ still prevents private playback while your meeting microphone is on.
 ## Mira as an attendee
 
 Meet enables the attendee controls when `MEET_MIRA_ATTENDEE_ENABLED` is
-`true` in both Meet and Meet Realtime. The default is off. An admitted host,
-co-host, or workspace admin can invite, mute, or remove Mira. The room
+`true` in both Meet and Meet Realtime. The default is off. An admitted room creator or assigned room admin can invite, mute, or remove
+Mira. The room
 broadcasts a synthetic participant with no sign-in identity or media rights.
 
 Attendee questions use room chat mentions and the existing room Mira consent
-checks. Replies go to room chat and charge the host workspace. The room
+checks. Mira can discuss poll or quiz details shared in consented room chat.
+Replies go to room chat and charge the host workspace. The room
 allows one attendee generation at a time, up to four starts per minute and
 30 per meeting. Muting, removal, or ending the meeting stops publication
 from pending attendee requests.

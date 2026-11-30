@@ -8,6 +8,9 @@ import {
   applyMiraAttendee,
   miraAttendeeRequestCurrent,
 } from './room-mira-attendee';
+import { withMeetRoomAdmin } from './room-admins';
+import { liveRoomAnnouncements } from './room-live';
+import { endMeetRoom } from './room-ending';
 import { fenceMiraRoomRequest } from './room-mira-dispatch';
 import { type RoomServiceState, roomService } from './room-service';
 
@@ -17,7 +20,9 @@ const attendee = meetRealtimeTokenPayloadSchema.parse({
   roomId: 'room',
   mode: 'call',
   role: 'speaker',
-  userId: 'participant',
+  userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+  meetingId: '5e5217de-9bb3-4e20-8d99-526ad3e7e34f',
+  wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
   scopes: ['meet:server'],
 });
 const host = { ...attendee, role: 'host' as const };
@@ -27,8 +32,9 @@ const initial = () =>
 
 it.each([
   [host, undefined],
-  [{ ...attendee, scopes: ['meet:server', 'class:cohost'] }, undefined],
-  [{ ...attendee, scopes: ['meet:server', 'participants:manage'] }, undefined],
+  [withMeetRoomAdmin({ roomAdmins: [attendee.userId] }, attendee), undefined],
+  [{ ...attendee, scopes: ['meet:server', 'participants:manage'] }, 403],
+  [{ ...attendee, guest: true, scopes: ['meet:server', 'class:cohost'] }, 403],
   [attendee, 403],
   [{ ...host, scopes: [] }, 403],
 ] as const)('checks control authority for %j', (actor, status) => {
@@ -86,6 +92,9 @@ it('charges admission against durable room limits and fences stopped revisions',
     run({ action: 'ai.finish', messageId: String(index), costUsd: 0 });
   expect(reserve(0).status).toBeUndefined();
   expect(reserve(1).status).toBe(429);
+  const ended = endMeetRoom(state, new Date().toISOString());
+  expect(ended.miraAttendee?.attendee).toBeNull();
+  expect(ended.miraAttendee?.starts).toEqual([0]);
   const request = state.aiRequests?.['0'];
   expect(request?.miraAttendeeRevision).toBeDefined();
   expect(
@@ -129,4 +138,23 @@ it('does not reserve an answer or spend the room budget without room consent', (
   expect(result.body).toMatchObject({ code: 'MIRA_ROOM_CONSENT_REQUIRED' });
   expect(result.state.miraAttendee?.starts).toEqual([]);
   expect(result.state.aiRequests).toBeUndefined();
+});
+
+it('announces the attendee on reconnect only when the flag is enabled', () => {
+  const state = applyMiraAttendee(
+    initial(),
+    host,
+    { action: 'mira.invite' },
+    true,
+    () => {
+      throw new Error('Unexpected fallthrough');
+    }
+  ).state;
+  expect(liveRoomAnnouncements(state)).toEqual([]);
+  expect(liveRoomAnnouncements(state, true)).toEqual([
+    {
+      type: 'mira.attendee',
+      attendee: expect.objectContaining({ kind: 'ai_agent', muted: false }),
+    },
+  ]);
 });

@@ -76,7 +76,7 @@ export async function generateMeetAssistant(
   const room = input.attendee
     ? {
         apiKey: await requireMiraAttendeeAuthority(access),
-        billingWorkspaceId: await meetAiBillingWorkspaceId(access.meeting),
+        billingWorkspaceId: meetAiBillingWorkspaceId(access.meeting),
       }
     : await requireRoomMiraAuthority(access);
   await requireRoomMiraFence(access);
@@ -182,13 +182,14 @@ export async function generateMeetAssistant(
     context = await callRoomService<RoomContext>(access, {
       action: 'ai.reserve',
       messageId: input.messageId,
-      attendee: input.attendee,
+      ...(input.attendee ? { attendee: true } : {}),
     });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
   try {
-    const scenarioInstructions =
-      MEETING_APP === 'parley'
+    const scenarioInstructions = input.attendee
+      ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
+      : MEETING_APP === 'parley'
         ? await getScenarioPrompt(access.meeting.id)
         : undefined;
     const inputBudget =

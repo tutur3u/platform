@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
-import { canMeetRealtimeRunActivities } from './permissions';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
@@ -60,7 +60,8 @@ export function applyMiraAttendee(
     if (!enabled) return fail(403, 'MIRA_DEPLOYMENT_DISABLED');
     if (
       !token.scopes.includes('meet:server') ||
-      !canMeetRealtimeRunActivities(token) ||
+      token.guest ||
+      !isMeetRoomAdmin(token) ||
       !Object.values(state.presence).some(
         (person) =>
           (person.accountId ?? person.userId) ===
