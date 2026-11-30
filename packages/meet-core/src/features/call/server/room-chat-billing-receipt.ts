@@ -1,7 +1,9 @@
 import 'server-only';
 
+import type { measureMeetGeneration } from '@tuturuuu/ai/meetings/chat-generation-usage';
 import type { SettleAiStudioRunInput } from '@tuturuuu/ai/studio/metering';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { Json } from '@tuturuuu/types';
 import { Effect } from '@tuturuuu/utils/effect';
 import { z } from 'zod';
 import { reconcileMeetChatRun } from './meet-chat-ledger';
@@ -32,6 +34,81 @@ export function roomBillingRequestId(key: RoomBillingKey) {
   return `meet-attendee:${key.meetingId}:${key.requesterId}:${key.messageId}`;
 }
 
+type BillingMetadata = Record<string, Json | undefined>;
+
+async function writeRoomBillingMetadata(
+  key: RoomBillingKey,
+  runId: string,
+  metadata: BillingMetadata
+) {
+  const db = (await createAdminClient({ noCookie: true })).schema('private');
+  const { error, data } = await db
+    .from('ai_studio_runs')
+    .update({ metadata })
+    .eq('id', runId)
+    .eq('request_id', roomBillingRequestId(key))
+    .eq('ws_id', key.workspaceId)
+    .eq('actor_id', key.actorId)
+    .eq('feature', 'chat')
+    .in('status', ['reserved', 'running'])
+    .is('metadata->meet_room_settlement', null)
+    .select('id')
+    .maybeSingle();
+  if (error || !data)
+    throw new Error('Room Mira settlement receipt unavailable');
+}
+
+const stepUsageSchema = z.strictObject({
+  inputTokens: z.number().int().min(0).max(2_147_483_647),
+  outputTokens: z.number().int().min(0).max(2_147_483_647),
+  searchCount: z.number().int().min(0).max(2_147_483_647),
+});
+
+/** The sweep can price a complete observed prefix or charge an open step's hold. */
+export function trackRoomChatBilling(
+  key: RoomBillingKey,
+  runId: string,
+  initialMetadata: BillingMetadata
+) {
+  let metadata = initialMetadata;
+  let dispatchUnconfirmed = false;
+  const write = async (fields: BillingMetadata) => {
+    const next = { ...metadata, ...fields };
+    await writeRoomBillingMetadata(key, runId, next);
+    metadata = next;
+  };
+  return {
+    beforeDispatch: async () => {
+      dispatchUnconfirmed = true;
+      await write({ provider_dispatched: true, meet_room_step_pending: true });
+      dispatchUnconfirmed = false;
+    },
+    observe: async ({
+      usage,
+      searchCount,
+    }: ReturnType<typeof measureMeetGeneration>) => {
+      if (!usage.available) return;
+      const payload = stepUsageSchema.safeParse({
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        searchCount,
+      });
+      if (payload.success)
+        await write({
+          meet_room_step_pending: false,
+          meet_room_observed_usage: payload.data,
+        });
+    },
+    metadata: () => metadata,
+    dispatchUnconfirmed: () => dispatchUnconfirmed,
+  };
+}
+
+export type RoomChatProviderBilling = Pick<
+  ReturnType<typeof trackRoomChatBilling>,
+  'beforeDispatch' | 'observe'
+>;
+
 /** The ledger keeps billing numbers only. A replay can settle credits but publish no room text. */
 export async function stageRoomChatBilling(
   key: RoomBillingKey,
@@ -53,20 +130,10 @@ export async function stageRoomChatBilling(
     latencyMs: settlement.latencyMs,
     usageSource: metadata.usage_source,
   });
-  const db = (await createAdminClient({ noCookie: true })).schema('private');
-  const { error, data } = await db
-    .from('ai_studio_runs')
-    .update({ metadata: { ...metadata, meet_room_settlement: intent } })
-    .eq('id', intent.runId)
-    .eq('request_id', roomBillingRequestId(key))
-    .eq('ws_id', key.workspaceId)
-    .eq('actor_id', key.actorId)
-    .eq('feature', 'chat')
-    .in('status', ['reserved', 'running'])
-    .select('id')
-    .maybeSingle();
-  if (error || !data)
-    throw new Error('Room Mira settlement receipt unavailable');
+  await writeRoomBillingMetadata(key, intent.runId, {
+    ...metadata,
+    meet_room_settlement: intent,
+  });
   return intent;
 }
 
@@ -124,6 +191,10 @@ export async function finalizeRoomChatBilling(
       Effect.tryPromise(() => stageRoomChatBilling(key, settlement)),
       { times: 2 }
     )
-  );
+  ).catch(async (error: unknown) => {
+    const existing = await readRoomChatBilling(key);
+    if (existing?.runId !== settlement.runId) throw error;
+    return existing;
+  });
   return reconcileRoomChatBilling(key, intent);
 }

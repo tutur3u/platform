@@ -252,6 +252,7 @@ export async function generateMeetAssistant(
           : `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
         ...(roomBilling
           ? {
+              roomBilling,
               finalizeChat: (charge) =>
                 finalizeRoomChatBilling(roomBilling, charge),
             }
@@ -259,10 +260,16 @@ export async function generateMeetAssistant(
         meetingId: access.meeting.id,
         allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
       },
-      async (allowSearch) => {
+      async (allowSearch, providerBilling) => {
         // Every provider request, including later steps and web search,
         // re-verifies the fence and this request's source consent first.
-        const provider = roomMiraProviderFetch(access, input.messageId, model);
+        const provider = roomMiraProviderFetch(
+          access,
+          input.messageId,
+          model,
+          undefined,
+          providerBilling
+        );
         costUsd = null;
         const generated = await answerMeetChat(
           context.chat,

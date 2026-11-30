@@ -6,6 +6,7 @@ import {
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import { MIRA_ROOM_CONSENT_REQUIRED } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '../../call/lib/call-access';
+import type { RoomChatProviderBilling } from '../../call/server/room-chat-billing-receipt';
 import {
   callRoomService,
   type MeetCallRouteAccess,
@@ -83,7 +84,8 @@ export function roomMiraProviderFetch(
   access: MeetCallRouteAccess,
   messageId: string,
   model: MeetChatModel,
-  upstream: typeof fetch = fetch
+  upstream: typeof fetch = fetch,
+  billing?: RoomChatProviderBilling
 ) {
   let refused: MeetCallAccessError | undefined;
   const steps: MeetGenerationStep[] = [];
@@ -127,6 +129,18 @@ export function roomMiraProviderFetch(
       await release();
       throw callerSignal.reason ?? new Error('Provider request aborted');
     }
+    if (billing) {
+      try {
+        const recorded = await within(
+          billing.beforeDispatch().then(() => true),
+          remaining()
+        );
+        if (!recorded) return expire();
+      } catch (error) {
+        await release();
+        throw error;
+      }
+    }
     // Remaining lease time, computed once right before the timeout exists.
     const budgetMs = Math.floor(remaining());
     if (!Number.isSafeInteger(budgetMs) || budgetMs <= 0) return expire();
@@ -166,6 +180,22 @@ export function roomMiraProviderFetch(
       const step = await within(observeStep(response), remaining());
       steps.push(step ?? {});
       if (!step) return expire();
+      if (billing) {
+        try {
+          const recorded = await within(
+            billing
+              .observe(measureMeetGeneration(steps, model))
+              .then(() => true),
+            remaining()
+          );
+          if (!recorded) return expire();
+        } catch (error) {
+          await release();
+          throw error;
+        }
+      }
+    } else if (billing) {
+      steps.push({});
     }
     if (remaining() <= 0) return expire();
     if ((await release()).current !== true) {

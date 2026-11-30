@@ -13,6 +13,11 @@ import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../lib/call-access';
 import type { MeetChatLedgerOutcome } from './meet-chat-ledger';
 import { rememberPrivateChatFailedSettlement } from './private-chat-billing-receipt';
+import {
+  type RoomBillingKey,
+  type RoomChatProviderBilling,
+  trackRoomChatBilling,
+} from './room-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
 export type FinalizeMeetChat = (
@@ -54,9 +59,13 @@ export async function billMeetChat(
     meetingId?: string;
     privateChat?: true;
     finalizeChat?: FinalizeMeetChat;
+    roomBilling?: RoomBillingKey;
     allowSearch: boolean;
   },
-  generate: (allowSearch: boolean) => Promise<Answer>
+  generate: (
+    allowSearch: boolean,
+    providerBilling?: RoomChatProviderBilling
+  ) => Promise<Answer>
 ): Promise<Answer> {
   const base = await calculateAiStudioUsageCost({
     workspaceId: input.workspaceId,
@@ -97,6 +106,9 @@ export async function billMeetChat(
     reservedCredits: Math.max(1, Math.ceil(reservedCredits)),
     metadata,
   });
+  const tracking = input.roomBilling
+    ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
+    : undefined;
   const started = Date.now();
   const held = Math.max(1, Math.ceil(reservedCredits));
   let observed: ObservedMeetUsage | undefined;
@@ -118,7 +130,7 @@ export async function billMeetChat(
     });
   let settlement: SettleAiStudioRunInput;
   try {
-    const answer = await generate(allowSearch);
+    const answer = await generate(allowSearch, tracking);
     observed = answer;
     if (!answer.usage.available)
       throw new MeetCallAccessError(
@@ -143,9 +155,11 @@ export async function billMeetChat(
             .then(() => price(usage, observed!.searchCount))
             .catch(() => undefined)
         : undefined);
+    const providerDispatched =
+      tracking?.metadata().provider_dispatched === true;
     const actualCredits = measured
       ? Math.min(measured.billedCredits, held)
-      : observed
+      : observed || providerDispatched
         ? held
         : 0;
     settlement = {
@@ -163,10 +177,10 @@ export async function billMeetChat(
         ? { latencyMs: Date.now() - started }
         : { errorClass: 'provider_failed' }),
       metadata: {
-        ...metadata,
+        ...(tracking?.metadata() ?? metadata),
         usage_source: success
           ? 'provider'
-          : !observed
+          : !observed && !providerDispatched
             ? 'unavailable'
             : measured
               ? 'observed_partial'
@@ -174,7 +188,10 @@ export async function billMeetChat(
         ...(success ? { search_count: success.answer.searchCount } : {}),
       },
     };
-    if (input.finalizeChat) {
+    if (tracking?.dispatchUnconfirmed()) {
+      // Leave ambiguous checkpoint writes for the ledger's expiry decision.
+      settlementPending = true;
+    } else if (input.finalizeChat) {
       const finalized = await input
         .finalizeChat(settlement, success?.answer.text)
         .catch(() => 'pending' as const);

@@ -7,30 +7,87 @@ create index ai_studio_runs_active_meet_attendee_reservation_idx
     and request_id like 'meet-attendee:%'
     and status in ('reserved', 'running');
 
-create function private.settle_meet_attendee_receipt(p_run_id uuid)
+create function private.settle_meet_attendee_receipt(
+  p_run_id uuid,
+  p_recover_dispatched boolean
+)
 returns boolean
 language plpgsql
 security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 declare
+  v_run record;
   v_receipt jsonb;
+  v_usage jsonb;
+  v_input integer;
+  v_output integer;
+  v_search integer;
+  v_cost numeric;
+  v_credits numeric;
   v_settled boolean;
 begin
-  select run.metadata -> 'meet_room_settlement' into v_receipt
+  select run.ws_id, run.model_id, run.reserved_credits, run.metadata
+    into v_run
   from private.ai_studio_runs as run
   where run.id = p_run_id
     and run.feature = 'chat'
     and run.api_key_id is null
     and run.request_id like 'meet-attendee:%'
     and run.status in ('reserved', 'running');
+  if not found then
+    return false;
+  end if;
 
-  if v_receipt is null
-    or (v_receipt ->> 'runId') is distinct from p_run_id::text
+  v_receipt := v_run.metadata -> 'meet_room_settlement';
+  if (v_receipt ->> 'runId') is distinct from p_run_id::text
     or coalesce(v_receipt ->> 'status', '') not in ('succeeded', 'failed')
     or jsonb_typeof(v_receipt -> 'actualCredits') is distinct from 'number'
   then
-    return false;
+    if not p_recover_dispatched
+      or (v_run.metadata -> 'provider_dispatched') is distinct from 'true'::jsonb
+    then
+      return false;
+    end if;
+
+    -- A known completed prefix can be priced. An open or unpriced step
+    -- conservatively consumes the hold, including any earlier steps.
+    v_usage := v_run.metadata -> 'meet_room_observed_usage';
+    if v_run.metadata -> 'meet_room_step_pending' = 'false'::jsonb
+      and jsonb_typeof(v_usage -> 'inputTokens') = 'number'
+      and jsonb_typeof(v_usage -> 'outputTokens') = 'number'
+      and jsonb_typeof(v_usage -> 'searchCount') = 'number'
+    then
+      begin
+        v_input := (v_usage ->> 'inputTokens')::integer;
+        v_output := (v_usage ->> 'outputTokens')::integer;
+        v_search := (v_usage ->> 'searchCount')::integer;
+        select cost.provider_cost_usd, cost.billed_credits
+          into v_cost, v_credits
+        from private.calculate_ai_studio_usage_cost(
+          p_ws_id => v_run.ws_id,
+          p_model_id => v_run.model_id,
+          p_input_tokens => v_input,
+          p_output_tokens => v_output,
+          p_search_count => v_search
+        ) as cost;
+      exception
+        when invalid_parameter_value or invalid_text_representation
+          or numeric_value_out_of_range then
+          v_credits := null;
+      end;
+    end if;
+
+    v_receipt := jsonb_strip_nulls(jsonb_build_object(
+      'runId', p_run_id,
+      'status', 'failed',
+      'actualCredits', least(coalesce(v_credits, v_run.reserved_credits), v_run.reserved_credits),
+      'providerCostUsd', case when v_credits is not null then v_cost end,
+      'inputTokens', case when v_credits is not null then v_input end,
+      'outputTokens', case when v_credits is not null then v_output end,
+      'usageSource', case when v_credits is not null
+        then 'observed_partial' else 'unpriced_partial' end
+    ));
   end if;
 
   select settlement.success into v_settled
@@ -45,9 +102,10 @@ begin
     p_error_class => case
       when v_receipt ->> 'status' = 'failed' then 'provider_failed'
     end,
-    p_metadata => jsonb_strip_nulls(
-      jsonb_build_object('usage_source', v_receipt -> 'usageSource')
-    )
+    p_metadata => jsonb_strip_nulls(jsonb_build_object(
+      'meet_room_settlement', v_receipt,
+      'usage_source', v_receipt -> 'usageSource'
+    ))
   ) as settlement;
   return coalesce(v_settled, false);
 exception
@@ -56,9 +114,9 @@ exception
 end;
 $$;
 
-revoke all on function private.settle_meet_attendee_receipt(uuid)
+revoke all on function private.settle_meet_attendee_receipt(uuid, boolean)
   from public, anon, authenticated;
-grant execute on function private.settle_meet_attendee_receipt(uuid)
+grant execute on function private.settle_meet_attendee_receipt(uuid, boolean)
   to service_role;
 
 -- Stage and settle in one transaction when possible. The expiry sweep also
@@ -71,7 +129,7 @@ security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 begin
-  perform private.settle_meet_attendee_receipt(new.id);
+  perform private.settle_meet_attendee_receipt(new.id, false);
   return null;
 end;
 $$;
@@ -157,7 +215,7 @@ begin
       where run.id = v_attendee_run_id
       for update skip locked;
       continue when not found;
-      continue when private.settle_meet_attendee_receipt(v_attendee_run_id);
+      continue when private.settle_meet_attendee_receipt(v_attendee_run_id, true);
     end if;
 
     v_released_amount := v_released_amount + v_reservation.amount

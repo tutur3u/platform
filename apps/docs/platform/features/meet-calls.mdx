@@ -3560,9 +3560,10 @@ scope is never included in browser join tokens.
 
 With Mira invited as a room attendee, an unanswered turn stops occupying an
 admission slot after two minutes once its provider dispatch leases expire.
-Provider usage is recorded on the Studio run. Staging settles the run in the
-same database transaction when possible, and the credit expiry sweep settles
-any staged receipt before refunding unused credits. Settlement uses the existing
+The Studio run records each provider dispatch before transport and saves
+validated usage once per completed step. The credit expiry sweep settles a
+final receipt or prices complete observed usage. An unresolved billable
+dispatch consumes the hold and an unused reservation is refunded. Settlement uses the existing
 run ID and cannot publish an answer after the room consent or turn fence closes.
 Coverage: `room-mira-attendee.test.ts` and
 `ai-studio-expired-reservation-cleanup.sql`.

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(13);
+select plan(19);
 
 insert into public.users (id, display_name)
 values (
@@ -301,9 +301,107 @@ select is(
   'repeated sweeps cannot charge the expired run twice'
 );
 select ok(
-  not has_function_privilege('authenticated', 'private.settle_meet_attendee_receipt(uuid)', 'EXECUTE')
-  and not has_function_privilege('anon', 'private.settle_meet_attendee_receipt(uuid)', 'EXECUTE'),
+  not has_function_privilege('authenticated', 'private.settle_meet_attendee_receipt(uuid,boolean)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.settle_meet_attendee_receipt(uuid,boolean)', 'EXECUTE'),
   'clients cannot trigger settlement for an arbitrary run'
+);
+
+
+-- A partial response may be lost with the Worker. Bill the hold only when
+-- dispatch was recorded, and price complete durable observations when present.
+update public.workspace_ai_credit_balances
+set total_used = total_used + 30
+where id = '30000000-0000-4000-8000-000000003020';
+
+insert into private.ai_credit_reservations (
+  id, ws_id, user_id, balance_id, amount, model_id, feature, status, expires_at
+)
+select
+  fixture.reservation_id::uuid,
+  '30000000-0000-4000-8000-000000003010',
+  '30000000-0000-4000-8000-000000003001',
+  '30000000-0000-4000-8000-000000003020',
+  10, 'google/gemini-3.5-flash-lite', 'chat', 'reserved', now() - interval '1 minute'
+from (values
+  ('30000000-0000-4000-8000-000000003044'),
+  ('30000000-0000-4000-8000-000000003045'),
+  ('30000000-0000-4000-8000-000000003046')
+) as fixture(reservation_id);
+
+insert into private.ai_studio_runs (
+  id, request_id, ws_id, actor_id, model_id, feature, reservation_id,
+  reserved_credits, status, metadata
+)
+select fixture.run_id::uuid, 'meet-attendee:expiry:actor:' || fixture.run_id,
+  '30000000-0000-4000-8000-000000003010', '30000000-0000-4000-8000-000000003001',
+  'google/gemini-3.5-flash-lite', 'chat', fixture.reservation_id::uuid,
+  10, 'running', fixture.metadata::jsonb
+from (values
+  ('30000000-0000-4000-8000-000000003054', '30000000-0000-4000-8000-000000003044',
+    '{"provider_dispatched":true,"meet_room_step_pending":true}'),
+  ('30000000-0000-4000-8000-000000003055', '30000000-0000-4000-8000-000000003045',
+    '{}'),
+  ('30000000-0000-4000-8000-000000003056', '30000000-0000-4000-8000-000000003046',
+    '{"provider_dispatched":true,"meet_room_step_pending":false,"meet_room_observed_usage":{"inputTokens":100,"outputTokens":20,"searchCount":0}}')
+) as fixture(run_id, reservation_id, metadata);
+
+set local role service_role;
+select public._release_expired_ai_credit_reservations(
+  '30000000-0000-4000-8000-000000003020'
+);
+reset role;
+
+select results_eq(
+  $$select status, billed_credits, metadata ->> 'usage_source'
+    from private.ai_studio_runs where id = '30000000-0000-4000-8000-000000003054'$$,
+  $$values ('failed'::text, 10::numeric, 'unpriced_partial'::text)$$,
+  'an interrupted dispatched run with no receipt consumes the full hold'
+);
+select results_eq(
+  $$select run.status, run.billed_credits, reservation.status
+    from private.ai_studio_runs as run join private.ai_credit_reservations as reservation
+      on reservation.id = run.reservation_id
+    where run.id = '30000000-0000-4000-8000-000000003055'$$,
+  $$values ('aborted'::text, 0::numeric, 'expired'::text)$$,
+  'expiry refunds a never-dispatched hold'
+);
+select results_eq(
+  $$select input_tokens, output_tokens, metadata ->> 'usage_source'
+    from private.ai_studio_runs where id = '30000000-0000-4000-8000-000000003056'$$,
+  $$values (100::integer, 20::integer, 'observed_partial'::text)$$,
+  'expiry recovers validated usage staged before pricing'
+);
+select is(
+  (select total_used from public.workspace_ai_credit_balances
+    where id = '30000000-0000-4000-8000-000000003020'),
+  17::numeric + (
+    select billed_credits from private.ai_studio_runs
+    where id = '30000000-0000-4000-8000-000000003056'
+  ),
+  'only the unused and unconsumed parts of the three holds are refunded'
+);
+
+create temporary table late_stage_count as
+with late as (
+  update private.ai_studio_runs
+  set metadata = '{"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003054","status":"succeeded","actualCredits":2}}'
+  where id = '30000000-0000-4000-8000-000000003054'
+    and status in ('reserved', 'running')
+    and metadata -> 'meet_room_settlement' is null
+  returning id
+)
+select count(*) as staged from late;
+
+select public._release_expired_ai_credit_reservations(
+  '30000000-0000-4000-8000-000000003020'
+);
+select is((select staged from late_stage_count), 0::bigint,
+  'late finalization cannot overwrite the terminal full-hold receipt');
+select is(
+  (select count(*) from public.ai_credit_transactions
+    where metadata ->> 'run_id' = '30000000-0000-4000-8000-000000003054'),
+  1::bigint,
+  'late staging and a repeated sweep cannot charge the same run twice'
 );
 
 select * from finish();
