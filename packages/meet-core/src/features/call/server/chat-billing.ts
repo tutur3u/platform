@@ -150,7 +150,9 @@ export async function billMeetChat(
     });
   let settlement: SettleAiStudioRunInput;
   try {
-    const answer = await generate(allowSearch, tracking);
+    const answer = await (tracking
+      ? generate(allowSearch, tracking)
+      : generate(allowSearch));
     observed = answer;
     if (!answer.usage.available)
       throw new MeetCallAccessError(

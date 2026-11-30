@@ -452,7 +452,7 @@ it.each([true, false])(
         },
         finalize
       )
-    ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_PROVIDER_FAILED' });
+    ).rejects.toMatchObject({ code: 'model_unavailable' });
     expect(f.begin).toHaveBeenCalledOnce();
     expect(finalize).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -460,7 +460,8 @@ it.each([true, false])(
         status: 'failed',
         actualCredits: known ? 7 : 60,
       }),
-      undefined
+      undefined,
+      { index: 0, payerWorkspaceId: meeting.ws_id }
     );
     if (known)
       expect(f.price).toHaveBeenLastCalledWith(
