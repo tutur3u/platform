@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(36);
+select plan(39);
 
 insert into auth.users (id) values ('8ea00000-0000-4000-8000-000000000002');
 insert into public.users (id, display_name) values
@@ -80,6 +80,15 @@ select is(pg_temp.write_room('create', 'event-different-fixture', pg_temp.fields
   'alias_conflict', 'existing alias with another target is refused');
 select is((select link from public.shortened_links where slug = 'event-conflict-fixture'),
   'https://example.com/another-event', 'conflicting alias stays unchanged');
+insert into public.shortened_links (slug, link, domain, ws_id, creator_id) values
+  ('event-foreign-fixture', 'https://tuturuuu.com/meet/e/event-foreign-fixture', 'tuturuuu.com', '8ea00000-0000-4000-8000-000000000003', '8ea00000-0000-4000-8000-000000000002'),
+  ('event-domain-fixture', 'https://tuturuuu.com/meet/e/event-domain-fixture', 'tuturuuu.com', '00000000-0000-0000-0000-000000000000', '8ea00000-0000-4000-8000-000000000001');
+update public.shortened_links set domain = 'example.com' where slug = 'event-domain-fixture';
+select is(pg_temp.write_room('create', 'event-foreign-fixture', pg_temp.fields('event-foreign-fixture'), true, true)->>'error',
+  'alias_conflict', 'adopt refuses a foreign-workspace alias with the matching destination');
+select is(pg_temp.write_room('create', 'event-domain-fixture', pg_temp.fields('event-domain-fixture'), true, true)->>'error',
+  'alias_conflict', 'adopt requires the shortener storage domain');
+
 select ok(pg_temp.write_room('create', 'event-new-fixture', pg_temp.fields('event-new-fixture')) ? 'room',
   'ensure creates the exact requested alias when unallocated');
 
@@ -120,6 +129,7 @@ select is((select count(*) from public.workspace_meetings
   3::bigint, 'audit failure rolls back the backing meeting');
 select is((select count(*) from private.meet_event_room_calls),
   3::bigint, 'audit failure rolls back the call mapping');
+drop trigger reject_event_room_audit on private.meet_event_room_audit;
 
 select set_config('request.jwt.claim.sub', '8ea00000-0000-4000-8000-000000000002', true);
 select set_config('request.jwt.claims',
@@ -144,6 +154,11 @@ select throws_ok(
   'a direct service-role update cannot clear the event marker'
 );
 reset role;
+
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '{}', true);
+select is(pg_temp.write_room('create', 'event-foreign-fixture', pg_temp.fields('event-foreign-fixture'))->>'error',
+  'alias_conflict', 'ensure refuses a foreign-workspace alias with the matching destination');
 
 select * from finish();
 rollback;

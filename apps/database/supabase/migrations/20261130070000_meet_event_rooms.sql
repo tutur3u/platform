@@ -210,7 +210,8 @@ begin
       select * into strict link_row from public.shortened_links where slug = proposed.short_slug for update;
     end if;
     if link_row.id is not null and (
-      link_row.link <> destination or link_row.expires_at is not null
+      link_row.ws_id is distinct from root_id or link_row.domain is distinct from 'tuturuuu.com'
+      or link_row.link <> destination or link_row.expires_at is not null
       or link_row.password_hash is not null or link_row.meet_meeting_id is not null
       or exists (select 1 from private.meet_event_rooms where short_link_id = link_row.id)
     ) then

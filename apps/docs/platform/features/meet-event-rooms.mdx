@@ -98,7 +98,7 @@ ttr meet rooms create edufest-2026-workshop-4 \
   --json
 ```
 
-The alias `edufest-meet` is created if free and adopted if it already points to the same event URL. An alias with a different destination, a password, or an expiry conflicts. The `edufest` alias belongs to the Upskii class and is reserved from Meet event alias allocation.
+The alias `edufest-meet` is created if free. Both ensure and adopt can reuse an existing alias only if it belongs to the root workspace, has the `tuturuuu.com` storage domain used for these `ttr.gg` links, and points to the same event URL. Aliases with a password, an expiry, or an existing Meet binding conflict. The `edufest` alias belongs to the Upskii class and is reserved from Meet event alias allocation.
 
 Use `ttr meet rooms update <slug> --settings '{"enabled":false}'` to stop one room. Archive is permanent and keeps the slug reserved. Use `MEET_EVENT_ROOMS_ENABLED=false` on Meet Realtime and Web to stop all event rooms. Set `MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN` on Meet Realtime to the matching Web origin and configure the existing shared `MEET_REALTIME_TOKEN_SECRET` on all three services.
 
