@@ -8,6 +8,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
   meetCallRoomRoute: async (
     _request: unknown,
     _id: unknown,
+    _allowGuest: boolean,
     run: (access: unknown) => Promise<unknown>
   ) => Response.json(await run({ user: { id: 'actor' } })),
 }));
