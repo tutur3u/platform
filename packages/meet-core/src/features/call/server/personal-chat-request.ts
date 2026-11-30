@@ -29,7 +29,7 @@ const terminalGenerationFailures = new Set([
 ]);
 
 type Access = SignedInMeetCallAccess;
-type Input = Parameters<typeof answerPersonalMeetChat>[1] & {
+type Input = Omit<Parameters<typeof answerPersonalMeetChat>[1], 'attempt'> & {
   requestId: string;
   startedAt: number;
 };
@@ -49,17 +49,21 @@ export async function requestPersonalMeetChat(
   const fingerprint = Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, '0')
   ).join('');
+  let attempt = 0;
+  const attemptField = () => (attempt ? { attempt } : {});
   const finishFailed = () =>
     callRoomService<{ ok?: boolean }>(access, {
       action: 'personal.finish',
+      ...attemptField(),
       id: input.requestId,
     }).catch(() => undefined);
-  const ledgerKey = {
+  const ledgerKey = () => ({
     userId: access.user.id,
     meetingId: access.meeting.id,
     workspaceId: access.meeting.ws_id,
     requestId: input.requestId,
-  };
+    ...attemptField(),
+  });
   const settlementPending = () =>
     new MeetCallAccessError(
       503,
@@ -100,8 +104,10 @@ export async function requestPersonalMeetChat(
   };
   const streaming = !!provider?.stream;
   const queueStarted = performance.now();
-  const receipt = await callRoomService<{
+  type Receipt = {
     started?: boolean;
+    attempt?: number;
+    pending?: boolean;
     supportsFinalization?: boolean;
     settleUnstaged?: boolean;
     text?: string;
@@ -117,7 +123,7 @@ export async function requestPersonalMeetChat(
     if (
       cause instanceof MeetCallAccessError &&
       cause.code === 'MIRA_PRIVATE_REQUEST_PENDING' &&
-      (await isPrivateChatBillingFailureSettled(ledgerKey).catch(() => false))
+      (await isPrivateChatBillingFailureSettled(ledgerKey()).catch(() => false))
     )
       return terminalFailure();
     throw cause;
@@ -129,9 +135,19 @@ export async function requestPersonalMeetChat(
     };
   }
   if (receipt.settleUnstaged === true) {
-    if (await releaseUnstagedPrivateChatHold(ledgerKey).catch(() => false))
+    const recovery = await releaseUnstagedPrivateChatHold(ledgerKey()).catch(
+      () => 'pending' as const
+    );
+    if (recovery === 'terminal' || (recovery === 'reclaim' && attempt >= 3))
       return terminalFailure();
-    throw settlementPending();
+    if (recovery !== 'reclaim') throw settlementPending();
+    receipt = await callRoomService<Receipt>(access, {
+      action: 'personal.reclaim',
+      id: input.requestId,
+      attempt,
+      fingerprint,
+    });
+    attempt = receipt.attempt ?? 0;
   }
   if (receipt.finalization !== undefined) {
     const intent = personalChatFinalizationSchema.safeParse(
@@ -139,7 +155,7 @@ export async function requestPersonalMeetChat(
     );
     if (!intent.success) throw settlementPending();
     const outcome = await reconcilePrivateChatFinalization(
-      ledgerKey,
+      ledgerKey(),
       intent.data
     ).catch(() => 'pending' as const);
     if (outcome === 'succeeded' && intent.data.status === 'succeeded')
@@ -154,21 +170,12 @@ export async function requestPersonalMeetChat(
   }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
-  if (receipt.supportsFinalization !== true) {
-    // Old Realtime instances cannot stage the answer. Release the unused
-    // claim so the same request can be retried after the rollout.
-    await callRoomService(access, {
-      action: 'personal.release',
-      id: input.requestId,
-      fingerprint,
-    }).catch(() => undefined);
-    throw settlementPending();
-  }
+  const legacyRoom = receipt.supportsFinalization !== true;
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
   try {
     answer = await answerPersonalMeetChat(
       { userId: access.user.id, meeting: access.meeting },
-      input,
+      { ...input, ...attemptField() },
       provider,
       async (settlement, text, candidate) => {
         const finalization = privateChatFinalization(
@@ -180,6 +187,7 @@ export async function requestPersonalMeetChat(
           Effect.tryPromise(() =>
             callRoomService<{ ok?: boolean }>(access, {
               action: 'personal.stage',
+              ...attemptField(),
               id: input.requestId,
               fingerprint,
               finalization,
@@ -192,8 +200,9 @@ export async function requestPersonalMeetChat(
           )
         );
         if (!staged.ok) return 'pending';
-        return reconcilePrivateChatFinalization(ledgerKey, finalization);
-      }
+        return reconcilePrivateChatFinalization(ledgerKey(), finalization);
+      },
+      legacyRoom
     );
   } catch (error) {
     if (
@@ -204,6 +213,7 @@ export async function requestPersonalMeetChat(
     ) {
       await callRoomService(access, {
         action: 'personal.release',
+        ...attemptField(),
         id: input.requestId,
         fingerprint,
       }).catch(() => undefined);

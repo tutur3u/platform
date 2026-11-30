@@ -302,8 +302,8 @@ it('allows a fresh request only after an unstaged hold and its receipt are termi
     .mockResolvedValueOnce({ settleUnstaged: true })
     .mockResolvedValueOnce({ ok: true });
   mocks.releaseUnstaged
-    .mockResolvedValueOnce(false)
-    .mockResolvedValueOnce(true);
+    .mockResolvedValueOnce('pending')
+    .mockResolvedValueOnce('terminal');
   const input = retryable();
   await expect(
     requestPersonalMeetChat(authorized, input)
@@ -321,18 +321,17 @@ it('allows a fresh request only after an unstaged hold and its receipt are termi
   expect(mocks.answer).not.toHaveBeenCalled();
 });
 
-it('releases an unused streaming request on an older room without reserving credits', async () => {
+it('finishes a fresh legacy reply on a room without finalization', async () => {
   const input = retryable();
   mocks.service
     .mockResolvedValueOnce({ started: true })
     .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValueOnce({ text: 'Legacy answer' });
   await expect(
     requestPersonalMeetChat(authorized, input, streamProvider)
-  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
-  expect(mocks.service).toHaveBeenLastCalledWith(
-    authorized,
-    expect.objectContaining({ action: 'personal.release', id: input.requestId })
+  ).resolves.toEqual({ text: 'Legacy answer' });
+  expect(mocks.answer.mock.calls[0]?.at(-1)).toBe(true);
+  expect(mocks.service.mock.calls.map(([, command]) => command.action)).toEqual(
+    ['personal.begin', 'personal.finish']
   );
-  expect(mocks.answer).not.toHaveBeenCalled();
-  expect(mocks.releaseUnstaged).not.toHaveBeenCalled();
 });

@@ -28,13 +28,14 @@ function terminalOutcome(
 export async function reconcileMeetChatRun(
   scope: MeetChatLedgerScope,
   settlement: SettleAiStudioRunInput,
-  stage?: () => Promise<void>
+  stage?: () => Promise<void>,
+  recoverChargedAnswer = false
 ): Promise<MeetChatLedgerOutcome> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
   const read = async () => {
     const { data, error } = await db
       .from('ai_studio_runs')
-      .select('status, reserved_credits, metadata')
+      .select('status, reserved_credits, billed_credits, metadata')
       .eq('id', settlement.runId)
       .eq('request_id', scope.requestId)
       .eq('ws_id', scope.workspaceId)
@@ -43,8 +44,15 @@ export async function reconcileMeetChatRun(
       .maybeSingle();
     return error ? null : data;
   };
+  const outcome = (row: Awaited<ReturnType<typeof read>>) =>
+    recoverChargedAnswer &&
+    settlement.status === 'succeeded' &&
+    row?.status === 'failed' &&
+    Number(row.billed_credits) > 0
+      ? 'succeeded'
+      : terminalOutcome(row?.status, settlement.status);
   const current = await read();
-  const terminal = terminalOutcome(current?.status, settlement.status);
+  const terminal = outcome(current);
   if (terminal !== 'pending') return terminal;
   if (
     !current ||
@@ -62,9 +70,9 @@ export async function reconcileMeetChatRun(
     metadata.provider_dispatched === true
   ) {
     await stage().catch(() => undefined);
-    const staged = terminalOutcome((await read())?.status, settlement.status);
+    const staged = outcome(await read());
     if (staged !== 'pending') return staged;
   }
   await settleAiStudioRun(settlement).catch(() => undefined);
-  return terminalOutcome((await read())?.status, settlement.status);
+  return outcome(await read());
 }

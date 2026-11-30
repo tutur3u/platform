@@ -4,6 +4,7 @@ import {
   personalChatFinalizationSchema,
 } from './personal-chat-finalization';
 
+const attemptSchema = z.number().int().min(0).max(3);
 export const personalChatReceiptCommand = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('personal.begin'),
@@ -12,19 +13,28 @@ export const personalChatReceiptCommand = z.discriminatedUnion('action', [
     startedAt: z.number().int(),
     fingerprint: z.string().length(64),
   }),
+  z.strictObject({
+    action: z.literal('personal.reclaim'),
+    id: z.uuid(),
+    attempt: attemptSchema,
+    fingerprint: z.string().length(64),
+  }),
   z.object({
     action: z.literal('personal.release'),
+    attempt: attemptSchema.optional(),
     id: z.uuid(),
     fingerprint: z.string().length(64),
   }),
   z.strictObject({
     action: z.literal('personal.stage'),
+    attempt: attemptSchema.optional(),
     id: z.uuid(),
     fingerprint: z.string().length(64),
     finalization: personalChatFinalizationSchema,
   }),
   z.object({
     action: z.literal('personal.finish'),
+    attempt: attemptSchema.optional(),
     id: z.uuid(),
     text: z.string().max(16000).optional(),
     notices: z.array(z.literal('model_fallback_used')).max(1).optional(),
@@ -38,6 +48,7 @@ export function isPersonalChatReceiptCommand(input: {
   return (
     input.action === 'personal.begin' ||
     input.action === 'personal.stage' ||
+    input.action === 'personal.reclaim' ||
     input.action === 'personal.release' ||
     input.action === 'personal.finish'
   );
@@ -45,10 +56,11 @@ export function isPersonalChatReceiptCommand(input: {
 type Receipt = {
   startedAt: number;
   claimedAt?: number;
+  attempt?: number;
   streamed?: true;
   stagingClosed?: boolean;
   fingerprint: string;
-  status: 'pending' | 'done' | 'failed';
+  status: 'pending' | 'done' | 'failed' | 'released';
   text?: string;
   notices?: Array<'model_fallback_used'>;
   finalization?: PersonalChatFinalization;
@@ -95,6 +107,8 @@ export function personalChatReceipt(
   const receipts = { ...prunePersonalChatReceipts(current, now) };
   const own = receipts[accountId] ?? {};
   const existing = own[input.id];
+  const attempt = existing?.attempt ?? 0;
+  const attemptField = attempt ? { attempt } : {};
   const result = (body: unknown, status?: number) => ({
     receipts,
     body,
@@ -109,6 +123,17 @@ export function personalChatReceipt(
     if (existing) {
       if (existing.fingerprint !== input.fingerprint)
         return result({ error: 'Request changed' }, 409);
+      if (existing.status === 'released') {
+        receipts[accountId] = {
+          ...own,
+          [input.id]: { ...existing, claimedAt: now, status: 'pending' },
+        };
+        return result({
+          started: true,
+          supportsFinalization: true,
+          ...attemptField,
+        });
+      }
       if (existing.status === 'failed')
         return result(
           {
@@ -133,10 +158,17 @@ export function personalChatReceipt(
         const claimedAt = existing.claimedAt ?? now;
         const stagingClosed =
           existing.stagingClosed || now >= claimedAt + PERSONAL_CHAT_STAGING_MS;
-        if (existing.claimedAt === undefined || stagingClosed)
+        if (
+          existing.claimedAt === undefined ||
+          (existing.streamed && stagingClosed)
+        )
           receipts[accountId] = {
             ...own,
-            [input.id]: { ...existing, claimedAt, stagingClosed },
+            [input.id]: {
+              ...existing,
+              claimedAt,
+              stagingClosed: existing.streamed ? stagingClosed : false,
+            },
           };
         if (stagingClosed) return result({ settleUnstaged: true });
         if (finalization) return result({ finalization });
@@ -160,13 +192,43 @@ export function personalChatReceipt(
       ...own,
       [input.id]: {
         startedAt: input.startedAt,
-        ...(input.streamed ? { streamed: true, claimedAt: now } : {}),
+        claimedAt: now,
+        ...(input.streamed ? { streamed: true } : {}),
         fingerprint: input.fingerprint,
         status: 'pending',
       },
     };
     return result({ started: true, supportsFinalization: true });
   }
+  // The server fences the old billing key before requesting an attempt rotation.
+  if (input.action === 'personal.reclaim') {
+    if (
+      !existing ||
+      existing.status !== 'pending' ||
+      now < (existing.claimedAt ?? now) + PERSONAL_CHAT_STAGING_MS ||
+      existing.finalization ||
+      existing.fingerprint !== input.fingerprint ||
+      input.attempt !== attempt ||
+      attempt >= 3
+    )
+      return result({ error: 'Request cannot be reclaimed' }, 409);
+    receipts[accountId] = {
+      ...own,
+      [input.id]: {
+        ...existing,
+        attempt: attempt + 1,
+        claimedAt: now,
+        stagingClosed: false,
+      },
+    };
+    return result({
+      started: true,
+      supportsFinalization: true,
+      attempt: attempt + 1,
+    });
+  }
+  if ((input.attempt ?? 0) !== attempt)
+    return result({ error: 'Request attempt changed' }, 409);
   if (input.action === 'personal.stage') {
     if (
       !existing ||
@@ -206,7 +268,9 @@ export function personalChatReceipt(
     )
       return result({ error: 'Request cannot be released' }, 409);
     const next = { ...own };
-    delete next[input.id];
+    if (attempt)
+      next[input.id] = { ...existing, claimedAt: now, status: 'released' };
+    else delete next[input.id];
     receipts[accountId] = next;
     return result({ ok: true });
   }
@@ -226,6 +290,7 @@ export function personalChatReceipt(
     [input.id]: {
       startedAt: existing.startedAt,
       fingerprint: existing.fingerprint,
+      ...attemptField,
       status: input.text === undefined ? 'failed' : 'done',
       text: input.text,
       ...(input.notices && input.text ? { notices: input.notices } : {}),

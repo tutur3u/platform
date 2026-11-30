@@ -25,9 +25,10 @@ const failureSettlementSchema = z.object({
 export function privateChatBillingRequestId(
   meetingId: string,
   userId: string,
-  requestId: string
+  requestId: string,
+  attempt = 0
 ) {
-  return `meet-private:${meetingId}:${userId}:${requestId}`;
+  return `meet-private:${meetingId}:${userId}:${requestId}${attempt ? `:retry-${attempt}` : ''}`;
 }
 
 /** Retain only billing numbers so a failed hold can be finalized on retry. */
@@ -78,6 +79,7 @@ export async function isPrivateChatBillingFailureSettled(input: {
   meetingId: string;
   workspaceId: string;
   requestId: string;
+  attempt?: number;
 }) {
   const db = await createAdminClient({ noCookie: true });
   const { data, error } = await db
@@ -89,7 +91,8 @@ export async function isPrivateChatBillingFailureSettled(input: {
       privateChatBillingRequestId(
         input.meetingId,
         input.userId,
-        input.requestId
+        input.requestId,
+        input.attempt
       )
     )
     .eq('actor_id', input.userId)
@@ -124,6 +127,7 @@ type PrivateChatReceiptKey = {
   meetingId: string;
   workspaceId: string;
   requestId: string;
+  attempt?: number;
 };
 
 export type PrivateChatFinalizationState = MeetChatLedgerOutcome;
@@ -131,12 +135,13 @@ export type PrivateChatFinalizationState = MeetChatLedgerOutcome;
 /** The room has sealed all candidate stages for this request. */
 export async function releaseUnstagedPrivateChatHold(
   key: PrivateChatReceiptKey
-): Promise<boolean> {
+): Promise<'pending' | 'terminal' | 'reclaim'> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
   const parent = privateChatBillingRequestId(
     key.meetingId,
     key.userId,
-    key.requestId
+    key.requestId,
+    key.attempt
   );
   const requestIds = [parent, `${parent}:attempt-0`, `${parent}:attempt-1`];
   // Request IDs are unique across payers. Cancellation also covers a
@@ -235,7 +240,12 @@ export async function reconcilePrivateChatFinalization(
       workspaceId: intent.candidate?.payerWorkspaceId ?? key.workspaceId,
     },
   };
-  return reconcileMeetChatRun(scope, settlement, async () => {
-    await stageMeetChatBilling(scope, settlement);
-  });
+  return reconcileMeetChatRun(
+    scope,
+    settlement,
+    async () => {
+      await stageMeetChatBilling(scope, settlement);
+    },
+    true
+  );
 }

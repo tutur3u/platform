@@ -61,14 +61,25 @@ async function meetChatRecoveryAvailable(
     };
     const deadline = AbortSignal.timeout(SETTLEMENT_PROBE_MS);
     const { data, error } = await probe.call(db, name).abortSignal(deadline);
-    return !deadline.aborted && !error && data === settlementCapabilities[name];
+    if (deadline.aborted) return 'unavailable';
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      (error.code === 'PGRST202' || error.code === '42883')
+    )
+      return 'missing';
+    return !error && data === settlementCapabilities[name]
+      ? 'ready'
+      : 'unavailable';
   } catch {
-    return false;
+    return 'unavailable';
   }
 }
 
-export const roomChatRecoveryAvailable = () =>
-  meetChatRecoveryAvailable('meet_attendee_settlement_capability');
+export const roomChatRecoveryAvailable = async () =>
+  (await meetChatRecoveryAvailable('meet_attendee_settlement_capability')) ===
+  'ready';
 export const privateChatRecoveryAvailable = () =>
   meetChatRecoveryAvailable('meet_private_settlement_capability');
 

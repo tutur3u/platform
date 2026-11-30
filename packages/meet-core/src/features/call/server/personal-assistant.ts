@@ -68,7 +68,8 @@ export async function answerPersonalMeetChat(
       requestId: privateChatBillingRequestId(
         meeting.id,
         userId,
-        input.requestId ?? crypto.randomUUID()
+        input.requestId ?? crypto.randomUUID(),
+        input.attempt
       ),
       environmentKey: privateProvider?.apiKey,
       revalidatePayer: payer.revalidate,

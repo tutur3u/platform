@@ -246,13 +246,22 @@ for (const { audience, probe, rpc, current } of recoveryProbes) {
   it.each([
     ['missing function', { data: null, error: { code: 'PGRST202' } }, false],
     ['old version', { data: 'stale-settlement-version', error: null }, false],
+    ['provider error', { data: null, error: { code: 'XX000' } }, false],
     ['current version', { data: current, error: null }, true],
   ] as const)(
     `checks ${audience} recovery readiness for %s`,
     async (_state, result, available) => {
       const abortSignal = vi.fn().mockResolvedValue(result);
       database.rpc.mockReturnValue({ abortSignal });
-      expect(await probe()).toBe(available);
+      expect(await probe()).toBe(
+        audience === 'attendee'
+          ? available
+          : available
+            ? 'ready'
+            : _state === 'missing function'
+              ? 'missing'
+              : 'unavailable'
+      );
       expect(database.rpc).toHaveBeenCalledWith(rpc);
       expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
       expect(database.update).not.toHaveBeenCalled();
@@ -277,7 +286,9 @@ for (const { audience, probe, rpc, current } of recoveryProbes) {
       const available = probe();
       await vi.waitFor(() => expect(abortSignal).toHaveBeenCalled());
       controller.abort(new DOMException('Deadline reached', 'TimeoutError'));
-      await expect(available).resolves.toBe(false);
+      await expect(available).resolves.toBe(
+        audience === 'attendee' ? false : 'unavailable'
+      );
       expect(timeout).toHaveBeenCalledWith(1_500);
     } finally {
       timeout.mockRestore();

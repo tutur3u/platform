@@ -74,6 +74,7 @@ export async function billMeetChat(
     requestId: string;
     meetingId?: string;
     privateChat?: true;
+    legacyPrivateChat?: boolean;
     finalizeChat?: FinalizeMeetChat;
     roomBilling?: RoomBillingKey;
     finalizePrivateChat?: FinalizePrivateMeetChat;
@@ -94,7 +95,7 @@ export async function billMeetChat(
     app: MEETING_APP,
     source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
     ...(input.meetingId ? { meetingId: input.meetingId } : {}),
-    ...(input.onReserved
+    ...(onReserved
       ? {
           meet_stream_settlement: {
             state: 'pending',
@@ -140,7 +141,7 @@ export async function billMeetChat(
   input.timing?.record('billing_reserve', performance.now() - reserveStarted);
   const tracking = input.roomBilling
     ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
-    : durablePrivateRecovery
+    : recovery === 'ready'
       ? trackMeetChatBilling(
           {
             workspaceId: input.workspaceId,
@@ -172,7 +173,7 @@ export async function billMeetChat(
     });
   let settlement: SettleAiStudioRunInput;
   try {
-    input.onReserved?.();
+    onReserved?.();
     if (search && !allowSearch) input.onSearchCreditsUnavailable?.();
     const generationStarted = performance.now();
     const answer = await (
@@ -232,7 +233,7 @@ export async function billMeetChat(
         : { errorClass: 'provider_failed' }),
       metadata: {
         ...(tracking?.metadata() ?? metadata),
-        ...(input.onReserved
+        ...(onReserved
           ? { meet_stream_settlement: { state: 'finalized' } }
           : {}),
         usage_source: success
@@ -304,7 +305,7 @@ export async function billMeetChat(
     throw new MeetCallAccessError(
       503,
       'AI usage settlement is still pending',
-      input.finalizeChat && !input.privateChat
+      finalizeChat && !input.privateChat
         ? 'MIRA_ATTENDEE_SETTLEMENT_PENDING'
         : 'MIRA_PRIVATE_SETTLEMENT_PENDING'
     );

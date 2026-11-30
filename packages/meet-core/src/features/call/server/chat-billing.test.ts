@@ -68,7 +68,7 @@ const input = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  f.privateRecovery.mockResolvedValue(true);
+  f.privateRecovery.mockResolvedValue('ready');
   f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
   f.settle.mockResolvedValue(undefined);
   f.step.mockResolvedValue(undefined);
@@ -337,7 +337,7 @@ it.each([true, false])(
 it.each([true, false])(
   'refuses Private Mira before reservation when recovery is unavailable (streamed: %s)',
   async (streamed) => {
-    f.privateRecovery.mockResolvedValue(false);
+    f.privateRecovery.mockResolvedValue('unavailable');
     const onReserved = vi.fn();
     const generate = vi.fn();
     await expect(

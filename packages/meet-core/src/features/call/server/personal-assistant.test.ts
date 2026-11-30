@@ -16,7 +16,9 @@ const f = vi.hoisted(() => ({
   step: vi.fn(),
   price: vi.fn(),
   service: vi.fn(),
-  ledger: { status: 'running', metadata: {} },
+  capabilityMissing: false,
+  ledger: { status: 'running', metadata: {}, billedCredits: 0 },
+  claimFence: vi.fn(),
   checkpoint: vi.fn(),
   app: 'meet' as 'meet' | 'parley',
 }));
@@ -72,9 +74,20 @@ vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: f.answer }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => {
     const query = {
-      rpc: () => ({
-        abortSignal: async () => ({ data: 'private-settlement-v1' }),
-      }),
+      rpc: (name: string, args?: { p_request_id?: string }) => {
+        if (
+          name === 'begin_ai_studio_run' &&
+          f.claimFence.mock.calls.some(([key]) => key === args?.p_request_id)
+        ) {
+          return Promise.resolve({ data: null, error: { code: '23505' } });
+        }
+        return {
+          abortSignal: async () =>
+            f.capabilityMissing
+              ? { data: null, error: { code: 'PGRST202' } }
+              : { data: 'private-settlement-v1' },
+        };
+      },
       from: () => query,
       select: () => query,
       eq: () => query,
@@ -85,8 +98,27 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         f.ledger.metadata = values.metadata;
         return query;
       },
+      upsert: async (row: { request_id: string }) => {
+        if (f.ledger.status === 'empty') {
+          f.claimFence(row.request_id);
+          f.ledger.status = 'fenced';
+        }
+        return { error: null };
+      },
       maybeSingle: async () => ({
-        data: { id: 'run', reserved_credits: 60, ...f.ledger },
+        data:
+          f.ledger.status === 'fenced'
+            ? {
+                id: 'fence',
+                status: 'aborted',
+                error_class: 'private_chat_unstaged',
+              }
+            : {
+                billed_credits: f.ledger.billedCredits,
+                id: 'run',
+                reserved_credits: 60,
+                ...f.ledger,
+              },
       }),
     };
     return { schema: () => query };
@@ -123,6 +155,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   f.app = 'meet';
   f.ledger.status = 'running';
+  f.capabilityMissing = false;
+  f.ledger.billedCredits = 0;
   f.ledger.metadata = {};
   f.settle.mockImplementation(async ({ status }) => {
     f.ledger.status = status;
@@ -546,28 +580,71 @@ it('settles once against the hold if an aborted model started work without usage
   );
 });
 
-it('releases a JSON claim on a room without durable finalization before reserving credits', async () => {
-  const access = {
-    user: { id: requester.userId },
-    meeting,
-  } as Parameters<typeof requestPersonalMeetChat>[0];
-  f.service
-    .mockResolvedValueOnce({ started: true })
-    .mockResolvedValueOnce({ ok: true });
-  await expect(
-    requestPersonalMeetChat(access, {
-      ...input,
-      requestId: 'legacy-request',
-      startedAt: 0,
-    })
-  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
-  expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
-    'personal.begin',
-    'personal.release',
-  ]);
-  expect(f.begin).not.toHaveBeenCalled();
-  expect(f.answer).not.toHaveBeenCalled();
-});
+it.each([true, false])(
+  'serves legacy JSON during rollout (missing RPC: %s)',
+  async (missingRpc) => {
+    const access = { user: { id: requester.userId }, meeting } as Parameters<
+      typeof requestPersonalMeetChat
+    >[0];
+    f.capabilityMissing = missingRpc;
+    f.service
+      .mockResolvedValueOnce({
+        started: true,
+        supportsFinalization: missingRpc,
+      })
+      .mockResolvedValueOnce({ ok: true });
+    const turn = { ...input, requestId: 'legacy-request', startedAt: 0 };
+    await expect(requestPersonalMeetChat(access, turn)).resolves.toEqual({
+      text: 'Private reply',
+    });
+    expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
+      'personal.begin',
+      'personal.finish',
+    ]);
+    expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
+      allowSearch: true,
+      usageCheckpoint: undefined,
+    });
+    expect(f.settle).toHaveBeenCalledOnce();
+    expect(f.checkpoint).not.toHaveBeenCalled();
+  }
+);
+
+it.each([true, false])(
+  'delivers an already charged staged private answer (streamed: %s)',
+  async (streamed) => {
+    const access = { user: { id: requester.userId }, meeting } as Parameters<
+      typeof requestPersonalMeetChat
+    >[0];
+    const turn = { ...input, requestId: crypto.randomUUID(), startedAt: 0 };
+    f.ledger.status = 'failed';
+    f.ledger.billedCredits = 40;
+    f.service
+      .mockResolvedValueOnce({
+        finalization: {
+          runId: '52139e7d-859a-41c6-b3ae-90538145eded',
+          status: 'succeeded',
+          answer: 'Recovered paid answer',
+          usageSource: 'provider',
+          actualCredits: 30,
+        },
+      })
+      .mockResolvedValueOnce({ ok: true });
+    const provider = streamed
+      ? { apiKey: 'mock', stream: {} as never, checkConsent: async () => {} }
+      : undefined;
+    await expect(
+      requestPersonalMeetChat(access, turn, provider)
+    ).resolves.toEqual({ text: 'Recovered paid answer' });
+    expect(f.service).toHaveBeenLastCalledWith(access, {
+      action: 'personal.finish',
+      id: turn.requestId,
+      text: 'Recovered paid answer',
+    });
+    expect(f.settle).not.toHaveBeenCalled();
+    expect(f.answer).not.toHaveBeenCalled();
+  }
+);
 
 it('recovers a staged paid JSON answer after overlapping retry and finish storage failure', async () => {
   const access = {
@@ -616,7 +693,7 @@ it('recovers a staged paid JSON answer after overlapping retry and finish storag
 
   now += PERSONAL_CHAT_STAGING_MS + 1;
   await expect(requestPersonalMeetChat(access, turn)).rejects.toMatchObject({
-    code: 'MIRA_PRIVATE_REQUEST_PENDING',
+    code: 'MIRA_PRIVATE_SETTLEMENT_PENDING',
   });
   expect(f.settle).not.toHaveBeenCalled();
 
@@ -649,4 +726,78 @@ it('recovers a staged paid JSON answer after overlapping retry and finish storag
     'personal.begin',
     'personal.finish',
   ]);
+});
+
+it('reclaims the same JSON request after a crash before reservation', async () => {
+  const access = { user: { id: requester.userId }, meeting } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  let now = 1_000;
+  let receipts: PersonalChatReceipts | undefined;
+  let lostClaim = true;
+  const runId = '52139e7d-859a-41c6-b3ae-90538145eded';
+  f.ledger.status = 'empty';
+  f.begin.mockImplementationOnce(async () => {
+    f.ledger.status = 'running';
+    return { runId, reservationId: 'hold' };
+  });
+  f.service.mockImplementation(async (_access, command: unknown) => {
+    const parsed = personalChatReceiptCommand.parse(command);
+    const result = personalChatReceipt(receipts, requester.userId, parsed, now);
+    receipts = result.receipts;
+    if (lostClaim && parsed.action === 'personal.begin') {
+      lostClaim = false;
+      throw new Error('Worker died after claiming');
+    }
+    if (result.status)
+      throw new Error('Unexpected receipt status: ' + result.status);
+    return result.body;
+  });
+  const turn = { ...input, requestId: crypto.randomUUID(), startedAt: now };
+  await expect(requestPersonalMeetChat(access, turn)).rejects.toThrow(
+    'Worker died after claiming'
+  );
+  expect(f.begin).not.toHaveBeenCalled();
+  now += PERSONAL_CHAT_STAGING_MS + 1;
+  await expect(requestPersonalMeetChat(access, turn)).resolves.toEqual({
+    text: 'Private reply',
+  });
+  const key = `meet-private:${meeting.id}:${requester.userId}:${turn.requestId}`;
+  expect(f.claimFence).toHaveBeenCalledExactlyOnceWith(key);
+  expect(f.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      requestId: key + ':retry-1',
+      idempotencyKey: key + ':retry-1',
+    })
+  );
+  expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
+    'personal.begin',
+    'personal.begin',
+    'personal.reclaim',
+    'personal.stage',
+    'personal.finish',
+  ]);
+  const actualMetering = await vi.importActual<
+    typeof import('@tuturuuu/ai/studio/metering')
+  >('@tuturuuu/ai/studio/metering');
+  await expect(
+    actualMetering.beginAiStudioRun({
+      ...f.begin.mock.calls[0]?.[0],
+      requestId: key,
+      idempotencyKey: key,
+    })
+  ).rejects.toMatchObject({ status: 409 });
+  expect(
+    personalChatReceipt(
+      receipts,
+      requester.userId,
+      {
+        action: 'personal.finish',
+        id: turn.requestId,
+        text: 'Stale answer',
+      },
+      now
+    ).status
+  ).toBe(409);
+  expect(f.settle).toHaveBeenCalledOnce();
 });

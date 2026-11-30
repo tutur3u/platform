@@ -239,7 +239,7 @@ it('does not change a JSON claim into a streamed claim when a retry changes tran
     { ...command, streamed: true },
     late
   );
-  expect(retry.status).toBe(409);
+  expect(retry.body).toEqual({ settleUnstaged: true });
   expect(retry.receipts).toEqual(initial.receipts);
   const finished = personalChatReceipt(
     retry.receipts,
@@ -250,4 +250,44 @@ it('does not change a JSON claim into a streamed claim when a retry changes tran
   expect(
     personalChatReceipt(finished.receipts, 'actor', command, late).body
   ).toEqual({ text: 'JSON answer' });
+});
+
+it('rotates a timed-out claim once and rejects a stale finish', () => {
+  const started = personalChatReceipt(undefined, 'actor', command, 1000);
+  const expired = 1000 + PERSONAL_CHAT_STAGING_MS;
+  const reclaim = {
+    action: 'personal.reclaim' as const,
+    id: command.id,
+    fingerprint: command.fingerprint,
+    attempt: 0,
+  };
+  expect(
+    personalChatReceipt(started.receipts, 'actor', reclaim, expired - 1).status
+  ).toBe(409);
+  const next = personalChatReceipt(started.receipts, 'actor', reclaim, expired);
+  expect(next.body).toEqual({
+    started: true,
+    supportsFinalization: true,
+    attempt: 1,
+  });
+  expect(
+    personalChatReceipt(next.receipts, 'actor', reclaim, expired).status
+  ).toBe(409);
+  const finish = {
+    action: 'personal.finish' as const,
+    id: command.id,
+    text: 'Answer',
+  };
+  expect(
+    personalChatReceipt(next.receipts, 'actor', finish, expired).status
+  ).toBe(409);
+  const done = personalChatReceipt(
+    next.receipts,
+    'actor',
+    { ...finish, attempt: 1 },
+    expired
+  );
+  expect(
+    personalChatReceipt(done.receipts, 'actor', command, expired).body
+  ).toEqual({ text: 'Answer' });
 });
