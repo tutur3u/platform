@@ -60,11 +60,7 @@ export interface FeedbackSubmissionDependencies {
   actor(request: Request, operation: StaffOperationContext): Promise<string>;
   enabled(): boolean;
   mediaEnabled(): boolean;
-  verify(
-    request: Request,
-    token: string,
-    operation: StaffOperationContext
-  ): Promise<void>;
+  admit(actor: string): Promise<number | null>;
   submit(
     actor: string,
     input: {
@@ -116,7 +112,8 @@ export function createFeedbackSubmissionHandler(
               FEEDBACK_DISABLED_RETRY_SECONDS,
               'feedback_media_disabled'
             );
-          await deps.verify(request, input.turnstileToken, op);
+          const retryAfter = await deps.admit(actor);
+          if (retryAfter !== null) return feedbackFailure(429, retryAfter);
           op.check();
           const media = input.media
             ? await normalizeFeedbackMedia(input.media)

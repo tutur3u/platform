@@ -6,7 +6,7 @@ export interface ProductFeedbackSubmission {
   title: string;
   body: string;
   idempotencyKey: string;
-  turnstileToken: string;
+  turnstileToken?: string;
   media?: {
     contentType: 'image/png' | 'image/jpeg' | 'image/webp';
     data: string;

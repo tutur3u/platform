@@ -549,8 +549,6 @@
     "features": "Các tính năng",
     "feedback": "Phản hồi",
     "feedback-dialog-back": "Quay lại ứng dụng",
-    "feedback-dialog-captcha-failed": "Kiểm tra xác minh thất bại. Vui lòng thử lại.",
-    "feedback-dialog-captcha-unavailable": "Không thể xác minh con người nên hiện chưa thể gửi phản hồi.",
     "feedback-dialog-characters": "{count}/{max} ký tự",
     "feedback-dialog-close": "Đóng",
     "feedback-dialog-group": "Phản hồi",

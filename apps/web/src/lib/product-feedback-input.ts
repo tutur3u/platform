@@ -19,7 +19,7 @@ export const feedbackInput = z
     title: text(160),
     body: text(8000),
     idempotencyKey: z.uuidv4(),
-    turnstileToken: z.string().min(1).max(2048),
+    turnstileToken: z.string().min(1).max(2048).optional(),
     media: z
       .object({
         contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']),

@@ -101,10 +101,9 @@ product rules for its entries.
   `submitProductFeedback` from `@tuturuuu/internal-api/product-feedback` to
   `POST /api/v1/product-feedback`. The title is `<support type> - <product>`,
   the body is the description, and the image travels as base64 `media`. The
-  submit button stays disabled until the Turnstile widget (site key from
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) yields a token. A token is single use, so
-  the widget resets after every attempt, successful or not. Each submission
-  carries a UUID v4 idempotency key. Retries of the same content reuse it so
+  signed-in form submits without a human check. The Web endpoint applies a
+  per-account request budget before processing an attachment, and intake applies
+  transactional quotas. Each submission carries a UUID v4 idempotency key. Retries of the same content reuse it so
   the intake deduplicates them; editing the product, type, description or image
   starts a new submission with a new key. Satellite apps reach the same route
   through their own `/api` proxy. The server flags
@@ -133,3 +132,6 @@ product rules for its entries.
   `apps/database/supabase/tests/product-feedback-intake.sql` covers the
   function's owner scoping (user B cannot see user A), anonymous denial, the
   limit clamp and the cursor.
+
+The [feedback handler tests](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/product-feedback-handlers.test.ts)
+cover token-free intake and rate-limit rejection before a write.

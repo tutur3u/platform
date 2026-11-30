@@ -549,8 +549,6 @@
     "features": "Features",
     "feedback": "Feedback",
     "feedback-dialog-back": "Back to app",
-    "feedback-dialog-captcha-failed": "The human check failed. Please try again.",
-    "feedback-dialog-captcha-unavailable": "The human check is unavailable, so feedback cannot be sent right now.",
     "feedback-dialog-characters": "{count}/{max} characters",
     "feedback-dialog-close": "Close",
     "feedback-dialog-group": "Feedback",

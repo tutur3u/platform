@@ -18,7 +18,6 @@ import {
   buildFeedbackSubject,
   useSubmitFeedbackMutation,
 } from './feedback-submission';
-import { useFeedbackTurnstile } from './use-feedback-turnstile';
 
 export function useReportProblem({
   open,
@@ -61,7 +60,6 @@ export function useReportProblem({
   // while submissions (or image attachments) are switched off; the form then
   // explains it instead of failing silently.
   const [unavailable, setUnavailable] = useState<'all' | 'media' | null>(null);
-  const turnstile = useFeedbackTurnstile();
   // One key per submission: retries of the same content reuse it so the intake
   // deduplicates them, and any edit starts a new submission.
   const idempotencyKeyRef = useRef<string | null>(null);
@@ -285,7 +283,7 @@ export function useReportProblem({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (!validateForm() || !turnstile.token) {
+    if (!validateForm()) {
       return;
     }
 
@@ -302,7 +300,6 @@ export function useReportProblem({
         suggestion: validatedForm.suggestion,
         media: validatedForm.media,
         idempotencyKey: idempotencyKeyRef.current,
-        turnstileToken: turnstile.token,
       });
       startNewSubmission();
       toast.success(t('report-submitted-success'));
@@ -326,9 +323,6 @@ export function useReportProblem({
       }
       console.error('Failed to submit feedback:', error);
       toast.error(t('feedback-dialog-submit-failed'));
-    } finally {
-      // Tokens are single use: a retry waits for a fresh challenge.
-      turnstile.reset();
     }
   };
 
@@ -400,7 +394,6 @@ export function useReportProblem({
     handleMediaUpload,
     mediaPreviews,
     removeMedia,
-    turnstile,
     unavailable,
   };
 }

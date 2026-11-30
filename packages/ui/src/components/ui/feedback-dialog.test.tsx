@@ -13,7 +13,6 @@ import type { ReportProblemDialogProps } from './report-problem-model';
 
 const submitProductFeedback = vi.fn();
 const listProductFeedbackReceipts = vi.fn();
-const resetWidget = vi.fn();
 const imageCompression = vi.hoisted(() => vi.fn());
 
 vi.mock('@tuturuuu/internal-api/product-feedback', () => ({
@@ -21,26 +20,6 @@ vi.mock('@tuturuuu/internal-api/product-feedback', () => ({
   listProductFeedbackReceipts: (...args: unknown[]) =>
     listProductFeedbackReceipts(...args),
 }));
-// The widget stands in for Cloudflare's challenge: a button solves it.
-vi.mock('@marsidev/react-turnstile', async () => {
-  const react = await import('react');
-  return {
-    Turnstile: react.forwardRef(function MockTurnstile(
-      { onSuccess }: { onSuccess: (token: string) => void },
-      ref: React.Ref<{ reset: () => void }>
-    ) {
-      react.useImperativeHandle(ref, () => ({ reset: resetWidget }));
-      return (
-        <button
-          type="button"
-          onClick={() => onSuccess(`token-${Math.random()}`)}
-        >
-          solve-challenge
-        </button>
-      );
-    }),
-  };
-});
 vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -111,10 +90,8 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'site-key-fixture');
   submitProductFeedback.mockReset();
   listProductFeedbackReceipts.mockReset();
-  resetWidget.mockReset();
   imageCompression.mockReset();
   imageCompression.mockImplementation(async (file: File) => file);
   listProductFeedbackReceipts.mockResolvedValue({
@@ -150,18 +127,8 @@ describe('feedback dialog', () => {
   }
   const submit = () =>
     screen.getByRole('button', { name: 'submit-report' }) as HTMLButtonElement;
-  const solve = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'solve-challenge' }));
 
-  it('keeps submit disabled until the challenge is solved', () => {
-    renderDialog();
-    fillForm();
-    expect(submit().disabled).toBe(true);
-    solve();
-    expect(submit().disabled).toBe(false);
-  });
-
-  it('submits through the intake with a Turnstile token and an idempotency key, then lists the receipt', async () => {
+  it('submits through the intake with an idempotency key, then lists the receipt', async () => {
     submitProductFeedback.mockResolvedValue({
       id: 'receipt-123',
       createdAt: '2026-11-24T05:00:00Z',
@@ -178,7 +145,6 @@ describe('feedback dialog', () => {
     });
     renderDialog();
     fillForm();
-    solve();
     fireEvent.click(submit());
 
     await waitFor(() => expect(submitProductFeedback).toHaveBeenCalledTimes(1));
@@ -188,13 +154,11 @@ describe('feedback dialog', () => {
       idempotencyKey: expect.stringMatching(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
       ),
-      turnstileToken: expect.stringMatching(/^token-/),
     });
     expect(await screen.findByText('Bug Report - Web Dashboard')).toBeDefined();
     expect(
       screen.getByText(/feedback-dialog-receipt-id.*receipt-123/)
     ).toBeDefined();
-    expect(resetWidget).toHaveBeenCalled();
   });
 
   const unavailableError = (code?: string) =>
@@ -207,7 +171,6 @@ describe('feedback dialog', () => {
     );
     renderDialog();
     fillForm('Keep this text');
-    solve();
     fireEvent.click(submit());
 
     await waitFor(() =>
@@ -215,7 +178,6 @@ describe('feedback dialog', () => {
     );
     expect(screen.queryByText('feedback-dialog-unavailable')).toBeNull();
     expect(screen.queryByText('feedback-dialog-media-unavailable')).toBeNull();
-    solve();
     expect(submit().disabled).toBe(false);
   });
 
@@ -225,7 +187,6 @@ describe('feedback dialog', () => {
     );
     renderDialog();
     fillForm('Keep this text');
-    solve();
     fireEvent.click(submit());
 
     expect(
@@ -238,7 +199,6 @@ describe('feedback dialog', () => {
         ) as HTMLTextAreaElement
       ).value
     ).toBe('Keep this text');
-    solve();
     expect(submit().disabled).toBe(true);
   });
 
@@ -261,7 +221,6 @@ describe('feedback dialog', () => {
     await waitFor(() =>
       expect(container.ownerDocument.querySelector('ul img')).not.toBeNull()
     );
-    solve();
     fireEvent.click(submit());
 
     expect(
@@ -284,27 +243,21 @@ describe('feedback dialog', () => {
     });
     renderDialog();
     fillForm();
-    solve();
     fireEvent.click(submit());
     await waitFor(() => expect(submitProductFeedback).toHaveBeenCalledTimes(1));
-    // The failed attempt spent its token; the form waits for a new challenge.
-    await waitFor(() => expect(resetWidget).toHaveBeenCalled());
-    await waitFor(() => expect(submit().disabled).toBe(true));
+    await waitFor(() => expect(submit().disabled).toBe(false));
 
-    solve();
     fireEvent.click(submit());
     await waitFor(() => expect(submitProductFeedback).toHaveBeenCalledTimes(2));
     const [first, second] = submitProductFeedback.mock.calls.map(
-      (call) => call[0] as { idempotencyKey: string; turnstileToken: string }
+      (call) => call[0] as { idempotencyKey: string }
     );
     expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
-    expect(second?.turnstileToken).not.toBe(first?.turnstileToken);
-    await waitFor(() => expect(submit().disabled).toBe(true));
+    await waitFor(() => expect(submit().disabled).toBe(false));
 
     fireEvent.change(screen.getByPlaceholderText('suggestion-placeholder'), {
       target: { value: 'An edited description' },
     });
-    solve();
     fireEvent.click(submit());
     await waitFor(() => expect(submitProductFeedback).toHaveBeenCalledTimes(3));
     const third = submitProductFeedback.mock.calls[2]?.[0] as
@@ -333,7 +286,6 @@ describe('feedback dialog', () => {
     await waitFor(() =>
       expect(container.ownerDocument.querySelector('ul img')).not.toBeNull()
     );
-    solve();
     fireEvent.click(submit());
     await waitFor(() => expect(submitProductFeedback).toHaveBeenCalledTimes(1));
     expect(submitProductFeedback.mock.calls[0]?.[0]).toMatchObject({

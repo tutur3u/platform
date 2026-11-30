@@ -1,7 +1,5 @@
 'use client';
 
-import { Turnstile } from '@marsidev/react-turnstile';
-import { SAFARI_SAFE_TURNSTILE_OPTIONS } from '@tuturuuu/cloudflare/turnstile/client';
 import { CheckCircle } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -56,7 +54,6 @@ export function FeedbackForm({
     handleProductChange,
     handleTypeChange,
     handleSuggestionChange,
-    turnstile,
     unavailable,
   } = report;
   const invalid = (message?: string) =>
@@ -146,29 +143,6 @@ export function FeedbackForm({
           />
         </SettingsSectionBlock>
 
-        <SettingsSectionBlock className="space-y-2">
-          {turnstile.canRender && turnstile.siteKey ? (
-            <Turnstile
-              ref={turnstile.widgetRef}
-              siteKey={turnstile.siteKey}
-              options={SAFARI_SAFE_TURNSTILE_OPTIONS}
-              onSuccess={turnstile.onSuccess}
-              onExpire={turnstile.onExpire}
-              onTimeout={turnstile.onExpire}
-              onError={turnstile.onError}
-            />
-          ) : (
-            <p className="text-dynamic-red text-sm" role="alert">
-              {t('feedback-dialog-captcha-unavailable')}
-            </p>
-          )}
-          {turnstile.failed && (
-            <p className="text-dynamic-red text-sm" role="alert">
-              {t('feedback-dialog-captcha-failed')}
-            </p>
-          )}
-        </SettingsSectionBlock>
-
         {unavailable && (
           <p
             className="rounded-md border border-dynamic-orange/30 bg-dynamic-orange/10 px-3 py-2 text-dynamic-orange text-sm"
@@ -195,7 +169,6 @@ export function FeedbackForm({
               !formData.product ||
               !formData.type ||
               !formData.suggestion.trim() ||
-              !turnstile.token ||
               unavailable === 'all' ||
               isSubmitting
             }

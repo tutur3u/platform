@@ -1,7 +1,3 @@
-import {
-  TurnstileError,
-  verifyTurnstileToken,
-} from '@tuturuuu/cloudflare/turnstile/server';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { createRequestClient } from '@tuturuuu/supabase/request/server';
@@ -26,6 +22,7 @@ import {
   feedbackReceiptPage,
   parseFeedbackReceiptCursor,
 } from './product-feedback-input';
+import { checkRateLimitRedis } from './rate-limit';
 
 async function session(request: Request, operation: StaffOperationContext) {
   const authorization = request.headers.get('authorization');
@@ -79,19 +76,16 @@ export const submitProductFeedbackRequest = createFeedbackSubmissionHandler({
     (await session(request, operation)).actor,
   enabled: () => process.env.PRODUCT_FEEDBACK_SUBMISSION_ENABLED === 'true',
   mediaEnabled: () => process.env.PRODUCT_FEEDBACK_MEDIA_ENABLED === 'true',
-  verify: async (request, token, operation) => {
-    try {
-      await verifyTurnstileToken(request, token, {
-        devMode: false,
-        includeRemoteIp: false,
-        fetch: createStaffAuthTransport(operation),
-        timeoutMs: 5000,
-      });
-    } catch (error) {
-      if (error instanceof TurnstileError)
-        throw new StaffReadError(error.code === 'not_configured' ? 503 : 403);
-      throw error;
-    }
+  admit: async (actor) => {
+    const limit = await checkRateLimitRedis(
+      `product-feedback:intake:${actor}`,
+      { maxRequests: 10, windowMs: 60_000 },
+      { failClosed: true }
+    );
+    if (limit.unavailable) throw new StaffReadError(503);
+    return limit.allowed
+      ? null
+      : Math.max(1, limit.reset - Math.floor(Date.now() / 1000));
   },
   submit: async (actor, input, operation) => {
     const client = await createAdminClient({

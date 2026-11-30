@@ -9,6 +9,9 @@ import {
 
 // image-transform (via product-feedback-input) is server-only since #8439.
 vi.mock('server-only', () => ({}));
+vi.mock('./rate-limit', () => ({
+  checkRateLimitRedis: async () => ({ allowed: true }),
+}));
 
 const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
@@ -47,7 +50,6 @@ const request = (
       title: 'Subject',
       body: 'Details',
       idempotencyKey: key,
-      turnstileToken: 'PRIVATE_TOKEN',
     }),
   });
 let current = { id: actor, banned_until: null as string | null };
@@ -106,8 +108,7 @@ describe('active feedback Web service boundaries', () => {
       p_body: 'Details',
       p_media: undefined,
     });
-    const verify = vi.mocked(fetch).mock.calls[0]?.[1];
-    expect(String(verify?.body)).not.toContain('remoteip');
+    expect(fetch).not.toHaveBeenCalled();
   });
   it.each([true, false])(
     'keeps payload and quota when replay changes media presence (first has media=%s)',
@@ -175,7 +176,6 @@ describe('active feedback Web service boundaries', () => {
               title: 'Subject',
               body: 'Details',
               idempotencyKey: key,
-              turnstileToken: 'PRIVATE_TOKEN',
               ...(image
                 ? {
                     media: {
@@ -214,7 +214,6 @@ describe('active feedback Web service boundaries', () => {
             title: 'Subject',
             body: 'Details',
             idempotencyKey: key,
-            turnstileToken: 'PRIVATE_TOKEN',
             ...body,
           }),
         })

@@ -19,7 +19,6 @@ const input = {
   title: ' Subject ',
   body: ' Details ',
   idempotencyKey: '33333333-3333-4333-8333-333333333333',
-  turnstileToken: 'PRIVATE_TOKEN',
 };
 function request(body: unknown = input, headers: HeadersInit = {}) {
   return new Request('https://web.example.test/api/v1/product-feedback', {
@@ -39,7 +38,7 @@ function dependencies(
     actor: vi.fn(async () => actor),
     enabled: () => true,
     mediaEnabled: () => true,
-    verify: vi.fn(async () => {}),
+    admit: vi.fn(async () => null),
     submit: vi.fn(async () => ({ status: 'accepted', receipt })),
     ...overrides,
   };
@@ -71,13 +70,13 @@ describe('secure product feedback intake', () => {
     { ...input, turnstileToken: '' },
     { ...input, media: { contentType: 'text/html', data: 'aaaa' } },
   ])(
-    'rejects malformed/authority-bearing input before verification or SQL',
+    'rejects malformed/authority-bearing input before rate admission or SQL',
     async (payload) => {
       const deps = dependencies();
       expect(
         (await createFeedbackSubmissionHandler(deps)(request(payload))).status
       ).toBe(400);
-      expect(deps.verify).not.toHaveBeenCalled();
+      expect(deps.admit).not.toHaveBeenCalled();
       expect(deps.submit).not.toHaveBeenCalled();
     }
   );
@@ -96,15 +95,13 @@ describe('secure product feedback intake', () => {
       expect(deps.submit).not.toHaveBeenCalled();
     }
   );
-  it('requires fresh verification; never forwards provider errors or attempts SQL on failure', async () => {
+  it('enforces the intake budget before SQL', async () => {
     const deps = dependencies({
-      verify: async () => {
-        throw new StaffReadError(403);
-      },
+      admit: async () => 42,
     });
     const response = await createFeedbackSubmissionHandler(deps)(request());
-    expect(response.status).toBe(403);
-    expect(await response.text()).not.toContain('PRIVATE');
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('42');
     expect(deps.submit).not.toHaveBeenCalled();
   });
   it.each([{ status: 'conflict' }, { status: 'limited', retryAfter: 42 }])(
@@ -253,7 +250,7 @@ describe('secure product feedback intake', () => {
     expect(await response.text()).not.toContain('PRIVATE');
     expect(deps.submit).toHaveBeenCalledOnce();
   });
-  it('cancels an aborted body before verification or SQL', async () => {
+  it('cancels an aborted body before rate admission or SQL', async () => {
     const controller = new AbortController();
     const deps = dependencies();
     const pending = new Request(request(), { signal: controller.signal });
@@ -261,7 +258,7 @@ describe('secure product feedback intake', () => {
     expect((await createFeedbackSubmissionHandler(deps)(pending)).status).toBe(
       503
     );
-    expect(deps.verify).not.toHaveBeenCalled();
+    expect(deps.admit).not.toHaveBeenCalled();
     expect(deps.submit).not.toHaveBeenCalled();
   });
 });

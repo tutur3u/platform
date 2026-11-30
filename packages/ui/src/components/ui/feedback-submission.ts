@@ -34,8 +34,6 @@ export interface SubmitFeedbackInput {
   media: File[];
   /** Stable for retries of one submission so the intake deduplicates them. */
   idempotencyKey: string;
-  /** Single-use Turnstile token; every attempt needs a fresh one. */
-  turnstileToken: string;
 }
 
 export function useSubmitFeedbackMutation(
@@ -47,7 +45,6 @@ export function useSubmitFeedbackMutation(
       suggestion,
       media,
       idempotencyKey,
-      turnstileToken,
     }: SubmitFeedbackInput) => {
       const image = media[0];
       return submitProductFeedback(
@@ -55,7 +52,6 @@ export function useSubmitFeedbackMutation(
           title: subject,
           body: suggestion,
           idempotencyKey,
-          turnstileToken,
           ...(image
             ? {
                 media: {
