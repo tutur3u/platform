@@ -16,7 +16,10 @@ import { Effect } from '@tuturuuu/utils/effect';
 import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../lib/call-access';
 import type { MeetChatLedgerOutcome } from './meet-chat-ledger';
-import { rememberPrivateChatFailedSettlement } from './private-chat-billing-receipt';
+import {
+  confirmPrivateChatCharge,
+  rememberPrivateChatFailedSettlement,
+} from './private-chat-billing-receipt';
 import {
   type RoomBillingKey,
   type RoomChatProviderBilling,
@@ -297,6 +300,24 @@ export async function billMeetChat(
           });
         settlementPending = true;
       });
+    }
+    if (legacyPrivateChat && success && !settlementPending) {
+      const charge = await confirmPrivateChatCharge({
+        runId: run.runId,
+        requestId: input.requestId,
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+      }).catch(() => 'pending' as const);
+      if (charge !== 'charged') {
+        success = undefined;
+        if (charge === 'pending') settlementPending = true;
+        else
+          failure = new MeetCallAccessError(
+            503,
+            'Private Mira could not confirm a credit charge',
+            'MIRA_PRIVATE_BILLING_FAILED'
+          );
+      }
     }
     input.timing?.record('settlement', performance.now() - settlementStarted);
   }

@@ -37,7 +37,9 @@ it.each([true, false])(
     ]);
     expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
       allowSearch: true,
-      usageCheckpoint: undefined,
+      usageCheckpoint: missingRpc
+        ? undefined
+        : expect.objectContaining({ beforeDispatch: expect.any(Function) }),
     });
     expect(f.settle).toHaveBeenCalledOnce();
     expect(f.checkpoint).not.toHaveBeenCalled();
@@ -234,4 +236,118 @@ it('reclaims the same JSON request after a crash before reservation', async () =
     ).status
   ).toBe(409);
   expect(f.settle).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])(
+  'withholds a fallback reply when expiry already refunded the hold (streamed: %s)',
+  async (streamed) => {
+    const access = { user: { id: requester.userId }, meeting } as Parameters<
+      typeof requestPersonalMeetChat
+    >[0];
+    const turn = { ...input, requestId: crypto.randomUUID(), startedAt: 0 };
+    f.capabilityMissing = true;
+    f.service
+      .mockResolvedValueOnce({ started: true, supportsFinalization: true })
+      .mockResolvedValueOnce({ ok: true });
+    f.answer.mockImplementationOnce(async (...args) => {
+      expect(args.at(-1).usageCheckpoint).toBeUndefined();
+      f.ledger.status = 'aborted';
+      f.ledger.billedCredits = 0;
+      return {
+        text: 'Uncharged draft',
+        searchCount: 0,
+        usage: { available: true, inputTokens: 10, outputTokens: 20 },
+      };
+    });
+    f.settle.mockResolvedValueOnce(undefined);
+    const open = vi.fn();
+    const provider = streamed
+      ? {
+          apiKey: 'mock',
+          stream: { open } as never,
+          checkConsent: async () => {},
+        }
+      : undefined;
+    await expect(
+      requestPersonalMeetChat(access, turn, provider)
+    ).rejects.toMatchObject({
+      code: 'MIRA_PRIVATE_BILLING_FAILED',
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(f.settle).toHaveBeenCalledOnce();
+    expect(f.service).toHaveBeenLastCalledWith(access, {
+      action: 'personal.finish',
+      id: turn.requestId,
+    });
+  }
+);
+
+it('checkpoints provider dispatch on the upgraded database with an old room', async () => {
+  const access = { user: { id: requester.userId }, meeting } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  f.service
+    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ ok: true });
+  f.answer.mockImplementationOnce(async (...args) => {
+    const tracker = args.at(-1).usageCheckpoint;
+    await tracker.beforeDispatch();
+    const result = {
+      text: 'Paid answer',
+      searchCount: 0,
+      usage: { available: true, inputTokens: 10, outputTokens: 20 },
+    };
+    await tracker.observe(result);
+    return result;
+  });
+  await expect(
+    requestPersonalMeetChat(access, {
+      ...input,
+      requestId: crypto.randomUUID(),
+      startedAt: 0,
+    })
+  ).resolves.toEqual({ text: 'Paid answer' });
+  expect(f.checkpoint).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      provider_dispatched: true,
+      meet_room_step_pending: true,
+    })
+  );
+  expect(f.checkpoint).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      provider_dispatched: true,
+      meet_room_step_pending: false,
+    })
+  );
+  expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
+    'personal.begin',
+    'personal.finish',
+  ]);
+});
+
+it('returns a terminal refusal for a charged legacy turn whose answer was never saved', async () => {
+  const access = { user: { id: requester.userId }, meeting } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  f.ledger.status = 'succeeded';
+  f.ledger.billedCredits = 30;
+  f.service
+    .mockRejectedValueOnce(
+      new MeetCallAccessError(409, 'Pending', 'MIRA_PRIVATE_REQUEST_PENDING')
+    )
+    .mockResolvedValueOnce({ ok: true });
+  await expect(
+    requestPersonalMeetChat(access, {
+      ...input,
+      requestId: crypto.randomUUID(),
+      startedAt: 0,
+    })
+  ).rejects.toMatchObject({
+    code: 'MIRA_PRIVATE_REQUEST_FAILED',
+    retryWithNewRequestId: true,
+  });
+  expect(f.answer).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
 });

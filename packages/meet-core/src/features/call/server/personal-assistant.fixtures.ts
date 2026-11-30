@@ -137,8 +137,9 @@ beforeEach(() => {
   mocks.capabilityMissing = false;
   mocks.ledger.billedCredits = 0;
   mocks.ledger.metadata = {};
-  mocks.settle.mockImplementation(async ({ status }) => {
+  mocks.settle.mockImplementation(async ({ status, actualCredits }) => {
     mocks.ledger.status = status;
+    mocks.ledger.billedCredits = actualCredits;
   });
   mocks.step.mockResolvedValue(undefined);
   mocks.answer.mockResolvedValue({

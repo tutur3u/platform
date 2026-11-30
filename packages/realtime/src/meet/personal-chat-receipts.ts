@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  PERSONAL_CHAT_STAGING_MS,
   type PersonalChatFinalization,
   personalChatFinalizationSchema,
 } from './personal-chat-finalization';
@@ -9,6 +10,7 @@ export const personalChatReceiptCommand = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('personal.begin'),
     streamed: z.literal(true).optional(),
+    recoverPending: z.literal(true).optional(),
     id: z.uuid(),
     startedAt: z.number().int(),
     fingerprint: z.string().length(64),
@@ -67,7 +69,7 @@ type Receipt = {
 };
 export type PersonalChatReceipts = Record<string, Record<string, Receipt>>;
 export const PERSONAL_CHAT_RETRY_MS = 60 * 60_000;
-export const PERSONAL_CHAT_STAGING_MS = 2 * 60_000;
+export { PERSONAL_CHAT_STAGING_MS } from './personal-chat-finalization';
 
 export function nextPersonalChatReceiptExpiry(
   receipts: PersonalChatReceipts | undefined

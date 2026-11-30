@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const PERSONAL_CHAT_STAGING_MS = 2 * 60_000;
+
 const accounting = z.strictObject({
   runId: z.uuid(),
   candidate: z

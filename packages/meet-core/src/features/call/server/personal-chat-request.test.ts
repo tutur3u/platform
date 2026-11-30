@@ -24,7 +24,7 @@ vi.mock('./personal-assistant', () => ({
 }));
 vi.mock('./private-chat-billing-receipt', async (original) => ({
   ...(await original<typeof import('./private-chat-billing-receipt')>()),
-  isPrivateChatBillingFailureSettled: mocks.billingSettled,
+  isPrivateChatLedgerTerminal: mocks.billingSettled,
   reconcilePrivateChatFinalization: mocks.reconcile,
   releaseUnstagedPrivateChatHold: mocks.releaseUnstaged,
 }));
@@ -334,4 +334,27 @@ it('finishes a fresh legacy reply on a room without finalization', async () => {
   expect(mocks.service.mock.calls.map(([, command]) => command.action)).toEqual(
     ['personal.begin', 'personal.finish']
   );
+});
+
+it('fences an old room claim left without a reservation after the bounded window', async () => {
+  const { MeetCallAccessError } = await import('../lib/call-access');
+  mocks.service
+    .mockRejectedValueOnce(
+      new MeetCallAccessError(409, 'Pending', 'MIRA_PRIVATE_REQUEST_PENDING')
+    )
+    .mockResolvedValueOnce({ ok: true });
+  mocks.billingSettled.mockResolvedValueOnce(false);
+  mocks.releaseUnstaged.mockResolvedValueOnce('reclaim');
+  const turn = { ...retryable(), startedAt: Date.now() - 120_001 };
+  await expect(requestPersonalMeetChat(authorized, turn)).rejects.toMatchObject(
+    {
+      code: 'MIRA_PRIVATE_REQUEST_FAILED',
+      retryWithNewRequestId: true,
+    }
+  );
+  expect(mocks.service).toHaveBeenLastCalledWith(authorized, {
+    action: 'personal.finish',
+    id: turn.requestId,
+  });
+  expect(mocks.answer).not.toHaveBeenCalled();
 });

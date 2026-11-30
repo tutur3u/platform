@@ -28,7 +28,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 }));
 
 import {
-  isPrivateChatBillingFailureSettled,
+  isPrivateChatLedgerTerminal,
   privateChatBillingRequestId,
   reconcilePrivateChatFinalization,
   releaseUnstagedPrivateChatHold,
@@ -62,7 +62,7 @@ it('replays only a recorded failed settlement for the exact receipt and payer', 
     },
   });
   mocks.settle.mockResolvedValue(undefined);
-  await expect(isPrivateChatBillingFailureSettled(receipt)).resolves.toBe(true);
+  await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(true);
   expect(mocks.query.eq.mock.calls).toEqual([
     ['request_id', privateChatBillingRequestId('meeting', 'viewer', 'request')],
     ['actor_id', 'viewer'],
@@ -81,16 +81,13 @@ it('replays only a recorded failed settlement for the exact receipt and payer', 
 it.each([
   ['running', {}],
   ['reserved', { meet_failed_settlement: { actualCredits: 21 } }],
-  ['succeeded', { meet_failed_settlement: { actualCredits: 0 } }],
 ])(
   'leaves a %s run alone without eligible failure evidence',
   async (status, metadata) => {
     mocks.query.maybeSingle.mockResolvedValue({
       data: { id: 'billing-run', status, reserved_credits: 20, metadata },
     });
-    await expect(isPrivateChatBillingFailureSettled(receipt)).resolves.toBe(
-      false
-    );
+    await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(false);
     expect(mocks.settle).not.toHaveBeenCalled();
   }
 );
@@ -105,7 +102,7 @@ it('keeps a failed settlement uncertain while the ledger is unavailable', async 
     },
   });
   mocks.settle.mockRejectedValue(new Error('ledger unavailable'));
-  await expect(isPrivateChatBillingFailureSettled(receipt)).rejects.toThrow(
+  await expect(isPrivateChatLedgerTerminal(receipt)).rejects.toThrow(
     'ledger unavailable'
   );
 });
@@ -254,4 +251,10 @@ it('uses the original JSON settlement RPC when the run has no durable dispatch m
   ).resolves.toBe('succeeded');
   expect(mocks.stage).not.toHaveBeenCalled();
   expect(mocks.settle).toHaveBeenCalledOnce();
+});
+
+it('treats a paid terminal run without an answer as complete without charging again', async () => {
+  mocks.query.maybeSingle.mockResolvedValue(ledgerRow('succeeded'));
+  await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(true);
+  expect(mocks.settle).not.toHaveBeenCalled();
 });

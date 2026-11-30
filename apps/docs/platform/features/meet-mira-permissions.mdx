@@ -230,7 +230,7 @@ the room's consent, settlement and workspace review checks pass.
 Private Mira can stream rated text to its requester after the durable credit
 hold. With billing recovery available, both JSON and streamed replies stage
 the requester’s answer before settlement. During rollout, a missing recovery
-function or an older room returns the legacy JSON reply. Remove that fallback
+function or an older room returns a legacy JSON reply after confirming a credit charge. Remove that fallback
 after the migration and room protocol reach every serving Meet environment.
 Other recovery failures return a retryable refusal. Every segment requires a fresh active-room consent check. Unrated text
 waits for the terminal decision, and the private reasoning summary appears

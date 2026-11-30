@@ -245,6 +245,7 @@ const recoveryProbes = [
 for (const { audience, probe, rpc, current } of recoveryProbes) {
   it.each([
     ['missing function', { data: null, error: { code: 'PGRST202' } }, false],
+    ['function not found', { data: null, error: { code: '42883' } }, false],
     ['old version', { data: 'stale-settlement-version', error: null }, false],
     ['provider error', { data: null, error: { code: 'XX000' } }, false],
     ['current version', { data: current, error: null }, true],
@@ -258,7 +259,7 @@ for (const { audience, probe, rpc, current } of recoveryProbes) {
           ? available
           : available
             ? 'ready'
-            : _state === 'missing function'
+            : _state === 'missing function' || _state === 'function not found'
               ? 'missing'
               : 'unavailable'
       );

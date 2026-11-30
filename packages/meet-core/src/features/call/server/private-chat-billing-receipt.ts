@@ -74,7 +74,7 @@ export async function rememberPrivateChatFailedSettlement(
 }
 
 /** Reconcile only this requester's run after the room confirms a pending receipt. */
-export async function isPrivateChatBillingFailureSettled(input: {
+export async function isPrivateChatLedgerTerminal(input: {
   userId: string;
   meetingId: string;
   workspaceId: string;
@@ -99,8 +99,8 @@ export async function isPrivateChatBillingFailureSettled(input: {
     .eq('ws_id', input.workspaceId)
     .eq('feature', 'chat')
     .maybeSingle();
-  if (error || !data || data.status === 'succeeded') return false;
-  if (data.status === 'failed' || data.status === 'aborted') return true;
+  if (error || !data) return false;
+  if (terminalRun(data.status)) return true;
   if (!['reserved', 'running'].includes(data.status)) return false;
 
   const metadata = z
@@ -120,6 +120,29 @@ export async function isPrivateChatBillingFailureSettled(input: {
     ...metadata.data.meet_failed_settlement,
   });
   return true;
+}
+
+const terminalRun = (status: string) =>
+  status === 'succeeded' || status === 'failed' || status === 'aborted';
+
+export async function confirmPrivateChatCharge(input: {
+  runId: string;
+  requestId: string;
+  userId: string;
+  workspaceId: string;
+}): Promise<'charged' | 'uncharged' | 'pending'> {
+  const db = (await createAdminClient({ noCookie: true })).schema('private');
+  const { data, error } = await db
+    .from('ai_studio_runs')
+    .select('status, billed_credits')
+    .eq('id', input.runId)
+    .eq('request_id', input.requestId)
+    .eq('actor_id', input.userId)
+    .eq('ws_id', input.workspaceId)
+    .eq('feature', 'chat')
+    .maybeSingle();
+  if (error || !data || !terminalRun(data.status)) return 'pending';
+  return Number(data.billed_credits) > 0 ? 'charged' : 'uncharged';
 }
 
 type PrivateChatReceiptKey = {

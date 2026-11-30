@@ -1,10 +1,13 @@
 import 'server-only';
-import { personalChatFinalizationSchema } from '@tuturuuu/realtime/meet/personal-chat-finalization';
+import {
+  PERSONAL_CHAT_STAGING_MS,
+  personalChatFinalizationSchema,
+} from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetCallAccessError } from '../lib/call-access';
 import { answerPersonalMeetChat } from './personal-assistant';
 import {
-  isPrivateChatBillingFailureSettled,
+  isPrivateChatLedgerTerminal,
   privateChatFinalization,
   reconcilePrivateChatFinalization,
   releaseUnstagedPrivateChatHold,
@@ -71,13 +74,13 @@ export async function requestPersonalMeetChat(
       'MIRA_PRIVATE_SETTLEMENT_PENDING'
     );
   const terminalFailure = async () => {
-    if (!(await finishFailed())?.ok) throw settlementPending();
+    const finished = await finishFailed();
     const refusal = new MeetCallAccessError(
       503,
       'Private Mira could not complete this turn',
       'MIRA_PRIVATE_REQUEST_FAILED'
     );
-    refusal.retryWithNewRequestId = true;
+    if (finished?.ok) refusal.retryWithNewRequestId = true;
     throw refusal;
   };
   const saveAnswer = async (text: string, notices?: string[]) => {
@@ -115,6 +118,7 @@ export async function requestPersonalMeetChat(
     notices?: string[];
   }>(access, {
     action: 'personal.begin',
+    recoverPending: true,
     ...(streaming ? { streamed: true } : {}),
     id: input.requestId,
     startedAt: input.startedAt,
@@ -122,10 +126,21 @@ export async function requestPersonalMeetChat(
   }).catch(async (cause: unknown) => {
     if (
       cause instanceof MeetCallAccessError &&
-      cause.code === 'MIRA_PRIVATE_REQUEST_PENDING' &&
-      (await isPrivateChatBillingFailureSettled(ledgerKey()).catch(() => false))
-    )
-      return terminalFailure();
+      cause.code === 'MIRA_PRIVATE_REQUEST_PENDING'
+    ) {
+      const terminal = await isPrivateChatLedgerTerminal(ledgerKey()).catch(
+        () => false
+      );
+      if (terminal) return terminalFailure();
+      // Older rooms cannot rotate attempts. Fence a stale unreserved request
+      // and ask the client for a fresh ID after ending the old room claim.
+      if (Date.now() >= input.startedAt + PERSONAL_CHAT_STAGING_MS) {
+        const recovery = await releaseUnstagedPrivateChatHold(
+          ledgerKey()
+        ).catch(() => 'pending' as const);
+        if (recovery !== 'pending') return terminalFailure();
+      }
+    }
     throw cause;
   });
   if (typeof receipt.text === 'string') {
