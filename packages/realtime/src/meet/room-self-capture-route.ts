@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { MeetAiGateEnv } from './ai-workspace-gate';
+import { isMeetAiPerSpeakerEnabled } from './per-speaker-gate';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { applySelfCapture } from './room-self-capture';
 import {
+  emptySelfCapture,
   type SelfAllowNotice,
   settleSelfCapture,
   takeBucket,
@@ -88,7 +90,7 @@ export function prepareSelfCaptureChoice(
  * evidence; the fence drops it as soon as the Allow is no longer current.
  */
 export function routeSelfCapture<R extends Result>(
-  state: RoomServiceState,
+  snapshot: RoomServiceState,
   token: MeetRealtimeTokenPayload,
   input: unknown,
   env: MeetAiGateEnv,
@@ -96,6 +98,16 @@ export function routeSelfCapture<R extends Result>(
   now = Date.now(),
   connectedUsers?: ReadonlySet<string>
 ): R | Result {
+  const state =
+    !snapshot.selfCapture &&
+    !snapshot.ended &&
+    !snapshot.transcriptConsent?.active &&
+    isMeetAiPerSpeakerEnabled(env, token.wsId)
+      ? {
+          ...snapshot,
+          selfCapture: { ...emptySelfCapture(), mode: 'self' as const },
+        }
+      : snapshot;
   const handled = applySelfCapture(
     state,
     token,
