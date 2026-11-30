@@ -110,6 +110,9 @@ export class MeetRoomDurableObject implements DurableObject {
         await this.persist();
         await this.scheduleMediaCleanup();
       },
+      occupied: () =>
+        this.sockets().some((socket) => socket.readyState === WebSocket.OPEN) ||
+        Object.keys(this.snapshot.tracks).length > 0,
       disconnect: () => {
         this.broadcast([{ type: 'room.ended' }]);
         closeRoomSockets(this.sockets(), 1000, 'event room stopped');
@@ -209,7 +212,7 @@ export class MeetRoomDurableObject implements DurableObject {
   private async scheduleEmptyRoom() {
     const deadline = selfOutbox.wakeAt(this.snapshot, this.env);
     if (deadline !== undefined) await this.scheduleSweep(deadline);
-    const policy = this.eventFence.deadline(this.sockets());
+    const policy = this.eventFence.deadline();
     if (policy !== undefined) await this.scheduleSweep(policy);
   }
 
@@ -598,8 +601,7 @@ export class MeetRoomDurableObject implements DurableObject {
   async alarm() {
     await this.load(true);
     const now = Date.now();
-    if (this.eventFence.deadline(this.sockets()) !== undefined)
-      await this.eventFence.check();
+    if (this.eventFence.deadline() !== undefined) await this.eventFence.check();
     if (
       await wakeAttendanceCopies({
         env: this.env,

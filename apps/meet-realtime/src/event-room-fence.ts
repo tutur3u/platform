@@ -7,18 +7,21 @@ import { endMeetRoom } from '../../../packages/realtime/src/meet/room-ending';
 import type { MeetRoomEnv } from './room-env';
 import type { RoomServiceState } from './room-service';
 
-const leaseMs = 60_000;
+const renewalMs = 60_000;
+const maxRenewalFailures = 3;
+const leaseMs = (maxRenewalFailures + 1) * renewalMs;
 
 type FenceIO = {
   env: MeetRoomEnv;
   read: () => RoomServiceState;
   commit: (snapshot: RoomServiceState) => Promise<void>;
+  occupied: () => boolean;
   disconnect: () => void;
 };
 
-async function activePolicy(env: MeetRoomEnv, roomId: string, now: number) {
+async function readPolicy(env: MeetRoomEnv, roomId: string, now: number) {
   try {
-    if (!env.MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN) return false;
+    if (!env.MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN) return 'unavailable';
     const url = new URL(
       MEET_EVENT_ROOM_POLICY_PATH,
       env.MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN
@@ -27,9 +30,9 @@ async function activePolicy(env: MeetRoomEnv, roomId: string, now: number) {
       url.protocol !== 'https:' &&
       !(url.protocol === 'http:' && url.hostname === '127.0.0.1')
     )
-      return false;
+      return 'unavailable';
     const meetingId = roomId.split(':')[1];
-    if (!meetingId) return false;
+    if (!meetingId) return 'unavailable';
     const token = signEventRoomPolicyTicket(
       meetingId,
       env.MEET_REALTIME_TOKEN_SECRET,
@@ -38,34 +41,36 @@ async function activePolicy(env: MeetRoomEnv, roomId: string, now: number) {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(4000),
     });
-    return response.status === 204;
+    if (response.status === 204) return 'active';
+    if (response.status === 410 || response.status === 401) return 'denied';
+    return 'unavailable';
   } catch {
-    return false;
+    return 'unavailable';
   }
 }
 
 /** An active room holds a short policy lease; retirement is durable across restarts. */
 export class EventRoomFence {
   private pending: Promise<boolean> | null = null;
+  private retryJoinAt = 0;
 
   constructor(private readonly io: FenceIO) {}
 
-  deadline(sockets: WebSocket[]) {
+  deadline() {
     const room = this.io.read();
-    if (
-      !room.eventRoom ||
-      room.ended ||
-      room.eventRoom.stopped ||
-      !(
-        sockets.some((socket) => socket.readyState === WebSocket.OPEN) ||
-        Object.keys(room.tracks).length
-      )
-    )
+    const event = room.eventRoom;
+    if (!event || room.ended || event.stopped || !this.io.occupied())
       return undefined;
-    return room.eventRoom.checkedUntil;
+    return Math.min(event.checkedUntil, this.expiresAt(event));
+  }
+
+  private expiresAt(event: NonNullable<RoomServiceState['eventRoom']>) {
+    return (
+      event.expiresAt ?? event.checkedUntil + maxRenewalFailures * renewalMs
+    );
   }
 
   check(token?: MeetRealtimeTokenPayload) {
@@ -83,13 +88,22 @@ export class EventRoomFence {
     if (!roomId) return null;
     if (eventRoom?.stopped) return Promise.resolve(false);
     const now = Date.now();
-    if (
-      this.io.env.MEET_EVENT_ROOMS_ENABLED === 'true' &&
-      eventRoom &&
-      eventRoom.checkedUntil > now
-    )
-      return Promise.resolve(true);
-    this.pending ??= this.refresh(roomId, now, token?.eventRoom).finally(() => {
+    const occupied = this.io.occupied();
+    if (this.io.env.MEET_EVENT_ROOMS_ENABLED === 'true') {
+      if (
+        eventRoom &&
+        eventRoom.checkedUntil > now &&
+        this.expiresAt(eventRoom) > now
+      )
+        return Promise.resolve(occupied || !eventRoom.renewalFailures);
+      if (!occupied && this.retryJoinAt > now) return Promise.resolve(false);
+    }
+    this.pending ??= this.refresh(
+      roomId,
+      now,
+      occupied,
+      token?.eventRoom
+    ).finally(() => {
       this.pending = null;
     });
     return this.pending;
@@ -98,13 +112,19 @@ export class EventRoomFence {
   private async refresh(
     roomId: string,
     now: number,
+    occupied: boolean,
     defaults?: MeetRealtimeTokenPayload['eventRoom']
   ) {
     const { env, read, commit, disconnect } = this.io;
-    if (
-      env.MEET_EVENT_ROOMS_ENABLED === 'true' &&
-      (await activePolicy(env, roomId, now))
-    ) {
+    const previous = read().eventRoom;
+    const expiresAt = previous && this.expiresAt(previous);
+    const expired = occupied && expiresAt !== undefined && expiresAt <= now;
+    const policy =
+      env.MEET_EVENT_ROOMS_ENABLED !== 'true' || expired
+        ? 'denied'
+        : await readPolicy(env, roomId, now);
+    const withinLease = expiresAt === undefined || Date.now() < expiresAt;
+    if (policy === 'active' && (!occupied || withinLease)) {
       const current = read();
       const settings =
         !current.eventRoom && defaults
@@ -125,12 +145,35 @@ export class EventRoomFence {
         ...(current.budget?.expiresAt === undefined
           ? {}
           : { budget: { ...current.budget, expiresAt: undefined } }),
-        eventRoom: { roomId, checkedUntil: now + leaseMs },
+        eventRoom: {
+          roomId,
+          checkedUntil: now + renewalMs,
+          expiresAt: now + leaseMs,
+        },
       });
       return true;
     }
 
     const current = read();
+    if (policy === 'unavailable') {
+      if (!occupied || expiresAt === undefined) {
+        this.retryJoinAt = now + renewalMs;
+        return false;
+      }
+      const renewalFailures = (previous?.renewalFailures ?? 0) + 1;
+      if (withinLease && renewalFailures < maxRenewalFailures) {
+        await commit({
+          ...current,
+          eventRoom: {
+            roomId,
+            checkedUntil: now + renewalMs,
+            expiresAt,
+            renewalFailures,
+          },
+        });
+        return true;
+      }
+    }
     if (current.eventRoom && !current.eventRoom.stopped) {
       await commit({
         ...endMeetRoom(current, new Date().toISOString()),

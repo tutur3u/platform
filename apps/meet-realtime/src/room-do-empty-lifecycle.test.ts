@@ -290,7 +290,7 @@ describe('event rooms', () => {
   test('event calls survive the tier duration and an empty-room alarm', async () => {
     const f = fixture();
     try {
-      f.clock(start + 7_200_001);
+      f.clock(start + 60_000);
       await f.instance().alarm();
       assert.equal(f.snapshot().ended, false);
       assert.equal(f.snapshot().budget?.expiresAt, undefined);

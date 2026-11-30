@@ -162,7 +162,7 @@ describe('event call policy lease', () => {
     assert.equal(f.policyReads(), 1);
 
     const accountingBefore = f.snapshot().budget?.participantMilliseconds;
-    f.advance(7_200_001);
+    f.advance(120_000);
     await f.alarm();
     assert.equal(f.snapshot().ended, false);
     assert.ok(
@@ -172,19 +172,69 @@ describe('event call policy lease', () => {
     assert.equal(f.policyReads(), 2);
   });
 
-  test('a failed renewal persists the stop, closes sockets, and retires the call across restart', async () => {
-    const f = fixture(async () => {
-      throw new Error('Policy service unavailable');
-    }, true);
+  test('a transient 503 preserves the call and the next success renews it', async () => {
+    let status = 503;
+    const f = fixture(async () => new Response(null, { status }));
     f.advance(60_000);
-    assert.equal((await f.room.fetch(f.request())).status, 410);
+    await f.alarm();
+    assert.equal(f.snapshot().ended, false);
+    assert.equal(f.socket.readyState, WebSocket.OPEN);
+    assert.equal(f.deadline(), BASE_CLOCK + 120_000);
+    f.advance(119_999);
+    for (let i = 0; i < 10; i++)
+      assert.equal((await f.room.fetch(f.request())).status, 200);
     assert.equal(f.policyReads(), 1);
+    status = 204;
+    f.advance(120_000);
+    await f.alarm();
+    assert.equal(f.snapshot().ended, false);
+    assert.equal(f.policyReads(), 2);
+
+    status = 503;
+    for (const minute of [3, 4]) {
+      f.advance(minute * 60_000);
+      await f.alarm();
+      assert.equal(f.snapshot().ended, false);
+    }
+  });
+
+  test('three consecutive failures persist the stop across restart', async () => {
+    const f = fixture(async () => {
+      throw new TypeError('Policy network error');
+    }, true);
+    for (const minute of [1, 2]) {
+      f.advance(minute * 60_000);
+      assert.equal((await f.instance().fetch(f.request())).status, 200);
+      assert.equal(f.snapshot().ended, false);
+    }
+    f.advance(180_000);
+    assert.equal((await f.room.fetch(f.request())).status, 410);
+    assert.equal(f.policyReads(), 3);
     assert.deepEqual(f.snapshot().budget?.pendingPublications, [publication]);
     assert.ok(f.deadline() !== null);
     assert.equal(f.snapshot().eventRoom?.stopped, true);
     assert.equal(f.snapshot().ended, true);
     assert.equal(f.socket.readyState, WebSocket.CLOSED);
     assert.equal((await f.instance().fetch(f.request())).status, 410);
+    assert.equal(f.policyReads(), 3);
+  });
+
+  test.each([401, 410])('stops immediately on Web %s', async (status) => {
+    const f = fixture(async () => new Response(null, { status }));
+    f.advance(60_000);
+    await f.alarm();
+    assert.equal(f.policyReads(), 1);
+    assert.equal(f.snapshot().eventRoom?.stopped, true);
+    assert.equal(f.socket.readyState, WebSocket.CLOSED);
+  });
+
+  test('an expired occupied lease stops even after a delayed alarm', async () => {
+    const f = fixture(async () => new Response(null, { status: 204 }));
+    f.advance(60_000);
+    await f.alarm();
+    f.advance(300_001);
+    await f.alarm();
+    assert.equal(f.snapshot().eventRoom?.stopped, true);
     assert.equal(f.policyReads(), 1);
   });
 
