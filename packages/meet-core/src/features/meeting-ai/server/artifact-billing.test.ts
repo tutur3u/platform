@@ -105,7 +105,14 @@ it('settles actual provider cost with plan markup in AI Hub without private cont
   );
   expect(f.generate).toHaveBeenCalledWith(
     { transcript: 'private conversation' },
-    { maxOutputTokens: 2048, provider: {} }
+    {
+      maxOutputTokens: 2048,
+      notesModel: {
+        name: 'gemini-3.5-flash-lite',
+        pricing: { audio: 0.3, output: 2.5, text: 0.3 },
+      },
+      provider: {},
+    }
   );
   expect(f.settle).toHaveBeenCalledWith(
     expect.objectContaining({

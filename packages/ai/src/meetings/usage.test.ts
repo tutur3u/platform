@@ -14,7 +14,7 @@ describe('Meet Gemini usage', () => {
     });
     expect(result.costUsd).toBeCloseTo(0.00108, 10);
     expect(result.usage.model).toBe('gemini-3.5-flash-lite');
-    expect(result.usage.outputTokens).toBe(300);
+    expect(result.usage).toMatchObject({ available: true, outputTokens: 300 });
   });
   it('can price text-only notes when modality details are omitted', () => {
     expect(
