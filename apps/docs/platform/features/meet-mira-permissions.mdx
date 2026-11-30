@@ -221,19 +221,27 @@ cover provider rejection and known text usage. The
 [billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
 cover credit feedback after reservation and settlement without grounding.
 
-### Meeting chat previews
+### Private chat streaming
 
-Mira can show the requester a preview while an answer is generated. It checks
-live consent and admission before each release. Text without an incremental
-provider safety rating waits for the completed answer. On a terminal refusal
-the preview is removed. Only Private Mira can include a reasoning summary,
-after the final consent and billing checks.
+Meet chat publishes the answer after its terminal checks by default. Room
+Mira can show tool progress during a turn, and room text appears only after
+the room's consent, settlement and workspace review checks pass.
 
-A room preview remains with its requester. The room chat receives the final
-answer after the room's consent and delivery checks. Workspace review drafts
-follow their approval and sharing rules. The
-[room lease tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/room-mira-provider-fetch.test.ts)
-cover preview authorization, cancellation and usage accounting.
+Private Mira can stream rated text to its requester after the durable credit
+hold. Every segment requires a fresh active-room consent check. Unrated text
+waits for the terminal decision, and the private reasoning summary appears
+only with successful completion. A terminal refusal removes the preview from
+the chat. Risk acceptance `IRIS-RISK-20261130-mira-private-stream-retract`
+covers the possibility that the requester saw a rated segment before a later
+terminal refusal. Its scope is Private Mira streaming, with Low residual
+risk and no expiry.
+
+The [segment tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/chat-segments.test.ts)
+cover consent changes and unrated text. The
+[stream tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/assistant-stream.test.ts)
+cover room redaction and terminal-only reasoning. The
+[billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
+cover the durable hold and settlement after disconnect.
 
 ### How each rule is enforced
 

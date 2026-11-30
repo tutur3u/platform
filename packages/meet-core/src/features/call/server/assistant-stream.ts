@@ -1,3 +1,4 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { MeetChatProgress } from '@tuturuuu/ai/meetings/chat';
 import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 
@@ -13,13 +14,22 @@ export type AssistantStream = {
   signal: AbortSignal;
 };
 
-export function streamAssistantResponse(
+export async function streamAssistantResponse(
   request: Request,
   run: (stream?: AssistantStream) => Promise<Response>,
-  audience: 'room' | 'private' = 'room'
+  audience: 'room' | 'private' = 'room',
+  retain?: (work: Promise<void>) => void
 ) {
   if (!request.headers.get('accept')?.includes('application/x-ndjson'))
     return run();
+
+  const context = retain
+    ? undefined
+    : await Promise.resolve()
+        .then(() => getCloudflareContext({ async: true }))
+        .catch(() => undefined);
+  const keepAlive = retain ?? context?.ctx?.waitUntil?.bind(context.ctx);
+  if (!keepAlive) return run();
 
   const encoder = new TextEncoder();
   const cancelled = new AbortController();
@@ -46,7 +56,7 @@ export function streamAssistantResponse(
       if (!signal.aborted)
         controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
     };
-    void run({
+    const stream: AssistantStream = {
       signal,
       open() {
         if (opened || signal.aborted) return;
@@ -64,14 +74,18 @@ export function streamAssistantResponse(
         if (!opened) return;
         if (audience === 'private' && event.type === 'reasoning_summary')
           summary = (summary + event.summary).slice(0, 2000);
-        if (event.type === 'token_delta') {
+        if (audience === 'private' && event.type === 'token_delta') {
           deliveredText = true;
           emit(event);
         }
         if (event.type === 'tool_step') emit(event);
       },
-    })
-      .then(async (response) => {
+    };
+    let registered = false;
+    const work = Promise.resolve()
+      .then(async () => {
+        if (!registered) return;
+        const response = await run(stream);
         if (!opened) {
           resolve(response);
           return;
@@ -93,5 +107,12 @@ export function streamAssistantResponse(
         else if (!signal.aborted) controller.error(error);
       })
       .finally(() => signal.removeEventListener('abort', abortResponse));
+    try {
+      keepAlive(work);
+      registered = true;
+    } catch {
+      signal.removeEventListener('abort', abortResponse);
+      resolve(run());
+    }
   });
 }

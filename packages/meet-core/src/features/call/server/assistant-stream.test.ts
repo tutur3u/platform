@@ -1,5 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { streamAssistantResponse } from './assistant-stream';
+
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: () => ({ ctx: { waitUntil: () => {} } }),
+}));
 
 const request = () =>
   new Request('https://meet.example/assistant/personal', {
@@ -72,6 +76,7 @@ it('suppresses reasoning from any room progress producer', async () => {
   const response = await streamAssistantResponse(request(), async (stream) => {
     stream?.open();
     stream?.emit({ type: 'reasoning_summary', summary: 'Requester context' });
+    stream?.emit({ type: 'token_delta', delta: 'Workspace-derived text' });
     return Response.json({ ok: true });
   });
   expect(await response.text()).toBe(
@@ -81,4 +86,44 @@ it('suppresses reasoning from any room progress producer', async () => {
       payload: { ok: true },
     }) + '\n'
   );
+});
+
+it('emits private reasoning only after the terminal decision', async () => {
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const response = await streamAssistantResponse(
+    request(),
+    async (stream) => {
+      stream?.open();
+      stream?.emit({ type: 'reasoning_summary', summary: 'Safe summary' });
+      stream?.emit({
+        type: 'tool_step',
+        name: 'google_search',
+        status: 'running',
+        label: 'google_search',
+      });
+      await pending;
+      return Response.json({ text: 'Answer' });
+    },
+    'private'
+  );
+  const reader = response
+    .body!.pipeThrough(new TextDecoderStream())
+    .getReader();
+  try {
+    expect(JSON.parse((await reader.read()).value!)).toMatchObject({
+      type: 'tool_step',
+    });
+  } finally {
+    finish();
+  }
+  expect(JSON.parse((await reader.read()).value!)).toEqual({
+    type: 'reasoning_summary',
+    summary: 'Safe summary',
+  });
+  expect(JSON.parse((await reader.read()).value!)).toMatchObject({
+    type: 'completion',
+  });
 });

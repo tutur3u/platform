@@ -36,7 +36,7 @@ export async function answerMeetChat(
     onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
-    authorizeSegment?: () => Promise<void | boolean>;
+    authorizeSegment?: () => Promise<void>;
     audience?: 'attendee' | 'private';
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;

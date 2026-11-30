@@ -16,7 +16,7 @@ export async function streamMeetChat(
   options: {
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
-    authorizeSegment?: () => Promise<void | boolean>;
+    authorizeSegment?: () => Promise<void>;
     includeReasoning?: boolean;
   }
 ) {
@@ -28,16 +28,20 @@ export async function streamMeetChat(
   let firstVisible = true;
   const release =
     options.authorizeSegment &&
-    createMeetSegmentRelease(options.authorizeSegment, (delta) => {
-      if (firstVisible) {
-        options.recordTiming?.(
-          'first_visible_segment',
-          performance.now() - started
-        );
-        firstVisible = false;
-      }
-      options.onProgress?.({ type: 'token_delta', delta });
-    });
+    createMeetSegmentRelease(
+      options.authorizeSegment,
+      (delta) => {
+        if (firstVisible) {
+          options.recordTiming?.(
+            'first_visible_segment',
+            performance.now() - started
+          );
+          firstVisible = false;
+        }
+        options.onProgress?.({ type: 'token_delta', delta });
+      },
+      settings.abortSignal
+    );
   const response = streamText(settings);
   for await (const part of response.fullStream) {
     if (part.type === 'raw') rated = isRatedMeetSegment(part.rawValue);

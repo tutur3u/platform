@@ -78,6 +78,7 @@ export async function billMeetChat(
     credential?: AiCredential;
     candidate?: { index: 0 | 1; hasNext: boolean };
     allowSearch: boolean;
+    onReserved?: () => void;
     onSearchCreditsUnavailable?: () => void;
     timing?: AssistantTiming;
   },
@@ -127,8 +128,6 @@ export async function billMeetChat(
     metadata,
   });
   input.timing?.record('billing_reserve', performance.now() - reserveStarted);
-  if (input.allowSearch && MEETING_APP !== 'parley' && !allowSearch)
-    input.onSearchCreditsUnavailable?.();
   const tracking = input.roomBilling
     ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
     : undefined;
@@ -153,8 +152,12 @@ export async function billMeetChat(
     });
   let settlement: SettleAiStudioRunInput;
   try {
-  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
-    const answer = await generate(allowSearch, tracking);
+    input.onReserved?.();
+    if (search && !allowSearch) input.onSearchCreditsUnavailable?.();
+    const generationStarted = performance.now();
+    const answer = await generate(allowSearch, tracking).finally(() => {
+      input.timing?.record('generation', performance.now() - generationStarted);
+    });
     observed = answer;
     if (!answer.usage.available)
       throw new MeetCallAccessError(

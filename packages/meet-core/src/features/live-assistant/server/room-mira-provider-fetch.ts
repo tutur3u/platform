@@ -1,5 +1,4 @@
 import 'server-only';
-import { observeRoomMiraSse } from './room-mira-sse';
 import {
   type MeetGenerationStep,
   measureMeetGeneration,
@@ -94,21 +93,6 @@ export function roomMiraProviderFetch(
   const dispatch = new AbortController();
   let refused: MeetCallAccessError | undefined;
   const steps: MeetGenerationStep[] = [];
-  async function checkPreview() {
-    const lease = activeStreamLease;
-    if (!lease || refused) return false;
-    const result = await callRoomService<{ current?: boolean }>(access, {
-      action: 'mira.room.stream.check',
-      messageId,
-      leaseId: lease.id,
-    }).catch(() => ({ current: false }));
-    if (result.current !== true && activeStreamLease === lease) {
-      refused = consentRequired();
-      lease.abort.abort(refused);
-    }
-    return result.current === true && !refused && activeStreamLease === lease;
-  }
-
   const guarded = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (refused) throw refused;
     dispatch.signal.throwIfAborted();
@@ -168,14 +152,11 @@ export function roomMiraProviderFetch(
     if (!Number.isSafeInteger(budgetMs) || budgetMs <= 0) return expire();
     let timeout: AbortSignal;
     let signal: AbortSignal;
-    const abort = new AbortController();
     try {
       timeout = AbortSignal.timeout(budgetMs);
-      signal = AbortSignal.any([
-        abort.signal,
-        timeout,
-        ...(callerSignal ? [callerSignal] : []),
-      ]);
+      signal = callerSignal
+        ? AbortSignal.any([callerSignal, timeout])
+        : timeout;
     } catch (error) {
       await release();
       throw error;
@@ -235,7 +216,6 @@ export function roomMiraProviderFetch(
   }) as typeof fetch;
   return {
     fetch: guarded,
-    checkPreview,
     withdrawn: () => refused,
     signal: dispatch.signal,
     dispatchUncertain: () => dispatch.signal.aborted,

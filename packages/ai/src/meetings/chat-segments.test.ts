@@ -35,3 +35,17 @@ it('waits for completion if an unrated chunk interrupts the preview', async () =
   ).toBe(false);
   expect(isRatedMeetSegment({ candidates: [{}] })).toBe(false);
 });
+
+it('drops a segment invalidated during the consent lookup', async () => {
+  const signal = new AbortController();
+  const emit = vi.fn();
+  const push = createMeetSegmentRelease(
+    async () => signal.abort(new Error('expired generation')),
+    emit,
+    signal.signal
+  );
+  await expect(push('Rated segment.', true)).rejects.toThrow(
+    'expired generation'
+  );
+  expect(emit).not.toHaveBeenCalled();
+});

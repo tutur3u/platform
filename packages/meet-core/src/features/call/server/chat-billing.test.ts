@@ -25,6 +25,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
   calculateAiStudioUsageCost: f.price,
 }));
 
+import { streamAssistantResponse } from './assistant-stream';
 import { billMeetChat, withObservedUsage } from './chat-billing';
 
 const model = {
@@ -191,3 +192,83 @@ it('settles known text usage when grounding was rejected without generation', as
     expect.objectContaining({ status: 'succeeded', actualCredits: 12 })
   );
 });
+
+it('preserves an HTTP credit refusal when the reservation fails', async () => {
+  f.begin.mockRejectedValueOnce(new Error('credit hold denied'));
+  const generate = vi.fn();
+  const response = await streamAssistantResponse(
+    new Request('https://meet.example/assistant', {
+      headers: { Accept: 'application/x-ndjson' },
+    }),
+    async (stream) => {
+      await expect(
+        billMeetChat({ ...input, onReserved: stream?.open }, generate)
+      ).rejects.toThrow('credit hold denied');
+      return Response.json({ code: 'out_of_credits' }, { status: 402 });
+    },
+    'room',
+    () => {}
+  );
+  expect(response.status).toBe(402);
+  await expect(response.json()).resolves.toEqual({ code: 'out_of_credits' });
+  expect(generate).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  'retains settlement after disconnect with known usage (%s)',
+  async (known) => {
+    const retained: Promise<void>[] = [];
+    const response = await streamAssistantResponse(
+      new Request('https://meet.example/assistant/personal', {
+        headers: { Accept: 'application/x-ndjson' },
+      }),
+      async (stream) => {
+        if (!stream) throw new Error('Missing stream');
+        await expect(
+          billMeetChat({ ...input, onReserved: stream.open }, async () => {
+            expect(f.begin).toHaveBeenCalledOnce();
+            stream.emit({ type: 'token_delta', delta: 'Rated segment' });
+            await new Promise<void>((resolve) => {
+              stream.signal.addEventListener('abort', () => resolve(), {
+                once: true,
+              });
+            });
+            throw withObservedUsage(new Error('disconnected'), {
+              costUsd: known ? 0.0012 : null,
+              searchCount: 0,
+              usage: {
+                available: known,
+                inputTokens: known ? 200 : 0,
+                outputTokens: known ? 40 : 0,
+              },
+            });
+          })
+        ).rejects.toThrow('disconnected');
+        return Response.json(
+          { code: 'temporary_error_retry' },
+          { status: 503 }
+        );
+      },
+      'private',
+      (work) => retained.push(work)
+    );
+    const reader = response
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    expect(JSON.parse((await reader.read()).value!)).toEqual({
+      type: 'token_delta',
+      delta: 'Rated segment',
+    });
+    await reader.cancel();
+    expect(retained).toHaveLength(1);
+    await Promise.all(retained);
+    expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        runId: 'run',
+        status: 'failed',
+        actualCredits: known ? 12 : 40,
+      })
+    );
+  }
+);

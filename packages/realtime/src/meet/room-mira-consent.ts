@@ -65,11 +65,6 @@ const command = z.discriminatedUnion('action', [
     messageId: z.string().max(200),
     leaseId: z.uuid(),
   }),
-  z.object({
-    action: z.literal('mira.room.stream.check'),
-    messageId: z.string().max(200),
-    leaseId: z.uuid(),
-  }),
   // The Meet Worker's confirm of a staged on, once its evidence is stored.
   z.object({
     action: z.literal('mira.room.confirm'),
@@ -212,10 +207,7 @@ export function applyMiraRoomConsent(
       status: 403,
     };
   if (parsed.data.action === 'mira.room.read') return reply(settled);
-  if (
-    parsed.data.action === 'mira.room.dispatch' ||
-    parsed.data.action === 'mira.room.stream.check'
-  )
+  if (parsed.data.action === 'mira.room.dispatch')
     return miraRoomDispatch(settled, token, accountId, parsed.data, now);
   const { choice, acceptanceRevision, source } = parsed.data;
   const noticeMode = parsed.data.noticeMode ?? 'room';

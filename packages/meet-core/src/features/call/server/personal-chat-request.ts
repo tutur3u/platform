@@ -163,7 +163,6 @@ export async function requestPersonalMeetChat(
     }).catch(() => undefined);
     throw settlementPending();
   }
-  provider?.stream?.open();
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
   try {
     answer = await answerPersonalMeetChat(

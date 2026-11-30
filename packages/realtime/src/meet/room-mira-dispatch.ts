@@ -37,29 +37,20 @@ export function miraRoomDispatch(
   now: number
 ): Result {
   const request = state.aiRequests?.[input.messageId];
-  const checking = input.action === 'mira.room.stream.check';
   const admitting = input.action === 'mira.room.dispatch';
   if (
     request?.userId !== accountId ||
-    ((admitting || checking) && request.status !== 'pending')
+    (admitting && request.status !== 'pending')
   )
     return consentRequired(state);
-  const current =
-    !state.ended &&
-    miraRoomRequestReady(state, token.meetingId, input.messageId);
-  const held = request.miraDispatches?.[input.leaseId];
-  const leaseCurrent =
-    current && held !== undefined && now - held < DISPATCH_TTL_MS;
-  if (checking)
-    return leaseCurrent
-      ? { state, body: { current: true } }
-      : consentRequired(state);
   const leases = Object.fromEntries(
     Object.entries(request.miraDispatches ?? {}).filter(
       ([id, admittedAt]) =>
         id !== input.leaseId && now - admittedAt < DISPATCH_TTL_MS
     )
   );
+  const current = miraRoomRequestReady(state, token.meetingId, input.messageId);
+  const held = request.miraDispatches?.[input.leaseId];
   if (admitting && (!current || Object.keys(leases).length >= MAX_DISPATCHES))
     return consentRequired(state);
   const next: RoomServiceState = {
@@ -88,7 +79,8 @@ export function miraRoomDispatch(
         // Ending the last lease makes any pending opt-out effective.
         state: settleMiraRoomWithdrawals(next, now),
         body: {
-          current: leaseCurrent,
+          current:
+            current && held !== undefined && now - held < DISPATCH_TTL_MS,
         },
       };
 }
@@ -131,9 +123,10 @@ export function fenceMiraRoomRequest<
   if (action !== 'ai.reserve' && !publishes) return next();
   const requesterId = token.accountId ?? token.userId;
   if (
-    action === 'ai.reserve'
+    (publishes && state.ended) ||
+    (action === 'ai.reserve'
       ? !miraRoomRequesterReady(state, token.meetingId, requesterId)
-      : !miraRoomRequestReady(state, token.meetingId, messageId)
+      : !miraRoomRequestReady(state, token.meetingId, messageId))
   )
     return consentRequired(state);
   const result = next();
