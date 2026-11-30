@@ -56,7 +56,7 @@ export function ForceSendPostButton({
       onCompleted?.();
     },
     onError: (error) => {
-      if (error instanceof InternalApiError) {
+      if (error instanceof InternalApiError && 'code' in error) {
         switch (error.code) {
           case 'post_email_backlog_full':
           case 'post_email_reconciliation_required':

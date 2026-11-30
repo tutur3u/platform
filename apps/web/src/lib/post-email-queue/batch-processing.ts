@@ -506,10 +506,10 @@ export async function processEmailWithContext(
       return queueUpdateResult(row, 'skipped', updated);
     }
 
+    const rateWindow = rateLimit?.limitType;
     const deferred =
       rateLimit?.limit !== 0 &&
-      (rateLimit?.limitType === 'workspace_minute' ||
-        rateLimit?.limitType === 'user_minute');
+      (rateWindow === 'workspace_minute' || rateWindow === 'user_minute');
     const status = deferred ? 'queued' : 'failed';
     const updated = await markClaimedQueueRow(sbAdmin, row, {
       status,
@@ -530,8 +530,8 @@ export async function processEmailWithContext(
       ...queueUpdateResult(row, status, updated),
       ...(updated &&
         deferred && {
-          rateWindow: rateLimit.limitType,
-          retryAfter: rateLimit.retryAfter ?? 60,
+          rateWindow,
+          retryAfter: rateLimit?.retryAfter ?? 60,
         }),
     };
   }

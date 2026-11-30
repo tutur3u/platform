@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { beforeAll, expect, test, vi } from 'vitest';
 
-// Path and explicit method exports from the 75 original concrete wrappers.
+// Paths and explicit method exports retained by the legacy route groups.
 const originalRoutes = {
   'api-keys/[keyId]/rotate': ['POST'],
   'api-keys/[keyId]': ['GET', 'PUT', 'DELETE'],
@@ -40,7 +40,6 @@ const originalRoutes = {
   'integrations/sepay/sync-bank-accounts': ['POST'],
   'posts/bootstrap': ['GET'],
   'posts/filter-options': ['GET'],
-  'posts/force-send': ['POST'],
   'posts/permissions': ['GET'],
   posts: ['GET'],
   'posts/status': ['GET'],
@@ -200,6 +199,10 @@ test.each(Object.entries(originalRoutes))(
     }
   }
 );
+
+test('posts leaves force-send to its concrete route', async () => {
+  expect((await invoke('posts', ['force-send'], 'POST'))?.status).toBe(404);
+});
 
 test.each(Object.keys(routeGroups))(
   '%s returns 404 for an unknown sub-path',

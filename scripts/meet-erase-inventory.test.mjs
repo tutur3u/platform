@@ -134,18 +134,23 @@ const billingKeys = [
   'pricing',
   'pricingDate',
 ];
-const assertUsageKeys = (usage) => {
+const assertUsageKeys = (usage, model) => {
   assert.equal(typeof usage.available, 'boolean');
   assert.deepEqual(
     Object.keys(usage).sort(),
-    usage.available ? billingKeys : ['available', 'model'],
+    usage.available
+      ? billingKeys.filter((key) => !model || key !== 'pricingDate')
+      : ['available', 'model'],
     'Classify every new usage key as billing or content in a reviewed erase change.'
   );
-  assert.equal(usage.model, 'gemini-3.5-flash-lite');
+  assert.equal(usage.model, model?.name ?? 'gemini-3.5-flash-lite');
   if (usage.available) {
     assert.equal(usage.currency, 'USD');
-    assert.equal(usage.pricingDate, '2026-11-29');
-    assert.deepEqual(usage.pricing, { audio: 0.3, output: 2.5, text: 0.3 });
+    assert.equal(usage.pricingDate, model ? undefined : '2026-11-29');
+    assert.deepEqual(
+      usage.pricing,
+      model?.pricing ?? { audio: 0.3, output: 2.5, text: 0.3 }
+    );
     assert.ok(Number.isFinite(usage.inputTokens));
     assert.ok(Number.isFinite(usage.outputTokens));
     assert.ok(usage.audioTokens === null || Number.isFinite(usage.audioTokens));
@@ -153,6 +158,10 @@ const assertUsageKeys = (usage) => {
 };
 
 test('billing usage return shapes have only the explicitly classified billing keys', () => {
+  const notesModel = {
+    name: 'fixture-notes-model',
+    pricing: { audio: 1, output: 3, text: 2 },
+  };
   for (const metadata of [
     null,
     {},
@@ -182,10 +191,14 @@ test('billing usage return shapes have only the explicitly classified billing ke
     },
   ]) {
     for (const kind of ['audio', 'text']) {
-      const measured = measureMeetUsage(metadata, kind);
-      assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
-      assert.ok(measured.costUsd === null || Number.isFinite(measured.costUsd));
-      assertUsageKeys(measured.usage);
+      for (const model of [undefined, notesModel]) {
+        const measured = measureMeetUsage(metadata, kind, model);
+        assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
+        assert.ok(
+          measured.costUsd === null || Number.isFinite(measured.costUsd)
+        );
+        assertUsageKeys(measured.usage, model);
+      }
     }
   }
   // Pin the producer too: a new unexercised return branch must receive classification.

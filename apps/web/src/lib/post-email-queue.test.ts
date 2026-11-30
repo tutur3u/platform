@@ -129,6 +129,7 @@ describe('summarizePostEmailQueue', () => {
       sent: 3,
       failed: 1,
       blocked: 1,
+      reconciliation_required: 0,
       cancelled: 1,
       skipped: 1,
     });
@@ -142,6 +143,7 @@ describe('summarizePostEmailQueue', () => {
       sent: 0,
       failed: 0,
       blocked: 0,
+      reconciliation_required: 0,
       cancelled: 0,
       skipped: 0,
     });

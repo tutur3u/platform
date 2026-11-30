@@ -139,13 +139,15 @@ it('keeps close paths and method overrides on their ordinary real guard budgets'
     await send(join, 'GET', { 'X-HTTP-Method-Override': 'POST' })
   ).toBeNull();
   expect(
-    (store.hitWindows.mock.lastCall?.[0] as Subject[])[0]?.windows[0]?.limit
+    (store.hitWindows.mock.lastCall?.[0] as Subject[] | undefined)?.[0]
+      ?.windows[0]?.limit
   ).toBe(60);
   expect(
     await send(join, 'POST', { 'X-HTTP-Method-Override': 'GET' })
   ).toBeNull();
   expect(
-    (store.hitWindows.mock.lastCall?.[0] as Subject[])[0]?.windows[0]?.limit
+    (store.hitWindows.mock.lastCall?.[0] as Subject[] | undefined)?.[0]
+      ?.windows[0]?.limit
   ).toBe(200);
 
   const ordinary = await Promise.all(

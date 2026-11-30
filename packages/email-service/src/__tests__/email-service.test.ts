@@ -296,7 +296,11 @@ describe('EmailService', () => {
       const result = await service.send(
         {
           recipients: { to: ['lesson@example.test'] },
-          content: { subject: 'Lesson', text: 'Lesson notes' },
+          content: {
+            subject: 'Lesson',
+            html: '<p>Lesson notes</p>',
+            text: 'Lesson notes',
+          },
           metadata: { ...defaultMetadata, templateType: 'user-group-post' },
         },
         { beforeProviderSend }
@@ -332,7 +336,11 @@ describe('EmailService', () => {
 
         await service.send({
           recipients: { to: ['lesson@example.test'] },
-          content: { subject: 'Lesson', text: 'Lesson notes' },
+          content: {
+            subject: 'Lesson',
+            html: '<p>Lesson notes</p>',
+            text: 'Lesson notes',
+          },
           metadata: { ...defaultMetadata, templateType: 'user-group-post' },
         });
 
