@@ -4,36 +4,33 @@ import { guestAdmissionProxyPolicies } from './guest-admission-proxy-policies';
 
 const store = vi.hoisted(() => ({ hitWindows: vi.fn() }));
 
-vi.mock('../../../../packages/utils/src/abuse-guard/select', () => ({
+vi.mock('@tuturuuu/utils/abuse-guard/select', () => ({
   selectAbuseGuard: () => ({
     kind: 'durable-object',
     client: store,
   }),
 }));
 
-vi.mock(
-  '../../../../packages/utils/src/abuse-protection/edge',
-  async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('../../../../packages/utils/src/abuse-protection/edge')
-    >()),
-    isIPBlockedEdge: async () => null,
-    readEdgeAbuseProtectionControls: async () => ({
-      ipBlockingEnabled: true,
-      rateLimitsEnabled: true,
-    }),
-  })
-);
+vi.mock('@tuturuuu/utils/abuse-protection/edge', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/utils/abuse-protection/edge')
+  >()),
+  isIPBlockedEdge: async () => null,
+  readEdgeAbuseProtectionControls: async () => ({
+    ipBlockingEnabled: true,
+    rateLimitsEnabled: true,
+  }),
+}));
 
-vi.mock('../../../../packages/utils/src/required-mfa-runtime', () => ({
+vi.mock('@tuturuuu/utils/required-mfa-runtime', () => ({
   enforceRequiredMfaRequest: async () => null,
 }));
 
-vi.mock('../../../../packages/utils/src/offline-download-guard', () => ({
+vi.mock('@tuturuuu/utils/offline-download-guard', () => ({
   guardOfflineDownloadRequest: async () => null,
 }));
 
-vi.mock('../../../../packages/utils/src/request-emoji-limit', () => ({
+vi.mock('@tuturuuu/utils/request-emoji-limit', () => ({
   validateRequestEmojiLimit: async () => null,
 }));
 
@@ -52,7 +49,7 @@ async function admission() {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('TRUSTED_PROXY', 'cloudflare');
   const { guardApiProxyRequest } =
-    await import('../../../../packages/utils/src/api-proxy-guard');
+    await import('@tuturuuu/utils/api-proxy-guard');
   const counts = new Map<string, number>();
   store.hitWindows.mockImplementation(async (subjects: Subject[]) => {
     const resetAt = Date.now() + 60_000;
