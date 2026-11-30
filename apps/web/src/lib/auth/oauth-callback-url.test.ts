@@ -35,6 +35,25 @@ describe('buildOAuthCallbackUrl', () => {
     expect(url.searchParams.has('provider')).toBe(false);
   });
 
+  it('keeps the live-class consent request only with an external return', () => {
+    const external = build({
+      liveClass: '1',
+      returnUrl: EDUFEST_RETURN_URL,
+    });
+    expect(external.searchParams.get('liveClass')).toBe('1');
+    expect(
+      build({
+        liveClass: 'yes',
+        returnUrl: EDUFEST_RETURN_URL,
+      }).searchParams.has('liveClass')
+    ).toBe(false);
+    expect(
+      build({ liveClass: '1', returnUrl: '/settings' }).searchParams.has(
+        'liveClass'
+      )
+    ).toBe(false);
+  });
+
   it('never forwards a verifier, a plain challenge or unrelated parameters', () => {
     const url = build({
       code_challenge: CHALLENGE,

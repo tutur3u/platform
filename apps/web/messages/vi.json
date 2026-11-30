@@ -11035,6 +11035,11 @@
     "workspace": "Không gian làm việc"
   },
   "login": {
+    "account_link_live_class_create": "Tạo phòng Meet cho từng lớp bạn dạy",
+    "account_link_live_class_limits": "{app} không thể xem các cuộc họp khác, bản ghi hay tin nhắn của bạn, cũng không thể tham gia, ghi hình hay kết thúc cuộc gọi thay bạn. Bạn có thể thu hồi bất cứ lúc nào trong mục Tích hợp.",
+    "account_link_live_class_open": "Mở phòng cho khách khi bạn bấm Bắt đầu lớp trực tuyến",
+    "account_link_live_class_presence": "Biết bạn có đang ở trong phòng để hiện nút Tham gia cho học viên",
+    "account_link_live_class_title": "{app} cũng sẽ có thể mở lớp trực tuyến của bạn trên Tuturuuu Meet",
     "account_link_notice": "Tiếp tục sẽ liên kết tài khoản này với {app}. Sau đó {app} có thể chia sẻ lớp học, bài học và bài đánh giá của bạn với Tuturuuu.",
     "account_switch_failed": "Không thể chuyển tài khoản.",
     "account_switch_requires_reauth": "Phiên đăng nhập đã lưu của tài khoản đó đã hết hạn. Hãy chọn \"Dùng tài khoản khác\" để đăng nhập lại.",

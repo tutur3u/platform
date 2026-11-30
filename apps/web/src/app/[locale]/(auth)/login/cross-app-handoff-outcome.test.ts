@@ -126,6 +126,36 @@ describe('buildHandoffRequest', () => {
   const request = (query: string) =>
     buildHandoffRequest(new URLSearchParams(query), returnUrl, null);
 
+  it('forwards the live-class consent only for a confirmed account', () => {
+    expect(request('liveClass=1')).not.toHaveProperty('liveClassConsent');
+    const confirmed = buildHandoffRequest(
+      new URLSearchParams('liveClass=1'),
+      returnUrl,
+      getConfirmedReturnKey('user-1', returnUrl),
+      true
+    );
+    expect(confirmed).toMatchObject({
+      expectedUserId: 'user-1',
+      liveClassConsent: true,
+    });
+    expect(
+      buildHandoffRequest(
+        new URLSearchParams('liveClass=yes'),
+        returnUrl,
+        getConfirmedReturnKey('user-1', returnUrl),
+        true
+      )
+    ).not.toHaveProperty('liveClassConsent');
+    // Only an account-link confirmation shows the Meet request.
+    expect(
+      buildHandoffRequest(
+        new URLSearchParams('liveClass=1'),
+        returnUrl,
+        getConfirmedReturnKey('user-1', returnUrl)
+      )
+    ).not.toHaveProperty('liveClassConsent');
+  });
+
   it('forwards the second-factor age the returning app asked for', () => {
     expect(request('mfaMaxAge=30')).toMatchObject({ mfaMaxAge: 30, returnUrl });
     // The mint judges the range; the form only passes a number on.

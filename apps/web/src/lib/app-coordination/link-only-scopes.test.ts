@@ -14,7 +14,10 @@ import { verifyConfiguredAppSessionRequest } from '@/lib/api-auth-app-session';
 import { createExchangeTokenBody } from '@/lib/auth/external-app-exchange-response';
 import { appTokenHasRequiredScope } from '@/lib/external-projects/access-mode';
 import { UPSKII_MEET_MUTATION_SCOPES } from '@/lib/integrations/upskii/constants';
-import { LINK_ONLY_SCOPES } from './link-only-scopes';
+import {
+  LINK_ONLY_SCOPES,
+  withUpskiiLiveClassConsent,
+} from './link-only-scopes';
 
 const adminClient = vi.hoisted(() => vi.fn());
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -30,7 +33,8 @@ const MEET_SCOPES = [
   'upskii:meet:submit',
   'upskii:meet:approve',
 ] as const;
-const scopes = [LINK_WRITE_SCOPE, ...MEET_SCOPES];
+const LIVE_CLASS_CONSENT_SCOPE = 'meet:rooms:external-class:write';
+const scopes = [LINK_WRITE_SCOPE, ...MEET_SCOPES, LIVE_CLASS_CONSENT_SCOPE];
 
 const ALLOWED_SOURCES = new Set([
   'app/api/v1/integrations/upskii/link/route.ts',
@@ -139,6 +143,34 @@ describe.each(scopes)('link-only bearer %s', (scope) => {
 });
 
 describe('link-only scope inventory', () => {
+  it('keeps a live-class consent only on an Upskii link bearer the user approved', () => {
+    const linkScopes = [LINK_WRITE_SCOPE];
+    expect(
+      withUpskiiLiveClassConsent(
+        linkScopes,
+        [LIVE_CLASS_CONSENT_SCOPE],
+        'upskii'
+      )
+    ).toEqual([LINK_WRITE_SCOPE, LIVE_CLASS_CONSENT_SCOPE]);
+    expect(withUpskiiLiveClassConsent(linkScopes, [], 'upskii')).toEqual(
+      linkScopes
+    );
+    expect(
+      withUpskiiLiveClassConsent(
+        linkScopes,
+        [LIVE_CLASS_CONSENT_SCOPE],
+        'other'
+      )
+    ).toEqual(linkScopes);
+    expect(
+      withUpskiiLiveClassConsent(
+        ['profile'],
+        [LIVE_CLASS_CONSENT_SCOPE],
+        'upskii'
+      )
+    ).toEqual(['profile']);
+  });
+
   it('covers every declared Meet grant', () => {
     expect(Object.values(UPSKII_MEET_MUTATION_SCOPES)).toEqual(MEET_SCOPES);
     expect(LINK_ONLY_SCOPES).toEqual(scopes);
@@ -149,6 +181,15 @@ describe('link-only scope inventory', () => {
       name: 'link-write',
       pattern: /upskii-link:write|UPSKII_LINK_WRITE_SCOPE|LINK_ONLY_SCOPES/u,
       allowed: ALLOWED_SOURCES,
+    },
+    {
+      name: 'live-class consent',
+      pattern:
+        /meet:rooms:external-class:write|UPSKII_LIVE_CLASS_CONSENT_SCOPE/u,
+      allowed: new Set([
+        ...ALLOWED_SOURCES,
+        'lib/auth/external-session-transfer.ts',
+      ]),
     },
     {
       name: 'Meet mutation',

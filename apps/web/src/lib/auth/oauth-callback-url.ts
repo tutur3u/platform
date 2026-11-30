@@ -86,8 +86,10 @@ export function buildOAuthCallbackUrl({
   // absolute http(s) return target; the callback still checks the registry.
   if (isAbsoluteHttpUrl(callbackUrl.searchParams.get('returnUrl'))) {
     copyCrossAppPkceParams(searchParams, callbackUrl);
-    if (searchParams.get('shareProfile') === '1') {
-      callbackUrl.searchParams.set('shareProfile', '1');
+    for (const consent of ['shareProfile', 'liveClass']) {
+      if (searchParams.get(consent) === '1') {
+        callbackUrl.searchParams.set(consent, '1');
+      }
     }
   }
 

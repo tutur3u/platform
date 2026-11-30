@@ -11035,6 +11035,11 @@
     "workspace": "Workspace"
   },
   "login": {
+    "account_link_live_class_create": "Create a Meet room for each class you teach",
+    "account_link_live_class_limits": "{app} can't see your other meetings, recordings or chats, or join, record or end calls as you. Revoke anytime in Integrations.",
+    "account_link_live_class_open": "Open that room for guests when you press Start live class",
+    "account_link_live_class_presence": "See whether you are in the room, to show learners Join",
+    "account_link_live_class_title": "{app} will also be able to start your live classes in Tuturuuu Meet",
     "account_link_notice": "Continuing links this account to {app}. {app} can then share your classes, lessons and assessments with Tuturuuu.",
     "account_switch_failed": "Could not switch account.",
     "account_switch_requires_reauth": "That account's saved sign-in has expired. Choose \"Use another account\" to sign into it again.",

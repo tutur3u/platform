@@ -1,4 +1,5 @@
 import { createExternalSessionTransfer } from '@/lib/auth/external-session-transfer';
+import { UPSKII_APP_ID } from '@/lib/integrations/upskii/constants';
 import {
   createMastermindHandoffIssuerProof,
   MASTERMIND_APEX_CALLBACK,
@@ -45,6 +46,8 @@ const returnUrlSchema = z.object({
   /** The account the user confirmed; a different session never mints. */
   expectedUserId: z.string().max(64).optional(),
   shareProfile: z.literal(true).optional(),
+  /** The confirmation also showed Upskii's live-class Meet permission. */
+  liveClassConsent: z.literal(true).optional(),
   generateToken: z.boolean().optional().default(true),
   /**
    * Seconds: the minted session must carry a second-factor proof no older
@@ -328,6 +331,11 @@ export async function createCrossAppReturn(
     user.id,
     target.targetApp
   );
+  // A consent only counts when this browser confirmed this exact account.
+  const confirmedInBrowser =
+    parsed.data.expectedUserId === user.id &&
+    !request.headers.has('authorization') &&
+    request.headers.get('sec-fetch-site') === 'same-origin';
   const mintArgs = {
     p_expiry_seconds: 300,
     p_origin_app: 'web',
@@ -340,10 +348,10 @@ export async function createCrossAppReturn(
             target.targetApp,
             sessionClaims.session_id,
             boundChallenge.codeChallenge,
-            parsed.data.shareProfile === true &&
-              parsed.data.expectedUserId === user.id &&
-              !request.headers.has('authorization') &&
-              request.headers.get('sec-fetch-site') === 'same-origin'
+            confirmedInBrowser && parsed.data.shareProfile === true,
+            confirmedInBrowser &&
+              parsed.data.liveClassConsent === true &&
+              target.targetApp === UPSKII_APP_ID
           )
         : {}),
       email: user.email ?? null,

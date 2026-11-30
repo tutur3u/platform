@@ -1,6 +1,9 @@
 import { getCrossAppPkceParams } from '@/lib/auth/cross-app-pkce';
 import type { ReturnUrlFailureKind } from './invalid-return-url-warning';
 
+/** `?liveClass=1`: the link confirmation also asks for live-class Meet access. */
+export const LIVE_CLASS_CONSENT_PARAM = 'liveClass';
+
 export type CrossAppHandoffResponse = {
   code?: string;
   error?: string;
@@ -88,7 +91,9 @@ function getRequestedMfaMaxAge(searchParams: Pick<URLSearchParams, 'get'>) {
 export function buildHandoffRequest(
   searchParams: Pick<URLSearchParams, 'get'>,
   returnUrl: string,
-  confirmedReturnKey: string | null
+  confirmedReturnKey: string | null,
+  /** The confirmation was for an account-link app, which shows the Meet request. */
+  accountLink = false
 ) {
   const expectedUserId = getConfirmedUserId(confirmedReturnKey, returnUrl);
   return {
@@ -97,6 +102,11 @@ export function buildHandoffRequest(
     expectedUserId,
     ...(expectedUserId && searchParams.get('shareProfile') === '1'
       ? { shareProfile: true as const }
+      : {}),
+    ...(expectedUserId &&
+    accountLink &&
+    searchParams.get(LIVE_CLASS_CONSENT_PARAM) === '1'
+      ? { liveClassConsent: true as const }
       : {}),
     returnUrl,
   };

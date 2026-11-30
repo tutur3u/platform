@@ -18,6 +18,7 @@ import {
 import {
   UPSKII_APP_ID,
   UPSKII_LINK_WRITE_SCOPE,
+  UPSKII_LIVE_CLASS_CONSENT_SCOPE,
   isUpskiiMeetMutationScope,
   UPSKII_LINK_SCOPES,
 } from '@/lib/integrations/upskii/constants';
@@ -28,6 +29,7 @@ import {
   summarizeLink,
 } from '@/lib/integrations/upskii/link-service';
 import { createExternalAccountLinkStore } from '@/lib/integrations/upskii/link-store';
+import { grantLiveClassOnLink } from '@/lib/integrations/upskii/live-class-link-grant';
 import {
   admitAccountLinkRequest,
   limitVerifiedAccountLinkRequest,
@@ -40,6 +42,11 @@ const linkSchema = z.object({
     .max(UPSKII_LINK_SCOPES.length),
   upskiiEmail: z.string().trim().toLowerCase().email().max(320).nullish(),
   upskiiUserId: z.string().trim().min(1).max(128),
+  /**
+   * The sign-in confirmation that issued this bearer also showed the
+   * live-class Meet permission, so the link records that consent as well.
+   */
+  liveClass: z.literal(true).optional(),
 });
 
 /**
@@ -141,8 +148,22 @@ export async function POST(request: NextRequest) {
     linkId: result.link.id,
     userId,
   });
+  // Only a consent the user approved on the confirmation that minted this
+  // bearer records the grant; without it the link stands on its own.
+  const liveClass = !parsed.data.liveClass
+    ? undefined
+    : verified.claims.scopes.includes(UPSKII_LIVE_CLASS_CONSENT_SCOPE)
+      ? await grantLiveClassOnLink(admin, { linkId: result.link.id, userId })
+      : ('consent-missing' as const);
+  if (liveClass === 'consent-missing')
+    auditLinkEvent('meet-consent-refused', {
+      linkId: result.link.id,
+      reason: 'consent_missing',
+      userId,
+    });
   return jsonNoStore(
     {
+      ...(liveClass ? { liveClass } : {}),
       linkId: result.link.id,
       linkedAt: result.link.linked_at,
       scopes: result.link.scopes,

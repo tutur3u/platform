@@ -328,8 +328,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const loginUrl = new URL('/login', redirectOrigin);
         loginUrl.searchParams.set('returnUrl', validated.url);
         copyCrossAppPkceParams(requestUrl.searchParams, loginUrl);
-        if (requestUrl.searchParams.get('shareProfile') === '1') {
-          loginUrl.searchParams.set('shareProfile', '1');
+        // Consent requests return to the confirmation, which shows them.
+        for (const consent of ['shareProfile', 'liveClass']) {
+          if (requestUrl.searchParams.get(consent) === '1') {
+            loginUrl.searchParams.set(consent, '1');
+          }
         }
         return NextResponse.redirect(loginUrl);
       }

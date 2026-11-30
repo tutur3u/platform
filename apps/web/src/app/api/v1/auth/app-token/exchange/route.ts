@@ -17,6 +17,7 @@ import {
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requiresWorkspaceSessionAuthorization } from '@/lib/app-coordination/exchange-scopes';
+import { withUpskiiLiveClassConsent } from '@/lib/app-coordination/link-only-scopes';
 import {
   type ExchangeLogContext,
   runLoggedExchange,
@@ -525,10 +526,14 @@ async function exchangeAppToken(
     normalizedWorkspaceId,
     originSessionId,
     policy,
-    scopes: resolvedTarget.scopes.filter(
-      (scope) =>
-        (scope !== 'profile' && scope !== 'email') ||
-        (originSessionId && profileGrant.includes(scope))
+    scopes: withUpskiiLiveClassConsent(
+      resolvedTarget.scopes.filter(
+        (scope) =>
+          (scope !== 'profile' && scope !== 'email') ||
+          (originSessionId && profileGrant.includes(scope))
+      ),
+      originSessionId ? profileGrant : [],
+      resolvedTarget.targetApp
     ),
     targetApp: resolvedTarget.targetApp,
     userProfile,

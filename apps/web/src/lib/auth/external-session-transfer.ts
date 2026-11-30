@@ -3,6 +3,7 @@ import {
   verifyExternalSessionTransferToken,
 } from '@tuturuuu/auth/app-coordination';
 import { z } from 'zod';
+import { UPSKII_LIVE_CLASS_CONSENT_SCOPE } from '@/lib/integrations/upskii/constants';
 
 const SESSION_TRANSFER_SCOPE = 'origin-session:transfer';
 
@@ -11,7 +12,8 @@ export function createExternalSessionTransfer(
   targetApp: string,
   sessionId: unknown,
   challenge: string,
-  profileConsent: boolean
+  profileConsent: boolean,
+  liveClassConsent = false
 ) {
   const parsed = z.uuid().safeParse(sessionId);
   if (!parsed.success) return {};
@@ -23,6 +25,7 @@ export function createExternalSessionTransfer(
         SESSION_TRANSFER_SCOPE,
         challenge,
         ...(profileConsent ? ['profile', 'email'] : []),
+        ...(liveClassConsent ? [UPSKII_LIVE_CLASS_CONSENT_SCOPE] : []),
       ],
       targetApp,
       userId,

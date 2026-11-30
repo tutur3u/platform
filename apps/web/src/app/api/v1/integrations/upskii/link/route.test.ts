@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   canLink: vi.fn(async () => true),
+  grantLiveClass: vi.fn(async () => 'granted'),
   linkAccess: vi.fn(),
   linkUpskiiAccount: vi.fn(),
   requireLiveExternalApp: vi.fn(async () => ({ ok: true })),
@@ -35,7 +36,13 @@ vi.mock('@/lib/integrations/upskii/link-service', async (importOriginal) => ({
   linkUpskiiAccount: mocks.linkUpskiiAccount,
 }));
 
+vi.mock('@/lib/integrations/upskii/live-class-link-grant', () => ({
+  grantLiveClassOnLink: mocks.grantLiveClass,
+}));
+
 const { POST } = await import('./route');
+
+const CONSENTED = ['upskii-link:write', 'meet:rooms:external-class:write'];
 
 const USER_ID = '00000000-0000-4000-8000-00000000000a';
 const BODY = {
@@ -125,6 +132,91 @@ describe('POST /api/v1/integrations/upskii/link', () => {
       expect.anything(),
       expect.objectContaining({ scopes })
     );
+  });
+
+  it('records the live-class Meet consent with the link in one write', async () => {
+    const response = await POST(
+      request(bearer('upskii', CONSENTED), {
+        ...BODY,
+        liveClass: true,
+      })
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ liveClass: 'granted' });
+    expect(mocks.grantLiveClass).toHaveBeenCalledWith(expect.anything(), {
+      linkId: '00000000-0000-4000-9000-000000000001',
+      userId: USER_ID,
+    });
+  });
+
+  it('links without Meet consent unless the request names it', async () => {
+    const response = await POST(
+      request(bearer('upskii', ['upskii-link:write']))
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).not.toHaveProperty('liveClass');
+    expect(mocks.grantLiveClass).not.toHaveBeenCalled();
+  });
+
+  it('records no Meet grant the confirmation did not show', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const response = await POST(
+      request(bearer('upskii', ['upskii-link:write']), {
+        ...BODY,
+        liveClass: true,
+      })
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      liveClass: 'consent-missing',
+    });
+    expect(mocks.grantLiveClass).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[upskii-link]', {
+      event: 'meet-consent-refused',
+      linkId: '00000000-0000-4000-9000-000000000001',
+      provider: 'upskii',
+      reason: 'consent_missing',
+      userId: USER_ID,
+    });
+    warn.mockRestore();
+  });
+
+  it('keeps the link when the Meet consent cannot be recorded', async () => {
+    mocks.grantLiveClass.mockResolvedValueOnce('unavailable');
+    const response = await POST(
+      request(bearer('upskii', CONSENTED), {
+        ...BODY,
+        liveClass: true,
+      })
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ liveClass: 'unavailable' });
+  });
+
+  it.each([['a refused link', { allowed: false, reason: 'staff' }]])(
+    'records no Meet consent for %s',
+    async (_label, access) => {
+      mocks.linkAccess.mockResolvedValueOnce(access);
+      const response = await POST(
+        request(bearer('upskii', CONSENTED), {
+          ...BODY,
+          liveClass: true,
+        })
+      );
+      expect(response.status).toBe(403);
+      expect(mocks.grantLiveClass).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a non-boolean live-class request', async () => {
+    const response = await POST(
+      request(bearer('upskii', CONSENTED), {
+        ...BODY,
+        liveClass: 'yes',
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.grantLiveClass).not.toHaveBeenCalled();
   });
 
   it('refuses scopes outside the read-only set', async () => {

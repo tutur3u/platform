@@ -18,6 +18,14 @@ export const UPSKII_MEET_MUTATION_SCOPES = {
   approve: 'upskii:meet:approve',
 } as const;
 
+/**
+ * Live-class Meet consent approved on the link's own sign-in confirmation.
+ * It rides only on the one-time link bearer, and only the link route reads
+ * it, to record the same grant the standalone permission page writes.
+ */
+export const UPSKII_LIVE_CLASS_CONSENT_SCOPE =
+  'meet:rooms:external-class:write';
+
 export const UPSKII_LINK_SCOPES = [
   ...UPSKII_READ_SCOPES,
   ...Object.values(UPSKII_MEET_MUTATION_SCOPES),

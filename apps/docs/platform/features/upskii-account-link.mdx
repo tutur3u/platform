@@ -1,7 +1,7 @@
 ---
 title: Upskii account link
 description: How a Tuturuuu account links to an Upskii account, what the link allows, and how either side revokes it.
-updatedAt: "2026-11-24"
+updatedAt: "2026-11-30"
 audience: developers
 ---
 
@@ -42,10 +42,36 @@ provider enforcement.
 
 ### Start a live class
 
-Upskii teachers can give Upskii the separate `meet:rooms:external-class:write`
-permission from **Settings → Integrations**. Tuturuuu asks the verified
-account holder to approve the exact active link. Permission is off by default
-and can be revoked from the same entry point.
+Upskii teachers grant the `meet:rooms:external-class:write` permission in
+the same step as the link. **Link Tuturuuu** in Upskii's educator
+**Settings → Integrations** adds `liveClass=1` to the Tuturuuu login URL and
+seals the request in Upskii's state cookie. The link confirmation then shows
+what the link shares and what live-class Meet access allows on one screen,
+and its single **Continue** approves both:
+
+1. The confirmation sends `liveClassConsent` with the handoff only after an
+   explicit Continue for the signed-in account (`expectedUserId`) on an
+   account-link app's confirmation.
+2. The handoff mint records the consent in the PKCE-bound session transfer
+   only for the `upskii` app, a same-origin browser request and the confirmed
+   account, the same rule as profile sharing.
+3. The exchange adds `meet:rooms:external-class:write` to the one-time link
+   bearer only when that transfer carries it and the bearer also carries
+   `upskii-link:write`. It is a link-only scope: the bearer stays at 120
+   seconds with no refresh token, and every other route refuses it.
+4. Upskii sends `liveClass: true` with the link write. The link route records
+   the grant only when the bearer carries the consent and the account can host
+   Meet. It answers `liveClass: granted`, `unavailable` (cannot host),
+   `consent-missing` (the confirmation did not show the permission, such as a
+   fresh sign-in without Continue, logged as `meet-consent-refused`) or
+   `error`. The link stands in every case.
+5. Upskii shows `?tuturuuu=linked_meet` when the grant was recorded and
+   `?tuturuuu=linked` otherwise.
+
+A teacher linked without the grant sees one **Allow Meet** prompt in the
+Tuturuuu card, which opens the standalone permission page below. Learners link
+without any Meet request. Permission is off by default, and revoking it or
+disconnecting the link works as before.
 
 **Start live class** opens the class's canonical Meet room in a new tab and
 shows the invitation link and QR code. The active linked teacher needs normal
@@ -335,6 +361,13 @@ applies to fail-open callers of the same family.
 - `apps/web/src/lib/external-apps/admission-cold-guard.test.ts` checks both
   admission paths with a 1200 ms response and a response beyond the two-second
   deadline.
+- Combined consent: `focused-continue-step.test.tsx` (one screen for the
+  link and Meet, only on an account link), `cross-app-handoff-outcome.test.ts`
+  (consent only for a confirmed account), `external-session-transfer.test.ts`
+  (bound to user, app and PKCE challenge), `link-only-scopes.test.ts` (the
+  consent scope stays link-only and is added only with a matching transfer)
+  and `link/route.test.ts` (grant recorded only with the bearer's consent;
+  the link survives a missing consent or hosting).
 - `apps/web/src/app/[locale]/(auth)/integrations/upskii/live-class-permission/actions.test.ts`:
   the consent action takes only a link id and a boolean (FormData is refused),
   re-checks the session, active link, link access and hosting entitlement, and

@@ -7,6 +7,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
+import { AccountLinkLiveClassConsent } from './account-link-live-class';
+import { LIVE_CLASS_CONSENT_PARAM } from './cross-app-handoff-outcome';
 import {
   getAvatarUrl,
   getDisplayName,
@@ -92,7 +94,10 @@ export function FocusedContinueStep({
   session: { avatarUrl: string | null; name: string | null } | null;
 }) {
   const t = useTranslations();
-  const shareProfile = useSearchParams()?.get('shareProfile') === '1';
+  const searchParams = useSearchParams();
+  const shareProfile = searchParams?.get('shareProfile') === '1';
+  const liveClass =
+    accountLink && searchParams?.get(LIVE_CLASS_CONSENT_PARAM) === '1';
   // Cancel unmounts on press; hand focus to Continue so a keyboard user
   // lands on the next action instead of the page body.
   const focusContinueRef = useRef(false);
@@ -117,6 +122,7 @@ export function FocusedContinueStep({
           {t('login.account_link_notice', { app: appName })}
         </p>
       )}
+      {liveClass && <AccountLinkLiveClassConsent appName={appName} />}
       {shareProfile && (
         <p className="text-muted-foreground text-sm">
           {t('login.external_profile_consent', { app: appName })}

@@ -629,9 +629,7 @@ export default function LoginForm({
         }
 
         await supabase.auth.refreshSession();
-
         const nextUrl = new URL(managedReturnUrl);
-
         if (nextUrl.origin !== window.location.origin) {
           window.location.assign(nextUrl.toString());
         } else {
@@ -650,7 +648,8 @@ export default function LoginForm({
           buildHandoffRequest(
             searchParams,
             returnUrl,
-            confirmedReturnRef.current
+            confirmedReturnRef.current,
+            initialView?.returnApp?.accountLink === true
           )
         )
       ).catch(() => null);
@@ -690,6 +689,7 @@ export default function LoginForm({
       normalizeClientRedirectPath(searchParams.get('nextUrl'))
     );
   }, [
+    initialView?.returnApp?.accountLink,
     markReturnUrlValidationFailure,
     router,
     searchParams,
