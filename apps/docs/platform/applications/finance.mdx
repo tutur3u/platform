@@ -636,6 +636,15 @@ student-class rows, including older unpaid months. This behavior applies to
 the shared Finance UI in web and Finance; grouped-by-student mode instead
 counts one row per student in each surface.
 
+By default, Pending applies no group exclusions. When a workspace selects a
+group under **Exclude groups from pending invoices**, the Pending table, badge,
+and CSV/Excel export omit that group's tuition rows. A student with a membership
+in an excluded group, including a retained guest-course membership, can still
+appear for an eligible unpaid class. Grouped-by-student rows include only their
+eligible classes. The same rule applies to clients of the Pending Finance API.
+Regression coverage is in
+`apps/database/supabase/tests/pending-invoice-blocked-groups.sql`.
+
 The join-date eligibility rule ships in
 `20260929090000_pending_tuition_respect_student_join_date.sql`. The production
 database migration workflow must finish successfully for the corrected debt
