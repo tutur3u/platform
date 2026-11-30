@@ -35,11 +35,10 @@ final class ProductFeedbackDraft {
   final Uint8List? image;
   final String? contentType;
 
-  Map<String, dynamic> payload(String key, String token) => {
+  Map<String, dynamic> payload(String key) => {
     'title': title,
     'body': body,
     'idempotencyKey': key,
-    'turnstileToken': token,
     if (image case final bytes?)
       'media': {'contentType': contentType, 'data': base64Encode(bytes)},
   };
@@ -84,19 +83,17 @@ class ProductFeedbackRepository {
   Future<ProductFeedbackReceipt> submit({
     required ProductFeedbackDraft draft,
     required String key,
-    required String token,
   }) async {
     _check();
-    if (token.isEmpty ||
-        !RegExp(
-          '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-'
-          r'[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-        ).hasMatch(key)) {
+    if (!RegExp(
+      '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-'
+      r'[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    ).hasMatch(key)) {
       throw const FormatException('feedback_invalid_submission');
     }
     final response = await _api.postJsonAcknowledged(
       path,
-      draft.payload(key, token),
+      draft.payload(key),
       actorId: actorId,
       isCurrent: isCurrent,
     );

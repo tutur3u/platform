@@ -80,7 +80,7 @@ export function createFeedbackSubmissionHandler(
       durationMs: 15000,
       scope: 'feedback-intake-handler',
       provenance:
-        'Authenticated feedback intake, bounded body and image, Turnstile 5s, SQL 3s; no replay',
+        'Authenticated feedback intake, bounded body and image, account rate limit and SQL 3s',
     });
     if (!operation) return feedbackFailure(503);
     return operation.run(
@@ -105,6 +105,10 @@ export function createFeedbackSubmissionHandler(
             'application/json'
           )
             return feedbackFailure(400);
+          op.check();
+          const retryAfter = await deps.admit(actor);
+          if (retryAfter !== null) return feedbackFailure(429, retryAfter);
+          op.check();
           const input = await readFeedbackInput(request, op);
           if (input.media && !deps.mediaEnabled())
             return feedbackFailure(
@@ -112,9 +116,6 @@ export function createFeedbackSubmissionHandler(
               FEEDBACK_DISABLED_RETRY_SECONDS,
               'feedback_media_disabled'
             );
-          const retryAfter = await deps.admit(actor);
-          if (retryAfter !== null) return feedbackFailure(429, retryAfter);
-          op.check();
           const media = input.media
             ? await normalizeFeedbackMedia(input.media)
             : undefined;

@@ -40,7 +40,6 @@ void main() {
             actor: actor,
             isCurrent: () => true,
             repository: repository,
-            verify: (_) async => 'fresh-token',
           ),
         ),
       ),
@@ -86,7 +85,6 @@ void main() {
       () => repository.submit(
         draft: any(named: 'draft'),
         key: any(named: 'key'),
-        token: any(named: 'token'),
       ),
     ).thenAnswer((invocation) async {
       keys.add(invocation.namedArguments[#key] as String);
@@ -128,7 +126,6 @@ void main() {
           () => repository.submit(
             draft: any(named: 'draft'),
             key: any(named: 'key'),
-            token: any(named: 'token'),
           ),
         ).thenAnswer((invocation) async {
           keys.add(invocation.namedArguments[#key] as String);
@@ -183,7 +180,6 @@ void main() {
         () => repository.submit(
           draft: any(named: 'draft'),
           key: any(named: 'key'),
-          token: any(named: 'token'),
         ),
       ).thenThrow(ApiException(message: 'rejected', statusCode: status));
       await pump(tester);
@@ -237,7 +233,6 @@ void main() {
       () => repository.submit(
         draft: any(named: 'draft'),
         key: any(named: 'key'),
-        token: any(named: 'token'),
       ),
     );
     expect((await SharedPreferences.getInstance()).getString(pending), key);
@@ -248,7 +243,6 @@ void main() {
       () => repository.submit(
         draft: any(named: 'draft'),
         key: any(named: 'key'),
-        token: any(named: 'token'),
       ),
     ).thenAnswer(
       (_) async =>

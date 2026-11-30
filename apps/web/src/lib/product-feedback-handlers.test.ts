@@ -70,13 +70,13 @@ describe('secure product feedback intake', () => {
     { ...input, turnstileToken: '' },
     { ...input, media: { contentType: 'text/html', data: 'aaaa' } },
   ])(
-    'rejects malformed/authority-bearing input before rate admission or SQL',
+    'rejects malformed/authority-bearing input before SQL',
     async (payload) => {
       const deps = dependencies();
       expect(
         (await createFeedbackSubmissionHandler(deps)(request(payload))).status
       ).toBe(400);
-      expect(deps.admit).not.toHaveBeenCalled();
+      expect(deps.admit).toHaveBeenCalledWith(actor);
       expect(deps.submit).not.toHaveBeenCalled();
     }
   );
@@ -95,12 +95,18 @@ describe('secure product feedback intake', () => {
       expect(deps.submit).not.toHaveBeenCalled();
     }
   );
-  it('enforces the intake budget before SQL', async () => {
+  it('enforces the intake budget before reading attachments or calling SQL', async () => {
     const deps = dependencies({
       admit: async () => 42,
     });
-    const response = await createFeedbackSubmissionHandler(deps)(request());
+    const submission = request({
+      ...input,
+      media: { contentType: 'image/png', data: 'AAAA' },
+    });
+    const getReader = vi.spyOn(submission.body!, 'getReader');
+    const response = await createFeedbackSubmissionHandler(deps)(submission);
     expect(response.status).toBe(429);
+    expect(getReader).not.toHaveBeenCalled();
     expect(response.headers.get('retry-after')).toBe('42');
     expect(deps.submit).not.toHaveBeenCalled();
   });
@@ -152,7 +158,7 @@ describe('secure product feedback intake', () => {
     expect(await noMedia.json()).toEqual({
       error: { code: 'feedback_media_disabled' },
     });
-    expect(disabledMedia.verify).not.toHaveBeenCalled();
+    expect(disabledMedia.submit).not.toHaveBeenCalled();
     // Text-only submissions are unaffected by the media flag.
     expect(
       (await createFeedbackSubmissionHandler(disabledMedia)(request())).status

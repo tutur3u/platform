@@ -11,7 +11,6 @@ import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
-import 'package:mobile/features/auth/widgets/security_check_dialog.dart';
 import 'package:mobile/features/product_feedback/product_feedback_repository.dart';
 import 'package:mobile/features/settings/view/settings_row_layout.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
@@ -40,13 +39,11 @@ class ProductFeedbackForm extends StatefulWidget {
     required this.actor,
     required this.isCurrent,
     this.repository,
-    this.verify,
     super.key,
   });
   final String actor;
   final bool Function() isCurrent;
   final ProductFeedbackRepository? repository;
-  final Future<String?> Function(BuildContext)? verify;
   @override
   State<ProductFeedbackForm> createState() => _FeedbackFormState();
 }
@@ -71,8 +68,6 @@ class _FeedbackFormState extends State<ProductFeedbackForm> {
   @override
   void initState() {
     super.initState();
-    // Sending feedback needs a Turnstile token; prepare it in the background.
-    if (widget.verify == null) SecurityCheckPrewarm.prewarm();
     _repository =
         widget.repository ??
         ProductFeedbackRepository(
@@ -166,26 +161,16 @@ class _FeedbackFormState extends State<ProductFeedbackForm> {
             image: _image,
             contentType: _contentType,
           );
-      final token = await (widget.verify ?? showSecurityCheck)(context);
-      if (!_current) return;
-      if (token == null || token.isEmpty) {
-        setState(() => _message = context.l10n.feedbackVerification);
-        return;
-      }
       _draft = draft;
       final key = _pendingKey ?? newLocalMutationId();
-      // Persist only the original reference, never text, screenshot or token.
+      // Persist only the original reference, never text or screenshot.
       if (!await _preferences!.setString(_preferenceKey, key)) {
         throw const FormatException();
       }
       if (!_current) return;
       setState(() => _pendingKey = key);
       dispatched = true;
-      final receipt = await _repository.submit(
-        draft: draft,
-        key: key,
-        token: token,
-      );
+      final receipt = await _repository.submit(draft: draft, key: key);
       if (_current) await _accepted(receipt);
     } on ApiException catch (error) {
       if (_current) {

@@ -258,22 +258,19 @@ describe('active feedback Web service boundaries', () => {
       expect(sql).not.toHaveBeenCalled();
     }
   );
-  it('rechecks a current ban before Turnstile or writes', async () => {
+  it('rechecks a current ban before writes', async () => {
     current.banned_until = '2099-01-01T00:00:00Z';
     expect((await submitProductFeedbackRequest(request())).status).toBe(403);
     expect(fetch).not.toHaveBeenCalled();
     expect(sql).not.toHaveBeenCalled();
   });
-  it('never bypasses Turnstile in development', async () => {
+  it('accepts an authenticated submission without contacting Siteverify', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json({ success: false }))
-    );
     const req = request();
     req.headers.set('content-type', 'application/json');
-    expect((await submitProductFeedbackRequest(req)).status).toBe(403);
-    expect(sql).not.toHaveBeenCalled();
+    expect((await submitProductFeedbackRequest(req)).status).toBe(201);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(sql).toHaveBeenCalledOnce();
   });
   it('observes only an owner receipt on the request-scoped client without submitting again', async () => {
     data = receipt;

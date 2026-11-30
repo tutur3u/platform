@@ -90,11 +90,7 @@ void main() {
         contentType: 'image/png',
       );
       image[0] = 0;
-      final result = await repository.submit(
-        draft: draft,
-        key: key,
-        token: 'PRIVATE_TURNSTILE',
-      );
+      final result = await repository.submit(draft: draft, key: key);
       expect(result.id, receipt['id']);
       expect(calls, hasLength(1));
       expect(calls.single.url.path, '/api/v1/product-feedback');
@@ -103,7 +99,6 @@ void main() {
         'title': 'Subject',
         'body': 'Details',
         'idempotencyKey': key,
-        'turnstileToken': 'PRIVATE_TURNSTILE',
         'media': {'contentType': 'image/png', 'data': 'iVBORw=='},
       });
       expect(calls.single.body, isNot(contains('actor')));
@@ -120,7 +115,6 @@ void main() {
         repository.submit(
           draft: ProductFeedbackDraft(title: 'Subject', body: 'Details'),
           key: key,
-          token: 'token',
         ),
         throwsA(isA<ApiException>()),
       );
@@ -135,18 +129,18 @@ void main() {
       'error': {'code': 'feedback_unavailable'},
     };
     await expectLater(
-      repository.submit(draft: draft, key: key, token: 'first'),
+      repository.submit(draft: draft, key: key),
       throwsA(isA<ApiException>()),
     );
     status = 201;
     payload = receipt;
-    await repository.submit(draft: draft, key: key, token: 'fresh');
+    await repository.submit(draft: draft, key: key);
     expect(calls, hasLength(2));
     expect(
       calls.map((r) => requestPayload(r)['idempotencyKey']),
       everyElement(key),
     );
-    expect(requestPayload(calls.last)['turnstileToken'], 'fresh');
+    expect(requestPayload(calls.last).containsKey('turnstileToken'), isFalse);
   });
   test('checks only the original receipt and does not submit or '
       'fabricate a receipt on absence', () async {
@@ -165,7 +159,6 @@ void main() {
       repository.submit(
         draft: ProductFeedbackDraft(title: 'Subject', body: 'Details'),
         key: key,
-        token: 'token',
       ),
       throwsA(isA<ApiException>()),
     );
@@ -211,7 +204,6 @@ void main() {
         repository.submit(
           draft: ProductFeedbackDraft(title: 'Subject', body: 'Details'),
           key: key,
-          token: 'token',
         ),
         throwsFormatException,
       );

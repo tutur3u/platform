@@ -1,0 +1,20 @@
+---
+title: Product Feedback
+description: Submission and abuse controls for signed-in feedback
+---
+
+## Submission policy
+
+Signed-in users can send feedback with an optional screenshot from Web, shared
+satellite dialogs, and mobile without a human verification prompt. The API
+requires an authenticated account and checks the origin of browser requests.
+It admits at most 10 requests per minute per account before reading the request
+body. Body and image limits constrain processing after admission. The database
+enforces submission quotas and idempotency.
+
+Anonymous feedback submissions are unavailable. The API accepts the optional
+verification field sent by older mobile versions for compatibility.
+
+[Feedback handler regression tests](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/product-feedback-handlers.test.ts)
+cover admission before attachment reads and preserve the existing receipt and
+idempotency behavior.
