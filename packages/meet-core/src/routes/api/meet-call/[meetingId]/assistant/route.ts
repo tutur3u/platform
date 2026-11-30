@@ -1,4 +1,5 @@
 import { miraAttendeeCommand } from '@tuturuuu/realtime/meet';
+import { streamAssistantResponse } from '../../../../../features/call/server/assistant-stream';
 import { createAssistantTiming } from '../../../../../features/call/server/assistant-timing';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
@@ -49,63 +50,66 @@ export async function POST(
   const timing = createAssistantTiming('room');
   const admittedStarted = performance.now();
   const { meetingId } = await params;
-  const run = async (access: MeetCallRouteAccess) => {
-    timing.record('admission', performance.now() - admittedStarted);
-    const body = await request.json().catch(() => null);
-    const control = miraAttendeeCommand.safeParse(body);
-    if (access.guest && (control.success || body?.attendee !== true))
-      throw new MeetCallAccessError(401, 'Sign in to join');
-    if (control.success || body?.attendee === true) {
-      const env = (await meetAiGateEnv()) as {
-        MEET_MIRA_ATTENDEE_ENABLED?: string;
-      };
-      if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
-        throw new MeetCallAccessError(
-          403,
-          'Mira attendee is unavailable',
-          'MIRA_DEPLOYMENT_DISABLED'
-        );
-      if (control.success) return callRoomService(access, control.data);
+  return streamAssistantResponse(request, async (onProgress) => {
+    const run = async (access: MeetCallRouteAccess) => {
+      timing.record('admission', performance.now() - admittedStarted);
+      const body = await request.json().catch(() => null);
+      const control = miraAttendeeCommand.safeParse(body);
+      if (access.guest && (control.success || body?.attendee !== true))
+        throw new MeetCallAccessError(401, 'Sign in to join');
+      if (control.success || body?.attendee === true) {
+        const env = (await meetAiGateEnv()) as {
+          MEET_MIRA_ATTENDEE_ENABLED?: string;
+        };
+        if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
+          throw new MeetCallAccessError(
+            403,
+            'Mira attendee is unavailable',
+            'MIRA_DEPLOYMENT_DISABLED'
+          );
+        if (control.success) return callRoomService(access, control.data);
+      }
+      const input = z
+        .object({
+          messageId: z.string().min(1).max(200),
+          timezone: timezone.default('UTC'),
+          workspaceId: z.uuid().optional(),
+          attendee: z.literal(true).optional(),
+          proactive: z.literal(true).optional(),
+        })
+        .strict()
+        .safeParse(body);
+      if (!input.success || (input.data.proactive && input.data.attendee))
+        throw new MeetCallAccessError(400, 'Invalid message');
+      if (input.data.proactive) {
+        const env = (await meetAiGateEnv()) as {
+          MEET_MIRA_PROACTIVE_DISABLED?: string;
+        };
+        // Any set value other than false/0 stops proactive answers.
+        const off = env?.MEET_MIRA_PROACTIVE_DISABLED?.trim().toLowerCase();
+        if (off && off !== 'false' && off !== '0')
+          throw new MeetCallAccessError(
+            403,
+            'Proactive Mira is unavailable',
+            'MIRA_PROACTIVE_DISABLED'
+          );
+      }
+      await timing.measure('data_consent', () =>
+        requireMeetAiDataConsent(request, access.user.id)
+      );
+      const { generateMeetAssistant } =
+        await import('@tuturuuu/meet-core/features/call/server/assistant-generation');
+      return generateMeetAssistant(access, {
+        ...input.data,
+        timing,
+        onProgress,
+        locale: requesterLocale(request),
+      });
+    };
+    try {
+      return await meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
+    } finally {
+      timing.finish();
     }
-    const input = z
-      .object({
-        messageId: z.string().min(1).max(200),
-        timezone: timezone.default('UTC'),
-        workspaceId: z.uuid().optional(),
-        attendee: z.literal(true).optional(),
-        proactive: z.literal(true).optional(),
-      })
-      .strict()
-      .safeParse(body);
-    if (!input.success || (input.data.proactive && input.data.attendee))
-      throw new MeetCallAccessError(400, 'Invalid message');
-    if (input.data.proactive) {
-      const env = (await meetAiGateEnv()) as {
-        MEET_MIRA_PROACTIVE_DISABLED?: string;
-      };
-      // Any set value other than false/0 stops proactive answers.
-      const off = env?.MEET_MIRA_PROACTIVE_DISABLED?.trim().toLowerCase();
-      if (off && off !== 'false' && off !== '0')
-        throw new MeetCallAccessError(
-          403,
-          'Proactive Mira is unavailable',
-          'MIRA_PROACTIVE_DISABLED'
-        );
-    }
-    await timing.measure('data_consent', () =>
-      requireMeetAiDataConsent(request, access.user.id)
-    );
-    const { generateMeetAssistant } =
-      await import('@tuturuuu/meet-core/features/call/server/assistant-generation');
-    return generateMeetAssistant(access, {
-      ...input.data,
-      timing,
-      locale: requesterLocale(request),
-    });
-  };
-  try {
-    return await meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
-  } finally {
-    timing.finish();
-  }
+  });
 }

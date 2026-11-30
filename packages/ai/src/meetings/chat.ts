@@ -169,6 +169,41 @@ export async function answerMeetChat(
                 ],
               };
             },
+            onToolExecutionStart: ({ toolCall }) => {
+              const name = toolCall.toolName;
+              if (name === 'google_search' || name === 'get_current_time')
+                options.onProgress?.({
+                  type: 'tool_step',
+                  name,
+                  status: 'running',
+                  label: name,
+                });
+            },
+            onToolExecutionEnd: ({ toolCall, toolOutput, toolExecutionMs }) => {
+              options.recordTiming?.('tool_round_trip', toolExecutionMs);
+              const name = toolCall.toolName;
+              if (name !== 'google_search' && name !== 'get_current_time')
+                return;
+              const output =
+                toolOutput.type === 'tool-result'
+                  ? toolOutput.output
+                  : undefined;
+              const failed =
+                output && typeof output === 'object' && 'error' in output;
+              const groundingUnavailable =
+                failed &&
+                'code' in output &&
+                output.code === SEARCH_GROUNDING_UNAVAILABLE;
+              options.onProgress?.({
+                type: 'tool_step',
+                name,
+                status:
+                  failed || toolOutput.type === 'tool-error' ? 'error' : 'done',
+                label: groundingUnavailable
+                  ? SEARCH_GROUNDING_UNAVAILABLE
+                  : name,
+              });
+            },
             maxRetries: 0,
             abortSignal: signal,
             system: options.jsonOnly
@@ -285,7 +320,6 @@ async function streamMeetChat(
   }
 ) {
   const started = performance.now();
-  const toolStarts = new Map<string, number>();
   let firstToken = true;
   let emitted = 0;
   let summaryLength = 0;
@@ -313,38 +347,6 @@ async function streamMeetChat(
         summaryLength += summary.length;
         options.onProgress?.({ type: 'reasoning_summary', summary });
       }
-    }
-    if (part.type === 'tool-call') {
-      toolStarts.set(part.toolCallId, performance.now());
-    } else if (part.type === 'tool-result' || part.type === 'tool-error') {
-      const toolStart = toolStarts.get(part.toolCallId);
-      if (toolStart !== undefined)
-        options.recordTiming?.(
-          'tool_round_trip',
-          performance.now() - toolStart
-        );
-    }
-    if (
-      (part.type === 'tool-call' ||
-        part.type === 'tool-result' ||
-        part.type === 'tool-error') &&
-      (part.toolName === 'google_search' ||
-        part.toolName === 'get_current_time')
-    ) {
-      options.onProgress?.({
-        type: 'tool_step',
-        name: part.toolName,
-        label: part.toolName,
-        status:
-          part.type === 'tool-call'
-            ? 'running'
-            : part.type === 'tool-error' ||
-                (part.output &&
-                  typeof part.output === 'object' &&
-                  'error' in part.output)
-              ? 'error'
-              : 'done',
-      });
     }
   }
   return {

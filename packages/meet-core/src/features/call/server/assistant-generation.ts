@@ -16,6 +16,7 @@ import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billi
 import {
   answerMeetChat,
   type MeetAssistantMessage,
+  type MeetChatProgress,
 } from '@tuturuuu/ai/meetings/chat';
 import { meetReplyLanguage } from '@tuturuuu/ai/meetings/chat-language';
 import { createMeetWorkspaceTools } from '@tuturuuu/ai/meetings/workspace-tools';
@@ -82,6 +83,7 @@ export async function generateMeetAssistant(
     timezone: string;
     locale?: string;
     timing?: AssistantTiming;
+    onProgress?: (event: MeetChatProgress) => void;
     workspaceId?: string;
     attendee?: true;
     proactive?: true;
