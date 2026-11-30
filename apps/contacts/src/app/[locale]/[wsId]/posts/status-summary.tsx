@@ -36,6 +36,10 @@ export function PostStatusSummary({
     queryState.queueStatus || queryState.approvalStatus
   );
 
+  const { sent, queued, processing, failed } = summary.queue;
+  const pending = queued + processing;
+  const total = sent + pending + failed;
+
   return (
     <ReportStatusDashboard
       total={summary.total}
@@ -43,6 +47,18 @@ export function PostStatusSummary({
       toolbar={toolbar}
       actions={
         <>
+          {total > 0 && (
+            <p className="text-muted-foreground text-sm" role="status">
+              {tableT(
+                pending > 0
+                  ? 'delivery_progress_sending'
+                  : failed > 0
+                    ? 'delivery_progress_finished'
+                    : 'delivery_progress_complete',
+                { sent, total }
+              )}
+            </p>
+          )}
           {!isShowingAllRecipients && (
             <Button
               variant="outline"

@@ -376,14 +376,42 @@ export class EmailService {
     // 6. Check dev mode - skip actual sending but log as sent
     const shouldSkipSending = this.shouldSkipSendingInDevMode();
 
-    // Increment rate limit counters for the send attempt (counts attempts, not just successes)
-    await this.rateLimiter.incrementCounters(params.metadata, [
-      ...allowedTo,
-      ...allowedCc,
-      ...allowedBcc,
-    ]);
+    const recipients = [...allowedTo, ...allowedCc, ...allowedBcc];
+    const reservation =
+      params.metadata.templateType === 'user-group-post' &&
+      !params.metadata.isInvite &&
+      !params.metadata.ipAddress &&
+      !this.bypassRateLimits
+        ? await this.rateLimiter.reserveLessonDelivery(
+            params.metadata,
+            recipients
+          )
+        : null;
 
-    return completeEmailDelivery({
+    if (reservation?.allowed === false) {
+      if (auditId) {
+        await updateAuditRecord(
+          this.supabase,
+          auditId,
+          'failed',
+          undefined,
+          reservation.rateLimit.reason,
+          { rateLimit: reservation.rateLimit }
+        );
+      }
+      return {
+        success: false,
+        error: reservation.rateLimit.reason,
+        rateLimitInfo: reservation.rateLimit,
+        auditId: auditId || undefined,
+      };
+    }
+
+    if (!reservation) {
+      await this.rateLimiter.incrementCounters(params.metadata, recipients);
+    }
+
+    const result = await completeEmailDelivery({
       provider: this.provider,
       supabase: this.supabase,
       source,
@@ -394,6 +422,10 @@ export class EmailService {
       shouldSkipSending,
       internal: false,
     });
+    if (reservation && result.deliveryOutcome === 'rejected') {
+      await reservation.refund();
+    }
+    return result;
   }
 
   /**

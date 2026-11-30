@@ -463,9 +463,7 @@ async function processEmailWithContext(
 
   if (!sendResult.success) {
     const blockedRecipient = sendResult.blockedRecipients?.[0];
-    const isRateLimited = Boolean(
-      sendResult.rateLimitInfo && !sendResult.rateLimitInfo.allowed
-    );
+    const rateLimit = sendResult.rateLimitInfo;
 
     if (blockedRecipient) {
       const updated = await markClaimedQueueRow(sbAdmin, row, {
@@ -477,23 +475,26 @@ async function processEmailWithContext(
       return queueUpdateResult(row, 'skipped', updated);
     }
 
-    if (isRateLimited) {
-      const updated = await markClaimedQueueRow(sbAdmin, row, {
-        status: 'failed',
-        batch_id: row.batch_id,
-        blocked_reason: null,
-        last_error: sendResult.rateLimitInfo?.reason ?? 'Rate limited',
-      });
-      return queueUpdateResult(row, 'failed', updated);
-    }
-
+    const deferred =
+      rateLimit?.limitType === 'workspace_minute' ||
+      rateLimit?.limitType === 'user_minute';
+    const status = deferred ? 'queued' : 'failed';
     const updated = await markClaimedQueueRow(sbAdmin, row, {
-      status: 'failed',
+      status,
       batch_id: row.batch_id,
       blocked_reason: null,
-      last_error: sendResult.error ?? 'Unknown send failure',
+      last_error: deferred
+        ? null
+        : (rateLimit?.reason ?? sendResult.error ?? 'Unknown send failure'),
     });
-    return queueUpdateResult(row, 'failed', updated);
+    return {
+      ...queueUpdateResult(row, status, updated),
+      ...(updated &&
+        deferred && {
+          rateWindow: rateLimit.limitType,
+          retryAfter: rateLimit.retryAfter ?? 60,
+        }),
+    };
   }
 
   const deliveredAt = new Date().toISOString();
@@ -554,55 +555,53 @@ export async function sendPostEmailImmediately(
 ): Promise<BatchProcessResult> {
   const now = new Date().toISOString();
 
-  const { data: existingRow, error: existingRowError } = await getQueueTable(
-    sbAdmin
-  )
-    .select('*')
-    .eq('post_id', postId)
-    .eq('user_id', userId)
-    .maybeSingle();
-
+  const queue = getQueueTable(sbAdmin);
+  const findQueueRow = () =>
+    queue.select('*').eq('post_id', postId).eq('user_id', userId).maybeSingle();
+  const { data: existingRow, error: existingRowError } = await findQueueRow();
   if (existingRowError) throw existingRowError;
 
-  const nextAttemptCount =
-    (existingRow?.attempt_count && existingRow.attempt_count > 0
-      ? existingRow.attempt_count
-      : 0) + 1;
+  if (existingRow?.status === 'processing') {
+    return { id: existingRow.id, status: 'processing' };
+  }
 
-  const { data: upsertedRows, error: upsertError } = await getQueueTable(
-    sbAdmin
-  )
-    .upsert(
-      [
-        {
-          ws_id: wsId,
-          group_id: groupId,
-          post_id: postId,
-          user_id: userId,
-          sender_platform_user_id: senderPlatformUserId,
-          status: 'processing',
-          batch_id: null,
-          attempt_count: nextAttemptCount,
-          last_error: null,
-          blocked_reason: null,
-          claimed_at: now,
-          last_attempt_at: now,
-          sent_at: null,
-          cancelled_at: null,
-          sent_email_id: null,
-        },
-      ],
-      {
-        onConflict: 'post_id,user_id',
-      }
-    )
-    .select('*');
+  const claim = {
+    ws_id: wsId,
+    group_id: groupId,
+    post_id: postId,
+    user_id: userId,
+    sender_platform_user_id: senderPlatformUserId,
+    status: 'processing',
+    batch_id: null,
+    attempt_count: (existingRow?.attempt_count ?? 0) + 1,
+    last_error: null,
+    blocked_reason: null,
+    claimed_at: now,
+    last_attempt_at: now,
+    sent_at: null,
+    cancelled_at: null,
+    sent_email_id: null,
+  };
+  const { data, error } = await (
+    existingRow
+      ? queue
+          .update(claim)
+          .eq('id', existingRow.id)
+          .eq('status', existingRow.status)
+          .eq('attempt_count', existingRow.attempt_count)
+      : queue.upsert(claim, {
+          onConflict: 'post_id,user_id',
+          ignoreDuplicates: true,
+        })
+  ).select('*');
+  if (error) throw error;
 
-  if (upsertError) throw upsertError;
-
-  const queueRow = upsertedRows?.[0];
+  const queueRow = data?.[0];
   if (!queueRow) {
-    throw new Error('Failed to create immediate-send queue row');
+    const { data: current, error: currentError } = await findQueueRow();
+    if (currentError) throw currentError;
+    if (!current) throw new Error('Could not claim lesson email');
+    return { id: current.id, status: current.status };
   }
 
   const prefetch = await prefetchBatchData(sbAdmin, [queueRow]);
@@ -663,6 +662,7 @@ export async function processPostEmailQueueBatch(
   const { data: queuedData, error: queuedError } = await getQueueTable(sbAdmin)
     .select('*')
     .eq('status', 'queued')
+    .order('last_attempt_at', { ascending: true, nullsFirst: true })
     .order('created_at', { ascending: true })
     .limit(safeLimit);
 
@@ -780,6 +780,7 @@ export async function processPostEmailQueueBatch(
         .update(claimPatch)
         .in('id', group.rowIds)
         .eq('status', group.rowStatus)
+        .eq('attempt_count', group.nextAttempt - 1)
         .select('id');
 
       if (claimError) continue;

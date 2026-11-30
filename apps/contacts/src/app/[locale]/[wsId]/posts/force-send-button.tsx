@@ -36,8 +36,21 @@ export function ForceSendPostButton({
         postId,
         userId,
       }),
-    onSuccess: async () => {
-      toast.success(t('force_send_success'));
+    onSuccess: async (result) => {
+      if (result.status === 'queued') {
+        toast.info(
+          t(
+            result.rateWindow === 'workspace_minute'
+              ? 'force_send_queued_workspace'
+              : 'force_send_queued_sender',
+            { seconds: result.retryAfter }
+          )
+        );
+      } else if (result.status === 'processing') {
+        toast.info(t('processing'));
+      } else {
+        toast.success(t('force_send_success'));
+      }
       await queryClient.invalidateQueries({
         queryKey: ['workspace-posts', wsId],
       });

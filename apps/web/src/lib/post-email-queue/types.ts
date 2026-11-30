@@ -191,6 +191,8 @@ export type BatchPrefetchContext = BatchPrefetch & {
 export type BatchProcessResult = {
   id: PostEmailQueueRow['id'];
   status: PostEmailQueueRow['status'];
+  rateWindow?: 'workspace_minute' | 'user_minute';
+  retryAfter?: number;
 };
 
 export type QueuePatch = Pick<

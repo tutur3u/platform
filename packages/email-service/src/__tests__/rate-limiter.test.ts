@@ -33,6 +33,28 @@ describe('EmailRateLimiter', () => {
     expect(result.limit).toBe(1);
     expect(result.usage).toBeGreaterThanOrEqual(1);
   });
+  it('reserves the last lesson slot once and releases rejected delivery capacity', async () => {
+    const limiter = new EmailRateLimiter({ workspacePerMinute: 1 });
+    const metadata = { wsId: 'lesson-reservation' };
+    const recipients = ['class@example.test'];
+    const [first, second] = await Promise.all([
+      limiter.reserveLessonDelivery(metadata, recipients),
+      limiter.reserveLessonDelivery(metadata, recipients),
+    ]);
+
+    expect(first.allowed).toBe(true);
+    expect(second).toMatchObject({
+      allowed: false,
+      rateLimit: { limitType: 'workspace_minute', retryAfter: 60, usage: 1 },
+    });
+    if (!first.allowed) throw new Error('Expected a reservation');
+    await first.refund();
+    const next = await limiter.reserveLessonDelivery(metadata, recipients);
+    expect(next.allowed).toBe(true);
+    await first.refund();
+    expect((await limiter.checkRateLimits(metadata)).allowed).toBe(false);
+  });
+
   it('should respect user rate limits', async () => {
     const limiter = new EmailRateLimiter({
       workspacePerMinute: 100,

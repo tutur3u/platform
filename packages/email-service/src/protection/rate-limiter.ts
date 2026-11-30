@@ -6,7 +6,7 @@
  */
 
 import { safeErrorFields } from '@tuturuuu/utils/log-safety';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   getUpstashRestRedisClient,
   type UpstashRestRedisClient,
@@ -23,13 +23,25 @@ import type {
   RateLimitType,
 } from '../types';
 
-// =============================================================================
-// Redis Client Types
-// =============================================================================
+import {
+  REFUND_EMAIL_SCRIPT,
+  RESERVE_EMAIL_SCRIPT,
+} from './email-reservation-scripts';
+
+type EmailBudget = {
+  key: string;
+  limit: number;
+  windowMs: number;
+  limitType: RateLimitType;
+};
+
+type EmailReservation =
+  | { allowed: true; refund: () => Promise<void> }
+  | { allowed: false; rateLimit: RateLimitInfo };
 
 type RedisClient = Pick<
   UpstashRestRedisClient,
-  'incr' | 'expire' | 'ttl' | 'get' | 'del'
+  'incr' | 'expire' | 'ttl' | 'get' | 'del' | 'eval'
 >;
 
 // =============================================================================
@@ -233,6 +245,151 @@ export class EmailRateLimiter {
     // All passed - return aggregate
     const minRemaining = Math.min(...results.map((r) => r.result.remaining));
     return { allowed: true, remaining: minRemaining };
+  }
+
+  /**
+   * Reserve capacity for the lesson queue before contacting the provider.
+   * A definite rejection releases the reservation in the same window.
+   */
+  async reserveLessonDelivery(
+    metadata: EmailMetadata,
+    recipients: string[]
+  ): Promise<EmailReservation> {
+    const { wsId, userId } = metadata;
+    const budgets: EmailBudget[] = [
+      {
+        key: EMAIL_REDIS_KEYS.WS_EMAIL_MINUTE(wsId),
+        limit: this.config.workspacePerMinute,
+        windowMs: EMAIL_WINDOW_MS.ONE_MINUTE,
+        limitType: 'workspace_minute',
+      },
+      {
+        key: EMAIL_REDIS_KEYS.WS_EMAIL_HOUR(wsId),
+        limit: this.config.workspacePerHour,
+        windowMs: EMAIL_WINDOW_MS.ONE_HOUR,
+        limitType: 'workspace_hour',
+      },
+      {
+        key: EMAIL_REDIS_KEYS.WS_EMAIL_DAY(wsId),
+        limit: this.config.workspacePerDay,
+        windowMs: EMAIL_WINDOW_MS.ONE_DAY,
+        limitType: 'workspace_day',
+      },
+    ];
+    if (userId) {
+      budgets.push(
+        {
+          key: EMAIL_REDIS_KEYS.USER_EMAIL_MINUTE(userId),
+          limit: this.config.userPerMinute,
+          windowMs: EMAIL_WINDOW_MS.ONE_MINUTE,
+          limitType: 'user_minute',
+        },
+        {
+          key: EMAIL_REDIS_KEYS.USER_EMAIL_HOUR(userId),
+          limit: this.config.userPerHour,
+          windowMs: EMAIL_WINDOW_MS.ONE_HOUR,
+          limitType: 'user_hour',
+        }
+      );
+    }
+    for (const recipient of new Set(
+      recipients.map((email) => email.toLowerCase())
+    )) {
+      const hash = this.hashEmail(recipient);
+      budgets.push(
+        {
+          key: EMAIL_REDIS_KEYS.RECIPIENT_HOUR(hash),
+          limit: this.config.recipientPerHour,
+          windowMs: EMAIL_WINDOW_MS.ONE_HOUR,
+          limitType: 'recipient_hour',
+        },
+        {
+          key: EMAIL_REDIS_KEYS.RECIPIENT_DAY(hash),
+          limit: this.config.recipientPerDay,
+          windowMs: EMAIL_WINDOW_MS.ONE_DAY,
+          limitType: 'recipient_day',
+        }
+      );
+    }
+
+    const denied = (
+      budget: EmailBudget,
+      usage: number,
+      retryMs: number
+    ): EmailReservation => ({
+      allowed: false,
+      rateLimit: {
+        allowed: false,
+        limitType: budget.limitType,
+        limit: budget.limit,
+        remaining: 0,
+        usage,
+        retryAfter: Math.max(1, Math.ceil(retryMs / 1000)),
+        reason: `Email rate limit reached (${budget.limitType})`,
+      },
+    });
+
+    const redis = await getRedisClient();
+    if (redis) {
+      const receipt = randomUUID();
+      const keys = budgets.map(({ key }) => key);
+      const scriptKeys = [
+        ...keys,
+        ...keys.map((key) => `${key}:receipt:${receipt}`),
+      ];
+      const [blocked, usage, retryMs] = await redis.eval<
+        number[],
+        [number, number, number]
+      >(
+        RESERVE_EMAIL_SCRIPT,
+        scriptKeys,
+        budgets.flatMap(({ limit, windowMs }) => [limit, windowMs])
+      );
+      const budget = budgets[blocked - 1];
+      if (budget) return denied(budget, usage, retryMs);
+      return {
+        allowed: true,
+        refund: async () => {
+          try {
+            await redis.eval(REFUND_EMAIL_SCRIPT, scriptKeys, []);
+          } catch (error) {
+            console.error(
+              '[EmailRateLimiter] Lesson reservation refund failed:',
+              safeErrorFields(error)
+            );
+          }
+        },
+      };
+    }
+
+    const now = Date.now();
+    pruneMemoryStore(now);
+    for (const budget of budgets) {
+      const current = memoryStore.get(budget.key);
+      if (current && current.expiresAt > now && current.count >= budget.limit) {
+        return denied(budget, current.count, current.expiresAt - now);
+      }
+      if (budget.limit === 0) return denied(budget, 0, budget.windowMs);
+    }
+    const reservations = budgets.map(({ key, windowMs }) => {
+      const existing = memoryStore.get(key);
+      const window =
+        existing && existing.expiresAt > now
+          ? existing
+          : { count: 0, expiresAt: now + windowMs };
+      window.count++;
+      memoryStore.set(key, window);
+      return window;
+    });
+    let refunded = false;
+    return {
+      allowed: true,
+      refund: async () => {
+        if (refunded) return;
+        refunded = true;
+        for (const window of reservations) window.count--;
+      },
+    };
   }
 
   /**

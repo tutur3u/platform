@@ -829,3 +829,21 @@ Web and Hive API adapters can still pass their verified user identity internally
 Regression coverage: `packages/users-core/tests/routes/user-privacy-boundaries.test.ts`,
 `apps/web/src/__tests__/post-review-permissions.test.ts`, and
 `scripts/workspace-summary-server-boundary.test.js`.
+
+### Lesson email delivery windows
+
+In Contacts, Force send attempts delivery for the selected recipient. When the
+workspace or sender reaches its per-minute email limit, the email stays queued.
+The message shows the scope and time until the rate window resets. The Web queue
+drains on its scheduled 30-minute cycle, and Contacts refreshes the delivery
+counts while emails are pending. The reset countdown indicates available
+capacity. Delivery can take longer when multiple batches are queued.
+
+A definite provider rejection releases the lesson email's reservation.
+Unconfirmed provider outcomes retain the reservation until its window expires.
+The workspace defaults to 50 emails per minute and the sender defaults to 10.
+Workspace administrators can configure these independently using
+`EMAIL_RATE_LIMIT_MINUTE` and `EMAIL_RATE_LIMIT_USER_MINUTE` in Rate Limits.
+
+Regression coverage is in `apps/web/src/lib/post-email-queue/batch-processing.test.ts`
+and `packages/email-service/src/__tests__/rate-limiter.test.ts`.

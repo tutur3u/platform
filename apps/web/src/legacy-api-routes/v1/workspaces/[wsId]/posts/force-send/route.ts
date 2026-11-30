@@ -214,6 +214,28 @@ export async function POST(request: Request, { params }: Params) {
       senderPlatformUserId: user.id,
     });
 
+    if (
+      result.status === 'processing' ||
+      (result.status === 'queued' && !result.rateWindow)
+    ) {
+      return NextResponse.json(
+        { success: true, status: 'processing' },
+        { status: 202 }
+      );
+    }
+
+    if (result.status === 'queued') {
+      return NextResponse.json(
+        {
+          success: true,
+          status: 'queued',
+          rateWindow: result.rateWindow,
+          retryAfter: result.retryAfter ?? 60,
+        },
+        { status: 202 }
+      );
+    }
+
     if (result.status !== 'sent') {
       const { data: finalQueueRow, error: finalQueueRowError } = await sbAdmin
         .from('post_email_queue')

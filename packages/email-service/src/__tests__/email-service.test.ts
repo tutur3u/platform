@@ -278,6 +278,42 @@ describe('EmailService', () => {
   });
 
   describe('send()', () => {
+    it.each(['rejected', 'unknown', 'accepted'] as const)(
+      'refunds lesson capacity only on a definite rejection (%s)',
+      async (deliveryOutcome) => {
+        const refund = vi.fn(async () => undefined);
+        const incrementCounters = vi.fn();
+        Reflect.set(service, 'rateLimiter', {
+          checkRateLimits: vi.fn(async () => ({ allowed: true })),
+          checkRecipientLimits: vi.fn(async () => new Map()),
+          incrementCounters,
+          reserveLessonDelivery: vi.fn(async () => ({ allowed: true, refund })),
+        });
+        Reflect.set(service, 'blacklistChecker', {
+          checkEmails: async (emails: string[]) => ({
+            allowed: emails,
+            blocked: [],
+          }),
+        });
+        providerSend.mockResolvedValue({
+          success: deliveryOutcome === 'accepted',
+          deliveryOutcome,
+        });
+
+        await service.send({
+          recipients: { to: ['lesson@example.test'] },
+          content: { subject: 'Lesson', text: 'Lesson notes' },
+          metadata: { ...defaultMetadata, templateType: 'user-group-post' },
+        });
+
+        expect(providerSend).toHaveBeenCalledOnce();
+        expect(incrementCounters).not.toHaveBeenCalled();
+        expect(refund).toHaveBeenCalledTimes(
+          deliveryOutcome === 'rejected' ? 1 : 0
+        );
+      }
+    );
+
     it('should fail if no recipients', async () => {
       const result = await service.send({
         recipients: { to: [] },

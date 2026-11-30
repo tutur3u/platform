@@ -171,6 +171,12 @@ export default function PostsClient({
         workspacePostsQuery
       ),
     enabled: canFetchPosts,
+    refetchInterval: (query) => {
+      const queue = query.state.data?.summary?.queue;
+      return queue && (queue.queued > 0 || queue.processing > 0)
+        ? 30_000
+        : false;
+    },
   });
   const loadError = bootstrapError ?? postsError;
   const isInitialLoading =

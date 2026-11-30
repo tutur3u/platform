@@ -100,6 +100,78 @@ describe('post email batch processing', () => {
     );
   });
 
+  it('shares a claim across simultaneous manual sends for the same recipient', async () => {
+    mocks.emailServiceSendMock.mockResolvedValue({
+      success: true,
+      messageId: 'delivered',
+    });
+    const { sbAdmin, state } = createSbAdminMock({
+      checkRows: [
+        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+      ],
+      queueRows: [],
+    });
+    const send = () =>
+      sendPostEmailImmediately(sbAdmin as never, {
+        wsId: WS_ID,
+        groupId: GROUP_ID,
+        postId: POST_ID,
+        userId: USER_ID,
+        senderPlatformUserId: SENDER_PLATFORM_USER_ID,
+      });
+
+    const results = await Promise.all([send(), send()]);
+    expect(results.map(({ id }) => id)).toEqual([QUEUE_ID, QUEUE_ID]);
+    expect(
+      results.every(
+        ({ status }) => status === 'sent' || status === 'processing'
+      )
+    ).toBe(true);
+    expect(mocks.emailServiceSendMock).toHaveBeenCalledOnce();
+    expect(state.queueRows).toHaveLength(1);
+    expect(state.queueRows[0]?.status).toBe('sent');
+  });
+
+  it('queues a minute-limited manual send and delivers it on a later drain', async () => {
+    mocks.emailServiceSendMock
+      .mockResolvedValueOnce({
+        success: false,
+        rateLimitInfo: {
+          allowed: false,
+          limitType: 'workspace_minute',
+          retryAfter: 24,
+        },
+      })
+      .mockResolvedValueOnce({ success: true, messageId: 'delivered' });
+
+    const { sbAdmin, state } = createSbAdminMock({
+      checkRows: [
+        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+      ],
+      queueRows: [],
+    });
+
+    expect(
+      await sendPostEmailImmediately(sbAdmin as never, {
+        wsId: WS_ID,
+        groupId: GROUP_ID,
+        postId: POST_ID,
+        userId: USER_ID,
+        senderPlatformUserId: SENDER_PLATFORM_USER_ID,
+      })
+    ).toEqual({
+      id: QUEUE_ID,
+      status: 'queued',
+      rateWindow: 'workspace_minute',
+      retryAfter: 24,
+    });
+    expect(state.queueRows[0]?.status).toBe('queued');
+
+    const result = await processPostEmailQueueBatch(sbAdmin as never);
+    expect(result.results).toEqual([{ id: QUEUE_ID, status: 'sent' }]);
+    expect(result.failed).toBe(0);
+  });
+
   it('records rate-limited sends as failed queue rows', async () => {
     mocks.emailServiceSendMock.mockResolvedValue({
       error: 'Rate limit exceeded',

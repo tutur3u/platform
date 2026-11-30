@@ -311,15 +311,20 @@ export async function forceSendWorkspacePostEmail(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(options);
-  return client.json<{ success: true }>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/posts/force-send`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-    }
-  );
+  return client.json<
+    | { success: true; status: 'sent' | 'processing' }
+    | {
+        success: true;
+        status: 'queued';
+        rateWindow: 'workspace_minute' | 'user_minute';
+        retryAfter: number;
+      }
+  >(`/api/v1/workspaces/${encodePathSegment(workspaceId)}/posts/force-send`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  });
 }

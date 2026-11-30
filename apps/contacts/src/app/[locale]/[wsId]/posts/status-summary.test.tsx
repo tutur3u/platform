@@ -74,6 +74,25 @@ describe('PostStatusSummary', () => {
     vi.clearAllMocks();
   });
 
+  it('shows delivery progress and announces completion', () => {
+    const { rerender } = render(<PostStatusSummary summary={summary} />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'delivery_progress_sending:{"sent":3,"total":4}'
+    );
+
+    rerender(
+      <PostStatusSummary
+        summary={{
+          ...summary,
+          queue: { ...summary.queue, sent: 4, queued: 0 },
+        }}
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'delivery_progress_complete:{"sent":4,"total":4}'
+    );
+  });
+
   it('replaces the current stage when a stage card is clicked', () => {
     render(<PostStatusSummary activeStage="sent" summary={summary} />);
 

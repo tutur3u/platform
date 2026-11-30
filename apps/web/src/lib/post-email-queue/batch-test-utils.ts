@@ -372,8 +372,10 @@ export function createSbAdminMock({
                   inFilters.set(field, value);
                   return builder;
                 },
-                select: vi.fn(async () => ({
-                  data: applyUpdate().map((row) => ({ id: row.id })),
+                select: vi.fn(async (columns: string) => ({
+                  data: applyUpdate().map((row) =>
+                    columns === '*' ? row : { id: row.id }
+                  ),
                   error: null,
                 })),
               };
@@ -392,47 +394,53 @@ export function createSbAdminMock({
 
               return builder;
             }),
-            upsert: vi.fn((rows: Record<string, unknown>[]) => ({
-              select: vi.fn(async () => {
-                const row = rows[0];
-                if (!row) {
-                  throw new Error('Expected at least one queue upsert row');
-                }
+            upsert: vi.fn(
+              (
+                row: Record<string, unknown>,
+                options: { ignoreDuplicates?: boolean }
+              ) => ({
+                select: vi.fn(async () => {
+                  if (!row) {
+                    throw new Error('Expected at least one queue upsert row');
+                  }
 
-                const existingRow = state.queueRows.find(
-                  (queueRow) =>
-                    queueRow.post_id === row.post_id &&
-                    queueRow.user_id === row.user_id
-                );
+                  const existingRow = state.queueRows.find(
+                    (queueRow) =>
+                      queueRow.post_id === row.post_id &&
+                      queueRow.user_id === row.user_id
+                  );
 
-                if (existingRow) {
-                  Object.assign(existingRow, row);
-                  return { data: [existingRow], error: null };
-                }
+                  if (existingRow) {
+                    if (options.ignoreDuplicates)
+                      return { data: [], error: null };
+                    Object.assign(existingRow, row);
+                    return { data: [existingRow], error: null };
+                  }
 
-                const insertedRow = createQueueRow({
-                  id: QUEUE_ID,
-                  user_id: row.user_id as string,
-                  attempt_count: row.attempt_count as number,
-                  batch_id: row.batch_id as string | null,
-                  blocked_reason: row.blocked_reason as string | null,
-                  cancelled_at: row.cancelled_at as string | null,
-                  claimed_at: row.claimed_at as string | null,
-                  group_id: row.group_id as string,
-                  last_attempt_at: row.last_attempt_at as string | null,
-                  last_error: row.last_error as string | null,
-                  post_id: row.post_id as string,
-                  sender_platform_user_id:
-                    row.sender_platform_user_id as string,
-                  sent_at: row.sent_at as string | null,
-                  sent_email_id: row.sent_email_id as string | null,
-                  status: row.status as QueueRow['status'],
-                  ws_id: row.ws_id as string,
-                });
-                state.queueRows.push(insertedRow);
-                return { data: [insertedRow], error: null };
-              }),
-            })),
+                  const insertedRow = createQueueRow({
+                    id: QUEUE_ID,
+                    user_id: row.user_id as string,
+                    attempt_count: row.attempt_count as number,
+                    batch_id: row.batch_id as string | null,
+                    blocked_reason: row.blocked_reason as string | null,
+                    cancelled_at: row.cancelled_at as string | null,
+                    claimed_at: row.claimed_at as string | null,
+                    group_id: row.group_id as string,
+                    last_attempt_at: row.last_attempt_at as string | null,
+                    last_error: row.last_error as string | null,
+                    post_id: row.post_id as string,
+                    sender_platform_user_id:
+                      row.sender_platform_user_id as string,
+                    sent_at: row.sent_at as string | null,
+                    sent_email_id: row.sent_email_id as string | null,
+                    status: row.status as QueueRow['status'],
+                    ws_id: row.ws_id as string,
+                  });
+                  state.queueRows.push(insertedRow);
+                  return { data: [insertedRow], error: null };
+                }),
+              })
+            ),
           };
         case 'user_group_posts':
           return {
