@@ -15,10 +15,9 @@ export function createRoomTranscriptAuthority(
 ) {
   let signature: string | undefined;
   let previousLeases = new Map<string, number>();
-  function connections(now = Date.now()) {
+  function connections(now: number, room: RoomServiceState) {
     const continuous = new Set<string>();
     const live = new Map<string, number>();
-    const room = snapshot();
     for (const socket of state().getWebSockets()) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       const token = delivery.tokenOf(socket);
@@ -47,8 +46,11 @@ export function createRoomTranscriptAuthority(
       transcriptExpiresAt: Math.min(...live.values()),
     };
   }
-  function refresh() {
-    const room = snapshot();
+  function refresh(
+    room = snapshot(),
+    now = Date.now(),
+    leases = connections(now, room)
+  ) {
     const active = room.transcriptConsent?.active;
     const token =
       active && room.selfCapture?.mode !== 'self'
@@ -61,8 +63,6 @@ export function createRoomTranscriptAuthority(
                 (candidate.accountId ?? candidate.userId) === active.accountId
             )
         : undefined;
-    const now = Date.now();
-    const leases = connections(now);
     const interrupted = [...previousLeases.keys()].some(
       (id) => !leases.continuous.has(id)
     );
@@ -103,9 +103,19 @@ export function createRoomTranscriptAuthority(
       token
     );
   return {
-    connections() {
-      const { transcriptUsers, transcriptExpiresAt } = connections();
-      return { transcriptUsers, transcriptExpiresAt };
+    sample() {
+      const now = Date.now();
+      const room = snapshot();
+      const leases = connections(now, room);
+      const { transcriptUsers, transcriptExpiresAt } = leases;
+      return {
+        snapshot: refresh(room, now, leases),
+        lease: {
+          transcriptUsers,
+          transcriptExpiresAt,
+          transcriptObservedAt: now,
+        },
+      };
     },
     observeConnections,
     refresh,

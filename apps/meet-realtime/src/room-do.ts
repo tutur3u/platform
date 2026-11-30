@@ -281,9 +281,9 @@ export class MeetRoomDurableObject implements DurableObject {
       );
       if (owned) return owned;
       const loaded = this.snapshot;
-      if (action === 'transcript.consent.read')
-        this.snapshot = this.roomTranscript.refresh();
-      const now = new Date().toISOString();
+      const sample = this.roomTranscript.sample();
+      this.snapshot = sample.snapshot;
+      const now = new Date(sample.lease.transcriptObservedAt).toISOString();
       const defaults = roomDefaults(this.snapshot, token, this.env, now);
       const result = roomService(
         defaults.state,
@@ -293,7 +293,7 @@ export class MeetRoomDurableObject implements DurableObject {
         {
           ...this.env,
           connectedUsers: this.delivery.connectedUsers(),
-          ...this.roomTranscript.connections(),
+          ...sample.lease,
           upskiiNativeAdmission: this.admitUpskiiNative,
         }
       );

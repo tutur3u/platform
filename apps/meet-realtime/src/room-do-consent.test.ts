@@ -34,6 +34,7 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
     close: () => undefined,
   });
   let heartbeat: Date | undefined;
+  let observeHeartbeat: (() => void) | undefined;
   const sockets = [socketOf(host), socketOf(alice)];
   const state = {
     storage: {
@@ -47,7 +48,10 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
       },
     },
     setWebSocketAutoResponse: () => undefined,
-    getWebSocketAutoResponseTimestamp: () => heartbeat,
+    getWebSocketAutoResponseTimestamp: () => {
+      observeHeartbeat?.();
+      return heartbeat;
+    },
     getWebSockets: () => sockets,
     blockConcurrencyWhile: (run: () => Promise<void>) => run(),
     waitUntil: () => undefined,
@@ -61,6 +65,9 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
   return {
     room,
     sockets,
+    onHeartbeat(fn: () => void) {
+      observeHeartbeat = fn;
+    },
     heartbeat(at: number) {
       heartbeat = new Date(at);
     },
@@ -123,45 +130,77 @@ test('a durable room-admin grant permits consent management until revoked', asyn
   assert.equal((await serviceCall(f.room, alice, nudge)).status, 403);
 });
 
-test('an unseen lapse on an open socket invalidates the prior upload revision', async () => {
-  const now = Date.now();
-  setSystemTime(now);
-  try {
-    const seed = selfRoom(now);
-    const { selfCapture: _self, miraRoom: _mira, ...room } = seed;
-    const f = fixture({
-      ...room,
-      selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
-      transcriptConsent: {
-        ...seed.transcriptConsent!,
-        active: { sessionId, accountId: host, since: now },
-      },
-    });
-    const read = (captureRevision?: number) =>
-      serviceCall(f.room, host, {
-        action: 'transcript.consent.read',
-        accounts: [host],
-        sessionId,
-        captureRevision,
-      }).then(
-        (r) =>
-          r.json() as Promise<{
-            captureGrant?: { revision: number };
-            sourcesAllowed: boolean;
-          }>
-      );
-    const first = await read();
-    assert.ok(first.captureGrant);
-    setSystemTime(now + 91_000);
-    f.heartbeat(now + 91_000);
-    const renewed = await read(first.captureGrant.revision);
-    assert.ok(renewed.captureGrant);
-    assert.ok(renewed.captureGrant.revision > first.captureGrant.revision);
-    assert.equal(renewed.sourcesAllowed, false);
-  } finally {
-    setSystemTime();
+test.each(['lapse', 'quiet-renewal', 'boundary'] as const)(
+  'preserves room consent authority across %s',
+  async (scenario) => {
+    const now = Date.now();
+    setSystemTime(now);
+    try {
+      const seed = selfRoom(now);
+      const { selfCapture: _self, miraRoom: _mira, ...room } = seed;
+      const f = fixture({
+        ...room,
+        selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
+        transcriptConsent: {
+          ...seed.transcriptConsent!,
+          active: { sessionId, accountId: host, since: now },
+        },
+      });
+      const read = (captureRevision?: number) =>
+        serviceCall(f.room, host, {
+          action: 'transcript.consent.read',
+          accounts: [host],
+          sessionId,
+          captureRevision,
+        }).then(
+          (r) =>
+            r.json() as Promise<{
+              captureGrant?: { revision: number };
+              sourcesAllowed: boolean;
+            }>
+        );
+      const first = await read();
+      assert.ok(first.captureGrant);
+      if (scenario === 'quiet-renewal') {
+        setSystemTime(now + 60_000);
+        f.heartbeat(now + 60_000);
+        assert.equal(
+          (await read()).captureGrant?.revision,
+          first.captureGrant.revision
+        );
+        setSystemTime(now + 120_000);
+        f.heartbeat(now + 120_000);
+        assert.equal(
+          (await read(first.captureGrant.revision)).sourcesAllowed,
+          true
+        );
+        return;
+      }
+      if (scenario === 'boundary') {
+        setSystemTime(now + 89_999);
+        let reads = 0;
+        f.onHeartbeat(() => {
+          if (++reads === 2) setSystemTime(now + 90_000);
+        });
+        const atBoundary = await read(first.captureGrant.revision);
+        assert.equal(atBoundary.sourcesAllowed, true);
+        assert.equal(
+          atBoundary.captureGrant?.revision,
+          first.captureGrant.revision
+        );
+        return;
+      }
+      setSystemTime(now + 91_000);
+      f.heartbeat(now + 91_000);
+      const renewed = await read(first.captureGrant.revision);
+      assert.ok(renewed.captureGrant);
+      assert.ok(renewed.captureGrant.revision > first.captureGrant.revision);
+      assert.equal(renewed.sourcesAllowed, false);
+    } finally {
+      setSystemTime();
+    }
   }
-});
+);
 
 for (const retry of [false, true]) {
   test(`an expired lease compensates a self stream commit (retry: ${retry})`, async () => {

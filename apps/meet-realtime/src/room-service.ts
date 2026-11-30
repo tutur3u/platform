@@ -43,6 +43,7 @@ export type RoomServiceEnv = MeetRoomFormsEnv & {
   connectedUsers?: ReadonlySet<string>;
   transcriptUsers?: ReadonlySet<string>;
   transcriptExpiresAt?: number;
+  transcriptObservedAt?: number;
   upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
   MEET_REALTIME_TOKEN_SECRET?: string;
   MEET_UPSKII_LIVE_ENABLED?: string;
@@ -203,7 +204,7 @@ function roomCommands(
     state,
     token,
     input,
-    Date.now(),
+    formsEnv.transcriptObservedAt ?? Date.now(),
     formsEnv.transcriptUsers ?? formsEnv.connectedUsers,
     formsEnv.transcriptExpiresAt
   );
