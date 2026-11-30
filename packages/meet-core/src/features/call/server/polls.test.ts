@@ -19,7 +19,6 @@ vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
       resolveAiProvider: async () => ({
         status: 'ok' as const,
         resolution: {
-          workspace: null,
           platform: { state: 'unmanaged' as const },
         },
       }),

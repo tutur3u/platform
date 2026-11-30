@@ -75,14 +75,9 @@ describe('resolveAiCredential', () => {
     });
   });
 
-  it('routes through the platform key even if legacy broker metadata contains a workspace key', async () => {
+  it('resolves the managed platform key and dispatches through the broker', async () => {
     const { binding, fetch } = broker({
       platform: { keyRef: 'platform:4', state: 'active' },
-      workspace: {
-        allowPlatformFallback: true,
-        keyRef: 's:1',
-        status: 'active',
-      },
     });
     const result = await resolveAiCredential(request, {
       broker: binding,
@@ -112,7 +107,6 @@ describe('resolveAiCredential', () => {
   it('keeps the environment key for an unmanaged provider and refuses when its environment key is missing', async () => {
     const unmanaged = broker({
       platform: { state: 'unmanaged' },
-      workspace: null,
     });
     await expect(
       resolveAiCredential(request, {
@@ -132,7 +126,6 @@ describe('resolveAiCredential', () => {
     invalidateAiCredentialCache();
     const down = broker({
       platform: { state: 'unavailable' },
-      workspace: null,
     });
     await expect(
       resolveAiCredential(request, { broker: down.binding })
@@ -145,7 +138,6 @@ describe('resolveAiCredential', () => {
     const unavailable = broker(null);
     const unmanaged = broker({
       platform: { state: 'unmanaged' },
-      workspace: null,
     });
     const input = request;
     const deps = { requireBrokerResolution: true, environmentKey: () => 'env' };
@@ -154,7 +146,6 @@ describe('resolveAiCredential', () => {
       unavailable.binding,
       broker({
         platform: { state: 'unavailable' },
-        workspace: null,
       }).binding,
     ]) {
       await expect(
@@ -171,7 +162,6 @@ describe('resolveAiCredential', () => {
   it('caches resolutions briefly per workspace, provider and group', async () => {
     const { binding } = broker({
       platform: { keyRef: 'platform:1', state: 'active' },
-      workspace: null,
     });
     let now = 0;
     const deps = { broker: binding, now: () => now };

@@ -71,7 +71,6 @@ export async function resolveAiProvider(
     return {
       resolution: {
         platform: await resolvePlatform(deps.env, input.provider),
-        workspace: null,
       },
       status: 'ok',
     };

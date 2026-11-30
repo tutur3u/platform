@@ -117,7 +117,6 @@ beforeEach(() => {
       resolveAiProvider: async () => ({
         status: 'ok' as const,
         resolution: {
-          workspace: null,
           platform: { state: 'unmanaged' as const },
         },
       }),

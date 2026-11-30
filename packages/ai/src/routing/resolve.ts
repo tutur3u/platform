@@ -155,7 +155,7 @@ async function readResolution(
   } catch {
     return null;
   }
-  if (result.status !== 'ok') return null;
+  if (result?.status !== 'ok' || !result.resolution?.platform) return null;
   if (cache.size >= MAX_CACHED)
     cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now(), broker, resolution: result.resolution });
@@ -200,8 +200,9 @@ export async function resolveAiCredential(
     deps.now ?? Date.now
   );
   if (!resolution) {
-    if (deps.requireBrokerResolution) return unconfigured();
-    return environment() ?? refusal(provider, 'provider_unavailable', 'retry');
+    return deps.requireBrokerResolution
+      ? unconfigured()
+      : refusal(provider, 'provider_unavailable', 'retry');
   }
   const platform = resolution.platform;
   if (

@@ -23,7 +23,7 @@ import { resolveAiCredential, runWithAiFallback } from '@tuturuuu/ai/routing';
 
 const credential = await resolveAiCredential({ feature: 'meet_notes', payerWsId, provider: 'google' });
 // ok: { source, keyRef, billing: 'credits', providerOptions: { apiKey, fetch } }
-// refused: { code: 'provider_not_configured' | 'provider_key_invalid' | 'provider_unavailable', fix }
+// refused: { code: 'provider_not_configured' | 'provider_unavailable', fix }
 
 const { result, used, attempts } = await runWithAiFallback(
   [{ provider: 'google', modelId: 'gemini-x' }, { provider: 'openai', modelId: 'gpt-y' }],
@@ -56,12 +56,11 @@ const { result, used, attempts } = await runWithAiFallback(
   mutation drops its cache at once. Callers cache resolutions for 5 seconds.
 - **Wired call sites.** Web shared chat (Mira and Rewise,
   `packages/ai/src/chat/google/chat-model-provider.ts`) resolves Google
-  through the router with `workspaceKeys: false`, so it uses platform managed
-  keys and always pays credits until chat billing settles BYOK requests. Meet
-  call sites adopt the router in the Meet billing lane.
-- A broker that cannot resolve refuses with `provider_unavailable`; the
-  environment key serves only a provider the registry does not manage, so an
-  outage never bills a workspace that refuses platform keys.
+  through the router and pays credits. With a binding, both use an
+  environment key only after a healthy broker reports `unmanaged`. A failed
+  or unknown response refuses the request. Deployments without the binding
+  retain the legacy environment-key path for Web chat. Meet requires the
+  binding and refuses missing or unknown configuration.
 
 ## Today
 

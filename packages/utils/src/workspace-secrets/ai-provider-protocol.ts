@@ -57,16 +57,8 @@ export interface AiProviderResolveInput {
   group: AiKeyFeatureGroup;
 }
 
-/**
- * A metadata-only resolution for each credential layer. `workspace` is null
- * when the workspace has no usable key for this provider and group.
- */
+/** The platform registry's credential decision, without key material. */
 export interface AiProviderResolution {
-  workspace: {
-    keyRef: string;
-    allowPlatformFallback: boolean;
-    status: 'active' | 'invalid';
-  } | null;
   platform:
     | { state: 'active'; keyRef: string }
     | { state: 'unmanaged' }

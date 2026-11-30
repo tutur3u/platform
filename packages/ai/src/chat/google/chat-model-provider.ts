@@ -40,16 +40,18 @@ export async function resolveChatGoogleModel(
   modelId: string,
   deps?: ResolverDeps
 ): Promise<{ model: LanguageModel } | { response: NextResponse }> {
+  const broker =
+    deps?.broker === undefined ? getAiProviderBroker() : deps.broker;
   const credential = await resolveAiCredential(
     {
       feature: isMiraMode ? 'mira_chat' : 'chat',
       payerWsId: payerWsId ?? '',
       provider: 'google',
     },
-    deps
+    { ...deps, broker }
   );
   const bareModelId = modelId.split('/').slice(-1)[0]!;
-  if (!credential.ok && !(deps?.broker ?? getAiProviderBroker())) {
+  if (!credential.ok && !broker && !deps?.requireBrokerResolution) {
     // Without a broker this is the environment path of every deployment that
     // has not bound the secrets Worker: the SDK reads its key at call time.
     return { model: createGoogleGenerativeAI()(bareModelId) };

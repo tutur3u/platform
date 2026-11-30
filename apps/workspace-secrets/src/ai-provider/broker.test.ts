@@ -108,7 +108,7 @@ it.each([
       })
     ).resolves.toEqual({
       status: 'ok',
-      resolution: { workspace: null, platform: { state: 'unavailable' } },
+      resolution: { platform: { state: 'unavailable' } },
     });
   }
 );
@@ -134,7 +134,7 @@ it('reports unmanaged only when the configured registry confirms it', async () =
       )
     ).resolves.toEqual({
       status: 'ok',
-      resolution: { workspace: null, platform: { state: 'unmanaged' } },
+      resolution: { platform: { state: 'unmanaged' } },
     });
     expect(registry).toHaveBeenCalled();
   } finally {

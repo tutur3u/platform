@@ -1,48 +1,122 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import type {
+  AiProviderBrokerBinding,
+  AiProviderResolution,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAiCredentialCache } from '../../routing/resolve';
 import { resolveChatGoogleModel } from './chat-model-provider';
 
-const WS = '39120000-0000-4000-8000-0000000000b1';
+vi.mock('@ai-sdk/google', async (importOriginal) => {
+  const sdk = await importOriginal<typeof import('@ai-sdk/google')>();
+  return {
+    ...sdk,
+    createGoogleGenerativeAI: vi.fn(sdk.createGoogleGenerativeAI),
+  };
+});
 
-function broker(platform: { state: string; keyRef?: string }) {
+const WS = '39120000-0000-4000-8000-0000000000b1';
+const ENV_KEY = 'environment-fixture';
+const sharedChatModes = [
+  ['Mira', true],
+  ['Rewise', false],
+] as const;
+
+function broker(
+  platform: AiProviderResolution['platform']
+): AiProviderBrokerBinding {
   return {
     fetch: vi.fn(),
     resolveAiProvider: vi.fn(async () => ({
-      resolution: {
-        platform,
-        workspace: {
-          allowPlatformFallback: true,
-          keyRef: 's:1',
-          status: 'active',
-        },
-      },
-      status: 'ok',
+      resolution: { platform },
+      status: 'ok' as const,
     })),
-  } as never;
+  };
 }
 
+beforeEach(() => {
+  invalidateAiCredentialCache();
+  vi.clearAllMocks();
+});
+
 describe('resolveChatGoogleModel', () => {
-  it('never uses a workspace key and builds the model on the platform key', async () => {
-    invalidateAiCredentialCache();
+  it('builds the model on the managed platform key', async () => {
     const result = await resolveChatGoogleModel(true, WS, 'google/gemini-x', {
       broker: broker({ keyRef: 'platform:2', state: 'active' }),
     });
     expect('model' in result && result.model).toMatchObject({
       modelId: 'gemini-x',
     });
+    expect(createGoogleGenerativeAI).toHaveBeenCalledWith({
+      apiKey: 'tuturuuu-brokered',
+      fetch: expect.any(Function),
+    });
   });
 
-  it('refuses with the routing code and fix while a broker is bound', async () => {
-    invalidateAiCredentialCache();
-    const result = await resolveChatGoogleModel(false, WS, 'gemini-x', {
-      broker: broker({ state: 'unavailable' }),
-      environmentKey: () => undefined,
-    });
-    if (!('response' in result)) throw new Error('expected a refusal');
-    expect(result.response.status).toBe(503);
-    await expect(result.response.json()).resolves.toMatchObject({
-      code: 'provider_unavailable',
-      fix: 'retry',
-    });
-  });
+  it.each(sharedChatModes)(
+    'uses the environment credential for %s when the bound broker confirms unmanaged',
+    async (_name, isMira) => {
+      const binding = broker({ state: 'unmanaged' });
+      const result = await resolveChatGoogleModel(isMira, WS, 'gemini-x', {
+        broker: binding,
+        environmentKey: () => ENV_KEY,
+      });
+      expect('model' in result && result.model).toMatchObject({
+        modelId: 'gemini-x',
+      });
+      expect(binding.resolveAiProvider).toHaveBeenCalledWith({
+        group: isMira ? 'mira' : 'chat',
+        provider: 'google',
+        wsId: WS,
+      });
+      expect(createGoogleGenerativeAI).toHaveBeenCalledWith({
+        apiKey: ENV_KEY,
+      });
+    }
+  );
+
+  it.each(sharedChatModes)(
+    'preserves the SDK environment path for %s when there is no broker binding',
+    async (_name, isMira) => {
+      const result = await resolveChatGoogleModel(isMira, WS, 'gemini-x', {
+        broker: null,
+        environmentKey: () => undefined,
+      });
+      expect('model' in result && result.model).toMatchObject({
+        modelId: 'gemini-x',
+      });
+      expect(createGoogleGenerativeAI).toHaveBeenCalledWith();
+    }
+  );
+
+  it.each(['throws', 'non-OK', 'unknown', 'unavailable'] as const)(
+    'refuses when a configured broker returns %s even if the env key is set',
+    async (outcome) => {
+      const binding = broker({ state: 'unavailable' });
+      const resolve = vi.mocked(binding.resolveAiProvider);
+      if (outcome === 'throws') {
+        resolve.mockRejectedValueOnce(new Error('fixture broker failure'));
+      } else if (outcome === 'non-OK') {
+        resolve.mockResolvedValueOnce({ status: 'unavailable' });
+      } else if (outcome === 'unknown') {
+        resolve.mockResolvedValueOnce({
+          resolution: {
+            platform: { state: 'unknown' },
+          } as unknown as AiProviderResolution,
+          status: 'ok',
+        });
+      }
+      const result = await resolveChatGoogleModel(false, WS, 'gemini-x', {
+        broker: binding,
+        environmentKey: () => ENV_KEY,
+      });
+      if (!('response' in result)) throw new Error('expected a refusal');
+      expect(result.response.status).toBe(503);
+      await expect(result.response.json()).resolves.toMatchObject({
+        code: 'provider_unavailable',
+        fix: 'retry',
+      });
+      expect(createGoogleGenerativeAI).not.toHaveBeenCalled();
+    }
+  );
 });
