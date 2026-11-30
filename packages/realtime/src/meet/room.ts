@@ -85,6 +85,7 @@ export interface MeetRoomSnapshot
     expiresAt?: number;
     renewalFailures?: number;
     stopped?: true;
+    resumeAfterPolicyCheck?: true;
   };
   attachments?: Record<string, RoomAttachment>;
   usage?: RoomUsage;

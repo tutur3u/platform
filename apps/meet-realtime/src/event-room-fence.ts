@@ -92,6 +92,7 @@ export class EventRoomFence {
     if (this.io.env.MEET_EVENT_ROOMS_ENABLED === 'true') {
       if (
         eventRoom &&
+        !eventRoom.resumeAfterPolicyCheck &&
         eventRoom.checkedUntil > now &&
         this.expiresAt(eventRoom) > now
       )
@@ -120,9 +121,11 @@ export class EventRoomFence {
     const expiresAt = previous && this.expiresAt(previous);
     const expired = occupied && expiresAt !== undefined && expiresAt <= now;
     const policy =
-      env.MEET_EVENT_ROOMS_ENABLED !== 'true' || expired
+      env.MEET_EVENT_ROOMS_ENABLED !== 'true'
         ? 'denied'
-        : await readPolicy(env, roomId, now);
+        : expired
+          ? 'unavailable'
+          : await readPolicy(env, roomId, now);
     const withinLease = expiresAt === undefined || Date.now() < expiresAt;
     if (policy === 'active' && (!occupied || withinLease)) {
       const current = read();
@@ -141,6 +144,10 @@ export class EventRoomFence {
           : current.settings;
       await commit({
         ...current,
+        ...(current.eventRoom?.resumeAfterPolicyCheck && {
+          ended: false,
+          endedAt: undefined,
+        }),
         settings,
         ...(current.budget?.expiresAt === undefined
           ? {}
@@ -174,10 +181,20 @@ export class EventRoomFence {
         return true;
       }
     }
-    if (current.eventRoom && !current.eventRoom.stopped) {
+    if (
+      current.eventRoom &&
+      !current.eventRoom.stopped &&
+      (policy === 'denied' || !current.ended)
+    ) {
       await commit({
         ...endMeetRoom(current, new Date().toISOString()),
-        eventRoom: { roomId, checkedUntil: now, stopped: true },
+        eventRoom: {
+          roomId,
+          checkedUntil: now,
+          ...(policy === 'denied'
+            ? { stopped: true }
+            : { resumeAfterPolicyCheck: true }),
+        },
       });
       disconnect();
     }
