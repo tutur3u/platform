@@ -707,7 +707,7 @@ jobs:
           bun x --no-install wrangler secret list --name tuturuuu-meet --format json > "$RUNNER_TEMP/meet-secrets.json"
           bun x --no-install wrangler secret list --name tuturuuu-meet-realtime --format json > "$RUNNER_TEMP/meet-realtime-secrets.json"
           jq -e --argjson required '["MEET_REALTIME_TOKEN_SECRET","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY","SUPABASE_SECRET_KEY","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_DISABLED_WORKSPACE_IDS","MEET_AI_PROTECTED_WORKSPACE_IDS","TURNSTILE_SECRET_KEY"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/meet-secrets.json" > /dev/null
-          if [ "$MEET_AI_RELEASE" = paid-and-staff ]; then
+          if [ "$MEET_AI_RELEASE" = paid-and-staff ] || [ "$MEET_AI_RELEASE" = contained ]; then
             # A same-named Worker var would clash with the secret, so the
             # deploy step only adds the var when no secret carries the name.
             if jq -e 'map(.name) | index("MEET_PAID_TIER_HOSTING_ENABLED") != null' "$RUNNER_TEMP/meet-secrets.json" > /dev/null; then
@@ -765,9 +765,12 @@ jobs:
           node scripts/ci/meet-realtime-release.mjs verify "$SOURCE_SHA"
           contain=()
           if [ "$MEET_AI_RELEASE" = contained ]; then contain=(--var MEET_AI_DISABLED:true); fi
-          bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$SOURCE_SHA" "${contain[@]}" \
+          set -o pipefail
+          export MEET_REALTIME_RELEASE_MESSAGE="$SOURCE_SHA / meet-realtime / $GITHUB_RUN_ID / $GITHUB_RUN_ATTEMPT"
+          bash scripts/ci/meet-release-operations.sh realtime-preimage
+          bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
-            --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES"
+            --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")
       - name: Deploy the verified frontend
         if: steps.admission.outputs.superseded != 'true'
         env:
@@ -788,6 +791,7 @@ jobs:
           MEET_EVENT_GUEST_JOIN_LIMIT: '150'
           MEET_GUEST_JOIN_NETWORK_HOURLY_LIMIT: '600'
           MEET_GUEST_JOIN_LIMIT: '200'
+          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
           PAID_TIER_SECRET: ${{ steps.secret-names.outputs.paid_tier_secret }}
         id: frontend
         working-directory: apps/meet
@@ -815,6 +819,9 @@ jobs:
             --var "MEET_AI_PER_SPEAKER_WORKSPACES=$MEET_AI_PER_SPEAKER_WORKSPACES")
           if [ "$MEET_AI_RELEASE" = contained ]; then
             output_args+=(--var MEET_AI_DISABLED=true)
+            if [ "$PAID_TIER_SECRET" != true ]; then
+              output_args+=(--var MEET_PAID_TIER_HOSTING_ENABLED=false)
+            fi
           fi
           if [ "$MEET_AI_RELEASE" = paid-and-staff ]; then
             output_args+=(--var MEET_AI_DISABLED=false)
@@ -827,9 +834,11 @@ jobs:
           node ../../scripts/ci/void-cf-output.mjs "${output_args[@]}"
           # Publish captures the serving version it verified against; traffic
           # moves only while that version is still serving.
-          node ../../scripts/ci/void-cf-publisher.mjs publish --build "$out" --worker tuturuuu-meet --message "$SOURCE_SHA" > "$RUNNER_TEMP/meet-cf-publish.json"
+          node ../../scripts/ci/meet-frontend-release.mjs "$out" "$SOURCE_SHA" > "$RUNNER_TEMP/meet-cf-publish.json"
           version=$(jq -er .versionId "$RUNNER_TEMP/meet-cf-publish.json")
           serving=$(jq -er .previousVersionId "$RUNNER_TEMP/meet-cf-publish.json")
+          jq -n --arg previous "$serving" --arg activated "$version" \
+            '{previous: $previous, activated: $activated}' > "$RUNNER_TEMP/meet-release-frontend-activation.json"
           node ../../scripts/ci/void-cf-publisher.mjs assign --worker tuturuuu-meet --version "$version" --expect-current "$serving" \
             --build-info-url https://meet.tuturuuu.com/api/build-info --expect-build "$SOURCE_SHA"
       - name: Verify canonical routes
@@ -857,7 +866,8 @@ jobs:
           fi
           bun apps/meet-realtime/src/integration-check.ts
           bun apps/meet-realtime/src/room-controls-check.ts
-      - name: Restore the previous Meet pair after a failed release
+      - name: Recover Meet after a failed release
+        id: recovery
         env:
           CLOUDFLARE_API_TOKEN: ${{
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN) ||
@@ -870,7 +880,9 @@ jobs:
         continue-on-error: true
         with:
           name: meet-release-deploy-${{ env.SOURCE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/meet*release*.json
+          path: |
+            ${{ runner.temp }}/meet*release*.json
+            ${{ runner.temp }}/meet-release-signaling.log
           retention-days: 7
           if-no-files-found: warn
       - name: Record successful Cloudflare deployment

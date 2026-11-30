@@ -17,11 +17,15 @@ test('Meet publishes the sealed frontend through the cf Void publisher', () => {
   );
   assert.match(
     publish.run,
-    /void-cf-publisher\.mjs publish --build "\$out" --worker tuturuuu-meet --message "\$SOURCE_SHA"/
+    /meet-frontend-release\.mjs "\$out" "\$SOURCE_SHA"/
   );
   assert.match(
     publish.run,
     /void-cf-publisher\.mjs assign --worker tuturuuu-meet --version "\$version" --expect-current "\$serving" \\\n\s+--build-info-url https:\/\/meet\.tuturuuu\.com\/api\/build-info --expect-build "\$SOURCE_SHA"/
+  );
+  assert.equal(
+    publish.env.MEET_SCRIPT_API_APPROVAL,
+    '${{ secrets.MEET_SCRIPT_API_APPROVAL }}'
   );
   assert.doesNotMatch(publish.run, /deploy --no-bundle|--strict|exports/);
 });
@@ -290,4 +294,33 @@ test('Meet frontend publication pins the workshop guest budgets', () => {
     assert.equal(publish.env[name], value);
     assert.ok(publish.run.includes(`--var "${name}=$${name}"`));
   }
+});
+
+test('containment keeps a plain paid-tier binding unless a secret owns it', () => {
+  const { run } = step('deploy', 'Deploy the verified frontend');
+  assert.match(
+    run,
+    /contained \]; then\s+output_args\+=\(--var MEET_AI_DISABLED=true\)\s+if \[ "\$PAID_TIER_SECRET" != true \]; then\s+output_args\+=\(--var MEET_PAID_TIER_HOSTING_ENABLED=false\)/
+  );
+});
+
+test('Meet records each activation preimage and tags realtime by run attempt', () => {
+  const signaling = step('deploy', 'Deploy signaling before the frontend').run;
+  const frontend = step('deploy', 'Deploy the verified frontend').run;
+  assert.match(signaling, /set -o pipefail/);
+  assert.match(
+    signaling,
+    /MEET_REALTIME_RELEASE_MESSAGE="\$SOURCE_SHA \/ meet-realtime \/ \$GITHUB_RUN_ID \/ \$GITHUB_RUN_ATTEMPT"/
+  );
+  const realtimePreimage = signaling.indexOf(
+    'meet-release-operations.sh realtime-preimage'
+  );
+  const realtimeDeploy = signaling.indexOf('deploy --no-bundle -c');
+  assert.ok(realtimePreimage >= 0 && realtimeDeploy > realtimePreimage);
+
+  const frontendPreimage = frontend.indexOf(
+    '--arg previous "$serving" --arg activated "$version"'
+  );
+  const frontendAssign = frontend.indexOf('void-cf-publisher.mjs assign');
+  assert.ok(frontendPreimage >= 0 && frontendAssign > frontendPreimage);
 });

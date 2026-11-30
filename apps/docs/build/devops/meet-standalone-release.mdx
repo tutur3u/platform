@@ -122,6 +122,53 @@ no-op with `MEET_RELEASE_SUPERSEDED`; it performs no deployment or success-marke
 write. Divergent sources stop with `MEET_RELEASE_DIVERGENT`. A stale standalone
 dispatch (when enabled) stops rather than replacing a newer live release.
 
+## Frontend version upload conflicts
+
+Meet's publisher compares the serving version's plain text and JSON variable
+names with the sealed Build Output and rejects a removal unless
+`scripts/ci/meet-frontend-release-vars.json` records its reason. It logs
+allowed removals by name and checks inherited secret names during readback.
+
+The pinned `cf@1.0.0-beta.20` hardcodes strict conflict handling for
+`workers versions create`. Its embedded Wrangler preparation step stops CI
+when the last update came through the Workers Script API. The generated Build
+Output leaves `keep_vars` unset, so the uploader defaults it to false. That
+setting controls var inheritance independently of conflict confirmation.
+Cloudflare's `cf deploy --force` changes serving traffic, while Meet uploads a
+version and verifies it before assigning traffic.
+
+A Script API conflict override requires an Ed25519 signature from the
+release authority. The reviewed repository must contain the authority's
+public key at `scripts/ci/meet-release-authority.pem`. Without that key the
+override fails closed. The approval is carried by the production secret
+`MEET_SCRIPT_API_APPROVAL` as base64url payload and signature separated by a
+period. Repository variables confer no override authority.
+
+The signed JSON uses compact canonical serialization, with fields in this order: `worker`, `source`, `digest`, `version`, `run`,
+`attempt`, and `expires`. Use unpadded base64url for both parts. The digest is the SHA-256 of the finalized Build
+Output tree, logged by the publisher. The job compares every field against
+its inputs and requires a future expiration in Unix milliseconds within
+30 minutes. A new attempt requires a fresh signature. The upload subprocess
+uses the exact reviewed cf module with the bypass scoped to Meet version
+creation. Clear the approval secret after the attempt.
+
+The override never assigns traffic. Cloudflare version creation offers no
+atomic serving-version precondition through this CLI. Coordinate a single
+writer during release, and keep the assignment precondition on the original
+serving version. The same sealed artifact, binding readback, and rollback pair
+are required.
+
+## Production frontend defaults
+
+| Flag | Value | Production behavior |
+| --- | --- | --- |
+| `MEET_EVENT_ROOMS_ENABLED` | `false` | Off pending schema. [Event rooms](/platform/features/meet-event-rooms) |
+| `MEET_MIRA_ATTENDEE_ENABLED` | `false` | Attendee controls off. [Mira as an attendee](/platform/features/meet-live-assistants#mira-as-an-attendee) |
+| `MEET_SAME_ROOM_AUDIO_ENABLED` | `false` | Same-room audio off. [Meet calls](/platform/features/meet-calls) |
+| `MEET_SAME_ROOM_AUDIO_STAFF_ONLY` | `true` | Verified staff only if same-room audio is enabled. [Meet calls](/platform/features/meet-calls) |
+| `NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED` | `true` | Panel on, with Web runtime and per-viewer provider gates. [Upskii presenter](/platform/features/meet-upskii-presenter) |
+| `NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED` | `true` | Panel on, with Web, Realtime and provider gates. [Upskii presenter](/platform/features/meet-upskii-presenter) |
+
 ## Per-speaker transcription flag
 
 The release sets `MEET_AI_PER_SPEAKER=true` on both Workers. An empty
@@ -139,7 +186,7 @@ no value before the first release that declares it, which serves the flag off.
 Only the Meet app reads it; `meet-realtime` does not. The release reads the
 variable at release time and passes it as a declared `--var` override; any other
 value fails the frontend deploy step. A Worker var set by hand in the Cloudflare
-dashboard is not a declared override, so the next release drops it.
+dashboard can block the release if the sealed output omits its name.
 
 To roll it back, see [Rolling back a flag](#rolling-back-a-flag).
 
@@ -191,17 +238,26 @@ and version IDs. Each must serve one version at 100 percent. Retain the resultin
 `meet-rollback-frontend-target.json` and `meet-rollback-realtime-target.json`
 alongside the authorized release receipt. A historical pair alone is insufficient.
 
-The workflow restores both captured versions if publication or smoke checks fail.
-With the same captured receipts and approved credential context, the one-command
-recovery is:
+A failed release can automatically restore the frontend. Before traffic
+assignment, the job records the provider-returned version ID and the previous
+serving version from the publisher. The restore checks immediately before its
+traffic write that the provider still serves that exact activated version at
+100 percent. Missing, ambiguous, or changed serving evidence requires manual
+recovery.
 
-```sh
-bash scripts/ci/meet-release-operations.sh restore
-```
+Cloudflare does not provide an atomic check for this traffic write. Coordinate
+a single writer during recovery. `IRIS-RISK-ACCEPT meet-rollback-reread-window`
+accepts the remaining low risk between the final frontend re-read and restore.
 
-The helper verifies both serving versions after restoration. A failed release
-remains failed and does not emit a success marker. Retain rollback and admission
-results even when the deploy stops.
+Realtime uses a combined upload and deploy command, so the job cannot record
+the provider-returned version before traffic moves. After a possible realtime
+traffic change, recovery is manual. The job retains the serving preimage,
+run-specific version message and provider version output if available. The
+message helps investigate the incident. It does not establish ownership.
+With provider authorization and exclusive custody, inspect current deployments
+and provider version history, confirm the affected Worker and actual preimage,
+then restore the approved version. Verify that it serves 100 percent after
+the write.
 
 ## Live acceptance
 

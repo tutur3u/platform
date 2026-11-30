@@ -299,9 +299,9 @@
       "gap": "void-wave1-publication",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/d24b0cbb9d8a17a6845772800d7ce2e571d78edc",
-        "reason": "The Meet frontend publishes through the cf Void publisher (void-cf-output.mjs and void-cf-publisher.mjs) and carries no Wrangler line. Realtime publication, secret-name checks and the paired restore helper keep their admitted Wrangler operations; the realtime deploy appends MEET_AI_DISABLED:true only for a contained MEET_AI_RELEASE, because source configs leave the Meet AI kill switch off under the reviewed all-workspaces opt-in. It also passes the validated MEET_GUEST_WHITEBOARD and MEET_GUEST_WHITEBOARD_DRAW repository variables as declared vars. Usage counts are unchanged."
+        "reason": "Meet realtime deployment uses a source, run and attempt message to identify the activation in version history during rollback. The existing deployment command and toolchain counts are unchanged."
       },
-      "digest": "cc9e078c4795400a972001d20c0c65af34f6665f27c2524097f58a8ecd72b1ee"
+      "digest": "de622d3b1902ac6b52ae97f003099223216c3f36fafb33ce4c7381dba91c0473"
     },
     ".github/workflows/mind-cloudflare.yaml": {
       "lines": 6,
@@ -3213,14 +3213,14 @@
       "digest": "6432691d8070ea9f794cb5cb5c5277cf1a7af9f7336f148cf85afd6f82343718"
     },
     "scripts/ci/meet-release-operations.sh": {
-      "lines": 5,
-      "uses": 5,
+      "lines": 4,
+      "uses": 4,
       "gap": "void-wave1-publication",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/7f1c24a138cdb576760fa6555a7c8eec4e3c5ecc",
-        "reason": "Qualified Meet publication retains the admitted Wrangler artifact, version capture and paired rollback operations. Shell extraction and regression assertions move existing operations into focused helpers; no cf replacement has qualified emitted-artifact and rollback parity."
+        "reason": "Meet captures initial rollback evidence and retains the existing frontend restore write. Serving checks use cf and realtime recovery is manual, removing the realtime version-history lookup from the workflow."
       },
-      "digest": "8175e7ebaa82531fca38d52cccaeadfc5d65e88dfe0ebf5eb40997b4741f04c9"
+      "digest": "4b6459545427fcae8f98dcb5c2bcca89466596dc8d23d128695dbb873b411dd6"
     },
     "scripts/ci/meet-ssr-capture.test.mjs": {
       "lines": 1,

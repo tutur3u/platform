@@ -2,7 +2,7 @@
 set -euo pipefail
 phase=invalid
 case "${1:-}" in
-  route-tree|capture|restore|debug-pack|pack-graph) phase="$1" ;;
+  route-tree|capture|realtime-preimage|restore|debug-pack|pack-graph) phase="$1" ;;
 esac
 finish() {
   result=$?
@@ -14,6 +14,16 @@ finish() {
   if [ -n "${verify_dir:-}" ]; then rm -rf -- "$verify_dir"; fi
 }
 trap finish EXIT
+serving() {
+  node --input-type=module -e '
+    import { settledServing } from "./scripts/ci/void-cf-publisher.mjs";
+    const version = settledServing(process.argv[1]);
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(version)) {
+      throw new Error("Invalid serving version");
+    }
+    console.log(version);
+  ' "$1"
+}
 case "${1:-}" in
   pack-graph)
     set -- meet-native-run-*
@@ -63,16 +73,37 @@ case "${1:-}" in
       jq -e '[.[] | select(.created_on | type == "string")] | max_by(.created_on) | select(.versions | length == 1) | .versions[0] | select(.percentage == 100) | .version_id | select(type == "string" and test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) | {versionId: .}' "$RUNNER_TEMP/meet-$service-deployments-raw.json" > "$RUNNER_TEMP/meet-rollback-$service-target.json"
     done
     ;;
+  realtime-preimage)
+    version=$(serving tuturuuu-meet-realtime)
+    jq -n --arg previous "$version" --arg message "$MEET_REALTIME_RELEASE_MESSAGE" \
+      '{previous: $previous, message: $message}' > "$RUNNER_TEMP/meet-release-realtime-activation.json"
+    ;;
   restore)
     status=0
-    for service in frontend realtime; do
-      worker=tuturuuu-meet
-      if [ "$service" = realtime ]; then worker=tuturuuu-meet-realtime; fi
-      target=$(jq -r '.versionId' "$RUNNER_TEMP/meet-rollback-$service-target.json")
-      bun x --no-install wrangler versions deploy "$target@100%" --name "$worker" --message "Restore pair after failed $GITHUB_SHA" --yes || status=1
-      bun x --no-install wrangler deployments list --name "$worker" --json > "$RUNNER_TEMP/meet-restored-$service-deployments.json" || status=1
-      jq -e --arg target "$target" '[.[] | select(.created_on | type == "string")] | max_by(.created_on) | (.versions | length == 1) and .versions[0].version_id == $target and .versions[0].percentage == 100' "$RUNNER_TEMP/meet-restored-$service-deployments.json" > /dev/null || { echo "Meet $service is not serving its pinned version"; status=1; }
-    done
+    if [ -f "$RUNNER_TEMP/meet-release-realtime-activation.json" ]; then
+      echo '::error::Meet realtime requires manual recovery after a possible traffic change'
+      jq -c '{previous, message}' "$RUNNER_TEMP/meet-release-realtime-activation.json" ||
+        echo '::error::Meet realtime activation receipt is unreadable'
+      status=1
+    fi
+    evidence="$RUNNER_TEMP/meet-release-frontend-activation.json"
+    if [ ! -f "$evidence" ]; then exit "$status"; fi
+    uuid='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    if ! target=$(jq -er --arg uuid "$uuid" '.previous | select(test($uuid))' "$evidence") ||
+       ! activated=$(jq -er --arg uuid "$uuid" '.activated | select(test($uuid))' "$evidence") ||
+       [ "$activated" = "$target" ]; then
+      echo '::error::Meet frontend rollback requires manual recovery: invalid activation evidence'
+      exit 1
+    fi
+    if ! current=$(serving tuturuuu-meet) || [ "$current" != "$activated" ]; then
+      echo "::error::Meet frontend rollback requires manual recovery: previous=$target activated=$activated serving=${current:-unknown}"
+      exit 1
+    fi
+    bun x --no-install wrangler versions deploy "$target@100%" --name tuturuuu-meet --message "Restore frontend after failed $GITHUB_SHA" --yes || status=1
+    if ! restored=$(serving tuturuuu-meet) || [ "$restored" != "$target" ]; then
+      echo '::error::Meet frontend is not serving its pinned version'
+      status=1
+    fi
     exit "$status"
     ;;
   debug-pack)

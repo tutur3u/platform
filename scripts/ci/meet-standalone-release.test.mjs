@@ -429,9 +429,7 @@ test('workflow keeps admission, policy, serialization, token isolation and no-bu
   );
   assert.ok(restore.run.indexOf(' archive ') < restore.run.indexOf('tar -xzf'));
   for (const step of deploy.filter(
-    (step) =>
-      step.env?.CLOUDFLARE_API_TOKEN &&
-      !step.name?.startsWith('Restore the previous')
+    (step) => step.env?.CLOUDFLARE_API_TOKEN && step.id !== 'recovery'
   ))
     assert.equal(step.if, "steps.admission.outputs.superseded != 'true'");
   assert.equal(
@@ -451,11 +449,12 @@ test('workflow keeps admission, policy, serialization, token isolation and no-bu
     /bun install|fixture-supplier|native-launcher/.test(step.run ?? '')
   ))
     assert.equal(step.env?.CLOUDFLARE_API_TOKEN, undefined);
-  const rollback = deploy.find(
-    (step) =>
-      step.name === 'Restore the previous Meet pair after a failed release'
+  const rollback = deploy.find((step) => step.id === 'recovery');
+  assert.ok(rollback.env.CLOUDFLARE_API_TOKEN);
+  assert.equal(
+    rollback.if,
+    "(failure() || cancelled()) && steps.signaling.outcome != 'skipped'"
   );
-  assert.match(rollback.if, /failure\(\) \|\| cancelled\(\)/);
   assert.match(
     readFileSync(
       new URL('./meet-release-operations.sh', import.meta.url),

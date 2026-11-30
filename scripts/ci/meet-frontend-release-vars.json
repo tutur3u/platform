@@ -1,0 +1,6 @@
+[
+  {
+    "nameParts": ["MEET_AI", "ENABLED_WORKSPACE_IDS"],
+    "reason": "b9e9e9479d replaces the workspace allowlist with the current workspace owner's recorded Mira terms acceptance."
+  }
+]

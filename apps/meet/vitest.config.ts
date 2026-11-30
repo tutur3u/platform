@@ -7,6 +7,13 @@ export default defineConfig({
   resolve: {
     conditions: ['bun', 'module', 'node', 'development|production'],
     alias: [
+      {
+        find: '@meet-release-test',
+        replacement: path.resolve(
+          __dirname,
+          '../../packages/meet-core/src/features'
+        ),
+      },
       { find: '@', replacement: path.resolve(__dirname, './src') },
       {
         find: /^@tuturuuu\/internal-api$/,
@@ -34,6 +41,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/**/*.test.{ts,tsx}',
+      'tests/meet-release-product.test.tsx',
       'cloudflare/worker-entrypoint.test.ts',
       'cloudflare/security-profile.test.ts',
     ],

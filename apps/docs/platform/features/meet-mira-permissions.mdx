@@ -60,6 +60,15 @@ opt-in. The operator kill switch, disabled and protected workspace controls,
 and malformed configuration can all keep AI off. The account and meeting
 consent gates also apply. Existing authorized readers can open saved notes.
 
+An environment workspace allowlist grants no grandfathered access. The current
+owner must have an adults-only acceptance for terms version `2026-11-29`.
+An older age-only attestation, an acceptance by a former owner, or a
+withdrawal leaves new Meet AI requests blocked. The in-call refusal directs
+the owner to **Meeting settings → Mira** to accept. Other participants see
+that the workspace owner must accept. Acceptance does not change the other
+account, room, billing, or operator controls. The localized owner and member
+paths are covered by the [Meet AI refusal component tests](https://github.com/tutur3u/platform/blob/main/apps/meet/tests/meet-release-product.test.tsx).
+
 The hosting workspace is the default payer for private and room chat,
 transcripts, notes, and tools started in the meeting. The host or the
 workspace owner can select their Personal plan or another workspace where
