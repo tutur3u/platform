@@ -20,6 +20,11 @@ const { ask, readPolicy, setChoice, readAudience, openSettings } = vi.hoisted(
     openSettings: vi.fn(),
   })
 );
+const isMeetUxV2 = vi.hoisted(() => vi.fn());
+vi.mock('../prejoin/prejoin-context', async (original) => ({
+  ...(await original<typeof import('../prejoin/prejoin-context')>()),
+  useMeetUxV2: isMeetUxV2,
+}));
 vi.mock('@tuturuuu/internal-api/workspace-configs', () => ({
   getMiraAudienceAttestation: readAudience,
   updateMiraAudienceAttestation: vi.fn(),
@@ -144,6 +149,49 @@ it('confirms the current account choice and retries the same private request', a
   );
   expect(ask.mock.calls[1]?.[1]).toEqual(ask.mock.calls[0]?.[1]);
 });
+
+it.each(['ask', 'prepare'] as const)(
+  'a rate-limited %s blocks Send and Retry after editing the draft',
+  async (phase) => {
+    const rateLimited = Object.assign(
+      new InternalApiError('Throttled', 429, 'MIRA_PRIVATE_RATE_LIMITED'),
+      { retryAfter: 60 }
+    );
+    isMeetUxV2.mockReturnValue(phase === 'prepare');
+    if (phase === 'ask') ask.mockRejectedValueOnce(rateLimited);
+    else
+      readPolicy
+        .mockResolvedValueOnce({
+          available: true,
+          accountId: 'actor',
+          choice: { choice: 'continue' },
+        })
+        .mockRejectedValueOnce(rateLimited);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PersonalChat meetingId="room" accountId="actor" onShare={vi.fn()} />
+      </QueryClientProvider>
+    );
+    if (phase === 'prepare')
+      await waitFor(() => expect(readPolicy).toHaveBeenCalledOnce());
+    const draft = screen.getByRole('textbox', { name: 'personal_chat' });
+    const send = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'send',
+    });
+    fireEvent.change(draft, { target: { value: 'Hello' } });
+    fireEvent.click(send);
+    await screen.findByRole('alert');
+    const retry = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'retry_in',
+    });
+    fireEvent.change(draft, { target: { value: 'A different prompt' } });
+    expect(retry.disabled).toBe(true);
+    expect(send.disabled).toBe(true);
+    fireEvent.submit(draft.closest('form')!);
+    expect(ask).toHaveBeenCalledTimes(phase === 'ask' ? 1 : 0);
+    expect(readPolicy).toHaveBeenCalledTimes(phase === 'prepare' ? 2 : 0);
+  }
+);
 
 function refuseForWorkspace() {
   ask.mockRejectedValueOnce(

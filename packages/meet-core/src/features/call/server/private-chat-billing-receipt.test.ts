@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
     from: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    upsert: vi.fn(),
     maybeSingle: vi.fn(),
   };
   return { query, settle: vi.fn(), schema: vi.fn(() => query) };
@@ -31,7 +32,10 @@ const receipt = {
   requestId: 'request',
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.query.upsert.mockResolvedValue({ error: null });
+});
 
 it('replays only a recorded failed settlement for the exact receipt and payer', async () => {
   mocks.query.maybeSingle.mockResolvedValue({
@@ -175,4 +179,35 @@ it('keeps the receipt pending when an unstaged release cannot be confirmed', asy
     .mockResolvedValueOnce({ error: { code: 'unavailable' } });
   mocks.settle.mockRejectedValueOnce(new Error('ledger unavailable'));
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
+});
+
+it('fences a late reservation before allowing a fresh request for an unstarted run', async () => {
+  const requestId = privateChatBillingRequestId(
+    receipt.meetingId,
+    receipt.userId,
+    receipt.requestId
+  );
+  mocks.query.maybeSingle.mockResolvedValueOnce({
+    data: { id: 'cancellation', status: 'aborted' },
+  });
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
+  expect(mocks.query.upsert).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      actor_id: receipt.userId,
+      ws_id: receipt.workspaceId,
+      request_id: requestId,
+      idempotency_key: requestId,
+      status: 'aborted',
+    }),
+    { onConflict: 'request_id', ignoreDuplicates: true }
+  );
+  expect(mocks.query.upsert).toHaveBeenCalledBefore(mocks.query.maybeSingle);
+  expect(mocks.settle).not.toHaveBeenCalled();
+});
+
+it('does not treat an unacknowledged cancellation as proof of no run', async () => {
+  mocks.query.upsert.mockResolvedValueOnce({ error: { code: 'unavailable' } });
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
+  expect(mocks.query.maybeSingle).not.toHaveBeenCalled();
+  expect(mocks.settle).not.toHaveBeenCalled();
 });

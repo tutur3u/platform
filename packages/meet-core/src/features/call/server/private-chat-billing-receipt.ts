@@ -118,14 +118,34 @@ export async function releaseUnstagedPrivateChatHold(
   key: PrivateChatReceiptKey
 ): Promise<boolean> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
+  const requestId = privateChatBillingRequestId(
+    key.meetingId,
+    key.userId,
+    key.requestId
+  );
+  // A late reservation uses the same unique request and idempotency keys.
+  // If the reservation wins the insert, the scoped read below finds its hold.
+  // If cancellation wins, a racing reservation transaction rolls back.
+  const { error: cancellationError } = await db.from('ai_studio_runs').upsert(
+    {
+      request_id: requestId,
+      idempotency_key: requestId,
+      ws_id: key.workspaceId,
+      actor_id: key.userId,
+      feature: 'chat',
+      model_id: 'unselected',
+      status: 'aborted',
+      error_class: 'private_chat_unstaged',
+      completed_at: new Date().toISOString(),
+    },
+    { onConflict: 'request_id', ignoreDuplicates: true }
+  );
+  if (cancellationError) return false;
   const read = async () => {
     const { data, error } = await db
       .from('ai_studio_runs')
       .select('id, status')
-      .eq(
-        'request_id',
-        privateChatBillingRequestId(key.meetingId, key.userId, key.requestId)
-      )
+      .eq('request_id', requestId)
       .eq('ws_id', key.workspaceId)
       .eq('actor_id', key.userId)
       .eq('feature', 'chat')

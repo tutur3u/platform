@@ -16,6 +16,8 @@ export type MeetAiRefusalStateProps = RefusalHandlers & {
   wsId?: string;
   /** Seconds before a rate-limited retry unlocks. */
   cooldownSeconds?: number;
+  /** An absolute retry deadline shared with the caller's submit action. */
+  cooldownDeadline?: number;
   retrying?: boolean;
   /** `freshRequestId`: the server marked a new request id as safe. */
   onRetry?: (options: { freshRequestId: boolean }) => void;
@@ -46,6 +48,7 @@ export function MeetAiRefusalState({
   meetingId,
   wsId,
   cooldownSeconds,
+  cooldownDeadline,
   retrying,
   onRetry,
   ...handlers
@@ -82,6 +85,9 @@ export function MeetAiRefusalState({
                 <RefusalRetryButton
                   cooldownSeconds={
                     code === 'rate_limited' ? (cooldownSeconds ?? 10) : 0
+                  }
+                  cooldownDeadline={
+                    code === 'rate_limited' ? cooldownDeadline : undefined
                   }
                   retrying={retrying}
                   onRetry={() =>

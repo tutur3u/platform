@@ -49,5 +49,42 @@ select is((select search_units from private.collect_ai_studio_consumption_events
 select throws_ok($$select * from private.begin_meeting_ai_live_session('34000000-0000-4000-8000-000000001001', '34000000-0000-4000-8000-000000001010', '34000000-0000-4000-8000-000000001010', 'gemini-3.1-flash-live-preview', now() + interval '5 minutes', null, '34000000-0000-4000-8000-000000001011')$$, 'P0001', 'Invalid meeting app', 'Missing application provenance is rejected');
 insert into public.workspaces(id, name, creator_id, personal) values ('34000000-0000-4000-8000-000000001030', 'Other billing test workspace', '34000000-0000-4000-8000-000000001001', false);
 select throws_ok($$select * from private.begin_meeting_ai_live_session('34000000-0000-4000-8000-000000001001', '34000000-0000-4000-8000-000000001030', '34000000-0000-4000-8000-000000001010', 'gemini-3.1-flash-live-preview', now() + interval '5 minutes', 'parley', '34000000-0000-4000-8000-000000001011')$$, 'P0001', 'Invalid meeting workspace', 'Meetings outside the access workspace are rejected');
+create temporary table balance_before_cancelled_reserve as
+select balance.id, balance.total_used
+from public.workspace_ai_credit_balances balance
+join private.ai_credit_reservations hold on hold.balance_id = balance.id
+where hold.id = (select reservation_id from chat_started);
+
+insert into private.ai_studio_runs (
+  request_id, idempotency_key, ws_id, actor_id, model_id, feature,
+  status, error_class, completed_at
+) values (
+  'meet-private:cancelled-before-reserve', 'meet-private:cancelled-before-reserve',
+  '34000000-0000-4000-8000-000000001010', '34000000-0000-4000-8000-000000001001',
+  'unselected', 'chat', 'aborted', 'private_chat_unstaged', now()
+) on conflict (request_id) do nothing;
+
+create temporary table chat_cancelled_reserve as
+select * from private.begin_ai_studio_run(
+  'meet-private:cancelled-before-reserve',
+  '34000000-0000-4000-8000-000000001010', '34000000-0000-4000-8000-000000001001',
+  null, 'pgtap/parley-chat', 'chat', 5, 'meet-private:cancelled-before-reserve'
+);
+
+select is(
+  (select run_id from chat_cancelled_reserve),
+  (select id from private.ai_studio_runs where request_id = 'meet-private:cancelled-before-reserve'),
+  'A late reservation resolves to the cancelled request'
+);
+select ok(
+  (select reservation_id is null and remaining_credits is null from chat_cancelled_reserve),
+  'A cancelled request has no hold and cannot enter provider execution'
+);
+select is(
+  (select total_used from public.workspace_ai_credit_balances where id = (select id from balance_before_cancelled_reserve)),
+  (select total_used from balance_before_cancelled_reserve),
+  'A late reservation for a cancelled turn leaves the workspace balance unchanged'
+);
+
 select * from finish();
 rollback;

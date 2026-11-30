@@ -11,24 +11,28 @@ import { useEffect, useState } from 'react';
  */
 export function RefusalRetryButton({
   cooldownSeconds = 0,
+  cooldownDeadline,
   retrying = false,
   onRetry,
 }: {
   cooldownSeconds?: number;
+  cooldownDeadline?: number;
   retrying?: boolean;
   onRetry: () => void;
 }) {
   const t = useTranslations('meet.ai_refusal');
-  const [remaining, setRemaining] = useState(Math.ceil(cooldownSeconds));
+  const [defaultDeadline] = useState(
+    () => Date.now() + Math.ceil(cooldownSeconds) * 1000
+  );
+  const [now, setNow] = useState(Date.now);
+  const deadline = cooldownDeadline ?? defaultDeadline;
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
   const waiting = remaining > 0;
   useEffect(() => {
     if (!waiting) return;
-    const deadline = Date.now() + Math.ceil(cooldownSeconds) * 1000;
-    const timer = window.setInterval(() => {
-      setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-    }, 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [cooldownSeconds, waiting]);
+  }, [waiting]);
   return (
     <Button
       type="button"

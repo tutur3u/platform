@@ -8,7 +8,7 @@ import {
   setPrivateMiraChoice,
 } from '@tuturuuu/internal-api';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MEETING_APP } from '../../../runtime';
 import { liveErrorMessageKey } from '../../live-assistant/live-errors';
 import { useLiveSession } from '../../live-assistant/live-session-store';
@@ -77,6 +77,22 @@ export function PersonalChat({
   };
   const [history, setHistory] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  const [retryDeadline, setRetryDeadline] = useState(0);
+  const [elapsedRetryDeadline, setElapsedRetryDeadline] = useState(0);
+  const coolingDown = retryDeadline > elapsedRetryDeadline;
+  useEffect(() => {
+    if (!retryDeadline) return;
+    const timeout = window.setTimeout(
+      () => setElapsedRetryDeadline(retryDeadline),
+      Math.max(0, retryDeadline - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [retryDeadline]);
+  const enforceRateLimit = (error: unknown) => {
+    if (meetAiRefusalFromError(error).code !== 'rate_limited') return;
+    const deadline = Date.now() + refusalCooldownSeconds(error) * 1000;
+    setRetryDeadline((current) => Math.max(current, deadline));
+  };
   const [confirmEnable, setConfirmEnable] = useState(false);
   const [confirmationIntent, setConfirmationIntent] = useState<
     'send' | 'talk' | null
@@ -95,6 +111,7 @@ export function PersonalChat({
   } | null>(null);
   const ask = useMutation({
     onError: (error) => {
+      enforceRateLimit(error);
       // Only a confirmed terminal receipt can safely use a new request ID.
       const code = 'code' in error ? error.code : undefined;
       if (
@@ -167,6 +184,7 @@ export function PersonalChat({
     },
   });
   const prepare = useMutation({
+    onError: enforceRateLimit,
     mutationFn: async ({
       action,
       confirm,
@@ -246,7 +264,7 @@ export function PersonalChat({
     ['listening', 'paused'].includes(session.status);
   const canTalk = !!session && !!session.accountId;
   const talk = () => {
-    if (!session) return;
+    if (!session || Date.now() < retryDeadline) return;
     if (v2) prepare.mutate({ action: 'talk', confirm: false });
     else if (session.accepted) void session.controls.start();
     else session.controls.openConsent();
@@ -259,7 +277,13 @@ export function PersonalChat({
       setDraft('');
       return;
     }
-    if (ask.isPending || prepare.isPending || blockedDraft) return;
+    if (
+      ask.isPending ||
+      prepare.isPending ||
+      blockedDraft ||
+      Date.now() < retryDeadline
+    )
+      return;
     if (v2) prepare.mutate({ action: 'send', confirm: false });
     else ask.mutate(text);
   };
@@ -271,6 +295,7 @@ export function PersonalChat({
   const refusal = failedRequest ? meetAiRefusalFromError(failedRequest) : null;
   const blockedDraft = ask.isError && ask.variables === draft.trim();
   const retryFailed = ({ freshRequestId }: { freshRequestId: boolean }) => {
+    if (Date.now() < retryDeadline) return;
     if (prepare.isError) {
       if (prepare.variables) prepare.mutate(prepare.variables);
       return;
@@ -322,7 +347,7 @@ export function PersonalChat({
           prepare.isPending ||
           awaitingConfirmation
         }
-        blockedDraft={blockedDraft}
+        blockedDraft={blockedDraft || (!liveReady && coolingDown)}
       >
         {refusal && failedRequest && (
           <MeetAiRefusalState
@@ -330,7 +355,7 @@ export function PersonalChat({
             refusal={refusal}
             meetingId={meetingId}
             wsId={wsId}
-            cooldownSeconds={refusalCooldownSeconds(failedRequest)}
+            cooldownDeadline={retryDeadline}
             retrying={ask.isPending || prepare.isPending}
             onRetry={retryFailed}
             onConsent={
