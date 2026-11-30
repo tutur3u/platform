@@ -44,20 +44,42 @@ board:
 
 Moving a task requires a target list that is not archived (`archived` or
 `deleted`); otherwise the route returns `400`. A trashed task cannot move: PUT returns `404`
-when `list_id` changes, move returns `404 {"error": "Task not found"}`, including
-when the task is trashed after the route reads it, and bulk `move_to_list` reports it
-as `Task not found`.
+when `list_id` changes, move returns `404 {"error": "Task not found"}`, and bulk
+`move_to_list` reports it as `Task not found`, including when the task is trashed
+after the route reads it. All three write through the task update RPCs with
+`p_require_active: true` on a list change; the RPC locks the task row and writes
+nothing for a trashed task. Move records task history for the acting user like PUT
+and bulk. Two concurrent moves of one task both apply in commit order, so the later
+move wins.
 Restoring (`deleted: false`) and editing a trashed task still work, including a
 PUT that resends the task's current `list_id`.
 
+Apps deploy before the production migration job. Until migrations
+`20261201030000` and `20261201030100` apply, PostgREST answers `PGRST202` to the
+flag. Move then writes the row directly: it clears the display number on a
+cross-board move, filters out trashed tasks, and records no task history. PUT and
+bulk retry the RPC without the flag, so the route's own read is their only
+trashed-task check, and a cross-board move keeps the source board's display
+number, which fails on a collision with a `500`.
+
+A task moved to another board takes the destination board's next display number.
+Migration `20261201030000` also advances any board counter that a task's number,
+live or trashed, has reached, so neither a new task nor a restored one collides.
+A hard capacity rule violation returns `409` with `code: "TASK_CAPACITY_EXCEEDED"`
+from PUT and move; bulk reports it in that task's failure.
+
 `start_date` and `end_date` on create, update and bulk accept a calendar date
 (`2026-12-01`) or an ISO 8601 date-time with `Z`, a `±HH:MM` offset, or no time zone.
-Unparseable or impossible dates, such as `2026-02-30`, return `400`.
+Unparseable or impossible dates, such as `2026-02-30`, and year `0000`, which
+PostgreSQL does not accept, return `400`.
 
 Regression coverage: `packages/tasks-api/src/server/tasks/taskId/route-edit-policy.test.ts`,
+`packages/tasks-api/src/server/tasks/taskId/route-move-access.test.ts`,
 `packages/tasks-api/src/server/tasks/bulk/route-edit-policy.test.ts`,
-`apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/move/route-edit-policy.test.ts`
-and `packages/tasks-api/src/server/tasks/task-policy-rules.test.ts`.
+`apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/move/route-edit-policy.test.ts`,
+`apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/move/route-integrity.test.ts`,
+`packages/tasks-api/src/server/tasks/task-policy-rules.test.ts` and
+`apps/database/supabase/tests/task-rpc-require-active.sql`.
 
 ## Realtime implementation status
 
