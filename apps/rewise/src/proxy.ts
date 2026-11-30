@@ -6,11 +6,12 @@ import {
   propagateAuthCookies,
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
+import { negotiateAcceptLanguage } from '@tuturuuu/satellite/accept-language';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { BASE_URL, TTR_URL } from './constants/common';
-import { type Locale, supportedLocales } from './i18n/routing';
+import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
 
@@ -81,9 +82,21 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 /** Permanent redirect from any Rewise page to Mira on Web (`<web>/mira`). */
 function miraRedirect(req: NextRequest): NextResponse {
   const target = new URL('/mira', TTR_URL);
-  const locale = getSupportedLocale(req.nextUrl.pathname.split('/')[1] ?? '');
-  if (locale) target.pathname = `/${locale}/mira`;
-  return NextResponse.redirect(target, 308);
+  const pathLocale = getSupportedLocale(
+    req.nextUrl.pathname.split('/')[1] ?? ''
+  );
+  const locale =
+    pathLocale ??
+    negotiateAcceptLanguage(
+      req.headers.get('accept-language'),
+      supportedLocales,
+      defaultLocale
+    );
+  if (pathLocale || locale !== defaultLocale)
+    target.pathname = `/${locale}/mira`;
+  const response = NextResponse.redirect(target, 308);
+  if (!pathLocale) response.headers.append('Vary', 'Accept-Language');
+  return response;
 }
 
 const LOCALE_COOKIE_ORIGINS = {

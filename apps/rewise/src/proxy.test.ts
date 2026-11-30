@@ -90,6 +90,26 @@ describe('rewise proxy Mira redirect', () => {
   });
 
   it.each([
+    ['/', '*, vi-VN;q=0.9', '/vi/mira'],
+    ['/', 'invalid_tag, *', '/mira'],
+    ['/en/personal/new', 'vi-VN', '/en/mira'],
+  ])(
+    'uses the path locale or negotiates %s with %s',
+    async (path, header, destination) => {
+      const response = await proxy(
+        new NextRequest(new URL(path, 'https://rewise.tuturuuu.com'), {
+          headers: { 'accept-language': header },
+        })
+      );
+      expect(response.headers.get('location')).toBe(
+        new URL(destination, TTR_URL).href
+      );
+      if (path === '/')
+        expect(response.headers.get('vary')).toContain('Accept-Language');
+    }
+  );
+
+  it.each([
     ['/verify-token?token=abc&nextUrl=%2Fx', '/mira'],
     ['/vi/verify-token?token=abc', '/vi/mira'],
   ])(

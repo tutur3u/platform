@@ -1,7 +1,7 @@
 ---
 title: "Mira"
 description: "Tuturuuu's AI assistant at tuturuuu.com/mira, and the retired Rewise addresses that lead to it."
-updatedAt: '2026-11-29'
+updatedAt: '2026-11-30'
 audience: users
 ---
 
@@ -20,7 +20,7 @@ the retired name of this product, and its addresses lead to Mira.
 | Signed-out visitors | Sent to login and back to `/mira`, like any workspace route. |
 | Workspace handle | `mira` is reserved (`packages/utils/src/workspace-handle.ts`), so no workspace can shadow the address. |
 | Legacy Web paths | `tuturuuu.com/rewise` and every subpath answer `308` to `/mira`, keeping the locale prefix so the locale carries over. |
-| Legacy Rewise host | Every page on `rewise.tuturuuu.com` answers `308` to Web's `/mira` (`apps/rewise/src/proxy.ts`). Rewise `/api/*` routes keep serving existing clients. |
+| Legacy Rewise host | Every page on `rewise.tuturuuu.com` answers `308` to Mira on Web (`apps/rewise/src/proxy.ts`). A supported path locale takes precedence. Otherwise Rewise uses `Accept-Language` to choose a supported locale and falls back to `/mira` for English. Rewise `/api/*` routes keep serving existing clients. |
 | Deep links | Rewise conversation and tool paths (`/{wsId}/c/{chatId}`, `/{wsId}/tools/...`) have no Mira equivalent and land on Mira's home. |
 
 Internal identifiers stay `rewise`: the cross-app token audience, the AI memory
@@ -47,5 +47,6 @@ Conversations and generated content are noindex.
   `/{locale}/mira` canonicalization, signed-out redirect, and `/rewise`
   redirects.
 - `apps/web/src/lib/route-shape.test.ts`: `/mira` is a known route shape.
-- `apps/rewise/src/proxy.test.ts`: Rewise pages redirect to Mira while API
-  routes keep their session checks.
+- `apps/rewise/src/proxy.test.ts`: Rewise pages redirect to Mira, honoring explicit
+  path locales and supported language preferences. API routes keep their
+  session checks.

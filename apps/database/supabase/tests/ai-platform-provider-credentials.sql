@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(27);
+select plan(30);
 
 select is(
   (
@@ -41,6 +41,53 @@ select is_empty(
     )
   $$,
   'normal API roles have no direct access to credential tables'
+);
+
+select is_empty(
+  $$
+    select role_name
+    from unnest(array['anon', 'authenticated', 'authenticator', 'service_role']) as roles(role_name)
+    where has_any_column_privilege(
+      role_name, 'private.provider_credential_payloads',
+      'SELECT, INSERT, UPDATE, REFERENCES'
+    )
+  $$,
+  'API roles have no effective privileges on encrypted payload columns'
+);
+
+select is_empty(
+  $$
+    select relation.relname
+    from pg_catalog.pg_class as relation
+    cross join lateral aclexplode(relation.relacl) as acl
+    where relation.oid in (
+      'private.provider_credentials'::regclass,
+      'private.provider_credential_payloads'::regclass,
+      'private.provider_credential_defaults'::regclass,
+      'private.provider_credential_events'::regclass
+    )
+      and acl.grantee = 0
+    union all
+    select attribute.attname
+    from pg_catalog.pg_attribute as attribute
+    cross join lateral aclexplode(attribute.attacl) as acl
+    where attribute.attrelid = 'private.provider_credential_payloads'::regclass
+      and acl.grantee = 0
+  $$,
+  'PUBLIC has no credential relation or payload column ACL'
+);
+
+select is_empty(
+  $$
+    select api_role, broker_role
+    from unnest(array['anon', 'authenticated', 'authenticator', 'service_role']) as api(api_role)
+    cross join unnest(array[
+      'ai_provider_credentials_definer', 'ai_provider_credentials_admin',
+      'ai_provider_credentials_runtime', 'ai_provider_credentials_verify'
+    ]) as broker(broker_role)
+    where pg_has_role(api_role, broker_role, 'MEMBER')
+  $$,
+  'API roles have no direct or indirect membership in credential broker roles'
 );
 
 select is_empty(
@@ -268,13 +315,23 @@ select ok(
   'a never-managed environment has its own empty slot'
 );
 
-select ok(
-  has_function_privilege('ai_provider_credentials_admin',
-    'private.list_platform_provider_credential_slots(text)', 'EXECUTE')
-  and not exists (select 1 from unnest(array['anon', 'authenticated', 'authenticator',
-    'service_role', 'ai_provider_credentials_runtime', 'ai_provider_credentials_verify']) role_name
-    where has_function_privilege(role_name, 'private.list_platform_provider_credential_slots(text)', 'EXECUTE')),
-  'only the scoped admin caller can list slots'
+select is_empty(
+  $$
+    select signature, role_name
+    from (values
+      ('private.list_platform_provider_credential_slots(text)'),
+      ('private.platform_provider_credential_provider(uuid,text)'),
+      ('private.replay_platform_provider_operation(uuid,uuid,uuid,text,text,bytea)')
+    ) as routines(signature)
+    cross join unnest(array[
+      'anon', 'authenticated', 'authenticator', 'service_role',
+      'ai_provider_credentials_runtime', 'ai_provider_credentials_verify',
+      'ai_provider_credentials_admin'
+    ]) as roles(role_name)
+    where has_function_privilege(role_name, signature, 'EXECUTE')
+      is distinct from (role_name = 'ai_provider_credentials_admin')
+  $$,
+  'only the scoped admin caller has effective EXECUTE on slot and replay routines'
 );
 
 select ok(
