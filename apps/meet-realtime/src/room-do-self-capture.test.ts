@@ -393,6 +393,15 @@ test('an Allow given in room mode needs per-speaker evidence before an open', as
   seed = acceptMira(seed, host, 1, at);
   for (const id of [host, alice]) seed = miraOn(seed, id, at);
   const f = fixture(seed);
+  assert.equal(
+    (
+      await serviceCall(f.room, host, {
+        action: 'transcript.mode.set',
+        mode: 'room',
+      })
+    ).status,
+    200
+  );
   // Room capture: the Allow carries no per-speaker evidence.
   assert.equal(
     (await serviceCall(f.room, alice, transcriptChoice('allow'))).status,

@@ -120,6 +120,7 @@ describe('transcript.mode.set', () => {
     ).toEqual({ mode: 'room' });
     // A legacy session locks it too.
     let legacy: RoomServiceState = admit(createMeetRoomSnapshot(), host);
+    legacy = ok(set(legacy, host, 'room'));
     legacy = ok(
       svc(
         legacy,
@@ -143,7 +144,14 @@ describe('transcript.session protocol', () => {
     );
     expect(legacy.status).toBe(409);
     expect(legacy.body).toMatchObject({ code: 'MEET_SELF_PROTOCOL_MISMATCH' });
-    const roomMode: RoomServiceState = admit(createMeetRoomSnapshot(), host);
+    const roomMode = ok(
+      svc(
+        admit(createMeetRoomSnapshot(), host),
+        host,
+        { action: 'transcript.mode.set', mode: 'room' },
+        T
+      )
+    );
     expect(
       svc(
         roomMode,
