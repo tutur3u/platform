@@ -24,11 +24,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     },
     status: 'at_risk',
     ownerLane: 'Upskii team',
-    lastVerifiedAt: '2026-11-30T08:37:00+07:00',
+    lastVerifiedAt: '2026-11-30T12:05:10+07:00',
     evidence: [],
     blocker: {
-      en: 'Production test accounts sign in without getting a session; cause under investigation. Venue Wi-Fi is untested.',
-      vi: 'Tài khoản thử trên production đăng nhập nhưng không nhận được phiên; đang tìm nguyên nhân. Chưa thử trên Wi-Fi hội trường.',
+      en: 'QA sign-in checks were rate-limited. Impact on attendees is unverified. A production check still needs to confirm a student session and class join. Venue Wi-Fi is untested.',
+      vi: 'Các lượt kiểm tra đăng nhập QA bị giới hạn tần suất. Chưa xác minh ảnh hưởng đến người tham dự. Cần kiểm tra trên môi trường thật để xác nhận học viên đăng nhập và vào lớp được. Chưa thử trên Wi-Fi hội trường.',
     },
     fallback: {
       en: 'Floor helpers hand out backup account cards; ask phones to use mobile data.',
