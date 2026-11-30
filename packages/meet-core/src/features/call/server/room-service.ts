@@ -9,7 +9,6 @@ import {
   readMeetAiRefusal,
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
-import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
@@ -23,6 +22,7 @@ import {
   type MeetGuestCallAccess,
 } from '../lib/guest-access';
 import { MEET_GUEST_COOKIE } from '../lib/guest-session';
+import { isVerifiedMeetStaffUser } from './same-room-audio';
 
 export type SignedInMeetCallAccess = Awaited<
   ReturnType<typeof getMeetCallAccess>
@@ -219,7 +219,7 @@ export async function callRoomService<T>(
     (action === 'ai.reserve' ||
       action === 'mira.attendee.limits.get' ||
       action === 'mira.attendee.limits.set') &&
-    isVerifiedTuturuuuStaffSession(access.user)
+    (await isVerifiedMeetStaffUser(access.user.id, access.user.email))
       ? { miraAttendeeStaff: true as const }
       : {}),
     ...(options?.classroomTools ? { classroomTools: true } : {}),

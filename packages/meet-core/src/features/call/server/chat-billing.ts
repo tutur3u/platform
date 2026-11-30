@@ -11,16 +11,14 @@ import {
 import { Effect } from '@tuturuuu/utils/effect';
 import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../lib/call-access';
-import {
-  type PrivateChatFinalizationState,
-  rememberPrivateChatFailedSettlement,
-} from './private-chat-billing-receipt';
+import type { MeetChatLedgerOutcome } from './meet-chat-ledger';
+import { rememberPrivateChatFailedSettlement } from './private-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
-export type FinalizePrivateMeetChat = (
+export type FinalizeMeetChat = (
   settlement: SettleAiStudioRunInput,
   answer?: string
-) => Promise<PrivateChatFinalizationState>;
+) => Promise<MeetChatLedgerOutcome>;
 /** Usage measured from provider responses received before a failure. */
 export type ObservedMeetUsage = Pick<
   Answer,
@@ -55,7 +53,7 @@ export async function billMeetChat(
     requestId: string;
     meetingId?: string;
     privateChat?: true;
-    finalizePrivateChat?: FinalizePrivateMeetChat;
+    finalizeChat?: FinalizeMeetChat;
     allowSearch: boolean;
   },
   generate: (allowSearch: boolean) => Promise<Answer>
@@ -176,9 +174,9 @@ export async function billMeetChat(
         ...(success ? { search_count: success.answer.searchCount } : {}),
       },
     };
-    if (input.finalizePrivateChat) {
+    if (input.finalizeChat) {
       const finalized = await input
-        .finalizePrivateChat(settlement, success?.answer.text)
+        .finalizeChat(settlement, success?.answer.text)
         .catch(() => 'pending' as const);
       settlementPending = finalized === 'pending';
       if (success && finalized === 'failed') {
@@ -186,7 +184,9 @@ export async function billMeetChat(
         failure = new MeetCallAccessError(
           503,
           'AI usage settlement did not complete',
-          'MIRA_PRIVATE_BILLING_FAILED'
+          input.privateChat
+            ? 'MIRA_PRIVATE_BILLING_FAILED'
+            : 'MIRA_ATTENDEE_STOPPED'
         );
       }
     } else {
@@ -212,7 +212,9 @@ export async function billMeetChat(
     throw new MeetCallAccessError(
       503,
       'AI usage settlement is still pending',
-      'MIRA_PRIVATE_SETTLEMENT_PENDING'
+      input.finalizeChat && !input.privateChat
+        ? 'MIRA_ATTENDEE_SETTLEMENT_PENDING'
+        : 'MIRA_PRIVATE_SETTLEMENT_PENDING'
     );
 
   if (!success) {

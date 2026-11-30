@@ -1,5 +1,9 @@
 import 'server-only';
 import {
+  reconcileMeetChatRun,
+  type MeetChatLedgerOutcome,
+} from './meet-chat-ledger';
+import {
   settleAiStudioRun,
   type SettleAiStudioRunInput,
 } from '@tuturuuu/ai/studio/metering';
@@ -111,7 +115,7 @@ type PrivateChatReceiptKey = {
   requestId: string;
 };
 
-export type PrivateChatFinalizationState = 'succeeded' | 'failed' | 'pending';
+export type PrivateChatFinalizationState = MeetChatLedgerOutcome;
 
 /** The room has sealed staging for this receipt, so no verified answer exists. */
 export async function releaseUnstagedPrivateChatHold(
@@ -192,63 +196,35 @@ export function privateChatFinalization(
   });
 }
 
-function confirmedState(
-  status: string | undefined,
-  intent: PersonalChatFinalization
-): PrivateChatFinalizationState {
-  if (status === 'failed' || status === 'aborted') return 'failed';
-  return status === 'succeeded' && intent.status === 'succeeded'
-    ? 'succeeded'
-    : 'pending';
-}
-
-/** A lost settlement response can be distinguished from a missing commit. */
-export async function reconcilePrivateChatFinalization(
+export function reconcilePrivateChatFinalization(
   key: PrivateChatReceiptKey,
   intent: PersonalChatFinalization
 ): Promise<PrivateChatFinalizationState> {
-  const db = (await createAdminClient({ noCookie: true })).schema('private');
-  const read = async () => {
-    const { data, error } = await db
-      .from('ai_studio_runs')
-      .select('status, reserved_credits')
-      .eq('id', intent.runId)
-      .eq(
-        'request_id',
-        privateChatBillingRequestId(key.meetingId, key.userId, key.requestId)
-      )
-      .eq('ws_id', key.workspaceId)
-      .eq('actor_id', key.userId)
-      .eq('feature', 'chat')
-      .maybeSingle();
-    return error ? null : data;
-  };
-
-  const current = await read();
-  const terminal = confirmedState(current?.status, intent);
-  if (terminal !== 'pending') return terminal;
-  if (
-    !current ||
-    !['reserved', 'running'].includes(current.status) ||
-    intent.actualCredits > current.reserved_credits
-  )
-    return 'pending';
-
-  await settleAiStudioRun({
-    runId: intent.runId,
-    status: intent.status,
-    actualCredits: intent.actualCredits,
-    providerCostUsd: intent.providerCostUsd,
-    inputTokens: intent.inputTokens,
-    outputTokens: intent.outputTokens,
-    latencyMs: intent.latencyMs,
-    ...(intent.status === 'failed' ? { errorClass: 'provider_failed' } : {}),
-    metadata: {
-      usage_source: intent.usageSource,
-      ...(intent.searchCount !== undefined
-        ? { search_count: intent.searchCount }
-        : {}),
+  return reconcileMeetChatRun(
+    {
+      requestId: privateChatBillingRequestId(
+        key.meetingId,
+        key.userId,
+        key.requestId
+      ),
+      actorId: key.userId,
+      workspaceId: key.workspaceId,
     },
-  }).catch(() => undefined);
-  return confirmedState((await read())?.status, intent);
+    {
+      runId: intent.runId,
+      status: intent.status,
+      actualCredits: intent.actualCredits,
+      providerCostUsd: intent.providerCostUsd,
+      inputTokens: intent.inputTokens,
+      outputTokens: intent.outputTokens,
+      latencyMs: intent.latencyMs,
+      ...(intent.status === 'failed' ? { errorClass: 'provider_failed' } : {}),
+      metadata: {
+        usage_source: intent.usageSource,
+        ...(intent.searchCount !== undefined
+          ? { search_count: intent.searchCount }
+          : {}),
+      },
+    }
+  );
 }

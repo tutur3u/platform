@@ -45,6 +45,7 @@ const legacyCodes: Readonly<
   MIRA_ATTENDEE_RATE_LIMITED: Code.RateLimited,
   MIRA_ATTENDEE_REQUEST_REQUIRED: Code.MiraAttendeeRequestRequired,
   MIRA_ATTENDEE_STOPPED: Code.MiraAttendeeStopped,
+  MIRA_ATTENDEE_SETTLEMENT_PENDING: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_CONTENT_FILTERED: Code.ContentFiltered,
   MIRA_PRIVATE_OUTPUT_LIMIT: Code.OutputLimit,
   MIRA_PRIVATE_FAILED: Code.TemporaryErrorRetry,

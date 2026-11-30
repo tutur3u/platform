@@ -11,7 +11,7 @@ import { meetingProviderTransport } from '../../meeting-ai/server/provider-trans
 import { MeetCallAccessError } from '../lib/call-access';
 import {
   billMeetChat,
-  type FinalizePrivateMeetChat,
+  type FinalizeMeetChat,
   withObservedUsage,
 } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
@@ -31,7 +31,7 @@ export async function answerPersonalMeetChat(
     apiKey: string;
     checkConsent: () => Promise<void>;
   },
-  finalizePrivateChat?: FinalizePrivateMeetChat
+  finalizeChat?: FinalizeMeetChat
 ) {
   const contextBytes = new TextEncoder().encode(
     JSON.stringify({
@@ -110,7 +110,7 @@ export async function answerPersonalMeetChat(
       ),
       meetingId: meeting.id,
       privateChat: true,
-      finalizePrivateChat,
+      finalizeChat,
       allowSearch: !privateProvider && MEETING_APP !== 'parley',
     },
     async (allowSearch) => {

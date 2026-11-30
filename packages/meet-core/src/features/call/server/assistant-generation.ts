@@ -31,6 +31,13 @@ import {
   type MeetCallRouteAccess,
 } from './room-service';
 
+import {
+  readRoomChatBilling,
+  reconcileRoomChatBilling,
+  roomBillingRequestId,
+  finalizeRoomChatBilling,
+} from './room-chat-billing-receipt';
+
 type Access = MeetCallRouteAccess;
 export type PrivateAssistantReview = {
   text: string;
@@ -73,10 +80,44 @@ export async function generateMeetAssistant(
     resume?: { revision: number; approved: boolean };
   }
 ) {
-  const room = input.attendee
+  const billingActorId = access.guest
+    ? access.meeting.creator_id
+    : access.user.id;
+  const roomBilling = input.attendee
+    ? {
+        meetingId: access.meeting.id,
+        messageId: input.messageId,
+        requesterId: access.user.id,
+        actorId: billingActorId,
+        workspaceId: meetAiBillingWorkspaceId(access.meeting),
+      }
+    : undefined;
+  if (roomBilling) {
+    const receipt = await readRoomChatBilling(roomBilling);
+    if (receipt) {
+      const reconciled = await reconcileRoomChatBilling(roomBilling, receipt);
+      if (reconciled === 'pending')
+        throw new MeetCallAccessError(
+          503,
+          'Room Mira usage settlement is still pending',
+          'MIRA_ATTENDEE_SETTLEMENT_PENDING'
+        );
+      await callRoomService(access, {
+        action: 'ai.finish',
+        messageId: input.messageId,
+        costUsd: receipt.providerCostUsd ?? null,
+      }).catch(() => undefined);
+      throw new MeetCallAccessError(
+        409,
+        'Mira stopped this answer',
+        'MIRA_ATTENDEE_STOPPED'
+      );
+    }
+  }
+  const room = roomBilling
     ? {
         apiKey: await requireMiraAttendeeAuthority(access),
-        billingWorkspaceId: meetAiBillingWorkspaceId(access.meeting),
+        billingWorkspaceId: roomBilling.workspaceId,
       }
     : await requireRoomMiraAuthority(access);
   await requireRoomMiraFence(access);
@@ -117,9 +158,6 @@ export async function generateMeetAssistant(
     });
   }
   const model = await getMeetChatModel(wsId);
-  const billingActorId = access.guest
-    ? access.meeting.creator_id
-    : access.user.id;
   const allowance = await checkAiCredits(wsId, model.id, 'chat', {
     userId: billingActorId,
     estimatedInputTokens: existing
@@ -209,7 +247,15 @@ export async function generateMeetAssistant(
         maxOutputTokens: cap,
         inputBudget,
         remainingCredits: allowance.remainingCredits,
-        requestId: `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
+        requestId: roomBilling
+          ? roomBillingRequestId(roomBilling)
+          : `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
+        ...(roomBilling
+          ? {
+              finalizeChat: (charge) =>
+                finalizeRoomChatBilling(roomBilling, charge),
+            }
+          : {}),
         meetingId: access.meeting.id,
         allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
       },
@@ -308,6 +354,11 @@ export async function generateMeetAssistant(
       }
     }
   } catch (error) {
+    if (
+      error instanceof MeetCallAccessError &&
+      error.code === 'MIRA_ATTENDEE_SETTLEMENT_PENDING'
+    )
+      throw error;
     if (settlement) {
       try {
         await callRoomService(access, settlement);

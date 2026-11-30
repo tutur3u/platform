@@ -11,6 +11,9 @@ const f = vi.hoisted(() => ({
   meetSettings: vi.fn(),
   aiConsent: vi.fn(),
   viewer: vi.fn(),
+  receiptRead: vi.fn(),
+  reconcile: vi.fn(),
+  stage: vi.fn(),
   credits: vi.fn(),
   cap: vi.fn(),
   model: vi.fn(),
@@ -86,6 +89,16 @@ vi.mock('../../call/server/chat-billing', () => ({
   billMeetChat: f.bill,
   withObservedUsage: vi.fn(),
 }));
+vi.mock('../../call/server/room-chat-billing-receipt', async (load) => {
+  const actual =
+    await load<typeof import('../../call/server/room-chat-billing-receipt')>();
+  return {
+    ...actual,
+    readRoomChatBilling: f.receiptRead,
+    reconcileRoomChatBilling: f.reconcile,
+    finalizeRoomChatBilling: f.stage,
+  };
+});
 vi.mock('../../call/server/chat-model', () => ({ getMeetChatModel: f.model }));
 vi.mock('../../call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
@@ -348,7 +361,7 @@ it.each([
       expect.objectContaining({
         workspaceId: WS,
         userId: billingActorId,
-        requestId: 'meeting:question:initial',
+        requestId: `meet-attendee:meeting:${_kind === 'account' ? 'requester' : 'guest-actor'}:question`,
         allowSearch: false,
       }),
       expect.any(Function)
@@ -401,5 +414,42 @@ it('checks hosting workspace credits before admitting an attendee turn', async (
   });
   expect(f.room).toHaveBeenCalledTimes(1);
   expect(f.room).toHaveBeenCalledWith(access, { action: 'mira.room.read' });
+  expect(f.bill).not.toHaveBeenCalled();
+});
+
+it('reconciles a stopped room answer without retrying generation or publishing it', async () => {
+  f.env.mockResolvedValue({ MEET_MIRA_ATTENDEE_ENABLED: 'true' });
+  f.viewer.mockReturnValue(guest);
+  const receipt = {
+    runId: 'previous-room-run',
+    status: 'succeeded',
+    actualCredits: 2,
+    providerCostUsd: 0.001,
+  };
+  f.receiptRead.mockResolvedValue(receipt);
+  f.reconcile.mockResolvedValue('succeeded');
+  const response = await assistantPost(
+    new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ attendee: true, messageId: 'question' }),
+    }),
+    { params: Promise.resolve({ meetingId: 'meeting' }) }
+  );
+  expect(response.status).toBe(409);
+  expect(f.reconcile).toHaveBeenCalledWith(
+    {
+      meetingId: 'meeting',
+      actorId: 'host',
+      requesterId: 'guest-actor',
+      workspaceId: WS,
+      messageId: 'question',
+    },
+    receipt
+  );
+  expect(f.room).toHaveBeenCalledExactlyOnceWith(guest, {
+    action: 'ai.finish',
+    messageId: 'question',
+    costUsd: 0.001,
+  });
   expect(f.bill).not.toHaveBeenCalled();
 });
