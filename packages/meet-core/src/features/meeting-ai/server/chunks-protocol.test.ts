@@ -54,6 +54,7 @@ function legacyForm() {
   body.set('id', id);
   body.set('sessionId', id);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '0');
   body.set('speakerAccountId', id);
   body.set('sourceKind', 'microphone');

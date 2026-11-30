@@ -209,11 +209,18 @@ export function useMeetingAi(
         runtime.errorRef.current = true;
         runtime.recovery.current.abort();
         runtime.recovery.current = new AbortController();
+        runtime.queue.current = Promise.resolve();
+        runtime.pending.current = 0;
+        runtime.pendingBytes.current = 0;
+        setPendingChunks(0);
+        setRecovering(false);
       }
       consentReadySince.current = null;
       grant.current = undefined;
     };
-    const invalidate = () => {
+    const invalidate = (revision?: number) => {
+      if (revision !== undefined && grant.current?.revision === revision)
+        return;
       invalidatedGrant.current = settings.captureGrant;
       discard();
     };
@@ -224,12 +231,14 @@ export function useMeetingAi(
       !settings.consentReady ||
       !requested ||
       requested === invalidatedGrant.current ||
+      requested.revision < (grant.current?.revision ?? 0) ||
       (runtime.session.current &&
         requested.sessionId !== runtime.session.current) ||
       requested.deadline <= now
     ) {
       discard();
     } else {
+      if (grant.current?.revision !== requested.revision) discard();
       grant.current = requested;
       consentReadySince.current ??= now;
       runtime.capture.current?.update(
@@ -340,6 +349,7 @@ export function useMeetingAi(
       }
     };
     const batcher = new MeetAudioBatcher((clips) => {
+      const revision = grant.current?.revision;
       const sessionId = runtime.session.current;
       if (!current() || !sessionId) return;
       // Audio heard while the consent fence is not ready never leaves the device.
@@ -377,6 +387,7 @@ export function useMeetingAi(
         )
       );
       data.set('sessionId', sessionId);
+      data.set('captureRevision', String(revision));
       data.set('id', crypto.randomUUID());
       data.set('sequence', String(runtime.sequence.current++));
       data.set(
@@ -389,7 +400,7 @@ export function useMeetingAi(
       const recoverySignal = runtime.recovery.current.signal;
       runtime.queue.current = runtime.queue.current.then(async () => {
         try {
-          if (!current()) return;
+          if (!current() || recoverySignal.aborted) return;
           await recoverMeetChunk(
             (signal) => uploadChunk({ data, signal, epoch }),
             {
@@ -404,7 +415,8 @@ export function useMeetingAi(
         } catch (error) {
           // Someone stopped allowing the transcript after this window was
           // captured; the room dropped it, which is a pause, not a failure.
-          if (isTranscriptConsentRefusal(error)) return;
+          if (recoverySignal.aborted || isTranscriptConsentRefusal(error))
+            return;
           const credits = meetingAiCreditReason(error);
           const modelDenied =
             meetingAiRequestFailure(error).code === 'MEET_AI_MODEL_UNAVAILABLE';
@@ -417,11 +429,11 @@ export function useMeetingAi(
           // Every later window hits the same reservation policy.
           if (credits || modelDenied) overflow();
         } finally {
-          if (current()) {
+          if (current() && !recoverySignal.aborted) {
             runtime.pending.current--;
             runtime.pendingBytes.current -= bytes;
           }
-          if (current() && runtime.mounted.current) {
+          if (current() && !recoverySignal.aborted && runtime.mounted.current) {
             setPendingChunks(runtime.pending.current);
             setRecovering(false);
           }

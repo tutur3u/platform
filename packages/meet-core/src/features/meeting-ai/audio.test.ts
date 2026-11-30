@@ -203,6 +203,23 @@ describe('participant capture lifecycle', () => {
     expect(nodes[0]!.port.onmessage).toBeNull();
     expect(chunk).not.toHaveBeenCalled();
   });
+  it('ignores a previously queued worklet message after discarding its taps', async () => {
+    const { nodes, stream } = setup(false);
+    const chunk = vi.fn();
+    const capture = new MeetAudioCapture(chunk);
+    await capture.start();
+    const inputs = [{ stream: stream('a'), kind: 'microphone' as const }];
+    capture.update(inputs, 8_000);
+    const obsolete = nodes[0]!.port.onmessage!;
+    capture.discardSources();
+    capture.update(inputs, 8_000);
+    const data = { samples: new Float32Array(16_000).fill(0.25) };
+    obsolete({ data });
+    expect(chunk).not.toHaveBeenCalled();
+    nodes[1]!.port.onmessage?.({ data });
+    expect(chunk).toHaveBeenCalledOnce();
+    capture.dispose();
+  });
   it('does not upload buffered audio after an unmount disposal', async () => {
     const { nodes, stream } = setup(false);
     const capture = new MeetAudioCapture(vi.fn());

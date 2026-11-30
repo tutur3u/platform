@@ -37,6 +37,7 @@ export type MeetTranscriptState = {
 };
 export type MeetTranscriptFence = {
   ready: boolean;
+  blockedReason?: 'retirement_timeout';
   /** Admitted accounts without a current Allow, never their identities. */
   pending: number;
   /** Admitted accounts whose current choice is Decline. */
@@ -117,11 +118,11 @@ export function isCurrentTranscriptAllow(
 
 const ROOM_CAPTURE_GRANT_MS = 8_000;
 
-function hasRetainedAudio(
+function retainedAudio(
   state: RoomServiceState,
   connectedUsers?: ReadonlySet<string>
 ) {
-  if (!connectedUsers) return false;
+  if (!connectedUsers) return undefined;
   if (
     state.budget?.pendingPublications?.some(
       (track) => track.kind !== 'video' && track.kind !== 'screen'
@@ -133,7 +134,9 @@ function hasRetainedAudio(
       track.kind !== 'video' &&
       track.kind !== 'screen' &&
       !connectedUsers.has(track.userId)
-  );
+  )
+    ? 'retiring'
+    : undefined;
 }
 
 export function meetTranscriptFence(
@@ -153,12 +156,16 @@ export function meetTranscriptFence(
       choice.meetingId === meetingId
     );
   }).length;
+  const retirement = retainedAudio(state, connectedUsers);
   return {
+    ...(retirement === 'retirement_timeout'
+      ? { blockedReason: retirement }
+      : {}),
     ready:
       !state.ended &&
       accounts.length > 0 &&
       pending.length === 0 &&
-      !hasRetainedAudio(state, connectedUsers),
+      !retirement,
     pending: pending.length,
     declined,
     admitted: accounts.length,

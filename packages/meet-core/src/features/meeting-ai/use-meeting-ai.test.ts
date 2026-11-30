@@ -61,6 +61,7 @@ vi.mock('./audio', () => ({
   },
 }));
 
+import type { RoomCaptureGrant } from './room-capture-grant';
 import { useMeetingAi } from './use-meeting-ai';
 
 function useRoomMeetingAi(workspaceId: string, meetingId: string) {
@@ -75,9 +76,7 @@ function useRoomMeetingAi(workspaceId: string, meetingId: string) {
   );
 }
 
-let approvedGrant:
-  | { sessionId: string; participantIds: string[]; expiresAt: number }
-  | undefined;
+let approvedGrant: RoomCaptureGrant | undefined;
 function roomConsent() {
   approvedGrant ??= {
     sessionId: 'session',

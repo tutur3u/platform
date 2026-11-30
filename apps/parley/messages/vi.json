@@ -4321,6 +4321,8 @@
       "status_processing": "Hãy giữ trang này mở. Ghi chú sẽ xuất hiện tại đây khi sẵn sàng.",
       "status_processing_title": "Đang tạo ghi chú…",
       "status_ready_title": "Ghi chú đã sẵn sàng",
+      "status_retirement_timeout": "Meet không thể xác nhận rằng luồng âm thanh đã ngắt kết nối đã dừng. Chế độ ghi âm cả phòng bị chặn. Hãy dùng chế độ ghi âm theo từng người nếu có.",
+      "status_retirement_timeout_title": "Đã chặn ghi âm cả phòng",
       "status_starting": "Đang chuẩn bị thu âm trên thiết bị này.",
       "status_starting_title": "Đang bắt đầu…",
       "summary": "Tóm tắt",

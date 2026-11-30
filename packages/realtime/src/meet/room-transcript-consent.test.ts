@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  deferBudgetCleanup,
+  MEET_MEDIA_CLEANUP_MAX_ATTEMPTS,
+} from './room-budget';
 import { closeBudgetPublications } from './room-provider-cleanup';
 import { releaseParticipant } from './room';
 import {
@@ -158,11 +162,20 @@ describe('meeting transcript all-participant fence', () => {
       )
     ).rejects.toThrow();
     expect(ready()).toBe(false);
+    for (let attempt = 0; attempt < MEET_MEDIA_CLEANUP_MAX_ATTEMPTS; attempt++)
+      removed = deferBudgetCleanup(removed, 1000);
+    expect(meetTranscriptFence(removed, meetingId, connected)).toMatchObject({
+      ready: false,
+      blockedReason: 'retirement_timeout',
+    });
     removed = await closeBudgetPublications(
       removed,
       vi.fn().mockResolvedValue({ tracks: [{ mid: '0' }] })
     );
     expect(ready()).toBe(true);
+    expect(
+      meetTranscriptFence(removed, meetingId, connected).blockedReason
+    ).toBeUndefined();
   });
 
   it('pauses for everyone when one participant declines', () => {

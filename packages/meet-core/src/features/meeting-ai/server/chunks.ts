@@ -25,6 +25,11 @@ const schema = z.object({
   context: z.string().max(400).optional(),
   sessionId: z.uuid(),
   id: z.uuid(),
+  captureRevision: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.number().int().nonnegative()),
   sequence: z.coerce.number().int().min(0).max(1080),
   startSeconds: z.coerce.number().min(0).max(16_200),
 });
@@ -104,7 +109,8 @@ async function transcribeLegacyChunk(
     context: parsed.data.context,
   };
   const parts = await readAudioParts(body, batched);
-  const { sessionId, id, sequence, startSeconds } = parsed.data;
+  const { sessionId, id, sequence, startSeconds, captureRevision } =
+    parsed.data;
   const { data: session, error } = await db
     .from('meet_ai_sessions')
     .select('*')
@@ -133,7 +139,6 @@ async function transcribeLegacyChunk(
     const { usage: _usage, ...metadata } = chunk;
     return { ...metadata, ...readTranscriptChunk(chunk, roster) };
   };
-  if (existing.data?.status === 'completed') return project(existing.data);
   if (
     session.ended_at ||
     Date.now() - Date.parse(session.created_at) > 3 * 60 * 60 * 1000
@@ -146,9 +151,11 @@ async function transcribeLegacyChunk(
       meetingId,
       actorId: user.id,
       sessionId,
+      captureRevision,
       sourceAccountIds: parts.map((part) => part.speakerAccountId),
     });
   await requireCurrentConsent();
+  if (existing.data?.status === 'completed') return project(existing.data);
   // Per-user, per-meeting and per-workspace volume limits, charged in
   // server-computed audio seconds before any credit check, chunk row or
   // provider call. Fails closed (503) when the limiter cannot decide.

@@ -463,7 +463,7 @@ Meet defaults to per-speaker capture in eligible workspaces. A host can
 choose room capture before starting a session. The session locks its mode
 until it ends. Room capture requires Allow from every participant with a current
 connection lease before it starts. A disconnected audio publication holds the
-room fence until the SFU confirms retirement. Browser taps require a fresh
+room fence until the SFU confirms retirement. If cleanup exhausts its retry budget, the host sees a room-capture block. Per-speaker capture remains available in eligible rooms. Browser taps require a fresh
 session and revision grant with a deadline measured from request start. The
 worklet drops buffered samples on expiry or a hard stop signal. The upload
 path verifies consent again immediately before dispatch to the provider.

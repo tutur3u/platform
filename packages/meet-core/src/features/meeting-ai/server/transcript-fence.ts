@@ -28,6 +28,7 @@ export async function requireMeetTranscriptFence(input: {
   meetingId: string;
   actorId: string;
   sessionId: string;
+  captureRevision: number;
   sourceAccountIds: string[];
 }) {
   let view: MeetTranscriptConsentView;
@@ -51,7 +52,11 @@ export async function requireMeetTranscriptFence(input: {
   // The chunk must belong to the session the room shows as recording.
   if (view.sessionActive !== true)
     throw new MeetAiError(409, 'Transcription has ended');
-  if (view.fence?.ready !== true || view.sourcesAllowed !== true)
+  if (
+    view.fence?.ready !== true ||
+    view.sourcesAllowed !== true ||
+    view.captureGrant?.revision !== input.captureRevision
+  )
     throw new MeetAiError(
       409,
       MEET_TRANSCRIPT_CONSENT_REQUIRED,

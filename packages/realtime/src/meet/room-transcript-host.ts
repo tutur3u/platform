@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
+import { isMeetRoomAdmin, isMeetRoomAdminGranted } from './room-admins';
 import { admittedMeetAccounts } from './room-presence-accounts';
 import type { MeetAccountAlias } from './room-viewer-identity';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
@@ -19,20 +20,6 @@ const command = z.discriminatedUnion('action', [
 const NUDGE_COOLDOWN_MS = 60_000;
 const MAX_NUDGE_TARGETS = 256;
 
-// Use only the creator and the room's durable grants for consent management.
-function isMeetRoomAdmin(actor: {
-  role: string;
-  scopes?: readonly string[];
-  guest?: boolean;
-  participantKind?: string;
-  roomAdmin?: boolean;
-}) {
-  return (
-    actor.role === 'host' ||
-    (!actor.guest && actor.participantKind !== 'guest' && !!actor.roomAdmin)
-  );
-}
-
 export function applyTranscriptHostCommand(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
@@ -48,16 +35,15 @@ export function applyTranscriptHostCommand(
     status,
     body: { error },
   });
-  const actorId = token.accountId ?? token.userId;
-  const roomAdmin =
-    'roomAdmins' in state &&
-    Array.isArray(state.roomAdmins) &&
-    state.roomAdmins.includes(actorId);
+  const roomAdmin = isMeetRoomAdminGranted(
+    state,
+    token.accountId ?? token.userId
+  );
   if (
     state.ended ||
     token.guest ||
     token.participantKind === 'guest' ||
-    !isMeetRoomAdmin({ ...token, roomAdmin }) ||
+    !isMeetRoomAdmin({ ...token, scopes: [], roomAdmin }) ||
     !token.scopes.includes('meet:server') ||
     !admittedMeetAccounts(state, connectedUsers).includes(
       token.accountId ?? token.userId

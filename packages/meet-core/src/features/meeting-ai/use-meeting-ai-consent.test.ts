@@ -272,3 +272,34 @@ it('refuses to attach taps using a grant for another recording session', async (
   expect(mocks.updateTaps).not.toHaveBeenCalled();
   hook.unmount();
 });
+
+it('drops old buffers when a higher grant revision arrives before invalidation', async () => {
+  vi.useFakeTimers();
+  let captureGrant = grant();
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        consentReady: true,
+        captureGrant,
+      }),
+    { wrapper }
+  );
+  await act(() => hook.result.current.start());
+  act(() => mocks.onChunk?.(new Blob(['old audio']), 0));
+  captureGrant = { ...grant(), revision: 2 };
+  hook.rerender();
+  expect(mocks.discardSources).toHaveBeenCalledOnce();
+
+  act(() => invalidateRoomCapture('meeting', 2));
+  expect(mocks.discardSources).toHaveBeenCalledOnce();
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['new']), 1);
+    await vi.advanceTimersByTimeAsync(10_100);
+  });
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  const form = mocks.upload.mock.calls[0]?.[2] as FormData;
+  expect(form.get('captureRevision')).toBe('2');
+  expect((form.get('audio_0') as File).size).toBe(3);
+  expect(form.has('audio_1')).toBe(false);
+  hook.unmount();
+});

@@ -81,6 +81,7 @@ function request() {
   body.set('id', id);
   body.set('sessionId', id);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '1');
   body.set('speakerAccountId', '00000000-0000-4000-8000-0000000000aa');
   body.set('sourceKind', 'microphone');

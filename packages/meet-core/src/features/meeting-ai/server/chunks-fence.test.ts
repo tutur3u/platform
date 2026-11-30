@@ -78,6 +78,7 @@ function batchRequest() {
   body.set('id', id);
   body.set('sessionId', id);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '0');
   const wav = encodeMeetWav(new Float32Array(16000 * 2));
   body.set('audio_0', wav, 'source-0.wav');

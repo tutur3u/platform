@@ -40,6 +40,7 @@ export function MeetingAiStatusBar({
   onReload,
   reloading,
   miraOffForRoom = false,
+  retirementTimedOut = false,
   block = false,
 }: {
   status: MeetingAiStatus;
@@ -57,6 +58,7 @@ export function MeetingAiStatusBar({
   reloading: boolean;
   /** Mira is off for the room, so Start first asks to turn it on. */
   miraOffForRoom?: boolean;
+  retirementTimedOut?: boolean;
   /** Stretches the action across a narrow side panel. */
   block?: boolean;
 }) {
@@ -113,6 +115,7 @@ export function MeetingAiStatusBar({
     );
   else if (
     canManage &&
+    !retirementTimedOut &&
     inCall &&
     (status.kind === 'idle' ||
       status.kind === 'ready' ||
@@ -186,20 +189,35 @@ export function MeetingAiStatusBar({
     );
   }
 
+  const retirementMessage = canManage && retirementTimedOut;
   const copy = {
     idle: [
-      t('status_idle_title'),
-      miraOffForRoom
-        ? t(canManage ? 'status_idle_mira_off' : 'status_idle_reader_mira_off')
-        : t(canManage ? 'status_idle' : 'status_idle_reader'),
+      t(
+        retirementMessage
+          ? 'status_retirement_timeout_title'
+          : 'status_idle_title'
+      ),
+      retirementMessage
+        ? t('status_retirement_timeout')
+        : miraOffForRoom
+          ? t(
+              canManage ? 'status_idle_mira_off' : 'status_idle_reader_mira_off'
+            )
+          : t(canManage ? 'status_idle' : 'status_idle_reader'),
     ],
     starting: [t('status_starting_title'), t('status_starting')],
     live: [t('capturing'), t('status_live')],
     paused: [
-      t('status_paused_title'),
-      status.kind === 'paused'
-        ? t('status_paused', { count: status.pending })
-        : '',
+      t(
+        retirementMessage
+          ? 'status_retirement_timeout_title'
+          : 'status_paused_title'
+      ),
+      retirementMessage
+        ? t('status_retirement_timeout')
+        : status.kind === 'paused'
+          ? t('status_paused', { count: status.pending })
+          : '',
     ],
     detached: [t('status_detached_title'), t('status_detached')],
     processing: [t('status_processing_title'), t('status_processing')],

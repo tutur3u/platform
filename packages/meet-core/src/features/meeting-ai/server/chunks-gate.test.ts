@@ -63,6 +63,7 @@ const upload = () => {
   body.set('sessionId', meetingId);
   body.set('id', meetingId);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '0');
   body.set('speakerAccountId', '00000000-0000-4000-8000-0000000000aa');
   body.set('sourceKind', 'microphone');

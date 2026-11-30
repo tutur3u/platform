@@ -142,6 +142,7 @@ export class MeetAudioCapture {
       node.port.onmessage = ({
         data,
       }: MessageEvent<{ samples?: Float32Array; flushed?: boolean }>) => {
+        if (!this.nodes.has(node)) return;
         const inputSamples = data.samples;
         for (
           let offset = 0;

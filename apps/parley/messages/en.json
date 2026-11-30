@@ -4321,6 +4321,8 @@
       "status_processing": "Keep this page open. Notes appear here when they are ready.",
       "status_processing_title": "Writing notes…",
       "status_ready_title": "Notes ready",
+      "status_retirement_timeout": "Meet could not confirm that a disconnected audio track stopped. Room capture is blocked. If per-speaker capture is available, use that mode.",
+      "status_retirement_timeout_title": "Room capture blocked",
       "status_starting": "Preparing audio capture on this device.",
       "status_starting_title": "Starting…",
       "summary": "Summary",

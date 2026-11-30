@@ -66,6 +66,7 @@ function request(audio = encodeMeetWav(new Float32Array(16000))) {
   body.set('id', id);
   body.set('sessionId', id);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '0');
   body.set('speakerAccountId', '00000000-0000-4000-8000-0000000000aa');
   body.set('sourceKind', 'microphone');
@@ -446,6 +447,7 @@ it('reserves and charges once for a multi-source upload while persisting verifie
     id,
     sessionId: id,
     sequence: '0',
+    captureRevision: '0',
     startSeconds: '0',
   }))
     body.set(key, value);
@@ -521,6 +523,7 @@ it('accepts a multipart batch over 2 MiB at the audio chunk route', async () => 
   body.set('id', id);
   body.set('sessionId', id);
   body.set('sequence', '0');
+  body.set('captureRevision', '0');
   body.set('startSeconds', '0');
   body.set(
     'sources',

@@ -29,12 +29,14 @@ const fence = (
   fence: { ready, pending: ready ? 0 : 1, declined: 0, admitted: 2 },
   sourcesAllowed,
   sessionActive,
+  captureGrant: { revision: 3 },
 });
 const require_ = () =>
   requireMeetTranscriptFence({
     meetingId: 'meeting',
     actorId: host,
     sessionId,
+    captureRevision: 3,
     sourceAccountIds: [host, guest, guest],
   });
 
@@ -101,5 +103,16 @@ it('refuses a chunk whose session is not the room’s running recording', async 
   await expect(require_()).rejects.toMatchObject({
     status: 409,
     message: 'Transcription has ended',
+  });
+});
+
+it('refuses previously captured audio after consent recovers on a new revision', async () => {
+  mocks.room.mockResolvedValue({
+    ...fence(true, true),
+    captureGrant: { revision: 4 },
+  });
+  await expect(require_()).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
   });
 });

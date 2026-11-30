@@ -108,6 +108,11 @@ export function MeetingAiPanel({
     consent: inCall && !perSpeaker ? consent : undefined,
   });
   const canManage = !!data?.canManage;
+  const retirementTimedOut =
+    inCall &&
+    !perSpeaker &&
+    consent?.available &&
+    consent.fence.blockedReason === 'retirement_timeout';
   const active = data?.sessions.find(
     (session: MeetAiSession) => !session.ended_at
   );
@@ -137,6 +142,7 @@ export function MeetingAiPanel({
         status={status}
         wsId={ai.wsId}
         canManage={canManage}
+        retirementTimedOut={retirementTimedOut}
         inCall={inCall}
         busy={ai.busy || choose.isPending}
         creditFailure={ai.creditFailure}

@@ -15,6 +15,7 @@ export type MeetTranscriptConsent =
       choice: 'allow' | 'decline' | null;
       fence: {
         ready: boolean;
+        blockedReason?: 'retirement_timeout';
         pending: number;
         declined: number;
         admitted: number;
