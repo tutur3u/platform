@@ -23,6 +23,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({ settleAiStudioRun: settle }));
 
 import { roomMiraProviderFetch } from '../../live-assistant/server/room-mira-provider-fetch';
 import {
+  privateChatRecoveryAvailable,
   readRoomChatBilling,
   reconcileRoomChatBilling,
   roomBillingRequestId,
@@ -226,45 +227,60 @@ it('writes one cumulative usage observation per completed provider step', async 
   expect(settle).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['missing function', { data: null, error: { code: 'PGRST202' } }, false],
-  ['old version', { data: 'attendee-settlement-v1', error: null }, false],
-  ['current version', { data: 'attendee-settlement-v2', error: null }, true],
-] as const)(
-  'checks recovery readiness for %s',
-  async (_state, result, available) => {
-    const abortSignal = vi.fn().mockResolvedValue(result);
-    database.rpc.mockReturnValue({ abortSignal });
-    expect(await roomChatRecoveryAvailable()).toBe(available);
-    expect(database.rpc).toHaveBeenCalledWith(
-      'meet_attendee_settlement_capability'
-    );
-    expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
-    expect(database.update).not.toHaveBeenCalled();
-  }
-);
+const recoveryProbes = [
+  {
+    audience: 'attendee',
+    probe: roomChatRecoveryAvailable,
+    rpc: 'meet_attendee_settlement_capability',
+    current: 'attendee-settlement-v2',
+  },
+  {
+    audience: 'private',
+    probe: privateChatRecoveryAvailable,
+    rpc: 'meet_private_settlement_capability',
+    current: 'private-settlement-v1',
+  },
+] as const;
 
-it('refuses recovery when the capability probe reaches its deadline', async () => {
-  const controller = new AbortController();
-  const timeout = vi
-    .spyOn(AbortSignal, 'timeout')
-    .mockReturnValue(controller.signal);
-  const abortSignal = vi.fn(
-    (signal: AbortSignal) =>
-      new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), {
-          once: true,
-        });
-      })
+for (const { audience, probe, rpc, current } of recoveryProbes) {
+  it.each([
+    ['missing function', { data: null, error: { code: 'PGRST202' } }, false],
+    ['old version', { data: 'stale-settlement-version', error: null }, false],
+    ['current version', { data: current, error: null }, true],
+  ] as const)(
+    `checks ${audience} recovery readiness for %s`,
+    async (_state, result, available) => {
+      const abortSignal = vi.fn().mockResolvedValue(result);
+      database.rpc.mockReturnValue({ abortSignal });
+      expect(await probe()).toBe(available);
+      expect(database.rpc).toHaveBeenCalledWith(rpc);
+      expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
+      expect(database.update).not.toHaveBeenCalled();
+    }
   );
-  database.rpc.mockReturnValue({ abortSignal });
-  try {
-    const available = roomChatRecoveryAvailable();
-    await vi.waitFor(() => expect(abortSignal).toHaveBeenCalled());
-    controller.abort(new DOMException('Deadline reached', 'TimeoutError'));
-    await expect(available).resolves.toBe(false);
-    expect(timeout).toHaveBeenCalledWith(1_500);
-  } finally {
-    timeout.mockRestore();
-  }
-});
+
+  it(`refuses ${audience} recovery when the probe reaches its deadline`, async () => {
+    const controller = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(controller.signal);
+    const abortSignal = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        })
+    );
+    database.rpc.mockReturnValue({ abortSignal });
+    try {
+      const available = probe();
+      await vi.waitFor(() => expect(abortSignal).toHaveBeenCalled());
+      controller.abort(new DOMException('Deadline reached', 'TimeoutError'));
+      await expect(available).resolves.toBe(false);
+      expect(timeout).toHaveBeenCalledWith(1_500);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+}

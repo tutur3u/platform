@@ -360,6 +360,7 @@ it('keeps the legacy private JSON settlement path on the old schema', async () =
   ).resolves.toBe(answer);
   expect(generate).toHaveBeenCalledExactlyOnceWith(false);
   expect(finalizeChat).toHaveBeenCalledOnce();
+  expect(f.privateRecovery).not.toHaveBeenCalled();
 });
 
 it('matches expiry and charges the full hold for an open dispatched step with partial raw usage', async () => {
@@ -371,7 +372,7 @@ it('matches expiry and charges the full hold for an open dispatched step with pa
   const finalizeChat = vi.fn(async () => 'failed' as const);
   await expect(
     billMeetChat(
-      { ...input, privateChat: true, finalizeChat },
+      { ...input, privateChat: true, onReserved: vi.fn(), finalizeChat },
       async (_, track) => {
         if (!track) throw new Error('Missing durable checkpoint tracker');
         await track.beforeDispatch();

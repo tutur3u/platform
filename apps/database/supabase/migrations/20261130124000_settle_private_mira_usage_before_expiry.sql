@@ -26,11 +26,6 @@ declare
   v_credits numeric;
   v_settled boolean;
 begin
-  -- A null run is a read-only capability probe for the caller.
-  if p_run_id is null then
-    return p_recover_dispatched is true;
-  end if;
-
   select run.ws_id, run.model_id, run.reserved_credits, run.metadata
     into v_run
   from private.ai_studio_runs as run
@@ -309,4 +304,20 @@ $$;
 revoke all on function public._release_expired_ai_credit_reservations(uuid)
   from public, anon, authenticated;
 grant execute on function public._release_expired_ai_credit_reservations(uuid)
+  to service_role;
+
+-- Publish the private version with the sweep that can reconcile private holds.
+create function private.meet_private_settlement_capability()
+returns text
+language sql
+immutable
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+  select 'private-settlement-v1'::text;
+$$;
+
+revoke all on function private.meet_private_settlement_capability()
+  from public, anon, authenticated;
+grant execute on function private.meet_private_settlement_capability()
   to service_role;

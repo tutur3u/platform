@@ -34,60 +34,43 @@ export function roomBillingRequestId(key: RoomBillingKey) {
   return `meet-attendee:${key.meetingId}:${key.requesterId}:${key.messageId}`;
 }
 
-const ROOM_SETTLEMENT_CAPABILITY = 'attendee-settlement-v2';
-const ROOM_SETTLEMENT_PROBE_MS = 1_500;
+type MeetBillingKey = {
+  requestId: string;
+  workspaceId: string;
+  actorId: string;
+};
+const SETTLEMENT_PROBE_MS = 1_500;
+const settlementCapabilities = {
+  meet_attendee_settlement_capability: 'attendee-settlement-v2',
+  meet_private_settlement_capability: 'private-settlement-v1',
+} as const;
 
-/** Refuse generation until PostgREST exposes the versioned expiry contract. */
-export async function roomChatRecoveryAvailable() {
+async function meetChatRecoveryAvailable(
+  name: keyof typeof settlementCapabilities
+) {
   try {
     const db = (await createAdminClient({ noCookie: true })).schema('private');
     // The application deploys before the migration is reflected in PostgREST.
     const probe = db.rpc as unknown as (
-      name: 'meet_attendee_settlement_capability'
+      capability: keyof typeof settlementCapabilities
     ) => {
       abortSignal(signal: AbortSignal): PromiseLike<{
         data: unknown;
         error: unknown;
       }>;
     };
-    const { data, error } = await probe
-      .call(db, 'meet_attendee_settlement_capability')
-      .abortSignal(AbortSignal.timeout(ROOM_SETTLEMENT_PROBE_MS));
-    return !error && data === ROOM_SETTLEMENT_CAPABILITY;
-  } catch {
-    return false;
-  }
-}
-type MeetBillingKey = {
-  requestId: string;
-  workspaceId: string;
-  actorId: string;
-};
-/** A null run ID is a read-only probe of the private recovery function. */
-async function meetChatRecoveryAvailable(privateChat: boolean) {
-  try {
-    const db = (await createAdminClient({ noCookie: true })).schema('private');
-    // The app can run before this migration is reflected in PostgREST.
-    const probe = db.rpc as unknown as (
-      name: 'settle_meet_attendee_receipt',
-      args: { p_run_id: null; p_recover_dispatched: boolean }
-    ) => PromiseLike<{ data: unknown; error: unknown }>;
-    const { data, error } = await probe.call(
-      db,
-      'settle_meet_attendee_receipt',
-      {
-        p_run_id: null,
-        p_recover_dispatched: privateChat,
-      }
-    );
-    return !error && data === privateChat;
+    const deadline = AbortSignal.timeout(SETTLEMENT_PROBE_MS);
+    const { data, error } = await probe.call(db, name).abortSignal(deadline);
+    return !deadline.aborted && !error && data === settlementCapabilities[name];
   } catch {
     return false;
   }
 }
 
+export const roomChatRecoveryAvailable = () =>
+  meetChatRecoveryAvailable('meet_attendee_settlement_capability');
 export const privateChatRecoveryAvailable = () =>
-  meetChatRecoveryAvailable(true);
+  meetChatRecoveryAvailable('meet_private_settlement_capability');
 
 type BillingMetadata = Record<string, Json | undefined>;
 
