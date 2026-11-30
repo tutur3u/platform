@@ -1,12 +1,16 @@
 import { MEET_AUDIO_REQUEST_MAX_BYTES } from '@tuturuuu/ai/meetings/audio-contract';
+import type { RateLimitProfile } from '@tuturuuu/utils/api-proxy-guard';
 import { NextRequest } from 'next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { proxy } from './proxy';
 import { dispatchThroughMeetProxy } from './runtime/proxy-bridge';
 
-const { limit } = vi.hoisted(() => {
+const { limit, selectProfile } = vi.hoisted(() => {
   vi.stubEnv('NODE_ENV', 'production');
-  return { limit: vi.fn() };
+  return {
+    limit: vi.fn(),
+    selectProfile: vi.fn<(prefix: string, profile: RateLimitProfile) => void>(),
+  };
 });
 
 vi.mock('@tuturuuu/auth/proxy', async (importOriginal) => ({
@@ -34,9 +38,17 @@ vi.mock('@tuturuuu/utils/abuse-protection/edge-trust', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/api-proxy-rate-limiters', () => ({
-  getRateLimiters: async () => ({
-    mutate: [{ limiter: { limit }, window: 'minute' }],
-  }),
+  getRateLimiters: async (prefix: string, profile: RateLimitProfile) => {
+    selectProfile(prefix, profile);
+    return {
+      mutate: profile.mutate.map((window) => ({
+        limiter: {
+          limit: (identifier: string) => limit(identifier, window),
+        },
+        window: window.window,
+      })),
+    };
+  },
 }));
 
 const chunks = '/api/meet-ai/workspace/meeting/chunks';
@@ -47,6 +59,7 @@ const bearer = { authorization: 'Bearer test-credential' };
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://fixture.supabase.co');
   limit.mockReset().mockResolvedValue({ success: true });
+  selectProfile.mockClear();
 });
 
 it.each([
@@ -199,12 +212,15 @@ it.each([null, '1'])(
 );
 
 it('rejects rate-limited audio batches before cloning the body', async () => {
-  limit.mockReset().mockResolvedValue({
-    success: false,
-    limit: 1,
-    remaining: 0,
-    reset: Date.now() + 60_000,
-  });
+  limit.mockImplementation(
+    (_identifier: string, window: RateLimitProfile['mutate'][number]) =>
+      Promise.resolve({
+        success: false,
+        limit: window.limit,
+        remaining: 0,
+        reset: Date.now() + 60_000,
+      })
+  );
   const request = new NextRequest(
     `https://meet.tuturuuu.com${chunks}${batch}`,
     {
@@ -221,4 +237,93 @@ it('rejects rate-limited audio batches before cloning the body', async () => {
   expect(response.headers.get('x-proxy-block-reason')).toBe('route-rate-limit');
   expect(limit).toHaveBeenCalledOnce();
   expect(clone).not.toHaveBeenCalled();
+});
+
+it('applies the guest and audio budgets before reading each POST payload', async () => {
+  const defaultCap = 512 * 1024;
+  const defaultBudget = [30, 120, 600];
+  const guest = '/api/meet-call/workshop-room/guest';
+  const routes = [
+    {
+      path: guest + batch,
+      credentials: bearer,
+      key: 'meet-guest-join',
+      budget: [200, 800, 2400],
+      cap: defaultCap,
+    },
+    {
+      path: guest + '/human-check' + batch,
+      credentials: bearer,
+      key: 'meet-guest-human-check',
+      budget: [100, 400, 1200],
+      cap: defaultCap,
+    },
+    {
+      path: guest + '/human-check/verify' + batch,
+      credentials: bearer,
+      key: 'meet-guest-human-check-verify',
+      budget: [100, 400, 1200],
+      cap: defaultCap,
+    },
+    {
+      path: chunks + batch,
+      credentials: bearer,
+      key: 'default',
+      budget: defaultBudget,
+      cap: MEET_AUDIO_REQUEST_MAX_BYTES,
+    },
+    {
+      path: chunks,
+      credentials: bearer,
+      key: 'default',
+      budget: defaultBudget,
+      cap: defaultCap,
+    },
+    {
+      path: chunks + batch,
+      credentials: {},
+      key: 'default',
+      budget: defaultBudget,
+      cap: defaultCap,
+    },
+  ];
+
+  for (const { path, credentials, key, budget, cap } of routes) {
+    const request = (length: number) =>
+      new NextRequest(`https://meet.tuturuuu.com${path}`, {
+        method: 'POST',
+        headers: {
+          ...credentials,
+          'content-length': String(length),
+          'content-type': 'application/octet-stream',
+        },
+        body: new Uint8Array(1),
+      });
+    let used = budget[0]!;
+    limit.mockImplementation(
+      (_identifier: string, window: RateLimitProfile['mutate'][number]) =>
+        Promise.resolve({
+          success: used < window.limit,
+          limit: window.limit,
+          remaining: Math.max(0, window.limit - used),
+          reset: Date.now() + 60_000,
+        })
+    );
+
+    selectProfile.mockClear();
+    const overBothLimits = request(cap + 1);
+    const clone = vi.spyOn(overBothLimits, 'clone');
+    const rejected = await proxy(overBothLimits);
+    expect(rejected.status).toBe(429);
+    expect(rejected.headers.get('x-ratelimit-policy')).toBe(key);
+    expect(rejected.headers.get('x-ratelimit-limit')).toBe(String(budget[0]));
+    expect(clone).not.toHaveBeenCalled();
+    expect(selectProfile).toHaveBeenCalledOnce();
+    const profile = selectProfile.mock.lastCall?.[1];
+    expect(profile?.mutate.map(({ limit }) => limit)).toEqual(budget);
+
+    used = 0;
+    expect((await proxy(request(cap))).status).toBe(200);
+    expect((await proxy(request(cap + 1))).status).toBe(413);
+  }
 });

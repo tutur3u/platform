@@ -319,7 +319,9 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       prefixBase: 'proxy:meet:api',
       additionalRoutePolicies: guestAdmissionProxyPolicies,
       maxPayloadBytes,
-      rateLimitBeforeBody: isMeetAiChunksUpload,
+      rateLimitBeforeBody:
+        isMeetAiChunksUpload ||
+        guestAdmissionProxyPolicies.some((policy) => policy.matches(req)),
       // The web app session is the shared-origin platform session.
       sessionActorTargetApps: ['meet', 'web'],
       // A verified guest cookie gives that guest its own bounded budget.
