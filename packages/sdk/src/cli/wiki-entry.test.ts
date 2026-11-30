@@ -82,15 +82,46 @@ async function sourceDirectory() {
 
 describe('ttr wiki HTTP and filesystem integration', () => {
   it.each([
-    ['--workspace 00000000-0000-0000-0000-000000000000', 'Whitespace'],
-    ['--workspce', 'Unknown flag'],
-  ])('rejects %s before sending a request', async (flag, reason) => {
+    [
+      '--workspace 00000000-0000-0000-0000-000000000000',
+      'Whitespace',
+      '--workspace',
+    ],
+    ['--workspce', 'Unknown flag', '--workspce'],
+  ])('rejects %s before sending a request', async (flag, reason, name) => {
     const error = await runFailingEntry(2, 'list-spaces', flag);
     expect(error).toContain(reason);
-    expect(error).toContain(flag);
+    expect(error).toContain(`"${name}"`);
+    expect(error).not.toContain('00000000-0000-0000-0000-000000000000');
     expect(error).toContain('Did you mean --workspace?');
     expect(transport).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['--section', '-----BEGIN PRIVATE KEY-----\nfixture material'],
+    ['--section', '--fixture-key-material'],
+    ['--json-payload', '--fixture-key-material'],
+  ])(
+    'redacts an option-like value for %s at the CLI entry point',
+    async (flag, value) => {
+      const error = await runFailingCommand(
+        2,
+        'external',
+        'upskii',
+        'settings',
+        'update',
+        flag,
+        value,
+        '--env',
+        'staging',
+        '--yes'
+      );
+      expect(error).toContain(flag);
+      expect(error).not.toContain(value.split('\n')[0]);
+      expect(error).not.toContain('fixture material');
+      expect(transport).not.toHaveBeenCalled();
+    }
+  );
 
   it('exports a paginated handbook and imports it with paths, front matter and body intact', async () => {
     const out = join(root, 'export');

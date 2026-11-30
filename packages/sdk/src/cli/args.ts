@@ -1,5 +1,14 @@
 import { argumentFlags } from './argument-flags';
 
+const valueRequiredFlags = new Set([
+  'file',
+  'json-payload',
+  'key',
+  'reason',
+  'section',
+  'value',
+]);
+
 export type FlagValue = boolean | string;
 
 export interface ParsedArgs {
@@ -10,8 +19,12 @@ export interface ParsedArgs {
 export class InvalidFlagError extends Error {
   readonly exitCode = 2;
 
-  constructor(key: string, validFlags: ReadonlySet<string>) {
-    const [name = ''] = key.trim().split(/\s+/u, 1);
+  static unknown(
+    key: string,
+    validFlags: ReadonlySet<string>,
+    precedingFlag?: string
+  ) {
+    const name = /^[a-z0-9][a-z0-9_-]*/iu.exec(key)?.[0] ?? '';
     let nearest = 'help';
     let distance = Infinity;
     for (const flag of validFlags) {
@@ -22,8 +35,13 @@ export class InvalidFlagError extends Error {
       }
     }
     const reason = /\s/u.test(key) ? 'Whitespace in flag key' : 'Unknown flag';
-    super(
-      `${reason} ${JSON.stringify(`--${key}`)}. Did you mean --${nearest}?`
+    // An unrecognized option-like argument after a bare option may be its
+    // value. Restrict that diagnostic to the preceding recognized name.
+    const option = precedingFlag
+      ? `after "--${precedingFlag}"`
+      : JSON.stringify(`--${name}`);
+    return new InvalidFlagError(
+      `${reason} ${option}. Did you mean --${nearest}?`
     );
   }
 }
@@ -54,6 +72,7 @@ export function parseArgs(
 ): ParsedArgs {
   const flags: Record<string, FlagValue> = {};
   const positionals: string[] = [];
+  let precedingFlag: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -63,6 +82,7 @@ export function parseArgs(
     }
     if (!arg.startsWith('--')) {
       positionals.push(arg);
+      precedingFlag = undefined;
       continue;
     }
 
@@ -73,7 +93,8 @@ export function parseArgs(
         ? validFlags(positionals[0])
         : validFlags;
     if (/\s/u.test(key) || !allowedFlags.has(key))
-      throw new InvalidFlagError(key, allowedFlags);
+      throw InvalidFlagError.unknown(key, allowedFlags, precedingFlag);
+    precedingFlag = undefined;
 
     if (inlineValue !== undefined) {
       flags[key] = inlineValue;
@@ -87,7 +108,12 @@ export function parseArgs(
       continue;
     }
 
+    if (valueRequiredFlags.has(key)) {
+      throw new InvalidFlagError(`Pass a value to --${key}.`);
+    }
+
     flags[key] = true;
+    precedingFlag = key;
   }
 
   return { flags, positionals };

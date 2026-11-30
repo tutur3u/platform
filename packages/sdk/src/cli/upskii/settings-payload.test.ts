@@ -274,7 +274,7 @@ describe('ttr external upskii settings update refuses credentials before apply',
       '--json-payload',
       JSON.stringify({
         section: 'about',
-        bio: 'Find my lessons at https://example.test/teaching/fractions-week-12.',
+        bio: 'Find interoperability and electroencephalography lessons at https://example.test/teaching/fractions-week-12.',
       }),
     ]);
     expect(result.stderr).toBe('');
@@ -298,8 +298,22 @@ describe('ttr external upskii settings update refuses credentials before apply',
 
   it.each([
     ['digit-free base64', 'QabcDefGhijKlmNo' + 'PqrStuVwxYzAbCde'],
+    [
+      'unpadded 128-bit base64',
+      Buffer.alloc(16, 1).toString('base64').slice(0, 22),
+    ],
+    ['unpadded 128-bit base64url', Buffer.alloc(16, 255).toString('base64url')],
+    ['padded 128-bit base64', Buffer.alloc(16, 1).toString('base64')],
     ['base32 seed', 'JBSWYUBPEHPKZQVT' + 'ONSWOMZUGRJXKZLS'],
     ['short base32 seed', 'JBSWYUBPEHPKZQVT'],
+    ['low-variety base32 seed', 'AB'.repeat(8)],
+    ['padded short base32 seed', 'ab'.repeat(8) + 'aa======'],
+    ['short base32 seed with digits', 'a2'.repeat(8)],
+    ['AWS temporary key ID shape', 'ASIA' + 'Z'.repeat(16)],
+    ['AWS permanent key ID shape', 'AKIA' + 'Z'.repeat(16)],
+    ['PEM header', '-----BEGIN PRIVATE KEY-----'],
+    ['JWT shape', 'eyJ' + 'a'.repeat(6) + '.' + 'b'.repeat(6) + '.fixture'],
+    ['provider key shape', 'sk-' + 'a'.repeat(12)],
     [
       'digit-free lower-case base32 seed',
       'jbswyubpehpkzqvt' + 'onswomzugrjxkzls',

@@ -171,7 +171,7 @@ const secretPatterns = [
   /\b(?:sk|pk|rk)[-_](?:live|test|proj|ant)?[-_]?[A-Za-z0-9]{16,}/u,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/u,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/u,
-  /\bAKIA[0-9A-Z]{16}\b/u,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/u,
   /\bAIza[0-9A-Za-z_-]{30,}/u,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/u,
   /\b(?:xapp-|glpat-|hf_|npm_|pypi-|whsec_)[A-Za-z0-9_-]{12,}/u,
@@ -217,13 +217,10 @@ function looksLikeBase32(token: string) {
   )
     return false;
   const alphabet = encoded.toUpperCase();
-  const entropy = characterEntropy(alphabet);
-  if (length >= 24) return entropy >= 3.65;
-  // Padding and digits are strong signals for short seeds. Unpadded,
-  // letter-only short seeds need the uppercase alphabet and more variety.
-  return padding || /[2-7]/u.test(encoded)
-    ? entropy >= 3.3
-    : encoded === alphabet && entropy >= 3.65;
+  if (length >= 24) return characterEntropy(alphabet) >= 3.65;
+  // Short seeds use the uppercase alphabet. Padding or digits also identify
+  // lowercase encodings while allowing ordinary lowercase words.
+  return encoded === alphabet || padding !== '' || /[2-7]/u.test(encoded);
 }
 
 function looksLikeBase64(token: string) {
@@ -231,6 +228,9 @@ function looksLikeBase64(token: string) {
   if (!match) return false;
   const [, encoded = '', padding = ''] = match;
   const length = encoded.length;
+  // A 16-byte encoding ends with two data bits and four zero pad bits.
+  if (length === 22 && /[AQgw]$/u.test(encoded))
+    return !padding || padding === '==';
   const urlSafe = /[-_]/u.test(encoded);
   if (
     length < (padding ? 22 : 32) ||

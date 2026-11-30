@@ -80,6 +80,12 @@ Confirmation tokens are exact:
 `--reason <text>` is the operator reason sent as `X-TTR-Reason` when a command
 requires one. It is not a secret.
 
+Settings updates validate the section and payload before sending a request.
+They refuse credential fields and recognized credential formats, including
+private key headers, AWS access key IDs, supported short Base32 seeds, and
+16-byte Base64 encodings. Argument diagnostics show the option name and omit
+its value. Use `--value=<text>` when a settings value starts with two dashes.
+
 ## P1 families
 
 | Family | What it does |
