@@ -209,7 +209,10 @@ export function ControlBar({
         locked?.screen
           ? viewer
             ? t('viewer_screen_unavailable')
-            : labels('screen_locked_hint')
+            : controls?.settings?.camerasLocked &&
+                !controls.settings.screensLocked
+              ? labels('screen_locked_by_camera_hint')
+              : labels('screen_locked_hint')
           : screenOn
             ? t('stop_sharing')
             : t('share_screen')

@@ -246,13 +246,17 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('participant.promote'),
     userId: participantId,
   }),
-  // Only the meeting creator may make or remove a room admin.
-  z.object({
-    admin: z.boolean(),
-    requestId,
-    type: z.literal('participant.roomAdmin'),
-    userId: participantId,
-  }),
+  // Only the meeting creator may make or remove a room admin. `key` names a
+  // stored grant, so an absent holder can still be removed.
+  z
+    .object({
+      admin: z.boolean(),
+      key: z.string().min(1).max(128).optional(),
+      requestId,
+      type: z.literal('participant.roomAdmin'),
+      userId: participantId.optional(),
+    })
+    .refine((value) => !!value.userId || (!value.admin && !!value.key)),
   // Renames the sender only; it carries no target, so nobody renames another.
   z.object({
     displayName: z
@@ -549,9 +553,11 @@ export type MeetRealtimeServerMessage =
   | {
       admin: boolean;
       by: string;
+      /** The stored grant's key, for removing it while its holder is away. */
+      key: string;
       requestId?: string;
       type: 'participant.roomAdmin';
-      userId: string;
+      userId?: string;
     }
   | {
       displayName: string;

@@ -187,6 +187,8 @@ export const meetRealtimePresenceSchema = z.object({
   canManageParticipants: z.boolean().optional(),
   /** A room admin who is not the host; see `isMeetRoomAdmin`. */
   roomAdmin: z.literal(true).optional(),
+  /** A signed-in person the token marks as a guest; never a room admin. */
+  participantKind: z.literal('guest').optional(),
   miraPrivate: z.boolean().optional(),
   assistantAudio: meetAssistantAudioSchema.optional(),
   accountId: z.uuid().optional(),

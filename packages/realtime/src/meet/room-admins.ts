@@ -14,6 +14,7 @@ type RoomAdminActor = {
   role: string;
   scopes?: readonly string[];
   guest?: boolean;
+  participantKind?: string;
   /** Presence: a room admin who is not the host. */
   roomAdmin?: boolean;
 };
@@ -28,7 +29,7 @@ type RoomAdminActor = {
  */
 export function isMeetRoomAdmin(actor: RoomAdminActor) {
   if (actor.role === 'host') return true;
-  if (actor.guest) return false;
+  if (isGuestActor(actor)) return false;
   return !!actor.roomAdmin || !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
 }
 
@@ -41,29 +42,53 @@ export function meetRoomAdminKey(
 
 /** The presence flag for a joining room admin who is not the host. */
 export function meetRoomAdminFlag(
-  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes' | 'guest'>
+  token: Pick<
+    MeetRealtimeTokenPayload,
+    'role' | 'scopes' | 'guest' | 'participantKind'
+  >
 ): { roomAdmin?: true } {
   return token.role !== 'host' && isMeetRoomAdmin(token)
     ? { roomAdmin: true }
     : {};
 }
 
+/** An anonymous guest or a signed-in person outside the workspace. */
+function isGuestActor(actor: { guest?: boolean; participantKind?: string }) {
+  return !!actor.guest || actor.participantKind === 'guest';
+}
+
 /**
- * The token a socket acts with: a person the creator made a room admin holds
- * the room-admin scope while they stay on the room's list, so removal takes
- * effect on their next frame.
+ * The token the room acts with, on every socket frame, room-service call and
+ * join. Outside event rooms the room-admin scope comes only from the room's
+ * grant list: a signed scope is dropped unless the account is on it, so a
+ * token minted before a revocation (or by an older rule) grants nothing, and
+ * a person on the list holds the scope only while they stay there. An event
+ * room token keeps the scope its room record (`co_host_ids`) signed.
  */
 export function withMeetRoomAdmin<Token extends MeetRealtimeTokenPayload>(
   state: { roomAdmins?: readonly string[] },
   token: Token
 ): Token {
-  if (
-    token.role === 'host' ||
-    token.guest ||
-    token.participantKind === 'guest' ||
-    token.scopes.includes(MEET_CLASS_COHOST_SCOPE) ||
-    !state.roomAdmins?.includes(meetRoomAdminKey(token))
-  )
-    return token;
-  return { ...token, scopes: [...token.scopes, MEET_CLASS_COHOST_SCOPE] };
+  if (token.role === 'host') return token;
+  const signed = token.scopes.includes(MEET_CLASS_COHOST_SCOPE);
+  const granted =
+    !isGuestActor(token) &&
+    (token.eventRoom
+      ? signed
+      : !!state.roomAdmins?.includes(meetRoomAdminKey(token)));
+  if (granted === signed) return token;
+  return {
+    ...token,
+    scopes: granted
+      ? [...token.scopes, MEET_CLASS_COHOST_SCOPE]
+      : token.scopes.filter((scope) => scope !== MEET_CLASS_COHOST_SCOPE),
+  };
+}
+
+/** Whether the room currently grants an account the room-admin role. */
+export function isMeetRoomAdminGranted(
+  state: { roomAdmins?: readonly string[] },
+  accountId: string | undefined
+) {
+  return !!accountId && !!state.roomAdmins?.includes(accountId);
 }

@@ -260,8 +260,10 @@ export class MeetRoomDurableObject implements DurableObject {
             },
           });
 
-    const token = readForwardedRoomToken(request.headers);
-    if (!token) return new Response('Unauthorized', { status: 401 });
+    const signed = readForwardedRoomToken(request.headers);
+    if (!signed) return new Response('Unauthorized', { status: 401 });
+    // Every request acts with the room-admin role the room grants right now.
+    const token = withMeetRoomAdmin(this.snapshot, signed);
     this.roomName = token.roomId;
     const policy = this.eventFence.check(token);
     if (policy && !(await policy)) return new Response(null, { status: 410 });
@@ -389,11 +391,9 @@ export class MeetRoomDurableObject implements DurableObject {
     // capacity preset already holds for the person connecting.
     const defaults = roomDefaults(this.snapshot, token, this.env, joinedAt);
     this.snapshot = defaults.state;
-    // The stored token stays as signed; the room grants an assigned room
-    // admin's role per frame, starting with this join.
     const outcome = admitOrHold(
       this.snapshot,
-      withMeetRoomAdmin(this.snapshot, token),
+      token,
       joinedAt,
       meetClassFeatures(this.env)
     );

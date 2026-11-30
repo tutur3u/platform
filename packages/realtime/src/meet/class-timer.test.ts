@@ -150,6 +150,8 @@ describe('class timer', () => {
     const speaker = token({ role: 'speaker' });
     let state = admitOrHold(createMeetRoomSnapshot(), host, NOW).state;
     state = admitOrHold(state, cohost, NOW).state;
+    // The creator made them a room admin; the class service checks the grant.
+    state = { ...state, roomAdmins: [COHOST_ID] };
 
     const socket = applyMeetRoomCommand(state, {
       message: {

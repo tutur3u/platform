@@ -206,6 +206,7 @@ export {
   canMeetRealtimeControlRecording,
   clampMeetMedia,
   isMeetMediaLocked,
+  isMeetScreenLockedByCamera,
   MEET_MEDIA_CONTROLS,
   meetTrackKind,
   canMeetRealtimeManageParticipants,

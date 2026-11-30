@@ -1,3 +1,4 @@
+import { isMeetRoomAdminGranted, MEET_CLASS_COHOST_SCOPE } from './room-admins';
 import { takeSnapshotActorLimit } from './actor-rate-limit';
 import {
   closeAttendanceWhenCollectionStops,
@@ -161,7 +162,12 @@ export function applyMeetClassService(
       {
         userId: claims.actorUserId ?? '',
         role: claims.actorRole === 'host' ? 'host' : 'speaker',
-        scopes: claims.actorRole === 'cohost' ? ['class:cohost'] : [],
+        // A co-host claim holds only while the room still grants the role.
+        scopes:
+          claims.actorRole === 'cohost' &&
+          isMeetRoomAdminGranted(gate.snapshot, claims.actorUserId)
+            ? [MEET_CLASS_COHOST_SCOPE]
+            : [],
       },
       now
     );

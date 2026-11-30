@@ -239,25 +239,38 @@ root invokes its preload and redirects to the monorepo test suite instead.
   room accepts the `participant.roomAdmin` command only from the host,
   refuses guests and people outside the workspace as targets, and keeps the
   list in the room's stored state for that meeting, keyed by account. Room
-  admins show a **Room admin** label in the roster.
+  admins show a **Room admin** label in the roster. The creator can also
+  remove a stored grant by its key while its holder is offline. Event rooms
+  refuse the command and keep their record's co-hosts.
 - Enforcement: `isMeetRoomAdmin` in `packages/realtime/src/meet/room-admins.ts`
   is the only room-admin rule. The room adds the room-admin scope to a listed
   person's token per socket frame and per room-service call
-  (`withMeetRoomAdmin`), so removal applies at once. A join token never
+  (`withMeetRoomAdmin`), so removal applies at once. Outside event rooms a
+  signed room-admin scope counts only while the account is on the room's
+  list, so tokens minted earlier or by the Meet API grant nothing after a
+  removal, and the class service checks the same list. A join token never
   carries an assigned role. The Meet API asks the room
-  (`room.admin.status`) and fails closed.
+  (`room.admin.status`) and fails closed. Guests, including signed-in people
+  the token marks as guests, are never room admins.
 - Media locks: locking microphones, cameras or screen sharing binds
   participants and guests only. The host and room admins keep their media, and
   their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock
   settings note "Hosts and admins are not affected". When a room admin is
   removed, any media a lock forbids is muted and its tracks are closed.
+- Screen video under a camera lock: the room cannot tell camera video from
+  screen video, or a microphone from screen audio, so for participants a
+  camera lock also locks screen video and a microphone lock also locks screen
+  audio. This is an intentional exception: otherwise camera video declared as
+  a screen share would pass a camera lock. The screen share control explains
+  "Camera is locked by the host, so screen video is locked too". Locking
+  screen sharing alone does not lock cameras.
 - Exceptions: an event room's `co_host_ids` are its room admins. Managing
   participants (admitting, muting, removing) is not a room-admin grant. The Web
   meetings API that renames from a meetings list still allows workspace admins,
   because it manages the stored meeting rather than a live room.
 
-Regression coverage: `room-admins.test.ts` and `room-media-lock-admins.test.ts`
-under `packages/realtime/src/meet`, `class-role.test.ts` under
+Regression coverage: `room-admins.test.ts`, `room-admins-security.test.ts`
+and `room-media-lock-admins.test.ts` under `packages/realtime/src/meet`, `class-role.test.ts` under
 `packages/meet-core/src/features/call/server`, and
 `call-state-media-locks.test.ts` under `packages/meet-core/src/features/call/lib`.
 

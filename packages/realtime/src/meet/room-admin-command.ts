@@ -17,19 +17,42 @@ import { denied, outcome } from './room-outcome';
 export function applyRoomAdminCommand(
   state: MeetRoomSnapshot,
   token: MeetRealtimeTokenPayload,
-  message: { userId: string; admin: boolean; requestId?: string },
+  message: {
+    userId?: string;
+    key?: string;
+    admin: boolean;
+    requestId?: string;
+  },
   now: string
 ): MeetRoomOutcome {
-  const { requestId, userId, admin } = message;
-  if (token.role !== 'host' || token.guest || !state.presence[token.userId])
+  const { requestId, admin } = message;
+  // Event rooms take their co-hosts from the room record (`co_host_ids`).
+  if (
+    token.role !== 'host' ||
+    token.guest ||
+    token.eventRoom ||
+    !state.presence[token.userId]
+  )
     return denied(state, 'permission_denied', requestId);
-  const person = state.presence[userId];
-  if (!person) return denied(state, 'participant_not_found', requestId);
-  if (person.role === 'host' || person.guest || person.external)
+  const person = message.userId ? state.presence[message.userId] : undefined;
+  // A stored grant can be revoked by its key while its holder is offline.
+  const key = person
+    ? meetRoomAdminKey(person)
+    : !admin && message.key && state.roomAdmins?.includes(message.key)
+      ? message.key
+      : undefined;
+  if (!key) return denied(state, 'participant_not_found', requestId);
+  if (
+    person &&
+    (person.role === 'host' ||
+      person.guest ||
+      person.external ||
+      person.participantKind === 'guest')
+  )
     return denied(state, 'permission_denied', requestId);
-  const key = meetRoomAdminKey(person);
   const listed = state.roomAdmins?.includes(key) ?? false;
-  if (listed === admin && !!person.roomAdmin === admin) return outcome(state);
+  if (listed === admin && (!person || !!person.roomAdmin === admin))
+    return outcome(state);
   if (!admin && !listed) return denied(state, 'permission_denied', requestId);
   const roomAdmins = admin
     ? [...(state.roomAdmins ?? []), key]
@@ -46,7 +69,8 @@ export function applyRoomAdminCommand(
   const event = {
     type: 'participant.roomAdmin' as const,
     by: token.userId,
-    userId,
+    ...(person ? { userId: person.userId } : {}),
+    key,
     admin,
     ...(requestId ? { requestId } : {}),
   };

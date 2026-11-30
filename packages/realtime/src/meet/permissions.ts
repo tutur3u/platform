@@ -138,23 +138,56 @@ type MediaParticipant = Pick<
   scopes?: readonly string[];
 };
 
-export function isMeetMediaLocked(
+/**
+ * The room cannot tell camera video from screen video, or a microphone from
+ * screen audio, so a camera lock also binds screen video and a microphone
+ * lock also binds screen audio. Otherwise camera video declared as a screen
+ * would slip past a camera lock.
+ */
+const STRICTER_LOCK: Partial<
+  Record<MeetRealtimeTrackKind, MeetRealtimeTrackKind>
+> = { screen: 'video', screen_audio: 'audio' };
+
+function isMeetMediaKindLocked(
   settings: MeetRoomSettings | undefined,
   participant: MediaParticipant,
   kind: MeetRealtimeTrackKind
 ) {
-  if (participant.role === 'viewer') return true;
   const { lock, override } = MEET_MEDIA_CONTROLS[kind];
   return (
     !!settings?.[lock] &&
-    // Locks bind participants only; room admins keep their media.
-    !isMeetRoomAdmin(participant) &&
     !(
       settings.mediaOverrides?.[participant.userId]?.[override] ??
       (participant.accountId
         ? settings.mediaOverrides?.[participant.accountId]?.[override]
         : undefined)
     )
+  );
+}
+
+export function isMeetMediaLocked(
+  settings: MeetRoomSettings | undefined,
+  participant: MediaParticipant,
+  kind: MeetRealtimeTrackKind
+) {
+  if (participant.role === 'viewer') return true;
+  // Locks bind participants only; room admins keep their media.
+  if (isMeetRoomAdmin(participant)) return false;
+  const stricter = STRICTER_LOCK[kind];
+  return (
+    isMeetMediaKindLocked(settings, participant, kind) ||
+    (!!stricter && isMeetMediaKindLocked(settings, participant, stricter))
+  );
+}
+
+/** Screen sharing is locked only because cameras or microphones are. */
+export function isMeetScreenLockedByCamera(
+  settings: MeetRoomSettings | undefined,
+  participant: MediaParticipant
+) {
+  return (
+    isMeetMediaLocked(settings, participant, 'screen') &&
+    !isMeetMediaKindLocked(settings, participant, 'screen')
   );
 }
 

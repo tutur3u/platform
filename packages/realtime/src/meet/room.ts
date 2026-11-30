@@ -206,6 +206,9 @@ export function createMeetPresence(
       ? { canManageParticipants: true }
       : {}),
     ...meetRoomAdminFlag(token),
+    ...(token.participantKind === 'guest'
+      ? { participantKind: 'guest' as const }
+      : {}),
     ...(token.guest ? { guest: true as const } : {}),
     ...(isMeetExternalParticipant(token) ? { external: true as const } : {}),
     accountId: token.accountId,

@@ -12,6 +12,8 @@ export const largeRoomLabels = {
     mic_locked_hint: 'The host has locked microphones',
     camera_locked_hint: 'The host has locked cameras',
     screen_locked_hint: 'The host has locked screen sharing',
+    screen_locked_by_camera_hint:
+      'Camera is locked by the host, so screen video is locked too',
     media_lock_exempt: 'Exempt (host)',
     media_locks_exempt_hint: 'Hosts and admins are not affected',
     allow_mic: 'Allow microphone',
@@ -44,6 +46,8 @@ export const largeRoomLabels = {
     mic_locked_hint: 'Người chủ trì đã khóa micrô',
     camera_locked_hint: 'Người chủ trì đã khóa camera',
     screen_locked_hint: 'Người chủ trì đã khóa chia sẻ màn hình',
+    screen_locked_by_camera_hint:
+      'Người chủ trì đã khóa camera nên video chia sẻ màn hình cũng bị khóa',
     media_lock_exempt: 'Được miễn (quản trị)',
     media_locks_exempt_hint: 'Không áp dụng cho người chủ trì và quản trị viên',
     allow_mic: 'Cho phép bật micrô',

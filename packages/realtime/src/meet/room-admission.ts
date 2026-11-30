@@ -388,7 +388,12 @@ function decideParticipant(
     pending.participantKind ?? (pending.guest ? 'guest' : 'member');
   const person: MeetRealtimePresence = {
     ...(pending.canManageParticipants ? { canManageParticipants: true } : {}),
-    ...(pending.roomAdmin ? { roomAdmin: true as const } : {}),
+    ...(pending.roomAdmin && pending.participantKind !== 'guest'
+      ? { roomAdmin: true as const }
+      : {}),
+    ...(pending.participantKind === 'guest'
+      ? { participantKind: 'guest' as const }
+      : {}),
     ...(pending.guest ? { guest: true as const } : {}),
     ...(pending.external ? { external: true as const } : {}),
     accountId: pending.accountId,
