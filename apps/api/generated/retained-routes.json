@@ -3700,6 +3700,36 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/ai-provider-keys/{provider}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai-provider-keys/[provider]/route.ts",
+    "sourceSha256": "f829b7db43b2cebf6363a036184537436f24a29390d78d5a60a2d04c03f9029d",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/ai-provider-keys/{provider}/test",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai-provider-keys/[provider]/test/route.ts",
+    "sourceSha256": "f0729ca626111a460c1e7e97f931c374a34cd0195b273097139f29343de72d3c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/ai-provider-keys",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai-provider-keys/route.ts",
+    "sourceSha256": "ae3742bedafa7009bc4d8b85a32608732f8033110fe316bda80dcde4d772d5bf",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/ai/credits",
     "sideEffects": "unknown",
     "shadow": "never",

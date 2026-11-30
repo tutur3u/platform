@@ -135,6 +135,7 @@ export interface AiFallbackOptions {
   feature: AiFeatureKey;
   payerWsId: string;
   userId?: string;
+  workspaceKeys?: boolean;
   /** Default 2. */
   maxCandidates?: number;
   /**
@@ -177,6 +178,7 @@ export interface AiFallbackResult<T> {
     billing: AiCredential['billing'];
   };
   attempts: AiAttemptRecord[];
+  workspaceKeyIssue?: AiProviderRefusal;
 }
 
 export async function runWithAiFallback<T>(
@@ -193,6 +195,7 @@ export async function runWithAiFallback<T>(
     ((request) => resolveAiCredential(request, options.brokerPolicy));
   const log = options.log ?? defaultLog;
   const attempts: AiAttemptRecord[] = [];
+  let workspaceKeyIssue: AiProviderRefusal | undefined;
   let lastRefusal: AiProviderRefusal | undefined;
   let lastFailure: unknown;
 
@@ -208,9 +211,12 @@ export async function runWithAiFallback<T>(
       payerWsId: options.payerWsId,
       provider: candidate.provider,
       userId: options.userId,
+      ...(options.workspaceKeys === true ? { workspaceKeys: true } : {}),
     });
     if (!credential.ok) {
       lastRefusal = credential.refusal;
+      if (lastRefusal.code === 'provider_key_invalid')
+        workspaceKeyIssue ??= lastRefusal;
       record({
         ...candidate,
         keyRef: null,
@@ -220,6 +226,7 @@ export async function runWithAiFallback<T>(
       });
       continue;
     }
+    workspaceKeyIssue ??= credential.workspaceKeyIssue;
     const index = attempts.length;
     try {
       const result = await attempt({
@@ -237,6 +244,7 @@ export async function runWithAiFallback<T>(
       return {
         attempts,
         result,
+        ...(workspaceKeyIssue ? { workspaceKeyIssue } : {}),
         used: {
           billing: credential.billing,
           keyRef: credential.keyRef,

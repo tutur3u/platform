@@ -5,10 +5,12 @@ updatedAt: "2026-11-30"
 audience: developers
 ---
 
-**Status:** `@tuturuuu/ai/routing` resolves metered platform credentials
-through `tuturuuu-workspace-secrets`. Meet requires a broker. Web chat keeps
-its existing environment-key deployment until the provider-key rollout
-provisions the WebSecrets binding.
+**Status:** `@tuturuuu/ai/routing` resolves credentials through
+`tuturuuu-workspace-secrets`. The workspace-key layer requires both
+`AI_BYOK_ENABLED=true` and a caller that opts into its metering with
+`workspaceKeys: true`. Meet and shared Web chat use credits. See
+[Per-workspace AI provider keys](/platform/features/workspace-ai-provider-keys)
+for storage, administration and release prerequisites.
 
 ## Credential resolution
 
@@ -35,6 +37,8 @@ const { result, used, attempts } = await runWithAiFallback(
 - Pass `providerOptions` to the provider SDK (`createGoogleGenerativeAI`,
   `createOpenAI`, `createAnthropic`). For brokered sources `apiKey` is a
   placeholder; the broker adds the real key.
+  A caller that opts into workspace keys may receive `provider_key_invalid`
+  when its workspace's stored key fails.
 - Failures classify as `rate_limited`, `auth`, `unavailable`, or `fatal`.
   Non-fatal failures allow fallback only before output and when
   `isRetryEligible` returns true. In the example, `confirmedUnusedReceipt`
@@ -53,10 +57,11 @@ const { result, used, attempts } = await runWithAiFallback(
 - Meet passes `required`. A missing or malformed broker, failed resolution
   or unknown registry state refuses the request. It uses an environment key
   only if a configured broker affirmatively reports `unmanaged`.
-- Web Mira and Rewise pass `legacy-env`. A deployment with no binding can use
-  an environment key. If the binding is present, Web also requires an
-  affirmative `unmanaged` result before it uses that key. A malformed or failed
-  binding refuses the request.
+- With workspace keys disabled, Web Mira and Rewise use `legacy-env` without
+  sharing the key management binding, so chat uses its existing environment
+  credential. With the flag enabled, Web passes `required` and its broker
+  binding. The environment key then requires affirmative `unmanaged`.
+  Chat pays credits until its billing supports workspace-key requests.
 
 ## Today
 

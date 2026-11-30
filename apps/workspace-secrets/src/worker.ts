@@ -7,8 +7,22 @@
  * allowlist in ./policy.ts.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { AiProviderResolveInput } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import { brokerFetch, resolveAiProvider } from './ai-provider/broker';
+import type {
+  AiProviderKeyRevokeInput,
+  AiProviderKeySaveInput,
+  AiProviderKeyTestInput,
+  AiProviderResolveInput,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import {
+  brokerFetch,
+  byokEnabled,
+  resolveAiProvider,
+} from './ai-provider/broker';
+import {
+  revokeWorkspaceAiProviderKey,
+  saveWorkspaceAiProviderKey,
+  testWorkspaceAiProviderKey,
+} from './ai-provider/manage';
 import { createDb, type DbEnv } from './db';
 import type { KekEnv } from './kek';
 import {
@@ -33,7 +47,12 @@ import {
   type RevealInput,
 } from './service';
 
-export type Env = DbEnv & KekEnv & RegistryEnv;
+export type Env = DbEnv &
+  KekEnv &
+  RegistryEnv & {
+    /** Exactly `true` turns on workspace provider keys (BYOK). */
+    AI_BYOK_ENABLED?: string;
+  };
 
 function deps(env: Env) {
   return { db: createDb(env), env };
@@ -60,17 +79,39 @@ abstract class CallerEntrypoint extends WorkerEntrypoint<Env> {
 
   /** Which credential would serve a request; metadata only. */
   resolveAiProvider(input: AiProviderResolveInput) {
-    return resolveAiProvider({ env: this.env }, this.caller, input);
+    return resolveAiProvider(deps(this.env), this.caller, input);
   }
 
   /** Forwards one provider request with the resolved key added here. */
   override fetch(request: Request) {
-    return brokerFetch({ env: this.env }, this.caller, request);
+    return brokerFetch(deps(this.env), this.caller, request);
   }
 }
 
+const byokRefused = { status: 'forbidden' } as const;
+
 export class WebSecrets extends CallerEntrypoint {
   protected readonly caller = 'web' as const;
+
+  // Workspace provider keys: only the web BYOK handlers, which check the
+  // workspace's manage_workspace_secrets permission, hold this binding.
+  saveAiProviderKey(input: AiProviderKeySaveInput) {
+    if (!byokEnabled(this.env)) return byokRefused;
+    return saveWorkspaceAiProviderKey(deps(this.env), input);
+  }
+
+  testAiProviderKey(input: AiProviderKeyTestInput) {
+    if (!byokEnabled(this.env)) return byokRefused;
+    return testWorkspaceAiProviderKey(deps(this.env), input);
+  }
+
+  revokeAiProviderKey(input: AiProviderKeyRevokeInput) {
+    // Revoking stays available with BYOK off, so keys can always be removed.
+    return revokeWorkspaceAiProviderKey(deps(this.env), {
+      ...input,
+      actorKind: 'user',
+    });
+  }
 }
 
 export class MeetSecrets extends CallerEntrypoint {
@@ -79,6 +120,14 @@ export class MeetSecrets extends CallerEntrypoint {
 
 export class AdminSecrets extends CallerEntrypoint {
   protected readonly caller = 'admin' as const;
+
+  /** Operator revocation for abuse; never reads or replaces a key. */
+  revokeAiProviderKey(input: AiProviderKeyRevokeInput) {
+    return revokeWorkspaceAiProviderKey(deps(this.env), {
+      ...input,
+      actorKind: 'operator',
+    });
+  }
 }
 
 export class StorageSecrets extends CallerEntrypoint {

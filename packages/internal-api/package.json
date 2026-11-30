@@ -26,6 +26,11 @@
     "type-check": "tsc --project tsconfig.typecheck.json"
   },
   "exports": {
+    "./ai-provider-keys": {
+      "types": "./dist/ai-provider-keys.d.ts",
+      "import": "./dist/ai-provider-keys.js",
+      "require": "./dist/ai-provider-keys.js"
+    },
     "./office": {
       "types": "./dist/office.d.ts",
       "import": "./dist/office.js",

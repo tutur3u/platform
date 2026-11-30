@@ -71,6 +71,10 @@ export default defineConfig({
           id: runtimeDatabase!,
         }),
       PLATFORM_PROVIDER_ENVIRONMENT: bindings.text(environment ?? ''),
+      // Workspace provider keys (BYOK) serve requests only when exactly `true`.
+      AI_BYOK_ENABLED: bindings.text(
+        process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false'
+      ),
       PLATFORM_PROVIDER_FINGERPRINT_KEY:
         Boolean(adminDatabase) && bindings.secret(),
       SUPABASE_URL: bindings.secret(),

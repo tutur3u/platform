@@ -15,6 +15,7 @@ const t = Object.assign((key: string) => key, {
 
 const baseAvailability: SettingsDialogAvailability = {
   allowWorkspaceBasicsEdit: false,
+  canAccessAiProviderKeys: false,
   canAccessApiKeys: false,
   canAccessDomains: false,
   canAccessInquiries: false,
@@ -65,6 +66,7 @@ describe('settings dialog nav items', () => {
     expect(names).not.toContain('integrations');
     expect(names).not.toContain('api_keys');
     expect(names).not.toContain('secrets');
+    expect(names).not.toContain('ai_provider_keys');
     expect(names).not.toContain('migrations');
     expect(names).not.toContain('platform_roles');
     expect(names).not.toContain('internal_projects');
@@ -76,6 +78,7 @@ describe('settings dialog nav items', () => {
     const names = namesFor(
       {
         ...baseAvailability,
+        canAccessAiProviderKeys: true,
         canAccessApiKeys: true,
         canAccessInquiries: true,
         canAccessIntegrations: true,
@@ -102,6 +105,7 @@ describe('settings dialog nav items', () => {
     expect(names).toContain('integrations');
     expect(names).toContain('api_keys');
     expect(names).toContain('secrets');
+    expect(names).toContain('ai_provider_keys');
     expect(names).not.toContain('migrations');
     expect(names).toContain('inquiries');
     expect(names).not.toContain('platform_roles');

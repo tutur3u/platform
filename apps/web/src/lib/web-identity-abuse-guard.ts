@@ -1,4 +1,5 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
+import type { AiProviderBrokerPolicy } from '@tuturuuu/ai/routing/resolve';
 import { configureAiProviderBroker } from '@tuturuuu/ai/routing/runtime';
 import type { AbuseGuardBinding } from '@tuturuuu/utils/abuse-guard/client';
 import { configureAbuseGuardRuntime } from '@tuturuuu/utils/abuse-guard/select';
@@ -31,6 +32,10 @@ export function isAbuseGuardWorkerService(
   );
 }
 
+export function webAiProviderBrokerPolicy(): AiProviderBrokerPolicy {
+  return process.env.AI_BYOK_ENABLED === 'true' ? 'required' : 'legacy-env';
+}
+
 /** Reads the broker for a Web request without treating an unreadable binding as absent. */
 export function resolveWebAiProviderBroker(): unknown {
   if (!isAbuseGuardWorkerService()) return undefined;
@@ -39,6 +44,13 @@ export function resolveWebAiProviderBroker(): unknown {
   } catch {
     return {};
   }
+}
+
+/** Key administration may bind WebSecrets while shared chat stays on legacy credentials. */
+export function resolveWebChatAiProviderBroker(): unknown {
+  return webAiProviderBrokerPolicy() === 'required'
+    ? resolveWebAiProviderBroker()
+    : null;
 }
 
 /**
@@ -52,7 +64,11 @@ export function configureWebIdentityAbuseGuard() {
 
   const { env } = getCloudflareContext();
   configureWorkspaceSecretsRuntime(env.WORKSPACE_SECRETS ?? null);
-  configureAiProviderBroker(env.WORKSPACE_SECRETS ?? null);
+  configureAiProviderBroker(
+    webAiProviderBrokerPolicy() === 'required'
+      ? (env.WORKSPACE_SECRETS ?? null)
+      : null
+  );
   configureAbuseGuardRuntime(
     env.ABUSE_GUARD
       ? {

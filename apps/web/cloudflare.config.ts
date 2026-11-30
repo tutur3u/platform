@@ -81,6 +81,18 @@ export default defineConfig({
       CRON_CONTROL:
         (!family || family === 'api-core') &&
         bindings.worker({ worker: 'tuturuuu-cron-control' }),
+      // Key administration and the broker used by Web shared chat.
+      WORKSPACE_SECRETS:
+        (!family || family === 'api-core') &&
+        bindings.worker({
+          worker: 'tuturuuu-workspace-secrets',
+          exportName: 'WebSecrets',
+        }),
+      // Workspace AI provider keys (BYOK) settings; the secrets Worker has
+      // its own flag and refuses BYOK while that one is off.
+      AI_BYOK_ENABLED: bindings.text(
+        process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false'
+      ),
       ADMIN_AI_PROVIDERS_ENABLED: bindings.text(
         process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true' ? 'true' : 'false'
       ),

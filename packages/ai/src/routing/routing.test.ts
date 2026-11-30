@@ -213,6 +213,105 @@ describe('resolveAiCredential', () => {
     }
   );
 
+  it('opts into workspace billing without changing the platform credit path', async () => {
+    const { binding, fetch } = broker({
+      platform: { keyRef: 'platform:4', state: 'active' },
+      workspace: {
+        allowPlatformFallback: true,
+        keyRef: 'fixture:2',
+        status: 'active',
+      },
+    });
+    const feature = 'chat' as const;
+    const deps = { broker: binding };
+    await expect(
+      resolveAiCredential({ ...request, feature }, 'required', deps)
+    ).resolves.toMatchObject({ billing: 'credits', source: 'platform' });
+    const run = await runWithAiFallback(
+      [{ provider: 'google', modelId: 'google/gemini' }],
+      {
+        brokerPolicy: 'required',
+        feature,
+        payerWsId: WS,
+        workspaceKeys: true,
+        outputStarted: () => false,
+        resolve: (input) => resolveAiCredential(input, 'required', deps),
+        log: () => {},
+      },
+      async ({ credential }) => {
+        await credential.providerOptions.fetch?.(
+          'https://generativelanguage.googleapis.com/v1beta/models/m:generateContent',
+          { body: '{}', method: 'POST' }
+        );
+        return 'answer';
+      }
+    );
+    expect(run).toMatchObject({
+      result: 'answer',
+      used: { billing: 'byok', source: 'workspace', keyRef: 'fixture:2' },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]?.[0].headers.get(AI_BROKER_HEADERS.source)).toBe(
+      'workspace'
+    );
+    expect(fetch.mock.calls[0]?.[0].headers.get(AI_BROKER_HEADERS.wsId)).toBe(
+      WS
+    );
+    expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps strict resolution closed with BYOK opted in when the registry is unavailable', async () => {
+    const { binding } = broker({
+      platform: { state: 'unavailable' },
+      workspace: {
+        allowPlatformFallback: true,
+        keyRef: 'fixture:2',
+        status: 'active',
+      },
+    });
+    await expect(
+      resolveAiCredential({ ...request, workspaceKeys: true }, 'required', {
+        broker: binding,
+        environmentKey: () => 'env',
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      refusal: { code: 'provider_not_configured' },
+    });
+  });
+
+  it.each([true, false])(
+    'honors the workspace platform-fallback setting when its key is invalid (%s)',
+    async (allowPlatformFallback) => {
+      const { binding } = broker({
+        platform: { keyRef: 'platform:4', state: 'active' },
+        workspace: {
+          allowPlatformFallback,
+          keyRef: 'fixture:2',
+          status: 'invalid',
+        },
+      });
+      const result = await resolveAiCredential(
+        { ...request, workspaceKeys: true },
+        'required',
+        { broker: binding }
+      );
+      if (allowPlatformFallback) {
+        expect(result).toMatchObject({
+          ok: true,
+          source: 'platform',
+          billing: 'credits',
+          workspaceKeyIssue: { code: 'provider_key_invalid' },
+        });
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          refusal: { code: 'provider_key_invalid' },
+        });
+      }
+    }
+  );
+
   it('caches resolutions briefly per workspace, provider and group', async () => {
     const { binding } = broker({
       platform: { keyRef: 'platform:1', state: 'active' },

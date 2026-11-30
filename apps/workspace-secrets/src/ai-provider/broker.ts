@@ -7,14 +7,18 @@
 import {
   AI_BROKER_HEADERS,
   type AiKeyFeatureGroup,
-  type AiProvider,
   type AiProviderResolution,
   type AiProviderResolveInput,
   isAiKeyFeatureGroup,
   isAiProvider,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import { type Db, DbError } from '../db';
 import type { CallerId } from '../policy';
 import { PlatformCredentialUnavailable } from '../platform-provider/credential-resolver';
+import {
+  type ProviderVerification,
+  verifyProviderCredential,
+} from '../platform-provider/verify';
 import {
   brokerRefusal,
   passThrough,
@@ -24,10 +28,20 @@ import {
 import {
   invalidatePlatform,
   PlatformKeyChanged,
+  REGISTRY_PROVIDER,
   type PlatformEnv,
   resolvePlatform,
   withPlatformKey,
 } from './platform';
+import {
+  admitWorkspaceKeyProbe,
+  markWorkspaceKeyInvalid,
+  readWorkspaceKeyMeta,
+  WorkspaceKeyChanged,
+  withWorkspaceKey,
+  workspaceKeyRef,
+} from './workspace-keys';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** Feature groups each caller may resolve and dispatch for. */
@@ -42,8 +56,14 @@ export const BROKER_GROUPS: Readonly<
 };
 
 export interface BrokerDeps {
-  env: PlatformEnv;
+  db: Db;
+  env: PlatformEnv & { AI_BYOK_ENABLED?: unknown };
   upstream?: typeof fetch;
+  verify?: typeof verifyProviderCredential;
+}
+
+export function byokEnabled(env: { AI_BYOK_ENABLED?: unknown }) {
+  return env.AI_BYOK_ENABLED === 'true';
 }
 
 function allowed(caller: CallerId, group: AiKeyFeatureGroup) {
@@ -68,9 +88,35 @@ export async function resolveAiProvider(
   }
   if (!allowed(caller, input.group)) return { status: 'forbidden' };
   try {
+    const [meta, platform] = await Promise.all([
+      input.workspaceKeys === true && byokEnabled(deps.env)
+        ? readWorkspaceKeyMeta(deps.db, input.wsId, input.provider).catch(
+            (error: unknown) => {
+              if (
+                error instanceof DbError &&
+                error.code === 'db_schema_missing'
+              )
+                return null;
+              throw error;
+            }
+          )
+        : Promise.resolve(null),
+      resolvePlatform(deps.env, input.provider),
+    ]);
     return {
       resolution: {
-        platform: await resolvePlatform(deps.env, input.provider),
+        platform,
+        ...(input.workspaceKeys === true
+          ? {
+              workspace: meta?.groups.includes(input.group)
+                ? {
+                    allowPlatformFallback: meta.allowPlatformFallback,
+                    keyRef: workspaceKeyRef(meta),
+                    status: meta.status,
+                  }
+                : null,
+            }
+          : {}),
       },
       status: 'ok',
     };
@@ -84,6 +130,20 @@ function isAuthFailure(status: number) {
   return status === 401 || status === 403;
 }
 
+/**
+ * A 401 means the key was refused. A 403 can also mean a region, model or
+ * resource the key may not use, so it marks the key invalid only when a
+ * fresh read-only check with the same key fails too.
+ */
+async function keyRefused(
+  status: number,
+  recheck: () => Promise<ProviderVerification>
+) {
+  if (status === 401) return true;
+  if (status !== 403) return false;
+  return (await recheck().catch(() => 'unavailable' as const)) === 'rejected';
+}
+
 /** Forwards one provider request with the key the caller resolved. */
 export async function brokerFetch(
   deps: BrokerDeps,
@@ -95,6 +155,7 @@ export async function brokerFetch(
   const group = header(AI_BROKER_HEADERS.group);
   const source = header(AI_BROKER_HEADERS.source);
   const keyRef = header(AI_BROKER_HEADERS.keyRef);
+  const wsId = header(AI_BROKER_HEADERS.wsId);
   if (!isAiProvider(provider) || !isAiKeyFeatureGroup(group) || !keyRef) {
     return brokerRefusal('invalid_request', 400);
   }
@@ -117,13 +178,49 @@ export async function brokerFetch(
         invalidatePlatform(deps.env, provider);
       return passThrough(response);
     }
+    if (source === 'workspace' && byokEnabled(deps.env) && UUID.test(wsId)) {
+      let refused = false;
+      const response = await withWorkspaceKey(
+        deps,
+        { group, keyRef, provider, wsId },
+        async (apiKey) => {
+          const answer = await send(apiKey);
+          refused = await keyRefused(answer.status, async () => {
+            const admitted = await admitWorkspaceKeyProbe(deps.db, {
+              keyRef,
+              provider,
+              wsId,
+            });
+            return admitted
+              ? (deps.verify ?? verifyProviderCredential)({
+                  apiKey,
+                  provider: REGISTRY_PROVIDER[provider],
+                })
+              : 'unavailable';
+          });
+          return answer;
+        }
+      );
+      if (refused) {
+        await markWorkspaceKeyInvalid(deps.db, {
+          errorClass: 'auth',
+          keyRef,
+          provider,
+          wsId,
+        }).catch(() => console.error('ai_provider_mark_invalid_failed'));
+      }
+      return passThrough(response);
+    }
     return brokerRefusal('invalid_request', 400);
   } catch (error) {
     if (dispatched) {
       console.error('ai_provider_dispatch_failed', { dispatch: 'uncertain' });
       return brokerRefusal('provider_unavailable', 502, 'uncertain');
     }
-    if (error instanceof PlatformKeyChanged) {
+    if (
+      error instanceof PlatformKeyChanged ||
+      error instanceof WorkspaceKeyChanged
+    ) {
       return brokerRefusal('key_changed', 409);
     }
     if (error instanceof PlatformCredentialUnavailable) {

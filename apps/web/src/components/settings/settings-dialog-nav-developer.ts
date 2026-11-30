@@ -1,4 +1,10 @@
-import { ClipboardList, Compass, Keyboard, Shield } from '@tuturuuu/icons';
+import {
+  ClipboardList,
+  Compass,
+  Keyboard,
+  KeyRound,
+  Shield,
+} from '@tuturuuu/icons';
 import type { SettingsNavGroup } from '@tuturuuu/ui/custom/settings-dialog-shell';
 import type { SettingsNavBuilderParams } from './settings-dialog-nav-types';
 
@@ -13,6 +19,7 @@ export function buildDeveloperSettingsNavGroups({
       availability.canAccessIntegrations ||
       availability.canAccessApiKeys ||
       availability.canAccessSecrets ||
+      availability.canAccessAiProviderKeys ||
       availability.canAccessInquiries
     )
   ) {
@@ -50,6 +57,16 @@ export function buildDeveloperSettingsNavGroups({
                 label: t('workspace-settings-layout.secrets'),
                 icon: Shield,
                 keywords: ['Secrets', 'Environment', 'Credentials'],
+              },
+            ]
+          : []),
+        ...(availability.canAccessAiProviderKeys
+          ? [
+              {
+                name: 'ai_provider_keys',
+                label: t('workspace-settings-layout.ai_provider_keys'),
+                icon: KeyRound,
+                keywords: ['AI', 'BYOK', 'OpenAI', 'Gemini', 'Anthropic'],
               },
             ]
           : []),

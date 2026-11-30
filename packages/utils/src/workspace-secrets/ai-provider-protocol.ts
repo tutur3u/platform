@@ -25,6 +25,11 @@ export const AI_PROVIDER_ORIGINS: Readonly<Record<AiProvider, string>> = {
   openai: 'https://api.openai.com',
 };
 
+/** Reserved workspace secret name holding a workspace's key for a provider. */
+export function workspaceAiProviderSecretName(provider: AiProvider) {
+  return `AI_PROVIDER_KEY:${provider}`;
+}
+
 /**
  * Feature groups a workspace key can serve. Each AI feature key belongs to one
  * group; a workspace enables its key per group.
@@ -39,14 +44,16 @@ export function isAiKeyFeatureGroup(
 }
 
 /**
+ * - `workspace`: the payer workspace's own key (BYOK); no AI credits.
  * - `platform`: the platform's managed default for the provider; AI credits.
  * - `environment`: the caller's own environment key, used while the platform
  *   provider is not yet managed in the registry; AI credits.
  */
-export type AiCredentialSource = 'platform' | 'environment';
+export type AiCredentialSource = 'workspace' | 'platform' | 'environment';
 
 export const AI_PROVIDER_REFUSAL_CODES = [
   'provider_not_configured',
+  'provider_key_invalid',
   'provider_unavailable',
 ] as const;
 export type AiProviderRefusalCode = (typeof AI_PROVIDER_REFUSAL_CODES)[number];
@@ -55,10 +62,17 @@ export interface AiProviderResolveInput {
   wsId: string;
   provider: AiProvider;
   group: AiKeyFeatureGroup;
+  workspaceKeys?: boolean;
 }
 
 /** The platform registry's credential decision, without key material. */
 export interface AiProviderResolution {
+  /** Returned when the caller opts into workspace keys. */
+  workspace?: {
+    keyRef: string;
+    allowPlatformFallback: boolean;
+    status: 'active' | 'invalid';
+  } | null;
   platform:
     | { state: 'active'; keyRef: string }
     | { state: 'unmanaged' }
@@ -105,6 +119,59 @@ export type AiBrokerRefusal =
   | 'forbidden'
   | AiProviderRefusalCode;
 
+export interface AiProviderKeySaveInput {
+  wsId: string;
+  provider: AiProvider;
+  apiKey: string;
+  actorUserId: string;
+  requestId: string;
+}
+
+export type AiProviderKeyErrorClass =
+  | 'auth'
+  | 'quota'
+  | 'rate_limited'
+  | 'unavailable'
+  | 'unknown';
+
+export type AiProviderKeySaveResult =
+  | { status: 'ok'; last4: string; keyRef: string }
+  | { status: 'key_rejected'; errorClass: AiProviderKeyErrorClass }
+  | { status: 'rate_limited' }
+  | { status: 'provider_unavailable' }
+  | { status: 'invalid' }
+  | { status: 'forbidden' }
+  | { status: 'unavailable' };
+
+export interface AiProviderKeyTestInput {
+  wsId: string;
+  provider: AiProvider;
+  actorUserId: string;
+}
+
+export type AiProviderKeyTestResult =
+  | { status: 'ok'; latencyMs: number }
+  | { status: 'failed'; errorClass: AiProviderKeyErrorClass; latencyMs: number }
+  | { status: 'not_found' }
+  | { status: 'rate_limited' }
+  | { status: 'invalid' }
+  | { status: 'forbidden' }
+  | { status: 'unavailable' };
+
+export interface AiProviderKeyRevokeInput {
+  wsId: string;
+  provider: AiProvider;
+  actorUserId: string;
+  actorKind: 'user' | 'operator';
+}
+
+export type AiProviderKeyRevokeResult =
+  | { status: 'ok' }
+  | { status: 'not_found' }
+  | { status: 'invalid' }
+  | { status: 'forbidden' }
+  | { status: 'unavailable' };
+
 /** The broker methods on a caller's service binding. */
 export interface AiProviderBrokerBinding {
   resolveAiProvider(
@@ -114,4 +181,17 @@ export interface AiProviderBrokerBinding {
     | { status: 'invalid' | 'forbidden' | 'unavailable' }
   >;
   fetch(request: Request): Promise<Response>;
+}
+
+/** The BYOK management methods, bound only for the web BYOK handlers. */
+export interface AiProviderKeyAdminBinding {
+  saveAiProviderKey(
+    input: AiProviderKeySaveInput
+  ): Promise<AiProviderKeySaveResult>;
+  testAiProviderKey(
+    input: AiProviderKeyTestInput
+  ): Promise<AiProviderKeyTestResult>;
+  revokeAiProviderKey(
+    input: AiProviderKeyRevokeInput
+  ): Promise<AiProviderKeyRevokeResult>;
 }

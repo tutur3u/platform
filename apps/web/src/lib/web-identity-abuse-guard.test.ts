@@ -1,7 +1,10 @@
+import { resolveAiCredential } from '@tuturuuu/ai/routing/resolve';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isAbuseGuardWorkerService,
   resolveWebAiProviderBroker,
+  resolveWebChatAiProviderBroker,
+  webAiProviderBrokerPolicy,
 } from './web-identity-abuse-guard';
 
 const context = vi.hoisted(() => vi.fn());
@@ -46,4 +49,56 @@ describe('resolveWebAiProviderBroker', () => {
     });
     expect(resolveWebAiProviderBroker()).toEqual({});
   });
+});
+
+describe('webAiProviderBrokerPolicy', () => {
+  it.each([
+    [undefined, 'legacy-env'],
+    ['false', 'legacy-env'],
+    ['true', 'required'],
+  ] as const)(
+    'selects the explicit policy for the Web flag %s',
+    (flag, policy) => {
+      vi.stubEnv('AI_BYOK_ENABLED', flag);
+      expect(webAiProviderBrokerPolicy()).toBe(policy);
+    }
+  );
+});
+
+describe('Web chat credential routing', () => {
+  it.each(['false', 'true'])(
+    'uses the declared flag %s even when the key management binding fails',
+    async (flag) => {
+      vi.stubEnv('TUTURUUU_SERVICE_NAME', 'web-vinext-api-core');
+      vi.stubEnv('AI_BYOK_ENABLED', flag);
+      const resolveAiProvider = vi
+        .fn()
+        .mockRejectedValue(new Error('broker unavailable'));
+      context.mockReturnValue({
+        env: { WORKSPACE_SECRETS: { fetch: vi.fn(), resolveAiProvider } },
+      });
+      const result = await resolveAiCredential(
+        { feature: 'mira_chat', payerWsId: 'workspace', provider: 'google' },
+        webAiProviderBrokerPolicy(),
+        {
+          broker: resolveWebChatAiProviderBroker(),
+          environmentKey: () => 'fixture',
+        }
+      );
+      if (flag === 'false') {
+        expect(result).toMatchObject({
+          ok: true,
+          source: 'environment',
+          billing: 'credits',
+        });
+        expect(resolveAiProvider).not.toHaveBeenCalled();
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          refusal: { code: 'provider_not_configured' },
+        });
+        expect(resolveAiProvider).toHaveBeenCalledOnce();
+      }
+    }
+  );
 });

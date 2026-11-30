@@ -97,7 +97,7 @@ function failure(error: unknown): Failure {
   return { status: 'unavailable' };
 }
 
-async function sealAndVerify(
+export async function sealAndVerify(
   env: KekEnv,
   binding: WorkspaceSecretBinding,
   sourceRev: number,

@@ -13,7 +13,11 @@ export interface DbEnv {
 
 export class DbError extends Error {
   constructor(
-    readonly code: 'db_config' | 'db_unavailable' | 'db_rejected',
+    readonly code:
+      | 'db_config'
+      | 'db_unavailable'
+      | 'db_rejected'
+      | 'db_schema_missing',
     readonly rpc: string,
     readonly status?: number
   ) {
@@ -23,6 +27,38 @@ export class DbError extends Error {
 }
 
 export const DB_MAX_ATTEMPTS = 3;
+
+const SCHEMA_MISSING_CODES = new Set(['PGRST202', '42P01', '42883']);
+
+async function missingWorkspaceProviderSchema(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  try {
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let body = '';
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 4096) return false;
+      body += decoder.decode(chunk.value, { stream: true });
+    }
+    body += decoder.decode();
+    const payload: unknown = JSON.parse(body);
+    return (
+      !!payload &&
+      typeof payload === 'object' &&
+      'code' in payload &&
+      typeof payload.code === 'string' &&
+      SCHEMA_MISSING_CODES.has(payload.code)
+    );
+  } catch {
+    return false;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -84,8 +120,12 @@ export function createDb(
         continue;
       }
       if (response.ok) return (await response.json()) as T;
-      // Drain without reading the body into an error.
-      await response.body?.cancel();
+      // The provider lookup must tolerate app code preceding its migration.
+      // Only the schema error class escapes the bounded RPC response reader.
+      if (name === 'get_workspace_ai_provider_key') {
+        if (await missingWorkspaceProviderSchema(response))
+          throw new DbError('db_schema_missing', name, response.status);
+      } else await response.body?.cancel();
       if (response.status >= 500 && attempt < DB_MAX_ATTEMPTS) {
         await sleep(50 * attempt);
         continue;

@@ -1,5 +1,7 @@
 'use client';
 
+import { AiProviderKeysPanel } from './ai-provider-keys/ai-provider-keys-panel';
+import { NativePanelFrame } from './settings-dialog-native-panel-utils';
 import {
   WORKSPACE_ADMIN_NATIVE_TABS,
   WorkspaceAdminNativeSettingsPanels,
@@ -14,6 +16,7 @@ interface SettingsDialogNativeRoutePanelsProps {
 
 export const SETTINGS_DIALOG_NATIVE_ROUTE_TABS = new Set([
   ...WORKSPACE_ADMIN_NATIVE_TABS,
+  'ai_provider_keys',
 ]);
 
 export function SettingsDialogNativeRoutePanels({
@@ -22,6 +25,13 @@ export function SettingsDialogNativeRoutePanels({
   wsId,
 }: SettingsDialogNativeRoutePanelsProps) {
   if (!SETTINGS_DIALOG_NATIVE_ROUTE_TABS.has(activeTab)) return null;
+  if (activeTab === 'ai_provider_keys') {
+    return (
+      <NativePanelFrame activeTab={activeTab}>
+        <AiProviderKeysPanel wsId={wsId} />
+      </NativePanelFrame>
+    );
+  }
 
   return (
     <WorkspaceAdminNativeSettingsPanels

@@ -1,4 +1,4 @@
-/** Resolve a metered platform credential or an explicitly unmanaged environment key. */
+/** Resolve a credential for the payer and the caller’s supported billing mode. */
 import {
   AI_BROKER_HEADERS,
   AI_BROKER_REFUSAL_HEADER,
@@ -11,7 +11,7 @@ import {
 import { type AiFeatureKey, aiFeatureGroup } from './features';
 import { getAiProviderBroker } from './runtime';
 
-export type AiProviderFix = 'contact_admin' | 'retry';
+export type AiProviderFix = 'contact_admin' | 'fix_workspace_key' | 'retry';
 
 export interface AiProviderRefusal {
   code: AiProviderRefusalCode;
@@ -25,7 +25,8 @@ export interface AiCredential {
   source: AiCredentialSource;
   /** Non-secret reference to the key that serves the request, for audit. */
   keyRef: string;
-  billing: 'credits';
+  billing: 'credits' | 'byok';
+  workspaceKeyIssue?: AiProviderRefusal;
   /** Pass to the provider SDK: `createOpenAI(providerOptions)`, etc. */
   providerOptions: { apiKey: string; fetch?: typeof fetch };
 }
@@ -40,6 +41,8 @@ export interface AiCredentialRequest {
   payerWsId: string;
   userId?: string;
   provider: AiProvider;
+  /** Opt in only when the caller can meter workspace-key requests. */
+  workspaceKeys?: boolean;
 }
 
 export type AiProviderBrokerPolicy = 'required' | 'legacy-env';
@@ -75,8 +78,13 @@ const cache = new Map<
   }
 >();
 
-function cacheKey(wsId: string, provider: AiProvider, group: string) {
-  return `${wsId}:${provider}:${group}`;
+function cacheKey(
+  wsId: string,
+  provider: AiProvider,
+  group: string,
+  workspaceKeys: boolean
+) {
+  return `${wsId}:${provider}:${group}:${workspaceKeys}`;
 }
 
 /** Drops cached resolutions for a workspace, after a key change it made. */
@@ -106,7 +114,7 @@ export function createBrokeredFetch(
   broker: AiProviderBrokerBinding,
   route: {
     provider: AiProvider;
-    source: 'platform';
+    source: 'platform' | 'workspace';
     keyRef: string;
     wsId: string;
     group: string;
@@ -144,15 +152,21 @@ async function readResolution(
   wsId: string,
   provider: AiProvider,
   group: ReturnType<typeof aiFeatureGroup>,
+  workspaceKeys: boolean,
   now: () => number
 ): Promise<AiProviderResolution | null> {
-  const key = cacheKey(wsId, provider, group);
+  const key = cacheKey(wsId, provider, group, workspaceKeys);
   const cached = cache.get(key);
   if (cached?.broker === broker && now() - cached.at < RESOLUTION_TTL_MS)
     return cached.resolution;
   let result: Awaited<ReturnType<AiProviderBrokerBinding['resolveAiProvider']>>;
   try {
-    result = await broker.resolveAiProvider({ group, provider, wsId });
+    result = await broker.resolveAiProvider({
+      group,
+      provider,
+      wsId,
+      ...(workspaceKeys ? { workspaceKeys: true } : {}),
+    });
   } catch {
     return null;
   }
@@ -191,6 +205,7 @@ export async function resolveAiCredential(
   const unconfigured = () =>
     refusal(provider, 'provider_not_configured', 'contact_admin');
   if (!isBrokerPolicy(brokerPolicy)) return unconfigured();
+  const workspaceKeys = request.workspaceKeys === true;
   const broker =
     deps.broker === undefined ? getAiProviderBroker() : deps.broker;
   const environmentKey = (deps.environmentKey ?? defaultEnvironmentKey)(
@@ -211,7 +226,7 @@ export async function resolveAiCredential(
   // Environment credentials require a truly absent legacy-env binding or a
   // healthy bound broker that affirms unmanaged under either policy.
   if (!isBrokerBinding(broker)) {
-    return brokerPolicy === 'legacy-env' && broker === null
+    return brokerPolicy === 'legacy-env' && broker === null && !workspaceKeys
       ? (environment() ?? unconfigured())
       : unconfigured();
   }
@@ -222,6 +237,7 @@ export async function resolveAiCredential(
     payerWsId,
     provider,
     group,
+    workspaceKeys,
     deps.now ?? Date.now
   );
   if (!resolution) {
@@ -229,37 +245,54 @@ export async function resolveAiCredential(
       ? unconfigured()
       : refusal(provider, 'provider_unavailable', 'retry');
   }
+
   const platform = resolution.platform;
-  if (
-    platform?.state === 'active' &&
-    typeof platform.keyRef === 'string' &&
-    platform.keyRef
-  ) {
-    return {
-      billing: 'credits',
-      keyRef: platform.keyRef,
-      ok: true,
-      provider,
-      providerOptions: {
-        apiKey: BROKERED_API_KEY,
-        fetch: createBrokeredFetch(
-          broker,
-          {
-            feature,
-            group,
-            keyRef: platform.keyRef,
-            provider,
-            source: 'platform',
-            wsId: payerWsId,
-          },
-          () => cache.delete(cacheKey(payerWsId, provider, group))
-        ),
-      },
-      source: 'platform',
-    };
+  const platformKeyRef =
+    platform?.state === 'active' && typeof platform.keyRef === 'string'
+      ? platform.keyRef
+      : undefined;
+  const unmanaged = platform?.state === 'unmanaged';
+  if (!platformKeyRef && !unmanaged) {
+    return brokerPolicy !== 'legacy-env'
+      ? unconfigured()
+      : refusal(provider, 'provider_unavailable', 'retry');
   }
-  if (platform?.state === 'unmanaged') return environment() ?? unconfigured();
-  return brokerPolicy !== 'legacy-env'
-    ? unconfigured()
-    : refusal(provider, 'provider_unavailable', 'retry');
+
+  const brokered = (
+    source: 'workspace' | 'platform',
+    keyRef: string
+  ): AiCredential => ({
+    billing: source === 'workspace' ? 'byok' : 'credits',
+    keyRef,
+    ok: true,
+    provider,
+    providerOptions: {
+      apiKey: BROKERED_API_KEY,
+      fetch: createBrokeredFetch(
+        broker,
+        { feature, group, keyRef, provider, source, wsId: payerWsId },
+        () => cache.delete(cacheKey(payerWsId, provider, group, workspaceKeys))
+      ),
+    },
+    source,
+  });
+  const workspace = workspaceKeys ? resolution.workspace : null;
+  if (workspace?.status === 'active' && workspace.keyRef) {
+    return brokered('workspace', workspace.keyRef);
+  }
+  const workspaceFailure = workspace
+    ? refusal(provider, 'provider_key_invalid', 'fix_workspace_key')
+    : undefined;
+  if (workspaceFailure && !workspace?.allowPlatformFallback)
+    return workspaceFailure;
+
+  const credential = platformKeyRef
+    ? brokered('platform', platformKeyRef)
+    : unmanaged
+      ? environment()
+      : null;
+  if (credential?.ok && workspaceFailure) {
+    return { ...credential, workspaceKeyIssue: workspaceFailure.refusal };
+  }
+  return credential ?? workspaceFailure ?? unconfigured();
 }
