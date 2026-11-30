@@ -1,5 +1,5 @@
 'use client';
-import { ArrowUp, Mic, RefreshCw } from '@tuturuuu/icons';
+import { ArrowUp, Mic } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
@@ -12,7 +12,7 @@ export function PersonalChatComposer({
   onSubmit,
   onTalk,
   locked,
-  retrying,
+  blockedDraft,
   children,
 }: {
   draft: string;
@@ -21,12 +21,11 @@ export function PersonalChatComposer({
   /** Present only while Mira can start listening. */
   onTalk?: () => void;
   locked: boolean;
-  retrying: boolean;
+  blockedDraft: boolean;
   children?: ReactNode;
 }) {
   const t = useTranslations('meet.call');
   const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
-  const liveT = useTranslations('meet.live');
   return (
     <form
       className="space-y-2 px-3 pt-2 pb-3"
@@ -74,14 +73,10 @@ export function PersonalChatComposer({
           type="submit"
           size="icon"
           className="size-9 shrink-0 rounded-full pointer-coarse:size-11"
-          aria-label={retrying ? liveT('retry') : t('send')}
-          disabled={!draft.trim() || locked}
+          aria-label={t('send')}
+          disabled={!draft.trim() || locked || blockedDraft}
         >
-          {retrying ? (
-            <RefreshCw aria-hidden className="size-4" />
-          ) : (
-            <ArrowUp aria-hidden className="size-4" />
-          )}
+          <ArrowUp aria-hidden className="size-4" />
         </Button>
       </div>
     </form>

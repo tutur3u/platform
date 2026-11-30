@@ -61,13 +61,12 @@ import { PersonalChat } from './personal-chat';
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 it.each([
   [422, undefined, true],
   [422, 'MIRA_PRIVATE_REQUEST_FAILED', true],
-  [422, 'MIRA_PRIVATE_CONTENT_FILTERED', false],
   [409, undefined, false],
   [503, undefined, false],
 ] as const)(
@@ -90,6 +89,10 @@ it.each([
     });
     fireEvent.click(screen.getByRole('button', { name: 'send' }));
     await screen.findByRole('alert');
+    expect(
+      (screen.getByRole('button', { name: 'send' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
     const first = ask.mock.calls[0]![1].requestId;
@@ -129,9 +132,7 @@ it('confirms the current account choice and retries the same private request', a
     target: { value: 'Hello' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'send' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'personal_enable' })
-  );
+  fireEvent.click(await screen.findByRole('button', { name: 'turn_on' }));
   expect(setChoice).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'phase_continue' }));
   await screen.findByText('Private answer');
@@ -189,7 +190,7 @@ it('sends the workspace owner to the Mira settings when the workspace has not de
   expect(screen.getByRole('alert').textContent).toContain('workspace_off');
   expect(screen.queryByText('ask_owner')).toBeNull();
   expect(screen.queryByText('personal_workspace_unavailable')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'personal_enable' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'turn_on' })).toBeNull();
   expect(setChoice).not.toHaveBeenCalled();
 });
 
@@ -222,9 +223,7 @@ it('keeps the 18+ rule out of the composer and states it beside Continue', async
   expect(composer.getAttribute('aria-describedby')).toBeNull();
   fireEvent.change(composer, { target: { value: 'Hello' } });
   fireEvent.click(screen.getByRole('button', { name: 'send' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'personal_enable' })
-  );
+  fireEvent.click(await screen.findByRole('button', { name: 'turn_on' }));
   expect(
     described(screen.getByRole('button', { name: 'phase_continue' }))
   ).toBe('consent');

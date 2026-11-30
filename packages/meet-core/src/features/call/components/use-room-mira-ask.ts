@@ -24,7 +24,7 @@ export function useRoomMiraAsk({
   mounted,
 }: {
   meetingId: string;
-  selfUserId: string;
+  selfUserId: string | null;
   scopeRef: RefObject<Parameters<typeof isCurrentAssistantWorkspace>[0]>;
   mounted: RefObject<boolean>;
 }) {

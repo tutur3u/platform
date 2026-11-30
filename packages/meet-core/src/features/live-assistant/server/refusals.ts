@@ -17,6 +17,7 @@ const legacyCodes: Readonly<Record<string, MeetAiRefusal['code']>> = {
   MIRA_WORKSPACE_UNAVAILABLE: Code.TermsRequired,
   [Code.OwnerMustEnable]: Code.OwnerMustEnable,
   [Code.TermsRequired]: Code.TermsRequired,
+  [Code.ModelNotOnPlan]: Code.ModelNotOnPlan,
   [Code.TemporaryErrorRetry]: Code.TemporaryErrorRetry,
   MEET_AI_TERMS_REQUIRED: Code.TermsRequired,
   MIRA_ACCOUNT_UNAVAILABLE: Code.AccountIneligible,

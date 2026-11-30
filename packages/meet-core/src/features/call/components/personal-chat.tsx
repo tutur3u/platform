@@ -58,7 +58,6 @@ export function PersonalChat({
   }) => MiraTutorReference | undefined;
   permissions?: MiraPermissionsProps;
 }) {
-  const t = useTranslations('meet.call');
   const liveT = useTranslations('meet.live');
   const locale = useLocale();
   const v2 = useMeetUxV2() && MEETING_APP === 'meet';
@@ -260,7 +259,7 @@ export function PersonalChat({
       setDraft('');
       return;
     }
-    if (ask.isPending || prepare.isPending) return;
+    if (ask.isPending || prepare.isPending || blockedDraft) return;
     if (v2) prepare.mutate({ action: 'send', confirm: false });
     else ask.mutate(text);
   };
@@ -270,6 +269,7 @@ export function PersonalChat({
       ? ask.error
       : null;
   const refusal = failedRequest ? meetAiRefusalFromError(failedRequest) : null;
+  const blockedDraft = ask.isError && ask.variables === draft.trim();
   const retryFailed = ({ freshRequestId }: { freshRequestId: boolean }) => {
     if (prepare.isError) {
       if (prepare.variables) prepare.mutate(prepare.variables);
@@ -322,7 +322,7 @@ export function PersonalChat({
           prepare.isPending ||
           awaitingConfirmation
         }
-        retrying={ask.isError && ask.variables === draft.trim()}
+        blockedDraft={blockedDraft}
       >
         {refusal && failedRequest && (
           <MeetAiRefusalState

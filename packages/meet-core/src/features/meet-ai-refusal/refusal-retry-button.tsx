@@ -20,12 +20,15 @@ export function RefusalRetryButton({
 }) {
   const t = useTranslations('meet.ai_refusal');
   const [remaining, setRemaining] = useState(Math.ceil(cooldownSeconds));
-  useEffect(() => {
-    if (remaining <= 0) return;
-    const timer = window.setTimeout(() => setRemaining((n) => n - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [remaining]);
   const waiting = remaining > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const deadline = Date.now() + Math.ceil(cooldownSeconds) * 1000;
+    const timer = window.setInterval(() => {
+      setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds, waiting]);
   return (
     <Button
       type="button"
