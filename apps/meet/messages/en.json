@@ -4388,6 +4388,7 @@
       "mira_attendee_ended": "Mira's session in this meeting has ended.",
       "mira_attendee_limit_reached": "Mira reached the room’s answer limit.",
       "mira_attendee_muted": "Mira is muted in this meeting.",
+      "mira_attendee_recovery_unavailable": "Mira is temporarily unavailable as a meeting attendee. Try again shortly.",
       "mira_attendee_request_required": "Ask Mira to join this meeting first.",
       "mira_attendee_stopped": "Mira was stopped in this meeting.",
       "model_not_on_plan_member": "The meeting host's plan doesn't include the selected AI model.",

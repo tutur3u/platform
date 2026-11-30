@@ -3563,7 +3563,9 @@ admission slot after two minutes once its provider dispatch leases expire.
 The Studio run records each provider dispatch before transport and saves
 validated usage once per completed step. The credit expiry sweep settles a
 final receipt or prices complete observed usage. An unresolved billable
-dispatch consumes the hold and an unused reservation is refunded. Settlement uses the existing
+dispatch consumes the hold even if its receipt cannot settle. An unused
+reservation is refunded. Attendee generation is temporarily unavailable
+until the deployment exposes the database recovery capability. Settlement uses the existing
 run ID and cannot publish an answer after the room consent or turn fence closes.
 Coverage: `room-mira-attendee.test.ts` and
 `ai-studio-expired-reservation-cleanup.sql`.

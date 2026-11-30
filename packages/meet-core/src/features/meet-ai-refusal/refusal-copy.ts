@@ -25,6 +25,7 @@ export type RefusalMessageKey =
   | 'mira_attendee_stopped'
   | 'mira_attendee_ended'
   | 'mira_attendee_limit_reached'
+  | 'mira_attendee_recovery_unavailable'
   | 'mira_attendee_request_required'
   | 'provider_key_owner'
   | 'provider_key_member'
@@ -92,6 +93,7 @@ export function refusalPresentation(refusal: MeetAiRefusal): {
         : { key: 'provider_key_member', action: null };
     case 'mira_attendee_request_required':
       return { key: refusal.code, action: 'request_attendee' };
+    case 'mira_attendee_recovery_unavailable':
     case 'temporary_error_retry':
     case 'rate_limited':
     case 'model_unavailable':

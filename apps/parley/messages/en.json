@@ -6188,6 +6188,7 @@
       "mira_attendee_stopped": "Mira was stopped in this meeting.",
       "mira_attendee_ended": "Mira's session in this meeting has ended.",
       "mira_attendee_limit_reached": "Mira reached the room’s answer limit.",
+      "mira_attendee_recovery_unavailable": "Mira is temporarily unavailable as a meeting attendee. Try again shortly.",
       "mira_attendee_request_required": "Ask Mira to join this meeting first.",
       "request_attendee": "Ask Mira to join",
       "provider_key_owner": "This workspace's AI key needs attention.",

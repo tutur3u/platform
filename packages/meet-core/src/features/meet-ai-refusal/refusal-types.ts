@@ -11,6 +11,7 @@ export const MEET_AI_ATTENDEE_REFUSAL_CODES = [
   'mira_attendee_muted',
   'mira_attendee_stopped',
   'mira_attendee_ended',
+  'mira_attendee_recovery_unavailable',
   'mira_attendee_request_required',
 ] as const;
 

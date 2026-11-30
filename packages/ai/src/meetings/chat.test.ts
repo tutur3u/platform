@@ -310,3 +310,19 @@ it('states the room reply language only when the room caller sets one', async ()
   );
   expect(other.system).not.toContain('replyLanguage');
 });
+
+it('gives attendee generation only the clock and room context tools', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate.mockResolvedValue(result());
+  await answerMeetChat([], 900, 'what time is it?', model, context, {
+    audience: 'attendee',
+    allowSearch: true,
+  });
+  const input = mocks.generate.mock.calls[0]![0];
+  expect(Object.keys(input.tools).sort()).toEqual([
+    'get_current_time',
+    'get_meeting_context',
+  ]);
+  expect(input.system).toContain('meeting attendee');
+  expect(input.system).not.toMatch(/google_search|workspace tools/i);
+});

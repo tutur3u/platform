@@ -4388,6 +4388,7 @@
       "mira_attendee_ended": "Phiên của Mira trong cuộc họp này đã kết thúc.",
       "mira_attendee_limit_reached": "Mira đã đạt giới hạn trả lời của phòng.",
       "mira_attendee_muted": "Mira đang bị tắt tiếng trong cuộc họp này.",
+      "mira_attendee_recovery_unavailable": "Mira tạm thời không thể trả lời với vai trò người tham dự. Vui lòng thử lại sau.",
       "mira_attendee_request_required": "Hãy mời Mira tham gia cuộc họp này trước.",
       "mira_attendee_stopped": "Mira đã bị dừng trong cuộc họp này.",
       "model_not_on_plan_member": "Gói của người chủ trì cuộc họp không bao gồm mô hình AI đã chọn.",

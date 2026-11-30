@@ -14,6 +14,7 @@ export const MeetAiRefusalCode = {
   RoomBudgetReached: 'room_budget_reached',
   MiraAttendeeLimitReached: 'mira_attendee_limit_reached',
   MiraAttendeeAbsent: 'mira_attendee_absent',
+  MiraAttendeeRecoveryUnavailable: 'mira_attendee_recovery_unavailable',
   MiraAttendeeMuted: 'mira_attendee_muted',
   MiraAttendeeStopped: 'mira_attendee_stopped',
   MiraAttendeeEnded: 'mira_attendee_ended',

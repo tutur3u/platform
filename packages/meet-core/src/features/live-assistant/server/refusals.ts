@@ -45,6 +45,7 @@ const legacyCodes: Readonly<
   MIRA_ATTENDEE_RATE_LIMITED: Code.RateLimited,
   MIRA_ATTENDEE_REQUEST_REQUIRED: Code.MiraAttendeeRequestRequired,
   MIRA_ATTENDEE_STOPPED: Code.MiraAttendeeStopped,
+  MIRA_ATTENDEE_RECOVERY_UNAVAILABLE: Code.MiraAttendeeRecoveryUnavailable,
   MIRA_ATTENDEE_SETTLEMENT_PENDING: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_CONTENT_FILTERED: Code.ContentFiltered,
   MIRA_PRIVATE_OUTPUT_LIMIT: Code.OutputLimit,
@@ -107,6 +108,8 @@ export const meetAiRefusalMessages: Readonly<
   mira_attendee_limit_reached: 'Mira reached a room answer limit.',
   mira_attendee_absent: 'Mira is outside the meeting.',
   mira_attendee_muted: 'A room admin has muted Mira.',
+  mira_attendee_recovery_unavailable:
+    'Mira is temporarily unavailable as a meeting attendee.',
   mira_attendee_stopped: 'Mira stopped this answer.',
   mira_attendee_ended: 'The meeting has ended.',
   mira_attendee_request_required: 'Address Mira as a meeting attendee.',

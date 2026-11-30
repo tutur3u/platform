@@ -7,6 +7,7 @@ const database = vi.hoisted(() => ({
   maybeSingle: vi.fn(),
   select: vi.fn(),
   update: vi.fn(),
+  rpc: vi.fn(),
 }));
 const settle = vi.hoisted(() => vi.fn());
 vi.mock('server-only', () => ({}));
@@ -15,7 +16,7 @@ vi.mock('./room-service', () => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
-    schema: () => ({ from: () => database }),
+    schema: () => ({ from: () => database, rpc: database.rpc }),
   }),
 }));
 vi.mock('@tuturuuu/ai/studio/metering', () => ({ settleAiStudioRun: settle }));
@@ -25,6 +26,7 @@ import {
   readRoomChatBilling,
   reconcileRoomChatBilling,
   roomBillingRequestId,
+  roomChatRecoveryAvailable,
   stageRoomChatBilling,
   trackRoomChatBilling,
 } from './room-chat-billing-receipt';
@@ -223,3 +225,19 @@ it('writes one cumulative usage observation per completed provider step', async 
   });
   expect(settle).not.toHaveBeenCalled();
 });
+
+it.each([
+  [{ data: null, error: { code: 'PGRST202' } }, false],
+  [{ data: false, error: null }, true],
+])(
+  'probes the private recovery capability without touching a run',
+  async (result, available) => {
+    database.rpc.mockResolvedValue(result);
+    expect(await roomChatRecoveryAvailable()).toBe(available);
+    expect(database.rpc).toHaveBeenCalledWith('settle_meet_attendee_receipt', {
+      p_run_id: null,
+      p_recover_dispatched: false,
+    });
+    expect(database.update).not.toHaveBeenCalled();
+  }
+);

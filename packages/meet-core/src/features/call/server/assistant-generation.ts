@@ -35,6 +35,7 @@ import {
   readRoomChatBilling,
   reconcileRoomChatBilling,
   roomBillingRequestId,
+  roomChatRecoveryAvailable,
   finalizeRoomChatBilling,
 } from './room-chat-billing-receipt';
 
@@ -120,6 +121,12 @@ export async function generateMeetAssistant(
         billingWorkspaceId: roomBilling.workspaceId,
       }
     : await requireRoomMiraAuthority(access);
+  if (roomBilling && !(await roomChatRecoveryAvailable()))
+    throw new MeetCallAccessError(
+      503,
+      'Mira attendee answers are temporarily unavailable',
+      'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE'
+    );
   await requireRoomMiraFence(access);
   const wsId = room.billingWorkspaceId;
   const existing = input.resume
@@ -291,6 +298,7 @@ export async function generateMeetAssistant(
               input.locale
             ),
             allowSearch,
+            ...(input.attendee ? { audience: 'attendee' as const } : {}),
             provider: { apiKey: room.apiKey, fetch: provider.fetch },
             scenarioInstructions,
             workspaceTools: input.attendee

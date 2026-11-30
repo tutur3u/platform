@@ -12,6 +12,7 @@ const f = vi.hoisted(() => ({
   aiConsent: vi.fn(),
   viewer: vi.fn(),
   receiptRead: vi.fn(),
+  recoveryAvailable: vi.fn(),
   reconcile: vi.fn(),
   stage: vi.fn(),
   credits: vi.fn(),
@@ -95,6 +96,7 @@ vi.mock('../../call/server/room-chat-billing-receipt', async (load) => {
   return {
     ...actual,
     readRoomChatBilling: f.receiptRead,
+    roomChatRecoveryAvailable: f.recoveryAvailable,
     reconcileRoomChatBilling: f.reconcile,
     finalizeRoomChatBilling: f.stage,
   };
@@ -136,6 +138,7 @@ const stored = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  f.recoveryAvailable.mockResolvedValue(true);
   f.env.mockResolvedValue({
     MEET_AI_DISABLED: 'false',
     GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
@@ -453,4 +456,26 @@ it('reconciles a stopped room answer without retrying generation or publishing i
     costUsd: 0.001,
   });
   expect(f.bill).not.toHaveBeenCalled();
+});
+
+it('refuses attendee generation before reserving credits when recovery is unavailable', async () => {
+  f.env.mockResolvedValue({
+    MEET_MIRA_ATTENDEE_ENABLED: 'true',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
+  });
+  f.viewer.mockReturnValue(guest);
+  f.recoveryAvailable.mockResolvedValue(false);
+  const response = await assistantPost(
+    new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ attendee: true, messageId: 'question' }),
+    }),
+    { params: Promise.resolve({ meetingId: 'meeting' }) }
+  );
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({
+    code: 'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE',
+  });
+  expect(f.bill).not.toHaveBeenCalled();
+  expect(f.room).not.toHaveBeenCalled();
 });

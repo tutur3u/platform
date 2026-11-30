@@ -34,6 +34,29 @@ export function roomBillingRequestId(key: RoomBillingKey) {
   return `meet-attendee:${key.meetingId}:${key.requesterId}:${key.messageId}`;
 }
 
+/** A null run ID is a read-only probe of the private recovery function. */
+export async function roomChatRecoveryAvailable() {
+  try {
+    const db = (await createAdminClient({ noCookie: true })).schema('private');
+    // The app can run before this migration is reflected in PostgREST.
+    const probe = db.rpc as unknown as (
+      name: 'settle_meet_attendee_receipt',
+      args: { p_run_id: null; p_recover_dispatched: false }
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+    const { data, error } = await probe.call(
+      db,
+      'settle_meet_attendee_receipt',
+      {
+        p_run_id: null,
+        p_recover_dispatched: false,
+      }
+    );
+    return !error && data === false;
+  } catch {
+    return false;
+  }
+}
+
 type BillingMetadata = Record<string, Json | undefined>;
 
 async function writeRoomBillingMetadata(
