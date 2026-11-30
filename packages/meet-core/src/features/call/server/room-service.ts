@@ -1,3 +1,8 @@
+import {
+  canDescribeMeetAiRefusal,
+  meetAiRefusal,
+  meetAiRefusalMessages,
+} from '../../live-assistant/server/refusals';
 import 'server-only';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -286,8 +291,10 @@ export async function meetCallRoomRoute(
   request: Request,
   meetingId: string,
   allowGuest: boolean,
-  run: (access: MeetCallRouteAccess) => Promise<unknown>
+  run: (access: MeetCallRouteAccess) => Promise<unknown>,
+  options?: { aiRefusals: true }
 ) {
+  let access: MeetCallRouteAccess | undefined;
   try {
     if (
       request.method !== 'GET' &&
@@ -295,7 +302,7 @@ export async function meetCallRoomRoute(
     )
       throw new MeetCallAccessError(403, 'Invalid origin');
     const cookieStore = await cookies();
-    const access = await resolveMeetCallRouteAccess(
+    access = await resolveMeetCallRouteAccess(
       meetingId,
       request.headers,
       cookieStore.get(MEET_GUEST_COOKIE)?.value,
@@ -336,10 +343,33 @@ export async function meetCallRoomRoute(
               message: 'Room action is unavailable',
             }
           : undefined;
+    const aiRefusal =
+      options?.aiRefusals &&
+      status !== 400 &&
+      status !== 413 &&
+      canDescribeMeetAiRefusal(accessError?.code)
+        ? await meetAiRefusal({
+            status,
+            code: accessError?.code,
+            viewer:
+              access && !('guest' in access && access.guest)
+                ? {
+                    userId: access.user.id,
+                    workspaceId: access.meeting.ws_id,
+                    meetingId,
+                    isHost: access.isHost,
+                  }
+                : undefined,
+            terminalReceipt: accessError?.retryWithNewRequestId,
+          })
+        : undefined;
     return Response.json(
       {
-        code: accessError?.code ?? refusal?.code,
-        error: accessError?.message ?? refusal?.message ?? 'Room action failed',
+        code: accessError?.code ?? aiRefusal?.code ?? refusal?.code,
+        ...(aiRefusal ? { refusal: aiRefusal } : {}),
+        error: aiRefusal
+          ? meetAiRefusalMessages[aiRefusal.code]
+          : (accessError?.message ?? refusal?.message ?? 'Room action failed'),
         retryAfterSeconds,
       },
       {
@@ -358,13 +388,20 @@ export async function meetCallRoomRoute(
 export async function roomRoute(
   request: Request,
   meetingId: string,
-  run: (access: SignedInMeetCallAccess) => Promise<unknown>
+  run: (access: SignedInMeetCallAccess) => Promise<unknown>,
+  options?: { aiRefusals: true }
 ) {
-  return meetCallRoomRoute(request, meetingId, false, async (access) => {
-    if ('guest' in access && access.guest)
-      throw new MeetCallAccessError(401, 'Sign in to join');
-    return run(access);
-  });
+  return meetCallRoomRoute(
+    request,
+    meetingId,
+    false,
+    async (access) => {
+      if ('guest' in access && access.guest)
+        throw new MeetCallAccessError(401, 'Sign in to join');
+      return run(access);
+    },
+    options
+  );
 }
 
 /** Poll list and vote accept verified anonymous guest cookies. */

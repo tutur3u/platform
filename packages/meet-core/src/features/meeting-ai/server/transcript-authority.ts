@@ -1,19 +1,12 @@
+import { workspaceOptInErrorCode } from '../../live-assistant/server/refusals';
 import 'server-only';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
-import { miraBillingWorkspaceId } from '../../live-assistant/mira-entitlement';
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { MeetAiError } from './access';
 import { resolveMeetingWorkspaceTier } from './meeting-workspace-tier';
 import { meetAiGateEnv } from './workspace-gate';
 
-/**
- * The host's entitlement and payer for paid transcript and notes work, under
- * the same model as room Mira: the kill switch and Meet AI workspace gate,
- * workspace membership, and the Meet hosting account rule (verified
- * @tuturuuu.com staff, or a Plus, Pro or Enterprise Personal plan while paid
- * hosting is on). Free accounts are refused. Staff drain the Tuturuuu root
- * workspace; paid accounts charge the meeting workspace. Only the meeting
- * host reaches this, so guests never pay.
- */
+/** Check the host’s entitlement and resolve the meeting’s billing workspace. */
 export async function requireMeetTranscriptPayer(input: {
   userId: string;
   wsId: string;
@@ -38,7 +31,18 @@ export async function requireMeetTranscriptPayer(input: {
       : new MeetAiError(
           403,
           'Meet AI is temporarily unavailable',
-          'MEET_AI_WORKSPACE_NOT_ENABLED'
+          authority.reason === 'workspace'
+            ? workspaceOptInErrorCode(
+                'optIn' in authority ? authority.optIn : undefined
+              )
+            : 'MEET_AI_WORKSPACE_NOT_ENABLED',
+          undefined,
+          {
+            userId: input.userId,
+            workspaceId: input.wsId,
+            meetingId: input.meetingId,
+            isHost: true,
+          }
         );
   if (authority.payer === 'account') {
     const { plan } = await resolveMeetingWorkspaceTier({
@@ -59,6 +63,6 @@ export async function requireMeetTranscriptPayer(input: {
   }
   return {
     payer: authority.payer,
-    billingWorkspaceId: miraBillingWorkspaceId(authority.payer, input.wsId),
+    billingWorkspaceId: meetAiBillingWorkspaceId({ ws_id: input.wsId }),
   };
 }

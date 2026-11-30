@@ -12,7 +12,7 @@ import {
 import { LiveActions } from './actions';
 import type { LiveAudioBatcher } from './audio-batcher';
 import { LiveAudioInput } from './audio-input';
-import { beginLiveBilling } from './billing';
+import { beginLiveBilling, LiveBillingRefusal } from './billing';
 import { executeLiveDecision } from './decision';
 import {
   finalizeSessionBilling,
@@ -341,6 +341,8 @@ export class MeetLiveDurableObject {
       this.emit({ type: 'state', state: this.paused ? 'paused' : 'listening' });
       await this.state.storage.setAlarm(Date.now() + 20_000);
     } catch (error) {
+      if (error instanceof LiveBillingRefusal)
+        return await this.stop(error.code);
       if (
         error instanceof Error &&
         error.message === MIRA_WORKSPACE_UNAVAILABLE

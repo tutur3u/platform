@@ -269,3 +269,7 @@ it('withholds capabilities when private policy denies access', async () => {
   expect(f.fetch).not.toHaveBeenCalled();
   expect(f.sign).not.toHaveBeenCalled();
 });
+
+vi.mock('@tuturuuu/ai/credits/check-credits', async () =>
+  (await import('./phase-a-fixture')).phaseAModules.creditAdmission()
+);

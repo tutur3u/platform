@@ -44,7 +44,10 @@ vi.mock('./provider', () => ({
   connectLiveProvider: mocks.connect,
   drainLiveProvider: mocks.drain,
 }));
-vi.mock('./billing', () => ({ beginLiveBilling: vi.fn(async () => ({})) }));
+vi.mock('./billing', async (load) => ({
+  ...(await load<typeof import('./billing')>()),
+  beginLiveBilling: vi.fn(async () => ({})),
+}));
 vi.mock('./usage-report', () => ({ reportLiveUsage: vi.fn() }));
 vi.mock('./session-cleanup', () => ({ cleanupEndedLiveSession: vi.fn() }));
 vi.mock('./finalize-billing', () => ({

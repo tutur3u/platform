@@ -1,14 +1,9 @@
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { describe, expect, it } from 'vitest';
 import {
   isMiraPaidTier,
   isMiraPaidTierEnabled,
-  miraBillingWorkspaceId,
-  miraPayerMatchesBilling,
   newestActiveSubscriptionTier,
 } from './mira-entitlement';
-
-const PERSONAL = '11111111-1111-4111-8111-111111111111';
 
 describe('Mira entitlement', () => {
   it('accepts only Plus, Pro and Enterprise behind the exact hosting switch', () => {
@@ -43,17 +38,5 @@ describe('Mira entitlement', () => {
         tiers
       )
     ).toThrow();
-  });
-
-  it('drains the root workspace only for staff and keeps the payer bound to billing', () => {
-    expect(miraBillingWorkspaceId('tuturuuu', PERSONAL)).toBe(
-      ROOT_WORKSPACE_ID
-    );
-    expect(miraBillingWorkspaceId('account', PERSONAL)).toBe(PERSONAL);
-    expect(miraPayerMatchesBilling('tuturuuu', ROOT_WORKSPACE_ID)).toBe(true);
-    expect(miraPayerMatchesBilling('tuturuuu', PERSONAL)).toBe(false);
-    expect(miraPayerMatchesBilling('account', PERSONAL)).toBe(true);
-    expect(miraPayerMatchesBilling('account', ROOT_WORKSPACE_ID)).toBe(false);
-    expect(miraPayerMatchesBilling('account', undefined)).toBe(false);
   });
 });

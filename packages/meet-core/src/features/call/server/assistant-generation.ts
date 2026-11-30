@@ -116,7 +116,8 @@ export async function generateMeetAssistant(
   if (!allowance.allowed)
     throw new MeetCallAccessError(
       403,
-      allowance.errorMessage ?? 'AI quota is unavailable'
+      'AI credits unavailable for the hosting workspace',
+      'MIRA_CREDITS_UNAVAILABLE'
     );
   const cap = await capMaxOutputTokensByCredits(
     db,
@@ -124,7 +125,12 @@ export async function generateMeetAssistant(
     Math.min(allowance.maxOutputTokens ?? 2048, 2048),
     allowance.remainingCredits
   );
-  if (!cap) throw new MeetCallAccessError(403, 'AI quota is exhausted');
+  if (!cap)
+    throw new MeetCallAccessError(
+      402,
+      'AI credits exhausted',
+      'MIRA_CREDITS_UNAVAILABLE'
+    );
   let context: RoomContext;
   let messages: MeetAssistantMessage[] | undefined;
   if (input.resume) {

@@ -99,7 +99,8 @@ export async function generateSelfNotes(input: {
       const admission = await admitMeetCredits(
         hostId,
         meetingId,
-        billingWorkspaceId
+        billingWorkspaceId,
+        'notes'
       );
       const attempt = await selfRpc.noteAttempt(db, session.id);
       result = await generateBilledMeetArtifact(

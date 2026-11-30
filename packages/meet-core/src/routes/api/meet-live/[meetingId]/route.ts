@@ -1,3 +1,9 @@
+import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
+import {
+  meetAiRefusal,
+  workspaceOptInErrorCode,
+} from '../../../../features/live-assistant/server/refusals';
 import type { DurableObjectNamespace } from '@cloudflare/workers-types';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
@@ -7,6 +13,7 @@ import {
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import {
   type LiveSessionClaims,
+  MEET_LIVE_MODEL,
   liveAudienceSchema,
   liveVoiceSchema,
 } from '@tuturuuu/meet-core/features/live-assistant/contracts';
@@ -28,7 +35,7 @@ import { requireMeetAiDataConsent } from '../../../../features/call/server/ai-da
 import { canDraftMiraActivity } from '../../../../features/call/server/live-activities/mira-activity-draft-permission';
 import { readMiraDemoAuthority } from '../../../../features/live-assistant/server/demo-authority';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../../../features/live-assistant/workspace-acceptance';
-import { privateMiraBillingWorkspace } from '../../../../features/live-assistant/server/mira-billing';
+import { meetAiBillingWorkspaceId } from '../../../../features/live-assistant/server/mira-billing';
 import {
   readPrivateMiraChoice,
   recordPrivateMiraChoice,
@@ -67,7 +74,11 @@ async function requireLiveResponse(
   message: string
 ) {
   if (response.ok) return;
-  if (response.status === 403) {
+  if (
+    response.status === 403 ||
+    response.status === 402 ||
+    response.status === 429
+  ) {
     const refusal = await response.json().catch(() => null);
     if (refusal?.code === MIRA_WORKSPACE_UNAVAILABLE)
       throw new MeetCallAccessError(
@@ -75,6 +86,8 @@ async function requireLiveResponse(
         'Meet AI is temporarily unavailable',
         MIRA_WORKSPACE_UNAVAILABLE
       );
+    if (typeof refusal?.code === 'string')
+      throw new MeetCallAccessError(response.status, message, refusal.code);
   }
   throw new MeetCallAccessError(status, message);
 }
@@ -84,7 +97,7 @@ export async function POST(
   context: { params: Promise<{ meetingId: string }> }
 ) {
   const { meetingId } = await context.params;
-  return roomRoute(request, meetingId, async (access) => {
+  const run = async (access: SignedInMeetCallAccess) => {
     const body = await readLiveRequestBody(request, 2000);
     if (!body.ok)
       throw new MeetCallAccessError(body.status, 'Invalid request body');
@@ -170,6 +183,29 @@ export async function POST(
           : !env.MEET_LIVE
             ? 'service'
             : undefined;
+      const refusal = unavailableReason
+        ? await meetAiRefusal({
+            status:
+              unavailableReason === 'provider' ||
+              unavailableReason === 'service'
+                ? 503
+                : 403,
+            code:
+              unavailableReason === 'workspace'
+                ? workspaceOptInErrorCode(
+                    authority && 'optIn' in authority
+                      ? authority.optIn
+                      : undefined
+                  )
+                : `MIRA_${unavailableReason.toUpperCase()}_UNAVAILABLE`,
+            viewer: {
+              userId: access.user.id,
+              workspaceId: access.meeting.ws_id,
+              meetingId,
+              isHost: access.isHost,
+            },
+          })
+        : undefined;
       const confirmation = accountFlow
         ? await readMiraAccountConfirmation(access)
         : undefined;
@@ -199,6 +235,7 @@ export async function POST(
           : {}),
         available: unavailableReason === undefined,
         unavailableReason,
+        refusal,
       };
     }
     if (command.action !== 'stop' && !authority?.allowed)
@@ -206,8 +243,13 @@ export async function POST(
         403,
         'Meet AI is temporarily unavailable',
         authority?.reason === 'workspace'
-          ? MIRA_WORKSPACE_UNAVAILABLE
-          : undefined
+          ? workspaceOptInErrorCode(
+              authority && 'optIn' in authority ? authority.optIn : undefined
+            )
+          : authority?.reason === 'disabled' ||
+              authority?.reason === 'workspace_disabled'
+            ? 'MIRA_DEPLOYMENT_DISABLED'
+            : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
     if (
       !env.MEET_LIVE ||
@@ -254,6 +296,8 @@ export async function POST(
         claims.mode !== 'personal' ||
         claims.ownerId !== access.user.id ||
         claims.meetingId !== meetingId ||
+        claims.billingWorkspaceId !==
+          meetAiBillingWorkspaceId(access.meeting) ||
         claims.consentVersion !== consent?.version ||
         claims.consentRevision !== consent?.revision
       )
@@ -271,13 +315,19 @@ export async function POST(
         ownerId: claims.ownerId,
       };
     }
-    // Personal "Talk to Mira" stays on the actor's own Personal credits, or on
-    // the Tuturuuu root workspace for verified staff. A selected tool
-    // workspace never changes the payer.
-    const billingWorkspaceId = await privateMiraBillingWorkspace(
-      authority!.allowed ? authority!.payer : undefined,
-      access.user.id
+    const billingWorkspaceId = meetAiBillingWorkspaceId(access.meeting);
+    const allowance = await checkAiCredits(
+      billingWorkspaceId,
+      `google/${MEET_LIVE_MODEL}`,
+      'voice_live',
+      { userId: access.user.id }
     );
+    if (!allowance.allowed)
+      throw new MeetCallAccessError(
+        allowance.errorCode === 'CREDIT_CHECK_FAILED' ? 503 : 402,
+        'Live AI credits unavailable in the hosting workspace',
+        allowance.errorCode ?? 'MIRA_CREDITS_UNAVAILABLE'
+      );
     const claims: LiveSessionClaims = {
       audioPolicy: command.audioPolicy,
       inputSource: 'private-microphone',
@@ -388,5 +438,6 @@ export async function POST(
       mode: claims.mode,
       token: signLiveSession(claims, env.MEET_REALTIME_TOKEN_SECRET),
     };
-  });
+  };
+  return roomRoute(request, meetingId, run, { aiRefusals: true });
 }

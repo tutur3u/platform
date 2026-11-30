@@ -1,3 +1,4 @@
+import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import {
   generateMeetAssistant,
@@ -41,7 +42,7 @@ export async function POST(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   const { meetingId } = await params;
-  return roomRoute(request, meetingId, async (access) => {
+  const run = async (access: SignedInMeetCallAccess) => {
     const input = z
       .object({
         messageId: z.string().min(1).max(200),
@@ -66,5 +67,6 @@ export async function POST(
       messageId,
       revision,
     });
-  });
+  };
+  return roomRoute(request, meetingId, run, { aiRefusals: true });
 }

@@ -1,3 +1,4 @@
+import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import {
@@ -32,7 +33,7 @@ export async function POST(
 ) {
   await connection();
   const { meetingId } = await params;
-  return roomRoute(request, meetingId, async (access) => {
+  const run = async (access: SignedInMeetCallAccess) => {
     const body = await readDocumentBody(request);
     if (
       !body ||
@@ -104,7 +105,7 @@ export async function POST(
       apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
       checkConsent,
       consentRevision: consent.revision,
-      payer: authority.payer,
     });
-  });
+  };
+  return roomRoute(request, meetingId, run, { aiRefusals: true });
 }

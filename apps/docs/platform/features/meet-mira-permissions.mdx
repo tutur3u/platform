@@ -51,6 +51,29 @@ and capability policy, the document assist route and the programming review
 tests. The workspace gate, the 18+ account requirement, room roles and credit
 limits remain enforced by the server.
 
+### Who can enable Mira and which workspace pays
+
+Meet AI is off until the current owner of the workspace hosting the meeting
+opens Mira in meeting settings, confirms meetings are for adults, and accepts
+the current workspace terms. Team and Personal workspaces use the same
+opt-in. The operator kill switch, disabled and protected workspace controls,
+and malformed configuration can all keep AI off. The account and meeting
+consent gates also apply. Existing authorized readers can open saved notes.
+
+The hosting workspace pays for private and room chat, Live, transcripts,
+notes, and AI tools started in the meeting. A selected tools workspace,
+participant's Personal workspace, and staff account do not select the payer.
+Text uses the hosting workspace’s eligible plan model. Speech and Live use
+their modality-specific model only when the hosting workspace’s plan allows
+it. The existing usage ledger records the billed workspace for each run.
+
+The [account-admission tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts)
+cover the opt-in. The [payer tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/server/payer-rule.test.ts)
+and [transcript credit tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/server/credit-admission.test.ts)
+cover the hosting workspace debit and requester attribution. The [receipt
+tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/personal-chat-request.test.ts)
+cover safe retries.
+
 ### How each rule is enforced
 
 - **Private Assistant in call chat.** Text replies require an active room,
@@ -78,9 +101,8 @@ limits remain enforced by the server.
   (`MEET_AI_DISABLED`,
   `MEET_AI_PROTECTED_WORKSPACE_IDS`, denylist) and a stored 18+ adult-only
   workspace attestation (`MIRA_WORKSPACE_UNAVAILABLE`) are enforced, and
-  credits are billed to `privateMiraBillingWorkspace(authority.payer, userId)`
-  (Tuturuuu root workspace for verified staff; personal workspace for paid
-  accounts; `MIRA_CREDITS_UNAVAILABLE` when exhausted). Model output is
+  credits are billed to the hosting workspace. An exhausted balance returns
+  `out_of_credits`. Model output is
   strictly validated with Zod before returning (`502`, `MIRA_INVALID_DRAFT`).
 - **Documents.** The room records a Mira edit only for a tab that exists in the
   meeting's shared document set, and only while the requester's Private Mira

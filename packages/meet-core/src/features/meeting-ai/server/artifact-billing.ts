@@ -19,6 +19,7 @@ import {
   admitMeetCredits,
   type MeetCreditAdmission,
   meetCreditRefusal,
+  transcriptRefusalViewer,
 } from './credit-admission';
 import { logMeetAiError } from './error-log';
 
@@ -42,9 +43,22 @@ export async function generateBilledMeetArtifact(
     beforeProvider?: () => Promise<void>;
   }
 ) {
-  const { workspaceId, allowance } =
-    admission ?? (await admitMeetCredits(actor.userId, actor.meetingId));
-  const modelId = `google/${MEET_AI_MODEL}`;
+  const { workspaceId, allowance, notesModel } =
+    admission ??
+    (await admitMeetCredits(
+      actor.userId,
+      actor.meetingId,
+      undefined,
+      'transcript' in input ? 'notes' : 'transcription'
+    ));
+  const modelId = notesModel?.id ?? `google/${MEET_AI_MODEL}`;
+  const pricing = notesModel
+    ? {
+        text: notesModel.inputPricePerToken * 1_000_000,
+        audio: notesModel.inputPricePerToken * 1_000_000,
+        output: notesModel.outputPricePerToken * 1_000_000,
+      }
+    : MEET_AI_PRICING;
   const db = await createAdminClient({ noCookie: true });
   const { data: allocation, error } = await db
     .from('ai_credit_plan_allocations')
@@ -70,13 +84,11 @@ export async function generateBilledMeetArtifact(
     ('transcript' in input
       ? input.transcript.length
       : Math.ceil((audioBytes / 32000) * 100)) + 2048;
-  const inputPrice =
-    'transcript' in input ? MEET_AI_PRICING.text : MEET_AI_PRICING.audio;
+  const inputPrice = 'transcript' in input ? pricing.text : pricing.audio;
   const reservedCredits = Math.max(
     1,
     Math.ceil(
-      ((inputBound * inputPrice + maxOutputTokens * MEET_AI_PRICING.output) /
-        100) *
+      ((inputBound * inputPrice + maxOutputTokens * pricing.output) / 100) *
         markup
     )
   );
@@ -96,10 +108,18 @@ export async function generateBilledMeetArtifact(
     idempotencyKey: actor.attemptId,
     rejectExisting: true,
     metadata,
-  }).catch((error: unknown) => {
+  }).catch(async (error: unknown) => {
     if (error instanceof AiStudioError) {
       if (error.code === 'insufficient_credits')
-        throw meetCreditRefusal(workspaceId, 'CREDITS_EXHAUSTED');
+        throw meetCreditRefusal(
+          workspaceId,
+          'CREDITS_EXHAUSTED',
+          await transcriptRefusalViewer(
+            actor.userId,
+            actor.meetingId,
+            workspaceId
+          )
+        );
       if (error.code === 'model_not_found')
         throw new MeetAiError(
           503,
@@ -131,6 +151,9 @@ export async function generateBilledMeetArtifact(
     const options = {
       maxOutputTokens,
       provider: await meetingProviderTransport(),
+      ...(notesModel
+        ? { notesModel: { name: notesModel.providerModelId, pricing } }
+        : {}),
     };
     measured =
       'audioSegments' in input

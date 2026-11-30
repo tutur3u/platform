@@ -81,3 +81,7 @@ it('lets a native caller without consent stop a session', async () => {
   expect(await response.json()).toEqual({ ok: true });
   expect(consent.lookup).not.toHaveBeenCalled();
 });
+
+vi.mock('@tuturuuu/ai/credits/check-credits', async () =>
+  (await import('./phase-a-fixture')).phaseAModules.creditAdmission()
+);

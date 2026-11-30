@@ -9,7 +9,6 @@ import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
 import { hideMiraInDocument, showMiraInDocument } from './document-mira';
 import { readMeetingDocuments } from './documents';
-import type { MiraPayer } from '../../live-assistant/mira-entitlement';
 import { requestPersonalMeetChat } from './personal-chat-request';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
@@ -72,7 +71,7 @@ function consentChanged() {
 }
 
 /**
- * Generates with the requester's private Mira consent, authority and credits,
+ * Generates with the requester's private Mira consent and authority, using meeting credits,
  * then records attribution in the room. Insertion stays with the requester.
  * Every room-visible write after generation follows a fresh consent check and
  * carries the checked revision, which the room verifies atomically.
@@ -84,7 +83,6 @@ export async function assistMeetingDocument(
     apiKey: string;
     checkConsent: () => Promise<void>;
     consentRevision: number;
-    payer?: MiraPayer;
   }
 ) {
   const documents = await readMeetingDocuments(access);
@@ -132,7 +130,6 @@ export async function assistMeetingDocument(
       {
         apiKey: provider.apiKey,
         checkConsent: provider.checkConsent,
-        payer: provider.payer,
       }
     );
     text = answer.text.trim();

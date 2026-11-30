@@ -574,7 +574,9 @@ describe('generated Meet notes persistence recovery', () => {
         changeMeetAi(request(), params)
       );
       expect(response.status).toBe(500);
-      expect(await response.json()).toEqual({ error: 'Could not save notes' });
+      expect(await response.json()).toMatchObject({
+        error: 'Could not save notes',
+      });
       expect(mocks.generate).toHaveBeenCalledTimes(1);
       expect(writes.slice(2, 5)).toHaveLength(3);
       expect(writes[2]).toEqual(writes[3]);
@@ -622,7 +624,7 @@ describe('generated Meet notes persistence recovery', () => {
       changeMeetAi(request(), params)
     );
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       error: 'Notes finalization changed',
     });
     expect(mocks.generate).toHaveBeenCalledTimes(1);

@@ -1,6 +1,11 @@
+vi.mock('../../call/server/chat-model', () => ({
+  getMeetChatModel: async () => ({ id: 'google/host-plan-model' }),
+}));
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const check = vi.hoisted(() => vi.fn());
+const meetingWorkspace = 'd290f1ee-6c54-4b01-90e6-d701748f0851';
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   checkAiCredits: check,
@@ -11,7 +16,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       select: () => ({
         eq: () => ({
           maybeSingle: async () => ({
-            data: { ws_id: 'meeting-workspace' },
+            data: { ws_id: meetingWorkspace },
             error: null,
           }),
         }),
@@ -40,12 +45,12 @@ beforeEach(() => vi.resetAllMocks());
 it('retries a transient credit check and admits once it recovers', async () => {
   check.mockResolvedValueOnce(failedCheck).mockResolvedValueOnce(allowed);
   await expect(admitMeetCredits('actor', 'meeting')).resolves.toEqual({
-    workspaceId: 'meeting-workspace',
+    workspaceId: meetingWorkspace,
     allowance: allowed,
   });
   expect(check).toHaveBeenCalledTimes(2);
   expect(check).toHaveBeenCalledWith(
-    'meeting-workspace',
+    meetingWorkspace,
     'google/gemini-3.5-flash-lite',
     'generate',
     { userId: 'actor' }
@@ -91,10 +96,10 @@ it.each(['host', 'member', 'guest'])(
   async (userId) => {
     check.mockResolvedValue(allowed);
     await expect(admitMeetCredits(userId, 'meeting')).resolves.toMatchObject({
-      workspaceId: 'meeting-workspace',
+      workspaceId: meetingWorkspace,
     });
     expect(check).toHaveBeenCalledWith(
-      'meeting-workspace',
+      meetingWorkspace,
       expect.any(String),
       'generate',
       { userId }
@@ -102,15 +107,35 @@ it.each(['host', 'member', 'guest'])(
   }
 );
 
-it('admits the given payer workspace instead of the meeting workspace', async () => {
+it('uses the verified meeting workspace when the route already resolved it', async () => {
   check.mockResolvedValue(allowed);
   await expect(
-    admitMeetCredits('actor', 'meeting', 'root-workspace')
-  ).resolves.toEqual({ workspaceId: 'root-workspace', allowance: allowed });
+    admitMeetCredits(
+      'actor',
+      'meeting',
+      meetAiBillingWorkspaceId({ ws_id: meetingWorkspace })
+    )
+  ).resolves.toEqual({ workspaceId: meetingWorkspace, allowance: allowed });
   expect(check).toHaveBeenCalledWith(
-    'root-workspace',
+    meetingWorkspace,
     'google/gemini-3.5-flash-lite',
     'generate',
     { userId: 'actor' }
+  );
+});
+
+it('admits notes on the host workspace plan model', async () => {
+  check.mockResolvedValue(allowed);
+  await expect(
+    admitMeetCredits('host', 'meeting', undefined, 'notes')
+  ).resolves.toMatchObject({
+    workspaceId: meetingWorkspace,
+    notesModel: { id: 'google/host-plan-model' },
+  });
+  expect(check).toHaveBeenCalledExactlyOnceWith(
+    meetingWorkspace,
+    'google/host-plan-model',
+    'generate',
+    { userId: 'host' }
   );
 });

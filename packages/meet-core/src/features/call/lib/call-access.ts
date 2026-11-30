@@ -17,6 +17,7 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { z } from 'zod';
 
 export class MeetCallAccessError extends Error {
+  retryWithNewRequestId?: true;
   constructor(
     public status: number,
     message: string,

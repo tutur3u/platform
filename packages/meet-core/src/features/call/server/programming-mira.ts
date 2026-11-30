@@ -178,7 +178,7 @@ export async function changeMeetingProgrammingMira(
   }
 
   const { apiKey, requireAuthority } = await programmingMiraProvider(access);
-  const { payer } = await requireAuthority();
+  await requireAuthority();
   if (data.source === 'chat' && !apiKey)
     throw new MeetCallAccessError(
       503,
@@ -266,7 +266,7 @@ export async function changeMeetingProgrammingMira(
           }),
         ].join('\n'),
       },
-      { apiKey: apiKey!, checkConsent, payer }
+      { apiKey: apiKey!, checkConsent }
     );
     const answer = programmingMiraAnswerSchema.parse(
       JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))

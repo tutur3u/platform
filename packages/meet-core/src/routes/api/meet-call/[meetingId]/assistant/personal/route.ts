@@ -1,3 +1,4 @@
+import { workspaceOptInErrorCode } from '../../../../../../features/live-assistant/server/refusals';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import {
@@ -111,7 +112,7 @@ function privateMiraFailure(error: unknown, stage: Stage) {
   return markFailureLogged(
     new MeetCallAccessError(
       accessError ? accessError.status : 500,
-      'Private Mira could not answer. Please try again.',
+      'Private Mira is temporarily unavailable.',
       PRIVATE_MIRA_FAILED,
       retryAfterSeconds
     )
@@ -123,14 +124,15 @@ export async function POST(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   const { meetingId } = await params;
-  return roomRoute(request, meetingId, async (access) => {
+  const run = async (access: SignedInMeetCallAccess) => {
     const stage: Stage = { name: 'request' };
     try {
       return await answerPrivateMira(request, meetingId, access, stage);
     } catch (error) {
       throw privateMiraFailure(error, stage);
     }
-  });
+  };
+  return roomRoute(request, meetingId, run, { aiRefusals: true });
 }
 
 async function answerPrivateMira(
@@ -185,10 +187,12 @@ async function answerPrivateMira(
   });
   if (!authority.allowed)
     throw new MeetCallAccessError(
-      403,
+      'optIn' in authority && authority.optIn === 'unreadable' ? 503 : 403,
       'Private Mira is unavailable for this workspace or account',
       authority.reason === 'workspace'
-        ? 'MIRA_WORKSPACE_UNAVAILABLE'
+        ? workspaceOptInErrorCode(
+            'optIn' in authority ? authority.optIn : undefined
+          )
         : authority.reason === 'workspace_disabled'
           ? 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'
           : 'MIRA_ACCOUNT_UNAVAILABLE'
@@ -219,7 +223,6 @@ async function answerPrivateMira(
   const answer = await requestPersonalMeetChat(access, payload.data, {
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
-    payer: authority.payer,
   });
   stage.name = 'recheck';
   await checkConsent();

@@ -10,6 +10,8 @@ export function liveWorkspaceAllowed(
   session:
     | {
         claims: {
+          app?: string;
+          billingWorkspaceId?: string;
           mode?: string;
           inputSource?: string;
           consentVersion?: string;
@@ -28,6 +30,8 @@ export function liveWorkspaceAllowed(
     session.claims.mode === 'personal' &&
     session.claims.inputSource === 'private-microphone' &&
     !!session.identity.workspaceId &&
+    (!session.claims.app ||
+      session.claims.billingWorkspaceId === session.identity.workspaceId) &&
     !!session.claims.consentVersion &&
     Number.isSafeInteger(session.claims.consentRevision) &&
     (session.claims.consentRevision ?? 0) > 0 &&

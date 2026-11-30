@@ -12,7 +12,7 @@ import {
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
-import { privateMiraBillingWorkspace } from '../../live-assistant/server/mira-billing';
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { requirePrivateMiraChoice } from '../../live-assistant/server/private-consent';
 import { MeetCallAccessError } from '../lib/call-access';
 import type {
@@ -93,7 +93,7 @@ async function generatePollJson<T>(
       if (current.revision !== consent.revision)
         throw new MeetCallAccessError(403, 'Private Mira choice changed');
     };
-    const wsId = await privateMiraBillingWorkspace(authority.payer, userId);
+    const wsId = meetAiBillingWorkspaceId(access.meeting);
     const model = await getMeetChatModel(wsId);
     const inputBudget =
       3 * (new TextEncoder().encode(prompt).byteLength + 6000);
@@ -115,6 +115,8 @@ async function generatePollJson<T>(
       {
         userId,
         workspaceId: wsId,
+        meetingId: access.meeting.id,
+        privateChat: true,
         model,
         maxOutputTokens: cap,
         inputBudget,

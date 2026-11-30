@@ -1,14 +1,19 @@
+import { getMeetChatModel } from '../../call/server/chat-model';
 import 'server-only';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import { MEET_AI_MODEL } from '@tuturuuu/ai/meetings/usage';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import {
+  meetAiBillingWorkspaceId,
+  type MeetBillingWorkspaceId,
+} from '../../live-assistant/server/mira-billing';
 import { Effect, Either, Schedule } from '@tuturuuu/utils/effect';
 import { MeetAiError } from './access';
 
 export type MeetCreditAdmission = {
   workspaceId: string;
   allowance: Awaited<ReturnType<typeof checkAiCredits>>;
+  notesModel?: Awaited<ReturnType<typeof getMeetChatModel>>;
 };
 
 /** Client-safe refusal reasons; anything else stays generic. */
@@ -22,37 +27,48 @@ class TransientCreditCheck extends Error {}
 
 export function meetCreditRefusal(
   workspaceId: string,
-  reason: MeetCreditAdmission['allowance']['errorCode']
+  reason: MeetCreditAdmission['allowance']['errorCode'],
+  viewer?: { userId: string; meetingId: string; isHost: boolean }
 ) {
-  const staffPayer = workspaceId === ROOT_WORKSPACE_ID;
   return new MeetAiError(
     402,
     reason === 'CREDITS_EXHAUSTED'
-      ? staffPayer
-        ? 'Tuturuuu staff billing is out of AI credits'
-        : 'The meeting workspace is out of AI credits'
-      : staffPayer
-        ? 'AI credits unavailable for Tuturuuu staff billing'
-        : 'AI credits unavailable for the meeting workspace',
-    refusalCodes[reason ?? ''] ?? 'MEET_AI_CREDITS_UNAVAILABLE'
+      ? 'The meeting workspace is out of AI credits'
+      : 'AI credits unavailable for the meeting workspace',
+    refusalCodes[reason ?? ''] ?? 'MEET_AI_CREDITS_UNAVAILABLE',
+    undefined,
+    viewer ? { ...viewer, workspaceId } : undefined
   );
 }
 
-async function meetingBillingWorkspace(meetingId: string): Promise<string> {
+async function readBillingMeeting(meetingId: string) {
   const db = await createAdminClient({ noCookie: true });
   const { data: meeting, error } = await db
     .from('workspace_meetings')
-    .select('ws_id')
+    .select('ws_id, creator_id')
     .eq('id', meetingId)
     .maybeSingle();
   if (error)
     throw new MeetAiError(503, 'Meeting billing workspace unavailable');
   if (!meeting) throw new MeetAiError(404, 'Meeting not found');
-  return meeting.ws_id;
+  return meeting;
+}
+
+export async function transcriptRefusalViewer(
+  userId: string,
+  meetingId: string,
+  workspaceId: string
+) {
+  const meeting = await readBillingMeeting(meetingId).catch(() => undefined);
+  return {
+    userId,
+    meetingId,
+    isHost: meeting?.creator_id === userId && meeting?.ws_id === workspaceId,
+  };
 }
 
 /**
- * Admit the payer's billing before any chunk row exists, so a refusal never
+ * Admit the hosting workspace’s credits before any chunk row exists, so a refusal never
  * leaves a transcript gap. The payer is the given billing workspace, or the
  * meeting workspace when none is given. Only check-infrastructure failures
  * retry: three attempts at most, then a retryable 503 for the client queue.
@@ -60,17 +76,35 @@ async function meetingBillingWorkspace(meetingId: string): Promise<string> {
 export async function admitMeetCredits(
   userId: string,
   meetingId: string,
-  billingWorkspaceId?: string
+  billingWorkspaceId?: MeetBillingWorkspaceId,
+  operation: 'transcription' | 'notes' = 'transcription'
 ): Promise<MeetCreditAdmission> {
   const workspaceId =
-    billingWorkspaceId ?? (await meetingBillingWorkspace(meetingId));
+    billingWorkspaceId ??
+    meetAiBillingWorkspaceId(await readBillingMeeting(meetingId));
+  const notesModel =
+    operation === 'notes'
+      ? await getMeetChatModel(workspaceId).catch(() => {
+          throw new MeetAiError(
+            503,
+            'No eligible meeting notes model',
+            'MEET_AI_MODEL_UNAVAILABLE'
+          );
+        })
+      : undefined;
+  if (notesModel?.tieredPricing)
+    throw new MeetAiError(
+      503,
+      'Meeting notes model pricing is unavailable',
+      'MEET_AI_MODEL_UNAVAILABLE'
+    );
   const checked = await Effect.runPromise(
     Effect.either(
       Effect.tryPromise({
         try: async () => {
           const allowance = await checkAiCredits(
             workspaceId,
-            `google/${MEET_AI_MODEL}`,
+            notesModel?.id ?? `google/${MEET_AI_MODEL}`,
             'generate',
             { userId }
           );
@@ -95,6 +129,10 @@ export async function admitMeetCredits(
     );
   const allowance = checked.right;
   if (!allowance.allowed)
-    throw meetCreditRefusal(workspaceId, allowance.errorCode);
-  return { workspaceId, allowance };
+    throw meetCreditRefusal(
+      workspaceId,
+      allowance.errorCode,
+      await transcriptRefusalViewer(userId, meetingId, workspaceId)
+    );
+  return { workspaceId, allowance, ...(notesModel ? { notesModel } : {}) };
 }

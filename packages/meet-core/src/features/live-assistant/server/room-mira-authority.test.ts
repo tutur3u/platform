@@ -129,7 +129,7 @@ beforeEach(() => {
   });
 });
 
-it('bills the meeting workspace for paid requesters and root for staff', async () => {
+it('bills the meeting workspace for paid requesters and staff', async () => {
   await expect(requireRoomMiraAuthority(access)).resolves.toEqual({
     payer: 'account',
     billingWorkspaceId: WS,
@@ -151,14 +151,14 @@ it('bills the meeting workspace for paid requesters and root for staff', async (
   });
   await expect(requireRoomMiraAuthority(access)).resolves.toMatchObject({
     payer: 'tuturuuu',
-    billingWorkspaceId: '00000000-0000-0000-0000-000000000000',
+    billingWorkspaceId: WS,
   });
 });
 
 it('maps authority and provider denials', async () => {
   for (const [reason, code] of [
     ['disabled', 'MIRA_DEPLOYMENT_DISABLED'],
-    ['workspace', 'MIRA_WORKSPACE_UNAVAILABLE'],
+    ['workspace', 'terms_required'],
     ['account', 'MIRA_ACCOUNT_UNAVAILABLE'],
     ['membership', 'MIRA_ACCOUNT_UNAVAILABLE'],
   ]) {

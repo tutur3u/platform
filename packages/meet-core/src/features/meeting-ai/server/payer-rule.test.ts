@@ -21,9 +21,8 @@ vi.mock('./access', () => ({
   },
 }));
 
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { miraAccountPayer } from '../../live-assistant/demo-admission';
-import { miraBillingWorkspaceId } from '../../live-assistant/mira-entitlement';
 import { admitMeetCredits } from './credit-admission';
 
 const meetingWs = '071e0fc7-0000-4000-8000-000000000001';
@@ -51,21 +50,21 @@ function billingWorkspace(
   paidAccount: boolean
 ) {
   const payer = miraAccountPayer(actor, paidAccount);
-  return payer ? miraBillingWorkspaceId(payer, meetingWs) : null;
+  return payer ? meetAiBillingWorkspaceId({ ws_id: meetingWs }) : null;
 }
 
 const allowed = { allowed: true, tier: 'FREE', maxOutputTokens: 2048 };
 beforeEach(() => vi.resetAllMocks());
 
-it('bills a verified-staff host to the root workspace', async () => {
+it('bills a verified-staff host to the meeting workspace', async () => {
   const workspaceId = billingWorkspace(staff, false);
-  expect(workspaceId).toBe(ROOT_WORKSPACE_ID);
+  expect(workspaceId).toBe(meetingWs);
   check.mockResolvedValue(allowed);
   await expect(
     admitMeetCredits(staff.id, 'meeting', workspaceId!)
-  ).resolves.toMatchObject({ workspaceId: ROOT_WORKSPACE_ID });
+  ).resolves.toMatchObject({ workspaceId: meetingWs });
   expect(check).toHaveBeenCalledWith(
-    ROOT_WORKSPACE_ID,
+    meetingWs,
     'google/gemini-3.5-flash-lite',
     'generate',
     { userId: staff.id }
@@ -78,8 +77,7 @@ it('bills a paid non-staff host to the meeting workspace', () => {
 });
 
 it('never treats a QA account as staff, even a QA staff host', () => {
-  // Without a paid plan a QA account is no payer at all; with one it pays
-  // from the meeting workspace, never root.
+  // QA identities still pass the paid-account eligibility gate.
   expect(billingWorkspace(qa, false)).toBeNull();
   expect(billingWorkspace(qa, true)).toBe(meetingWs);
   expect(
@@ -98,18 +96,26 @@ it('still refuses a non-staff payer whose plan lacks the model with 402', async 
   });
 });
 
-it('names root staff billing, not the meeting workspace, when root refuses', async () => {
+it('names the host workspace when staff credit admission is refused', async () => {
   check.mockResolvedValue({ allowed: false, errorCode: 'MODEL_NOT_ALLOWED' });
   await expect(
-    admitMeetCredits(staff.id, 'meeting', ROOT_WORKSPACE_ID)
+    admitMeetCredits(
+      staff.id,
+      'meeting',
+      meetAiBillingWorkspaceId({ ws_id: meetingWs })
+    )
   ).rejects.toMatchObject({
     status: 402,
-    message: 'AI credits unavailable for Tuturuuu staff billing',
+    message: 'AI credits unavailable for the meeting workspace',
   });
   check.mockResolvedValue({ allowed: false, errorCode: 'CREDITS_EXHAUSTED' });
   await expect(
-    admitMeetCredits(staff.id, 'meeting', ROOT_WORKSPACE_ID)
+    admitMeetCredits(
+      staff.id,
+      'meeting',
+      meetAiBillingWorkspaceId({ ws_id: meetingWs })
+    )
   ).rejects.toMatchObject({
-    message: 'Tuturuuu staff billing is out of AI credits',
+    message: 'The meeting workspace is out of AI credits',
   });
 });

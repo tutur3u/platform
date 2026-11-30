@@ -18,7 +18,6 @@ vi.mock('../../live-assistant/server/demo-authority', () => ({
   readMiraDemoAuthority: mocks.authority,
 }));
 
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { requireMeetTranscriptPayer } from './transcript-authority';
 
 const host = '00000000-0000-4000-8000-0000000000aa';
@@ -31,11 +30,11 @@ beforeEach(() => {
   mocks.context.mockResolvedValue({ env: { MEET_AI_DISABLED: 'false' } });
 });
 
-it('bills staff to the Tuturuuu root workspace', async () => {
+it('bills staff to the meeting workspace', async () => {
   mocks.authority.mockResolvedValue({ allowed: true, payer: 'tuturuuu' });
   expect(await requireMeetTranscriptPayer(input)).toEqual({
     payer: 'tuturuuu',
-    billingWorkspaceId: ROOT_WORKSPACE_ID,
+    billingWorkspaceId: meetingWs,
   });
   expect(mocks.tier).not.toHaveBeenCalled();
   expect(mocks.authority).toHaveBeenCalledWith({
@@ -82,7 +81,10 @@ it.each(['disabled', 'membership', 'workspace', 'identity'])(
     mocks.authority.mockResolvedValue({ allowed: false, reason });
     await expect(requireMeetTranscriptPayer(input)).rejects.toMatchObject({
       status: 403,
-      code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
+      code:
+        reason === 'workspace'
+          ? 'terms_required'
+          : 'MEET_AI_WORKSPACE_NOT_ENABLED',
     });
   }
 );

@@ -11,7 +11,6 @@ import {
 import {
   isMiraPaidTier,
   isMiraPaidTierEnabled,
-  miraPayerMatchesBilling,
 } from '../../features/live-assistant/mira-entitlement';
 import { MiraTtlCache } from '../../features/live-assistant/mira-ttl-cache';
 import {
@@ -268,7 +267,7 @@ export async function requireCurrentLiveDemoAuthority(
   if (
     !authority.allowed ||
     authority.authority !== saved.claims.workspaceAuthority ||
-    !miraPayerMatchesBilling(authority.payer, saved.claims.billingWorkspaceId)
+    saved.claims.billingWorkspaceId !== workspaceId
   )
     throw new Error('Private Mira demo authority is unavailable');
 }

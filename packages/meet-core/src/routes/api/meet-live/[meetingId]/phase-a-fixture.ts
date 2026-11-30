@@ -1,6 +1,7 @@
 import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { beforeEach, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
+  credits: vi.fn(),
   cloudflare: vi.fn(),
   fetch: vi.fn(),
   callRoom: vi.fn(),
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 // of these factories so both suites mock exactly the same module set.
 // private-consent and the workspace gate are intentionally NOT mocked.
 export const phaseAModules = {
+  creditAdmission: () => ({ checkAiCredits: mocks.credits }),
   cloudflare: () => ({
     getCloudflareContext: mocks.cloudflare,
   }),
@@ -136,6 +138,7 @@ export const bind = (
   });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.credits.mockResolvedValue({ allowed: true });
   mocks.authorized = true;
   mocks.host = true;
   mocks.member = true;

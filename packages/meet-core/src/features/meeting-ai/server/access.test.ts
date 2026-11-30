@@ -69,7 +69,7 @@ describe('Meet AI satellite authorization', () => {
       throw new MeetAiGenerationError('missing_configuration');
     });
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       code: 'MEET_AI_NOT_CONFIGURED',
       error: 'Meeting AI is not configured',
     });
@@ -79,7 +79,7 @@ describe('Meet AI satellite authorization', () => {
       throw new MeetAiGenerationError();
     });
     expect(response.status).toBe(502);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       code: 'MEET_AI_PROVIDER_UNAVAILABLE',
       error: 'Meeting AI provider request failed',
     });
@@ -183,7 +183,7 @@ describe('Meet AI satellite authorization', () => {
         meetAiAccess(request(), forWorkspace(allowed), true)
       );
       expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({
+      expect(await response.json()).toMatchObject({
         code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
         error: 'Meet AI is temporarily unavailable',
       });
@@ -324,7 +324,7 @@ it('returns an allowlisted provider failure code without raw provider details', 
     throw new MeetAiGenerationError('quota_exceeded', 429);
   });
   expect(response.status).toBe(502);
-  expect(await response.json()).toEqual({
+  expect(await response.json()).toMatchObject({
     code: 'MEET_AI_PROVIDER_LIMIT',
     error: 'Meeting AI provider request failed',
   });
@@ -345,7 +345,7 @@ describe('Meet AI error logging', () => {
       const response = await meetAiResponse(() => Promise.reject(error));
 
       expect(response.status).toBe(500);
-      expect(await response.json()).toEqual({
+      expect(await response.json()).toMatchObject({
         error: 'Meeting AI request failed',
       });
       expect(log).toHaveBeenCalledExactlyOnceWith('Meeting AI request failed', {

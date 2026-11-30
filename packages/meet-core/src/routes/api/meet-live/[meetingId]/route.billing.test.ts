@@ -26,7 +26,7 @@ vi.mock('@tuturuuu/meet-core/features/live-assistant/token', async () =>
   (await import('./phase-a-fixture')).phaseAModules.token()
 );
 
-it('mints a private account/meeting scoped token after choice confirmation and keeps personal billing', async () => {
+it('mints a private account/meeting scoped token after choice confirmation and bills the meeting workspace', async () => {
   const response = await call(live, {
     action: 'start',
     mode: 'personal',
@@ -63,7 +63,7 @@ it('does not seed private Mira with any room context, other authors or workspace
   ).toBe(false);
 });
 
-it('drains the Tuturuuu root workspace for a verified staff requester', async () => {
+it('bills the meeting workspace for a verified staff requester', async () => {
   f.payer = 'tuturuuu';
   const response = await call(live, {
     action: 'start',
@@ -72,8 +72,18 @@ it('drains the Tuturuuu root workspace for a verified staff requester', async ()
     workspaceId: '00000000-0000-4000-8000-000000000099',
   });
   expect(response.status).toBe(200);
+  expect(f.credits).toHaveBeenCalledWith(
+    '00000000-0000-4000-8000-000000000003',
+    expect.stringContaining('flash-live'),
+    'voice_live',
+    { userId: actorId }
+  );
   expect(f.claims).toMatchObject({
     ownerId: actorId,
-    billingWorkspaceId: '00000000-0000-0000-0000-000000000000',
+    billingWorkspaceId: '00000000-0000-4000-8000-000000000003',
   });
 });
+
+vi.mock('@tuturuuu/ai/credits/check-credits', async () =>
+  (await import('./phase-a-fixture')).phaseAModules.creditAdmission()
+);

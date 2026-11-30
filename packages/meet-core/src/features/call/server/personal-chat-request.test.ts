@@ -31,9 +31,10 @@ it('replays a stored answer after a lost response without generating or charging
     .mockRejectedValueOnce(new Error('response lost'))
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({ text: 'Private' });
-  const access = { user: { id: 'user' } } as Parameters<
-    typeof requestPersonalMeetChat
-  >[0];
+  const access = {
+    user: { id: 'user' },
+    meeting: { id: 'meeting', ws_id: 'host-workspace' },
+  } as Parameters<typeof requestPersonalMeetChat>[0];
   const input = {
     requestId: crypto.randomUUID(),
     startedAt: Date.now(),
@@ -65,9 +66,10 @@ it('returns the paid answer after bounded identical receipt retries are exhauste
     .mockResolvedValueOnce({ started: true })
     .mockRejectedValue(new Error('storage offline'));
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const access = { user: { id: 'user' } } as Parameters<
-    typeof requestPersonalMeetChat
-  >[0];
+  const access = {
+    user: { id: 'user' },
+    meeting: { id: 'meeting', ws_id: 'host-workspace' },
+  } as Parameters<typeof requestPersonalMeetChat>[0];
   try {
     await expect(
       requestPersonalMeetChat(access, {
@@ -102,9 +104,10 @@ it('records a terminal receipt for a typed generation failure without returning 
   mocks.service
     .mockResolvedValueOnce({ started: true })
     .mockResolvedValueOnce({ ok: true });
-  const access = { user: { id: 'user' } } as Parameters<
-    typeof requestPersonalMeetChat
-  >[0];
+  const access = {
+    user: { id: 'user' },
+    meeting: { id: 'meeting', ws_id: 'host-workspace' },
+  } as Parameters<typeof requestPersonalMeetChat>[0];
   const input = {
     requestId: crypto.randomUUID(),
     startedAt: Date.now(),
@@ -113,6 +116,7 @@ it('records a terminal receipt for a typed generation failure without returning 
     history: [],
   };
   await expect(requestPersonalMeetChat(access, input)).rejects.toBe(refusal);
+  expect(refusal).toHaveProperty('retryWithNewRequestId', true);
   expect(mocks.service).toHaveBeenLastCalledWith(access, {
     action: 'personal.finish',
     id: input.requestId,

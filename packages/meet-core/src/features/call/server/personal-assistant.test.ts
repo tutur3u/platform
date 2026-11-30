@@ -28,7 +28,9 @@ vi.mock('../../meeting-ai/server/provider-transport', () => ({
   meetingProviderTransport: async () => ({}),
 }));
 vi.mock('./room-service', () => ({
-  personalWorkspace: async () => 'requester-workspace',
+  personalWorkspace: vi.fn(() => {
+    throw new Error('Unexpected Personal workspace lookup');
+  }),
   callRoomService: f.service,
 }));
 vi.mock('./chat-model', () => ({
@@ -61,6 +63,12 @@ vi.mock('../lib/call-access', () => ({
 
 import { answerPersonalMeetChat } from './personal-assistant';
 
+const meeting = {
+  id: '1f93de4c-aa24-4567-a9f7-cadb0123b8df',
+  ws_id: 'd290f1ee-6c54-4b01-90e6-d701748f0851',
+};
+const requester = { userId: 'requester', meeting };
+
 const input = {
   question: 'Synthetic private question',
   timezone: 'UTC',
@@ -85,7 +93,7 @@ beforeEach(() => {
   f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
 });
 it('charges only the requester through AI Hub and never publishes private context', async () => {
-  expect(await answerPersonalMeetChat('requester', input)).toEqual({
+  expect(await answerPersonalMeetChat(requester, input)).toEqual({
     text: 'Private reply',
   });
   expect(f.service).not.toHaveBeenCalled();
@@ -97,8 +105,12 @@ it('charges only the requester through AI Hub and never publishes private contex
   expect(f.begin).toHaveBeenCalledWith(
     expect.objectContaining({
       actorId: 'requester',
-      workspaceId: 'requester-workspace',
-      metadata: { app: 'meet', source: 'meet_mira_personal' },
+      workspaceId: meeting.ws_id,
+      metadata: {
+        app: 'meet',
+        source: 'meet_mira_personal',
+        meetingId: meeting.id,
+      },
       rejectExisting: true,
     })
   );
@@ -118,8 +130,8 @@ it('charges only the requester through AI Hub and never publishes private contex
 });
 it('never runs a provider without quota', async () => {
   f.check.mockResolvedValue({ allowed: false });
-  await expect(answerPersonalMeetChat('requester', input)).rejects.toThrow(
-    'AI quota'
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toThrow(
+    'AI credits unavailable'
   );
   expect(f.answer).not.toHaveBeenCalled();
 });
@@ -128,8 +140,8 @@ it('rejects a concurrent request when the atomic reservation consumes the availa
     .mockResolvedValueOnce({ runId: 'run', reservationId: 'hold' })
     .mockRejectedValueOnce(new Error('quota reserved'));
   const results = await Promise.allSettled([
-    answerPersonalMeetChat('requester', input),
-    answerPersonalMeetChat('requester', input),
+    answerPersonalMeetChat(requester, input),
+    answerPersonalMeetChat(requester, input),
   ]);
   expect(results.map((r) => r.status).sort()).toEqual([
     'fulfilled',
@@ -143,9 +155,7 @@ it('settles against its own hold near quota and disables unaffordable optional s
     remainingCredits: 30,
     maxOutputTokens: 1024,
   });
-  expect(await answerPersonalMeetChat('requester', input)).toHaveProperty(
-    'text'
-  );
+  expect(await answerPersonalMeetChat(requester, input)).toHaveProperty('text');
   expect(f.begin.mock.calls[0]![0].reservedCredits).toBe(30);
   expect(f.answer.mock.calls[0]?.at(-1).allowSearch).toBe(false);
   expect(f.settle.mock.calls[0]![0].actualCredits).toBe(30);
@@ -156,7 +166,7 @@ it('reserves a bounded search budget but settles only actual query usage', async
     searchCount: 3,
     usage: { available: true, inputTokens: 10, outputTokens: 20 },
   });
-  await answerPersonalMeetChat('requester', input);
+  await answerPersonalMeetChat(requester, input);
   expect(f.begin.mock.calls[0]![0].reservedCredits).toBe(60);
   expect(f.price).toHaveBeenCalledWith(
     expect.objectContaining({ searchCount: 3, inputTokens: 10 })
@@ -165,9 +175,7 @@ it('reserves a bounded search budget but settles only actual query usage', async
 });
 it('releases the reservation on provider failure without inventing usage', async () => {
   f.answer.mockRejectedValueOnce(new Error('provider unavailable'));
-  await expect(
-    answerPersonalMeetChat('requester', input)
-  ).rejects.toMatchObject({
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
     status: 502,
     code: 'MIRA_PRIVATE_PROVIDER_FAILED',
   });
@@ -179,7 +187,7 @@ it('retries settlement with the same run without regenerating or double billing'
   f.settle
     .mockRejectedValueOnce(new Error('transport'))
     .mockResolvedValue(undefined);
-  await answerPersonalMeetChat('requester', input);
+  await answerPersonalMeetChat(requester, input);
   expect(f.answer).toHaveBeenCalledOnce();
   expect(f.settle.mock.calls.map(([call]) => call.runId)).toEqual([
     'run',
@@ -192,9 +200,9 @@ it('captures the reserved hold once for unknown usage and withholds the output',
     searchCount: 0,
     usage: { available: false },
   });
-  await expect(
-    answerPersonalMeetChat('requester', input)
-  ).rejects.toMatchObject({ status: 503 });
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
+    status: 503,
+  });
   expect(f.settle).toHaveBeenCalledOnce();
   expect(f.settle).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -218,7 +226,7 @@ it.each([
       usage: { available: true, inputTokens: 10, outputTokens: 20 },
     });
     await expect(
-      answerPersonalMeetChat('requester', input)
+      answerPersonalMeetChat(requester, input)
     ).rejects.toMatchObject({ status, code });
     expect(f.settle).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ actualCredits: 30, status: 'failed' })
@@ -228,11 +236,12 @@ it.each([
 );
 it('attributes Parley runs and disables public search regardless of available credits', async () => {
   f.app = 'parley';
-  await answerPersonalMeetChat('requester', input);
+  await answerPersonalMeetChat(requester, input);
   expect(f.answer.mock.calls[0]?.at(-1).allowSearch).toBe(false);
   expect(f.begin.mock.calls[0]![0].metadata).toEqual({
     app: 'parley',
     source: 'parley_mira_personal',
+    meetingId: meeting.id,
   });
 });
 
@@ -240,7 +249,7 @@ it('returns a paid answer when only optional step recording is unavailable', asy
   f.step.mockRejectedValueOnce(new Error('step transport'));
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    expect(await answerPersonalMeetChat('requester', input)).toHaveProperty(
+    expect(await answerPersonalMeetChat(requester, input)).toHaveProperty(
       'text'
     );
     expect(f.settle).toHaveBeenCalledOnce();
@@ -249,29 +258,27 @@ it('returns a paid answer when only optional step recording is unavailable', asy
     warning.mockRestore();
   }
 });
-it('drains the root workspace for a staff payer and the Personal workspace otherwise', async () => {
-  const provider = { apiKey: 'synthetic', checkConsent: async () => {} };
-  await answerPersonalMeetChat('requester', input, {
-    ...provider,
-    payer: 'tuturuuu',
-  });
-  expect(f.check.mock.calls[0]?.[0]).toBe(
-    '00000000-0000-0000-0000-000000000000'
-  );
-  expect(f.begin).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      actorId: 'requester',
-      workspaceId: '00000000-0000-0000-0000-000000000000',
-    })
-  );
-  await answerPersonalMeetChat('requester', input, {
-    ...provider,
-    payer: 'account',
-  });
-  expect(f.begin).toHaveBeenLastCalledWith(
-    expect.objectContaining({ workspaceId: 'requester-workspace' })
-  );
-});
+it.each(['verified-staff', 'member-in-another-workspace'])(
+  'checks the meeting workspace model and balance and debits it for %s',
+  async (userId) => {
+    await answerPersonalMeetChat({ userId, meeting }, input, {
+      apiKey: 'synthetic',
+      checkConsent: async () => {},
+    });
+    expect(f.check).toHaveBeenCalledWith(
+      meeting.ws_id,
+      'google/test',
+      'chat',
+      expect.objectContaining({ userId })
+    );
+    expect(f.begin).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        actorId: userId,
+        workspaceId: meeting.ws_id,
+      })
+    );
+  }
+);
 
 it('preserves a Vietnamese essay answer without enabling external search', async () => {
   const question = 'Cho tôi bài văn mẫu lão hạc';
@@ -284,7 +291,7 @@ it('preserves a Vietnamese essay answer without enabling external search', async
   });
   await expect(
     answerPersonalMeetChat(
-      'requester',
+      requester,
       { ...input, question },
       {
         apiKey: 'synthetic',
@@ -304,9 +311,7 @@ it('reports provider throttling and settles the hold without claiming usage', as
   f.answer.mockRejectedValueOnce(
     new MeetAiGenerationError('quota_exceeded', 429)
   );
-  await expect(
-    answerPersonalMeetChat('requester', input)
-  ).rejects.toMatchObject({
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
     status: 429,
     code: 'MIRA_PRIVATE_RATE_LIMITED',
   });
@@ -322,9 +327,7 @@ it('reports insufficient reservation credits without calling the provider', asyn
       status: 402,
     })
   );
-  await expect(
-    answerPersonalMeetChat('requester', input)
-  ).rejects.toMatchObject({
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
     status: 403,
     code: 'MIRA_CREDITS_UNAVAILABLE',
   });

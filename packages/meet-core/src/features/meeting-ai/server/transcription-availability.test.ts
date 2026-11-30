@@ -89,6 +89,7 @@ describe('meeting transcript availability', () => {
     expect(await readMeetTranscriptionAvailability(ROOT_WORKSPACE_ID)).toEqual({
       available: false,
       reason: 'audience',
+      code: 'owner_must_enable',
     });
     mocks.attestation.mockResolvedValue(attested(CUSTOMER));
     expect(
@@ -106,6 +107,7 @@ describe('meeting transcript availability', () => {
       expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
         available: false,
         reason: 'audience',
+        code: 'terms_required',
       });
     }
   });
@@ -116,11 +118,13 @@ describe('meeting transcript availability', () => {
     expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
       available: false,
       reason: 'audience',
+      code: 'owner_must_enable',
     });
     // A deleted or ownerless workspace has no current owner.
     mocks.owner.mockResolvedValue(null);
     expect(await readMeetTranscriptionAvailability(CUSTOMER)).toMatchObject({
       reason: 'audience',
+      code: 'owner_must_enable',
     });
   });
 
@@ -130,6 +134,7 @@ describe('meeting transcript availability', () => {
     expect(await readMeetTranscriptionAvailability(CUSTOMER)).toEqual({
       available: false,
       reason: 'error',
+      code: 'temporary_error_retry',
     });
   });
 
@@ -139,6 +144,7 @@ describe('meeting transcript availability', () => {
     expect(await readMeetTranscriptionAvailability(ROOT_WORKSPACE_ID)).toEqual({
       available: false,
       reason: 'error',
+      code: 'temporary_error_retry',
     });
   });
 });

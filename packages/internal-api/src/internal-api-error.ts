@@ -1,5 +1,11 @@
+import {
+  readMeetAiRefusal,
+  isPublicMeetAiRefusalCode,
+  type MeetAiRefusal,
+} from './meet-ai-refusal';
 export class InternalApiError extends Error {
   workspaceRequest?: { baseUrl: string; workspaceId: string };
+  meetAiRefusal?: MeetAiRefusal;
 
   constructor(
     message: string,
@@ -64,6 +70,7 @@ export async function parseInternalApiError(response: Response) {
   let existingId: string | undefined;
   let billingStatus: 'unknown' | 'settled' | undefined;
   let message: string;
+  let refusal: MeetAiRefusal | undefined;
   try {
     const data = (await response.json()) as {
       code?: string;
@@ -73,6 +80,7 @@ export async function parseInternalApiError(response: Response) {
       retryAfterSeconds?: number;
       existingId?: unknown;
       billingStatus?: unknown;
+      refusal?: unknown;
     };
     // Envelope errors nest the code: `{ error: { code } }`.
     const nested =
@@ -80,6 +88,7 @@ export async function parseInternalApiError(response: Response) {
         ? data.error.code
         : undefined;
     code = data.code ?? (typeof nested === 'string' ? nested : undefined);
+    refusal = readMeetAiRefusal(data.refusal);
     if (data.billingStatus === 'unknown' || data.billingStatus === 'settled')
       billingStatus = data.billingStatus;
     if (
@@ -119,6 +128,11 @@ export async function parseInternalApiError(response: Response) {
     existingId,
     billingStatus
   );
+  if (
+    refusal &&
+    (refusal.code === code || (code && !isPublicMeetAiRefusalCode(code)))
+  )
+    error.meetAiRefusal = refusal;
   const workspaceRequest = workspaceRequests.get(response);
   if (workspaceRequest) error.workspaceRequest = workspaceRequest;
   return error;

@@ -18,6 +18,14 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   checkAiCredits: f.check,
 }));
+vi.mock('../../call/server/chat-model', () => ({
+  getMeetChatModel: async () => ({
+    id: 'google/gemini-3.5-flash-lite',
+    providerModelId: 'gemini-3.5-flash-lite',
+    inputPricePerToken: 0.0000003,
+    outputPricePerToken: 0.0000025,
+  }),
+}));
 vi.mock('@tuturuuu/ai/meetings/gemini', () => ({
   generateMeetArtifact: f.generate,
 }));
@@ -33,7 +41,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       eq: () => query,
       single: f.allocation,
       maybeSingle: async () => ({
-        data: { ws_id: 'meeting-workspace' },
+        data: { ws_id: 'd290f1ee-6c54-4b01-90e6-d701748f0851' },
         error: null,
       }),
     };
@@ -90,7 +98,7 @@ it('settles actual provider cost with plan markup in AI Hub without private cont
   );
   expect(f.begin).toHaveBeenCalledWith(
     expect.objectContaining({
-      workspaceId: 'meeting-workspace',
+      workspaceId: 'd290f1ee-6c54-4b01-90e6-d701748f0851',
       actorId: 'actor',
       rejectExisting: true,
     })

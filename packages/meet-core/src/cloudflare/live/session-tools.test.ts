@@ -37,8 +37,7 @@ const saved = {
     workspaceAuthority: 'verified-personal',
     consentVersion: 'private-v1',
     consentRevision: 1,
-    // Verified staff are funded by the Tuturuuu root workspace.
-    billingWorkspaceId: '00000000-0000-0000-0000-000000000000',
+    billingWorkspaceId: workspaceId,
   },
   identity: { workspaceId },
   billing: {},
@@ -134,7 +133,10 @@ it('withholds selected code when the saved payer no longer matches billing', asy
     ...context,
     saved: {
       ...saved,
-      claims: { ...saved.claims, billingWorkspaceId: workspaceId },
+      claims: {
+        ...saved.claims,
+        billingWorkspaceId: '00000000-0000-0000-0000-000000000000',
+      },
     } as SavedSession,
   };
   await executeLiveTool(personalBilled, 'call', 'read_selected_code', {});

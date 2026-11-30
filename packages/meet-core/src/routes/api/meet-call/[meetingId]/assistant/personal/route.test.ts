@@ -313,7 +313,7 @@ it('checks Mira AI data consent before the private flow', async () => {
 
 it.each([
   ['workspace_disabled', 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'],
-  ['workspace', 'MIRA_WORKSPACE_UNAVAILABLE'],
+  ['workspace', 'terms_required'],
   ['account', 'MIRA_ACCOUNT_UNAVAILABLE'],
 ])(
   'distinguishes the %s admission denial without generating',

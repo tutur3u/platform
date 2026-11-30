@@ -551,6 +551,11 @@
       "import": "./dist/realtime.js",
       "require": "./dist/realtime.js"
     },
+    "./meet-ai-refusal": {
+      "types": "./dist/meet-ai-refusal.d.ts",
+      "import": "./dist/meet-ai-refusal.js",
+      "require": "./dist/meet-ai-refusal.js"
+    },
     "./meet-ai": {
       "types": "./dist/meet-ai.d.ts",
       "import": "./dist/meet-ai.js",

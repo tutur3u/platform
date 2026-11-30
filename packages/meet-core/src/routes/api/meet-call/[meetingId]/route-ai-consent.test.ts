@@ -34,7 +34,9 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => {
     meetingId: string,
     ...rest: unknown[]
   ) => {
-    const work = rest.at(-1) as (access: unknown) => Promise<unknown>;
+    const work = rest.find((value) => typeof value === 'function') as (
+      access: unknown
+    ) => Promise<unknown>;
     try {
       return Response.json(
         await work({

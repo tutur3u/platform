@@ -1,3 +1,4 @@
+import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { MeetCallAccessError } from '../../../../../../features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../../features/call/server/ai-data-consent';
 import { draftMeetLiveActivity } from '../../../../../../features/call/server/live-activities/mira-activity-draft';
@@ -51,9 +52,10 @@ async function readDraftBody(request: Request): Promise<unknown> {
 
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
-  return roomRoute(request, meetingId, async (access) => {
+  const run = async (access: SignedInMeetCallAccess) => {
     const body = await readDraftBody(request);
     await requireMeetAiDataConsent(request, access.user.id);
     return draftMeetLiveActivity(access, body);
-  });
+  };
+  return roomRoute(request, meetingId, run, { aiRefusals: true });
 }

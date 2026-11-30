@@ -5,10 +5,15 @@ export const MEET_AI_MODEL = PLATFORM_LANGUAGE_MODEL_NAME;
 // https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite
 export const MEET_AI_PRICING = { text: 0.3, audio: 0.3, output: 2.5 };
 
+export type MeetUsagePricing = typeof MEET_AI_PRICING;
+
 export function measureMeetUsage(
   metadata: unknown,
-  kind: 'audio' | 'text' = 'audio'
+  kind: 'audio' | 'text' = 'audio',
+  model?: { name: string; pricing: MeetUsagePricing }
 ) {
+  const pricing = model?.pricing ?? MEET_AI_PRICING;
+  const modelName = model?.name ?? MEET_AI_MODEL;
   const value = metadata as {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
@@ -22,7 +27,10 @@ export function measureMeetUsage(
     !valid(value.promptTokenCount) ||
     !valid(value.candidatesTokenCount)
   ) {
-    return { costUsd: null, usage: { model: MEET_AI_MODEL, available: false } };
+    return {
+      costUsd: null,
+      usage: { model: modelName, available: false as const },
+    };
   }
   const inputTokens = value.promptTokenCount;
   const rawDetails = value.promptTokensDetails;
@@ -47,21 +55,21 @@ export function measureMeetUsage(
   // Missing modality accounting must not silently bill audio at the text rate.
   const costUsd =
     details?.some((entry) => entry.modality === 'AUDIO') || kind === 'text'
-      ? (Math.max(0, inputTokens - (audioTokens ?? 0)) * MEET_AI_PRICING.text +
-          (audioTokens ?? 0) * MEET_AI_PRICING.audio +
-          outputTokens * MEET_AI_PRICING.output) /
+      ? (Math.max(0, inputTokens - (audioTokens ?? 0)) * pricing.text +
+          (audioTokens ?? 0) * pricing.audio +
+          outputTokens * pricing.output) /
         1_000_000
       : null;
   return {
     costUsd,
     usage: {
-      model: MEET_AI_MODEL,
-      available: true,
+      model: modelName,
+      available: true as const,
       inputTokens,
       audioTokens: audioTokens ?? null,
       outputTokens,
-      pricing: MEET_AI_PRICING,
-      pricingDate: '2026-11-29',
+      pricing,
+      ...(model ? {} : { pricingDate: '2026-11-29' }),
       currency: 'USD',
     },
   };

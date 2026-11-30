@@ -113,7 +113,8 @@ export async function draftMeetAiNotes(input: {
   const admission = await admitMeetCredits(
     input.userId,
     meetingId,
-    billingWorkspaceId
+    billingWorkspaceId,
+    'notes'
   );
   let result: Awaited<ReturnType<typeof generateBilledMeetArtifact>>;
   try {

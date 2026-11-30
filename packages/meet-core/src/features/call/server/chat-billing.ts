@@ -45,6 +45,7 @@ export async function billMeetChat(
     remainingCredits: number;
     requestId: string;
     meetingId?: string;
+    privateChat?: true;
     allowSearch: boolean;
   },
   generate: (allowSearch: boolean) => Promise<Answer>
@@ -74,7 +75,7 @@ export async function billMeetChat(
   }
   const metadata = {
     app: MEETING_APP,
-    source: `${MEETING_APP}_mira${input.meetingId ? '' : '_personal'}`,
+    source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
     ...(input.meetingId ? { meetingId: input.meetingId } : {}),
   };
   const run = await beginAiStudioRun({

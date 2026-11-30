@@ -1,3 +1,4 @@
+import { workspaceOptInErrorCode } from './refusals';
 import 'server-only';
 import { MIRA_ROOM_CONSENT_REQUIRED } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '../../call/lib/call-access';
@@ -11,7 +12,7 @@ import {
   meetAiGateEnv,
 } from '../../meeting-ai/server/workspace-gate';
 import { readWorkspaceMeetSettings } from '../../workspace-settings/server';
-import { miraBillingWorkspaceId } from '../mira-entitlement';
+import { meetAiBillingWorkspaceId } from './mira-billing';
 import {
   requireMiraAccountConfirmation,
   usesMiraAccountConfirmation,
@@ -28,8 +29,7 @@ type MiraEnv = {
  * Room Mira (room chat @mira) authority for the requester. Same account rule
  * and workspace gate as Private Mira, but room content always needs the
  * meeting workspace's stored 18+ attestation; there is no Personal-workspace
- * exception because other participants are present. Staff drain the root
- * workspace; paid accounts charge the meeting workspace.
+ * exception because other participants are present. Bill the hosting workspace.
  */
 export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
   const env = (await meetAiGateEnv()) as MiraEnv | undefined;
@@ -50,7 +50,9 @@ export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
         authority.reason === 'workspace_disabled'
         ? 'MIRA_DEPLOYMENT_DISABLED'
         : authority.reason === 'workspace'
-          ? 'MIRA_WORKSPACE_UNAVAILABLE'
+          ? workspaceOptInErrorCode(
+              'optIn' in authority ? authority.optIn : undefined
+            )
           : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
   if (!(await workspaceAllowsRoomMira(workspaceId)))
@@ -67,7 +69,7 @@ export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
     );
   return {
     payer: authority.payer,
-    billingWorkspaceId: miraBillingWorkspaceId(authority.payer, workspaceId),
+    billingWorkspaceId: meetAiBillingWorkspaceId(access.meeting),
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
   };
 }

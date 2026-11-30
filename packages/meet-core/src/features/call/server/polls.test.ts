@@ -90,7 +90,7 @@ beforeEach(() => {
   mocks.cap.mockResolvedValue(500);
 });
 
-it('drafts through the caller’s credits and validates the model’s JSON before creating the draft', async () => {
+it('drafts through the hosting workspace’s credits and validates the model’s JSON before creating the draft', async () => {
   const definition = {
     type: 'single_choice',
     question: 'Which next?',
@@ -107,9 +107,9 @@ it('drafts through the caller’s credits and validates the model’s JSON befor
     fallback: false,
   });
   expect(mocks.room.mock.calls[0]?.[1]).toEqual({ action: 'poll.authorize' });
-  expect(mocks.workspace).toHaveBeenCalledWith('manager');
+  expect(mocks.workspace).not.toHaveBeenCalled();
   expect(mocks.credits).toHaveBeenCalledWith(
-    'personal-workspace',
+    access.meeting.ws_id,
     'demo-model',
     'chat',
     expect.objectContaining({ userId: 'manager' })

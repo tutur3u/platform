@@ -1,16 +1,14 @@
 import 'server-only';
-import { personalWorkspace } from '../../call/server/room-service';
-import { type MiraPayer, miraBillingWorkspaceId } from '../mira-entitlement';
+import { z } from 'zod';
 
-/**
- * Private Mira billing: staff drain the Tuturuuu root workspace; every other
- * eligible account pays from its own Personal workspace. A selected tool
- * workspace never changes the payer.
- */
-export async function privateMiraBillingWorkspace(
-  payer: MiraPayer | undefined,
-  userId: string
-) {
-  if (payer === 'tuturuuu') return miraBillingWorkspaceId(payer, '');
-  return personalWorkspace(userId);
+declare const meetBillingWorkspace: unique symbol;
+export type MeetBillingWorkspaceId = string & {
+  readonly [meetBillingWorkspace]: true;
+};
+
+/** Resolve billing from the authoritative room record, independently of the requester. */
+export function meetAiBillingWorkspaceId(meeting: {
+  ws_id: string | null;
+}): MeetBillingWorkspaceId {
+  return z.uuid().parse(meeting.ws_id) as MeetBillingWorkspaceId;
 }

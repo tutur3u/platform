@@ -1,3 +1,7 @@
+import {
+  canDescribeMeetAiRefusal,
+  meetAiRefusal,
+} from '../../live-assistant/server/refusals';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
@@ -21,7 +25,14 @@ export class MeetAiError extends Error {
     message: string,
     public code?: string,
     /** Sent as `Retry-After` (seconds) on 429 and 503 refusals. */
-    public retryAfterSeconds?: number
+    public retryAfterSeconds?: number,
+    public viewer?: {
+      userId: string;
+      workspaceId: string;
+      meetingId: string;
+      isHost: boolean;
+    },
+    public refusalCode?: string
   ) {
     super(message);
   }
@@ -87,14 +98,23 @@ export async function meetAiAccess(
   // Postgres accepts alternate UUID spellings in the lookup. AI policy and all
   // downstream callers use only the canonical identity stored on the meeting.
   wsId = meeting.ws_id;
-  // Pilot gate: default deny. Existing notes stay readable; the read response
-  // carries `available` so the UI can explain the disabled controls.
-  if (mutation && !(await readMeetTranscriptionAvailability(wsId)).available)
-    throw new MeetAiError(
-      403,
-      'Meet AI is temporarily unavailable',
-      'MEET_AI_WORKSPACE_NOT_ENABLED'
-    );
+  if (mutation) {
+    const availability = await readMeetTranscriptionAvailability(wsId);
+    if (!availability.available)
+      throw new MeetAiError(
+        403,
+        'Meet AI is temporarily unavailable',
+        'MEET_AI_WORKSPACE_NOT_ENABLED',
+        undefined,
+        {
+          userId: user.id,
+          workspaceId: wsId,
+          meetingId,
+          isHost: meeting.creator_id === user.id,
+        },
+        availability.code
+      );
+  }
   const parleySession = await isParleySession(
     meetingId,
     MEETING_APP === 'parley'
@@ -147,14 +167,26 @@ export async function meetAiResponse(work: () => Promise<unknown>) {
     const classified =
       error instanceof MeetAiError || error instanceof MeetAiGenerationError;
     if (!classified) logMeetAiError('Meeting AI request failed', error);
+    const code =
+      error instanceof MeetAiError
+        ? error.code
+        : error instanceof MeetAiGenerationError
+          ? meetingAiGenerationFailureCode(error.reason)
+          : undefined;
+    const refusal =
+      !(error instanceof MeetAiError && error.status === 400) &&
+      canDescribeMeetAiRefusal(code)
+        ? await meetAiRefusal({
+            status: classified ? error.status : 500,
+            code:
+              error instanceof MeetAiError ? (error.refusalCode ?? code) : code,
+            viewer: error instanceof MeetAiError ? error.viewer : undefined,
+          })
+        : undefined;
     return Response.json(
       {
-        code:
-          error instanceof MeetAiError
-            ? error.code
-            : error instanceof MeetAiGenerationError
-              ? meetingAiGenerationFailureCode(error.reason)
-              : undefined,
+        code: code ?? refusal?.code ?? 'invalid_request',
+        ...(refusal ? { refusal } : {}),
         error: classified ? error.message : 'Meeting AI request failed',
       },
       {

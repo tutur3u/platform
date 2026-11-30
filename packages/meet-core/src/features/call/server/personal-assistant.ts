@@ -11,12 +11,11 @@ import { meetingProviderTransport } from '../../meeting-ai/server/provider-trans
 import { MeetCallAccessError } from '../lib/call-access';
 import { billMeetChat, withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
-import { privateMiraBillingWorkspace } from '../../live-assistant/server/mira-billing';
-import type { MiraPayer } from '../../live-assistant/mira-entitlement';
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 
 /** No room-service call or shared history: output is returned only to this requester. */
 export async function answerPersonalMeetChat(
-  userId: string,
+  actor: { userId: string; meeting: { id: string; ws_id: string } },
   input: {
     question: string;
     timezone: string;
@@ -25,7 +24,6 @@ export async function answerPersonalMeetChat(
   privateProvider?: {
     apiKey: string;
     checkConsent: () => Promise<void>;
-    payer?: MiraPayer;
   }
 ) {
   const contextBytes = new TextEncoder().encode(
@@ -41,10 +39,8 @@ export async function answerPersonalMeetChat(
   // for every short question. Output and tool-result headroom remain bounded.
   const estimatedContextTokens = contextBytes;
   const inputBudget = 3 * (estimatedContextTokens + 6000) + 8192;
-  const wsId = await privateMiraBillingWorkspace(
-    privateProvider?.payer,
-    userId
-  );
+  const { userId, meeting } = actor;
+  const wsId = meetAiBillingWorkspaceId(meeting);
   const model = await getMeetChatModel(wsId).catch((error: unknown) => {
     if (error instanceof PlanModelResolutionError) {
       if (error.code === 'NO_ALLOCATION')
@@ -73,9 +69,11 @@ export async function answerPersonalMeetChat(
   });
   if (!allowance.allowed)
     throw new MeetCallAccessError(
-      403,
-      'AI quota is unavailable',
-      'MIRA_CREDITS_UNAVAILABLE'
+      allowance.errorCode === 'CREDIT_CHECK_FAILED' ? 503 : 402,
+      'AI credits unavailable in the hosting workspace',
+      allowance.errorCode && allowance.errorCode !== 'NO_ALLOCATION'
+        ? allowance.errorCode
+        : 'MIRA_CREDITS_UNAVAILABLE'
     );
   const db = await createAdminClient({ noCookie: true });
   const cap = await capMaxOutputTokensByCredits(
@@ -99,6 +97,8 @@ export async function answerPersonalMeetChat(
       inputBudget,
       remainingCredits: allowance.remainingCredits,
       requestId: crypto.randomUUID(),
+      meetingId: meeting.id,
+      privateChat: true,
       allowSearch: !privateProvider && MEETING_APP !== 'parley',
     },
     async (allowSearch) => {
@@ -140,7 +140,7 @@ export async function answerPersonalMeetChat(
           );
         throw new MeetCallAccessError(
           502,
-          'Private Mira provider could not answer',
+          'Private Mira provider request failed',
           'MIRA_PRIVATE_PROVIDER_FAILED'
         );
       });

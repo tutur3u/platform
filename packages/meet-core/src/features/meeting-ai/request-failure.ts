@@ -7,6 +7,15 @@ const codes = new Set([
   'MEET_AI_PROVIDER_NETWORK',
   'MEET_AI_PROCESSING_FAILED',
   'MEET_AI_CREDIT_CHECK_FAILED',
+  'owner_must_enable',
+  'terms_required',
+  'operator_disabled',
+  'temporary_error_retry',
+  'out_of_credits',
+  'rate_limited',
+  'daily_credit_limit',
+  'model_unavailable',
+  'model_not_on_plan',
   'MEET_AI_CREDITS_EXHAUSTED',
   'MEET_AI_CREDITS_DAILY_LIMIT',
   'MEET_AI_MODEL_NOT_ON_PLAN',
@@ -15,10 +24,16 @@ const codes = new Set([
   'MEET_AI_RATE_LIMITED',
   'MEET_AI_LIMITER_UNAVAILABLE',
   'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  'consent_required',
+  'account_confirmation_required',
+  'ai_data_consent_required',
   'MIRA_ROOM_CONSENT_REQUIRED',
   'MEET_SELF_MIRA_REQUIRED',
 ]);
 const creditReasons: Record<string, MeetingAiCreditReason> = {
+  out_of_credits: 'credits_exhausted',
+  daily_credit_limit: 'credits_daily_limit',
+  model_not_on_plan: 'credits_model_not_on_plan',
   MEET_AI_CREDITS_EXHAUSTED: 'credits_exhausted',
   MEET_AI_CREDITS_DAILY_LIMIT: 'credits_daily_limit',
   MEET_AI_MODEL_NOT_ON_PLAN: 'credits_model_not_on_plan',
@@ -44,11 +59,16 @@ export function meetingAiRequestFailure(error: unknown) {
     typeof rawCode === 'string' && codes.has(rawCode) ? rawCode : null;
   if (
     code === 'MIRA_ROOM_CONSENT_REQUIRED' ||
-    code === 'MEET_SELF_MIRA_REQUIRED'
+    code === 'MEET_SELF_MIRA_REQUIRED' ||
+    code === 'consent_required' ||
+    code === 'account_confirmation_required' ||
+    code === 'ai_data_consent_required'
   )
     return { status, code, key: 'failure_mira_consent' } as const;
-  if (code === 'MEET_AI_MODEL_UNAVAILABLE')
+  if (code === 'MEET_AI_MODEL_UNAVAILABLE' || code === 'model_unavailable')
     return { status, code, key: 'failure_model_unavailable' } as const;
+  if (code === 'rate_limited')
+    return { status, code, key: 'failure_limit' } as const;
   const key =
     status === 402
       ? 'failure_credits'
@@ -81,7 +101,13 @@ export function meetingAiCreditReason(
   error: unknown
 ): MeetingAiCreditReason | null {
   const { status, code } = meetingAiRequestFailure(error);
-  if (status !== 402) return null;
+  if (
+    status !== 402 ||
+    code === 'rate_limited' ||
+    code === 'model_unavailable' ||
+    code === 'MEET_AI_MODEL_UNAVAILABLE'
+  )
+    return null;
   return (code && creditReasons[code]) || 'credits_unavailable';
 }
 

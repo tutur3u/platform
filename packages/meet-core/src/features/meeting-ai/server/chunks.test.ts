@@ -324,7 +324,7 @@ describe('Meet chunk idempotency', () => {
       transcribeMeetChunk(request(), params)
     );
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       error: 'Could not save transcript',
     });
     expect(status).toBe('completed');

@@ -1,9 +1,6 @@
-import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-
 /**
- * Who funds a Mira request. Verified @tuturuuu.com staff are funded by the
- * Tuturuuu root workspace; every other eligible account pays with its own
- * workspace credits. This never widens who is eligible.
+ * Classifies eligible Mira accounts. Meeting billing uses the host
+ * workspace for either class.
  */
 export type MiraPayer = 'tuturuuu' | 'account';
 
@@ -54,27 +51,4 @@ export function newestActiveSubscriptionTier(
       throw new Error('Mira entitlement product unavailable');
   const newest = active[0]?.product_id;
   return (newest && tiers.get(newest)) || 'FREE';
-}
-
-/**
- * Billing workspace for a Mira request. Staff requests always drain the root
- * workspace; account requests use the workspace the caller resolved for that
- * surface (the requester's Personal workspace for Private Mira, the meeting
- * workspace for room Mira).
- */
-export function miraBillingWorkspaceId(
-  payer: MiraPayer,
-  accountWorkspaceId: string
-) {
-  return payer === 'tuturuuu' ? ROOT_WORKSPACE_ID : accountWorkspaceId;
-}
-
-/** A signed or saved grant must keep the payer it was admitted with. */
-export function miraPayerMatchesBilling(
-  payer: MiraPayer,
-  billingWorkspaceId: string | null | undefined
-) {
-  return payer === 'tuturuuu'
-    ? billingWorkspaceId === ROOT_WORKSPACE_ID
-    : !!billingWorkspaceId && billingWorkspaceId !== ROOT_WORKSPACE_ID;
 }

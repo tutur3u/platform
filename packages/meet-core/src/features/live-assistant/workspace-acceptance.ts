@@ -7,24 +7,37 @@ import {
 /** Public refusal code for missing and unreadable workspace acceptance. */
 export const MIRA_WORKSPACE_UNAVAILABLE = 'MIRA_WORKSPACE_UNAVAILABLE';
 
-/**
- * Validate current, server-read workspace acceptance. The reader must resolve
- * the workspace owner and acceptance from authoritative storage.
- */
-export async function readMeetAiWorkspaceAcceptance(
+type WorkspaceOptIn =
+  | 'accepted'
+  | 'owner_must_enable'
+  | 'terms_required'
+  | 'unreadable';
+
+type ReadWorkspaceAcceptance = () => Promise<{
+  workspaceOwnerId: string | null;
+  attestation: MiraWorkspaceAttestation | null;
+}>;
+
+export async function readMeetAiWorkspaceOptIn(
   workspaceId: string,
-  read: () => Promise<{
-    workspaceOwnerId: string | null;
-    attestation: MiraWorkspaceAttestation | null;
-  }>
-): Promise<'accepted' | 'missing' | 'unreadable'> {
+  read: ReadWorkspaceAcceptance
+): Promise<WorkspaceOptIn> {
   try {
     const stored = await read();
-    return stored.attestation?.termsVersion === MIRA_WORKSPACE_TERMS_VERSION &&
-      hasMiraAdultAttestation({ workspaceId, ...stored })
+    if (!hasMiraAdultAttestation({ workspaceId, ...stored }))
+      return 'owner_must_enable';
+    return stored.attestation?.termsVersion === MIRA_WORKSPACE_TERMS_VERSION
       ? 'accepted'
-      : 'missing';
+      : 'terms_required';
   } catch {
     return 'unreadable';
   }
+}
+
+export async function readMeetAiWorkspaceAcceptance(
+  workspaceId: string,
+  read: ReadWorkspaceAcceptance
+): Promise<'accepted' | 'missing' | 'unreadable'> {
+  const optIn = await readMeetAiWorkspaceOptIn(workspaceId, read);
+  return optIn === 'accepted' || optIn === 'unreadable' ? optIn : 'missing';
 }

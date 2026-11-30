@@ -37,7 +37,7 @@ vi.mock('../../../live-assistant/server/demo-authority', () => ({
   readMiraDemoAuthority: mocks.authority,
 }));
 vi.mock('../../../live-assistant/server/mira-billing', () => ({
-  privateMiraBillingWorkspace: mocks.billingWorkspace,
+  meetAiBillingWorkspaceId: mocks.billingWorkspace,
 }));
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   checkAiCredits: mocks.credits,
@@ -102,7 +102,9 @@ beforeEach(() => {
     authority: 'workspace-admin',
     payer: 'account',
   });
-  mocks.billingWorkspace.mockResolvedValue('personal-ws-id');
+  mocks.billingWorkspace.mockImplementation(
+    (meeting: { ws_id: string }) => meeting.ws_id
+  );
   mocks.model.mockResolvedValue({ id: 'gemini-2.5-flash' });
   mocks.credits.mockResolvedValue({
     allowed: true,
@@ -269,7 +271,7 @@ describe('draftMeetLiveActivity security boundaries', () => {
     expect(mocks.answer).not.toHaveBeenCalled();
   });
 
-  it('bills Tuturuuu root workspace for staff and personal workspace for paid accounts', async () => {
+  it('bills the hosting workspace for staff and paid accounts', async () => {
     mocks.answer.mockResolvedValue({
       text: JSON.stringify({
         prompt: 'What made you smile this week?',
@@ -282,18 +284,15 @@ describe('draftMeetLiveActivity security boundaries', () => {
       authority: 'verified-personal',
       payer: 'tuturuuu',
     });
-    mocks.billingWorkspace.mockResolvedValue(
-      '00000000-0000-0000-0000-000000000000'
-    );
 
     await draftMeetLiveActivity(hostAccess, {
       kind: 'icebreaker',
       prompt: 'Weekly standup warmup',
     });
 
-    expect(mocks.billingWorkspace).toHaveBeenCalledWith('tuturuuu', USER_ID);
+    expect(mocks.billingWorkspace).toHaveBeenCalledWith(hostAccess.meeting);
     expect(mocks.credits).toHaveBeenCalledWith(
-      '00000000-0000-0000-0000-000000000000',
+      hostAccess.meeting.ws_id,
       'gemini-2.5-flash',
       'chat',
       expect.objectContaining({ userId: USER_ID })
@@ -306,16 +305,15 @@ describe('draftMeetLiveActivity security boundaries', () => {
       authority: 'workspace-admin',
       payer: 'account',
     });
-    mocks.billingWorkspace.mockResolvedValue('personal-ws-id');
 
     await draftMeetLiveActivity(hostAccess, {
       kind: 'icebreaker',
       prompt: 'Weekly standup warmup',
     });
 
-    expect(mocks.billingWorkspace).toHaveBeenCalledWith('account', USER_ID);
+    expect(mocks.billingWorkspace).toHaveBeenCalledWith(hostAccess.meeting);
     expect(mocks.credits).toHaveBeenCalledWith(
-      'personal-ws-id',
+      hostAccess.meeting.ws_id,
       'gemini-2.5-flash',
       'chat',
       expect.objectContaining({ userId: USER_ID })

@@ -8,7 +8,7 @@ import {
   meetAiGateEnv,
 } from '../../meeting-ai/server/workspace-gate';
 import { miraDemoAdmission } from '../demo-admission';
-import { readStoredMeetAiWorkspaceAcceptance } from './workspace-acceptance';
+import { readStoredMeetAiWorkspaceOptIn } from './workspace-acceptance';
 
 export { readMiraAdultAttestation } from './mira-attestation';
 
@@ -54,12 +54,16 @@ export async function readMiraDemoAuthority(input: {
     if (!passesMeetAiOperatorControls(input.workspaceId, await meetAiGateEnv()))
       return { allowed: false as const, reason: 'workspace_disabled' as const };
     const workspaceOwnerId = workspace.data.creator_id;
-    const acceptance = await readStoredMeetAiWorkspaceAcceptance(
+    const acceptance = await readStoredMeetAiWorkspaceOptIn(
       input.workspaceId,
       async () => workspaceOwnerId
     );
     if (acceptance !== 'accepted')
-      return { allowed: false as const, reason: 'workspace' as const };
+      return {
+        allowed: false as const,
+        reason: 'workspace' as const,
+        optIn: acceptance,
+      };
     const actor = identity.data.user!;
     // Same rule as Meet hosting, read from current Auth and the account's own
     // Personal subscription. Staff never need the subscription lookup.

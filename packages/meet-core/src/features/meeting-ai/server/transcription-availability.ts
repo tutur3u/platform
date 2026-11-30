@@ -1,6 +1,6 @@
 import 'server-only';
 import { MEETING_APP } from '../../../runtime';
-import { readStoredMeetAiWorkspaceAcceptance } from '../../live-assistant/server/workspace-acceptance';
+import { readStoredMeetAiWorkspaceOptIn } from '../../live-assistant/server/workspace-acceptance';
 import { passesMeetAiOperatorControls, meetAiGateEnv } from './workspace-gate';
 
 /** Why the meeting transcript and notes cannot run; shown to the viewer. */
@@ -16,7 +16,11 @@ export type MeetTranscriptUnavailableReason =
 
 export type MeetTranscriptAvailability =
   | { available: true }
-  | { available: false; reason: MeetTranscriptUnavailableReason };
+  | {
+      available: false;
+      reason: MeetTranscriptUnavailableReason;
+      code?: string;
+    };
 
 /** Stored workspace acceptance is required for room-wide transcripts and notes. */
 export async function readMeetTranscriptionAvailability(
@@ -29,12 +33,22 @@ export async function readMeetTranscriptionAvailability(
     return { available: false, reason: 'disabled' };
   if (!passesMeetAiOperatorControls(wsId, env))
     return { available: false, reason: 'workspace' };
-  switch (await readStoredMeetAiWorkspaceAcceptance(wsId)) {
+  switch (await readStoredMeetAiWorkspaceOptIn(wsId)) {
     case 'accepted':
       return { available: true };
-    case 'missing':
-      return { available: false, reason: 'audience' };
+    case 'owner_must_enable':
+      return {
+        available: false,
+        reason: 'audience',
+        code: 'owner_must_enable',
+      };
+    case 'terms_required':
+      return { available: false, reason: 'audience', code: 'terms_required' };
     case 'unreadable':
-      return { available: false, reason: 'error' };
+      return {
+        available: false,
+        reason: 'error',
+        code: 'temporary_error_retry',
+      };
   }
 }

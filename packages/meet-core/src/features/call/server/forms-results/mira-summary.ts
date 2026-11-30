@@ -1,3 +1,4 @@
+import { meetAiBillingWorkspaceId } from '../../../live-assistant/server/mira-billing';
 import 'server-only';
 
 import { getCloudflareContext } from '@opennextjs/cloudflare';
@@ -14,7 +15,6 @@ import {
 } from '../../lib/call-access';
 import { billMeetChat } from '../chat-billing';
 import { getMeetChatModel } from '../chat-model';
-import { personalWorkspace } from '../room-service';
 import type { FormsResults } from './results';
 
 type Access = Awaited<ReturnType<typeof getMeetCallAccess>>;
@@ -51,7 +51,7 @@ async function generateSummary(
       if (current.revision !== consent.revision)
         throw new MeetCallAccessError(403, 'Private Mira choice changed');
     };
-    const wsId = await personalWorkspace(userId);
+    const wsId = meetAiBillingWorkspaceId(access.meeting);
     const model = await getMeetChatModel(wsId);
     const inputBudget =
       3 * (new TextEncoder().encode(prompt).byteLength + 6000);
@@ -73,6 +73,8 @@ async function generateSummary(
       {
         userId,
         workspaceId: wsId,
+        meetingId: access.meeting.id,
+        privateChat: true,
         model,
         maxOutputTokens: cap,
         inputBudget,

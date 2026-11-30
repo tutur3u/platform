@@ -8,6 +8,7 @@ import {
   readPrivateMiraPolicy,
   setPrivateMiraChoice,
 } from '@tuturuuu/internal-api';
+import { readMeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { Button } from '@tuturuuu/ui/button';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -40,6 +41,22 @@ export type { MiraTutorReference };
 
 const privateFailureKeys = {
   ai_consent_required: 'personal_data_consent_required',
+  owner_must_enable: 'personal_workspace_unavailable',
+  terms_required: 'personal_workspace_unavailable',
+  out_of_credits: 'personal_credits_unavailable',
+  operator_disabled: 'personal_workspace_disabled_unavailable',
+  temporary_error_retry: 'personal_service_unavailable',
+  consent_required: 'personal_consent_required',
+  account_confirmation_required: 'personal_account_confirmation_required',
+  ai_data_consent_required: 'personal_data_consent_required',
+  account_ineligible: 'personal_account_unavailable',
+  meeting_unavailable: 'personal_join_required',
+  rate_limited: 'personal_rate_limited',
+  daily_credit_limit: 'personal_daily_credit_limit',
+  content_filtered: 'personal_content_filtered',
+  output_limit: 'personal_output_limit',
+  model_unavailable: 'personal_model_unavailable',
+  model_not_on_plan: 'personal_model_not_on_plan',
   MIRA_ACCOUNT_CONFIRMATION_REQUIRED: 'personal_account_confirmation_required',
   MIRA_ACCOUNT_UNAVAILABLE: 'personal_account_unavailable',
   MIRA_CONSENT_REQUIRED: 'personal_consent_required',
@@ -65,10 +82,19 @@ const privateFailureKeys = {
 } as const;
 
 function personalFailureKey(error: unknown) {
-  const code =
+  const legacyCode =
     error && typeof error === 'object' && 'code' in error
       ? error.code
       : undefined;
+  if (
+    legacyCode === 'MIRA_PRIVATE_PROVIDER_FAILED' ||
+    legacyCode === 'MIRA_PROVIDER_UNAVAILABLE'
+  )
+    return privateFailureKeys[legacyCode];
+  const code =
+    (error && typeof error === 'object' && 'meetAiRefusal' in error
+      ? readMeetAiRefusal(error.meetAiRefusal)?.code
+      : undefined) ?? legacyCode;
   return typeof code === 'string' && Object.hasOwn(privateFailureKeys, code)
     ? privateFailureKeys[code as keyof typeof privateFailureKeys]
     : error &&
@@ -137,7 +163,13 @@ export function PersonalChat({
     onError: (error) => {
       // Only a confirmed terminal receipt can safely use a new request ID.
       const code = 'code' in error ? error.code : undefined;
+      const refusal =
+        'meetAiRefusal' in error ? error.meetAiRefusal : undefined;
       if (
+        (!!refusal &&
+          typeof refusal === 'object' &&
+          'retryWithNewRequestId' in refusal &&
+          refusal.retryWithNewRequestId === true) ||
         code === 'MIRA_PRIVATE_REQUEST_FAILED' ||
         (!code && 'status' in error && error.status === 422)
       )
@@ -221,7 +253,8 @@ export function PersonalChat({
         throw new InternalApiError(
           'Private Mira is unavailable',
           403,
-          `MIRA_${(policy.unavailableReason ?? 'account').toUpperCase()}_UNAVAILABLE`
+          policy.refusal?.code ??
+            `MIRA_${(policy.unavailableReason ?? 'account').toUpperCase()}_UNAVAILABLE`
         );
       if (policy.choice && policy.choice.choice !== 'continue')
         throw new InternalApiError(

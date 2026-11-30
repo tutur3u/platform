@@ -8,7 +8,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { readMiraDemoAuthority } from '../../../live-assistant/server/demo-authority';
-import { privateMiraBillingWorkspace } from '../../../live-assistant/server/mira-billing';
+import { meetAiBillingWorkspaceId } from '../../../live-assistant/server/mira-billing';
 import { requirePrivateMiraChoice } from '../../../live-assistant/server/private-consent';
 import { MeetCallAccessError } from '../../lib/call-access';
 import { billMeetChat } from '../chat-billing';
@@ -85,7 +85,7 @@ function unavailableError(reason?: string): MeetCallAccessError {
  *    before/after generation.
  * 5. Private Mira consent + 18+ adult-only workspace attestation & paid/staff
  *    entitlement via `readMiraDemoAuthority` with room-verified `admitted`.
- * 6. Billing charged to `privateMiraBillingWorkspace(authority.payer, userId)`.
+ * 6. Bill the workspace that hosts the meeting.
  * 7. Strict Zod validation of model JSON output before returning.
  */
 export async function draftMeetLiveActivity(
@@ -150,7 +150,7 @@ export async function draftMeetLiveActivity(
   };
 
   const prompt = buildMiraActivityPrompt(input);
-  const wsId = await privateMiraBillingWorkspace(authority.payer, userId);
+  const wsId = meetAiBillingWorkspaceId(access.meeting);
   const model = await getMeetChatModel(wsId);
   const inputBudget = 3 * (new TextEncoder().encode(prompt).byteLength + 6000);
   const allowance = await checkAiCredits(wsId, model.id, 'chat', {
@@ -185,6 +185,8 @@ export async function draftMeetLiveActivity(
     {
       userId,
       workspaceId: wsId,
+      meetingId: access.meeting.id,
+      privateChat: true,
       model,
       maxOutputTokens: cap,
       inputBudget,

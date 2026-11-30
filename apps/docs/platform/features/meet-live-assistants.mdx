@@ -415,7 +415,7 @@ consenting authors only), `server/room-mira-authority.test.ts`,
 and `mira-audience-settings.test.tsx`, `ai-workspace-gate.test.ts` (reviewed
 opt-in), `check-meet-ai-containment.test.js`, `private-notice.test.tsx`,
 `room-mira-private.test.ts`, `route.gate.test.ts`, `route.billing.test.ts`
-(staff root billing), `room-mira-sources.test.ts` (pause then leave, rejoin
+(hosting workspace billing), `room-mira-sources.test.ts` (pause then leave, rejoin
 with a new revision, stale saved reviews, an earlier Mira reply quoting a
 withdrawn author), `chat-provider-fetch.test.ts` (`packages/ai`: every model
 step and the search use the guarded fetch), the Meet `assistant/route.test.ts`
@@ -459,46 +459,28 @@ the service cannot be reconstructed after an outage.
 
 ## Usage and costs
 
-Live reservations and settlement use the platform's existing AI credit ledger
-as follows. The room assistant (meeting transcription and notes) charges the
-meeting workspace (`workspace_meetings.ws_id`), and the initiating user remains
-attributed for per-user limits. Room Mira chat charges the meeting workspace for
-paid requesters. A personal assistant session ("Talk to Mira", voice or text)
-charges the participant's own personal workspace. Requests by verified staff
-charge the Tuturuuu root workspace instead, on every Mira surface, with the
-staff member still attributed. A selected tool workspace does not change
-billing. Usage is accumulated from
-provider events by modality. Reservations use nine-minute holds and renew after eight minutes or before exhaustion; failed
-settlements remain durable and retry after the session ends. Final provider usage
-is collected during shutdown. Interrupted turns without a final usage receipt
-remain marked incomplete even if subsequent turns succeed.
+Live reservations and settlement use the platform’s AI credit ledger. All
+meeting AI usage is charged to the workspace that hosts the meeting
+(`workspace_meetings.ws_id`). The initiating user remains attributed for
+per-user limits. Usage accumulates from provider events by modality.
+Reservations use nine-minute holds and renew after eight minutes or before
+exhaustion. Failed settlements remain durable and retry after the session ends.
+Shutdown collects final provider usage and records incomplete interrupted turns.
 
 ### Transcription and notes model entitlement
 
-Product decision D434 (#8460) covers Meet AI transcription and notes. They use
-`google/gemini-3.5-flash-lite` with the `generate` credit feature. Apply the
-platform model and staff payer migrations before deploying this runtime.
+The current workspace owner enables meeting AI by confirming the 18+ audience
+and accepting current terms in the [Mira enable dialog](/platform/features/meet-mira-permissions#who-can-enable-mira-and-which-workspace-pays).
+Operator controls, host eligibility, and participant consent still apply.
 
-- **Payer:** the host's payer is resolved by `requireMeetTranscriptPayer`, the
-  same rule as room Mira. A verified-staff session pays from the Tuturuuu root
-  workspace. Any other eligible host pays from the meeting workspace. QA test
-  accounts are never staff, including `--staff` QA hosts: they pay from the
-  meeting workspace.
-- **Plans:** every platform allocation allows the model. Meet's rollout still
-  controls which workspaces can use transcription and notes. In
-  `paid-and-staff` mode, a paid Personal plan alone does not grant a Free
-  meeting workspace access.
-- **Staff:** the root workspace has no subscription and resolves to Free. An
-  internal allowance (`private.ai_internal_payer_allows_model`) grants root,
-  and only root, this model for `generate` in the plan model and feature gates.
-  The application selects root as the payer only for a verified-staff session.
-  Root's credit balance, daily limits and settlement still apply, and AI Studio
-  API keys never inherit the allowance.
-- **Refusals:** a 402 names the payer that refused: "Tuturuuu staff billing" or
-  "the meeting workspace".
-
-Regression coverage: `meet-transcription-model-entitlement.sql`,
-`meet-staff-payer-gemini-35.sql`, and `payer-rule.test.ts`.
+- **Transcription:** the configured speech model `google/gemini-3.5-flash-lite`
+  must be allowed by the hosting workspace’s `generate` entitlement.
+- **Notes:** the eligible hosting workspace language model is resolved and
+  priced before generation. It uses the `generate` entitlement.
+- **Live:** the configured Live voice model must be allowed by the hosting
+  workspace’s `voice_live` entitlement. The same workspace funds the hold.
+- **Refusals:** an exhausted balance carries `out_of_credits`. The response
+  gives eligible hosts and owners a billing path for the hosting workspace.
 
 Room admins can see aggregated Live provider costs in meeting settings.
 The count represents billing periods, including renewed reservations and
@@ -672,9 +654,8 @@ Worker configuration for paid and staff Mira:
 The realtime Worker enforces its operator controls and the signed Meet API
 authorization when a host enables note sharing. To stop Mira
 everywhere, release with `MEET_AI_RELEASE=contained`; to exclude one workspace, list it in `MEET_AI_DISABLED_WORKSPACE_IDS`.
-The Tuturuuu root workspace needs AI credits for staff usage, including the
-internal transcription allowance described in
-[Transcription and notes model entitlement](#transcription-and-notes-model-entitlement). The Worker needs its existing Supabase configuration,
+The hosting workspace needs AI credits for every meeting AI surface.
+The Worker needs its existing Supabase configuration,
 `MEET_REALTIME_TOKEN_SECRET`, and `GOOGLE_GENERATIVE_AI_API_KEY`; no key is sent
 to another Worker or to the browser. Wrangler's `meet-live-v1` migration creates
 the SQLite Durable Object binding `MEET_LIVE`.

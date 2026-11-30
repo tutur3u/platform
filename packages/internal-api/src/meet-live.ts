@@ -1,3 +1,4 @@
+import type { MeetAiRefusal } from './meet-ai-refusal';
 import { getInternalApiClient, type InternalApiClientOptions } from './client';
 export type MeetPrivateMemory = {
   id: string;
@@ -89,6 +90,7 @@ export type PrivateMiraPolicy = {
   accountConfirmation?: import('./meet-room-mira').MiraAccountConfirmation;
   version: string;
   available: boolean;
+  refusal?: MeetAiRefusal;
   unavailableReason?:
     | 'account'
     | 'deployment'

@@ -19,8 +19,14 @@ export type AssistantFailureNotice =
 export function assistantFailureNotice(error: unknown): AssistantFailureNotice {
   if (!error || typeof error !== 'object') return 'failed';
   const code = 'code' in error ? error.code : undefined;
-  if (code === 'MIRA_ROOM_CONSENT_REQUIRED') return 'consent_pending';
-  if (code === 'MIRA_WORKSPACE_UNAVAILABLE') return 'workspace_off';
+  if (code === 'MIRA_ROOM_CONSENT_REQUIRED' || code === 'consent_required')
+    return 'consent_pending';
+  if (
+    code === 'MIRA_WORKSPACE_UNAVAILABLE' ||
+    code === 'owner_must_enable' ||
+    code === 'terms_required'
+  )
+    return 'workspace_off';
   return 'status' in error && error.status === 403
     ? 'room_unavailable'
     : 'failed';

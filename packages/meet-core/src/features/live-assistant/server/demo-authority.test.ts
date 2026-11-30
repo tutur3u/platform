@@ -224,6 +224,7 @@ it('uses the Meet hosting rule for non-staff accounts and fails closed when it t
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
     reason: 'workspace',
+    optIn: 'owner_must_enable',
   });
   f.host.mockRejectedValue(new Error('Synthetic entitlement outage'));
   expect((await readMiraDemoAuthority(request)).allowed).toBe(false);
@@ -275,6 +276,7 @@ it('requires the current owner to have attested before admitting a paid account 
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
     reason: 'workspace',
+    optIn: 'owner_must_enable',
   });
 });
 
@@ -283,6 +285,7 @@ it('fails closed with the same workspace reason for unreadable and absent staff 
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
     reason: 'workspace',
+    optIn: 'unreadable',
   });
   f.attestation.mockResolvedValue({ data: null, error: null });
   f.workspace.mockResolvedValue({
@@ -292,5 +295,24 @@ it('fails closed with the same workspace reason for unreadable and absent staff 
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
     reason: 'workspace',
+    optIn: 'owner_must_enable',
+  });
+});
+
+it('requires renewed owner terms for an otherwise valid Personal workspace opt-in', async () => {
+  f.attestation.mockResolvedValue({
+    data: {
+      ws_id: workspace.id,
+      audience: 'adults-only',
+      attested_by: actor.id,
+      terms_version: 'old',
+      attested_at: '2026-11-20T00:00:00Z',
+    },
+    error: null,
+  });
+  expect(await readMiraDemoAuthority(request)).toMatchObject({
+    allowed: false,
+    reason: 'workspace',
+    optIn: 'terms_required',
   });
 });

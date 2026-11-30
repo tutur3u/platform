@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { InternalApiError, parseInternalApiError } from './internal-api-error';
+
+const billingPath = '/d290f1ee-6c54-4b01-90e6-d701748f0851/billing';
+
+describe('Meet AI refusal transport', () => {
+  it('carries the host billing path as a typed refusal', async () => {
+    const refusal = {
+      code: 'out_of_credits',
+      viewerCanManageCredits: true,
+      billingPath,
+    };
+    const error = await parseInternalApiError(
+      Response.json(
+        { error: 'Credits exhausted', code: refusal.code, refusal },
+        { status: 402 }
+      )
+    );
+    expect(error).toBeInstanceOf(InternalApiError);
+    expect(error.meetAiRefusal).toEqual(refusal);
+  });
+
+  it('removes an untrusted destination and suppresses mismatched error metadata', async () => {
+    const refusal = {
+      code: 'out_of_credits',
+      viewerCanManageCredits: true,
+      billingPath: '//foreign.example/redirect',
+    };
+    const response = (code: string) =>
+      Response.json(
+        { error: 'Credits exhausted', code, refusal },
+        { status: 402 }
+      );
+    expect(
+      (await parseInternalApiError(response(refusal.code))).meetAiRefusal
+    ).toEqual({ code: refusal.code, viewerCanManageCredits: false });
+    expect(
+      (await parseInternalApiError(response('operator_disabled'))).meetAiRefusal
+    ).toBeUndefined();
+  });
+});

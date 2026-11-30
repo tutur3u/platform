@@ -10,6 +10,9 @@ const terminalGenerationFailures = new Set([
   'MIRA_PRIVATE_OUTPUT_LIMIT',
   'MIRA_PRIVATE_PROVIDER_FAILED',
   'MIRA_PRIVATE_RATE_LIMITED',
+  'CREDIT_CHECK_FAILED',
+  'DAILY_LIMIT_REACHED',
+  'MODEL_NOT_ALLOWED',
 ]);
 
 type Access = SignedInMeetCallAccess;
@@ -53,11 +56,16 @@ export async function requestPersonalMeetChat(
     throw new MeetCallAccessError(409, 'Request already attempted');
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
   try {
-    answer = await answerPersonalMeetChat(access.user.id, input, provider);
+    answer = await answerPersonalMeetChat(
+      { userId: access.user.id, meeting: access.meeting },
+      input,
+      provider
+    );
   } catch (error) {
     if (
       error instanceof MeetCallAccessError &&
-      error.code === 'MIRA_CREDITS_UNAVAILABLE'
+      (error.code === 'MIRA_CREDITS_UNAVAILABLE' ||
+        error.code === 'CREDITS_EXHAUSTED')
     ) {
       await callRoomService(access, {
         action: 'personal.release',
@@ -71,10 +79,11 @@ export async function requestPersonalMeetChat(
     ) {
       // The next attempt can use a new ID only after the room reports a
       // terminal receipt. An uncertain write keeps the original receipt ID.
-      await callRoomService(access, {
+      const finished = await callRoomService<{ ok?: boolean }>(access, {
         action: 'personal.finish',
         id: input.requestId,
       }).catch(() => undefined);
+      if (finished?.ok) error.retryWithNewRequestId = true;
     }
     throw error;
   }

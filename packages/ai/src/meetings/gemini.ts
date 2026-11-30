@@ -11,7 +11,11 @@ import {
   type TranscriptionHints,
   transcriptionHintPrompt,
 } from './transcription-hints';
-import { MEET_AI_MODEL, measureMeetUsage } from './usage';
+import {
+  MEET_AI_MODEL,
+  measureMeetUsage,
+  type MeetUsagePricing,
+} from './usage';
 
 export const meetNotesSchema = z.object({
   incomplete: z.boolean(),
@@ -47,6 +51,7 @@ export async function generateMeetArtifact(
     | { transcript: string; meetingStartedAt?: string; timezone?: string },
   options?: {
     maxOutputTokens?: number;
+    notesModel?: { name: string; pricing: MeetUsagePricing };
     provider?: { apiKey?: string; fetch?: typeof fetch };
   }
 ) {
@@ -58,10 +63,12 @@ export async function generateMeetArtifact(
             options?.provider?.apiKey ??
             process.env.GOOGLE_GENERATIVE_AI_API_KEY;
           if (!apiKey) throw new MeetAiGenerationError('missing_configuration');
+          const notesModel =
+            'transcript' in input ? options?.notesModel : undefined;
           const model = createGoogleGenerativeAI({
             apiKey,
             fetch: options?.provider?.fetch,
-          })(MEET_AI_MODEL);
+          })(notesModel?.name ?? MEET_AI_MODEL);
           const common = {
             model,
             maxRetries: 0,
@@ -133,7 +140,8 @@ export async function generateMeetArtifact(
                   });
           const measured = measureMeetUsage(
             result.providerMetadata?.google?.usageMetadata,
-            'transcript' in input ? 'text' : 'audio'
+            'transcript' in input ? 'text' : 'audio',
+            notesModel
           );
           return {
             text: result.text,

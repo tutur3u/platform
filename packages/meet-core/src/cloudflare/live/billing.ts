@@ -1,3 +1,4 @@
+import { MeetAiRefusalCode as Code } from '@tuturuuu/internal-api/meet-ai-refusal';
 import type { GeminiLiveUsageSnapshot } from '@tuturuuu/internal-api';
 import {
   type LiveSessionClaims,
@@ -5,6 +6,17 @@ import {
 } from '../../features/live-assistant/contracts';
 import { type LiveEnvironment, liveDatabase } from './storage';
 import { EMPTY_GEMINI_LIVE_USAGE } from './usage';
+
+export class LiveBillingRefusal extends Error {
+  constructor(
+    readonly code:
+      | typeof Code.OutOfCredits
+      | typeof Code.ModelUnavailable
+      | typeof Code.RateLimited
+  ) {
+    super(code);
+  }
+}
 
 export type LiveBillingState = {
   id: string;
@@ -24,6 +36,8 @@ export async function beginLiveBilling(
   previousCostUsd = 0,
   accessWorkspaceId = claims.billingWorkspaceId
 ): Promise<LiveBillingState> {
+  if (claims.app && claims.billingWorkspaceId !== accessWorkspaceId)
+    throw new Error('live_billing_workspace_mismatch');
   const rows = await liveDatabase<
     Array<{ success: boolean; live_session_id?: string; error_code?: string }>
   >(
@@ -46,10 +60,24 @@ export async function beginLiveBilling(
       },
     }
   );
-  if (!rows[0]?.success || !rows[0].live_session_id)
-    throw new Error(rows[0]?.error_code ?? 'live_billing_failed');
+  const billing = rows[0];
+  if (!billing?.success || !billing.live_session_id) {
+    switch (billing?.error_code) {
+      case 'CREDITS_EXHAUSTED':
+      case 'INSUFFICIENT_CREDITS':
+        throw new LiveBillingRefusal(Code.OutOfCredits);
+      case 'MODEL_NOT_ALLOWED':
+      case 'PRICING_UNAVAILABLE':
+        throw new LiveBillingRefusal(Code.ModelUnavailable);
+      case 'DAILY_LIMIT_REACHED':
+      case 'RATE_LIMIT_EXCEEDED':
+        throw new LiveBillingRefusal(Code.RateLimited);
+      default:
+        throw new Error('live_billing_failed');
+    }
+  }
   return {
-    id: rows[0].live_session_id,
+    id: billing.live_session_id,
     sequence: 0,
     usage: { ...EMPTY_GEMINI_LIVE_USAGE },
     costUsd: previousCostUsd,

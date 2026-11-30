@@ -44,7 +44,10 @@ it('requires explicit false, private authority and consent for Meet and Parley w
     ).toBe(false);
   expect(liveWorkspaceAllowed(undefined, session)).toBe(false);
   // The gate is app-agnostic: a Parley claim carries no pilot bypass.
-  const parley = { ...session, claims: { ...claims, app: 'parley' } };
+  const parley = {
+    ...session,
+    claims: { ...claims, app: 'parley', billingWorkspaceId: WS },
+  };
   expect(liveWorkspaceAllowed({}, parley)).toBe(false);
   expect(liveWorkspaceAllowed(on, parley)).toBe(true);
 });
@@ -181,4 +184,18 @@ it('revokes an active workspace grant when its owner did not attest', async () =
   await expect(
     requireCurrentPrivateGrant({} as never, current as never)
   ).rejects.toThrow('MIRA_WORKSPACE_UNAVAILABLE');
+});
+
+it('stops a meeting session whose reservation belongs to another workspace', () => {
+  const match = {
+    ...session,
+    claims: { ...claims, app: 'meet', billingWorkspaceId: WS },
+  };
+  expect(liveWorkspaceAllowed(on, match)).toBe(true);
+  expect(
+    liveWorkspaceAllowed(on, {
+      ...match,
+      claims: { ...match.claims, billingWorkspaceId: PROTECTED },
+    })
+  ).toBe(false);
 });
