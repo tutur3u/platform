@@ -1,7 +1,7 @@
 ---
 title: 'Release candidates'
 description: 'Pin a main commit as a release candidate so its full required CI set finishes while main keeps moving, without a main merge freeze.'
-updatedAt: '2026-11-29'
+updatedAt: '2026-11-30'
 audience: developers
 ---
 
@@ -17,15 +17,40 @@ same SHA by [setting the promotion pin variable](/build/devops/github-actions-ru
 | Group | Workflows | Why |
 | --- | --- | --- |
 | Dispatched on the candidate ref | Main Fast Checks, Security Checks, Test, TypeScript Type Check | Main pushes share a group and an ordinary run can be superseded. |
-| Dispatched on the candidate ref | Cron Control producer, MFA contract | Dispatch ignores the push path filters. |
+| Dispatched on the candidate ref | CodeQL (`codeql.yml`), Cron Control producer, MFA contract | Dispatch ignores the push path filters. |
 | Observed from the main push | Oxc Check | Its validation jobs keep exact-SHA groups and its mutations serialize separately. |
 
 `scripts/ci/release-candidate.test.mjs` checks dispatch coverage for always-on
 workflows with shared main groups and checks the observed Oxc policies.
 
-A dispatched Security Checks run uses its `workflow_dispatch` mode, so it also
-runs CodeQL and the findings register. The register fails while confirmed
-critical or high findings are open, which is a release blocker anyway.
+### CodeQL evidence
+
+A candidate never runs the full CodeQL pass, which takes about 40 minutes.
+
+- **Exact-SHA push scan.** A successful main push run of `codeql.yml` on the
+  candidate SHA is its evidence, and nothing is dispatched. Push scans are
+  diff-scoped from the newest successful push scan and fail on new high or
+  critical results.
+- **Candidate scan.** Otherwise the nomination dispatches `codeql.yml` on
+  `release-candidate/<sha>`. That run resolves its range with the same
+  `codeql-push-scope.js` as a main push: it analyzes only what changed since
+  the newest successful main push scan on an ancestor, extracts
+  JavaScript/TypeScript only from the touched workspaces and their direct
+  dependents, applies the same new-alert gate, and never uploads a partial
+  analysis. A range with no changed files runs no analysis. Missing scan
+  history, more than 400 commits or an unsafe path selects the full scan.
+- **Register.** Security Checks is dispatched with `codeql=false`. It still
+  runs the secret scan, the dependency audit, the workflow trust checks and
+  the findings register. The register fails while confirmed critical or high
+  findings are open, which holds the release. A dispatch without the input
+  (manual runs, or a commit older than the input) keeps the full CodeQL pass.
+- **Backstop.** The nightly scheduled Security Checks run scans the whole
+  repository, uploads the code-scanning baseline and rebuilds the register.
+  A register that fails there means production may already serve the affected
+  code: the release authority decides on rollback, a fix forward or a recorded
+  risk acceptance. Medium and low findings never block a release.
+
+Regression coverage: `scripts/ci/release-candidate-codeql.test.mjs`.
 
 ## Procedure (production owner)
 

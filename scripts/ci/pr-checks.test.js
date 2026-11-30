@@ -402,7 +402,9 @@ test('the consolidated branch check executes the existing policy with branch nam
 
 test('Security Checks bytes outside main concurrency match the pinned workflow', () => {
   // Includes the authenticated supplier accepted at 5e4bfbc4 / SOURCE 5817616989
-  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582.
+  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582,
+  // and the release-candidate codeql dispatch input (codeql=false skips the
+  // full CodeQL pass; release-candidate-codeql.test.mjs).
   const { createHash } = require('node:crypto');
   const { readFileSync } = require('node:fs');
   const bytes = readFileSync(
@@ -423,7 +425,7 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
-    '7cdf2694fd44ed49298511eedc56c49f46e88454a98892317851c39973281b69'
+    '2f2bce84c6bfdd06733b797e780483842cf29272108df8c1fc8857c1203687b9'
   );
 });
 

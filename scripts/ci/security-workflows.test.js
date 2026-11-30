@@ -127,7 +127,7 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
   assert.match(run.with.upload, /'always'/u);
   assert.equal(
     gate.if,
-    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
+    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))"
   );
   // The PR merge commit's first parent, the merge group's queue base, or
   // the pre-push SHA on a main push. A numeric fetch-depth of 0 is falsy in
@@ -174,7 +174,12 @@ test('security checks keep one daily timer and a weekly deep pass', () => {
   const mode = checks.jobs.scope.steps.find((step) => step.id === 'mode');
   assert.match(mode.run, /date -u \+%u\)" = 1/u);
   assert.equal(checks.jobs.codeql.uses, './.github/workflows/codeql.yml');
-  assert.equal(checks.jobs.codeql.if, "needs.scope.outputs.register == 'true'");
+  // A release-candidate dispatch sends codeql=false and runs the diff-scoped
+  // codeql.yml on its candidate ref instead (release-candidate-codeql.test.mjs).
+  assert.equal(
+    checks.jobs.codeql.if,
+    "needs.scope.outputs.register == 'true' && (github.event_name != 'workflow_dispatch' || inputs.codeql)"
+  );
 });
 
 test('scanner tooling is verified and configured from the trusted base', () => {

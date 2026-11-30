@@ -11,8 +11,12 @@ name: CodeQL Manual Fallback
 # the languages their diff touches. A main push is diff-scoped: it covers every
 # change since the last successful push scan, extracts JavaScript/TypeScript
 # only from the touched workspaces (scripts/ci/codeql-push-scope.js), fails on
-# new high or critical results, and never uploads a partial analysis. No
-# release or deploy gate waits on this workflow.
+# new high or critical results, and never uploads a partial analysis.
+# A release candidate dispatches this workflow on release-candidate/<sha>
+# (scripts/ci/release-candidate-core.mjs). That run is diff-scoped the same
+# way, from the newest successful main push scan, applies the same new-alert
+# gate and never uploads; it is the candidate's CodeQL evidence when the exact
+# SHA has no successful push scan.
 # Merge queue (merge_group) runs scan the candidate merge commit M and gate it
 # against the default-branch baseline. They are untrusted candidate code: scope
 # and gate scripts load from the queue base B, every job stays on GitHub-hosted
@@ -190,7 +194,10 @@ jobs:
           # Pull requests and merge groups stay narrow and unscoped by path.
           if [ "$AVAILABLE" != true ]; then
             full
-          elif [ "${EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+          elif { [ "${EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; } || \
+            { [ "${EVENT_NAME:-}" = workflow_dispatch ] && [[ "${GITHUB_REF:-}" == refs/heads/release-candidate/* ]]; }; then
+            # A release-candidate dispatch scopes from the same push-scan
+            # history; the candidate commit is already on main.
             node "$TRUSTED_SCOPE/scripts/ci/codeql-push-scope.js"
           else
             node "$TRUSTED_SCOPE/scripts/ci/security-paths.js" scope
@@ -253,7 +260,7 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql-sarif
-          upload: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
+          upload: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
 
       # Pre-existing alerts are tracked by the findings register. A pull
       # request, merge group, or push to main fails only for high or critical
@@ -262,8 +269,11 @@ jobs:
       # first parent, the queue base B, or the pre-push SHA), never from the
       # candidate. A main push uploads only after this gate, so that baseline
       # is still the previous analysis. Permissions are unchanged.
+      # A release-candidate dispatch gates the same way. Its candidate commit
+      # is already on main, so the gate script loads from that commit (HEAD),
+      # as scheduled runs trust main.
       - name: Fail on new high or critical results
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))
         env:
           BASELINE_REF: refs/heads/${{ github.event.repository.default_branch }}
           CATEGORY: /language:${{ matrix.language }}
@@ -274,6 +284,9 @@ jobs:
         run: |
           set -euo pipefail
           trusted="HEAD^1"
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            trusted="HEAD"
+          fi
           if [ "$EVENT_NAME" = merge_group ]; then
             if ! [[ "$QUEUE_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$QUEUE_BASE_SHA^{commit}" 2>/dev/null; then
               echo "::error::The merge group base commit is missing or invalid; refusing to gate."

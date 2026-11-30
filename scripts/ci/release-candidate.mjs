@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import {
   CANDIDATE_PREFIX,
   CandidateRefusal,
+  DISPATCH_INPUTS,
   DISPATCHED_WORKFLOWS,
   REPOSITORY,
   candidateBranch,
@@ -103,14 +104,23 @@ export function createGitHub({ token, fetchImpl = fetch, repository }) {
     },
     // False when the workflow file at the candidate commit has no
     // workflow_dispatch trigger (422): a commit older than that trigger
-    // keeps its evidence from the main push.
+    // keeps its evidence from the main push. A commit older than a dispatch
+    // input also answers 422; it is dispatched again without inputs, which
+    // runs that commit's own default (for Security Checks, the full scan).
     async dispatch(file, sha) {
-      const { status } = await call(
-        'POST',
-        `/actions/workflows/${file}/dispatches`,
-        { ref: candidateBranch(sha) },
-        { allow: [422] }
-      );
+      const ref = candidateBranch(sha);
+      const inputs = DISPATCH_INPUTS[file];
+      const path = `/actions/workflows/${file}/dispatches`;
+      if (inputs) {
+        const { status } = await call(
+          'POST',
+          path,
+          { ref, inputs },
+          { allow: [422] }
+        );
+        if (status !== 422) return true;
+      }
+      const { status } = await call('POST', path, { ref }, { allow: [422] });
       return status !== 422;
     },
     async rerun(runId) {
