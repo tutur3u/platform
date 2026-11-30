@@ -1,3 +1,4 @@
+import { handleUpdateWorkspaceUserRequest } from '@tuturuuu/users-core/routes/users/workspace-user';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   autoSkipOldApprovedPostChecks,
@@ -19,7 +20,20 @@ import {
 } from './batch-test-utils';
 import { POST_EMAIL_RECONCILIATION_REQUIRED } from './constants';
 
-const { send } = vi.hoisted(() => ({ send: vi.fn() }));
+const { createAdminClient, send } = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
+  send: vi.fn(),
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({ createAdminClient }));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  normalizeWorkspaceId: async (id: string) => id,
+  getPermissions: async () => ({
+    containsPermission: (permission: string) => permission === 'update_users',
+  }),
+}));
+vi.mock('@tuturuuu/utils/workspace-user-link', () => ({
+  getWorkspaceUserLinkForUser: async () => null,
+}));
 vi.mock('@tuturuuu/email-service', () => ({
   EmailService: { fromWorkspace: async () => ({ send }) },
 }));
@@ -113,6 +127,82 @@ describe('lesson email claim reconciliation', () => {
     });
     expect(send).toHaveBeenCalledOnce();
   });
+
+  it.each([{ archived: true }, { archived_until: '2999-01-01T00:00:00Z' }])(
+    'preserves an ambiguous in-flight send through archive and unarchive (%j)',
+    async (archive) => {
+      const { sbAdmin, state } = createSbAdminMock({
+        checkRows: [
+          createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+        ],
+        queueRows: [],
+      });
+      const workspaceUser: {
+        archived: boolean;
+        archived_until: string | null;
+      } = {
+        archived: false,
+        archived_until: null,
+      };
+      createAdminClient.mockResolvedValue({
+        ...sbAdmin,
+        from(table: string) {
+          if (table === 'workspace_users') {
+            const query = {
+              select: () => query,
+              eq: () => query,
+              single: async () => ({ data: { ...workspaceUser }, error: null }),
+            };
+            return query;
+          }
+          if (table === 'workspace_user_status_changes') {
+            return { insert: async () => ({ error: null }) };
+          }
+          return sbAdmin.from(table);
+        },
+        rpc: async (
+          _name: string,
+          { p_payload }: { p_payload: Partial<typeof workspaceUser> }
+        ) => {
+          Object.assign(workspaceUser, p_payload);
+          return { data: { id: USER_ID }, error: null };
+        },
+      });
+      const updateArchive = (body: Partial<typeof workspaceUser>) =>
+        handleUpdateWorkspaceUserRequest(
+          new Request(
+            `https://contacts.tuturuuu.com/api/v1/workspaces/${WS_ID}/users/${USER_ID}`,
+            {
+              method: 'PUT',
+              body: JSON.stringify(body),
+            }
+          ),
+          { params: Promise.resolve({ wsId: WS_ID, userId: USER_ID }) },
+          { id: SENDER_PLATFORM_USER_ID }
+        );
+
+      send.mockImplementation(async (_params, options) => {
+        expect(await options.beforeProviderSend()).toBe(true);
+        const claim = state.queueRows[0]?.batch_id;
+        expect((await updateArchive(archive)).status).toBe(200);
+        expect(state.queueRows[0]).toMatchObject({
+          status: 'processing',
+          batch_id: claim,
+        });
+        return { success: false, deliveryOutcome: 'unknown' };
+      });
+
+      expect(await forceSend(sbAdmin)).toMatchObject({
+        status: 'reconciliation_required',
+      });
+      expect((await updateArchive({ archived: false })).status).toBe(200);
+      expect(workspaceUser).toEqual({ archived: false, archived_until: null });
+      expect(await forceSend(sbAdmin)).toMatchObject({
+        status: 'reconciliation_required',
+      });
+      expect(send).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(['manual', 'drain'])(
     'releases a %s prefetch failure before delivery',

@@ -48,7 +48,6 @@ const WorkspaceUserUpdateSchema = z.object({
 
 const CANCELLABLE_POST_EMAIL_STATUSES = [
   'queued',
-  'processing',
   'failed',
   'blocked',
 ] as const;
