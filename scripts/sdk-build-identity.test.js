@@ -23,6 +23,21 @@ function fixture(t, version, build) {
   return { root, cli, helper };
 }
 
+function stageCliEntry(cli) {
+  for (const file of [
+    'index.ts',
+    'args.ts',
+    'argument-flags.ts',
+    'cli-error-message.ts',
+  ]) {
+    fs.copyFileSync(
+      path.join(__dirname, '../packages/sdk/src/cli', file),
+      path.join(cli, file)
+    );
+  }
+  return path.join(cli, 'index.ts');
+}
+
 test('installed identity reads staged package metadata in the SDK CommonJS context', (t) => {
   const sourceSha = 'abcdef0'.padEnd(40, '1');
   const f = fixture(t, '0.28.0-dev.123.abcdef0', { channel: 'dev', sourceSha });
@@ -62,11 +77,7 @@ test('installed identity reads staged package metadata in the SDK CommonJS conte
 
 test('top-level version probe preserves resource child version arguments', (t) => {
   const f = fixture(t, '0.28.0');
-  const entry = path.join(f.cli, 'index.ts');
-  fs.copyFileSync(
-    path.join(__dirname, '../packages/sdk/src/cli/index.ts'),
-    entry
-  );
+  const entry = stageCliEntry(f.cli);
   fs.writeFileSync(
     path.join(f.cli, 'resources.js'),
     'exports.runResourcesCommand = async (args) => console.log(JSON.stringify(args));'
@@ -98,10 +109,7 @@ test('real index version output passes fleet auto-upgrade and subsequent verific
     channel: 'latest',
     sourceSha: 'a'.repeat(40),
   });
-  fs.copyFileSync(
-    path.join(__dirname, '../packages/sdk/src/cli/index.ts'),
-    path.join(f.cli, 'index.ts')
-  );
+  stageCliEntry(f.cli);
   const launcher = path.join(f.cli, 'ttr.cjs');
   fs.writeFileSync(launcher, "require('./index.ts');");
   const upgrade = path.join(
