@@ -461,6 +461,7 @@ it('reconciles a stopped room answer without retrying generation or publishing i
 it('refuses attendee generation before reserving credits when recovery is unavailable', async () => {
   f.env.mockResolvedValue({
     MEET_MIRA_ATTENDEE_ENABLED: 'true',
+    MEET_AI_DISABLED: 'false',
     GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
   });
   f.viewer.mockReturnValue(guest);
