@@ -1,18 +1,12 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
-import {
-  generateText,
-  type ModelMessage,
-  stepCountIs,
-  streamText,
-  type ToolSet,
-} from 'ai';
+import { generateText, type ModelMessage, stepCountIs, type ToolSet } from 'ai';
 import {
   measureMeetGeneration,
   type MeetGenerationStep,
 } from './chat-generation-usage';
 import type { MeetReplyLanguage } from './chat-language';
-import { createMeetSegmentRelease, isRatedMeetSegment } from './chat-segments';
+import { type MeetChatProgress, streamMeetChat } from './chat-stream';
 import { formatMeetSourceAnswer } from './chat-source-footer';
 import { type MeetAssistantContext, meetAssistantTools } from './chat-tools';
 import type { MeetChatModel } from './chat-usage';
@@ -22,15 +16,7 @@ import {
   SEARCH_GROUNDING_UNAVAILABLE,
 } from './public-chat-search';
 
-export type MeetChatProgress =
-  | { type: 'token_delta'; delta: string }
-  | { type: 'reasoning_summary'; summary: string }
-  | {
-      type: 'tool_step';
-      name: string;
-      status: 'running' | 'done' | 'error';
-      label: string;
-    };
+export type { MeetChatProgress } from './chat-stream';
 
 export type MeetAssistantMessage = ModelMessage;
 
@@ -329,60 +315,4 @@ export async function answerMeetChat(
   );
   if (Either.isLeft(response)) throw response.left;
   return response.right;
-}
-
-async function streamMeetChat(
-  settings: Parameters<typeof streamText<ToolSet>>[0],
-  options: {
-    recordTiming?: (phase: string, elapsedMs: number) => void;
-    onProgress?: (event: MeetChatProgress) => void;
-    authorizeSegment?: () => Promise<void>;
-  }
-) {
-  const started = performance.now();
-  let firstToken = true;
-  let emitted = 0;
-  let summaryLength = 0;
-  let rated = false;
-  const release =
-    options.authorizeSegment &&
-    createMeetSegmentRelease(options.authorizeSegment, (delta) =>
-      options.onProgress?.({ type: 'token_delta', delta })
-    );
-  const response = streamText(settings);
-  for await (const part of response.fullStream) {
-    if (part.type === 'raw') rated = isRatedMeetSegment(part.rawValue);
-    if (part.type === 'error') throw part.error;
-    if (part.type === 'abort') throw new Error('Meeting AI generation aborted');
-    if (part.type === 'text-delta') {
-      if (firstToken && part.text) {
-        options.recordTiming?.(
-          'model_first_token',
-          performance.now() - started
-        );
-        firstToken = false;
-      }
-      const delta = part.text.slice(0, Math.max(0, 16000 - emitted));
-      if (delta) {
-        emitted += delta.length;
-        await release?.(delta, rated);
-      }
-    }
-    if (part.type === 'reasoning-delta') {
-      const summary = part.text.slice(0, Math.max(0, 2000 - summaryLength));
-      if (summary) {
-        summaryLength += summary.length;
-        options.onProgress?.({ type: 'reasoning_summary', summary });
-      }
-    }
-  }
-  return {
-    content: await response.content,
-    finishReason: await response.finishReason,
-    responseMessages: await response.responseMessages,
-    sources: await response.sources,
-    steps: await response.steps,
-    text: await response.text,
-    toolCalls: await response.toolCalls,
-  };
 }
