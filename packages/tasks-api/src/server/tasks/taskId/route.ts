@@ -23,6 +23,7 @@ import {
 } from '../task-fleet-fields';
 import { publishTaskRealtime } from '../realtime-broadcast';
 import {
+  crossBoardMoveUnavailable,
   guestWorkspaceResourcesDenied,
   requireTaskEditAccess,
   taskMoveTargetError,
@@ -617,7 +618,7 @@ export async function handleTaskDetailRoutePUT(
         return guestWorkspaceResourcesDenied();
     }
 
-    let targetListStatus: string | null = null;
+    let targetList: { board_id: string; status: string | null } | null = null;
 
     if (body.list_id && body.list_id !== task.list_id) {
       if (task.deleted_at)
@@ -653,7 +654,7 @@ export async function handleTaskDetailRoutePUT(
       });
       if (moveError) return moveError;
 
-      targetListStatus = listCheck.status ?? null;
+      targetList = listCheck;
     }
 
     if (
@@ -750,13 +751,10 @@ export async function handleTaskDetailRoutePUT(
         : {}),
     };
     const expectedListId = body.list_id ?? task.list_id;
-
-    const listChanged =
-      body.list_id !== undefined && body.list_id !== task.list_id;
+    const crossBoard =
+      targetList && targetList.board_id !== task.task_lists?.board_id;
     const sourceListStatus = task.task_lists?.status ?? null;
-    const effectiveTargetStatus = listChanged
-      ? targetListStatus
-      : sourceListStatus;
+    const effectiveTargetStatus = targetList?.status;
 
     let nextClosedAt = task.closed_at;
     let nextCompletedAt = task.completed_at;
@@ -793,7 +791,7 @@ export async function handleTaskDetailRoutePUT(
       }
     }
 
-    if (!shouldUpdateCompletion && listChanged && effectiveTargetStatus) {
+    if (!shouldUpdateCompletion && effectiveTargetStatus) {
       const isTargetResolved = isTaskBoardResolvedStatus(effectiveTargetStatus);
       const isSourceResolved = isTaskBoardResolvedStatus(sourceListStatus);
       const isTargetCompleted = isTaskBoardCompletedStatus(
@@ -851,12 +849,14 @@ export async function handleTaskDetailRoutePUT(
         p_replace_projects: !isGuestBoardAccess && !!normalizedProjectIds,
         p_actor_user_id: user.id,
       };
-    const { data: updatedTaskRow, error: updateError } = await runTaskUpdateRpc(
+    const update = await runTaskUpdateRpc(
       updateTaskRelationsPayload,
-      listChanged,
-      (args) => sbAdmin.rpc('update_task_with_relations', args).maybeSingle()
+      targetList !== null,
+      (args) => sbAdmin.rpc('update_task_with_relations', args).maybeSingle(),
+      crossBoard ? async () => ({ error: null, unavailable: true }) : undefined
     );
-
+    if ('unavailable' in update) return crossBoardMoveUnavailable();
+    const { data: updatedTaskRow, error: updateError } = update;
     if (updateError) {
       console.error('Error updating task:', updateError);
       const capacityResponse = taskCapacityViolationResponse(updateError);

@@ -297,13 +297,18 @@ describe('task bulk edit policy', () => {
     });
     expect(tableCalls).toContainEqual({
       table: 'tasks',
+      method: 'eq',
+      args: ['list_id', LIST],
+    });
+    expect(tableCalls).toContainEqual({
+      table: 'tasks',
       method: 'is',
       args: ['deleted_at', null],
     });
     warn.mockRestore();
   });
 
-  it('reports a cross-board fallback write that matches no row as not found', async () => {
+  it('reports a conflict when the task already left the authorized source list', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     arrange({
       task_lists: [
@@ -318,9 +323,21 @@ describe('task bulk edit policy', () => {
       ],
     });
 
-    const { body } = await bulk(moveOperation);
+    const { response, body } = await bulk(moveOperation);
 
-    expect(body.failures).toEqual([{ taskId: TASK, error: 'Task not found' }]);
+    expect(response.status).toBe(409);
+    expect(body.code).toBe('TASK_MOVE_CONFLICT');
+    expect(body.taskMetaById).toEqual({});
+    expect(body.succeededTaskIds).toEqual([]);
+    expect(body.failures).toEqual([
+      { taskId: TASK, error: 'Task changed before the move could be applied' },
+    ]);
+    expect(admin.calls).toContainEqual({
+      table: 'tasks',
+      method: 'eq',
+      args: ['list_id', LIST],
+    });
+    expect(rpcWrites()).toHaveLength(1);
     warn.mockRestore();
   });
 

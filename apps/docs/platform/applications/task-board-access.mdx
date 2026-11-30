@@ -46,25 +46,29 @@ Moving a task requires a target list that is not archived (`archived` or
 `deleted`); otherwise the route returns `400`. A trashed task cannot move: PUT returns `404`
 when `list_id` changes, move returns `404 {"error": "Task not found"}`, and bulk
 `move_to_list` reports it as `Task not found`, including when the task is trashed
-after the route reads it. All three write through the task update RPCs with
-`p_require_active: true` on a list change; the RPC locks the task row and writes
-nothing for a trashed task. Move records task history for the acting user like PUT
-and bulk. Two concurrent moves of one task both apply in commit order, so the later
-move wins.
+after the route reads it on the migrated schema. All three call the task update
+RPCs with `p_require_active: true` on a list change. The RPC locks the task row
+and writes nothing for a trashed task. Move, PUT, and bulk record task history
+for the acting user. Two concurrent moves of one task apply in commit order, so
+the later move wins.
 Restoring (`deleted: false`) and editing a trashed task still work, including a
 PUT that resends the task's current `list_id`.
 
 Apps deploy before the production migration job. Until migrations
 `20261201030000` and `20261201030100` apply, PostgREST answers `PGRST202` to the
-flag. Move, and a cross-board bulk move, then write the row directly: they clear
-the display number on a cross-board move, filter out trashed tasks, and record no
-task history. A same-board bulk move and PUT retry the RPC without the flag, so the
-route's own read is their only trashed-task check. A cross-board PUT keeps the
-source board's display number in that window: it fails with a `500` on a
-collision, and a number at or above the destination board's counter makes later
-task creation on that board fail until migration `20261201030000` repairs the
-counter. PUT's body also carries relations and fleet fields, which a direct table
-write cannot replace in the same transaction.
+flag. Move and cross-board bulk move then write the row directly, clear the display
+number for cross-board moves, filter out trashed tasks, and record no task history.
+The bulk fallback also requires the task to remain in its authorized source list.
+If the write matches no row, bulk records a move conflict for that task. It returns
+`409` with `TASK_MOVE_CONFLICT` if the batch has no successful moves and `200`
+with per-task results if
+some moves succeed. A same-board bulk move or PUT retries the RPC without the
+flag, so the route's read is its only trashed-task check.
+
+A cross-board PUT returns `503` with `TASK_MOVE_SCHEMA_NOT_READY` and
+`Retry-After: 60` before writing anything. Retry the request after the schema is
+ready. The task and its assignees, labels, projects, and fleet fields are updated
+together by the migrated RPC.
 
 A task moved to another board takes the destination board's next display number.
 Migration `20261201030000` also advances any board counter that a task's number,

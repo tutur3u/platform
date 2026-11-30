@@ -169,16 +169,16 @@ describe('task detail PUT move authorization', () => {
     });
   });
 
-  it('retries the RPC without p_require_active when the schema predates it', async () => {
+  it('retries the RPC without p_require_active for a same-board list change on the legacy schema', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     arrange({
       tasks: [
         { data: taskRow(), error: null },
-        { data: taskRow(TARGET_LIST, OTHER_BOARD), error: null },
+        { data: taskRow(TARGET_LIST, BOARD), error: null },
       ],
       task_lists: [
         {
-          data: { id: TARGET_LIST, board_id: OTHER_BOARD, status: 'active' },
+          data: { id: TARGET_LIST, board_id: BOARD, status: 'active' },
           error: null,
         },
       ],
@@ -203,6 +203,41 @@ describe('task detail PUT move authorization', () => {
       p_task_updates: { list_id: TARGET_LIST },
     });
     warn.mockRestore();
+  });
+
+  it('returns a retryable error without writing when a cross-board PUT hits the legacy schema', async () => {
+    arrange({
+      tasks: [{ data: taskRow(), error: null }],
+      task_lists: [
+        {
+          data: { id: TARGET_LIST, board_id: OTHER_BOARD, status: 'active' },
+          error: null,
+        },
+      ],
+      update_task_with_relations: [{ data: null, error: { code: 'PGRST202' } }],
+    });
+
+    const response = await put({
+      list_id: TARGET_LIST,
+      name: 'Rename and move',
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('60');
+    expect(await response.json()).toMatchObject({
+      code: 'TASK_MOVE_SCHEMA_NOT_READY',
+    });
+    const writes = admin.calls.filter(
+      (call) => call.method === 'rpc' || call.method === 'update'
+    );
+    expect(writes).toEqual([
+      {
+        table: 'update_task_with_relations',
+        method: 'rpc',
+        args: [expect.objectContaining({ p_require_active: true })],
+      },
+    ]);
+    expect(mocks.publishTaskRealtime).not.toHaveBeenCalled();
   });
 
   it.each([

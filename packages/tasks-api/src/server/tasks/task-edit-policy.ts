@@ -43,6 +43,16 @@ export async function requireTaskEditAccess({
   return { access: editAccess.access };
 }
 
+export function crossBoardMoveUnavailable() {
+  return NextResponse.json(
+    {
+      error: 'Cross-board task moves are temporarily unavailable',
+      code: 'TASK_MOVE_SCHEMA_NOT_READY',
+    },
+    { status: 503, headers: { 'Retry-After': '60' } }
+  );
+}
+
 export function guestWorkspaceResourcesDenied() {
   return NextResponse.json(
     { error: 'Guests cannot update workspace-only task resources' },

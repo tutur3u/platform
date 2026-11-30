@@ -1102,15 +1102,23 @@ other than that helper and the generated database types, that contains
 from other fragments are outside its scope.
 
 To roll the task RPC migrations back, add a forward migration rather than editing
-them. For `20261201030100`, drop the three task update RPCs and create them with
-their 9-argument signatures (the legacy body without the row lock, the ordered
-board locks and the `p_require_active` checks), apply the same `REVOKE` from
-`PUBLIC`, `anon` and `authenticated` and `GRANT` to `authenticated` and
-`service_role`, and end with `NOTIFY pgrst, 'reload schema'`. Callers keep
-working, because `runTaskUpdateRpc` falls back on `PGRST202`. For
-`20261201030000`, remove the `board_id` change block from
-`public.assign_task_display_number()`. The board counter repair needs no undo: it
-only ever raised counters.
+them. Roll back RPC migration `20261201030100` before trigger migration
+`20261201030000`. The application fallback that clears the display number can run
+only after PostgREST returns `PGRST202` for the flagged RPC call.
+
+For `20261201030100`, drop the three flagged RPCs and restore the legacy bodies
+and signatures:
+
+- `public.update_task_with_relations_legacy_20260321(uuid, jsonb, uuid[], boolean, uuid[], boolean, uuid[], boolean, uuid)` (9 arguments)
+- `public.update_task_with_relations(uuid, jsonb, uuid[], boolean, uuid[], boolean, uuid[], boolean, uuid)` (9 arguments)
+- `public.update_task_fields_with_actor(uuid, jsonb, uuid)` (3 arguments)
+
+Revoke execution on all three restored signatures from `PUBLIC`, `anon`, and
+`authenticated`. Grant execution to `authenticated` and `service_role`, then
+issue `NOTIFY pgrst, 'reload schema'`. Confirm PostgREST no longer accepts
+`p_require_active` before rolling back `20261201030000`. Remove the `board_id`
+change block from `public.assign_task_display_number()`. Keep the repaired board
+counters.
 
 ### Changing a migration that security records pin
 

@@ -35,6 +35,7 @@ import { authorizeBulkTaskEdits, loadBulkTargetList } from './bulk-edit-access';
 import { buildMoveTaskUpdates, writeBulkTaskMove } from './move-task';
 
 const MAX_BULK_TASKS = 200;
+const TASK_MOVE_CONFLICT = 'Task changed before the move could be applied';
 
 export type TaskBulkRouteAuthContext = {
   supabase: TypedSupabaseClient;
@@ -549,7 +550,6 @@ export async function handleTaskBulkRoutePOST(
     if (errorResponse) {
       return errorResponse;
     }
-
     const { data: taskRows, error: taskLoadError } = await sbAdmin
       .from('tasks')
       .select(
@@ -577,8 +577,6 @@ export async function handleTaskBulkRoutePOST(
       );
     }
 
-    // Trashed tasks stay loadable for restores and field edits, but cannot be
-    // moved: they report as not found for move_to_list.
     const loadedTasks = ((taskRows as TaskContextRow[] | null) ?? []).filter(
       (task) => operation.type !== 'move_to_list' || !task.deleted_at
     );
@@ -740,31 +738,25 @@ export async function handleTaskBulkRoutePOST(
           }
 
           case 'move_to_list': {
-            if (!targetList) {
-              throw new Error('Target list not found');
-            }
-
+            if (!targetList) throw new Error('Target list not found');
             const moveUpdates = buildMoveTaskUpdates(
               operationTimestamp,
               task,
               targetList
             );
-            const { data: movedRows, error } = await writeBulkTaskMove({
+            const move = await writeBulkTaskMove({
               actorUserId: user.id,
               moveUpdates,
               sbAdmin,
               sourceBoardId: task.task_lists?.board_id,
+              sourceListId: task.list_id,
               targetList,
               taskId,
             });
-            if (error) {
-              throw error;
-            }
-            // No row means the task was trashed or deleted before the write.
-            if (!movedRows?.length) {
-              throw new Error('Task not found');
-            }
-
+            if (move.error) throw move.error;
+            if ('conflict' in move && move.conflict)
+              throw new Error(TASK_MOVE_CONFLICT);
+            if (!move.data?.length) throw new Error('Task not found');
             taskMetaById[taskId] = {
               list_id: targetList.id,
               completed_at:
@@ -984,20 +976,28 @@ export async function handleTaskBulkRoutePOST(
       taskIds: succeededTaskIds,
       taskPayloadsById,
     });
-
     const capacityWarnings = await loadTaskCapacityWarnings(
       sbAdmin,
       targetList?.board_id ?? taskRows?.[0]?.task_lists?.board_id
     );
-    return NextResponse.json({
-      successCount: succeededTaskIds.length,
-      failCount: failures.length,
-      taskIds,
-      succeededTaskIds,
-      failures,
-      taskMetaById,
-      ...(capacityWarnings.length ? { capacityWarnings } : {}),
-    });
+    const conflict =
+      !succeededTaskIds.length &&
+      failures.some(({ error }) => error === TASK_MOVE_CONFLICT);
+    return NextResponse.json(
+      {
+        successCount: succeededTaskIds.length,
+        failCount: failures.length,
+        taskIds,
+        succeededTaskIds,
+        failures,
+        taskMetaById,
+        ...(capacityWarnings.length ? { capacityWarnings } : {}),
+        ...(conflict
+          ? { code: 'TASK_MOVE_CONFLICT', error: TASK_MOVE_CONFLICT }
+          : {}),
+      },
+      { status: conflict ? 409 : 200 }
+    );
   } catch (error) {
     console.error('Error processing bulk task operation:', error);
     return NextResponse.json(

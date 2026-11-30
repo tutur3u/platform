@@ -88,20 +88,20 @@ export function buildMoveTaskUpdates(
 
 /**
  * Writes one bulk move through `update_task_fields_with_actor`, requiring an
- * active task. Returns the written rows; none means the task was trashed or
- * deleted before the write.
+ * active task. A guarded fallback that matches no task reports a conflict.
  *
  * Until migrations 20261201030000 and 20261201030100 apply, the RPC has no
  * trashed-task check and the trigger keeps the source board's number. A
  * cross-board move then writes the row directly, clearing the number and
- * filtering out trashed tasks; a same-board move retries the RPC without the
- * flag, which keeps its task history.
+ * requiring an active task in the authorized source list. A same-board move
+ * retries without the flag and keeps its task history.
  */
 export function writeBulkTaskMove({
   actorUserId,
   moveUpdates,
   sbAdmin,
   sourceBoardId,
+  sourceListId,
   targetList,
   taskId,
 }: {
@@ -109,6 +109,7 @@ export function writeBulkTaskMove({
   moveUpdates: MoveTaskUpdates;
   sbAdmin: TypedSupabaseClient;
   sourceBoardId: string | null | undefined;
+  sourceListId: string;
   targetList: BulkTargetListRow;
   taskId: string;
 }) {
@@ -124,13 +125,16 @@ export function writeBulkTaskMove({
     true,
     (args) => sbAdmin.rpc('update_task_fields_with_actor', args),
     crossBoard
-      ? () =>
-          sbAdmin
+      ? async () => {
+          const result = await sbAdmin
             .from('tasks')
             .update({ ...moveUpdates, display_number: null })
             .eq('id', taskId)
+            .eq('list_id', sourceListId)
             .is('deleted_at', null)
-            .select('id')
+            .select('id');
+          return { ...result, conflict: !result.error && !result.data?.length };
+        }
       : undefined
   );
 }
