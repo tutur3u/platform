@@ -166,8 +166,9 @@ select is((select count(*) from private.workspace_ai_provider_key_save_attempts 
 select extensions.dblink_disconnect('pk_second');
 select extensions.dblink_disconnect('pk_first');
 begin;
-delete from public.workspaces where creator_id = '39320000-0000-4000-8000-000000000001';
+delete from public.workspaces where id = '39320000-0000-4000-8000-000000000002';
 delete from auth.users where id = '39320000-0000-4000-8000-000000000001';
+delete from public.workspaces where personal and creator_id = '39320000-0000-4000-8000-000000000001';
 delete from public.users where id = '39320000-0000-4000-8000-000000000001';
 commit;
 select * from finish();
