@@ -6,6 +6,7 @@ import type {
 /** Room Mira attendee refusals from the `/assistant` route. */
 export const MEET_AI_ATTENDEE_REFUSAL_CODES = [
   'room_budget_reached',
+  'mira_attendee_limit_reached',
   'mira_attendee_absent',
   'mira_attendee_muted',
   'mira_attendee_stopped',
@@ -36,12 +37,12 @@ const HOST_REFUSAL_CODES = [
   'output_limit',
   'model_unavailable',
   'model_not_on_plan',
-  'mira_attendee_limit_reached',
 ] as const satisfies readonly HostMeetAiRefusalCode[];
 
 type MissingHostCode = Exclude<
   HostMeetAiRefusalCode,
-  (typeof HOST_REFUSAL_CODES)[number]
+  | (typeof HOST_REFUSAL_CODES)[number]
+  | (typeof MEET_AI_ATTENDEE_REFUSAL_CODES)[number]
 >;
 
 export type MeetAiRefusalCode =
