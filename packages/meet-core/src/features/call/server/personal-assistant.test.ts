@@ -120,6 +120,7 @@ it('charges the host workspace through AI Hub and never publishes private contex
       signal: expect.any(AbortSignal),
     },
     allowSearch: true,
+    onStreamFailure: expect.any(Function),
   });
   expect(f.begin).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -424,3 +425,51 @@ it('holds the original receipt when finalization staging fails before any settle
   expect(f.settle).not.toHaveBeenCalled();
   expect(f.step).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'settles the original run after a later failure with known grounding usage (%s)',
+  async (known) => {
+    f.answer.mockImplementationOnce(async (...args) => {
+      args.at(-1).onStreamFailure({
+        costUsd: known ? 0.003 : null,
+        searchCount: known ? 1 : 0,
+        usage: { available: known, inputTokens: 100, outputTokens: 20 },
+      });
+      throw new Error('later generation failed');
+    });
+    f.price
+      .mockResolvedValueOnce({ billedCredits: 40, providerCostUsd: 0.004 })
+      .mockResolvedValueOnce({ billedCredits: 20, providerCostUsd: 0.002 })
+      .mockResolvedValueOnce({ billedCredits: 7, providerCostUsd: 0.0007 });
+    const finalize = vi.fn(async () => 'failed' as const);
+    await expect(
+      answerPersonalMeetChat(
+        requester,
+        input,
+        {
+          apiKey: 'mock',
+          checkConsent: vi.fn(async () => {}),
+        },
+        finalize
+      )
+    ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_PROVIDER_FAILED' });
+    expect(f.begin).toHaveBeenCalledOnce();
+    expect(finalize).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        runId: 'run',
+        status: 'failed',
+        actualCredits: known ? 7 : 60,
+      }),
+      undefined
+    );
+    if (known)
+      expect(f.price).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          inputTokens: 100,
+          outputTokens: 20,
+          searchCount: 1,
+        })
+      );
+    expect(f.settle).not.toHaveBeenCalled();
+  }
+);

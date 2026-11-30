@@ -11,6 +11,7 @@ import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings
 import { MeetCallAccessError } from '../lib/call-access';
 import {
   type FinalizePrivateMeetChat,
+  type ObservedMeetUsage,
   withObservedUsage,
 } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
@@ -88,6 +89,7 @@ export async function answerPersonalMeetChat(
           const tracked = trackMeetProviderRequest(
             credential.providerOptions.fetch
           );
+          let observed: ObservedMeetUsage | undefined;
           const result = await answerMeetChat(
             input.history.map((message) => ({
               ...message,
@@ -113,12 +115,14 @@ export async function answerPersonalMeetChat(
               },
               allowSearch,
               beforeSearch: privateProvider?.checkConsent,
+              onStreamFailure: (usage) => {
+                observed = usage;
+              },
             }
           ).catch((error: unknown) => {
-            throw meetProviderFailure(
-              error,
-              tracked.beforeOutput(),
-              tracked.dispatchUncertain()
+            throw withObservedUsage(
+              meetProviderFailure(error, tracked.beforeOutput(), tracked.dispatchUncertain()),
+              observed
             );
           });
           if (result.finishReason === 'content-filter')

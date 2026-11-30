@@ -326,3 +326,32 @@ it('gives attendee generation only the clock and room context tools', async () =
   expect(input.system).toContain('meeting attendee');
   expect(input.system).not.toMatch(/google_search|workspace tools/i);
 });
+
+it('reports completed grounding usage when the enclosing generation fails', async () => {
+  const onStreamFailure = vi.fn();
+  mocks.generate
+    .mockImplementationOnce(async (input) => {
+      await input.tools.google_search.execute(
+        {},
+        { toolCallId: 'search', messages: [], context: {} }
+      );
+      throw new Error('later generation failed');
+    })
+    .mockResolvedValueOnce({
+      ...result(),
+      sources: [{ sourceType: 'url', id: 'ref', url: 'https://example.com' }],
+    });
+  await expect(
+    answerMeetChat([], 900, 'Public question', model, context, {
+      audience: 'private',
+      provider: { apiKey: 'mock' },
+      onStreamFailure,
+    })
+  ).rejects.toThrow();
+  expect(onStreamFailure).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      searchCount: 1,
+      usage: { available: true, inputTokens: 100, outputTokens: 20 },
+    })
+  );
+});

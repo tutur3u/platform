@@ -24,6 +24,7 @@ export async function answerMeetChat(
     provider?: { apiKey?: string; fetch?: typeof fetch; signal?: AbortSignal };
     scenarioInstructions?: string;
     allowSearch?: boolean;
+    onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     workspaceTools?: ToolSet;
     messages?: ModelMessage[];
     audience?: 'attendee' | 'private';
@@ -177,6 +178,12 @@ export async function answerMeetChat(
                     ' Workspace tools require the requester to review and approve the exact action before execution. Do not claim an action succeeded while approval is pending. Workspace results are private drafts until the requester explicitly shares them. If approval is denied, do not retry the denied action. When select_workspace_tools is available, use it first to enable relevant tools for task, calendar, finance and time-tracking requests; private files and unrelated platform controls are unavailable here. Never invent meeting decisions or facts.',
                   ].join(' '),
             messages: initialMessages,
+          }).catch((error: unknown) => {
+            if (search.steps.length)
+              options.onStreamFailure?.(
+                measureMeetGeneration(search.steps, model)
+              );
+            throw error;
           });
           signal.throwIfAborted();
           const sources = [...search.sources, ...result.sources]
