@@ -1,4 +1,5 @@
 import { match } from '@formatjs/intl-localematcher';
+import { MEET_AUDIO_REQUEST_MAX_BYTES } from '@tuturuuu/ai/meetings/audio-contract';
 import {
   clearSupabaseAuthCookies,
   getAppSessionClaimsFromRequest,
@@ -63,6 +64,20 @@ const publicCallbackLocale = createIntlMiddleware({
 });
 const LEGACY_PLAN_ID_PATTERN = /^[0-9a-f]{32}$/iu;
 const EVENT_ROOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const MEET_AI_CHUNKS_PATH = /^\/api\/meet-ai\/[^/]+\/[^/]+\/chunks$/u;
+
+function meetAiAudioProxyPayloadLimit(req: NextRequest): number | undefined {
+  // The bridge exposes the pathname without the mount base, just like Next.
+  if (
+    req.method === 'POST' &&
+    MEET_AI_CHUNKS_PATH.test(req.nextUrl.pathname) &&
+    (req.headers.get('x-meet-audio-batch') === '1' ||
+      req.nextUrl.searchParams.get('audioBatch') === '1')
+  ) {
+    return MEET_AUDIO_REQUEST_MAX_BYTES;
+  }
+  return undefined;
+}
 
 function getPathSegments(pathname: string) {
   return pathname.split('/').filter(Boolean);
@@ -289,6 +304,7 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
     const guardResponse = await guardApiProxyRequest(req, {
       prefixBase: 'proxy:meet:api',
+      maxPayloadBytes: meetAiAudioProxyPayloadLimit(req),
       // The web app session is the shared-origin platform session.
       sessionActorTargetApps: ['meet', 'web'],
       // A verified guest cookie gives that guest its own bounded budget.

@@ -34,11 +34,15 @@ vi.mock('./artifact-billing', () => ({
 // Credit admission ordering is covered in chunks-credit-admission.test.ts.
 vi.mock('./credit-admission', () => ({ admitMeetCredits: async () => ({}) }));
 vi.mock('@tuturuuu/ai/meetings/gemini', () => ({}));
+vi.mock('./ai-data-consent', () => ({
+  meetTranscriptAiConsent: () => async () => {},
+}));
 vi.mock('./access', async (original) => ({
   ...(await original<object>()),
   meetAiAccess: mocks.access,
 }));
 
+import { POST } from '../../../routes/api/meet-ai/[wsId]/[meetingId]/chunks/route';
 import { meetAiResponse } from './access';
 import { transcribeMeetChunk } from './chunks';
 
@@ -486,5 +490,66 @@ it('reserves and charges once for a multi-source upload while persisting verifie
         ],
       },
     })
+  );
+});
+
+it('accepts a multipart batch over 2 MiB at the audio chunk route', async () => {
+  vi.resetAllMocks();
+  mocks.speaker.mockResolvedValue(null);
+  const clipCount = 7;
+  const from = vi
+    .fn()
+    .mockReturnValueOnce(
+      query({ data: { id, created_at: new Date().toISOString() }, error: null })
+    )
+    .mockReturnValueOnce(query({ data: null, error: null }))
+    .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }))
+    .mockReturnValue(query({ data: { id, status: 'completed' }, error: null }));
+  const rpc = vi.fn().mockResolvedValue({ data: { id }, error: null });
+  mocks.access.mockResolvedValue({
+    db: { from, rpc },
+    meetingId: id,
+    user: { id },
+  });
+  mocks.generate.mockResolvedValue({
+    transcripts: Array.from({ length: clipCount }, () => 'Speech'),
+    usage: { inputTokens: 10 },
+    costUsd: 0.001,
+  });
+
+  const body = new FormData();
+  body.set('id', id);
+  body.set('sessionId', id);
+  body.set('sequence', '0');
+  body.set('startSeconds', '0');
+  body.set(
+    'sources',
+    JSON.stringify(
+      Array.from({ length: clipCount }, () => ({
+        speakerAccountId: id,
+        sourceKind: 'microphone',
+        startSeconds: 0,
+      }))
+    )
+  );
+  const wav = encodeMeetWav(new Float32Array(150_000));
+  for (let index = 0; index < clipCount; index++) {
+    body.set(`audio_${index}`, wav, 'clip.wav');
+  }
+  const request = new Request(
+    `https://tuturuuu.com/meet/api/meet-ai/${id}/${id}/chunks?audioBatch=1`,
+    { method: 'POST', body }
+  );
+  const size = (await request.clone().arrayBuffer()).byteLength;
+  expect(size).toBeGreaterThan(2 * 1024 * 1024);
+  request.headers.set('content-length', String(size));
+
+  const response = await POST(request, params);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ id, status: 'completed' });
+  expect(rpc).toHaveBeenCalledOnce();
+  expect(mocks.generate).toHaveBeenCalledOnce();
+  expect(mocks.generate.mock.calls[0]?.[0].audioSegments).toHaveLength(
+    clipCount
   );
 });

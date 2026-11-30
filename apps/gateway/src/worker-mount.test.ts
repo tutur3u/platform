@@ -599,6 +599,34 @@ describe('Whiteboards mount', () => {
 });
 
 describe('Meet mount', () => {
+  it('streams a marked 2 MiB audio batch directly to Meet', async () => {
+    const { handle } = handler();
+    const request = new Request(
+      'https://tuturuuu.com/meet/api/meet-ai/workspace/meeting/chunks?audioBatch=1',
+      {
+        method: 'POST',
+        headers: {
+          'content-length': String(2 * 1024 * 1024),
+          'x-meet-audio-batch': '1',
+        },
+        body: new Uint8Array(2 * 1024 * 1024),
+      }
+    );
+    const fetch = vi.fn(async (forwarded: Request) => {
+      expect(forwarded).toBe(request);
+      expect((await forwarded.arrayBuffer()).byteLength).toBe(2 * 1024 * 1024);
+      return new Response(null, { status: 204 });
+    });
+    const response = await handle(request, {
+      ...ENV,
+      GATEWAY_MOUNTED_PATHS: '/meet,/meet/*',
+      MOUNT_MEET: { fetch },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(response.headers.get('x-gateway-cache')).toBe('MOUNT');
+    expect(response.status).toBe(204);
+  });
+
   it.each([
     '/meet',
     '/meet/vi/r/a%2Fb',
