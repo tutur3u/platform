@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   host: vi.fn(),
   meeting: vi.fn(),
   eventRoom: vi.fn(),
+  eventRoomRpc: vi.fn(),
+  eventRoomMarker: vi.fn(),
   profile: vi.fn(),
   join: vi.fn(),
 }));
@@ -52,11 +54,22 @@ beforeEach(() => {
   mocks.eventRoom.mockResolvedValue(null);
   mocks.tier.mockResolvedValue('FREE');
   const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: mocks.meeting };
-  query.select.mockReturnValue(query);
+  query.select.mockImplementation((columns: string) =>
+    columns === 'is_event_room'
+      ? {
+          eq: () => ({
+            abortSignal: () => ({ maybeSingle: mocks.eventRoomMarker }),
+          }),
+        }
+      : query
+  );
   query.eq.mockReturnValue(query);
   mocks.join.mockResolvedValue({ data: true, error: null });
   mocks.admin.mockResolvedValue({
     rpc: mocks.join,
+    schema: () => ({
+      rpc: () => ({ abortSignal: mocks.eventRoomRpc }),
+    }),
     from: (table: string) => {
       if (table !== 'users') return query;
       const profileQuery = {
@@ -92,6 +105,26 @@ beforeEach(() => {
     },
     error: null,
   });
+});
+
+it('admits an ordinary call when the event schema has not been applied', async () => {
+  vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { readMeetEventRoomForCall } = await vi.importActual<
+    typeof import('@tuturuuu/utils/meet-event-rooms-server')
+  >('@tuturuuu/utils/meet-event-rooms-server');
+  mocks.eventRoom.mockImplementationOnce(readMeetEventRoomForCall);
+  mocks.eventRoomRpc.mockResolvedValue({ error: { code: 'PGRST202' } });
+  mocks.eventRoomMarker.mockResolvedValue({ error: { code: '42703' } });
+  mocks.membership.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
+
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access.admission).toBe('open');
+  expect(access).not.toHaveProperty('eventRoom');
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    'Meet event room schema unavailable',
+    { code: '42703' }
+  );
 });
 
 it('uses event admission for an external attendee in a non-root workspace', async () => {
@@ -317,6 +350,7 @@ const verifiedPaidHost = {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 

@@ -26,6 +26,8 @@ function createRouteMocks() {
     duration: vi.fn().mockResolvedValue(36000),
     capacity: vi.fn().mockResolvedValue({}),
     eventRoom: vi.fn(),
+    eventRoomRpc: vi.fn(),
+    eventRoomMarker: vi.fn(),
     entitlement: vi.fn().mockResolvedValue('allowed'),
     parley: vi.fn().mockResolvedValue(false),
     normalizeWorkspaceId: vi.fn(),
@@ -36,6 +38,23 @@ function createRouteMocks() {
     verifyWorkspaceMembershipType: vi.fn(),
   };
 }
+
+vi.mock('server-only', () => ({}));
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    schema: () => ({
+      rpc: () => ({ abortSignal: mocks.eventRoomRpc }),
+    }),
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          abortSignal: () => ({ maybeSingle: mocks.eventRoomMarker }),
+        }),
+      }),
+    }),
+  }),
+}));
 
 vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
   readMeetEventRoomForCall: (id: string) => mocks.eventRoom(id),
@@ -132,6 +151,7 @@ async function requestToken(body: unknown) {
 describe('Meet realtime token route', () => {
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
   beforeEach(() => {
@@ -152,6 +172,36 @@ describe('Meet realtime token route', () => {
     });
     mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
   });
+
+  it.each([
+    {
+      code: 'PGRST202',
+      marker: { data: { is_event_room: false }, error: null },
+    },
+    { code: '42703', marker: { data: null, error: { code: '42703' } } },
+  ])(
+    'signs an ordinary call token when the event schema returns $code',
+    async ({ code, marker }) => {
+      vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { readMeetEventRoomForCall } = await vi.importActual<
+        typeof import('@tuturuuu/utils/meet-event-rooms-server')
+      >('@tuturuuu/utils/meet-event-rooms-server');
+      mocks.eventRoom.mockImplementationOnce(readMeetEventRoomForCall);
+      mocks.eventRoomRpc.mockResolvedValue({ error: { code: 'PGRST202' } });
+      mocks.eventRoomMarker.mockResolvedValue(marker);
+
+      const response = await requestToken({ mode: 'call' });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        token: expect.any(String),
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        'Meet event room schema unavailable',
+        { code }
+      );
+    }
+  );
 
   it('signs unlimited duration and capacity from the stored event room', async () => {
     vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');

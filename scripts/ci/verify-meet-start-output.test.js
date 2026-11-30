@@ -722,11 +722,7 @@ test('capture remeasures complete loader/materializer state exactly twice', (t) 
 });
 test('rejects changed or missing production Worker vars', () => {
   const mismatch = { message: 'meet_normalization:inputrelation:vars' };
-  for (const flag of [
-    'MEET_CLASSROOM_LIMITS_ENABLED',
-    'MEET_EDUCATION_ENABLED',
-    'MEET_SAME_ROOM_AUDIO_ENABLED',
-  ]) {
+  for (const flag of Object.keys(identity.vars)) {
     const config = emitted();
     config.vars[flag] = config.vars[flag] === 'true' ? 'false' : 'true';
     assert.throws(() => policy(config), mismatch);

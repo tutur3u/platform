@@ -91,7 +91,7 @@ const production = defineConfig({
       // Event rooms and the Upskii lesson and assessment panels. The
       // NEXT_PUBLIC values are inlined at build time; Web and Meet Realtime
       // carry the matching server flags.
-      MEET_EVENT_ROOMS_ENABLED: 'true',
+      MEET_EVENT_ROOMS_ENABLED: 'false',
       NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
       NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
       // A contained release applies the operator stop.

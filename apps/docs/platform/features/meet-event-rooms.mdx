@@ -9,6 +9,8 @@ A platform admin can reserve a Meet link for an event and choose how attendees j
 
 Keep the feature off during deployment and apply the event-room database migration before enabling it. The feature is off unless `MEET_EVENT_ROOMS_ENABLED=true` is set on the Web, Meet, and Meet Realtime services. Only platform admins with the root workspace's `admin` permission may create, change, archive, or delete event rooms. Hosts and co-hosts manage the call. They cannot administer the event room record unless they are also platform admins.
 
+Ordinary calls can join while the event-room database schema is unavailable. A call marked as an event room still requires its policy to load before anyone can join.
+
 ## API contract
 
 Admin requests go to `/api/v1/admin/meet/event-rooms` on Web. Use a same-origin admin browser session or a CLI app-session Bearer token. Browser mutations require a trusted Origin. Responses use `Cache-Control: private, no-store`. Error bodies have an `error` machine code.

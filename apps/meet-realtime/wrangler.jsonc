@@ -23,7 +23,7 @@
     "MEET_WHITEBOARD_FLUSH_DISABLED": "false",
     // Event rooms and live Upskii assessments; the policy origin must match
     // the Web origin that issues event-room join tokens.
-    "MEET_EVENT_ROOMS_ENABLED": "true",
+    "MEET_EVENT_ROOMS_ENABLED": "false",
     "MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN": "https://tuturuuu.com",
     "MEET_UPSKII_LIVE_ENABLED": "true",
   },

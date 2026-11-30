@@ -19,6 +19,7 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     assert.equal(config.vars.MEET_CLASSROOM_LIMITS_ENABLED, 'true');
     assert.equal(config.vars.MEET_EDUCATION_ENABLED, 'true');
     assert.equal(config.vars.MEET_AI_DISABLED, 'false');
+    assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
     checkPolicy(config, identity, secretNames, true);
     config.vars.UNAPPROVED = 'true';
     assert.throws(() => checkPolicy(config, identity, secretNames, true), {
