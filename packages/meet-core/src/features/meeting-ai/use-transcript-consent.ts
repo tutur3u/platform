@@ -126,10 +126,11 @@ export function useTranscriptConsent(
       perSpeaker: false,
     };
   };
-  const refresh = () =>
-    queryClient.invalidateQueries({
-      queryKey: transcriptConsentKey(meetingId),
-    });
+  const refresh = async () => {
+    const queryKey = transcriptConsentKey(meetingId);
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    await queryClient.invalidateQueries({ queryKey, exact: true });
+  };
   const choose = useMutation({
     mutationFn: (choice: 'allow' | 'decline') => submit(consent, choice),
     // A decline stops this device's own capture before the request is sent,

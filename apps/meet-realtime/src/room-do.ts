@@ -209,18 +209,6 @@ export class MeetRoomDurableObject implements DurableObject {
   private sockets = () => this.state.getWebSockets();
   private deferWrite = createMeetSnapshotWriteGate();
 
-  private connectionState(
-    excluded?: WebSocket,
-    token?: MeetRealtimeTokenPayload
-  ) {
-    return observeRoomConnections(
-      this.snapshot,
-      this.delivery.connectedUsers(excluded),
-      Date.now(),
-      token
-    );
-  }
-
   private async scheduleEmptyRoom() {
     const deadline = selfOutbox.wakeAt(this.snapshot, this.env);
     if (deadline !== undefined) await this.scheduleSweep(deadline);
@@ -344,7 +332,7 @@ export class MeetRoomDurableObject implements DurableObject {
         features: meetClassFeatures(this.env),
         body,
         assign: (snapshot) => void (this.snapshot = snapshot),
-        connectionState: () => this.connectionState(),
+        connectionState: () => this.roomTranscript.observeConnections(),
         persist: () => this.persist(),
         scheduleEmptyRoom: () => this.scheduleEmptyRoom(),
         sendToUser: (userId, messages) =>
@@ -419,7 +407,7 @@ export class MeetRoomDurableObject implements DurableObject {
           socket.close(1000, 'guest connection replaced');
       }
     }
-    this.snapshot = this.connectionState(undefined, token);
+    this.snapshot = this.roomTranscript.observeConnections(undefined, token);
     const now = Date.now();
     await this.scheduleMediaCleanup(now);
     if (this.snapshot.budget?.expiresAt !== undefined && !this.snapshot.ended)
@@ -527,7 +515,7 @@ export class MeetRoomDurableObject implements DurableObject {
   private async flush(socket: WebSocket, result: MeetRoomOutcome) {
     const deferred = this.deferWrite(this.snapshot, result);
     this.snapshot = result.state;
-    this.snapshot = this.connectionState();
+    this.snapshot = this.roomTranscript.observeConnections();
     if (!deferred || this.snapshot !== result.state) await this.persist();
     await this.scheduleEmptyRoom();
     await this.scheduleMediaCleanup();
@@ -576,7 +564,7 @@ export class MeetRoomDurableObject implements DurableObject {
           lastSeenAt: new Date().toISOString(),
         },
       };
-      this.snapshot = this.connectionState(socket, token);
+      this.snapshot = this.roomTranscript.observeConnections(socket, token);
       await this.persist();
       await this.scheduleSweep();
       return;
@@ -590,7 +578,7 @@ export class MeetRoomDurableObject implements DurableObject {
       meetClassFeatures(this.env)
     );
     this.snapshot = outcome.state;
-    this.snapshot = this.connectionState(socket, token);
+    this.snapshot = this.roomTranscript.observeConnections(socket, token);
     await this.persist();
     await this.scheduleEmptyRoom();
     await this.scheduleMediaCleanup();

@@ -8,7 +8,11 @@ test('an open connection needs a current server-observed consent lease', () => {
   assert.equal(consentConnectionDeadline(joinedAt, null, 91_000), undefined);
   assert.equal(
     consentConnectionDeadline(joinedAt, new Date(61_000), 91_000),
-    true
+    151_000
+  );
+  assert.equal(
+    consentConnectionDeadline(joinedAt, new Date(61_000), 151_000),
+    undefined
   );
   assert.equal(consentConnectionDeadline(Number.NaN, null, 91_000), undefined);
 });

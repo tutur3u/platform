@@ -4,8 +4,15 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   generate: vi.fn(),
   indicator: vi.fn(),
+  room: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('../../call/lib/call-access', () => ({
+  getMeetCallAccess: async () => ({ user: { id } }),
+}));
+vi.mock('../../call/server/room-service', () => ({
+  callRoomService: mocks.room,
+}));
 vi.mock('./credit-admission', () => ({
   admitMeetCredits: async () => ({ workspaceId: 'payer', allowance: {} }),
 }));
@@ -81,6 +88,7 @@ const request = (body: object) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.room.mockResolvedValue({ mode: 'room' });
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-only');
 });
 

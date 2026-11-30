@@ -21,7 +21,10 @@ import {
 } from '../../../packages/realtime/src/meet/room-self-capture-state';
 import { MIRA_ROOM_NOTICE_VERSION } from '../../../packages/realtime/src/meet/room-mira-acceptance';
 import { acceptMira } from '../../../packages/realtime/src/meet/room-mira.fixtures';
-import { createMeetRoomSnapshot } from '../../../packages/realtime/src/meet';
+import {
+  admitOrHold,
+  createMeetRoomSnapshot,
+} from '../../../packages/realtime/src/meet';
 import { endMeetRoom } from '../../../packages/realtime/src/meet/room-ending';
 import { verifyMeetSelfOutboxCredential } from '../../../packages/realtime/src/meet/service-credential';
 import { MeetRoomDurableObject, type MeetRoomEnv } from './room-do';
@@ -42,11 +45,12 @@ const secret = 'self-outbox-test-secret';
 function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
   const values = new Map<string, unknown>([['snapshot', seed]]);
   let deadline: number | null = null;
+  const consentConnectedAt = Date.now();
   const socketOf = (id: string) => ({
     readyState: WebSocket.OPEN as number,
     deserializeAttachment: () => ({
       token: { ...tokenOf(id), roomId: 'ws:room' },
-      consentConnectedAt: Date.now(),
+      consentConnectedAt,
     }),
     serializeAttachment: () => undefined,
     send: () => undefined,
@@ -155,7 +159,13 @@ const serviceCall = (room: MeetRoomDurableObject, id: string, body: object) =>
   );
 
 test('a durable room-admin grant permits consent management until revoked', async () => {
-  const f = fixture(admit(admit(createMeetRoomSnapshot(), host), alice));
+  const now = new Date().toISOString();
+  const admittedHost = admitOrHold(
+    createMeetRoomSnapshot(),
+    tokenOf(host),
+    now
+  );
+  const f = fixture(admitOrHold(admittedHost.state, tokenOf(alice), now).state);
   const pending = { action: 'transcript.host.pending' };
   const change = (admin: boolean) =>
     f.room.webSocketMessage(
@@ -169,8 +179,9 @@ test('a durable room-admin grant permits consent management until revoked', asyn
     );
   assert.equal((await serviceCall(f.room, alice, pending)).status, 403);
   await change(true);
+  assert.deepEqual(f.snapshot().roomAdmins, [alice]);
   const response = await serviceCall(f.room, alice, pending);
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, await response.clone().text());
   const body = (await response.json()) as {
     pending: { participantId: string }[];
   };
@@ -181,6 +192,7 @@ test('a durable room-admin grant permits consent management until revoked', asyn
   };
   assert.equal((await serviceCall(f.room, alice, nudge)).status, 200);
   await change(false);
+  assert.deepEqual(f.snapshot().roomAdmins, []);
   assert.equal((await serviceCall(f.room, alice, nudge)).status, 403);
 });
 

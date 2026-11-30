@@ -1,3 +1,5 @@
+import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet';
+import { observeRoomConnections } from '../../../packages/realtime/src/meet/room-lifecycle';
 import type { createMeetRoomSocketDelivery } from '../../../packages/realtime/src/meet/room';
 import type { RoomServiceState } from '../../../packages/realtime/src/meet/room-service';
 import { meetTranscriptConsentView } from '../../../packages/realtime/src/meet/room-transcript-consent';
@@ -75,5 +77,15 @@ export function createRoomTranscriptAuthority(
         }
       : room;
   }
-  return { connections, refresh };
+  const observeConnections = (
+    excluded?: WebSocket,
+    token?: MeetRealtimeTokenPayload
+  ) =>
+    observeRoomConnections(
+      snapshot(),
+      delivery.connectedUsers(excluded),
+      Date.now(),
+      token
+    );
+  return { connections, observeConnections, refresh };
 }

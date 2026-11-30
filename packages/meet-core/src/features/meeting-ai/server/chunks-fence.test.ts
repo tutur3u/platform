@@ -118,6 +118,7 @@ it('refuses a chunk without everyone’s Allow before any limiter, credit, row o
     meetingId: id,
     actorId: host,
     sessionId: id,
+    captureRevision: 0,
     sourceAccountIds: [host, guest],
   });
   expect(mocks.enforce).not.toHaveBeenCalled();

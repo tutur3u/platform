@@ -208,7 +208,8 @@ it('retries a transient credit check and transcribes with that admission', async
         billing: 'credits',
         source: 'environment',
       }),
-    }
+    },
+    { beforeProvider: expect.any(Function) }
   );
 });
 
