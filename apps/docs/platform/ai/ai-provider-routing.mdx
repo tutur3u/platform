@@ -22,7 +22,7 @@ analytics and alerts are in
 import { resolveAiCredential, runWithAiFallback } from '@tuturuuu/ai/routing';
 
 const credential = await resolveAiCredential({ feature: 'meet_notes', payerWsId, provider: 'google' });
-// ok: { source, keyRef, billing: 'byok' | 'credits', providerOptions: { apiKey, fetch } }
+// ok: { source, keyRef, billing: 'credits', providerOptions: { apiKey, fetch } }
 // refused: { code: 'provider_not_configured' | 'provider_key_invalid' | 'provider_unavailable', fix }
 
 const { result, used, attempts } = await runWithAiFallback(
@@ -40,7 +40,6 @@ const { result, used, attempts } = await runWithAiFallback(
 - Pass `providerOptions` to the provider SDK (`createGoogleGenerativeAI`,
   `createOpenAI`, `createAnthropic`). For brokered sources `apiKey` is a
   placeholder; the broker adds the real key.
-- `billing: 'byok'` reserves no credits; record the BYOK request fee instead.
 - Failures classify as `rate_limited`, `auth`, `unavailable`, or `fatal`.
   Non-fatal failures allow fallback only before output and when
   `isRetryEligible` returns true. In the example, `confirmedUnusedReceipt`

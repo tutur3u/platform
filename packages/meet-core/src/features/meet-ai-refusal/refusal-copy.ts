@@ -28,7 +28,7 @@ export type RefusalMessageKey =
   | 'mira_attendee_limit_reached'
   | 'mira_attendee_recovery_unavailable'
   | 'mira_attendee_request_required'
-  | 'provider_key_member'
+  | 'provider_not_configured'
   | 'daily_credit_limit_manager'
   | 'daily_credit_limit_member'
   | 'model_not_on_plan_owner'
@@ -86,7 +86,7 @@ export function refusalPresentation(refusal: MeetAiRefusal): {
         ? { key: 'model_not_on_plan_owner', action: 'pick_model' }
         : { key: 'model_not_on_plan_member', action: null };
     case 'provider_not_configured':
-      return { key: 'provider_key_member', action: null };
+      return { key: 'provider_not_configured', action: null };
     case 'mira_attendee_request_required':
       return { key: refusal.code, action: 'request_attendee' };
     case 'mira_attendee_recovery_unavailable':

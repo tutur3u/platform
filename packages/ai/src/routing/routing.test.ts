@@ -213,11 +213,8 @@ describe('classifyAiProviderFailure', () => {
 });
 
 describe('runWithAiFallback', () => {
-  const ok = (
-    source: 'workspace' | 'platform',
-    keyRef: string
-  ): AiCredentialResult => ({
-    billing: source === 'workspace' ? 'byok' : 'credits',
+  const ok = (source: 'platform', keyRef: string): AiCredentialResult => ({
+    billing: 'credits',
     keyRef,
     ok: true,
     provider: 'google',

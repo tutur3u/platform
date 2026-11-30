@@ -4,9 +4,13 @@ import { encodeMeetWav } from '../audio';
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   check: vi.fn(),
+  providerContext: vi.fn(),
   generate: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: mocks.providerContext,
+}));
 // A paid host pays from the meeting workspace; see transcript-authority tests.
 vi.mock('./transcript-authority', () => ({
   requireMeetTranscriptPayer: async () => ({
@@ -105,7 +109,42 @@ function storage(...results: unknown[]) {
   });
   return { from, rpc };
 }
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.providerContext.mockResolvedValue({
+    broker: {
+      fetch: async () => new Response(null, { status: 500 }),
+      resolveAiProvider: async () => ({
+        status: 'ok' as const,
+        resolution: {
+          workspace: null,
+          platform: { state: 'unmanaged' as const },
+        },
+      }),
+    },
+    environmentKey: () => 'fixture',
+  });
+});
+
+it('refuses a missing broker before claiming a transcript chunk or touching credits', async () => {
+  mocks.providerContext.mockResolvedValue({
+    broker: null,
+    environmentKey: () => 'fixture',
+  });
+  const { from, rpc } = storage();
+  const response = await meetAiResponse(() =>
+    transcribeMeetChunk(request(), params)
+  );
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    code: 'provider_not_configured',
+    refusal: { code: 'provider_not_configured' },
+  });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(from).toHaveBeenCalledTimes(2);
+  expect(mocks.check).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
+});
 
 it.each(['DAILY_LIMIT_REACHED', 'CREDITS_EXHAUSTED'])(
   'refuses %s before reserving a transcript row',
@@ -168,7 +207,14 @@ it('retries a transient credit check and transcribes with that admission', async
   expect(mocks.generate).toHaveBeenCalledWith(
     { audio: expect.any(Uint8Array), hints: expect.anything() },
     expect.objectContaining({ userId: id, attemptId: id }),
-    { workspaceId: 'meeting-workspace', allowance }
+    {
+      workspaceId: 'meeting-workspace',
+      allowance,
+      credential: expect.objectContaining({
+        billing: 'credits',
+        source: 'environment',
+      }),
+    }
   );
 });
 

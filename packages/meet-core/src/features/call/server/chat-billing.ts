@@ -1,8 +1,5 @@
 import type { AiCredential } from '@tuturuuu/ai/routing';
-import {
-  measureByokMeetAi,
-  meetAiCredentialMetadata,
-} from '../../live-assistant/server/meet-ai-byok-ledger';
+import { meetAiCredentialMetadata } from '../../live-assistant/server/meet-ai-credential-metadata';
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
 import 'server-only';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
@@ -92,25 +89,6 @@ export async function billMeetChat(
     source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
     ...(input.meetingId ? { meetingId: input.meetingId } : {}),
   };
-  if (input.credential?.billing === 'byok') {
-    if (input.finalizePrivateChat)
-      throw new MeetCallAccessError(
-        503,
-        'Private Mira requires a metered provider'
-      );
-    return measureByokMeetAi(
-      {
-        userId: input.userId,
-        workspaceId: input.workspaceId,
-        feature: 'chat',
-        modelId: input.model.id,
-        requestId: input.requestId,
-        metadata,
-      },
-      () => generate(input.allowSearch),
-      ({ usage }) => (usage.available ? usage : undefined)
-    );
-  }
   const base = await calculateAiStudioUsageCost({
     workspaceId: input.workspaceId,
     modelId: input.model.id,

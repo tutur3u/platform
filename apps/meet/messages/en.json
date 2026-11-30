@@ -4399,7 +4399,7 @@
       "owner_must_enable_member": "Ask the workspace owner to enable Mira",
       "owner_must_enable_owner": "Mira is off in this workspace.",
       "pick_model": "Pick another model",
-      "provider_key_member": "Meet AI’s provider is unavailable. Try again later.",
+      "provider_not_configured": "Meet AI’s provider is unavailable. Try again later.",
       "rate_limited": "Too many requests right now.",
       "request_attendee": "Ask Mira to join",
       "retry": "Retry",

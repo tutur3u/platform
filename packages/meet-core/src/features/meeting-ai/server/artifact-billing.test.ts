@@ -260,7 +260,7 @@ it.each([
   }
 );
 
-it('keeps the provider failure when releasing its reservation also fails', async () => {
+it('keeps the classified provider refusal when releasing its reservation also fails', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     const failure = new MeetAiGenerationError('network_error');
@@ -272,7 +272,10 @@ it('keeps the provider failure when releasing its reservation also fails', async
         { audioSegments: [new Uint8Array(100)] },
         actor
       )
-    ).rejects.toBe(failure);
+    ).rejects.toMatchObject({
+      code: 'model_unavailable',
+      status: 503,
+    });
     expect(f.settle).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         runId: 'run',

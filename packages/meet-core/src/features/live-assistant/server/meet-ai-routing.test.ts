@@ -364,62 +364,6 @@ it('stops after provider output even when the failed run settles for zero', asyn
   expect(attempt).toHaveBeenCalledOnce();
 });
 
-it('records a workspace-key attempt without reserving platform credits', async () => {
-  const result = {
-    text: 'Workspace-key answer',
-    searchCount: 0,
-    costUsd: 0,
-    usage: { available: true, inputTokens: 4, outputTokens: 8 },
-  };
-  const row = {
-    insert: vi.fn().mockReturnThis(),
-    update: vi.fn().mockReturnThis(),
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    single: vi.fn(async () => ({ data: { id: 'workspace-key-run' } })),
-    maybeSingle: vi.fn(async () => ({ data: { id: 'workspace-key-run' } })),
-  };
-  ledger.admin.mockResolvedValue({
-    schema: () => ({
-      rpc: async () => ({ data: true }),
-      from: () => row,
-    }),
-  });
-  await expect(
-    billMeetChat(
-      {
-        userId: request.userId,
-        workspaceId: request.workspaceId,
-        meetingId: request.meetingId,
-        maxOutputTokens: 100,
-        inputBudget: 100,
-        remainingCredits: 0,
-        allowSearch: false,
-        requestId: 'workspace-key-turn',
-        model: models[0]!,
-        credential: { ...credential, billing: 'byok', source: 'workspace' },
-      },
-      async () => result
-    )
-  ).resolves.toEqual(result);
-  expect(ledger.start).not.toHaveBeenCalled();
-  expect(ledger.settle).not.toHaveBeenCalled();
-  expect(row.insert).toHaveBeenCalledWith(
-    expect.objectContaining({
-      ws_id: request.workspaceId,
-      actor_id: request.userId,
-      request_id: 'workspace-key-turn',
-    })
-  );
-  expect(row.update).toHaveBeenCalledWith(
-    expect.objectContaining({
-      status: 'succeeded',
-      input_tokens: 4,
-      output_tokens: 8,
-    })
-  );
-});
-
 it('stops before a second ledger attempt when the payer is revoked', async () => {
   const revoked = Object.assign(new Error('Credit source revoked'), {
     code: 'credit_source_revoked',

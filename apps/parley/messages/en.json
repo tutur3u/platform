@@ -6189,7 +6189,7 @@
       "mira_attendee_recovery_unavailable": "Mira is temporarily unavailable as a meeting attendee. Try again shortly.",
       "mira_attendee_request_required": "Ask Mira to join this meeting first.",
       "request_attendee": "Ask Mira to join",
-      "provider_key_member": "Meet AI’s provider is unavailable. Try again later.",
+      "provider_not_configured": "Meet AI’s provider is unavailable. Try again later.",
       "credit_source_revoked": "Ask the host to choose an available AI credit source.",
       "daily_credit_limit_manager": "Daily AI credit limit reached. Top up, or wait until it resets tomorrow.",
       "daily_credit_limit_member": "The meeting host's daily AI credit limit is used up. It resets tomorrow.",

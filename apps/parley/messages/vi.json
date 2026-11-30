@@ -6189,7 +6189,7 @@
       "mira_attendee_recovery_unavailable": "Mira tạm thời không thể trả lời với vai trò người tham dự. Vui lòng thử lại sau.",
       "mira_attendee_request_required": "Hãy mời Mira tham gia cuộc họp này trước.",
       "request_attendee": "Mời Mira tham gia",
-      "provider_key_member": "Nhà cung cấp AI của Meet đang không khả dụng. Vui lòng thử lại sau.",
+      "provider_not_configured": "Nhà cung cấp AI của Meet đang không khả dụng. Vui lòng thử lại sau.",
       "credit_source_revoked": "Hãy nhờ người chủ trì chọn một nguồn tín dụng AI khả dụng.",
       "daily_credit_limit_manager": "Đã đạt giới hạn credit AI hằng ngày. Nạp thêm, hoặc chờ đến khi hạn mức được đặt lại vào ngày mai.",
       "daily_credit_limit_member": "Giới hạn credit AI hằng ngày của người chủ trì cuộc họp đã hết. Hạn mức sẽ được đặt lại vào ngày mai.",

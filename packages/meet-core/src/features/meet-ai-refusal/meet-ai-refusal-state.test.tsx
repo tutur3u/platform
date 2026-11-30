@@ -199,7 +199,7 @@ it('shows an action-less provider refusal even to the owner', () => {
     viewerIsOwner: true,
     enablePath: '/r/room?settingsTab=mira',
   });
-  expect(alertText()).toBe(copy.provider_key_member);
+  expect(alertText()).toBe(copy.provider_not_configured);
   expect(screen.queryByRole('link')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });

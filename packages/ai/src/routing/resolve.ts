@@ -25,8 +25,7 @@ export interface AiCredential {
   source: AiCredentialSource;
   /** Non-secret reference to the key that serves the request, for audit. */
   keyRef: string;
-  /** `byok`: no AI credits, the BYOK request fee applies. */
-  billing: 'byok' | 'credits';
+  billing: 'credits';
   /** Pass to the provider SDK: `createOpenAI(providerOptions)`, etc. */
   providerOptions: { apiKey: string; fetch?: typeof fetch };
 }

@@ -4399,7 +4399,7 @@
       "owner_must_enable_member": "Hãy nhờ chủ sở hữu không gian làm việc bật Mira",
       "owner_must_enable_owner": "Mira đang tắt trong không gian làm việc này.",
       "pick_model": "Chọn mô hình khác",
-      "provider_key_member": "Nhà cung cấp AI của Meet đang không khả dụng. Vui lòng thử lại sau.",
+      "provider_not_configured": "Nhà cung cấp AI của Meet đang không khả dụng. Vui lòng thử lại sau.",
       "rate_limited": "Đang có quá nhiều yêu cầu.",
       "request_attendee": "Mời Mira tham gia",
       "retry": "Thử lại",

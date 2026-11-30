@@ -17,10 +17,9 @@ type CreditAllowance = Awaited<ReturnType<typeof checkAiCredits>>;
 export type MeetCreditAdmission = {
   workspaceId: string;
   notesModel?: MeetChatModel;
-} & (
-  | { allowance: CreditAllowance; credential?: AiCredential }
-  | { allowance?: never; credential: AiCredential & { billing: 'byok' } }
-);
+  allowance: CreditAllowance;
+  credential?: AiCredential;
+};
 
 /** Client-safe refusal reasons; anything else stays generic. */
 const refusalCodes: Record<string, string> = {
@@ -127,12 +126,6 @@ export async function admitMeetCredits(
     }
     credential = resolved;
   }
-  if (credential?.billing === 'byok')
-    return {
-      workspaceId,
-      notesModel,
-      credential: { ...credential, billing: 'byok' },
-    };
   const checked = await Effect.runPromise(
     Effect.either(
       Effect.tryPromise({

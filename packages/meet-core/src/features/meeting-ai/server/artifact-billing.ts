@@ -1,7 +1,4 @@
-import {
-  measureByokMeetAi,
-  meetAiCredentialMetadata,
-} from '../../live-assistant/server/meet-ai-byok-ledger';
+import { meetAiCredentialMetadata } from '../../live-assistant/server/meet-ai-credential-metadata';
 import {
   MeetAiProviderAttemptError,
   meetProviderFailure,
@@ -75,7 +72,7 @@ export async function generateBilledMeetArtifact(
     meetingId: actor.meetingId,
     operation: 'transcript' in input ? 'meeting_notes' : 'transcription',
   };
-  const maxOutputTokens = Math.min(8192, allowance?.maxOutputTokens ?? 8192);
+  const maxOutputTokens = Math.min(8192, allowance.maxOutputTokens ?? 8192);
   let mayHaveIncurredCost = false;
   const generate = async () => {
     const providerOptions =
@@ -128,23 +125,6 @@ export async function generateBilledMeetArtifact(
       throw error;
     }
   };
-  if (credential?.billing === 'byok')
-    return measureByokMeetAi(
-      {
-        userId: actor.userId,
-        workspaceId,
-        feature: 'generate',
-        modelId,
-        requestId: actor.attemptId,
-        metadata,
-      },
-      async () => {
-        await hooks?.beforeProvider?.();
-        return generate();
-      },
-      ({ usage }) => (usage.available ? usage : undefined)
-    );
-  if (!allowance) throw new MeetAiError(503, 'AI credit admission unavailable');
   const db = await createAdminClient({ noCookie: true });
   const { data: allocation, error } = await db
     .from('ai_credit_plan_allocations')

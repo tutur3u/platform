@@ -39,12 +39,11 @@ export function isAiKeyFeatureGroup(
 }
 
 /**
- * - `workspace`: the payer workspace's own key (BYOK); no AI credits.
  * - `platform`: the platform's managed default for the provider; AI credits.
  * - `environment`: the caller's own environment key, used while the platform
  *   provider is not yet managed in the registry; AI credits.
  */
-export type AiCredentialSource = 'workspace' | 'platform' | 'environment';
+export type AiCredentialSource = 'platform' | 'environment';
 
 export const AI_PROVIDER_REFUSAL_CODES = [
   'provider_not_configured',
