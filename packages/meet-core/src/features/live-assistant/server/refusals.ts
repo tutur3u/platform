@@ -9,12 +9,12 @@ import { z } from 'zod';
 import { encodeRoomCode } from '../../call/lib/room-code';
 import { readMiraWorkspaceOwnerId } from './mira-attestation';
 
-const legacyCodes: Readonly<
-  Record<
-    string,
-    Exclude<MeetAiRefusal['code'], typeof Code.MiraAttendeeLimitReached>
-  >
-> = {
+type GenericMeetAiRefusalCode = Exclude<
+  MeetAiRefusal['code'],
+  typeof Code.MiraAttendeeLimitReached
+>;
+
+const legacyCodes: Readonly<Record<string, GenericMeetAiRefusalCode>> = {
   MIRA_DEPLOYMENT_DISABLED: Code.OperatorDisabled,
   MIRA_DEPLOYMENT_UNAVAILABLE: Code.OperatorDisabled,
   MIRA_DRAFT_UNAVAILABLE: Code.OperatorDisabled,
@@ -82,11 +82,19 @@ const legacyCodes: Readonly<
   MEET_AI_RATE_LIMITED: Code.RateLimited,
 };
 
+function isGenericMeetAiRefusalCode(
+  code: string
+): code is GenericMeetAiRefusalCode {
+  return (
+    code !== Code.MiraAttendeeLimitReached && isPublicMeetAiRefusalCode(code)
+  );
+}
+
 /** Protocol-specific faults keep their established code and recovery action. */
 export function canDescribeMeetAiRefusal(code: string | undefined) {
   return (
     code === undefined ||
-    isPublicMeetAiRefusalCode(code) ||
+    isGenericMeetAiRefusalCode(code) ||
     Object.hasOwn(legacyCodes, code)
   );
 }
@@ -152,8 +160,8 @@ export async function meetAiRefusal(input: {
   const mapped =
     input.code && Object.hasOwn(legacyCodes, input.code)
       ? legacyCodes[input.code]
-      : input.code && isPublicMeetAiRefusalCode(input.code)
-        ? (input.code as MeetAiRefusal['code'])
+      : input.code && isGenericMeetAiRefusalCode(input.code)
+        ? input.code
         : undefined;
   const code =
     mapped ??

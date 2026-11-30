@@ -375,15 +375,19 @@ export async function meetCallRoomRoute(
       options?.aiRefusals && error instanceof MeetRoomServiceError
         ? error.attendeeLimit
         : undefined;
+    const publicErrorCode =
+      accessError?.code === MeetAiRefusalCode.MiraAttendeeLimitReached
+        ? attendeeLimit?.code
+        : accessError?.code;
     const aiRefusal =
       attendeeLimit ??
       (options?.aiRefusals &&
       status !== 400 &&
       status !== 413 &&
-      canDescribeMeetAiRefusal(accessError?.code)
+      canDescribeMeetAiRefusal(publicErrorCode)
         ? await meetAiRefusal({
             status,
-            code: accessError?.code,
+            code: publicErrorCode,
             viewer:
               access && !('guest' in access && access.guest)
                 ? {
@@ -400,7 +404,7 @@ export async function meetCallRoomRoute(
         : undefined);
     return Response.json(
       {
-        code: accessError?.code ?? aiRefusal?.code ?? refusal?.code,
+        code: publicErrorCode ?? aiRefusal?.code ?? refusal?.code,
         ...(aiRefusal ? { refusal: aiRefusal } : {}),
         ...(attendeeLimit
           ? { limit: attendeeLimit.limit, canRaise: attendeeLimit.canRaise }

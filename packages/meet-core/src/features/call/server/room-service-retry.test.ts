@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { MeetAiRefusalCode as Code } from '@tuturuuu/internal-api/meet-ai-refusal';
+import { cookies } from 'next/headers';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -34,8 +36,10 @@ vi.mock('../lib/call-session', () => ({
 vi.mock('../lib/guest-access', () => ({ getMeetGuestCallAccess: vi.fn() }));
 vi.mock('../lib/guest-session', () => ({ MEET_GUEST_COOKIE: 'guest' }));
 
+import { getMeetCallAccess } from '../lib/call-access';
 import {
   callRoomService,
+  meetCallRoomRoute,
   parseRetryAfter,
   wasFailureLogged,
 } from './room-service';
@@ -145,6 +149,64 @@ it('drops a refusal code outside the allowlist or a missing one', async () => {
     await expect(
       callRoomService(access, { action: 'transcript.session' })
     ).rejects.toMatchObject({ code: undefined });
+});
+
+const attendeeLimit = {
+  code: Code.MiraAttendeeLimitReached,
+  limit: 'per_person',
+  canRaise: true,
+} as const;
+
+it.each([
+  {
+    name: 'bare attendee limit',
+    fromRoom: { code: Code.MiraAttendeeLimitReached },
+    expected: {
+      code: Code.RateLimited,
+      error: 'Meet AI is rate limited. Try again later.',
+      refusal: { code: Code.RateLimited, fix: 'retry' },
+    },
+  },
+  {
+    name: 'validated attendee limit',
+    fromRoom: attendeeLimit,
+    expected: {
+      ...attendeeLimit,
+      error: 'Mira reached a room answer limit.',
+      refusal: attendeeLimit,
+    },
+  },
+])('serializes a $name safely', async ({ fromRoom, expected }) => {
+  vi.mocked(cookies).mockResolvedValue({
+    get: () => undefined,
+  } as Awaited<ReturnType<typeof cookies>>);
+  vi.mocked(getMeetCallAccess).mockResolvedValue(access);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          ...fromRoom,
+          error: 'Synthetic internal diagnostic',
+        },
+        { status: 429 }
+      )
+    )
+  );
+
+  const response = await meetCallRoomRoute(
+    new Request('https://meet.test/api/meet-call/meeting/assistant', {
+      headers: { Origin: 'https://meet.test' },
+      method: 'POST',
+    }),
+    'meeting',
+    false,
+    (actor) =>
+      callRoomService(actor, { action: 'ai.reserve', messageId: 'fixture' }),
+    { aiRefusals: true }
+  );
+  expect(response.status).toBe(429);
+  await expect(response.json()).resolves.toEqual(expected);
 });
 
 it('forwards the room Mira notice-mode refusal code', async () => {

@@ -107,6 +107,15 @@ it.each([
   });
 });
 
+it('requires a structured room refusal for attendee limits', async () => {
+  const code = Code.MiraAttendeeLimitReached;
+  expect(canDescribeMeetAiRefusal(code)).toBe(false);
+  await expect(meetAiRefusal({ status: 429, code })).resolves.toEqual({
+    code: Code.RateLimited,
+    fix: 'retry',
+  });
+});
+
 it('permits a new ID only once the previous receipt is terminal', async () => {
   expect(
     await meetAiRefusal({ status: 422, code: 'MIRA_PRIVATE_REQUEST_FAILED' })
