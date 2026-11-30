@@ -122,18 +122,25 @@ the host, and a short fingerprint of the provisioner credential. `list`
 reads authoritative status for the recorded identities and shows only the
 current operator's runs; pass `--all` to include runs from other operators.
 
-Revoke handles each account independently. It always sends the permanent,
-idempotent revocation `DELETE`, because a moderation ban also reads as
-`disabled`, and then checks the stored session against Upskii with cookie
-caching and refresh disabled. A missing or unreadable storage file for one
-account does not stop the other; the output reports `sessionRefused: null`
+Revoke handles each account independently. It first looks the account up and
+sends the permanent, idempotent revocation `DELETE` only when the lookup
+verifies and its email matches the run (`lookup: "matched"`). The `DELETE` is
+sent even when the account already reads as `disabled`, because a moderation
+ban also sets that flag. A lookup that fails, is refused, or does not verify
+sends no `DELETE`; the output reports `lookup: "unverified"` for that account
+(`"mismatch"` for another identity) and the command exits as incomplete.
+After the `DELETE`, revoke checks the stored session against Upskii with
+cookie caching and refresh disabled. A missing or unreadable storage file for
+one account does not stop the other; the output reports `sessionRefused: null`
 for it and the command exits as incomplete.
 
 QA credential and session files are read only when they are owned by you and
 have no group or world permission bits (`0600` or stricter).
 
-Upskii confines every disposable QA identity to QA classes from its own run,
-so these accounts cannot join or be enrolled in a real class.
+Upskii confines every disposable QA identity to classes, schools and
+organizations owned by a QA identity from its own run. These accounts cannot
+join, accept an invitation to, or read a real class, school or organization,
+even through a membership row that already exists.
 
 The production bearer can be supplied in `UPSKII_QA_PROVISIONER_TOKEN` or
 the default production QA credential profile. See the fleet procedure for

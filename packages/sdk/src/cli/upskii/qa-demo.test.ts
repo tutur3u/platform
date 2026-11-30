@@ -198,7 +198,55 @@ describe('ttr qa upskii revoke', () => {
       h.run('revoke', { 'run-dir': runDir, yes: true })
     ).rejects.toThrow(/operation incomplete/u);
     expect(h.deletes).toEqual([users[1].userId]);
+    expect(h.output().users.map((user: { lookup: string }) => user.lookup)).toEqual(
+      ['mismatch', 'matched']
+    );
   });
+
+  for (const [failure, respond] of [
+    ['a lookup transport failure', () => Promise.reject(new TypeError('offline'))],
+    ['a refused lookup', async () => new Response(null, { status: 503 })],
+    [
+      'a lookup that fails schema verification',
+      async () => Response.json({ userId: 'someone-else', isTest: true }),
+    ],
+  ] as const) {
+    it(`sends no DELETE after ${failure} and reports the account unverified`, async () => {
+      const out = await scratch();
+      const h = harness();
+      await h.run('provision', { 'out-dir': out, yes: true });
+      const { runDir, users } = h.output();
+      const served = h.fetch.getMockImplementation()!;
+      h.fetch.mockImplementation(async (url, options) => {
+        const target = new URL(String(url));
+        return target.hostname === 'admin.upskii.com' &&
+          target.pathname.endsWith('/' + users[0].userId) &&
+          (options?.method ?? 'GET') === 'GET'
+          ? respond()
+          : served(url, options);
+      });
+
+      await expect(
+        h.run('revoke', { 'run-dir': runDir, yes: true })
+      ).rejects.toThrow(/operation incomplete/u);
+
+      expect(h.deletes).toEqual([users[1].userId]);
+      expect(h.output().users).toEqual([
+        expect.objectContaining({
+          role: 'teacher',
+          lookup: 'unverified',
+          disabled: false,
+          sessionRefused: null,
+        }),
+        expect.objectContaining({
+          role: 'student',
+          lookup: 'matched',
+          disabled: true,
+          sessionRefused: true,
+        }),
+      ]);
+    });
+  }
 });
 
 describe('ttr qa upskii list', () => {

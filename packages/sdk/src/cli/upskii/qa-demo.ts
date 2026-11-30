@@ -269,7 +269,9 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
 
 /**
  * Revokes each account independently: one account's missing storage file or
- * failed check never stops the other. The DELETE is always sent because it is
+ * failed check never stops the other. An account is deleted only after its
+ * lookup positively matches this run. A failed or unverifiable lookup reports
+ * the account as `unverified` and sends no DELETE. The DELETE itself is
  * permanent and idempotent, and a moderation ban also reads as `disabled`.
  */
 async function revokeRun(
@@ -285,22 +287,38 @@ async function revokeRun(
     const result: {
       userId: string;
       role: typeof role;
+      lookup: 'matched' | 'mismatch' | 'unverified';
       disabled: boolean;
       sessionRefused: boolean | null;
       expiresAt?: string;
-    } = { userId, role, disabled: false, sessionRefused: null };
+    } = {
+      userId,
+      role,
+      lookup: 'unverified',
+      disabled: false,
+      sessionRefused: null,
+    };
     users.push(result);
+    let lookup: unknown;
     try {
-      const metadata = lookupSchema(userId).safeParse(
-        await admin('GET', userId).catch(() => null)
-      );
-      // A readable identity must match this run before it is revoked; an
-      // unreadable lookup still gets the idempotent DELETE.
-      if (metadata.success) {
-        if (metadata.data.identity.email !== demoEmail(userId, role))
-          throw new Error('Demo identity mismatch.');
-        result.expiresAt = metadata.data.identity.expiresAt;
-      }
+      lookup = await admin('GET', userId);
+    } catch {
+      complete = false;
+      continue;
+    }
+    const metadata = lookupSchema(userId).safeParse(lookup);
+    if (!metadata.success) {
+      complete = false;
+      continue;
+    }
+    if (metadata.data.identity.email !== demoEmail(userId, role)) {
+      result.lookup = 'mismatch';
+      complete = false;
+      continue;
+    }
+    result.lookup = 'matched';
+    result.expiresAt = metadata.data.identity.expiresAt;
+    try {
       z.object({
         userId: z.literal(userId),
         outcome: z.literal('disabled'),
