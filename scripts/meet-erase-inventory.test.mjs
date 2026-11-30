@@ -162,6 +162,10 @@ test('billing usage return shapes have only the explicitly classified billing ke
     name: 'fixture-notes-model',
     pricing: { audio: 1, output: 3, text: 2 },
   };
+  const catalogModel = {
+    name: 'catalog-model',
+    pricing: { audio: 1, output: 2, text: 3 },
+  };
   for (const metadata of [
     null,
     {},
@@ -191,7 +195,7 @@ test('billing usage return shapes have only the explicitly classified billing ke
     },
   ]) {
     for (const kind of ['audio', 'text']) {
-      for (const model of [undefined, notesModel]) {
+      for (const model of [undefined, notesModel, catalogModel]) {
         const measured = measureMeetUsage(metadata, kind, model);
         assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
         assert.ok(

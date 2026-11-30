@@ -570,7 +570,7 @@ export function roomService(
             request.userId === accountId &&
             request.status === 'pending' &&
             (request.startedAt === undefined ||
-              now - request.startedAt < 120000)
+              Date.now() - request.startedAt < 120000)
         )
       )
         return fail('Assistant request already in progress', 409);
