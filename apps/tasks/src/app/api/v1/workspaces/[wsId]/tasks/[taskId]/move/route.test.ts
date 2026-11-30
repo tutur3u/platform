@@ -53,6 +53,7 @@ describe('task move session authorization', () => {
     const query = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     mocks.createAdminClient.mockResolvedValue({ from: vi.fn(() => query) });
@@ -77,6 +78,7 @@ describe('task move session authorization', () => {
     const query = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
       update,
       maybeSingle: vi
         .fn()

@@ -206,6 +206,7 @@ export async function POST(
       `
       )
       .eq('id', taskId)
+      .is('deleted_at', null)
       .maybeSingle();
 
     if (taskError) {
@@ -253,6 +254,13 @@ export async function POST(
     if (targetList.deleted) {
       return NextResponse.json(
         { error: 'Target list is archived' },
+        { status: 400 }
+      );
+    }
+
+    if (body.target_board_id && targetList.board_id !== body.target_board_id) {
+      return NextResponse.json(
+        { error: 'Target list does not belong to target board' },
         { status: 400 }
       );
     }
