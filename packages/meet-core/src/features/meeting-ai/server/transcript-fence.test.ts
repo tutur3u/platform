@@ -51,6 +51,7 @@ it('admits only when everyone and every chunk source allows', async () => {
   expect(mocks.room).toHaveBeenCalledWith(room, {
     action: 'transcript.consent.read',
     accounts: [host, guest],
+    captureRevision: 3,
     sessionId,
   });
   for (const view of [fence(false, true), fence(true, false), fence(true)]) {

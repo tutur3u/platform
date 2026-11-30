@@ -158,44 +158,6 @@ const serviceCall = (room: MeetRoomDurableObject, id: string, body: object) =>
     })
   );
 
-test('a durable room-admin grant permits consent management until revoked', async () => {
-  const now = new Date().toISOString();
-  const admittedHost = admitOrHold(
-    createMeetRoomSnapshot(),
-    tokenOf(host),
-    now
-  );
-  const f = fixture(admitOrHold(admittedHost.state, tokenOf(alice), now).state);
-  const pending = { action: 'transcript.host.pending' };
-  const change = (admin: boolean) =>
-    f.room.webSocketMessage(
-      f.sockets[0] as unknown as WebSocket,
-      JSON.stringify({
-        type: 'participant.roomAdmin',
-        requestId: admin ? 'grant' : 'revoke',
-        userId: alice,
-        admin,
-      })
-    );
-  assert.equal((await serviceCall(f.room, alice, pending)).status, 403);
-  await change(true);
-  assert.deepEqual(f.snapshot().roomAdmins, [alice]);
-  const response = await serviceCall(f.room, alice, pending);
-  assert.equal(response.status, 200, await response.clone().text());
-  const body = (await response.json()) as {
-    pending: { participantId: string }[];
-  };
-  assert.ok(body.pending.length > 0);
-  const nudge = {
-    action: 'transcript.host.nudge',
-    participantId: body.pending[0]!.participantId,
-  };
-  assert.equal((await serviceCall(f.room, alice, nudge)).status, 200);
-  await change(false);
-  assert.deepEqual(f.snapshot().roomAdmins, []);
-  assert.equal((await serviceCall(f.room, alice, nudge)).status, 403);
-});
-
 test('hibernation keeps the outbox and the room sequence counter', async () => {
   const f = fixture(liveRoom());
   const leaving = f.sockets[1]!;

@@ -38,6 +38,7 @@ export async function requireMeetTranscriptFence(input: {
       action: 'transcript.consent.read',
       accounts: [...new Set(input.sourceAccountIds)],
       sessionId: input.sessionId,
+      captureRevision: input.captureRevision,
     });
   } catch (error) {
     if (error instanceof MeetAiError) throw error;

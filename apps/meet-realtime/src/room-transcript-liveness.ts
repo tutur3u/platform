@@ -1,5 +1,5 @@
 /** Clients send a server-observed WebSocket keepalive every 60 seconds. */
-const CONSENT_CONNECTION_LEASE_MS = 90_000;
+export const CONSENT_CONNECTION_LEASE_MS = 90_000;
 
 export function consentConnectionDeadline(
   connectedAt: number,

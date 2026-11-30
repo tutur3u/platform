@@ -3,7 +3,10 @@ import { observeRoomConnections } from '../../../packages/realtime/src/meet/room
 import type { createMeetRoomSocketDelivery } from '../../../packages/realtime/src/meet/room';
 import type { RoomServiceState } from '../../../packages/realtime/src/meet/room-service';
 import { meetTranscriptConsentView } from '../../../packages/realtime/src/meet/room-transcript-consent';
-import { consentConnectionDeadline } from './room-transcript-liveness';
+import {
+  CONSENT_CONNECTION_LEASE_MS,
+  consentConnectionDeadline,
+} from './room-transcript-liveness';
 
 export function createRoomTranscriptAuthority(
   state: () => DurableObjectState,
@@ -11,7 +14,9 @@ export function createRoomTranscriptAuthority(
   delivery: ReturnType<typeof createMeetRoomSocketDelivery<WebSocket>>
 ) {
   let signature: string | undefined;
+  let previousLeases = new Map<string, number>();
   function connections(now = Date.now()) {
+    const continuous = new Set<string>();
     const live = new Map<string, number>();
     const room = snapshot();
     for (const socket of state().getWebSockets()) {
@@ -25,10 +30,19 @@ export function createRoomTranscriptAuthority(
         Date.parse(room.presence[token.userId]?.lastSeenAt ?? '');
       const heartbeat = state().getWebSocketAutoResponseTimestamp?.(socket);
       const deadline = consentConnectionDeadline(joinedAt, heartbeat, now);
-      if (deadline !== undefined)
+      if (deadline !== undefined) {
         live.set(token.userId, Math.max(live.get(token.userId) ?? 0, deadline));
+        const previous = previousLeases.get(token.userId);
+        if (
+          previous !== undefined &&
+          deadline - CONSENT_CONNECTION_LEASE_MS < previous
+        )
+          continuous.add(token.userId);
+      }
     }
     return {
+      live,
+      continuous,
       transcriptUsers: new Set(live.keys()),
       transcriptExpiresAt: Math.min(...live.values()),
     };
@@ -48,19 +62,20 @@ export function createRoomTranscriptAuthority(
             )
         : undefined;
     const now = Date.now();
+    const leases = connections(now);
+    const interrupted = [...previousLeases.keys()].some(
+      (id) => !leases.continuous.has(id)
+    );
+    previousLeases = leases.live;
     const grant = token
-      ? meetTranscriptConsentView(
-          room,
-          token,
-          now,
-          connections(now).transcriptUsers
-        ).captureGrant
+      ? meetTranscriptConsentView(room, token, now, leases.transcriptUsers)
+          .captureGrant
       : undefined;
     const next =
       grant && active
         ? JSON.stringify([active.sessionId, ...grant.participantIds.sort()])
         : undefined;
-    if (signature === next) return room;
+    if (signature === next && (!next || !interrupted)) return room;
     signature = next;
     const revision = Math.max(
       now,
@@ -87,5 +102,12 @@ export function createRoomTranscriptAuthority(
       Date.now(),
       token
     );
-  return { connections, observeConnections, refresh };
+  return {
+    connections() {
+      const { transcriptUsers, transcriptExpiresAt } = connections();
+      return { transcriptUsers, transcriptExpiresAt };
+    },
+    observeConnections,
+    refresh,
+  };
 }

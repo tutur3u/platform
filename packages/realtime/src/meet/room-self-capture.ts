@@ -12,7 +12,6 @@ import {
   currentAcceptanceRevision,
   emptySelfCapture,
   endSelfCaptureSession,
-  isPresent,
   isSelfSessionCapturing,
   isSelfSessionLive,
   SELF_CAPTURE_DEADLINE_MS,
@@ -182,7 +181,14 @@ export function applySelfCapture(
     },
   });
   if (message.action === 'transcription.self.openCommit')
-    return commit(state, capture, accountId, message, now);
+    return commit(
+      state,
+      capture,
+      accountId,
+      message,
+      now,
+      admittedMeetAccounts(state, connectedUsers).includes(accountId)
+    );
   // A room that never recorded a self_v1 session keeps no per-speaker state.
   if (!current) return refuse(state, 'no_session');
   if (message.action === 'transcription.self.authorize') {
@@ -307,7 +313,8 @@ function commit(
   capture: SelfCaptureState,
   accountId: string,
   message: Extract<Command, { action: 'transcription.self.openCommit' }>,
-  now: number
+  now: number,
+  leased: boolean
 ): Result {
   const current = capture.session;
   const account = capture.accounts[accountId];
@@ -317,6 +324,7 @@ function commit(
   const done = account?.committed;
   // A retried commit of the stored stream is a no-op.
   if (
+    leased &&
     done?.epoch === message.epoch &&
     done.streamId === message.streamId &&
     done.revision === message.revision &&
@@ -330,7 +338,7 @@ function commit(
     account.epoch === message.epoch &&
     current?.sessionId === message.sessionId &&
     isSelfSessionCapturing(current, now) &&
-    isPresent(state, accountId) &&
+    leased &&
     selfConsentHeld(state, current.meetingId, accountId) &&
     begun.acceptanceRevision === currentAcceptanceRevision(state)
   ) {

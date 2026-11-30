@@ -80,6 +80,7 @@ const command = z.discriminatedUnion('action', [
     accounts: z.array(z.uuid()).max(32).optional(),
     // The chunk's session; it must be the room's running recording.
     sessionId: z.uuid().optional(),
+    captureRevision: z.number().int().nonnegative().optional(),
   }),
   z.object({
     action: z.literal('transcript.consent.choice'),
@@ -359,7 +360,7 @@ export function applyMeetTranscriptConsent(
       status: 403,
     };
   if (parsed.data.action === 'transcript.consent.read') {
-    const { accounts: sources, sessionId } = parsed.data;
+    const { accounts: sources, sessionId, captureRevision } = parsed.data;
     const result = reply(state);
     if (!sources && !sessionId) return result;
     return {
@@ -368,14 +369,17 @@ export function applyMeetTranscriptConsent(
         ...result.body,
         ...(sources
           ? {
-              sourcesAllowed: sources.every(
-                (source) =>
-                  isCurrentTranscriptAllow(state, meetingId, source) &&
-                  (!connectedUsers ||
-                    admittedMeetAccounts(state, connectedUsers).includes(
-                      source
-                    ))
-              ),
+              sourcesAllowed:
+                (captureRevision === undefined ||
+                  captureRevision === result.body.captureGrant?.revision) &&
+                sources.every(
+                  (source) =>
+                    isCurrentTranscriptAllow(state, meetingId, source) &&
+                    (!connectedUsers ||
+                      admittedMeetAccounts(state, connectedUsers).includes(
+                        source
+                      ))
+                ),
             }
           : {}),
         ...(sessionId

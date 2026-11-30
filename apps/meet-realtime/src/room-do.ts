@@ -17,7 +17,6 @@ import {
   createMeetRoomSnapshot,
   expireRoomBudget,
   MeetCommandExecutor,
-  type MeetRealtimeTokenPayload,
   type MeetRoomOutcome,
   readMeetClientFrame,
   releaseParticipant,
@@ -282,8 +281,10 @@ export class MeetRoomDurableObject implements DurableObject {
       );
       if (owned) return owned;
       const loaded = this.snapshot;
+      if (action === 'transcript.consent.read')
+        this.snapshot = this.roomTranscript.refresh();
       const now = new Date().toISOString();
-      const defaults = roomDefaults(loaded, token, this.env, now);
+      const defaults = roomDefaults(this.snapshot, token, this.env, now);
       const result = roomService(
         defaults.state,
         token,
