@@ -76,6 +76,11 @@
       "owner": "Web vinext and Cloudflare migration maintainers",
       "removal": "Remove when the family schema drops the wrangler key or the vinext family table is deleted."
     },
+    "vinext-hosted-publication": {
+      "reason": "The hosted Vinext publisher uploads sealed family versions with the pinned Wrangler 4.152.0 versions upload under an Undici transport guard that allows only the strict version-only upload and asset-session writes for the named family Worker. The cf upload path has not been verified against that guard, the strict bindings inheritance, or the version and runtime parity assertions.",
+      "owner": "Web Vinext publication and cf/Void Wrangler-exit maintainers",
+      "removal": "Remove when the family upload moves to cf workers versions create --prebuilt with an equivalent write guard and the same version, binding and runtime parity assertions verified on a hosted publish."
+    },
     "vinext-local-workerd": {
       "reason": "The vinext Workers-fetch check starts local workerd through the Wrangler SDK unstable_startWorker, with remote disabled and provider auth denied. It writes a scratch config and publishes nothing.",
       "owner": "Web vinext runtime maintainers",
@@ -3846,6 +3851,26 @@
         "reason": "Starts the emitted family Worker locally through the Wrangler SDK (unstable_startWorker) for the pre-deploy smoke."
       },
       "digest": "d47154e4d25710ab16a28b0508840ffffd81b3b5ce14c281d44ace9ec9f8d1b4"
+    },
+    "scripts/ci/web-vinext-hosted-provider.mjs": {
+      "lines": 9,
+      "uses": 12,
+      "gap": "vinext-hosted-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/7653ef67560d5980a08aee405b0f8c1daaff3b8a",
+        "reason": "The hosted Vinext provider pins Wrangler 4.152.0, writes a scratch upload config and runs one guarded versions upload per approved family; traffic and parity checks use the Cloudflare API directly."
+      },
+      "digest": "733ed46caed4d2d8017061c1ab490ff8276e0af539ef4a65a55e54609df03d09"
+    },
+    "scripts/ci/web-vinext-hosted-upload-guard.mjs": {
+      "lines": 4,
+      "uses": 4,
+      "gap": "vinext-hosted-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/7653ef67560d5980a08aee405b0f8c1daaff3b8a",
+        "reason": "The upload guard preloads into the Wrangler child and rejects every Cloudflare write except the strict version-only upload and asset upload session for the named family Worker. It invokes no CLI."
+      },
+      "digest": "a78b25737d46c008c92baf5e96ec1ab978cac4a0692903bb9f284e909eb0adfd"
     },
     "scripts/ci/worker-public-origins.test.mjs": {
       "lines": 8,

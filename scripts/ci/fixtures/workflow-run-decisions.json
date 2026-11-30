@@ -194,6 +194,7 @@
   "web-opennext.yaml": ["path-filters"],
   "web-start-candidate.yaml": ["path-filters", "planner-affected-gate"],
   "web-vinext-families-build.yaml": ["always"],
+  "web-vinext-families-publish.yaml": ["always"],
   "whiteboards-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "whiteboards-worker-secrets.yaml": ["always"],
   "wiki-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
