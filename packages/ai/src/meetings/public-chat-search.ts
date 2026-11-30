@@ -1,4 +1,10 @@
-import { APICallError, generateText, type LanguageModel, tool } from 'ai';
+import {
+  APICallError,
+  generateText,
+  stepCountIs,
+  type LanguageModel,
+  tool,
+} from 'ai';
 import { z } from 'zod';
 import { createGoogleSearchToolSet } from '../tools/google-search-tool';
 import {
@@ -10,19 +16,43 @@ import { selectMeetSources } from './chat-source-footer';
 
 export const SEARCH_GROUNDING_UNAVAILABLE = 'search_grounding_unavailable';
 
+const googleBillingRejection = z.strictObject({
+  error: z.strictObject({
+    code: z.literal(403),
+    status: z.literal('PERMISSION_DENIED'),
+    message: z.string(),
+    details: z.array(z.unknown()),
+  }),
+});
+const googleBillingErrorInfo = z.object({
+  '@type': z.literal('type.googleapis.com/google.rpc.ErrorInfo'),
+  domain: z.literal('googleapis.com'),
+  reason: z.literal('BILLING_DISABLED'),
+  metadata: z.object({
+    service: z.literal('generativelanguage.googleapis.com'),
+  }),
+});
+
 function groundingRejected(error: unknown) {
   if (
     !APICallError.isInstance(error) ||
-    (error.statusCode !== 400 && error.statusCode !== 403)
+    error.statusCode !== 403 ||
+    !error.responseBody
   )
     return false;
-  const diagnostic = error.message + ' ' + (error.responseBody ?? '');
-  return (
-    /grounding|google[_ ]search/i.test(diagnostic) &&
-    /not supported|unsupported|not available|unavailable|not enabled|billing|tier|disabled/i.test(
-      diagnostic
-    )
-  );
+  try {
+    const parsed = googleBillingRejection.safeParse(
+      JSON.parse(error.responseBody)
+    );
+    return (
+      parsed.success &&
+      parsed.data.error.details.some(
+        (detail) => googleBillingErrorInfo.safeParse(detail).success
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Search receives only the explicit public question, never the room history. */
@@ -91,6 +121,7 @@ export function publicMeetSearch(
           prompt: `Search the public web for this query and answer with cited sources: ${JSON.stringify(query)}`,
           maxOutputTokens,
           maxRetries: 0,
+          stopWhen: stepCountIs(1),
           abortSignal: signal,
         })
           .catch((error: unknown) => {

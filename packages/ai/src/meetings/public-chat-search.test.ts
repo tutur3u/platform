@@ -251,6 +251,21 @@ it('keeps known answer usage when Google rejects grounding before generation', a
       url: 'https://example.test',
       requestBodyValues: {},
       statusCode: 403,
+      responseBody: JSON.stringify({
+        error: {
+          code: 403,
+          status: 'PERMISSION_DENIED',
+          message: 'Google Search grounding requires enabled billing.',
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+              domain: 'googleapis.com',
+              reason: 'BILLING_DISABLED',
+              metadata: { service: 'generativelanguage.googleapis.com' },
+            },
+          ],
+        },
+      }),
     })
   );
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -304,3 +319,51 @@ it('keeps known answer usage when Google rejects grounding before generation', a
     warn.mockRestore();
   }
 });
+
+it.each([400, 403])(
+  'retains unknown Search usage for an ambiguous HTTP %i',
+  async (statusCode) => {
+    const { APICallError } = await import('ai');
+    const message =
+      'Request cannot use grounding while account or billing is unavailable';
+    generate.mockRejectedValueOnce(
+      new APICallError({
+        message,
+        url: 'https://example.test',
+        requestBodyValues: {},
+        statusCode,
+        responseBody: JSON.stringify({
+          error: {
+            code: statusCode,
+            status:
+              statusCode === 400 ? 'INVALID_ARGUMENT' : 'PERMISSION_DENIED',
+            message,
+            details: [],
+          },
+        }),
+      })
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const search = publicMeetSearch(
+        'google/gemini-3.1-flash-lite',
+        256,
+        AbortSignal.timeout(1000),
+        'RMIT'
+      );
+      await expect(
+        search.tool.execute!(
+          {},
+          { toolCallId: 'search', messages: [], context: {} }
+        )
+      ).rejects.toThrow(message);
+      expect(search.groundingDenied()).toBe(false);
+      expect(search.steps).toEqual([{}]);
+      expect(warn).toHaveBeenCalledWith(
+        'Meet Mira Google Search request failed'
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  }
+);
