@@ -61,6 +61,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/page.tsx","path":"/[wsId]","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/parley/page.tsx","path":"/[wsId]/parley","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/post-email-queue/page.tsx","path":"/[wsId]/post-email-queue","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/production/page.tsx","path":"/[wsId]/production","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/push-notifications/page.tsx","path":"/[wsId]/push-notifications","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx","path":"/[wsId]/rate-limit-appeals","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/rate-limits/page.tsx","path":"/[wsId]/rate-limits","methods":[{"method":"GET","classification":"ADMIN"}]}

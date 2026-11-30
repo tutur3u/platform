@@ -1,7 +1,7 @@
 ---
 title: "Admin app"
 description: "Information architecture, migration map and delivery path for the platform admin app served at tuturuuu.com/admin."
-updatedAt: "2026-11-21"
+updatedAt: "2026-11-30"
 audience: developers
 ---
 
@@ -35,7 +35,7 @@ fallback page for denied members (they get 404).
 | Users and accounts | `/users`, `/internal-accounts`, `/account-benefits`, `/auth-recovery`, `/parley` |
 | Workspaces | `/workspaces`, `/entity-creation-limits` |
 | Rate limits and abuse protection | `/rate-limits`, `/rate-limit-appeals`, `/blocked-ips`, `/abuse-events`, `/abuse-intelligence`, `/otp-limits`, `/email-blacklist` |
-| Deployments | `/deployments` (deploy coordinator at `deploy.tuturuuu.com`), `/desktop-deployment`, `/mobile-deployment`, `/mobile-versions`, `/feature-flags`, `/migrations` |
+| Deployments | `/production` (production status board), `/deployments` (deploy coordinator at `deploy.tuturuuu.com`), `/desktop-deployment`, `/mobile-deployment`, `/mobile-versions`, `/feature-flags`, `/migrations` |
 | Costs | `/costs` |
 | Monitoring and observability | `/monitoring` and its children (`analytics`, `observability`, `resources`, `deployments`, `rollouts`, `requests`, `logs`, `cron`, `projects`, `stress-tests`, `watcher-logs`), `/realtime` |
 | Push and notifications | `/push-notifications`, `/email-audit`, `/email-templates`, `/post-email-queue` |
@@ -51,6 +51,49 @@ query strings. The canonical account permalinks are
 Navigation entries live in
 `src/app/[locale]/(dashboard)/[wsId]/navigation.tsx` with aliases, icons and
 permissions.
+
+## Production status board
+
+`/admin/internal/production` answers "what does every production project
+serve, and how far is it from main?". The overview at `/admin/internal` shows
+the same headline and tiles with a link to the board. Access is the admin gate
+above plus `view_infrastructure`.
+
+Data is read server-side by `src/lib/production-status/aggregate.ts`, which is
+framework-free (fetch, clock, token and the admin build are injected) and
+shared by concurrent viewers in an isolate by `production-status.server.ts`.
+Snapshots are cached for one minute. If a read times out, the current viewers
+receive the degraded snapshot and the next viewer retries the refresh.
+
+- Each project's public `/api/build-info` (`commitHash` or `commit`,
+  `builtAt`, `version`), in parallel with a 4-second deadline and a 64 KiB
+  limit on each JSON body. Web Vinext families are read from the
+  `x-tuturuuu-build` header on a path each family owns. The admin app reports its own build in-process because its
+  build-info route requires a session.
+- `main` and `production` (the production pin) from the GitHub REST API, the
+  pin-to-main comparison (commits ahead, plus migration files added under
+  `apps/database/supabase/migrations/`), one comparison per distinct live
+  commit (days and commits behind main), and the pin's workflow runs
+  (newest run per workflow, including `supabase-production.yaml`).
+  Each GitHub read has a 5-second deadline and a 2 MiB limit on its JSON
+  body. Both deadlines include body streaming, and a stream is canceled as
+  soon as it exceeds its byte limit. GitHub applies its anonymous rate limit
+  when `GITHUB_TOKEN` is absent.
+- A failed probe is a state, never an error: unreachable, sign-in required,
+  no build marker, or no public build. External products (EduFest, ieeai.net,
+  Upskii) live in other repositories, so their commits are never compared
+  with main, and an unreadable build shows as unknown, never as a failure.
+
+The project list is `src/lib/production-status/projects.ts`;
+`projects.test.ts` fails when an app with a public build-info identity in
+`scripts/ci/production-fleet.mjs` is missing from it. How each project reaches
+production (planner, wave-1 producer, serving-workers round, owner release,
+hold, no publisher, unproven) is `src/lib/production-status/deploy-paths.ts`;
+update an entry in the same change that moves an app to another publisher.
+
+The board does not read the applied migration ledger: no safe read path exposes
+`supabase_migrations.schema_migrations`, so migration state is the files on
+main that the pin lacks plus the pin's Supabase production run.
 
 ## Delivery order
 

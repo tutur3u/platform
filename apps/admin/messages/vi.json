@@ -9554,7 +9554,8 @@
     "monitoring_health": "Tình trạng",
     "mira_channels": "Kênh Mira",
     "workspaces_without_managers": "Không có quản lý",
-    "meet_event_rooms": "Phòng sự kiện"
+    "meet_event_rooms": "Phòng sự kiện",
+    "production": "Sản xuất"
   },
   "integrations-page": {
     "sepay-connected-description": "SePay đã được kết nối thành công. Việc đồng bộ tài khoản ngân hàng và cấu hình webhook đã sẵn sàng để kiểm tra trong không gian làm việc này.",
@@ -25342,5 +25343,98 @@
     "workspace_hint": "Sở hữu cuộc họp. Không thể thay đổi sau khi tạo.",
     "workspace_search_placeholder": "Tìm không gian làm việc",
     "workspace_select": "Chọn không gian làm việc"
+  },
+  "production-status": {
+    "title": "Sản xuất",
+    "refresh": "Làm mới",
+    "snapshot": "Ảnh chụp {time}",
+    "open_board": "Mở bảng",
+    "unknown": "Không rõ",
+    "days": "{count, plural, =0 {Chậm dưới 1 ngày} other {Chậm # ngày}}",
+    "commits": "{count, plural, =0 {Đã cập nhật} other {# commit}}",
+    "headline": {
+      "all_on_pin": "Mọi dự án đang chạy bản ghim sản xuất hiện tại",
+      "all_on_pin_at": "Mọi dự án chạy bản ghim hiện tại từ {time}",
+      "not_all_on_pin": "{onPin}/{known} dự án đang chạy bản ghim sản xuất hiện tại",
+      "behind_detail": "{count} dự án chậm hơn main, chậm nhất {days} ngày."
+    },
+    "tiles": {
+      "days_behind": "Bản dựng cũ nhất",
+      "days_behind_detail": "{count, plural, =0 {Không dự án nào chậm hơn main} other {# dự án chậm hơn main}}",
+      "none_behind": "Không chậm",
+      "on_pin": "Đúng bản ghim",
+      "on_pin_detail": "{total} dự án nền tảng",
+      "main_ahead": "Main vượt bản ghim",
+      "pin_detail": "Ghim {sha} · {age}",
+      "pin_ci": "CI của bản ghim",
+      "ci_detail": "{passed}/{total} workflow đạt",
+      "migrations": "Migration chưa vào bản ghim",
+      "migrations_pending": "{count}",
+      "migrations_pending_many": "{count}+"
+    },
+    "verdict": {
+      "green": "Đạt",
+      "red": "Lỗi",
+      "pending": "Đang chạy"
+    },
+    "migration_run": {
+      "succeeded": "Lượt Supabase production đã đạt",
+      "failed": "Lượt Supabase production bị lỗi",
+      "pending": "Lượt Supabase production đang chạy",
+      "not_run": "Chưa có lượt Supabase production cho bản ghim",
+      "unknown": "Không rõ lượt Supabase production"
+    },
+    "groups": {
+      "web": "Web",
+      "satellite": "Ứng dụng nền tảng",
+      "external": "Sản phẩm bên ngoài"
+    },
+    "columns": {
+      "project": "Dự án",
+      "status": "Trạng thái",
+      "commit": "Commit đang chạy",
+      "deployed": "Thời điểm dựng",
+      "drift": "Chậm hơn main",
+      "path": "Đường triển khai"
+    },
+    "state": {
+      "current": "Mới nhất",
+      "on_pin": "Đúng bản ghim",
+      "behind": "Chậm",
+      "ahead_of_pin": "Mới hơn bản ghim",
+      "held": "Đang giữ",
+      "live": "Đang chạy",
+      "unreachable": "Không truy cập được",
+      "auth_required": "Cần đăng nhập",
+      "missing": "Không có dấu bản dựng",
+      "no_identity": "Không có bản dựng công khai",
+      "compare_unavailable": "Chưa so sánh"
+    },
+    "drift": {
+      "external": "Kho mã riêng",
+      "commits_behind": "{count} commit"
+    },
+    "path": {
+      "planner": "Bộ lập kế hoạch sản xuất",
+      "wave1": "Bộ phát hành wave-1",
+      "serving_round": "Vòng serving-workers",
+      "owner_manual": "Chủ sở hữu phát hành",
+      "hold": "Đang giữ",
+      "no_publisher": "Chưa có bộ phát hành",
+      "unproven": "Chưa xác minh"
+    },
+    "path_reason": {
+      "qualify_before_release": "kiểm định trước khi phát hành",
+      "sealed_artifact": "bản dựng niêm phong",
+      "route_free": "không qua route",
+      "dedicated_owner": "chủ sở hữu riêng",
+      "r2_qualification": "kiểm định R2",
+      "hostname_cutover": "chuyển đổi tên miền",
+      "publisher_in_progress": "đang xây bộ phát hành",
+      "serving_round_disabled": "vòng đang tắt",
+      "build_info_unproven": "không có dấu bản dựng công khai"
+    },
+    "failing_on_pin": "Đang lỗi trên bản ghim:",
+    "pending_migrations": "Migration có trên main, chưa có trong bản ghim:"
   }
 }

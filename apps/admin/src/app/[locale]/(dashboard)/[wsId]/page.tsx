@@ -20,6 +20,10 @@ import {
 } from './data-fetching';
 import { enforceInfrastructureRootWorkspace } from './enforce-infrastructure-root';
 import { loadExecutiveSnapshot } from './executive-data';
+import {
+  OverviewProduction,
+  OverviewProductionSkeleton,
+} from './production/overview-production';
 
 export const metadata: Metadata = {
   title: 'Infrastructure',
@@ -52,6 +56,12 @@ export default async function InfrastructureOverviewPage({
         description={t('infrastructure-analytics.page-description')}
         title={t('workspace-settings-layout.infrastructure')}
       />
+
+      <Separator className="my-4" />
+
+      <Suspense fallback={<OverviewProductionSkeleton />}>
+        <OverviewProduction wsId={wsId} />
+      </Suspense>
 
       <Separator className="my-4" />
 

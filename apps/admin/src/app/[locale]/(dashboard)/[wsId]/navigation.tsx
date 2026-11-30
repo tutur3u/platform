@@ -196,6 +196,11 @@ function getTopLevelNavigation({
       title: t('infrastructure-navigation.groups.delivery.title'),
       children: [
         {
+          href: href(wsId, '/production'),
+          icon: icon(Globe),
+          title: t('infrastructure-tabs.production'),
+        },
+        {
           href: href(wsId, '/deployments'),
           icon: icon(GitBranch),
           title: t('infrastructure-tabs.deployments'),

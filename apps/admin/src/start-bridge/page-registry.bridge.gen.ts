@@ -65,6 +65,7 @@ export const pages = [
   { pattern: "/[wsId]", file: "src/app/[locale]/(dashboard)/[wsId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/parley", file: "src/app/[locale]/(dashboard)/[wsId]/parley/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/post-email-queue", file: "src/app/[locale]/(dashboard)/[wsId]/post-email-queue/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/production", file: "src/app/[locale]/(dashboard)/[wsId]/production/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/push-notifications", file: "src/app/[locale]/(dashboard)/[wsId]/push-notifications/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/rate-limit-appeals", file: "src/app/[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/rate-limits", file: "src/app/[locale]/(dashboard)/[wsId]/rate-limits/page.tsx", defaults: { "locale": "en" } },

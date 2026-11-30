@@ -9554,7 +9554,8 @@
     "monitoring_health": "Health",
     "mira_channels": "Mira channels",
     "workspaces_without_managers": "Without managers",
-    "meet_event_rooms": "Event rooms"
+    "meet_event_rooms": "Event rooms",
+    "production": "Production"
   },
   "integrations-page": {
     "sepay-connected-description": "SePay connected successfully. Bank-account sync and webhook provisioning are ready to verify from this workspace.",
@@ -25342,5 +25343,98 @@
     "workspace_hint": "Owns the meeting. It cannot be changed later.",
     "workspace_search_placeholder": "Search workspaces",
     "workspace_select": "Select a workspace"
+  },
+  "production-status": {
+    "title": "Production",
+    "refresh": "Refresh",
+    "snapshot": "Snapshot {time}",
+    "open_board": "Open board",
+    "unknown": "Unknown",
+    "days": "{count, plural, =0 {Under a day behind} one {# day behind} other {# days behind}}",
+    "commits": "{count, plural, =0 {Up to date} one {# commit} other {# commits}}",
+    "headline": {
+      "all_on_pin": "Every project serves the current production pin",
+      "all_on_pin_at": "Every project has served the current pin since {time}",
+      "not_all_on_pin": "{onPin} of {known} projects serve the current production pin",
+      "behind_detail": "{count, plural, one {# project is} other {# projects are}} behind main, the oldest by {days, plural, one {# day} other {# days}}."
+    },
+    "tiles": {
+      "days_behind": "Oldest live build",
+      "days_behind_detail": "{count, plural, =0 {No project behind main} one {# project behind main} other {# projects behind main}}",
+      "none_behind": "None behind",
+      "on_pin": "On production pin",
+      "on_pin_detail": "{total} platform projects",
+      "main_ahead": "Main ahead of pin",
+      "pin_detail": "Pin {sha} · {age}",
+      "pin_ci": "Pin CI",
+      "ci_detail": "{passed} of {total} workflows passed",
+      "migrations": "Migrations not in pin",
+      "migrations_pending": "{count}",
+      "migrations_pending_many": "{count}+"
+    },
+    "verdict": {
+      "green": "Passing",
+      "red": "Failing",
+      "pending": "Running"
+    },
+    "migration_run": {
+      "succeeded": "Supabase production run passed",
+      "failed": "Supabase production run failed",
+      "pending": "Supabase production run in progress",
+      "not_run": "No Supabase production run on the pin",
+      "unknown": "Supabase production run unknown"
+    },
+    "groups": {
+      "web": "Web",
+      "satellite": "Platform apps",
+      "external": "External products"
+    },
+    "columns": {
+      "project": "Project",
+      "status": "Status",
+      "commit": "Live commit",
+      "deployed": "Built",
+      "drift": "Behind main",
+      "path": "Deploy path"
+    },
+    "state": {
+      "current": "Current",
+      "on_pin": "On pin",
+      "behind": "Behind",
+      "ahead_of_pin": "Ahead of pin",
+      "held": "Held",
+      "live": "Live",
+      "unreachable": "Unreachable",
+      "auth_required": "Sign-in required",
+      "missing": "No build marker",
+      "no_identity": "No public build",
+      "compare_unavailable": "Not compared"
+    },
+    "drift": {
+      "external": "Separate repo",
+      "commits_behind": "{count, plural, one {# commit} other {# commits}}"
+    },
+    "path": {
+      "planner": "Production planner",
+      "wave1": "Wave-1 producer",
+      "serving_round": "Serving-workers round",
+      "owner_manual": "Owner release",
+      "hold": "Held",
+      "no_publisher": "No publisher",
+      "unproven": "Unproven"
+    },
+    "path_reason": {
+      "qualify_before_release": "qualify before release",
+      "sealed_artifact": "sealed artifact",
+      "route_free": "route-free",
+      "dedicated_owner": "dedicated owner",
+      "r2_qualification": "R2 qualification",
+      "hostname_cutover": "hostname cutover",
+      "publisher_in_progress": "publisher being built",
+      "serving_round_disabled": "round disabled",
+      "build_info_unproven": "no public build marker"
+    },
+    "failing_on_pin": "Failing on the pin:",
+    "pending_migrations": "Migrations on main, not in the pin:"
   }
 }

@@ -444,6 +444,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/production/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/production/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/push-notifications/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/push-notifications/page'),
     layouts: [
