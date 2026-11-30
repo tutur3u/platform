@@ -19,5 +19,9 @@ export function assertProductionGitRef(sha, exec = execFileSync) {
       GIT_TERMINAL_PROMPT: '0',
     },
   });
-  assert.equal(result.trimEnd(), `${sha}\t${REF}`, 'Production ref changed before write');
+  assert.equal(
+    result.trimEnd(),
+    `${sha}\t${REF}`,
+    'Production ref changed before write'
+  );
 }

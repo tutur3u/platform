@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertSha, verifySealedFamily } from './web-vinext-sealed-artifact.mjs';
 import {
-  ghCli,
-  verifyProvenance,
-} from './web-vinext-sealed-provenance.mjs';
+  assertSha,
+  verifySealedFamily,
+} from './web-vinext-sealed-artifact.mjs';
+import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
   matchesDigest,
@@ -18,12 +18,18 @@ const REPO = 'repos/tutur3u/platform';
 const FAMILY_IDS = new Set(VINEXT_FAMILIES);
 
 export function selectFamilies(input) {
-  const names = String(input ?? '').split(',').map((name) => name.trim());
+  const names = String(input ?? '')
+    .split(',')
+    .map((name) => name.trim());
   assert.ok(
     names.every((name) => FAMILY_IDS.has(name)),
     'Provide a nonempty comma-separated allowlist of Vinext families'
   );
-  assert.equal(new Set(names).size, names.length, 'Duplicate family in allowlist');
+  assert.equal(
+    new Set(names).size,
+    names.length,
+    'Duplicate family in allowlist'
+  );
   return names;
 }
 
@@ -57,7 +63,9 @@ export function assertProtectedEnvironment(gh = ghCli) {
   );
   const policies = gh(['api', `${api}/deployment-branch-policies`]);
   assert.deepEqual(
-    policies.branch_policies?.map(({ name, type }) => `${type ?? 'branch'}:${name}`),
+    policies.branch_policies?.map(
+      ({ name, type }) => `${type ?? 'branch'}:${name}`
+    ),
     ['branch:main'],
     'Publish environment must admit only main'
   );
@@ -95,21 +103,28 @@ export function preparePublish({
     'api',
     `${REPO}/actions/workflows/ci-register.yaml/runs?event=push&branch=main&head_sha=${sha}&per_page=10`,
   ]);
-  const mainPushObservedAt = landedRuns.workflow_runs
-    ?.filter((run) => run.head_sha === sha && run.head_branch === 'main' && run.event === 'push')
-    .map((run) => run.created_at)
-    .filter((date) => Number.isFinite(Date.parse(date)))
-    .sort()[0] ?? null;
+  const mainPushObservedAt =
+    landedRuns.workflow_runs
+      ?.filter(
+        (run) =>
+          run.head_sha === sha &&
+          run.head_branch === 'main' &&
+          run.event === 'push'
+      )
+      .map((run) => run.created_at)
+      .filter((date) => Number.isFinite(Date.parse(date)))
+      .sort()[0] ?? null;
   const plan = {
     sha,
     runId,
     mainPushObservedAt,
-    families: Object.fromEntries(selected.map((name) => [
-      name,
-      receipt.families[name].sealSha256,
-    ])),
+    families: Object.fromEntries(
+      selected.map((name) => [name, receipt.families[name].sealSha256])
+    ),
   };
-  writeFileSync(join(directory, 'plan.json'), JSON.stringify(plan), { mode: 0o600 });
+  writeFileSync(join(directory, 'plan.json'), JSON.stringify(plan), {
+    mode: 0o600,
+  });
   return plan;
 }
 
@@ -118,27 +133,26 @@ function now() {
 }
 
 async function allOrFail(states, action) {
-  const results = await Promise.allSettled(states.map(async (state) => {
-    try {
-      await action(state);
-    } catch (error) {
-      state.evidence.failurePhase = state.evidence.status;
-      throw error;
-    }
-  }));
+  const results = await Promise.allSettled(
+    states.map(async (state) => {
+      try {
+        await action(state);
+      } catch (error) {
+        state.evidence.failurePhase = state.evidence.status;
+        throw error;
+      }
+    })
+  );
   if (results.some(({ status }) => status === 'rejected')) {
     throw new Error('A selected family failed its release phase');
   }
 }
 
 /** All targets must pass staged smoke before any production traffic moves. */
-export async function publishFamilies(plan, {
-  provider,
-  directory,
-  receiptPath,
-  checkPin,
-  runIdentity,
-}) {
+export async function publishFamilies(
+  plan,
+  { provider, directory, receiptPath, checkPin, runIdentity }
+) {
   const receipt = {
     sha: plan.sha,
     sealRunId: plan.runId,
@@ -149,7 +163,9 @@ export async function publishFamilies(plan, {
   };
   function save() {
     const scratch = receiptPath + '.next';
-    writeFileSync(scratch, JSON.stringify(receipt, null, 2) + '\n', { mode: 0o600 });
+    writeFileSync(scratch, JSON.stringify(receipt, null, 2) + '\n', {
+      mode: 0o600,
+    });
     renameSync(scratch, receiptPath);
   }
   const states = plan.targets.map((target) => {
@@ -161,7 +177,8 @@ export async function publishFamilies(plan, {
     state.evidence.status = value;
     save();
   }
-  const mark = (state, phase) => `hosted vinext ${phase} ${runIdentity} ${state.target.family} ${plan.sha}`;
+  const mark = (state, phase) =>
+    `hosted vinext ${phase} ${runIdentity} ${state.target.family} ${plan.sha}`;
   const atVersion = (id) => ({ [id]: 100 });
   const stageShares = (state) => ({
     [state.before.version.id]: 100,
@@ -171,17 +188,23 @@ export async function publishFamilies(plan, {
     state.intents ??= [];
     const intent = {};
     state.intents.push(intent);
-    return provider.assign(state.target, expected, versions, mark(state, phase), {
-      onSending() {
-        intent.sent = true;
-        status(state, phase + '-intent');
-      },
-      onAccepted(id) {
-        intent.id = id;
-        state.evidence[phase + 'Deployment'] = id;
-        save();
-      },
-    });
+    return provider.assign(
+      state.target,
+      expected,
+      versions,
+      mark(state, phase),
+      {
+        onSending() {
+          intent.sent = true;
+          status(state, phase + '-intent');
+        },
+        onAccepted(id) {
+          intent.id = id;
+          state.evidence[phase + 'Deployment'] = id;
+          save();
+        },
+      }
+    );
   }
   async function restore(state) {
     const writes = state.intents?.filter(({ sent }) => sent) ?? [];
@@ -192,12 +215,24 @@ export async function publishFamilies(plan, {
     }
     try {
       const current = await provider.active(state.target.family);
-      assert.equal(current.id, writes.at(-1).id, 'Latest write has not converged or another deployment is active');
-      assert.ok(current.versions.every(({ version_id }) =>
-        version_id === state.before.version.id || version_id === state.candidate.id
-      ), 'Active versions differ from this run');
+      assert.equal(
+        current.id,
+        writes.at(-1).id,
+        'Latest write has not converged or another deployment is active'
+      );
+      assert.ok(
+        current.versions.every(
+          ({ version_id }) =>
+            version_id === state.before.version.id ||
+            version_id === state.candidate.id
+        ),
+        'Active versions differ from this run'
+      );
       const rollback = await provider.assign(
-        state.target, current, atVersion(state.before.version.id), mark(state, 'rollback'),
+        state.target,
+        current,
+        atVersion(state.before.version.id),
+        mark(state, 'rollback'),
         { rollback: true }
       );
       state.evidence.rollbackDeployment = rollback.id;
@@ -213,15 +248,27 @@ export async function publishFamilies(plan, {
       status(state, 'reading-preimage');
       const before = await provider.snapshot(state.target);
       state.before = before;
-      state.evidence.preimage = { version: before.version.id, deployment: before.deployment.id };
+      state.evidence.preimage = {
+        version: before.version.id,
+        deployment: before.deployment.id,
+      };
       if (matchesDigest(state.target, before.version)) {
-        await provider.verifyActive(state.target, before.deployment, before.version, before);
+        await provider.verifyActive(
+          state.target,
+          before.deployment,
+          before.version,
+          before
+        );
         await provider.smoke(state.target, before.sha);
         state.evidence.verifiedAt = now();
         status(state, 'no-op');
         return;
       }
-      assert.notEqual(before.sha, plan.sha, 'The requested SHA already serves with a different or absent seal digest');
+      assert.notEqual(
+        before.sha,
+        plan.sha,
+        'The requested SHA already serves with a different or absent seal digest'
+      );
       status(state, 'preimage-armed');
     });
     const writes = states.filter(({ evidence }) => evidence.status !== 'no-op');
@@ -230,13 +277,22 @@ export async function publishFamilies(plan, {
       status(state, 'uploading');
       const folder = join(directory, state.target.family);
       mkdirSync(folder, { mode: 0o700 });
-      state.candidate = await provider.upload(state.target, state.before, folder);
+      state.candidate = await provider.upload(
+        state.target,
+        state.before,
+        folder
+      );
       state.evidence.candidateVersion = state.candidate.id;
       status(state, 'uploaded');
     });
     checkPin();
     await allOrFail(writes, async (state) => {
-      const stage = await change(state, 'stage', state.before.deployment, stageShares(state));
+      const stage = await change(
+        state,
+        'stage',
+        state.before.deployment,
+        stageShares(state)
+      );
       await provider.parity(state.target, state.before, state.candidate);
       await provider.smoke(state.target, state.before.sha, state.candidate);
       state.stage = stage;
@@ -245,10 +301,20 @@ export async function publishFamilies(plan, {
     checkPin();
     await allOrFail(writes, async (state) => {
       await provider.parity(state.target, state.before, state.candidate);
-      const live = await change(state, 'promote', state.stage, atVersion(state.candidate.id));
+      const live = await change(
+        state,
+        'promote',
+        state.stage,
+        atVersion(state.candidate.id)
+      );
       await Promise.all([
         provider.smoke(state.target, state.before.sha),
-        provider.verifyActive(state.target, live, state.candidate, state.before),
+        provider.verifyActive(
+          state.target,
+          live,
+          state.candidate,
+          state.before
+        ),
       ]);
       state.evidence.verifiedAt = now();
       status(state, 'live');
@@ -256,7 +322,12 @@ export async function publishFamilies(plan, {
     checkPin();
     receipt.verifiedAt = now();
     receipt.mainPushToVerifiedSeconds = plan.mainPushObservedAt
-      ? Math.max(0, (Date.parse(receipt.verifiedAt) - Date.parse(plan.mainPushObservedAt)) / 1000)
+      ? Math.max(
+          0,
+          (Date.parse(receipt.verifiedAt) -
+            Date.parse(plan.mainPushObservedAt)) /
+            1000
+        )
       : null;
     return receipt;
   } catch (error) {
@@ -295,14 +366,19 @@ async function main(mode, env) {
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const mode = process.argv[2];
   try {
     await main(mode, process.env);
     console.log(`Vinext ${mode} passed`);
   } catch {
     // Provider responses and assertions can contain private settings.
-    console.error('Vinext publisher stopped. Consult the scoped, redacted phase receipt.');
+    console.error(
+      'Vinext publisher stopped. Consult the scoped, redacted phase receipt.'
+    );
     process.exitCode = 1;
   }
 }
@@ -312,13 +388,23 @@ export function readPublishPlan({ directory, sha, runId, families }) {
   assert.equal(plan.sha, sha, 'Prepared production SHA changed');
   assert.equal(plan.runId, runId, 'Prepared seal run changed');
   const selected = selectFamilies(families);
-  assert.deepEqual(Object.keys(plan.families), selected, 'Prepared selection changed');
+  assert.deepEqual(
+    Object.keys(plan.families),
+    selected,
+    'Prepared selection changed'
+  );
   return {
     ...plan,
     targets: selected.map((family) => {
       const dir = join(directory, 'sealed', family);
-      const { seal, sealSha256 } = verifySealedFamily(dir, sha, { expectedFamily: family });
-      assert.equal(sealSha256, plan.families[family], 'Prepared seal digest changed');
+      const { seal, sealSha256 } = verifySealedFamily(dir, sha, {
+        expectedFamily: family,
+      });
+      assert.equal(
+        sealSha256,
+        plan.families[family],
+        'Prepared seal digest changed'
+      );
       return { family, dir, seal, digest: sealSha256 };
     }),
   };

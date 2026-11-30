@@ -157,51 +157,57 @@ export function GrantForm({
           }
         }}
       >
-        <SettingsSectionBlock className="space-y-4">
-          <GrantRecipient
-            tier={tier}
-            recipient={recipient}
-            target={target}
-            disabled={busy}
-          />
-          <div className="space-y-2">
-            <Label htmlFor="ai-credit-grant-amount">{t('amount_label')}</Label>
-            <Input
-              id="ai-credit-grant-amount"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="0.0001"
-              max={limitsUsable ? limits.maxAmount : undefined}
-              value={draft.amount}
-              disabled={busy || blocked}
-              placeholder={t('amount_placeholder')}
-              aria-describedby="ai-credit-grant-amount-hint"
-              onChange={(event) => edit({ amount: event.target.value })}
+        <SettingsSectionBlock>
+          <div className="space-y-4">
+            <GrantRecipient
+              tier={tier}
+              recipient={recipient}
+              target={target}
+              disabled={busy}
             />
-            {limitsUsable && (
-              <p
-                id="ai-credit-grant-amount-hint"
-                className="text-muted-foreground text-xs"
-              >
-                {t('cap_note', {
-                  max: credits(limits.maxAmount),
-                  confirm: credits(limits.confirmAmount),
-                })}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="ai-credit-grant-reason">{t('reason_label')}</Label>
-            <Textarea
-              id="ai-credit-grant-reason"
-              value={draft.reason}
-              maxLength={500}
-              rows={3}
-              disabled={busy || blocked}
-              placeholder={t('reason_placeholder')}
-              onChange={(event) => edit({ reason: event.target.value })}
-            />
+            <div className="space-y-2">
+              <Label htmlFor="ai-credit-grant-amount">
+                {t('amount_label')}
+              </Label>
+              <Input
+                id="ai-credit-grant-amount"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.0001"
+                max={limitsUsable ? limits.maxAmount : undefined}
+                value={draft.amount}
+                disabled={busy || blocked}
+                placeholder={t('amount_placeholder')}
+                aria-describedby="ai-credit-grant-amount-hint"
+                onChange={(event) => edit({ amount: event.target.value })}
+              />
+              {limitsUsable && (
+                <p
+                  id="ai-credit-grant-amount-hint"
+                  className="text-muted-foreground text-xs"
+                >
+                  {t('cap_note', {
+                    max: credits(limits.maxAmount),
+                    confirm: credits(limits.confirmAmount),
+                  })}
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ai-credit-grant-reason">
+                {t('reason_label')}
+              </Label>
+              <Textarea
+                id="ai-credit-grant-reason"
+                value={draft.reason}
+                maxLength={500}
+                rows={3}
+                disabled={busy || blocked}
+                placeholder={t('reason_placeholder')}
+                onChange={(event) => edit({ reason: event.target.value })}
+              />
+            </div>
           </div>
         </SettingsSectionBlock>
         {!limitsUsable ? (

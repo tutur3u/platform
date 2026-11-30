@@ -9,7 +9,7 @@ import {
   readMeetAiRefusal,
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
-import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { WorkspaceStorageError } from '@tuturuuu/storage-core/storage-download-error';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
 import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';

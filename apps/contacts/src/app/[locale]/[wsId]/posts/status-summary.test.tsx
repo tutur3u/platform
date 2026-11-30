@@ -51,6 +51,7 @@ const summary: PostEmailStatusSummary = {
     failed: 0,
     processing: 0,
     queued: 1,
+    reconciliation_required: 0,
     sent: 3,
     skipped: 0,
   },

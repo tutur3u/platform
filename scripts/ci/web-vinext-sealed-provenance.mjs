@@ -159,7 +159,8 @@ export function checkRunBinding(sealedRoot, runId, attempt) {
   const matches = (identity) =>
     identity?.repository === REPOSITORY &&
     String(identity?.runId) === String(runId) &&
-    (attempt === undefined || String(identity?.runAttempt) === String(attempt)) &&
+    (attempt === undefined ||
+      String(identity?.runAttempt) === String(attempt)) &&
     identity?.workflowRef === WORKFLOW_REF;
   const receipt = JSON.parse(
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
@@ -209,7 +210,8 @@ export function verifyProvenance({
 
   const run = checkRun(gh(['api', `${api}/actions/runs/${runId}`]), sha);
   if (requireExactRunHead) {
-    if (run.head_sha !== sha) fail(E.pin, 'seal run head differs from the requested sha');
+    if (run.head_sha !== sha)
+      fail(E.pin, 'seal run head differs from the requested sha');
     if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
       fail(E.pin, 'seal run attempt is missing');
     }

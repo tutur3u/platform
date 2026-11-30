@@ -3853,14 +3853,14 @@
       "digest": "d47154e4d25710ab16a28b0508840ffffd81b3b5ce14c281d44ace9ec9f8d1b4"
     },
     "scripts/ci/web-vinext-hosted-provider.mjs": {
-      "lines": 9,
+      "lines": 10,
       "uses": 12,
       "gap": "vinext-hosted-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/7653ef67560d5980a08aee405b0f8c1daaff3b8a",
-        "reason": "The hosted Vinext provider pins Wrangler 4.152.0, writes a scratch upload config and runs one guarded versions upload per approved family; traffic and parity checks use the Cloudflare API directly."
+        "decision": "https://github.com/tutur3u/platform/commit/46bc9161f50a04dbd02a37554dec0a013cf92de7",
+        "reason": "Oxfmt layout of the same pinned Wrangler 4.152.0 versions upload; no new Wrangler call or token. Hosted Vinext publisher versions upload; cf parity unproven; migrate per cf adoption plan. Owner: web release (hosted Vinext publisher)."
       },
-      "digest": "733ed46caed4d2d8017061c1ab490ff8276e0af539ef4a65a55e54609df03d09"
+      "digest": "b6ed36e59b9f7a2af9a7b049cb9df34368386fe991f83aab404c9a27b99b9ca9"
     },
     "scripts/ci/web-vinext-hosted-upload-guard.mjs": {
       "lines": 4,

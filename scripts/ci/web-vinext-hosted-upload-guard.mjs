@@ -6,7 +6,9 @@ const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const ledger = process.env.VINEXT_UPLOAD_LEDGER;
 const sha = process.env.VINEXT_PRODUCTION_SHA;
 if (
-  !/^tuturuuu-web-vinext-(api-core|api-ops|public-auth|dashboard|dashboard-apps|web-rest)$/u.test(worker ?? '') ||
+  !/^tuturuuu-web-vinext-(api-core|api-ops|public-auth|dashboard|dashboard-apps|web-rest)$/u.test(
+    worker ?? ''
+  ) ||
   !/^[a-f0-9]{32}$/u.test(account ?? '') ||
   !ledger
 ) {
@@ -38,12 +40,20 @@ function guard(options) {
     }
     return;
   }
-  if (method === 'POST' && url.pathname === `${scriptPath}/assets-upload-session` && !assetSessionStarted) {
+  if (
+    method === 'POST' &&
+    url.pathname === `${scriptPath}/assets-upload-session` &&
+    !assetSessionStarted
+  ) {
     assertProductionGitRef(sha);
     assetSessionStarted = true;
     return;
   }
-  if (method === 'POST' && url.pathname === `${accountPath}/workers/assets/upload` && assetSessionStarted) {
+  if (
+    method === 'POST' &&
+    url.pathname === `${accountPath}/workers/assets/upload` &&
+    assetSessionStarted
+  ) {
     assertProductionGitRef(sha);
     return;
   }

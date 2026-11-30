@@ -144,7 +144,7 @@ function ProjectRow({
 
   return (
     <TableRow>
-      <TableCell className="max-w-48 py-2">
+      <TableCell className="max-w-48">
         {project.href ? (
           <a
             className="block truncate font-medium text-sm underline-offset-4 hover:underline"
@@ -169,13 +169,15 @@ function ProjectRow({
           </div>
         ) : null}
       </TableCell>
-      <TableCell className="py-2">
+      <TableCell>
         <StatusPill tone={chip.tone}>{t(`state.${chip.key}`)}</StatusPill>
       </TableCell>
-      <TableCell className="hidden max-w-56 truncate py-2 text-xs lg:table-cell">
-        {pathLabel ?? <span className="text-muted-foreground">—</span>}
+      <TableCell className="hidden max-w-56 lg:table-cell">
+        <div className="truncate text-xs">
+          {pathLabel ?? <span className="text-muted-foreground">—</span>}
+        </div>
       </TableCell>
-      <TableCell className="hidden py-2 md:table-cell">
+      <TableCell className="hidden md:table-cell">
         <div className="flex items-center gap-2">
           {commit}
           {live?.version ? (
@@ -185,14 +187,16 @@ function ProjectRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="hidden py-2 text-xs md:table-cell">
+      <TableCell className="hidden md:table-cell">
         {live?.builtAt ? (
-          <span title={formatUtcTime(live.builtAt, locale)}>{age}</span>
+          <span className="text-xs" title={formatUtcTime(live.builtAt, locale)}>
+            {age}
+          </span>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <span className="text-muted-foreground text-xs">—</span>
         )}
       </TableCell>
-      <TableCell className="py-2 text-right">
+      <TableCell className="text-right">
         <DriftCell
           live={live?.sha ?? null}
           mainSha={mainSha}

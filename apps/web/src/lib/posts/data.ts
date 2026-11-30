@@ -181,6 +181,9 @@ function mapSummaryRow(
       processing: Number(row?.processing_count ?? 0),
       sent: Number(row?.sent_count ?? 0),
       failed: Number(row?.failed_count ?? 0),
+      // The summary RPC reports reconciliation rows inside queue_skipped_count;
+      // it has no separate count for them.
+      reconciliation_required: 0,
       blocked: Number(row?.blocked_count ?? 0),
       cancelled: Number(row?.cancelled_count ?? 0),
       skipped: Number(row?.queue_skipped_count ?? 0),

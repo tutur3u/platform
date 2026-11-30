@@ -165,11 +165,14 @@ test('the hosted publisher refuses a seal with a different workflow head', (t) =
 });
 
 test('the hosted publisher refuses an attestation from another attempt', (t) => {
-  assertCode(harness(t, {
-    requireExactRunHead: true,
-    run: { head_sha: SHA, run_attempt: 2 },
-    certificate: { sourceRepositoryDigest: SHA },
-  }), PROVENANCE_EXIT.attestation);
+  assertCode(
+    harness(t, {
+      requireExactRunHead: true,
+      run: { head_sha: SHA, run_attempt: 2 },
+      certificate: { sourceRepositoryDigest: SHA },
+    }),
+    PROVENANCE_EXIT.attestation
+  );
 });
 
 test('a run from another branch, workflow, event or result is refused', (t) => {

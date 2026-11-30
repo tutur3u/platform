@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
     "paths": {
+      "@tuturuuu/internal-api/meet-ai-refusal": [
+        "../../../internal-api/src/meet-ai-refusal.ts"
+      ],
       "@tuturuuu/types/*": ["../../../types/src/*"]
     }
   }

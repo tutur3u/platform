@@ -94,7 +94,7 @@ function Grid({ max, unit }: { max: number; unit: string }) {
               y2={y}
             />
             <text
-              className="fill-current text-[10px] tabular-nums"
+              className="fill-current text-2xs tabular-nums"
               dominantBaseline="middle"
               textAnchor="end"
               x={PAD.left - 6}
@@ -125,7 +125,7 @@ function XLabels({
         // Every other week, plus the current one, keeps labels apart.
         index % 2 === (points.length - 1) % 2 ? (
           <text
-            className="fill-current text-[10px]"
+            className="fill-current text-2xs"
             key={point.weekStart}
             textAnchor="middle"
             x={x(index)}

@@ -91,6 +91,7 @@ export interface PostEmailStatusSummary {
     processing: number;
     sent: number;
     failed: number;
+    reconciliation_required: number;
     blocked: number;
     cancelled: number;
     skipped: number;

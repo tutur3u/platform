@@ -81,7 +81,7 @@ function Row({
   const production = <Production productionT={productionT} row={row} />;
   return (
     <TableRow>
-      <TableCell className="max-w-md py-2 align-top">
+      <TableCell className="max-w-md align-top">
         <div className="font-medium text-sm">{row.title}</div>
         <div className="text-muted-foreground text-xs">
           {row.milestoneTitle}
@@ -94,15 +94,15 @@ function Row({
         <div className="mt-1 space-y-1 md:hidden">{evidence}</div>
         <div className="mt-1 lg:hidden">{production}</div>
       </TableCell>
-      <TableCell className="py-2 align-top">
+      <TableCell className="align-top">
         <StatusPill tone={STATUS_TONE[row.status]}>
           {t(`status.${row.status}`)}
         </StatusPill>
       </TableCell>
-      <TableCell className="hidden py-2 align-top md:table-cell">
+      <TableCell className="hidden align-top md:table-cell">
         {evidence}
       </TableCell>
-      <TableCell className="hidden py-2 align-top lg:table-cell">
+      <TableCell className="hidden align-top lg:table-cell">
         {production}
       </TableCell>
     </TableRow>

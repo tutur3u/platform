@@ -19,8 +19,18 @@ const DIGEST = 'b'.repeat(64);
 const BEFORE = 'c'.repeat(40);
 
 test('publisher accepts only a unique explicit subset of existing families', () => {
-  assert.deepEqual(selectFamilies('api-ops, web-rest'), ['api-ops', 'web-rest']);
-  for (const invalid of ['', 'all', 'gateway', '../dashboard', 'api-core,api-core', 'web-rest,']) {
+  assert.deepEqual(selectFamilies('api-ops, web-rest'), [
+    'api-ops',
+    'web-rest',
+  ]);
+  for (const invalid of [
+    '',
+    'all',
+    'gateway',
+    '../dashboard',
+    'api-core,api-core',
+    'web-rest,',
+  ]) {
     assert.throws(() => selectFamilies(invalid));
   }
 });
@@ -31,45 +41,83 @@ function ref(sha) {
 
 test('wrong production SHA fails before downloading an artifact', () => {
   assert.doesNotThrow(() => assertProductionRef(SHA, () => ref(SHA)));
-  assert.throws(() => preparePublish({
-    sha: SHA, runId: RUN, families: 'dashboard', directory: '/unused',
-    gh: () => ref(BEFORE),
-    verify: () => assert.fail('must not download when the pin differs'),
-  }), /Production ref does not resolve/u);
+  assert.throws(
+    () =>
+      preparePublish({
+        sha: SHA,
+        runId: RUN,
+        families: 'dashboard',
+        directory: '/unused',
+        gh: () => ref(BEFORE),
+        verify: () => assert.fail('must not download when the pin differs'),
+      }),
+    /Production ref does not resolve/u
+  );
 });
 
 test('the write pin check rejects a newer ref without passing either credential', () => {
-  assert.throws(() => assertProductionGitRef(SHA, (_, args, { env }) => {
-    assert.deepEqual(args.slice(-1), ['refs/heads/production']);
-    assert.equal(env.GH_TOKEN, undefined);
-    assert.equal(env.CLOUDFLARE_API_TOKEN, undefined);
-    return `${BEFORE}\trefs/heads/production\n`;
-  }), /Production ref changed before write/u);
+  assert.throws(
+    () =>
+      assertProductionGitRef(SHA, (_, args, { env }) => {
+        assert.deepEqual(args.slice(-1), ['refs/heads/production']);
+        assert.equal(env.GH_TOKEN, undefined);
+        assert.equal(env.CLOUDFLARE_API_TOKEN, undefined);
+        return `${BEFORE}\trefs/heads/production\n`;
+      }),
+    /Production ref changed before write/u
+  );
 });
 
 test('an unprotected or permissive environment fails admission', () => {
   const protection = {
     name: 'web-vinext-production-publish',
-    deployment_branch_policy: { custom_branch_policies: true, protected_branches: false },
-    protection_rules: [{ type: 'required_reviewers', reviewers: [{ type: 'User', reviewer: { login: 'vhpx' } }] }],
+    deployment_branch_policy: {
+      custom_branch_policies: true,
+      protected_branches: false,
+    },
+    protection_rules: [
+      {
+        type: 'required_reviewers',
+        reviewers: [{ type: 'User', reviewer: { login: 'vhpx' } }],
+      },
+    ],
   };
   const policies = { branch_policies: [{ name: 'main', type: 'branch' }] };
-  const gh = (environment, branches) => ([, path]) =>
-    path.endsWith('deployment-branch-policies') ? branches : environment;
-  assert.doesNotThrow(() => assertProtectedEnvironment(gh(protection, policies)));
-  assert.throws(() => assertProtectedEnvironment(gh({ ...protection, protection_rules: [] }, policies)));
-  assert.throws(() => assertProtectedEnvironment(gh(protection, { branch_policies: [{ name: '*', type: 'branch' }] })));
+  const gh =
+    (environment, branches) =>
+    ([, path]) =>
+      path.endsWith('deployment-branch-policies') ? branches : environment;
+  assert.doesNotThrow(() =>
+    assertProtectedEnvironment(gh(protection, policies))
+  );
+  assert.throws(() =>
+    assertProtectedEnvironment(
+      gh({ ...protection, protection_rules: [] }, policies)
+    )
+  );
+  assert.throws(() =>
+    assertProtectedEnvironment(
+      gh(protection, { branch_policies: [{ name: '*', type: 'branch' }] })
+    )
+  );
 });
 
 test('a requested family must exist in the exact verified seal', () => {
-  assert.throws(() => preparePublish({
-    sha: SHA, runId: RUN, families: 'dashboard', directory: '/unused',
-    gh: () => ref(SHA),
-    verify: (options) => {
-      assert.equal(options.requireExactRunHead, true);
-      return { families: ['api-core'] };
-    },
-  }), /requested family is missing/u);
+  assert.throws(
+    () =>
+      preparePublish({
+        sha: SHA,
+        runId: RUN,
+        families: 'dashboard',
+        directory: '/unused',
+        gh: () => ref(SHA),
+        verify: (options) => {
+          assert.equal(options.requireExactRunHead, true);
+          return { families: ['api-core'] };
+        },
+      }),
+    /requested family is missing/u
+  );
 });
 
 test('publish refuses a seal digest changed after preparation', (t) => {
@@ -78,25 +126,47 @@ test('publish refuses a seal digest changed after preparation', (t) => {
   const outDir = join(directory, 'sealed', f.family);
   sealFamily({ appDir: f.app, family: f.family, sha: SHA, outDir });
   const options = { directory, sha: SHA, runId: RUN, families: f.family };
-  writeFileSync(join(directory, 'plan.json'), JSON.stringify({
-    sha: SHA, runId: RUN, families: { [f.family]: DIGEST },
-  }));
-  assert.throws(() => readPublishPlan(options), /Prepared seal digest changed/u);
+  writeFileSync(
+    join(directory, 'plan.json'),
+    JSON.stringify({
+      sha: SHA,
+      runId: RUN,
+      families: { [f.family]: DIGEST },
+    })
+  );
+  assert.throws(
+    () => readPublishPlan(options),
+    /Prepared seal digest changed/u
+  );
 });
 
-function releaseFixture(t, { noOp = false, smokeFails = false, lostResponse = false } = {}) {
+function releaseFixture(
+  t,
+  { noOp = false, smokeFails = false, lostResponse = false } = {}
+) {
   const f = fixtureApp(t);
   const directory = join(f.root, 'work');
   mkdirSync(directory);
   const receiptPath = join(f.root, 'receipt.json');
   const target = { family: 'api-core', digest: DIGEST, seal: { sha: SHA } };
-  const plan = { sha: SHA, runId: RUN, mainPushObservedAt: '2026-11-30T10:00:00Z', targets: [target] };
+  const plan = {
+    sha: SHA,
+    runId: RUN,
+    mainPushObservedAt: '2026-11-30T10:00:00Z',
+    targets: [target],
+  };
   const candidate = { id: 'candidate' };
   const version = {
     id: 'preimage',
-    annotations: { 'workers/tag': noOp ? DIGEST : '', 'workers/message': `vinext api-core ${noOp ? SHA : BEFORE}` },
+    annotations: {
+      'workers/tag': noOp ? DIGEST : '',
+      'workers/message': `vinext api-core ${noOp ? SHA : BEFORE}`,
+    },
   };
-  let current = { id: 'baseline', versions: [{ version_id: version.id, percentage: 100 }] };
+  let current = {
+    id: 'baseline',
+    versions: [{ version_id: version.id, percentage: 100 }],
+  };
   const baseline = { deployment: current, version, sha: noOp ? SHA : BEFORE };
   const traffic = [];
   const provider = {
@@ -109,7 +179,8 @@ function releaseFixture(t, { noOp = false, smokeFails = false, lostResponse = fa
     },
     parity: async () => {},
     smoke: async (_, __, override) => {
-      if (smokeFails && !override) throw new Error('canonical identity differs');
+      if (smokeFails && !override)
+        throw new Error('canonical identity differs');
     },
     assign: async (_, expected, shares, marker, hooks = {}) => {
       assert.equal(noOp, false, 'same digest must not write traffic');
@@ -119,7 +190,10 @@ function releaseFixture(t, { noOp = false, smokeFails = false, lostResponse = fa
       current = {
         id: `deployment-${traffic.length}`,
         annotations: { 'workers/message': marker },
-        versions: Object.entries(shares).map(([version_id, percentage]) => ({ version_id, percentage })),
+        versions: Object.entries(shares).map(([version_id, percentage]) => ({
+          version_id,
+          percentage,
+        })),
       };
       if (lostResponse) throw new Error('deployment timed out after request');
       hooks.onAccepted?.(current.id);
@@ -128,7 +202,14 @@ function releaseFixture(t, { noOp = false, smokeFails = false, lostResponse = fa
   };
   return {
     traffic,
-    execute: () => publishFamilies(plan, { provider, directory, receiptPath, checkPin: () => {}, runIdentity: '123' }),
+    execute: () =>
+      publishFamilies(plan, {
+        provider,
+        directory,
+        receiptPath,
+        checkPin: () => {},
+        runIdentity: '123',
+      }),
     receipt: () => JSON.parse(readFileSync(receiptPath, 'utf8')),
   };
 }
@@ -144,7 +225,11 @@ test('an already active exact digest is a verified no-op', async (t) => {
 test('a failed live smoke restores the captured preimage', async (t) => {
   const f = releaseFixture(t, { smokeFails: true });
   await assert.rejects(f.execute());
-  assert.deepEqual(f.traffic, [{ preimage: 100, candidate: 0 }, { candidate: 100 }, { preimage: 100 }]);
+  assert.deepEqual(f.traffic, [
+    { preimage: 100, candidate: 0 },
+    { candidate: 100 },
+    { preimage: 100 },
+  ]);
   assert.equal(f.receipt().families['api-core'].status, 'rolled-back');
 });
 
@@ -152,13 +237,25 @@ test('a lost write response never authorizes rollback by matching annotation', a
   const f = releaseFixture(t, { lostResponse: true });
   await assert.rejects(f.execute());
   assert.deepEqual(f.traffic, [{ preimage: 100, candidate: 0 }]);
-  assert.equal(f.receipt().families['api-core'].status, 'rollback-needs-reconciliation');
+  assert.equal(
+    f.receipt().families['api-core'].status,
+    'rollback-needs-reconciliation'
+  );
 });
 
 test('the workflow uses trusted source and a single protected credential step', () => {
-  const workflow = readFileSync(new URL('../../.github/workflows/web-vinext-families-publish.yaml', import.meta.url), 'utf8');
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/web-vinext-families-publish.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
   assert.match(workflow, /environment: web-vinext-production-publish/u);
-  assert.match(workflow, /group: web-vinext-production-publish\n  cancel-in-progress: false/u);
+  assert.match(
+    workflow,
+    /group: web-vinext-production-publish\n  cancel-in-progress: false/u
+  );
   assert.equal((workflow.match(/secrets\./gu) ?? []).length, 1);
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
   assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);
