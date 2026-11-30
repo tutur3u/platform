@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { taskCapacityViolationResponse } from '@tuturuuu/tasks-api/server/capacity-response';
 import {
   requireTaskEditAccess,
   taskMoveTargetError,
@@ -349,6 +350,8 @@ export async function POST(
       .maybeSingle();
 
     if (updateError) {
+      const capacityResponse = taskCapacityViolationResponse(updateError);
+      if (capacityResponse) return capacityResponse;
       return NextResponse.json(
         { error: 'Failed to move task' },
         { status: 500 }

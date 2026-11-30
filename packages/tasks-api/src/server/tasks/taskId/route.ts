@@ -9,10 +9,8 @@ import {
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
-import {
-  loadTaskCapacityWarnings,
-  parseTaskCapacityViolation,
-} from '../../capacity';
+import { loadTaskCapacityWarnings } from '../../capacity';
+import { taskCapacityViolationResponse } from '../../capacity-response';
 import {
   loadPersonalTaskMetadata,
   replacePersonalTaskLabels,
@@ -859,8 +857,8 @@ export async function handleTaskDetailRoutePUT(
 
     if (updateError) {
       console.error('Error updating task:', updateError);
-      const capacity = parseTaskCapacityViolation(updateError);
-      if (capacity) return NextResponse.json(capacity, { status: 409 });
+      const capacityResponse = taskCapacityViolationResponse(updateError);
+      if (capacityResponse) return capacityResponse;
       return NextResponse.json(
         { error: 'Failed to update task' },
         { status: 500 }

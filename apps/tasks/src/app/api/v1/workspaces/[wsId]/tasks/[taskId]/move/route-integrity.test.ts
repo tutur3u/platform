@@ -42,16 +42,18 @@ type Row = Record<string, unknown> | null;
  * A small admin-client fake: `tasks` reads and writes honour `deleted_at`
  * filters the way PostgREST would. `updates` records every attempted payload
  * and `applied` the ones that matched a row. `trashAfterRead` trashes the task
- * between the route's read and its write.
+ * between the route's read and its write; `updateError` fails the write.
  */
 function arrange({
   task,
   list,
   trashAfterRead = false,
+  updateError = null,
 }: {
   task: Record<string, unknown>;
   list: Row;
   trashAfterRead?: boolean;
+  updateError?: Record<string, unknown> | null;
 }) {
   const updates: unknown[] = [];
   const applied: unknown[] = [];
@@ -78,6 +80,7 @@ function arrange({
           ([column, value]) => column === 'deleted_at' && value === null
         );
         if (updating) {
+          if (updateError) return { data: null, error: updateError };
           if (hidesTrashed && deletedAt) return { data: null, error: null };
           applied.push(updates.at(-1));
           return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
@@ -190,6 +193,49 @@ describe('task move data integrity', () => {
       error: 'Task not found',
     });
     expect(applied).toEqual([]);
+  });
+
+  it('maps a capacity rule violation to the same 409 as PUT', async () => {
+    const violation = {
+      ruleId: 'rule-1',
+      ruleName: 'WIP',
+      metric: 'task_count',
+      currentValue: 3,
+      attemptedValue: 4,
+      limit: 3,
+    };
+    arrange({
+      task: sourceTask(),
+      list: targetList(),
+      updateError: {
+        code: 'P0001',
+        message: 'TASK_CAPACITY_EXCEEDED',
+        details: JSON.stringify(violation),
+      },
+    });
+
+    const response = await move();
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'TASK_CAPACITY_EXCEEDED',
+      violations: [violation],
+    });
+  });
+
+  it('keeps other write failures as a 500', async () => {
+    arrange({
+      task: sourceTask(),
+      list: targetList(),
+      updateError: { code: '23505', message: 'duplicate key value' },
+    });
+
+    const response = await move();
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Failed to move task',
+    });
   });
 
   it.each([
