@@ -154,6 +154,8 @@
     "../../packages/realtime/src/meet/room-live-usage.ts",
     "../../packages/realtime/src/meet/room-live.ts",
     "../../packages/realtime/src/meet/room-mira-acceptance.ts",
+    "../../packages/realtime/src/meet/room-mira-attendee.ts",
+    "../../packages/realtime/src/meet/room-mira-attendee-limits.ts",
     "../../packages/realtime/src/meet/room-mira-choices.ts",
     "../../packages/realtime/src/meet/room-mira-consent.ts",
     "../../packages/realtime/src/meet/room-mira-pending.ts",
