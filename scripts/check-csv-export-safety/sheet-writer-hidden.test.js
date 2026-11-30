@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { findCsvExportViolations } = require('../check-csv-export-safety.js');
 const { codeView } = require('./code-view.js');
-const { decodeIdentifierEscapes } = require('./scan.js');
+const { decodeIdentifierEscapes, scanCounts } = require('./scan.js');
 const { fixture } = require('./test-fixture.js');
 
 const MATRIX_IMPORT =
@@ -105,9 +105,29 @@ test('an escaped `$` stays template text, not a substitution', () => {
       'apps/a/src/hex.ts:3',
     ]
   );
-  for (const escape of ['\\u0024', '\\u{24}', '\\x24']) {
-    assert.equal(decodeIdentifierEscapes(escape), escape);
+  const unicodeDollars = [
+    String.raw`\u0024`,
+    String.raw`\u{24}`,
+    String.raw`\u{0024}`,
+  ];
+  for (const escape of unicodeDollars) {
+    assert.deepEqual(
+      found({
+        'apps/a/src/alias.ts': join(
+          MATRIX_IMPORT,
+          'const ' + escape + 'w = utils.aoa_to_sheet;',
+          '$w(raw);'
+        ),
+        'apps/a/src/template.ts': join(MATRIX_IMPORT, ...passed(escape)),
+        'apps/a/src/text.ts': join(
+          MATRIX_IMPORT,
+          'const text = `' + escape + '{utils.aoa_to_sheet}`;'
+        ),
+      }),
+      ['apps/a/src/alias.ts:3', 'apps/a/src/template.ts:3']
+    );
   }
+  assert.equal(decodeIdentifierEscapes(String.raw`\x24`), String.raw`\x24`);
   assert.equal(decodeIdentifierEscapes('\\u0061\\u{5f}\\x31'), 'a_1');
 });
 
@@ -207,6 +227,33 @@ test('a writer reached through ??, ||, &&, ?: or await is an alias', () => {
   );
   expected.push('apps/a/src/no-helper.ts:1');
   assert.deepEqual(found(entries).sort(), expected.sort());
+});
+
+test('long value operand chains take a bounded number of scan steps', () => {
+  for (const count of [2, 16, 24]) {
+    for (const operand of ['a?b:', 'a??']) {
+      for (const gap of [' ', '\n']) {
+        const head = 'const write = ' + (operand + gap).repeat(count);
+        for (const helper of [false, true]) {
+          const source = join(
+            ...(helper ? [MATRIX_IMPORT] : []),
+            head + 'utils.aoa_to_sheet;',
+            'write(raw);'
+          );
+          const line = (gap === '\n' ? count : 0) + (helper ? 3 : 1);
+          scanCounts.valueOperandSteps = 0;
+          assert.deepEqual(found({ 'apps/a/src/chain.ts': source }), [
+            'apps/a/src/chain.ts:' + line,
+          ]);
+          assert.ok(
+            scanCounts.valueOperandSteps >=
+              (operand.length + gap.length) * count
+          );
+          assert.ok(scanCounts.valueOperandSteps <= 4 * source.length);
+        }
+      }
+    }
+  }
 });
 
 test('a negated writer is a boolean, not an alias or a writer form', () => {

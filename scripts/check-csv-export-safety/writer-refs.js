@@ -12,6 +12,7 @@ const {
   literalEnd,
   scanCounts,
 } = require('./scan.js');
+const { isAssignedBefore } = require('./value-operands.js');
 
 /** SheetJS writer -> index of its data argument. */
 const DATA_WRITERS = new Map([
@@ -40,18 +41,6 @@ const METHOD_AT = /\??\.\s*(call|apply|bind)(?![\w$])/y;
 const MEMBERS = String.raw`(?:[\w$]+!?\s*\??\.\s*)*`;
 /** A member chain (`XLSX.utils.`, `utils?.`) ending where a reference starts. */
 const CHAIN = String.raw`${MEMBERS}(?:[\w$]+!?\s*(?:\?\.)?\s*)?$`;
-/**
- * Operands an assigned value passes through to reach a writer: the right
- * operand of `??`, `||` or `&&`, a `?:` branch, or an `await`, after
- * operands made of names, member chains and `!`. The writer itself never
- * follows a `!`, so `!utils.f` stays a boolean while `!!w ? w : utils.f`
- * can hold the writer.
- */
-const VALUE_OPERANDS = String.raw`(?:(?:[\w$.! \t]|\?\.)*?(?:\?\?|\|\||&&|[?:])\s*)*?(?:\bawait\s+)?`;
-/** `= utils.` right before a writer name: the writer itself is assigned. */
-const ASSIGNED_BEFORE = new RegExp(
-  String.raw`=\s*${VALUE_OPERANDS}${MEMBERS}$`
-);
 const TYPEOF_BEFORE = new RegExp(String.raw`\btypeof\s+${CHAIN}`);
 const COMPARED_BEFORE = new RegExp(String.raw`[=!]==?\s*${CHAIN}`);
 const COMPARED_AFTER = /^!?\s*[=!]==?/;
@@ -247,7 +236,7 @@ function sheetForms(source) {
       continue;
     }
     const before = source.slice(Math.max(0, ref.index - 200), ref.index);
-    if (!ASSIGNED_BEFORE.test(before)) continue;
+    if (!isAssignedBefore(before)) continue;
     const end = afterTypeArgs(source, ref.end);
     if (end !== -1 && STATEMENT_END.test(source.slice(end))) found.push(ref.at);
   }
@@ -276,11 +265,9 @@ module.exports = {
   DATA_WRITERS,
   DOM_WRITERS,
   EXCELJS_IMPORT,
-  MEMBERS,
   NAME,
   RENAMED,
   STATEMENT_END,
-  VALUE_OPERANDS,
   WRITER_NAMES,
   afterTypeArgs,
   callTail,

@@ -73,15 +73,17 @@ const NAME_ESCAPE =
  * word character (`[A-Za-z0-9_]`) decoded, so `utils.\u0061oa_to_sheet`
  * reads as `utils.aoa_to_sheet`, `utils['\x61oa_to_sheet']` as
  * `utils['aoa_to_sheet']` and `N\u0061N` as `NaN`. Escapes never decode to
- * a quote, slash, bracket, `$` or line break, so literals, comments,
- * template substitutions and line numbers are unchanged: `\u0024{` in a
- * template is text, and decoding it would open a substitution. Offsets
- * within a line shift. A `$` written as an escape in a name is not read.
+ * a quote, slash, bracket or line break. A Unicode escape for `$` is
+ * decoded unless followed by `{`, preserving template text such as `\u0024{`. Offsets
+ * within a line shift.
  */
 function decodeIdentifierEscapes(source) {
-  return source.replace(NAME_ESCAPE, (escape, hex, short, long) => {
+  return source.replace(NAME_ESCAPE, (escape, hex, short, long, offset) => {
     const point = Number.parseInt(hex ?? short ?? long, 16);
     if (point > 0x10ffff) return escape;
+    if (point === 0x24 && hex === undefined) {
+      return source[offset + escape.length] === '{' ? escape : '$';
+    }
     const char = String.fromCodePoint(point);
     return /^\w$/.test(char) ? char : escape;
   });
@@ -89,10 +91,10 @@ function decodeIdentifierEscapes(source) {
 
 /**
  * Work done by the scans, which the performance tests read to bound it:
- * `bindingLists` counts binding-list checks in `literalWords` and
- * `typeArgSteps` the characters type argument scans visit.
+ * `bindingLists` counts binding-list checks in `literalWords`. The counters
+ * `typeArgSteps` and `valueOperandSteps` count characters visited.
  */
-const scanCounts = { bindingLists: 0, typeArgSteps: 0 };
+const scanCounts = { bindingLists: 0, typeArgSteps: 0, valueOperandSteps: 0 };
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -25,7 +25,8 @@
  * - a `.bind(...)` that does not bind the data and is not assigned to an
  *   alias, since its later calls are not traced;
  * - any other reference to a writer or alias, which hands the writer on
- *   untraced: a `?:` / `||` choice that is not an alias definition, a
+ *   untraced: the first branch of a `?:` value choice, a `||` choice outside
+ *   an alias definition, a
  *   parenthesised or `(0, f)` writer, a callback, a `Reflect.apply`
  *   argument, bracket access without a call or a member assignment
  *   (`obj.f = utils.f`). Calls, alias definitions,
@@ -45,8 +46,9 @@
  * writers passed in from other modules.
  *
  * Unicode and `\x` escapes that spell a word character are decoded first,
- * so `utils.\u0061oa_to_sheet` is `utils.aoa_to_sheet`; `$` stays escaped,
- * since `\u0024{` in a template is text. A writer after `!`
+ * so `utils.\u0061oa_to_sheet` is `utils.aoa_to_sheet`. A Unicode escape
+ * for `$` is decoded unless followed by `{`, preserving template text.
+ * A writer after `!`
  * (`const missing = !utils.f`) is a boolean, not an alias. `.ts` files hold
  * no JSX, so a prefix cast there (`const w = <Writer>utils.f`) keeps the code
  * after it visible. The code view still misreads some text as a literal or
@@ -75,11 +77,9 @@ const {
   DATA_WRITERS,
   DOM_WRITERS,
   EXCELJS_IMPORT,
-  MEMBERS,
   NAME,
   RENAMED,
   STATEMENT_END,
-  VALUE_OPERANDS,
   WRITER_NAMES,
   afterTypeArgs,
   callTail,
@@ -88,19 +88,23 @@ const {
   sheetForms,
   writerRefs,
 } = require('./writer-refs.js');
+const { operandTarget } = require('./value-operands.js');
 
 /** TypeScript type arguments in a cast, balanced up to three deep. */
 const TYPE_ARGS = String.raw`<(?:[^<>;(){}]|<(?:[^<>;(){}]|<[^<>;(){}]*>)*>)*?>`;
 /**
  * `const alias =` (optionally typed, also with a function type) or a bare
- * `alias =` assignment.
+ * `alias =` assignment, up to its `=`.
  */
-const ASSIGNED = String.raw`(?:\b(?:const|let|var)\s+(${NAME})\s*(?::(?:=>|[^=;])+)?|(?<![\w$.])(${NAME}))\s*=\s*`;
+const ASSIGNED = new RegExp(
+  String.raw`(?:\b(?:const|let|var)\s+(${NAME})\s*(?::(?:=>|[^=;])+)?|(?<![\w$.])(${NAME}))\s*=`,
+  'dg'
+);
 const BIND = /^\s*\??\.\s*bind\s*\(/;
 /**
  * What may follow an alias target: the statement end, or `!`, type
- * arguments or `.bind(` before it. Ruling out the rest in the pattern lets a
- * `?:` match skip its first branch and reach the last.
+ * arguments or `.bind(` before it. Ruling out the rest lets a `?:` skip its
+ * first branch and reach the last.
  */
 const TARGET_TAIL = String.raw`(?=\s*;|[ \t]*(?:[\r\n<!]|\??\.\s*bind\b|$))`;
 /** A name, skipping property names after a single `.` but not `...`. */
@@ -171,6 +175,34 @@ const spreadIndex = (args, last) =>
   args.findIndex((arg, i) => i <= last && arg.trimStart().startsWith('...'));
 
 /**
+ * Each `alias = value` assignment whose value operands (see
+ * `operandTarget`), and member chain when `members` is set, reach one of the
+ * `targets` names followed by a `TARGET_TAIL`: `{ alias, aliasAt, targetAt,
+ * targetEnd }`, taking the first such target of each assignment. Like a
+ * global regex match, the search resumes after a found target, or one
+ * character after an assignment without one.
+ */
+function* assignments(code, targets, members) {
+  const target = new RegExp(`(?:${targets})(?![\\w$])${TARGET_TAIL}`, 'y');
+  const assigned = new RegExp(ASSIGNED);
+  let match;
+  while ((match = assigned.exec(code))) {
+    const found = operandTarget(code, assigned.lastIndex, target, { members });
+    if (!found) {
+      assigned.lastIndex = match.index + 1;
+      continue;
+    }
+    assigned.lastIndex = found[1];
+    yield {
+      alias: match[1] ?? match[2],
+      aliasAt: match.indices[match[1] ? 1 : 2][0],
+      targetAt: found[0],
+      targetEnd: found[1],
+    };
+  }
+}
+
+/**
  * Local names bound to a SheetJS writer, mapped to `{ writer, offset, spread }`
  * where `offset` counts arguments pre-bound with `.bind` and `spread` marks a
  * bound spread, after which argument positions are unknown. Also returns the
@@ -186,18 +218,15 @@ function writerAliases(code) {
     explained.add(match.index).add(match.indices[match[2] ? 2 : 3][0]);
     aliases.set(alias, { writer: match[1], offset: 0, spread: false });
   }
-  const scan = (targets, prefix, resolve) => {
+  const scan = (targets, members, resolve) => {
     let grew = false;
-    const pattern = new RegExp(
-      `${ASSIGNED}${prefix}(?<![\\w$])(${targets})(?![\\w$])${TARGET_TAIL}`,
-      'dg'
-    );
-    for (const match of code.matchAll(pattern)) {
-      const alias = match[1] ?? match[2];
-      const aliasAt = match.indices[match[1] ? 1 : 2][0];
-      const targetAt = match.indices[3][0];
-      const target = resolve(match[3]);
-      let end = afterTypeArgs(code, match.index + match[0].length);
+    for (const { alias, aliasAt, targetAt, targetEnd } of assignments(
+      code,
+      targets,
+      members
+    )) {
+      const target = resolve(code.slice(targetAt, targetEnd));
+      let end = afterTypeArgs(code, targetEnd);
       if (!target || end === -1) continue;
       let { offset, spread } = target;
       const bind = BIND.exec(code.slice(end));
@@ -226,14 +255,14 @@ function writerAliases(code) {
     }
     return grew;
   };
-  scan(WRITER_NAMES, `${VALUE_OPERANDS}${MEMBERS}`, (writer) => ({
+  scan(WRITER_NAMES, true, (writer) => ({
     writer,
     offset: 0,
     spread: false,
   }));
   while (aliases.size > 0) {
     const names = [...aliases.keys()].map(escapeRegExp).join('|');
-    if (!scan(names, VALUE_OPERANDS, (name) => aliases.get(name))) break;
+    if (!scan(names, false, (name) => aliases.get(name))) break;
   }
   return { aliases, boundAt, explained };
 }
