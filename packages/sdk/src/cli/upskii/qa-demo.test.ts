@@ -3,12 +3,14 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readFile,
   readdir,
   realpath,
   rename,
   rm,
   stat,
   symlink,
+  writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -43,11 +45,17 @@ async function scratch() {
   return directory;
 }
 
+const hex = (value: string, length: number) =>
+  createHash('sha256')
+    .update(value.toLowerCase())
+    .digest('hex')
+    .slice(0, length);
+
 /** An in-memory Upskii provisioner and session endpoint. */
 function fakeUpskii() {
   const identities = new Map<
     string,
-    { email: string; banned: boolean; revoked: boolean }
+    { email: string; runLabel: string; banned: boolean; revoked: boolean }
   >();
   const deletes: string[] = [];
   const expiresAt = new Date(now + 14400_000).toISOString();
@@ -58,18 +66,31 @@ function fakeUpskii() {
       if (target.hostname === 'admin.upskii.com') {
         const id = target.pathname.split('/').at(-1) ?? '';
         if (options?.method === 'POST') {
-          const { requestId, role } = JSON.parse(String(options.body));
+          const { requestId, role, teacherId } = JSON.parse(
+            String(options.body)
+          );
           if (identities.has(id))
             return Response.json({
               userId: id,
               outcome: 'class-ready',
               classId,
             });
-          const runLabel =
-            'class-demo-' +
-            createHash('sha256').update(requestId).digest('hex').slice(0, 20);
-          const email = 'qa-fleet+' + runLabel + '-' + role + '@tuturuuu.com';
-          identities.set(requestId, { email, banned: false, revoked: false });
+          // The provisioner stamps the teacher's cohort on its learners.
+          const runLabel = 'class-demo-' + hex(teacherId ?? requestId, 20);
+          const email =
+            role === 'teacher'
+              ? 'qa-fleet+' + runLabel + '-teacher@tuturuuu.com'
+              : 'qa-fleet+' +
+                runLabel +
+                '-' +
+                hex(requestId, 12) +
+                '-student@tuturuuu.com';
+          identities.set(requestId, {
+            email,
+            runLabel,
+            banned: false,
+            revoked: false,
+          });
           return Response.json(
             {
               userId: requestId,
@@ -100,6 +121,15 @@ function fakeUpskii() {
           createdByRequestId: id,
           isTest: true,
           identity: { email: user.email, expiresAt },
+          user: {
+            userId: id,
+            email: user.email,
+            role: user.email.endsWith('-teacher@tuturuuu.com')
+              ? 'teacher'
+              : 'student',
+            runLabel: user.runLabel,
+            expiresAt,
+          },
           state: {
             disabled: user.banned || user.revoked,
             revoked: user.revoked,
@@ -206,6 +236,45 @@ describe('ttr qa upskii revoke', () => {
     expect(
       h.output().users.map((user: { lookup: string }) => user.lookup)
     ).toEqual(['mismatch', 'matched']);
+  });
+
+  it('never deletes an account the server places in another run’s cohort', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const own = h.output();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const other = h.output();
+    // Mixed metadata: this run's teacher with another run's valid learner.
+    const metadataPath = join(own.runDir, 'metadata.json');
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+    await writeFile(
+      metadataPath,
+      JSON.stringify({ ...metadata, student: other.users[1].userId }) + '\n'
+    );
+
+    await expect(
+      h.run('revoke', { 'run-dir': own.runDir, yes: true })
+    ).rejects.toThrow(/operation incomplete/u);
+    expect(h.deletes).toEqual([own.users[0].userId]);
+    expect(h.identities.get(other.users[1].userId)?.revoked).toBe(false);
+    expect(
+      h.output().users.map((user: { lookup: string }) => user.lookup)
+    ).toEqual(['matched', 'mismatch']);
+  });
+
+  it('never deletes an account whose server run label is not this run’s cohort', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir, users } = h.output();
+    h.identities.get(users[1].userId)!.runLabel =
+      'class-demo-00000000000000000000';
+
+    await expect(
+      h.run('revoke', { 'run-dir': runDir, yes: true })
+    ).rejects.toThrow(/operation incomplete/u);
+    expect(h.deletes).toEqual([users[0].userId]);
   });
 
   for (const [failure, respond] of [

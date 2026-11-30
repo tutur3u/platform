@@ -53,6 +53,7 @@ const demoRun = z.object({
   operator: operatorSchema.optional(),
 });
 type DemoRun = z.infer<typeof demoRun>;
+type Role = 'teacher' | 'student';
 
 const demoStorage = z.object({
   cookies: z.tuple([
@@ -139,9 +140,29 @@ export async function ensureVerifiedPrivateDir(
   return captureVerifiedDirectory(resolved);
 }
 
-function demoEmail(id: string, role: 'teacher' | 'student') {
-  const hash = createHash('sha256').update(id).digest('hex').slice(0, 20);
-  return 'qa-fleet+class-demo-' + hash + '-' + role + '@tuturuuu.com';
+const digest = (value: string, length: number) =>
+  createHash('sha256')
+    .update(value.toLowerCase())
+    .digest('hex')
+    .slice(0, length);
+
+/**
+ * The run label the provisioner stamps on a class demo teacher and every
+ * learner issued into that teacher's class.
+ */
+function demoCohort(teacherId: string) {
+  return 'class-demo-' + digest(teacherId, 20);
+}
+
+function demoEmail(run: Pick<DemoRun, 'teacher' | 'student'>, role: Role) {
+  const cohort = demoCohort(run.teacher);
+  return role === 'teacher'
+    ? 'qa-fleet+' + cohort + '-teacher@tuturuuu.com'
+    : 'qa-fleet+' +
+        cohort +
+        '-' +
+        digest(run.student, 12) +
+        '-student@tuturuuu.com';
 }
 
 function demoTtl(value: string | undefined) {
@@ -192,11 +213,34 @@ const lookupSchema = (userId: string) =>
     isTest: z.literal(true),
     createdByRequestId: z.literal(userId),
     identity: z.object({ email: z.email(), expiresAt: z.iso.datetime() }),
+    user: z.object({
+      userId: z.literal(userId),
+      email: z.email(),
+      runLabel: z.string(),
+    }),
     state: z.object({
       disabled: z.boolean().optional(),
       revoked: z.boolean().optional(),
     }),
   });
+
+/**
+ * True when the server's readback places this account in the run's cohort:
+ * the run label the server derives for it is the cohort of the run's teacher,
+ * and its address is this run's address for the role.
+ */
+function lookupMatchesRun(
+  lookup: z.infer<ReturnType<typeof lookupSchema>>,
+  run: DemoRun,
+  role: Role
+) {
+  const email = demoEmail(run, role);
+  return (
+    lookup.user.runLabel === demoCohort(run.teacher) &&
+    lookup.user.email === email &&
+    lookup.identity.email === email
+  );
+}
 
 async function readRun(anchor: VerifiedDirectory): Promise<DemoRun> {
   return demoRun.parse(
@@ -254,7 +298,8 @@ async function provision(
         receipt.userId !== userId ||
         receipt.createdByRequestId !== userId ||
         user.userId !== userId ||
-        user.email !== demoEmail(userId, role) ||
+        user.email !== demoEmail(ids, role) ||
+        user.runLabel !== demoCohort(ids.teacher) ||
         user.role !== role ||
         Date.parse(user.expiresAt) > sentAt + ttlSeconds * 1000 + 15000
       )
@@ -289,7 +334,7 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
   for (const role of ['teacher', 'student'] as const) {
     const userId = run[role];
     const metadata = lookupSchema(userId).parse(await admin('GET', userId));
-    if (metadata.identity.email !== demoEmail(userId, role))
+    if (!lookupMatchesRun(metadata, run, role))
       throw new Error('Demo identity mismatch.');
     users.push({
       userId,
@@ -306,8 +351,9 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
 
 /**
  * Revokes each account independently: one account's missing storage file or
- * failed check never stops the other. An account is deleted only after its
- * lookup positively matches this run. A failed or unverifiable lookup reports
+ * failed check never stops the other. An account is deleted only after the
+ * server's lookup places it in this run's cohort (the run label the server
+ * derives from the run's teacher) at this run's address. A failed or unverifiable lookup reports
  * the account as `unverified` and sends no DELETE. The DELETE itself is
  * permanent and idempotent, and a moderation ban also reads as `disabled`.
  */
@@ -348,7 +394,7 @@ async function revokeRun(
       complete = false;
       continue;
     }
-    if (metadata.data.identity.email !== demoEmail(userId, role)) {
+    if (!lookupMatchesRun(metadata.data, run, role)) {
       result.lookup = 'mismatch';
       complete = false;
       continue;

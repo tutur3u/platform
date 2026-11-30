@@ -231,7 +231,10 @@ it.each([false, true])(
 
 it('provisions a private class cohort, lists it, and verifies session refusal on revoke', async () => {
   const out = await mkdtemp(join(tmpdir(), 'ttr-upskii-demo-'));
-  const identities = new Map<string, { email: string; disabled: boolean }>();
+  const identities = new Map<
+    string,
+    { email: string; runLabel: string; disabled: boolean }
+  >();
   const expiresAt = new Date(now + 14400_000).toISOString();
   let teacherId: string | undefined;
   let seeded = false;
@@ -268,11 +271,19 @@ it('provisions a private class cohort, lists it, and verifies session refusal on
             expect(seeded).toBe(true);
             expect(parent).toBe(teacherId);
           }
-          const runLabel =
-            'class-demo-' +
-            createHash('sha256').update(requestId).digest('hex').slice(0, 20);
-          const email = 'qa-fleet+' + runLabel + '-' + role + '@tuturuuu.com';
-          identities.set(requestId, { email, disabled: false });
+          // Upskii stamps the teacher's cohort on the learner it issues.
+          const hex = (value: string, length: number) =>
+            createHash('sha256').update(value).digest('hex').slice(0, length);
+          const runLabel = 'class-demo-' + hex(teacherId, 20);
+          const email =
+            role === 'teacher'
+              ? 'qa-fleet+' + runLabel + '-teacher@tuturuuu.com'
+              : 'qa-fleet+' +
+                runLabel +
+                '-' +
+                hex(requestId, 12) +
+                '-student@tuturuuu.com';
+          identities.set(requestId, { email, runLabel, disabled: false });
           return Response.json(
             {
               userId: requestId,
@@ -302,6 +313,7 @@ it('provisions a private class cohort, lists it, and verifies session refusal on
           createdByRequestId: id,
           isTest: true,
           identity: { email: user.email, expiresAt },
+          user: { userId: id, email: user.email, runLabel: user.runLabel },
           state: { disabled: user.disabled },
         });
       }
