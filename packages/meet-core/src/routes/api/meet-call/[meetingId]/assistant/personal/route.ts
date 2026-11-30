@@ -135,29 +135,33 @@ export async function POST(
   const timing = createAssistantTiming('private');
   const admittedStarted = performance.now();
   const { meetingId } = await params;
-  return streamAssistantResponse(request, async (stream) => {
-    const run = async (access: SignedInMeetCallAccess) => {
-      timing.record('admission', performance.now() - admittedStarted);
-      const stage: Stage = { name: 'request' };
+  return streamAssistantResponse(
+    request,
+    async (stream) => {
+      const run = async (access: SignedInMeetCallAccess) => {
+        timing.record('admission', performance.now() - admittedStarted);
+        const stage: Stage = { name: 'request' };
+        try {
+          return await answerPrivateMira(
+            request,
+            meetingId,
+            access,
+            stage,
+            timing,
+            stream
+          );
+        } catch (error) {
+          throw privateMiraFailure(error, stage);
+        }
+      };
       try {
-        return await answerPrivateMira(
-          request,
-          meetingId,
-          access,
-          stage,
-          timing,
-          stream
-        );
-      } catch (error) {
-        throw privateMiraFailure(error, stage);
+        return await roomRoute(request, meetingId, run, { aiRefusals: true });
+      } finally {
+        timing.finish();
       }
-    };
-    try {
-      return await roomRoute(request, meetingId, run, { aiRefusals: true });
-    } finally {
-      timing.finish();
-    }
-  });
+    },
+    'private'
+  );
 }
 
 async function answerPrivateMira(

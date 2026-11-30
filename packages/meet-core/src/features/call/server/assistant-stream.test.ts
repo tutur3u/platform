@@ -17,15 +17,19 @@ it('returns the original refusal if admission fails before opening the stream', 
 });
 
 it('retracts released text and withholds private reasoning on terminal refusal', async () => {
-  const response = await streamAssistantResponse(request(), async (stream) => {
-    stream?.open();
-    stream?.emit({ type: 'token_delta', delta: 'Rated segment' });
-    stream?.emit({ type: 'reasoning_summary', summary: 'Private reasoning' });
-    return Response.json(
-      { code: 'MIRA_PRIVATE_CONTENT_FILTERED' },
-      { status: 422 }
-    );
-  });
+  const response = await streamAssistantResponse(
+    request(),
+    async (stream) => {
+      stream?.open();
+      stream?.emit({ type: 'token_delta', delta: 'Rated segment' });
+      stream?.emit({ type: 'reasoning_summary', summary: 'Private reasoning' });
+      return Response.json(
+        { code: 'MIRA_PRIVATE_CONTENT_FILTERED' },
+        { status: 422 }
+      );
+    },
+    'private'
+  );
   expect(
     (await response.text())
       .trim()
@@ -62,4 +66,19 @@ it('aborts provider work when a requester cancels the response', async () => {
   });
   await response.body?.cancel('disconnected');
   await expect(cancelled).resolves.toBe('disconnected');
+});
+
+it('suppresses reasoning from any room progress producer', async () => {
+  const response = await streamAssistantResponse(request(), async (stream) => {
+    stream?.open();
+    stream?.emit({ type: 'reasoning_summary', summary: 'Requester context' });
+    return Response.json({ ok: true });
+  });
+  expect(await response.text()).toBe(
+    JSON.stringify({
+      type: 'completion',
+      status: 200,
+      payload: { ok: true },
+    }) + '\n'
+  );
 });

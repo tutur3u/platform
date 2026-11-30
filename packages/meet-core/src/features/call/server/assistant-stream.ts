@@ -8,7 +8,8 @@ export type AssistantStream = {
 
 export function streamAssistantResponse(
   request: Request,
-  run: (stream?: AssistantStream) => Promise<Response>
+  run: (stream?: AssistantStream) => Promise<Response>,
+  audience: 'room' | 'private' = 'room'
 ) {
   if (!request.headers.get('accept')?.includes('application/x-ndjson'))
     return run();
@@ -54,7 +55,7 @@ export function streamAssistantResponse(
       },
       emit(event) {
         if (!opened) return;
-        if (event.type === 'reasoning_summary')
+        if (audience === 'private' && event.type === 'reasoning_summary')
           summary = (summary + event.summary).slice(0, 2000);
         if (event.type === 'token_delta') {
           deliveredText = true;
