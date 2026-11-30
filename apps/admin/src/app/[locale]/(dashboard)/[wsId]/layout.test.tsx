@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     cookies: vi.fn(),
+    canGrantAiCredits: vi.fn(),
     getNavigationLinks: vi.fn(),
     getPendingWorkspaceInvitation: vi.fn(),
     getPermissions: vi.fn(),
@@ -113,6 +114,10 @@ vi.mock('../../user-nav', () => ({
   UserNav: () => <div data-testid="user-nav" />,
 }));
 
+vi.mock('@/lib/ai-credit-grants/server', () => ({
+  canGrantAiCredits: mocks.canGrantAiCredits,
+}));
+
 vi.mock('./navigation', () => ({
   getNavigationLinks: mocks.getNavigationLinks,
 }));
@@ -161,6 +166,7 @@ describe('Infrastructure dashboard layout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
+    mocks.canGrantAiCredits.mockResolvedValue(true);
     mocks.cookies.mockResolvedValue({ get: vi.fn() });
     mocks.getNavigationLinks.mockResolvedValue([
       { href: '/internal', title: 'Overview' },
@@ -247,12 +253,27 @@ describe('Infrastructure dashboard layout', () => {
       );
       expect(screen.getByText('dashboard child')).toBeInTheDocument();
       expect(mocks.getNavigationLinks).toHaveBeenCalledWith({
+        canGrantAiCredits: true,
         canManageInternalAccounts: true,
         canManageMeetEventRooms: true,
         canOperateMira: true,
         canViewCosts: true,
         personalOrWsId: 'internal',
       });
+      // The nav link uses the page's own stored root-MEMBER predicate.
+      expect(mocks.canGrantAiCredits).toHaveBeenCalledWith(
+        actorId,
+        expect.objectContaining({ containsPermission: expect.any(Function) })
+      );
     }
   );
+
+  it('hides AI credit grants when the stored root MEMBER check fails', async () => {
+    mocks.canGrantAiCredits.mockResolvedValue(false);
+    await renderLayout();
+
+    expect(mocks.getNavigationLinks).toHaveBeenCalledWith(
+      expect.objectContaining({ canGrantAiCredits: false })
+    );
+  });
 });

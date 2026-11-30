@@ -1,14 +1,16 @@
 'use client';
 import { mountedFetch } from '@/lib/mounted-api';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent } from '@tuturuuu/ui/card';
 import { Input } from '@tuturuuu/ui/input';
-import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { BalanceBonusEditor } from './balance-bonus-editor';
+import type { BonusAttempt } from './balance-bonus-request';
+import { useBalanceBonus } from './use-balance-bonus';
 
 interface EnrichedBalance {
   id: string;
@@ -53,12 +55,12 @@ type ScopeFilter = 'all' | 'user' | 'workspace';
 
 export default function BalancesTab() {
   const t = useTranslations('ai-credits-admin');
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
-  const [bonusBalanceId, setBonusBalanceId] = useState<string | null>(null);
-  const [bonusAmount, setBonusAmount] = useState('');
+  // Attempts live here, above the rows, so filters and paging cannot drop
+  // a request id; they are locked while a write is in flight.
+  const bonus = useBalanceBonus();
 
   const { data, isLoading } = useQuery<BalancesResponse>({
     queryKey: [
@@ -77,33 +79,6 @@ export default function BalancesTab() {
       if (!res.ok) throw new Error('Failed to fetch balances');
       return res.json();
     },
-  });
-
-  const bonusMutation = useMutation({
-    mutationFn: async ({
-      balance_id,
-      amount,
-    }: {
-      balance_id: string;
-      amount: number;
-    }) => {
-      const res = await mountedFetch('/api/v1/admin/ai-credits/balances', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ balance_id, amount }),
-      });
-      if (!res.ok) throw new Error('Failed to add bonus');
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['admin', 'ai-credits', 'balances'],
-      });
-      toast.success(t('bonus_added'));
-      setBonusBalanceId(null);
-      setBonusAmount('');
-    },
-    onError: () => toast.error(t('update_failed')),
   });
 
   const balances = data?.data ?? [];
@@ -139,6 +114,7 @@ export default function BalancesTab() {
             <Input
               placeholder={String(t('search_by_id'))}
               value={search}
+              disabled={bonus.busy}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
@@ -152,6 +128,7 @@ export default function BalancesTab() {
                   variant={scopeFilter === scope ? 'default' : 'outline'}
                   size="sm"
                   className="rounded-full"
+                  disabled={bonus.busy}
                   onClick={() => {
                     setScopeFilter(scope);
                     setPage(1);
@@ -185,21 +162,20 @@ export default function BalancesTab() {
                     <BalanceRow
                       key={balance.id}
                       balance={balance}
-                      isBonusActive={bonusBalanceId === balance.id}
-                      bonusAmount={bonusAmount}
-                      onBonusAmountChange={setBonusAmount}
-                      onActivateBonus={() => setBonusBalanceId(balance.id)}
-                      onCancelBonus={() => {
-                        setBonusBalanceId(null);
-                        setBonusAmount('');
-                      }}
-                      onSubmitBonus={() =>
-                        bonusMutation.mutate({
-                          balance_id: balance.id,
-                          amount: Number(bonusAmount),
-                        })
+                      attempt={
+                        bonus.state.active === balance.id
+                          ? bonus.state.attempts[balance.id]
+                          : undefined
                       }
-                      isPending={bonusMutation.isPending}
+                      bonusBusy={bonus.busy}
+                      onActivateBonus={() =>
+                        bonus.dispatch({ type: 'open', balanceId: balance.id })
+                      }
+                      onBonusAmountChange={(amount) =>
+                        bonus.dispatch({ type: 'edit', amount })
+                      }
+                      onSubmitBonus={bonus.submit}
+                      onCloseBonus={() => bonus.dispatch({ type: 'close' })}
                       t={t}
                     />
                   ))}
@@ -213,7 +189,7 @@ export default function BalancesTab() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={page <= 1}
+                disabled={page <= 1 || bonus.busy}
                 onClick={() => setPage((p) => p - 1)}
               >
                 {t('previous')}
@@ -224,7 +200,7 @@ export default function BalancesTab() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={page >= totalPages}
+                disabled={page >= totalPages || bonus.busy}
                 onClick={() => setPage((p) => p + 1)}
               >
                 {t('next')}
@@ -239,23 +215,23 @@ export default function BalancesTab() {
 
 function BalanceRow({
   balance,
-  isBonusActive,
-  bonusAmount,
-  onBonusAmountChange,
+  attempt,
+  bonusBusy,
   onActivateBonus,
-  onCancelBonus,
+  onBonusAmountChange,
   onSubmitBonus,
-  isPending,
+  onCloseBonus,
   t,
 }: {
   balance: EnrichedBalance;
-  isBonusActive: boolean;
-  bonusAmount: string;
-  onBonusAmountChange: (v: string) => void;
-  onActivateBonus: () => void;
-  onCancelBonus: () => void;
+  /** This row's open bonus attempt, owned by the tab. */
+  attempt: BonusAttempt | undefined;
+  /** A bonus write is in flight; nothing may switch until it settles. */
+  bonusBusy: boolean;
+  onBonusAmountChange: (amount: string) => void;
   onSubmitBonus: () => void;
-  isPending: boolean;
+  onActivateBonus: () => void;
+  onCloseBonus: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
   const total = Number(balance.total_allocated) + Number(balance.bonus_credits);
@@ -319,29 +295,21 @@ function BalanceRow({
           </div>
         </div>
         <div className="flex-shrink-0">
-          {isBonusActive ? (
-            <div className="flex items-center gap-1">
-              <Input
-                type="number"
-                value={bonusAmount}
-                onChange={(e) => onBonusAmountChange(e.target.value)}
-                placeholder={String(t('bonus_amount_placeholder'))}
-                className="h-8 w-24"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!bonusAmount || Number(bonusAmount) <= 0 || isPending}
-                onClick={onSubmitBonus}
-              >
-                {t('add')}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={onCancelBonus}>
-                {t('cancel')}
-              </Button>
-            </div>
+          {attempt ? (
+            <BalanceBonusEditor
+              attempt={attempt}
+              busy={bonusBusy}
+              onAmountChange={onBonusAmountChange}
+              onSubmit={onSubmitBonus}
+              onClose={onCloseBonus}
+            />
           ) : (
-            <Button size="sm" variant="outline" onClick={onActivateBonus}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={bonusBusy}
+              onClick={onActivateBonus}
+            >
               {t('add_bonus')}
             </Button>
           )}

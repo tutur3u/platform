@@ -25,6 +25,7 @@ import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
 import NavbarActions from '../../navbar-actions';
 import { UserNav } from '../../user-nav';
+import { canGrantAiCredits } from '@/lib/ai-credit-grants/server';
 import { getNavigationLinks } from './navigation';
 import { Structure } from './structure';
 
@@ -109,6 +110,7 @@ export default async function Layout({ children, params }: LayoutProps) {
           }
           defaultCollapsed={defaultCollapsed}
           links={await getNavigationLinks({
+            canGrantAiCredits: await canGrantAiCredits(user.id, permissions),
             canManageInternalAccounts: permissions.containsPermission(
               'manage_internal_accounts' as PermissionId
             ),

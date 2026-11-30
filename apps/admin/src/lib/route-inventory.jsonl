@@ -18,6 +18,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/changelog/new/page.tsx","path":"/[wsId]/changelog/new","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/changelog/page.tsx","path":"/[wsId]/changelog","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/costs/page.tsx","path":"/[wsId]/costs","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/credits/page.tsx","path":"/[wsId]/credits","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/cron/whitelist/domains/page.tsx","path":"/[wsId]/cron/whitelist/domains","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/deployments/page.tsx","path":"/[wsId]/deployments","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/desktop-deployment/page.tsx","path":"/[wsId]/desktop-deployment","methods":[{"method":"GET","classification":"ADMIN"}]}

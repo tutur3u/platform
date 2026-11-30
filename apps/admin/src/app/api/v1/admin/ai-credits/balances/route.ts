@@ -2,6 +2,15 @@ import { MAX_SEARCH_LENGTH } from '@tuturuuu/utils/constants';
 import type { NextRequest } from 'next/server';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { getAiCreditGrantLimits } from '@/lib/ai-credit-grants/config';
+import {
+  authorizeAiCreditGrantRequest,
+  privateTransport,
+} from '@/lib/ai-credit-grants/server';
+import {
+  type AiCreditGrantErrorCode,
+  grantWorkspaceAiCredits,
+} from '@/lib/ai-credit-grants/service';
 import { authorizeAiCreditsAdminRequest } from '../access';
 
 export async function GET(req: NextRequest) {
@@ -132,18 +141,42 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/**
+ * request_id is the idempotency key: a retry with the same id and payload
+ * replays the recorded grant instead of adding credits again.
+ */
 const bonusSchema = z.object({
   balance_id: z.guid(),
-  amount: z.number().positive(),
+  /**
+   * The amount as a decimal string ("12.5"), validated lexically so no
+   * precision is lost to JSON number parsing.
+   */
+  amount: z.string().max(32),
   reason: z.string().max(MAX_SEARCH_LENGTH).optional(),
+  request_id: z.guid(),
+  confirm_large: z.boolean().optional(),
 });
+
+const GRANT_ERROR_STATUS: Record<AiCreditGrantErrorCode, number> = {
+  invalid: 400,
+  over_cap: 400,
+  confirmation_required: 400,
+  free_tier: 409,
+  paid_member: 409,
+  not_member: 404,
+  forbidden: 403,
+  not_found: 404,
+  conflict: 409,
+  unavailable: 503,
+  failed: 500,
+};
 
 export async function POST(req: Request) {
   try {
-    const auth = await authorizeAiCreditsAdminRequest('manage_workspace_roles');
+    const auth = await authorizeAiCreditGrantRequest();
     if (!auth.ok) return auth.response;
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const parsed = bonusSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -152,44 +185,33 @@ export async function POST(req: Request) {
       );
     }
 
-    const { sbAdmin } = auth;
+    const reason = parsed.data.reason?.trim();
+    const result = await grantWorkspaceAiCredits({
+      transport: privateTransport(auth.sbAdmin),
+      actorId: auth.user.id,
+      balanceId: parsed.data.balance_id,
+      limits: getAiCreditGrantLimits(),
+      input: {
+        requestId: parsed.data.request_id,
+        // The exact balance is the target; the database resolves its scope.
+        wsId: null,
+        amount: parsed.data.amount,
+        reason: reason && reason.length >= 3 ? reason : 'Admin bonus',
+        confirmLarge: parsed.data.confirm_large,
+      },
+    });
 
-    // Read current balance, then increment
-    const { data: current } = await sbAdmin
-      .from('workspace_ai_credit_balances')
-      .select('bonus_credits, ws_id, user_id')
-      .eq('id', parsed.data.balance_id)
-      .single();
-
-    if (!current) {
-      return NextResponse.json({ error: 'Balance not found' }, { status: 404 });
-    }
-
-    const newBonus = Number(current.bonus_credits ?? 0) + parsed.data.amount;
-
-    const { error: updateError } = await sbAdmin
-      .from('workspace_ai_credit_balances')
-      .update({ bonus_credits: newBonus, updated_at: new Date().toISOString() })
-      .eq('id', parsed.data.balance_id);
-
-    if (updateError) {
+    if (result.status === 'error') {
       return NextResponse.json(
-        { error: 'Failed to add bonus credits' },
-        { status: 500 }
+        { error: 'Failed to add bonus credits', code: result.code },
+        { status: GRANT_ERROR_STATUS[result.code] }
       );
     }
 
-    // Insert bonus transaction
-    await sbAdmin.from('ai_credit_transactions').insert({
-      ws_id: current.ws_id,
-      user_id: current.user_id,
-      balance_id: parsed.data.balance_id,
-      transaction_type: 'bonus',
-      amount: parsed.data.amount,
-      metadata: { reason: parsed.data.reason ?? 'Admin bonus' },
+    return NextResponse.json({
+      success: true,
+      bonusAdded: result.grant.amount,
     });
-
-    return NextResponse.json({ success: true, bonusAdded: parsed.data.amount });
   } catch (error) {
     console.error('Error in balances POST:', error);
     return NextResponse.json(

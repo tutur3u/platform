@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarClock,
   Clock,
+  Coins,
   Cpu,
   Database,
   ExternalLink,
@@ -63,6 +64,7 @@ function href(wsId: string, path = '') {
 }
 
 function getTopLevelNavigation({
+  canGrantAiCredits,
   canManageInternalAccounts,
   canManageMeetEventRooms,
   canOperateMira,
@@ -70,6 +72,7 @@ function getTopLevelNavigation({
   t,
   wsId,
 }: {
+  canGrantAiCredits: boolean;
   canManageInternalAccounts: boolean;
   canManageMeetEventRooms: boolean;
   canOperateMira: boolean;
@@ -350,6 +353,16 @@ function getTopLevelNavigation({
           icon: icon(Zap),
           title: t('infrastructure-tabs.ai_credits'),
         },
+        // Credit grants need root membership plus manage_workspace_roles.
+        ...(canGrantAiCredits
+          ? [
+              {
+                href: href(wsId, '/credits'),
+                icon: icon(Coins),
+                title: t('infrastructure-tabs.ai_credit_grants'),
+              },
+            ]
+          : []),
         {
           href: href(wsId, '/ai/studio'),
           icon: icon(Settings),
@@ -499,12 +512,14 @@ function getTopLevelNavigation({
 }
 
 export async function getNavigationLinks({
+  canGrantAiCredits = false,
   canManageInternalAccounts = false,
   canManageMeetEventRooms = false,
   canOperateMira = false,
   canViewCosts = false,
   personalOrWsId,
 }: {
+  canGrantAiCredits?: boolean;
   canManageInternalAccounts?: boolean;
   canManageMeetEventRooms?: boolean;
   canOperateMira?: boolean;
@@ -513,6 +528,7 @@ export async function getNavigationLinks({
 }): Promise<(NavLink | null)[]> {
   const t = await getTranslations();
   return getTopLevelNavigation({
+    canGrantAiCredits,
     canManageInternalAccounts,
     canManageMeetEventRooms,
     canOperateMira,

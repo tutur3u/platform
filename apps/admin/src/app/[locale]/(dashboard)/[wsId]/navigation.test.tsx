@@ -62,6 +62,26 @@ describe('Infrastructure navigation', () => {
     expect(await hrefs(true)).toContain('/internal/meet/event-rooms');
   });
 
+  it('shows AI credit grants only to operators who can grant', async () => {
+    const { getNavigationLinks } = await import('./navigation');
+    const links = async (canGrantAiCredits: boolean) =>
+      flattenLinks(
+        await getNavigationLinks({
+          canGrantAiCredits,
+          personalOrWsId: 'internal',
+        })
+      );
+
+    const hrefs = (await links(true)).map((link) => link.href);
+    expect(hrefs).toContain('/internal/credits');
+    expect(hrefs.indexOf('/internal/credits')).toBe(
+      hrefs.indexOf('/internal/ai-credits') + 1
+    );
+    expect((await links(false)).map((link) => link.href)).not.toContain(
+      '/internal/credits'
+    );
+  });
+
   it('returns the expected full top-level operator groups', async () => {
     const { getNavigationLinks } = await import('./navigation');
 
