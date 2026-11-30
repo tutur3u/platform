@@ -1502,11 +1502,11 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "2d799b9f15bd538b9a1ba3ad03e8efd7d55788818a972d306cb01da0af924be6",
+      "digest": "7f8ddf0459ebda2fb4e893db43ed1cfb23e0dd91e0ddfb204d5fa19c3b2c7c49",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
-        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
+        "decision": "https://github.com/tutur3u/platform/commit/751453327315cb06d53b449b926bd036ddf13b20",
+        "reason": "Meet Realtime enables event rooms and live Upskii assessments with the Web policy origin. Only plain vars change; tool usage and publication paths are unchanged."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {
