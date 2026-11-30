@@ -12,6 +12,7 @@ import {
   receivesMeetManagerMessage,
   receivesMeetToolFrame,
 } from './permissions';
+import { meetRoomAdminFlag, withMeetRoomAdmin } from './room-admins';
 import type { RoomBudget } from './room-budget';
 import type { RoomFormsState } from './room-forms';
 import { hasMeetMediaContextConflict } from './room-media-role';
@@ -91,6 +92,8 @@ export interface MeetRoomSnapshot
   usage?: RoomUsage;
   mediaQuality?: import('./room-media-quality').RoomMediaQuality;
   approved?: Record<string, MeetApprovedParticipant>;
+  /** Room admins the meeting creator assigned, by account (else device) id. */
+  roomAdmins?: string[];
   settings?: MeetRoomSettings;
   /** Presets a host changed in this room; workspace defaults skip them. */
   settingsOverrides?: import('./room-defaults-schema').MeetWorkspaceRoomDefaultKey[];
@@ -202,6 +205,7 @@ export function createMeetPresence(
     ...(canMeetRealtimeManageParticipants(token) && token.role !== 'host'
       ? { canManageParticipants: true }
       : {}),
+    ...meetRoomAdminFlag(token),
     ...(token.guest ? { guest: true as const } : {}),
     ...(isMeetExternalParticipant(token) ? { external: true as const } : {}),
     accountId: token.accountId,
@@ -430,7 +434,8 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
     socket.deserializeAttachment() as MeetRoomSocketAttachment | null;
   const tokenOf = (socket: Socket) => {
     const token = attachmentOf(socket)?.token;
-    return token && !hasMeetMediaContextConflict(read(), token) ? token : null;
+    if (!token || hasMeetMediaContextConflict(read(), token)) return null;
+    return withMeetRoomAdmin(read(), token);
   };
   // Outside viewers absent from a frame share one projected wire per frame.
   const viewerWires = new WeakMap<

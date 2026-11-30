@@ -1,6 +1,10 @@
 import type { LiveQaCommand } from '../tools/live-activities/qa/qa-store';
 import { useEffect } from 'react';
-import { type CallState, localMediaLocks } from './call-state';
+import {
+  type CallState,
+  localMediaLockExemptions,
+  localMediaLocks,
+} from './call-state';
 import type {
   MeetMediaState,
   MeetNavigationMode,
@@ -284,6 +288,8 @@ export function createRoomActions(
       signaling.current?.send({ type: 'participant.remove', userId }),
     promoteParticipant: (userId: string) =>
       signaling.current?.send({ type: 'participant.promote', userId }),
+    setRoomAdmin: (userId: string, admin: boolean) =>
+      signaling.current?.send({ type: 'participant.roomAdmin', userId, admin }),
     forgetParticipant: (userId: string) =>
       signaling.current?.send({ type: 'admission.forget', userId }),
     shareNotes: (shareNotes: boolean) =>
@@ -371,6 +377,8 @@ type RoomControls = {
   isHost: boolean;
   classViewersAvailable?: boolean;
   locked: { audio: boolean; video: boolean; screen: boolean };
+  /** Locks that are on but do not apply to this host or admin. */
+  exempt?: { audio: boolean; video: boolean; screen: boolean };
   bulkAdmission?: { admitted: number; denied: number; remaining: number };
 };
 
@@ -406,6 +414,7 @@ export function useRoomControlBridge(
   state: CallState
 ) {
   const locks = localMediaLocks(state);
+  const exempt = localMediaLockExemptions(state);
   useEffect(() => {
     if (state.admission !== 'admitted' || state.ended) return;
     syncRoomControls({
@@ -418,6 +427,11 @@ export function useRoomControlBridge(
         audio: locks.audio,
         video: locks.video,
         screen: locks.screen,
+      },
+      exempt: {
+        audio: exempt.audio,
+        video: exempt.video,
+        screen: exempt.screen,
       },
       bulkAdmission: state.bulkAdmission,
     });
@@ -434,6 +448,9 @@ export function useRoomControlBridge(
     locks.audio,
     locks.video,
     locks.screen,
+    exempt.audio,
+    exempt.video,
+    exempt.screen,
   ]);
 
   return locks;

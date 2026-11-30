@@ -185,6 +185,8 @@ export const meetRealtimePresenceSchema = z.object({
   activeActivityId: meetActiveActivityIdSchema.optional(),
   followingUserId: z.string().uuid().optional(),
   canManageParticipants: z.boolean().optional(),
+  /** A room admin who is not the host; see `isMeetRoomAdmin`. */
+  roomAdmin: z.literal(true).optional(),
   miraPrivate: z.boolean().optional(),
   assistantAudio: meetAssistantAudioSchema.optional(),
   accountId: z.uuid().optional(),
@@ -209,6 +211,7 @@ export type MeetRealtimePresence = z.infer<typeof meetRealtimePresenceSchema>;
 
 export const meetRealtimeWaitingParticipantSchema = z.object({
   canManageParticipants: z.boolean().optional(),
+  roomAdmin: z.literal(true).optional(),
   accountId: z.uuid().optional(),
   guest: z.literal(true).optional(),
   /** Signed in with a Tuturuuu account but not a member of the workspace. */

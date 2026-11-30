@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import { retainRoomChat } from './chat-retention';
-import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { RoomChatMessage, RoomServiceState } from './room-service';
 
@@ -79,7 +79,7 @@ export function canAcceptMiraRoom(
     !state.ended &&
     token.guest !== true &&
     token.participantKind !== 'guest' &&
-    (token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE)) &&
+    isMeetRoomAdmin(token) &&
     !!presenceOf(state, accountId)
   );
 }

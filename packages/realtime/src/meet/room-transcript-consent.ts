@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
-import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { isMeetRoomAdmin } from './room-admins';
 import { isMiraNoticeStale } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
 import {
@@ -181,7 +181,7 @@ function view(
       !!token &&
       token.guest !== true &&
       token.participantKind !== 'guest' &&
-      (token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE)),
+      isMeetRoomAdmin(token),
     version: MEET_TRANSCRIPT_NOTICE_VERSION,
     choice:
       own?.version === MEET_TRANSCRIPT_NOTICE_VERSION &&

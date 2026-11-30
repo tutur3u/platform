@@ -43,6 +43,7 @@ import {
   resolveMeetRoomMediaRole,
 } from './room-media-role';
 import { retireIdlePublication } from './room-idle';
+import { applyRoomAdminCommand } from './room-admin-command';
 import { denied, outcome } from './room-outcome';
 import { applyRecording } from './room-recording';
 import { applyParticipantRename } from './room-rename';
@@ -171,6 +172,8 @@ function dispatchMeetRoomCommand(
   switch (message.type) {
     case 'participant.promote':
       return promoteMeetViewer(state, token, message.userId, message.requestId);
+    case 'participant.roomAdmin':
+      return applyRoomAdminCommand(state, token, message, now);
     case 'participant.rename':
       return applyParticipantRename(state, message, token, classFeatures);
     case 'assistant.preferences': {

@@ -434,3 +434,11 @@ export {
   RENAME_RATE_LIMITED,
 } from './room-rename';
 export { MEET_EXTERNAL_CLASS_SCOPE } from './external-class-room';
+export {
+  isMeetRoomAdmin,
+  MEET_ROOM_ADMIN_LIMIT,
+  meetRoomAdminFlag,
+  meetRoomAdminKey,
+  withMeetRoomAdmin,
+} from './room-admins';
+export { applyRoomAdminCommand } from './room-admin-command';

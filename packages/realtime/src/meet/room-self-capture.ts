@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { MeetAiGateEnv } from './ai-workspace-gate';
-import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { isMeetRoomAdmin } from './room-admins';
 import { isMeetAiPerSpeakerEnabled } from './per-speaker-gate';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
@@ -87,7 +87,7 @@ type Command = z.infer<typeof command>;
 const isManager = (token: MeetRealtimeTokenPayload) =>
   token.guest !== true &&
   token.participantKind !== 'guest' &&
-  (token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE));
+  isMeetRoomAdmin(token);
 
 /** A legacy or self_v1 session is running or draining. */
 function modeLocked(state: RoomServiceState, now: number) {

@@ -61,7 +61,7 @@ export async function POST(
     const eventRoom = resolved.eventRoom;
     const eventGuest = resolved.guest && Boolean(resolved.eventExpiresAt);
     const deviceId = eventGuest ? undefined : requestedDeviceId;
-    const classRole = await resolveMeetClassRole(resolved);
+    const classRole = await resolveMeetClassRole(resolved, { mint: true });
     // Both plan lookups run together; the participant's is bounded.
     const [maxRoomDurationSeconds, streamTier] = await Promise.all([
       eventRoom ? undefined : getHostMeetingDurationSeconds(meeting.creator_id),

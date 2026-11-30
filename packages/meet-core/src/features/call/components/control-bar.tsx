@@ -181,6 +181,9 @@ export function ControlBar({
     noRoomControls
   );
   const locked = mediaLocks ?? controls?.locked;
+  const exempt = controls?.exempt;
+  const exemptNote = (kind: 'audio' | 'video' | 'screen') =>
+    exempt?.[kind] && !locked?.[kind] ? labels('media_lock_exempt') : undefined;
   const hub = activities ?? tools;
   const peopleStart = useRef<HTMLButtonElement>(null);
   const peopleEnd = useRef<HTMLButtonElement>(null);
@@ -201,6 +204,7 @@ export function ControlBar({
       busy={busyDevices?.screen}
       icon={MonitorUp}
       locked={locked?.screen}
+      note={exemptNote('screen')}
       label={
         locked?.screen
           ? viewer
@@ -253,6 +257,7 @@ export function ControlBar({
               busy={busyDevices?.microphone}
               icon={micOn ? Mic : MicOff}
               locked={locked?.audio}
+              note={exemptNote('audio')}
               label={
                 locked?.audio
                   ? viewer
@@ -269,6 +274,7 @@ export function ControlBar({
               busy={busyDevices?.camera}
               icon={cameraOn ? Video : VideoOff}
               locked={locked?.video}
+              note={exemptNote('video')}
               label={
                 locked?.video
                   ? viewer

@@ -14,6 +14,7 @@ import {
   clampMeetMedia,
   meetNonClassMedia,
 } from './permissions';
+import { meetRoomAdminFlag } from './room-admins';
 import type {
   MeetRealtimePresence,
   MeetRealtimeTokenPayload,
@@ -176,6 +177,7 @@ export function admitOrHold(
           ...(canMeetRealtimeManageParticipants(token)
             ? { canManageParticipants: true }
             : {}),
+          ...meetRoomAdminFlag(token),
           ...(token.guest ? { guest: true as const } : {}),
           ...(isMeetExternalParticipant(token)
             ? { external: true as const }
@@ -386,6 +388,7 @@ function decideParticipant(
     pending.participantKind ?? (pending.guest ? 'guest' : 'member');
   const person: MeetRealtimePresence = {
     ...(pending.canManageParticipants ? { canManageParticipants: true } : {}),
+    ...(pending.roomAdmin ? { roomAdmin: true as const } : {}),
     ...(pending.guest ? { guest: true as const } : {}),
     ...(pending.external ? { external: true as const } : {}),
     accountId: pending.accountId,

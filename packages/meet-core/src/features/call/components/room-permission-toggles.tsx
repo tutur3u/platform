@@ -33,32 +33,36 @@ export function RoomPermissionToggles({
       change: isHost && onSettingsChange,
     },
   ] as const;
+  const visible = entries.filter(({ change }) => !!change);
+  const lastLock = visible.filter(({ key }) => key !== 'skipLobby').at(-1)?.key;
   return (
     <>
-      {entries
-        .filter(({ change }) => !!change)
-        .map(({ key, label }) => (
-          <SettingsField
-            key={key}
-            label={labels(label)}
-            description={
-              key === 'skipLobby' ? labels('skip_lobby_hint') : undefined
-            }
-            layout="compact"
-          >
-            {(field) => (
-              <Switch
-                {...field}
-                checked={settings?.[key] ?? false}
-                onCheckedChange={(value) => {
-                  if (key === 'camerasLocked' && onCamerasLockedChange)
-                    onCamerasLockedChange(value);
-                  else onSettingsChange?.({ [key]: value });
-                }}
-              />
-            )}
-          </SettingsField>
-        ))}
+      {visible.map(({ key, label }) => (
+        <SettingsField
+          key={key}
+          label={labels(label)}
+          description={
+            key === 'skipLobby'
+              ? labels('skip_lobby_hint')
+              : key === lastLock
+                ? labels('media_locks_exempt_hint')
+                : undefined
+          }
+          layout="compact"
+        >
+          {(field) => (
+            <Switch
+              {...field}
+              checked={settings?.[key] ?? false}
+              onCheckedChange={(value) => {
+                if (key === 'camerasLocked' && onCamerasLockedChange)
+                  onCamerasLockedChange(value);
+                else onSettingsChange?.({ [key]: value });
+              }}
+            />
+          )}
+        </SettingsField>
+      ))}
       {isHost && onSettingsChange && (
         <SettingsField
           label={guestCopy('setting_title')}

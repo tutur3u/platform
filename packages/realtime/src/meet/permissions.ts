@@ -1,4 +1,4 @@
-import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRoomSettings } from './room-options';
 import type {
   MeetMediaState,
@@ -81,10 +81,7 @@ export function canMeetRealtimeManageParticipants(
 export function canMeetRealtimeRunActivities(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
 ) {
-  return (
-    canMeetRealtimeManageParticipants(token) ||
-    token.scopes.includes(MEET_CLASS_COHOST_SCOPE)
-  );
+  return canMeetRealtimeManageParticipants(token) || isMeetRoomAdmin(token);
 }
 
 /**
@@ -95,9 +92,7 @@ export function canMeetRealtimeRunActivities(
 export function canRenameMeetRoom(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
 ) {
-  return (
-    token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE)
-  );
+  return isMeetRoomAdmin(token);
 }
 
 export function canMeetRealtimeControlRecording(
@@ -141,6 +136,9 @@ type MediaParticipant = Pick<
   'userId' | 'accountId' | 'role'
 > & {
   canManageParticipants?: boolean;
+  guest?: boolean;
+  roomAdmin?: boolean;
+  scopes?: readonly string[];
 };
 
 export function isMeetMediaLocked(
@@ -152,8 +150,8 @@ export function isMeetMediaLocked(
   const { lock, override } = MEET_MEDIA_CONTROLS[kind];
   return (
     !!settings?.[lock] &&
-    participant.role !== 'host' &&
-    !participant.canManageParticipants &&
+    // Locks bind participants only; room admins keep their media.
+    !isMeetRoomAdmin(participant) &&
     !(
       settings.mediaOverrides?.[participant.userId]?.[override] ??
       (participant.accountId
@@ -254,9 +252,7 @@ export function receivesMeetToolFrame(
     !state.waiting[token.userId] &&
     (!MANAGER_ACTIVITY_FRAMES.has(message.type) ||
       canMeetRealtimeRunActivities(token)) &&
-    (message.type !== 'upskii.live.progress' ||
-      token.role === 'host' ||
-      token.scopes.includes(MEET_CLASS_COHOST_SCOPE)) &&
+    (message.type !== 'upskii.live.progress' || isMeetRoomAdmin(token)) &&
     // The full Q&A view names anonymous askers and holds hidden questions.
     (message.type !== 'qa.host' || token.role === 'host')
   );

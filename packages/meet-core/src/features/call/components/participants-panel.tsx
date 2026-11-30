@@ -60,6 +60,7 @@ export function ParticipantsPanel({
   onCamerasLockedChange,
   onMediaOverride,
   onPromote,
+  onRoomAdmin,
   settings,
   isHost = canManage,
   bulkRemaining,
@@ -85,6 +86,8 @@ export function ParticipantsPanel({
   onMediaOverride?: (id: string, override: MediaOverride | null) => void;
   settings?: MeetRoomSettings;
   onPromote?: (userId: string) => void;
+  /** The meeting creator makes or removes a room admin. */
+  onRoomAdmin?: (userId: string, admin: boolean) => void;
   isHost?: boolean;
   bulkRemaining?: number;
   onDecideAdmission: (userId: string, admit: boolean) => void;
@@ -225,6 +228,7 @@ export function ParticipantsPanel({
                             onRemove={onRemove}
                             onMediaOverride={onMediaOverride}
                             onPromote={isHost ? onPromote : undefined}
+                            onRoomAdmin={isHost ? onRoomAdmin : undefined}
                             navigation={navigation}
                             open={openActions === person.userId}
                             onOpenChange={(open) =>

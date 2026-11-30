@@ -18,6 +18,7 @@ import {
   applyPresenceDelta,
   clampMeetMedia,
   isMeetMediaLocked,
+  isMeetRoomAdmin,
   retainRoomChat,
 } from '@tuturuuu/realtime/meet';
 
@@ -426,6 +427,11 @@ export function reduceCallState(
       return { ...state, remoteTracks };
     }
 
+    case 'participant.roomAdmin':
+      if (message.userId !== state.selfUserId || state.role === 'host')
+        return state;
+      return { ...state, classRole: message.admin ? 'cohost' : 'participant' };
+
     case 'participant.removed': {
       if (message.userId === state.selfUserId) {
         return { ...state, admission: 'denied', admissionReason: 'removed' };
@@ -574,7 +580,18 @@ function localMediaActor(state: CallState) {
     accountId: state.participants[state.selfUserId ?? '']?.accountId,
     role: state.role ?? 'speaker',
     canManageParticipants: state.canManageParticipants,
+    roomAdmin: state.classRole === 'cohost',
   } as const;
+}
+/** Locks that are on in the room but do not apply to this host or admin. */
+export function localMediaLockExemptions(state: CallState) {
+  const exempt =
+    state.role !== 'viewer' && isMeetRoomAdmin(localMediaActor(state));
+  return {
+    audio: exempt && !!state.settings?.micsLocked,
+    video: exempt && !!state.settings?.camerasLocked,
+    screen: exempt && !!state.settings?.screensLocked,
+  };
 }
 export function localMediaLocks(state: CallState) {
   const actor = localMediaActor(state);

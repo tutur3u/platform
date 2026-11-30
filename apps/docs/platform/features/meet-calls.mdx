@@ -226,6 +226,41 @@ Cloudflare validation runs the explicit durable-object test files from
 `RUNNER_TEMP`, using absolute checkout paths. Running `bun test` from the repository
 root invokes its preload and redirects to the monorepo test suite instead.
 
+## Room admins and media locks
+
+- Scope: every Meet call that is not an event room, on the Meet web call, the
+  Meet API routes that check a co-host (title, class timer, attendance, Mira
+  acceptance and drafts, Parley scenarios, Upskii live actions) and Meet
+  Realtime.
+- Default: the meeting creator (the host) is the only room admin. Being a
+  workspace admin does not make anyone a room admin or co-host.
+- Assignment: the creator picks **Make room admin** ("Đặt làm quản trị phòng")
+  or **Remove room admin** from a person's actions in the people panel. The
+  room accepts the `participant.roomAdmin` command only from the host,
+  refuses guests and people outside the workspace as targets, and keeps the
+  list in the room's stored state for that meeting, keyed by account. Room
+  admins show a **Room admin** label in the roster.
+- Enforcement: `isMeetRoomAdmin` in `packages/realtime/src/meet/room-admins.ts`
+  is the only room-admin rule. The room adds the room-admin scope to a listed
+  person's token per socket frame and per room-service call
+  (`withMeetRoomAdmin`), so removal applies at once. A join token never
+  carries an assigned role. The Meet API asks the room
+  (`room.admin.status`) and fails closed.
+- Media locks: locking microphones, cameras or screen sharing binds
+  participants and guests only. The host and room admins keep their media, and
+  their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock
+  settings note "Hosts and admins are not affected". When a room admin is
+  removed, any media a lock forbids is muted and its tracks are closed.
+- Exceptions: an event room's `co_host_ids` are its room admins, and a token
+  that carries the room-admin scope from a trusted mint keeps it. The Web
+  meetings API that renames from a meetings list still allows workspace admins,
+  because it manages the stored meeting rather than a live room.
+
+Regression coverage: `room-admins.test.ts` and `room-media-lock-admins.test.ts`
+under `packages/realtime/src/meet`, `class-role.test.ts` under
+`packages/meet-core/src/features/call/server`, and
+`call-state-media-locks.test.ts` under `packages/meet-core/src/features/call/lib`.
+
 ## Class timer and attendance
 
 Attendance stays off unless the server sets `MEET_CLASS_ATTENDANCE_ENABLED`
@@ -242,15 +277,15 @@ is still closed when the switch is off and when the room ends.
 The class timer is on when `MEET_CLASS_TIMER_ENABLED` is the exact string
 `true`. Production Meet and Meet Realtime set that value. A browser socket
 cannot start, pause, resume, or stop it. `POST /api/meet-call/{meetingId}/class-timer`
-checks the caller against the current meeting: the host or a workspace admin
-co-host may start it, and only the host may pause, resume, or stop it. The
+checks the caller against the current meeting: the host or a room admin
+may start it, and only the host may pause, resume, or stop it. The
 API then sends one short-lived server credential to the room. That credential
 is signed with the realtime token secret, expires in 60 seconds, and is not a
 browser join token. Revoking a co-host takes effect on the next command.
 
 When the timer is enabled, it is a shared countdown named **Timer** ("Hẹn giờ";
 with `MEET_UX_V2` its **Everyone** mode, see [Meet Whiteboard and Timer](/platform/features/meet-whiteboard-timer)).
-Its controls are an activity: the host, or a workspace admin co-host, opens
+Its controls are an activity: the host, or a room admin, opens
 **Activities** > **Run the room** > **Timer** and starts it for 1, 3, 5, or 10 minutes, or for a custom length from 1 to 180 minutes. Everyone admitted to the room sees the same remaining
 time in a read-only chip (clock icon and mm:ss) at the bottom left of the call
 bar (in the header on phones and tablets) while a timer is set, so participants
@@ -437,7 +472,7 @@ onto plans, and the pending-plan rollback refuses to run while any erasure is
 unresolved.
 
 Row level security allows only the meeting creator to select rows, and client
-roles have no grants. Co-hosts are workspace admins. The Meet API checks that
+roles have no grants. Co-hosts are room admins. The Meet API checks that
 the caller is the host or a co-host, then reads and writes through the service
 role. Production migrations ship through CI.
 
@@ -675,8 +710,8 @@ Regression coverage: `meeting-display-name.test.ts` and
 
 ### Renaming a meeting
 
-- Rule: the meeting's host (its creator) and a co-host (a workspace admin in
-  the meeting's workspace) may rename it, from the pencil beside the in-call
+- Rule: the meeting's host (its creator) and a room admin (see Room admins
+  and media locks) may rename it in the call, from the pencil beside the in-call
   title or from **Edit** in a meetings list row. Other participants, guests
   and members without admin rights are refused by the server (403), and the
   list explains the refusal instead of a generic failure.

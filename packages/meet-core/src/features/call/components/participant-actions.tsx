@@ -4,6 +4,8 @@ import {
   Ellipsis,
   MicOff,
   Navigation,
+  ShieldCheck,
+  ShieldOff,
   UserMinus,
   UserRoundCheck,
 } from '@tuturuuu/icons';
@@ -51,6 +53,7 @@ export function ParticipantActions({
   onRemove,
   onMediaOverride,
   onPromote,
+  onRoomAdmin,
   navigation,
   open,
   onOpenChange,
@@ -62,6 +65,7 @@ export function ParticipantActions({
   onRemove: (id: string) => void;
   onMediaOverride?: (id: string, override: Override) => void;
   onPromote?: (id: string) => void;
+  onRoomAdmin?: (id: string, admin: boolean) => void;
   navigation?: ParticipantNavigation;
   /** Controls the menu from outside, e.g. Enter on a roster row. */
   open?: boolean;
@@ -117,6 +121,21 @@ export function ParticipantActions({
               {t('promote_to_speaker')}
             </DropdownMenuItem>
           )}
+          {onRoomAdmin &&
+            person.role !== 'host' &&
+            !person.guest &&
+            !person.canManageParticipants && (
+              <DropdownMenuItem
+                onSelect={() => onRoomAdmin(person.userId, !person.roomAdmin)}
+              >
+                {person.roomAdmin ? <ShieldOff /> : <ShieldCheck />}
+                {t(
+                  person.roomAdmin
+                    ? 'people_panel.remove_room_admin'
+                    : 'people_panel.make_room_admin'
+                )}
+              </DropdownMenuItem>
+            )}
           {person.media.audioEnabled && (
             <DropdownMenuItem
               onSelect={() => {

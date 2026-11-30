@@ -1,13 +1,8 @@
 import { expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const admin = vi.hoisted(() => vi.fn());
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ kind: 'admin' }),
-}));
-vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/notes-admin', () => ({
-  isMeetingNotesAdmin: admin,
-}));
+const roomStatus = vi.hoisted(() => vi.fn());
+vi.mock('./room-service', () => ({ callRoomService: roomStatus }));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => {
   class MeetCallAccessError extends Error {
     constructor(
@@ -28,9 +23,9 @@ const access = {
   canReadWorkspace: true,
   user: { id: 'user' },
   meeting: { ws_id: 'workspace' },
-};
+} as unknown as Parameters<typeof resolveMeetClassRole>[0];
 
-it('treats workspace admins as co-hosts and keeps guests from seeing attendance', async () => {
+it('keeps guests from seeing attendance', () => {
   expect(
     canViewMeetAttendance({ isHost: true, canReadWorkspace: false }, false)
   ).toBe(true);
@@ -43,25 +38,61 @@ it('treats workspace admins as co-hosts and keeps guests from seeing attendance'
   expect(
     canViewMeetAttendance({ isHost: false, canReadWorkspace: false }, true)
   ).toBe(false);
+});
 
-  admin.mockResolvedValueOnce(true);
+it('takes the co-host role from the room admins the creator assigned', async () => {
+  roomStatus.mockReset();
+  roomStatus.mockResolvedValueOnce({ roomAdmin: true });
   await expect(resolveMeetClassRole(access)).resolves.toEqual({
     coHost: true,
+    participantKind: 'member',
+  });
+  expect(roomStatus).toHaveBeenCalledWith(
+    access,
+    { action: 'room.admin.status' },
+    { retryRead: true }
+  );
+  // A workspace admin the creator did not assign is not a co-host.
+  roomStatus.mockResolvedValueOnce({ roomAdmin: false });
+  await expect(resolveMeetClassRole(access)).resolves.toEqual({
+    coHost: false,
     participantKind: 'member',
   });
   await expect(
     resolveMeetClassRole({ ...access, canReadWorkspace: false })
   ).resolves.toEqual({ coHost: false, participantKind: 'guest' });
-  expect(admin).toHaveBeenCalledOnce();
+  await expect(
+    resolveMeetClassRole({ ...access, isHost: true })
+  ).resolves.toEqual({ coHost: false, participantKind: 'member' });
+  expect(roomStatus).toHaveBeenCalledTimes(2);
 });
 
-it('does not block joining when the co-host lookup fails, and fails attendance closed', async () => {
-  admin.mockRejectedValueOnce(new Error('down'));
+it('never grants a join token the co-host role outside an event room', async () => {
+  roomStatus.mockReset();
+  await expect(resolveMeetClassRole(access, { mint: true })).resolves.toEqual({
+    coHost: false,
+    participantKind: 'member',
+  });
+  expect(roomStatus).not.toHaveBeenCalled();
+});
+
+it('keeps event room co-hosts from the room record', async () => {
+  roomStatus.mockReset();
+  const eventRoom = { co_host_ids: ['user'] } as never;
+  await expect(
+    resolveMeetClassRole({ ...access, eventRoom }, { mint: true })
+  ).resolves.toEqual({ coHost: true, participantKind: 'member' });
+  expect(roomStatus).not.toHaveBeenCalled();
+});
+
+it('fails closed when the room cannot answer', async () => {
+  roomStatus.mockReset();
+  roomStatus.mockRejectedValueOnce(new Error('down'));
   await expect(resolveMeetClassRole(access)).resolves.toEqual({
     coHost: false,
     participantKind: 'member',
   });
-  admin.mockRejectedValueOnce(new Error('down'));
+  roomStatus.mockRejectedValueOnce(new Error('down'));
   await expect(
     resolveMeetClassRole(access, { required: true })
   ).rejects.toBeInstanceOf(MeetCallAccessError);

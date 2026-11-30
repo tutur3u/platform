@@ -35,6 +35,7 @@ import { roomCommand } from '../../../packages/realtime/src/meet/room-settings-g
 import { createUpskiiNativeAdmission } from '../../../packages/realtime/src/meet/room-upskii-native';
 import { createRoomUsage } from '../../../packages/realtime/src/meet/room-usage';
 import { hasMeetMediaContextConflict } from '../../../packages/realtime/src/meet/room-media-role';
+import { withMeetRoomAdmin } from '../../../packages/realtime/src/meet/room-admins';
 import {
   handleAttendanceDirectoryRequest,
   publishStoredAttendance,
@@ -388,9 +389,11 @@ export class MeetRoomDurableObject implements DurableObject {
     // capacity preset already holds for the person connecting.
     const defaults = roomDefaults(this.snapshot, token, this.env, joinedAt);
     this.snapshot = defaults.state;
+    // The stored token stays as signed; the room grants an assigned room
+    // admin's role per frame, starting with this join.
     const outcome = admitOrHold(
       this.snapshot,
-      token,
+      withMeetRoomAdmin(this.snapshot, token),
       joinedAt,
       meetClassFeatures(this.env)
     );

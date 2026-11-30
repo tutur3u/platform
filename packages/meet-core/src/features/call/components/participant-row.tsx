@@ -73,7 +73,9 @@ export function ParticipantRow({
       ? t('people_panel.host')
       : person.canManageParticipants
         ? t('people_panel.cohost')
-        : null;
+        : person.roomAdmin
+          ? t('people_panel.room_admin')
+          : null;
   const detail = [role, location].filter(Boolean).join(' · ');
   // Viewers cannot publish, so their media state says nothing.
   const media = showMedia && person.role !== 'viewer';

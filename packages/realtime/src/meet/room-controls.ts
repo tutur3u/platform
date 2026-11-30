@@ -395,7 +395,9 @@ export function applyMeetRoomSettings(
   settings: MeetRoomSettings,
   token: MeetRealtimeTokenPayload,
   now: string,
-  hostPatch?: MeetWorkspaceRoomDefaults
+  hostPatch?: MeetWorkspaceRoomDefaults,
+  /** Presence before a role change, when the settings themselves are unchanged. */
+  previousPresence?: MeetRoomSnapshot['presence']
 ) {
   const settingsOverrides =
     hostPatch && recordRoomSettingOverrides(state, hostPatch);
@@ -413,7 +415,11 @@ export function applyMeetRoomSettings(
     const locked = kinds.filter(
       (kind) =>
         isMeetMediaLocked(settings, person, kind) &&
-        !isMeetMediaLocked(state.settings, person, kind)
+        !isMeetMediaLocked(
+          state.settings,
+          previousPresence?.[person.userId] ?? person,
+          kind
+        )
     );
     if (!locked.length) continue;
     revoked.set(person.userId, new Set(locked));

@@ -138,6 +138,7 @@ export function SidePanel({
           onCamerasLockedChange={onCamerasLockedChange}
           onSettingsChange={actions?.updateSettings}
           onMediaOverride={actions?.setMediaOverride}
+          onRoomAdmin={actions?.setRoomAdmin}
           onPromote={
             (room?.state.classViewersAvailable ??
             controls?.classViewersAvailable)

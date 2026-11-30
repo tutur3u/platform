@@ -11,6 +11,10 @@ import type { MeetRoomFormsEnv } from '../../../packages/realtime/src/meet/room-
 import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet/primitives';
 import { createMeetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
 import type { MeetAccountAlias } from '../../../packages/realtime/src/meet/room-viewer-identity';
+import {
+  isMeetRoomAdmin,
+  withMeetRoomAdmin,
+} from '../../../packages/realtime/src/meet/room-admins';
 import { applyRoomBoardAccess } from '../../../packages/realtime/src/meet/room-board-access';
 import { applyRoomClassroomTools } from '../../../packages/realtime/src/meet/room-classroom-tools';
 import {
@@ -55,15 +59,19 @@ function accountAliasFor(secret: string | undefined) {
 
 export function roomService(
   state: RoomServiceState,
-  token: MeetRealtimeTokenPayload,
+  signed: MeetRealtimeTokenPayload,
   input: unknown,
   features: MeetClassFeatures = meetClassFeatures(),
   formsEnv: RoomServiceEnv = {}
 ): RoomServiceResult {
+  // Server calls act with the same room-admin role the room grants sockets.
+  const token = withMeetRoomAdmin(state, signed);
   const action =
     input && typeof input === 'object' && 'action' in input
       ? input.action
       : null;
+  if (action === 'room.admin.status')
+    return { state, status: 200, body: { roomAdmin: isMeetRoomAdmin(token) } };
   if (typeof action === 'string' && !eventRoomAllowsOperation(token, action))
     return {
       state,

@@ -207,7 +207,7 @@ export function ControlButton({
           button
         )}
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>{note ? `${label} · ${note}` : label}</TooltipContent>
     </Tooltip>
   );
 }

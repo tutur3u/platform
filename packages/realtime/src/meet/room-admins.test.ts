@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import { canMeetRealtimeRunActivities, isMeetMediaLocked } from './permissions';
+import { getMeetRealtimeScopesForRole } from './permissions';
+import {
+  type MeetRealtimeTokenPayload,
+  meetRealtimeTokenPayloadSchema,
+} from './primitives';
+import { createMeetRoomSnapshot } from './room';
+import { isMeetRoomAdmin, withMeetRoomAdmin } from './room-admins';
+import { admitOrHold } from './room-admission';
+import { applyMeetRoomCommand } from './room-commands';
+
+const now = '2026-11-30T09:30:00.000Z';
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function token(n: number, role: 'host' | 'speaker', guest = false) {
+  return meetRealtimeTokenPayloadSchema.parse({
+    userId: id(n),
+    ...(guest ? { guest: true } : { accountId: id(100 + n) }),
+    role,
+    exp: Date.parse(now) / 1000 + 600,
+    meetingId: '11111111-1111-4111-8111-111111111111',
+    wsId: '22222222-2222-4222-8222-222222222222',
+    roomId: 'test:room-admins',
+    limits: { maxParticipants: 10, maxPublishers: 10, maxViewers: 10 },
+    scopes: getMeetRealtimeScopesForRole(role),
+  });
+}
+
+const creator = token(1, 'host');
+const member = token(2, 'speaker');
+const other = token(3, 'speaker');
+const guest = token(4, 'speaker', true);
+
+function room() {
+  let state = createMeetRoomSnapshot();
+  for (const actor of [creator, member, other, guest])
+    state = admitOrHold(state, actor, now).state;
+  return state;
+}
+
+type State = ReturnType<typeof room>;
+// The room acts with the token its socket delivery resolves.
+const send = (
+  state: State,
+  actor: MeetRealtimeTokenPayload,
+  message: Parameters<typeof applyMeetRoomCommand>[1]['message']
+) =>
+  applyMeetRoomCommand(state, {
+    token: withMeetRoomAdmin(state, actor),
+    now,
+    message,
+  });
+const assign = (
+  state: State,
+  actor: MeetRealtimeTokenPayload,
+  target: MeetRealtimeTokenPayload,
+  admin: boolean
+) =>
+  send(state, actor, {
+    type: 'participant.roomAdmin',
+    requestId: 'role',
+    userId: target.userId,
+    admin,
+  });
+const publishMic = (state: State, actor: MeetRealtimeTokenPayload) =>
+  send(state, actor, {
+    type: 'sfu.tracks.publish',
+    sessionId: actor.userId,
+    requestId: 'pub',
+    sessionDescription: { type: 'offer', sdp: 'fixture' },
+    tracks: [
+      { mid: '0', trackName: `${actor.userId}-audio`, location: 'local' },
+    ],
+  });
+
+describe('room admins', () => {
+  it('makes only the meeting creator a room admin by default', () => {
+    const state = room();
+    expect(isMeetRoomAdmin(withMeetRoomAdmin(state, creator))).toBe(true);
+    for (const actor of [member, other, guest]) {
+      expect(isMeetRoomAdmin(withMeetRoomAdmin(state, actor))).toBe(false);
+      expect(isMeetRoomAdmin(state.presence[actor.userId]!)).toBe(false);
+    }
+  });
+
+  it('refuses a role change from anyone but the creator', () => {
+    let state = room();
+    expect(assign(state, member, other, true).reply[0]).toMatchObject({
+      error: 'permission_denied',
+    });
+    state = assign(state, creator, member, true).state;
+    // An assigned admin still cannot assign or remove others.
+    expect(assign(state, member, other, true).reply[0]).toMatchObject({
+      error: 'permission_denied',
+    });
+    expect(assign(state, member, member, false).reply[0]).toMatchObject({
+      error: 'permission_denied',
+    });
+    expect(state.roomAdmins).toEqual([member.accountId]);
+  });
+
+  it('lets an assigned admin bypass locks and run activities, and removes both at once', () => {
+    let state = room();
+    state = send(state, creator, {
+      type: 'room.settings.update',
+      settings: { micsLocked: true },
+    }).state;
+    expect(publishMic(state, member).reply[0]).toMatchObject({
+      error: 'publish_not_allowed',
+    });
+
+    const granted = assign(state, creator, member, true);
+    state = granted.state;
+    expect(granted.broadcast).toContainEqual(
+      expect.objectContaining({
+        type: 'participant.roomAdmin',
+        userId: member.userId,
+        admin: true,
+        by: creator.userId,
+      })
+    );
+    expect(state.presence[member.userId]?.roomAdmin).toBe(true);
+    const acting = withMeetRoomAdmin(state, member);
+    expect(canMeetRealtimeRunActivities(acting)).toBe(true);
+    expect(isMeetMediaLocked(state.settings, acting, 'audio')).toBe(false);
+    state = publishMic(state, member).state;
+    expect(Object.keys(state.tracks)).toHaveLength(1);
+
+    const revoked = assign(state, creator, member, false);
+    state = revoked.state;
+    expect(state.roomAdmins).toEqual([]);
+    expect(state.presence[member.userId]?.roomAdmin).toBeUndefined();
+    expect(revoked.broadcast).toContainEqual(
+      expect.objectContaining({
+        type: 'participant.muted',
+        userId: member.userId,
+        kinds: expect.arrayContaining(['audio']),
+      })
+    );
+    expect(Object.keys(state.tracks)).toHaveLength(0);
+    const after = withMeetRoomAdmin(state, member);
+    expect(canMeetRealtimeRunActivities(after)).toBe(false);
+    expect(publishMic(state, member).reply[0]).toMatchObject({
+      error: 'publish_not_allowed',
+    });
+  });
+
+  it('never makes a guest a room admin', () => {
+    let state = room();
+    expect(assign(state, creator, guest, true).reply[0]).toMatchObject({
+      error: 'permission_denied',
+    });
+    // Even a listed key grants nothing to a guest token.
+    state = { ...state, roomAdmins: [guest.userId] };
+    expect(isMeetRoomAdmin(withMeetRoomAdmin(state, guest))).toBe(false);
+    expect(
+      isMeetRoomAdmin({ role: 'speaker', guest: true, roomAdmin: true })
+    ).toBe(false);
+  });
+
+  it('keeps an assigned admin across a rejoin of the same account', () => {
+    let state = assign(room(), creator, member, true).state;
+    const rejoined = { ...member, userId: id(9) };
+    state = admitOrHold(state, withMeetRoomAdmin(state, rejoined), now).state;
+    expect(state.presence[rejoined.userId]?.roomAdmin).toBe(true);
+  });
+});

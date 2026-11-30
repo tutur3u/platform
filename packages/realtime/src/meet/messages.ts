@@ -246,6 +246,13 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('participant.promote'),
     userId: participantId,
   }),
+  // Only the meeting creator may make or remove a room admin.
+  z.object({
+    admin: z.boolean(),
+    requestId,
+    type: z.literal('participant.roomAdmin'),
+    userId: participantId,
+  }),
   // Renames the sender only; it carries no target, so nobody renames another.
   z.object({
     displayName: z
@@ -537,6 +544,13 @@ export type MeetRealtimeServerMessage =
       by: string;
       requestId?: string;
       type: 'participant.removed';
+      userId: string;
+    }
+  | {
+      admin: boolean;
+      by: string;
+      requestId?: string;
+      type: 'participant.roomAdmin';
       userId: string;
     }
   | {

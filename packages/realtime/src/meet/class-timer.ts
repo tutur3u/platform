@@ -1,11 +1,13 @@
 import type { MeetRealtimeTokenPayload } from './primitives';
+import { isMeetRoomAdmin, MEET_CLASS_COHOST_SCOPE } from './room-admins';
+
+export { MEET_CLASS_COHOST_SCOPE };
 
 export const CLASS_TIMER_MIN_MS = 60_000;
 export const CLASS_TIMER_MAX_MS = 180 * 60_000;
 export const CLASS_TIMER_PRESETS_MS = [
   60_000, 180_000, 300_000, 600_000,
 ] as const;
-export const MEET_CLASS_COHOST_SCOPE = 'class:cohost';
 
 export type ClassTimerStatus = 'running' | 'paused' | 'ended';
 
@@ -26,9 +28,7 @@ export type ClassTimerCommand = {
 type TimerActor = Pick<MeetRealtimeTokenPayload, 'userId' | 'role' | 'scopes'>;
 
 export function canStartClassTimer(actor: Pick<TimerActor, 'role' | 'scopes'>) {
-  return (
-    actor.role === 'host' || actor.scopes.includes(MEET_CLASS_COHOST_SCOPE)
-  );
+  return isMeetRoomAdmin(actor);
 }
 
 /** Pause, resume, and stop stay with the meeting host. */
@@ -40,7 +40,7 @@ export function meetClassRole(
   actor: Pick<TimerActor, 'role' | 'scopes'>
 ): 'host' | 'cohost' | 'participant' {
   if (actor.role === 'host') return 'host';
-  if (actor.scopes.includes(MEET_CLASS_COHOST_SCOPE)) return 'cohost';
+  if (isMeetRoomAdmin(actor)) return 'cohost';
   return 'participant';
 }
 

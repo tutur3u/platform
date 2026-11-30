@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
@@ -28,9 +28,7 @@ declare module './room' {
 export function canManageUpskiiLive(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
 ) {
-  return (
-    token.role === 'host' || token.scopes.includes(MEET_CLASS_COHOST_SCOPE)
-  );
+  return isMeetRoomAdmin(token);
 }
 
 export function upskiiLiveView(run: LiveRun, now: number): UpskiiLiveView {
