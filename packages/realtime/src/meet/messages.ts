@@ -553,8 +553,11 @@ export type MeetRealtimeServerMessage =
   | {
       admin: boolean;
       by: string;
-      /** The stored grant's key, for removing it while its holder is away. */
-      key: string;
+      /**
+       * The stored grant's key, sent only to the creator so they can remove
+       * the grant while its holder is away.
+       */
+      key?: string;
       requestId?: string;
       type: 'participant.roomAdmin';
       userId?: string;

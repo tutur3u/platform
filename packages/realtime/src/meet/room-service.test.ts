@@ -401,9 +401,11 @@ it('limits transcript identities to signed host requests and admitted accounts',
 });
 
 describe('room poll actions', () => {
+  // A room admin the creator granted: the token the room acts with carries
+  // the room-admin scope.
   const manager = {
     ...token,
-    scopes: [...token.scopes, 'participants:manage'],
+    scopes: [...token.scopes, 'class:cohost'],
   };
   const host = { ...token, role: 'host' as const };
   const other = {

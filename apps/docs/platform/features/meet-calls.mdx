@@ -258,12 +258,18 @@ root invokes its preload and redirects to the monorepo test suite instead.
   settings note "Hosts and admins are not affected". When a room admin is
   removed, any media a lock forbids is muted and its tracks are closed.
 - Screen video under a camera lock: the room cannot tell camera video from
-  screen video, or a microphone from screen audio, so for participants a
-  camera lock also locks screen video and a microphone lock also locks screen
-  audio. This is an intentional exception: otherwise camera video declared as
-  a screen share would pass a camera lock. The screen share control explains
-  "Camera is locked by the host, so screen video is locked too". Locking
-  screen sharing alone does not lock cameras.
+  screen video, or a microphone from screen audio, because the SFU's source
+  kind is declared by the client. Camera and microphone locks are fully
+  enforced for participants, and they also lock screen video and screen audio;
+  otherwise camera video declared as a screen share would pass a camera lock.
+  The screen share control explains "Camera is locked by the host, so screen
+  video is locked too".
+- Screen-only lock: locking screen sharing alone blocks declared screen tracks
+  for participants, but someone can still show screen content through a camera
+  or microphone track, as a virtual camera would. The screen lock is a user
+  experience control, not a security boundary. This is an accepted risk
+  (IRIS-RISK-20261130-meet-screen-lock-source, low severity, no expiry),
+  revisited if the SFU gains trusted source attribution.
 - Exceptions: an event room's `co_host_ids` are its room admins. Managing
   participants (admitting, muting, removing) is not a room-admin grant.
   Upskii live and presentation controls follow the same rule: a teacher who
@@ -272,8 +278,9 @@ root invokes its preload and redirects to the monorepo test suite instead.
   meetings API that renames from a meetings list still allows workspace admins,
   because it manages the stored meeting rather than a live room.
 
-Regression coverage: `room-admins.test.ts`, `room-admins-security.test.ts`
-and `room-media-lock-admins.test.ts` under `packages/realtime/src/meet`, `class-role.test.ts` under
+Regression coverage: `room-admins.test.ts`, `room-admins-security.test.ts`,
+`room-admins-controls.test.ts` and `room-media-lock-admins.test.ts` under
+`packages/realtime/src/meet`, `class-role.test.ts` under
 `packages/meet-core/src/features/call/server`, and
 `call-state-media-locks.test.ts` under `packages/meet-core/src/features/call/lib`.
 

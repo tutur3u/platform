@@ -1,6 +1,6 @@
 import { takeActorRateLimit } from './actor-rate-limit';
 import { isGuestRemovalBlocked } from './room-removed-guests';
-import { canMeetRealtimeManageParticipants } from './permissions';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   exportQuizArenaCsv,
@@ -147,7 +147,8 @@ export function applyRoomQuizArena(
   accountAlias?: MeetAccountAlias
 ): RoomServiceResult {
   const accountId = token.accountId ?? token.userId;
-  const canManage = !token.guest && canMeetRealtimeManageParticipants(token);
+  // Room admins (the creator and granted accounts) run polls and quizzes.
+  const canManage = isMeetRoomAdmin(token);
   const liveServer = token.scopes.includes('meet:live-server');
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId

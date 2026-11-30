@@ -147,6 +147,13 @@ describe('room admin security', () => {
     expect(start(state).status).toBe(403);
     const granted = start({ ...state, roomAdmins: [member.accountId!] });
     expect(granted.snapshot.classTimer).toMatchObject({ status: 'running' });
+    // An event room's co-hosts come from its record, which the Meet API
+    // checked before it signed the claim.
+    const eventRoom = start({
+      ...state,
+      eventRoom: { roomId: 'event', checkedUntil: Date.parse(now) + 60_000 },
+    });
+    expect(eventRoom.snapshot.classTimer).toMatchObject({ status: 'running' });
   });
 
   it('never projects the role onto a signed-in guest', () => {
@@ -170,13 +177,22 @@ describe('room admin security', () => {
     );
   });
 
-  it('lets the creator revoke an absent admin by grant key', () => {
+  it('lets the creator revoke an absent admin by a key only the creator receives', () => {
     let state = room(member);
-    state = send(state, creator, {
+    const granted = send(state, creator, {
       type: 'participant.roomAdmin',
       userId: member.userId,
       admin: true,
-    }).state;
+    });
+    state = granted.state;
+    expect(granted.reply).toContainEqual(
+      expect.objectContaining({
+        type: 'participant.roomAdmin',
+        key: member.accountId,
+      })
+    );
+    for (const frame of granted.broadcast)
+      expect(frame).not.toHaveProperty('key');
     const { [member.userId]: _gone, ...presence } = state.presence;
     state = { ...state, presence };
     const revoked = send(state, creator, {
@@ -186,12 +202,10 @@ describe('room admin security', () => {
     });
     expect(revoked.state.roomAdmins).toEqual([]);
     expect(revoked.broadcast).toContainEqual(
-      expect.objectContaining({
-        type: 'participant.roomAdmin',
-        key: member.accountId,
-        admin: false,
-      })
+      expect.objectContaining({ type: 'participant.roomAdmin', admin: false })
     );
+    for (const frame of revoked.broadcast)
+      expect(frame).not.toHaveProperty('key');
     expect(isMeetRoomAdmin(withMeetRoomAdmin(revoked.state, member))).toBe(
       false
     );

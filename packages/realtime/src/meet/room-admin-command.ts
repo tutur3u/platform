@@ -70,12 +70,14 @@ export function applyRoomAdminCommand(
     type: 'participant.roomAdmin' as const,
     by: token.userId,
     ...(person ? { userId: person.userId } : {}),
-    key,
     admin,
-    ...(requestId ? { requestId } : {}),
   };
+  // Only the creator learns the grant key, which they need to remove an
+  // absent admin; the room hears the change without account ids.
+  const reply = [{ ...event, key, ...(requestId ? { requestId } : {}) }];
   if (admin || !next.settings)
     return outcome(next, {
+      reply,
       broadcast: [event, meetPresenceMessage(next, token.roomId)],
     });
   // Removal mutes and retires whatever a lock now forbids, like a lock change.
@@ -87,5 +89,9 @@ export function applyRoomAdminCommand(
     undefined,
     state.presence
   );
-  return { ...settled, broadcast: [event, ...settled.broadcast] };
+  return {
+    ...settled,
+    reply: [...reply, ...settled.reply],
+    broadcast: [event, ...settled.broadcast],
+  };
 }

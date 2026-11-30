@@ -162,10 +162,15 @@ export function applyMeetClassService(
       {
         userId: claims.actorUserId ?? '',
         role: claims.actorRole === 'host' ? 'host' : 'speaker',
-        // A co-host claim holds only while the room still grants the role.
+        // A co-host claim holds only while the room still grants the role:
+        // an event room's co-hosts come from its record (`co_host_ids`, which
+        // the Meet API checked when it signed the claim); any other room
+        // checks its live grant list.
         scopes:
           claims.actorRole === 'cohost' &&
-          isMeetRoomAdminGranted(gate.snapshot, claims.actorUserId)
+          (gate.snapshot.eventRoom
+            ? true
+            : isMeetRoomAdminGranted(gate.snapshot, claims.actorUserId))
             ? [MEET_CLASS_COHOST_SCOPE]
             : [],
       },

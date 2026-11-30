@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { takeActorRateLimitWindow } from './actor-rate-limit';
 import type { MeetRealtimeServerMessage } from './messages';
-import { canMeetRealtimeManageParticipants } from './permissions';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { spreadsheetCsvCell } from './csv-cell';
 import { isGuestRemovalBlocked } from './room-removed-guests';
@@ -361,7 +361,8 @@ export function applyRoomPolls(
   now = Date.now()
 ): RoomServiceResult {
   const accountId = token.accountId ?? token.userId;
-  const canManage = !token.guest && canMeetRealtimeManageParticipants(token);
+  // Room admins (the creator and granted accounts) run polls and quizzes.
+  const canManage = isMeetRoomAdmin(token);
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId
   );
