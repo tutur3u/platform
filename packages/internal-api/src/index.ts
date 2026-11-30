@@ -1768,15 +1768,7 @@ export {
   type WorkspaceInviteLinkApiRow,
   type WorkspaceInviteLinkPayload,
 } from './workspace-invite-links';
-export {
-  type BackfillWorkspaceUserStatusChangesPayload,
-  type BackfillWorkspaceUserStatusChangesResponse,
-  backfillWorkspaceUserStatusChanges,
-  listWorkspaceUserAuditLogs,
-  type WorkspaceUserAuditEventResponse,
-  type WorkspaceUserAuditLogQuery,
-  type WorkspaceUserAuditLogsResponse,
-} from './workspace-user-audit';
+export * from './workspace-user-audit';
 export {
   acceptWorkspaceInvite,
   type CreateTeamWorkspacePayload,

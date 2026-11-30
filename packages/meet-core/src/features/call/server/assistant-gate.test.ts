@@ -185,6 +185,8 @@ describe('assistant mutations workspace gate', () => {
       if (state === 'unreadable')
         mocks.attestation.mockRejectedValue(new Error('lookup failed'));
       else mocks.attestation.mockResolvedValue(null);
+      const code =
+        state === 'missing' ? 'owner_must_enable' : 'temporary_error_retry';
       await expect(
         generateMeetAssistant(access as never, {
           messageId: 'm',
@@ -192,7 +194,7 @@ describe('assistant mutations workspace gate', () => {
         })
       ).rejects.toMatchObject({
         status: 403,
-        code: 'MIRA_WORKSPACE_UNAVAILABLE',
+        code,
       });
       const replies = [
         await send(assistant, { messageId: 'm', timezone: 'UTC' }),
@@ -209,10 +211,12 @@ describe('assistant mutations workspace gate', () => {
           )
         )),
       ];
-      for (const reply of replies) {
-        expect(reply.status).toBe(403);
+      for (const [index, reply] of replies.entries()) {
+        expect(reply.status).toBe(
+          state === 'unreadable' && index === 1 ? 503 : 403
+        );
         expect(await reply.json()).toMatchObject({
-          code: 'MIRA_WORKSPACE_UNAVAILABLE',
+          code,
         });
       }
       noAiWork();

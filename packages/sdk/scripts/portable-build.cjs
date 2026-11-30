@@ -39,6 +39,8 @@ const portableFiles = new Set([
   'internal-api/internal-api-error.ts',
   'internal-api/internal-api-url.ts',
   'internal-api/known-app-hosts.ts',
+  // The shared API error parser imports these portable refusal validators.
+  'internal-api/meet-ai-refusal.ts',
   'internal-api/origin-policy.ts',
   'internal-api/people-registry.ts',
   'internal-api/product-feedback.ts',

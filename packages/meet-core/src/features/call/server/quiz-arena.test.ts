@@ -229,7 +229,7 @@ beforeEach(() => {
   };
 });
 
-it('checks host rights, bills the caller and sets up a validated Mira board', async () => {
+it('checks host rights, bills the host workspace and sets up a validated Mira board', async () => {
   mocks.answer.mockResolvedValue({ text: JSON.stringify(generated) });
   await expect(runQuizArenaAction(access, generate())).resolves.toEqual({
     ok: true,
@@ -238,7 +238,7 @@ it('checks host rights, bills the caller and sets up a validated Mira board', as
   });
   expect(mocks.room.mock.calls[0]?.[1]).toEqual({ action: 'arena.authorize' });
   expect(mocks.credits).toHaveBeenCalledWith(
-    'personal',
+    access.meeting.ws_id,
     'model',
     'chat',
     expect.objectContaining({ userId: 'host' })

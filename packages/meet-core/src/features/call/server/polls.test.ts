@@ -56,7 +56,7 @@ import { pollActionSchema, runPollAction } from './polls';
 const id = '9987d372-ee63-4228-8b17-3757ca5d1ccf';
 const access = {
   user: { id: 'manager' },
-  meeting: { id, ws_id: 'shared-workspace' },
+  meeting: { id, ws_id: '78f73d5d-acd7-4dbf-9846-427076c4688d' },
   canReadWorkspace: true,
 } as Parameters<typeof runPollAction>[0];
 const draftAction = pollActionSchema.parse({
