@@ -97,3 +97,24 @@ the link or class mapping. Reopening the same class after relinking requires a
 fresh grant for the replacement link and the same owner and teacher. For early teardown, revoke the linked account before purging the
 Upskii teacher to close admission immediately. The QA grant route and
 `upskii-qa-live-class-grants.sql` cover operation replay and admission.
+
+## Upskii private class QA
+
+```sh
+ttr qa upskii provision --out-dir ./private-qa --ttl 4h --yes
+ttr qa upskii list --run-dir <runDir>
+ttr qa upskii revoke --run-dir <runDir> --yes
+```
+
+Each run creates a teacher, seeds a private class, and enrolls a learner.
+The CLI returns `runDir`, which contains `teacher.storage-state.json`,
+`student.storage-state.json`, and `metadata.json` with mode `0600`. The
+default lifetime is four hours and the range is 60 seconds to 24 hours.
+The learner expires by the teacher's expiry. List reads authoritative
+status for the two recorded identities. Revoke checks their existing sessions
+against Upskii with cookie caching and refresh disabled.
+
+The production bearer can be supplied in `UPSKII_QA_PROVISIONER_TOKEN` or
+the default production QA credential profile. See the fleet procedure for
+custody and partial-run recovery.
+[Upskii QA operator procedure](/reference/packages/cli-fleet#upskii-qa-operator-procedure)

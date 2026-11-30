@@ -6,6 +6,7 @@ import {
 } from '../accounts';
 import { type FlagValue, getFlag } from './args';
 import { employeesHelp } from './employees';
+import { upskiiDemoHelp } from './qa-upskii';
 import { qaHelp } from './qa-users';
 import { workspaceRolesHelp } from './workspace-roles';
 
@@ -26,6 +27,7 @@ export function accountsHelp(
   subaction?: string
 ) {
   if (group === 'qa') {
+    if (action === 'upskii') return upskiiDemoHelp;
     const help = qaHelp(action === 'users' ? subaction : undefined);
     if (action === 'users') return help;
     return (

@@ -74,3 +74,26 @@ and the server applies the workspace's existing role-grant rules. The invitee
 receives the role on acceptance. `--dry-run` reads the role and shows the
 planned update. The server checks the invitation and grant eligibility when
 the update is submitted.
+
+## Upskii QA operator procedure
+
+Iris owns the production provisioner bearer in the M4 fleet Keychain.
+For another approved host, Iris delivers it through the fleet secret custody
+channel to an owner-only temporary file. The destination operator imports
+it into the CLI's default production QA profile with standard input.
+
+```sh
+ttr external upskii auth login --mode qa --env prod --token-stdin --yes < "$UPSKII_QA_CUSTODY_FILE"
+```
+
+Remove the temporary delivery file after import and follow Iris's rotation
+and access window. Keep bearer values and browser state out of shell tracing,
+logs, CI variables, and shared artifacts. A custodied process can alternatively
+supply the bearer through `UPSKII_QA_PROVISIONER_TOKEN`.
+
+Use the run directory from [QA accounts](/build/development-tools/qa-accounts#upskii-private-class-qa)
+for list and revoke. After an interrupted provisioning request, reconcile
+the UUIDs in `metadata.json` with the provisioner before issuing another
+cohort. An identity whose browser state was never written requires operator
+revocation and authoritative readback. Retain the run directory privately until
+revocation is verified, then remove its session files.

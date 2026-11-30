@@ -608,6 +608,7 @@ export function qaHelp(action?: string) {
   ttr qa session --product tuturuuu --role member --out <storageState.json> [--display-name <name>] [--json]
   ttr qa session --product meet [--role member] [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
   ttr qa session --product meet --guest-verified --meeting <meeting-id> [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
+  ttr qa upskii --help
   ttr qa account issue --product upskii --role <teacher|student> [--json]
   ttr qa session --product upskii --role <teacher|student> --out <storageState.json> [--json]
   ttr qa list [--product <tuturuuu|meet>] [--json]
