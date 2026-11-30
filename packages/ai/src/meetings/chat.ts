@@ -2,7 +2,8 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
 import { generateText, type ModelMessage, stepCountIs, type ToolSet } from 'ai';
 import {
-  measureMeetGeneration,
+  measureBoundedMeetGeneration,
+  type measureMeetGeneration,
   type MeetGenerationStep,
 } from './chat-generation-usage';
 import type { MeetReplyLanguage } from './chat-language';
@@ -161,21 +162,8 @@ export async function answerMeetChat(
             ),
             output: Math.min(maxOutputTokens * 2, 2_147_483_647),
           };
-          const boundedUsage = (steps: MeetGenerationStep[]) => {
-            const result = measureMeetGeneration(steps, model);
-            if (
-              Number.isSafeInteger(result.usage.inputTokens) &&
-              Number.isSafeInteger(result.usage.outputTokens) &&
-              result.usage.inputTokens <= usageLimits.input &&
-              result.usage.outputTokens <= usageLimits.output
-            )
-              return result;
-            return {
-              costUsd: null,
-              searchCount: 0,
-              usage: { available: false, inputTokens: 0, outputTokens: 0 },
-            };
-          };
+          const boundedUsage = (steps: MeetGenerationStep[]) =>
+            measureBoundedMeetGeneration(steps, model, usageLimits);
           const privateStream =
             options.audience === 'private' &&
             !options.provider?.fetch &&

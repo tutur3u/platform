@@ -472,7 +472,7 @@ select ('30000000-0000-4000-8000-00000000307' || n)::uuid,
   ('30000000-0000-4000-8000-00000000306' || n)::uuid,
   10, 'running', case n
     when 1 then '{"provider_dispatched":true,"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003071","status":"failed","actualCredits":3,"usageSource":"observed_partial"}}'::jsonb
-    when 2 then '{"provider_dispatched":true,"meet_room_step_pending":true}'::jsonb
+    when 2 then '{"provider_dispatched":true,"meet_room_step_pending":true,"meet_room_observed_usage":{"inputTokens":200,"outputTokens":40,"searchCount":0}}'::jsonb
     when 4 then '{"provider_dispatched":true,"meet_room_step_pending":false,"meet_room_observed_usage":{"inputTokens":100,"outputTokens":20,"searchCount":0}}'::jsonb
     when 5 then '{"provider_dispatched":true,"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003075","status":"failed","actualCredits":2,"inputTokens":2147483648}}'::jsonb
     when 6 then '{"provider_dispatched":true,"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003076","status":"failed","actualCredits":-1}}'::jsonb
@@ -490,7 +490,7 @@ select results_eq(
 select results_eq(
   $$select status, billed_credits from private.ai_studio_runs where request_id = 'meet-private:expiry:actor:2'$$,
   $$values ('failed'::text, 10::numeric)$$,
-  'a private run dispatched without complete usage consumes the hold'
+  'a private run with an interrupted step consumes the full hold despite an earlier checkpoint'
 );
 select is(
   (select status from private.ai_credit_reservations where id = '30000000-0000-4000-8000-000000003063'),

@@ -119,7 +119,11 @@ const prepared = {
   answer: 'private reply',
 } as const;
 const ledgerRow = (status: string) => ({
-  data: { status, reserved_credits: 20 },
+  data: {
+    status,
+    reserved_credits: 20,
+    metadata: { provider_dispatched: true },
+  },
 });
 
 it('replays a staged success after the first settlement fails without losing the answer reference', async () => {
@@ -237,4 +241,17 @@ it('does not treat an unacknowledged cancellation as proof of no run', async () 
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
   expect(mocks.runs).not.toHaveBeenCalled();
   expect(mocks.settle).not.toHaveBeenCalled();
+});
+
+it('uses the original JSON settlement RPC when the run has no durable dispatch marker', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce({
+      data: { status: 'reserved', reserved_credits: 20 },
+    })
+    .mockResolvedValueOnce(ledgerRow('succeeded'));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  expect(mocks.stage).not.toHaveBeenCalled();
+  expect(mocks.settle).toHaveBeenCalledOnce();
 });

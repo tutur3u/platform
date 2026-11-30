@@ -193,9 +193,8 @@ export async function billMeetChat(
     failure = error;
     observed ??= observedUsage(error);
   } finally {
-    // Even a failed cost calculation has to settle the reservation. Known
-    // partial usage is priced when possible. An unpriced provider response
-    // is bounded by the hold, while a refusal before output releases it.
+    // Match expiry recovery for a failed tracked run. Only a closed,
+    // durably checkpointed step is eligible for partial pricing.
     const settlementStarted = performance.now();
     const usage = observed?.usage;
     const attemptFailure =

@@ -1,6 +1,7 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { expect, it, vi } from 'vitest';
 import { streamMeetChat } from './chat-stream';
+import { measureBoundedMeetGeneration } from './chat-generation-usage';
 
 it('releases a rated Gemini segment before the model finishes', async () => {
   const encoder = new TextEncoder();
@@ -125,3 +126,47 @@ it('keeps the latest validated cumulative usage when a provider step is interrup
     abort.abort();
   }
 });
+
+it.each([
+  { frame: 600, limit: 1000, reason: 'request budget' },
+  {
+    frame: 1_100_000_000,
+    limit: Number.MAX_SAFE_INTEGER,
+    reason: 'pricing integer range',
+  },
+])(
+  'rejects complete provider steps that overflow the $reason in aggregate',
+  ({ frame, limit }) => {
+    const model = {
+      id: 'google/gemini-3.1-flash-lite',
+      providerModelId: 'gemini-3.1-flash-lite',
+      inputPricePerToken: 0.000001,
+      outputPricePerToken: 0.000001,
+      cacheReadPricePerToken: null,
+      tieredPricing: false,
+    };
+    const step = {
+      providerMetadata: {
+        google: {
+          usageMetadata: {
+            promptTokenCount: frame,
+            candidatesTokenCount: frame,
+          },
+        },
+      },
+    };
+    const limits = { input: limit, output: limit };
+    expect(measureBoundedMeetGeneration([step], model, limits).usage).toEqual({
+      available: true,
+      inputTokens: frame,
+      outputTokens: frame,
+    });
+    expect(
+      measureBoundedMeetGeneration([step, step], model, limits).usage
+    ).toEqual({
+      available: false,
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  }
+);

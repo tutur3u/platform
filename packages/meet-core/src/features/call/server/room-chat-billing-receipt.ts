@@ -127,6 +127,7 @@ export function trackMeetChatBilling(
 ) {
   let metadata = initialMetadata;
   let dispatchUnconfirmed = false;
+  let completedUsage: ReturnType<typeof measureMeetGeneration> | undefined;
   let writes = Promise.resolve();
   const write = (fields: BillingMetadata) => {
     const pending = writes.then(async () => {
@@ -153,13 +154,17 @@ export function trackMeetChatBilling(
         outputTokens: usage.outputTokens,
         searchCount,
       });
-      if (payload.success)
+      if (payload.success) {
         await write({
           meet_room_step_pending: stepPending,
           meet_room_observed_usage: payload.data,
         });
+        completedUsage = { usage, searchCount, costUsd: null };
+      }
     },
     metadata: () => metadata,
+    completedUsage: () =>
+      metadata.meet_room_step_pending === false ? completedUsage : undefined,
     dispatchUnconfirmed: () => dispatchUnconfirmed,
   };
 }

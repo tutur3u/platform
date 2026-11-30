@@ -34,7 +34,7 @@ export async function reconcileMeetChatRun(
   const read = async () => {
     const { data, error } = await db
       .from('ai_studio_runs')
-      .select('status, reserved_credits')
+      .select('status, reserved_credits, metadata')
       .eq('id', settlement.runId)
       .eq('request_id', scope.requestId)
       .eq('ws_id', scope.workspaceId)
@@ -53,7 +53,14 @@ export async function reconcileMeetChatRun(
   )
     return 'pending';
 
-  if (stage) {
+  const metadata = current.metadata;
+  if (
+    stage &&
+    metadata &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    metadata.provider_dispatched === true
+  ) {
     await stage().catch(() => undefined);
     const staged = terminalOutcome((await read())?.status, settlement.status);
     if (staged !== 'pending') return staged;

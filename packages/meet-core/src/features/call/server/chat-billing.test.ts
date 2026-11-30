@@ -7,11 +7,27 @@ const f = vi.hoisted(() => ({
   step: vi.fn(),
   price: vi.fn(),
   privateRecovery: vi.fn(),
+  checkpoint: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./room-chat-billing-receipt', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./room-chat-billing-receipt')>()),
   privateChatRecoveryAvailable: f.privateRecovery,
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => {
+    const query = {
+      from: () => query,
+      update: f.checkpoint,
+      eq: () => query,
+      in: () => query,
+      is: () => query,
+      select: () => query,
+      maybeSingle: async () => ({ data: { id: 'run' } }),
+    };
+    f.checkpoint.mockReturnValue(query);
+    return { schema: () => query };
+  },
 }));
 vi.mock('../../../runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('../lib/call-access', () => ({
@@ -344,4 +360,43 @@ it('keeps the legacy private JSON settlement path on the old schema', async () =
   ).resolves.toBe(answer);
   expect(generate).toHaveBeenCalledExactlyOnceWith(false);
   expect(finalizeChat).toHaveBeenCalledOnce();
+});
+
+it('matches expiry and charges the full hold for an open dispatched step with partial raw usage', async () => {
+  const sample = {
+    costUsd: 0.0012,
+    searchCount: 0,
+    usage: { available: true, inputTokens: 200, outputTokens: 40 },
+  };
+  const finalizeChat = vi.fn(async () => 'failed' as const);
+  await expect(
+    billMeetChat(
+      { ...input, privateChat: true, finalizeChat },
+      async (_, track) => {
+        if (!track) throw new Error('Missing durable checkpoint tracker');
+        await track.beforeDispatch();
+        await track.observe(sample);
+        await track.beforeDispatch();
+        throw withObservedUsage(new Error('interrupted second step'), sample);
+      }
+    )
+  ).rejects.toThrow();
+  expect(f.price).toHaveBeenCalledOnce();
+  expect(finalizeChat).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      status: 'failed',
+      actualCredits: 40,
+      metadata: expect.objectContaining({
+        provider_dispatched: true,
+        meet_room_step_pending: true,
+        meet_room_observed_usage: {
+          inputTokens: 200,
+          outputTokens: 40,
+          searchCount: 0,
+        },
+        usage_source: 'unpriced_partial',
+      }),
+    }),
+    undefined
+  );
 });

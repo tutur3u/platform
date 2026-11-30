@@ -64,3 +64,27 @@ export function measureMeetGeneration(
     usage: { available, inputTokens, outputTokens },
   };
 }
+
+/** Reject totals that exceed the turn budget or the pricing RPC's signed integers. */
+export function measureBoundedMeetGeneration(
+  steps: MeetGenerationStep[],
+  model: MeetChatModel,
+  limits: { input: number; output: number }
+) {
+  const result = measureMeetGeneration(steps, model);
+  const maxRpcTokens = 2_147_483_647;
+  if (
+    Number.isSafeInteger(result.usage.inputTokens) &&
+    Number.isSafeInteger(result.usage.outputTokens) &&
+    Number.isSafeInteger(result.searchCount) &&
+    result.usage.inputTokens <= Math.min(limits.input, maxRpcTokens) &&
+    result.usage.outputTokens <= Math.min(limits.output, maxRpcTokens) &&
+    result.searchCount <= maxRpcTokens
+  )
+    return result;
+  return {
+    costUsd: null,
+    searchCount: 0,
+    usage: { available: false, inputTokens: 0, outputTokens: 0 },
+  };
+}
