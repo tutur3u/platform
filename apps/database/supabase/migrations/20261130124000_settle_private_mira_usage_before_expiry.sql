@@ -26,6 +26,11 @@ declare
   v_credits numeric;
   v_settled boolean;
 begin
+  -- A null run is a read-only capability probe for the caller.
+  if p_run_id is null then
+    return p_recover_dispatched is true;
+  end if;
+
   select run.ws_id, run.model_id, run.reserved_credits, run.metadata
     into v_run
   from private.ai_studio_runs as run
@@ -108,7 +113,8 @@ begin
   ) as settlement;
   return coalesce(v_settled, false);
 exception
-  when invalid_text_representation or numeric_value_out_of_range then
+  when invalid_text_representation or numeric_value_out_of_range
+    or check_violation then
     return false;
 end;
 $$;
@@ -166,6 +172,7 @@ declare
   v_reservation record;
   v_run record;
   v_attendee_run_id uuid;
+  v_provider_dispatched boolean;
   v_released_amount numeric := 0;
 begin
   perform 1
@@ -212,19 +219,35 @@ begin
     if found then
       -- Staging locks the run before settlement. Defer the refund if
       -- staging or reconciliation already holds that run.
-      perform 1 from private.ai_studio_runs as run
+      select (run.metadata -> 'provider_dispatched') = 'true'::jsonb
+        into v_provider_dispatched
+      from private.ai_studio_runs as run
       where run.id = v_attendee_run_id
       for update skip locked;
       continue when not found;
       continue when private.settle_meet_attendee_receipt(v_attendee_run_id, true);
-      -- A failed recovery attempt must not turn an incurred private charge into a refund.
-      continue when exists (
-        select 1 from private.ai_studio_runs as run
-        where run.id = v_attendee_run_id
-          and run.request_id like 'meet-private:%'
-          and ((run.metadata -> 'provider_dispatched') = 'true'::jsonb
-            or run.metadata ? 'meet_room_settlement')
-      );
+
+      if v_provider_dispatched is true then
+        -- Receipt conversion and settlement rejection cannot make a
+        -- dispatched hold refundable. Leave it for the next sweep if
+        -- even the full-hold settlement cannot complete.
+        perform private.settle_ai_studio_run(
+          p_run_id => v_attendee_run_id,
+          p_status => 'failed',
+          p_actual_credits => v_reservation.amount,
+          p_error_class => 'provider_failed',
+          p_metadata => jsonb_build_object(
+            'usage_source', 'unpriced_partial',
+            'meet_room_settlement', jsonb_build_object(
+              'runId', v_attendee_run_id,
+              'status', 'failed',
+              'actualCredits', v_reservation.amount,
+              'usageSource', 'unpriced_partial'
+            )
+          )
+        );
+        continue;
+      end if;
     end if;
 
     v_released_amount := v_released_amount + v_reservation.amount

@@ -228,10 +228,11 @@ Mira can show tool progress during a turn, and room text appears only after
 the room's consent, settlement and workspace review checks pass.
 
 Private Mira can stream rated text to its requester after the durable credit
-hold. Every segment requires a fresh active-room consent check. Unrated text
+hold and only when the billing recovery migration is available. Legacy JSON
+replies remain available during the schema rollout. Every segment requires a fresh active-room consent check. Unrated text
 waits for the terminal decision, and the private reasoning summary appears
-only with successful completion. A terminal refusal emits a retract event that the client uses to
-clear the preview. Risk acceptance `IRIS-RISK-20261130-mira-private-stream-retract`
+only with successful completion. A terminal refusal emits a retract event that
+the client uses to clear the preview. Risk acceptance `IRIS-RISK-20261130-mira-private-stream-retract`
 covers the possibility that the requester saw a rated segment before a later
 terminal refusal. Its scope is Private Mira streaming, with Low residual
 risk and no expiry.
@@ -241,7 +242,10 @@ cover consent changes and unrated text. The
 [stream tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/assistant-stream.test.ts)
 cover room redaction and terminal-only reasoning. The
 [billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
-cover the durable hold and settlement after disconnect.
+cover the durable hold and settlement after disconnect. The
+[expiry tests](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/ai-studio-expired-reservation-cleanup.sql)
+cover pricing staged usage, charging the full hold when dispatched usage is
+unknown, and refunding an unused hold.
 
 ### How each rule is enforced
 

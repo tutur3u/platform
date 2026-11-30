@@ -63,6 +63,31 @@ type MeetBillingKey = {
   workspaceId: string;
   actorId: string;
 };
+/** A null run ID is a read-only probe of the private recovery function. */
+async function meetChatRecoveryAvailable(privateChat: boolean) {
+  try {
+    const db = (await createAdminClient({ noCookie: true })).schema('private');
+    // The app can run before this migration is reflected in PostgREST.
+    const probe = db.rpc as unknown as (
+      name: 'settle_meet_attendee_receipt',
+      args: { p_run_id: null; p_recover_dispatched: boolean }
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+    const { data, error } = await probe.call(
+      db,
+      'settle_meet_attendee_receipt',
+      {
+        p_run_id: null,
+        p_recover_dispatched: privateChat,
+      }
+    );
+    return !error && data === privateChat;
+  } catch {
+    return false;
+  }
+}
+
+export const privateChatRecoveryAvailable = () =>
+  meetChatRecoveryAvailable(true);
 
 type BillingMetadata = Record<string, Json | undefined>;
 

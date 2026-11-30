@@ -6,8 +6,13 @@ const f = vi.hoisted(() => ({
   settle: vi.fn(),
   step: vi.fn(),
   price: vi.fn(),
+  privateRecovery: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('./room-chat-billing-receipt', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./room-chat-billing-receipt')>()),
+  privateChatRecoveryAvailable: f.privateRecovery,
+}));
 vi.mock('../../../runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
@@ -47,6 +52,7 @@ const input = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  f.privateRecovery.mockResolvedValue(true);
   f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
   f.settle.mockResolvedValue(undefined);
   f.step.mockResolvedValue(undefined);
@@ -311,3 +317,31 @@ it.each([true, false])(
     );
   }
 );
+
+it('refuses private streaming before reservation when the recovery migration is unavailable', async () => {
+  f.privateRecovery.mockResolvedValue(false);
+  const onReserved = vi.fn();
+  const generate = vi.fn();
+  await expect(
+    billMeetChat({ ...input, privateChat: true, onReserved }, generate)
+  ).rejects.toThrow('Private Mira streaming is temporarily unavailable');
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(onReserved).not.toHaveBeenCalled();
+  expect(generate).not.toHaveBeenCalled();
+});
+
+it('keeps the legacy private JSON settlement path on the old schema', async () => {
+  f.privateRecovery.mockResolvedValue(false);
+  const finalizeChat = vi.fn(async () => 'succeeded' as const);
+  const answer = {
+    text: 'answer',
+    searchCount: 0,
+    usage: { available: true, inputTokens: 100, outputTokens: 20 },
+  };
+  const generate = vi.fn(async () => answer);
+  await expect(
+    billMeetChat({ ...input, privateChat: true, finalizeChat }, generate)
+  ).resolves.toBe(answer);
+  expect(generate).toHaveBeenCalledExactlyOnceWith(false);
+  expect(finalizeChat).toHaveBeenCalledOnce();
+});

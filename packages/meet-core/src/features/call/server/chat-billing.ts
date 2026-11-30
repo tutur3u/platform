@@ -21,6 +21,7 @@ import {
   type RoomBillingKey,
   type RoomChatProviderBilling,
   trackRoomChatBilling,
+  privateChatRecoveryAvailable,
   trackMeetChatBilling,
 } from './room-chat-billing-receipt';
 
@@ -139,7 +140,7 @@ export async function billMeetChat(
   input.timing?.record('billing_reserve', performance.now() - reserveStarted);
   const tracking = input.roomBilling
     ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
-    : input.privateChat && (input.onReserved || input.finalizeChat)
+    : durablePrivateRecovery
       ? trackMeetChatBilling(
           {
             workspaceId: input.workspaceId,
