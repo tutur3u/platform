@@ -131,6 +131,7 @@ function harness(t, overrides = {}) {
       runId: RUN_ID,
       sha: overrides.sha ?? SHA,
       outDir: join(fixture.root, 'verify'),
+      requireExactRunHead: overrides.requireExactRunHead ?? false,
       gh,
       unzip,
     });
@@ -151,6 +152,24 @@ test('a main run with matching digests and attestations verifies', (t) => {
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
   );
   assert.equal(receipt.run.runId, RUN_ID);
+});
+
+test('the hosted publisher refuses a seal with a different workflow head', (t) => {
+  assertCode(harness(t, { requireExactRunHead: true }), PROVENANCE_EXIT.pin);
+  const verified = harness(t, {
+    requireExactRunHead: true,
+    run: { head_sha: SHA },
+    certificate: { sourceRepositoryDigest: SHA },
+  })();
+  assert.equal(verified.run.head_sha, SHA);
+});
+
+test('the hosted publisher refuses an attestation from another attempt', (t) => {
+  assertCode(harness(t, {
+    requireExactRunHead: true,
+    run: { head_sha: SHA, run_attempt: 2 },
+    certificate: { sourceRepositoryDigest: SHA },
+  }), PROVENANCE_EXIT.attestation);
 });
 
 test('a run from another branch, workflow, event or result is refused', (t) => {

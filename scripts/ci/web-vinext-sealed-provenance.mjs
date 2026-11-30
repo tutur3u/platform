@@ -132,32 +132,34 @@ export function checkArtifacts(list) {
 }
 
 /** Checks `gh attestation verify --format json` output against the run. */
-export function checkAttestation(results, { runId, headSha }) {
+export function checkAttestation(results, { runId, headSha, attempt }) {
   const E = PROVENANCE_EXIT;
   if (!Array.isArray(results) || results.length === 0) {
     fail(E.attestation, 'no verified attestation');
   }
   const ok = results.some((result) => {
     const cert = result?.verificationResult?.signature?.certificate ?? {};
+    const invocation = `https://github.com/${REPOSITORY}/actions/runs/${runId}/attempts/`;
     return (
       cert.sourceRepositoryRef === 'refs/heads/main' &&
       cert.sourceRepositoryDigest === headSha &&
       cert.buildSignerURI === `https://github.com/${WORKFLOW_REF}` &&
       cert.runnerEnvironment === 'github-hosted' &&
-      String(cert.runInvocationURI ?? '').startsWith(
-        `https://github.com/${REPOSITORY}/actions/runs/${runId}/attempts/`
-      )
+      (attempt === undefined
+        ? String(cert.runInvocationURI ?? '').startsWith(invocation)
+        : cert.runInvocationURI === invocation + attempt)
     );
   });
   if (!ok) fail(E.attestation, 'attestation does not match this run');
 }
 
 /** Every seal and the receipt must name this run and workflow. */
-export function checkRunBinding(sealedRoot, runId) {
+export function checkRunBinding(sealedRoot, runId, attempt) {
   const E = PROVENANCE_EXIT;
   const matches = (identity) =>
     identity?.repository === REPOSITORY &&
     String(identity?.runId) === String(runId) &&
+    (attempt === undefined || String(identity?.runAttempt) === String(attempt)) &&
     identity?.workflowRef === WORKFLOW_REF;
   const receipt = JSON.parse(
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
@@ -194,6 +196,7 @@ export function verifyProvenance({
   runId,
   sha,
   outDir,
+  requireExactRunHead = false,
   gh = ghCli,
   unzip = unzipCli,
 }) {
@@ -205,6 +208,13 @@ export function verifyProvenance({
   const api = `repos/${REPOSITORY}`;
 
   const run = checkRun(gh(['api', `${api}/actions/runs/${runId}`]), sha);
+  if (requireExactRunHead) {
+    if (run.head_sha !== sha) fail(E.pin, 'seal run head differs from the requested sha');
+    if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+      fail(E.pin, 'seal run attempt is missing');
+    }
+  }
+  const attempt = requireExactRunHead ? run.run_attempt : undefined;
   const compare = (base, head) =>
     contains(gh(['api', `${api}/compare/${base}...${head}`]));
   if (!compare(run.head_sha, 'main')) {
@@ -253,7 +263,7 @@ export function verifyProvenance({
       if (error instanceof SealError) throw error;
       fail(E.attestation, `${name} has no valid attestation`);
     }
-    checkAttestation(results, { runId, headSha: run.head_sha });
+    checkAttestation(results, { runId, headSha: run.head_sha, attempt });
   }
 
   const sealedRoot = join(out, 'sealed');
@@ -269,13 +279,13 @@ export function verifyProvenance({
       fail(E.artifact, `${name} did not extract cleanly`);
     }
   }
-  const dirs = checkRunBinding(sealedRoot, runId);
+  const dirs = checkRunBinding(sealedRoot, runId, attempt);
   const receipt = verifyReceipt(join(sealedRoot, 'receipt.json'), dirs, sha);
   const listed = Object.keys(receipt.families).sort().join(',');
   if (listed !== Object.keys(dirs).sort().join(',')) {
     fail(E.artifact, 'family artifacts differ from the receipt');
   }
-  return { sealedRoot, families: Object.keys(receipt.families), run };
+  return { sealedRoot, families: Object.keys(receipt.families), receipt, run };
 }
 
 if (

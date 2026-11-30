@@ -187,6 +187,60 @@ It reports the seal digests and every changed, added or removed path. Build
 host reports may differ. Exit 1 indicates byte drift and exit 2 indicates an
 invalid input or seal. This offline check uses no provider credentials.
 
+### Hosted sealed publication
+
+`web-vinext-families-publish.yaml` dispatches from canonical `main` on the
+release operator's first attempt. Set up the GitHub environment
+`web-vinext-production-publish` before dispatch. Configure a custom deployment
+branch policy containing the single branch `main` and require `vhpx` review.
+Disable administrator bypass. The sole reviewer must be able to approve the
+operator's run. Store `VINEXT_HOSTED_PUBLISH_TOKEN` only as an environment secret.
+Use a credential for the production Cloudflare account with Workers Scripts edit
+and the script, version, deployment, settings and content reads required by this
+workflow. Restrict edit scope to the six Vinext Workers where the provider
+supports resource-level scope. The credential needs no Gateway, Routes, DNS,
+D1, R2 management or token-management grants.
+
+The release owner confirms the exact Iris ACK, security disposition, migration
+ACKs and Gateway hold before approving the job. Bind the review to the
+`sha`, `seal_run_id` and explicit comma-separated `families` input. Hold other
+writers outside this workflow through the release and reconciliation. The
+workflow serializes its own attempts and runs selected families in parallel
+within each phase. The production ref, hosted seal build head and attested
+artifacts must all match the input SHA. Preparation verifies the receipt and
+each sealed family before the Cloudflare credential is exposed to the publisher.
+The credential is stored in the environment and the workflow does not mint one.
+
+The publisher captures each preimage, uploads strict version-only payloads and
+checks the uploaded modules and settings against the seal and preimage. It
+places candidates at 0% and tests them through canonical version overrides
+before any candidate goes to 100%. Each probe can retry a known prior build
+once within 30 seconds. A live identity, module or provider mismatch restores
+the preimages this run owns. Automatic rollback requires the exact deployment
+ID returned by a confirmed provider response. A timed-out write with no ID
+requires reconciliation even if an initial read still shows the preimage.
+A newer production ref stops new uploads and traffic assignments at the write
+boundary. Recovery may still restore the preimage of an exact deployment
+owned by this run. If another writer or an unverifiable response prevents safe
+rollback, reconcile the affected Worker using the receipt.
+There are no Gateway, route or independent binding operations. Version metadata
+updates the build stamp and digest tag. An active matching digest still
+requires module readback and canonical smoke before the publisher records a
+verified no-op.
+
+Wrangler is installed from the trusted workflow checkout's locked dependencies.
+Its in-process transport guard filters writes to the selected Worker's upload
+endpoints. The child receives the Cloudflare credential, so the environment
+token scope is the authorization boundary.
+
+The `web-vinext-publish-receipt` artifact records per-family preimage and
+candidate IDs, stage and promotion IDs, verified time and rollback status.
+The workflow measures main-push-to-verified time from the exact main push's
+CI Register timestamp when available. Treat an interrupted upload or
+`rollback-needs-reconciliation` as a stop. Verify provider state and record
+rollback and audience acceptance before continuing. Keep the other families
+out of a continuation's allowlist.
+
 ### Build environment
 
 The `build` jobs use the GitHub environment `web-vinext-build`. Create it,
