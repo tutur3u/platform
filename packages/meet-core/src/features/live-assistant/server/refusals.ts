@@ -52,6 +52,7 @@ const legacyCodes: Readonly<Record<string, GenericMeetAiRefusalCode>> = {
   MIRA_ATTENDEE_STOPPED: Code.MiraAttendeeStopped,
   MIRA_ATTENDEE_RECOVERY_UNAVAILABLE: Code.MiraAttendeeRecoveryUnavailable,
   MIRA_ATTENDEE_SETTLEMENT_PENDING: Code.TemporaryErrorRetry,
+  [Code.ContentFiltered]: Code.ContentFiltered,
   MIRA_PRIVATE_CONTENT_FILTERED: Code.ContentFiltered,
   MIRA_PRIVATE_OUTPUT_LIMIT: Code.OutputLimit,
   MIRA_PRIVATE_FAILED: Code.TemporaryErrorRetry,

@@ -16,7 +16,8 @@ export async function streamMeetChat(
   options: {
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
-    authorizeSegment?: () => Promise<void>;
+    authorizeSegment?: () => Promise<void | boolean>;
+    includeReasoning?: boolean;
   }
 ) {
   const started = performance.now();
@@ -56,7 +57,7 @@ export async function streamMeetChat(
         await release?.(delta, rated);
       }
     }
-    if (part.type === 'reasoning-delta') {
+    if (options.includeReasoning && part.type === 'reasoning-delta') {
       const summary = part.text.slice(0, Math.max(0, 2000 - summaryLength));
       if (summary) {
         summaryLength += summary.length;

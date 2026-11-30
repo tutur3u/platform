@@ -30,7 +30,7 @@ export function isRatedMeetSegment(raw: unknown) {
 }
 
 export function createMeetSegmentRelease(
-  authorize: () => Promise<void>,
+  authorize: () => Promise<void | boolean>,
   emit: (text: string) => void
 ) {
   let pending = '';
@@ -46,7 +46,11 @@ export function createMeetSegmentRelease(
     const now = performance.now();
     if (now - lastFlush >= 200 || /[.!?]\s*$/u.test(pending)) {
       remainingChecks--;
-      await authorize();
+      if ((await authorize()) === false) {
+        pending = '';
+        remainingChecks = 0;
+        return;
+      }
       emit(pending);
       pending = '';
       lastFlush = performance.now();

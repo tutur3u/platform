@@ -404,3 +404,14 @@ describe('room Mira source binding', () => {
     });
   });
 });
+
+it('checks previews only for the requester while the room and lease are active', () => {
+  const state = service(reserved, alice, dispatch()).state;
+  const check = { ...dispatch(), action: 'mira.room.stream.check' };
+  expect(service(state, alice, check).body).toEqual({ current: true });
+  expect(service(state, bob, check)).toMatchObject(blocked);
+  expect(service(choose(state, bob, 'off'), alice, check)).toMatchObject(
+    blocked
+  );
+  expect(service({ ...state, ended: true }, alice, check).status).toBe(403);
+});

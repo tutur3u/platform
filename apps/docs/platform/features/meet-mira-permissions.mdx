@@ -221,6 +221,20 @@ cover provider rejection and known text usage. The
 [billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
 cover credit feedback after reservation and settlement without grounding.
 
+### Meeting chat previews
+
+Mira can show the requester a preview while an answer is generated. It checks
+live consent and admission before each release. Text without an incremental
+provider safety rating waits for the completed answer. On a terminal refusal
+the preview is removed. Only Private Mira can include a reasoning summary,
+after the final consent and billing checks.
+
+A room preview remains with its requester. The room chat receives the final
+answer after the room's consent and delivery checks. Workspace review drafts
+follow their approval and sharing rules. The
+[room lease tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/room-mira-provider-fetch.test.ts)
+cover preview authorization, cancellation and usage accounting.
+
 ### How each rule is enforced
 
 - **Private Assistant in call chat.** Text replies require an active room,

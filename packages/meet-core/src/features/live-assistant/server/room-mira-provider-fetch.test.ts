@@ -482,3 +482,47 @@ describe('deterministic lease deadline boundary', () => {
     expect(leases()).toEqual({});
   });
 });
+
+it('checks a live stream lease and aborts once a source withdraws', async () => {
+  const fetchProvider: typeof fetch = async (_request, init) => {
+    const bytes = new TextEncoder().encode(
+      'data: {"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":20}}\n\n'
+    );
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes);
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              controller.error(init.signal?.reason);
+            },
+            { once: true }
+          );
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } }
+    );
+  };
+  const provider = roomMiraProviderFetch(access, mention, model, fetchProvider);
+  const response = await provider.fetch(url);
+  const reader = response.body!.getReader();
+  expect((await reader.read()).done).toBe(false);
+  await expect(provider.checkPreview()).resolves.toBe(true);
+  pause();
+  const next = expect(reader.read()).rejects.toMatchObject({
+    code: 'MIRA_ROOM_CONSENT_REQUIRED',
+  });
+  await expect(provider.checkPreview()).resolves.toBe(false);
+  await next;
+  expect(provider.observed()?.usage).toMatchObject({
+    available: true,
+    inputTokens: 100,
+    outputTokens: 20,
+  });
+  expect(
+    f.call.mock.calls.filter(
+      ([, command]) => command.action === 'mira.room.release'
+    )
+  ).toHaveLength(1);
+});
