@@ -99,3 +99,25 @@ it('requires event approval even for an ordinarily approved verified guest', () 
     expiry
   );
 });
+
+it('holds verified event-room guests when signed-in attendees skip the lobby', () => {
+  const limits = { ...verified.limits, maxParticipants: 100 };
+  const visitor = { ...verified, limits };
+  const active = {
+    ...room,
+    eventRoom: { roomId: host.roomId, checkedUntil: expiry },
+    settings: {
+      shareNotes: false,
+      allowAnonymousGuests: true,
+      skipLobby: true,
+    },
+  };
+  const held = admitOrHold(active, visitor, now).state;
+  expect(held.waiting[guest.userId]).toBeDefined();
+  expect(held.presence[guest.userId]).toBeUndefined();
+  const member = token('speaker', { userId: id('5'), limits });
+  expect(
+    admitOrHold(held, member, now).state.presence[member.userId]
+  ).toBeDefined();
+  expect(admit(active, visitor).presence[guest.userId]).toBeDefined();
+});

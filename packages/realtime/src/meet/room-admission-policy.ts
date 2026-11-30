@@ -45,6 +45,7 @@ export function skipsLobbyAsVerifiedGuest(
 ) {
   const id = token.accountId ?? token.userId;
   return (
+    !state.eventRoom &&
     !pruneRemovedGuests(state.removedGuests, nowMs) &&
     token.guest === true &&
     token.guestTurnstileVerified === true &&
