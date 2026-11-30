@@ -111,6 +111,41 @@ test('the Task Fleet actor review binds the exact migration and DO block', (t) =
   ]);
 });
 
+for (const file of [
+  'apps/database/supabase/migrations/20261201030000_reset_task_display_number_on_board_move.sql',
+  'apps/database/supabase/migrations/20261201030100_task_rpc_require_active.sql',
+]) {
+  test(`the task RPC review binds the exact migration and DO block: ${path.basename(file)}`, (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'task-rpc-block-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const sql = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
+    const run = (source, target = file) => {
+      const destination = path.join(root, target);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, source);
+      return checkRepository({
+        root,
+        files: [target],
+        verifiedFindings: [],
+        baseline: [],
+        reviewedBlocks: [],
+        historicalBlocks: [],
+      }).map(({ rule }) => rule);
+    };
+
+    assert.deepEqual(run(sql), []);
+    const oneByteChange = sql.replace(
+      '  EXECUTE definition;',
+      ' \tEXECUTE definition;'
+    );
+    assert.notEqual(oneByteChange, sql);
+    assert.deepEqual(run(oneByteChange), ['dynamic-execute-acl']);
+    assert.deepEqual(run(sql, file.replace('_task_', '_copy_')), [
+      'dynamic-execute-acl',
+    ]);
+  });
+}
+
 const file =
   'apps/database/supabase/migrations/20261029030410_restrict_nonpublic_definers.sql';
 for (const record of reviewed.filter(

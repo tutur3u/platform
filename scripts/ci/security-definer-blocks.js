@@ -77,20 +77,43 @@ function reviewedBlockMatches(entry, file, finding, sql) {
     : entry.grantedRoles === undefined || entry.grantedRoles.length === 0;
 }
 
-const taskActorBlockReview = {
-  file: 'apps/database/supabase/migrations/20261121093435_bind_task_update_actor.sql',
-  blockDigest:
-    'f204cc1107b3bf87683b0b0246af2c56597ab934ae05768c0657c102691f6619',
-  sourceDigest:
-    'f6b8e954d254544471de428ce1b7c83248f42463e5ab48ee7e9604dd4acd0115',
-  reason:
-    'The migration rewrites a fixed catalog invoker function with two checked literal substitutions, preserving ownership, search path and ACLs.',
-};
+// Task RPC migrations that rewrite fixed catalog function definitions. Each
+// review binds the full migration bytes and the exact DO block.
+const taskBlockReviews = [
+  {
+    file: 'apps/database/supabase/migrations/20261121093435_bind_task_update_actor.sql',
+    blockDigest:
+      'f204cc1107b3bf87683b0b0246af2c56597ab934ae05768c0657c102691f6619',
+    sourceDigest:
+      'f6b8e954d254544471de428ce1b7c83248f42463e5ab48ee7e9604dd4acd0115',
+    reason:
+      'The migration rewrites a fixed catalog invoker function with two checked literal substitutions, preserving ownership, search path and ACLs.',
+  },
+  {
+    file: 'apps/database/supabase/migrations/20261201030000_reset_task_display_number_on_board_move.sql',
+    blockDigest:
+      'a4c8d71d99c4a95a317d23dcc7de7f49ec2ebc541f4c44d7132c20e2a4809c07',
+    sourceDigest:
+      '4d22c5c0abcfed809063b51ae4cfa3357857b79c28ae745493454b06fb4f634e',
+    reason:
+      'The migration rewrites the fixed catalog definition of the invoker display-number trigger with one checked literal substitution, preserving ownership, search path and ACLs.',
+  },
+  {
+    file: 'apps/database/supabase/migrations/20261201030100_task_rpc_require_active.sql',
+    blockDigest:
+      '0840dda0546be8fd02ec4eb3a37398b602ef31ce443cb76cb55ca5fde9f1b24d',
+    sourceDigest:
+      '1bebf1d8543c4f78c1ba1c304eae4d4fb5e5444c1955d43c4de3d4350eee186d',
+    reason:
+      'The migration rewrites the fixed catalog definition of an invoker task RPC with four checked literal substitutions and drops the two md5-checked invoker wrappers it then creates statically; the file revokes and grants EXECUTE on all three outside the DO block.',
+  },
+];
 
 function reviewedTaskActorBlockMatches(file, finding, sql, sourceDigest) {
-  return (
-    sourceDigest === taskActorBlockReview.sourceDigest &&
-    reviewedBlockMatches(taskActorBlockReview, file, finding, sql)
+  return taskBlockReviews.some(
+    (review) =>
+      sourceDigest === review.sourceDigest &&
+      reviewedBlockMatches(review, file, finding, sql)
   );
 }
 

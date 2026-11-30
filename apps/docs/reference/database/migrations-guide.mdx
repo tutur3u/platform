@@ -1069,6 +1069,25 @@ substitutions. It preserves invoker execution, ACLs, owner and search path, and
 accepts no caller SQL. The disposition covers staging and gated production
 replay of those exact bytes.
 
+Two task RPC migrations carry the same kind of disposition for
+`dynamic-execute-acl`, each pinned by block digest and full migration bytes:
+
+- `20261201030000_reset_task_display_number_on_board_move.sql:9` (finding
+  `7de2c46edfca7735aa55933c0a7e8bbf08661cd699b93c477af5b3da969dfb35`, block
+  `a4c8d71d99c4a95a317d23dcc7de7f49ec2ebc541f4c44d7132c20e2a4809c07`) executes
+  the fixed catalog definition of `public.assign_task_display_number()` with one
+  checked literal substitution.
+- `20261201030100_task_rpc_require_active.sql:21` (finding
+  `29981d7ea35112f414d0931c5b8b30c2201c2fc739b6bed16567f00e5275748f`, block
+  `0840dda0546be8fd02ec4eb3a37398b602ef31ce443cb76cb55ca5fde9f1b24d`) executes
+  the fixed catalog definition of the legacy task update RPC with four checked
+  literal substitutions, after md5 checks on the two wrappers it drops.
+
+Both keep invoker execution, owner and search path and accept no caller SQL.
+The second file restores EXECUTE outside the DO block with a revoke from
+`PUBLIC`, `anon` and `authenticated` and a grant to `authenticated` and
+`service_role` on each of the three task RPCs.
+
 ### Changing a migration that security records pin
 
 Several records pin a migration's bytes. If a change must alter such a file,
