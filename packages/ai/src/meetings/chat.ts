@@ -210,7 +210,7 @@ export async function answerMeetChat(
           return {
             approvals,
             ...(search.groundingDenied()
-              ? { searchIssue: SEARCH_GROUNDING_UNAVAILABLE }
+              ? ({ searchIssue: SEARCH_GROUNDING_UNAVAILABLE } as const)
               : {}),
             finishReason: result.finishReason,
             privateResult,
