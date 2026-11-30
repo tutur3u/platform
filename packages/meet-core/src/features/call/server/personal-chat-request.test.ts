@@ -237,6 +237,14 @@ it('recovers a paid answer from the requester’s staged receipt without generat
   });
 });
 
+const streamProvider = {
+  apiKey: 'mock',
+  checkConsent: async () => {},
+  stream: {} as NonNullable<
+    NonNullable<Parameters<typeof requestPersonalMeetChat>[2]>['stream']
+  >,
+};
+
 it('keeps the original request ID when persisting the finalization intent fails', async () => {
   const { MeetCallAccessError } = await import('../lib/call-access');
   const pending = new MeetCallAccessError(
@@ -263,9 +271,9 @@ it('keeps the original request ID when persisting the finalization intent fails'
       return { text: recoverable.answer };
     }
   );
-  await expect(requestPersonalMeetChat(authorized, retryable())).rejects.toBe(
-    pending
-  );
+  await expect(
+    requestPersonalMeetChat(authorized, retryable(), streamProvider)
+  ).rejects.toBe(pending);
   expect(pending).not.toHaveProperty('retryWithNewRequestId');
   expect(mocks.reconcile).not.toHaveBeenCalled();
   expect(mocks.service.mock.calls.map(([, command]) => command.action)).toEqual(
@@ -313,13 +321,13 @@ it('allows a fresh request only after an unstaged hold and its receipt are termi
   expect(mocks.answer).not.toHaveBeenCalled();
 });
 
-it('releases the unused request on an older room without reserving credits', async () => {
+it('releases an unused streaming request on an older room without reserving credits', async () => {
   const input = retryable();
   mocks.service
     .mockResolvedValueOnce({ started: true })
     .mockResolvedValueOnce({ ok: true });
   await expect(
-    requestPersonalMeetChat(authorized, input)
+    requestPersonalMeetChat(authorized, input, streamProvider)
   ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
   expect(mocks.service).toHaveBeenLastCalledWith(
     authorized,

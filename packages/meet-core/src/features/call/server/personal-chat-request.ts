@@ -34,9 +34,8 @@ type Input = Parameters<typeof answerPersonalMeetChat>[1] & {
   startedAt: number;
 };
 /**
- * The room fences generation by request ID. It also stages the outcome
- * before credit settlement, keeping the answer recoverable for this
- * requester if the usage ledger or subsequent delivery is unavailable.
+ * The room fences generation by request ID. Streaming stages its outcome
+ * for requester-only recovery. JSON settles directly before saving.
  */
 export async function requestPersonalMeetChat(
   access: Access,
@@ -153,7 +152,8 @@ export async function requestPersonalMeetChat(
   }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
-  if (receipt.supportsFinalization !== true) {
+  const streaming = !!provider?.stream;
+  if (streaming && receipt.supportsFinalization !== true) {
     // Old Realtime instances cannot stage the answer. Release the unused
     // claim so the same request can be retried after the rollout.
     await callRoomService(access, {

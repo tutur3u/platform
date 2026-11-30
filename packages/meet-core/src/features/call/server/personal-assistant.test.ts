@@ -77,6 +77,7 @@ vi.mock('../lib/call-access', () => ({
 }));
 
 import { answerPersonalMeetChat } from './personal-assistant';
+import { requestPersonalMeetChat } from './personal-chat-request';
 
 const meeting = {
   id: '1f93de4c-aa24-4567-a9f7-cadb0123b8df',
@@ -497,4 +498,61 @@ it('settles once against the hold if an aborted model started work without usage
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ status: 'failed', actualCredits: 60 })
   );
+});
+
+it('holds the original receipt when finalization staging fails before any settlement call', async () => {
+  const stage = vi
+    .fn()
+    .mockRejectedValue(new Error('room storage unavailable'));
+  await expect(
+    answerPersonalMeetChat(requester, input, undefined, stage)
+  ).rejects.toMatchObject({
+    status: 503,
+    code: 'MIRA_PRIVATE_SETTLEMENT_PENDING',
+  });
+  expect(stage).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: 'run',
+      status: 'succeeded',
+      actualCredits: 30,
+    }),
+    'Private reply'
+  );
+  expect(f.settle).not.toHaveBeenCalled();
+  expect(f.step).not.toHaveBeenCalled();
+});
+
+it('settles legacy JSON before saving with a room that does not implement finalization', async () => {
+  const access = {
+    user: { id: requester.userId },
+    meeting,
+  } as Parameters<typeof requestPersonalMeetChat>[0];
+  const requestId = 'legacy-request';
+  f.service.mockImplementation(async (_access, command) => {
+    if (command.action === 'personal.begin') return { started: true };
+    if (command.action === 'personal.finish') {
+      expect(f.settle).toHaveBeenCalledOnce();
+      return { ok: true };
+    }
+    throw new Error(`Unsupported old-room action ${command.action}`);
+  });
+  await expect(
+    requestPersonalMeetChat(access, { ...input, requestId, startedAt: 0 })
+  ).resolves.toEqual({ text: 'Private reply' });
+  expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
+    'personal.begin',
+    'personal.finish',
+  ]);
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: 'run',
+      status: 'succeeded',
+      actualCredits: 30,
+    })
+  );
+  expect(f.service).toHaveBeenLastCalledWith(access, {
+    action: 'personal.finish',
+    id: requestId,
+    text: 'Private reply',
+  });
 });
