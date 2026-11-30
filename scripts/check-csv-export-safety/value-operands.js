@@ -103,23 +103,28 @@ function isAssignedBefore(before) {
 }
 
 /**
- * The first target the value assigned at `from` (just after its `=`) can
- * reach: `[start, end]` of the first match of the sticky `target` regex
- * where value operands, and a member chain when `members` is set, end; or
- * undefined. A target starts a name, so the scan stops at it or at the
- * first character the grammar rules out.
+ * The `[start, end]` of the target reached by the value assigned at `from`
+ * (just after its `=`), or undefined. For a member chain, prefer the
+ * rightmost matching member before following another value operator.
  */
 function operandTarget(code, from, target, { members }) {
   let states = closure(BOUNDARY);
+  let found;
   for (let i = from; states !== 0 && i <= code.length; i += 1) {
     if (states & CHAIN && !WORD.test(code[i - 1] ?? '')) {
       target.lastIndex = i;
       const match = target.exec(code);
-      if (match) return [i, i + match[0].length];
+      if (match) {
+        found = [i, i + match[0].length];
+        if (!members) return found;
+        // A candidate can be qualified by more members. Keep scanning
+        // from its name with only the member-chain state active.
+        states = CHAIN;
+      }
     }
     if (i < code.length) states = step(states, code[i], members);
   }
-  return undefined;
+  return found;
 }
 
 module.exports = { isAssignedBefore, operandTarget };

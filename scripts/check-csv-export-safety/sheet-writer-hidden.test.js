@@ -229,6 +229,27 @@ test('a writer reached through ??, ||, &&, ?: or await is an alias', () => {
   assert.deepEqual(found(entries).sort(), expected.sort());
 });
 
+test('a continued member chain aliases its final matching writer', () => {
+  const forms = {
+    multiline: 'utils.aoa_to_sheet\n  .json_to_sheet',
+    asserted: 'utils.aoa_to_sheet!.json_to_sheet',
+    bind: 'utils.aoa_to_sheet.bind.json_to_sheet',
+  };
+  for (const [name, form] of Object.entries(forms)) {
+    const file = 'apps/a/src/' + name + '.ts';
+    assert.deepEqual(
+      found({
+        [file]: join(
+          MATRIX_IMPORT,
+          'const write = ' + form + ';',
+          'write(escapeSpreadsheetMatrix(rows));'
+        ),
+      }),
+      [file + ':2']
+    );
+  }
+});
+
 test('long value operand chains take a bounded number of scan steps', () => {
   for (const count of [2, 16, 24]) {
     for (const operand of ['a?b:', 'a??']) {

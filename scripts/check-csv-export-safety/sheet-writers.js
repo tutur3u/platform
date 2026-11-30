@@ -178,7 +178,7 @@ const spreadIndex = (args, last) =>
  * Each `alias = value` assignment whose value operands (see
  * `operandTarget`), and member chain when `members` is set, reach one of the
  * `targets` names followed by a `TARGET_TAIL`: `{ alias, aliasAt, targetAt,
- * targetEnd }`, taking the first such target of each assignment. Like a
+ * targetEnd }`, taking the rightmost matching member of a chain. Like a
  * global regex match, the search resumes after a found target, or one
  * character after an assignment without one.
  */
