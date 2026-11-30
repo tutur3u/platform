@@ -12,6 +12,7 @@ const {
   clauseEntries,
   closingIndex,
   imports,
+  scanCounts,
   stripLiterals,
 } = require('./scan.js');
 const { lex } = require('./code-view.js');
@@ -126,6 +127,7 @@ function literalWords(source) {
     for (; known < stack.length; known += 1) {
       const open = stack[known];
       const outer = known === 0 ? -1 : nearest[known - 1];
+      scanCounts.bindingLists += 1;
       nearest[known] = isBindingList(plain, open, closeOf(open)) ? open : outer;
     }
     return stack.length === 0 ? -1 : nearest[stack.length - 1];

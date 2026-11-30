@@ -2,24 +2,39 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { findCsvExportViolations } = require('../check-csv-export-safety.js');
 const { lex } = require('./code-view.js');
-const { closingIndex, literalEnd } = require('./scan.js');
+const { closingIndex, literalEnd, scanCounts } = require('./scan.js');
 const { fixture } = require('./test-fixture.js');
 
 const MATRIX_IMPORT =
   "import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';";
 const FILE = 'apps/a/src/big.tsx';
 
-/** Violations in `FILE` and the milliseconds the guard took. */
-function timed(source) {
-  const started = performance.now();
-  const violations = findCsvExportViolations(fixture({ [FILE]: source }));
-  return {
-    elapsed: performance.now() - started,
-    lines: violations
-      .filter(({ file }) => file === FILE)
-      .map(({ line }) => line),
-  };
+/**
+ * Violations in `file`, the work counted in `scanCounts` by one run, and the
+ * fastest of `runs` runs in milliseconds, which keeps the time bound robust
+ * on a busy machine.
+ */
+function timed(source, { file = FILE, runs = 1 } = {}) {
+  let elapsed = Infinity;
+  let result;
+  for (let run = 0; run < runs; run += 1) {
+    scanCounts.bindingLists = 0;
+    scanCounts.typeArgSteps = 0;
+    const started = performance.now();
+    const violations = findCsvExportViolations(fixture({ [file]: source }));
+    elapsed = Math.min(elapsed, performance.now() - started);
+    result = {
+      counts: { ...scanCounts },
+      lines: violations
+        .filter((violation) => violation.file === file)
+        .map(({ line }) => line),
+    };
+  }
+  return { elapsed, ...result };
 }
+
+const count = (text, chars) =>
+  [...text].filter((c) => chars.includes(c)).length;
 
 test('literal words stay linear in occurrences and nesting depth', () => {
   const cells = Array.from(
@@ -39,9 +54,17 @@ test('literal words stay linear in occurrences and nesting depth', () => {
     'XLSX.utils.aoa_to_sheet(raw);',
   ].join('\n');
   assert.ok(source.length > 190_000, `${source.length} bytes`);
-  const { elapsed, lines } = timed(source);
+  const { counts, elapsed, lines } = timed(source);
   assert.deepEqual(lines, [3808]);
-  assert.ok(elapsed < 2000, `took ${elapsed.toFixed(0)} ms`);
+  // Each bracket's binding list is checked once per literalWords pass (the
+  // source and its comment-free code); rechecking enclosing brackets per
+  // word costs millions.
+  const brackets = count(source, '([{');
+  assert.ok(
+    counts.bindingLists <= 2 * brackets,
+    `${counts.bindingLists} checks`
+  );
+  assert.ok(elapsed < 500, `took ${elapsed.toFixed(0)} ms`);
 });
 
 test('deeply nested template literals scan without exhausting the stack', () => {
@@ -54,8 +77,29 @@ test('deeply nested template literals scan without exhausting the stack', () => 
     ].join('\n')
   );
   assert.deepEqual(lines, [3]);
-  assert.ok(elapsed < 2000, `took ${elapsed.toFixed(0)} ms`);
+  assert.ok(elapsed < 500, `took ${elapsed.toFixed(0)} ms`);
   assert.equal(literalEnd(nested, 0), nested.length);
+});
+
+test('unclosed type argument scans stay linear in the file size', () => {
+  const body = Array.from({ length: 3000 }, () => 'utils.aoa_to_sheet < x');
+  for (const [source, expected] of [
+    [body.join('\n'), [1]],
+    [[MATRIX_IMPORT, ...body].join('\n'), body.map((_, i) => i + 2)],
+  ]) {
+    const { counts, elapsed, lines } = timed(source, {
+      file: 'apps/a/src/compare.ts',
+      runs: 3,
+    });
+    assert.deepEqual(lines, expected);
+    // Every `<` is resolved by one scan of each text the guard reads;
+    // rescanning ahead from each `<` visits thousands of characters per line.
+    assert.ok(
+      counts.typeArgSteps <= 3 * source.length,
+      `${counts.typeArgSteps} steps for ${source.length} characters`
+    );
+    assert.ok(elapsed < 100, `took ${elapsed.toFixed(0)} ms`);
+  }
 });
 
 test('lex pairs every code bracket as closingIndex does', () => {

@@ -3,9 +3,15 @@
  * or bracket-quoted writer name, the call that follows it, and the forms that
  * mark a file as writing sheets. Type arguments are read by a balanced scan
  * that skips strings and comments, so `f<{ a: () => B }>(x)` and
- * `f<'>'>(x)` resolve to their call.
+ * `f<'>'>(x)` resolve to their call. Each scan records the result of every
+ * `<` it passes, so the scans of a file stay linear in its size.
  */
-const { closingIndex, commentEnd, literalEnd } = require('./scan.js');
+const {
+  closingIndex,
+  commentEnd,
+  literalEnd,
+  scanCounts,
+} = require('./scan.js');
 
 /** SheetJS writer -> index of its data argument. */
 const DATA_WRITERS = new Map([
@@ -42,7 +48,6 @@ const CONDITION_AFTER = /^(?:&&|\?(?![.?]))/;
 /** An `if (` / `while (` head holding only names, `!`, `&&` and `||`. */
 const BOOLEAN_HEAD = /\b(?:if|while)\s*\(\s*[\w$.?!\s&|]*$/;
 const BOOLEAN_TAIL = /^(?:\)|&&|\|\|)/;
-const MAX_TYPE_ARGS = 4000;
 const OPENER = { ')': '(', ']': '[', '}': '{', '>': '<' };
 
 /** First index from `i` that is neither whitespace nor a comment. */
@@ -56,29 +61,61 @@ function skipGap(code, i) {
   }
 }
 
+/** Per source text: `<` index -> `typeArgsEnd` result. */
+const typeArgEnds = new Map();
+const TYPE_ARG_TEXTS = 8;
+
 /**
  * Index after the `>` closing the type arguments opened at `open`, or -1.
  * Nested `<>`, `()`, `[]` and `{}` must balance; strings and comments are
- * skipped, `=>` does not close, and a `;` at the top level stops the scan.
+ * skipped, `=>` does not close, and a `;` while a `<` is innermost stops
+ * the scan. Results are cached per text.
  */
 function typeArgsEnd(code, open) {
+  let ends = typeArgEnds.get(code);
+  if (!ends) {
+    if (typeArgEnds.size >= TYPE_ARG_TEXTS) typeArgEnds.clear();
+    ends = new Map();
+    typeArgEnds.set(code, ends);
+  }
+  if (!ends.has(open)) resolveTypeArgs(code, open, ends);
+  return ends.get(open);
+}
+
+/**
+ * Scans from the `<` at `open` until it resolves, recording in `ends` the
+ * result for it and for every `<` the scan passes: a scan from a later `<`
+ * walks the same characters, and a mismatch, a `;` under a `<` or the end of
+ * the text fails every `<` still open. A `<` resolved earlier is skipped
+ * whole, or fails the scan with it.
+ */
+function resolveTypeArgs(code, open, ends) {
   const stack = [];
-  const limit = Math.min(code.length, open + MAX_TYPE_ARGS);
-  for (let i = open; i < limit; i += 1) {
+  const fail = () => {
+    for (const at of stack) if (code[at] === '<') ends.set(at, -1);
+  };
+  for (let i = open; i < code.length; i += 1) {
+    scanCounts.typeArgSteps += 1;
     const skip = Math.max(literalEnd(code, i), commentEnd(code, i));
     if (skip !== -1) {
       i = skip - 1;
       continue;
     }
     const c = code[i];
-    if ('<([{'.includes(c)) stack.push(c);
+    if (c === '<' && i !== open && ends.has(i)) {
+      const end = ends.get(i);
+      if (end === -1) return fail();
+      i = end - 1;
+    } else if ('<([{'.includes(c)) stack.push(i);
     else if (c === '>' && code[i - 1] === '=') continue;
     else if (c in OPENER) {
-      if (stack.pop() !== OPENER[c]) return -1;
-      if (stack.length === 0) return i + 1;
-    } else if (c === ';' && stack.at(-1) === '<') return -1;
+      if (code[stack.at(-1)] !== OPENER[c]) return fail();
+      const at = stack.pop();
+      if (c === '>') ends.set(at, i + 1);
+      if (stack.length === 0) return;
+    } else if (c === ';' && code[stack.at(-1)] === '<') return fail();
   }
-  return -1;
+  fail();
 }
 
 /**

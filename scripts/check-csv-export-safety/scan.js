@@ -61,6 +61,13 @@ function clauseEntries(clause, { values = false } = {}) {
     .filter(([, local]) => /^[A-Za-z_$][\w$]*$/.test(local));
 }
 
+/**
+ * Work done by the scans, which the performance tests read to bound it:
+ * `bindingLists` counts binding-list checks in `literalWords` and
+ * `typeArgSteps` the characters type argument scans visit.
+ */
+const scanCounts = { bindingLists: 0, typeArgSteps: 0 };
+
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -282,8 +289,31 @@ function stripLiterals(code) {
   return out;
 }
 
+/** Line starts of the last text `lineOf` read. */
+let lineIndex = { source: undefined, starts: [] };
+
+/** 1-based line of `index` in `source`, by binary search over line starts. */
 function lineOf(source, index) {
-  return source.slice(0, index).split('\n').length;
+  if (lineIndex.source !== source) {
+    const starts = [0];
+    for (
+      let i = source.indexOf('\n');
+      i !== -1;
+      i = source.indexOf('\n', i + 1)
+    ) {
+      starts.push(i + 1);
+    }
+    lineIndex = { source, starts };
+  }
+  const { starts } = lineIndex;
+  let low = 0;
+  let high = starts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (starts[mid] <= index) low = mid;
+    else high = mid - 1;
+  }
+  return low + 1;
 }
 
 function mentionsAny(text, names) {
@@ -306,6 +336,7 @@ module.exports = {
   lineOf,
   literalEnd,
   mentionsAny,
+  scanCounts,
   statementEnd,
   stripComments,
   stripLiterals,
