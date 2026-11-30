@@ -56,11 +56,11 @@ export function DocumentCard({
 
   return (
     // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-    <Card className="relative flex items-start gap-2 p-4 transition-shadow focus-within:ring-1 focus-within:ring-ring hover:shadow-md">
+    <Card className="relative flex items-start gap-2 p-4 transition-shadow hover:shadow-md">
       <div className="min-w-0 flex-1">
         <Link
           href={`/${wsId}/${document.id}`}
-          className="line-clamp-2 font-semibold text-base text-foreground leading-tight after:absolute after:inset-0 focus-visible:outline-none"
+          className="line-clamp-2 font-semibold text-base text-foreground leading-tight after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-ring"
         >
           {name}
         </Link>
