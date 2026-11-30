@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ generate: vi.fn(), retain: vi.fn() }));
+vi.mock('server-only', () => ({}));
+vi.mock('../../../../../features/meeting-ai/server/workspace-gate', () => ({
+  meetAiGateEnv: async () => ({}),
+}));
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: () => ({ ctx: { waitUntil: f.retain } }),
 }));
