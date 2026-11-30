@@ -1,3 +1,9 @@
+import type { MeetChatProgress } from '@tuturuuu/ai/meetings/chat';
+import { streamAssistantResponse } from '../../../../../../features/call/server/assistant-stream';
+import {
+  createAssistantTiming,
+  type AssistantTiming,
+} from '../../../../../../features/call/server/assistant-timing';
 import { workspaceOptInErrorCode } from '../../../../../../features/live-assistant/server/refusals';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
@@ -123,23 +129,41 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
+  const timing = createAssistantTiming('private');
+  const admittedStarted = performance.now();
   const { meetingId } = await params;
-  const run = async (access: SignedInMeetCallAccess) => {
-    const stage: Stage = { name: 'request' };
+  return streamAssistantResponse(request, async (onProgress) => {
+    const run = async (access: SignedInMeetCallAccess) => {
+      timing.record('admission', performance.now() - admittedStarted);
+      const stage: Stage = { name: 'request' };
+      try {
+        return await answerPrivateMira(
+          request,
+          meetingId,
+          access,
+          stage,
+          timing,
+          onProgress
+        );
+      } catch (error) {
+        throw privateMiraFailure(error, stage);
+      }
+    };
     try {
-      return await answerPrivateMira(request, meetingId, access, stage);
-    } catch (error) {
-      throw privateMiraFailure(error, stage);
+      return await roomRoute(request, meetingId, run, { aiRefusals: true });
+    } finally {
+      timing.finish();
     }
-  };
-  return roomRoute(request, meetingId, run, { aiRefusals: true });
+  });
 }
 
 async function answerPrivateMira(
   request: Request,
   meetingId: string,
   access: SignedInMeetCallAccess,
-  stage: Stage
+  stage: Stage,
+  timing: AssistantTiming,
+  onProgress?: (event: MeetChatProgress) => void
 ) {
   const body = await readPersonalChatBody(request);
   if (
@@ -173,18 +197,25 @@ async function answerPrivateMira(
       'Private Mira is disabled',
       'MIRA_DEPLOYMENT_DISABLED'
     );
+  const consentStarted = performance.now();
   stage.name = 'consent';
   await requireMeetAiDataConsent(request, access.user.id);
-  const consent = await requirePrivateMiraChoice(access);
   stage.name = 'authority';
-  const authority = await readMiraDemoAuthority({
-    accountId: access.user.id,
-    workspaceId: access.meeting.ws_id,
-    meetingId,
-    workspaceMember: access.canReadWorkspace,
-    admitted: true,
-    disabledBinding: env.MEET_AI_DISABLED,
-  });
+  const [consent, authority] = await Promise.all([
+    requirePrivateMiraChoice(access),
+    readMiraDemoAuthority({
+      accountId: access.user.id,
+      workspaceId: access.meeting.ws_id,
+      meetingId,
+      workspaceMember: access.canReadWorkspace,
+      admitted: true,
+      disabledBinding: env.MEET_AI_DISABLED,
+    }),
+  ]);
+  timing.record(
+    'room_authority_and_consent',
+    performance.now() - consentStarted
+  );
   if (!authority.allowed)
     throw new MeetCallAccessError(
       'optIn' in authority && authority.optIn === 'unreadable' ? 503 : 403,
@@ -216,6 +247,8 @@ async function answerPrivateMira(
   const answer = await requestPersonalMeetChat(access, payload.data, {
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
+    timing,
+    onProgress,
   });
   stage.name = 'recheck';
   await checkConsent();

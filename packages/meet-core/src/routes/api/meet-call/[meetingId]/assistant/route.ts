@@ -1,4 +1,5 @@
 import { miraAttendeeCommand } from '@tuturuuu/realtime/meet';
+import { createAssistantTiming } from '../../../../../features/call/server/assistant-timing';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
 import {
@@ -45,8 +46,11 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
+  const timing = createAssistantTiming('room');
+  const admittedStarted = performance.now();
   const { meetingId } = await params;
   const run = async (access: MeetCallRouteAccess) => {
+    timing.record('admission', performance.now() - admittedStarted);
     const body = await request.json().catch(() => null);
     const control = miraAttendeeCommand.safeParse(body);
     if (access.guest && (control.success || body?.attendee !== true))
@@ -88,13 +92,20 @@ export async function POST(
           'MIRA_PROACTIVE_DISABLED'
         );
     }
-    await requireMeetAiDataConsent(request, access.user.id);
+    await timing.measure('data_consent', () =>
+      requireMeetAiDataConsent(request, access.user.id)
+    );
     const { generateMeetAssistant } =
       await import('@tuturuuu/meet-core/features/call/server/assistant-generation');
     return generateMeetAssistant(access, {
       ...input.data,
+      timing,
       locale: requesterLocale(request),
     });
   };
-  return meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
+  try {
+    return await meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
+  } finally {
+    timing.finish();
+  }
 }

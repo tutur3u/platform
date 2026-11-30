@@ -1,6 +1,12 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
-import { generateText, type ModelMessage, stepCountIs, type ToolSet } from 'ai';
+import {
+  generateText,
+  type ModelMessage,
+  stepCountIs,
+  streamText,
+  type ToolSet,
+} from 'ai';
 import { measureMeetGeneration } from './chat-generation-usage';
 import type { MeetReplyLanguage } from './chat-language';
 import { formatMeetSourceAnswer } from './chat-source-footer';
@@ -11,6 +17,16 @@ import {
   publicMeetSearch,
   SEARCH_GROUNDING_UNAVAILABLE,
 } from './public-chat-search';
+
+export type MeetChatProgress =
+  | { type: 'token_delta'; delta: string }
+  | { type: 'reasoning_summary'; summary: string }
+  | {
+      type: 'tool_step';
+      name: string;
+      status: 'running' | 'done' | 'error';
+      label: string;
+    };
 
 export type MeetAssistantMessage = ModelMessage;
 
@@ -27,6 +43,8 @@ export async function answerMeetChat(
     onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     workspaceTools?: ToolSet;
     messages?: ModelMessage[];
+    recordTiming?: (phase: string, elapsedMs: number) => void;
+    onProgress?: (event: MeetChatProgress) => void;
     audience?: 'attendee' | 'private';
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;
@@ -43,6 +61,7 @@ export async function answerMeetChat(
             options.provider?.apiKey ??
             process.env.GOOGLE_GENERATIVE_AI_API_KEY;
           if (!apiKey) throw new Error('Meeting AI is not configured');
+          const contextStarted = performance.now();
           const initialMessages: ModelMessage[] = options.messages ?? [
             {
               role: 'user',
@@ -103,7 +122,8 @@ export async function answerMeetChat(
                   context.title,
                   ...context.participants.map((person) => person.displayName),
                 ],
-            options.beforeSearch
+            options.beforeSearch,
+            options.recordTiming
           );
           if (
             !options.jsonOnly &&
@@ -121,7 +141,11 @@ export async function answerMeetChat(
               : {}),
             ...workspaceTools,
           };
-          const result = await generateText({
+          options.recordTiming?.(
+            'context_build',
+            performance.now() - contextStarted
+          );
+          const settings = {
             model: languageModel,
             maxOutputTokens: stepBudget,
             stopWhen: stepCountIs(options.jsonOnly ? 1 : 3),
@@ -251,4 +275,85 @@ export async function answerMeetChat(
   );
   if (Either.isLeft(response)) throw response.left;
   return response.right;
+}
+
+async function streamMeetChat(
+  settings: Parameters<typeof streamText<ToolSet>>[0],
+  options: {
+    recordTiming?: (phase: string, elapsedMs: number) => void;
+    onProgress?: (event: MeetChatProgress) => void;
+  }
+) {
+  const started = performance.now();
+  const toolStarts = new Map<string, number>();
+  let firstToken = true;
+  let emitted = 0;
+  let summaryLength = 0;
+  const response = streamText(settings);
+  for await (const part of response.fullStream) {
+    if (part.type === 'error') throw part.error;
+    if (part.type === 'abort') throw new Error('Meeting AI generation aborted');
+    if (part.type === 'text-delta') {
+      if (firstToken && part.text) {
+        options.recordTiming?.(
+          'model_first_token',
+          performance.now() - started
+        );
+        firstToken = false;
+      }
+      const delta = part.text.slice(0, Math.max(0, 16000 - emitted));
+      if (delta) {
+        emitted += delta.length;
+        options.onProgress?.({ type: 'token_delta', delta });
+      }
+    }
+    if (part.type === 'reasoning-delta') {
+      const summary = part.text.slice(0, Math.max(0, 2000 - summaryLength));
+      if (summary) {
+        summaryLength += summary.length;
+        options.onProgress?.({ type: 'reasoning_summary', summary });
+      }
+    }
+    if (part.type === 'tool-call') {
+      toolStarts.set(part.toolCallId, performance.now());
+    } else if (part.type === 'tool-result' || part.type === 'tool-error') {
+      const toolStart = toolStarts.get(part.toolCallId);
+      if (toolStart !== undefined)
+        options.recordTiming?.(
+          'tool_round_trip',
+          performance.now() - toolStart
+        );
+    }
+    if (
+      (part.type === 'tool-call' ||
+        part.type === 'tool-result' ||
+        part.type === 'tool-error') &&
+      (part.toolName === 'google_search' ||
+        part.toolName === 'get_current_time')
+    ) {
+      options.onProgress?.({
+        type: 'tool_step',
+        name: part.toolName,
+        label: part.toolName,
+        status:
+          part.type === 'tool-call'
+            ? 'running'
+            : part.type === 'tool-error' ||
+                (part.output &&
+                  typeof part.output === 'object' &&
+                  'error' in part.output)
+              ? 'error'
+              : 'done',
+      });
+    }
+  }
+  return {
+    content: await response.content,
+    finishReason: await response.finishReason,
+    responseMessages: await response.responseMessages,
+    sources: await response.sources,
+    steps: await response.steps,
+    text: await response.text,
+    toolCalls: await response.toolCalls,
+  };
 }

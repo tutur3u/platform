@@ -55,6 +55,7 @@ export async function requestPersonalMeetChat(
       action: 'personal.finish',
       id: input.requestId,
     }).catch(() => undefined);
+  const queueStarted = performance.now();
   const ledgerKey = {
     userId: access.user.id,
     meetingId: access.meeting.id,

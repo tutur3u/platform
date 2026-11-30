@@ -2,6 +2,7 @@ import type { AiCredential } from '@tuturuuu/ai/routing';
 import { meetAiCredentialMetadata } from '../../live-assistant/server/meet-ai-credential-metadata';
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
 import 'server-only';
+import type { AssistantTiming } from './assistant-timing';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import {
@@ -78,6 +79,7 @@ export async function billMeetChat(
     candidate?: { index: 0 | 1; hasNext: boolean };
     allowSearch: boolean;
     onSearchCreditsUnavailable?: () => void;
+    timing?: AssistantTiming;
   },
   generate: (
     allowSearch: boolean,
@@ -124,6 +126,7 @@ export async function billMeetChat(
     reservedCredits: Math.max(1, Math.ceil(reservedCredits)),
     metadata,
   });
+  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
   if (input.allowSearch && MEETING_APP !== 'parley' && !allowSearch)
     input.onSearchCreditsUnavailable?.();
   const tracking = input.roomBilling
@@ -150,9 +153,8 @@ export async function billMeetChat(
     });
   let settlement: SettleAiStudioRunInput;
   try {
-    const answer = await (tracking
-      ? generate(allowSearch, tracking)
-      : generate(allowSearch));
+  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
+    const answer = await generate(allowSearch, tracking);
     observed = answer;
     if (!answer.usage.available)
       throw new MeetCallAccessError(
@@ -169,6 +171,7 @@ export async function billMeetChat(
     // Even a failed cost calculation has to settle the reservation. Known
     // partial usage is priced when possible. An unpriced provider response
     // is bounded by the hold, while a refusal before output releases it.
+    const settlementStarted = performance.now();
     const usage = observed?.usage;
     const attemptFailure =
       failure instanceof MeetAiProviderAttemptError ? failure : undefined;
@@ -215,6 +218,7 @@ export async function billMeetChat(
         ...(success ? { search_count: success.answer.searchCount } : {}),
       },
     };
+  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
     if (tracking?.dispatchUnconfirmed()) {
       // Leave ambiguous checkpoint writes for the ledger's expiry decision.
       settlementPending = true;
@@ -264,6 +268,7 @@ export async function billMeetChat(
           ).catch(() => {
             console.warn('Private Mira settlement reminder unavailable');
           });
+  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
         settlementPending = true;
       });
     }

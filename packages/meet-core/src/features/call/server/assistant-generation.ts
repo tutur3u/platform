@@ -81,6 +81,7 @@ export async function generateMeetAssistant(
     messageId: string;
     timezone: string;
     locale?: string;
+    timing?: AssistantTiming;
     workspaceId?: string;
     attendee?: true;
     proactive?: true;
@@ -89,6 +90,7 @@ export async function generateMeetAssistant(
 ) {
   // Attendee and proactive turns never open a requester's workspace or tools.
   const roomOnly = !!(input.attendee || input.proactive);
+  const roomStarted = performance.now();
   const billingActorId = access.guest
     ? access.meeting.creator_id
     : access.user.id;
@@ -413,7 +415,13 @@ export async function generateMeetAssistant(
         };
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        await callRoomService(access, settlement);
+        const deliveryStarted = performance.now();
+        await callRoomService(access, settlement).finally(() => {
+          input.timing?.record(
+            'room_delivery',
+            performance.now() - deliveryStarted
+          );
+        });
         return {
           ok: true,
           ...searchNotice(deliveryNotice),
@@ -434,7 +442,13 @@ export async function generateMeetAssistant(
       throw error;
     if (settlement) {
       try {
-        await callRoomService(access, settlement);
+        const deliveryStarted = performance.now();
+        await callRoomService(access, settlement).finally(() => {
+          input.timing?.record(
+            'room_delivery',
+            performance.now() - deliveryStarted
+          );
+        });
         return {
           ok: true,
           ...searchNotice(deliveryNotice),
