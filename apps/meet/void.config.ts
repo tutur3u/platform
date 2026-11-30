@@ -88,6 +88,12 @@ const production = defineConfig({
       MEET_CLASS_TIMER_ENABLED: 'true',
       MEET_SAME_ROOM_AUDIO_ENABLED: 'false',
       MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'true',
+      // Event rooms and the Upskii lesson and assessment panels. The
+      // NEXT_PUBLIC values are inlined at build time; Web and Meet Realtime
+      // carry the matching server flags.
+      MEET_EVENT_ROOMS_ENABLED: 'true',
+      NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
+      NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
       // A contained release applies the operator stop.
       MEET_AI_DISABLED: 'false',
       // The API proxy guard and the Meet AI usage limiter (transcript chunks
