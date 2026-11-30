@@ -1,17 +1,17 @@
 /**
- * EduFest 2026 demo readiness, curated after each signed-in check on
- * production. Rendered only behind the staff gate; this repository is open
- * source, so keep every field publishable: team or lane names (never
- * people), public links only, and no security or incident detail (say
- * "release hold" and track the cause privately).
- *
- * To update after a check: set `status`, `lastVerifiedAt` (ISO with +07:00),
- * `blocker` (null once cleared) and add evidence links. A check older than
- * STALE_AFTER_HOURS shows "Re-check due" on the board.
+ * EduFest demo readiness based on production checks and release receipts.
+ * The board sits behind the staff gate. Keep all entries publishable in the
+ * open-source repository, using team names, public links and no personal data.
  */
+import {
+  BOOTH_HALL,
+  CLASS_JOIN,
+  EDUFEST_PROGRAM_READINESS,
+  MEET_QA_BUILD,
+  RELEASE_PIN,
+  WORKSHOP,
+} from './readiness-program-data';
 import type { DemoReadiness } from './readiness-types';
-
-const PLATFORM = 'https://github.com/tutur3u/platform';
 
 export const EDUFEST_READINESS: readonly DemoReadiness[] = [
   {
@@ -25,10 +25,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-30T12:05:10+07:00',
-    evidence: [],
+    evidence: [CLASS_JOIN],
     blocker: {
-      en: 'QA sign-in checks were rate-limited. Impact on attendees is unverified. A production check still needs to confirm a student session and class join. Venue Wi-Fi is untested.',
-      vi: 'Các lượt kiểm tra đăng nhập QA bị giới hạn tần suất. Chưa xác minh ảnh hưởng đến người tham dự. Cần kiểm tra trên môi trường thật để xác nhận học viên đăng nhập và vào lớp được. Chưa thử trên Wi-Fi hội trường.',
+      en: 'Before Workshop 4 on 5 Dec at 10:00 ICT, verify a production student session, class join and 60 Google sign-ins from one NAT. QA sign-in was rate-limited. Attendee impact and venue Wi-Fi are unverified.',
+      vi: 'Trước Workshop 4 lúc 10:00 ngày 5/12, xác minh phiên học viên, thao tác vào lớp và 60 lượt đăng nhập Google qua cùng một NAT trên production. QA bị giới hạn tần suất đăng nhập. Chưa xác minh ảnh hưởng đến người tham dự và Wi-Fi hội trường.',
     },
     fallback: {
       en: 'Floor helpers hand out backup account cards; ask phones to use mobile data.',
@@ -46,8 +46,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'ready',
     ownerLane: 'Platform team',
     lastVerifiedAt: '2026-11-29T22:09:00+07:00',
-    evidence: [{ label: 'Short link', url: 'https://ttr.gg/edufest' }],
-    blocker: null,
+    evidence: [CLASS_JOIN],
+    blocker: {
+      en: 'Recheck the destination before Workshop 4 opens on 5 Dec at 10:00 ICT.',
+      vi: 'Kiểm tra lại đích của liên kết trước khi Workshop 4 bắt đầu lúc 10:00 ngày 5/12.',
+    },
     fallback: {
       en: 'Project the class QR code and read the full class URL aloud.',
       vi: 'Chiếu mã QR của lớp và đọc to đường dẫn đầy đủ.',
@@ -68,8 +71,8 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       },
     ],
     blocker: {
-      en: 'Draft Vietnamese deck ready (11 slides); presenter to rehearse. The Drive download link follows.',
-      vi: 'Bản nháp slide tiếng Việt đã sẵn sàng (11 slide); người trình bày cần tập dượt. Đường dẫn tải trên Drive sẽ được bổ sung.',
+      en: 'The deck and run sheet are delivered. Rehearse the opening on 30 Nov, 13:30–15:00 ICT.',
+      vi: 'Đã bàn giao slide và kịch bản. Tập duyệt phần mở đầu từ 13:30 đến 15:00 ngày 30/11.',
     },
     fallback: {
       en: 'Open with the public workshop page agenda on the projector.',
@@ -87,8 +90,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'ready',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-29T01:18:00+07:00',
-    evidence: [],
-    blocker: null,
+    evidence: [WORKSHOP],
+    blocker: {
+      en: 'Verify the signed-in tutor flow during the 30 Nov rehearsal, 13:30–15:00 ICT.',
+      vi: 'Xác minh luồng gia sư sau khi đăng nhập trong buổi tập duyệt 13:30–15:00 ngày 30/11.',
+    },
     fallback: {
       en: 'Use the interactive demo on the public page (labelled demo data).',
       vi: 'Dùng bản demo tương tác trên trang công khai (ghi rõ dữ liệu mẫu).',
@@ -102,8 +108,11 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'ready',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-30T00:40:00+07:00',
-    evidence: [],
-    blocker: null,
+    evidence: [CLASS_JOIN],
+    blocker: {
+      en: 'Verify the redesigned class and lesson pages during the 30 Nov rehearsal, 13:30–15:00 ICT.',
+      vi: 'Xác minh giao diện lớp và bài học mới trong buổi tập duyệt 13:30–15:00 ngày 30/11.',
+    },
     fallback: {
       en: 'Keep Lesson 2 open in a tab on the presenter device before doors.',
       vi: 'Mở sẵn Bài 2 trong một tab trên máy người trình bày trước giờ mở cửa.',
@@ -120,10 +129,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-30T00:40:00+07:00',
-    evidence: [],
+    evidence: [WORKSHOP],
     blocker: {
-      en: 'AI lesson drafts generate; publishing still leaves a draft, lesson cards link to the wrong page, and quiz results are unverified. Fixes in progress.',
-      vi: 'Bản nháp bài học AI đã tạo được; xuất bản vẫn để ở dạng nháp, thẻ bài học dẫn sai trang và kết quả kiểm tra chưa được xác minh. Đang sửa.',
+      en: 'The 30 Nov rehearsal, 13:30–15:00 ICT, is the signed-in check for lesson creation, publishing, preview and assessment scores.',
+      vi: 'Buổi tập duyệt 13:30–15:00 ngày 30/11 xác minh các bước tạo, xuất bản và xem trước bài học cùng điểm kiểm tra sau khi đăng nhập.',
     },
     fallback: {
       en: 'Cover the outline and the results on one slide in two minutes.',
@@ -141,10 +150,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'pending_fix',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-29T00:58:00+07:00',
-    evidence: [],
+    evidence: [CLASS_JOIN],
     blocker: {
-      en: 'Fix ships in the current Upskii release; production re-check follows (E2E-AUTH-01).',
-      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sẽ kiểm tra lại trên production (E2E-AUTH-01).',
+      en: 'Recheck production session recovery before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Kiểm tra lại khôi phục phiên trên production trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
       en: 'Sign the teacher account in fresh at 09:30.',
@@ -162,10 +171,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Upskii team + Platform team',
     lastVerifiedAt: '2026-11-30T00:40:00+07:00',
-    evidence: [],
+    evidence: [RELEASE_PIN, CLASS_JOIN],
     blocker: {
-      en: 'Linking the teacher to a Tuturuuu account does not save after sign-in; fix in progress.',
-      vi: 'Liên kết tài khoản Tuturuuu của giáo viên chưa được lưu sau khi đăng nhập; đang sửa.',
+      en: 'The account-linking fix is live. Verify the one-step link on the serving build during the 30 Nov rehearsal, 13:30–15:00 ICT.',
+      vi: 'Bản sửa liên kết tài khoản đã hoạt động. Xác minh luồng liên kết một bước trên bản đang chạy trong buổi tập duyệt 13:30–15:00 ngày 30/11.',
     },
     fallback: {
       en: 'Start the room from tuturuuu.com/meet and project the Meet room QR.',
@@ -180,18 +189,13 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'Follow me, poll and Quiz Arena',
       vi: 'Follow me, bình chọn và Quiz Arena',
     },
-    status: 'at_risk',
+    status: 'ready',
     ownerLane: 'Meet team',
-    lastVerifiedAt: '2026-11-27T20:00:00+07:00',
-    evidence: [
-      {
-        label: 'Meet Cloudflare run',
-        url: `${PLATFORM}/actions/runs/46165834543`,
-      },
-    ],
+    lastVerifiedAt: '2026-11-30T12:25:00+07:00',
+    evidence: [MEET_QA_BUILD],
     blocker: {
-      en: 'Poll formats are live; Follow me and the Quiz Arena updates ship in the current Meet release, then a production check.',
-      vi: 'Định dạng bình chọn đã hoạt động; Follow me và bản cập nhật Quiz Arena nằm trong đợt phát hành Meet hiện tại, sau đó kiểm tra trên production.',
+      en: 'Production QA passed poll, Quiz Arena, timer and Follow me. Recheck if the serving build changes during the 30 Nov rehearsal, 13:30–15:00 ICT.',
+      vi: 'QA trên production đã qua bình chọn, Quiz Arena, bộ đếm giờ và Follow me. Kiểm tra lại nếu bản đang chạy thay đổi trong buổi tập duyệt 13:30–15:00 ngày 30/11.',
     },
     fallback: {
       en: 'Use the three minutes of slack; run the team-quiz demo on the public page.',
@@ -209,10 +213,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-29T01:42:00+07:00',
-    evidence: [],
+    evidence: [WORKSHOP],
     blocker: {
-      en: 'Fixes ship in the current Upskii release; the full host, join and score run on production follows.',
-      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sau đó chạy đầy đủ mở phòng, vào phòng và chấm điểm trên production.',
+      en: 'Verify hosting, joining and scoring in Upskii during the 30 Nov rehearsal, 13:30–15:00 ICT. Show the class link or QR separately.',
+      vi: 'Xác minh mở phòng, vào phòng và chấm điểm trên Upskii trong buổi tập duyệt 13:30–15:00 ngày 30/11. Chiếu liên kết hoặc mã QR lớp riêng.',
     },
     fallback: {
       en: 'Run the quiz round in Meet Quiz Arena instead.',
@@ -223,14 +227,17 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     id: 'meet-capacity',
     segment: 's5',
     product: 'meet',
-    feature: { en: '50 guests in one room', vi: '50 khách trong một phòng' },
+    feature: {
+      en: 'Workshop load of 70 or more',
+      vi: 'Kiểm tra tải workshop với ít nhất 70 người',
+    },
     status: 'at_risk',
     ownerLane: 'Meet team',
-    lastVerifiedAt: '2026-11-29T02:25:00+07:00',
-    evidence: [],
+    lastVerifiedAt: '2026-11-30T12:25:00+07:00',
+    evidence: [MEET_QA_BUILD],
     blocker: {
-      en: 'The 50-person room check runs after the current Meet release, by 30 Nov 12:00.',
-      vi: 'Kiểm tra phòng 50 người chạy sau đợt phát hành Meet hiện tại, trước 12:00 ngày 30/11.',
+      en: 'All 45 QA guests stayed connected for 8 minutes and 30 seconds. Verify 70 or more concurrent attendees and record latency before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Cả 45 khách QA giữ được kết nối trong 8 phút 30 giây. Xác minh ít nhất 70 người tham gia đồng thời và đo độ trễ trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
       en: 'Follow the Meet join fallback on the workshop preparation page.',
@@ -248,10 +255,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Meet team',
     lastVerifiedAt: '2026-11-27T20:00:00+07:00',
-    evidence: [],
+    evidence: [MEET_QA_BUILD],
     blocker: {
-      en: 'Q&A with votes is live; production check follows the current Meet release.',
-      vi: 'Hỏi đáp có bình chọn đã hoạt động; kiểm tra trên production sau đợt phát hành Meet hiện tại.',
+      en: 'Run the Q&A walkthrough on the serving build before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Kiểm tra luồng hỏi đáp trên bản đang chạy trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
       en: 'Take spoken questions; the 10:45–11:00 buffer absorbs overrun.',
@@ -268,15 +275,15 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     },
     status: 'at_risk',
     ownerLane: 'Meet team',
-    lastVerifiedAt: '2026-11-27T20:00:00+07:00',
-    evidence: [],
+    lastVerifiedAt: '2026-11-30T12:25:00+07:00',
+    evidence: [MEET_QA_BUILD],
     blocker: {
-      en: 'Transcription is live; note sharing ships in the current Meet release, then a production check.',
-      vi: 'Chép lời đã hoạt động; chia sẻ ghi chú nằm trong đợt phát hành Meet hiện tại, sau đó kiểm tra trên production.',
+      en: 'Audio uploads and in-call sharing failed in QA. Verify the notes-to-Tasks handoff before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'QA gặp lỗi khi tải âm thanh và chia sẻ trong cuộc họp. Xác minh việc gửi ghi chú sang Tasks trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
-      en: 'Use the presenter-only notes room (the primary plan).',
-      vi: 'Dùng phòng ghi chú chỉ dành cho người trình bày (phương án chính).',
+      en: 'Take notes manually and keep sharing off until transcription and notes sharing pass on the serving build.',
+      vi: 'Ghi chú thủ công và tắt chia sẻ cho đến khi xác minh chép lời và chia sẻ ghi chú hoạt động trên bản đang chạy.',
     },
   },
   {
@@ -293,10 +300,13 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     evidence: [
       {
         label: 'Consent account binding',
-        url: `${PLATFORM}/commit/e4c1644498`,
+        url: 'https://github.com/tutur3u/platform/commit/e4c1644498',
       },
     ],
-    blocker: null,
+    blocker: {
+      en: 'Web consent is available. Check the separate Meet consent dialog rollout before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Đã có đồng ý dữ liệu trên web. Kiểm tra riêng việc triển khai hộp thoại đồng ý trong Meet trước Workshop 4 lúc 10:00 ngày 5/12.',
+    },
     fallback: { en: 'Skip the Mira card.', vi: 'Bỏ qua thẻ Mira.' },
   },
   {
@@ -307,10 +317,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Mobile team',
     lastVerifiedAt: '2026-11-29T22:49:00+07:00',
-    evidence: [],
+    evidence: [RELEASE_PIN],
     blocker: {
-      en: 'Sign-in, consent and settings pass on Android; Mira replies fail on the default model. Server fix in review.',
-      vi: 'Đăng nhập, đồng ý dữ liệu và cài đặt đều đạt trên Android; Mira chưa trả lời được với mô hình mặc định. Bản sửa phía máy chủ đang được rà soát.',
+      en: 'Android sign-in, consent and settings passed. Recheck a Mira reply after the platform release and before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Android đã qua đăng nhập, đồng ý dữ liệu và cài đặt. Kiểm tra lại phản hồi Mira sau đợt phát hành nền tảng và trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
       en: 'Show Mira on the web instead.',
@@ -325,9 +335,7 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'ready',
     ownerLane: 'Booth hall team',
     lastVerifiedAt: '2026-11-29T23:13:00+07:00',
-    evidence: [
-      { label: 'Booth hall', url: 'https://showcase.ieeai.net/edufest' },
-    ],
+    evidence: [BOOTH_HALL],
     blocker: {
       en: 'Voting opens automatically on Sat 5 Dec, 08:30–11:45 ICT, with a live countdown until then.',
       vi: 'Bình chọn tự động mở vào thứ Bảy 5/12, 08:30–11:45 (giờ Việt Nam), có đồng hồ đếm ngược đến lúc đó.',
@@ -348,7 +356,7 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'at_risk',
     ownerLane: 'Booth hall team',
     lastVerifiedAt: '2026-11-30T00:02:00+07:00',
-    evidence: [],
+    evidence: [BOOTH_HALL],
     blocker: {
       en: 'Each organiser and admin signs in once before 3 Dec to confirm their role and see the voting window status.',
       vi: 'Mỗi người trong ban tổ chức và quản trị đăng nhập một lần trước ngày 3/12 để xác nhận vai trò và xem trạng thái khung giờ bình chọn.',
@@ -366,10 +374,10 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     status: 'pending_fix',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-29T02:16:00+07:00',
-    evidence: [],
+    evidence: [WORKSHOP],
     blocker: {
-      en: 'The fix ships in the current Upskii release; production re-check follows.',
-      vi: 'Bản sửa nằm trong đợt phát hành Upskii hiện tại; sẽ kiểm tra lại trên production.',
+      en: 'Upskii b800ea502 includes optimistic settings. Verify persistence in a signed-in session before Workshop 4 on 5 Dec at 10:00 ICT.',
+      vi: 'Upskii b800ea502 cập nhật cài đặt tức thì trên giao diện. Xác minh cài đặt được lưu trong phiên đã đăng nhập trước Workshop 4 lúc 10:00 ngày 5/12.',
     },
     fallback: {
       en: 'Do not open learner AI settings on stage.',
@@ -384,14 +392,15 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'Google AI Studio connection in Integrations',
       vi: 'Kết nối Google AI Studio trong Tích hợp',
     },
-    status: 'new_feature',
+    status: 'at_risk',
     ownerLane: 'Upskii team',
     lastVerifiedAt: '2026-11-29T02:16:00+07:00',
-    evidence: [],
+    evidence: [WORKSHOP],
     blocker: {
-      en: 'In development; not part of the rehearsal.',
-      vi: 'Đang phát triển; không có trong buổi tổng duyệt.',
+      en: 'AI Studio is live on b800ea502. Skip personal account setup in the 30 Nov rehearsal, 13:30–15:00 ICT.',
+      vi: 'AI Studio đã chạy trên b800ea502. Bỏ qua bước thiết lập tài khoản cá nhân trong buổi tập duyệt 13:30–15:00 ngày 30/11.',
     },
     fallback: { en: 'Do not demo.', vi: 'Không trình diễn.' },
   },
+  ...EDUFEST_PROGRAM_READINESS,
 ];
