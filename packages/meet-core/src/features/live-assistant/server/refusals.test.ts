@@ -164,21 +164,15 @@ it.each([Code.DailyCreditLimit, Code.ModelNotOnPlan])(
   }
 );
 
-it.each([Code.ProviderNotConfigured, Code.ProviderKeyInvalid])(
-  '%s sends the payer settings link only to its owner',
-  async (code) => {
-    const input = { status: 503, code };
-    await expect(meetAiRefusal({ ...input, viewer })).resolves.toEqual({
-      code,
-      fix: 'add_workspace_key',
-      viewerIsOwner: true,
-      enablePath: `https://tuturuuu.com/${viewer.workspaceId}?settingsDialog=open&settingsTab=ai_provider_keys`,
-    });
-    await expect(
-      meetAiRefusal({ ...input, viewer: { ...viewer, userId: 'attendee' } })
-    ).resolves.toEqual({ code, fix: 'contact_admin', viewerIsOwner: false });
-  }
-);
+it('keeps an unconfigured provider refusal action-less for every viewer', async () => {
+  const input = { status: 503, code: Code.ProviderNotConfigured };
+  await expect(meetAiRefusal({ ...input, viewer })).resolves.toEqual({
+    code: input.code,
+  });
+  await expect(
+    meetAiRefusal({ ...input, viewer: { ...viewer, userId: 'attendee' } })
+  ).resolves.toEqual({ code: input.code });
+});
 
 it('suggests switching credit sources on a revoked payer', async () => {
   await expect(

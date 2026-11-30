@@ -8,9 +8,9 @@ audience: developers
 **Status:** credential resolution, fallback and the broker are implemented in
 `@tuturuuu/ai/routing` and `tuturuuu-workspace-secrets`; per-feature routing
 rows, plan checks inside the router and call-site migration follow the order
-below. The platform broker can run without workspace key management. When
-the platform registry reports an unmanaged provider, callers keep their
-environment key and settle workspace credits. Workspace credentials require
+below. The platform broker can run without workspace key management. Meet requires the bound broker to confirm that a configured platform
+registry reports the provider as unmanaged before using the environment key.
+Meet refuses missing or unknown broker configuration. Workspace credentials require
 the workspace-key integration. Key storage is in
 [Per-workspace AI provider keys](/platform/features/workspace-ai-provider-keys);
 analytics and alerts are in
@@ -25,7 +25,7 @@ const credential = await resolveAiCredential({ feature: 'meet_notes', payerWsId,
 // ok: { source, keyRef, billing: 'byok' | 'credits', providerOptions: { apiKey, fetch } }
 // refused: { code: 'provider_not_configured' | 'provider_key_invalid' | 'provider_unavailable', fix }
 
-const { result, used, attempts, workspaceKeyIssue } = await runWithAiFallback(
+const { result, used, attempts } = await runWithAiFallback(
   [{ provider: 'google', modelId: 'gemini-x' }, { provider: 'openai', modelId: 'gpt-y' }],
   {
     feature: 'meet_notes',

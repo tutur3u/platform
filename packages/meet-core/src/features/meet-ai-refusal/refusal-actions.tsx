@@ -3,7 +3,6 @@
 import {
   Cpu,
   ExternalLink,
-  KeyRound,
   Link2,
   LockKeyhole,
   ShieldCheck,
@@ -62,15 +61,6 @@ export function RefusalAction({
         </a>
       </Button>
     );
-  if (action === 'fix_provider_key')
-    return refusal.enablePath ? (
-      <Button asChild type="button" size="sm">
-        <a href={refusal.enablePath} target="_blank" rel="noreferrer">
-          <KeyRound aria-hidden className="size-4" />
-          {t('fix_provider_key')}
-        </a>
-      </Button>
-    ) : null;
   if (action === 'enable' || action === 'accept_terms') {
     const label = action === 'enable' ? t('enable') : t('accept_terms');
     const Icon = action === 'enable' ? Sparkles : ShieldCheck;

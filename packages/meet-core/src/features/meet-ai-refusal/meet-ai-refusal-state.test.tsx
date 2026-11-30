@@ -193,22 +193,16 @@ it('rate_limited waits out a short cooldown before Retry unlocks', () => {
   expect(onRetry).toHaveBeenCalledWith({ freshRequestId: false });
 });
 
-it.each(['provider_not_configured', 'provider_key_invalid'] as const)(
-  '%s gives the owner a fix link and others the owner to ask',
-  (code) => {
-    show({ code, viewerIsOwner: true, enablePath: '/r/room?settingsTab=mira' });
-    expect(alertText()).toContain(copy.provider_key_owner);
-    expect(
-      screen
-        .getByRole('link', { name: copy.fix_provider_key })
-        .getAttribute('href')
-    ).toBe('/r/room?settingsTab=mira');
-    cleanup();
-    show({ code, viewerIsOwner: false });
-    expect(alertText()).toBe(copy.provider_key_member);
-    expect(screen.queryByRole('link')).toBeNull();
-  }
-);
+it('shows an action-less provider refusal even to the owner', () => {
+  show({
+    code: 'provider_not_configured',
+    viewerIsOwner: true,
+    enablePath: '/r/room?settingsTab=mira',
+  });
+  expect(alertText()).toBe(copy.provider_key_member);
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});
 
 it('daily_credit_limit: a host billing manager can top up or wait for the reset', () => {
   show({

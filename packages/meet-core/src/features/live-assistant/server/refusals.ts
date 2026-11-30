@@ -125,7 +125,6 @@ export const meetAiRefusalMessages: Readonly<
   model_not_on_plan: 'The workspace plan does not include this model.',
   credit_source_revoked: 'Choose an available Meet AI credit source.',
   provider_not_configured: 'A provider key is required for Meet AI.',
-  provider_key_invalid: 'The Meet AI provider key needs attention.',
 };
 
 type Viewer = {
@@ -163,14 +162,13 @@ export async function meetAiRefusal(input: {
       : status === 401 || status === 403 || status === 404 || status === 410
         ? Code.MeetingUnavailable
         : Code.TemporaryErrorRetry);
+  if (code === Code.ProviderNotConfigured) return { code };
   if (
     code === Code.OwnerMustEnable ||
     code === Code.TermsRequired ||
     code === Code.OutOfCredits ||
     code === Code.DailyCreditLimit ||
-    code === Code.ModelNotOnPlan ||
-    code === Code.ProviderNotConfigured ||
-    code === Code.ProviderKeyInvalid
+    code === Code.ModelNotOnPlan
   ) {
     const hostSetting =
       code === Code.OwnerMustEnable || code === Code.TermsRequired;
@@ -188,16 +186,6 @@ export async function meetAiRefusal(input: {
       (await readMiraWorkspaceOwnerId(workspaceId.data).catch(() => null)) ===
         viewer.userId
     );
-    if (code === Code.ProviderNotConfigured || code === Code.ProviderKeyInvalid)
-      return workspaceId.success && viewerIsOwner
-        ? {
-            code,
-            viewerIsOwner: true,
-            enablePath: `https://tuturuuu.com/${workspaceId.data}?settingsDialog=open&settingsTab=ai_provider_keys`,
-            fix: 'add_workspace_key',
-          }
-        : { code, viewerIsOwner: false, fix: 'contact_admin' };
-
     const owner =
       viewerIsOwner && meetingId.success
         ? {

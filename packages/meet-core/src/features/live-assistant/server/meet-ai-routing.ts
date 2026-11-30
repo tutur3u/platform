@@ -12,7 +12,6 @@ import { MeetAiNotice } from '@tuturuuu/internal-api/meet-ai-settings';
 import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { meetAiCredentialContext } from './meet-ai-credential-context';
 import { MeetCallAccessError } from '../../call/lib/call-access';
-import { meetAiRefusal } from './refusals';
 import {
   MeetAiProviderAttemptError,
   providerDispatchUncertain,
@@ -39,8 +38,6 @@ export function meetAiRoutingRefusal(code: string, payerWorkspaceId: string) {
 
 function providerCode(failure: MeetAiProviderAttemptError) {
   if (failure.failure === 'rate_limited') return 'rate_limited';
-  if (failure.failure === 'auth' && failure.credentialSource === 'workspace')
-    return 'provider_key_invalid';
   return 'model_unavailable';
 }
 
@@ -62,7 +59,6 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
     environmentKey?: string;
     resolve?: (request: AiCredentialRequest) => Promise<AiCredentialResult>;
     maxCandidates?: 1 | 2;
-    workspaceKeys?: false;
     outputStarted?: () => boolean;
     revalidatePayer?: () => Promise<void>;
   },
@@ -88,16 +84,13 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
         resolve:
           input.resolve ??
           ((request) =>
-            resolveAiCredential(
-              { ...request, workspaceKeys: input.workspaceKeys },
-              {
-                ...credentialContext,
-                requireBrokerResolution: true,
-                ...(input.environmentKey === undefined
-                  ? {}
-                  : { environmentKey: () => input.environmentKey }),
-              }
-            )),
+            resolveAiCredential(request, {
+              ...credentialContext,
+              requireBrokerResolution: true,
+              ...(input.environmentKey === undefined
+                ? {}
+                : { environmentKey: () => input.environmentKey }),
+            })),
       },
       async ({ attempt: index, credential, idempotencySuffix }) => {
         try {
@@ -116,10 +109,7 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
             requestId: `${input.requestId}:${idempotencySuffix}`,
           });
         } catch (error) {
-          if (error instanceof MeetAiProviderAttemptError) {
-            error.credentialSource = credential.source;
-            throw error;
-          }
+          if (error instanceof MeetAiProviderAttemptError) throw error;
           throw new StopFallback(error);
         }
       }
@@ -128,20 +118,6 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
       result: routed.result,
       ...(routed.attempts.length > 1
         ? { notices: [MeetAiNotice.ModelFallbackUsed] }
-        : {}),
-      ...(routed.workspaceKeyIssue
-        ? {
-            providerWarning: await meetAiRefusal({
-              status: 503,
-              code: 'provider_key_invalid',
-              viewer: {
-                userId,
-                workspaceId,
-                meetingId: input.meetingId,
-                isHost: false,
-              },
-            }),
-          }
         : {}),
     };
   } catch (error) {
@@ -162,7 +138,9 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
     }
     if (error instanceof AiFallbackExhaustedError) {
       const code =
-        error.refusal?.code ??
+        (error.refusal?.code === 'provider_not_configured'
+          ? error.refusal.code
+          : undefined) ??
         (error.lastFailure instanceof MeetAiProviderAttemptError
           ? providerCode(error.lastFailure)
           : 'provider_unavailable');

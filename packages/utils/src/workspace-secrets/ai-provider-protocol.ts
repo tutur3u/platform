@@ -48,7 +48,6 @@ export type AiCredentialSource = 'workspace' | 'platform' | 'environment';
 
 export const AI_PROVIDER_REFUSAL_CODES = [
   'provider_not_configured',
-  'provider_key_invalid',
   'provider_unavailable',
 ] as const;
 export type AiProviderRefusalCode = (typeof AI_PROVIDER_REFUSAL_CODES)[number];

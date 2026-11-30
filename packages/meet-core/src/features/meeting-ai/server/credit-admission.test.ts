@@ -1,3 +1,19 @@
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async () => ({
+    broker: {
+      fetch: async () => new Response(null, { status: 500 }),
+      resolveAiProvider: async () => ({
+        status: 'ok' as const,
+        resolution: {
+          workspace: null,
+          platform: { state: 'unmanaged' as const },
+        },
+      }),
+    },
+    environmentKey: () => 'fixture',
+  }),
+}));
+
 vi.mock('../../call/server/chat-model', () => ({
   getMeetChatModel: async () => ({ id: 'google/host-plan-model' }),
 }));
@@ -47,6 +63,7 @@ it('retries a transient credit check and admits once it recovers', async () => {
   await expect(admitMeetCredits('actor', 'meeting')).resolves.toEqual({
     workspaceId: meetingWorkspace,
     allowance: allowed,
+    credential: expect.objectContaining({ source: 'environment' }),
   });
   expect(check).toHaveBeenCalledTimes(2);
   expect(check).toHaveBeenCalledWith(
@@ -115,7 +132,11 @@ it('uses the verified meeting workspace when the route already resolved it', asy
       'meeting',
       meetAiBillingWorkspaceId({ ws_id: meetingWorkspace })
     )
-  ).resolves.toEqual({ workspaceId: meetingWorkspace, allowance: allowed });
+  ).resolves.toEqual({
+    workspaceId: meetingWorkspace,
+    allowance: allowed,
+    credential: expect.objectContaining({ source: 'environment' }),
+  });
   expect(check).toHaveBeenCalledWith(
     meetingWorkspace,
     'google/gemini-3.5-flash-lite',

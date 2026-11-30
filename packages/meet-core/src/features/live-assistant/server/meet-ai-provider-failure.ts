@@ -3,7 +3,6 @@ import { MeetAiGenerationError } from '@tuturuuu/ai/meetings/failure';
 import {
   classifyAiProviderFailure,
   type AiProviderFailure,
-  type AiCredentialSource,
 } from '@tuturuuu/ai/routing';
 
 import {
@@ -39,7 +38,6 @@ export class MeetAiProviderAttemptError extends Error {
   readonly statusCode: number;
   zeroSettlementConfirmed = false;
   settlementConfirmed = false;
-  credentialSource?: AiCredentialSource;
 
   constructor(
     readonly failure: AiProviderFailure,

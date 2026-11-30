@@ -45,7 +45,6 @@ export async function resolveChatGoogleModel(
       feature: isMiraMode ? 'mira_chat' : 'chat',
       payerWsId: payerWsId ?? '',
       provider: 'google',
-      workspaceKeys: false,
     },
     deps
   );

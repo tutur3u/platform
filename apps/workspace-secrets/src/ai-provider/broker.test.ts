@@ -6,6 +6,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { brokerFetch, resolveAiProvider } from './broker';
 import { providerUrl } from './dispatch';
+import * as platformRegistry from '../platform-provider/admin-registry';
 
 describe('providerUrl', () => {
   it('admits only inference endpoints on the fixed origin', () => {
@@ -88,17 +89,57 @@ it.each([
 
 const WS = '39120000-0000-4000-8000-0000000000b1';
 
-it('resolves an unmanaged provider without workspace key storage', async () => {
-  await expect(
-    resolveAiProvider({ env: {} }, 'meet', {
-      wsId: WS,
-      provider: 'google',
-      group: 'meet',
-    })
-  ).resolves.toEqual({
-    status: 'ok',
-    resolution: { workspace: null, platform: { state: 'unmanaged' } },
-  });
+it.each([
+  {},
+  { PLATFORM_PROVIDER_ENVIRONMENT: 'production' },
+  { PLATFORM_PROVIDER_RUNTIME_DB: { connectionString: 'fixture' } },
+  {
+    PLATFORM_PROVIDER_RUNTIME_DB: { connectionString: 'fixture' },
+    PLATFORM_PROVIDER_ENVIRONMENT: 'unknown',
+  },
+])(
+  'refuses resolution when the registry configuration is missing or invalid',
+  async (env) => {
+    await expect(
+      resolveAiProvider({ env }, 'meet', {
+        wsId: WS,
+        provider: 'google',
+        group: 'meet',
+      })
+    ).resolves.toEqual({
+      status: 'ok',
+      resolution: { workspace: null, platform: { state: 'unavailable' } },
+    });
+  }
+);
+
+it('reports unmanaged only when the configured registry confirms it', async () => {
+  const registry = vi
+    .spyOn(platformRegistry, 'withRegistry')
+    .mockResolvedValue({
+      state: 'unmigrated',
+      epoch: '1',
+    });
+  try {
+    await expect(
+      resolveAiProvider(
+        {
+          env: {
+            PLATFORM_PROVIDER_ENVIRONMENT: 'production',
+            PLATFORM_PROVIDER_RUNTIME_DB: { connectionString: 'fixture' },
+          },
+        },
+        'meet',
+        { wsId: WS, provider: 'google', group: 'meet' }
+      )
+    ).resolves.toEqual({
+      status: 'ok',
+      resolution: { workspace: null, platform: { state: 'unmanaged' } },
+    });
+    expect(registry).toHaveBeenCalled();
+  } finally {
+    registry.mockRestore();
+  }
 });
 
 it('refuses a workspace key before dispatch while workspace key storage is absent', async () => {

@@ -25,7 +25,6 @@ const terminalGenerationFailures = new Set([
   'rate_limited',
   'temporary_error_retry',
   'provider_not_configured',
-  'provider_key_invalid',
   'credit_source_revoked',
 ]);
 

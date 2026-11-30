@@ -15,7 +15,6 @@ import {
   type AiCredentialRequest,
   type AiCredentialResult,
   type AiProviderRefusal,
-  invalidateAiCredentialCache,
   resolveAiCredential,
 } from './resolve';
 
@@ -176,8 +175,6 @@ export interface AiFallbackResult<T> {
     billing: AiCredential['billing'];
   };
   attempts: AiAttemptRecord[];
-  /** The workspace's own key needs fixing, even though the request succeeded. */
-  workspaceKeyIssue?: AiProviderRefusal;
 }
 
 export async function runWithAiFallback<T>(
@@ -193,7 +190,6 @@ export async function runWithAiFallback<T>(
     options.resolve ?? ((request) => resolveAiCredential(request));
   const log = options.log ?? defaultLog;
   const attempts: AiAttemptRecord[] = [];
-  let workspaceKeyIssue: AiProviderRefusal | undefined;
   let lastRefusal: AiProviderRefusal | undefined;
   let lastFailure: unknown;
 
@@ -212,9 +208,6 @@ export async function runWithAiFallback<T>(
     });
     if (!credential.ok) {
       lastRefusal = credential.refusal;
-      if (credential.refusal.code === 'provider_key_invalid') {
-        workspaceKeyIssue = credential.refusal;
-      }
       record({
         ...candidate,
         keyRef: null,
@@ -224,7 +217,6 @@ export async function runWithAiFallback<T>(
       });
       continue;
     }
-    workspaceKeyIssue ??= credential.workspaceKeyIssue;
     const index = attempts.length;
     try {
       const result = await attempt({
@@ -249,7 +241,6 @@ export async function runWithAiFallback<T>(
           provider: candidate.provider,
           source: credential.source,
         },
-        ...(workspaceKeyIssue ? { workspaceKeyIssue } : {}),
       };
     } catch (error) {
       const failure = classifyAiProviderFailure(error);
@@ -259,15 +250,6 @@ export async function runWithAiFallback<T>(
         outcome: failure,
         source: credential.source,
       });
-      if (failure === 'auth' && credential.source === 'workspace') {
-        // The broker marked the key invalid; re-resolve without the cache.
-        invalidateAiCredentialCache(options.payerWsId);
-        workspaceKeyIssue = {
-          code: 'provider_key_invalid',
-          fix: 'fix_workspace_key',
-          provider: candidate.provider,
-        };
-      }
       if (
         failure === 'fatal' ||
         options.outputStarted() ||
@@ -279,9 +261,5 @@ export async function runWithAiFallback<T>(
       lastFailure = error;
     }
   }
-  throw new AiFallbackExhaustedError(
-    attempts,
-    workspaceKeyIssue ?? lastRefusal,
-    lastFailure
-  );
+  throw new AiFallbackExhaustedError(attempts, lastRefusal, lastFailure);
 }

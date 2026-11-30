@@ -25,7 +25,6 @@ export const MeetAiRefusalCode = {
   ModelNotOnPlan: 'model_not_on_plan',
   CreditSourceRevoked: 'credit_source_revoked',
   ProviderNotConfigured: 'provider_not_configured',
-  ProviderKeyInvalid: 'provider_key_invalid',
 } as const;
 
 export type MeetAiRefusalCode =
@@ -40,15 +39,10 @@ type CreditRefusalCode =
   | typeof MeetAiRefusalCode.DailyCreditLimit
   | typeof MeetAiRefusalCode.ModelNotOnPlan;
 
-type ProviderRefusalCode =
-  | typeof MeetAiRefusalCode.ProviderNotConfigured
-  | typeof MeetAiRefusalCode.ProviderKeyInvalid;
-
 export type MeetAiFix =
   | 'switch_credit_source'
   | 'pick_model'
   | 'top_up'
-  | 'add_workspace_key'
   | 'contact_admin'
   | 'retry';
 
@@ -66,7 +60,7 @@ export type MeetAiRefusal = { fix?: MeetAiFix } & (
       limit: 'per_person' | 'per_minute' | 'per_meeting';
       canRaise: boolean;
     }
-  | ({ code: WorkspaceOptInCode | ProviderRefusalCode } & OwnerAction)
+  | ({ code: WorkspaceOptInCode } & OwnerAction)
   | ({ code: CreditRefusalCode } & BillingAction & {
         viewerIsOwner?: boolean;
         enablePath?: string;
@@ -76,7 +70,6 @@ export type MeetAiRefusal = { fix?: MeetAiFix } & (
         MeetAiRefusalCode,
         | WorkspaceOptInCode
         | CreditRefusalCode
-        | ProviderRefusalCode
         | typeof MeetAiRefusalCode.MiraAttendeeLimitReached
       >;
       retryWithNewRequestId?: true;
@@ -89,13 +82,10 @@ const refusalCodes: ReadonlySet<string> = new Set(
 const billingPathPattern =
   /^\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/billing$/i;
 const enablePathPattern = /^\/r\/[a-z0-9-]+\?settingsTab=mira$/i;
-const aiKeyPathPattern =
-  /^https:\/\/tuturuuu\.com\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\?settingsDialog=open&settingsTab=ai_provider_keys$/i;
 const fixes = new Set<string>([
   'switch_credit_source',
   'pick_model',
   'top_up',
-  'add_workspace_key',
   'contact_admin',
   'retry',
 ]);
@@ -142,17 +132,7 @@ export function readMeetAiRefusal(value: unknown): MeetAiRefusal | undefined {
     code === MeetAiRefusalCode.TermsRequired
   )
     return { code, ...readOwnerAction(value, enablePathPattern), ...fix };
-  if (
-    code === MeetAiRefusalCode.ProviderNotConfigured ||
-    code === MeetAiRefusalCode.ProviderKeyInvalid
-  ) {
-    const owner = readOwnerAction(value, aiKeyPathPattern);
-    return {
-      code,
-      ...owner,
-      fix: owner.viewerIsOwner ? 'add_workspace_key' : 'contact_admin',
-    };
-  }
+  if (code === MeetAiRefusalCode.ProviderNotConfigured) return { code };
   if (
     code === MeetAiRefusalCode.OutOfCredits ||
     code === MeetAiRefusalCode.DailyCreditLimit ||

@@ -10,7 +10,7 @@ export async function meetAiCredentialContext(): Promise<ResolverDeps> {
       GOOGLE_GENERATIVE_AI_API_KEY?: string;
     };
     return {
-      broker: bindings.AI_PROVIDER_BROKER,
+      broker: bindings.AI_PROVIDER_BROKER ?? null,
       environmentKey: (provider) =>
         provider === 'google'
           ? (bindings.GOOGLE_GENERATIVE_AI_API_KEY ??
@@ -18,6 +18,6 @@ export async function meetAiCredentialContext(): Promise<ResolverDeps> {
           : undefined,
     };
   } catch {
-    return {};
+    return { broker: null };
   }
 }

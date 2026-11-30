@@ -15,10 +15,9 @@ export const MEET_AI_ATTENDEE_REFUSAL_CODES = [
   'mira_attendee_request_required',
 ] as const;
 
-/** Workspace AI key refusals from C4; owners get a fix link. */
+/** Platform provider setup failures. */
 export const MEET_AI_PROVIDER_REFUSAL_CODES = [
   'provider_not_configured',
-  'provider_key_invalid',
 ] as const;
 
 const HOST_REFUSAL_CODES = [
@@ -71,7 +70,7 @@ export const MEET_AI_REFUSAL_CODES: readonly MeetAiRefusalCode[] &
  */
 export type MeetAiRefusal = {
   code: MeetAiRefusalCode;
-  /** Enable, terms and AI key refusals: the viewer owns the host workspace. */
+  /** Enable and terms refusals: the viewer owns the host workspace. */
   viewerIsOwner?: boolean;
   /** Owner-only path that fixes the refusal (Mira settings). */
   enablePath?: string;

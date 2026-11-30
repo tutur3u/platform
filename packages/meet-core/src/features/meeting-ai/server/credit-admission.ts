@@ -109,34 +109,23 @@ export async function admitMeetCredits(
   let credential = attempt?.credential;
   if (!credential && operation === 'transcription') {
     const context = await meetAiCredentialContext();
-    // With no broker binding the deployed Meet environment key applies.
-    if (context.broker) {
-      const resolved = await resolveAiCredential(
-        {
-          feature: 'meet_transcription',
-          payerWsId: workspaceId,
-          userId,
-          provider: 'google',
-        },
-        context
+    const resolved = await resolveAiCredential(
+      {
+        feature: 'meet_transcription',
+        payerWsId: workspaceId,
+        userId,
+        provider: 'google',
+      },
+      { ...context, requireBrokerResolution: true }
+    );
+    if (!resolved.ok) {
+      throw new MeetAiError(
+        503,
+        'The meeting AI provider is unavailable',
+        'provider_not_configured'
       );
-      if (!resolved.ok) {
-        const unavailable = resolved.refusal.code === 'provider_unavailable';
-        throw new MeetAiError(
-          503,
-          'The meeting AI provider is unavailable',
-          unavailable ? 'model_unavailable' : resolved.refusal.code,
-          undefined,
-          {
-            ...(await transcriptRefusalViewer(userId, meetingId, workspaceId)),
-            workspaceId,
-          },
-          undefined,
-          unavailable ? true : undefined
-        );
-      }
-      credential = resolved;
     }
+    credential = resolved;
   }
   if (credential?.billing === 'byok')
     return {
@@ -180,5 +169,10 @@ export async function admitMeetCredits(
       allowance.errorCode,
       await transcriptRefusalViewer(userId, meetingId, workspaceId)
     );
-  return { workspaceId, allowance, ...(notesModel ? { notesModel } : {}) };
+  return {
+    workspaceId,
+    allowance,
+    ...(credential ? { credential } : {}),
+    ...(notesModel ? { notesModel } : {}),
+  };
 }

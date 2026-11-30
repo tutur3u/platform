@@ -75,7 +75,7 @@ describe('resolveAiCredential', () => {
     });
   });
 
-  it('prefers an active workspace key and routes requests through the broker', async () => {
+  it('routes through the platform key even if legacy broker metadata contains a workspace key', async () => {
     const { binding, fetch } = broker({
       platform: { keyRef: 'platform:4', state: 'active' },
       workspace: {
@@ -89,10 +89,10 @@ describe('resolveAiCredential', () => {
       environmentKey: () => 'env',
     });
     expect(result).toMatchObject({
-      billing: 'byok',
-      keyRef: 's:1',
+      billing: 'credits',
+      keyRef: 'platform:4',
       ok: true,
-      source: 'workspace',
+      source: 'platform',
     });
     if (!result.ok) throw new Error('unreachable');
     expect(result.providerOptions.apiKey).not.toBe('env');
@@ -102,57 +102,14 @@ describe('resolveAiCredential', () => {
     );
     await expect(response.json()).resolves.toEqual({
       group: 'meet',
-      keyRef: 's:1',
-      source: 'workspace',
+      keyRef: 'platform:4',
+      source: 'platform',
       url: 'https://generativelanguage.googleapis.com/v1beta/models/m:generateContent',
     });
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('falls back to platform keys for an invalid workspace key and reports the issue', async () => {
-    const { binding } = broker({
-      platform: { keyRef: 'platform:4', state: 'active' },
-      workspace: {
-        allowPlatformFallback: true,
-        keyRef: 's:1',
-        status: 'invalid',
-      },
-    });
-    await expect(
-      resolveAiCredential(request, { broker: binding })
-    ).resolves.toMatchObject({
-      billing: 'credits',
-      ok: true,
-      source: 'platform',
-      workspaceKeyIssue: {
-        code: 'provider_key_invalid',
-        fix: 'fix_workspace_key',
-      },
-    });
-  });
-
-  it('refuses when the workspace disallows platform fallback', async () => {
-    const { binding } = broker({
-      platform: { keyRef: 'platform:4', state: 'active' },
-      workspace: {
-        allowPlatformFallback: false,
-        keyRef: 's:1',
-        status: 'invalid',
-      },
-    });
-    await expect(
-      resolveAiCredential(request, { broker: binding })
-    ).resolves.toEqual({
-      ok: false,
-      refusal: {
-        code: 'provider_key_invalid',
-        fix: 'fix_workspace_key',
-        provider: 'google',
-      },
-    });
-  });
-
-  it('keeps the environment key for an unmanaged provider and offers BYOK otherwise', async () => {
+  it('keeps the environment key for an unmanaged provider and refuses when its environment key is missing', async () => {
     const unmanaged = broker({
       platform: { state: 'unmanaged' },
       workspace: null,
@@ -170,7 +127,7 @@ describe('resolveAiCredential', () => {
         environmentKey: () => undefined,
       })
     ).resolves.toMatchObject({
-      refusal: { code: 'provider_not_configured', fix: 'add_workspace_key' },
+      refusal: { code: 'provider_not_configured', fix: 'contact_admin' },
     });
     invalidateAiCredentialCache();
     const down = broker({
@@ -184,55 +141,28 @@ describe('resolveAiCredential', () => {
     });
   });
 
-  it('skips workspace keys for features that cannot bill them yet', async () => {
-    const { binding } = broker({
-      platform: { keyRef: 'platform:4', state: 'active' },
-      workspace: {
-        allowPlatformFallback: false,
-        keyRef: 's:1',
-        status: 'active',
-      },
-    });
-    await expect(
-      resolveAiCredential(
-        { ...request, workspaceKeys: false },
-        { broker: binding }
-      )
-    ).resolves.toMatchObject({
-      billing: 'credits',
-      ok: true,
-      source: 'platform',
-    });
-    invalidateAiCredentialCache();
-    const down = broker(null);
-    await expect(
-      resolveAiCredential(
-        { ...request, workspaceKeys: false },
-        { broker: down.binding, environmentKey: () => 'env' }
-      )
-    ).resolves.toMatchObject({ ok: true, source: 'environment' });
-    invalidateAiCredentialCache();
-    await expect(
-      resolveAiCredential(request, {
-        broker: down.binding,
-        environmentKey: () => 'env',
-      })
-    ).resolves.toMatchObject({ refusal: { code: 'provider_unavailable' } });
-  });
-
   it('requires a bound broker to resolve platform-only Meet calls', async () => {
     const unavailable = broker(null);
     const unmanaged = broker({
       platform: { state: 'unmanaged' },
       workspace: null,
     });
-    const input = { ...request, workspaceKeys: false };
+    const input = request;
     const deps = { requireBrokerResolution: true, environmentKey: () => 'env' };
-    await expect(
-      resolveAiCredential(input, { ...deps, broker: unavailable.binding })
-    ).resolves.toMatchObject({
-      refusal: { code: 'provider_unavailable', fix: 'retry' },
-    });
+    for (const binding of [
+      null,
+      unavailable.binding,
+      broker({
+        platform: { state: 'unavailable' },
+        workspace: null,
+      }).binding,
+    ]) {
+      await expect(
+        resolveAiCredential(input, { ...deps, broker: binding })
+      ).resolves.toMatchObject({
+        refusal: { code: 'provider_not_configured' },
+      });
+    }
     await expect(
       resolveAiCredential(input, { ...deps, broker: unmanaged.binding })
     ).resolves.toMatchObject({ ok: true, source: 'environment' });
@@ -390,33 +320,6 @@ describe('runWithAiFallback', () => {
       )
     ).rejects.toEqual({ statusCode: 400 });
     expect(fatal).toHaveBeenCalledOnce();
-  });
-
-  it('reports a refused workspace key even when the fallback succeeds', async () => {
-    const resolve = vi
-      .fn()
-      .mockResolvedValueOnce(ok('workspace', 's:1'))
-      .mockResolvedValueOnce(ok('platform', 'platform:1'));
-    const rejectedKey = { statusCode: 401 };
-    const attempt = vi
-      .fn()
-      .mockRejectedValueOnce(rejectedKey)
-      .mockResolvedValueOnce('ok');
-    const result = await runWithAiFallback(
-      candidates,
-      {
-        ...base,
-        resolve,
-        isRetryEligible: (failure) => failure === rejectedKey,
-      },
-      attempt
-    );
-    expect(result.used.source).toBe('platform');
-    expect(result.workspaceKeyIssue).toEqual({
-      code: 'provider_key_invalid',
-      fix: 'fix_workspace_key',
-      provider: 'google',
-    });
   });
 
   it('logs every attempt with references only', async () => {

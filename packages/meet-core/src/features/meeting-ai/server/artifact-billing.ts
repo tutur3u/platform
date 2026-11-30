@@ -105,17 +105,13 @@ export async function generateBilledMeetArtifact(
           tracked.dispatchUncertain()
         );
         if ('transcript' in input) throw failure;
-        const invalidKey =
-          failure.failure === 'auth' && credential?.source === 'workspace';
-        const retry = failure.failure !== 'rate_limited' && !invalidKey;
+        const retry = failure.failure !== 'rate_limited';
         throw new MeetAiError(
           failure.failure === 'rate_limited' ? 429 : 503,
           'The meeting AI provider is unavailable',
           failure.failure === 'rate_limited'
             ? 'rate_limited'
-            : invalidKey
-              ? 'provider_key_invalid'
-              : 'model_unavailable',
+            : 'model_unavailable',
           undefined,
           {
             ...(await transcriptRefusalViewer(

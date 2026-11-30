@@ -68,7 +68,6 @@ async function generateArenaJson(access: Access, prompt: string) {
     if (
       error instanceof MeetCallAccessError &&
       (error.code === 'provider_not_configured' ||
-        error.code === 'provider_key_invalid' ||
         error.code === 'model_unavailable' ||
         error.code === 'credit_source_revoked')
     )

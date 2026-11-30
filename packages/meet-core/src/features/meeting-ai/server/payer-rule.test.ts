@@ -1,3 +1,19 @@
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async () => ({
+    broker: {
+      fetch: async () => new Response(null, { status: 500 }),
+      resolveAiProvider: async () => ({
+        status: 'ok' as const,
+        resolution: {
+          workspace: null,
+          platform: { state: 'unmanaged' as const },
+        },
+      }),
+    },
+    environmentKey: () => 'fixture',
+  }),
+}));
+
 import { beforeEach, expect, it, vi } from 'vitest';
 
 // The transcript and notes payer rule end to end (#8460): the account payer

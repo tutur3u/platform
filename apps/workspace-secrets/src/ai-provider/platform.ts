@@ -118,8 +118,7 @@ export function platformKeyRef(epoch: number) {
 
 /**
  * Metadata only. `unmanaged` means callers keep their environment key: the
- * registry has no managed default for this provider, or this Worker has no
- * runtime registry binding.
+ * configured registry confirms that the provider is unmanaged.
  */
 export async function resolvePlatform(
   env: PlatformEnv,
@@ -130,7 +129,7 @@ export async function resolvePlatform(
   | { state: 'unavailable' }
 > {
   const slot = slotFor(env, provider);
-  if (!slot) return { state: 'unmanaged' };
+  if (!slot) return { state: 'unavailable' };
   try {
     const epoch = await resolverFor(env).run(slot, async () => {
       return lastEpochs.get(`${slot.environment}:${slot.provider}`) ?? 0;

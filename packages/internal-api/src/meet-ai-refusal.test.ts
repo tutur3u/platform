@@ -97,3 +97,16 @@ it.each(['daily_credit_limit', 'model_not_on_plan'] as const)(
     ).toEqual({ code, viewerCanManageCredits: false, viewerIsOwner: false });
   }
 );
+
+it('discards workspace key actions from a platform setup refusal', () => {
+  expect(
+    readMeetAiRefusal({
+      code: 'provider_not_configured',
+      viewerIsOwner: true,
+      enablePath:
+        'https://tuturuuu.com/d290f1ee-6c54-4b01-90e6-d701748f0851?settingsDialog=open&settingsTab=ai_provider_keys',
+      fix: 'add_workspace_key',
+    })
+  ).toEqual({ code: 'provider_not_configured' });
+  expect(readMeetAiRefusal({ code: 'provider_key_invalid' })).toBeUndefined();
+});

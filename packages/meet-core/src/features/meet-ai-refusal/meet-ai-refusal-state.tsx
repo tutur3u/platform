@@ -36,7 +36,6 @@ const variants = {
   room_budget_reached: 'warning',
   mira_attendee_limit_reached: 'warning',
   provider_not_configured: 'warning',
-  provider_key_invalid: 'warning',
 } as const;
 
 /**
@@ -61,7 +60,7 @@ export function MeetAiRefusalState({
   const Icon =
     code === 'out_of_credits' || code === 'daily_credit_limit'
       ? Coins
-      : code === 'provider_not_configured' || code === 'provider_key_invalid'
+      : code === 'provider_not_configured'
         ? KeyRound
         : code === 'operator_disabled'
           ? ShieldOff
