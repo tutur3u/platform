@@ -84,7 +84,8 @@ function miraRoomView(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
   accountId: string,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ) {
   const acceptance = currentMiraRoomAcceptance(state);
   const own = state.miraRoom?.choices[accountId];
@@ -127,7 +128,7 @@ function miraRoomView(
     pending: !!pendingMiraOn(state, accountId, now),
     ready: miraRoomRequesterReady(state, token.meetingId, accountId),
     canAccept: canAcceptMiraRoom(state, token),
-    status: miraRoomStatus(state, token.meetingId),
+    status: miraRoomStatus(state, token.meetingId, connectedUsers),
   };
 }
 export type MiraRoomView = ReturnType<typeof miraRoomView>;
@@ -141,7 +142,8 @@ export function applyMiraRoomConsent(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
   input: unknown,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ): (Result & { messages?: RoomChatMessage[] }) | null {
   const acceptance = applyMiraRoomAcceptance(
     settleMiraRoomWithdrawals(state, now),
@@ -162,7 +164,7 @@ export function applyMiraRoomConsent(
   const settled = expireMiraOn(settleMiraRoomWithdrawals(state, now), now);
   const reply = (next: RoomServiceState): Result => ({
     state: next,
-    body: miraRoomView(next, token, accountId, now),
+    body: miraRoomView(next, token, accountId, now, connectedUsers),
   });
   // Refusals of a confirm are 409 with no state change.
   if (parsed.data.action === 'mira.room.confirm') {
@@ -297,7 +299,7 @@ export function applyMiraRoomConsent(
   };
 
   function view(next: RoomServiceState) {
-    return miraRoomView(next, token, accountId, now);
+    return miraRoomView(next, token, accountId, now, connectedUsers);
   }
 }
 

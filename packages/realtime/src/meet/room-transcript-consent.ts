@@ -1,3 +1,4 @@
+import { admittedMeetAccounts } from './room-presence-accounts';
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { isMeetRoomAdmin } from './room-admins';
@@ -84,13 +85,6 @@ const command = z.discriminatedUnion('action', [
   }),
 ]);
 
-const accountOf = (person: { accountId?: string; userId: string }) =>
-  person.accountId ?? person.userId;
-
-export function admittedTranscriptAccounts(state: RoomServiceState) {
-  return [...new Set(Object.values(state.presence).map(accountOf))];
-}
-
 export function isCurrentTranscriptAllow(
   state: RoomServiceState,
   meetingId: string | undefined,
@@ -114,9 +108,10 @@ export function isCurrentTranscriptAllow(
 
 export function meetTranscriptFence(
   state: RoomServiceState,
-  meetingId: string | undefined
+  meetingId: string | undefined,
+  connectedUsers?: ReadonlySet<string>
 ): MeetTranscriptFence {
-  const accounts = admittedTranscriptAccounts(state);
+  const accounts = admittedMeetAccounts(state, connectedUsers);
   const pending = accounts.filter(
     (accountId) => !isCurrentTranscriptAllow(state, meetingId, accountId)
   );
@@ -163,7 +158,8 @@ function view(
   meetingId: string | undefined,
   accountId: string,
   token?: MeetRealtimeTokenPayload,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ): MeetTranscriptConsentView {
   const own = state.transcriptConsent?.choices[accountId];
   const indicator = state.ended ? undefined : state.transcriptConsent?.active;
@@ -188,7 +184,7 @@ function view(
       own.meetingId === meetingId
         ? own.choice
         : null,
-    fence: meetTranscriptFence(state, meetingId),
+    fence: meetTranscriptFence(state, meetingId, connectedUsers),
     active: !!active,
     activeSince: active?.since ?? null,
   };
@@ -198,14 +194,16 @@ function view(
 export function meetTranscriptConsentView(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ) {
   return view(
     state,
     token.meetingId,
     token.accountId ?? token.userId,
     token,
-    now
+    now,
+    connectedUsers
   );
 }
 
@@ -218,7 +216,8 @@ export function applyMeetTranscriptConsent(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
   input: unknown,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ): { state: RoomServiceState; body: unknown; status?: number } | null {
   const parsed = command.safeParse(input);
   if (!parsed.success) return null;
@@ -228,7 +227,7 @@ export function applyMeetTranscriptConsent(
   const meetingId = token.meetingId;
   const reply = (next: RoomServiceState) => ({
     state: next,
-    body: view(next, meetingId, accountId, token, now),
+    body: view(next, meetingId, accountId, token, now, connectedUsers),
   });
   const current = state.transcriptConsent ?? { choices: {} };
   if (parsed.data.action === 'transcript.session') {
@@ -246,7 +245,10 @@ export function applyMeetTranscriptConsent(
         transcriptConsent: { choices: current.choices },
       });
     }
-    if (state.ended || !admittedTranscriptAccounts(state).includes(accountId))
+    if (
+      state.ended ||
+      !admittedMeetAccounts(state, connectedUsers).includes(accountId)
+    )
       return {
         state,
         body: { error: 'Join an active meeting first' },
@@ -260,7 +262,7 @@ export function applyMeetTranscriptConsent(
       },
     });
   }
-  const admitted = admittedTranscriptAccounts(state).includes(accountId);
+  const admitted = admittedMeetAccounts(state).includes(accountId);
   if (!admitted || state.ended)
     return {
       state,

@@ -1,4 +1,5 @@
 import { miraRoomTurnCurrent } from './room-mira-attendee';
+import { admittedMeetAccounts } from './room-presence-accounts';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
   currentMiraRoomAcceptance,
@@ -66,12 +67,7 @@ export type MiraRoomStatus = {
 /** Lifetime of one admitted room Mira provider request. */
 export const DISPATCH_TTL_MS = 120_000;
 
-const accountOf = (person: { accountId?: string; userId: string }) =>
-  person.accountId ?? person.userId;
-
-export function admittedMiraRoomAccounts(state: RoomServiceState) {
-  return [...new Set(Object.values(state.presence).map(accountOf))];
-}
+export { admittedMeetAccounts as admittedMiraRoomAccounts };
 
 export function isCurrentMiraRoomOn(
   state: RoomServiceState,
@@ -112,9 +108,10 @@ export function isMiraNoticeStale(state: RoomServiceState, accountId: string) {
 
 export function miraRoomStatus(
   state: RoomServiceState,
-  meetingId: string | undefined
+  meetingId: string | undefined,
+  connectedUsers?: ReadonlySet<string>
 ): MiraRoomStatus {
-  const accounts = admittedMiraRoomAccounts(state);
+  const accounts = admittedMeetAccounts(state, connectedUsers);
   return {
     active: !!currentMiraRoomAcceptance(state),
     included: accounts.filter((id) => isCurrentMiraRoomOn(state, meetingId, id))

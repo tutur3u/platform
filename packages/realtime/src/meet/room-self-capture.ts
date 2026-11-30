@@ -1,3 +1,4 @@
+import { admittedMeetAccounts } from './room-presence-accounts';
 import { z } from 'zod';
 import type { MeetAiGateEnv } from './ai-workspace-gate';
 import { isMeetRoomAdmin } from './room-admins';
@@ -110,7 +111,8 @@ export function applySelfCapture(
   token: MeetRealtimeTokenPayload,
   raw: unknown,
   env: MeetAiGateEnv,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ): Result | null {
   const parsed = command.safeParse(raw);
   if (!parsed.success) return null;
@@ -143,7 +145,15 @@ export function applySelfCapture(
     };
   }
   if (message.action === 'transcript.session')
-    return recordSession(state, capture, token, message, enabled, now);
+    return recordSession(
+      state,
+      capture,
+      token,
+      message,
+      enabled,
+      now,
+      connectedUsers
+    );
   if (message.action === 'transcription.self.ack') {
     const acked = ackSelfOutbox(
       capture,
@@ -190,7 +200,8 @@ export function applySelfCapture(
       return refuse(next, 'no_session');
     const account = capture.accounts[accountId];
     if (isRevoked(capture, accountId)) return refuse(next, 'revoked');
-    if (!isPresent(state, accountId)) return refuse(next, 'not_present');
+    if (!admittedMeetAccounts(state, connectedUsers).includes(accountId))
+      return refuse(next, 'not_present');
     if (!selfConsentHeld(state, current.meetingId, accountId))
       return refuse(next, 'consent');
     if (
@@ -221,7 +232,8 @@ export function applySelfCapture(
     return refuse(spent, 'guest');
   const account = capture.accounts[accountId];
   if (isRevoked(capture, accountId)) return refuse(spent, 'revoked');
-  if (!isPresent(state, accountId)) return refuse(spent, 'not_present');
+  if (!admittedMeetAccounts(state, connectedUsers).includes(accountId))
+    return refuse(spent, 'not_present');
   if (!selfConsentHeld(state, current.meetingId, accountId))
     return refuse(
       spent,
@@ -374,7 +386,8 @@ function recordSession(
   token: MeetRealtimeTokenPayload,
   message: Extract<Command, { action: 'transcript.session' }>,
   enabled: boolean,
-  now: number
+  now: number,
+  connectedUsers?: ReadonlySet<string>
 ): Result {
   const { protocol, generation, ...legacy } = message;
   const mismatch = (status: number, code: string) => ({
@@ -411,7 +424,7 @@ function recordSession(
     // present like any start, keeps it draining and never shows its
     // indicator again.
     if (same && existing.status !== 'active') {
-      if (!isPresent(state, accountId))
+      if (!admittedMeetAccounts(state, connectedUsers).includes(accountId))
         return {
           state,
           body: { error: 'Join an active meeting first' },
@@ -427,7 +440,10 @@ function recordSession(
           },
         },
       };
-      return { state: next, body: meetTranscriptConsentView(next, token, now) };
+      return {
+        state: next,
+        body: meetTranscriptConsentView(next, token, now, connectedUsers),
+      };
     }
   }
   if (
@@ -438,7 +454,13 @@ function recordSession(
     // The session's host, or any host or co-host when the host has left,
     // ends a self_v1 session and its indicator.
     if (existing.hostAccountId !== accountId && !isManager(token))
-      return applyMeetTranscriptConsent(state, token, legacy, now)!;
+      return applyMeetTranscriptConsent(
+        state,
+        token,
+        legacy,
+        now,
+        connectedUsers
+      )!;
     const indicator = state.transcriptConsent;
     const cleared =
       indicator?.active?.sessionId === message.sessionId
@@ -456,10 +478,22 @@ function recordSession(
           },
         },
       },
-      body: applyMeetTranscriptConsent(cleared, token, legacy, now)!.body,
+      body: applyMeetTranscriptConsent(
+        cleared,
+        token,
+        legacy,
+        now,
+        connectedUsers
+      )!.body,
     };
   }
-  const result = applyMeetTranscriptConsent(state, token, legacy, now)!;
+  const result = applyMeetTranscriptConsent(
+    state,
+    token,
+    legacy,
+    now,
+    connectedUsers
+  )!;
   if (result.status || !message.active) return result;
   if (protocol !== 'self_v1') return result;
   const same = existing?.sessionId === message.sessionId;

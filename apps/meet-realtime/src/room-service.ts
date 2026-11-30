@@ -125,8 +125,14 @@ export function roomService(
     return { state, body: { error: MIRA_ROOM_DENIED }, status: 403 };
   // Per-speaker commands first; every other command settles the
   // per-speaker fence afterwards. The room env carries the flag bindings.
-  return routeSelfCapture(state, token, input, formsEnv, (current) =>
-    roomCommands(current, token, input, features, formsEnv)
+  return routeSelfCapture(
+    state,
+    token,
+    input,
+    formsEnv,
+    (current) => roomCommands(current, token, input, features, formsEnv),
+    Date.now(),
+    formsEnv.connectedUsers
   );
 }
 
@@ -170,12 +176,24 @@ function roomCommands(
     state.aiRequests?.[input.messageId]?.miraAttendeeRevision !== undefined
   )
     return { state, status: 403, body: { error: 'MIRA_DEPLOYMENT_DISABLED' } };
-  const consent = applyMiraRoomConsent(state, token, input);
+  const consent = applyMiraRoomConsent(
+    state,
+    token,
+    input,
+    Date.now(),
+    formsEnv.connectedUsers
+  );
   if (consent) return consent;
   // A transcript Allow needs the participant's own room Mira choice on.
   const refused = guardMeetTranscriptAllow(state, token, input);
   if (refused) return refused;
-  const transcript = applyMeetTranscriptConsent(state, token, input);
+  const transcript = applyMeetTranscriptConsent(
+    state,
+    token,
+    input,
+    Date.now(),
+    formsEnv.connectedUsers
+  );
   if (transcript) return transcript;
   return applyMiraAttendee(
     state,

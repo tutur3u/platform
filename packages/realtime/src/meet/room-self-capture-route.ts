@@ -93,9 +93,17 @@ export function routeSelfCapture<R extends Result>(
   input: unknown,
   env: MeetAiGateEnv,
   next: (state: RoomServiceState) => R,
-  now = Date.now()
+  now = Date.now(),
+  connectedUsers?: ReadonlySet<string>
 ): R | Result {
-  const handled = applySelfCapture(state, token, input, env, now);
+  const handled = applySelfCapture(
+    state,
+    token,
+    input,
+    env,
+    now,
+    connectedUsers
+  );
   if (handled) return handled;
   const prepared = prepareSelfCaptureChoice(state, token, input, now);
   if (prepared && 'status' in prepared && prepared.status) return prepared;

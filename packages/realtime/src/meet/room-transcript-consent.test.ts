@@ -60,6 +60,25 @@ describe('meeting transcript all-participant fence', () => {
     expect(meetTranscriptFence(state, meetingId).ready).toBe(true);
   });
 
+  it('excludes disconnected presence while still checking attributed audio', () => {
+    const state = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    const result = applyMeetTranscriptConsent(
+      state,
+      token(host),
+      { action: 'transcript.consent.read', accounts: [guest] },
+      1000,
+      new Set([host])
+    );
+    expect(result?.body).toMatchObject({
+      fence: { ready: true, pending: 0, declined: 0, admitted: 1 },
+      sourcesAllowed: false,
+    });
+  });
+
   it('pauses for everyone when one participant declines', () => {
     let state: RoomServiceState = admit(
       admit(createMeetRoomSnapshot(), host),
