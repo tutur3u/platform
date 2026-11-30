@@ -35,6 +35,7 @@ import {
   publishTaskRealtime,
   type TaskRealtimeEvent,
 } from '../realtime-broadcast';
+import { runTaskUpdateRpc } from '../require-active-rpc';
 import { taskDateInputSchema } from '../task-policy-rules';
 import {
   authorizeBulkTaskEdits,
@@ -188,7 +189,6 @@ type MoveTaskUpdates = {
   completed: boolean | null;
   completed_at: string | null;
   closed_at: string | null;
-  display_number?: null;
 };
 
 type UpdateFieldsPayload = {
@@ -247,16 +247,11 @@ function buildMoveTaskUpdates(
         : task.completed_at;
   }
 
-  const movedToDifferentBoard =
-    task.task_lists?.board_id &&
-    task.task_lists.board_id !== targetList.board_id;
-
   return {
     list_id: targetList.id,
     closed_at: closedAt,
     completed,
     completed_at: completedAt,
-    ...(movedToDifferentBoard ? { display_number: null } : {}),
   };
 }
 
@@ -833,12 +828,17 @@ export async function handleTaskBulkRoutePOST(
                 p_actor_user_id: user.id,
               };
 
-            const { error } = await sbAdmin.rpc(
-              'update_task_fields_with_actor',
-              updatePayload
+            const { data: movedRows, error } = await runTaskUpdateRpc(
+              updatePayload,
+              true,
+              (args) => sbAdmin.rpc('update_task_fields_with_actor', args)
             );
             if (error) {
               throw error;
+            }
+            // No row means the task was trashed or deleted before the write.
+            if (!movedRows?.length) {
+              throw new Error('Task not found');
             }
 
             taskMetaById[taskId] = {

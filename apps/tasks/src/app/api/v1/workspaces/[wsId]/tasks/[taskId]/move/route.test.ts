@@ -83,12 +83,16 @@ describe('task move session authorization', () => {
     expect(await result.json()).toEqual({ error: 'Task not found' });
   });
   it('archives a task after authorizing the app session', async () => {
-    const update = vi.fn().mockReturnThis();
+    const rpc = vi.fn(() => ({
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { id: taskId, list_id: listId },
+        error: null,
+      }),
+    }));
     const query = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
-      update,
       maybeSingle: vi
         .fn()
         .mockResolvedValueOnce({
@@ -117,21 +121,23 @@ describe('task move session authorization', () => {
           error: null,
         })
         .mockResolvedValueOnce({
-          data: { id: taskId, list_id: listId },
-          error: null,
-        })
-        .mockResolvedValueOnce({
           data: { id: taskId, list_id: listId, name: 'Task' },
           error: null,
         }),
     };
-    mocks.createAdminClient.mockResolvedValue({ from: vi.fn(() => query) });
+    mocks.createAdminClient.mockResolvedValue({
+      from: vi.fn(() => query),
+      rpc,
+    });
     const response = (await move().response)!;
     expect(response.status).toBe(200);
-    expect(update).toHaveBeenCalledWith(
+    expect(rpc).toHaveBeenCalledWith(
+      'update_task_fields_with_actor',
       expect.objectContaining({
-        list_id: listId,
-        completed: true,
+        p_task_updates: expect.objectContaining({
+          list_id: listId,
+          completed: true,
+        }),
       })
     );
     expect(await response.json()).toMatchObject({

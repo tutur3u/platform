@@ -37,41 +37,66 @@ const TARGET_BOARD = '00000000-0000-4000-8000-000000000020';
 const TARGET_LIST = '00000000-0000-4000-8000-000000000021';
 
 type Row = Record<string, unknown> | null;
+type RpcCall = { name: string; args: Record<string, unknown> };
 
 /**
- * A small admin-client fake: `tasks` reads and writes honour `deleted_at`
- * filters the way PostgREST would. `updates` records every attempted payload
- * and `applied` the ones that matched a row. `trashAfterRead` trashes the task
- * between the route's read and its write; `updateError` fails the write.
+ * A small admin-client fake: `tasks` reads honour `deleted_at` filters the way
+ * PostgREST would, and the move RPC honours `p_require_active` the way the
+ * database function does. `rpcCalls` records every attempted write and
+ * `applied` the ones that changed a row. `trashAfterRead` trashes the task
+ * between the route's read and its write; `rpcError` fails the write.
+ * `legacySchema` answers PGRST202 to calls carrying `p_require_active`, as
+ * PostgREST does before the require_active migration applies; `tableWrites`
+ * records direct `tasks` updates with their `deleted_at` filter.
  */
 function arrange({
   task,
   list,
   trashAfterRead = false,
-  updateError = null,
+  rpcError = null,
+  legacySchema = false,
 }: {
   task: Record<string, unknown>;
   list: Row;
   trashAfterRead?: boolean;
-  updateError?: Record<string, unknown> | null;
+  rpcError?: Record<string, unknown> | null;
+  legacySchema?: boolean;
 }) {
-  const updates: unknown[] = [];
-  const applied: unknown[] = [];
+  const rpcCalls: RpcCall[] = [];
+  const applied: RpcCall[] = [];
+  const tableWrites: Array<{
+    payload: Record<string, unknown>;
+    hidesTrashed: boolean;
+    applied: boolean;
+  }> = [];
   let taskReads = 0;
   let deletedAt = task.deleted_at ?? null;
+  const rpc = (name: string, args: Record<string, unknown>) => ({
+    maybeSingle: async () => {
+      rpcCalls.push({ name, args });
+      if (rpcError) return { data: null, error: rpcError };
+      if (legacySchema && 'p_require_active' in args) {
+        return { data: null, error: { code: 'PGRST202' } };
+      }
+      if (args.p_require_active === true && deletedAt) {
+        return { data: null, error: null };
+      }
+      applied.push({ name, args });
+      return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
+    },
+  });
   const from = (table: string) => {
     const filters: [string, unknown][] = [];
-    let updating = false;
+    let payload: Record<string, unknown> | null = null;
     const query = {
+      update: (values: Record<string, unknown>) => {
+        payload = values;
+        return query;
+      },
       select: () => query,
       eq: () => query,
       is: (column: string, value: unknown) => {
         filters.push([column, value]);
-        return query;
-      },
-      update: (payload: unknown) => {
-        updating = true;
-        updates.push(payload);
         return query;
       },
       maybeSingle: async () => {
@@ -79,11 +104,12 @@ function arrange({
         const hidesTrashed = filters.some(
           ([column, value]) => column === 'deleted_at' && value === null
         );
-        if (updating) {
-          if (updateError) return { data: null, error: updateError };
-          if (hidesTrashed && deletedAt) return { data: null, error: null };
-          applied.push(updates.at(-1));
-          return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
+        if (payload) {
+          const writes = !(hidesTrashed && deletedAt);
+          tableWrites.push({ payload, hidesTrashed, applied: writes });
+          return writes
+            ? { data: { id: TASK, list_id: payload.list_id }, error: null }
+            : { data: null, error: null };
         }
         taskReads += 1;
         if (hidesTrashed && deletedAt) return { data: null, error: null };
@@ -99,8 +125,8 @@ function arrange({
     };
     return query;
   };
-  mocks.createAdminClient.mockResolvedValue({ from });
-  return { applied, updates };
+  mocks.createAdminClient.mockResolvedValue({ from, rpc });
+  return { applied, rpcCalls, tableWrites };
 }
 
 const sourceTask = (overrides: Record<string, unknown> = {}) => ({
@@ -151,14 +177,27 @@ describe('task move data integrity', () => {
     mocks.membership.mockResolvedValue({ ok: true });
   });
 
-  it('moves across boards and drops the source-board display number', async () => {
-    const { updates } = arrange({ task: sourceTask(), list: targetList() });
+  it('moves across boards through the actor RPC that records task history', async () => {
+    const { rpcCalls } = arrange({ task: sourceTask(), list: targetList() });
 
     const response = await move({ target_board_id: TARGET_BOARD });
 
     expect(response.status).toBe(200);
-    expect(updates).toEqual([
-      expect.objectContaining({ list_id: TARGET_LIST, display_number: null }),
+    expect(rpcCalls).toEqual([
+      {
+        name: 'update_task_fields_with_actor',
+        args: {
+          p_task_id: TASK,
+          p_task_updates: {
+            list_id: TARGET_LIST,
+            closed_at: null,
+            completed: false,
+            completed_at: null,
+          },
+          p_actor_user_id: 'user-1',
+          p_require_active: true,
+        },
+      },
     ]);
     await expect(response.json()).resolves.toMatchObject({
       movedToDifferentBoard: true,
@@ -167,8 +206,70 @@ describe('task move data integrity', () => {
     });
   });
 
+  describe('before the require_active migration applies', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    it('writes a cross-board move directly, clearing the number and keeping the trashed guard', async () => {
+      const { applied, rpcCalls, tableWrites } = arrange({
+        task: sourceTask(),
+        list: targetList(),
+        legacySchema: true,
+      });
+
+      const response = await move({ target_board_id: TARGET_BOARD });
+
+      expect(response.status).toBe(200);
+      expect(rpcCalls).toHaveLength(1);
+      expect(applied).toEqual([]);
+      expect(tableWrites).toEqual([
+        {
+          payload: {
+            list_id: TARGET_LIST,
+            closed_at: null,
+            completed: false,
+            completed_at: null,
+            display_number: null,
+          },
+          hidesTrashed: true,
+          applied: true,
+        },
+      ]);
+    });
+
+    it('keeps the number on a same-board move', async () => {
+      const { tableWrites } = arrange({
+        task: sourceTask(),
+        list: targetList({ board_id: SOURCE_BOARD }),
+        legacySchema: true,
+      });
+
+      const response = await move();
+
+      expect(response.status).toBe(200);
+      expect(tableWrites[0]?.payload).not.toHaveProperty('display_number');
+    });
+
+    it('returns 404 for a task trashed after the read', async () => {
+      const { tableWrites } = arrange({
+        task: sourceTask(),
+        list: targetList(),
+        trashAfterRead: true,
+        legacySchema: true,
+      });
+
+      const response = await move({ target_board_id: TARGET_BOARD });
+
+      expect(response.status).toBe(404);
+      expect(tableWrites).toEqual([
+        expect.objectContaining({ hidesTrashed: true, applied: false }),
+      ]);
+    });
+  });
+
   it('does not move a trashed task onto another board', async () => {
-    const { updates } = arrange({
+    const { rpcCalls } = arrange({
       task: sourceTask({ deleted_at: '2026-11-29T00:00:00.000Z' }),
       list: targetList(),
     });
@@ -176,11 +277,11 @@ describe('task move data integrity', () => {
     const response = await move();
 
     expect(response.status).toBe(404);
-    expect(updates).toEqual([]);
+    expect(rpcCalls).toEqual([]);
   });
 
-  it('does not move a task trashed between the read and the write', async () => {
-    const { applied } = arrange({
+  it('returns 404 when the RPC writes no row for a task trashed after the read', async () => {
+    const { applied, rpcCalls } = arrange({
       task: sourceTask(),
       list: targetList(),
       trashAfterRead: true,
@@ -192,6 +293,7 @@ describe('task move data integrity', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Task not found',
     });
+    expect(rpcCalls).toHaveLength(1);
     expect(applied).toEqual([]);
   });
 
@@ -207,7 +309,7 @@ describe('task move data integrity', () => {
     arrange({
       task: sourceTask(),
       list: targetList(),
-      updateError: {
+      rpcError: {
         code: 'P0001',
         message: 'TASK_CAPACITY_EXCEEDED',
         details: JSON.stringify(violation),
@@ -227,7 +329,7 @@ describe('task move data integrity', () => {
     arrange({
       task: sourceTask(),
       list: targetList(),
-      updateError: { code: '23505', message: 'duplicate key value' },
+      rpcError: { code: '23505', message: 'duplicate key value' },
     });
 
     const response = await move();
@@ -253,11 +355,11 @@ describe('task move data integrity', () => {
       400,
     ],
   ])('refuses %s without writing', async (_case, list, body, status) => {
-    const { updates } = arrange({ task: sourceTask(), list });
+    const { rpcCalls } = arrange({ task: sourceTask(), list });
 
     const response = await move(body);
 
     expect(response.status).toBe(status);
-    expect(updates).toEqual([]);
+    expect(rpcCalls).toEqual([]);
   });
 });

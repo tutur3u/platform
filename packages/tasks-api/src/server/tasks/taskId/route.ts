@@ -16,6 +16,7 @@ import {
   replacePersonalTaskLabels,
   replacePersonalTaskProjects,
 } from '../personal-overlays';
+import { runTaskUpdateRpc } from '../require-active-rpc';
 import {
   taskFleetFieldsUnavailable,
   taskFleetUpdateSchema,
@@ -748,8 +749,7 @@ export async function handleTaskDetailRoutePUT(
         ? { deleted_at: body.deleted ? new Date().toISOString() : null }
         : {}),
     };
-    const expectedListId =
-      body.list_id !== undefined ? body.list_id : task.list_id;
+    const expectedListId = body.list_id ?? task.list_id;
 
     const listChanged =
       body.list_id !== undefined && body.list_id !== task.list_id;
@@ -851,9 +851,11 @@ export async function handleTaskDetailRoutePUT(
         p_replace_projects: !isGuestBoardAccess && !!normalizedProjectIds,
         p_actor_user_id: user.id,
       };
-    const { data: updatedTaskRow, error: updateError } = await sbAdmin
-      .rpc('update_task_with_relations', updateTaskRelationsPayload)
-      .maybeSingle();
+    const { data: updatedTaskRow, error: updateError } = await runTaskUpdateRpc(
+      updateTaskRelationsPayload,
+      listChanged,
+      (args) => sbAdmin.rpc('update_task_with_relations', args).maybeSingle()
+    );
 
     if (updateError) {
       console.error('Error updating task:', updateError);

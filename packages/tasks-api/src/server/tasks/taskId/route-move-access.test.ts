@@ -165,7 +165,68 @@ describe('task detail PUT move authorization', () => {
     expect(write?.args[0]).toMatchObject({
       p_task_id: TASK,
       p_task_updates: { list_id: TARGET_LIST, sort_key: 5 },
+      p_require_active: true,
     });
+  });
+
+  it('retries the RPC without p_require_active when the schema predates it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    arrange({
+      tasks: [
+        { data: taskRow(), error: null },
+        { data: taskRow(TARGET_LIST, OTHER_BOARD), error: null },
+      ],
+      task_lists: [
+        {
+          data: { id: TARGET_LIST, board_id: OTHER_BOARD, status: 'active' },
+          error: null,
+        },
+      ],
+      update_task_with_relations: [
+        { data: null, error: { code: 'PGRST202' } },
+        { data: { id: TASK, list_id: TARGET_LIST }, error: null },
+      ],
+    });
+
+    const response = await put({ list_id: TARGET_LIST });
+
+    expect(response.status).toBe(200);
+    const writes = admin.calls.filter(
+      (call) => call.table === 'update_task_with_relations'
+    );
+    expect(writes.map((call) => call.args[0])).toEqual([
+      expect.objectContaining({ p_require_active: true }),
+      expect.not.objectContaining({ p_require_active: expect.anything() }),
+    ]);
+    expect(writes[1]?.args[0]).toMatchObject({
+      p_task_id: TASK,
+      p_task_updates: { list_id: TARGET_LIST },
+    });
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['a field edit', { name: 'Renamed' }],
+    ['a body naming the current list', { list_id: LIST, sort_key: 5 }],
+    ['a restore', { deleted: false }],
+  ])('leaves trashed-task edits allowed for %s', async (_case, body) => {
+    arrange({
+      tasks: [
+        { data: taskRow(), error: null },
+        { data: taskRow(), error: null },
+      ],
+      update_task_with_relations: [
+        { data: { id: TASK, list_id: LIST }, error: null },
+      ],
+    });
+
+    const response = await put(body);
+
+    expect(response.status).toBe(200);
+    const write = admin.calls.find(
+      (call) => call.table === 'update_task_with_relations'
+    );
+    expect(write?.args[0]).not.toHaveProperty('p_require_active');
   });
 
   it('refuses a target list outside the route workspace without writing', async () => {

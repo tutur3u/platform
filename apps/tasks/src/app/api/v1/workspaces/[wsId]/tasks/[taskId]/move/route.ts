@@ -4,7 +4,9 @@ import {
   requireTaskEditAccess,
   taskMoveTargetError,
 } from '@tuturuuu/tasks-api/server/tasks/task-edit-policy';
+import { runTaskUpdateRpc } from '@tuturuuu/tasks-api/server/tasks/require-active-rpc';
 import type { Database } from '@tuturuuu/types';
+import type { TaskActorRpcArgs } from '@tuturuuu/types/db';
 import {
   isTaskBoardCompletedStatus,
   isTaskBoardResolvedStatus,
@@ -330,24 +332,42 @@ export async function POST(
           : currentTask.completed_at;
     }
 
-    const updatePayload: Database['public']['Tables']['tasks']['Update'] = {
+    const moveUpdates = {
       list_id: body.list_id,
       closed_at: closedAt,
       completed,
       completed_at: completedAt,
     };
 
-    if (movedToDifferentBoard) {
-      updatePayload.display_number = null;
-    }
+    // The RPC records task history for the acting user, and the display-number
+    // trigger renumbers cross-board moves.
+    const movePayload: TaskActorRpcArgs<'update_task_fields_with_actor'> = {
+      p_task_id: taskId,
+      p_task_updates: moveUpdates,
+      p_actor_user_id: user.id,
+    };
 
-    const { data: updatedTask, error: updateError } = await sbAdmin
-      .from('tasks')
-      .update(updatePayload)
-      .eq('id', taskId)
-      .is('deleted_at', null)
-      .select('id, list_id')
-      .maybeSingle();
+    const { data: updatedTask, error: updateError } = await runTaskUpdateRpc(
+      movePayload,
+      true,
+      (args) =>
+        sbAdmin.rpc('update_task_fields_with_actor', args).maybeSingle(),
+      // Until migrations 20261201030000 and 20261201030100 apply, the RPC has
+      // no trashed-task check and the trigger keeps the source board's number,
+      // so the move writes the row directly: it clears the number on a
+      // cross-board move and filters out trashed tasks.
+      () =>
+        sbAdmin
+          .from('tasks')
+          .update({
+            ...moveUpdates,
+            ...(movedToDifferentBoard ? { display_number: null } : {}),
+          })
+          .eq('id', taskId)
+          .is('deleted_at', null)
+          .select('id, list_id')
+          .maybeSingle()
+    );
 
     if (updateError) {
       const capacityResponse = taskCapacityViolationResponse(updateError);

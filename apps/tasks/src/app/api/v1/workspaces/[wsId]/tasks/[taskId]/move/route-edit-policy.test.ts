@@ -55,22 +55,28 @@ const targetList = (overrides: Row = {}) => ({
   ...overrides,
 });
 
-/** Admin-client fake answering the move route and board-access lookups. */
+/**
+ * Admin-client fake answering the move route and board-access lookups.
+ * `updates` records the task updates sent to the move RPC.
+ */
 function arrange({ list, shares = [] }: { list: Row; shares?: Row[] }) {
   const updates: unknown[] = [];
+  const rpc = (_name: string, args: { p_task_updates: unknown }) => {
+    updates.push(args.p_task_updates);
+    return {
+      maybeSingle: async () => ({
+        data: { id: TASK, list_id: TARGET_LIST },
+        error: null,
+      }),
+    };
+  };
   const from = (table: string) => {
-    let updating = false;
     let taskReads = 0;
     const query: Record<string, unknown> = {
       select: () => query,
       eq: () => query,
       in: () => query,
       is: () => query,
-      update: (payload: unknown) => {
-        updating = true;
-        updates.push(payload);
-        return query;
-      },
       then: (resolve: (value: unknown) => unknown) =>
         resolve({
           data: table === 'task_board_shares' ? shares : [],
@@ -81,9 +87,6 @@ function arrange({ list, shares = [] }: { list: Row; shares?: Row[] }) {
           return { data: { id: SOURCE_BOARD, ws_id: WS }, error: null };
         }
         if (table === 'task_lists') return { data: list, error: null };
-        if (updating) {
-          return { data: { id: TASK, list_id: TARGET_LIST }, error: null };
-        }
         taskReads += 1;
         return {
           data:
@@ -96,7 +99,7 @@ function arrange({ list, shares = [] }: { list: Row; shares?: Row[] }) {
     };
     return query;
   };
-  mocks.createAdminClient.mockResolvedValue({ from });
+  mocks.createAdminClient.mockResolvedValue({ from, rpc });
   return { updates };
 }
 

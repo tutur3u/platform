@@ -95,6 +95,11 @@ function createClient(queues: Record<string, Result[]>) {
     from: (table: string) => chain(table),
     rpc: (name: string, args: unknown) => {
       calls.push({ table: name, method: 'rpc', args: [args] });
+      // Task update RPCs return the written row unless a test queues a result.
+      if (!queues[name]?.length) {
+        const taskId = (args as { p_task_id?: string }).p_task_id;
+        queues[name] = [{ data: [{ id: taskId }], error: null }];
+      }
       return chain(name);
     },
   };
@@ -204,6 +209,70 @@ describe('task bulk edit policy', () => {
         (call) => (call.args[0] as { p_task_id: string }).p_task_id
       )
     ).toEqual([TASK]);
+  });
+
+  it('moves across boards with require_active and lets the trigger renumber', async () => {
+    arrange({
+      task_lists: [
+        { data: targetList({ board_id: OTHER_BOARD }), error: null },
+      ],
+      tasks: [{ data: [taskRow()], error: null }],
+    });
+
+    const { response, body } = await bulk(moveOperation);
+
+    expect(response.status).toBe(200);
+    expect(body.succeededTaskIds).toEqual([TASK]);
+    const args = rpcWrites()[0]?.args[0] as Record<string, unknown>;
+    expect(args).toMatchObject({
+      p_task_id: TASK,
+      p_actor_user_id: USER.id,
+      p_require_active: true,
+      p_task_updates: { list_id: TARGET_LIST },
+    });
+    expect(args.p_task_updates).not.toHaveProperty('display_number');
+  });
+
+  it('retries the move RPC without p_require_active when the schema predates it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    arrange({
+      task_lists: [{ data: targetList(), error: null }],
+      tasks: [{ data: [taskRow()], error: null }],
+      update_task_fields_with_actor: [
+        { data: null, error: { code: 'PGRST202' } },
+        { data: [{ id: TASK }], error: null },
+      ],
+    });
+
+    const { response, body } = await bulk(moveOperation);
+
+    expect(response.status).toBe(200);
+    expect(body.succeededTaskIds).toEqual([TASK]);
+    const writes = rpcWrites().map(
+      (call) => call.args[0] as Record<string, unknown>
+    );
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({ p_require_active: true });
+    expect(writes[1]).not.toHaveProperty('p_require_active');
+    expect(writes[1]).toMatchObject({
+      p_task_id: TASK,
+      p_task_updates: { list_id: TARGET_LIST },
+    });
+    warn.mockRestore();
+  });
+
+  it('reports a move that writes no row as not found', async () => {
+    arrange({
+      task_lists: [{ data: targetList(), error: null }],
+      tasks: [{ data: [taskRow()], error: null }],
+      update_task_fields_with_actor: [{ data: [], error: null }],
+    });
+
+    const { response, body } = await bulk(moveOperation);
+
+    expect(response.status).toBe(200);
+    expect(body.succeededTaskIds).toEqual([]);
+    expect(body.failures).toEqual([{ taskId: TASK, error: 'Task not found' }]);
   });
 
   it('still restores a trashed task', async () => {
@@ -317,7 +386,7 @@ describe('task bulk edit policy', () => {
     });
   });
 
-  it.each(['2026-02-30', '2026-12-01T24:30:00Z'])(
+  it.each(['2026-02-30', '2026-12-01T24:30:00Z', '0000-01-01'])(
     'rejects the invalid date %s',
     async (value) => {
       arrange({ tasks: [{ data: [taskRow()], error: null }] });
