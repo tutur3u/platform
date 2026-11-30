@@ -121,14 +121,14 @@ const ROOM_CAPTURE_GRANT_MS = 8_000;
 function retainedAudio(
   state: RoomServiceState,
   connectedUsers?: ReadonlySet<string>
-) {
+): 'retiring' | 'retirement_timeout' | undefined {
   if (!connectedUsers) return undefined;
   if (
     state.budget?.pendingPublications?.some(
       (track) => track.kind !== 'video' && track.kind !== 'screen'
     )
   )
-    return true;
+    return state.budget.cleanupStopped ? 'retirement_timeout' : 'retiring';
   return Object.values(state.tracks).some(
     (track) =>
       track.kind !== 'video' &&
