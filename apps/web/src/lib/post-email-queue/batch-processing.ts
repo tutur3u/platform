@@ -1,8 +1,6 @@
-import { render } from '@react-email/render';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import type { Database } from '@tuturuuu/types/db';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
-import PostEmailTemplate from '@/components/email/templates/default-email-template';
 import { createEmailUnsubscribeUrl } from '@/lib/email-unsubscribe';
 import { prefetchBatchData } from './batch-prefetch';
 import {
@@ -12,6 +10,7 @@ import {
 import { formatPostEmailSubjectDate } from './date-formatting';
 import { isWorkspaceUserInactiveForPostEmail } from './eligibility';
 import { getQueueTable } from './queue-core';
+import { renderPostEmail } from './render-post-email';
 import type {
   BatchPrefetch,
   BatchPrefetchContext,
@@ -428,17 +427,15 @@ async function processEmailWithContext(
   );
   const unsubscribeUrl = createEmailUnsubscribeUrl(context.recipient.email);
 
-  const htmlContent = await render(
-    PostEmailTemplate({
-      post: context.post,
-      groupName: context.post.group_name ?? undefined,
-      username: context.recipient.username,
-      isHomeworkDone: context.recipient.is_completed ?? undefined,
-      notes: context.recipient.notes ?? undefined,
-      timezone: workspaceTimezone,
-      unsubscribeUrl,
-    })
-  );
+  const htmlContent = await renderPostEmail({
+    post: context.post,
+    groupName: context.post.group_name ?? undefined,
+    username: context.recipient.username,
+    isHomeworkDone: context.recipient.is_completed ?? undefined,
+    notes: context.recipient.notes ?? undefined,
+    timezone: workspaceTimezone,
+    unsubscribeUrl,
+  });
 
   if (!(await isQueueRowStillClaimedForProcessing(sbAdmin, row))) {
     return { id: row.id, status: 'cancelled' };
