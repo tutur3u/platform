@@ -85,6 +85,7 @@
     "src/app/api/meet-call/[meetingId]/guest/qa-session/route.ts",
     "src/app/api/meet-call/[meetingId]/live-activities/mira-draft/route.ts",
     "src/app/api/meet-call/[meetingId]/mira-room/route.ts",
+    "src/app/api/meet-call/[meetingId]/transcript-consent/host/route.ts",
     "src/app/api/meet-call/[meetingId]/transcript-consent/route.ts",
     "src/app/api/meet-call/[meetingId]/workspace-tier/route.ts",
     "src/app/api/meet-call/[meetingId]/polls/route.ts",
