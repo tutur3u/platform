@@ -170,7 +170,7 @@ describe('post email batch processing', () => {
         senderPlatformUserId: SENDER_PLATFORM_USER_ID,
         beforeClaim,
       })
-    ).rejects.toThrow('post_email_backlog_full');
+    ).rejects.toMatchObject({ message: 'post_email_backlog_full' });
     expect(beforeClaim).not.toHaveBeenCalled();
     expect(state.queueRows).toHaveLength(0);
     expect(mocks.emailServiceSendMock).not.toHaveBeenCalled();
