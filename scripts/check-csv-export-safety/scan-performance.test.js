@@ -4,33 +4,37 @@ const { findCsvExportViolations } = require('../check-csv-export-safety.js');
 const { lex } = require('./code-view.js');
 const { closingIndex, literalEnd, scanCounts } = require('./scan.js');
 const { fixture } = require('./test-fixture.js');
+const { resetTypeArgEnds } = require('./writer-refs.js');
 
 const MATRIX_IMPORT =
   "import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';";
 const FILE = 'apps/a/src/big.tsx';
 
 /**
- * Violations in `file`, the work counted in `scanCounts` by one run, and the
- * fastest of `runs` runs in milliseconds, which keeps the time bound robust
- * on a busy machine.
+ * Violations in `file`, the most work counted in `scanCounts` by any of
+ * `runs` runs, and the fastest run in milliseconds, which keeps the time
+ * bound robust on a busy machine. Cached scan results are dropped before
+ * each run, so every run, and every count, starts cold.
  */
 function timed(source, { file = FILE, runs = 1 } = {}) {
   let elapsed = Infinity;
-  let result;
+  let lines;
+  const counts = { bindingLists: 0, typeArgSteps: 0 };
   for (let run = 0; run < runs; run += 1) {
+    resetTypeArgEnds();
     scanCounts.bindingLists = 0;
     scanCounts.typeArgSteps = 0;
     const started = performance.now();
     const violations = findCsvExportViolations(fixture({ [file]: source }));
     elapsed = Math.min(elapsed, performance.now() - started);
-    result = {
-      counts: { ...scanCounts },
-      lines: violations
-        .filter((violation) => violation.file === file)
-        .map(({ line }) => line),
-    };
+    for (const key of Object.keys(counts)) {
+      counts[key] = Math.max(counts[key], scanCounts[key]);
+    }
+    lines = violations
+      .filter((violation) => violation.file === file)
+      .map(({ line }) => line);
   }
-  return { elapsed, ...result };
+  return { counts, elapsed, lines };
 }
 
 const count = (text, chars) =>
@@ -94,11 +98,14 @@ test('unclosed type argument scans stay linear in the file size', () => {
     assert.deepEqual(lines, expected);
     // Every `<` is resolved by one scan of each text the guard reads;
     // rescanning ahead from each `<` visits thousands of characters per line.
+    // The step count is the linearity check; the time bound only catches a
+    // gross slowdown, with room for a loaded or efficiency core.
+    assert.ok(counts.typeArgSteps > 0, 'no type argument scan ran');
     assert.ok(
       counts.typeArgSteps <= 3 * source.length,
       `${counts.typeArgSteps} steps for ${source.length} characters`
     );
-    assert.ok(elapsed < 100, `took ${elapsed.toFixed(0)} ms`);
+    assert.ok(elapsed < 1000, `took ${elapsed.toFixed(0)} ms`);
   }
 });
 

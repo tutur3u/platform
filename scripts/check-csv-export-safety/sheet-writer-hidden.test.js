@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { findCsvExportViolations } = require('../check-csv-export-safety.js');
 const { codeView } = require('./code-view.js');
+const { decodeIdentifierEscapes } = require('./scan.js');
 const { fixture } = require('./test-fixture.js');
 
 const MATRIX_IMPORT =
@@ -75,6 +76,137 @@ test('unicode-escaped writer names are read as their plain spelling', () => {
       'apps/a/src/backslash.ts:3',
     ]
   );
+});
+
+test('an escaped `$` stays template text, not a substitution', () => {
+  // Each template holds the six-character escape `$` and then `{`.
+  const passed = (dollar) => [
+    `const a = \`${dollar}{\`;`,
+    'register(utils.aoa_to_sheet);',
+    'const b = `x`;',
+  ];
+  assert.deepEqual(
+    found({
+      'apps/a/src/helper.ts': join(MATRIX_IMPORT, ...passed('\\u0024')),
+      'apps/a/src/no-helper.ts': join(...passed('\\u0024')),
+      'apps/a/src/helper.tsx': join(MATRIX_IMPORT, ...passed('\\u0024')),
+      'apps/a/src/braced.ts': join(MATRIX_IMPORT, ...passed('\\u{24}')),
+      'apps/a/src/hex.ts': join(MATRIX_IMPORT, ...passed('\\x24')),
+      'apps/a/src/text.ts': join(
+        MATRIX_IMPORT,
+        'const t = `\\u0024{utils.aoa_to_sheet}`;'
+      ),
+    }),
+    [
+      'apps/a/src/helper.ts:3',
+      'apps/a/src/no-helper.ts:2',
+      'apps/a/src/helper.tsx:3',
+      'apps/a/src/braced.ts:3',
+      'apps/a/src/hex.ts:3',
+    ]
+  );
+  for (const escape of ['\\u0024', '\\u{24}', '\\x24']) {
+    assert.equal(decodeIdentifierEscapes(escape), escape);
+  }
+  assert.equal(decodeIdentifierEscapes('\\u0061\\u{5f}\\x31'), 'a_1');
+});
+
+test('hex-escaped bracket keys are read as their plain spelling', () => {
+  assert.deepEqual(
+    found({
+      'apps/a/src/raw.ts': join(
+        MATRIX_IMPORT,
+        "utils['\\x61oa_to_sheet'](raw);"
+      ),
+      'apps/a/src/upper.ts': join(
+        MATRIX_IMPORT,
+        "utils['js\\x6Fn_to_sheet'](raw);"
+      ),
+      'apps/a/src/escaped.ts': join(
+        MATRIX_IMPORT,
+        "utils['\\x61oa_to_sheet'](escapeSpreadsheetMatrix(raw));"
+      ),
+      'apps/a/src/backslash.ts': join(
+        MATRIX_IMPORT,
+        "const text = '\\\\x61oa_to_sheet';",
+        'utils.aoa_to_sheet([[text]]);'
+      ),
+    }),
+    [
+      'apps/a/src/raw.ts:2',
+      'apps/a/src/upper.ts:2',
+      'apps/a/src/backslash.ts:3',
+    ]
+  );
+});
+
+test('a writer reached through ??, ||, &&, ?: or await is an alias', () => {
+  const forms = {
+    nullish: 'x ?? utils.aoa_to_sheet',
+    awaited: 'await utils.aoa_to_sheet',
+    'nullish-await': 'x ?? await XLSX.utils.aoa_to_sheet',
+    or: 'x || XLSX.utils.aoa_to_sheet',
+    and: 'ok && utils?.aoa_to_sheet',
+    ternary: 'ok ? custom : utils.aoa_to_sheet',
+    'double-negation': '!!custom ? custom : utils.aoa_to_sheet',
+    multiline: 'x ??\n  utils.aoa_to_sheet',
+  };
+  const entries = {};
+  const expected = [];
+  for (const [name, form] of Object.entries(forms)) {
+    const line = 3 + (form.match(/\n/g)?.length ?? 0);
+    entries[`apps/a/src/${name}-safe.ts`] = join(
+      MATRIX_IMPORT,
+      `const write = ${form};`,
+      'write(escapeSpreadsheetMatrix(rows));'
+    );
+    entries[`apps/a/src/${name}-raw.ts`] = join(
+      MATRIX_IMPORT,
+      `const write = ${form};`,
+      'write(raw);'
+    );
+    expected.push(`apps/a/src/${name}-raw.ts:${line}`);
+  }
+  entries['apps/a/src/chain-safe.ts'] = join(
+    MATRIX_IMPORT,
+    'const write = utils.aoa_to_sheet;',
+    'const pick = fallback ?? write;',
+    'pick(escapeSpreadsheetMatrix(rows));'
+  );
+  entries['apps/a/src/chain-raw.ts'] = join(
+    MATRIX_IMPORT,
+    'const write = utils.aoa_to_sheet;',
+    'const pick = fallback ?? write;',
+    'pick(raw);'
+  );
+  expected.push('apps/a/src/chain-raw.ts:4');
+  // A writer in the first `?:` branch is handed on, and one after `!` is a
+  // boolean; neither defines an alias.
+  entries['apps/a/src/consequent.ts'] = join(
+    MATRIX_IMPORT,
+    'const write = !!utils.aoa_to_sheet ? utils.aoa_to_sheet : custom;',
+    'write(escapeSpreadsheetMatrix(rows));'
+  );
+  expected.push('apps/a/src/consequent.ts:2');
+  entries['apps/a/src/branches.ts'] = join(
+    MATRIX_IMPORT,
+    'const pick = wide ? utils.aoa_to_sheet : utils.json_to_sheet;',
+    'pick(raw);'
+  );
+  expected.push('apps/a/src/branches.ts:2', 'apps/a/src/branches.ts:3');
+  entries['apps/a/src/negated.ts'] = join(
+    MATRIX_IMPORT,
+    'utils.json_to_sheet(escapeSpreadsheetMatrix(rows));',
+    'const missing = x && !utils.aoa_to_sheet;',
+    'const absent = x ?? ! utils.json_to_sheet;',
+    'if (missing || absent) missing(raw);'
+  );
+  entries['apps/a/src/no-helper.ts'] = join(
+    'const write = x ?? utils.aoa_to_sheet;',
+    'export { write };'
+  );
+  expected.push('apps/a/src/no-helper.ts:1');
+  assert.deepEqual(found(entries).sort(), expected.sort());
 });
 
 test('a negated writer is a boolean, not an alias or a writer form', () => {

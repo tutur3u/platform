@@ -10,7 +10,10 @@
  *   `f.apply(this, args)` (also `f.apply(...args)`), a renamed
  *   destructuring `{ f: alias }`, an `import { f as alias }` or an
  *   `alias = utils.f` assignment (declared, typed or not, ended by `;` or
- *   a line break, optionally `<Row>` or `.bind(...)`, and alias chains). A spread at or before the data
+ *   a line break, optionally `<Row>` or `.bind(...)`, and alias chains).
+ *   The assigned writer may be the right operand of `??`, `||` or `&&`,
+ *   the last `?:` branch or awaited (`alias = x ?? await utils.f`), after
+ *   operands made of names and `!`. A spread at or before the data
  *   argument, or bound by `.bind`, makes every argument from it count;
  * - in a file that loads `exceljs` (or an `exceljs/...` subpath): `addRow` /
  *   `addRows` (first argument), `insertRow` / `insertRows` (second),
@@ -22,9 +25,10 @@
  * - a `.bind(...)` that does not bind the data and is not assigned to an
  *   alias, since its later calls are not traced;
  * - any other reference to a writer or alias, which hands the writer on
- *   untraced: a `?:` / `||` choice, a parenthesised or `(0, f)` writer, a
- *   callback, a `Reflect.apply` argument, bracket access without a call or
- *   a member assignment (`obj.f = utils.f`). Calls, alias definitions,
+ *   untraced: a `?:` / `||` choice that is not an alias definition, a
+ *   parenthesised or `(0, f)` writer, a callback, a `Reflect.apply`
+ *   argument, bracket access without a call or a member assignment
+ *   (`obj.f = utils.f`). Calls, alias definitions,
  *   destructuring and import entries, object keys, `let f;` declarations,
  *   truthiness checks and `typeof` / equality operands are not reported,
  *   nor are names inside strings, JSX text or comments.
@@ -40,8 +44,9 @@
  * exceljs cell writes outside a `.value(s)` assignment, and worksheets or
  * writers passed in from other modules.
  *
- * Unicode escapes that spell a name character are decoded first, so
- * `utils.\u0061oa_to_sheet` is `utils.aoa_to_sheet`. A writer after `!`
+ * Unicode and `\x` escapes that spell a word character are decoded first,
+ * so `utils.\u0061oa_to_sheet` is `utils.aoa_to_sheet`; `$` stays escaped,
+ * since `\u0024{` in a template is text. A writer after `!`
  * (`const missing = !utils.f`) is a boolean, not an alias. `.ts` files hold
  * no JSX, so a prefix cast there (`const w = <Writer>utils.f`) keeps the code
  * after it visible. The code view still misreads some text as a literal or
@@ -74,6 +79,7 @@ const {
   NAME,
   RENAMED,
   STATEMENT_END,
+  VALUE_OPERANDS,
   WRITER_NAMES,
   afterTypeArgs,
   callTail,
@@ -91,6 +97,12 @@ const TYPE_ARGS = String.raw`<(?:[^<>;(){}]|<(?:[^<>;(){}]|<[^<>;(){}]*>)*>)*?>`
  */
 const ASSIGNED = String.raw`(?:\b(?:const|let|var)\s+(${NAME})\s*(?::(?:=>|[^=;])+)?|(?<![\w$.])(${NAME}))\s*=\s*`;
 const BIND = /^\s*\??\.\s*bind\s*\(/;
+/**
+ * What may follow an alias target: the statement end, or `!`, type
+ * arguments or `.bind(` before it. Ruling out the rest in the pattern lets a
+ * `?:` match skip its first branch and reach the last.
+ */
+const TARGET_TAIL = String.raw`(?=\s*;|[ \t]*(?:[\r\n<!]|\??\.\s*bind\b|$))`;
 /** A name, skipping property names after a single `.` but not `...`. */
 const reference = (name) =>
   new RegExp(
@@ -177,7 +189,7 @@ function writerAliases(code) {
   const scan = (targets, prefix, resolve) => {
     let grew = false;
     const pattern = new RegExp(
-      `${ASSIGNED}${prefix}(?<![\\w$])(${targets})(?![\\w$])`,
+      `${ASSIGNED}${prefix}(?<![\\w$])(${targets})(?![\\w$])${TARGET_TAIL}`,
       'dg'
     );
     for (const match of code.matchAll(pattern)) {
@@ -214,14 +226,14 @@ function writerAliases(code) {
     }
     return grew;
   };
-  scan(WRITER_NAMES, MEMBERS, (writer) => ({
+  scan(WRITER_NAMES, `${VALUE_OPERANDS}${MEMBERS}`, (writer) => ({
     writer,
     offset: 0,
     spread: false,
   }));
   while (aliases.size > 0) {
     const names = [...aliases.keys()].map(escapeRegExp).join('|');
-    if (!scan(names, '', (name) => aliases.get(name))) break;
+    if (!scan(names, VALUE_OPERANDS, (name) => aliases.get(name))) break;
   }
   return { aliases, boundAt, explained };
 }

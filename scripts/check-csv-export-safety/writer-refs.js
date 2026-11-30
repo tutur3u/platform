@@ -40,8 +40,18 @@ const METHOD_AT = /\??\.\s*(call|apply|bind)(?![\w$])/y;
 const MEMBERS = String.raw`(?:[\w$]+!?\s*\??\.\s*)*`;
 /** A member chain (`XLSX.utils.`, `utils?.`) ending where a reference starts. */
 const CHAIN = String.raw`${MEMBERS}(?:[\w$]+!?\s*(?:\?\.)?\s*)?$`;
+/**
+ * Operands an assigned value passes through to reach a writer: the right
+ * operand of `??`, `||` or `&&`, a `?:` branch, or an `await`, after
+ * operands made of names, member chains and `!`. The writer itself never
+ * follows a `!`, so `!utils.f` stays a boolean while `!!w ? w : utils.f`
+ * can hold the writer.
+ */
+const VALUE_OPERANDS = String.raw`(?:(?:[\w$.! \t]|\?\.)*?(?:\?\?|\|\||&&|[?:])\s*)*?(?:\bawait\s+)?`;
 /** `= utils.` right before a writer name: the writer itself is assigned. */
-const ASSIGNED_BEFORE = new RegExp(String.raw`=\s*${MEMBERS}$`);
+const ASSIGNED_BEFORE = new RegExp(
+  String.raw`=\s*${VALUE_OPERANDS}${MEMBERS}$`
+);
 const TYPEOF_BEFORE = new RegExp(String.raw`\btypeof\s+${CHAIN}`);
 const COMPARED_BEFORE = new RegExp(String.raw`[=!]==?\s*${CHAIN}`);
 const COMPARED_AFTER = /^!?\s*[=!]==?/;
@@ -68,6 +78,11 @@ function skipGap(code, i) {
 /** Per source text: `<` index -> `typeArgsEnd` result. */
 const typeArgEnds = new Map();
 const TYPE_ARG_TEXTS = 8;
+
+/** Forgets every cached `typeArgsEnd` result, so the next scans start cold. */
+function resetTypeArgEnds() {
+  typeArgEnds.clear();
+}
 
 /**
  * Index after the `>` closing the type arguments opened at `open`, or -1.
@@ -265,12 +280,14 @@ module.exports = {
   NAME,
   RENAMED,
   STATEMENT_END,
+  VALUE_OPERANDS,
   WRITER_NAMES,
   afterTypeArgs,
   callTail,
   firstSheetForm,
   isInspected,
   isKeyOrShorthand,
+  resetTypeArgEnds,
   sheetForms,
   skipGap,
   writerRefs,

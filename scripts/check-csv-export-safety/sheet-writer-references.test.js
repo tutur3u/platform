@@ -205,7 +205,7 @@ test('flags writer references that are neither calls nor aliases', () => {
       'apps/a/src/raw.ts': join(
         MATRIX_IMPORT,
         'const pick = wide ? XLSX.utils.aoa_to_sheet : XLSX.utils.json_to_sheet;',
-        'const either = custom || XLSX.utils.json_to_sheet;',
+        'register(custom || XLSX.utils.json_to_sheet);',
         'const wrapped = (XLSX.utils.aoa_to_sheet);',
         '(0, XLSX.utils.aoa_to_sheet)(raw);',
         'rows.map(XLSX.utils.json_to_sheet);',
@@ -245,7 +245,9 @@ test('flags writer references that are neither calls nor aliases', () => {
         "if (typeof XLSX.utils.aoa_to_sheet === 'function') run();",
     }),
     [
-      ...[2, 2, 3, 4, 5, 6, 7, 8, 10, 12, 12, 13, 14].map(
+      // Line 2's last `?:` branch defines the alias `pick`; its first is
+      // handed on.
+      ...[2, 3, 4, 5, 6, 7, 8, 10, 12, 12, 13, 14].map(
         (line) => `apps/a/src/raw.ts:${line}`
       ),
       'apps/a/src/imported.ts:1',
