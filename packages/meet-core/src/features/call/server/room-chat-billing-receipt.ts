@@ -58,11 +58,16 @@ export async function roomChatRecoveryAvailable() {
     return false;
   }
 }
+type MeetBillingKey = {
+  requestId: string;
+  workspaceId: string;
+  actorId: string;
+};
 
 type BillingMetadata = Record<string, Json | undefined>;
 
-async function writeRoomBillingMetadata(
-  key: RoomBillingKey,
+async function writeMeetBillingMetadata(
+  key: MeetBillingKey,
   runId: string,
   metadata: BillingMetadata
 ) {
@@ -71,7 +76,7 @@ async function writeRoomBillingMetadata(
     .from('ai_studio_runs')
     .update({ metadata })
     .eq('id', runId)
-    .eq('request_id', roomBillingRequestId(key))
+    .eq('request_id', key.requestId)
     .eq('ws_id', key.workspaceId)
     .eq('actor_id', key.actorId)
     .eq('feature', 'chat')
@@ -90,17 +95,22 @@ const stepUsageSchema = z.strictObject({
 });
 
 /** The sweep can price a complete observed prefix or charge an open step's hold. */
-export function trackRoomChatBilling(
-  key: RoomBillingKey,
+export function trackMeetChatBilling(
+  key: MeetBillingKey,
   runId: string,
   initialMetadata: BillingMetadata
 ) {
   let metadata = initialMetadata;
   let dispatchUnconfirmed = false;
-  const write = async (fields: BillingMetadata) => {
-    const next = { ...metadata, ...fields };
-    await writeRoomBillingMetadata(key, runId, next);
-    metadata = next;
+  let writes = Promise.resolve();
+  const write = (fields: BillingMetadata) => {
+    const pending = writes.then(async () => {
+      const next = { ...metadata, ...fields };
+      await writeMeetBillingMetadata(key, runId, next);
+      metadata = next;
+    });
+    writes = pending.catch(() => {});
+    return pending;
   };
   return {
     beforeDispatch: async () => {
@@ -129,14 +139,26 @@ export function trackRoomChatBilling(
   };
 }
 
+export function trackRoomChatBilling(
+  key: RoomBillingKey,
+  runId: string,
+  metadata: BillingMetadata
+) {
+  return trackMeetChatBilling(
+    { ...key, requestId: roomBillingRequestId(key) },
+    runId,
+    metadata
+  );
+}
+
 export type RoomChatProviderBilling = Pick<
   ReturnType<typeof trackRoomChatBilling>,
   'beforeDispatch' | 'observe'
 >;
 
 /** The ledger keeps billing numbers only. A replay can settle credits but publish no room text. */
-export async function stageRoomChatBilling(
-  key: RoomBillingKey,
+export async function stageMeetChatBilling(
+  key: MeetBillingKey,
   settlement: SettleAiStudioRunInput
 ): Promise<RoomBillingIntent> {
   const metadata =
@@ -155,11 +177,21 @@ export async function stageRoomChatBilling(
     latencyMs: settlement.latencyMs,
     usageSource: metadata.usage_source,
   });
-  await writeRoomBillingMetadata(key, intent.runId, {
+  await writeMeetBillingMetadata(key, intent.runId, {
     ...metadata,
     meet_room_settlement: intent,
   });
   return intent;
+}
+
+export function stageRoomChatBilling(
+  key: RoomBillingKey,
+  settlement: SettleAiStudioRunInput
+) {
+  return stageMeetChatBilling(
+    { ...key, requestId: roomBillingRequestId(key) },
+    settlement
+  );
 }
 
 export async function readRoomChatBilling(

@@ -27,7 +27,8 @@ function terminalOutcome(
 /** Reconcile a known run without charging a different requester or workspace. */
 export async function reconcileMeetChatRun(
   scope: MeetChatLedgerScope,
-  settlement: SettleAiStudioRunInput
+  settlement: SettleAiStudioRunInput,
+  stage?: () => Promise<void>
 ): Promise<MeetChatLedgerOutcome> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
   const read = async () => {
@@ -52,6 +53,11 @@ export async function reconcileMeetChatRun(
   )
     return 'pending';
 
+  if (stage) {
+    await stage().catch(() => undefined);
+    const staged = terminalOutcome((await read())?.status, settlement.status);
+    if (staged !== 'pending') return staged;
+  }
   await settleAiStudioRun(settlement).catch(() => undefined);
   return terminalOutcome((await read())?.status, settlement.status);
 }

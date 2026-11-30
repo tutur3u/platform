@@ -21,6 +21,7 @@ import {
   type RoomBillingKey,
   type RoomChatProviderBilling,
   trackRoomChatBilling,
+  trackMeetChatBilling,
 } from './room-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
@@ -138,7 +139,17 @@ export async function billMeetChat(
   input.timing?.record('billing_reserve', performance.now() - reserveStarted);
   const tracking = input.roomBilling
     ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
-    : undefined;
+    : input.privateChat && (input.onReserved || input.finalizeChat)
+      ? trackMeetChatBilling(
+          {
+            workspaceId: input.workspaceId,
+            actorId: input.userId,
+            requestId: input.requestId,
+          },
+          run.runId,
+          metadata
+        )
+      : undefined;
   const started = Date.now();
   const held = Math.max(1, Math.ceil(reservedCredits));
   let observed: ObservedMeetUsage | undefined;
@@ -163,7 +174,9 @@ export async function billMeetChat(
     input.onReserved?.();
     if (search && !allowSearch) input.onSearchCreditsUnavailable?.();
     const generationStarted = performance.now();
-    const answer = await generate(allowSearch, tracking).finally(() => {
+    const answer = await (
+      tracking ? generate(allowSearch, tracking) : generate(allowSearch)
+    ).finally(() => {
       input.timing?.record('generation', performance.now() - generationStarted);
     });
     observed = answer;

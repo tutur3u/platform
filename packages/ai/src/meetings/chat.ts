@@ -41,6 +41,12 @@ export async function answerMeetChat(
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;
     inputTokenBudget?: number;
+    usageCheckpoint?: {
+      beforeDispatch: () => Promise<void>;
+      observe: (
+        usage: ReturnType<typeof measureMeetGeneration>
+      ) => Promise<void>;
+    };
     beforeSearch?: () => Promise<void>;
     /** Room Mira's reply language; other callers word their own language rules. */
     replyLanguage?: MeetReplyLanguage;
@@ -95,7 +101,14 @@ export async function answerMeetChat(
           );
           const languageModel = createGoogleGenerativeAI({
             apiKey,
-            fetch: options.provider?.fetch,
+            fetch: options.usageCheckpoint
+              ? async (request, init) => {
+                  init?.signal?.throwIfAborted();
+                  await options.usageCheckpoint?.beforeDispatch();
+                  init?.signal?.throwIfAborted();
+                  return (options.provider?.fetch ?? fetch)(request, init);
+                }
+              : options.provider?.fetch,
           })(model.providerModelId);
           const timeout = AbortSignal.timeout(45000);
           const signal = options.provider?.signal
@@ -162,6 +175,10 @@ export async function answerMeetChat(
               usage: { available: false, inputTokens: 0, outputTokens: 0 },
             };
           };
+          const privateStream =
+            options.audience === 'private' &&
+            !options.provider?.fetch &&
+            !!options.onProgress;
           const settings = {
             model: languageModel,
             maxOutputTokens: stepBudget,
@@ -224,13 +241,17 @@ export async function answerMeetChat(
             onLanguageModelCallStart: () => {
               providerCalls++;
             },
-            onStepFinish: (step) => {
+            onStepFinish: async (step) => {
               observedSteps.push({
                 ...step,
                 toolCalls: step.toolCalls.filter(
                   (call) => call.toolName !== 'google_search'
                 ),
               });
+              if (!privateStream)
+                await options.usageCheckpoint?.observe(
+                  boundedUsage([...observedSteps, ...search.steps])
+                );
             },
             maxRetries: 0,
             abortSignal: signal,

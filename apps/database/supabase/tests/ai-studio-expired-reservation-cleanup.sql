@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(23);
+select plan(28);
 
 insert into public.users (id, display_name)
 values (
@@ -438,6 +438,68 @@ select is(
   'the recovery sweep publishes the version required for attendee dispatch'
 );
 reset role;
+-- Three private holds share the balance with the attendee fixtures.
+update public.workspace_ai_credit_balances
+set total_used = total_used + 30
+where id = '30000000-0000-4000-8000-000000003020';
+
+insert into private.ai_credit_reservations (
+  id, ws_id, user_id, balance_id, amount, model_id, feature, status, expires_at
+)
+select ('30000000-0000-4000-8000-00000000306' || n)::uuid,
+  '30000000-0000-4000-8000-000000003010',
+  '30000000-0000-4000-8000-000000003001',
+  '30000000-0000-4000-8000-000000003020',
+  10, 'google/gemini-3.5-flash-lite', 'chat', 'reserved', now() - interval '1 minute'
+from generate_series(1, 3) n;
+
+insert into private.ai_studio_runs (
+  id, request_id, ws_id, actor_id, model_id, feature, reservation_id,
+  reserved_credits, status, metadata
+)
+select ('30000000-0000-4000-8000-00000000307' || n)::uuid,
+  'meet-private:expiry:actor:' || n,
+  '30000000-0000-4000-8000-000000003010',
+  '30000000-0000-4000-8000-000000003001',
+  'google/gemini-3.5-flash-lite', 'chat',
+  ('30000000-0000-4000-8000-00000000306' || n)::uuid,
+  10, 'running', case n
+    when 1 then '{"provider_dispatched":true,"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003071","status":"failed","actualCredits":3,"usageSource":"observed_partial"}}'::jsonb
+    when 2 then '{"provider_dispatched":true,"meet_room_step_pending":true}'::jsonb
+    else '{}'::jsonb
+  end
+from generate_series(1, 3) n;
+
+select public._release_expired_ai_credit_reservations('30000000-0000-4000-8000-000000003020');
+
+select results_eq(
+  $$select status, billed_credits from private.ai_studio_runs where request_id = 'meet-private:expiry:actor:1'$$,
+  $$values ('failed'::text, 3::numeric)$$,
+  'the sweep charges a private staged receipt'
+);
+select results_eq(
+  $$select status, billed_credits from private.ai_studio_runs where request_id = 'meet-private:expiry:actor:2'$$,
+  $$values ('failed'::text, 10::numeric)$$,
+  'a private run dispatched without complete usage consumes the hold'
+);
+select is(
+  (select status from private.ai_credit_reservations where id = '30000000-0000-4000-8000-000000003063'),
+  'expired',
+  'a private run that never dispatched releases its reservation'
+);
+select public._release_expired_ai_credit_reservations('30000000-0000-4000-8000-000000003020');
+select lives_ok(
+  $$select private.settle_ai_studio_run(
+    p_run_id => '30000000-0000-4000-8000-000000003071',
+    p_status => 'failed', p_actual_credits => 3
+  )$$,
+  'normal settlement can retry the run after the sweep'
+);
+select is(
+  (select count(*) from public.ai_credit_transactions where metadata ->> 'run_id' = '30000000-0000-4000-8000-000000003071'),
+  1::bigint,
+  'the sweep and the normal path debit the same private run once'
+);
 
 select * from finish();
 

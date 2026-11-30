@@ -30,6 +30,9 @@ export async function streamMeetChat(
     authorizeSegment?: () => Promise<void>;
     includeReasoning?: boolean;
     usageLimits?: { input: number; output: number };
+    onCompletedUsage?: (
+      snapshots: (Record<string, unknown> | undefined)[]
+    ) => Promise<void>;
     onIncompleteUsage?: (metadata: Record<string, unknown> | undefined) => void;
   }
 ) {
@@ -64,6 +67,7 @@ export async function streamMeetChat(
       if (part.type === 'finish-step') {
         snapshots.push(incompleteUsage);
         incompleteUsage = undefined;
+        await options.onCompletedUsage?.(snapshots);
       }
       if (part.type === 'raw') {
         rated = isRatedMeetSegment(part.rawValue);

@@ -5,7 +5,7 @@ vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: () => ({ ctx: { waitUntil: f.retain } }),
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
-  roomRoute: async (
+  meetCallRoomRoute: async (
     _request: unknown,
     _id: unknown,
     run: (access: unknown) => Promise<unknown>

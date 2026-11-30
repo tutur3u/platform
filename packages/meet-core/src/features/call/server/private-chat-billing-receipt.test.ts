@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => {
   return { query, runs, settle: vi.fn(), schema: vi.fn(() => query) };
 });
 vi.mock('server-only', () => ({}));
+vi.mock('./room-chat-billing-receipt', () => ({
+  stageMeetChatBilling: mocks.stage,
+}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({ schema: mocks.schema }),
 }));
@@ -41,6 +44,7 @@ const receipt = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.query.upsert.mockResolvedValue({ error: null });
+  mocks.stage.mockResolvedValue(undefined);
 });
 
 it('replays only a recorded failed settlement for the exact receipt and payer', async () => {
@@ -123,6 +127,8 @@ it('replays a staged success after the first settlement fails without losing the
     .mockResolvedValueOnce(ledgerRow('reserved'))
     .mockResolvedValueOnce(ledgerRow('reserved'))
     .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('reserved'))
     .mockResolvedValueOnce(ledgerRow('succeeded'));
   mocks.settle
     .mockRejectedValueOnce(new Error('ledger temporarily unavailable'))
@@ -142,6 +148,7 @@ it('replays a staged success after the first settlement fails without losing the
 
 it('confirms a committed settlement even when its RPC response is lost', async () => {
   mocks.query.maybeSingle
+    .mockResolvedValueOnce(ledgerRow('reserved'))
     .mockResolvedValueOnce(ledgerRow('reserved'))
     .mockResolvedValueOnce(ledgerRow('succeeded'))
     .mockResolvedValueOnce(ledgerRow('succeeded'));

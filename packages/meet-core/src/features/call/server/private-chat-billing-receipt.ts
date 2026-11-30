@@ -13,6 +13,7 @@ import {
 } from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
+import { stageMeetChatBilling } from './room-chat-billing-receipt';
 
 const failureSettlementSchema = z.object({
   actualCredits: z.number().min(0),
@@ -216,7 +217,7 @@ export function privateChatFinalization(
   });
 }
 
-export function reconcilePrivateChatFinalization(
+export async function reconcilePrivateChatFinalization(
   key: PrivateChatReceiptKey,
   intent: PersonalChatFinalization
 ): Promise<PrivateChatFinalizationState> {
@@ -233,21 +234,8 @@ export function reconcilePrivateChatFinalization(
       actorId: key.userId,
       workspaceId: intent.candidate?.payerWorkspaceId ?? key.workspaceId,
     },
-    {
-      runId: intent.runId,
-      status: intent.status,
-      actualCredits: intent.actualCredits,
-      providerCostUsd: intent.providerCostUsd,
-      inputTokens: intent.inputTokens,
-      outputTokens: intent.outputTokens,
-      latencyMs: intent.latencyMs,
-      ...(intent.status === 'failed' ? { errorClass: 'provider_failed' } : {}),
-      metadata: {
-        usage_source: intent.usageSource,
-        ...(intent.searchCount !== undefined
-          ? { search_count: intent.searchCount }
-          : {}),
-      },
-    }
-  );
+  };
+  return reconcileMeetChatRun(scope, settlement, async () => {
+    await stageMeetChatBilling(scope, settlement);
+  });
 }
