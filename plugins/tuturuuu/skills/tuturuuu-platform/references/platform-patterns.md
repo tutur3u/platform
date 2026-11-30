@@ -395,7 +395,11 @@ protocol and its explicitly in-memory regression boundary.
   them as cell objects or formulas. Do not call papaparse
   `jsonToCSV`/`unparse`, import `csv-stringify`/`fast-csv` writers, or
   hand-roll cell quoting or TSV, even in a file that already imports the
-  helper. The `csv-export-safety` guard
+  helper. Each sheet write (SheetJS writers, exceljs rows and `.value(s) =`)
+  must itself receive escaped data or an inline literal, constant headers
+  included; `table_to_sheet` / `table_to_book` / `sheet_add_dom` read DOM
+  text the helper cannot escape, and a type-only helper import exempts
+  nothing. The `csv-export-safety` guard
   (`scripts/check-csv-export-safety.js`) enforces this, with a reasoned
   allowlist and verbatim trigger mirrors for dependency-free packages.
 - Dashboard routes should stay thin server gates when the UI needs search,

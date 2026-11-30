@@ -14,10 +14,13 @@
  *   output (as a literal, or through a constant assigned in the same file),
  *   writes TSV (a `.tsv` download, or `.join('\t')` inside a CSV/TSV-named
  *   binding), or writes sheets with `aoa_to_sheet` / `json_to_sheet` /
- *   `sheet_add_*` / `table_to_book` / `table_to_sheet` / exceljs, without
- *   importing the helper directly or through one local module that does;
- * - imports the helper but still builds CSV from values that never pass
- *   through it (see `unescapedCsvSignals`).
+ *   `sheet_add_*` / `table_to_book` / `table_to_sheet` (called, optionally
+ *   called, bracket-accessed, renamed or aliased) or exceljs, without
+ *   importing the helper directly or through one local module that does
+ *   (`import type` and `type`-only specifiers do not count);
+ * - imports the helper but still builds CSV or fills a sheet from values
+ *   that never pass through it (see `unescapedCsvSignals` and
+ *   `check-csv-export-safety/sheet-writers.js`).
  *
  * Packages without workspace runtime dependencies keep a verbatim copy of the
  * trigger pattern (MIRRORS); the guard fails unless the mirror's
@@ -34,9 +37,13 @@ const {
   closingIndex,
   escapeRegExp,
   imports,
+  lineOf,
   mentionsAny,
   stripComments,
 } = require('./check-csv-export-safety/scan.js');
+const {
+  sheetWriterSignals,
+} = require('./check-csv-export-safety/sheet-writers.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const HELPER_PATH = 'packages/utils/src/csv-safe.ts';
@@ -82,6 +89,8 @@ const MIRRORS = [
 ];
 
 const CSV_MIME = String.raw`text\/(?:csv|tab-separated-values)`;
+const SHEET_WRITERS =
+  'aoa_to_sheet|json_to_sheet|sheet_add_aoa|sheet_add_json|sheet_add_dom|table_to_book|table_to_sheet';
 const RULES = {
   serializer: /\b(?:jsonToCSV|unparse)\s*\(/,
   csvLibrary: /^(?:csv-stringify(?:\/[\w./-]*)?|@fast-csv\/format|fast-csv)$/,
@@ -101,8 +110,15 @@ const RULES = {
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*([A-Za-z_$][\w$]*)\s*[;\n]/g,
   tsvDownload:
     /(?:download|file_?name)\w*['"]?\s*[:=,(]\s*[^;\n]*\.tsv['"\x60]/i,
-  sheet:
-    /\b(?:aoa_to_sheet|json_to_sheet|sheet_add_aoa|sheet_add_json|table_to_book|table_to_sheet)\s*\(|['"]exceljs['"]/,
+  sheet: new RegExp(
+    [
+      String.raw`(?<![\w$])(?:${SHEET_WRITERS})\s*(?:\?\.\s*)?\(`,
+      String.raw`\[\s*(['"\x60])(?:${SHEET_WRITERS})\1\s*\]`,
+      String.raw`(?<![\w$])(?:${SHEET_WRITERS})\s*:\s*[A-Za-z_$][\w$]*\s*[,}=]`,
+      String.raw`=\s*[\w$.?\s]*?(?<![\w$])(?:${SHEET_WRITERS})\s*;`,
+      String.raw`['"]exceljs(?:\/[^'"]*)?['"]`,
+    ].join('|')
+  ),
   cellJoin: /\.join\(\s*(['"`])(?:,|\\t)\1\s*\)/,
   tabJoin: /\.join\(\s*(['"`])\\t\1\s*\)/,
   csvName: /[ct]sv/i,
@@ -110,17 +126,16 @@ const RULES = {
     /^(?:\w*csv\w*(?:cell|field|value|escape|quote)\w*|escape\w*csv\w*|quote\w*csv\w*)$/i,
 };
 
-function lineOf(source, index) {
-  return source.slice(0, index).split('\n').length;
-}
-
 function firstMatch(source, pattern) {
   const match = pattern.exec(source);
   return match ? lineOf(source, match.index) : undefined;
 }
 
+/** Specifiers of imports that load code; type-only imports are erased. */
 function importSpecifiers(source) {
-  return imports(source).map(({ specifier }) => specifier);
+  return imports(source)
+    .filter(({ typeOnly }) => !typeOnly)
+    .map(({ specifier }) => specifier);
 }
 
 /** Line of the first CSV writer library import; `fast-csv` `parse*` is read-only. */
@@ -237,7 +252,9 @@ function helperNames(file, code, files) {
         MIRRORS.includes(target) ||
         importsApproved(files.get(target)));
     if (!reaches) continue;
-    for (const [, local] of clauseEntries(clause)) names.add(local);
+    for (const [, local] of clauseEntries(clause, { values: true })) {
+      names.add(local);
+    }
   }
   return names;
 }
@@ -252,7 +269,9 @@ function helperNames(file, code, files) {
  * - `join`: a CSV/TSV-named binding containing `.join(',')` or `.join('\t')`;
  * - `csv-output`: a `new Blob([...])`, `new File([...])` or `new Response(...)`
  *   with a CSV/TSV MIME type whose body joins cells inline, or names the
- *   latest earlier binding that does, without mentioning an escaped name.
+ *   latest earlier binding that does, without mentioning an escaped name;
+ * - `sheet`: a sheet writer call given unescaped data, or a DOM table writer
+ *   (`check-csv-export-safety/sheet-writers.js`).
  *
  * Mentioning an escaped name anywhere in the statement counts as escaping
  * every cell in it, and values from other modules are trusted, so this
@@ -307,6 +326,7 @@ function unescapedCsvSignals(file, source, files) {
       signals.push(['csv-output', lineOf(code, match.index)]);
     }
   }
+  signals.push(...sheetWriterSignals(code, (text) => mentionsAny(text, safe)));
   return signals.sort((a, b) => a[1] - b[1]);
 }
 
@@ -428,7 +448,9 @@ function findCsvExportViolations(files) {
           line,
           rule,
           message:
-            'CSV built from values that never pass through @tuturuuu/utils/csv-safe; escape each cell with the helper',
+            rule === 'sheet'
+              ? 'sheet written from data that never passes through @tuturuuu/utils/csv-safe (or a DOM table writer); escape the rows with escapeSpreadsheetMatrix, escapeSpreadsheetRows or escapeSpreadsheetFormula'
+              : 'CSV built from values that never pass through @tuturuuu/utils/csv-safe; escape each cell with the helper',
         });
       }
       continue;

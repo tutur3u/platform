@@ -8,26 +8,52 @@
 const IMPORT_PATTERN =
   /\b(?:(?:import|export)\s+(type\s+)?([^'"`;]*?)\s*from\s*|(?:import|require)\s*\(\s*)['"]([^'"]+)['"]/g;
 
-/**
- * `{ index, typeOnly, clause, specifier }` for static imports, re-exports,
- * dynamic imports and `require` calls. `clause` is empty for the last two.
- */
-function imports(source) {
-  return [...source.matchAll(IMPORT_PATTERN)].map((match) => ({
-    index: match.index,
-    typeOnly: match[1] !== undefined,
-    clause: match[2] ?? '',
-    specifier: match[3],
-  }));
-}
-
-/** Imported binding entries of a clause as `[importedName, localName]`. */
-function clauseEntries(clause) {
+function clauseParts(clause) {
   return clause
     .replace(/[{}]/g, ',')
     .split(',')
-    .map((part) => part.trim().replace(/^type\s+/, ''))
-    .filter(Boolean)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** `type X` / `type X as Y` specifier; `type as Y` imports a value named `type`. */
+function isTypePart(part) {
+  return (
+    /^type\s+\S/.test(part) && !/^type\s+as\s+[A-Za-z_$][\w$]*$/.test(part)
+  );
+}
+
+/**
+ * `{ index, typeOnly, clause, specifier }` for static imports, re-exports,
+ * dynamic imports and `require` calls. `clause` is empty for the last two.
+ * `typeOnly` covers `import type` and braces holding only `type` specifiers,
+ * both erased at compile time.
+ */
+function imports(source) {
+  return [...source.matchAll(IMPORT_PATTERN)].map((match) => {
+    const clause = match[2] ?? '';
+    const parts = clauseParts(clause);
+    const typeSpecifiers =
+      /^\{[^}]*\}$/.test(clause.trim()) &&
+      parts.length > 0 &&
+      parts.every(isTypePart);
+    return {
+      index: match.index,
+      typeOnly: match[1] !== undefined || typeSpecifiers,
+      clause,
+      specifier: match[3],
+    };
+  });
+}
+
+/**
+ * Imported binding entries of a clause as `[importedName, localName]`;
+ * `values` leaves out `type` specifiers.
+ */
+function clauseEntries(clause, { values = false } = {}) {
+  return clauseParts(clause)
+    .filter((part) => !(values && isTypePart(part)))
+    .map((part) => (isTypePart(part) ? part.replace(/^type\s+/, '') : part))
     .map((part) => {
       const [imported, local = imported] = part.split(/\s+as\s+/);
       return [imported.trim(), local.trim()];
@@ -167,6 +193,60 @@ function bindings(code) {
   });
 }
 
+/**
+ * Top-level argument texts of the call whose `(` is at `open`. Commas inside
+ * brackets, strings, templates and regex literals do not split.
+ */
+function callArguments(code, open) {
+  const end = closingIndex(code, open);
+  const args = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open + 1; i < end; i += 1) {
+    const skip = Math.max(literalEnd(code, i), commentEnd(code, i));
+    if (skip !== -1) {
+      i = skip - 1;
+      continue;
+    }
+    const c = code[i];
+    if ('([{'.includes(c)) depth += 1;
+    else if (')]}'.includes(c)) depth -= 1;
+    else if (c === ',' && depth === 0) {
+      args.push(code.slice(start, i));
+      start = i + 1;
+    }
+  }
+  args.push(code.slice(start, end));
+  return args;
+}
+
+/**
+ * `code` with string and regex literals blanked, and template literals
+ * without `${` substitutions; templates that interpolate are kept so their
+ * expressions stay visible.
+ */
+function stripLiterals(code) {
+  let out = '';
+  for (let i = 0; i < code.length; i += 1) {
+    const end = literalEnd(code, i);
+    if (end === -1) {
+      out += code[i];
+      continue;
+    }
+    const literal = code.slice(i, end);
+    out +=
+      literal.startsWith('`') && literal.includes('${')
+        ? literal
+        : ' '.repeat(literal.length);
+    i = end - 1;
+  }
+  return out;
+}
+
+function lineOf(source, index) {
+  return source.slice(0, index).split('\n').length;
+}
+
 function mentionsAny(text, names) {
   for (const name of names) {
     if (new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`).test(text)) {
@@ -178,10 +258,14 @@ function mentionsAny(text, names) {
 
 module.exports = {
   bindings,
+  callArguments,
   clauseEntries,
   closingIndex,
   escapeRegExp,
   imports,
+  lineOf,
   mentionsAny,
+  statementEnd,
   stripComments,
+  stripLiterals,
 };

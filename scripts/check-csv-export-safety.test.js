@@ -1,35 +1,15 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
-  ALLOWLIST,
-  MIRRORS,
   findCsvExportViolations,
   loadRepoFiles,
 } = require('./check-csv-export-safety.js');
-
-const HELPER = 'packages/utils/src/csv-safe.ts';
-const TRIGGER =
-  '/^[\\s\\u00a0\\ufeff\\p{Cc}\\p{Cf}]*[=+\\-@\\t\\r\\n\\uff1d\\uff0b\\uff0d\\uff20]/u';
-
-function fixture(entries) {
-  const files = new Map([
-    [HELPER, `export const SPREADSHEET_FORMULA_TRIGGER = ${TRIGGER};\n`],
-  ]);
-  for (const file of ALLOWLIST.keys()) {
-    files.set(file, "new Blob([csv], { type: 'text/csv' });");
-  }
-  for (const file of MIRRORS) {
-    files.set(file, `const SPREADSHEET_FORMULA_TRIGGER = ${TRIGGER};`);
-  }
-  for (const [file, source] of Object.entries(entries)) files.set(file, source);
-  return files;
-}
-
-function rules(entries) {
-  return findCsvExportViolations(fixture(entries)).map(
-    ({ file, rule }) => `${file}:${rule}`
-  );
-}
+const {
+  MIRRORS,
+  ALLOWLIST,
+  TRIGGER,
+  rules,
+} = require('./check-csv-export-safety/test-fixture.js');
 
 test('flags papaparse serialization even next to the helper', () => {
   assert.deepEqual(
