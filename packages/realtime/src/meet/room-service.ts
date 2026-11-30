@@ -109,6 +109,7 @@ export type RoomServiceState = MeetRoomSnapshot & {
       review?: AssistantReview;
       startedAt?: number;
       miraAttendeeRevision?: number;
+      miraRoomModeRevision?: number;
       costUsd?: number | null;
       miraRoomAcceptance?: number;
       miraRoomSources?: Record<string, number>;
@@ -463,6 +464,7 @@ export function roomService(
           userId: accountId,
           status: 'pending' as const,
           startedAt: Date.now(),
+          miraRoomModeRevision: snapshot.miraAttendee?.revision ?? 0,
         },
       },
     };
@@ -471,23 +473,6 @@ export function roomService(
       body: {
         chat: snapshot.chat?.slice(-40) ?? [],
         prompt: original.body,
-        meetingContext: {
-          observedAt: new Date().toISOString(),
-          deviceCount: Object.keys(snapshot.presence).length,
-          participantCount: new Set(
-            Object.values(snapshot.presence).map(
-              (person) => person.accountId ?? person.userId
-            )
-          ).size,
-          participants: [
-            ...new Map(
-              Object.values(snapshot.presence).map((person) => [
-                person.accountId ?? person.userId,
-                { displayName: person.displayName, role: person.role },
-              ])
-            ).values(),
-          ],
-        },
       },
     };
   }

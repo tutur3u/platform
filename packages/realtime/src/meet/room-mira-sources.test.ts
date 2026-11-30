@@ -120,6 +120,94 @@ describe('room Mira source binding', () => {
     });
   });
 
+  it('binds silent participants and counts only consented devices', () => {
+    const undecided = '00000000-0000-4000-8000-0000000000c3';
+    const secondDevice = '00000000-0000-4000-8000-0000000000e4';
+    const state = admitOrHold(
+      reserved,
+      token(undecided),
+      '2026-11-20T00:00:00Z'
+    ).state;
+    const snapshot = {
+      ...state,
+      presence: {
+        ...state.presence,
+        [secondDevice]: { ...state.presence[bob]!, userId: secondDevice },
+      },
+      aiRequests: undefined,
+      chat: [message(mention, alice, '@mira summarize this')],
+    };
+    const result = service(snapshot, alice, {
+      action: 'ai.reserve',
+      messageId: mention,
+    });
+    expect(result.body).toMatchObject({
+      meetingContext: {
+        participantCount: 2,
+        deviceCount: 3,
+        participants: [
+          { displayName: state.presence[alice]?.displayName },
+          { displayName: state.presence[bob]?.displayName },
+        ],
+      },
+    });
+    expect(result.state.aiRequests?.[mention]?.miraRoomSources).toEqual({
+      [alice]: 1,
+      [bob]: 1,
+    });
+    const paused = choose(result.state, bob, 'off');
+    expect(service(paused, alice, dispatch())).toMatchObject(blocked);
+    expect(
+      service(paused, alice, {
+        action: 'ai.finish',
+        messageId: mention,
+        body: 'Late answer',
+        costUsd: 0,
+      })
+    ).toMatchObject(blocked);
+  });
+
+  it('invalidates an interactive turn across invite and removal while allowing cost settlement', () => {
+    const invited: RoomServiceState = {
+      ...reserved,
+      miraAttendee: {
+        revision: 1,
+        starts: [],
+        attendee: {
+          id: MEET_ASSISTANT_USER_ID,
+          kind: 'ai_agent',
+          displayName: 'Mira',
+          muted: false,
+        },
+      },
+    };
+    const removed: RoomServiceState = {
+      ...invited,
+      miraAttendee: { revision: 2, starts: [], attendee: null },
+    };
+    for (const state of [invited, removed]) {
+      expect(service(state, alice, dispatch())).toMatchObject(blocked);
+      expect(
+        service(state, alice, {
+          action: 'ai.finish',
+          messageId: mention,
+          body: 'Late answer',
+          costUsd: 0,
+        })
+      ).toMatchObject(blocked);
+    }
+    const settled = service(removed, alice, {
+      action: 'ai.finish',
+      messageId: mention,
+      costUsd: 0.001,
+    });
+    expect(settled.state.aiRequests?.[mention]).toMatchObject({
+      status: 'failed',
+      costUsd: 0.001,
+    });
+    expect(settled.messages).toEqual([]);
+  });
+
   it('never dispatches or publishes after a source author pauses and then leaves', () => {
     const state = leave(choose(reserved, bob, 'off'), bob);
     for (const input of [

@@ -145,7 +145,15 @@ export function fenceMiraRoomRequest<
   );
   const request = result.state.aiRequests?.[messageId];
   if (!request) return consentRequired(state);
-  const body = result.body as { meetingContext?: Record<string, unknown> };
+  const includedDevices = Object.values(state.presence).filter((person) =>
+    isCurrentMiraRoomOn(state, token.meetingId, accountOf(person))
+  );
+  const participants = new Map(
+    includedDevices.map((person) => [
+      accountOf(person),
+      { displayName: person.displayName, role: person.role },
+    ])
+  );
   return {
     ...result,
     state: {
@@ -155,21 +163,24 @@ export function fenceMiraRoomRequest<
         [messageId]: {
           ...request,
           miraRoomAcceptance: currentMiraRoomAcceptance(state)!.revision,
-          miraRoomSources: miraRoomSources(state, requesterId, chat),
+          miraRoomSources: miraRoomSources(
+            state,
+            requesterId,
+            chat,
+            participants.keys()
+          ),
         },
       },
     },
     body: {
       ...result.body,
       chat,
-      ...(body.meetingContext
-        ? {
-            meetingContext: {
-              ...body.meetingContext,
-              participants: includedParticipants(state, token.meetingId),
-            },
-          }
-        : {}),
+      meetingContext: {
+        observedAt: new Date().toISOString(),
+        deviceCount: includedDevices.length,
+        participantCount: participants.size,
+        participants: [...participants.values()],
+      },
     },
   };
 }
@@ -214,23 +225,4 @@ export function guardMeetTranscriptAllow(
         status: 409,
       }
     : null;
-}
-
-/** Names and roles of admitted participants who are on, never anyone else. */
-function includedParticipants(
-  state: RoomServiceState,
-  meetingId: string | undefined
-) {
-  return [
-    ...new Map(
-      Object.values(state.presence)
-        .filter((person) =>
-          isCurrentMiraRoomOn(state, meetingId, accountOf(person))
-        )
-        .map((person) => [
-          accountOf(person),
-          { displayName: person.displayName, role: person.role },
-        ])
-    ).values(),
-  ];
 }

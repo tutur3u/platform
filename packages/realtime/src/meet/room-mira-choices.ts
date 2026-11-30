@@ -1,4 +1,4 @@
-import { miraAttendeeRequestCurrent } from './room-mira-attendee';
+import { miraRoomTurnCurrent } from './room-mira-attendee';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
   currentMiraRoomAcceptance,
@@ -257,9 +257,10 @@ export function miraRoomSourcesCurrent(
 export function miraRoomSources(
   state: RoomServiceState,
   requesterId: string,
-  chat: readonly RoomChatMessage[]
+  chat: readonly RoomChatMessage[],
+  includedAccounts: Iterable<string>
 ): MiraRoomSources {
-  const accounts = new Set([requesterId]);
+  const accounts = new Set([requesterId, ...includedAccounts]);
   for (const message of chat)
     if (message.assistant !== true)
       accounts.add(message.accountId ?? message.userId);
@@ -282,8 +283,7 @@ export function miraRoomRequestReady(
   return (
     !!request &&
     !!acceptance?.capabilities.includes('chat') &&
-    (request.miraAttendeeRevision === undefined ||
-      miraAttendeeRequestCurrent(state, request)) &&
+    miraRoomTurnCurrent(state, request) &&
     request.miraRoomAcceptance === acceptance.revision &&
     isCurrentMiraRoomOn(state, meetingId, request.userId) &&
     miraRoomSourcesCurrent(state, meetingId, request.miraRoomSources)

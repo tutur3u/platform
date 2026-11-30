@@ -4,10 +4,7 @@ import {
   createMeetRoomSnapshot,
   meetRealtimeTokenPayloadSchema,
 } from './index';
-import {
-  applyMiraAttendee,
-  miraAttendeeRequestCurrent,
-} from './room-mira-attendee';
+import { applyMiraAttendee, miraRoomTurnCurrent } from './room-mira-attendee';
 import { withMeetRoomAdmin } from './room-admins';
 import { observeRoomConnections } from './room-lifecycle';
 import { liveRoomAnnouncements } from './room-live';
@@ -81,34 +78,40 @@ it.each([
 
 it('charges admission against durable room limits and fences stopped revisions', () => {
   let state: RoomServiceState = initial();
-  const run = (command: unknown, now = 0) => {
+  const run = (command: unknown, now = 0, actor = host as typeof attendee) => {
     const result = applyMiraAttendee(
       state,
-      host,
+      actor,
       command,
       true,
-      () => roomService(state, host, command),
+      () => roomService(state, actor, command),
       now
     );
     state = result.state;
     return result;
   };
   run({ action: 'mira.invite' });
+  const actorFor = (index: number) => (index % 4 < 2 ? host : attendee);
   state.chat = Array.from({ length: 31 }, (_, index) => ({
     type: 'chat.message',
     id: String(index),
-    userId: host.userId,
+    userId: actorFor(index).userId,
     displayName: 'Participant',
     body: '@Mira question',
     createdAt: new Date().toISOString(),
   }));
-  const reserve = (index: number, now = 0) =>
+  const reserve = (index: number, now = 0, actor = actorFor(index)) =>
     run(
       { action: 'ai.reserve', attendee: true, messageId: String(index) },
-      now
+      now,
+      actor
     );
   const finish = (index: number) =>
-    run({ action: 'ai.finish', messageId: String(index), costUsd: 0 });
+    run(
+      { action: 'ai.finish', messageId: String(index), costUsd: 0 },
+      0,
+      actorFor(index)
+    );
   expect(reserve(0).status).toBeUndefined();
   expect(reserve(1).status).toBe(429);
   const ended = endMeetRoom(state, new Date().toISOString());
@@ -116,9 +119,9 @@ it('charges admission against durable room limits and fences stopped revisions',
   expect(ended.miraAttendee?.starts).toEqual([0]);
   const request = state.aiRequests?.['0'];
   expect(request?.miraAttendeeRevision).toBeDefined();
-  expect(
-    miraAttendeeRequestCurrent({ ...state, ended: true }, request!, 0)
-  ).toBe(false);
+  expect(miraRoomTurnCurrent({ ...state, ended: true }, request!, 0)).toBe(
+    false
+  );
   run({ action: 'mira.remove' });
   run({ action: 'mira.invite' });
   expect(
@@ -127,6 +130,16 @@ it('charges admission against durable room limits and fences stopped revisions',
   finish(0);
   expect(reserve(0).status).toBe(409);
   for (let index = 1; index < 30; index++) {
+    if (index === 2) {
+      const reconnectedHost = {
+        ...host,
+        accountId: host.userId,
+        userId: '7b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+      };
+      expect(reserve(index, 0, reconnectedHost).body).toMatchObject({
+        code: 'MIRA_ATTENDEE_RATE_LIMITED',
+      });
+    }
     if (index === 4) expect(reserve(index).status).toBe(429);
     expect(
       reserve(index, Math.floor(index / 4) * 60_000).status

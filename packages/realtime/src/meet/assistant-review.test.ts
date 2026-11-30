@@ -171,26 +171,6 @@ it('does not expose private continuation in general room state or discard it int
   expect(discarded.messages).toBeUndefined();
   expect(discarded.state.aiRequests?.message?.review?.continuation).toBe('');
 });
-it('counts people once across multiple devices', () => {
-  const state = initial();
-  delete state.aiRequests;
-  state.presence.device2 = {
-    ...state.presence[account]!,
-    userId: token.meetingId,
-  };
-  const result = roomService(state, token, {
-    action: 'ai.reserve',
-    messageId: 'message',
-  });
-  expect(result.body).toMatchObject({
-    meetingContext: {
-      participantCount: 2,
-      deviceCount: 3,
-      participants: expect.any(Array),
-    },
-  });
-});
-
 it('omits private reviews from host read responses too', () => {
   const state = save(initial()).state;
   const body = roomService(

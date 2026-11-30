@@ -19,6 +19,8 @@ export type MiraAttendee = {
 };
 
 const ANSWER_WINDOW_MS = 120_000;
+const RATE_WINDOW_MS = 60_000;
+const MAX_ASKER_STARTS_PER_WINDOW = 2;
 
 export type MiraAttendeeState = {
   revision: number;
@@ -117,7 +119,6 @@ export function applyMiraAttendee(
   } | null;
   if (
     request?.action === 'ai.reserve' &&
-    enabled &&
     current?.attendee &&
     request.attendee !== true
   )
@@ -125,8 +126,9 @@ export function applyMiraAttendee(
   if (request?.action === 'ai.finish' && request.body && request.messageId) {
     const pending = state.aiRequests?.[request.messageId];
     if (
-      pending?.miraAttendeeRevision !== undefined &&
-      (!enabled || !miraAttendeeRequestCurrent(state, pending, now))
+      pending &&
+      (!miraRoomTurnCurrent(state, pending, now) ||
+        (!enabled && pending.miraAttendeeRevision !== undefined))
     )
       return fail(409, 'MIRA_ATTENDEE_STOPPED');
   }
@@ -143,11 +145,22 @@ export function applyMiraAttendee(
   if (!current?.attendee) return fail(409, 'MIRA_ATTENDEE_ABSENT');
   if (current.attendee.muted) return fail(409, 'MIRA_ATTENDEE_MUTED');
   if (current.starts.length >= 30) return fail(429, 'MIRA_ATTENDEE_BUDGET');
+  const accountId = meetRoomAdminKey(token);
+  const attendeeRequests = Object.values(state.aiRequests ?? {}).filter(
+    (pending) => pending.miraAttendeeRevision !== undefined
+  );
+  const recentAskerStarts = attendeeRequests.filter(
+    (pending) =>
+      pending.userId === accountId &&
+      pending.startedAt !== undefined &&
+      now - pending.startedAt < RATE_WINDOW_MS
+  );
   if (
-    current.starts.filter((start) => now - start < 60_000).length >= 4 ||
-    Object.values(state.aiRequests ?? {}).some(
+    recentAskerStarts.length >= MAX_ASKER_STARTS_PER_WINDOW ||
+    current.starts.filter((start) => now - start < RATE_WINDOW_MS).length >=
+      4 ||
+    attendeeRequests.some(
       (pending) =>
-        pending.miraAttendeeRevision !== undefined &&
         pending.status === 'pending' &&
         ((pending.startedAt ?? now) + ANSWER_WINDOW_MS > now ||
           Object.values(pending.miraDispatches ?? {}).some(
@@ -176,16 +189,22 @@ export function applyMiraAttendee(
   };
 }
 
-export function miraAttendeeRequestCurrent(
+export function miraRoomTurnCurrent(
   state: RoomServiceState,
-  request: { miraAttendeeRevision?: number; startedAt?: number },
+  request: {
+    miraAttendeeRevision?: number;
+    miraRoomModeRevision?: number;
+    startedAt?: number;
+  },
   now = Date.now()
 ) {
+  const current = state.miraAttendee;
+  const revision = request.miraRoomModeRevision;
+  if (state.ended || (current?.revision ?? 0) !== revision) return false;
+  if (request.miraAttendeeRevision === undefined) return !current?.attendee;
   return (
-    !state.ended &&
-    !!state.miraAttendee?.attendee &&
-    !state.miraAttendee.attendee.muted &&
-    state.miraAttendee.revision === request.miraAttendeeRevision &&
+    !!current?.attendee &&
+    !current.attendee.muted &&
     request.startedAt !== undefined &&
     now - request.startedAt < ANSWER_WINDOW_MS
   );
