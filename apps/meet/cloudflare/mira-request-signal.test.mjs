@@ -10,9 +10,10 @@ import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
-const require = createRequire(import.meta.url);
-const wranglerRequire = createRequire(require.resolve('wrangler/package.json'));
-const miniflareRequire = createRequire(wranglerRequire.resolve('miniflare'));
+const utilsRequire = createRequire(
+  new URL('../../../packages/utils/package.json', import.meta.url)
+);
+const miniflareRequire = createRequire(utilsRequire.resolve('miniflare'));
 const { default: workerd } = miniflareRequire('workerd');
 
 test('Meet Worker observes real socket disconnects before and after opening a response', async () => {
