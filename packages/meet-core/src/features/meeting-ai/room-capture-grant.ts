@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { MeetAudioSource } from './audio';
 
 const roomCaptureGrant = z.object({
+  sessionId: z.uuid(),
   expiresAt: z.number().finite(),
   participantIds: z.array(z.string()).max(512),
 });

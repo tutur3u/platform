@@ -75,9 +75,12 @@ function useRoomMeetingAi(workspaceId: string, meetingId: string) {
   );
 }
 
-let approvedGrant: { participantIds: string[]; expiresAt: number } | undefined;
+let approvedGrant:
+  | { sessionId: string; participantIds: string[]; expiresAt: number }
+  | undefined;
 function roomConsent() {
   approvedGrant ??= {
+    sessionId: 'session',
     participantIds: ['device'],
     expiresAt: Date.now() + 300_000,
   };

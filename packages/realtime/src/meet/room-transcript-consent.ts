@@ -49,7 +49,11 @@ export type MeetTranscriptConsentView = {
   active: boolean;
   activeSince: number | null;
   /** A short-lived grant to attach room-capture taps for these devices. */
-  captureGrant?: { expiresAt: number; participantIds: string[] };
+  captureGrant?: {
+    sessionId: string;
+    expiresAt: number;
+    participantIds: string[];
+  };
   /** Present when the read named chunk sources: every one has a current Allow. */
   sourcesAllowed?: boolean;
   /** Present when the read named a session: it is the running recording. */
@@ -202,6 +206,7 @@ function view(
     fence.ready &&
     state.selfCapture?.mode !== 'self'
       ? {
+          sessionId: active.sessionId,
           expiresAt: Math.min(now + ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt),
           participantIds: Object.values(state.presence)
             .filter(

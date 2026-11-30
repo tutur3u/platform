@@ -75,6 +75,7 @@ beforeEach(() => {
 });
 
 const grant = () => ({
+  sessionId: 'session',
   participantIds: ['device'],
   expiresAt: Date.now() + 90_000,
 });
@@ -252,5 +253,20 @@ it('discards buffered audio and disconnects taps as soon as the room invalidates
   });
   expect(mocks.discardSources).toHaveBeenCalledOnce();
   expect(mocks.upload).not.toHaveBeenCalled();
+  hook.unmount();
+});
+
+it('refuses to attach taps using a grant for another recording session', async () => {
+  const captureGrant = { ...grant(), sessionId: 'ended-session' };
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        captureGrant,
+        consentReady: true,
+      }),
+    { wrapper }
+  );
+  await act(() => hook.result.current.start());
+  expect(mocks.updateTaps).not.toHaveBeenCalled();
   hook.unmount();
 });

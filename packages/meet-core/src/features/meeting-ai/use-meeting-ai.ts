@@ -224,6 +224,8 @@ export function useMeetingAi(
       !settings.consentReady ||
       !requested ||
       requested === invalidatedGrant.current ||
+      (runtime.session.current &&
+        requested.sessionId !== runtime.session.current) ||
       requested.expiresAt <= now
     ) {
       discard();
@@ -341,7 +343,12 @@ export function useMeetingAi(
       const sessionId = runtime.session.current;
       if (!current() || !sessionId) return;
       // Audio heard while the consent fence is not ready never leaves the device.
-      if (!grant.current || grant.current.expiresAt <= Date.now()) return;
+      if (
+        !grant.current ||
+        grant.current.sessionId !== sessionId ||
+        grant.current.expiresAt <= Date.now()
+      )
+        return;
       const bytes = clips.reduce((sum, clip) => sum + clip.audio.size, 0);
       if (
         runtime.pendingBytes.current + bytes > MEET_AUDIO_PENDING_MAX_BYTES ||
@@ -427,6 +434,7 @@ export function useMeetingAi(
       // transcript may leave the device; anything else is discarded here.
       if (
         !source?.accountId ||
+        grant.current?.sessionId !== runtime.session.current ||
         !roomCaptureAllows(grant.current, source, Date.now())
       )
         return;
@@ -497,7 +505,7 @@ export function useMeetingAi(
         3 * 60 * 60 * 1000 - 15_000
       );
       const now = Date.now();
-      if (grant.current)
+      if (grant.current?.sessionId === result.sessionId)
         recorder.update(
           runtime.streams.current.filter((source) =>
             roomCaptureAllows(grant.current, source, now)
