@@ -18,6 +18,15 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
+// Callers in these fixtures hold manage_projects; the edit policy itself is
+// covered in route-edit-policy.test.ts.
+vi.mock('@tuturuuu/tasks-api/server/board-access', () => ({
+  resolveTaskBoardAccess: vi.fn(async ({ wsId }: { wsId: string }) => ({
+    access: { mode: 'member', permission: 'edit' },
+    wsId,
+  })),
+}));
+
 import { POST } from './route';
 
 const WS = '00000000-0000-4000-8000-00000000000a';

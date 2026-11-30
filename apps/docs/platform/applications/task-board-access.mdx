@@ -1,7 +1,7 @@
 ---
 title: "Task board access"
 description: "Task reads, edits, and realtime delivery across workspace and board shares."
-updatedAt: "2026-10-30"
+updatedAt: "2026-11-30"
 audience: users
 ---
 
@@ -23,6 +23,36 @@ current membership. Guests and non-members can read only explicitly shared board
 Email-addressed shares match the confirmed Auth email. Profile email and personal
 override rows do not establish access. Board-only tasks retain their direct board
 ownership; list tasks use their list's board when they have no direct board.
+
+## Task update, move and bulk edit policy
+
+The task update (`PUT /tasks/[taskId]`), move (`POST /tasks/[taskId]/move`) and
+bulk (`POST /tasks/bulk`) endpoints share one edit check. Move and bulk keep their
+workspace-membership gate, and every route then requires edit access on the task's
+board:
+
+- A workspace member with `manage_projects` edits any task in the workspace.
+- A caller without `manage_projects` edits only through an `edit` board share, with
+  the guest limits: no trashing or restoring, no workspace label or project
+  changes, and moves only within the shared board.
+- Any other member gets `403 {"error": "Workspace access denied"}` before any
+  write; move and bulk refuse non-members at the membership gate. Bulk checks every
+  board in the request first, so a refusal writes nothing.
+
+Moving a task requires a target list that is not archived (`archived` or
+`deleted`); otherwise the route returns `400`. A trashed task cannot move: PUT returns `404`
+when `list_id` changes, and bulk `move_to_list` reports it as `Task not found`.
+Restoring (`deleted: false`) and editing a trashed task still work, including a
+PUT that resends the task's current `list_id`.
+
+`start_date` and `end_date` on create, update and bulk accept a calendar date
+(`2026-12-01`) or an ISO 8601 date-time with `Z`, a `±HH:MM` offset, or no time zone.
+Unparseable or impossible dates, such as `2026-02-30`, return `400`.
+
+Regression coverage: `packages/tasks-api/src/server/tasks/taskId/route-edit-policy.test.ts`,
+`packages/tasks-api/src/server/tasks/bulk/route-edit-policy.test.ts`,
+`apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/move/route-edit-policy.test.ts`
+and `packages/tasks-api/src/server/tasks/task-policy-rules.test.ts`.
 
 ## Realtime implementation status
 

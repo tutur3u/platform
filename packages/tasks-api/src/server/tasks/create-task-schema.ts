@@ -1,10 +1,10 @@
 import {
-  MAX_COLOR_LENGTH,
   MAX_TASK_DESCRIPTION_LENGTH,
   MAX_TASK_NAME_LENGTH,
 } from '@tuturuuu/utils/constants';
 import { z } from 'zod';
 import { taskFleetFields } from './task-fleet-fields';
+import { taskDateInputSchema } from './task-policy-rules';
 
 export const CreateTaskSchema = z.object({
   ...taskFleetFields,
@@ -20,8 +20,8 @@ export const CreateTaskSchema = z.object({
     .optional(),
   listId: z.guid(),
   priority: z.enum(['low', 'normal', 'high', 'critical']).nullable().optional(),
-  start_date: z.string().max(MAX_COLOR_LENGTH).nullable().optional(),
-  end_date: z.string().max(MAX_COLOR_LENGTH).nullable().optional(),
+  start_date: taskDateInputSchema.nullable().optional(),
+  end_date: taskDateInputSchema.nullable().optional(),
   // Mirrors the tasks_estimation_points_check constraint (smallint 0-8).
   estimation_points: z.number().int().min(0).max(8).nullable().optional(),
   label_ids: z.array(z.guid()).optional(),

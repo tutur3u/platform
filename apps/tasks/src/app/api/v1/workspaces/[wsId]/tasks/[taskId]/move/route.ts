@@ -1,4 +1,8 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  requireTaskEditAccess,
+  taskMoveTargetError,
+} from '@tuturuuu/tasks-api/server/tasks/task-edit-policy';
 import type { Database } from '@tuturuuu/types';
 import {
   isTaskBoardCompletedStatus,
@@ -111,7 +115,7 @@ async function requireWorkspaceTaskAccess(
     };
   }
 
-  return { supabase, wsId, taskId };
+  return { supabase, taskId, user, wsId };
 }
 
 function normalizeTask(task: TaskMoveRow) {
@@ -185,7 +189,7 @@ export async function POST(
     const access = await requireWorkspaceTaskAccess(request, await params);
     if ('error' in access) return access.error;
 
-    const { wsId, taskId } = access;
+    const { supabase, taskId, user, wsId } = access;
     const body = moveTaskSchema.parse(await request.json());
     const sbAdmin = await createAdminClient();
 
@@ -223,6 +227,15 @@ export async function POST(
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
 
+    const editAccess = await requireTaskEditAccess({
+      boardId: currentTask.task_lists.board_id,
+      sbAdmin,
+      supabase,
+      user,
+      wsId,
+    });
+    if ('error' in editAccess) return editAccess.error;
+
     const { data: targetList, error: targetListError } = await sbAdmin
       .from('task_lists')
       .select(
@@ -230,6 +243,7 @@ export async function POST(
         id,
         board_id,
         status,
+        archived,
         deleted,
         workspace_boards!inner(ws_id)
       `
@@ -251,12 +265,12 @@ export async function POST(
       );
     }
 
-    if (targetList.deleted) {
-      return NextResponse.json(
-        { error: 'Target list is archived' },
-        { status: 400 }
-      );
-    }
+    const moveError = taskMoveTargetError({
+      access: editAccess.access,
+      sourceBoardId: currentTask.task_lists.board_id,
+      targetList,
+    });
+    if (moveError) return moveError;
 
     if (body.target_board_id && targetList.board_id !== body.target_board_id) {
       return NextResponse.json(

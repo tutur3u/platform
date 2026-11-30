@@ -20,6 +20,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('../realtime-broadcast', () => ({
   publishTaskRealtime: mocks.publishTaskRealtime,
 }));
+vi.mock('../../board-access', () => import('./member-edit.test-fixture'));
 
 import { handleTaskBulkRoutePOST } from './route';
 

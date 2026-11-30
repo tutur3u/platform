@@ -5,6 +5,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { z } from 'zod';
 import { taskFleetFields, type TaskFleetRow } from '../task-fleet-fields';
+import { taskDateInputSchema } from '../task-policy-rules';
 
 export const paramsSchema = z.object({
   wsId: z.string().min(1),
@@ -24,8 +25,8 @@ export const updateTaskSchema = z
       .enum(['low', 'normal', 'high', 'critical'])
       .nullable()
       .optional(),
-    start_date: z.string().datetime().nullable().optional(),
-    end_date: z.string().datetime().nullable().optional(),
+    start_date: taskDateInputSchema.nullable().optional(),
+    end_date: taskDateInputSchema.nullable().optional(),
     closed_at: z.string().datetime().nullable().optional(),
     completed_at: z.string().datetime().nullable().optional(),
     completed: z.boolean().optional(),

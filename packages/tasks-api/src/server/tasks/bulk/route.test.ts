@@ -206,6 +206,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
     Promise.resolve({ ok: true, membershipType: 'MEMBER' as const })
   ),
 }));
+vi.mock('../../board-access', () => import('./member-edit.test-fixture'));
 
 describe('task bulk route', () => {
   const asNextRequest = (request: Request) => request as unknown as NextRequest;
@@ -225,9 +226,7 @@ describe('task bulk route', () => {
       error: null,
     });
     mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
-      user: {
-        id: '11111111-1111-4111-8111-111111111111',
-      },
+      user: { id: '11111111-1111-4111-8111-111111111111' },
       authError: null,
     });
     mocks.normalizeWorkspaceId.mockResolvedValue(

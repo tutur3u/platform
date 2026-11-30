@@ -9,7 +9,6 @@ import {
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
-import { resolveTaskBoardAccess } from '../../board-access';
 import {
   loadTaskCapacityWarnings,
   parseTaskCapacityViolation,
@@ -24,6 +23,11 @@ import {
   taskFleetUpdateSchema,
 } from '../task-fleet-fields';
 import { publishTaskRealtime } from '../realtime-broadcast';
+import {
+  guestWorkspaceResourcesDenied,
+  requireTaskEditAccess,
+  taskMoveTargetError,
+} from '../task-edit-policy';
 import {
   requireWorkspaceAccess,
   type TaskDetailRouteAuthContext,
@@ -591,17 +595,14 @@ export async function handleTaskDetailRoutePUT(
       });
     }
 
-    const editAccess = await resolveTaskBoardAccess({
+    const editAccess = await requireTaskEditAccess({
       boardId: task.task_lists?.board_id,
-      requiredPermission: 'edit',
       sbAdmin,
       supabase: access.supabase,
       user,
       wsId,
     });
     if ('error' in editAccess) return editAccess.error;
-    if (editAccess.wsId !== wsId)
-      return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     const fleetFields = taskFleetUpdateSchema.parse(body);
     if (Object.keys(fleetFields).length && task.needs_user === undefined) {
       return taskFleetFieldsUnavailable();
@@ -613,20 +614,20 @@ export async function handleTaskDetailRoutePUT(
         body.deleted !== undefined ||
         (normalizedLabelIds?.length ?? 0) > 0 ||
         (normalizedProjectIds?.length ?? 0) > 0
-      ) {
-        return NextResponse.json(
-          { error: 'Guests cannot update workspace-only task resources' },
-          { status: 403 }
-        );
-      }
+      )
+        return guestWorkspaceResourcesDenied();
     }
 
     let targetListStatus: string | null = null;
 
-    if (body.list_id) {
+    if (body.list_id && body.list_id !== task.list_id) {
+      if (task.deleted_at)
+        return NextResponse.json({ error: 'Task not found' }, { status: 404 });
       const { data: listCheck, error: listError } = await sbAdmin
         .from('task_lists')
-        .select('id, board_id, status, workspace_boards!inner(ws_id)')
+        .select(
+          'id, board_id, status, archived, deleted, workspace_boards!inner(ws_id)'
+        )
         .eq('id', body.list_id)
         .eq('workspace_boards.ws_id', wsId)
         .maybeSingle();
@@ -646,15 +647,12 @@ export async function handleTaskDetailRoutePUT(
         );
       }
 
-      if (
-        isGuestBoardAccess &&
-        listCheck.board_id !== task.task_lists?.board_id
-      ) {
-        return NextResponse.json(
-          { error: 'Guests cannot move tasks outside the shared board' },
-          { status: 403 }
-        );
-      }
+      const moveError = taskMoveTargetError({
+        access: editAccess.access,
+        sourceBoardId: task.task_lists?.board_id,
+        targetList: listCheck,
+      });
+      if (moveError) return moveError;
 
       targetListStatus = listCheck.status ?? null;
     }

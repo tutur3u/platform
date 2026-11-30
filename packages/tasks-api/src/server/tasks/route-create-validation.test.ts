@@ -38,6 +38,8 @@ describe('workspace task creation validation', () => {
       { name: 'Task', estimation_points: 9 },
     ],
     ['a negative estimate', { name: 'Task', estimation_points: -1 }],
+    ['an impossible start date', { name: 'Task', start_date: '2026-02-30' }],
+    ['an unparseable end date', { name: 'Task', end_date: 'next friday' }],
   ])('rejects %s with 400 before touching any table', async (_case, body) => {
     const response = await create(body);
 
@@ -49,6 +51,22 @@ describe('workspace task creation validation', () => {
     const response = await create({
       name: 'x'.repeat(MAX_TASK_NAME_LENGTH),
       estimation_points: 8,
+    });
+
+    expect(response.status).not.toBe(400);
+    expect(mocks.adminClient.from).toHaveBeenCalledWith('task_lists');
+  });
+
+  it.each([
+    '2026-12-01',
+    '2026-12-01T10:00:00',
+    '2026-12-01T03:00:00.000Z',
+    '2026-12-01T03:00:00+00:00',
+  ])('accepts the client date %s', async (value) => {
+    const response = await create({
+      name: 'Task',
+      start_date: value,
+      end_date: value,
     });
 
     expect(response.status).not.toBe(400);

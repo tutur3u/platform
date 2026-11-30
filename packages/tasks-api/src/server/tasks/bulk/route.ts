@@ -35,6 +35,12 @@ import {
   publishTaskRealtime,
   type TaskRealtimeEvent,
 } from '../realtime-broadcast';
+import { taskDateInputSchema } from '../task-policy-rules';
+import {
+  authorizeBulkTaskEdits,
+  type BulkTargetListRow,
+  loadBulkTargetList,
+} from './bulk-edit-access';
 
 const MAX_BULK_TASKS = 200;
 
@@ -61,8 +67,8 @@ const updateFieldsSchema = z
       .enum(['low', 'normal', 'high', 'critical'])
       .nullable()
       .optional(),
-    start_date: z.string().datetime().nullable().optional(),
-    end_date: z.string().datetime().nullable().optional(),
+    start_date: taskDateInputSchema.nullable().optional(),
+    end_date: taskDateInputSchema.nullable().optional(),
     estimation_points: z.number().int().min(0).max(8).nullable().optional(),
     deleted: z.boolean().optional(),
   })
@@ -130,19 +136,12 @@ type TaskContextRow = {
   completed: boolean | null;
   completed_at: string | null;
   closed_at: string | null;
+  deleted_at?: string | null;
   task_lists: {
     status: string | null;
     board_id: string;
     workspace_boards: { ws_id: string } | null;
   } | null;
-};
-
-type TargetListRow = {
-  id: string;
-  board_id: string;
-  status: string | null;
-  deleted: boolean | null;
-  workspace_boards: { ws_id: string } | null;
 };
 
 type ExternalTaskAccessRow = {
@@ -203,7 +202,7 @@ type UpdateFieldsPayload = {
 function buildMoveTaskUpdates(
   operationTimestamp: string,
   task: TaskContextRow,
-  targetList: TargetListRow
+  targetList: BulkTargetListRow
 ): MoveTaskUpdates {
   const sourceStatus = task.task_lists?.status ?? null;
   const targetStatus = targetList.status;
@@ -379,78 +378,6 @@ async function verifyWorkspaceMembership(
   }
 
   return { error: null };
-}
-
-async function loadTargetList(
-  sbAdmin: TypedSupabaseClient,
-  wsId: string,
-  operation: BulkOperation
-) {
-  if (operation.type !== 'move_to_list') {
-    return { targetList: null, errorResponse: null };
-  }
-
-  const { data: targetList, error } = await sbAdmin
-    .from('task_lists')
-    .select(
-      `
-      id,
-      board_id,
-      status,
-      deleted,
-      workspace_boards!inner(ws_id)
-      `
-    )
-    .eq('id', operation.listId)
-    .maybeSingle();
-
-  if (error) {
-    return {
-      targetList: null,
-      errorResponse: NextResponse.json(
-        { error: 'Failed to load target list' },
-        { status: 500 }
-      ),
-    };
-  }
-
-  if (!targetList || targetList.workspace_boards?.ws_id !== wsId) {
-    return {
-      targetList: null,
-      errorResponse: NextResponse.json(
-        { error: 'Target list not found' },
-        { status: 404 }
-      ),
-    };
-  }
-
-  if (targetList.deleted) {
-    return {
-      targetList: null,
-      errorResponse: NextResponse.json(
-        { error: 'Target list is archived' },
-        { status: 400 }
-      ),
-    };
-  }
-
-  if (
-    operation.targetBoardId &&
-    operation.targetBoardId !== targetList.board_id
-  ) {
-    return {
-      targetList: null,
-      errorResponse: NextResponse.json(
-        { error: 'Target list does not belong to target board' },
-        { status: 400 }
-      ),
-    };
-  }
-
-  return {
-    targetList: targetList as TargetListRow,
-    errorResponse: null,
-  };
 }
 
 async function validateOperationScope(
@@ -690,7 +617,7 @@ export async function handleTaskBulkRoutePOST(
       return scopeValidationError;
     }
 
-    const { targetList, errorResponse } = await loadTargetList(
+    const { targetList, errorResponse } = await loadBulkTargetList(
       sbAdmin,
       wsId,
       operation
@@ -709,6 +636,7 @@ export async function handleTaskBulkRoutePOST(
         completed,
         completed_at,
         closed_at,
+        deleted_at,
         task_lists!inner(
           status,
           board_id,
@@ -726,12 +654,22 @@ export async function handleTaskBulkRoutePOST(
       );
     }
 
-    const taskById = new Map(
-      ((taskRows as TaskContextRow[] | null) ?? []).map((task) => [
-        task.id,
-        task,
-      ])
+    // Trashed tasks stay loadable for restores and field edits, but cannot be
+    // moved: they report as not found for move_to_list.
+    const loadedTasks = ((taskRows as TaskContextRow[] | null) ?? []).filter(
+      (task) => operation.type !== 'move_to_list' || !task.deleted_at
     );
+    const editDenied = await authorizeBulkTaskEdits({
+      operation,
+      sbAdmin,
+      supabase,
+      targetList,
+      tasks: loadedTasks,
+      user,
+      wsId,
+    });
+    if (editDenied) return editDenied;
+    const taskById = new Map(loadedTasks.map((task) => [task.id, task]));
 
     let personalExternalTaskIds = new Set<string>();
     if (isPersonalOverlayOperation(operation)) {
