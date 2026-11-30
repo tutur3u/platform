@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, setSystemTime, test } from 'bun:test';
-import { PERSONAL_CHAT_RETRY_MS } from '../../../packages/realtime/src/meet/personal-chat-receipts';
+import {
+  PERSONAL_CHAT_RETRY_MS,
+  type PersonalChatReceipts,
+} from '../../../packages/realtime/src/meet/personal-chat-receipts';
 import { meetRealtimeTokenPayloadSchema } from '../../../packages/realtime/src/meet/primitives';
 import { createMeetRoomSnapshot } from '../../../packages/realtime/src/meet/room';
 import { admitOrHold } from '../../../packages/realtime/src/meet/room-admission';
@@ -82,10 +85,20 @@ function fixture(
     delete: async (names: string | string[]) => {
       for (const name of [names].flat()) values.delete(name);
     },
+    list: async ({ prefix = '', limit }: { prefix?: string; limit?: number }) =>
+      new Map(
+        Array.from(values)
+          .filter(([key]) => key.startsWith(prefix))
+          .sort(([a], [b]) => a.localeCompare(b))
+          .slice(0, limit)
+      ),
     getAlarm: async () => deadline,
     setAlarm: async (next: number) => {
       deadline = next;
     },
+    transaction: async <T>(
+      run: (transaction: DurableObjectTransaction) => Promise<T>
+    ) => run(storage as unknown as DurableObjectTransaction),
   };
   const socket = {
     readyState: WebSocket.OPEN as number,
@@ -134,6 +147,10 @@ function fixture(
     snapshot: () => values.get('snapshot') as RoomServiceState,
     deadline: () => deadline,
     advance: (ms: number) => setSystemTime(new Date(Date.now() + ms)),
+    alarm: async () => {
+      deadline = null;
+      await room.alarm();
+    },
   };
 }
 
@@ -238,16 +255,22 @@ test('removes a private staged answer when the room goes idle past its retry win
     ).status,
     200
   );
-  assert.equal(
-    f.snapshot().personalChatReceipts?.[account]?.[id]?.finalization?.status,
-    'succeeded'
-  );
+  const receiptKey = `personal-receipts:${account}`;
+  const receipts = f.values.get(receiptKey) as PersonalChatReceipts[string];
+  assert.equal(receipts[id]?.finalization?.status, 'succeeded');
+  assert.equal(f.snapshot().personalChatReceipts, undefined);
   assert.ok(
     f.deadline() !== null && f.deadline()! <= start + PERSONAL_CHAT_RETRY_MS
   );
   f.advance(PERSONAL_CHAT_RETRY_MS);
-  await f.room.alarm();
-  assert.equal(f.snapshot().personalChatReceipts, undefined);
+  await f.alarm();
+  assert.equal(f.values.has(receiptKey), false);
+  assert.equal(
+    [...f.values.keys()].some((key) =>
+      key.startsWith('personal-receipt-expiry')
+    ),
+    false
+  );
 });
 
 test('deletes an evicted person’s stored chat when the room cap is reached', async () => {

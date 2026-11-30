@@ -349,7 +349,7 @@ export function PersonalChat({
         }
         blockedDraft={blockedDraft || (!liveReady && coolingDown)}
       >
-        {refusal && failedRequest && (
+        {refusal && (
           <MeetAiRefusalState
             key={`${prepare.submittedAt}:${ask.submittedAt}`}
             refusal={refusal}

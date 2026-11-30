@@ -71,6 +71,7 @@ import { runRoomSfuIntent } from './room-sfu-intent';
 import type { MeetRoomEnv } from './room-env';
 import { readForwardedRoomToken } from './token';
 import { selfOutbox } from './room-self-outbox';
+import { prunePersonalReceiptStorage } from './personal-receipt-storage';
 export type { MeetRoomEnv };
 const SNAPSHOT_KEY = 'snapshot';
 const PRESENCE_SWEEP_MS = 10_000;
@@ -601,6 +602,7 @@ export class MeetRoomDurableObject implements DurableObject {
   async alarm() {
     await this.load(true);
     const now = Date.now();
+    await prunePersonalReceiptStorage(this.state.storage, now);
     if (this.eventFence.deadline() !== undefined) await this.eventFence.check();
     if (
       await wakeAttendanceCopies({

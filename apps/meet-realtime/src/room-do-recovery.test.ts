@@ -620,7 +620,10 @@ test('room-service dispatches private ratings and receipts outside the snapshot'
     startedAt: Date.now(),
     fingerprint: 'a'.repeat(64),
   });
-  assert.deepEqual(await receipt.json(), { started: true });
+  assert.deepEqual(await receipt.json(), {
+    started: true,
+    supportsFinalization: true,
+  });
   assert.ok(values.has(`personal-receipts:${guestId}`));
   assert.equal(JSON.stringify(values.get('snapshot')), snapshotBefore);
 });

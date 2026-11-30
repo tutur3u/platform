@@ -109,6 +109,7 @@ export async function billMeetChat(
       }
     | undefined;
   let failure: unknown;
+  let settlementPending = false;
   const price = (usage: Answer['usage'], searchCount: number) =>
     calculateAiStudioUsageCost({
       workspaceId: input.workspaceId,
@@ -179,12 +180,7 @@ export async function billMeetChat(
       const finalized = await input
         .finalizePrivateChat(settlement, success?.answer.text)
         .catch(() => 'pending' as const);
-      if (finalized === 'pending')
-        throw new MeetCallAccessError(
-          503,
-          'AI usage settlement is still pending',
-          'MIRA_PRIVATE_SETTLEMENT_PENDING'
-        );
+      settlementPending = finalized === 'pending';
       if (success && finalized === 'failed') {
         success = undefined;
         failure = new MeetCallAccessError(
@@ -207,14 +203,17 @@ export async function billMeetChat(
           ).catch(() => {
             console.warn('Private Mira settlement reminder unavailable');
           });
-        throw new MeetCallAccessError(
-          503,
-          'AI usage settlement is still pending',
-          'MIRA_PRIVATE_SETTLEMENT_PENDING'
-        );
+        settlementPending = true;
       });
     }
   }
+
+  if (settlementPending)
+    throw new MeetCallAccessError(
+      503,
+      'AI usage settlement is still pending',
+      'MIRA_PRIVATE_SETTLEMENT_PENDING'
+    );
 
   if (!success) {
     if (!(failure instanceof MeetCallAccessError) && !input.privateChat)
