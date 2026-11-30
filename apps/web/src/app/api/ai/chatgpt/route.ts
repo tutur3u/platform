@@ -9,6 +9,7 @@ import {
 import { chatGPTEnabled } from '@/lib/chatgpt/storage';
 
 const handler = createPOST({
+  brokerPolicy: 'required',
   requireWorkspaceId: true,
   resolveAuth: async (request) => {
     const supabase = await createClient(request);

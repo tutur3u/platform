@@ -41,9 +41,15 @@ beforeEach(() => {
 
 describe('resolveChatGoogleModel', () => {
   it('builds the model on the managed platform key', async () => {
-    const result = await resolveChatGoogleModel(true, WS, 'google/gemini-x', {
-      broker: broker({ keyRef: 'platform:2', state: 'active' }),
-    });
+    const result = await resolveChatGoogleModel(
+      true,
+      WS,
+      'google/gemini-x',
+      'legacy-env',
+      {
+        broker: broker({ keyRef: 'platform:2', state: 'active' }),
+      }
+    );
     expect('model' in result && result.model).toMatchObject({
       modelId: 'gemini-x',
     });
@@ -57,10 +63,16 @@ describe('resolveChatGoogleModel', () => {
     'uses the environment credential for %s when the bound broker confirms unmanaged',
     async (_name, isMira) => {
       const binding = broker({ state: 'unmanaged' });
-      const result = await resolveChatGoogleModel(isMira, WS, 'gemini-x', {
-        broker: binding,
-        environmentKey: () => ENV_KEY,
-      });
+      const result = await resolveChatGoogleModel(
+        isMira,
+        WS,
+        'gemini-x',
+        'legacy-env',
+        {
+          broker: binding,
+          environmentKey: () => ENV_KEY,
+        }
+      );
       expect('model' in result && result.model).toMatchObject({
         modelId: 'gemini-x',
       });
@@ -78,16 +90,53 @@ describe('resolveChatGoogleModel', () => {
   it.each(sharedChatModes)(
     'preserves the SDK environment path for %s when there is no broker binding',
     async (_name, isMira) => {
-      const result = await resolveChatGoogleModel(isMira, WS, 'gemini-x', {
-        broker: null,
-        environmentKey: () => undefined,
-      });
+      const result = await resolveChatGoogleModel(
+        isMira,
+        WS,
+        'gemini-x',
+        'legacy-env',
+        {
+          broker: null,
+          environmentKey: () => undefined,
+        }
+      );
       expect('model' in result && result.model).toMatchObject({
         modelId: 'gemini-x',
       });
       expect(createGoogleGenerativeAI).toHaveBeenCalledWith();
     }
   );
+
+  it.each([null, { resolveAiProvider: vi.fn() }])(
+    'refuses an absent or malformed binding under the required policy (%j)',
+    async (binding) => {
+      const result = await resolveChatGoogleModel(
+        true,
+        WS,
+        'gemini-x',
+        'required',
+        { broker: binding, environmentKey: () => ENV_KEY }
+      );
+      if (!('response' in result)) throw new Error('expected a refusal');
+      expect(result.response.status).toBe(503);
+      await expect(result.response.json()).resolves.toMatchObject({
+        code: 'provider_not_configured',
+      });
+      expect(createGoogleGenerativeAI).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a malformed binding even under the legacy policy', async () => {
+    const result = await resolveChatGoogleModel(
+      false,
+      WS,
+      'gemini-x',
+      'legacy-env',
+      { broker: { fetch: vi.fn() }, environmentKey: () => ENV_KEY }
+    );
+    expect('response' in result && result.response.status).toBe(503);
+    expect(createGoogleGenerativeAI).not.toHaveBeenCalled();
+  });
 
   it.each(['throws', 'non-OK', 'unknown', 'unavailable'] as const)(
     'refuses when a configured broker returns %s even if the env key is set',
@@ -106,10 +155,16 @@ describe('resolveChatGoogleModel', () => {
           status: 'ok',
         });
       }
-      const result = await resolveChatGoogleModel(false, WS, 'gemini-x', {
-        broker: binding,
-        environmentKey: () => ENV_KEY,
-      });
+      const result = await resolveChatGoogleModel(
+        false,
+        WS,
+        'gemini-x',
+        'legacy-env',
+        {
+          broker: binding,
+          environmentKey: () => ENV_KEY,
+        }
+      );
       if (!('response' in result)) throw new Error('expected a refusal');
       expect(result.response.status).toBe(503);
       await expect(result.response.json()).resolves.toMatchObject({

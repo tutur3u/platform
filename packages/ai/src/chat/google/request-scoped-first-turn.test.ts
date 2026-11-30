@@ -88,6 +88,7 @@ import { createPOST } from './route';
 
 function send(body: Record<string, unknown>) {
   const handler = createPOST({
+    brokerPolicy: 'legacy-env',
     subscription: {
       resolveModel: async () => ({ modelId: 'synthetic' }) as never,
       onError: () => 'Subscription unavailable',

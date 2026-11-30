@@ -12,6 +12,7 @@ import {
 import type { AiFeatureKey } from './features';
 import {
   type AiCredential,
+  type AiProviderBrokerPolicy,
   type AiCredentialRequest,
   type AiCredentialResult,
   type AiProviderRefusal,
@@ -130,6 +131,7 @@ export class AiFallbackExhaustedError extends Error {
 }
 
 export interface AiFallbackOptions {
+  brokerPolicy: AiProviderBrokerPolicy;
   feature: AiFeatureKey;
   payerWsId: string;
   userId?: string;
@@ -187,7 +189,8 @@ export async function runWithAiFallback<T>(
     Math.min(options.maxCandidates ?? 2, candidates.length)
   );
   const resolve =
-    options.resolve ?? ((request) => resolveAiCredential(request));
+    options.resolve ??
+    ((request) => resolveAiCredential(request, options.brokerPolicy));
   const log = options.log ?? defaultLog;
   const attempts: AiAttemptRecord[] = [];
   let lastRefusal: AiProviderRefusal | undefined;

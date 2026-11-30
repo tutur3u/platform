@@ -1,8 +1,11 @@
 import type { LanguageModel } from 'ai';
 import type { NextRequest } from 'next/server';
+import type { AiProviderBrokerPolicy } from '../../routing/resolve';
 import type { AiRouteAuthResult } from './route-auth';
 
 export type CreatePostOptions = {
+  brokerPolicy: AiProviderBrokerPolicy | (() => AiProviderBrokerPolicy);
+  resolveProviderBroker?: () => unknown;
   serverAPIKeyFallback?: boolean;
   /** Trusted in-process instructions; never read from the request body. */
   serverSystemInstructions?: string;

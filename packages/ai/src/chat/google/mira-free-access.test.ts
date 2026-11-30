@@ -114,6 +114,7 @@ describe('free personal Mira chat route', () => {
       tier: 'FREE',
     });
     const handler = createPOST({
+      brokerPolicy: 'legacy-env',
       resolveAuth: async () => ({
         ok: true,
         supabase: {} as never,
@@ -170,6 +171,7 @@ describe('free personal Mira chat route', () => {
       ),
     });
     const handler = createPOST({
+      brokerPolicy: 'legacy-env',
       resolveAuth: async () => ({
         ok: true,
         supabase: {} as never,

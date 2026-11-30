@@ -132,7 +132,6 @@
               "platform/features/task-board-sprints",
               "platform/features/task-recurrence",
               "platform/features/workspace-projects",
-              "platform/features/workspace-ai-provider-keys",
               "platform/features/workspace-ai-provider-usage",
               "platform/features/tasks-side-panel",
               "platform/features/tasks-quick-create",

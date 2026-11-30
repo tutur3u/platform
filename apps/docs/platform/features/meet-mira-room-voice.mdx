@@ -78,9 +78,8 @@ stop fence, mixer and billing stay provider-independent.
   `voice.heartbeat` and `voice.stop`. The existing `live.*` denials stay.
 - The provider key stays in the `tuturuuu-meet` Worker
   (`GOOGLE_GENERATIVE_AI_API_KEY`, and `OPENAI_API_KEY` for the OpenAI adapter),
-  or comes from the workspace key store in
-  [Per-workspace BYOK](/platform/features/workspace-ai-provider-keys). No key
-  reaches the room Worker or a browser.
+  or comes from a workspace key store after that rollout. The key stays
+  outside the room Worker and browser.
 
 ### Room audio to the agent
 
@@ -307,8 +306,8 @@ credits and the BYOK platform fee ($1 per 1,000 requests, one per model
 response turn) applies instead. `begin_meeting_ai_live_session` gains an
 explicit BYOK path for this: it reserves 0 credits (the credit path refuses a
 workspace with 0 credits), checks the estimated-cost caps above, and returns
-the run-scoped proof that the keys Worker needs; each renewal rotates it (see
-[proof of use](/platform/features/workspace-ai-provider-keys#server-side-decryption-per-request)).
+the run-scoped proof that a workspace key store would require. Each renewal
+rotates the proof.
 
 Cloudflare cost drivers per session (estimates; re-verify against
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)

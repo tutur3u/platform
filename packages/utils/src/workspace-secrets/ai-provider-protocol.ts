@@ -1,6 +1,6 @@
 /**
  * The AI provider broker contract of the tuturuuu-workspace-secrets Worker,
- * shared by the Worker, `@tuturuuu/ai/routing` and the BYOK handlers.
+ * shared by the Worker and `@tuturuuu/ai/routing`.
  *
  * Provider keys never leave the Worker. A caller resolves which credential
  * serves a request (metadata only), then sends the provider request itself

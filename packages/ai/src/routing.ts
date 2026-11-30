@@ -22,6 +22,7 @@ export {
   type AiCredential,
   type AiCredentialRequest,
   type AiCredentialResult,
+  type AiProviderBrokerPolicy,
   type AiProviderFix,
   type AiProviderRefusal,
   BROKERED_API_KEY,

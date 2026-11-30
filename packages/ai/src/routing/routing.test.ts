@@ -51,7 +51,7 @@ describe('resolveAiCredential', () => {
 
   it('uses the environment key without a broker, and refuses without one', async () => {
     await expect(
-      resolveAiCredential(request, {
+      resolveAiCredential(request, 'legacy-env', {
         broker: null,
         environmentKey: () => 'env-fixture',
       })
@@ -61,7 +61,7 @@ describe('resolveAiCredential', () => {
       source: 'environment',
     });
     await expect(
-      resolveAiCredential(request, {
+      resolveAiCredential(request, 'legacy-env', {
         broker: null,
         environmentKey: () => undefined,
       })
@@ -79,7 +79,7 @@ describe('resolveAiCredential', () => {
     const { binding, fetch } = broker({
       platform: { keyRef: 'platform:4', state: 'active' },
     });
-    const result = await resolveAiCredential(request, {
+    const result = await resolveAiCredential(request, 'legacy-env', {
       broker: binding,
       environmentKey: () => 'env',
     });
@@ -109,14 +109,14 @@ describe('resolveAiCredential', () => {
       platform: { state: 'unmanaged' },
     });
     await expect(
-      resolveAiCredential(request, {
+      resolveAiCredential(request, 'legacy-env', {
         broker: unmanaged.binding,
         environmentKey: () => 'env',
       })
     ).resolves.toMatchObject({ ok: true, source: 'environment' });
     invalidateAiCredentialCache();
     await expect(
-      resolveAiCredential(request, {
+      resolveAiCredential(request, 'legacy-env', {
         broker: unmanaged.binding,
         environmentKey: () => undefined,
       })
@@ -128,7 +128,7 @@ describe('resolveAiCredential', () => {
       platform: { state: 'unavailable' },
     });
     await expect(
-      resolveAiCredential(request, { broker: down.binding })
+      resolveAiCredential(request, 'legacy-env', { broker: down.binding })
     ).resolves.toMatchObject({
       refusal: { code: 'provider_unavailable', fix: 'retry' },
     });
@@ -140,7 +140,7 @@ describe('resolveAiCredential', () => {
       platform: { state: 'unmanaged' },
     });
     const input = request;
-    const deps = { requireBrokerResolution: true, environmentKey: () => 'env' };
+    const deps = { environmentKey: () => 'env' };
     for (const binding of [
       null,
       unavailable.binding,
@@ -149,13 +149,16 @@ describe('resolveAiCredential', () => {
       }).binding,
     ]) {
       await expect(
-        resolveAiCredential(input, { ...deps, broker: binding })
+        resolveAiCredential(input, 'required', { ...deps, broker: binding })
       ).resolves.toMatchObject({
         refusal: { code: 'provider_not_configured' },
       });
     }
     await expect(
-      resolveAiCredential(input, { ...deps, broker: unmanaged.binding })
+      resolveAiCredential(input, 'required', {
+        ...deps,
+        broker: unmanaged.binding,
+      })
     ).resolves.toMatchObject({ ok: true, source: 'environment' });
   });
 
@@ -165,13 +168,17 @@ describe('resolveAiCredential', () => {
     });
     let now = 0;
     const deps = { broker: binding, now: () => now };
-    await resolveAiCredential(request, deps);
-    await resolveAiCredential(request, deps);
+    await resolveAiCredential(request, 'legacy-env', deps);
+    await resolveAiCredential(request, 'legacy-env', deps);
     expect(binding.resolveAiProvider).toHaveBeenCalledOnce();
-    await resolveAiCredential({ ...request, feature: 'chat' }, deps);
+    await resolveAiCredential(
+      { ...request, feature: 'chat' },
+      'legacy-env',
+      deps
+    );
     expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
     now = 5_000;
-    await resolveAiCredential(request, deps);
+    await resolveAiCredential(request, 'legacy-env', deps);
     expect(binding.resolveAiProvider).toHaveBeenCalledTimes(3);
   });
 });
@@ -217,6 +224,7 @@ describe('runWithAiFallback', () => {
     { modelId: 'claude-c', provider: 'anthropic' },
   ] as const;
   const base = {
+    brokerPolicy: 'required',
     feature: 'meet_room_chat',
     log: () => {},
     outputStarted: () => false,

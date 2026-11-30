@@ -128,7 +128,10 @@ function fundedRequest(
     user: { id: USER_ID },
   })
 ) {
-  const handler = createPOST({ resolveAuth: resolveAuth as never });
+  const handler = createPOST({
+    brokerPolicy: 'legacy-env',
+    resolveAuth: resolveAuth as never,
+  });
   return handler(
     new Request('http://localhost/api/ai/chat', {
       method: 'POST',

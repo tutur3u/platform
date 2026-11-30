@@ -1,7 +1,11 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { LanguageModel } from 'ai';
 import { NextResponse } from 'next/server';
-import { resolveAiCredential, type ResolverDeps } from '../../routing/resolve';
+import {
+  type AiProviderBrokerPolicy,
+  resolveAiCredential,
+  type ResolverDeps,
+} from '../../routing/resolve';
 import { getAiProviderBroker } from '../../routing/runtime';
 import type { CreatePostOptions } from './create-post-options';
 
@@ -38,6 +42,7 @@ export async function resolveChatGoogleModel(
   isMiraMode: boolean,
   payerWsId: string | null | undefined,
   modelId: string,
+  brokerPolicy: AiProviderBrokerPolicy,
   deps?: ResolverDeps
 ): Promise<{ model: LanguageModel } | { response: NextResponse }> {
   const broker =
@@ -48,10 +53,11 @@ export async function resolveChatGoogleModel(
       payerWsId: payerWsId ?? '',
       provider: 'google',
     },
+    brokerPolicy,
     { ...deps, broker }
   );
   const bareModelId = modelId.split('/').slice(-1)[0]!;
-  if (!credential.ok && !broker && !deps?.requireBrokerResolution) {
+  if (!credential.ok && broker === null && brokerPolicy === 'legacy-env') {
     // Without a broker this is the environment path of every deployment that
     // has not bound the secrets Worker: the SDK reads its key at call time.
     return { model: createGoogleGenerativeAI()(bareModelId) };

@@ -1,16 +1,14 @@
 /**
  * The AI provider broker binding for server code, kept free of any framework.
  * Each app's framework adapter installs its Cloudflare service binding to the
- * secrets Worker once per request with `configureAiProviderBroker`. Without
- * one (local development, tests, a runtime that cannot hold a binding), every
- * request uses the caller's environment key, the platform path of today.
+ * secrets Worker with `configureAiProviderBroker`. The resolver checks the
+ * binding against the caller's explicit broker policy.
  */
-import type { AiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 
 const RUNTIME_KEY = Symbol.for('tuturuuu.ai-provider-broker.runtime');
 
 interface RuntimeState {
-  binding: AiProviderBrokerBinding | null;
+  binding: unknown;
 }
 
 function state(): RuntimeState {
@@ -21,18 +19,11 @@ function state(): RuntimeState {
   return holder[RUNTIME_KEY];
 }
 
-/** Installs (or with `null`, clears) the current Worker's broker binding. */
-export function configureAiProviderBroker(
-  binding: AiProviderBrokerBinding | null | undefined
-) {
-  state().binding =
-    binding &&
-    typeof binding.resolveAiProvider === 'function' &&
-    typeof binding.fetch === 'function'
-      ? binding
-      : null;
+/** Keep malformed and absent bindings distinct for the resolver. */
+export function configureAiProviderBroker(binding: unknown) {
+  state().binding = binding ?? null;
 }
 
-export function getAiProviderBroker(): AiProviderBrokerBinding | null {
+export function getAiProviderBroker(): unknown {
   return state().binding;
 }

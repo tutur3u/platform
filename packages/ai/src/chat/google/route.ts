@@ -73,9 +73,8 @@ import {
 } from './stream-finish-persistence';
 import { createPersistingSseStreamConsumer } from './stream-lifetime';
 
-export function createPOST(_options: CreatePostOptions = {}) {
+export function createPOST(_options: CreatePostOptions) {
   const defaultProvider = _options.defaultProvider ?? 'google';
-
   return async function handler(req: NextRequest): Promise<Response> {
     let releaseClaimedPersistenceLease: (() => Promise<void>) | null = null;
     let finalizeCreditReservation: (() => Promise<void>) | null = null;
@@ -502,16 +501,17 @@ export function createPOST(_options: CreatePostOptions = {}) {
         requestScoped: Boolean(persistenceRequestId),
         source: isMiraMode ? 'Mira' : 'Rewise',
       });
-      if (persistUserMessageError) {
-        return persistUserMessageError;
-      }
-
+      if (persistUserMessageError) return persistUserMessageError;
       const chat = subscriptionModel
         ? null
         : await chatModels.resolveChatGoogleModel(
             isMiraMode === true,
             billingWsId,
-            resolvedModelId
+            resolvedModelId,
+            typeof _options.brokerPolicy === 'function'
+              ? _options.brokerPolicy()
+              : _options.brokerPolicy,
+            { broker: _options.resolveProviderBroker?.() }
           );
       if (chat && 'response' in chat) return chat.response;
       const creditsStartedAt = stageStartedAt();

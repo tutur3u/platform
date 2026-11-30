@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { restoreAssistantMessageContent } from '@tuturuuu/ai/chat/assistant-message-content';
 import { createPOST as createAiChatPost } from '@tuturuuu/ai/chat/google/route';
+import { resolveWebAiProviderBroker } from '@/lib/web-identity-abuse-guard';
 import {
   GEMINI_31_FLASH_LITE_GATEWAY_MODEL,
   resolveGatewayModelId,
@@ -645,6 +646,8 @@ export async function callAiChatRoute({
   });
 
   return createAiChatPost({
+    brokerPolicy: 'legacy-env',
+    resolveProviderBroker: resolveWebAiProviderBroker,
     serverAPIKeyFallback: true,
     serverSystemInstructions: messages
       .filter((message) => message.role === 'system')

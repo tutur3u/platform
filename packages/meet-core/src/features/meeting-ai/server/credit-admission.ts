@@ -115,7 +115,8 @@ export async function admitMeetCredits(
         userId,
         provider: 'google',
       },
-      { ...context, requireBrokerResolution: true }
+      'required',
+      context
     );
     if (!resolved.ok) {
       throw new MeetAiError(

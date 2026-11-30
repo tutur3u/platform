@@ -31,6 +31,16 @@ export function isAbuseGuardWorkerService(
   );
 }
 
+/** Reads the broker for a Web request without treating an unreadable binding as absent. */
+export function resolveWebAiProviderBroker(): unknown {
+  if (!isAbuseGuardWorkerService()) return undefined;
+  try {
+    return getCloudflareContext().env.WORKSPACE_SECRETS ?? null;
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Installs the Worker's ABUSE_GUARD binding, and its WORKSPACE_SECRETS binding
  * (the WebSecrets entrypoint of tuturuuu-workspace-secrets, for credential

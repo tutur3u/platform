@@ -136,6 +136,7 @@ const cases = tiers.flatMap((tier) =>
 
 async function captureMiraStreamOptions(body: Record<string, unknown> = {}) {
   const handler = createPOST({
+    brokerPolicy: 'legacy-env',
     resolveAuth: async () => ({
       ok: true,
       supabase: {} as never,

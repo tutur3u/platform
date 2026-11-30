@@ -70,6 +70,7 @@ describe('subscription chat billing boundary', () => {
       toUIMessageStreamResponse: () => new Response('stream'),
     });
     const handler = createPOST({
+      brokerPolicy: 'legacy-env',
       serverSystemInstructions: 'Trusted server instruction',
       subscription: { resolveModel, onError: () => 'Subscription unavailable' },
       resolveAuth: async () => ({
@@ -117,6 +118,7 @@ describe('subscription chat billing boundary', () => {
   });
   it('fails closed when the selected connection is unavailable', async () => {
     const handler = createPOST({
+      brokerPolicy: 'legacy-env',
       subscription: {
         resolveModel: async () => {
           throw new Error('Unavailable');
@@ -153,6 +155,7 @@ describe('subscription chat billing boundary', () => {
     async (selectedModel) => {
       const resolveAuth = vi.fn();
       const response = await createPOST({
+        brokerPolicy: 'legacy-env',
         serverAPIKeyFallback: true,
         resolveAuth,
       })(
@@ -188,7 +191,7 @@ describe('chat request role validation', () => {
     async (role) => {
       vi.clearAllMocks();
       const resolveAuth = vi.fn();
-      const handler = createPOST({ resolveAuth });
+      const handler = createPOST({ brokerPolicy: 'legacy-env', resolveAuth });
       const response = await handler(
         new Request('http://localhost/api/ai/chat', {
           method: 'POST',

@@ -175,6 +175,7 @@ async function turn(
   f.memory.mockResolvedValue(model);
 
   const post = createPOST({
+    brokerPolicy: 'legacy-env',
     resolveAuth: async () =>
       ({ ok: true, supabase: {}, user: { id: USER_ID } }) as never,
   });

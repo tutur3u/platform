@@ -29,6 +29,7 @@ describe('Rewise AI route wrapper workspace requirements', () => {
     await import('./summary/route');
 
     expect(mocks.createStreamPost).toHaveBeenCalledWith({
+      brokerPolicy: 'legacy-env',
       requireWorkspaceId: true,
       resolveAuth: mocks.resolveRewiseAiRouteAuth,
       serverAPIKeyFallback: true,

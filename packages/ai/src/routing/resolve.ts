@@ -42,11 +42,12 @@ export interface AiCredentialRequest {
   provider: AiProvider;
 }
 
+export type AiProviderBrokerPolicy = 'required' | 'legacy-env';
+
 export interface ResolverDeps {
-  broker?: AiProviderBrokerBinding | null;
+  broker?: unknown;
   environmentKey?: (provider: AiProvider) => string | undefined;
   now?: () => number;
-  requireBrokerResolution?: boolean;
 }
 
 /** Placeholder SDK key for brokered requests; the broker replaces auth headers. */
@@ -162,8 +163,21 @@ async function readResolution(
   return result.resolution;
 }
 
+function isBrokerBinding(binding: unknown): binding is AiProviderBrokerBinding {
+  const candidate = binding as Partial<AiProviderBrokerBinding> | null;
+  try {
+    return (
+      typeof candidate?.resolveAiProvider === 'function' &&
+      typeof candidate.fetch === 'function'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveAiCredential(
   request: AiCredentialRequest,
+  brokerPolicy: AiProviderBrokerPolicy,
   deps: ResolverDeps = {}
 ): Promise<AiCredentialResult> {
   const { provider, payerWsId, feature } = request;
@@ -186,10 +200,11 @@ export async function resolveAiCredential(
 
   const unconfigured = () =>
     refusal(provider, 'provider_not_configured', 'contact_admin');
-  if (!broker)
-    return deps.requireBrokerResolution
-      ? unconfigured()
-      : (environment() ?? unconfigured());
+  if (!isBrokerBinding(broker)) {
+    return brokerPolicy === 'legacy-env' && broker === null
+      ? (environment() ?? unconfigured())
+      : unconfigured();
+  }
 
   const group = aiFeatureGroup(feature);
   const resolution = await readResolution(
@@ -200,7 +215,7 @@ export async function resolveAiCredential(
     deps.now ?? Date.now
   );
   if (!resolution) {
-    return deps.requireBrokerResolution
+    return brokerPolicy !== 'legacy-env'
       ? unconfigured()
       : refusal(provider, 'provider_unavailable', 'retry');
   }
@@ -234,7 +249,7 @@ export async function resolveAiCredential(
     };
   }
   if (platform?.state === 'unmanaged') return environment() ?? unconfigured();
-  return deps.requireBrokerResolution
+  return brokerPolicy !== 'legacy-env'
     ? unconfigured()
     : refusal(provider, 'provider_unavailable', 'retry');
 }

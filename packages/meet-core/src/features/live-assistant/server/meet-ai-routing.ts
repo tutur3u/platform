@@ -72,6 +72,7 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
     const routed = await runWithAiFallback(
       models.map(({ id }) => ({ provider: 'google', modelId: id })),
       {
+        brokerPolicy: 'required',
         feature: input.feature,
         payerWsId: workspaceId,
         userId,
@@ -84,9 +85,8 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
         resolve:
           input.resolve ??
           ((request) =>
-            resolveAiCredential(request, {
+            resolveAiCredential(request, 'required', {
               ...credentialContext,
-              requireBrokerResolution: true,
               ...(input.environmentKey === undefined
                 ? {}
                 : { environmentKey: () => input.environmentKey }),
