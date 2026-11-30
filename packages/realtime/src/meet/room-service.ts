@@ -1,3 +1,4 @@
+import { retainMiraAnswerReceipts } from './room-mira-attendee';
 import { z } from 'zod';
 import { meetClassFeatures } from './class-features';
 import {
@@ -445,7 +446,8 @@ export function roomService(
       )
     )
       return fail('Assistant request already in progress', 409);
-    if (Object.keys(snapshot.aiRequests ?? {}).length >= 1000)
+    const requests = retainMiraAnswerReceipts(snapshot, Date.now());
+    if (Object.keys(requests).length >= 1000)
       return fail('Room assistant limit reached', 409);
     const original = snapshot.chat?.find(
       (m) =>
@@ -459,7 +461,7 @@ export function roomService(
     const state = {
       ...snapshot,
       aiRequests: {
-        ...snapshot.aiRequests,
+        ...requests,
         [message.messageId]: {
           userId: accountId,
           status: 'pending' as const,

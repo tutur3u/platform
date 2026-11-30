@@ -4,6 +4,12 @@ import {
   meetAiRefusalMessages,
 } from '../../live-assistant/server/refusals';
 import 'server-only';
+import {
+  MeetAiRefusalCode,
+  readMeetAiRefusal,
+  type MeetAiRefusal,
+} from '@tuturuuu/internal-api/meet-ai-refusal';
+import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
@@ -72,6 +78,7 @@ export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'MIRA_ATTENDEE_ENDED',
   'MIRA_ATTENDEE_FORBIDDEN',
   'MIRA_ATTENDEE_MUTED',
+  MeetAiRefusalCode.MiraAttendeeLimitReached,
   'MIRA_ATTENDEE_RATE_LIMITED',
   'MIRA_ATTENDEE_REQUEST_REQUIRED',
   'MIRA_ATTENDEE_STOPPED',
@@ -88,6 +95,11 @@ export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
  * and for routes that map it to their own refusal; never the command body.
  */
 export class MeetRoomServiceError extends MeetCallAccessError {
+  attendeeLimit?: Extract<
+    MeetAiRefusal,
+    { code: 'mira_attendee_limit_reached' }
+  >;
+
   constructor(
     status: number,
     public action: string,
@@ -171,6 +183,7 @@ export async function callRoomService<T>(
   }
 ): Promise<T> {
   const anonymousGuest = 'guest' in access && access.guest === true;
+  const action = roomActionName(command);
   const session = await getMeetCallSession({
     guest: anonymousGuest,
     eventRoom: access.eventRoom,
@@ -202,6 +215,13 @@ export async function callRoomService<T>(
     admission: access.admission,
     avatarUrl: 'avatarUrl' in access ? access.avatarUrl : undefined,
     service: true,
+    ...(!anonymousGuest &&
+    (action === 'ai.reserve' ||
+      action === 'mira.attendee.limits.get' ||
+      action === 'mira.attendee.limits.set') &&
+    isVerifiedTuturuuuStaffSession(access.user)
+      ? { miraAttendeeStaff: true as const }
+      : {}),
     ...(options?.classroomTools ? { classroomTools: true } : {}),
     // A workspace admin in someone else's meeting acts as co-host.
     ...(options?.coHost ? { coHost: true } : {}),
@@ -217,7 +237,6 @@ export async function callRoomService<T>(
   // repeated once; an unreachable room is reported as retryable, never as a
   // generic 500.
   const attempts = options?.retryRead ? 2 : 1;
-  const action = roomActionName(command);
   let response: Response | undefined;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const last = attempt === attempts;
@@ -255,18 +274,14 @@ export async function callRoomService<T>(
   }
   if (!response?.ok) {
     // Only an allowlisted room refusal code passes through, never its message.
-    const code =
+    const body =
       response && response.status < 500
-        ? await response
-            .json()
-            .then((body: { code?: unknown }) =>
-              typeof body?.code === 'string' &&
-              ROOM_REFUSAL_CODES.has(body.code)
-                ? body.code
-                : undefined
-            )
-            .catch(() => undefined)
+        ? await response.json().catch(() => undefined)
         : (await response?.body?.cancel().catch(() => undefined), undefined);
+    const code =
+      typeof body?.code === 'string' && ROOM_REFUSAL_CODES.has(body.code)
+        ? body.code
+        : undefined;
     const status = response?.status ?? 503;
     if (status >= 500)
       console.error('Meet room service failed', { action, status });
@@ -281,6 +296,9 @@ export async function callRoomService<T>(
       code,
       retryAfter ?? (options?.retryRead && status >= 500 ? 1 : undefined)
     );
+    const detail = readMeetAiRefusal(body);
+    if (detail?.code === MeetAiRefusalCode.MiraAttendeeLimitReached)
+      failure.attendeeLimit = detail;
     throw status >= 500 ? markFailureLogged(failure) : failure;
   }
   return response.json() as Promise<T>;
@@ -353,8 +371,13 @@ export async function meetCallRoomRoute(
               message: 'Room action is unavailable',
             }
           : undefined;
+    const attendeeLimit =
+      options?.aiRefusals && error instanceof MeetRoomServiceError
+        ? error.attendeeLimit
+        : undefined;
     const aiRefusal =
-      options?.aiRefusals &&
+      attendeeLimit ??
+      (options?.aiRefusals &&
       status !== 400 &&
       status !== 413 &&
       canDescribeMeetAiRefusal(accessError?.code)
@@ -372,11 +395,14 @@ export async function meetCallRoomRoute(
                 : undefined,
             terminalReceipt: accessError?.retryWithNewRequestId,
           })
-        : undefined;
+        : undefined);
     return Response.json(
       {
         code: accessError?.code ?? aiRefusal?.code ?? refusal?.code,
         ...(aiRefusal ? { refusal: aiRefusal } : {}),
+        ...(attendeeLimit
+          ? { limit: attendeeLimit.limit, canRaise: attendeeLimit.canRaise }
+          : {}),
         error: aiRefusal
           ? meetAiRefusalMessages[aiRefusal.code]
           : (accessError?.message ?? refusal?.message ?? 'Room action failed'),

@@ -3,6 +3,13 @@ import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import { isMeetRoomAdmin, meetRoomAdminKey } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
+import {
+  MIRA_ATTENDEE_RATE_WINDOW_MS,
+  miraAttendeeLimitsInput,
+  type MiraAttendeeLimitsSettings,
+  resolveMiraAttendeeLimits,
+} from './room-mira-attendee-limits';
+
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 
 export const miraAttendeeCommand = z.discriminatedUnion('action', [
@@ -19,13 +26,20 @@ export type MiraAttendee = {
 };
 
 const ANSWER_WINDOW_MS = 120_000;
-const RATE_WINDOW_MS = 60_000;
-const MAX_ASKER_STARTS_PER_WINDOW = 2;
+const limitsAction = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('mira.attendee.limits.get') }),
+  z.strictObject({
+    action: z.literal('mira.attendee.limits.set'),
+    settings: miraAttendeeLimitsInput,
+  }),
+]);
 
 export type MiraAttendeeState = {
   revision: number;
   attendee: MiraAttendee | null;
   starts: number[];
+  totalStarts?: number;
+  limitsSettings?: MiraAttendeeLimitsSettings;
 };
 
 export function stopMiraAttendee(state: MeetRoomSnapshot) {
@@ -58,26 +72,62 @@ export function applyMiraAttendee(
   });
   const command = miraAttendeeCommand.safeParse(input);
   const current = state.miraAttendee;
-  if (command.success) {
+  const trustedActor = token.scopes.includes('meet:server');
+  const accountId = meetRoomAdminKey(token);
+  const canManage = () =>
+    trustedActor &&
+    !token.guest &&
+    token.participantKind !== 'guest' &&
+    isMeetRoomAdmin({
+      role: state.lifecycle?.ownerAccountId === accountId ? 'host' : 'speaker',
+      roomAdmin: state.roomAdmins?.includes(accountId),
+    }) &&
+    Object.values(state.presence).some(
+      (person) =>
+        !person.guest &&
+        !person.external &&
+        meetRoomAdminKey(person) === accountId
+    );
+  const settings = current?.limitsSettings ?? resolveMiraAttendeeLimits();
+  const staff = token.miraAttendeeStaff === true;
+  const limitsCommand = limitsAction.safeParse(input);
+  if (limitsCommand.success) {
     if (!enabled) return fail(403, 'MIRA_DEPLOYMENT_DISABLED');
-    const accountId = meetRoomAdminKey(token);
+    const admin = canManage();
+    const admitted = Object.values(state.presence).some(
+      (person) => meetRoomAdminKey(person) === accountId
+    );
+    if (!trustedActor || !admitted) return fail(403, 'MIRA_ATTENDEE_FORBIDDEN');
+    const view = (values: MiraAttendeeLimitsSettings) => ({
+      ...values,
+      canRaise: admin && (values.preset !== 'event_staff' || staff),
+      canUseStaffTier: admin && staff,
+    });
+    if (limitsCommand.data.action === 'mira.attendee.limits.get')
+      return { state, body: view(settings) };
+    if (state.ended) return fail(409, 'MIRA_ATTENDEE_ENDED');
     if (
-      !token.scopes.includes('meet:server') ||
-      token.guest ||
-      token.participantKind === 'guest' ||
-      !isMeetRoomAdmin({
-        role:
-          state.lifecycle?.ownerAccountId === accountId ? 'host' : 'speaker',
-        roomAdmin: state.roomAdmins?.includes(accountId),
-      }) ||
-      !Object.values(state.presence).some(
-        (person) =>
-          !person.guest &&
-          !person.external &&
-          meetRoomAdminKey(person) === accountId
-      )
+      !admin ||
+      (limitsCommand.data.settings.preset === 'event_staff' && !staff)
     )
       return fail(403, 'MIRA_ATTENDEE_FORBIDDEN');
+    const limitsSettings = resolveMiraAttendeeLimits(
+      limitsCommand.data.settings
+    );
+    return {
+      state: {
+        ...state,
+        miraAttendee: {
+          ...(current ?? { attendee: null, revision: 0, starts: [] }),
+          limitsSettings,
+        },
+      },
+      body: view(limitsSettings),
+    };
+  }
+  if (command.success) {
+    if (!enabled) return fail(403, 'MIRA_DEPLOYMENT_DISABLED');
+    if (!canManage()) return fail(403, 'MIRA_ATTENDEE_FORBIDDEN');
     if (state.ended) return fail(409, 'MIRA_ATTENDEE_ENDED');
     const previous = current?.attendee ?? null;
     const action = command.data;
@@ -99,6 +149,7 @@ export function applyMiraAttendee(
     const updated = {
       ...state,
       miraAttendee: {
+        ...current,
         attendee,
         revision: (current?.revision ?? 0) + 1,
         starts: current?.starts ?? [],
@@ -144,8 +195,25 @@ export function applyMiraAttendee(
     return fail(403, 'MIRA_DEPLOYMENT_DISABLED');
   if (!current?.attendee) return fail(409, 'MIRA_ATTENDEE_ABSENT');
   if (current.attendee.muted) return fail(409, 'MIRA_ATTENDEE_MUTED');
-  if (current.starts.length >= 30) return fail(429, 'MIRA_ATTENDEE_BUDGET');
-  const accountId = meetRoomAdminKey(token);
+  const totalStarts = current.totalStarts ?? current.starts.length;
+  const recentStarts = current.starts.filter(
+    (start) => now - start < MIRA_ATTENDEE_RATE_WINDOW_MS
+  );
+  const limitReached = (
+    limit: 'per_person' | 'per_minute' | 'per_meeting'
+  ): RoomServiceResult => ({
+    state,
+    status: 429,
+    body: {
+      error: 'Mira attendee limit reached',
+      code: 'mira_attendee_limit_reached',
+      limit,
+      canRaise: canManage() && (settings.preset !== 'event_staff' || staff),
+    },
+  });
+  const { perPerson, perMinute, perMeeting } = settings.limits;
+  if (perMeeting !== null && totalStarts >= perMeeting)
+    return limitReached('per_meeting');
   const attendeeRequests = Object.values(state.aiRequests ?? {}).filter(
     (pending) => pending.miraAttendeeRevision !== undefined
   );
@@ -153,12 +221,13 @@ export function applyMiraAttendee(
     (pending) =>
       pending.userId === accountId &&
       pending.startedAt !== undefined &&
-      now - pending.startedAt < RATE_WINDOW_MS
+      now - pending.startedAt < MIRA_ATTENDEE_RATE_WINDOW_MS
   );
+  if (perMinute !== null && recentStarts.length >= perMinute)
+    return limitReached('per_minute');
+  if (perPerson !== null && recentAskerStarts.length >= perPerson)
+    return limitReached('per_person');
   if (
-    recentAskerStarts.length >= MAX_ASKER_STARTS_PER_WINDOW ||
-    current.starts.filter((start) => now - start < RATE_WINDOW_MS).length >=
-      4 ||
     attendeeRequests.some(
       (pending) =>
         pending.status === 'pending' &&
@@ -176,7 +245,11 @@ export function applyMiraAttendee(
     ...result,
     state: {
       ...result.state,
-      miraAttendee: { ...current, starts: [...current.starts, now] },
+      miraAttendee: {
+        ...current,
+        starts: [...recentStarts, now],
+        totalStarts: totalStarts + 1,
+      },
       aiRequests: {
         ...result.state.aiRequests,
         [request.messageId]: {
@@ -207,5 +280,20 @@ export function miraRoomTurnCurrent(
     !current.attendee.muted &&
     request.startedAt !== undefined &&
     now - request.startedAt < ANSWER_WINDOW_MS
+  );
+}
+
+export function retainMiraAnswerReceipts(state: RoomServiceState, now: number) {
+  const requests = state.aiRequests ?? {};
+  if (Object.keys(requests).length < 1_000) return requests;
+  const liveMessages = new Set(state.chat?.map(({ id }) => id));
+  return Object.fromEntries(
+    Object.entries(requests).filter(
+      ([id, request]) =>
+        request.miraAttendeeRevision === undefined ||
+        request.status === 'pending' ||
+        liveMessages.has(id) ||
+        now - (request.startedAt ?? now) < MIRA_ATTENDEE_RATE_WINDOW_MS
+    )
   );
 }

@@ -34,6 +34,18 @@ describe('Meet AI refusal transport', () => {
     expect(error.meetAiRefusal).toEqual({ code });
   });
 
+  it('carries the exact attendee limit and the room authority to raise it', async () => {
+    const refusal = {
+      code: 'mira_attendee_limit_reached',
+      limit: 'per_person',
+      canRaise: false,
+    };
+    const error = await parseInternalApiError(
+      Response.json({ code: refusal.code, refusal }, { status: 429 })
+    );
+    expect(error.meetAiRefusal).toEqual(refusal);
+  });
+
   it('removes an untrusted destination and suppresses mismatched error metadata', async () => {
     const refusal = {
       code: 'out_of_credits',

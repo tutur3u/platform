@@ -137,17 +137,24 @@ it('charges admission against durable room limits and fences stopped revisions',
         userId: '7b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
       };
       expect(reserve(index, 0, reconnectedHost).body).toMatchObject({
-        code: 'MIRA_ATTENDEE_RATE_LIMITED',
+        code: 'mira_attendee_limit_reached',
+        limit: 'per_person',
+        canRaise: true,
       });
     }
-    if (index === 4) expect(reserve(index).status).toBe(429);
+    if (index === 4)
+      expect(reserve(index).body).toMatchObject({
+        code: 'mira_attendee_limit_reached',
+        limit: 'per_minute',
+      });
     expect(
       reserve(index, Math.floor(index / 4) * 60_000).status
     ).toBeUndefined();
     finish(index);
   }
   expect(reserve(30, 600_000).body).toMatchObject({
-    code: 'MIRA_ATTENDEE_BUDGET',
+    code: 'mira_attendee_limit_reached',
+    limit: 'per_meeting',
   });
 });
 
@@ -189,4 +196,50 @@ it('announces the attendee on reconnect only when the flag is enabled', () => {
       attendee: expect.objectContaining({ kind: 'ai_agent', muted: false }),
     },
   ]);
+});
+
+it('lets room admins configure standard limits and only verified staff set unlimited limits', () => {
+  const state = initial();
+  const set = (actor: typeof attendee, settings: unknown) =>
+    applyMiraAttendee(
+      state,
+      actor,
+      { action: 'mira.attendee.limits.set', settings },
+      true,
+      () => ({ state, body: {}, status: 400 })
+    );
+  const custom = {
+    preset: 'custom',
+    limits: { perPerson: 8, perMinute: 16, perMeeting: 300 },
+  };
+  expect(set(attendee, custom).status).toBe(403);
+  expect(set({ ...attendee, miraAttendeeStaff: true }, custom).status).toBe(
+    403
+  );
+  expect(set(host, custom).body).toMatchObject({
+    ...custom,
+    canRaise: true,
+    canUseStaffTier: false,
+  });
+  const staff = {
+    preset: 'event_staff',
+    limits: { perPerson: null, perMinute: null, perMeeting: null },
+  };
+  expect(set(host, staff).status).toBe(403);
+  const configured = set({ ...host, miraAttendeeStaff: true }, staff);
+  expect(configured.body).toMatchObject({ ...staff, canUseStaffTier: true });
+  const memberView = applyMiraAttendee(
+    configured.state,
+    attendee,
+    { action: 'mira.attendee.limits.get' },
+    true,
+    () => {
+      throw new Error('Unexpected fallthrough');
+    }
+  );
+  expect(memberView.body).toMatchObject({
+    ...staff,
+    canRaise: false,
+    canUseStaffTier: false,
+  });
 });

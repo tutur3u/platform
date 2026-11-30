@@ -118,6 +118,7 @@ export const meetRealtimeTokenPayloadSchema = z.object({
   guest: z.literal(true).optional(),
   /** Issued only to a meeting creator with a current verified staff identity. */
   eventHost: z.literal(true).optional(),
+  miraAttendeeStaff: z.literal(true).optional(),
   /** Issued only to a verified Tuturuuu staff session for staff-gated trials. */
   sameRoomAudioStaff: z.literal(true).optional(),
   eventRoom: z

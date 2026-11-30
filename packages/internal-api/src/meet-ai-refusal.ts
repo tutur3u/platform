@@ -12,6 +12,7 @@ export const MeetAiRefusalCode = {
   RateLimited: 'rate_limited',
   DailyCreditLimit: 'daily_credit_limit',
   RoomBudgetReached: 'room_budget_reached',
+  MiraAttendeeLimitReached: 'mira_attendee_limit_reached',
   MiraAttendeeAbsent: 'mira_attendee_absent',
   MiraAttendeeMuted: 'mira_attendee_muted',
   MiraAttendeeStopped: 'mira_attendee_stopped',
@@ -32,6 +33,11 @@ type WorkspaceOptInCode =
   | typeof MeetAiRefusalCode.ModelNotOnPlan;
 
 export type MeetAiRefusal =
+  | {
+      code: typeof MeetAiRefusalCode.MiraAttendeeLimitReached;
+      limit: 'per_person' | 'per_minute' | 'per_meeting';
+      canRaise: boolean;
+    }
   | { code: WorkspaceOptInCode; viewerIsOwner: false }
   | { code: WorkspaceOptInCode; viewerIsOwner: true; enablePath: string }
   | {
@@ -46,7 +52,9 @@ export type MeetAiRefusal =
   | {
       code: Exclude<
         MeetAiRefusalCode,
-        WorkspaceOptInCode | typeof MeetAiRefusalCode.OutOfCredits
+        | WorkspaceOptInCode
+        | typeof MeetAiRefusalCode.OutOfCredits
+        | typeof MeetAiRefusalCode.MiraAttendeeLimitReached
       >;
       retryWithNewRequestId?: true;
     };
@@ -72,6 +80,15 @@ export function readMeetAiRefusal(value: unknown): MeetAiRefusal | undefined {
   )
     return undefined;
   const code = value.code as MeetAiRefusal['code'];
+  if (code === MeetAiRefusalCode.MiraAttendeeLimitReached)
+    return 'limit' in value &&
+      (value.limit === 'per_person' ||
+        value.limit === 'per_minute' ||
+        value.limit === 'per_meeting') &&
+      'canRaise' in value &&
+      typeof value.canRaise === 'boolean'
+      ? { code, limit: value.limit, canRaise: value.canRaise }
+      : undefined;
   if (
     code === MeetAiRefusalCode.OwnerMustEnable ||
     code === MeetAiRefusalCode.TermsRequired ||

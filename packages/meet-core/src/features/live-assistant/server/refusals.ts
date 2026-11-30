@@ -8,7 +8,12 @@ import { z } from 'zod';
 import { encodeRoomCode } from '../../call/lib/room-code';
 import { readMiraWorkspaceOwnerId } from './mira-attestation';
 
-const legacyCodes: Readonly<Record<string, MeetAiRefusal['code']>> = {
+const legacyCodes: Readonly<
+  Record<
+    string,
+    Exclude<MeetAiRefusal['code'], typeof Code.MiraAttendeeLimitReached>
+  >
+> = {
   MIRA_DEPLOYMENT_DISABLED: Code.OperatorDisabled,
   MIRA_DEPLOYMENT_UNAVAILABLE: Code.OperatorDisabled,
   MIRA_DRAFT_UNAVAILABLE: Code.OperatorDisabled,
@@ -98,6 +103,7 @@ export const meetAiRefusalMessages: Readonly<
   rate_limited: 'Meet AI is rate limited. Try again later.',
   daily_credit_limit: 'The workspace has reached its daily AI credit limit.',
   room_budget_reached: 'Mira reached the answer limit for this meeting.',
+  mira_attendee_limit_reached: 'Mira reached a room answer limit.',
   mira_attendee_absent: 'Mira is outside the meeting.',
   mira_attendee_muted: 'A room admin has muted Mira.',
   mira_attendee_stopped: 'Mira stopped this answer.',

@@ -87,6 +87,7 @@ export async function getMeetCallSession({
   excludeAnalytics,
   excludeBilling,
   eventHost,
+  miraAttendeeStaff,
   sameRoomAudioStaff,
   eventRoom,
   coHost = false,
@@ -118,6 +119,7 @@ export async function getMeetCallSession({
   excludeAnalytics?: true;
   excludeBilling?: true;
   eventHost?: true;
+  miraAttendeeStaff?: true;
   /** Issued only after live verified Tuturuuu staff Auth check. */
   sameRoomAudioStaff?: true;
   eventRoom?: EventRoomRow | null;
@@ -174,6 +176,7 @@ export async function getMeetCallSession({
     ...(excludeAnalytics ? { excludeAnalytics } : {}),
     ...(excludeBilling ? { excludeBilling } : {}),
     ...(sameRoomAudioStaff ? { sameRoomAudioStaff } : {}),
+    ...(service && miraAttendeeStaff ? { miraAttendeeStaff } : {}),
     ...(role === 'host' && eventHost && !eventRoom ? { eventHost } : {}),
     ...(eventRoom ? { eventRoom: eventRoomTokenPolicy(eventRoom) } : {}),
     ...(participantKind ? { participantKind } : {}),

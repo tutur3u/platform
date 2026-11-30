@@ -350,6 +350,12 @@ export const meetEndpoints: Endpoint[] = [
             meetingId: routeParam(params, 'meetingId'),
           }),
         }),
+      PATCH: async (request, params) =>
+        (await apiMiraRoom()).PATCH(request, {
+          params: Promise.resolve({
+            meetingId: routeParam(params, 'meetingId'),
+          }),
+        }),
     },
   },
   {

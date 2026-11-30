@@ -377,3 +377,29 @@ it.each([{ action: 'mira.invite' }, { messageId: 'legacy-question' }])(
     expect(f.bill).not.toHaveBeenCalled();
   }
 );
+
+it('checks hosting workspace credits before admitting an attendee turn', async () => {
+  vi.stubEnv('MEET_UX_V2', 'false');
+  f.env.mockResolvedValue({
+    MEET_MIRA_ATTENDEE_ENABLED: 'true',
+    MEET_AI_DISABLED: 'false',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
+  });
+  f.room.mockResolvedValue({ ready: true });
+  f.model.mockResolvedValue({ id: 'google/test' });
+  f.credits.mockResolvedValue({ allowed: false, remainingCredits: 0 });
+  const response = await assistantPost(
+    new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ attendee: true, messageId: 'question' }),
+    }),
+    { params: Promise.resolve({ meetingId: 'meeting' }) }
+  );
+  expect(response.status).toBe(403);
+  await expect(response.json()).resolves.toMatchObject({
+    code: 'MIRA_CREDITS_UNAVAILABLE',
+  });
+  expect(f.room).toHaveBeenCalledTimes(1);
+  expect(f.room).toHaveBeenCalledWith(access, { action: 'mira.room.read' });
+  expect(f.bill).not.toHaveBeenCalled();
+});

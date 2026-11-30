@@ -445,3 +445,8 @@ export {
 export { applyRoomAdminCommand } from './room-admin-command';
 
 export { type MiraAttendee, miraAttendeeCommand } from './room-mira-attendee';
+
+export {
+  miraAttendeeLimitsInput,
+  type MiraAttendeeLimitsSettings,
+} from './room-mira-attendee-limits';

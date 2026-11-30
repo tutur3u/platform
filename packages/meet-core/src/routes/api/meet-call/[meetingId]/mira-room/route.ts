@@ -2,9 +2,12 @@ import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-
 import {
   callRoomService,
   guestPollRoomRoute,
+  meetCallRoomRoute,
+  roomRoute,
   type MeetCallRouteAccess,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import {
+  miraAttendeeLimitsInput,
   MIRA_ROOM_CAPABILITIES,
   MIRA_ROOM_NOTICE_VERSION,
   type MiraRoomView,
@@ -12,6 +15,7 @@ import {
 import { getTranslations } from 'next-intl/server';
 import { connection } from 'next/server';
 import { z } from 'zod';
+import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
 import { MEETING_APP } from '../../../../../runtime';
 import { miraConfirmationLocale } from '../../../../../features/live-assistant/account-confirmation';
 import { hashMiraNotice } from '../../../../../features/live-assistant/mira-notice-hash';
@@ -160,6 +164,11 @@ export async function GET(
 ) {
   await connection();
   const { meetingId } = await params;
+  if (new URL(request.url).searchParams.get('settings') === 'attendee-limits')
+    return meetCallRoomRoute(request, meetingId, true, async (access) => {
+      await requireAttendeeLimitsEnabled();
+      return callRoomService(access, { action: 'mira.attendee.limits.get' });
+    });
   return guestPollRoomRoute(request, meetingId, async (access) => {
     if (!(await readRoomMiraAvailability(access))) return { available: false };
     try {
@@ -189,6 +198,42 @@ export async function GET(
       };
     }
   });
+}
+
+async function requireAttendeeLimitsEnabled() {
+  const env = (await meetAiGateEnv()) as
+    | { MEET_MIRA_ATTENDEE_ENABLED?: string }
+    | undefined;
+  if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
+    throw new MeetCallAccessError(
+      403,
+      'Mira attendee is unavailable',
+      'MIRA_DEPLOYMENT_DISABLED'
+    );
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ meetingId: string }> }
+) {
+  const { meetingId } = await params;
+  return roomRoute(
+    request,
+    meetingId,
+    async (access) => {
+      await requireAttendeeLimitsEnabled();
+      const input = miraAttendeeLimitsInput.safeParse(
+        await request.json().catch(() => null)
+      );
+      if (!input.success)
+        throw new MeetCallAccessError(400, 'Invalid attendee limits');
+      return callRoomService(access, {
+        action: 'mira.attendee.limits.set',
+        settings: input.data,
+      });
+    },
+    { aiRefusals: true }
+  );
 }
 
 export async function POST(
