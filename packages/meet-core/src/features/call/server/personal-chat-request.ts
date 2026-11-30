@@ -2,6 +2,7 @@ import 'server-only';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetCallAccessError } from '../lib/call-access';
 import { answerPersonalMeetChat } from './personal-assistant';
+import { isPrivateChatBillingFailureSettled } from './private-chat-billing-receipt';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
 const terminalGenerationFailures = new Set([
@@ -42,6 +43,11 @@ export async function requestPersonalMeetChat(
   const fingerprint = Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, '0')
   ).join('');
+  const finishFailed = () =>
+    callRoomService<{ ok?: boolean }>(access, {
+      action: 'personal.finish',
+      id: input.requestId,
+    }).catch(() => undefined);
   const receipt = await callRoomService<{ started?: boolean; text?: string }>(
     access,
     {
@@ -50,7 +56,28 @@ export async function requestPersonalMeetChat(
       startedAt: input.startedAt,
       fingerprint,
     }
-  );
+  ).catch(async (cause: unknown) => {
+    if (
+      cause instanceof MeetCallAccessError &&
+      cause.code === 'MIRA_PRIVATE_REQUEST_PENDING' &&
+      (await isPrivateChatBillingFailureSettled({
+        userId: access.user.id,
+        meetingId: access.meeting.id,
+        workspaceId: access.meeting.ws_id,
+        requestId: input.requestId,
+      }).catch(() => false)) &&
+      (await finishFailed())?.ok
+    ) {
+      const refusal = new MeetCallAccessError(
+        503,
+        'Private Mira could not complete this turn',
+        'MIRA_PRIVATE_REQUEST_FAILED'
+      );
+      refusal.retryWithNewRequestId = true;
+      throw refusal;
+    }
+    throw cause;
+  });
   if (typeof receipt.text === 'string') return { text: receipt.text };
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
@@ -74,15 +101,12 @@ export async function requestPersonalMeetChat(
       }).catch(() => undefined);
     } else if (
       error instanceof MeetCallAccessError &&
-      error.code &&
-      terminalGenerationFailures.has(error.code)
+      (error.aiBillingSettled ||
+        (error.code && terminalGenerationFailures.has(error.code)))
     ) {
       // The next attempt can use a new ID only after the room reports a
       // terminal receipt. An uncertain write keeps the original receipt ID.
-      const finished = await callRoomService<{ ok?: boolean }>(access, {
-        action: 'personal.finish',
-        id: input.requestId,
-      }).catch(() => undefined);
+      const finished = await finishFailed();
       if (finished?.ok) error.retryWithNewRequestId = true;
     }
     throw error;

@@ -92,7 +92,7 @@ beforeEach(() => {
   f.price.mockResolvedValue({ billedCredits: 30, providerCostUsd: 0.003 });
   f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
 });
-it('charges only the requester through AI Hub and never publishes private context', async () => {
+it('charges the host workspace through AI Hub and never publishes private context', async () => {
   expect(await answerPersonalMeetChat(requester, input)).toEqual({
     text: 'Private reply',
   });
@@ -200,9 +200,21 @@ it('captures the reserved hold once for unknown usage and withholds the output',
     searchCount: 0,
     usage: { available: false },
   });
-  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
+  const requestId = crypto.randomUUID();
+  await expect(
+    answerPersonalMeetChat(requester, { ...input, requestId })
+  ).rejects.toMatchObject({
     status: 503,
+    code: 'MIRA_PRIVATE_BILLING_FAILED',
+    aiBillingSettled: true,
   });
+  const billingRequestId = `meet-private:${meeting.id}:${requester.userId}:${requestId}`;
+  expect(f.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      requestId: billingRequestId,
+      idempotencyKey: billingRequestId,
+    })
+  );
   expect(f.settle).toHaveBeenCalledOnce();
   expect(f.settle).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -212,6 +224,42 @@ it('captures the reserved hold once for unknown usage and withholds the output',
   );
   expect(f.settle.mock.calls[0]![0].actualCredits).toBeGreaterThan(0);
 });
+it('settles the same hold in the finalizer when pricing is unavailable', async () => {
+  f.price
+    .mockResolvedValueOnce({ billedCredits: 30, providerCostUsd: 0.003 })
+    .mockResolvedValueOnce({ billedCredits: 30, providerCostUsd: 0.003 })
+    .mockRejectedValue(new Error('pricing offline'));
+  await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
+    status: 503,
+    code: 'MIRA_PRIVATE_BILLING_FAILED',
+    aiBillingSettled: true,
+  });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: 'run',
+      status: 'failed',
+      actualCredits: f.begin.mock.calls[0]![0].reservedCredits,
+    })
+  );
+});
+
+it('fences fresh retries when failed-run settlement stays uncertain', async () => {
+  f.answer.mockRejectedValueOnce(new Error('provider unavailable'));
+  f.settle.mockRejectedValue(new Error('settlement offline'));
+  const result = await answerPersonalMeetChat(requester, input).catch(
+    (error) => error
+  );
+  expect(result).toMatchObject({
+    status: 503,
+    code: 'MIRA_PRIVATE_SETTLEMENT_PENDING',
+  });
+  expect(result).not.toHaveProperty('aiBillingSettled');
+  expect(f.answer).toHaveBeenCalledOnce();
+  expect(f.settle).toHaveBeenCalledTimes(3);
+  for (const [attempt] of f.settle.mock.calls)
+    expect(attempt).toEqual(f.settle.mock.calls[0]![0]);
+});
+
 it.each([
   ['stop', 502, 'MIRA_PRIVATE_PROVIDER_FAILED'],
   ['length', 422, 'MIRA_PRIVATE_OUTPUT_LIMIT'],

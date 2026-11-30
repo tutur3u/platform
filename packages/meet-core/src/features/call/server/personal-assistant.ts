@@ -11,12 +11,14 @@ import { meetingProviderTransport } from '../../meeting-ai/server/provider-trans
 import { MeetCallAccessError } from '../lib/call-access';
 import { billMeetChat, withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
+import { privateChatBillingRequestId } from './private-chat-billing-receipt';
 import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 
 /** No room-service call or shared history: output is returned only to this requester. */
 export async function answerPersonalMeetChat(
   actor: { userId: string; meeting: { id: string; ws_id: string } },
   input: {
+    requestId?: string;
     question: string;
     timezone: string;
     history: Array<{ body: string; assistant: boolean }>;
@@ -96,7 +98,11 @@ export async function answerPersonalMeetChat(
       maxOutputTokens: cap,
       inputBudget,
       remainingCredits: allowance.remainingCredits,
-      requestId: crypto.randomUUID(),
+      requestId: privateChatBillingRequestId(
+        meeting.id,
+        userId,
+        input.requestId ?? crypto.randomUUID()
+      ),
       meetingId: meeting.id,
       privateChat: true,
       allowSearch: !privateProvider && MEETING_APP !== 'parley',

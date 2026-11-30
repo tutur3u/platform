@@ -22,14 +22,15 @@ export type MeetAiRefusalCode =
 
 type WorkspaceOptInCode =
   | typeof MeetAiRefusalCode.OwnerMustEnable
-  | typeof MeetAiRefusalCode.TermsRequired;
+  | typeof MeetAiRefusalCode.TermsRequired
+  | typeof MeetAiRefusalCode.ModelNotOnPlan;
 
 export type MeetAiRefusal =
   | { code: WorkspaceOptInCode; viewerIsOwner: false }
   | { code: WorkspaceOptInCode; viewerIsOwner: true; enablePath: string }
   | {
       code: typeof MeetAiRefusalCode.OutOfCredits;
-      viewerCanManageCredits: false;
+      viewerCanManageCredits?: false;
     }
   | {
       code: typeof MeetAiRefusalCode.OutOfCredits;
@@ -67,7 +68,8 @@ export function readMeetAiRefusal(value: unknown): MeetAiRefusal | undefined {
   const code = value.code as MeetAiRefusal['code'];
   if (
     code === MeetAiRefusalCode.OwnerMustEnable ||
-    code === MeetAiRefusalCode.TermsRequired
+    code === MeetAiRefusalCode.TermsRequired ||
+    code === MeetAiRefusalCode.ModelNotOnPlan
   )
     return 'viewerIsOwner' in value &&
       value.viewerIsOwner === true &&

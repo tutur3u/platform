@@ -90,9 +90,9 @@ cover safe retries.
   one shared presenter keyed by the `MeetAiRefusal` code, so each viewer sees
   a specific line and the one action they can take. Meet AI usage is charged
   to the workspace that hosts the meeting. When its credits run out, only a
-  viewer who manages that workspace's credits sees "Out of credits · Top up"
-  with the host-workspace billing link; everyone else sees that the meeting
-  host's AI credits are used up, with no billing link. The daily credit
+  viewer with permission to manage the workspace subscription sees
+  "Out of credits · Top up" with the host-workspace billing link. Everyone
+  else sees that the meeting host's AI credits are used up. The daily credit
   limit follows the same split, and says when it resets. When the selected
   model is not on the host plan, the owner gets a Pick another model action
   and others neutral text. When Mira is off or

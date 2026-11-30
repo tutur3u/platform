@@ -6,10 +6,12 @@ import {
   calculateAiStudioUsageCost,
   recordAiStudioRunStep,
   settleAiStudioRun,
+  type SettleAiStudioRunInput,
 } from '@tuturuuu/ai/studio/metering';
 import { Effect } from '@tuturuuu/utils/effect';
 import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../lib/call-access';
+import { rememberPrivateChatFailedSettlement } from './private-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
 /** Usage measured from provider responses received before a failure. */
@@ -90,90 +92,116 @@ export async function billMeetChat(
     metadata,
   });
   const started = Date.now();
-  let answer: Answer;
+  const held = Math.max(1, Math.ceil(reservedCredits));
+  let observed: ObservedMeetUsage | undefined;
+  let success:
+    | {
+        answer: Answer;
+        priced: Awaited<ReturnType<typeof calculateAiStudioUsageCost>>;
+      }
+    | undefined;
+  let failure: unknown;
+  const price = (usage: Answer['usage'], searchCount: number) =>
+    calculateAiStudioUsageCost({
+      workspaceId: input.workspaceId,
+      modelId: input.model.id,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      searchCount,
+    });
+  let settlement: SettleAiStudioRunInput;
   try {
-    answer = await generate(allowSearch);
-    // An answer without measurable usage settles once, through the same
-    // unpriced path as any received answer whose usage is unknown.
+    const answer = await generate(allowSearch);
+    observed = answer;
     if (!answer.usage.available)
-      throw withObservedUsage(
-        new MeetCallAccessError(503, 'AI usage accounting is unavailable'),
-        { costUsd: null, searchCount: answer.searchCount, usage: answer.usage }
+      throw new MeetCallAccessError(
+        503,
+        'AI usage accounting is unavailable',
+        'MIRA_PRIVATE_BILLING_FAILED'
       );
+    const priced = await price(answer.usage, answer.searchCount);
+    success = { answer, priced };
   } catch (error) {
-    const observed = observedUsage(error);
+    failure = error;
+    observed ??= observedUsage(error);
+  } finally {
+    // Even a failed cost calculation has to settle the reservation. Known
+    // partial usage is priced when possible. An unpriced provider response
+    // is bounded by the hold, while a refusal before output releases it.
     const usage = observed?.usage;
-    // Provider answers received before the failure are billed: measured
-    // usage when every response carried it, otherwise the reserved hold,
-    // never zero. With no answer received, nothing is billed.
-    const partial =
-      usage?.available === true
-        ? await calculateAiStudioUsageCost({
-            workspaceId: input.workspaceId,
-            modelId: input.model.id,
+    const measured =
+      success?.priced ??
+      (usage?.available === true
+        ? await Promise.resolve()
+            .then(() => price(usage, observed!.searchCount))
+            .catch(() => undefined)
+        : undefined);
+    const actualCredits = measured
+      ? Math.min(measured.billedCredits, held)
+      : observed
+        ? held
+        : 0;
+    settlement = {
+      runId: run.runId,
+      status: success ? 'succeeded' : 'failed',
+      actualCredits,
+      ...(measured && usage?.available
+        ? {
+            providerCostUsd: measured.providerCostUsd,
             inputTokens: usage.inputTokens,
             outputTokens: usage.outputTokens,
-            searchCount: observed!.searchCount,
-          })
-        : undefined;
-    const held = Math.max(1, Math.ceil(reservedCredits));
-    await settleAiStudioRun({
-      runId: run.runId,
-      status: 'failed',
-      actualCredits: !observed
-        ? 0
-        : partial
-          ? Math.min(partial.billedCredits, held)
-          : held,
-      errorClass: 'provider_failed',
-      ...(partial
-        ? {
-            providerCostUsd: partial.providerCostUsd,
-            inputTokens: usage!.inputTokens,
-            outputTokens: usage!.outputTokens,
           }
         : {}),
+      ...(success
+        ? { latencyMs: Date.now() - started }
+        : { errorClass: 'provider_failed' }),
       metadata: {
         ...metadata,
-        usage_source: !observed
-          ? 'unavailable'
-          : partial
-            ? 'observed_partial'
-            : 'unpriced_partial',
+        usage_source: success
+          ? 'provider'
+          : !observed
+            ? 'unavailable'
+            : measured
+              ? 'observed_partial'
+              : 'unpriced_partial',
+        ...(success ? { search_count: success.answer.searchCount } : {}),
       },
+    };
+    await Effect.runPromise(
+      Effect.retry(
+        Effect.tryPromise(() => settleAiStudioRun(settlement)),
+        { times: 2 }
+      )
+    ).catch(async () => {
+      if (input.privateChat)
+        await rememberPrivateChatFailedSettlement(
+          input.requestId,
+          settlement
+        ).catch(() => {
+          console.warn('Private Mira settlement reminder unavailable');
+        });
+      throw new MeetCallAccessError(
+        503,
+        'AI usage settlement is still pending',
+        'MIRA_PRIVATE_SETTLEMENT_PENDING'
+      );
     });
+  }
+
+  if (!success) {
+    if (!(failure instanceof MeetCallAccessError) && !input.privateChat)
+      throw failure;
+    const error =
+      failure instanceof MeetCallAccessError
+        ? failure
+        : new MeetCallAccessError(
+            503,
+            'AI usage could not be accounted for',
+            'MIRA_PRIVATE_BILLING_FAILED'
+          );
+    error.aiBillingSettled = true;
     throw error;
   }
-  const actual = await calculateAiStudioUsageCost({
-    workspaceId: input.workspaceId,
-    modelId: input.model.id,
-    inputTokens: answer.usage.inputTokens,
-    outputTokens: answer.usage.outputTokens,
-    searchCount: answer.searchCount,
-  });
-  await Effect.runPromise(
-    Effect.retry(
-      Effect.tryPromise(() =>
-        settleAiStudioRun({
-          runId: run.runId,
-          status: 'succeeded',
-          actualCredits: actual.billedCredits,
-          providerCostUsd: actual.providerCostUsd,
-          inputTokens: answer.usage.inputTokens,
-          outputTokens: answer.usage.outputTokens,
-          latencyMs: Date.now() - started,
-          metadata: {
-            ...metadata,
-            usage_source: 'provider',
-            search_count: answer.searchCount,
-          },
-        })
-      ),
-      { times: 2 }
-    )
-  ).catch(() => {
-    throw new MeetCallAccessError(503, 'AI quota accounting failed');
-  });
   await recordAiStudioRunStep({
     runId: run.runId,
     sequence: 0,
@@ -181,14 +209,14 @@ export async function billMeetChat(
     name: 'meeting_chat',
     status: 'succeeded',
     modelId: input.model.id,
-    billedCredits: actual.billedCredits,
-    providerCostUsd: actual.providerCostUsd,
-    inputTokens: answer.usage.inputTokens,
-    outputTokens: answer.usage.outputTokens,
+    billedCredits: settlement.actualCredits,
+    providerCostUsd: settlement.providerCostUsd,
+    inputTokens: settlement.inputTokens,
+    outputTokens: settlement.outputTokens,
     latencyMs: Date.now() - started,
     metadata: { app: MEETING_APP, usage_source: 'provider' },
   }).catch(() => {
     console.warn('Meeting AI run step recording pending', { runId: run.runId });
   });
-  return answer;
+  return success.answer;
 }

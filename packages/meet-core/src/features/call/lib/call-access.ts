@@ -18,6 +18,7 @@ import { z } from 'zod';
 
 export class MeetCallAccessError extends Error {
   retryWithNewRequestId?: true;
+  aiBillingSettled?: true;
   constructor(
     public status: number,
     message: string,

@@ -70,7 +70,10 @@ export function personalChatReceipt(
       return result(
         existing.status === 'done'
           ? { text: existing.text }
-          : { error: 'Request already attempted' },
+          : {
+              error: 'Request already attempted',
+              code: 'MIRA_PRIVATE_REQUEST_PENDING',
+            },
         existing.status === 'done' ? undefined : 409
       );
     }

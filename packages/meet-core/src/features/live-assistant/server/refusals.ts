@@ -3,6 +3,7 @@ import {
   MeetAiRefusalCode as Code,
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 import { encodeRoomCode } from '../../call/lib/room-code';
 import { readMiraWorkspaceOwnerId } from './mira-attestation';
@@ -36,6 +37,9 @@ const legacyCodes: Readonly<Record<string, MeetAiRefusal['code']>> = {
   MIRA_PRIVATE_PROVIDER_FAILED: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_CONSENT_UNAVAILABLE: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_REQUEST_FAILED: Code.TemporaryErrorRetry,
+  MIRA_PRIVATE_REQUEST_PENDING: Code.TemporaryErrorRetry,
+  MIRA_PRIVATE_BILLING_FAILED: Code.TemporaryErrorRetry,
+  MIRA_PRIVATE_SETTLEMENT_PENDING: Code.TemporaryErrorRetry,
   MIRA_SERVICE_UNAVAILABLE: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_ROOM_UNAVAILABLE: Code.TemporaryErrorRetry,
   MIRA_PROVIDER_UNAVAILABLE: Code.TemporaryErrorRetry,
@@ -125,9 +129,28 @@ export async function meetAiRefusal(input: {
   if (
     code === Code.OwnerMustEnable ||
     code === Code.TermsRequired ||
+    code === Code.ModelNotOnPlan ||
     code === Code.OutOfCredits
   ) {
     const workspaceId = z.uuid().safeParse(viewer?.workspaceId);
+    if (code === Code.OutOfCredits) {
+      if (!viewer || !workspaceId.success) return { code };
+      const canManageCredits = await getPermissions({
+        wsId: workspaceId.data,
+        user: { id: viewer.userId, email: null },
+      })
+        .then(
+          (permissions) =>
+            permissions?.containsPermission('manage_subscription') === true
+        )
+        .catch(() => false);
+      if (!canManageCredits) return { code };
+      return {
+        code,
+        viewerCanManageCredits: true,
+        billingPath: `/${workspaceId.data}/billing`,
+      };
+    }
     const meetingId = z.uuid().safeParse(viewer?.meetingId);
     const viewerIsOwner = Boolean(
       viewer &&
@@ -135,14 +158,6 @@ export async function meetAiRefusal(input: {
       (await readMiraWorkspaceOwnerId(workspaceId.data).catch(() => null)) ===
         viewer.userId
     );
-    if (code === Code.OutOfCredits)
-      return workspaceId.success && (viewerIsOwner || viewer?.isHost)
-        ? {
-            code,
-            viewerCanManageCredits: true,
-            billingPath: `/${workspaceId.data}/billing`,
-          }
-        : { code, viewerCanManageCredits: false };
     return viewerIsOwner && meetingId.success
       ? {
           code,

@@ -1,0 +1,95 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => {
+  const query = {
+    from: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(),
+  };
+  return { query, settle: vi.fn(), schema: vi.fn(() => query) };
+});
+vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({ schema: mocks.schema }),
+}));
+vi.mock('@tuturuuu/ai/studio/metering', () => ({
+  settleAiStudioRun: mocks.settle,
+}));
+
+import {
+  isPrivateChatBillingFailureSettled,
+  privateChatBillingRequestId,
+} from './private-chat-billing-receipt';
+
+const receipt = {
+  meetingId: 'meeting',
+  workspaceId: 'workspace',
+  userId: 'viewer',
+  requestId: 'request',
+};
+
+beforeEach(() => vi.clearAllMocks());
+
+it('replays only a recorded failed settlement for the exact receipt and payer', async () => {
+  mocks.query.maybeSingle.mockResolvedValue({
+    data: {
+      id: 'billing-run',
+      status: 'running',
+      reserved_credits: 20,
+      metadata: {
+        meet_failed_settlement: {
+          actualCredits: 12,
+          inputTokens: 100,
+        },
+      },
+    },
+  });
+  mocks.settle.mockResolvedValue(undefined);
+  await expect(isPrivateChatBillingFailureSettled(receipt)).resolves.toBe(true);
+  expect(mocks.query.eq.mock.calls).toEqual([
+    ['request_id', privateChatBillingRequestId('meeting', 'viewer', 'request')],
+    ['actor_id', 'viewer'],
+    ['ws_id', 'workspace'],
+    ['feature', 'chat'],
+  ]);
+  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
+    runId: 'billing-run',
+    status: 'failed',
+    errorClass: 'provider_failed',
+    actualCredits: 12,
+    inputTokens: 100,
+  });
+});
+
+it.each([
+  ['running', {}],
+  ['reserved', { meet_failed_settlement: { actualCredits: 21 } }],
+  ['succeeded', { meet_failed_settlement: { actualCredits: 0 } }],
+])(
+  'leaves a %s run alone without eligible failure evidence',
+  async (status, metadata) => {
+    mocks.query.maybeSingle.mockResolvedValue({
+      data: { id: 'billing-run', status, reserved_credits: 20, metadata },
+    });
+    await expect(isPrivateChatBillingFailureSettled(receipt)).resolves.toBe(
+      false
+    );
+    expect(mocks.settle).not.toHaveBeenCalled();
+  }
+);
+
+it('keeps a failed settlement uncertain while the ledger is unavailable', async () => {
+  mocks.query.maybeSingle.mockResolvedValue({
+    data: {
+      id: 'billing-run',
+      status: 'reserved',
+      reserved_credits: 20,
+      metadata: { meet_failed_settlement: { actualCredits: 0 } },
+    },
+  });
+  mocks.settle.mockRejectedValue(new Error('ledger unavailable'));
+  await expect(isPrivateChatBillingFailureSettled(receipt)).rejects.toThrow(
+    'ledger unavailable'
+  );
+});
