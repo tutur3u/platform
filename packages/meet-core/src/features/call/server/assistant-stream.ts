@@ -33,6 +33,7 @@ export function streamAssistantResponse(
     };
     signal.addEventListener('abort', abortResponse, { once: true });
     let summary = '';
+    let deliveredText = false;
     const emit = (event: unknown) => {
       if (!signal.aborted)
         controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
@@ -55,6 +56,10 @@ export function streamAssistantResponse(
         if (!opened) return;
         if (event.type === 'reasoning_summary')
           summary = (summary + event.summary).slice(0, 2000);
+        if (event.type === 'token_delta') {
+          deliveredText = true;
+          emit(event);
+        }
         if (event.type === 'tool_step') emit(event);
       },
     })
@@ -65,6 +70,7 @@ export function streamAssistantResponse(
         }
         if (signal.aborted) return;
         const payload: unknown = await response.json();
+        if (!response.ok && deliveredText) emit({ type: 'retract' });
         if (response.ok && summary)
           emit({ type: 'reasoning_summary', summary });
         emit({

@@ -12,6 +12,7 @@ import {
   type MeetGenerationStep,
 } from './chat-generation-usage';
 import type { MeetReplyLanguage } from './chat-language';
+import { createMeetSegmentRelease, isRatedMeetSegment } from './chat-segments';
 import { formatMeetSourceAnswer } from './chat-source-footer';
 import { type MeetAssistantContext, meetAssistantTools } from './chat-tools';
 import type { MeetChatModel } from './chat-usage';
@@ -49,6 +50,7 @@ export async function answerMeetChat(
     onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
+    authorizeSegment?: () => Promise<void>;
     audience?: 'attendee' | 'private';
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;
@@ -334,14 +336,22 @@ async function streamMeetChat(
   options: {
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
+    authorizeSegment?: () => Promise<void>;
   }
 ) {
   const started = performance.now();
   let firstToken = true;
   let emitted = 0;
   let summaryLength = 0;
+  let rated = false;
+  const release =
+    options.authorizeSegment &&
+    createMeetSegmentRelease(options.authorizeSegment, (delta) =>
+      options.onProgress?.({ type: 'token_delta', delta })
+    );
   const response = streamText(settings);
   for await (const part of response.fullStream) {
+    if (part.type === 'raw') rated = isRatedMeetSegment(part.rawValue);
     if (part.type === 'error') throw part.error;
     if (part.type === 'abort') throw new Error('Meeting AI generation aborted');
     if (part.type === 'text-delta') {
@@ -355,7 +365,7 @@ async function streamMeetChat(
       const delta = part.text.slice(0, Math.max(0, 16000 - emitted));
       if (delta) {
         emitted += delta.length;
-        options.onProgress?.({ type: 'token_delta', delta });
+        await release?.(delta, rated);
       }
     }
     if (part.type === 'reasoning-delta') {

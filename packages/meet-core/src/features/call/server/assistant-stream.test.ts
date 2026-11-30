@@ -16,10 +16,10 @@ it('returns the original refusal if admission fails before opening the stream', 
   });
 });
 
-it('withholds private text and reasoning when the terminal decision refuses delivery', async () => {
+it('retracts released text and withholds private reasoning on terminal refusal', async () => {
   const response = await streamAssistantResponse(request(), async (stream) => {
     stream?.open();
-    stream?.emit({ type: 'token_delta', delta: 'Unfiltered text' });
+    stream?.emit({ type: 'token_delta', delta: 'Rated segment' });
     stream?.emit({ type: 'reasoning_summary', summary: 'Private reasoning' });
     return Response.json(
       { code: 'MIRA_PRIVATE_CONTENT_FILTERED' },
@@ -32,6 +32,8 @@ it('withholds private text and reasoning when the terminal decision refuses deli
       .split('\n')
       .map((line) => JSON.parse(line))
   ).toEqual([
+    { type: 'token_delta', delta: 'Rated segment' },
+    { type: 'retract' },
     {
       type: 'refusal',
       status: 422,

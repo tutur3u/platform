@@ -21,6 +21,7 @@ import { requireMeetAiDataConsent } from '../../../../../../features/call/server
 import { readPersonalChatBody } from '../../../../../../features/call/server/personal-chat-body';
 import { readMiraDemoAuthority } from '../../../../../../features/live-assistant/server/demo-authority';
 import {
+  readPrivateMiraChoice,
   requirePrivateMiraChoice,
   requirePrivateMiraChoiceState,
 } from '../../../../../../features/live-assistant/server/private-consent';
@@ -243,12 +244,27 @@ async function answerPrivateMira(
         'MIRA_CONSENT_REQUIRED'
       );
   }
+  async function checkProgressConsent() {
+    const { choice } = await readPrivateMiraChoice(access);
+    if (
+      choice?.choice !== 'continue' ||
+      choice.revision !== consent.revision ||
+      choice.accountId !== access.user.id ||
+      choice.meetingId !== meetingId
+    )
+      throw new MeetCallAccessError(
+        403,
+        'Private Mira choice changed',
+        'MIRA_CONSENT_REQUIRED'
+      );
+  }
   stage.name = 'answer';
   const { requestPersonalMeetChat } =
     await import('../../../../../../features/call/server/personal-chat-request');
   const answer = await requestPersonalMeetChat(access, payload.data, {
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
+    checkProgressConsent,
     timing,
     stream,
     signal: stream?.signal ?? request.signal,
