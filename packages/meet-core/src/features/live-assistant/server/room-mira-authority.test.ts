@@ -427,6 +427,7 @@ it('reconciles a stopped room answer without retrying generation or publishing i
     providerCostUsd: 0.001,
   };
   f.receiptRead.mockResolvedValue(receipt);
+  f.room.mockResolvedValue({ ok: true });
   f.reconcile.mockResolvedValue('succeeded');
   const response = await assistantPost(
     new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {

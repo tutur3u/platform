@@ -24,6 +24,7 @@ export type RefusalMessageKey =
   | 'mira_attendee_muted'
   | 'mira_attendee_stopped'
   | 'mira_attendee_ended'
+  | 'mira_attendee_limit_reached'
   | 'mira_attendee_request_required'
   | 'provider_key_owner'
   | 'provider_key_member'

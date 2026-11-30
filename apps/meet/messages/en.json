@@ -4386,6 +4386,7 @@
       "meeting_unavailable": "Mira can't reach this meeting. Join an active meeting and try again.",
       "mira_attendee_absent": "Mira isn't in this meeting right now.",
       "mira_attendee_ended": "Mira's session in this meeting has ended.",
+      "mira_attendee_limit_reached": "Mira reached the room’s answer limit.",
       "mira_attendee_muted": "Mira is muted in this meeting.",
       "mira_attendee_request_required": "Ask Mira to join this meeting first.",
       "mira_attendee_stopped": "Mira was stopped in this meeting.",

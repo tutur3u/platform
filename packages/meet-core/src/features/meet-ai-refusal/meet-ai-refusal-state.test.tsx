@@ -159,6 +159,7 @@ it.each([
   'mira_attendee_muted',
   'mira_attendee_stopped',
   'mira_attendee_ended',
+  'mira_attendee_limit_reached',
 ] as const)('%s explains itself without an action', (code) => {
   show({ code }, { onRetry: vi.fn() });
   expect(alertText()).toBe(copy[code]);

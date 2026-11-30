@@ -162,9 +162,19 @@ describe('room Mira source binding', () => {
         action: 'ai.finish',
         messageId: mention,
         body: 'Late answer',
-        costUsd: 0,
+        costUsd: 0.001,
       })
     ).toMatchObject(blocked);
+    const settled = service(paused, alice, {
+      action: 'ai.finish',
+      messageId: mention,
+      costUsd: 0.001,
+    });
+    expect(settled).toMatchObject({ messages: [] });
+    expect(settled.state.aiRequests?.[mention]).toMatchObject({
+      status: 'failed',
+      costUsd: 0.001,
+    });
   });
 
   it('invalidates an interactive turn across invite and removal while allowing cost settlement', () => {
@@ -205,7 +215,7 @@ describe('room Mira source binding', () => {
       status: 'failed',
       costUsd: 0.001,
     });
-    expect(settled.messages).toEqual([]);
+    expect(settled).toMatchObject({ messages: [] });
   });
 
   it('never dispatches or publishes after a source author pauses and then leaves', () => {

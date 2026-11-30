@@ -6187,6 +6187,7 @@
       "mira_attendee_muted": "Mira đang bị tắt tiếng trong cuộc họp này.",
       "mira_attendee_stopped": "Mira đã bị dừng trong cuộc họp này.",
       "mira_attendee_ended": "Phiên của Mira trong cuộc họp này đã kết thúc.",
+      "mira_attendee_limit_reached": "Mira đã đạt giới hạn trả lời của phòng.",
       "mira_attendee_request_required": "Hãy mời Mira tham gia cuộc họp này trước.",
       "request_attendee": "Mời Mira tham gia",
       "provider_key_owner": "Khóa AI của không gian làm việc này cần được kiểm tra.",

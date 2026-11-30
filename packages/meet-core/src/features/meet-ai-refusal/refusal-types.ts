@@ -36,6 +36,7 @@ const HOST_REFUSAL_CODES = [
   'output_limit',
   'model_unavailable',
   'model_not_on_plan',
+  'mira_attendee_limit_reached',
 ] as const satisfies readonly HostMeetAiRefusalCode[];
 
 type MissingHostCode = Exclude<

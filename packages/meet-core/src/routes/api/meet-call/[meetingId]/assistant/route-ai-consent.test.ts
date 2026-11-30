@@ -27,26 +27,32 @@ vi.mock(
     generateMeetAssistant: fixture.generate,
   })
 );
+async function mockedRoomRoute(
+  _request: Request,
+  meetingId: string,
+  work: (access: unknown) => Promise<unknown>
+) {
+  try {
+    return Response.json(
+      await work({ user: { id: 'actor' }, meeting: { id: meetingId } })
+    );
+  } catch (error) {
+    const problem = error as { status?: number; code?: string };
+    return Response.json(
+      { code: problem.code },
+      { status: problem.status ?? 500 }
+    );
+  }
+}
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
   callRoomService: vi.fn(async () => ({ ok: true })),
-  meetCallRoomRoute: async (
-    _request: Request,
+  roomRoute: mockedRoomRoute,
+  meetCallRoomRoute: (
+    request: Request,
     meetingId: string,
     _allowGuest: boolean,
     work: (access: unknown) => Promise<unknown>
-  ) => {
-    try {
-      return Response.json(
-        await work({ user: { id: 'actor' }, meeting: { id: meetingId } })
-      );
-    } catch (error) {
-      const problem = error as { status?: number; code?: string };
-      return Response.json(
-        { code: problem.code },
-        { status: problem.status ?? 500 }
-      );
-    }
-  },
+  ) => mockedRoomRoute(request, meetingId, work),
 }));
 vi.mock(
   '../../../../../features/live-assistant/server/room-mira-authority',

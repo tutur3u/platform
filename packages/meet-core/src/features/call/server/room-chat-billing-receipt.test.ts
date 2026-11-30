@@ -34,6 +34,7 @@ const runId = '8b5c036d-d38d-4c12-b8e8-2e0b2b4a2691';
 
 beforeEach(() => {
   vi.resetAllMocks();
+  settle.mockResolvedValue(undefined);
   for (const method of [
     database.eq,
     database.in,

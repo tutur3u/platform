@@ -24,6 +24,35 @@ const mocks = vi.hoisted(() => ({
   claims: {} as Record<string, unknown>,
   order: [] as string[],
 }));
+async function roomRoute(
+  _request: Request,
+  id: string,
+  work: (access: unknown) => Promise<unknown>
+) {
+  try {
+    return Response.json(
+      await work({
+        user: { id: '00000000-0000-4000-8000-000000000001' },
+        canReadWorkspace: mocks.member,
+        isHost: mocks.host,
+        displayName: 'Synthetic person',
+        meeting: {
+          id,
+          ws_id: '00000000-0000-4000-8000-000000000003',
+          name: 'Synthetic room',
+        },
+      })
+    );
+  } catch (error) {
+    return Response.json(
+      {
+        error: (error as Error).message,
+        code: (error as { code?: string }).code,
+      },
+      { status: (error as { status?: number }).status ?? 500 }
+    );
+  }
+}
 // vi.mock only hoists from test files, so the module mocks themselves live in
 // route.billing.test.ts and route.gate.test.ts; each vi.mock there returns one
 // of these factories so both suites mock exactly the same module set.
@@ -50,35 +79,13 @@ export const phaseAModules = {
     personalWorkspace: async () => '00000000-0000-4000-8000-000000000003',
     roomServiceFailureAction: () => undefined,
     wasFailureLogged: () => false,
-    roomRoute: async (
-      _request: Request,
+    roomRoute,
+    meetCallRoomRoute: (
+      request: Request,
       id: string,
+      _allowGuest: boolean,
       work: (access: unknown) => Promise<unknown>
-    ) => {
-      try {
-        return Response.json(
-          await work({
-            user: { id: '00000000-0000-4000-8000-000000000001' },
-            canReadWorkspace: mocks.member,
-            isHost: mocks.host,
-            displayName: 'Synthetic person',
-            meeting: {
-              id,
-              ws_id: '00000000-0000-4000-8000-000000000003',
-              name: 'Synthetic room',
-            },
-          })
-        );
-      } catch (error) {
-        return Response.json(
-          {
-            error: (error as Error).message,
-            code: (error as { code?: string }).code,
-          },
-          { status: (error as { status?: number }).status ?? 500 }
-        );
-      }
-    },
+    ) => roomRoute(request, id, work),
   }),
   demoAuthority: () => ({
     readMiraDemoAuthority: async (input: {

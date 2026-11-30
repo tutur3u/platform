@@ -386,7 +386,10 @@ describe('room Mira per-person consent', () => {
     expect(body.chat.map((m) => m.id)).toEqual(['ask']);
     // Bob, who is off, is not named to the provider.
     expect(body.meetingContext.participants).toHaveLength(2);
-    expect(room.aiRequests?.ask?.miraRoomSources).toEqual({ [host]: 1 });
+    expect(room.aiRequests?.ask?.miraRoomSources).toEqual({
+      [host]: 1,
+      [carol]: 1,
+    });
     expect(room.aiRequests?.ask?.miraRoomAcceptance).toBe(1);
   });
 

@@ -34,6 +34,7 @@ const variants = {
   model_not_on_plan: 'info',
   model_unavailable: 'destructive',
   room_budget_reached: 'warning',
+  mira_attendee_limit_reached: 'warning',
   provider_not_configured: 'warning',
   provider_key_invalid: 'warning',
 } as const;
