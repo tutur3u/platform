@@ -3,7 +3,11 @@ const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
 const test = require('node:test');
 const { checkPolicy } = require('./meet-emitted-defaults.mjs');
-const { identity, secretNames } = require('./verify-meet-start-output');
+const {
+  configOutput,
+  identity,
+  secretNames,
+} = require('./verify-meet-start-output');
 
 for (const MEET_PRODUCTION of ['false', 'true']) {
   test(`checks the authored production Worker vars with MEET_PRODUCTION=${MEET_PRODUCTION}`, () => {
@@ -36,3 +40,17 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     });
   });
 }
+
+
+test('Meet config output rejects control characters in artifact filenames', () => {
+  assert.equal(
+    configOutput('dist/valid config.json'),
+    'config=dist/valid config.json\n'
+  );
+  for (const character of ['\r', '\n', '\t', '\u0000', '\u0085', '\u2028']) {
+    assert.throws(
+      () => configOutput(`dist/hostile${character}config.json`),
+      /Invalid Meet config output path/
+    );
+  }
+});

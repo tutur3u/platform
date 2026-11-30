@@ -20,6 +20,7 @@ import {
 } from './meet-frontend-release-approval.mjs';
 import {
   publishMeetFrontend,
+  verifyLiveApproval,
   verifyPreparedApproval,
 } from './meet-frontend-release.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
@@ -185,6 +186,24 @@ test('signed approval is bound to output, source and the exact run attempt', () 
   assert.equal(
     verifyPreparedApproval(approval, prepared, prepared, options),
     CURRENT
+  );
+  const liveOptions = { ...options, readServing: () => CURRENT };
+  verifyLiveApproval(approval, prepared, expected, liveOptions);
+  assert.throws(
+    () =>
+      verifyLiveApproval(approval, prepared, expected, {
+        ...liveOptions,
+        readServing: () => MOVED,
+      }),
+    /serving version changed/u
+  );
+  assert.throws(
+    () =>
+      verifyLiveApproval(approval, prepared, expected, {
+        ...liveOptions,
+        now: prepared.expires,
+      }),
+    /validity window/u
   );
   assert.throws(
     () => verifyPreparedApproval('', prepared, prepared, options),

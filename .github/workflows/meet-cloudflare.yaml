@@ -332,7 +332,9 @@ jobs:
           if-no-files-found: error
       - name: Generate emitted Worker binding types
         working-directory: apps/meet
-        run: bun x --no-install wrangler types --config "${{ steps.meet-output.outputs.config }}" --env-interface CloudflareEnv --include-runtime=false cloudflare-env.d.ts
+        env:
+          MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
+        run: bun x --no-install wrangler types --config "$MEET_FRONTEND_CONFIG_PATH" --env-interface CloudflareEnv --include-runtime=false cloudflare-env.d.ts
       - name: Check Worker binding types
         run: bun run --cwd apps/meet cf:typecheck
       - name: Seal exact-SHA frontend artifact
@@ -411,9 +413,10 @@ jobs:
         working-directory: apps/meet
         env:
           CF_SEND_TELEMETRY: 'false'
+          MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
         run: |
           out="$RUNNER_TEMP/meet-cf-output-check"
-          node ../../scripts/ci/void-cf-output.mjs --config "${{ steps.meet-output.outputs.config }}" \
+          node ../../scripts/ci/void-cf-output.mjs --config "$MEET_FRONTEND_CONFIG_PATH" \
             --out "$out" --sha "$SOURCE_SHA" \
             --var TTR_ONE_ORIGIN_MEET=off --var TTR_ONE_ORIGIN_MEET_REDIRECT_STATUS=302
           node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$out"
@@ -605,7 +608,7 @@ jobs:
         id: meet-approval
         working-directory: apps/meet
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_CLOUDFLARE_READ_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
           # Shared-origin mode and redirect status are repository variables so
           # every release carries the current cutover stage.
@@ -620,7 +623,8 @@ jobs:
           MEET_EVENT_GUEST_JOIN_LIMIT: '150'
           MEET_GUEST_JOIN_NETWORK_HOURLY_LIMIT: '600'
           MEET_GUEST_JOIN_LIMIT: '200'
-        run: bash ../../scripts/ci/meet-frontend-release-output.sh "${{ steps.meet-output.outputs.config }}" prepare
+          MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
+        run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" prepare
   deploy:
     needs: [validate, restored-artifact, production-policy, prepare-approval]
     if: (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && needs.prepare-approval.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
@@ -832,7 +836,8 @@ jobs:
           MEET_GUEST_JOIN_LIMIT: '200'
           MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
           MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
-        run: bash ../../scripts/ci/meet-frontend-release-output.sh "${{ steps.meet-output.outputs.config }}" verify
+          MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
+        run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" verify
       - name: Deploy signaling before the frontend
         if: steps.admission.outputs.superseded != 'true'
         env:
@@ -845,6 +850,8 @@ jobs:
           MEET_GUEST_WHITEBOARD: ${{ vars.MEET_GUEST_WHITEBOARD || 'false' }}
           MEET_GUEST_WHITEBOARD_DRAW: ${{ vars.MEET_GUEST_WHITEBOARD_DRAW || 'false' }}
           MEET_AI_PER_SPEAKER_WORKSPACES: ${{ vars.MEET_AI_PER_SPEAKER_WORKSPACES || '' }}
+          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
+          MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
         id: signaling
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing Cloudflare deployment credential'; exit 1; }
@@ -857,6 +864,8 @@ jobs:
           set -o pipefail
           export MEET_REALTIME_RELEASE_MESSAGE="$SOURCE_SHA / meet-realtime / $GITHUB_RUN_ID / $GITHUB_RUN_ATTEMPT"
           bash scripts/ci/meet-release-operations.sh realtime-preimage
+          node scripts/ci/meet-frontend-release.mjs verify-live "$SOURCE_SHA"
+          unset MEET_SCRIPT_API_APPROVAL
           bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
             --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")

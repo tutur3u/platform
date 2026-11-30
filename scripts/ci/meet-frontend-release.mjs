@@ -227,8 +227,34 @@ function inspectServing() {
   };
 }
 
+export function verifyLiveApproval(
+  token,
+  prepared,
+  context,
+  { readServing = settledServing, ...options } = {}
+) {
+  const serving = readServing(WORKER);
+  const expected = verifyReleaseTuple(token, prepared, context, options);
+  assert.ok(
+    serving === expected,
+    'Meet serving version changed after approval'
+  );
+}
+
 function main([phase, build, source, version]) {
   if (phase === 'inspect') return inspectServing();
+  if (phase === 'verify-live') {
+    verifyLiveApproval(
+      process.env.MEET_SCRIPT_API_APPROVAL,
+      JSON.parse(process.env.MEET_APPROVAL_PREFLIGHT ?? 'null'),
+      {
+        source: build,
+        run: process.env.GITHUB_RUN_ID,
+        attempt: process.env.GITHUB_RUN_ATTEMPT,
+      }
+    );
+    return { verified: true };
+  }
   if (phase === 'prepare') {
     const tuple = approvalTuple(
       build,

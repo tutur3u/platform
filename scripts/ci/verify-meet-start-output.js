@@ -283,6 +283,16 @@ function validateOutput(
   return artifact;
 }
 
+function configOutput(configPath) {
+  assert.ok(
+    typeof configPath === 'string' &&
+      configPath.length > 0 &&
+      !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(configPath),
+    'Invalid Meet config output path'
+  );
+  return `config=${configPath}\n`;
+}
+
 if (require.main === module) {
   try {
     const [mode, directory, receipt] = process.argv.slice(2);
@@ -317,8 +327,9 @@ if (require.main === module) {
       const { configPath } = validateOutput(directory, {
         mode: mode === 'config-restored' ? 'restore-required' : 'auto',
       });
+      const output = configOutput(configPath);
       if (process.env.GITHUB_OUTPUT)
-        appendFileSync(process.env.GITHUB_OUTPUT, `config=${configPath}\n`);
+        appendFileSync(process.env.GITHUB_OUTPUT, output);
       else process.stdout.write(`${configPath}\n`);
     } else {
       throw new Error('Expected seal, verify or config');
@@ -337,6 +348,7 @@ if (require.main === module) {
 
 module.exports = {
   artifactManifest,
+  configOutput,
   identity,
   secretNames,
   validateOutput,

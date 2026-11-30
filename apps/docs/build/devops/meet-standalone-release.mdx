@@ -147,7 +147,9 @@ period. Repository variables confer no override authority.
 Approve the read-only `prepare-approval` job in
 `meet-cloudflare-production` first. It restores the qualified artifact,
 reads the serving Meet version and paid-tier secret name, and logs the
-complete signing tuple. It does not deploy or read secret values.
+complete signing tuple. It uses the read-scoped
+`MEET_CLOUDFLARE_READ_TOKEN` in the protected environment and only reads
+binding names and types.
 
 Sign the tuple as compact canonical JSON with the fields in this order:
 `worker`, `source`, `digest`, `version`, `run`, `attempt`, `expires`.
@@ -160,7 +162,9 @@ attempt requires a new tuple and signature.
 The deploy job verifies the signature before checkout, then re-reads the
 serving version and paid-tier binding and independently reconstructs Build
 Output before the realtime write. The output tree and tuple must match
-preparation. The frontend publisher rechecks approval before uploading.
+preparation. Signaling checks the current serving version and approval
+expiry again immediately before its write. The frontend publisher rechecks
+approval before uploading.
 Clear the approval secret after the attempt.
 
 The override never assigns traffic. Cloudflare version creation offers no

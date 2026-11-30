@@ -357,7 +357,15 @@ test('approval preparation is read-only and uses the same Build Output inputs', 
   const { MEET_SCRIPT_API_APPROVAL, MEET_APPROVAL_PREFLIGHT, ...verifyVars } =
     verify.env;
   delete verifyVars.CLOUDFLARE_API_TOKEN;
-  assert.ok(CLOUDFLARE_API_TOKEN && MEET_SCRIPT_API_APPROVAL);
+  assert.equal(
+    CLOUDFLARE_API_TOKEN,
+    '${{ secrets.MEET_CLOUDFLARE_READ_TOKEN }}'
+  );
+  assert.ok(MEET_SCRIPT_API_APPROVAL);
+  assert.doesNotMatch(
+    JSON.stringify(prepare),
+    /MEET_DEDICATED_CLOUDFLARE_API_TOKEN|MEET_SCRIPT_API_APPROVAL/
+  );
   assert.deepEqual(verifyVars, preparedVars);
   assert.equal(
     MEET_APPROVAL_PREFLIGHT,
@@ -382,4 +390,38 @@ test('deploy checks the signed tuple first and confirms the live digest before w
   assert.ok(verify > 0);
   assert.ok(verify < position('Deploy signaling before the frontend'));
   assert.ok(verify < position('Deploy the verified frontend'));
+});
+
+test('Meet passes artifact config paths as quoted data in every consumer', () => {
+  const names = [
+    ['validate', 'Generate emitted Worker binding types'],
+    ['validate', 'Qualify the frontend cf Build Output without credentials'],
+    ['prepare-approval', 'Prepare Meet release approval tuple'],
+    ['deploy', verifyApproval],
+  ];
+  for (const [job, name] of names) {
+    const action = step(job, name);
+    assert.equal(
+      action.env.MEET_FRONTEND_CONFIG_PATH,
+      '${{ steps.meet-output.outputs.config }}'
+    );
+    assert.match(action.run, /"\$MEET_FRONTEND_CONFIG_PATH"/);
+    assert.doesNotMatch(action.run, /steps\.meet-output\.outputs\.config/);
+  }
+});
+
+test('signaling rechecks live approval after its preimage and before deploying', () => {
+  const { env, run } = step('deploy', 'Deploy signaling before the frontend');
+  const preimage = run.indexOf('meet-release-operations.sh realtime-preimage');
+  const recheck = run.indexOf('verify-live "$SOURCE_SHA"');
+  const write = run.indexOf('deploy --no-bundle -c');
+  assert.ok(preimage >= 0 && preimage < recheck && recheck < write);
+  assert.equal(
+    env.MEET_APPROVAL_PREFLIGHT,
+    '${{ needs.prepare-approval.outputs.meet_approval }}'
+  );
+  assert.equal(
+    env.MEET_SCRIPT_API_APPROVAL,
+    '${{ secrets.MEET_SCRIPT_API_APPROVAL }}'
+  );
 });
