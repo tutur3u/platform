@@ -16,24 +16,20 @@ type RoomAdminActor = {
   guest?: boolean;
   /** Presence: a room admin who is not the host. */
   roomAdmin?: boolean;
-  /** Presence: a co-host who manages participants. */
-  canManageParticipants?: boolean;
 };
 
 /**
  * The single room-admin rule. The host (the meeting creator) is always a room
- * admin; anyone else is one only through the room-admin scope on their token
- * or the matching `roomAdmin` flag on their presence. A guest never is.
- * Room media locks, activity controls and every co-host capability check it.
+ * admin. Anyone else is one only when the creator granted it: the room-admin
+ * scope the room adds to a granted person's token, or the matching presence
+ * flag. Managing participants, or any workspace role, grants nothing here. A
+ * guest never is a room admin. Media locks, admin views and activity controls
+ * all check this.
  */
 export function isMeetRoomAdmin(actor: RoomAdminActor) {
   if (actor.role === 'host') return true;
   if (actor.guest) return false;
-  return (
-    !!actor.roomAdmin ||
-    !!actor.canManageParticipants ||
-    !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE)
-  );
+  return !!actor.roomAdmin || !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
 }
 
 /** The id the room stores an admin under: the account, else the device. */

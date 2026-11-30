@@ -73,21 +73,18 @@ export function canMeetRealtimeManageParticipants(
 }
 
 /**
- * Who runs the room's live activities and moderates the pen board: the host,
- * anyone who manages participants, and a workspace admin in someone else's
- * meeting. That admin joins as a speaker with the co-host scope and holds no
- * participant-management scope, so both are checked.
+ * Who runs the room's live activities and moderates the pen board: the room
+ * admins (the host and the people the creator granted the role).
  */
 export function canMeetRealtimeRunActivities(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
 ) {
-  return canMeetRealtimeManageParticipants(token) || isMeetRoomAdmin(token);
+  return isMeetRoomAdmin(token);
 }
 
 /**
- * Who may rename the meeting live: the host and a co-host (a workspace admin
- * in someone else's meeting). The Meet API checks the same rule before it
- * stores the title.
+ * Who may rename the meeting live: the room admins. The Meet API checks the
+ * same rule before it stores the title.
  */
 export function canRenameMeetRoom(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>

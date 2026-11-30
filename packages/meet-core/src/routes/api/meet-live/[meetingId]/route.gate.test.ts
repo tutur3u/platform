@@ -247,7 +247,7 @@ it.each([
   'advertises the correct Private Mira capabilities for a $role',
   async ({ host, coHost, draft }) => {
     f.host = host;
-    isMeetingNotesAdmin.mockResolvedValue(coHost);
+    f.roomAdmin = coHost;
     const response = await call(live, { action: 'policy' });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

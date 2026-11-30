@@ -138,7 +138,12 @@ export function SidePanel({
           onCamerasLockedChange={onCamerasLockedChange}
           onSettingsChange={actions?.updateSettings}
           onMediaOverride={actions?.setMediaOverride}
-          onRoomAdmin={actions?.setRoomAdmin}
+          // Only the meeting creator assigns or removes room admins.
+          onRoomAdmin={
+            (room ? room.state.role === 'host' : controls?.isHost)
+              ? actions?.setRoomAdmin
+              : undefined
+          }
           onPromote={
             (room?.state.classViewersAvailable ??
             controls?.classViewersAvailable)

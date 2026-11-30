@@ -4,7 +4,7 @@ import {
   isMeetMediaLocked,
   MEET_REALTIME_SCOPES,
 } from './permissions';
-import { isMeetRoomAdmin, MEET_CLASS_COHOST_SCOPE } from './room-admins';
+import { isMeetRoomAdmin, withMeetRoomAdmin } from './room-admins';
 import {
   type MeetRealtimeTokenPayload,
   meetRealtimeTokenPayloadSchema,
@@ -34,18 +34,24 @@ function token(
   });
 }
 
+const ADMIN_ID = '00000000-0000-4000-8000-000000000003';
+// The creator granted ADMIN_ID the room-admin role.
+const grants = { roomAdmins: [ADMIN_ID] };
+
 const actors = {
   host: token(1, 'host'),
-  cohost: token(2, 'speaker', {
+  // Managing participants is not a room-admin grant.
+  manager: token(2, 'speaker', {
     scopes: [MEET_REALTIME_SCOPES.participantsManage],
   }),
-  admin: token(3, 'speaker', { scopes: [MEET_CLASS_COHOST_SCOPE] }),
+  // The token the room acts with for the granted admin.
+  admin: withMeetRoomAdmin(grants, token(3, 'speaker')),
   participant: token(4, 'speaker'),
   guest: token(5, 'speaker', { guest: true }),
 };
 type ActorName = keyof typeof actors;
-const exempt: ActorName[] = ['host', 'cohost', 'admin'];
-const bound: ActorName[] = ['participant', 'guest'];
+const exempt: ActorName[] = ['host', 'admin'];
+const bound: ActorName[] = ['manager', 'participant', 'guest'];
 
 const locks = [
   ['audio', 'micsLocked', 'audioEnabled'],
@@ -60,9 +66,17 @@ const allMedia = {
 };
 
 function room() {
-  let state = createMeetRoomSnapshot();
+  let state = { ...createMeetRoomSnapshot(), ...grants };
   for (const actor of Object.values(actors))
     state = admitOrHold(state, actor, now).state;
+  // Guests wait in the lobby; the host lets them in.
+  for (const userId of Object.keys(state.waiting))
+    state = decideRoomAdmission(
+      state,
+      { type: 'admission.decide', userId, admit: true },
+      actors.host,
+      now
+    ).state;
   return state;
 }
 
@@ -96,7 +110,7 @@ function lock(state: ReturnType<typeof room>, key: string, value: boolean) {
   });
 }
 
-describe('room media locks exempt hosts, co-hosts and room admins', () => {
+describe('room media locks exempt the host and granted room admins', () => {
   it('resolves exemption from the token and from presence alike', () => {
     for (const name of exempt) {
       const actor = actors[name];
@@ -190,11 +204,18 @@ describe('room media locks exempt hosts, co-hosts and room admins', () => {
   );
 
   it('keeps a room admin exempt after lobby admission', () => {
-    const admin = token(6, 'speaker', {
-      scopes: [MEET_CLASS_COHOST_SCOPE],
-      admission: 'lobby',
-    });
-    let state = admitOrHold(createMeetRoomSnapshot(), actors.host, now).state;
+    const lobbyGrants = {
+      roomAdmins: ['00000000-0000-4000-8000-000000000006'],
+    };
+    const admin = withMeetRoomAdmin(
+      lobbyGrants,
+      token(6, 'speaker', { admission: 'lobby' })
+    );
+    let state = admitOrHold(
+      { ...createMeetRoomSnapshot(), ...lobbyGrants },
+      actors.host,
+      now
+    ).state;
     state = lock(state, 'micsLocked', true).state;
     state = admitOrHold(state, admin, now).state;
     expect(state.waiting[admin.userId]?.roomAdmin).toBe(true);

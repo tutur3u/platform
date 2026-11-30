@@ -121,21 +121,18 @@ export function ParticipantActions({
               {t('promote_to_speaker')}
             </DropdownMenuItem>
           )}
-          {onRoomAdmin &&
-            person.role !== 'host' &&
-            !person.guest &&
-            !person.canManageParticipants && (
-              <DropdownMenuItem
-                onSelect={() => onRoomAdmin(person.userId, !person.roomAdmin)}
-              >
-                {person.roomAdmin ? <ShieldOff /> : <ShieldCheck />}
-                {t(
-                  person.roomAdmin
-                    ? 'people_panel.remove_room_admin'
-                    : 'people_panel.make_room_admin'
-                )}
-              </DropdownMenuItem>
-            )}
+          {onRoomAdmin && person.role !== 'host' && !person.guest && (
+            <DropdownMenuItem
+              onSelect={() => onRoomAdmin(person.userId, !person.roomAdmin)}
+            >
+              {person.roomAdmin ? <ShieldOff /> : <ShieldCheck />}
+              {t(
+                person.roomAdmin
+                  ? 'people_panel.remove_room_admin'
+                  : 'people_panel.make_room_admin'
+              )}
+            </DropdownMenuItem>
+          )}
           {person.media.audioEnabled && (
             <DropdownMenuItem
               onSelect={() => {

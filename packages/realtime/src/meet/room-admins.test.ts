@@ -7,7 +7,7 @@ import {
 } from './primitives';
 import { createMeetRoomSnapshot } from './room';
 import { isMeetRoomAdmin, withMeetRoomAdmin } from './room-admins';
-import { admitOrHold } from './room-admission';
+import { admitOrHold, decideRoomAdmission } from './room-admission';
 import { applyMeetRoomCommand } from './room-commands';
 
 const now = '2026-11-30T09:30:00.000Z';
@@ -37,6 +37,14 @@ function room() {
   let state = createMeetRoomSnapshot();
   for (const actor of [creator, member, other, guest])
     state = admitOrHold(state, actor, now).state;
+  // Guests wait in the lobby; the host lets them in.
+  for (const userId of Object.keys(state.waiting))
+    state = decideRoomAdmission(
+      state,
+      { type: 'admission.decide', userId, admit: true },
+      creator,
+      now
+    ).state;
   return state;
 }
 
@@ -165,5 +173,33 @@ describe('room admins', () => {
     const rejoined = { ...member, userId: id(9) };
     state = admitOrHold(state, withMeetRoomAdmin(state, rejoined), now).state;
     expect(state.presence[rejoined.userId]?.roomAdmin).toBe(true);
+  });
+
+  it('does not treat a participant manager as a room admin', () => {
+    const manager = {
+      ...token(5, 'speaker'),
+      scopes: [
+        ...getMeetRealtimeScopesForRole('speaker'),
+        'participants:manage',
+      ],
+    };
+    let state = room();
+    state = admitOrHold(state, manager, now).state;
+    state = send(state, creator, {
+      type: 'room.settings.update',
+      settings: { micsLocked: true },
+    }).state;
+    const acting = withMeetRoomAdmin(state, manager);
+    expect(isMeetRoomAdmin(acting)).toBe(false);
+    expect(isMeetRoomAdmin(state.presence[manager.userId]!)).toBe(false);
+    expect(state.presence[manager.userId]?.roomAdmin).toBeUndefined();
+    expect(canMeetRealtimeRunActivities(acting)).toBe(false);
+    expect(isMeetMediaLocked(state.settings, acting, 'audio')).toBe(true);
+    expect(publishMic(state, manager).reply[0]).toMatchObject({
+      error: 'publish_not_allowed',
+    });
+    expect(assign(state, manager, other, true).reply[0]).toMatchObject({
+      error: 'permission_denied',
+    });
   });
 });

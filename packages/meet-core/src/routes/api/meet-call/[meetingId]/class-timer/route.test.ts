@@ -39,6 +39,11 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/notes-admin', () => ({
   isMeetingNotesAdmin: fixture.admin,
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
+  // The room answers whether the caller is a room admin.
+  callRoomService: async (_access: unknown, input: { action?: string }) =>
+    input.action === 'room.admin.status'
+      ? { roomAdmin: await fixture.admin() }
+      : undefined,
   roomRoute: async (
     _request: Request,
     meetingId: string,

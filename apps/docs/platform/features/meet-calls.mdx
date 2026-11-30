@@ -251,8 +251,8 @@ root invokes its preload and redirects to the monorepo test suite instead.
   their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock
   settings note "Hosts and admins are not affected". When a room admin is
   removed, any media a lock forbids is muted and its tracks are closed.
-- Exceptions: an event room's `co_host_ids` are its room admins, and a token
-  that carries the room-admin scope from a trusted mint keeps it. The Web
+- Exceptions: an event room's `co_host_ids` are its room admins. Managing
+  participants (admitting, muting, removing) is not a room-admin grant. The Web
   meetings API that renames from a meetings list still allows workspace admins,
   because it manages the stored meeting rather than a live room.
 

@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   authorized: true,
   host: true,
   member: true,
+  /** The room's answer to whether the caller is a room admin. */
+  roomAdmin: false,
   payer: 'account' as 'account' | 'tuturuuu',
   choice: null as null | {
     choice: string;
@@ -142,6 +144,7 @@ beforeEach(() => {
   mocks.authorized = true;
   mocks.host = true;
   mocks.member = true;
+  mocks.roomAdmin = false;
   mocks.payer = 'account';
   mocks.sessions = [];
   mocks.order = [];
@@ -173,6 +176,8 @@ beforeEach(() => {
       _access: unknown,
       input: { action: string; sessionId?: string; choice?: string }
     ) => {
+      if (input.action === 'room.admin.status')
+        return { roomAdmin: mocks.roomAdmin };
       mocks.order.push(input.action);
       if (input.action === 'mira.private.register')
         mocks.sessions.push(input.sessionId!);
