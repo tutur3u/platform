@@ -227,17 +227,44 @@ it('writes one cumulative usage observation per completed provider step', async 
 });
 
 it.each([
-  [{ data: null, error: { code: 'PGRST202' } }, false],
-  [{ data: false, error: null }, true],
-])(
-  'probes the private recovery capability without touching a run',
-  async (result, available) => {
-    database.rpc.mockResolvedValue(result);
+  ['missing function', { data: null, error: { code: 'PGRST202' } }, false],
+  ['old version', { data: 'attendee-settlement-v1', error: null }, false],
+  ['current version', { data: 'attendee-settlement-v2', error: null }, true],
+] as const)(
+  'checks recovery readiness for %s',
+  async (_state, result, available) => {
+    const abortSignal = vi.fn().mockResolvedValue(result);
+    database.rpc.mockReturnValue({ abortSignal });
     expect(await roomChatRecoveryAvailable()).toBe(available);
-    expect(database.rpc).toHaveBeenCalledWith('settle_meet_attendee_receipt', {
-      p_run_id: null,
-      p_recover_dispatched: false,
-    });
+    expect(database.rpc).toHaveBeenCalledWith(
+      'meet_attendee_settlement_capability'
+    );
+    expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(database.update).not.toHaveBeenCalled();
   }
 );
+
+it('refuses recovery when the capability probe reaches its deadline', async () => {
+  const controller = new AbortController();
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(controller.signal);
+  const abortSignal = vi.fn(
+    (signal: AbortSignal) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      })
+  );
+  database.rpc.mockReturnValue({ abortSignal });
+  try {
+    const available = roomChatRecoveryAvailable();
+    await vi.waitFor(() => expect(abortSignal).toHaveBeenCalled());
+    controller.abort(new DOMException('Deadline reached', 'TimeoutError'));
+    await expect(available).resolves.toBe(false);
+    expect(timeout).toHaveBeenCalledWith(1_500);
+  } finally {
+    timeout.mockRestore();
+  }
+});

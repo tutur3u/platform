@@ -34,24 +34,26 @@ export function roomBillingRequestId(key: RoomBillingKey) {
   return `meet-attendee:${key.meetingId}:${key.requesterId}:${key.messageId}`;
 }
 
-/** A null run ID is a read-only probe of the private recovery function. */
+const ROOM_SETTLEMENT_CAPABILITY = 'attendee-settlement-v2';
+const ROOM_SETTLEMENT_PROBE_MS = 1_500;
+
+/** Refuse generation until PostgREST exposes the versioned expiry contract. */
 export async function roomChatRecoveryAvailable() {
   try {
     const db = (await createAdminClient({ noCookie: true })).schema('private');
-    // The app can run before this migration is reflected in PostgREST.
+    // The application deploys before the migration is reflected in PostgREST.
     const probe = db.rpc as unknown as (
-      name: 'settle_meet_attendee_receipt',
-      args: { p_run_id: null; p_recover_dispatched: false }
-    ) => PromiseLike<{ data: unknown; error: unknown }>;
-    const { data, error } = await probe.call(
-      db,
-      'settle_meet_attendee_receipt',
-      {
-        p_run_id: null,
-        p_recover_dispatched: false,
-      }
-    );
-    return !error && data === false;
+      name: 'meet_attendee_settlement_capability'
+    ) => {
+      abortSignal(signal: AbortSignal): PromiseLike<{
+        data: unknown;
+        error: unknown;
+      }>;
+    };
+    const { data, error } = await probe
+      .call(db, 'meet_attendee_settlement_capability')
+      .abortSignal(AbortSignal.timeout(ROOM_SETTLEMENT_PROBE_MS));
+    return !error && data === ROOM_SETTLEMENT_CAPABILITY;
   } catch {
     return false;
   }

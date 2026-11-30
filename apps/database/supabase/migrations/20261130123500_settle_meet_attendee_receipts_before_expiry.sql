@@ -304,3 +304,20 @@ revoke all on function public._release_expired_ai_credit_reservations(uuid)
   from public, anon, authenticated;
 grant execute on function public._release_expired_ai_credit_reservations(uuid)
   to service_role;
+
+-- The app requires this version before dispatch. Publish it with the sweep
+-- that fences refunds on the locked provider-dispatched marker.
+create function private.meet_attendee_settlement_capability()
+returns text
+language sql
+immutable
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+  select 'attendee-settlement-v2'::text;
+$$;
+
+revoke all on function private.meet_attendee_settlement_capability()
+  from public, anon, authenticated;
+grant execute on function private.meet_attendee_settlement_capability()
+  to service_role;

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(21);
+select plan(23);
 
 insert into public.users (id, display_name)
 values (
@@ -423,6 +423,21 @@ select results_eq(
   $$values ('failed'::text, 10::numeric, 'unpriced_partial'::text)$$,
   'a rejected receipt falls back to the full dispatched hold'
 );
+
+select ok(
+  has_function_privilege('service_role', 'private.meet_attendee_settlement_capability()', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.meet_attendee_settlement_capability()', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.meet_attendee_settlement_capability()', 'EXECUTE'),
+  'only the backend role can probe the attendee settlement capability'
+);
+
+set local role service_role;
+select is(
+  private.meet_attendee_settlement_capability(),
+  'attendee-settlement-v2',
+  'the recovery sweep publishes the version required for attendee dispatch'
+);
+reset role;
 
 select * from finish();
 
