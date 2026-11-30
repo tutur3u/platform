@@ -12,7 +12,8 @@ import {
 import { abuseSubject } from './abuse-protection/abuse-subject';
 import { trustLookupKeys } from './api-proxy-trust-keys';
 import { AUTH_PROXY_ROUTE_POLICIES } from './api-proxy-auth-policies';
-import { guardApiProxyBody } from './api-proxy-body';
+import { guardApiProxyContentLength } from './api-proxy-body';
+import { guardAdmittedApiProxyContent } from './api-proxy-content';
 import {
   edgeTrustEnabled,
   verifiedSessionActorEnabled,
@@ -45,7 +46,6 @@ import { guardRejection } from './guard-rejection';
 import { parsePositiveIntEnv } from './positive-int-env';
 import { guardOfflineDownloadRequest } from './offline-download-guard';
 import { buildProxyRateLimitRejection } from './proxy-rate-limit-rejection';
-import { validateRequestEmojiLimit } from './request-emoji-limit';
 import { enforceRequiredMfaRequest } from './required-mfa-runtime';
 
 const isDev = process.env.NODE_ENV !== 'production';
@@ -101,6 +101,7 @@ export type GuardOptions = {
   routePolicies?: ProxyRoutePolicy[];
   skipContentValidation?: boolean;
   maxPayloadBytes?: number;
+  /** Also defer the declared Content-Length rejection until rate admission. */
   rateLimitBeforeBody?: boolean;
   trustedBypassRules?: TrustedProxyBypassRule[];
   /** App-token `target_app` values that may supply the session rate-limit actor. */
@@ -905,11 +906,18 @@ export async function guardApiProxyRequest(
   // Rate limits key either verified actor; offline admission keys a session
   // partition on the Bearer credential, so only a Bearer actor may open it.
   const authenticatedActor: string | null = bearerActor ?? sessionActor;
-  const { rateLimitBeforeBody, maxPayloadBytes } = options;
-  const checkPayload = () => guardApiProxyBody(req, maxPayloadBytes);
-  const earlyPayload = rateLimitBeforeBody ? null : await checkPayload();
-  if (earlyPayload)
-    return guardRejection(req, earlyPayload, 'proxy-payload-too-large');
+  // Only the declared length is checked before rate admission; the body
+  // stream is read after it, so a limited caller cannot make the proxy read.
+  // Rate-first routes defer even the declared-length rejection until after
+  // rate admission; guardAdmittedApiProxyContent re-checks it there.
+  if (!options.rateLimitBeforeBody) {
+    const lengthResponse = guardApiProxyContentLength(
+      req,
+      options.maxPayloadBytes
+    );
+    if (lengthResponse)
+      return guardRejection(req, lengthResponse, 'proxy-payload-too-large');
+  }
 
   const routePolicies = [
     ...(options.additionalRoutePolicies ?? []),
@@ -1075,36 +1083,10 @@ export async function guardApiProxyRequest(
     }
   }
 
-  const latePayload = rateLimitBeforeBody ? await checkPayload() : null;
-  if (latePayload)
-    return guardRejection(req, latePayload, 'proxy-payload-too-large');
-
   const offlineResponse = await guardOfflineDownloadRequest(req, {
     verifiedActor: bearerActor,
   });
   if (offlineResponse) return offlineResponse;
 
-  const allowDescriptionYjsState =
-    /\/api\/v1\/workspaces\/[^/]+\/tasks\/[^/]+\/description$/.test(
-      req.nextUrl.pathname
-    );
-  const skipValidationForFields =
-    /^\/api\/v1\/workspaces\/[^/]+\/whiteboards\/[^/]+$/.test(
-      req.nextUrl.pathname
-    )
-      ? ['snapshot']
-      : undefined;
-
-  if (options.skipContentValidation) {
-    return null;
-  }
-
-  return guardRejection(
-    req,
-    (await validateRequestEmojiLimit(req, {
-      allowDescriptionYjsState,
-      skipValidationForFields,
-    })) ?? null,
-    'proxy-content-rejected'
-  );
+  return guardAdmittedApiProxyContent(req, options);
 }

@@ -12,9 +12,21 @@ It admits at most 10 requests per minute per account before reading the request
 body. Body and image limits constrain processing after admission. The database
 enforces submission quotas and idempotency.
 
+The Web and Workspace proxies never read a feedback submission body. They
+reject a declared `Content-Length` above the feedback limit with 413 and leave
+the stream to the handler, whose account admission fails closed when its rate
+store is unavailable. For every other API route, the proxies check the declared
+length first and stream the body only after proxy rate admission, so a
+rate-limited caller cannot make the proxy read its body.
+
 Anonymous feedback submissions are unavailable. The API accepts the optional
 verification field sent by older mobile versions for compatibility.
 
 [Feedback handler regression tests](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/product-feedback-handlers.test.ts)
 cover admission before attachment reads and preserve the existing receipt and
-idempotency behavior.
+idempotency behavior. Proxy regression tests for
+[Web](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/product-feedback-proxy-admission.test.ts),
+[Workspace](https://github.com/tutur3u/platform/blob/main/apps/workspace/src/lib/product-feedback-proxy-admission.test.ts)
+and the
+[shared guard](https://github.com/tutur3u/platform/blob/main/packages/utils/src/__tests__/api-proxy-body-admission.test.ts)
+assert that limited and oversized requests are answered without a body read.

@@ -44,7 +44,6 @@ final List<(String, AppPageKind, Widget Function())> _screens = [
       actor: '11111111-1111-4111-8111-111111111111',
       isCurrent: () => true,
       repository: _FeedbackRepository(),
-      verify: (_) async => 'token',
     ),
   ),
 ];
