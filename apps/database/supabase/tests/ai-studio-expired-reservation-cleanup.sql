@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(28);
+select plan(29);
 
 insert into public.users (id, display_name)
 values (
@@ -439,8 +439,9 @@ select is(
 );
 reset role;
 -- Three private holds share the balance with the attendee fixtures.
+-- Four private holds share the balance with the attendee fixtures.
 update public.workspace_ai_credit_balances
-set total_used = total_used + 30
+set total_used = total_used + 40
 where id = '30000000-0000-4000-8000-000000003020';
 
 insert into private.ai_credit_reservations (
@@ -451,7 +452,7 @@ select ('30000000-0000-4000-8000-00000000306' || n)::uuid,
   '30000000-0000-4000-8000-000000003001',
   '30000000-0000-4000-8000-000000003020',
   10, 'google/gemini-3.5-flash-lite', 'chat', 'reserved', now() - interval '1 minute'
-from generate_series(1, 3) n;
+from generate_series(1, 4) n;
 
 insert into private.ai_studio_runs (
   id, request_id, ws_id, actor_id, model_id, feature, reservation_id,
@@ -466,9 +467,10 @@ select ('30000000-0000-4000-8000-00000000307' || n)::uuid,
   10, 'running', case n
     when 1 then '{"provider_dispatched":true,"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003071","status":"failed","actualCredits":3,"usageSource":"observed_partial"}}'::jsonb
     when 2 then '{"provider_dispatched":true,"meet_room_step_pending":true}'::jsonb
+    when 4 then '{"provider_dispatched":true,"meet_room_step_pending":false,"meet_room_observed_usage":{"inputTokens":100,"outputTokens":20,"searchCount":0}}'::jsonb
     else '{}'::jsonb
   end
-from generate_series(1, 3) n;
+from generate_series(1, 4) n;
 
 select public._release_expired_ai_credit_reservations('30000000-0000-4000-8000-000000003020');
 
@@ -488,6 +490,12 @@ select is(
   'a private run that never dispatched releases its reservation'
 );
 select public._release_expired_ai_credit_reservations('30000000-0000-4000-8000-000000003020');
+select results_eq(
+  $$select input_tokens, output_tokens, metadata ->> 'usage_source'
+    from private.ai_studio_runs where id = '30000000-0000-4000-8000-000000003074'$$,
+  $$values (100::integer, 20::integer, 'observed_partial'::text)$$,
+  'private expiry prices the durable checkpoint before any refund'
+);
 select lives_ok(
   $$select private.settle_ai_studio_run(
     p_run_id => '30000000-0000-4000-8000-000000003071',

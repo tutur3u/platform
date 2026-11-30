@@ -44,7 +44,8 @@ export async function answerMeetChat(
     usageCheckpoint?: {
       beforeDispatch: () => Promise<void>;
       observe: (
-        usage: ReturnType<typeof measureMeetGeneration>
+        usage: ReturnType<typeof measureMeetGeneration>,
+        stepPending?: boolean
       ) => Promise<void>;
     };
     beforeSearch?: () => Promise<void>;

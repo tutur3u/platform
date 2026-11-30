@@ -118,10 +118,10 @@ export function trackMeetChatBilling(
       await write({ provider_dispatched: true, meet_room_step_pending: true });
       dispatchUnconfirmed = false;
     },
-    observe: async ({
-      usage,
-      searchCount,
-    }: ReturnType<typeof measureMeetGeneration>) => {
+    observe: async (
+      { usage, searchCount }: ReturnType<typeof measureMeetGeneration>,
+      stepPending = false
+    ) => {
       if (!usage.available) return;
       const payload = stepUsageSchema.safeParse({
         inputTokens: usage.inputTokens,
@@ -130,7 +130,7 @@ export function trackMeetChatBilling(
       });
       if (payload.success)
         await write({
-          meet_room_step_pending: false,
+          meet_room_step_pending: stepPending,
           meet_room_observed_usage: payload.data,
         });
     },
