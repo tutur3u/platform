@@ -46,6 +46,15 @@ describe.skipIf(typeof process.getuid !== 'function')(
       ).toEqual({ secret: 'value' });
     });
 
+    it.each([0o664, 0o646, 0o666, 0o620, 0o602])(
+      'refuses a group- or world-writable shared input (mode %o)',
+      async (mode) => {
+        await expect(
+          readPrivateJsonFile(await file(mode), { allowSharedMode: true })
+        ).rejects.toThrow();
+      }
+    );
+
     it('writes credentials that it can read back', async () => {
       const path = await file(0o600);
       await writePrivateFile(path, '{"secret":"next"}\n');

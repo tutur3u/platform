@@ -1,4 +1,5 @@
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -119,5 +120,61 @@ describe('atomic file writes', () => {
       })
     ).rejects.toThrow(/parent changed/u);
     expect(await readdir(moved)).toEqual([]);
+  });
+
+  async function filesContaining(root: string, needle: string) {
+    const found: string[] = [];
+    for (const entry of await readdir(root, {
+      recursive: true,
+      withFileTypes: true,
+    }))
+      if (entry.isFile()) {
+        const path = join(entry.parentPath, entry.name);
+        if ((await readFile(path, 'utf8')).includes(needle)) found.push(path);
+      }
+    return found;
+  }
+
+  it('writes no contents when an ancestor is substituted mid-write', async () => {
+    const directory = await temporaryDirectory();
+    const ancestor = join(directory, 'ancestor');
+    const parent = join(ancestor, 'run');
+    await mkdir(parent, { recursive: true, mode: 0o700 });
+    const identity = await stat(parent);
+
+    await expect(
+      writeFileAtomically(join(parent, 'state.json'), 'secret-contents', {
+        mode: 0o600,
+        parentIdentity: identity,
+        afterTemporaryCreated: async () => {
+          await rename(ancestor, join(directory, 'original'));
+          await mkdir(parent, { recursive: true, mode: 0o700 });
+        },
+      })
+    ).rejects.toThrow(/parent changed/u);
+    expect(await filesContaining(directory, 'secret-contents')).toEqual([]);
+    expect(await readdir(parent)).toEqual([]);
+  });
+
+  it('writes no contents into a temporary file that gained another link', async () => {
+    const directory = await temporaryDirectory();
+    const parent = join(directory, 'run');
+    await mkdir(parent, { mode: 0o700 });
+    const identity = await stat(parent);
+    const captured = join(directory, 'captured');
+
+    await expect(
+      writeFileAtomically(join(parent, 'state.json'), 'secret-contents', {
+        mode: 0o600,
+        parentIdentity: identity,
+        afterTemporaryCreated: async () => {
+          const [temporary] = await readdir(parent);
+          await link(join(parent, temporary!), captured);
+        },
+      })
+    ).rejects.toThrow(/parent changed/u);
+    expect(await readFile(captured, 'utf8')).toBe('');
+    expect((await stat(captured)).mode & 0o077).toBe(0);
+    expect(await readdir(parent)).toEqual([]);
   });
 });

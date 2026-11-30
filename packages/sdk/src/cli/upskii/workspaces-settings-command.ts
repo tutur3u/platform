@@ -10,6 +10,7 @@ import {
   type UpskiiExperience,
   type UpskiiProductClient,
 } from './product-client';
+import { parseSettingsPayload } from './settings-payload';
 
 export interface UpskiiWorkspacesSettingsOptions {
   args: string[];
@@ -107,21 +108,19 @@ async function resolveSettingsPayload(
 
   if (filePath) {
     await assertNoUntrustedPathSymlinks(filePath);
+    // Group-readable operator files are accepted; group- or world-writable
+    // ones are refused by the reader, and the content is schema-validated.
     const loaded = await readPrivateJsonFile(filePath, 'settings payload', {
       allowSharedMode: true,
     });
-    if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
-      throw new CliError({
-        code: 'INVALID_JSON_PAYLOAD',
-        exitCode: CLI_EXIT.usage,
-        message: 'Settings payload file must contain a JSON object.',
-      });
-    }
-    return loaded as Record<string, unknown>;
+    return parseSettingsPayload(loaded, 'Settings payload file');
   }
 
   if (jsonPayload) {
-    return parsePlainObjectJson(jsonPayload, '--json-payload');
+    return parseSettingsPayload(
+      parsePlainObjectJson(jsonPayload, '--json-payload'),
+      '--json-payload'
+    );
   }
 
   if (key) {
@@ -132,7 +131,10 @@ async function resolveSettingsPayload(
         message: 'Pass --value <value> alongside --key <key>.',
       });
     }
-    return { [key]: parseScalarValue(rawValue) };
+    return parseSettingsPayload(
+      { [key]: parseScalarValue(rawValue) },
+      '--key/--value'
+    );
   }
 
   throw new CliError({

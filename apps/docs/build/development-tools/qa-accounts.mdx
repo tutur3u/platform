@@ -118,7 +118,9 @@ default lifetime is four hours and the range is 60 seconds to 24 hours.
 The learner expires by the teacher's expiry.
 
 `metadata.json` records the operator that issued the run: the local account,
-the host, and a short fingerprint of the provisioner credential. `list`
+the host, and an HMAC fingerprint of the provisioner credential keyed by a
+per-host salt (`qa-demo-operator.salt`, owner-only, in the QA home), so a
+weak credential cannot be confirmed offline from a copied run. `list`
 reads authoritative status for the recorded identities and shows only the
 current operator's runs; pass `--all` to include runs from other operators.
 
@@ -135,7 +137,17 @@ one account does not stop the other; the output reports `sessionRefused: null`
 for it and the command exits as incomplete.
 
 QA credential and session files are read only when they are owned by you and
-have no group or world permission bits (`0600` or stricter).
+have no group or world permission bits (`0600` or stricter). Non-secret
+operator inputs (the `ttr external upskii settings update --file` payload and
+infra change packets) may be group- or world-readable, but never group- or
+world-writable. The settings payload is schema-validated as untrusted input:
+a JSON object with identifier keys (at most 64) and JSON values nested at
+most three levels.
+
+Run-directory writes pin the verified directory with an open handle and
+re-verify it around each step. Node has no `openat`/`renameat`, so the
+temporary file is created empty and owner-only, and receives contents only
+after it is proven to be the single link inside the verified directory.
 
 Upskii confines every disposable QA identity to classes, schools and
 organizations owned by a QA identity from its own run. These accounts cannot

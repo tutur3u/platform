@@ -14,7 +14,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runUpskiiQaCommand } from '../qa-upskii';
-import { ensureVerifiedPrivateDir } from './qa-demo';
+import {
+  demoOperator,
+  ensureVerifiedPrivateDir,
+  hostOperatorSalt,
+} from './qa-demo';
 
 const now = Date.parse('2026-11-28T09:00:00Z');
 const password = 'disposable-password';
@@ -132,6 +136,7 @@ function harness(key = bearer, server = fakeUpskii()) {
     write,
     now: () => now,
     readBearer: async () => key,
+    operatorSalt: async () => 'f'.repeat(64),
   };
   const run = (action: string, flags: Record<string, string | true>) =>
     runUpskiiQaCommand({ flags, positionals: ['upskii', action] }, deps);
@@ -198,13 +203,16 @@ describe('ttr qa upskii revoke', () => {
       h.run('revoke', { 'run-dir': runDir, yes: true })
     ).rejects.toThrow(/operation incomplete/u);
     expect(h.deletes).toEqual([users[1].userId]);
-    expect(h.output().users.map((user: { lookup: string }) => user.lookup)).toEqual(
-      ['mismatch', 'matched']
-    );
+    expect(
+      h.output().users.map((user: { lookup: string }) => user.lookup)
+    ).toEqual(['mismatch', 'matched']);
   });
 
   for (const [failure, respond] of [
-    ['a lookup transport failure', () => Promise.reject(new TypeError('offline'))],
+    [
+      'a lookup transport failure',
+      () => Promise.reject(new TypeError('offline')),
+    ],
     ['a refused lookup', async () => new Response(null, { status: 503 })],
     [
       'a lookup that fails schema verification',
@@ -341,5 +349,31 @@ describe('ttr qa upskii provision output directory', () => {
     await expect(assertVerifiedDirectory(anchor)).rejects.toThrow(
       /identity changed/u
     );
+  });
+});
+
+describe('ttr qa upskii operator fingerprint', () => {
+  it('is an HMAC keyed by the host salt, never the bare credential hash', () => {
+    const a = demoOperator(bearer, 'a'.repeat(64));
+    const b = demoOperator(bearer, 'b'.repeat(64));
+    expect(a.credential).toMatch(/^[a-f0-9]{32}$/u);
+    expect(a.credential).not.toBe(b.credential);
+    expect(a.credential).not.toContain(bearer);
+    expect(
+      createHash('sha256')
+        .update('upskii-qa-demo-operator\0' + bearer)
+        .digest('hex')
+    ).not.toContain(a.credential);
+  });
+
+  it('creates one owner-only host salt and reuses it', async () => {
+    const home = join(await scratch(), 'qa');
+    const salt = await hostOperatorSalt(home);
+    expect(salt).toMatch(/^[a-f0-9]{64}$/u);
+    expect(await hostOperatorSalt(home)).toBe(salt);
+    const file = join(home, 'qa-demo-operator.salt');
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    await chmod(file, 0o644);
+    await expect(hostOperatorSalt(home)).rejects.toThrow();
   });
 });

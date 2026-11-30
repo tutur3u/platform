@@ -131,9 +131,10 @@ const MAX_CREDENTIALS_BYTES = 1024 * 1024;
  * from it, so a path swapped after the check is never read. O_NONBLOCK makes
  * a FIFO fail the type check instead of blocking for a writer. On POSIX the
  * file must be owned by the current user and carry no group or world
- * permission bits (0600 or stricter); `allowSharedMode` relaxes only the
- * mode check for operator-authored inputs that hold no secret. A missing file
- * reads as undefined.
+ * permission bits (0600 or stricter). `allowSharedMode` admits group or world
+ * READ bits for operator-authored inputs that hold no secret; a group- or
+ * world-WRITABLE file is still refused, since another account could rewrite
+ * the input. A missing file reads as undefined.
  */
 export async function readPrivateJsonFile(
   path: string,
@@ -158,9 +159,8 @@ export async function readPrivateJsonFile(
     )
       throw new Error('Refusing to read credentials through a non-file path.');
     if (
-      !options.allowSharedMode &&
       typeof process.getuid === 'function' &&
-      (info.mode & 0o077) !== 0
+      (info.mode & (options.allowSharedMode ? 0o022 : 0o077)) !== 0
     )
       throw new Error(
         'Refusing to read a group- or world-accessible credentials file.'

@@ -33,6 +33,46 @@ async function assertParentIdentity(parent: string, expected: ParentIdentity) {
   }
 }
 
+async function pinParent(parent: string, expected: ParentIdentity) {
+  const handle = await open(
+    parent,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
+  ).catch(() => {
+    throw new Error('Atomic file parent changed during the write');
+  });
+  const info = await handle.stat();
+  if (info.dev !== expected.dev || info.ino !== expected.ino) {
+    await handle.close();
+    throw new Error('Atomic file parent changed during the write');
+  }
+  return handle;
+}
+
+/**
+ * The descriptor's file is the only link to its inode, and that link is the
+ * temporary name inside the pinned directory, reached through the parent path
+ * that still resolves to the pinned inode.
+ */
+async function assertInsidePinnedParent(
+  pinned: Awaited<ReturnType<typeof open>>,
+  parent: string,
+  temporary: string,
+  file: Awaited<ReturnType<typeof open>>
+) {
+  const [directory, created] = await Promise.all([pinned.stat(), file.stat()]);
+  await assertParentIdentity(parent, directory);
+  const placed = await lstat(temporary).catch(() => undefined);
+  if (
+    created.nlink !== 1 ||
+    !placed ||
+    placed.dev !== created.dev ||
+    placed.ino !== created.ino ||
+    placed.dev !== directory.dev
+  )
+    throw new Error('Atomic file parent changed during the write');
+  await assertParentIdentity(parent, directory);
+}
+
 /** Write a complete file beside its destination, then atomically replace it. */
 export async function writeFileAtomically(
   path: string,
@@ -47,6 +87,8 @@ export async function writeFileAtomically(
      * longer resolves to this inode before or after the rename.
      */
     parentIdentity?: ParentIdentity;
+    /** Test seam: runs after the empty temporary file is created. */
+    afterTemporaryCreated?: () => Promise<void>;
   } = {}
 ) {
   const target = resolve(path);
@@ -74,18 +116,29 @@ export async function writeFileAtomically(
   );
   let failed = false;
   let primaryError: unknown;
+  let pinned: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    if (expected) await assertParentIdentity(parent, expected);
+    // Node has no openat/renameat, so a verified parent is pinned by an open
+    // directory handle and re-verified around every pathname operation. The
+    // temporary file is created empty with owner-only bits and receives the
+    // contents only after it is proven to be the single link inside the
+    // verified directory, so an ancestor swapped mid-write can at most
+    // capture an empty, unreadable file.
+    pinned = expected ? await pinParent(parent, expected) : undefined;
     const file = await open(
       temporary,
       constants.O_WRONLY |
         constants.O_CREAT |
         constants.O_EXCL |
         constants.O_NOFOLLOW,
-      mode
+      expected ? mode & 0o700 : mode
     );
     let written: { dev: number; ino: number };
     try {
+      if (expected) {
+        await options.afterTemporaryCreated?.();
+        await assertInsidePinnedParent(pinned!, parent, temporary, file);
+      }
       await file.writeFile(contents, 'utf8');
       if (info || expected) await file.chmod(mode);
       written = await file.stat();
@@ -111,6 +164,7 @@ export async function writeFileAtomically(
     failed = true;
     primaryError = error;
   }
+  await pinned?.close();
   try {
     await rm(temporary, { force: true });
   } catch (error) {

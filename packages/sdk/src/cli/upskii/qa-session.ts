@@ -30,6 +30,8 @@ export interface UpskiiQaDeps {
   readBearer: () => Promise<string | null>;
   write: (text: string) => void;
   now: () => number;
+  /** Per-host salt for the operator fingerprint; defaults to the QA home. */
+  operatorSalt?: () => Promise<string>;
 }
 
 export async function request(

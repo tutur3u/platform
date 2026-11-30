@@ -1,10 +1,16 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdtemp, readdir, realpath } from 'node:fs/promises';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, mkdtemp, open, readdir, realpath } from 'node:fs/promises';
 import { hostname, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { type ParsedArgs, getFlag } from '../args';
-import { ensurePrivateDirectory, writePrivateFile } from '../qa-users-secrets';
+import {
+  ensurePrivateDirectory,
+  qaHome,
+  readPrivateJsonFile as readPrivateSecretJson,
+  writePrivateFile,
+} from '../qa-users-secrets';
 import {
   assertNoUntrustedPathSymlinks,
   assertTrustedDirectoryAncestors,
@@ -36,7 +42,7 @@ const RUN_PREFIX = 'upskii-demo-';
 const operatorSchema = z.object({
   user: z.string().min(1).max(256),
   host: z.string().min(1).max(256),
-  credential: z.string().regex(/^[0-9a-f]{16}$/u),
+  credential: z.string().regex(/^[0-9a-f]{32}$/u),
 });
 type DemoOperator = z.infer<typeof operatorSchema>;
 
@@ -58,18 +64,49 @@ const demoStorage = z.object({
 });
 
 /**
- * The operator a run belongs to: the local account, the host and a short
+ * The operator a run belongs to: the local account, the host and a
  * fingerprint of the provisioner credential (never the credential itself).
+ * The fingerprint is an HMAC keyed by a per-host salt, so a weak credential
+ * cannot be confirmed offline from a copied metadata file.
  */
-export function demoOperator(bearer: string): DemoOperator {
+export function demoOperator(bearer: string, salt: string): DemoOperator {
   return {
     user: userInfo().username,
     host: hostname(),
-    credential: createHash('sha256')
+    credential: createHmac('sha256', salt)
       .update('upskii-qa-demo-operator\0' + bearer)
       .digest('hex')
-      .slice(0, 16),
+      .slice(0, 32),
   };
+}
+
+/** Reads, or creates once, the owner-only per-host operator salt. */
+export async function hostOperatorSalt(home = qaHome()): Promise<string> {
+  await ensurePrivateDirectory(home);
+  const path = join(home, 'qa-demo-operator.salt');
+  const saltSchema = z.object({ salt: z.string().regex(/^[a-f0-9]{64}$/u) });
+  const existing = await readPrivateSecretJson(path);
+  if (existing !== undefined) return saltSchema.parse(existing).salt;
+  const salt = randomBytes(32).toString('hex');
+  try {
+    const handle = await open(
+      path,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_EXCL |
+        constants.O_NOFOLLOW,
+      0o600
+    );
+    try {
+      await handle.writeFile(JSON.stringify({ salt }) + '\n', 'utf8');
+    } finally {
+      await handle.close();
+    }
+    return salt;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    return saltSchema.parse(await readPrivateSecretJson(path)).salt;
+  }
 }
 
 function sameOperator(a: DemoOperator | undefined, b: DemoOperator) {
@@ -433,7 +470,10 @@ export async function runDemoCommand(
   const ttlSeconds = demoTtl(getFlag(flags, 'ttl'));
   const token = await requireQaBearer(deps);
   const admin = adminClient(deps, token);
-  const operator = demoOperator(token);
+  const operator = demoOperator(
+    token,
+    await (deps.operatorSalt ?? (() => hostOperatorSalt()))()
+  );
 
   if (action === 'provision')
     return provision(outDirFlag!, ttlSeconds, deps, admin, operator);

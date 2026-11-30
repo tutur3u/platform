@@ -2,13 +2,26 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { runUpskiiQaCommand } from './qa-upskii';
 
 const now = Date.parse('2026-11-28T09:00:00Z');
 const password = 'disposable-password';
 const token = 'fixture-session-token';
 const bearer = 'fixture-provisioner-bearer';
+
+// The operator salt lives in the QA home; keep it out of the real one.
+let qaHomeDir = '';
+const previousQaHome = process.env.TUTURUUU_QA_HOME;
+beforeAll(async () => {
+  qaHomeDir = await mkdtemp(join(tmpdir(), 'ttr-upskii-qa-home-'));
+  process.env.TUTURUUU_QA_HOME = join(qaHomeDir, 'qa');
+});
+afterAll(async () => {
+  if (previousQaHome === undefined) delete process.env.TUTURUUU_QA_HOME;
+  else process.env.TUTURUUU_QA_HOME = previousQaHome;
+  await rm(qaHomeDir, { recursive: true, force: true });
+});
 
 it.each([false, true])(
   'writes a private session artifact only after exact identity readback (mismatch=%s)',
