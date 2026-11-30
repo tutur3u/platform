@@ -13,7 +13,7 @@ const messages = {
   owner: 'workspace_off',
   'read-only': 'owner_needed',
   accepted: 'allowed',
-  unknown: 'workspace_off',
+  unknown: 'terms_needed',
 } as const;
 
 /**

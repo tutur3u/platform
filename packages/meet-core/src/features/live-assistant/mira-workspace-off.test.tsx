@@ -81,7 +81,7 @@ it('gives a non-owner the neutral message without querying the setting', async (
 it('gives the workspace owner a button to the Mira settings', async () => {
   f.read.mockResolvedValue(off);
   show();
-  expect(screen.getByText(copy.workspace_off)).toBeTruthy();
+  expect(await screen.findByText(copy.workspace_off)).toBeTruthy();
   fireEvent.click(
     await screen.findByRole('button', { name: copy.accept_workspace_terms })
   );
@@ -104,10 +104,33 @@ it('names the reason alone while it cannot tell who may change the setting', asy
   f.read.mockRejectedValue(refused(500));
   show();
   await waitFor(() => expect(f.read).toHaveBeenCalled());
-  expect(screen.getByText(copy.workspace_off)).toBeTruthy();
+  expect(screen.getByText(copy.terms_needed)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByText(copy.ask_owner)).toBeNull();
 });
+
+it('asks the owner to accept again when the stored terms are out of date', async () => {
+  // The setting read reports an acceptance of older terms as not accepted.
+  f.read.mockResolvedValue({ ...off, canEdit: true });
+  show();
+  expect(await screen.findByText(copy.workspace_off)).toBeTruthy();
+  expect(copy.workspace_off).toMatch(/terms/i);
+  expect(
+    screen.getByRole('button', { name: copy.accept_workspace_terms })
+  ).toBeTruthy();
+  expect(screen.queryByText(copy.allowed)).toBeNull();
+});
+
+it.each(['en', 'vi'] as const)(
+  'tells everyone else in %s that the owner must accept the terms',
+  async (locale) => {
+    f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
+    show(locale);
+    const words = (locale === 'en' ? messages : vietnamese).meet.mira_adults;
+    expect(await screen.findByText(words.owner_needed)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  }
+);
 
 it('offers no button where neither the dialog nor the settings can open', async () => {
   f.open = undefined;

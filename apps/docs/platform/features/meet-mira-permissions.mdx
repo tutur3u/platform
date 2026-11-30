@@ -140,10 +140,14 @@ cover safe retries.
   and others neutral text. When Mira is off or
   its terms are missing, the owner gets the one-step Mira dialog (or the
   owner-only enable path) and members are asked to contact the owner, with a
-  copy-link action. Consent and account confirmation refusals open the
-  existing flows. When the platform AI provider is unavailable
-  (`provider_not_configured`), everyone sees the same neutral line asking
-  them to try again later, with no action; Meet offers no key management.
+  copy-link action. An acceptance of older terms counts as missing, and the
+  meeting AI panel, the Mira panel and these refusals all name the current
+  Mira terms rather than hiding AI. The workspace-terms prompt tests cover
+  the owner, member and unknown-viewer copy. Consent and account
+  confirmation refusals open the existing flows. When the platform AI
+  provider is unavailable (`provider_not_configured`), everyone sees the same
+  neutral line asking them to try again later, with no action; Meet offers no
+  key management.
   Room Mira attendee and room budget refusals explain the attendee's state.
   Temporary, rate-limited and model failures offer Retry; a
   retry sends a new request ID only when the refusal marks it safe, and a
