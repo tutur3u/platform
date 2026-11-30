@@ -1,3 +1,4 @@
+import { createRoomTranscriptAuthority } from './room-transcript-authority';
 import {
   accountRoomTime,
   activeMeetEvent,
@@ -103,6 +104,11 @@ export class MeetRoomDurableObject implements DurableObject {
     allowSameRoomAudio: (token) =>
       isSameRoomAudioTokenEligible(meetClassFeatures(this.env), token),
   });
+  private readonly roomTranscript = createRoomTranscriptAuthority(
+    () => this.state,
+    () => this.snapshot,
+    this.delivery
+  );
   private broadcast = this.delivery.broadcast;
   private readonly eventFence: EventRoomFence;
   constructor(state: DurableObjectState, env: MeetRoomEnv) {
@@ -147,6 +153,7 @@ export class MeetRoomDurableObject implements DurableObject {
       }
       if (!fromAlarm) await this.scheduleMediaCleanup();
       this.presence.restore(this.snapshot);
+      this.roomTranscript.refresh();
       this.delivery.resyncRestoredSockets();
       if (restored?.closedPublications.length)
         this.broadcast(restored.closedPublications);
@@ -157,8 +164,7 @@ export class MeetRoomDurableObject implements DurableObject {
   private persist() {
     if (this.snapshot.usage) this.snapshot.usage.storageWrites++;
     this.snapshotStored = true;
-    // Persist before acknowledgment, settling per-speaker endings into the outbox.
-    // The same write batch stores shared tutor chat in its own keys.
+    this.roomTranscript.refresh();
     const snapshot = (this.snapshot = emitEndedSameRoomAudioTelemetry(
       this.shares.flush(selfOutbox.settle(this.snapshot))
     ));
@@ -298,6 +304,7 @@ export class MeetRoomDurableObject implements DurableObject {
         {
           ...this.env,
           connectedUsers: this.delivery.connectedUsers(),
+          ...this.roomTranscript.connections(),
           upskiiNativeAdmission: this.admitUpskiiNative,
         }
       );
@@ -384,13 +391,12 @@ export class MeetRoomDurableObject implements DurableObject {
 
     server.serializeAttachment({
       token,
+      consentConnectedAt: Date.now(),
       supportsPresenceDelta: url.searchParams.get('presenceDelta') === '1',
     } satisfies MeetRoomSocketAttachment);
     this.state.acceptWebSocket(server);
 
     const joinedAt = new Date().toISOString();
-    // The workspace's Meet defaults settle before admission, so a lobby or
-    // capacity preset already holds for the person connecting.
     const defaults = roomDefaults(this.snapshot, token, this.env, joinedAt);
     this.snapshot = defaults.state;
     const outcome = admitOrHold(

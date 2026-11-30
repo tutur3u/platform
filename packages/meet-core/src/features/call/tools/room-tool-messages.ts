@@ -1,5 +1,6 @@
 import { deliverRoomAssistantAudio } from '@tuturuuu/meet-core/features/live-assistant/room-audio';
 import type { MeetRealtimeServerMessage } from '@tuturuuu/realtime/meet';
+import { invalidateRoomCapture } from '../../meeting-ai/room-capture-events';
 import { handleRoomPollsMessage } from '../lib/polls-client';
 import {
   clearArenaAnnouncement,
@@ -25,6 +26,11 @@ function handleMeetToolMessage(
     'sendLiveQa' | 'sendSharedTool'
   >
 ) {
+  if (
+    message.type === 'transcript.capture.invalidated' ||
+    message.type === 'room.ended'
+  )
+    invalidateRoomCapture(meetingId);
   if (message.type === 'quizArena.changed')
     setArenaAnnouncement(meetingId, message.active, message.teamId);
   if (
@@ -53,6 +59,7 @@ function roomToolTransportStatus(
 ) {
   return (status: MeetSignalingStatus) => {
     if (status !== 'open') {
+      invalidateRoomCapture(meetingId);
       // Activities keep their last state while the socket recovers; the board
       // has no drafts and is read again from the room.
       handleLiveActivitiesTransport(meetingId, status);

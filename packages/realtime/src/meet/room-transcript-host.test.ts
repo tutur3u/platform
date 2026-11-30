@@ -1,3 +1,4 @@
+import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
 import { describe, expect, it } from 'vitest';
 import { createMeetRoomSnapshot } from './index';
 import { createMeetRoomAccountAlias } from './room-account-alias';
@@ -33,6 +34,25 @@ describe('host transcript consent', () => {
         { participantId },
       ],
     });
+
+    const admin = tokenOf(alice, {
+      scopes: ['meet:server', MEET_CLASS_COHOST_SCOPE],
+    });
+    expect(
+      applyTranscriptHostCommand(
+        state,
+        admin,
+        {
+          action: 'transcript.host.nudge',
+          participantId: alias(hostToken.roomId, host),
+        },
+        connected,
+        0,
+        alias
+      )?.directMessages
+    ).toEqual([
+      { userId: host, message: { type: 'transcript.consent.nudged' } },
+    ]);
 
     const first = applyTranscriptHostCommand(
       state,

@@ -202,7 +202,10 @@ function CallShellContent({
     accountId,
     {
       title: state.title ?? meetingName,
-      ...useMeetingAiSettings(meetingId, joined && !left),
+      ...useMeetingAiSettings(
+        meetingId,
+        joined && !left && room.connectionStatus === 'open'
+      ),
     }
   );
   const recording = useRoomRecording(room, meetingId, audioStreams);

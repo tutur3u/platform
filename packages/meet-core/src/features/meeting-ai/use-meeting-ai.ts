@@ -20,6 +20,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { onRoomCaptureInvalidated } from './room-capture-events';
+import { type RoomCaptureGrant, roomCaptureAllows } from './room-capture-grant';
 import { MeetAudioCapture, type MeetAudioSource } from './audio';
 import { MeetAudioBatcher } from './audio-batches';
 import { createMeetCaptureRuntime } from './capture-runtime';
@@ -57,6 +59,7 @@ export function useMeetingAi(
     title?: string;
     /** False while someone present has not allowed the transcript. */
     consentReady?: boolean;
+    captureGrant?: RoomCaptureGrant;
     /**
      * `self`: each participant's own device captures its own voice, so this
      * device never captures the room. Defaults to room capture.
@@ -73,14 +76,10 @@ export function useMeetingAi(
   const hints = useRef(settings);
   // The running session is per-speaker, as the server reported at start.
   const selfSession = useRef(false);
-  // When the consent fence last became ready; null while it is not.
-  const consentReadySince = useRef<number | null>(
-    settings.consentReady === false ? null : Date.now()
-  );
+  const consentReadySince = useRef<number | null>(null);
+  const grant = useRef<RoomCaptureGrant | undefined>(undefined);
+  const invalidatedGrant = useRef<RoomCaptureGrant | undefined>(undefined);
   useLayoutEffect(() => {
-    if (settings.consentReady === false) consentReadySince.current = null;
-    else if (consentReadySince.current === null)
-      consentReadySince.current = Date.now();
     hints.current = settings;
   });
 
@@ -203,8 +202,52 @@ export function useMeetingAi(
   const [pendingChunks, setPendingChunks] = useState(0);
   useLayoutEffect(() => {
     runtime.streams.current = streams;
-    runtime.capture.current?.update(streams);
-  }, [streams, runtime]);
+    const discard = () => {
+      if (grant.current && runtime.session.current) {
+        runtime.capture.current?.discardSources();
+        runtime.batches.current?.discardBuffered();
+        runtime.errorRef.current = true;
+        runtime.recovery.current.abort();
+        runtime.recovery.current = new AbortController();
+      }
+      consentReadySince.current = null;
+      grant.current = undefined;
+    };
+    const invalidate = () => {
+      invalidatedGrant.current = settings.captureGrant;
+      discard();
+    };
+    const requested = settings.captureGrant;
+    const now = Date.now();
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    if (
+      !settings.consentReady ||
+      !requested ||
+      requested === invalidatedGrant.current ||
+      requested.expiresAt <= now
+    ) {
+      discard();
+    } else {
+      grant.current = requested;
+      consentReadySince.current ??= now;
+      runtime.capture.current?.update(
+        streams.filter((source) => roomCaptureAllows(requested, source, now)),
+        requested.expiresAt
+      );
+      expiry = setTimeout(invalidate, requested.expiresAt - now);
+    }
+    const unsubscribe = onRoomCaptureInvalidated(meetingId, invalidate);
+    return () => {
+      unsubscribe();
+      if (expiry !== undefined) clearTimeout(expiry);
+    };
+  }, [
+    meetingId,
+    runtime,
+    settings.captureGrant,
+    settings.consentReady,
+    streams,
+  ]);
   useEffect(() => {
     if (!admitted() || runtime.busyRef.current || !runtime.session.current)
       return;
@@ -298,7 +341,7 @@ export function useMeetingAi(
       const sessionId = runtime.session.current;
       if (!current() || !sessionId) return;
       // Audio heard while the consent fence is not ready never leaves the device.
-      if (hints.current.consentReady === false) return;
+      if (!grant.current || grant.current.expiresAt <= Date.now()) return;
       const bytes = clips.reduce((sum, clip) => sum + clip.audio.size, 0);
       if (
         runtime.pendingBytes.current + bytes > MEET_AUDIO_PENDING_MAX_BYTES ||
@@ -382,7 +425,11 @@ export function useMeetingAi(
       if (!current()) return;
       // Only attributed audio captured entirely after everyone allowed the
       // transcript may leave the device; anything else is discarded here.
-      if (!source?.accountId) return;
+      if (
+        !source?.accountId ||
+        !roomCaptureAllows(grant.current, source, Date.now())
+      )
+        return;
       const readySince = consentReadySince.current;
       if (readySince === null || readySince > capturedSince(audio)) return;
       batcher.add({
@@ -449,7 +496,14 @@ export function useMeetingAi(
         },
         3 * 60 * 60 * 1000 - 15_000
       );
-      recorder.update(runtime.streams.current);
+      const now = Date.now();
+      if (grant.current)
+        recorder.update(
+          runtime.streams.current.filter((source) =>
+            roomCaptureAllows(grant.current, source, now)
+          ),
+          grant.current.expiresAt
+        );
       setCapturing(true);
       if (current()) await query.refetch();
     } catch (error) {

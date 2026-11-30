@@ -24,7 +24,11 @@ const mocks = vi.hoisted(() => ({
     | ((
         audio: Blob,
         seconds: number,
-        source?: { accountId?: string; kind: 'microphone' | 'shared_audio' }
+        source?: {
+          accountId?: string;
+          participantId?: string;
+          kind: 'microphone' | 'shared_audio';
+        }
       ) => void),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
@@ -51,13 +55,18 @@ vi.mock('./audio', () => ({
         callback(
           audio,
           seconds,
-          source ?? { accountId: 'acct', kind: 'microphone' }
+          source ?? {
+            accountId: 'acct',
+            participantId: 'device',
+            kind: 'microphone',
+          }
         );
     }
     async start() {
       await mocks.support();
     }
     update() {}
+    discardSources() {}
     dispose = mocks.dispose;
     async stop() {
       return true;
@@ -67,6 +76,27 @@ vi.mock('./audio', () => ({
 
 import { useMeetingAi } from './use-meeting-ai';
 
+function useRoomMeetingAi(workspaceId: string, meetingId: string) {
+  return useMeetingAi(
+    workspaceId,
+    meetingId,
+    [],
+    true,
+    true,
+    undefined,
+    roomConsent()
+  );
+}
+
+let approvedGrant: { participantIds: string[]; expiresAt: number } | undefined;
+function roomConsent() {
+  approvedGrant ??= {
+    participantIds: ['device'],
+    expiresAt: Date.now() + 300_000,
+  };
+  return { consentReady: true, captureGrant: approvedGrant };
+}
+
 function wrapper({ children }: { children: ReactNode }) {
   return (
     <WorkspaceVisibilityProvider actorId={mocks.actorId}>
@@ -75,6 +105,7 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 beforeEach(() => {
+  approvedGrant = undefined;
   vi.resetAllMocks();
   mocks.actorId = 'actor-a';
   mocks.support.mockResolvedValue(undefined);
@@ -91,7 +122,7 @@ for (const departure of ['workspace', 'meeting', 'actor']) {
       })
     );
     const hook = renderHook(
-      ({ wsId, meetingId }) => useMeetingAi(wsId, meetingId),
+      ({ wsId, meetingId }) => useRoomMeetingAi(wsId, meetingId),
       {
         wrapper,
         initialProps: { wsId: 'workspace-a', meetingId: 'meeting-a' },
@@ -128,7 +159,7 @@ for (const departure of ['workspace', 'meeting', 'actor']) {
       })
     );
     const hook = renderHook(
-      ({ wsId, meetingId }) => useMeetingAi(wsId, meetingId),
+      ({ wsId, meetingId }) => useRoomMeetingAi(wsId, meetingId),
       {
         wrapper,
         initialProps: { wsId: 'workspace-a', meetingId: 'meeting-a' },
@@ -163,7 +194,7 @@ for (const departure of ['workspace', 'meeting', 'actor']) {
 }
 
 it('does not admit capture or ended-session retries without a verified actor', async () => {
-  const hook = renderHook(() => useMeetingAi('workspace-a', 'meeting-a'));
+  const hook = renderHook(() => useRoomMeetingAi('workspace-a', 'meeting-a'));
   await act(async () => {
     await hook.result.current.start();
     await hook.result.current.finish('session-a');
@@ -192,7 +223,7 @@ it('keeps a new scope capture intact when a departed held start settles', async 
       release = resolve;
     })
   );
-  const hook = renderHook(({ wsId }) => useMeetingAi(wsId, 'meeting-a'), {
+  const hook = renderHook(({ wsId }) => useRoomMeetingAi(wsId, 'meeting-a'), {
     wrapper,
     initialProps: { wsId: 'workspace-a' },
   });
@@ -217,7 +248,7 @@ it('keeps a new scope capture intact when a departed held start settles', async 
   hook.unmount();
 });
 it('suppresses retained callbacks and buffered audio after scope departure', async () => {
-  const hook = renderHook(({ wsId }) => useMeetingAi(wsId, 'meeting-a'), {
+  const hook = renderHook(({ wsId }) => useRoomMeetingAi(wsId, 'meeting-a'), {
     wrapper,
     initialProps: { wsId: 'workspace-a' },
   });
@@ -240,7 +271,7 @@ it('suppresses retained callbacks and buffered audio after scope departure', asy
   hook.unmount();
 });
 it('admits the current verified actor after Strict Mode effect replay', async () => {
-  const hook = renderHook(() => useMeetingAi('workspace-a', 'meeting-a'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace-a', 'meeting-a'), {
     wrapper,
     reactStrictMode: true,
   });
@@ -258,7 +289,7 @@ it('keeps committed A admitted while a suspended B render is abandoned', async (
   function Fixture() {
     const [workspace, setWorkspace] = useState('workspace-a');
     const [, startTransition] = useTransition();
-    handles[workspace] = useMeetingAi(workspace, 'meeting-a');
+    handles[workspace] = useRoomMeetingAi(workspace, 'meeting-a');
     transition = () => startTransition(() => setWorkspace('workspace-b'));
     abandon = () => setWorkspace('workspace-a');
     if (workspace === 'workspace-b') throw hold;
@@ -305,7 +336,7 @@ it('does not resurrect a held preparation across Strict Mode cleanup/replay', as
   let first!: Promise<void>;
   let current!: ReturnType<typeof useMeetingAi>;
   function Fixture() {
-    const ai = useMeetingAi('workspace-a', 'meeting-a');
+    const ai = useRoomMeetingAi('workspace-a', 'meeting-a');
     current = ai;
     useEffect(() => {
       if (!first) first = ai.start();
@@ -340,7 +371,7 @@ for (const automatic of ['overflow', 'duration']) {
     let current!: ReturnType<typeof useMeetingAi>;
     let setMode!: (mode: 'visible' | 'hidden') => void;
     function Capture() {
-      current = useMeetingAi('workspace-a', 'meeting-a');
+      current = useRoomMeetingAi('workspace-a', 'meeting-a');
       return null;
     }
     function Fixture() {

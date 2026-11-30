@@ -1,0 +1,66 @@
+import type { createMeetRoomSocketDelivery } from '../../../packages/realtime/src/meet/room';
+import type { RoomServiceState } from '../../../packages/realtime/src/meet/room-service';
+import { meetTranscriptConsentView } from '../../../packages/realtime/src/meet/room-transcript-consent';
+import { consentConnectionDeadline } from './room-transcript-liveness';
+
+export function createRoomTranscriptAuthority(
+  state: () => DurableObjectState,
+  snapshot: () => RoomServiceState,
+  delivery: ReturnType<typeof createMeetRoomSocketDelivery<WebSocket>>
+) {
+  let signature: string | undefined;
+  function connections(now = Date.now()) {
+    const live = new Map<string, number>();
+    const room = snapshot();
+    for (const socket of state().getWebSockets()) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const token = delivery.tokenOf(socket);
+      if (!token || !room.presence[token.userId] || room.waiting[token.userId])
+        continue;
+      const attachment = delivery.attachmentOf(socket);
+      const joinedAt =
+        attachment?.consentConnectedAt ??
+        Date.parse(room.presence[token.userId]?.lastSeenAt ?? '');
+      const heartbeat = state().getWebSocketAutoResponseTimestamp?.(socket);
+      const deadline = consentConnectionDeadline(joinedAt, heartbeat, now);
+      if (deadline !== undefined)
+        live.set(token.userId, Math.max(live.get(token.userId) ?? 0, deadline));
+    }
+    return {
+      transcriptUsers: new Set(live.keys()),
+      transcriptExpiresAt: Math.min(...live.values()),
+    };
+  }
+  function refresh() {
+    const room = snapshot();
+    const active = room.transcriptConsent?.active;
+    const token =
+      active && room.selfCapture?.mode !== 'self'
+        ? state()
+            .getWebSockets()
+            .map(delivery.tokenOf)
+            .find(
+              (candidate) =>
+                candidate &&
+                (candidate.accountId ?? candidate.userId) === active.accountId
+            )
+        : undefined;
+    const now = Date.now();
+    const grant = token
+      ? meetTranscriptConsentView(
+          room,
+          token,
+          now,
+          connections(now).transcriptUsers
+        ).captureGrant
+      : undefined;
+    const next =
+      grant && active
+        ? JSON.stringify([active.sessionId, ...grant.participantIds.sort()])
+        : undefined;
+    if (signature === next) return;
+    signature = next;
+    delivery.broadcast([{ type: 'transcript.capture.invalidated' }]);
+  }
+  return { connections, refresh };
+}

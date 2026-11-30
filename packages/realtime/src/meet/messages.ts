@@ -359,6 +359,7 @@ export type MeetRealtimeRoomTrack = {
 
 export type MeetRealtimeServerMessage =
   | { type: 'transcript.consent.nudged' }
+  | { type: 'transcript.capture.invalidated' }
   | LiveActivitiesServerMessage
   | PenboardServerMessage
   | UpskiiPresentationServerMessage

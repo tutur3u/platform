@@ -7,10 +7,15 @@ export function admittedMeetAccounts(
   state: RoomServiceState,
   connectedUsers?: ReadonlySet<string>
 ) {
+  if (state.ended) return [];
   return [
     ...new Set(
       Object.values(state.presence)
-        .filter((person) => connectedUsers?.has(person.userId) ?? true)
+        .filter(
+          (person) =>
+            !state.waiting[person.userId] &&
+            (connectedUsers?.has(person.userId) ?? true)
+        )
         .map(accountOf)
     ),
   ];

@@ -75,6 +75,17 @@ describe('meeting AI status', () => {
     ).toEqual({ kind: 'blocked', block: { kind: 'not_configured' } });
   });
 
+  it('uses the running per-speaker session status while other speakers decide', () => {
+    const consent = {
+      ...fence(false, 2, 1),
+      mode: 'self',
+      session: { sessionId: 's1', protocol: 'self_v1', generation: 1 },
+    };
+    expect(
+      meetingAiStatus({ ...base, data: state([session()]), consent }).kind
+    ).toBe('live');
+  });
+
   it('walks idle, starting, live, paused and processing', () => {
     expect(meetingAiStatus({ ...base, data: state([]) }).kind).toBe('idle');
     expect(

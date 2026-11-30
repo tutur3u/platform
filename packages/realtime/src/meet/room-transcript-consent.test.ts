@@ -79,6 +79,49 @@ describe('meeting transcript all-participant fence', () => {
     });
   });
 
+  it('refuses room capture until every live participant has agreed', () => {
+    const state = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    const hostToken = { ...token(host), role: 'host' as const };
+    const connected = new Set([host, guest]);
+    const start = { action: 'transcript.session', sessionId, active: true };
+    const runStart = (room: RoomServiceState) =>
+      applyMeetTranscriptConsent(room, hostToken, start, 1000, connected);
+    expect(runStart(state)).toMatchObject({
+      status: 409,
+      body: { code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED' },
+    });
+    expect(runStart(choose(state, guest, 'decline').state)?.status).toBe(409);
+    expect(runStart(choose(state, guest, 'allow').state)?.body).toMatchObject({
+      captureGrant: { participantIds: [host, guest] },
+    });
+  });
+
+  it('holds room capture while a disconnected device still has an audio publication', () => {
+    const state = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    const connected = new Set([host]);
+    const retained = {
+      ...state,
+      tracks: { retained: { kind: 'audio', sessionId, userId: guest } },
+    };
+    expect(meetTranscriptFence(retained, meetingId, connected)).toMatchObject({
+      ready: false,
+      pending: 0,
+      admitted: 1,
+    });
+    expect(
+      meetTranscriptFence({ ...retained, tracks: {} }, meetingId, connected)
+        .ready
+    ).toBe(true);
+  });
+
   it('pauses for everyone when one participant declines', () => {
     let state: RoomServiceState = admit(
       admit(createMeetRoomSnapshot(), host),

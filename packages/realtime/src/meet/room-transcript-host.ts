@@ -1,3 +1,4 @@
+import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { admittedMeetAccounts } from './room-presence-accounts';
@@ -19,6 +20,20 @@ const command = z.discriminatedUnion('action', [
 const NUDGE_COOLDOWN_MS = 60_000;
 const MAX_NUDGE_TARGETS = 256;
 
+// The room-admin resolver also supports signed integration co-hosts.
+function isMeetRoomAdmin(actor: {
+  role: string;
+  scopes?: readonly string[];
+  guest?: boolean;
+  roomAdmin?: boolean;
+}) {
+  return (
+    actor.role === 'host' ||
+    (!actor.guest &&
+      (actor.roomAdmin || actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE)))
+  );
+}
+
 export function applyTranscriptHostCommand(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
@@ -34,16 +49,25 @@ export function applyTranscriptHostCommand(
     status,
     body: { error },
   });
+  const actorId = token.accountId ?? token.userId;
+  const roomAdmin =
+    'roomAdmins' in state &&
+    Array.isArray(state.roomAdmins) &&
+    state.roomAdmins.includes(actorId);
   if (
     state.ended ||
-    token.role !== 'host' ||
     token.guest ||
+    token.participantKind === 'guest' ||
+    !isMeetRoomAdmin({ ...token, roomAdmin }) ||
     !token.scopes.includes('meet:server') ||
     !admittedMeetAccounts(state, connectedUsers).includes(
       token.accountId ?? token.userId
     )
   )
-    return fail(403, 'Only the connected host may manage transcript consent');
+    return fail(
+      403,
+      'Only connected room admins may manage transcript consent'
+    );
 
   if (!accountAlias) return fail(503, 'Room consent is unavailable');
   const consent = state.transcriptConsent ?? { choices: {} };
@@ -52,7 +76,8 @@ export function applyTranscriptHostCommand(
     { participantId: string; displayName: string; userId: string }
   >();
   for (const person of Object.values(state.presence)) {
-    if (!connectedUsers.has(person.userId)) continue;
+    if (!connectedUsers.has(person.userId) || state.waiting[person.userId])
+      continue;
     const account = person.accountId ?? person.userId;
     const choice = consent.choices[account];
     if (

@@ -82,6 +82,14 @@ export async function recordMeetTranscriptSession(input: {
       console.warn('[meet-ai] transcript indicator was not cleared');
       return;
     }
+    if (
+      status(error) === 409 &&
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+    )
+      throw new MeetAiError(409, MEET_TRANSCRIPT_CONSENT_REQUIRED, error.code);
     throw error instanceof MeetAiError
       ? error
       : new MeetAiError(

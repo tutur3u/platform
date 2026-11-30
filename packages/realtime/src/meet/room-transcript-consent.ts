@@ -48,6 +48,8 @@ export type MeetTranscriptConsentView = {
   fence: MeetTranscriptFence;
   active: boolean;
   activeSince: number | null;
+  /** A short-lived grant to attach room-capture taps for these devices. */
+  captureGrant?: { expiresAt: number; participantIds: string[] };
   /** Present when the read named chunk sources: every one has a current Allow. */
   sourcesAllowed?: boolean;
   /** Present when the read named a session: it is the running recording. */
@@ -65,7 +67,7 @@ export type MeetTranscriptConsentView = {
 
 const command = z.discriminatedUnion('action', [
   // `accounts` lists the attributed sources of one audio chunk; each must
-  // hold a current Allow, even after leaving.
+  // hold a current Allow and live admission at the room boundary.
   z.object({
     action: z.literal('transcript.consent.read'),
     accounts: z.array(z.uuid()).max(32).optional(),
@@ -107,6 +109,21 @@ export function isCurrentTranscriptAllow(
   );
 }
 
+const ROOM_CAPTURE_GRANT_MS = 8_000;
+
+function hasRetainedAudio(
+  state: RoomServiceState,
+  connectedUsers?: ReadonlySet<string>
+) {
+  if (!connectedUsers) return false;
+  return Object.values(state.tracks).some(
+    (track) =>
+      track.kind !== 'video' &&
+      track.kind !== 'screen' &&
+      !connectedUsers.has(track.userId)
+  );
+}
+
 export function meetTranscriptFence(
   state: RoomServiceState,
   meetingId: string | undefined,
@@ -125,7 +142,11 @@ export function meetTranscriptFence(
     );
   }).length;
   return {
-    ready: !state.ended && accounts.length > 0 && pending.length === 0,
+    ready:
+      !state.ended &&
+      accounts.length > 0 &&
+      pending.length === 0 &&
+      !hasRetainedAudio(state, connectedUsers),
     pending: pending.length,
     declined,
     admitted: accounts.length,
@@ -160,7 +181,8 @@ function view(
   accountId: string,
   token?: MeetRealtimeTokenPayload,
   now = Date.now(),
-  connectedUsers?: ReadonlySet<string>
+  connectedUsers?: ReadonlySet<string>,
+  transcriptExpiresAt = Infinity
 ): MeetTranscriptConsentView {
   const own = state.transcriptConsent?.choices[accountId];
   const indicator = state.ended ? undefined : state.transcriptConsent?.active;
@@ -171,7 +193,27 @@ function view(
     !isSelfSessionCapturing(self, now)
       ? undefined
       : indicator;
+  const fence = meetTranscriptFence(state, meetingId, connectedUsers);
+  const captureGrant =
+    token?.role === 'host' &&
+    active &&
+    connectedUsers &&
+    admittedMeetAccounts(state, connectedUsers).includes(accountId) &&
+    fence.ready &&
+    state.selfCapture?.mode !== 'self'
+      ? {
+          expiresAt: Math.min(now + ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt),
+          participantIds: Object.values(state.presence)
+            .filter(
+              (person) =>
+                connectedUsers.has(person.userId) &&
+                !state.waiting[person.userId]
+            )
+            .map((person) => person.userId),
+        }
+      : undefined;
   return {
+    ...(captureGrant ? { captureGrant } : {}),
     mode: state.selfCapture?.mode ?? 'room',
     session: sessionView(state, now),
     canManageMode:
@@ -185,7 +227,7 @@ function view(
       own.meetingId === meetingId
         ? own.choice
         : null,
-    fence: meetTranscriptFence(state, meetingId, connectedUsers),
+    fence,
     active: !!active,
     activeSince: active?.since ?? null,
   };
@@ -218,7 +260,8 @@ export function applyMeetTranscriptConsent(
   token: MeetRealtimeTokenPayload,
   input: unknown,
   now = Date.now(),
-  connectedUsers?: ReadonlySet<string>
+  connectedUsers?: ReadonlySet<string>,
+  transcriptExpiresAt?: number
 ): { state: RoomServiceState; body: unknown; status?: number } | null {
   const parsed = command.safeParse(input);
   if (!parsed.success) return null;
@@ -228,7 +271,15 @@ export function applyMeetTranscriptConsent(
   const meetingId = token.meetingId;
   const reply = (next: RoomServiceState) => ({
     state: next,
-    body: view(next, meetingId, accountId, token, now, connectedUsers),
+    body: view(
+      next,
+      meetingId,
+      accountId,
+      token,
+      now,
+      connectedUsers,
+      transcriptExpiresAt
+    ),
   });
   const current = state.transcriptConsent ?? { choices: {} };
   if (parsed.data.action === 'transcript.session') {
@@ -255,6 +306,19 @@ export function applyMeetTranscriptConsent(
         body: { error: 'Join an active meeting first' },
         status: 403,
       };
+    if (
+      connectedUsers &&
+      state.selfCapture?.mode !== 'self' &&
+      !meetTranscriptFence(state, meetingId, connectedUsers).ready
+    )
+      return {
+        state,
+        body: {
+          error: MEET_TRANSCRIPT_CONSENT_REQUIRED,
+          code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+        },
+        status: 409,
+      };
     return reply({
       ...state,
       transcriptConsent: {
@@ -280,8 +344,13 @@ export function applyMeetTranscriptConsent(
         ...result.body,
         ...(sources
           ? {
-              sourcesAllowed: sources.every((source) =>
-                isCurrentTranscriptAllow(state, meetingId, source)
+              sourcesAllowed: sources.every(
+                (source) =>
+                  isCurrentTranscriptAllow(state, meetingId, source) &&
+                  (!connectedUsers ||
+                    admittedMeetAccounts(state, connectedUsers).includes(
+                      source
+                    ))
               ),
             }
           : {}),
@@ -290,6 +359,11 @@ export function applyMeetTranscriptConsent(
               sessionActive:
                 !state.ended &&
                 current.active?.sessionId === sessionId &&
+                current.active.accountId === accountId &&
+                (!connectedUsers ||
+                  admittedMeetAccounts(state, connectedUsers).includes(
+                    accountId
+                  )) &&
                 !isSelfSession(state, sessionId),
             }
           : {}),

@@ -15,7 +15,11 @@ const mocks = vi.hoisted(() => ({
     | ((
         audio: Blob,
         seconds: number,
-        source?: { accountId?: string; kind: 'microphone' | 'shared_audio' }
+        source?: {
+          accountId?: string;
+          participantId?: string;
+          kind: 'microphone' | 'shared_audio';
+        }
       ) => void),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
@@ -42,11 +46,16 @@ vi.mock('./audio', () => ({
         callback(
           audio,
           seconds,
-          source ?? { accountId: 'acct', kind: 'microphone' }
+          source ?? {
+            accountId: 'acct',
+            participantId: 'device',
+            kind: 'microphone',
+          }
         );
     }
     async start() {}
     update() {}
+    discardSources() {}
     dispose() {}
     stop = mocks.stop;
   },
@@ -54,8 +63,30 @@ vi.mock('./audio', () => ({
 
 import { useMeetingAi } from './use-meeting-ai';
 
+function useRoomMeetingAi(workspaceId: string, meetingId: string) {
+  return useMeetingAi(
+    workspaceId,
+    meetingId,
+    [],
+    true,
+    true,
+    undefined,
+    roomConsent()
+  );
+}
+
+let approvedGrant: { participantIds: string[]; expiresAt: number } | undefined;
+function roomConsent() {
+  approvedGrant ??= {
+    participantIds: ['device'],
+    expiresAt: Date.now() + 300_000,
+  };
+  return { consentReady: true, captureGrant: approvedGrant };
+}
+
 afterEach(() => vi.useRealTimers());
 beforeEach(() => {
+  approvedGrant = undefined;
   vi.resetAllMocks();
   mocks.update.mockResolvedValue({ sessionId: 'session' });
   mocks.upload.mockResolvedValue({ status: 'completed' });
@@ -64,7 +95,7 @@ beforeEach(() => {
 
 it('marks a missing final flush as incomplete', async () => {
   mocks.stop.mockResolvedValue(false);
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -84,7 +115,7 @@ it('marks a missing final flush as incomplete', async () => {
 });
 
 it('drains queued uploads and finalizes when capture overloads', async () => {
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -117,7 +148,7 @@ it('waits for an in-flight start before finalizing for leave', async () => {
       resolveStart = resolve;
     })
   );
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -144,7 +175,7 @@ it('waits for an in-flight start before finalizing for leave', async () => {
 
 it('counts simultaneous sources as one upload window and flushes final audio on finish', async () => {
   vi.useFakeTimers();
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -185,7 +216,7 @@ it('counts simultaneous sources as one upload window and flushes final audio on 
 });
 it('finishes before the wall-clock server expiry even when there is no speech', async () => {
   vi.useFakeTimers();
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -217,7 +248,7 @@ it('gives a queued clip a fresh retry window when its upload starts', async () =
       release = resolve;
     })
   );
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -263,7 +294,7 @@ it('waits for a delayed final worklet flush and its upload before notes finaliza
         releaseUpload = () => resolve({ status: 'completed' });
       })
   );
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -307,7 +338,7 @@ it('stops capture and reports the credit reason when billing refuses an upload',
       code: 'MEET_AI_CREDITS_DAILY_LIMIT',
     })
   );
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(WorkspaceVisibilityProvider, {
         actorId: 'actor-a',
@@ -342,6 +373,7 @@ it.each(['auto', 'vi', 'en', 'vi+en'] as const)(
     const hook = renderHook(
       () =>
         useMeetingAi('workspace', 'meeting', [], true, true, 'actor-a', {
+          ...roomConsent(),
           language,
           title: '  Planning meeting  ',
         }),

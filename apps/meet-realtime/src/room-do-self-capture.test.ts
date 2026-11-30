@@ -46,6 +46,7 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
     readyState: WebSocket.OPEN as number,
     deserializeAttachment: () => ({
       token: { ...tokenOf(id), roomId: 'ws:room' },
+      consentConnectedAt: Date.now(),
     }),
     serializeAttachment: () => undefined,
     send: () => undefined,

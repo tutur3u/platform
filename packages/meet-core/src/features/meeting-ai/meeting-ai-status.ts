@@ -1,3 +1,4 @@
+import { readSelfRoom } from './self-room';
 import type {
   MeetAiSession,
   MeetAiState,
@@ -89,7 +90,10 @@ export function meetingAiStatus(input: Input): MeetingAiStatus {
     if (input.creditFailure)
       return { kind: 'failed', session: active, retryable: false };
     const consent = input.consent;
-    if (consent?.available && !consent.fence.ready)
+    const self = readSelfRoom(consent).session?.protocol === 'self_v1';
+    if (consent?.available && self && consent.active)
+      return { kind: 'live', session: active };
+    if (consent?.available && !consent.fence.ready && !self)
       return {
         kind: 'paused',
         session: active,

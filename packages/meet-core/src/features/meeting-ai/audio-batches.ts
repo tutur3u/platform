@@ -63,11 +63,14 @@ export class MeetAudioBatcher {
     this.flush();
     this.closed = true;
   }
+  discardBuffered() {
+    this.clips = [];
+    this.bytes = 0;
+  }
   dispose() {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    this.clips = [];
-    this.bytes = 0;
+    this.discardBuffered();
   }
 }

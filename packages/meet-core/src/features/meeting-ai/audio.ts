@@ -57,6 +57,7 @@ export function encodeMeetWav(samples: Float32Array): Blob {
 export type MeetAudioSource = {
   stream: MediaStream;
   accountId?: string;
+  participantId?: string;
   kind: 'microphone' | 'shared_audio';
 };
 type CaptureSource = {
@@ -101,7 +102,7 @@ export class MeetAudioCapture {
     await context.resume();
     this.origin = context.currentTime;
   }
-  update(inputs: MeetAudioSource[]) {
+  update(inputs: MeetAudioSource[], expiresAt: number) {
     const context = this.context;
     if (!context || !this.silent || this.stopping) return;
     const tracks = inputs.flatMap((input) =>
@@ -112,15 +113,24 @@ export class MeetAudioCapture {
     );
     const ids = new Set(tracks.map(({ track }) => track.id));
     for (const id of this.sources.keys())
-      if (!ids.has(id)) this.removeSource(id);
+      if (!ids.has(id)) this.removeSource(id, true);
     for (const { track, input } of tracks) {
-      const identity = JSON.stringify([input.accountId, input.kind]);
-      if (this.sources.get(track.id)?.identity === identity) continue;
-      this.removeSource(track.id);
+      const identity = JSON.stringify([
+        input.accountId,
+        input.participantId,
+        input.kind,
+      ]);
+      const existing = this.sources.get(track.id);
+      if (existing?.identity === identity) {
+        existing.node.port.postMessage({ expiresAt });
+        continue;
+      }
+      this.removeSource(track.id, true);
       const source = context.createMediaStreamSource(new MediaStream([track]));
       const node = new AudioWorkletNode(context, 'meet-audio', {
         channelCount: 1,
         channelCountMode: 'explicit',
+        processorOptions: { expiresAt },
       });
       this.nodes.add(node);
       let elapsed = Math.max(0, context.currentTime - this.origin);
@@ -143,6 +153,7 @@ export class MeetAudioCapture {
           if (hasMeetSpeech(samples, this.energyThreshold))
             this.onChunk(encodeMeetWav(samples), start, {
               accountId: input.accountId,
+              participantId: input.participantId,
               kind: input.kind,
             });
         }
@@ -169,12 +180,19 @@ export class MeetAudioCapture {
       });
     }
   }
-  private removeSource(id: string) {
+  private removeSource(id: string, discard = false) {
     const entry = this.sources.get(id);
     if (!entry) return;
     this.sources.delete(id);
     entry.source.disconnect();
     entry.cleanup();
+    if (discard) {
+      entry.node.port.postMessage('discard');
+      entry.node.port.onmessage = null;
+      entry.node.disconnect();
+      this.nodes.delete(entry.node);
+      return;
+    }
     const drain = entry
       .flush()
       .then((ok) => {
@@ -188,6 +206,15 @@ export class MeetAudioCapture {
         this.draining.delete(drain);
       });
     this.draining.add(drain);
+  }
+  discardSources() {
+    for (const id of this.sources.keys()) this.removeSource(id, true);
+    for (const node of this.nodes) {
+      node.port.postMessage('discard');
+      node.port.onmessage = null;
+      node.disconnect();
+    }
+    this.nodes.clear();
   }
   async stop() {
     this.stopping = true;
@@ -206,6 +233,7 @@ export class MeetAudioCapture {
     }
     this.sources.clear();
     for (const node of this.nodes) {
+      node.port.postMessage('discard');
       node.port.onmessage = null;
       node.disconnect();
     }

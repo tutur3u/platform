@@ -405,6 +405,7 @@ function frameNamesAccount(
 export type MeetRoomSocketAttachment = {
   token: MeetRealtimeTokenPayload;
   presenceSeq?: number;
+  consentConnectedAt?: number;
   supportsPresenceDelta?: boolean;
   sessions?: Record<string, string[]>;
 };

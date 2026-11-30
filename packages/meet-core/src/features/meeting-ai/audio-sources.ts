@@ -18,6 +18,7 @@ export function meetingAudioSources(input: {
           {
             stream: input.localStream,
             accountId: own?.accountId,
+            participantId: input.selfUserId ?? undefined,
             kind: 'microphone' as const,
           },
         ]
@@ -27,6 +28,7 @@ export function meetingAudioSources(input: {
           {
             stream: input.screenStream,
             accountId: own?.accountId,
+            participantId: input.selfUserId ?? undefined,
             kind: 'shared_audio' as const,
           },
         ]
@@ -39,6 +41,7 @@ export function meetingAudioSources(input: {
               {
                 stream: new MediaStream([tracks.audio]),
                 accountId: person?.accountId,
+                participantId: id,
                 kind: 'microphone' as const,
               },
             ]
@@ -48,6 +51,7 @@ export function meetingAudioSources(input: {
               {
                 stream: new MediaStream([tracks.screen_audio]),
                 accountId: person.accountId,
+                participantId: id,
                 kind: 'shared_audio' as const,
               },
             ]

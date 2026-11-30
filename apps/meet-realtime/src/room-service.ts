@@ -41,6 +41,8 @@ export type { RoomServiceState };
 /** The room's environment, plus the room ids that have an open socket. */
 export type RoomServiceEnv = MeetRoomFormsEnv & {
   connectedUsers?: ReadonlySet<string>;
+  transcriptUsers?: ReadonlySet<string>;
+  transcriptExpiresAt?: number;
   upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
   MEET_REALTIME_TOKEN_SECRET?: string;
   MEET_UPSKII_LIVE_ENABLED?: string;
@@ -133,7 +135,7 @@ export function roomService(
     formsEnv,
     (current) => roomCommands(current, token, input, features, formsEnv),
     Date.now(),
-    formsEnv.connectedUsers
+    formsEnv.transcriptUsers ?? formsEnv.connectedUsers
   );
 }
 
@@ -181,7 +183,7 @@ function roomCommands(
     state,
     token,
     input,
-    formsEnv.connectedUsers ?? new Set(),
+    formsEnv.transcriptUsers ?? formsEnv.connectedUsers ?? new Set(),
     Date.now(),
     accountAlias
   );
@@ -191,7 +193,7 @@ function roomCommands(
     token,
     input,
     Date.now(),
-    formsEnv.connectedUsers
+    formsEnv.transcriptUsers ?? formsEnv.connectedUsers
   );
   if (consent) return consent;
   // A transcript Allow needs the participant's own room Mira choice on.
@@ -202,7 +204,8 @@ function roomCommands(
     token,
     input,
     Date.now(),
-    formsEnv.connectedUsers
+    formsEnv.transcriptUsers ?? formsEnv.connectedUsers,
+    formsEnv.transcriptExpiresAt
   );
   if (transcript) return transcript;
   return applyMiraAttendee(

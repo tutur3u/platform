@@ -9,13 +9,19 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   upload: vi.fn(),
   stop: vi.fn(),
+  updateTaps: vi.fn(),
+  discardSources: vi.fn(),
   refetch: vi.fn(),
   onChunk: null as
     | null
     | ((
         audio: Blob,
         seconds: number,
-        source?: { accountId?: string; kind: 'microphone' | 'shared_audio' }
+        source?: {
+          accountId?: string;
+          participantId?: string;
+          kind: 'microphone' | 'shared_audio';
+        }
       ) => void),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
@@ -42,16 +48,22 @@ vi.mock('./audio', () => ({
         callback(
           audio,
           seconds,
-          source ?? { accountId: 'acct', kind: 'microphone' }
+          source ?? {
+            accountId: 'acct',
+            participantId: 'device',
+            kind: 'microphone',
+          }
         );
     }
     async start() {}
-    update() {}
+    update = mocks.updateTaps;
+    discardSources = mocks.discardSources;
     dispose() {}
     stop = mocks.stop;
   },
 }));
 
+import { invalidateRoomCapture } from './room-capture-events';
 import { useMeetingAi } from './use-meeting-ai';
 
 afterEach(() => vi.useRealTimers());
@@ -62,20 +74,33 @@ beforeEach(() => {
   mocks.stop.mockResolvedValue(true);
 });
 
+const grant = () => ({
+  participantIds: ['device'],
+  expiresAt: Date.now() + 90_000,
+});
+const source = {
+  stream: {} as MediaStream,
+  accountId: 'acct',
+  participantId: 'device',
+  kind: 'microphone' as const,
+};
 const wrapper = ({ children }: { children: ReactNode }) =>
   createElement(WorkspaceVisibilityProvider, { actorId: 'actor-a', children });
 
 it('keeps audio on the device while someone has not allowed the transcript', async () => {
   vi.useFakeTimers();
   let consentReady = false;
+  const captureGrant = grant();
   const hook = renderHook(
     () =>
-      useMeetingAi('workspace', 'meeting', [], true, true, 'actor-a', {
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
         consentReady,
+        captureGrant: consentReady ? captureGrant : undefined,
       }),
     { wrapper }
   );
   await act(() => hook.result.current.start());
+  expect(mocks.updateTaps).not.toHaveBeenCalled();
   await act(async () => {
     mocks.onChunk?.(new Blob(['paused']), 0);
     await vi.advanceTimersByTimeAsync(10_100);
@@ -83,6 +108,10 @@ it('keeps audio on the device while someone has not allowed the transcript', asy
   expect(mocks.upload).not.toHaveBeenCalled();
   consentReady = true;
   hook.rerender();
+  expect(mocks.updateTaps).toHaveBeenLastCalledWith(
+    [source],
+    captureGrant.expiresAt
+  );
   await act(async () => {
     mocks.onChunk?.(new Blob(['allowed']), 11);
     await vi.advanceTimersByTimeAsync(10_100);
@@ -100,9 +129,16 @@ it('treats a room consent refusal as a pause, not a capture failure', async () =
       code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
     })
   );
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
-    wrapper,
-  });
+  const captureGrant = grant();
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        captureGrant,
+        consentReady: true,
+      }),
+    { wrapper }
+  );
+
   await act(() => hook.result.current.start());
   await act(async () => {
     mocks.onChunk?.(new Blob(['audio']), 1);
@@ -140,10 +176,12 @@ it('reports the starting and finishing phases', async () => {
 it('drops a window that began before everyone allowed, even if it arrives after', async () => {
   vi.useFakeTimers();
   let consentReady = false;
+  const captureGrant = grant();
   const hook = renderHook(
     () =>
-      useMeetingAi('workspace', 'meeting', [], true, true, 'actor-a', {
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
         consentReady,
+        captureGrant: consentReady ? captureGrant : undefined,
       }),
     { wrapper }
   );
@@ -163,14 +201,56 @@ it('drops a window that began before everyone allowed, even if it arrives after'
 
 it('never sends audio that cannot be attributed to an account', async () => {
   vi.useFakeTimers();
-  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
-    wrapper,
-  });
+  const captureGrant = grant();
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        captureGrant,
+        consentReady: true,
+      }),
+    { wrapper }
+  );
+
   await act(() => hook.result.current.start());
   await act(async () => {
     mocks.onChunk?.(new Blob(['audio']), 0, { kind: 'microphone' });
     await vi.advanceTimersByTimeAsync(10_100);
   });
+  expect(mocks.upload).not.toHaveBeenCalled();
+  hook.unmount();
+});
+
+it('discards buffered audio and disconnects taps as soon as the room invalidates the grant', async () => {
+  vi.useFakeTimers();
+  const captureGrant = grant();
+  const unapprovedSource = { ...source, participantId: 'unapproved' };
+  const hook = renderHook(
+    () =>
+      useMeetingAi(
+        'workspace',
+        'meeting',
+        [source, unapprovedSource],
+        true,
+        true,
+        'actor-a',
+        {
+          captureGrant,
+          consentReady: true,
+        }
+      ),
+    { wrapper }
+  );
+  await act(() => hook.result.current.start());
+  expect(mocks.updateTaps).toHaveBeenLastCalledWith(
+    [source],
+    captureGrant.expiresAt
+  );
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['buffered']), 0);
+    invalidateRoomCapture('meeting');
+    await vi.advanceTimersByTimeAsync(10_100);
+  });
+  expect(mocks.discardSources).toHaveBeenCalledOnce();
   expect(mocks.upload).not.toHaveBeenCalled();
   hook.unmount();
 });
