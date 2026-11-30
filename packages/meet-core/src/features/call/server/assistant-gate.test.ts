@@ -99,28 +99,35 @@ vi.mock('./room-service', () => ({
     }
   },
 }));
+async function mockedRoomRoute(
+  _request: Request,
+  _id: string,
+  work: (access: unknown) => Promise<unknown>
+) {
+  try {
+    return Response.json(await work(access));
+  } catch (error) {
+    return Response.json(
+      {
+        error: (error as Error).message,
+        code: (error as { code?: string }).code,
+      },
+      { status: (error as { status?: number }).status ?? 500 }
+    );
+  }
+}
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
   callRoomService: mocks.callRoom,
   markFailureLogged: (error: unknown) => error,
   roomServiceFailureAction: () => undefined,
   wasFailureLogged: () => false,
-  roomRoute: async (
-    _request: Request,
-    _id: string,
+  roomRoute: mockedRoomRoute,
+  meetCallRoomRoute: (
+    request: Request,
+    id: string,
+    _allowGuest: boolean,
     work: (access: unknown) => Promise<unknown>
-  ) => {
-    try {
-      return Response.json(await work(access));
-    } catch (error) {
-      return Response.json(
-        {
-          error: (error as Error).message,
-          code: (error as { code?: string }).code,
-        },
-        { status: (error as { status?: number }).status ?? 500 }
-      );
-    }
-  },
+  ) => mockedRoomRoute(request, id, work),
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/personal-chat-body', () => ({
   readPersonalChatBody: mocks.readBody,

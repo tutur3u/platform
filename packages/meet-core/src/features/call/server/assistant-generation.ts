@@ -28,10 +28,10 @@ import { getMeetChatModel } from './chat-model';
 import {
   callRoomService,
   personalWorkspace,
-  type SignedInMeetCallAccess,
+  type MeetCallRouteAccess,
 } from './room-service';
 
-type Access = SignedInMeetCallAccess;
+type Access = MeetCallRouteAccess;
 export type PrivateAssistantReview = {
   text: string;
   continuation: string;
@@ -96,7 +96,7 @@ export async function generateMeetAssistant(
       (await personalWorkspace(access.user.id)));
   let workspaceName = 'Workspace';
   let permissions: Awaited<ReturnType<typeof getPermissions>> | undefined;
-  if (!input.attendee) {
+  if (!input.attendee && !access.guest) {
     const membership = await verifyWorkspaceMembershipType({
       supabase: db,
       userId: access.user.id,
@@ -117,8 +117,11 @@ export async function generateMeetAssistant(
     });
   }
   const model = await getMeetChatModel(wsId);
+  const billingActorId = access.guest
+    ? access.meeting.creator_id
+    : access.user.id;
   const allowance = await checkAiCredits(wsId, model.id, 'chat', {
-    userId: access.user.id,
+    userId: billingActorId,
     estimatedInputTokens: existing
       ? Math.ceil(existing.continuation.length / 2) + 24000
       : 36000,
@@ -200,7 +203,7 @@ export async function generateMeetAssistant(
       8192;
     const answer = await billMeetChat(
       {
-        userId: access.user.id,
+        userId: billingActorId,
         workspaceId: wsId,
         model,
         maxOutputTokens: cap,

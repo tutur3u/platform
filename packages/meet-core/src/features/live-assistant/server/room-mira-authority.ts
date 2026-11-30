@@ -5,7 +5,6 @@ import { MeetCallAccessError } from '../../call/lib/call-access';
 import {
   callRoomService,
   type MeetCallRouteAccess,
-  type SignedInMeetCallAccess,
 } from '../../call/server/room-service';
 import {
   passesMeetAiOperatorControls,
@@ -34,7 +33,8 @@ type MiraEnv = {
  * meeting workspace's stored 18+ attestation; there is no Personal-workspace
  * exception because other participants are present. Bill the hosting workspace.
  */
-export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
+export async function requireRoomMiraAuthority(access: MeetCallRouteAccess) {
+  if (access.guest) throw new MeetCallAccessError(401, 'Sign in to join');
   const env = (await meetAiGateEnv()) as MiraEnv | undefined;
   const workspaceId = access.meeting.ws_id;
   const authority = await readMiraDemoAuthority({
@@ -92,7 +92,7 @@ async function workspaceAllowsRoomMira(workspaceId: string) {
  * own choice is on. Other participants' choices only limit which content
  * the room releases for the request.
  */
-export async function requireRoomMiraFence(access: SignedInMeetCallAccess) {
+export async function requireRoomMiraFence(access: MeetCallRouteAccess) {
   if (usesMiraAccountConfirmation())
     await requireMiraAccountConfirmation(access);
   const read = await callRoomService<{ ready?: boolean }>(access, {
@@ -131,7 +131,7 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
 
 /** Eligibility for a host-funded attendee turn uses the room's settings. */
 export async function requireMiraAttendeeAuthority(
-  access: SignedInMeetCallAccess
+  access: MeetCallRouteAccess
 ) {
   const env = (await meetAiGateEnv()) as
     | (MiraEnv & {

@@ -29,9 +29,10 @@ vi.mock(
 );
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
   callRoomService: vi.fn(async () => ({ ok: true })),
-  roomRoute: async (
+  meetCallRoomRoute: async (
     _request: Request,
     meetingId: string,
+    _allowGuest: boolean,
     work: (access: unknown) => Promise<unknown>
   ) => {
     try {

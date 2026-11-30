@@ -8,7 +8,7 @@ import { MIRA_ROOM_CONSENT_REQUIRED } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '../../call/lib/call-access';
 import {
   callRoomService,
-  type SignedInMeetCallAccess,
+  type MeetCallRouteAccess,
 } from '../../call/server/room-service';
 
 const consentRequired = () =>
@@ -80,7 +80,7 @@ async function within<T>(work: Promise<T>, ms: number) {
 }
 
 export function roomMiraProviderFetch(
-  access: SignedInMeetCallAccess,
+  access: MeetCallRouteAccess,
   messageId: string,
   model: MeetChatModel,
   upstream: typeof fetch = fetch

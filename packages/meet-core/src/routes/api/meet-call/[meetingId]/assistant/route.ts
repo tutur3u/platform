@@ -1,10 +1,10 @@
-import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { miraAttendeeCommand } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
 import {
   callRoomService,
-  roomRoute,
+  meetCallRoomRoute,
+  type MeetCallRouteAccess,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
 import { z } from 'zod';
@@ -46,9 +46,11 @@ export async function POST(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   const { meetingId } = await params;
-  const run = async (access: SignedInMeetCallAccess) => {
+  const run = async (access: MeetCallRouteAccess) => {
     const body = await request.json().catch(() => null);
     const control = miraAttendeeCommand.safeParse(body);
+    if (access.guest && (control.success || body?.attendee !== true))
+      throw new MeetCallAccessError(401, 'Sign in to join');
     if (control.success || body?.attendee === true) {
       const env = (await meetAiGateEnv()) as {
         MEET_MIRA_ATTENDEE_ENABLED?: string;
@@ -79,5 +81,5 @@ export async function POST(
       locale: requesterLocale(request),
     });
   };
-  return roomRoute(request, meetingId, run, { aiRefusals: true });
+  return meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
 }

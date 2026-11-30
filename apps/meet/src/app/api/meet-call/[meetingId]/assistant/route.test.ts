@@ -80,9 +80,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
   personalWorkspace: mocks.personal,
   callRoomService: mocks.service,
-  roomRoute: async (
+  meetCallRoomRoute: async (
     _request: Request,
     _id: string,
+    _allowGuest: boolean,
     run: (access: unknown) => Promise<unknown>
   ) =>
     Response.json(
