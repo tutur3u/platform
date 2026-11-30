@@ -464,7 +464,7 @@ function recordSession(
     const indicator = state.transcriptConsent;
     const cleared =
       indicator?.active?.sessionId === message.sessionId
-        ? { ...state, transcriptConsent: { choices: indicator.choices } }
+        ? { ...state, transcriptConsent: { ...indicator, active: undefined } }
         : state;
     return {
       state: {

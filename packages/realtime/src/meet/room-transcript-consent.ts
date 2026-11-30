@@ -30,6 +30,7 @@ export type MeetTranscriptChoice = {
 };
 export type MeetTranscriptState = {
   choices: Record<string, MeetTranscriptChoice>;
+  nudgedAt?: Record<string, number>;
   /** The host's running transcript session, shown to everyone as an indicator. */
   active?: { accountId: string; sessionId: string; since: number };
 };
@@ -242,7 +243,7 @@ export function applyMeetTranscriptConsent(
         return reply(state);
       return reply({
         ...state,
-        transcriptConsent: { choices: current.choices },
+        transcriptConsent: { ...current, active: undefined },
       });
     }
     if (

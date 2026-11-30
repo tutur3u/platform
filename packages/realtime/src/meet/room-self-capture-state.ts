@@ -463,7 +463,7 @@ function endSessionIn<T extends State & SelfCaptureRoomState>(
   return {
     ...state,
     ...(indicator?.active && indicator.active.sessionId === sessionId
-      ? { transcriptConsent: { choices: indicator.choices } }
+      ? { transcriptConsent: { ...indicator, active: undefined } }
       : {}),
     selfCapture: endSelfCaptureSession(capture, now),
   };

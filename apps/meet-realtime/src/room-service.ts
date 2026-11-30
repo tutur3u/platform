@@ -1,3 +1,4 @@
+import { applyTranscriptHostCommand } from '../../../packages/realtime/src/meet/room-transcript-host';
 import { eventRoomAllowsOperation } from '../../../packages/realtime/src/meet/event-room-controls';
 import {
   type MeetClassFeatures,
@@ -176,6 +177,15 @@ function roomCommands(
     state.aiRequests?.[input.messageId]?.miraAttendeeRevision !== undefined
   )
     return { state, status: 403, body: { error: 'MIRA_DEPLOYMENT_DISABLED' } };
+  const hostConsent = applyTranscriptHostCommand(
+    state,
+    token,
+    input,
+    formsEnv.connectedUsers ?? new Set(),
+    Date.now(),
+    accountAlias
+  );
+  if (hostConsent) return hostConsent;
   const consent = applyMiraRoomConsent(
     state,
     token,
