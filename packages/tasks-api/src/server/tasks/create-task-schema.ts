@@ -8,7 +8,7 @@ import { taskFleetFields } from './task-fleet-fields';
 
 export const CreateTaskSchema = z.object({
   ...taskFleetFields,
-  name: z.string().min(1).max(MAX_TASK_NAME_LENGTH),
+  name: z.string().trim().min(1).max(MAX_TASK_NAME_LENGTH),
   description: z
     .string()
     .max(MAX_TASK_DESCRIPTION_LENGTH)
@@ -22,7 +22,8 @@ export const CreateTaskSchema = z.object({
   priority: z.enum(['low', 'normal', 'high', 'critical']).nullable().optional(),
   start_date: z.string().max(MAX_COLOR_LENGTH).nullable().optional(),
   end_date: z.string().max(MAX_COLOR_LENGTH).nullable().optional(),
-  estimation_points: z.number().nullable().optional(),
+  // Mirrors the tasks_estimation_points_check constraint (smallint 0-8).
+  estimation_points: z.number().int().min(0).max(8).nullable().optional(),
   label_ids: z.array(z.guid()).optional(),
   project_ids: z.array(z.guid()).optional(),
   assignee_ids: z.array(z.guid()).optional(),
