@@ -9555,7 +9555,8 @@
     "mira_channels": "Mira channels",
     "workspaces_without_managers": "Without managers",
     "meet_event_rooms": "Event rooms",
-    "production": "Production"
+    "production": "Production",
+    "roadmap": "Roadmap"
   },
   "integrations-page": {
     "sepay-connected-description": "SePay connected successfully. Bank-account sync and webhook provisioning are ready to verify from this workspace.",
@@ -25436,5 +25437,47 @@
     },
     "failing_on_pin": "Failing on the pin:",
     "pending_migrations": "Migrations on main, not in the pin:"
+  },
+  "roadmap-admin": {
+    "title": "Roadmap",
+    "public_roadmap": "Public roadmap",
+    "filter_label": "Filter deliverables",
+    "empty": "No deliverables match this filter",
+    "filters": {
+      "attention": "Needs attention",
+      "all": "All"
+    },
+    "status": {
+      "live": "Live",
+      "waiting_for_prod_sync": "Merged, not live",
+      "waiting_for_merge": "Ready to merge",
+      "in_progress": "In progress",
+      "planned": "Planned"
+    },
+    "tiles": {
+      "live_detail": "of {total} deliverables",
+      "blocked_detail": "{count, plural, =0 {None held by a publisher} one {# held by its publisher} other {# held by their publishers}}",
+      "shipped_7d": "Shipped in 7 days",
+      "planned_detail": "{count} planned"
+    },
+    "columns": {
+      "deliverable": "Deliverable",
+      "status": "Status",
+      "prs": "Pull requests and commits",
+      "production": "Production"
+    },
+    "blocker": {
+      "deploy_path": "Not live: {path}",
+      "deploy_path_reason": "Not live: {path} ({reason})",
+      "not_deployed": "Not live: the production build predates the merge",
+      "deploy_unverified": "Merged; no public build proves the deploy",
+      "draft": "Draft pull request",
+      "awaiting_review": "Waiting for review"
+    },
+    "facts_unavailable": {
+      "title": "Pull request state is unavailable",
+      "no_token": "GITHUB_TOKEN is not set for the admin app, so statuses fall back to the curated plan.",
+      "request_failed": "GitHub did not answer. Statuses fall back to the curated plan until the next refresh."
+    }
   }
 }

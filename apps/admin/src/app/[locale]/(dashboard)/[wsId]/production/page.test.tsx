@@ -82,7 +82,13 @@ const snapshot: ProductionStatusSnapshot = {
         builtAt: '2026-11-22T10:51:37.000Z',
         version: null,
       },
-      drift: { kind: 'behind', commits: 240, days: 8, pin: 'older' },
+      drift: {
+        kind: 'behind',
+        commits: 240,
+        days: 8,
+        pin: 'older',
+        commitAt: '2026-11-22T09:00:00Z',
+      },
     },
     {
       id: 'upskii-learn',

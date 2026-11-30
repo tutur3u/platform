@@ -70,6 +70,7 @@ export const pages = [
   { pattern: "/[wsId]/rate-limit-appeals", file: "src/app/[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/rate-limits", file: "src/app/[locale]/(dashboard)/[wsId]/rate-limits/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/realtime", file: "src/app/[locale]/(dashboard)/[wsId]/realtime/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/roadmap", file: "src/app/[locale]/(dashboard)/[wsId]/roadmap/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/timezones", file: "src/app/[locale]/(dashboard)/[wsId]/timezones/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/translations", file: "src/app/[locale]/(dashboard)/[wsId]/translations/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/users", file: "src/app/[locale]/(dashboard)/[wsId]/users/page.tsx", defaults: { "locale": "en" } },

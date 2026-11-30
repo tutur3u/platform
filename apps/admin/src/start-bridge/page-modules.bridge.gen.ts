@@ -479,6 +479,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/roadmap/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/roadmap/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/timezones/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/timezones/page'),
     layouts: [

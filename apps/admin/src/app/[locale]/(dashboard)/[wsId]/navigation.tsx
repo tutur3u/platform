@@ -23,6 +23,7 @@ import {
   ListChecks,
   Lock,
   Mail,
+  Milestone,
   MessageSquare,
   Monitor,
   Rocket,
@@ -199,6 +200,11 @@ function getTopLevelNavigation({
           href: href(wsId, '/production'),
           icon: icon(Globe),
           title: t('infrastructure-tabs.production'),
+        },
+        {
+          href: href(wsId, '/roadmap'),
+          icon: icon(Milestone),
+          title: t('infrastructure-tabs.roadmap'),
         },
         {
           href: href(wsId, '/deployments'),

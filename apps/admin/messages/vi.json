@@ -9555,7 +9555,8 @@
     "mira_channels": "Kênh Mira",
     "workspaces_without_managers": "Không có quản lý",
     "meet_event_rooms": "Phòng sự kiện",
-    "production": "Sản xuất"
+    "production": "Sản xuất",
+    "roadmap": "Lộ trình"
   },
   "integrations-page": {
     "sepay-connected-description": "SePay đã được kết nối thành công. Việc đồng bộ tài khoản ngân hàng và cấu hình webhook đã sẵn sàng để kiểm tra trong không gian làm việc này.",
@@ -25436,5 +25437,47 @@
     },
     "failing_on_pin": "Đang lỗi trên bản ghim:",
     "pending_migrations": "Migration có trên main, chưa có trong bản ghim:"
+  },
+  "roadmap-admin": {
+    "title": "Lộ trình",
+    "public_roadmap": "Lộ trình công khai",
+    "filter_label": "Lọc hạng mục",
+    "empty": "Không có hạng mục nào khớp bộ lọc này",
+    "filters": {
+      "attention": "Cần chú ý",
+      "all": "Tất cả"
+    },
+    "status": {
+      "live": "Đã chạy",
+      "waiting_for_prod_sync": "Đã gộp, chưa chạy",
+      "waiting_for_merge": "Sẵn sàng gộp",
+      "in_progress": "Đang làm",
+      "planned": "Đã lên kế hoạch"
+    },
+    "tiles": {
+      "live_detail": "trên {total} hạng mục",
+      "blocked_detail": "{count, plural, =0 {Không bị bộ phát hành giữ} other {# bị bộ phát hành giữ}}",
+      "shipped_7d": "Đã giao trong 7 ngày",
+      "planned_detail": "{count} đã lên kế hoạch"
+    },
+    "columns": {
+      "deliverable": "Hạng mục",
+      "status": "Trạng thái",
+      "prs": "Pull request và commit",
+      "production": "Sản xuất"
+    },
+    "blocker": {
+      "deploy_path": "Chưa chạy: {path}",
+      "deploy_path_reason": "Chưa chạy: {path} ({reason})",
+      "not_deployed": "Chưa chạy: bản dựng sản xuất cũ hơn lần gộp",
+      "deploy_unverified": "Đã gộp; chưa có bản dựng công khai chứng minh việc triển khai",
+      "draft": "Pull request nháp",
+      "awaiting_review": "Đang chờ duyệt"
+    },
+    "facts_unavailable": {
+      "title": "Không lấy được trạng thái pull request",
+      "no_token": "Ứng dụng admin chưa có GITHUB_TOKEN, nên trạng thái dùng theo kế hoạch đã soạn.",
+      "request_failed": "GitHub không phản hồi. Trạng thái dùng theo kế hoạch đã soạn cho đến lần làm mới sau."
+    }
   }
 }

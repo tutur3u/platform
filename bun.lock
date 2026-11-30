@@ -96,6 +96,7 @@
         "@tuturuuu/ops-hub": "workspace:*",
         "@tuturuuu/payment": "workspace:*",
         "@tuturuuu/realtime": "workspace:*",
+        "@tuturuuu/roadmap-core": "workspace:*",
         "@tuturuuu/satellite": "workspace:*",
         "@tuturuuu/start-bridge": "workspace:*",
         "@tuturuuu/storage-core": "workspace:*",

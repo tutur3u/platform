@@ -14,11 +14,11 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import type {
   ProductionStatusSnapshot,
-  ProjectGroup,
   ProjectStatus,
 } from '@/lib/production-status/aggregate';
 import { ageSince, formatAge, formatUtcTime } from '@/lib/fleet/format';
 import { DEPLOY_PATHS } from '@/lib/production-status/deploy-paths';
+import type { ProjectGroup } from '@/lib/production-status/projects';
 import {
   commitUrl,
   compareUrl,

@@ -250,7 +250,7 @@ describe('aggregateProductionStatus', () => {
     },
   ];
 
-  const routes = () => ({
+  const routes = (): Record<string, () => Response | Promise<Response>> => ({
     'https://tasks.test/api/build-info': () =>
       json({ commitHash: PIN, builtAt: '2026-11-30T06:00:00.000Z' }),
     'https://mail.test/api/build-info': () =>
@@ -319,12 +319,14 @@ describe('aggregateProductionStatus', () => {
       commits: 240,
       days: 8,
       pin: 'older',
+      commitAt: '2026-11-22T09:00:00Z',
     });
     expect(byId.meet?.drift).toEqual({
       kind: 'behind',
       commits: 2,
       days: 0,
       pin: 'newer',
+      commitAt: '2026-11-30T09:00:00Z',
     });
     expect(byId.down?.probe).toEqual({ state: 'unreachable' });
     expect(byId.upskii?.probe).toEqual({ state: 'auth_required' });

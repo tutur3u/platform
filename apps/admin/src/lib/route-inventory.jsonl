@@ -66,6 +66,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx","path":"/[wsId]/rate-limit-appeals","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/rate-limits/page.tsx","path":"/[wsId]/rate-limits","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/realtime/page.tsx","path":"/[wsId]/realtime","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/roadmap/page.tsx","path":"/[wsId]/roadmap","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/timezones/page.tsx","path":"/[wsId]/timezones","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/translations/page.tsx","path":"/[wsId]/translations","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/users/page.tsx","path":"/[wsId]/users","methods":[{"method":"GET","classification":"ADMIN"}]}

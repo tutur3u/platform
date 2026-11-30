@@ -35,7 +35,7 @@ fallback page for denied members (they get 404).
 | Users and accounts | `/users`, `/internal-accounts`, `/account-benefits`, `/auth-recovery`, `/parley` |
 | Workspaces | `/workspaces`, `/entity-creation-limits` |
 | Rate limits and abuse protection | `/rate-limits`, `/rate-limit-appeals`, `/blocked-ips`, `/abuse-events`, `/abuse-intelligence`, `/otp-limits`, `/email-blacklist` |
-| Deployments | `/production` (production status board), `/deployments` (deploy coordinator at `deploy.tuturuuu.com`), `/desktop-deployment`, `/mobile-deployment`, `/mobile-versions`, `/feature-flags`, `/migrations` |
+| Deployments | `/production` (production status board), `/roadmap` (staff roadmap), `/deployments` (deploy coordinator at `deploy.tuturuuu.com`), `/desktop-deployment`, `/mobile-deployment`, `/mobile-versions`, `/feature-flags`, `/migrations` |
 | Costs | `/costs` |
 | Monitoring and observability | `/monitoring` and its children (`analytics`, `observability`, `resources`, `deployments`, `rollouts`, `requests`, `logs`, `cron`, `projects`, `stress-tests`, `watcher-logs`), `/realtime` |
 | Push and notifications | `/push-notifications`, `/email-audit`, `/email-templates`, `/post-email-queue` |
@@ -94,6 +94,34 @@ update an entry in the same change that moves an app to another publisher.
 The board does not read the applied migration ledger: no safe read path exposes
 `supabase_migrations.schema_migrations`, so migration state is the files on
 main that the pin lacks plus the pin's Supabase production run.
+
+## Staff roadmap
+
+`/admin/internal/roadmap` is the staff view of the curated roadmap. The public
+roadmap at `tuturuuu.com/roadmap` (apps/roadmap) stays public and unchanged: it
+is customer-facing and cites only public pull requests. Both read the same
+curated tracks from `@tuturuuu/roadmap-core/content/tracks.ts` and derive status
+with the same rules (`@tuturuuu/roadmap-core/live/status.ts`), so they never
+disagree about what is live.
+
+The staff view adds what the public page leaves out:
+
+- Pull request authors and links, and cited commits, for every deliverable.
+- What the deliverable's app serves in production, from the production status
+  board (`APP_PROJECT` in `src/lib/roadmap-admin/roadmap-admin.ts` maps roadmap
+  app keys that differ from board ids).
+- Why merged work is not live: the app's deploy path when its publisher is
+  held, manual, missing or unproven; a production build older than the merge;
+  or no public build proving the deploy. Open work shows draft or waiting for
+  review.
+- Filters (`?status=attention|all|<status>`, default `attention`).
+
+Pull request and commit facts come from one batched GitHub GraphQL read
+(`src/lib/roadmap-admin/github-facts.ts`, 50 aliases per query), cached for ten
+minutes per isolate. GraphQL needs `GITHUB_TOKEN`; without it, or when a batch
+fails, the page shows the curated fallback statuses with a banner and retries on
+the next view. A cited commit counts as merged when GitHub returns it, which
+proves it exists, not that it is on `main`.
 
 ## Delivery order
 

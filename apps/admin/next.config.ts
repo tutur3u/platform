@@ -50,6 +50,7 @@ const nextConfig = createTuturuuuNextConfig({
     '@tuturuuu/internal-api',
     '@tuturuuu/payment',
     '@tuturuuu/realtime',
+    '@tuturuuu/roadmap-core',
     '@tuturuuu/meet-core',
     '@tuturuuu/satellite',
     '@tuturuuu/supabase',

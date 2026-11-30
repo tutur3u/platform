@@ -56,6 +56,8 @@ export type Drift =
       days: number | null;
       /** Older than the pin, or newer (published ahead of the pin). */
       pin: 'older' | 'newer' | 'unknown';
+      /** Committer date of the live commit. */
+      commitAt: string | null;
     }
   | { kind: 'unknown' }
   | { kind: 'not_compared' };
@@ -147,7 +149,11 @@ const isoOrNull = (value: unknown) => {
   return raw && !Number.isNaN(Date.parse(raw)) ? raw : null;
 };
 
-async function boundedFetch<T>(
+/**
+ * fetch with one deadline that covers the response body too; resolves null
+ * on any network failure, timeout or consumer error.
+ */
+export async function boundedFetch<T>(
   fetcher: Fetcher,
   url: string,
   init: RequestInit,
@@ -177,7 +183,8 @@ async function boundedFetch<T>(
   }
 }
 
-async function readBoundedJson(
+/** Streams JSON, aborting once the body exceeds `maxBytes`. */
+export async function readBoundedJson(
   response: Response,
   controller: AbortController,
   maxBytes: number
@@ -457,6 +464,7 @@ export function deriveDrift(
     commits: facts.aheadBy,
     days: daysBetween(context.main?.at ?? null, facts.baseAt),
     pin,
+    commitAt: facts.baseAt,
   };
 }
 
