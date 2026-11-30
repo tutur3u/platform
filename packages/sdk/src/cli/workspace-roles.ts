@@ -16,7 +16,7 @@ export interface WorkspaceRolesCliOptions {
   client: () => WorkspaceRolesAdminClient;
   flags: Record<string, FlagValue>;
   json: boolean;
-  /** Positionals after `workspaces`: ['roles'|'members', action]. */
+  /** Positionals after `workspaces`: ['roles'|'members'|'invites', action]. */
   positionals: string[];
   write?: (text: string) => void;
 }
@@ -231,10 +231,57 @@ async function deleteRole(ctx: Context, wsId: string) {
   ]);
 }
 
-async function invite(ctx: Context, wsId: string) {
+async function listMembers(ctx: Context, wsId: string) {
+  const result = await ctx.client().listWorkspaceMembers(wsId);
+  emit(ctx, result, [
+    `Members (${result.members.length})`,
+    ...result.members.map(
+      (member) =>
+        `  ${member.id}  ${member.displayName ?? '(no display name)'}  ${member.email ?? '(email unavailable)'}  Roles: ${member.roleNames.join(', ') || '(none)'}`
+    ),
+    `Pending invitations (${result.pendingInvites.length})`,
+    ...result.pendingInvites.map(
+      (invite) =>
+        `  ${invite.email ?? invite.userId ?? '(recipient hidden)'}  ${invite.createdAt ?? '(date unavailable)'}  Role IDs: ${invite.roleIds?.join(', ') || (invite.roleIds ? '(none)' : '(unavailable)')}`
+    ),
+  ]);
+}
+
+function inviteEmail(ctx: Context) {
   const email = getFlag(ctx.flags, 'email')?.trim().toLowerCase();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email))
     throw new Error('Pass --email <address>.');
+  return email;
+}
+
+async function setInviteRole(ctx: Context, wsId: string) {
+  const hasUser = ctx.flags.user !== undefined;
+  if (hasUser === (ctx.flags.email !== undefined))
+    throw new Error('Pass exactly one of --email <address> or --user <uuid>.');
+  const target = hasUser
+    ? { userId: uuidFlag(ctx, 'user') }
+    : { email: inviteEmail(ctx) };
+  const roleId = uuidFlag(ctx, 'role');
+  confirmed(ctx, roleId);
+
+  const client = ctx.client();
+  const role = roleView(await client.get(wsId, roleId));
+  if (ctx.dryRun)
+    return plan(
+      ctx,
+      'PATCH',
+      inviteMemberPath(wsId),
+      { ...target, roleIds: [roleId] },
+      { role }
+    );
+  await client.setInvitationRole(wsId, target, roleId);
+  emit(ctx, { status: 'updated', workspaceId: wsId, ...target, role }, [
+    `Set the pending invitation for ${target.email ?? target.userId} to "${role.name}" (${roleId}).`,
+  ]);
+}
+
+async function invite(ctx: Context, wsId: string) {
+  const email = inviteEmail(ctx);
   const roleId = getFlag(ctx.flags, 'role')?.toLowerCase();
   if (roleId !== undefined && !UUID.test(roleId))
     throw new Error('--role must be a role UUID.');
@@ -257,7 +304,6 @@ async function invite(ctx: Context, wsId: string) {
   ]);
 }
 
-/** `ttr workspaces roles <...>` and `ttr workspaces members invite`. */
 export async function runWorkspaceRolesCommand(
   options: WorkspaceRolesCliOptions
 ) {
@@ -273,9 +319,16 @@ export async function runWorkspaceRolesCommand(
   if (!action) return ctx.write(workspaceRolesHelp());
   const wsId = uuidFlag(ctx, 'workspace', 'workspace');
   if (resource === 'members') {
+    if (action === 'list') return listMembers(ctx, wsId);
     if (action === 'invite') return invite(ctx, wsId);
     throw new Error(
       'Unknown workspaces members command. See `ttr workspaces roles --help`.'
+    );
+  }
+  if (resource === 'invites') {
+    if (action === 'set-role') return setInviteRole(ctx, wsId);
+    throw new Error(
+      'Unknown workspaces invites command. See `ttr workspaces invites --help`.'
     );
   }
   switch (action) {
@@ -311,6 +364,11 @@ export function workspaceRolesHelp() {
       --confirm <user uuid> [--dry-run] [--json]
   ttr workspaces roles delete --workspace <uuid> --role <uuid>
       --confirm <role uuid> [--dry-run] [--json]
+  ttr workspaces members list --workspace <uuid> [--json]
+      (needs manage_workspace_members or manage_workspace_roles)
+  ttr workspaces invites set-role --workspace <uuid> (--email <address> | --user <uuid>)
+      --role <uuid> --confirm <role uuid> [--dry-run] [--json]
+      (needs manage_workspace_roles and replaces the pending invite's role set)
   ttr workspaces members invite --workspace <uuid> --email <address>
       [--role <uuid> --confirm <role uuid>] [--dry-run] [--json]
       (needs manage_workspace_members)

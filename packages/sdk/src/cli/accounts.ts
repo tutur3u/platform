@@ -15,7 +15,8 @@ export function isAccountsHelp(group?: string, action?: string) {
     group === 'accounts' ||
     group === 'qa' ||
     group === 'employees' ||
-    (group === 'workspaces' && (action === 'roles' || action === 'members'))
+    (group === 'workspaces' &&
+      (action === 'roles' || action === 'members' || action === 'invites'))
   );
 }
 

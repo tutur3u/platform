@@ -50,3 +50,27 @@ Use `--json` for structured results. List pagination accepts `--limit` and
 
 See the [Accounts feature policy](/platform/features/account-management) for
 target scope, quotas, closed commands, and audit retention.
+
+## Workspace members and invitations
+
+Sign in with `ttr login` and pass the target workspace UUID explicitly.
+
+```text
+ttr workspaces members list --workspace <workspace-uuid> [--json]
+ttr workspaces invites set-role --workspace <workspace-uuid> (--email <address> | --user <user-uuid>) --role <role-uuid> --confirm <role-uuid> [--dry-run] [--json]
+```
+
+The list shows member IDs, emails, display names, and assigned role names.
+Pending invitations include the recipient, creation time, and assigned role
+IDs. Workspace privacy settings apply. In JSON, `roleIds: null` means the role
+data could not be matched to the invite, and `roleIds: []` means the invite has
+no assigned roles. Listing requires `manage_workspace_members` or
+`manage_workspace_roles` through the existing workspace access APIs.
+
+Use `--email` for an email invitation or `--user` for an invitation addressed
+to an existing account. `set-role` replaces the pending invitation's entire
+role set with the confirmed role. The update requires `manage_workspace_roles`
+and the server applies the workspace's existing role-grant rules. The invitee
+receives the role on acceptance. `--dry-run` reads the role and shows the
+planned update. The server checks the invitation and grant eligibility when
+the update is submitted.

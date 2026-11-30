@@ -266,3 +266,138 @@ describe('ttr workspaces roles', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('workspace members and pending invitations', () => {
+  const membersBase = `https://tuturuuu.com/api/workspaces/${ROOT}/members`;
+  const createdAt = '2026-10-01T00:00:00+00:00';
+  const inviteRow = {
+    id: null,
+    email: 'invitee@example.com',
+    created_at: createdAt,
+    pending: true,
+    roles: [],
+  };
+
+  it('lists joined members and merges pending invite roles by email or user ID', async () => {
+    const { out, run, mutations } = fixture((url) => {
+      if (url === `${membersBase}/enhanced`) {
+        return Response.json([
+          {
+            ...inviteRow,
+            id: 'joined-member',
+            email: 'member@example.com',
+            display_name: 'Workspace member',
+            pending: false,
+            roles: [qaRole],
+          },
+          inviteRow,
+          { ...inviteRow, id: USER, email: null },
+          { ...inviteRow, email: null },
+          { ...inviteRow, direct_board_guest: true },
+        ]);
+      }
+      expect(url).toBe(`${membersBase}/invite`);
+      return Response.json([
+        { email: 'Invitee@example.com', userId: null, roles: [qaRole] },
+        { email: null, userId: USER, roles: [] },
+        { email: 'hidden@example.com', userId: null, roles: [qaRole] },
+      ]);
+    });
+
+    await run(['members', 'list'], {});
+
+    expect(mutations()).toEqual([]);
+    expect(JSON.parse(out.join(''))).toEqual({
+      members: [
+        {
+          id: 'joined-member',
+          email: 'member@example.com',
+          displayName: 'Workspace member',
+          roleNames: [qaRole.name],
+        },
+      ],
+      pendingInvites: [
+        { userId: null, email: inviteRow.email, roleIds: [ROLE], createdAt },
+        { userId: USER, email: null, roleIds: [], createdAt },
+        { userId: null, email: null, roleIds: null, createdAt },
+      ],
+    });
+  });
+
+  it('reports a denied listing instead of claiming there are no invites', async () => {
+    const { out, run } = fixture((url) =>
+      url === `${membersBase}/enhanced`
+        ? Response.json([])
+        : Response.json({}, { status: 403 })
+    );
+    await expect(run(['members', 'list'], {})).rejects.toThrow(/HTTP 403/);
+    expect(out).toEqual([]);
+  });
+
+  const grant = {
+    role: ROLE,
+    confirm: ROLE,
+    email: '  Invitee@Example.com ',
+  };
+
+  it('requires one recipient and the exact role confirmation before HTTP', async () => {
+    const { run, fetch } = fixture(() => Response.json({}));
+    await expect(
+      run(['invites', 'set-role'], { ...grant, confirm: USER })
+    ).rejects.toThrow(/--confirm/);
+    await expect(
+      run(['invites', 'set-role'], { ...grant, user: USER })
+    ).rejects.toThrow(/exactly one/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('previews a PATCH without sending it', async () => {
+    const { out, run, mutations } = fixture((url) => {
+      expect(url).toBe(`${base}/${ROLE}`);
+      return Response.json(qaRole);
+    });
+    await run(['invites', 'set-role'], { ...grant, 'dry-run': true });
+    expect(mutations()).toEqual([]);
+    expect(JSON.parse(out.join('')).request).toEqual({
+      method: 'PATCH',
+      path: `/api/workspaces/${ROOT}/members/invite`,
+      body: { email: inviteRow.email, roleIds: [ROLE] },
+    });
+  });
+
+  it.each([
+    [{ email: grant.email }, { email: inviteRow.email }],
+    [{ user: USER }, { userId: USER }],
+  ])('sets the pending invite role for %j in place', async (flags, target) => {
+    const { out, run, mutations } = fixture((url, method, body) => {
+      if (method === 'GET') {
+        expect(url).toBe(`${base}/${ROLE}`);
+        return Response.json(qaRole);
+      }
+      expect(method).toBe('PATCH');
+      expect(url).toBe(`${membersBase}/invite`);
+      expect(body).toEqual({ ...target, roleIds: [ROLE] });
+      return Response.json({ message: 'success' });
+    });
+    await run(['invites', 'set-role'], { ...flags, role: ROLE, confirm: ROLE });
+    expect(mutations()).toHaveLength(1);
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      status: 'updated',
+      ...target,
+    });
+    expect(out.join('')).not.toContain('cli-token');
+  });
+
+  it('surfaces a missing pending invite without issuing a new invite', async () => {
+    const { out, run, mutations } = fixture((_url, method) =>
+      method === 'GET'
+        ? Response.json(qaRole)
+        : Response.json({}, { status: 404 })
+    );
+    await expect(run(['invites', 'set-role'], grant)).rejects.toThrow(
+      /HTTP 404/
+    );
+    expect(mutations()).toHaveLength(1);
+    expect(out).toEqual([]);
+  });
+});

@@ -93,8 +93,7 @@ export async function runAccountGroup(
   }
   if (
     group === 'workspaces' &&
-    (action === 'roles' ||
-      (action === 'members' && positionals[2] === 'invite'))
+    (action === 'roles' || action === 'members' || action === 'invites')
   ) {
     await runWorkspaceRolesCommand({
       client: () =>

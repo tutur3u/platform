@@ -17,6 +17,20 @@ const memberSchema = z.object({
   display_name: z.string().nullable().optional(),
 });
 
+const enhancedMemberSchema = memberSchema.extend({
+  id: z.string().nullable(),
+  pending: z.boolean(),
+  created_at: z.string().nullable(),
+  direct_board_guest: z.boolean().optional(),
+  roles: z.array(z.object({ name: z.string() })),
+});
+const invitationRolesSchema = z.object({
+  email: z.string().nullable(),
+  userId: z.string().nullable(),
+  roles: z.array(z.object({ id: z.uuid() })),
+});
+export type WorkspaceInviteTarget = { email: string } | { userId: string };
+
 export type WorkspaceRoleSummary = z.infer<typeof roleSchema>;
 export type WorkspaceRoleMember = z.infer<typeof memberSchema>;
 
@@ -64,7 +78,7 @@ export class WorkspaceRolesAdminClient {
 
   private async send(
     path: string,
-    method: 'POST' | 'DELETE',
+    method: 'POST' | 'PATCH' | 'DELETE',
     action: string,
     body?: unknown
   ) {
@@ -142,6 +156,62 @@ export class WorkspaceRolesAdminClient {
 
   async remove(wsId: string, roleId: string) {
     await this.send(rolePath(wsId, roleId), 'DELETE', 'Role delete');
+  }
+
+  async listWorkspaceMembers(wsId: string) {
+    const [membersValue, invitationsValue] = await Promise.all([
+      this.read(
+        `/api/workspaces/${encodePathSegment(wsId)}/members/enhanced`,
+        'Workspace member list'
+      ),
+      this.read(inviteMemberPath(wsId), 'Pending invitation role list'),
+    ]);
+    const rows = z.array(enhancedMemberSchema).parse(membersValue);
+    const invitations = z.array(invitationRolesSchema).parse(invitationsValue);
+    const rolesByUser = new Map<string, string[]>();
+    const rolesByEmail = new Map<string, string[]>();
+    for (const invite of invitations) {
+      const roleIds = invite.roles.map((role) => role.id);
+      if (invite.userId) rolesByUser.set(invite.userId, roleIds);
+      if (invite.email) rolesByEmail.set(invite.email.toLowerCase(), roleIds);
+    }
+
+    const members = [];
+    const pendingInvites = [];
+    for (const row of rows) {
+      if (row.direct_board_guest) continue;
+      const { id, email, display_name: displayName } = row;
+      if (row.pending) {
+        const roleIds = id
+          ? rolesByUser.get(id)
+          : rolesByEmail.get(email?.toLowerCase() ?? '');
+        pendingInvites.push({
+          userId: id,
+          email: email ?? null,
+          roleIds: roleIds ?? null,
+          createdAt: row.created_at,
+        });
+      } else if (id) {
+        members.push({
+          id,
+          email: email ?? null,
+          displayName: displayName ?? null,
+          roleNames: row.roles.map((role) => role.name),
+        });
+      }
+    }
+    return { members, pendingInvites };
+  }
+
+  async setInvitationRole(
+    wsId: string,
+    target: WorkspaceInviteTarget,
+    roleId: string
+  ) {
+    await this.send(inviteMemberPath(wsId), 'PATCH', 'Set invitation role', {
+      ...target,
+      roleIds: [roleId],
+    });
   }
 
   async invite(wsId: string, email: string, roleIds: string[]) {
