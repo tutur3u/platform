@@ -225,21 +225,44 @@ const lookupSchema = (userId: string) =>
   });
 
 /**
- * True when the server's readback places this account in the run's cohort:
- * the run label the server derives for it is the cohort of the run's teacher,
- * and its address is this run's address for the role.
+ * The run label and address a learner carried before class demo learners
+ * joined their teacher's cohort: both derived from the learner's own id,
+ * exactly as that provisioner hashed it.
  */
-function lookupMatchesRun(
+function legacyLearnerLabel(studentId: string) {
+  return (
+    'class-demo-' +
+    createHash('sha256').update(studentId).digest('hex').slice(0, 20)
+  );
+}
+
+function legacyLearnerEmail(studentId: string) {
+  return 'qa-fleet+' + legacyLearnerLabel(studentId) + '-student@tuturuuu.com';
+}
+
+/**
+ * How the server's readback places this account in the run: `cohort` when
+ * the run label it derives is the cohort of the run's teacher and its address
+ * is this run's address for the role; `legacy` for a learner issued before
+ * cohorts, whose stored label and immutable address are exactly the ones this
+ * run's learner id produced then. Anything else is `null`.
+ */
+function lookupRunMatch(
   lookup: z.infer<ReturnType<typeof lookupSchema>>,
   run: DemoRun,
   role: Role
-) {
-  const email = demoEmail(run, role);
-  return (
-    lookup.user.runLabel === demoCohort(run.teacher) &&
+): 'cohort' | 'legacy' | null {
+  const matches = (runLabel: string, email: string) =>
+    lookup.user.runLabel === runLabel &&
     lookup.user.email === email &&
-    lookup.identity.email === email
-  );
+    lookup.identity.email === email;
+  if (matches(demoCohort(run.teacher), demoEmail(run, role))) return 'cohort';
+  if (
+    role === 'student' &&
+    matches(legacyLearnerLabel(run.student), legacyLearnerEmail(run.student))
+  )
+    return 'legacy';
+  return null;
 }
 
 async function readRun(anchor: VerifiedDirectory): Promise<DemoRun> {
@@ -334,11 +357,12 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
   for (const role of ['teacher', 'student'] as const) {
     const userId = run[role];
     const metadata = lookupSchema(userId).parse(await admin('GET', userId));
-    if (!lookupMatchesRun(metadata, run, role))
-      throw new Error('Demo identity mismatch.');
+    const match = lookupRunMatch(metadata, run, role);
+    if (!match) throw new Error('Demo identity mismatch.');
     users.push({
       userId,
       role,
+      ...(match === 'legacy' ? { legacy: true } : {}),
       expiresAt: metadata.identity.expiresAt,
       disabled: metadata.state.disabled === true,
       ...(metadata.state.revoked === undefined
@@ -352,9 +376,11 @@ async function listRun(anchor: VerifiedDirectory, run: DemoRun, admin: Admin) {
 /**
  * Revokes each account independently: one account's missing storage file or
  * failed check never stops the other. An account is deleted only after the
- * server's lookup places it in this run's cohort (the run label the server
- * derives from the run's teacher) at this run's address. A failed or unverifiable lookup reports
- * the account as `unverified` and sends no DELETE. The DELETE itself is
+ * server's lookup places it in this run: in the cohort derived from the run's
+ * teacher at this run's address, or, for a learner issued before cohorts, at
+ * the exact legacy label and address of this run's learner id (reported as
+ * `legacy`). A mismatch reports `mismatch`, and a failed or unverifiable
+ * lookup reports `unverified`; neither sends a DELETE. The DELETE itself is
  * permanent and idempotent, and a moderation ban also reads as `disabled`.
  */
 async function revokeRun(
@@ -371,6 +397,7 @@ async function revokeRun(
       userId: string;
       role: typeof role;
       lookup: 'matched' | 'mismatch' | 'unverified';
+      legacy?: true;
       disabled: boolean;
       sessionRefused: boolean | null;
       expiresAt?: string;
@@ -394,12 +421,14 @@ async function revokeRun(
       complete = false;
       continue;
     }
-    if (!lookupMatchesRun(metadata.data, run, role)) {
+    const match = lookupRunMatch(metadata.data, run, role);
+    if (!match) {
       result.lookup = 'mismatch';
       complete = false;
       continue;
     }
     result.lookup = 'matched';
+    if (match === 'legacy') result.legacy = true;
     result.expiresAt = metadata.data.identity.expiresAt;
     try {
       z.object({

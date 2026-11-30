@@ -134,7 +134,10 @@ sends the permanent, idempotent revocation `DELETE` only when the server's
 lookup places the account in this run's cohort: its run label is the cohort
 of the run's teacher and its email is this run's address for the role
 (`lookup: "matched"`). Mixed or edited metadata therefore cannot disable a
-learner from another run. The `DELETE` is
+learner from another run. A learner issued before cohorts keeps its immutable
+address and a run label derived from its own id; revoke accepts it only when
+the server reports exactly that label and that address for this run's learner
+id, and marks it `legacy: true`. Anything else is a mismatch. The `DELETE` is
 sent even when the account already reads as `disabled`, because a moderation
 ban also sets that flag. A lookup that fails, is refused, or does not verify
 sends no `DELETE`; the output reports `lookup: "unverified"` for that account
@@ -150,10 +153,14 @@ operator inputs (the `ttr external upskii settings update --file` payload and
 infra change packets) may be group- or world-readable, but never group- or
 world-writable. The settings payload is untrusted input and is validated
 against the schema of the chosen `--section`: only the fields that section's
-Upskii endpoint reads, with their types, and no unknown keys. Any key or value
-that looks like a credential (private keys, JWTs, provider keys, bearer
-tokens, session cookies, long mixed-case key material) is refused without
-echoing it, before a request is built. `seats` has no update endpoint.
+Upskii endpoint reads, with their types and length caps, and no unknown keys.
+A schema refusal reports only counts of unknown keys and invalid fields, never
+a key name or value. Any key or value that looks like a credential is refused
+without echoing it, before a request is built: PEM blocks, JWTs, `sk-` and
+other provider keys, bearer tokens, session cookies, `key=value` credentials,
+32 or more hex characters, and base64, base64url or base32 runs of 32 or more
+characters that switch between letters and digits like encoded key material.
+Words, slugs, paths and UUIDs pass. `seats` has no update endpoint.
 
 Run-directory writes pin the verified directory with an open handle and
 re-verify it around each step. Node has no `openat`/`renameat`, so the

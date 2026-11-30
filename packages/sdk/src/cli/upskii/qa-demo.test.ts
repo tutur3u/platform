@@ -277,6 +277,103 @@ describe('ttr qa upskii revoke', () => {
     expect(h.deletes).toEqual([users[0].userId]);
   });
 
+  /** Rewrites a learner to the label and address issued before cohorts. */
+  function makeLegacyLearner(
+    h: ReturnType<typeof harness>,
+    studentId: string,
+    labelSource = studentId,
+    emailSource = studentId
+  ) {
+    const legacy = (id: string) =>
+      'class-demo-' +
+      createHash('sha256').update(id).digest('hex').slice(0, 20);
+    const user = h.identities.get(studentId)!;
+    user.runLabel = legacy(labelSource);
+    user.email = 'qa-fleet+' + legacy(emailSource) + '-student@tuturuuu.com';
+  }
+
+  it('revokes a pre-cohort learner at its exact legacy label and address, then verifies the session refusal', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir, users } = h.output();
+    makeLegacyLearner(h, users[1].userId);
+
+    await h.run('revoke', { 'run-dir': runDir, yes: true });
+
+    expect(h.deletes).toEqual([users[0].userId, users[1].userId]);
+    expect(h.output().users).toEqual([
+      expect.not.objectContaining({ legacy: true }),
+      expect.objectContaining({
+        role: 'student',
+        lookup: 'matched',
+        legacy: true,
+        disabled: true,
+        sessionRefused: true,
+      }),
+    ]);
+  });
+
+  it('lists a pre-cohort learner as legacy', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir, users } = h.output();
+    makeLegacyLearner(h, users[1].userId);
+
+    await h.run('list', { 'run-dir': runDir });
+
+    expect(h.output().users[1]).toEqual(
+      expect.objectContaining({ role: 'student', legacy: true })
+    );
+  });
+
+  for (const [label, labelSource, emailSource] of [
+    ['a legacy label from another learner', 'other', 'own'],
+    ['a legacy address from another learner', 'own', 'other'],
+  ] as const)
+    it(`never deletes a pre-cohort learner with ${label}`, async () => {
+      const out = await scratch();
+      const h = harness();
+      await h.run('provision', { 'out-dir': out, yes: true });
+      const { runDir, users } = h.output();
+      const otherId = '0b5f3c8e-7d1a-4f2b-9c6e-1a2b3c4d5e6f';
+      const pick = (source: string) =>
+        source === 'own' ? users[1].userId : otherId;
+      makeLegacyLearner(
+        h,
+        users[1].userId,
+        pick(labelSource),
+        pick(emailSource)
+      );
+
+      await expect(
+        h.run('revoke', { 'run-dir': runDir, yes: true })
+      ).rejects.toThrow(/operation incomplete/u);
+      expect(h.deletes).toEqual([users[0].userId]);
+      expect(h.output().users[1]).toEqual(
+        expect.objectContaining({ lookup: 'mismatch', disabled: false })
+      );
+    });
+
+  it('never takes the legacy path for a teacher', async () => {
+    const out = await scratch();
+    const h = harness();
+    await h.run('provision', { 'out-dir': out, yes: true });
+    const { runDir, users } = h.output();
+    const label =
+      'class-demo-' +
+      createHash('sha256').update(users[0].userId).digest('hex').slice(0, 20);
+    const teacher = h.identities.get(users[0].userId)!;
+    teacher.runLabel = label;
+    teacher.email = 'qa-fleet+' + label + '-student@tuturuuu.com';
+
+    await expect(
+      h.run('revoke', { 'run-dir': runDir, yes: true })
+    ).rejects.toThrow(/operation incomplete/u);
+    expect(h.deletes).toEqual([users[1].userId]);
+  });
+
   for (const [failure, respond] of [
     [
       'a lookup transport failure',
