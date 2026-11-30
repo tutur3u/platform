@@ -56,5 +56,5 @@
     "sha256": "1e541539db0b72f8d071f3ca8d264b6393049137372c69ca683550e3fa554608",
     "cachePosture": "No explicit cache, dynamic, revalidate or connection directive. Runtime cache behavior remains unverified; S-X requires its own adapter receipt."
   },
-  "usageProducerSha256": "524d9828391e4182376ef9b1ec938925db27d477f213c561e051376e19606792"
+  "usageProducerSha256": "fe6fc361c185e8d5866630d6e51df714e3e2c1fff1c66e90a511edde3e6906b0"
 }
