@@ -1,6 +1,5 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LockKeyhole } from '@tuturuuu/icons';
 import {
   askPersonalMeetAssistant,
   confirmMeetMiraAccount,
@@ -8,15 +7,17 @@ import {
   readPrivateMiraPolicy,
   setPrivateMiraChoice,
 } from '@tuturuuu/internal-api';
-import { readMeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
-import { Button } from '@tuturuuu/ui/button';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { MEETING_APP } from '../../../runtime';
 import { liveErrorMessageKey } from '../../live-assistant/live-errors';
 import { useLiveSession } from '../../live-assistant/live-session-store';
-import { MiraWorkspaceOff } from '../../live-assistant/mira-workspace-off';
 import { confirmPrivateChoice } from '../../live-assistant/private-choice';
+import { MeetAiRefusalState } from '../../meet-ai-refusal/meet-ai-refusal-state';
+import {
+  meetAiRefusalFromError,
+  refusalCooldownSeconds,
+} from '../../meet-ai-refusal/refusal-from-error';
 import { miraAccountConfirmationKey } from '../../live-assistant/use-mira-account-confirmation';
 import { useMeetUxV2 } from '../prejoin/prejoin-context';
 import { MiraConfirmDialog } from './mira-confirm-dialog';
@@ -38,72 +39,6 @@ import { usePrivateMiraShare } from './use-private-mira-share';
 import { useRoomMiraConsent } from './use-room-mira';
 
 export type { MiraTutorReference };
-
-const privateFailureKeys = {
-  ai_consent_required: 'personal_data_consent_required',
-  owner_must_enable: 'personal_workspace_unavailable',
-  terms_required: 'personal_workspace_unavailable',
-  out_of_credits: 'personal_credits_unavailable',
-  operator_disabled: 'personal_workspace_disabled_unavailable',
-  temporary_error_retry: 'personal_service_unavailable',
-  consent_required: 'personal_consent_required',
-  account_confirmation_required: 'personal_account_confirmation_required',
-  ai_data_consent_required: 'personal_data_consent_required',
-  account_ineligible: 'personal_account_unavailable',
-  meeting_unavailable: 'personal_join_required',
-  rate_limited: 'personal_rate_limited',
-  daily_credit_limit: 'personal_daily_credit_limit',
-  content_filtered: 'personal_content_filtered',
-  output_limit: 'personal_output_limit',
-  model_unavailable: 'personal_model_unavailable',
-  model_not_on_plan: 'personal_model_not_on_plan',
-  MIRA_ACCOUNT_CONFIRMATION_REQUIRED: 'personal_account_confirmation_required',
-  MIRA_ACCOUNT_UNAVAILABLE: 'personal_account_unavailable',
-  MIRA_CONSENT_REQUIRED: 'personal_consent_required',
-  MIRA_CREDITS_UNAVAILABLE: 'personal_credits_unavailable',
-  MIRA_DEPLOYMENT_DISABLED: 'personal_deployment_unavailable',
-  MIRA_DEPLOYMENT_UNAVAILABLE: 'personal_deployment_unavailable',
-  MIRA_PRIVATE_CONSENT_UNAVAILABLE: 'personal_room_unavailable',
-  MIRA_PRIVATE_CONTENT_FILTERED: 'personal_content_filtered',
-  MIRA_PRIVATE_FAILED: 'personal_answer_failed',
-  MIRA_PRIVATE_JOIN_REQUIRED: 'personal_join_required',
-  MIRA_PRIVATE_MODEL_UNAVAILABLE: 'personal_model_unavailable',
-  MIRA_PRIVATE_OFF: 'personal_off_in_meeting',
-  MIRA_PRIVATE_OUTPUT_LIMIT: 'personal_output_limit',
-  MIRA_PRIVATE_PROVIDER_FAILED: 'personal_provider_failed',
-  MIRA_PRIVATE_RATE_LIMITED: 'personal_rate_limited',
-  MIRA_PRIVATE_REQUEST_FAILED: 'personal_request_failed',
-  MIRA_PRIVATE_ROOM_UNAVAILABLE: 'personal_room_unavailable',
-  MIRA_PROVIDER_UNAVAILABLE: 'personal_provider_unavailable',
-  MIRA_SERVICE_UNAVAILABLE: 'personal_service_unavailable',
-  MIRA_WORKSPACE_DISABLED_UNAVAILABLE:
-    'personal_workspace_disabled_unavailable',
-  MIRA_WORKSPACE_UNAVAILABLE: 'personal_workspace_unavailable',
-} as const;
-
-function personalFailureKey(error: unknown) {
-  const legacyCode =
-    error && typeof error === 'object' && 'code' in error
-      ? error.code
-      : undefined;
-  if (
-    legacyCode === 'MIRA_PRIVATE_PROVIDER_FAILED' ||
-    legacyCode === 'MIRA_PROVIDER_UNAVAILABLE'
-  )
-    return privateFailureKeys[legacyCode];
-  const code =
-    (error && typeof error === 'object' && 'meetAiRefusal' in error
-      ? readMeetAiRefusal(error.meetAiRefusal)?.code
-      : undefined) ?? legacyCode;
-  return typeof code === 'string' && Object.hasOwn(privateFailureKeys, code)
-    ? privateFailureKeys[code as keyof typeof privateFailureKeys]
-    : error &&
-        typeof error === 'object' &&
-        'status' in error &&
-        error.status === 429
-      ? 'personal_rate_limited'
-      : 'personal_answer_failed';
-}
 
 export function PersonalChat({
   meetingId,
@@ -163,13 +98,8 @@ export function PersonalChat({
     onError: (error) => {
       // Only a confirmed terminal receipt can safely use a new request ID.
       const code = 'code' in error ? error.code : undefined;
-      const refusal =
-        'meetAiRefusal' in error ? error.meetAiRefusal : undefined;
       if (
-        (!!refusal &&
-          typeof refusal === 'object' &&
-          'retryWithNewRequestId' in refusal &&
-          refusal.retryWithNewRequestId === true) ||
+        meetAiRefusalFromError(error).retryWithNewRequestId ||
         code === 'MIRA_PRIVATE_REQUEST_FAILED' ||
         (!code && 'status' in error && error.status === 422)
       )
@@ -249,13 +179,16 @@ export function PersonalChat({
       const policy = await readPrivateMiraPolicy(meetingId);
       if (!accountId || policy.accountId !== accountId)
         throw new Error('Private Mira account changed');
-      if (!policy.available)
-        throw new InternalApiError(
+      if (!policy.available) {
+        const unavailable = new InternalApiError(
           'Private Mira is unavailable',
           403,
           policy.refusal?.code ??
             `MIRA_${(policy.unavailableReason ?? 'account').toUpperCase()}_UNAVAILABLE`
         );
+        unavailable.meetAiRefusal = policy.refusal;
+        throw unavailable;
+      }
       if (policy.choice && policy.choice.choice !== 'continue')
         throw new InternalApiError(
           'Private Mira is off in this meeting',
@@ -331,11 +264,21 @@ export function PersonalChat({
     if (v2) prepare.mutate({ action: 'send', confirm: false });
     else ask.mutate(text);
   };
-  const failure = prepare.isError
-    ? personalFailureKey(prepare.error)
+  const failedRequest = prepare.isError
+    ? prepare.error
     : ask.isError
-      ? personalFailureKey(ask.error)
+      ? ask.error
       : null;
+  const refusal = failedRequest ? meetAiRefusalFromError(failedRequest) : null;
+  const retryFailed = ({ freshRequestId }: { freshRequestId: boolean }) => {
+    if (prepare.isError) {
+      if (prepare.variables) prepare.mutate(prepare.variables);
+      return;
+    }
+    // A fresh id is used only where the server marked the old one finished.
+    if (freshRequestId) retry.current = null;
+    if (ask.variables) ask.mutate(ask.variables);
+  };
   return (
     <>
       {v2 && (
@@ -381,38 +324,36 @@ export function PersonalChat({
         }
         retrying={ask.isError && ask.variables === draft.trim()}
       >
-        {failure === 'personal_workspace_unavailable' ? (
-          <div
-            role="alert"
-            className="rounded-xl border bg-muted/35 p-3 text-sm"
-          >
-            <MiraWorkspaceOff wsId={wsId} />
-          </div>
-        ) : (
-          failure && (
-            <p role="alert" className="text-destructive text-sm">
-              {t(failure)}
-            </p>
-          )
+        {refusal && failedRequest && (
+          <MeetAiRefusalState
+            key={`${prepare.submittedAt}:${ask.submittedAt}`}
+            refusal={refusal}
+            meetingId={meetingId}
+            wsId={wsId}
+            cooldownSeconds={refusalCooldownSeconds(failedRequest)}
+            retrying={ask.isPending || prepare.isPending}
+            onRetry={retryFailed}
+            onConsent={
+              !accountId
+                ? undefined
+                : v2
+                  ? () => enable.mutate()
+                  : () => {
+                      enable.reset();
+                      setConfirmEnable(true);
+                    }
+            }
+            onConfirmAccount={
+              v2
+                ? () => prepare.mutate({ action: 'send', confirm: false })
+                : undefined
+            }
+          />
         )}
         {session?.error && (
           <p role="alert" className="text-destructive text-sm">
             {liveT(liveErrorMessageKey(session.error))}
           </p>
-        )}
-        {!v2 && accountId && failure === 'personal_consent_required' && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              enable.reset();
-              setConfirmEnable(true);
-            }}
-          >
-            <LockKeyhole className="size-4" />
-            {t('personal_enable')}
-          </Button>
         )}
         {live && session && <PersonalChatLiveStatus session={session} />}
       </PersonalChatComposer>

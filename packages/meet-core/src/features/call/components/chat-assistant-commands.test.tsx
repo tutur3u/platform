@@ -293,7 +293,11 @@ it('maps the room consent fence separately from unavailable room Mira', () => {
     assistantFailureNotice({ status: 409, code: 'MIRA_ROOM_CONSENT_REQUIRED' })
   ).toBe('consent_pending');
   expect(assistantFailureNotice({ status: 403 })).toBe('room_unavailable');
-  expect(assistantFailureNotice({ status: 409 })).toBe('failed');
-  expect(assistantFailureNotice(null)).toBe('failed');
+  expect(assistantFailureNotice({ status: 409 })).toEqual({
+    refusal: { code: 'temporary_error_retry' },
+  });
+  expect(assistantFailureNotice(null)).toEqual({
+    refusal: { code: 'temporary_error_retry' },
+  });
   expect(call.assistant_consent_pending).toBeTruthy();
 });

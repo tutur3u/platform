@@ -1,0 +1,101 @@
+import type { MeetAiRefusal } from './refusal-types';
+
+/** Message keys under `meet.ai_refusal`. */
+export type RefusalMessageKey =
+  | 'out_of_credits_manager'
+  | 'out_of_credits_member'
+  | 'owner_must_enable_owner'
+  | 'owner_must_enable_member'
+  | 'terms_required_owner'
+  | 'terms_required_member'
+  | 'operator_disabled'
+  | 'temporary_error_retry'
+  | 'consent_required'
+  | 'account_confirmation_required'
+  | 'ai_data_consent_required'
+  | 'account_ineligible'
+  | 'meeting_unavailable'
+  | 'rate_limited'
+  | 'content_filtered'
+  | 'output_limit'
+  | 'model_unavailable'
+  | 'room_budget_reached'
+  | 'mira_attendee_absent'
+  | 'mira_attendee_muted'
+  | 'mira_attendee_stopped'
+  | 'mira_attendee_ended'
+  | 'mira_attendee_request_required'
+  | 'provider_key_owner'
+  | 'provider_key_member'
+  | 'daily_credit_limit_manager'
+  | 'daily_credit_limit_member'
+  | 'model_not_on_plan_owner'
+  | 'model_not_on_plan_member';
+
+export type RefusalAction =
+  | 'top_up'
+  | 'enable'
+  | 'copy_link'
+  | 'accept_terms'
+  | 'consent'
+  | 'confirm_account'
+  | 'data_consent'
+  | 'retry'
+  | 'request_attendee'
+  | 'fix_provider_key'
+  | 'pick_model'
+  | null;
+
+/**
+ * The line and the one action a refusal shows the viewer. Billing appears
+ * only when the host workspace gave this viewer a billing link.
+ */
+export function refusalPresentation(refusal: MeetAiRefusal): {
+  key: RefusalMessageKey;
+  action: RefusalAction;
+} {
+  switch (refusal.code) {
+    case 'out_of_credits':
+      return refusal.billingPath && refusal.viewerCanManageCredits
+        ? { key: 'out_of_credits_manager', action: 'top_up' }
+        : { key: 'out_of_credits_member', action: null };
+    case 'owner_must_enable':
+      return refusal.viewerIsOwner
+        ? { key: 'owner_must_enable_owner', action: 'enable' }
+        : { key: 'owner_must_enable_member', action: 'copy_link' };
+    case 'terms_required':
+      return refusal.viewerIsOwner
+        ? { key: 'terms_required_owner', action: 'accept_terms' }
+        : { key: 'terms_required_member', action: null };
+    case 'consent_required':
+      return { key: 'consent_required', action: 'consent' };
+    case 'account_confirmation_required':
+      return {
+        key: 'account_confirmation_required',
+        action: 'confirm_account',
+      };
+    case 'ai_data_consent_required':
+      return { key: 'ai_data_consent_required', action: 'data_consent' };
+    case 'daily_credit_limit':
+      return refusal.billingPath && refusal.viewerCanManageCredits
+        ? { key: 'daily_credit_limit_manager', action: 'top_up' }
+        : { key: 'daily_credit_limit_member', action: null };
+    case 'model_not_on_plan':
+      return refusal.viewerIsOwner
+        ? { key: 'model_not_on_plan_owner', action: 'pick_model' }
+        : { key: 'model_not_on_plan_member', action: null };
+    case 'provider_not_configured':
+    case 'provider_key_invalid':
+      return refusal.viewerIsOwner && refusal.enablePath
+        ? { key: 'provider_key_owner', action: 'fix_provider_key' }
+        : { key: 'provider_key_member', action: null };
+    case 'mira_attendee_request_required':
+      return { key: refusal.code, action: 'request_attendee' };
+    case 'temporary_error_retry':
+    case 'rate_limited':
+    case 'model_unavailable':
+      return { key: refusal.code, action: 'retry' };
+    default:
+      return { key: refusal.code, action: null };
+  }
+}

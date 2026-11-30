@@ -1,6 +1,8 @@
 'use client';
 import type { RoomMiraConsent } from '@tuturuuu/internal-api';
 import { toast } from '@tuturuuu/ui/sonner';
+import { structuredMeetAiRefusal } from '../meet-ai-refusal/refusal-from-error';
+import { showMeetAiRefusalToast } from '../meet-ai-refusal/refusal-toast';
 import { meetingAiRequestFailure } from './request-failure';
 
 type FailureKey = NonNullable<
@@ -39,6 +41,12 @@ export function showMeetingAiFailure(
 ) {
   const { key, status, code } = meetingAiRequestFailure(error);
   console.warn('Meeting AI request failed', { status, code });
+  const refusal = structuredMeetAiRefusal(error);
+  // Consent refusals keep the room Mira wording below.
+  if (refusal && key !== 'failure_mira_consent') {
+    showMeetAiRefusalToast(refusal);
+    return;
+  }
   if (key === 'failure_mira_consent') {
     toast.error(t(miraConsentKey(roomMira)));
     return;

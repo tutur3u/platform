@@ -208,30 +208,67 @@ for (const locale of ['en', 'vi'] as const) {
 }
 
 it.each([
-  [
-    'MIRA_WORKSPACE_DISABLED_UNAVAILABLE',
-    'personal_workspace_disabled_unavailable',
-  ],
-  ['ai_consent_required', 'personal_data_consent_required'],
-  ['MIRA_CREDITS_UNAVAILABLE', 'personal_credits_unavailable'],
-  ['MIRA_PRIVATE_CONTENT_FILTERED', 'personal_content_filtered'],
-  ['MIRA_PRIVATE_RATE_LIMITED', 'personal_rate_limited'],
-  ['MIRA_PRIVATE_PROVIDER_FAILED', 'personal_provider_failed'],
+  ['ai_consent_required', 'ai_data_consent_required'],
+  ['MIRA_CREDITS_UNAVAILABLE', 'out_of_credits_member'],
+  ['MIRA_PRIVATE_CONTENT_FILTERED', 'content_filtered'],
+  ['MIRA_PRIVATE_RATE_LIMITED', 'rate_limited'],
+  ['MIRA_PRIVATE_PROVIDER_FAILED', 'temporary_error_retry'],
 ] as const)('shows localized feedback for %s', async (code, key) => {
   for (const locale of ['en', 'vi'] as const) {
     ask.mockRejectedValueOnce(
       Object.assign(new Error('Do not display this'), { code })
     );
     show(locale);
+    const bundle = locale === 'en' ? messages : vietnamese;
     const box = screen.getByRole('textbox', {
-      name: (locale === 'en' ? messages : vietnamese).meet.call.personal_chat,
+      name: bundle.meet.call.personal_chat,
     });
     fireEvent.change(box, { target: { value: 'Hello' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(
-      (locale === 'en' ? messages : vietnamese).meet.call[key]
-    );
+    expect(alert.textContent).toContain(bundle.meet.ai_refusal[key]);
+    expect(alert.textContent).not.toContain('Do not display this');
     cleanup();
   }
+});
+
+async function failOnce(refusal: Record<string, unknown>) {
+  ask.mockRejectedValueOnce(
+    Object.assign(new Error('Do not display this'), {
+      status: 503,
+      meetAiRefusal: refusal,
+    })
+  );
+  ask.mockResolvedValueOnce({ text: 'Recovered answer' });
+  show();
+  const box = screen.getByRole('textbox', {
+    name: messages.meet.call.personal_chat,
+  });
+  fireEvent.change(box, { target: { value: 'Hello' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: messages.meet.ai_refusal.retry,
+    })
+  );
+  expect(await screen.findByText('Recovered answer')).toBeTruthy();
+  const [first, second] = ask.mock.calls.map(
+    ([, body]) => (body as { requestId: string }).requestId
+  );
+  return { first, second };
+}
+
+it('retries with a new request id when the refusal marks it safe', async () => {
+  const { first, second } = await failOnce({
+    code: 'temporary_error_retry',
+    retryWithNewRequestId: true,
+  });
+  expect(first).toBeTruthy();
+  expect(second).toBeTruthy();
+  expect(second).not.toBe(first);
+});
+
+it('retries with the same request id when a new one is not marked safe', async () => {
+  const { first, second } = await failOnce({ code: 'temporary_error_retry' });
+  expect(second).toBe(first);
 });

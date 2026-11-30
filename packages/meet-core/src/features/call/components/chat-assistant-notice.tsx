@@ -3,65 +3,77 @@
 import { LockKeyhole } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
-import { MiraWorkspaceOff } from '../../live-assistant/mira-workspace-off';
+import { MeetAiRefusalState } from '../../meet-ai-refusal/meet-ai-refusal-state';
+import { meetAiRefusalFromError } from '../../meet-ai-refusal/refusal-from-error';
+import type { MeetAiRefusal } from '../../meet-ai-refusal/refusal-types';
 import { MiraAvatar } from './mira-profile';
 
 export type AssistantFailureNotice =
-  | 'workspace_off'
   | 'room_unavailable'
   | 'consent_pending'
-  | 'failed';
+  | { refusal: MeetAiRefusal };
 
 /**
- * A workspace policy or a missing declaration can block room @mira.
- * The consent code means someone still needs to choose Continue.
+ * A room consent refusal means someone still needs to choose Continue, and
+ * a bare 403 means room @mira is off while Private Mira may still answer.
+ * Every other refusal renders through the shared presenter.
  */
 export function assistantFailureNotice(error: unknown): AssistantFailureNotice {
-  if (!error || typeof error !== 'object') return 'failed';
-  const code = 'code' in error ? error.code : undefined;
-  if (code === 'MIRA_ROOM_CONSENT_REQUIRED' || code === 'consent_required')
-    return 'consent_pending';
+  const record =
+    error && typeof error === 'object'
+      ? (error as Record<string, unknown>)
+      : {};
+  // Room consent waits on someone choosing Continue, not on this viewer.
   if (
-    code === 'MIRA_WORKSPACE_UNAVAILABLE' ||
-    code === 'owner_must_enable' ||
-    code === 'terms_required'
+    record.code === 'MIRA_ROOM_CONSENT_REQUIRED' ||
+    record.code === 'consent_required'
   )
-    return 'workspace_off';
-  return 'status' in error && error.status === 403
-    ? 'room_unavailable'
-    : 'failed';
+    return 'consent_pending';
+  if (record.status === 403 && record.code === undefined)
+    return 'room_unavailable';
+  return { refusal: meetAiRefusalFromError(error) };
 }
 
-/** The room chat message shown when @mira could not answer. */
+/** The room chat message shown when @mira was refused. */
 export function ChatAssistantNotice({
   notice,
+  meetingId,
   wsId,
   onOpenPrivateMira,
+  onRetry,
 }: {
   notice: AssistantFailureNotice;
+  meetingId?: string;
   wsId?: string;
   onOpenPrivateMira?: () => void;
+  /** Repeats the ask for the same chat message, which keys the request. */
+  onRetry?: () => void;
 }) {
   const t = useTranslations('meet.call');
+  if (typeof notice === 'object')
+    return (
+      <div className="mt-3">
+        <MeetAiRefusalState
+          refusal={notice.refusal}
+          meetingId={meetingId}
+          wsId={wsId}
+          onRetry={onRetry && (() => onRetry())}
+        />
+      </div>
+    );
   return (
     <div
       role="alert"
       className="mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm"
     >
       <MiraAvatar size={20} />
-      {notice === 'workspace_off' ? (
-        <MiraWorkspaceOff wsId={wsId} className="min-w-0 flex-1" />
-      ) : (
-        <p className="min-w-0 flex-1">
-          {t(
-            notice === 'room_unavailable'
-              ? 'assistant_private_only'
-              : notice === 'consent_pending'
-                ? 'assistant_consent_pending'
-                : 'assistant_failed'
-          )}
-        </p>
-      )}
+      <p className="min-w-0 flex-1">
+        {t(
+          notice === 'room_unavailable'
+            ? 'assistant_private_only'
+            : 'assistant_consent_pending'
+        )}
+      </p>
       {notice === 'room_unavailable' && onOpenPrivateMira && (
         <Button
           type="button"

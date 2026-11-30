@@ -1,5 +1,5 @@
 'use client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Download,
   FileText,
@@ -10,7 +10,6 @@ import {
   X,
 } from '@tuturuuu/icons';
 import {
-  askMeetAssistant,
   discardMeetChatFile,
   listMeetAssistantReviews,
   readMeetChatFile,
@@ -24,7 +23,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
 import { isMeetAssistant } from '../lib/assistant-identity';
 import type { CallChatMessage } from '../lib/call-state';
@@ -44,14 +43,9 @@ import { personInitial } from '../lib/person-initials';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { AskMiraMenu } from './ask-mira-menu';
 import { AssistantPrivateReview } from './assistant-private-review';
-import {
-  type AssistantFailureNotice,
-  assistantFailureNotice,
-  ChatAssistantNotice,
-} from './chat-assistant-notice';
+import { ChatAssistantNotice } from './chat-assistant-notice';
 import {
   AssistantWorkspacePicker,
-  isCurrentAssistantWorkspace,
   useAssistantWorkspaceSelection,
 } from './assistant-workspace-picker';
 import { ChatMessageBody } from './chat-message-body';
@@ -60,7 +54,7 @@ import { ChatSystemLine } from './chat-system-line';
 import type { MiraPermissionsProps } from './mira-permissions-card';
 import { MiraModeTag, MiraTypingTag } from './mira-presence';
 import { MiraAvatar, MiraProfile } from './mira-profile';
-import { roomMiraConsentKey } from './use-room-mira';
+import { useRoomMiraAsk } from './use-room-mira-ask';
 import {
   type MiraToolAction,
   type MiraToolCall,
@@ -83,6 +77,8 @@ type RoomMira = {
 };
 
 export { assistantFailureNotice } from './chat-assistant-notice';
+
+type AssistantScope = ReturnType<typeof useAssistantWorkspaceSelection>;
 
 function ChatAttachment({ meetingId, id }: { meetingId: string; id: string }) {
   const t = useTranslations('meet.call');
@@ -184,7 +180,6 @@ export function ChatPanel({
       : 'chat_placeholder_qa'
     : 'chat_placeholder';
   const paletteId = useId();
-  const queryClient = useQueryClient();
   const reviews = useQuery({
     queryKey: ['meet-assistant-reviews', meetingId, selfUserId],
     queryFn: () => listMeetAssistantReviews(meetingId),
@@ -204,15 +199,20 @@ export function ChatPanel({
   const [draft, setDraft] = useState(''),
     [files, setFiles] = useState<File[]>([]),
     [busy, setBusy] = useState(false),
-    [thinking, setThinking] = useState(false),
-    [assistantNotice, setAssistantNotice] =
-      useState<AssistantFailureNotice | null>(null);
+    currentAssistantScope = useRef<AssistantScope | null>(null),
+    mounted = useRef(true);
+  const roomAsk = useRoomMiraAsk({
+    meetingId,
+    selfUserId,
+    scopeRef: currentAssistantScope as RefObject<AssistantScope>,
+    mounted,
+  });
+  const { thinking } = roomAsk;
   const assistantScope = useAssistantWorkspaceSelection(
     assistantWorkspace,
     accountId,
     hasMeetAssistantMention(draft) || thinking
   );
-  const currentAssistantScope = useRef(assistantScope);
   currentAssistantScope.current = assistantScope;
   const composer = useRef<HTMLTextAreaElement>(null);
   const [dismissedDraft, setDismissedDraft] = useState<string>();
@@ -241,7 +241,6 @@ export function ChatPanel({
     return () => cancelAnimationFrame(frame);
   }, [mentionRequest, busy, onMentionHandled, t]);
   const uploaded = useRef(new Map<File, { id: string }>());
-  const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     const receipts = uploaded.current;
@@ -295,32 +294,12 @@ export function ChatPanel({
       uploaded.current.clear();
       setDraft('');
       setFiles([]);
-      if (hasMeetAssistantMention(body)) {
-        setAssistantNotice(null);
-        setThinking(true);
-        try {
-          const current = currentAssistantScope.current;
-          if (!isCurrentAssistantWorkspace(current, requestedScope))
-            throw new Error('Assistant workspace choice changed');
-          await askMeetAssistant(
-            meetingId,
-            sent.id,
-            Intl.DateTimeFormat().resolvedOptions().timeZone,
-            assistantWorkspace === 'personal' ? undefined : assistantWorkspace
-          );
-        } catch (error) {
-          if (mounted.current)
-            setAssistantNotice(assistantFailureNotice(error));
-          void queryClient.invalidateQueries({
-            queryKey: roomMiraConsentKey(meetingId),
-          });
-        } finally {
-          await queryClient.invalidateQueries({
-            queryKey: ['meet-assistant-reviews', meetingId, selfUserId],
-          });
-          setThinking(false);
-        }
-      }
+      if (hasMeetAssistantMention(body))
+        await roomAsk.ask({
+          messageId: sent.id,
+          workspace: assistantWorkspace,
+          scope: requestedScope,
+        });
     } catch {
       toast.error(t('chat_send_failed'));
     } finally {
@@ -466,9 +445,11 @@ export function ChatPanel({
             <MiraTypingTag>{tm('typing')}</MiraTypingTag>
           </div>
         )}
-        {assistantNotice && !thinking && (
+        {roomAsk.notice && !thinking && (
           <ChatAssistantNotice
-            notice={assistantNotice}
+            notice={roomAsk.notice}
+            meetingId={meetingId}
+            onRetry={roomAsk.retry}
             wsId={wsId}
             onOpenPrivateMira={onOpenPrivateMira}
           />

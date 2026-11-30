@@ -44,6 +44,7 @@ vi.mock('./assistant-private-review', () => ({
 import { assistantFailureNotice, ChatPanel } from './chat-panel';
 
 const call = messages.meet.call;
+const refusal = messages.meet.ai_refusal;
 const adults = messages.meet.mira_adults;
 beforeEach(() => {
   f.ask.mockReset();
@@ -116,17 +117,46 @@ it('lets the user open Private Mira from the room denial without resending the m
   expect(f.ask).toHaveBeenCalledOnce();
 });
 
-it('keeps other assistant failures distinct from the room denial', async () => {
-  f.ask.mockRejectedValue(
+it('keeps other assistant failures distinct from the room denial and retries the same message', async () => {
+  f.ask.mockRejectedValueOnce(
     Object.assign(new Error('Unavailable'), { status: 503 })
   );
-  ask('@mira summarize');
+  f.ask.mockResolvedValueOnce(undefined);
+  const sent = ask('@mira summarize');
   await waitFor(() =>
-    expect(screen.getByRole('alert').textContent).toBe(call.assistant_failed)
+    expect(screen.getByRole('alert').textContent).toContain(
+      refusal.temporary_error_retry
+    )
   );
+  expect(screen.getByRole('alert').textContent).not.toContain('could not');
+  fireEvent.click(screen.getByRole('button', { name: refusal.retry }));
+  await waitFor(() => expect(f.ask).toHaveBeenCalledTimes(2));
+  expect(f.ask.mock.calls[1]?.[1]).toBe('synthetic-message');
+  expect(sent).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(assistantFailureNotice({ status: 403 })).toBe('room_unavailable');
-  expect(assistantFailureNotice(new TypeError('Failed to fetch'))).toBe(
-    'failed'
+  expect(assistantFailureNotice(new TypeError('Failed to fetch'))).toEqual({
+    refusal: { code: 'temporary_error_retry' },
+  });
+});
+
+it('shows the structured room refusal for the host billing manager', async () => {
+  f.ask.mockRejectedValue(
+    Object.assign(new Error('Out of credits'), {
+      status: 402,
+      code: 'out_of_credits',
+      meetAiRefusal: {
+        code: 'out_of_credits',
+        viewerCanManageCredits: true,
+        billingPath: '/synthetic-workspace/billing',
+      },
+    })
+  );
+  ask('@mira summarize');
+  const link = await screen.findByRole('link', { name: refusal.top_up });
+  expect(link.getAttribute('href')).toBe('/synthetic-workspace/billing');
+  expect(screen.getByRole('alert').textContent).toContain(
+    refusal.out_of_credits_manager
   );
 });
 
@@ -254,5 +284,5 @@ it('shows a neutral refusal to participants when Room Mira is off for the worksp
   expect(f.audience).not.toHaveBeenCalled();
   expect(
     assistantFailureNotice({ status: 403, code: 'MIRA_WORKSPACE_UNAVAILABLE' })
-  ).toBe('workspace_off');
+  ).toEqual({ refusal: { code: 'terms_required' } });
 });

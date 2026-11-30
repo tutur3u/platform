@@ -85,6 +85,28 @@ cover safe retries.
   confirms a terminal failure, so a lost reply can recover without another
   provider request or charge. The Private Assistant route, room receipt,
   and composer regression tests cover those decisions.
+- **Refusal states.** Every Meet AI surface (Private Assistant, room
+  @mira, transcript and notes, AI activities) renders a refused request with
+  one shared presenter keyed by the `MeetAiRefusal` code, so each viewer sees
+  a specific line and the one action they can take. Meet AI usage is charged
+  to the workspace that hosts the meeting. When its credits run out, only a
+  viewer who manages that workspace's credits sees "Out of credits · Top up"
+  with the host-workspace billing link; everyone else sees that the meeting
+  host's AI credits are used up, with no billing link. The daily credit
+  limit follows the same split, and says when it resets. When the selected
+  model is not on the host plan, the owner gets a Pick another model action
+  and others neutral text. When Mira is off or
+  its terms are missing, the owner gets the one-step Mira dialog (or the
+  owner-only enable path) and members are asked to contact the owner, with a
+  copy-link action. Consent and account confirmation refusals open the
+  existing flows. When the workspace's AI key is missing or invalid, the
+  owner gets a link to fix it and members are asked to contact the owner.
+  Room Mira attendee and room budget refusals explain the attendee's state.
+  Temporary, rate-limited and model failures offer Retry; a
+  retry sends a new request ID only when the refusal marks it safe, and a
+  rate-limited retry unlocks after a short cooldown. The presenter, Private
+  Assistant and room chat tests cover owner and member views, billing-link
+  presence, and request-ID reuse.
 - **Polls.** With the flag on, Private Mira voice has no `launch_poll` tool and
   the live worker refuses a `launch_poll` call. Mira's drafts stay drafts until
   someone who manages the room's polls launches them in Polls: the host, or a
