@@ -30,9 +30,7 @@ For orchestrator/intake threads and fleet-wide work (delegating long commands,
 resuming limited seats, handing off limited or stuck threads, fleet worktree
 removal and orphan triage, T3 settings location, migration version reservation),
 read `references/fleet-orchestration.md`.
-For assigned ongoing idea/bug/feature intake, read `references/request-backlog.md`:
-capture each outcome before dispatch, recover durable requests on every wake, and
-keep implemented work distinct from verified delivery.
+Follow [clause-level intake](references/request-backlog.md#clause-level-request-intake) for every user message and [seat-health preflight](references/program-orchestration.md#seat-health-preflight-and-redispatch) before delegation.
 
 On fleet machines, `ttr git guard` refuses new remote branches and pull requests
 on the platform repos; read `references/git-guard.md` before working around a refusal.

@@ -202,11 +202,11 @@ Do not invent work, poll or stop a watch just to wait for a user reminder.
 
 Route delegation and owner continuation through the shared
 [account-balancing guidance](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#account-balancing-and-safe-continuation).
-Portable fallback: unknown or stale quota is not headroom; stop admitting work
-to an exhausted account, and let its children resume at the reset rather than
-replaying them. Switch the owner only at an idle boundary with an empty queue,
-because queued runs keep their old account. Account memory is per provider
-instance, so carry it across a switch. Automatic failover is not installed.
+Use [seat-health preflight](#seat-health-preflight-and-redispatch) for new
+delegations. Preserve custody for children that have already started. Switch the
+owner only at an idle boundary with an empty queue, because queued runs keep
+their original account. Account memory is per provider instance, so carry it
+across a switch.
 Every orchestrator thread, including the cross-project supervisor, shares the
 [quota and storage coordination contract](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#cross-orchestrator-quota-and-storage-coordination):
 Tuturuuu's SDK, quota and resource lanes own the single implementation, with one
@@ -486,6 +486,22 @@ credential handling and production gates. Do not import Cursor-only Task/Graphit
 commands, a cloud-first policy, mandatory cross-model review, an absolute ban on
 coordinator implementation or third-party scripts. Managed plugin caches remain
 installer-owned; this reference ships through the canonical Tuturuuu plugin.
+
+## Seat-health preflight and redispatch
+
+The dispatcher maintains the private seat-health ledger and checks it before each
+delegation. A seat is a provider instance on a specific host. Verify availability
+on the target machine and pick an authorized, admitted seat with fresh headroom.
+Availability can differ by machine.
+
+On a confirmed rate-limit or quota failure, mark that seat cooling until the
+reported reset, or for 60 minutes from the failure when the reset is unknown.
+Check the attempt's task state for live custody or pending effects. Once it is
+safe to retry, redispatch the same brief on the next healthy eligible seat in the
+same turn, preserving model requirements, workspace binding, and task scope.
+Skip cooling seats, honor the shared recovery limit, and require fresh evidence
+before reusing a seat. If no eligible retry remains, record the blocker, owner,
+and resume event in the private ledger.
 
 ## Quota-aware delegation
 

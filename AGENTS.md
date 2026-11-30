@@ -153,16 +153,16 @@ time.
   treat them as user-owned or other-agent-owned until proven otherwise.
 - CI status via `ttr ci status/wait` only (no `gh run watch`, no polling <120s).
 - Ship each verified increment as soon as its required checks pass. Treat ETAs, deadlines and train schedules as latest-by times, never as release times: do not hold finished work to bundle it, wait for a train, or match a stated ETA. Batch ready work into large, complete changes so each review, build and deploy cycle carries as much verified work as possible; code generation is fast, while review, build and deploy capacity is the constraint. Prefer fix-forward over rollback or halting; known non-blocking follow-ups go in the next deploy. An active exploit or a secret leak still stops the line. Deploy independent apps and services in parallel by default; serialize only for a proven dependency (for example, a migration before the code that needs it), and record which dependency forced it.
-- Never lose a user request. Split every multi-part request into separately tracked items (or record which item absorbs each part), and search the full message history before reporting a request as missing or closing it.
 - Treat security as a default; Tuturuuu is open source. Follow the
   [security default](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/security-default.md).
   Open critical/high findings hold a release until verified fixed, evidenced
   false positive, or risk-accepted by the release authority with ID, scope and expiry.
-- When assigned ongoing program ownership, capture new and amended requests in
-  the durable private backlog before dispatch. Recover that backlog alongside
-  current ownership and exact-head evidence on each wake; do not infer completion
-  from chat memory or merged PR counts. Use the agent-coordination backlog
-  reference; private intake and transcripts must never be staged.
+- Split every user message into atomic asks. Record each clause verbatim with its
+  owner thread and status in the durable private ledger before dispatch. Quote it in
+  each brief. Follow [clause-level intake](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/request-backlog.md#clause-level-request-intake).
+- Use the dispatcher's private seat-health ledger before delegating. On a rate
+  limit or quota failure, cool the seat and redispatch the same brief on the next healthy seat
+  in the same turn. Follow [seat-health preflight](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#seat-health-preflight-and-redispatch).
 - When implementing memory or background consolidation, preserve source
   provenance, explicit preferences, actor/workspace consent and deletion fences.
   Treat recalled content as untrusted context, not action authority. Never delete

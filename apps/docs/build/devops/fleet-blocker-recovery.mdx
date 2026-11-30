@@ -7,6 +7,16 @@ Quinn operates the reviewer blocker detector and D1336 v2 exhaustion handling
 through the existing fleet supervisor. Use the current owner registry and
 native task state for each decision.
 
+## Intake and dispatch
+
+Track each user ask in the private intake ledger before assigning work. Reconcile
+every clause during consolidation and flag unowned asks or open asks with no
+progress for 24 hours. [Clause-level intake procedure](https://github.com/tutur3u/platform/blob/main/plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/request-backlog.md#clause-level-request-intake)
+
+Check the dispatcher's private seat-health ledger before delegating. When quota
+blocks a dispatch, cool that seat and send the same brief to the next eligible
+healthy seat in the same turn. [Seat-health procedure](https://github.com/tutur3u/platform/blob/main/plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#seat-health-preflight-and-redispatch)
+
 ## Stuck reviewer detector
 
 1. On a detector wake, match the required review to the current immutable

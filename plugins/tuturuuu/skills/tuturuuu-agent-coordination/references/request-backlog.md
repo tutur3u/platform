@@ -1,9 +1,8 @@
 # Persistent Request Backlog
 
-Use when the user assigns ongoing ownership of idea, bug, feature or improvement
-intake. Conversation context is a working cache, not the request database.
+Use this procedure for every user message, including amendments received mid-turn.
 
-## Capture before dispatch
+## Clause-level request intake
 
 Keep durable private intake outside task worktrees. The standard local store is
 `~/.local/share/tuturuuu/orchestration/programs/platform/backlog.sqlite`.
@@ -13,12 +12,23 @@ Use the native `ttr` tracker for requested Tuturuuu task creation after confirmi
 workspace/board/list. This local ledger supports orchestration intake and evidence
 history; it does not silently create or replace shared workspace tasks.
 
-For each dump, split independent outcomes into stable request IDs. Preserve a
-source pointer, the user's outcome, kind, priority, acceptance and dependencies.
-Link related items instead of overwriting them. Repeated imports are idempotent;
-a conflicting same-ID scope requires an intentional revision or a new linked ID.
-Capture amendments before assigning work, including requests arriving mid-turn.
-Never mark a request verified merely because its PR merged.
+1. Split each message into atomic asks, including trailing asks and amendments.
+   Assign each clause a stable request ID and preserve its exact wording in the
+   private ledger with a source pointer, kind, priority, acceptance and dependencies.
+   In the SQLite intake file, include the pointer and verbatim clause in `source`.
+2. Before dispatch, record each ask's owner thread and current status. Use the
+   intake owner's thread for asks awaiting assignment and update ownership when
+   dispatching. Quote the verbatim clause in each brief sent to an authorized
+   recipient. Keep verbatim intake and private ledger details out of public artifacts.
+3. Reconcile source messages against the ledger clause by clause during each
+   consolidation pass. Flag every unowned ask and any open ask with no progress
+   for 24 hours. Search available request history by meaning, including alternative
+   wording, and verify candidate matches against their source clauses before
+   declaring an ask missing or closing it.
+
+Link related items by ID. Repeated imports are idempotent. A conflicting same-ID
+scope requires an intentional revision or a new linked ID. Require the recorded
+acceptance evidence to mark an ask verified.
 
 ```bash
 python3 plugins/tuturuuu/scripts/program_backlog.py init
