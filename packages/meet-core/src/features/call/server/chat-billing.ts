@@ -229,8 +229,11 @@ export async function billMeetChat(
           }
         : undefined;
       const finalize = input.finalizePrivateChat ?? input.finalizeChat;
-      const finalized = await finalize?.(settlement, success?.answer.text, attempt)
-        .catch(() => 'pending' as const);
+      const finalized = await finalize?.(
+        settlement,
+        success?.answer.text,
+        attempt
+      ).catch(() => 'pending' as const);
       settlementPending = !finalized || finalized === 'pending';
       if (success && finalized === 'failed') {
         success = undefined;

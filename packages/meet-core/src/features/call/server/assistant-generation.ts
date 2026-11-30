@@ -2,7 +2,7 @@ import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model
 import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
 import { executeMeetAiCandidates } from '../../live-assistant/server/meet-ai-routing';
 import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
-import { runMeetChatAttempt } from './meet-chat-attempt';
+import { admitMeetChatCredits, runMeetChatAttempt } from './meet-chat-attempt';
 import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import {
@@ -132,7 +132,11 @@ export async function generateMeetAssistant(
     );
   await requireRoomMiraFence(access);
   const payer = roomBilling
-    ? { workspaceId: roomBilling.workspaceId, models: {}, revalidate: undefined }
+    ? {
+        workspaceId: roomBilling.workspaceId,
+        models: {},
+        revalidate: undefined,
+      }
     : await resolveRoomAiPayer(access.meeting);
   const wsId = payer.workspaceId;
   const existing = input.resume
@@ -140,6 +144,18 @@ export async function generateMeetAssistant(
         action: 'ai.review.get',
         messageId: input.messageId,
       })
+    : undefined;
+  const attendeeModel = roomBilling ? await getMeetChatModel(wsId) : undefined;
+  const attendeeAdmission = attendeeModel
+    ? await admitMeetChatCredits(
+        {
+          userId: billingActorId,
+          workspaceId: wsId,
+          model: attendeeModel,
+          inputBudget: 36000,
+        },
+        403
+      )
     : undefined;
   const db = await createAdminClient({ noCookie: true });
   // Attendee generation never opens a requester's workspace or tools.
@@ -233,8 +249,9 @@ export async function generateMeetAssistant(
           (scenarioInstructions?.length ?? 0) +
           6000) +
       8192;
-    const candidates =
-      MEETING_APP === 'meet'
+    const candidates = attendeeModel
+      ? [attendeeModel]
+      : MEETING_APP === 'meet'
         ? await meetAiModelCandidates(payer, 'chat', inputBudget)
         : [await getMeetChatModel(wsId)];
     const { result: answer, ...routingNotice } = await executeMeetAiCandidates(
@@ -258,15 +275,20 @@ export async function generateMeetAssistant(
             model,
             credential,
             inputBudget,
-            requestId: roomBilling ? roomBillingRequestId(roomBilling) : requestId,
+            requestId: roomBilling
+              ? roomBillingRequestId(roomBilling)
+              : requestId,
             ...(roomBilling
               ? {
                   roomBilling,
-                  finalizeChat: (charge) => finalizeRoomChatBilling(roomBilling, charge),
+                  admission: attendeeAdmission,
+                  finalizeChat: (charge) =>
+                    finalizeRoomChatBilling(roomBilling, charge),
                 }
               : {}),
             meetingId: access.meeting.id,
-            allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
+            allowSearch:
+              !input.attendee && !messages && MEETING_APP !== 'parley',
           },
           async (cap, allowSearch, providerBilling) => {
             const provider = roomMiraProviderFetch(

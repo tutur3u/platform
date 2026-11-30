@@ -19,6 +19,7 @@ const f = vi.hoisted(() => ({
   cap: vi.fn(),
   model: vi.fn(),
   bill: vi.fn(),
+  credentialContext: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -30,6 +31,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   })),
 }));
 vi.mock('./demo-authority', () => ({ readMiraDemoAuthority: f.authority }));
+vi.mock('./meet-ai-credential-context', () => ({
+  meetAiCredentialContext: f.credentialContext,
+}));
 vi.mock('../../workspace-settings/server', () => ({
   readWorkspaceMeetSettings: f.meetSettings,
 }));
@@ -139,6 +143,11 @@ const stored = {
 beforeEach(() => {
   vi.resetAllMocks();
   f.recoveryAvailable.mockResolvedValue(true);
+  f.credentialContext.mockResolvedValue({
+    broker: {
+      fetch: async () => Response.json({ platform: { state: 'unmanaged' } }),
+    },
+  });
   f.env.mockResolvedValue({
     MEET_AI_DISABLED: 'false',
     GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
@@ -418,6 +427,44 @@ it('checks hosting workspace credits before admitting an attendee turn', async (
   expect(f.room).toHaveBeenCalledTimes(1);
   expect(f.room).toHaveBeenCalledWith(access, { action: 'mira.room.read' });
   expect(f.bill).not.toHaveBeenCalled();
+});
+
+it('does not use the environment key without a broker for an attendee turn', async () => {
+  vi.stubEnv('MEET_UX_V2', 'false');
+  f.env.mockResolvedValue({
+    MEET_MIRA_ATTENDEE_ENABLED: 'true',
+    MEET_AI_DISABLED: 'false',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
+  });
+  f.credentialContext.mockResolvedValue({ broker: null });
+  f.model.mockResolvedValue({ id: 'google/test' });
+  f.credits.mockResolvedValue({ allowed: true, remainingCredits: 100 });
+  f.cap.mockResolvedValue(128);
+  f.room.mockResolvedValueOnce({ ready: true }).mockResolvedValueOnce({
+    chat: [],
+    prompt: '@Mira question',
+    meetingContext: {
+      observedAt: '2026-11-30T00:00:00Z',
+      participantCount: 1,
+      deviceCount: 1,
+      participants: [],
+    },
+  });
+
+  const response = await assistantPost(
+    post({ attendee: true, messageId: 'question' }),
+    params
+  );
+  expect(response.status).toBe(503);
+  await expect(response.json()).resolves.toMatchObject({
+    code: 'provider_not_configured',
+  });
+  expect(f.bill).not.toHaveBeenCalled();
+  expect(f.room).toHaveBeenLastCalledWith(access, {
+    action: 'ai.finish',
+    messageId: 'question',
+    costUsd: 0,
+  });
 });
 
 it('reconciles a stopped room answer without retrying generation or publishing it', async () => {

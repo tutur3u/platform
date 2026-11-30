@@ -17,28 +17,17 @@ import type {
   RoomChatProviderBilling,
 } from './room-chat-billing-receipt';
 
-export async function runMeetChatAttempt(
-  input: {
-    userId: string;
-    workspaceId: string;
-    meetingId: string;
-    requestId: string;
-    inputBudget: number;
-    outputBudget?: number;
-    privateChat?: true;
-    allowSearch: boolean;
-    model: MeetChatModel;
-    credential: AiCredential;
-    finalizePrivateChat?: FinalizePrivateMeetChat;
-    finalizeChat?: FinalizeMeetChat;
-    roomBilling?: RoomBillingKey;
-    candidate?: { index: 0 | 1; hasNext: boolean };
-  },
-  generate: (
-    outputCap: number,
-    allowSearch: boolean,
-    providerBilling?: RoomChatProviderBilling
-  ) => ReturnType<typeof answerMeetChat>
+type ChatCreditRequest = {
+  userId: string;
+  workspaceId: string;
+  inputBudget: number;
+  outputBudget?: number;
+  model: MeetChatModel;
+};
+
+export async function admitMeetChatCredits(
+  input: ChatCreditRequest,
+  deniedStatus: 402 | 403 = 402
 ) {
   const { model, workspaceId, userId } = input;
   const outputBudget = input.outputBudget ?? 2048;
@@ -49,7 +38,7 @@ export async function runMeetChatAttempt(
   if (!allowance.allowed) {
     const code = allowance.errorCode;
     throw new MeetCallAccessError(
-      code === 'CREDIT_CHECK_FAILED' ? 503 : 402,
+      code === 'CREDIT_CHECK_FAILED' ? 503 : deniedStatus,
       'AI credits unavailable in the paying workspace',
       code && code !== 'NO_ALLOCATION' ? code : 'MIRA_CREDITS_UNAVAILABLE'
     );
@@ -67,12 +56,36 @@ export async function runMeetChatAttempt(
       'AI quota is exhausted',
       'MIRA_CREDITS_UNAVAILABLE'
     );
-  const cap = affordable;
-  const remainingCredits = allowance.remainingCredits;
+  return { cap: affordable, remainingCredits: allowance.remainingCredits };
+}
+
+export async function runMeetChatAttempt(
+  input: ChatCreditRequest & {
+    meetingId: string;
+    requestId: string;
+    privateChat?: true;
+    allowSearch: boolean;
+    credential: AiCredential;
+    finalizePrivateChat?: FinalizePrivateMeetChat;
+    finalizeChat?: FinalizeMeetChat;
+    roomBilling?: RoomBillingKey;
+    candidate?: { index: 0 | 1; hasNext: boolean };
+    admission?: Awaited<ReturnType<typeof admitMeetChatCredits>>;
+  },
+  generate: (
+    outputCap: number,
+    allowSearch: boolean,
+    providerBilling?: RoomChatProviderBilling
+  ) => ReturnType<typeof answerMeetChat>
+) {
+  const { admission, ...billing } = input;
+  const { cap, remainingCredits } =
+    admission ?? (await admitMeetChatCredits(input));
   try {
     return await billMeetChat(
-      { ...input, maxOutputTokens: cap, remainingCredits },
-      (allowSearch, providerBilling) => generate(cap, allowSearch, providerBilling)
+      { ...billing, maxOutputTokens: cap, remainingCredits },
+      (allowSearch, providerBilling) =>
+        generate(cap, allowSearch, providerBilling)
     );
   } catch (error) {
     if (error instanceof AiStudioError && error.code === 'insufficient_credits')

@@ -205,7 +205,12 @@ test('billing usage return shapes have only the explicitly classified billing ke
     },
   ]) {
     for (const kind of ['audio', 'text']) {
-      for (const model of [undefined, notesModel, catalogModel, selectedModel]) {
+      for (const model of [
+        undefined,
+        notesModel,
+        catalogModel,
+        selectedModel,
+      ]) {
         const measured = measureMeetUsage(metadata, kind, model);
         assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
         assert.ok(
