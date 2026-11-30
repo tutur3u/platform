@@ -7,10 +7,10 @@
  *   `sheet_add_aoa` / `sheet_add_json` (second argument), reached as
  *   `utils.f(`, `utils?.f?.(`, `utils.f!(`, `utils.f<Row>(` (any balanced
  *   type arguments), `utils['f'](`, `f.call(this, ...)`,
- *   `f.apply(this, args)`, a renamed destructuring `{ f: alias }`, an
- *   `import { f as alias }` or an `alias = utils.f` assignment (declared,
- *   typed or not, ended by `;` or a line break, optionally `<Row>` or
- *   `.bind(...)`, and alias chains). A spread at or before the data
+ *   `f.apply(this, args)` (also `f.apply(...args)`), a renamed
+ *   destructuring `{ f: alias }`, an `import { f as alias }` or an
+ *   `alias = utils.f` assignment (declared, typed or not, ended by `;` or
+ *   a line break, optionally `<Row>` or `.bind(...)`, and alias chains). A spread at or before the data
  *   argument, or bound by `.bind`, makes every argument from it count;
  * - in a file that loads `exceljs` (or an `exceljs/...` subpath): `addRow` /
  *   `addRows` (first argument), `insertRow` / `insertRows` (second),
@@ -25,8 +25,9 @@
  *   untraced: a `?:` / `||` choice, a parenthesised or `(0, f)` writer, a
  *   callback, a `Reflect.apply` argument, bracket access without a call or
  *   a member assignment (`obj.f = utils.f`). Calls, alias definitions,
- *   destructuring and import entries, object keys, `let f;` declarations
- *   and `typeof` / equality operands are not reported.
+ *   destructuring and import entries, object keys, `let f;` declarations,
+ *   truthiness checks and `typeof` / equality operands are not reported,
+ *   nor are names inside strings, JSX text or comments.
  *
  * A write passes when its data mentions an escaped name (a helper import or
  * a binding the caller's fixpoint marks as escaped), or when it is an inline
@@ -47,6 +48,7 @@ const {
   literalEnd,
   stripLiterals,
 } = require('./scan.js');
+const { codeView } = require('./code-view.js');
 const { literalWords } = require('./literal-words.js');
 const {
   DATA_WRITERS,
@@ -256,14 +258,20 @@ function assignmentEnd(code, start) {
  * @param {(text: string) => boolean} isEscaped whether text mentions an
  *   escaped name
  * @param {string} [source] the original source. A JSX text or a regex
- *   literal can read as a comment opener (`<p>apps/*</p>`), so writer forms
- *   that `code` blanked count too: their calls are checked in `source` and
- *   any other form is reported.
+ *   literal can read as a comment opener (`<p>apps/*</p>`), so what `code`
+ *   blanked is checked in `source` too: writer, alias and exceljs calls and
+ *   exceljs value writes are checked there, other writer forms are reported,
+ *   other references count unless the `codeView` of `source` blanks them,
+ *   and a global bound in either text is not a literal word.
  */
 function sheetWriterSignals(code, isEscaped, source = code) {
   const signals = [];
-  const words = literalWords(code);
+  const literal = literalWords(source);
+  const words = new Set([...literalWords(code)].filter((w) => literal.has(w)));
+  const view = codeView(source);
   const { aliases, boundAt, explained } = writerAliases(code);
+  const hidden = (at) => code[at] !== source[at];
+  const visible = (at) => view[at] === source[at];
   const report = (index, kind) => {
     signals.push(['sheet', lineOf(code, index), ...(kind ? [kind] : [])]);
   };
@@ -282,7 +290,11 @@ function sheetWriterSignals(code, isEscaped, source = code) {
     const args = callArguments(text, open);
     const shift = method ? 1 : 0;
     if (method === 'apply' || spread) {
-      return checkData(args.slice(shift).join(','), index);
+      const spreadAt = spreadIndex(args, shift);
+      return checkData(
+        args.slice(spreadAt === -1 ? shift : spreadAt).join(','),
+        index
+      );
     }
     const [from, to] = (
       EXCELJS_WRITERS.get(writer) ?? [
@@ -301,16 +313,20 @@ function sheetWriterSignals(code, isEscaped, source = code) {
     }
     checkData(passed.slice(from, to).join(','), index);
   };
-  const isExplained = (at, index, end) =>
-    explained.has(at) ||
-    isDeclaredOnly(code, index, end) ||
-    isInspected(code, index, end) ||
-    isKeyOrShorthand(code, at, end);
+  const isExplained = (text, at, index, end) =>
+    isDeclaredOnly(text, index, end) ||
+    isInspected(text, index, end) ||
+    isKeyOrShorthand(text, at, end);
+  const writerKind = (writer) =>
+    DOM_WRITERS.includes(writer) ? 'dom' : undefined;
 
   for (const ref of writerRefs(code)) {
     if (ref.call) checkCall(ref.at, ref.call, ref.writer);
-    else if (!isExplained(ref.at, ref.index, ref.end)) {
-      report(ref.at, DOM_WRITERS.includes(ref.writer) ? 'dom' : undefined);
+    else if (!ref.bracket && !visible(ref.at)) continue;
+    else if (!explained.has(ref.at)) {
+      if (!isExplained(code, ref.at, ref.index, ref.end)) {
+        report(ref.at, writerKind(ref.writer));
+      }
     }
   }
   for (const [name, alias] of aliases) {
@@ -318,29 +334,46 @@ function sheetWriterSignals(code, isEscaped, source = code) {
       const end = match.index + name.length;
       const call = callTail(code, end);
       if (call) checkCall(match.index, call, alias.writer, alias);
-      else if (!isExplained(match.index, match.index, end)) {
+      else if (!visible(match.index) || explained.has(match.index)) continue;
+      else if (!isExplained(code, match.index, match.index, end)) {
         report(match.index);
       }
     }
   }
   if (source !== code) {
-    const hidden = new Set(
-      sheetForms(source).filter((at) => code[at] !== source[at])
-    );
+    const forms = new Set(sheetForms(source));
     for (const ref of writerRefs(source)) {
-      if (!ref.call || !hidden.delete(ref.at)) continue;
-      checkCall(ref.at, ref.call, ref.writer, {}, source);
+      if (!hidden(ref.at)) continue;
+      if (ref.call) checkCall(ref.at, ref.call, ref.writer, {}, source);
+      else if (forms.has(ref.at)) report(ref.at, writerKind(ref.writer));
+      else if (!visible(ref.at)) continue;
+      else if (!isExplained(view, ref.at, ref.index, ref.end)) {
+        report(ref.at, writerKind(ref.writer));
+      }
     }
-    for (const at of hidden) report(at);
+    for (const [name, alias] of aliases) {
+      for (const match of source.matchAll(reference(name))) {
+        if (!hidden(match.index)) continue;
+        const end = match.index + name.length;
+        const call = callTail(source, end);
+        if (call) checkCall(match.index, call, alias.writer, alias, source);
+        else if (!visible(match.index)) continue;
+        else if (!isExplained(view, match.index, match.index, end)) {
+          report(match.index);
+        }
+      }
+    }
   }
-  if (EXCELJS_IMPORT.test(code)) {
-    for (const match of code.matchAll(EXCELJS_REF)) {
-      const call = callTail(code, match.index + match[0].length);
-      if (call) checkCall(match.index, call, match[1]);
+  if (EXCELJS_IMPORT.test(source)) {
+    for (const match of source.matchAll(EXCELJS_REF)) {
+      const text = hidden(match.index) ? source : code;
+      const call = callTail(text, match.index + match[0].length);
+      if (call) checkCall(match.index, call, match[1], {}, text);
     }
-    for (const match of code.matchAll(EXCELJS_ASSIGNMENT)) {
+    for (const match of source.matchAll(EXCELJS_ASSIGNMENT)) {
+      const text = hidden(match.index) ? source : code;
       const start = match.index + match[0].length;
-      checkData(code.slice(start, assignmentEnd(code, start)), match.index);
+      checkData(text.slice(start, assignmentEnd(text, start)), match.index);
     }
   }
   return signals.sort((a, b) => a[1] - b[1]);

@@ -35,6 +35,13 @@ const CHAIN = String.raw`(?:[\w$]+!?\s*\??\.\s*)*(?:[\w$]+!?\s*(?:\?\.)?\s*)?$`;
 const TYPEOF_BEFORE = new RegExp(String.raw`\btypeof\s+${CHAIN}`);
 const COMPARED_BEFORE = new RegExp(String.raw`[=!]==?\s*${CHAIN}`);
 const COMPARED_AFTER = /^!?\s*[=!]==?/;
+/** `!utils.f`: a boolean of the writer, not the writer itself. */
+const NEGATED_BEFORE = new RegExp(String.raw`!\s*${CHAIN}`);
+/** `f && ...` / `f ? a : b`: a left `&&` operand or `?:` condition. */
+const CONDITION_AFTER = /^(?:&&|\?(?![.?]))/;
+/** An `if (` / `while (` head holding only names, `!`, `&&` and `||`. */
+const BOOLEAN_HEAD = /\b(?:if|while)\s*\(\s*[\w$.?!\s&|]*$/;
+const BOOLEAN_TAIL = /^(?:\)|&&|\|\|)/;
 const MAX_TYPE_ARGS = 4000;
 const OPENER = { ')': '(', ']': '[', '}': '{', '>': '<' };
 
@@ -142,12 +149,18 @@ function writerRefs(code) {
 
 /**
  * Whether the reference spanning `index`..`end` is only inspected: the
- * operand of `typeof` or of an equality comparison.
+ * operand of `typeof`, `!` or an equality comparison, the left operand of
+ * `&&`, a `?:` condition, or an operand of an `if` / `while` condition made
+ * of names joined by `!`, `&&` and `||` (`if (utils.f)`). Each of these
+ * reads the writer's truthiness or type without handing it on.
  */
 function isInspected(code, index, end) {
   const before = code.slice(Math.max(0, index - 200), index);
   if (TYPEOF_BEFORE.test(before) || COMPARED_BEFORE.test(before)) return true;
-  return COMPARED_AFTER.test(code.slice(skipGap(code, end), end + 200));
+  if (NEGATED_BEFORE.test(before)) return true;
+  const after = code.slice(skipGap(code, end), end + 200);
+  if (COMPARED_AFTER.test(after) || CONDITION_AFTER.test(after)) return true;
+  return BOOLEAN_HEAD.test(before) && BOOLEAN_TAIL.test(after);
 }
 
 /**
@@ -188,15 +201,16 @@ function sheetForms(source) {
 
 /**
  * Index of the first sheet writer form or exceljs import in `source`, or of
- * any other writer reference in its comment-free `code` that is more than a
- * `typeof` or equality operand; -1 when there is none.
+ * any other writer reference in its code `view` (see `codeView`: strings,
+ * JSX text and comments blanked) that is more than an `isInspected`
+ * operand; -1 when there is none.
  */
-function firstSheetForm(source, code) {
+function firstSheetForm(source, view) {
   const found = sheetForms(source);
   const exceljs = EXCELJS_IMPORT.exec(source)?.index;
   if (exceljs !== undefined) found.push(exceljs);
-  const bare = writerRefs(code).find(
-    (ref) => !isInspected(code, ref.index, ref.end)
+  const bare = writerRefs(view).find(
+    (ref) => !isInspected(view, ref.index, ref.end)
   );
   if (bare) found.push(bare.at);
   return found.length === 0 ? -1 : Math.min(...found);

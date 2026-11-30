@@ -18,8 +18,9 @@
  *   called, called with type arguments or `!`, through `.call` / `.apply` /
  *   `.bind`, bracket-accessed, renamed, imported `as` an alias or aliased,
  *   also as an instantiation expression; comments count too, so reword a
- *   comment that names a writer call; any other writer reference outside
- *   comments, such as a callback, counts as well) or exceljs, without
+ *   comment that names a writer call; any other writer reference in code,
+ *   such as a callback, counts as well, but not a truthiness or `typeof`
+ *   check or a name inside a string, JSX text or comment) or exceljs, without
  *   importing the helper directly or through one local module that does
  *   (`import type` and `type`-only specifiers do not count);
  * - imports the helper but still builds CSV or fills a sheet from values
@@ -48,7 +49,11 @@ const {
 const {
   sheetWriterSignals,
 } = require('./check-csv-export-safety/sheet-writers.js');
-const { firstSheetForm } = require('./check-csv-export-safety/writer-refs.js');
+const { codeView } = require('./check-csv-export-safety/code-view.js');
+const {
+  WRITER_NAMES,
+  firstSheetForm,
+} = require('./check-csv-export-safety/writer-refs.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const HELPER_PATH = 'packages/utils/src/csv-safe.ts';
@@ -93,6 +98,8 @@ const MIRRORS = [
   'packages/office-sheets-core/file-csv.ts',
 ];
 
+/** Any writer name; files without one need no code view. */
+const WRITER_NAME = new RegExp(WRITER_NAMES);
 const CSV_MIME = String.raw`text\/(?:csv|tab-separated-values)`;
 const RULES = {
   serializer: /\b(?:jsonToCSV|unparse)\s*\(/,
@@ -359,10 +366,11 @@ function exportSignals(source) {
 
 /**
  * Line of the first sheet writer form or exceljs import, comments included,
- * or of another writer reference outside comments.
+ * or of another writer reference outside comments, strings and JSX text.
  */
 function sheetExport(source) {
-  const index = firstSheetForm(source, stripComments(source));
+  const view = WRITER_NAME.test(source) ? codeView(source) : source;
+  const index = firstSheetForm(source, view);
   return index === -1 ? undefined : lineOf(source, index);
 }
 

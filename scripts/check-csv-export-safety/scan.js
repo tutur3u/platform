@@ -71,14 +71,12 @@ const REGEX_PREFIX =
 /** End index (exclusive) of the string/template/regex literal at `i`, or -1. */
 function literalEnd(code, i) {
   const ch = code[i];
-  if (ch === '"' || ch === "'" || ch === '`') {
+  if (ch === '`') return templateEnd(code, i);
+  if (ch === '"' || ch === "'") {
     for (let j = i + 1; j < code.length; j += 1) {
       if (code[j] === '\\') j += 1;
       else if (code[j] === ch) return j + 1;
-      else if (ch !== '`' && code[j] === '\n') return j;
-      else if (ch === '`' && code.startsWith('${', j)) {
-        j = closingIndex(code, j + 1);
-      }
+      else if (code[j] === '\n') return j;
     }
     return code.length;
   }
@@ -99,6 +97,47 @@ function literalEnd(code, i) {
     }
   }
   return -1;
+}
+
+/**
+ * End index (exclusive) of the template literal opened at `start`. Nested
+ * templates and `${...}` substitutions are tracked on an explicit stack, so
+ * nesting depth is bounded by memory, not the call stack: each entry is -1
+ * for template text or the open bracket depth of a substitution, which ends
+ * when its depth returns to 0.
+ */
+function templateEnd(code, start) {
+  const modes = [-1];
+  for (let j = start + 1; j < code.length; j += 1) {
+    const top = modes.length - 1;
+    const c = code[j];
+    if (modes[top] === -1) {
+      if (c === '\\') j += 1;
+      else if (c === '`') {
+        modes.pop();
+        if (modes.length === 0) return j + 1;
+      } else if (code.startsWith('${', j)) {
+        modes.push(1);
+        j += 1;
+      }
+      continue;
+    }
+    if (c === '`') {
+      modes.push(-1);
+      continue;
+    }
+    const skip = Math.max(literalEnd(code, j), commentEnd(code, j));
+    if (skip !== -1) {
+      j = skip - 1;
+      continue;
+    }
+    if ('([{'.includes(c)) modes[top] += 1;
+    else if (')]}'.includes(c)) {
+      modes[top] -= 1;
+      if (modes[top] === 0) modes.pop();
+    }
+  }
+  return code.length;
 }
 
 /** End index (exclusive) of the comment at `i`, or -1. */
@@ -270,4 +309,5 @@ module.exports = {
   statementEnd,
   stripComments,
   stripLiterals,
+  templateEnd,
 };

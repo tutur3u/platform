@@ -402,9 +402,11 @@ protocol and its explicitly in-memory regression boundary.
   `aoa_to_sheet(escapeSpreadsheetMatrix(rows))`), and a type-only helper
   import exempts nothing. Call a writer directly or through a plain alias:
   a callback, `?:` / `||` choice, `Reflect.apply` argument or a writer call
-  in a comment is flagged. The `csv-export-safety` guard
-  (`scripts/check-csv-export-safety.js`) enforces this, with a reasoned
-  allowlist and verbatim trigger mirrors for dependency-free packages.
+  in a comment is flagged; a writer name in a string, JSX text or a
+  truthiness check (`if (utils.aoa_to_sheet)`) is not. The
+  `csv-export-safety` guard (`scripts/check-csv-export-safety.js`) enforces
+  this, with a reasoned allowlist and verbatim trigger mirrors for
+  dependency-free packages.
 - Dashboard routes should stay thin server gates when the UI needs search,
   sorting, pagination, explorer state, or frequent mutation.
 - Protected workspace/user CRUD belongs behind `apps/web` API routes and
