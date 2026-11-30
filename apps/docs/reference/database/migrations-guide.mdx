@@ -1088,6 +1088,19 @@ The second file restores EXECUTE outside the DO block with a revoke from
 `PUBLIC`, `anon` and `authenticated` and a grant to `authenticated` and
 `service_role` on each of the three task RPCs.
 
+Apps deploy before the production migration job, so a caller that sends a
+parameter a pending migration adds must tolerate the schema without it. Task
+update RPC callers send `p_require_active` only through `runTaskUpdateRpc` in
+`packages/tasks-api/src/server/tasks/require-active-rpc.ts`. On `PGRST202` it
+runs the caller's fallback, or retries the RPC once without the flag; the move
+route's fallback is its direct table write, which clears the display number on a
+cross-board move and filters out trashed tasks.
+`scripts/ci/task-require-active-rpc-guard.js`, run by `bun test:scripts`, fails
+any tracked, non-test JavaScript or TypeScript file under `apps/` or `packages/`,
+other than that helper and the generated database types, that contains
+`require_active` or joins a `p_require` fragment to another string. Names built
+from other fragments are outside its scope.
+
 ### Changing a migration that security records pin
 
 Several records pin a migration's bytes. If a change must alter such a file,
