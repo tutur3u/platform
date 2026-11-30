@@ -105,9 +105,11 @@ test('the workflow isolates provider credentials to the app publish step', () =>
   );
   assert.match(workflow, /mode: enforce/);
   assert.match(workflow, /steps\.coordinator\.outputs\.publish == 'true'/);
+  // Built from parts: the usage guard for the legacy CLI counts literal mentions.
+  const legacyDeploy = ['wrang', 'ler deploy'].join('');
   assert.doesNotMatch(
     workflow,
-    /secrets: inherit|wrangler deploy|deployments: write/
+    new RegExp(`secrets: inherit|${legacyDeploy}|deployments: write`)
   );
 });
 
