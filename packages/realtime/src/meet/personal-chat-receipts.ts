@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  type PersonalChatFinalization,
+  personalChatFinalizationSchema,
+} from './personal-chat-finalization';
 
 export const personalChatReceiptCommand = z.discriminatedUnion('action', [
   z.object({
@@ -12,17 +16,36 @@ export const personalChatReceiptCommand = z.discriminatedUnion('action', [
     id: z.uuid(),
     fingerprint: z.string().length(64),
   }),
+  z.strictObject({
+    action: z.literal('personal.stage'),
+    id: z.uuid(),
+    fingerprint: z.string().length(64),
+    finalization: personalChatFinalizationSchema,
+  }),
   z.object({
     action: z.literal('personal.finish'),
     id: z.uuid(),
     text: z.string().max(16000).optional(),
   }),
 ]);
+type Command = z.infer<typeof personalChatReceiptCommand>;
+
+export function isPersonalChatReceiptCommand(input: {
+  action: string;
+}): input is Command {
+  return (
+    input.action === 'personal.begin' ||
+    input.action === 'personal.stage' ||
+    input.action === 'personal.release' ||
+    input.action === 'personal.finish'
+  );
+}
 type Receipt = {
   startedAt: number;
   fingerprint: string;
   status: 'pending' | 'done' | 'failed';
   text?: string;
+  finalization?: PersonalChatFinalization;
 };
 export type PersonalChatReceipts = Record<string, Record<string, Receipt>>;
 export const PERSONAL_CHAT_RETRY_MS = 60 * 60_000;
@@ -31,7 +54,7 @@ export const PERSONAL_CHAT_RETRY_MS = 60 * 60_000;
 export function personalChatReceipt(
   current: PersonalChatReceipts | undefined,
   accountId: string,
-  input: z.infer<typeof personalChatReceiptCommand>,
+  input: Command,
   now = Date.now()
 ) {
   const receipts: PersonalChatReceipts = {};
@@ -67,6 +90,8 @@ export function personalChatReceipt(
           },
           422
         );
+      if (existing.status === 'pending' && existing.finalization)
+        return result({ finalization: existing.finalization });
       return result(
         existing.status === 'done'
           ? { text: existing.text }
@@ -89,10 +114,30 @@ export function personalChatReceipt(
     };
     return result({ started: true });
   }
+  if (input.action === 'personal.stage') {
+    if (
+      !existing ||
+      existing.status !== 'pending' ||
+      existing.fingerprint !== input.fingerprint
+    )
+      return result({ error: 'Request cannot be staged' }, 409);
+    if (existing.finalization) {
+      return JSON.stringify(existing.finalization) ===
+        JSON.stringify(input.finalization)
+        ? result({ ok: true })
+        : result({ error: 'Request finalization changed' }, 409);
+    }
+    receipts[accountId] = {
+      ...own,
+      [input.id]: { ...existing, finalization: input.finalization },
+    };
+    return result({ ok: true });
+  }
   if (input.action === 'personal.release') {
     if (!existing) return result({ ok: true });
     if (
       existing.status !== 'pending' ||
+      existing.finalization ||
       existing.fingerprint !== input.fingerprint
     )
       return result({ error: 'Request cannot be released' }, 409);
@@ -103,10 +148,18 @@ export function personalChatReceipt(
   }
   if (!existing) return result({ error: 'Request unavailable' }, 409);
   if (existing.status !== 'pending') return result({ ok: true });
+  if (
+    existing.finalization &&
+    input.text !== undefined &&
+    (existing.finalization.status !== 'succeeded' ||
+      existing.finalization.answer !== input.text)
+  )
+    return result({ error: 'Request answer changed' }, 409);
   receipts[accountId] = {
     ...own,
     [input.id]: {
-      ...existing,
+      startedAt: existing.startedAt,
+      fingerprint: existing.fingerprint,
       status: input.text === undefined ? 'failed' : 'done',
       text: input.text,
     },

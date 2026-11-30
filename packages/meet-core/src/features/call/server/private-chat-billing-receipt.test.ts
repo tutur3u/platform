@@ -20,6 +20,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 import {
   isPrivateChatBillingFailureSettled,
   privateChatBillingRequestId,
+  reconcilePrivateChatFinalization,
 } from './private-chat-billing-receipt';
 
 const receipt = {
@@ -92,4 +93,61 @@ it('keeps a failed settlement uncertain while the ledger is unavailable', async 
   await expect(isPrivateChatBillingFailureSettled(receipt)).rejects.toThrow(
     'ledger unavailable'
   );
+});
+
+const prepared = {
+  runId: '4c07ef55-cdf5-4372-90fb-61132b6484e8',
+  status: 'succeeded',
+  actualCredits: 12,
+  inputTokens: 11,
+  usageSource: 'provider',
+  answer: 'private reply',
+} as const;
+const ledgerRow = (status: string) => ({
+  data: { status, reserved_credits: 20 },
+});
+
+it('replays a staged success after the first settlement fails without losing the answer reference', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('succeeded'));
+  mocks.settle
+    .mockRejectedValueOnce(new Error('ledger temporarily unavailable'))
+    .mockResolvedValueOnce(undefined);
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('pending');
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  expect(mocks.settle).toHaveBeenCalledTimes(2);
+  expect(mocks.settle.mock.calls[0]).toEqual(mocks.settle.mock.calls[1]);
+  expect(JSON.stringify(mocks.settle.mock.calls)).not.toContain(
+    prepared.answer
+  );
+});
+
+it('confirms a committed settlement even when its RPC response is lost', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('succeeded'))
+    .mockResolvedValueOnce(ledgerRow('succeeded'));
+  mocks.settle.mockRejectedValueOnce(new Error('response lost'));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  expect(mocks.settle).toHaveBeenCalledOnce();
+});
+
+it('never returns text for an expired reservation', async () => {
+  mocks.query.maybeSingle.mockResolvedValueOnce(ledgerRow('aborted'));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('failed');
+  expect(mocks.settle).not.toHaveBeenCalled();
 });

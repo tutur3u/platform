@@ -75,3 +75,82 @@ it('rejects release with another fingerprint and preserves completed receipts', 
     personalChatReceipt(finished.receipts, 'actor', command, 1000).body
   ).toEqual({ text: 'saved' });
 });
+
+it('stages an immutable answer with the requester’s fingerprint and keeps it recoverable', () => {
+  const started = personalChatReceipt(undefined, 'actor', command, 1000);
+  const stage = {
+    action: 'personal.stage' as const,
+    id: command.id,
+    fingerprint: command.fingerprint,
+    finalization: {
+      status: 'succeeded' as const,
+      runId: receiptId(1),
+      answer: 'private',
+      actualCredits: 12,
+      usageSource: 'provider' as const,
+    },
+  };
+
+  expect(
+    personalChatReceipt(started.receipts, 'other', stage, 1000).status
+  ).toBe(409);
+  const stored = personalChatReceipt(started.receipts, 'actor', stage, 1000);
+  expect(stored.body).toEqual({ ok: true });
+  expect(
+    personalChatReceipt(stored.receipts, 'actor', stage, 1000).body
+  ).toEqual({ ok: true });
+  expect(
+    personalChatReceipt(
+      stored.receipts,
+      'actor',
+      {
+        ...stage,
+        finalization: { ...stage.finalization, answer: 'changed' },
+      },
+      1000
+    ).status
+  ).toBe(409);
+  expect(
+    personalChatReceipt(
+      stored.receipts,
+      'actor',
+      {
+        ...command,
+        fingerprint: 'b'.repeat(64),
+      },
+      1000
+    ).status
+  ).toBe(409);
+  expect(
+    personalChatReceipt(stored.receipts, 'other', command, 1000).body
+  ).toEqual({ started: true });
+  expect(
+    personalChatReceipt(stored.receipts, 'actor', command, 1000).body
+  ).toEqual({ finalization: stage.finalization });
+  expect(
+    personalChatReceipt(
+      stored.receipts,
+      'actor',
+      {
+        action: 'personal.release',
+        id: command.id,
+        fingerprint: command.fingerprint,
+      },
+      1000
+    ).status
+  ).toBe(409);
+  const finished = personalChatReceipt(
+    stored.receipts,
+    'actor',
+    {
+      action: 'personal.finish',
+      id: command.id,
+      text: stage.finalization.answer,
+    },
+    1000
+  );
+  expect(finished.receipts.actor?.[command.id]?.finalization).toBeUndefined();
+  expect(
+    personalChatReceipt(finished.receipts, 'actor', command, 1000).body
+  ).toEqual({ text: 'private' });
+});

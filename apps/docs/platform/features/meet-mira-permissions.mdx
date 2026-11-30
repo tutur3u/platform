@@ -83,7 +83,10 @@ cover safe retries.
   limits, safety filtering, reply limits, and provider failures in English
   and Vietnamese. A retry reuses the original request ID until the room
   confirms a terminal failure, so a lost reply can recover without another
-  provider request or charge. The Private Assistant route, room receipt,
+  provider request or charge. Before settling credits, Meet records the
+  intended settlement and the answer in a requester-only room receipt.
+  Recovery checks the matching ledger run before returning the answer or
+  permitting a fresh request. The Private Assistant route, room receipt,
   and composer regression tests cover those decisions.
 - **Refusal states.** Every Meet AI surface (Private Assistant, room
   @mira, transcript and notes, AI activities) renders a refused request with

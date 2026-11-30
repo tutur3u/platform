@@ -11,9 +11,16 @@ import {
 import { Effect } from '@tuturuuu/utils/effect';
 import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../lib/call-access';
-import { rememberPrivateChatFailedSettlement } from './private-chat-billing-receipt';
+import {
+  type PrivateChatFinalizationState,
+  rememberPrivateChatFailedSettlement,
+} from './private-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
+export type FinalizePrivateMeetChat = (
+  settlement: SettleAiStudioRunInput,
+  answer?: string
+) => Promise<PrivateChatFinalizationState>;
 /** Usage measured from provider responses received before a failure. */
 export type ObservedMeetUsage = Pick<
   Answer,
@@ -48,6 +55,7 @@ export async function billMeetChat(
     requestId: string;
     meetingId?: string;
     privateChat?: true;
+    finalizePrivateChat?: FinalizePrivateMeetChat;
     allowSearch: boolean;
   },
   generate: (allowSearch: boolean) => Promise<Answer>
@@ -167,25 +175,45 @@ export async function billMeetChat(
         ...(success ? { search_count: success.answer.searchCount } : {}),
       },
     };
-    await Effect.runPromise(
-      Effect.retry(
-        Effect.tryPromise(() => settleAiStudioRun(settlement)),
-        { times: 2 }
-      )
-    ).catch(async () => {
-      if (input.privateChat)
-        await rememberPrivateChatFailedSettlement(
-          input.requestId,
-          settlement
-        ).catch(() => {
-          console.warn('Private Mira settlement reminder unavailable');
-        });
-      throw new MeetCallAccessError(
-        503,
-        'AI usage settlement is still pending',
-        'MIRA_PRIVATE_SETTLEMENT_PENDING'
-      );
-    });
+    if (input.finalizePrivateChat) {
+      const finalized = await input
+        .finalizePrivateChat(settlement, success?.answer.text)
+        .catch(() => 'pending' as const);
+      if (finalized === 'pending')
+        throw new MeetCallAccessError(
+          503,
+          'AI usage settlement is still pending',
+          'MIRA_PRIVATE_SETTLEMENT_PENDING'
+        );
+      if (success && finalized === 'failed') {
+        success = undefined;
+        failure = new MeetCallAccessError(
+          503,
+          'AI usage settlement did not complete',
+          'MIRA_PRIVATE_BILLING_FAILED'
+        );
+      }
+    } else {
+      await Effect.runPromise(
+        Effect.retry(
+          Effect.tryPromise(() => settleAiStudioRun(settlement)),
+          { times: 2 }
+        )
+      ).catch(async () => {
+        if (input.privateChat)
+          await rememberPrivateChatFailedSettlement(
+            input.requestId,
+            settlement
+          ).catch(() => {
+            console.warn('Private Mira settlement reminder unavailable');
+          });
+        throw new MeetCallAccessError(
+          503,
+          'AI usage settlement is still pending',
+          'MIRA_PRIVATE_SETTLEMENT_PENDING'
+        );
+      });
+    }
   }
 
   if (!success) {

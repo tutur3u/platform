@@ -1,8 +1,13 @@
 import 'server-only';
+import { personalChatFinalizationSchema } from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetCallAccessError } from '../lib/call-access';
 import { answerPersonalMeetChat } from './personal-assistant';
-import { isPrivateChatBillingFailureSettled } from './private-chat-billing-receipt';
+import {
+  isPrivateChatBillingFailureSettled,
+  privateChatFinalization,
+  reconcilePrivateChatFinalization,
+} from './private-chat-billing-receipt';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
 const terminalGenerationFailures = new Set([
@@ -22,14 +27,9 @@ type Input = Parameters<typeof answerPersonalMeetChat>[1] & {
   startedAt: number;
 };
 /**
- * One typed Private Mira turn, at most once per request id. The room records
- * two receipt writes per turn, and no fewer will do: `personal.begin`
- * reserves the request before anything is generated or billed, so a retry of
- * the same id can never generate or bill twice, and `personal.finish` stores
- * the answer, so a retry after a lost reply recovers it instead of being
- * refused. `personal.release` replaces the finish only when credits are
- * unavailable, and the finish is retried only on failure. The other room
- * calls in a turn are the route's consent reads, which change no room state.
+ * The room fences generation by request ID. It also stages the outcome
+ * before credit settlement, keeping the answer recoverable for this
+ * requester if the usage ledger or subsequent delivery is unavailable.
  */
 export async function requestPersonalMeetChat(
   access: Access,
@@ -48,37 +48,78 @@ export async function requestPersonalMeetChat(
       action: 'personal.finish',
       id: input.requestId,
     }).catch(() => undefined);
-  const receipt = await callRoomService<{ started?: boolean; text?: string }>(
-    access,
-    {
-      action: 'personal.begin',
-      id: input.requestId,
-      startedAt: input.startedAt,
-      fingerprint,
-    }
-  ).catch(async (cause: unknown) => {
+  const ledgerKey = {
+    userId: access.user.id,
+    meetingId: access.meeting.id,
+    workspaceId: access.meeting.ws_id,
+    requestId: input.requestId,
+  };
+  const settlementPending = () =>
+    new MeetCallAccessError(
+      503,
+      'AI usage settlement is still pending',
+      'MIRA_PRIVATE_SETTLEMENT_PENDING'
+    );
+  const terminalFailure = async () => {
+    if (!(await finishFailed())?.ok) throw settlementPending();
+    const refusal = new MeetCallAccessError(
+      503,
+      'Private Mira could not complete this turn',
+      'MIRA_PRIVATE_REQUEST_FAILED'
+    );
+    refusal.retryWithNewRequestId = true;
+    throw refusal;
+  };
+  const saveAnswer = async (text: string) => {
+    const finish = { action: 'personal.finish', id: input.requestId, text };
+    await Effect.runPromise(
+      Effect.tryPromise(() => callRoomService(access, finish)).pipe(
+        Effect.retry({
+          times: 2,
+          schedule: Schedule.exponential('100 millis'),
+        }),
+        Effect.catchAll(() =>
+          Effect.sync(() =>
+            console.warn('Meet private answer recovery storage unavailable')
+          )
+        )
+      )
+    );
+    return { text };
+  };
+  const receipt = await callRoomService<{
+    started?: boolean;
+    text?: string;
+    finalization?: unknown;
+  }>(access, {
+    action: 'personal.begin',
+    id: input.requestId,
+    startedAt: input.startedAt,
+    fingerprint,
+  }).catch(async (cause: unknown) => {
     if (
       cause instanceof MeetCallAccessError &&
       cause.code === 'MIRA_PRIVATE_REQUEST_PENDING' &&
-      (await isPrivateChatBillingFailureSettled({
-        userId: access.user.id,
-        meetingId: access.meeting.id,
-        workspaceId: access.meeting.ws_id,
-        requestId: input.requestId,
-      }).catch(() => false)) &&
-      (await finishFailed())?.ok
-    ) {
-      const refusal = new MeetCallAccessError(
-        503,
-        'Private Mira could not complete this turn',
-        'MIRA_PRIVATE_REQUEST_FAILED'
-      );
-      refusal.retryWithNewRequestId = true;
-      throw refusal;
-    }
+      (await isPrivateChatBillingFailureSettled(ledgerKey).catch(() => false))
+    )
+      return terminalFailure();
     throw cause;
   });
   if (typeof receipt.text === 'string') return { text: receipt.text };
+  if (receipt.finalization !== undefined) {
+    const intent = personalChatFinalizationSchema.safeParse(
+      receipt.finalization
+    );
+    if (!intent.success) throw settlementPending();
+    const outcome = await reconcilePrivateChatFinalization(
+      ledgerKey,
+      intent.data
+    ).catch(() => 'pending' as const);
+    if (outcome === 'succeeded' && intent.data.status === 'succeeded')
+      return saveAnswer(intent.data.answer);
+    if (outcome === 'failed') return terminalFailure();
+    throw settlementPending();
+  }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
@@ -86,7 +127,30 @@ export async function requestPersonalMeetChat(
     answer = await answerPersonalMeetChat(
       { userId: access.user.id, meeting: access.meeting },
       input,
-      provider
+      provider,
+      async (settlement, text) => {
+        const finalization = privateChatFinalization(
+          settlement,
+          text?.slice(0, 16_000)
+        );
+        const staged = await Effect.runPromise(
+          Effect.tryPromise(() =>
+            callRoomService<{ ok?: boolean }>(access, {
+              action: 'personal.stage',
+              id: input.requestId,
+              fingerprint,
+              finalization,
+            })
+          ).pipe(
+            Effect.retry({
+              times: 1,
+              schedule: Schedule.exponential('100 millis'),
+            })
+          )
+        );
+        if (!staged.ok) return 'pending';
+        return reconcilePrivateChatFinalization(ledgerKey, finalization);
+      }
     );
   } catch (error) {
     if (
@@ -111,25 +175,5 @@ export async function requestPersonalMeetChat(
     }
     throw error;
   }
-  // Attempt recovery storage before responding, but do not hide a paid answer.
-  // An uncertain receipt stays pending and cannot generate or bill again.
-  const finish = {
-    action: 'personal.finish',
-    id: input.requestId,
-    text: answer.text,
-  };
-  await Effect.runPromise(
-    Effect.tryPromise({
-      try: () => callRoomService(access, finish),
-      catch: (error) => error,
-    }).pipe(
-      Effect.retry({ times: 2, schedule: Schedule.exponential('100 millis') }),
-      Effect.catchAll(() =>
-        Effect.sync(() => {
-          console.warn('Meet private answer recovery storage unavailable');
-        })
-      )
-    )
-  );
-  return answer;
+  return saveAnswer(answer.text);
 }

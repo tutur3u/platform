@@ -14,6 +14,7 @@ import type {
   MeetRoomSnapshot,
 } from './index';
 import {
+  isPersonalChatReceiptCommand,
   type PersonalChatReceipts,
   personalChatReceipt,
   personalChatReceiptCommand,
@@ -279,11 +280,7 @@ export function roomService(
     if (!known) return fail('Unknown audio source');
     return { state: snapshot, body: { accountId: message.accountId } };
   }
-  if (
-    message.action === 'personal.begin' ||
-    message.action === 'personal.finish' ||
-    message.action === 'personal.release'
-  ) {
+  if (isPersonalChatReceiptCommand(message)) {
     const result = personalChatReceipt(
       snapshot.personalChatReceipts,
       accountId,

@@ -9,7 +9,11 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '../../../runtime';
 import { meetingProviderTransport } from '../../meeting-ai/server/provider-transport';
 import { MeetCallAccessError } from '../lib/call-access';
-import { billMeetChat, withObservedUsage } from './chat-billing';
+import {
+  billMeetChat,
+  type FinalizePrivateMeetChat,
+  withObservedUsage,
+} from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import { privateChatBillingRequestId } from './private-chat-billing-receipt';
 import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
@@ -26,7 +30,8 @@ export async function answerPersonalMeetChat(
   privateProvider?: {
     apiKey: string;
     checkConsent: () => Promise<void>;
-  }
+  },
+  finalizePrivateChat?: FinalizePrivateMeetChat
 ) {
   const contextBytes = new TextEncoder().encode(
     JSON.stringify({
@@ -105,6 +110,7 @@ export async function answerPersonalMeetChat(
       ),
       meetingId: meeting.id,
       privateChat: true,
+      finalizePrivateChat,
       allowSearch: !privateProvider && MEETING_APP !== 'parley',
     },
     async (allowSearch) => {

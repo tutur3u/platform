@@ -3,6 +3,10 @@ import {
   settleAiStudioRun,
   type SettleAiStudioRunInput,
 } from '@tuturuuu/ai/studio/metering';
+import {
+  type PersonalChatFinalization,
+  personalChatFinalizationSchema,
+} from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 
@@ -98,4 +102,99 @@ export async function isPrivateChatBillingFailureSettled(input: {
     ...metadata.data.meet_failed_settlement,
   });
   return true;
+}
+
+type PrivateChatReceiptKey = {
+  userId: string;
+  meetingId: string;
+  workspaceId: string;
+  requestId: string;
+};
+
+export type PrivateChatFinalizationState = 'succeeded' | 'failed' | 'pending';
+
+export function privateChatFinalization(
+  settlement: SettleAiStudioRunInput,
+  answer?: string
+) {
+  const metadata = settlement.metadata;
+  return personalChatFinalizationSchema.parse({
+    runId: settlement.runId,
+    status: settlement.status,
+    actualCredits: settlement.actualCredits,
+    providerCostUsd: settlement.providerCostUsd,
+    inputTokens: settlement.inputTokens,
+    outputTokens: settlement.outputTokens,
+    latencyMs: settlement.latencyMs,
+    searchCount:
+      metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+        ? metadata.search_count
+        : undefined,
+    usageSource:
+      metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+        ? metadata.usage_source
+        : undefined,
+    ...(settlement.status === 'succeeded' ? { answer } : {}),
+  });
+}
+
+function confirmedState(
+  status: string | undefined,
+  intent: PersonalChatFinalization
+): PrivateChatFinalizationState {
+  if (status === 'failed' || status === 'aborted') return 'failed';
+  return status === 'succeeded' && intent.status === 'succeeded'
+    ? 'succeeded'
+    : 'pending';
+}
+
+/** A lost settlement response can be distinguished from a missing commit. */
+export async function reconcilePrivateChatFinalization(
+  key: PrivateChatReceiptKey,
+  intent: PersonalChatFinalization
+): Promise<PrivateChatFinalizationState> {
+  const db = (await createAdminClient({ noCookie: true })).schema('private');
+  const read = async () => {
+    const { data, error } = await db
+      .from('ai_studio_runs')
+      .select('status, reserved_credits')
+      .eq('id', intent.runId)
+      .eq(
+        'request_id',
+        privateChatBillingRequestId(key.meetingId, key.userId, key.requestId)
+      )
+      .eq('ws_id', key.workspaceId)
+      .eq('actor_id', key.userId)
+      .eq('feature', 'chat')
+      .maybeSingle();
+    return error ? null : data;
+  };
+
+  const current = await read();
+  const terminal = confirmedState(current?.status, intent);
+  if (terminal !== 'pending') return terminal;
+  if (
+    !current ||
+    !['reserved', 'running'].includes(current.status) ||
+    intent.actualCredits > current.reserved_credits
+  )
+    return 'pending';
+
+  await settleAiStudioRun({
+    runId: intent.runId,
+    status: intent.status,
+    actualCredits: intent.actualCredits,
+    providerCostUsd: intent.providerCostUsd,
+    inputTokens: intent.inputTokens,
+    outputTokens: intent.outputTokens,
+    latencyMs: intent.latencyMs,
+    ...(intent.status === 'failed' ? { errorClass: 'provider_failed' } : {}),
+    metadata: {
+      usage_source: intent.usageSource,
+      ...(intent.searchCount !== undefined
+        ? { search_count: intent.searchCount }
+        : {}),
+    },
+  }).catch(() => undefined);
+  return confirmedState((await read())?.status, intent);
 }

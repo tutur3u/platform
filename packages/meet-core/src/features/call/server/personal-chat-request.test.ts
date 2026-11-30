@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   service: vi.fn(),
   billingSettled: vi.fn(),
+  reconcile: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/call-access', () => ({
@@ -20,8 +21,10 @@ vi.mock('../lib/call-access', () => ({
 vi.mock('./personal-assistant', () => ({
   answerPersonalMeetChat: mocks.answer,
 }));
-vi.mock('./private-chat-billing-receipt', () => ({
+vi.mock('./private-chat-billing-receipt', async (original) => ({
+  ...(await original<typeof import('./private-chat-billing-receipt')>()),
   isPrivateChatBillingFailureSettled: mocks.billingSettled,
+  reconcilePrivateChatFinalization: mocks.reconcile,
 }));
 vi.mock('./room-service', () => ({ callRoomService: mocks.service }));
 
@@ -194,4 +197,91 @@ it('keeps the same receipt during uncertain settlement and permits a new ID afte
     })
   ).resolves.toEqual({ text: 'Recovered' });
   expect(mocks.answer).toHaveBeenCalledTimes(2);
+});
+
+const recoverable = {
+  runId: '4c07ef55-cdf5-4372-90fb-61132b6484e8',
+  status: 'succeeded',
+  actualCredits: 12,
+  usageSource: 'provider',
+  answer: 'Requester-only text',
+} as const;
+const authorized = {
+  user: { id: 'user' },
+  meeting: { id: 'meeting', ws_id: 'host-workspace' },
+} as Parameters<typeof requestPersonalMeetChat>[0];
+const retryable = () => ({
+  requestId: crypto.randomUUID(),
+  startedAt: Date.now(),
+  question: 'Hello',
+  timezone: 'UTC',
+  history: [],
+});
+
+it('recovers a paid answer from the requester’s staged receipt without generating again', async () => {
+  mocks.service
+    .mockResolvedValueOnce({ finalization: recoverable })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.reconcile.mockResolvedValueOnce('succeeded');
+  const input = retryable();
+  await expect(requestPersonalMeetChat(authorized, input)).resolves.toEqual({
+    text: recoverable.answer,
+  });
+  expect(mocks.answer).not.toHaveBeenCalled();
+  expect(mocks.service).toHaveBeenLastCalledWith(authorized, {
+    action: 'personal.finish',
+    id: input.requestId,
+    text: recoverable.answer,
+  });
+});
+
+it('keeps the original request ID when persisting the finalization intent fails', async () => {
+  const { MeetCallAccessError } = await import('../lib/call-access');
+  const pending = new MeetCallAccessError(
+    503,
+    'Settlement pending',
+    'MIRA_PRIVATE_SETTLEMENT_PENDING'
+  );
+  mocks.service
+    .mockResolvedValueOnce({ started: true })
+    .mockRejectedValueOnce(new Error('room storage unavailable'))
+    .mockRejectedValueOnce(new Error('room storage unavailable'));
+  mocks.answer.mockImplementationOnce(
+    async (_actor, _turn, _provider, finalize) => {
+      const state = await finalize(
+        {
+          runId: recoverable.runId,
+          status: 'succeeded',
+          actualCredits: 12,
+          metadata: { usage_source: 'provider' },
+        },
+        recoverable.answer
+      ).catch(() => 'pending');
+      if (state === 'pending') throw pending;
+      return { text: recoverable.answer };
+    }
+  );
+  await expect(requestPersonalMeetChat(authorized, retryable())).rejects.toBe(
+    pending
+  );
+  expect(pending).not.toHaveProperty('retryWithNewRequestId');
+  expect(mocks.reconcile).not.toHaveBeenCalled();
+  expect(mocks.service.mock.calls.map(([, command]) => command.action)).toEqual(
+    ['personal.begin', 'personal.stage', 'personal.stage']
+  );
+  expect(mocks.service.mock.calls[1]?.[1]).toEqual(
+    mocks.service.mock.calls[2]?.[1]
+  );
+});
+
+it('withholds the staged answer while the ledger still cannot confirm settlement', async () => {
+  mocks.service.mockResolvedValueOnce({ finalization: recoverable });
+  mocks.reconcile.mockResolvedValueOnce('pending');
+  const result = await requestPersonalMeetChat(authorized, retryable()).catch(
+    (cause: unknown) => cause
+  );
+  expect(result).toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
+  expect(result).not.toHaveProperty('retryWithNewRequestId');
+  expect(mocks.service).toHaveBeenCalledOnce();
+  expect(mocks.answer).not.toHaveBeenCalled();
 });
