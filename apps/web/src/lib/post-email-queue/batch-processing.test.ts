@@ -55,6 +55,10 @@ import {
   WS_ID,
 } from './batch-test-utils';
 
+function recipientCheck() {
+  return createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL });
+}
+
 function sendImmediate(
   sbAdmin: ReturnType<typeof createSbAdminMock>['sbAdmin']
 ) {
@@ -79,9 +83,7 @@ describe('post email batch processing', () => {
   it('auto-skips blacklisted recipients before calling the email service', async () => {
     const { sbAdmin, state } = createSbAdminMock({
       blockedEmails: new Set([RECIPIENT_EMAIL]),
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [],
     });
 
@@ -112,9 +114,7 @@ describe('post email batch processing', () => {
       messageId: 'delivered',
     });
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [],
     });
     const send = () => sendImmediate(sbAdmin);
@@ -137,9 +137,7 @@ describe('post email batch processing', () => {
       deliveryOutcome: 'unknown',
     });
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [],
     });
     const send = () => sendImmediate(sbAdmin);
@@ -159,9 +157,7 @@ describe('post email batch processing', () => {
   it('refuses manual admission at the workspace cap', async () => {
     const { sbAdmin, state } = createSbAdminMock({
       backlogCount: 5000,
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [],
     });
     const beforeClaim = vi.fn();
@@ -186,9 +182,7 @@ describe('post email batch processing', () => {
       return { success: false, deliveryOutcome: 'rejected' };
     });
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [
         createQueueRow({
           id: QUEUE_ID,
@@ -223,9 +217,7 @@ describe('post email batch processing', () => {
       .mockResolvedValueOnce({ success: true, messageId: 'delivered' });
 
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [],
     });
 
@@ -250,9 +242,7 @@ describe('post email batch processing', () => {
         return { success: true, deliveryOutcome: 'accepted' };
       });
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [createQueueRow({ id: QUEUE_ID, user_id: USER_ID })],
     });
 
@@ -412,9 +402,7 @@ describe('post email batch processing', () => {
         }
       );
       const { sbAdmin, state } = createSbAdminMock({
-        checkRows: [
-          createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-        ],
+        checkRows: [recipientCheck()],
         failSentEmailInsert: failure === 'history',
         failSentStatusUpdate: failure === 'status',
         queueRows: [],
@@ -438,9 +426,7 @@ describe('post email batch processing', () => {
 
   it('preserves the in-flight claim during concurrent cancellation', async () => {
     const { sbAdmin, state } = createSbAdminMock({
-      checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
-      ],
+      checkRows: [recipientCheck()],
       queueRows: [createQueueRow({ id: QUEUE_ID, user_id: USER_ID })],
     });
     mocks.emailServiceSendMock.mockImplementation(async (_params, options) => {
@@ -468,7 +454,7 @@ describe('post email batch processing', () => {
       backlogCount: 5000,
       postWorkspaces: { [postB]: wsB },
       checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+        recipientCheck(),
         createCheckRow({
           post_id: postB,
           user_id: USER_ID_2,
@@ -507,7 +493,7 @@ describe('post email batch processing', () => {
     const { sbAdmin, state } = createSbAdminMock({
       postWorkspaces: { [postB]: wsB },
       checkRows: [
-        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+        recipientCheck(),
         createCheckRow({
           user_id: USER_ID_2,
           userEmail: 'second@example.test',
