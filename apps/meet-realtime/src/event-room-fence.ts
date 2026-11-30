@@ -45,7 +45,12 @@ async function readPolicy(env: MeetRoomEnv, roomId: string, now: number) {
       signal: AbortSignal.timeout(4000),
     });
     if (response.status === 204) return 'active';
-    if (response.status === 410 || response.status === 401) return 'denied';
+    if (response.status === 410) return 'denied';
+    if (response.status === 401) {
+      console.warn(
+        'Meet event room policy returned 401. Check MEET_REALTIME_TOKEN_SECRET on Web and Meet Realtime.'
+      );
+    }
     return 'unavailable';
   } catch {
     return 'unavailable';

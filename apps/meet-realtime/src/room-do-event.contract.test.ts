@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, test } from 'bun:test';
+import { afterEach, describe, spyOn, test } from 'bun:test';
 import {
   admitOrHold,
   createMeetRoomSnapshot,
@@ -229,8 +229,35 @@ describe('event call policy lease', () => {
     assert.equal(outcome.state.ended, false);
   });
 
-  test.each([401, 410])('stops immediately on Web %s', async (status) => {
-    const f = fixture(async () => new Response(null, { status }));
+  test('a Web 401 uses the transient grace and logs a warning', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let status = 401;
+      const f = fixture(async () => new Response(null, { status }));
+      f.advance(60_000);
+      await f.alarm();
+      assert.equal(f.snapshot().ended, false);
+      assert.equal(f.socket.readyState, WebSocket.OPEN);
+      assert.equal(warn.mock.calls.length, 1);
+
+      for (const minute of [2, 3]) {
+        f.advance(minute * 60_000);
+        await f.alarm();
+      }
+      assert.equal(f.snapshot().ended, true);
+      assert.equal(f.socket.readyState, WebSocket.CLOSED);
+      assert.equal(f.snapshot().eventRoom?.stopped, undefined);
+      status = 204;
+      f.advance(240_000);
+      assert.equal((await f.instance().fetch(f.request())).status, 200);
+      assert.equal(f.snapshot().ended, false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('a Web 410 stops the call permanently', async () => {
+    const f = fixture(async () => new Response(null, { status: 410 }));
     f.advance(60_000);
     await f.alarm();
     assert.equal(f.policyReads(), 1);
