@@ -42,7 +42,10 @@ before(async () => {
       process.env.DEPLOY_COORDINATOR_TEST_BUILD_OUTPUT === '1'
         ? 'build-output'
         : 'source',
-    secrets: { DEPLOY_COORDINATOR_OPERATOR_TOKEN: operatorToken },
+    secrets: {
+      DEPLOY_COORDINATOR_OPERATOR_TOKEN: operatorToken,
+      DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: randomUUID(),
+    },
   });
   await waitReady();
 });
@@ -50,13 +53,16 @@ after(async () => {
   await worker?.close();
 });
 
-const call = async (path, { method = 'GET', body, auth = true } = {}) => {
+const call = async (
+  path,
+  { method = 'GET', body, auth = true, token = operatorToken } = {}
+) => {
   const response = await worker.fetch(path, {
     method,
     headers: {
       ...(auth
         ? {
-            Authorization: `Bearer ${operatorToken}`,
+            Authorization: `Bearer ${token}`,
             'X-Deploy-Actor': 'runtime-operator',
           }
         : {}),
@@ -67,7 +73,11 @@ const call = async (path, { method = 'GET', body, auth = true } = {}) => {
   });
   const text = await response.text();
   try {
-    return { status: response.status, body: JSON.parse(text) };
+    return {
+      status: response.status,
+      body: JSON.parse(text),
+      headers: response.headers,
+    };
   } catch {
     throw new Error(
       `${method} ${path} answered ${response.status}: ${text.slice(0, 200)}`
@@ -125,20 +135,22 @@ test('source config keeps the Worker private and the fence on', async () => {
 });
 
 test('health and closed routes', async () => {
-  const health = await worker.fetch('/health');
+  // These requests only read state or reject malformed tokens before mutation.
+  const health = await settled(() => call('/health', { auth: false }));
   assert.equal(health.status, 200);
   assert.equal(health.headers.get('cache-control'), 'no-store');
-  assert.equal((await call('/v1/projects', { auth: false })).status, 404);
-  assert.equal((await call(PROD, { auth: false })).status, 404);
+  assert.equal(
+    (await settled(() => call('/v1/projects', { auth: false }))).status,
+    404
+  );
+  assert.equal((await settled(() => call(PROD, { auth: false }))).status, 404);
   for (const token of ['not-a-jwt', 'eyJhbGciOiJub25lIn0.e30.']) {
-    const response = await worker.fetch(`${PROD}/deployments`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: '{}',
-    });
+    const response = await settled(() =>
+      call(`${PROD}/deployments`, { method: 'POST', body: {}, token })
+    );
     assert.equal(response.status, 401);
   }
-  const listed = await call('/v1/projects');
+  const listed = await settled(() => call('/v1/projects'));
   assert.equal(listed.status, 200);
   assert.ok(listed.body.projects.some((project) => project.id === 'calendar'));
 });
@@ -273,10 +285,8 @@ test('lane lock, stop fence and budget survive workerd restarts', async () => {
   assert.ok(used >= 500);
 });
 
-// Every request in the CI registry test is idempotent (reads, a rejected
-// registration, an upsert, stop and resume), so each tolerates the Vite
-// reload that follows a restart, boundedly, like `read` does.
-const settled = async (work) => {
+// Only wrap requests whose retries are safe during a Vite/workerd reload.
+async function settled(work) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await work();
@@ -291,7 +301,7 @@ const settled = async (work) => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
-};
+}
 const ciSql = (query, params = []) =>
   settled(() =>
     worker.durableObjectSql('DeployEnvironment', 'ci:main', query, params)
