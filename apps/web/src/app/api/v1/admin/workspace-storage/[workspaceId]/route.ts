@@ -1,8 +1,10 @@
 import { resolveStorageByteLimit } from '@tuturuuu/storage-core/storage-quota';
+import { createWorkspaceStorageSecretsMap } from '@tuturuuu/storage-core/workspace-storage-credentials';
 import {
   getWorkspaceStorageProviderStatus,
   WORKSPACE_STORAGE_PROVIDER_SECRET_NAMES,
 } from '@tuturuuu/storage-core/workspace-storage-provider-config';
+import { readWorkspaceSecretValues } from '@tuturuuu/utils/workspace-secrets/read';
 import { connection } from 'next/server';
 import { z } from 'zod';
 import { requireExternalControlPlaneAccess } from '@/lib/external-projects/root-access';
@@ -27,22 +29,15 @@ export async function GET(
       );
     }
 
-    const { data: rows, error } = await access.admin
-      .from('workspace_secrets')
-      .select('name, value')
-      .eq('ws_id', id.data)
-      .in('name', WORKSPACE_STORAGE_PROVIDER_SECRET_NAMES)
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-
-    const config = new Map<string, string>();
-    for (const { name, value } of rows) {
-      if (name && typeof value === 'string' && !config.has(name)) {
-        config.set(name, value);
-      }
-    }
-
-    const data = await getWorkspaceStorageProviderStatus(id.data, config);
+    const rows = await readWorkspaceSecretValues(
+      access.admin,
+      id.data,
+      WORKSPACE_STORAGE_PROVIDER_SECRET_NAMES
+    );
+    const data = await getWorkspaceStorageProviderStatus(
+      id.data,
+      createWorkspaceStorageSecretsMap(rows)
+    );
     const quota = await access.admin.rpc('get_workspace_storage_limit', {
       p_ws_id: id.data,
     });

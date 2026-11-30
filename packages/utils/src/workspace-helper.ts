@@ -10,7 +10,6 @@ import type {
   Workspace,
   WorkspaceProductTier,
 } from '@tuturuuu/types';
-import type { WorkspaceSecret } from '@tuturuuu/types/primitives/WorkspaceSecret';
 import type { NextRequest } from 'next/server';
 import { cache } from 'react';
 import {
@@ -22,8 +21,16 @@ import {
   applyExplicitGrants,
   createPermissionCheck,
 } from './explicit-grant-permissions';
+import { logWorkspaceError } from './workspace-error-log';
 import { permissions as rolePermissions } from './permissions';
 import { getWorkspaceTierMap, readWorkspaceTier } from './workspace-tier';
+
+export {
+  getSecret,
+  getSecrets,
+  verifyHasSecrets,
+  verifySecret,
+} from './workspace-secrets/read';
 
 export class WorkspaceAuthError extends Error {
   constructor(message = 'User not authenticated') {
@@ -82,20 +89,6 @@ export class WorkspaceRedirectRequiredError extends Error {
 type AuthenticatedWorkspacePrincipal = {
   email?: string | null;
   id: string;
-};
-
-const logWorkspaceError = (
-  context: string,
-  error: unknown,
-  metadata?: Record<string, unknown>
-) => {
-  const logData = {
-    context,
-    error: error instanceof Error ? error.message : error,
-    timestamp: new Date().toISOString(),
-    ...metadata,
-  };
-  console.error(`[WorkspaceHelper] ${context}:`, logData);
 };
 
 export function isWorkspaceUuidLiteral(value: string): boolean {
@@ -486,78 +479,6 @@ export async function enforceRootWorkspaceAdmin(
     throw new WorkspaceRedirectRequiredError(options.redirectTo);
   }
   throw new WorkspaceAccessError('Root workspace admin required');
-}
-
-export async function getSecrets({
-  wsId,
-  forceAdmin = false,
-}: {
-  wsId?: string;
-  forceAdmin?: boolean;
-}) {
-  const supabase = await (forceAdmin ? createAdminClient() : createClient());
-  const queryBuilder = supabase.from('workspace_secrets').select('*');
-
-  const resolvedWorkspaceId = wsId ? resolveWorkspaceId(wsId) : undefined;
-
-  if (resolvedWorkspaceId) queryBuilder.eq('ws_id', resolvedWorkspaceId);
-
-  const { data, error } = await queryBuilder.order('created_at', {
-    ascending: false,
-  });
-
-  if (error) {
-    logWorkspaceError('Failed to fetch workspace secrets', error, {
-      workspaceId: wsId,
-      errorCode: error.code,
-      errorDetails: error.details,
-    });
-    return null;
-  }
-
-  return data as WorkspaceSecret[];
-}
-
-export async function verifyHasSecrets(
-  wsId: string,
-  requiredSecrets: string[]
-) {
-  // Fail closed: an empty wsId would drop the workspace filter in getSecrets.
-  if (!wsId?.trim()) return false;
-  const secrets = await getSecrets({ wsId, forceAdmin: true });
-  if (!secrets) return false;
-
-  const allSecretsVerified = requiredSecrets.every((secret) => {
-    const { value } = getSecret(secret, secrets) || {};
-    return value === 'true';
-  });
-
-  return allSecretsVerified;
-}
-
-export function getSecret(
-  secretName: string,
-  secrets: WorkspaceSecret[]
-): WorkspaceSecret | undefined {
-  return secrets.find(({ name }) => name === secretName);
-}
-
-export async function verifySecret({
-  wsId,
-  forceAdmin = false,
-  name,
-  value,
-}: {
-  wsId: string;
-  forceAdmin?: boolean;
-  name: string;
-  value: string;
-}) {
-  if (!wsId?.trim()) return false;
-  const secrets = await getSecrets({ wsId, forceAdmin });
-  if (!secrets) return false;
-  const secret = getSecret(name, secrets);
-  return secret?.value === value;
 }
 
 export async function getGuestGroup({ groupId }: { groupId: string }) {

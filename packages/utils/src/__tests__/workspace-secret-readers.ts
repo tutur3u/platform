@@ -70,7 +70,7 @@ export const WORKSPACE_SECRETS_DIRECT_READERS = [
   'packages/meet-core/src/features/meeting-ai/server/followup-members.ts',
   'packages/users-core/src/routes/settings/feature-secrets/[secretName]/route.ts',
   'packages/utils/src/co-member-names.ts',
-  'packages/utils/src/workspace-helper.ts',
+  'packages/utils/src/workspace-secrets/read.ts',
 ];
 
 /**
