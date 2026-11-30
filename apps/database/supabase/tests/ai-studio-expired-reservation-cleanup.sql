@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(33);
+select plan(35);
 
 insert into public.users (id, display_name)
 values (
@@ -483,7 +483,7 @@ select results_eq(
 select results_eq(
   $$select status, billed_credits from private.ai_studio_runs where request_id = 'meet-private:expiry:actor:2'$$,
   $$values ('failed'::text, 10::numeric)$$,
-  'a private run with an interrupted step consumes the full hold despite an earlier checkpoint'
+  'expiry charges the full JSON hold after a Worker crash during a dispatched step'
 );
 select is(
   (select status from private.ai_credit_reservations where id = '30000000-0000-4000-8000-000000003063'),
@@ -535,6 +535,22 @@ select is(
   'the private sweep publishes the capability version required for streaming'
 );
 reset role;
+
+select ok(
+  not (select prosecdef from pg_proc where oid = 'private.settle_meet_attendee_receipt(uuid,boolean)'::regprocedure)
+  and has_function_privilege('service_role', 'private.settle_meet_attendee_receipt(uuid,boolean)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.settle_meet_attendee_receipt(uuid,boolean)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.settle_meet_attendee_receipt(uuid,boolean)', 'EXECUTE'),
+  'the shared settlement helper preserves invoker privileges and backend-only execution'
+);
+
+select ok(
+  not (select prosecdef from pg_proc where oid = 'private.settle_staged_meet_attendee_receipt()'::regprocedure)
+  and not has_function_privilege('service_role', 'private.settle_staged_meet_attendee_receipt()', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.settle_staged_meet_attendee_receipt()', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.settle_staged_meet_attendee_receipt()', 'EXECUTE'),
+  'the settlement trigger preserves invoker privileges and disallows direct execution'
+);
 
 select * from finish();
 

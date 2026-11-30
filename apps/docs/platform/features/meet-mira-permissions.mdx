@@ -228,8 +228,8 @@ Mira can show tool progress during a turn, and room text appears only after
 the room's consent, settlement and workspace review checks pass.
 
 Private Mira can stream rated text to its requester after the durable credit
-hold and only when the billing recovery migration is available. Legacy JSON
-replies remain available during the schema rollout. Every segment requires a fresh active-room consent check. Unrated text
+hold. Both JSON and streamed replies require billing recovery and a room
+that can stage the requester’s answer before settlement. Every segment requires a fresh active-room consent check. Unrated text
 waits for the terminal decision, and the private reasoning summary appears
 only with successful completion. A terminal refusal emits a retract event that
 the client uses to clear the preview. Risk acceptance `IRIS-RISK-20261130-mira-private-stream-retract`

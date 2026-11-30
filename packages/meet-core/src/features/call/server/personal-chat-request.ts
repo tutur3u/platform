@@ -34,8 +34,8 @@ type Input = Parameters<typeof answerPersonalMeetChat>[1] & {
   startedAt: number;
 };
 /**
- * The room fences generation by request ID. Streaming stages its outcome
- * for requester-only recovery. JSON settles directly before saving.
+ * The room fences generation by request ID and stages the outcome for
+ * requester-only recovery before settlement.
  */
 export async function requestPersonalMeetChat(
   access: Access,
@@ -154,7 +154,7 @@ export async function requestPersonalMeetChat(
   }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
-  if (streaming && receipt.supportsFinalization !== true) {
+  if (receipt.supportsFinalization !== true) {
     // Old Realtime instances cannot stage the answer. Release the unused
     // claim so the same request can be retried after the rollout.
     await callRoomService(access, {
@@ -199,7 +199,8 @@ export async function requestPersonalMeetChat(
     if (
       error instanceof MeetCallAccessError &&
       (error.code === 'MIRA_CREDITS_UNAVAILABLE' ||
-        error.code === 'CREDITS_EXHAUSTED')
+        error.code === 'CREDITS_EXHAUSTED' ||
+        error.code === 'MIRA_PRIVATE_RECOVERY_UNAVAILABLE')
     ) {
       await callRoomService(access, {
         action: 'personal.release',

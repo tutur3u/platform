@@ -12,7 +12,7 @@ create or replace function private.settle_meet_attendee_receipt(
 )
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 declare
@@ -125,7 +125,7 @@ grant execute on function private.settle_meet_attendee_receipt(uuid, boolean)
 create or replace function private.settle_staged_meet_attendee_receipt()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 begin

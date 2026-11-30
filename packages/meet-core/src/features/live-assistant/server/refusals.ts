@@ -60,6 +60,7 @@ const legacyCodes: Readonly<Record<string, GenericMeetAiRefusalCode>> = {
   MIRA_PRIVATE_CONSENT_UNAVAILABLE: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_REQUEST_FAILED: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_REQUEST_PENDING: Code.TemporaryErrorRetry,
+  MIRA_PRIVATE_RECOVERY_UNAVAILABLE: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_BILLING_FAILED: Code.TemporaryErrorRetry,
   MIRA_PRIVATE_SETTLEMENT_PENDING: Code.TemporaryErrorRetry,
   MIRA_SERVICE_UNAVAILABLE: Code.TemporaryErrorRetry,

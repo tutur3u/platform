@@ -334,17 +334,25 @@ it.each([true, false])(
   }
 );
 
-it('refuses private streaming before reservation when the recovery migration is unavailable', async () => {
-  f.privateRecovery.mockResolvedValue(false);
-  const onReserved = vi.fn();
-  const generate = vi.fn();
-  await expect(
-    billMeetChat({ ...input, privateChat: true, onReserved }, generate)
-  ).rejects.toThrow('Private Mira streaming is temporarily unavailable');
-  expect(f.begin).not.toHaveBeenCalled();
-  expect(onReserved).not.toHaveBeenCalled();
-  expect(generate).not.toHaveBeenCalled();
-});
+it.each([true, false])(
+  'refuses Private Mira before reservation when recovery is unavailable (streamed: %s)',
+  async (streamed) => {
+    f.privateRecovery.mockResolvedValue(false);
+    const onReserved = vi.fn();
+    const generate = vi.fn();
+    await expect(
+      billMeetChat(
+        { ...input, privateChat: true, ...(streamed ? { onReserved } : {}) },
+        generate
+      )
+    ).rejects.toThrow(
+      'Private Mira billing recovery is temporarily unavailable'
+    );
+    expect(f.begin).not.toHaveBeenCalled();
+    expect(onReserved).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  }
+);
 
 it('matches expiry and charges the full hold for an open dispatched step with partial raw usage', async () => {
   const sample = {
@@ -355,7 +363,7 @@ it('matches expiry and charges the full hold for an open dispatched step with pa
   const finalizeChat = vi.fn(async () => 'failed' as const);
   await expect(
     billMeetChat(
-      { ...input, privateChat: true, onReserved: vi.fn(), finalizeChat },
+      { ...input, privateChat: true, finalizeChat },
       async (_, track) => {
         if (!track) throw new Error('Missing durable checkpoint tracker');
         await track.beforeDispatch();

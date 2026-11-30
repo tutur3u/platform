@@ -16,6 +16,8 @@ const f = vi.hoisted(() => ({
   step: vi.fn(),
   price: vi.fn(),
   service: vi.fn(),
+  ledger: { status: 'running', metadata: {} },
+  checkpoint: vi.fn(),
   app: 'meet' as 'meet' | 'parley',
 }));
 vi.mock('server-only', () => ({}));
@@ -68,7 +70,27 @@ vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
 }));
 vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: f.answer }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({}),
+  createAdminClient: async () => {
+    const query = {
+      rpc: () => ({
+        abortSignal: async () => ({ data: 'private-settlement-v1' }),
+      }),
+      from: () => query,
+      select: () => query,
+      eq: () => query,
+      in: () => query,
+      is: () => query,
+      update: (values: { metadata: Record<string, unknown> }) => {
+        f.checkpoint(values.metadata);
+        f.ledger.metadata = values.metadata;
+        return query;
+      },
+      maybeSingle: async () => ({
+        data: { id: 'run', reserved_credits: 60, ...f.ledger },
+      }),
+    };
+    return { schema: () => query };
+  },
 }));
 vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
@@ -100,7 +122,11 @@ const input = {
 beforeEach(() => {
   vi.resetAllMocks();
   f.app = 'meet';
-  f.settle.mockResolvedValue(undefined);
+  f.ledger.status = 'running';
+  f.ledger.metadata = {};
+  f.settle.mockImplementation(async ({ status }) => {
+    f.ledger.status = status;
+  });
   f.step.mockResolvedValue(undefined);
   f.answer.mockResolvedValue({
     text: 'Private reply',
@@ -129,6 +155,9 @@ it('charges the host workspace through AI Hub and never publishes private contex
     },
     allowSearch: true,
     onStreamFailure: expect.any(Function),
+    usageCheckpoint: expect.objectContaining({
+      beforeDispatch: expect.any(Function),
+    }),
     inputTokenBudget: expect.any(Number),
   });
   expect(f.begin).toHaveBeenCalledWith(
@@ -296,11 +325,17 @@ it.each([
 ])(
   'accounts for an empty %s response before returning its cause',
   async (finishReason, status, code) => {
-    f.answer.mockResolvedValueOnce({
-      text: '',
-      finishReason,
-      searchCount: 0,
-      usage: { available: true, inputTokens: 10, outputTokens: 20 },
+    f.answer.mockImplementationOnce(async (...args) => {
+      const checkpoint = args.at(-1).usageCheckpoint;
+      const answer = {
+        text: '',
+        finishReason,
+        searchCount: 0,
+        usage: { available: true, inputTokens: 10, outputTokens: 20 },
+      };
+      await checkpoint.beforeDispatch();
+      await checkpoint.observe(answer);
+      return answer;
     });
     await expect(
       answerPersonalMeetChat(requester, input)
@@ -439,11 +474,15 @@ it.each([true, false])(
   'settles the original run after a later failure with known grounding usage (%s)',
   async (known) => {
     f.answer.mockImplementationOnce(async (...args) => {
-      args.at(-1).onStreamFailure({
+      const { usageCheckpoint, onStreamFailure } = args.at(-1);
+      const observed = {
         costUsd: known ? 0.003 : null,
         searchCount: known ? 1 : 0,
         usage: { available: known, inputTokens: 100, outputTokens: 20 },
-      });
+      };
+      await usageCheckpoint.beforeDispatch();
+      if (known) await usageCheckpoint.observe(observed);
+      onStreamFailure(observed);
       throw new Error('later generation failed');
     });
     f.price
@@ -507,55 +546,44 @@ it('settles once against the hold if an aborted model started work without usage
   );
 });
 
-it('settles legacy JSON before saving with a room that does not implement finalization', async () => {
+it('releases a JSON claim on a room without durable finalization before reserving credits', async () => {
   const access = {
     user: { id: requester.userId },
     meeting,
   } as Parameters<typeof requestPersonalMeetChat>[0];
-  const requestId = 'legacy-request';
-  f.service.mockImplementation(async (_access, command) => {
-    if (command.action === 'personal.begin') return { started: true };
-    if (command.action === 'personal.finish') {
-      expect(f.settle).toHaveBeenCalledOnce();
-      return { ok: true };
-    }
-    throw new Error(`Unsupported old-room action ${command.action}`);
-  });
+  f.service
+    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ ok: true });
   await expect(
-    requestPersonalMeetChat(access, { ...input, requestId, startedAt: 0 })
-  ).resolves.toEqual({ text: 'Private reply' });
+    requestPersonalMeetChat(access, {
+      ...input,
+      requestId: 'legacy-request',
+      startedAt: 0,
+    })
+  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
   expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
     'personal.begin',
-    'personal.finish',
+    'personal.release',
   ]);
-  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      runId: 'run',
-      status: 'succeeded',
-      actualCredits: 30,
-    })
-  );
-  expect(f.service).toHaveBeenLastCalledWith(access, {
-    action: 'personal.finish',
-    id: requestId,
-    text: 'Private reply',
-  });
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.answer).not.toHaveBeenCalled();
 });
 
-it('finishes and replays a paid JSON answer after a same-ID retry crosses the staging window', async () => {
+it('recovers a staged paid JSON answer after overlapping retry and finish storage failure', async () => {
   const access = {
     user: { id: requester.userId },
     meeting,
   } as Parameters<typeof requestPersonalMeetChat>[0];
   let now = 1_000;
   let receipts: PersonalChatReceipts | undefined;
+  let finishUnavailable = true;
+  const runId = '52139e7d-859a-41c6-b3ae-90538145eded';
+  f.begin.mockResolvedValueOnce({ runId, reservationId: 'hold' });
   f.service.mockImplementation(async (_access, command: unknown) => {
-    const result = personalChatReceipt(
-      receipts,
-      requester.userId,
-      personalChatReceiptCommand.parse(command),
-      now
-    );
+    const parsed = personalChatReceiptCommand.parse(command);
+    if (parsed.action === 'personal.finish' && finishUnavailable)
+      throw new Error('room storage unavailable');
+    const result = personalChatReceipt(receipts, requester.userId, parsed, now);
     receipts = result.receipts;
     if (result.status) {
       const { error, code } = result.body as { error: string; code?: string };
@@ -568,10 +596,23 @@ it('finishes and replays a paid JSON answer after a same-ID retry crosses the st
     searchCount: number;
     usage: { available: true; inputTokens: number; outputTokens: number };
   }>();
-  f.answer.mockReturnValueOnce(billableAnswer.promise);
+  f.answer.mockImplementationOnce(async (...args) => {
+    const checkpoint = args.at(-1).usageCheckpoint;
+    await checkpoint.beforeDispatch();
+    const answer = await billableAnswer.promise;
+    await checkpoint.observe({ ...answer, costUsd: 0.003 });
+    return answer;
+  });
   const turn = { ...input, requestId: crypto.randomUUID(), startedAt: now };
   const original = requestPersonalMeetChat(access, turn);
-  await vi.waitFor(() => expect(f.answer).toHaveBeenCalledOnce());
+  await vi.waitFor(() =>
+    expect(f.checkpoint).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider_dispatched: true,
+        meet_room_step_pending: true,
+      })
+    )
+  );
 
   now += PERSONAL_CHAT_STAGING_MS + 1;
   await expect(requestPersonalMeetChat(access, turn)).rejects.toMatchObject({
@@ -585,6 +626,7 @@ it('finishes and replays a paid JSON answer after a same-ID retry crosses the st
     usage: { available: true, inputTokens: 10, outputTokens: 20 },
   });
   await expect(original).resolves.toEqual({ text: 'Paid answer' });
+  finishUnavailable = false;
   await expect(requestPersonalMeetChat(access, turn)).resolves.toEqual({
     text: 'Paid answer',
   });
@@ -592,7 +634,7 @@ it('finishes and replays a paid JSON answer after a same-ID retry crosses the st
   expect(f.begin).toHaveBeenCalledOnce();
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      runId: 'run',
+      runId,
       status: 'succeeded',
       actualCredits: 30,
     })
@@ -600,7 +642,11 @@ it('finishes and replays a paid JSON answer after a same-ID retry crosses the st
   expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
     'personal.begin',
     'personal.begin',
+    'personal.stage',
+    'personal.finish',
+    'personal.finish',
     'personal.finish',
     'personal.begin',
+    'personal.finish',
   ]);
 });
