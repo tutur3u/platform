@@ -474,3 +474,26 @@ it.each([true, false])(
     expect(f.settle).not.toHaveBeenCalled();
   }
 );
+it('settles once against the hold if an aborted model started work without usage', async () => {
+  const cancelled = new AbortController();
+  f.answer.mockImplementationOnce(async (...args) => {
+    const options = args.at(-1);
+    cancelled.abort();
+    options.onStreamFailure({
+      costUsd: null,
+      searchCount: 0,
+      usage: { available: false, inputTokens: 0, outputTokens: 0 },
+    });
+    options.signal.throwIfAborted();
+  });
+  await expect(
+    answerPersonalMeetChat(requester, input, {
+      apiKey: 'synthetic',
+      checkConsent: async () => {},
+      signal: cancelled.signal,
+    })
+  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_PROVIDER_FAILED' });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ status: 'failed', actualCredits: 60 })
+  );
+});

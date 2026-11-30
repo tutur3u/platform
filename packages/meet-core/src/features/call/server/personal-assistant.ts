@@ -35,7 +35,8 @@ export async function answerPersonalMeetChat(
     apiKey?: string;
     checkConsent: () => Promise<void>;
     timing?: AssistantTiming;
-    onProgress?: (event: MeetChatProgress) => void;
+    stream?: AssistantStream;
+    signal?: AbortSignal;
   },
   finalizePrivateChat?: FinalizePrivateMeetChat
 ) {

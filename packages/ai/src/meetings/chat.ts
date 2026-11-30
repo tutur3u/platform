@@ -7,7 +7,10 @@ import {
   streamText,
   type ToolSet,
 } from 'ai';
-import { measureMeetGeneration } from './chat-generation-usage';
+import {
+  measureMeetGeneration,
+  type MeetGenerationStep,
+} from './chat-generation-usage';
 import type { MeetReplyLanguage } from './chat-language';
 import { formatMeetSourceAnswer } from './chat-source-footer';
 import { type MeetAssistantContext, meetAssistantTools } from './chat-tools';
@@ -40,9 +43,10 @@ export async function answerMeetChat(
     provider?: { apiKey?: string; fetch?: typeof fetch; signal?: AbortSignal };
     scenarioInstructions?: string;
     allowSearch?: boolean;
-    onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     workspaceTools?: ToolSet;
     messages?: ModelMessage[];
+    signal?: AbortSignal;
+    onStreamFailure?: (usage: ReturnType<typeof measureMeetGeneration>) => void;
     recordTiming?: (phase: string, elapsedMs: number) => void;
     onProgress?: (event: MeetChatProgress) => void;
     audience?: 'attendee' | 'private';
@@ -145,6 +149,8 @@ export async function answerMeetChat(
             'context_build',
             performance.now() - contextStarted
           );
+          let providerCalls = 0;
+          const observedSteps: MeetGenerationStep[] = [];
           const settings = {
             model: languageModel,
             maxOutputTokens: stepBudget,
@@ -202,6 +208,17 @@ export async function answerMeetChat(
                 label: groundingUnavailable
                   ? SEARCH_GROUNDING_UNAVAILABLE
                   : name,
+              });
+            },
+            onLanguageModelCallStart: () => {
+              providerCalls++;
+            },
+            onStepFinish: (step) => {
+              observedSteps.push({
+                ...step,
+                toolCalls: step.toolCalls.filter(
+                  (call) => call.toolName !== 'google_search'
+                ),
               });
             },
             maxRetries: 0,

@@ -50,7 +50,7 @@ export async function POST(
   const timing = createAssistantTiming('room');
   const admittedStarted = performance.now();
   const { meetingId } = await params;
-  return streamAssistantResponse(request, async (onProgress) => {
+  return streamAssistantResponse(request, async (stream) => {
     const run = async (access: MeetCallRouteAccess) => {
       timing.record('admission', performance.now() - admittedStarted);
       const body = await request.json().catch(() => null);
@@ -102,7 +102,7 @@ export async function POST(
       return generateMeetAssistant(access, {
         ...input.data,
         timing,
-        onProgress,
+        stream,
         locale: requesterLocale(request),
       });
     };

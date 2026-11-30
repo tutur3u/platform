@@ -1,5 +1,7 @@
-import type { MeetChatProgress } from '@tuturuuu/ai/meetings/chat';
-import { streamAssistantResponse } from '../../../../../../features/call/server/assistant-stream';
+import {
+  type AssistantStream,
+  streamAssistantResponse,
+} from '../../../../../../features/call/server/assistant-stream';
 import {
   createAssistantTiming,
   type AssistantTiming,
@@ -132,7 +134,7 @@ export async function POST(
   const timing = createAssistantTiming('private');
   const admittedStarted = performance.now();
   const { meetingId } = await params;
-  return streamAssistantResponse(request, async (onProgress) => {
+  return streamAssistantResponse(request, async (stream) => {
     const run = async (access: SignedInMeetCallAccess) => {
       timing.record('admission', performance.now() - admittedStarted);
       const stage: Stage = { name: 'request' };
@@ -143,7 +145,7 @@ export async function POST(
           access,
           stage,
           timing,
-          onProgress
+          stream
         );
       } catch (error) {
         throw privateMiraFailure(error, stage);
@@ -163,7 +165,7 @@ async function answerPrivateMira(
   access: SignedInMeetCallAccess,
   stage: Stage,
   timing: AssistantTiming,
-  onProgress?: (event: MeetChatProgress) => void
+  stream?: AssistantStream
 ) {
   const body = await readPersonalChatBody(request);
   if (
@@ -248,7 +250,8 @@ async function answerPrivateMira(
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
     timing,
-    onProgress,
+    stream,
+    signal: stream?.signal ?? request.signal,
   });
   stage.name = 'recheck';
   await checkConsent();
