@@ -24,15 +24,10 @@ it('releases a rated Gemini segment before the model finishes', async () => {
                 ...(stop ? { finishReason: 'STOP' } : {}),
               },
             ],
-            ...(stop
-              ? {
-                  usageMetadata: {
-                    promptTokenCount: 4,
-                    candidatesTokenCount: 2,
-                    totalTokenCount: 6,
-                  },
-                }
-              : {}),
+            usageMetadata: {
+              promptTokenCount: stop ? 0 : 4,
+              candidatesTokenCount: stop ? 0 : 2,
+            },
           }) +
           '\n\n'
       )
@@ -62,7 +57,12 @@ it('releases a rated Gemini segment before the model finishes', async () => {
     { authorizeSegment, onProgress }
   );
   send('First.');
-  await expect(answer).resolves.toMatchObject({ text: 'First. Second.' });
+  const result = await answer;
+  expect(result.text).toBe('First. Second.');
+  expect(result.steps[0]?.providerMetadata?.google?.usageMetadata).toEqual({
+    promptTokenCount: 4,
+    candidatesTokenCount: 2,
+  });
   expect(onProgress).toHaveBeenCalledWith({
     type: 'token_delta',
     delta: 'First.',
@@ -75,7 +75,10 @@ it('keeps the latest validated cumulative usage when a provider step is interrup
   const frames = [
     { promptTokenCount: 12, candidatesTokenCount: 1 },
     { promptTokenCount: 12, candidatesTokenCount: 4, thoughtsTokenCount: 2 },
-    { promptTokenCount: -1, candidatesTokenCount: 100 },
+    { promptTokenCount: 12, candidatesTokenCount: 3, thoughtsTokenCount: 2 },
+    { promptTokenCount: 0, candidatesTokenCount: 0 },
+    { promptTokenCount: 1000, candidatesTokenCount: 4, thoughtsTokenCount: 2 },
+    { promptTokenCount: 12, candidatesTokenCount: 2_147_483_648 },
   ];
   const abort = new AbortController();
   const onIncompleteUsage = vi.fn();
@@ -109,12 +112,12 @@ it('keeps the latest validated cumulative usage when a provider step is interrup
         onChunk({ chunk }) {
           if (
             chunk.type === 'raw' &&
-            JSON.stringify(chunk.rawValue).includes('100')
+            JSON.stringify(chunk.rawValue).includes('2147483648')
           )
             queueMicrotask(() => abort.abort(new Error('client disconnected')));
         },
       },
-      { onIncompleteUsage }
+      { onIncompleteUsage, usageLimits: { input: 30, output: 10 } }
     );
     await expect(answer).rejects.toThrow();
     expect(onIncompleteUsage).toHaveBeenCalledExactlyOnceWith(frames[1]);

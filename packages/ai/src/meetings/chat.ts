@@ -40,6 +40,7 @@ export async function answerMeetChat(
     audience?: 'attendee' | 'private';
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;
+    inputTokenBudget?: number;
     beforeSearch?: () => Promise<void>;
     /** Room Mira's reply language; other callers word their own language rules. */
     replyLanguage?: MeetReplyLanguage;
@@ -139,6 +140,28 @@ export async function answerMeetChat(
           );
           let providerCalls = 0;
           const observedSteps: MeetGenerationStep[] = [];
+          const usageLimits = {
+            input: Math.min(
+              options.inputTokenBudget ?? 2_147_483_647,
+              2_147_483_647
+            ),
+            output: Math.min(maxOutputTokens * 2, 2_147_483_647),
+          };
+          const boundedUsage = (steps: MeetGenerationStep[]) => {
+            const result = measureMeetGeneration(steps, model);
+            if (
+              Number.isSafeInteger(result.usage.inputTokens) &&
+              Number.isSafeInteger(result.usage.outputTokens) &&
+              result.usage.inputTokens <= usageLimits.input &&
+              result.usage.outputTokens <= usageLimits.output
+            )
+              return result;
+            return {
+              costUsd: null,
+              searchCount: 0,
+              usage: { available: false, inputTokens: 0, outputTokens: 0 },
+            };
+          };
           const settings = {
             model: languageModel,
             maxOutputTokens: stepBudget,
@@ -292,18 +315,15 @@ export async function answerMeetChat(
                   result.text.trim() || (!privateResult ? search.answer() : ''),
                   sources
                 ),
-            ...measureMeetGeneration(
-              [
-                ...result.steps.map((step) => ({
-                  ...step,
-                  toolCalls: step.toolCalls.filter(
-                    (call) => call.toolName !== 'google_search'
-                  ),
-                })),
-                ...search.steps,
-              ],
-              model
-            ),
+            ...boundedUsage([
+              ...result.steps.map((step) => ({
+                ...step,
+                toolCalls: step.toolCalls.filter(
+                  (call) => call.toolName !== 'google_search'
+                ),
+              })),
+              ...search.steps,
+            ]),
           };
         },
         catch: (error) =>

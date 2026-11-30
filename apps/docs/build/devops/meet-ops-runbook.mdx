@@ -289,3 +289,19 @@ work that must survive a reboot uses the preserve-first rule on
 a verified bundle, a patch, and a checksum in durable scratch, then one
 triage row. If the lead cannot take the `/tmp` bundle before reboot, copy
 the verified bundle and its checksum there and send that path instead.
+
+## Mira request disconnects
+
+From the repository root, run the socket fixture with Node.
+
+```sh
+node --test --test-concurrency=1 apps/meet/cloudflare/mira-request-signal.test.mjs
+```
+
+The fixture launches the installed Workerd binary on a disposable loopback
+port with the Meet Worker compatibility date and flags. It closes an actual
+client socket before a JSON response and during a streamed response. It
+checks the request abort or response cancellation boundary and retained
+completion. The fixture uses synthetic work and does not contact Gemini or
+the billing database. It stops its Workerd process and removes its temporary
+files.

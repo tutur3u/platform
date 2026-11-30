@@ -57,6 +57,7 @@ export async function POST(
       // Resuming a reviewed turn calls Gemini again.
       await requireMeetAiDataConsent(request, access.user.id);
       return generateMeetAssistant(access, {
+        signal: request.signal,
         messageId,
         timezone: 'UTC',
         resume: { revision, approved: action === 'approve' },

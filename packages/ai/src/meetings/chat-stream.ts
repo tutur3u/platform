@@ -29,6 +29,7 @@ export async function streamMeetChat(
     onProgress?: (event: MeetChatProgress) => void;
     authorizeSegment?: () => Promise<void>;
     includeReasoning?: boolean;
+    usageLimits?: { input: number; output: number };
     onIncompleteUsage?: (metadata: Record<string, unknown> | undefined) => void;
   }
 ) {
@@ -55,15 +56,40 @@ export async function streamMeetChat(
       settings.abortSignal
     );
   const response = streamText(settings);
-  let incompleteUsage: Record<string, unknown> | undefined;
+  let incompleteUsage: z.infer<typeof usageFrame>['usageMetadata'] | undefined;
+  const snapshots: (typeof incompleteUsage)[] = [];
   try {
     for await (const part of response.fullStream) {
-      if (part.type === 'start-step' || part.type === 'finish-step')
+      if (part.type === 'start-step') incompleteUsage = undefined;
+      if (part.type === 'finish-step') {
+        snapshots.push(incompleteUsage);
         incompleteUsage = undefined;
+      }
       if (part.type === 'raw') {
         rated = isRatedMeetSegment(part.rawValue);
         const frame = usageFrame.safeParse(part.rawValue);
-        if (frame.success) incompleteUsage = frame.data.usageMetadata;
+        if (frame.success) {
+          const next = frame.data.usageMetadata;
+          const current = incompleteUsage;
+          const max = 2_147_483_647;
+          const withinBudget =
+            next.promptTokenCount <=
+              Math.min(max, options.usageLimits?.input ?? max) &&
+            next.candidatesTokenCount + (next.thoughtsTokenCount ?? 0) <=
+              Math.min(max, options.usageLimits?.output ?? max) &&
+            (next.cachedContentTokenCount ?? 0) <= next.promptTokenCount;
+          const nonRegressing =
+            !current ||
+            (next.promptTokenCount >= current.promptTokenCount &&
+              next.candidatesTokenCount >= current.candidatesTokenCount &&
+              (next.thoughtsTokenCount ?? 0) >=
+                (current.thoughtsTokenCount ?? 0) &&
+              (next.cachedContentTokenCount ?? 0) >=
+                (current.cachedContentTokenCount ?? 0));
+          if (withinBudget && nonRegressing) {
+            incompleteUsage = next;
+          }
+        }
       }
       if (part.type === 'error') throw part.error;
       if (part.type === 'abort')
@@ -99,7 +125,16 @@ export async function streamMeetChat(
     finishReason: await response.finishReason,
     responseMessages: await response.responseMessages,
     sources: await response.sources,
-    steps: await response.steps,
+    steps: (await response.steps).map((step, index) => ({
+      ...step,
+      providerMetadata: {
+        ...step.providerMetadata,
+        google: {
+          ...step.providerMetadata?.google,
+          usageMetadata: snapshots[index] ?? null,
+        },
+      },
+    })),
     text: await response.text,
     toolCalls: await response.toolCalls,
   };

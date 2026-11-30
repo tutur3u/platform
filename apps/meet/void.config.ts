@@ -15,7 +15,11 @@ const production = defineConfig({
     account_id: 'e8912e2867beecc673d171907bf09649',
     main: 'cloudflare/worker.ts',
     compatibility_date: '2026-09-06',
-    compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
+    compatibility_flags: [
+      'nodejs_compat',
+      'global_fetch_strictly_public',
+      'enable_request_signal',
+    ],
     placement: {
       region: 'aws:ap-southeast-1',
     },

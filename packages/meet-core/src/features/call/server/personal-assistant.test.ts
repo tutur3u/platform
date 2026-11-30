@@ -121,6 +121,7 @@ it('charges the host workspace through AI Hub and never publishes private contex
     },
     allowSearch: true,
     onStreamFailure: expect.any(Function),
+    inputTokenBudget: expect.any(Number),
   });
   expect(f.begin).toHaveBeenCalledWith(
     expect.objectContaining({
