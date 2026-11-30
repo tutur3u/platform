@@ -279,6 +279,9 @@ describe('event room attendee page', () => {
       expect(mocks.eventRoom).toHaveBeenCalledWith('meet_event_rooms_read', {
         p_meeting_id: meetingId,
       });
+      expect(mocks.policy).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: viewer, eventRoom: event })
+      );
       expect(mocks.membership).not.toHaveBeenCalled();
       expectNoEventRecord(model, viewer);
     }

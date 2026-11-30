@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   rpc: vi.fn(),
   fetch: vi.fn(),
+  eventRoom: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-session', () => ({
@@ -13,7 +14,14 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({ rpc: mocks.rpc }),
 }));
 
-import { readMeetingRoomPolicy } from './room-access';
+vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
+  readMeetEventRoomForCall: mocks.eventRoom,
+}));
+
+import {
+  canReadSharedMeetingNotes,
+  readMeetingRoomPolicy,
+} from './room-access';
 
 const WS = '00000000-0000-4000-8000-0000000000a1';
 const MEETING = '00000000-0000-4000-8000-0000000000b1';
@@ -44,6 +52,7 @@ const admins = new Set<string>();
 beforeEach(() => {
   vi.resetAllMocks();
   admins.clear();
+  mocks.eventRoom.mockResolvedValue(null);
   vi.stubGlobal('fetch', mocks.fetch);
   mocks.rpc.mockImplementation(async (_name, args) => ({
     data: admins.has(`${args.p_ws_id}:${args.p_user_id}`),
@@ -104,4 +113,32 @@ describe('transcript and notes read policy', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.fetch.mock.calls[0]?.[1].method).toBe('PATCH');
   });
+});
+
+it('looks up the event policy for shared note readers', async () => {
+  const eventRoom = { meeting_id: MEETING, ws_id: WS, transcription: true };
+  mocks.eventRoom.mockResolvedValue(eventRoom);
+  expect(
+    await canReadSharedMeetingNotes({
+      meetingId: MEETING,
+      wsId: WS,
+      userId: 'participant',
+    })
+  ).toBe(true);
+  expect(mocks.session).toHaveBeenCalledWith(
+    expect.objectContaining({ eventRoom })
+  );
+});
+
+it('carries event policy when the host updates shared-note settings', async () => {
+  const eventRoom = { meeting_id: MEETING, ws_id: WS, transcription: true };
+  mocks.eventRoom.mockResolvedValue(eventRoom);
+  await readMeetingRoomPolicy(
+    { meetingId: MEETING, wsId: WS, userId: 'participant', isHost: true },
+    { shareNotesAfterMeeting: false }
+  );
+  expect(mocks.session).toHaveBeenCalledWith(
+    expect.objectContaining({ eventRoom })
+  );
+  expect(mocks.fetch.mock.calls[0]?.[1].method).toBe('PATCH');
 });

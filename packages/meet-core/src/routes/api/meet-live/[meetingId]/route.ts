@@ -13,6 +13,7 @@ import {
 import { readLiveRequestBody } from '@tuturuuu/meet-core/features/live-assistant/request-body';
 import { signLiveSession } from '@tuturuuu/meet-core/features/live-assistant/token';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
 import { z } from 'zod';
 import {
   MIRA_PRIVATE_NOTICE_VERSION,
@@ -283,6 +284,9 @@ export async function POST(
       workspaceAuthority: authority!.allowed ? authority!.authority : undefined,
       audience: 'meet-live',
       app: MEETING_APP,
+      eventRoom: access.eventRoom
+        ? eventRoomTokenPolicy(access.eventRoom)
+        : undefined,
       sessionId: crypto.randomUUID(),
       meetingId,
       ownerId: access.user.id,

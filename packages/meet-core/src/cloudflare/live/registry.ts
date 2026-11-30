@@ -1,6 +1,10 @@
 import type { DurableObjectStorage } from '@cloudflare/workers-types';
 import { z } from 'zod';
 import {
+  type LiveSessionClaims,
+  liveSessionClaimsSchema,
+} from '../../features/live-assistant/contracts';
+import {
   type MemoryCommand,
   memoryCommandSchema,
 } from '../../features/live-assistant/memory-command';
@@ -14,6 +18,7 @@ type Entry = {
   sessionId: string;
   expiresAt: number;
   mode?: 'personal' | 'room';
+  eventRoom?: LiveSessionClaims['eventRoom'];
   /** The meeting's workspace, so a withdrawal can reach its room. */
   workspaceId?: string;
 };
@@ -23,6 +28,7 @@ const identitySchema = z.object({
   meetingId: z.uuid().optional(),
   sessionId: z.uuid().optional(),
   mode: z.enum(['personal', 'room']).optional(),
+  eventRoom: liveSessionClaimsSchema.shape.eventRoom,
   workspaceId: z.uuid().optional(),
   command: memoryCommandSchema.optional(),
 });
@@ -113,6 +119,7 @@ export async function liveRegistry(
                 ownerId: entry.ownerId,
                 meetingId: entry.meetingId,
                 mode: 'personal',
+                eventRoom: entry.eventRoom,
               },
               {
                 workspaceId: entry.workspaceId,
@@ -156,6 +163,7 @@ export async function liveRegistry(
     if (existing) {
       existing.expiresAt = Date.now() + 24 * 60 * 60_000;
       existing.workspaceId ??= input.workspaceId;
+      existing.eventRoom ??= input.eventRoom;
       await storage.put('active', current);
       return Response.json({ ok: true });
     }
@@ -166,6 +174,7 @@ export async function liveRegistry(
       meetingId: input.meetingId,
       sessionId: input.sessionId,
       mode: input.mode,
+      eventRoom: input.eventRoom,
       workspaceId: input.workspaceId,
       expiresAt: Date.now() + 24 * 60 * 60_000,
     });

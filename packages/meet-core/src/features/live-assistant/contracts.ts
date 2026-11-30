@@ -1,3 +1,4 @@
+import { meetRealtimeTokenPayloadSchema } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 
 export const MEET_LIVE_MODEL = 'gemini-3.1-flash-live-preview';
@@ -13,6 +14,7 @@ export type LiveAudience = z.infer<typeof liveAudienceSchema>;
 export const liveSessionClaimsSchema = z.object({
   audience: z.literal('meet-live'),
   app: z.enum(['meet', 'parley']).optional(),
+  eventRoom: meetRealtimeTokenPayloadSchema.shape.eventRoom,
   audioPolicy: z.literal('participant-opt-in').optional(),
   inputSource: z.literal('private-microphone').optional(),
   consentVersion: z.string().min(1).max(80).optional(),

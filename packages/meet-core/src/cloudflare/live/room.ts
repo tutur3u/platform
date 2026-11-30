@@ -16,7 +16,10 @@ export type LiveRoomIdentity = {
 };
 export async function liveRoomCommand<T>(
   env: LiveEnvironment,
-  claims: Pick<LiveSessionClaims, 'meetingId' | 'ownerId' | 'mode'>,
+  claims: Pick<
+    LiveSessionClaims,
+    'meetingId' | 'ownerId' | 'mode' | 'eventRoom'
+  >,
   identity: LiveRoomIdentity,
   command: unknown,
   signal?: AbortSignal
@@ -25,6 +28,9 @@ export async function liveRoomCommand<T>(
     meetRealtimeTokenPayloadSchema.parse({
       admission: 'open',
       displayName: identity.displayName,
+      ...(claims.eventRoom
+        ? { meetingApp: 'meet', eventRoom: claims.eventRoom }
+        : {}),
       exp: Math.floor(Date.now() / 1000) + 60,
       limits: {},
       meetingId: claims.meetingId,

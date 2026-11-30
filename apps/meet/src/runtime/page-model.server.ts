@@ -210,13 +210,14 @@ async function roomModel(
     sameRoomAudioEnabled,
   ] = await Promise.all([
     infoPromise,
-    access.isHost
+    access.isHost && !access.eventRoom
       ? sources.hostPolicy(access.meeting)
       : readMeetingRoomPolicy({
           meetingId,
           wsId: access.meeting.ws_id,
           userId: access.user.id,
           isHost: access.isHost,
+          eventRoom: access.eventRoom,
         }),
     isMeetClassroomEnabled(access.meeting.ws_id),
     'guestVerificationOverride' in access && access.guestVerificationOverride

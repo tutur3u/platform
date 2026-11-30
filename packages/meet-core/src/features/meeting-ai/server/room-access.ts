@@ -1,5 +1,6 @@
 import 'server-only';
 import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
+import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { isMeetingNotesAdmin } from './notes-admin';
@@ -20,10 +21,18 @@ export async function readMeetingRoomPolicy(
     publicLinkPreview?: boolean;
   }
 ) {
+  const eventRoom =
+    settings && input.eventRoom === undefined
+      ? await readMeetEventRoomForCall(input.meetingId)
+      : input.eventRoom;
+  if (eventRoom && eventRoom.ws_id !== input.wsId)
+    throw new Error('meet_room_policy_unavailable');
+
   const enablesSharing =
     settings?.shareNotes === true || settings?.shareNotesAfterMeeting === true;
   const session = await getMeetCallSession({
     ...input,
+    eventRoom,
     readRoomState: !settings,
     authorizeNotesSharing:
       enablesSharing &&
@@ -76,5 +85,9 @@ export async function canReadSharedMeetingNotes(input: {
   wsId: string;
   userId: string;
 }) {
-  return (await readMeetingRoomPolicy(input)).canReadNotes === true;
+  const eventRoom = await readMeetEventRoomForCall(input.meetingId);
+  if (eventRoom && eventRoom.ws_id !== input.wsId) return false;
+  return (
+    (await readMeetingRoomPolicy({ ...input, eventRoom })).canReadNotes === true
+  );
 }

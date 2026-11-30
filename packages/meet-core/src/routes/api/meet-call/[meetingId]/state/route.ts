@@ -19,7 +19,7 @@ export async function GET(
   const headers = { 'Cache-Control': 'private, no-store' };
   try {
     const { meetingId } = await params;
-    const { user, meeting, isHost } = await getMeetCallAccess(
+    const { user, meeting, isHost, eventRoom } = await getMeetCallAccess(
       meetingId,
       'Participant'
     );
@@ -28,6 +28,7 @@ export async function GET(
       wsId: meeting.ws_id,
       userId: user.id,
       isHost,
+      eventRoom,
     });
     return Response.json(
       {

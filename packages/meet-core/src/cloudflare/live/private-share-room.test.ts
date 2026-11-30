@@ -56,3 +56,28 @@ it('drops Mira poll launches and offers shared notes only under the redesign', (
   );
   expect(names('room', true)).not.toContain(READ_SHARED_NOTES_TOOL);
 });
+
+it('signs the event policy onto Live room-service tokens', async () => {
+  const eventRoom = {
+    waitingRoom: false,
+    allowAnonymousGuests: true,
+    recording: false,
+    transcription: false,
+    mira: true,
+    pinnedQr: false,
+  };
+  const transport = vi.fn(async (_url: URL, _init: RequestInit) =>
+    Response.json({ ok: true })
+  );
+  vi.stubGlobal('fetch', transport);
+  const eventClaims = liveSessionClaimsSchema.parse({
+    ...claims('personal'),
+    eventRoom,
+  });
+  await liveRoomCommand(env, eventClaims, identity, { action: 'read' });
+  const bearer = new Headers(transport.mock.calls[0]?.[1].headers).get(
+    'authorization'
+  );
+  const token = verifyMeetRealtimeToken(bearer?.slice(7) ?? '', secret);
+  expect(token).toMatchObject({ meetingApp: 'meet', eventRoom });
+});
