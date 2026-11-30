@@ -43,7 +43,7 @@ function sessionProtocol(result: unknown): 'self_v1' | 'legacy' | null {
 }
 
 /** When a 16 kHz mono PCM16 WAV clip that just arrived began. */
-function capturedSince(audio: Blob, now = Date.now()) {
+function capturedSince(audio: Blob, now = performance.now()) {
   return now - Math.max(0, audio.size - 44) / 32;
 }
 
@@ -218,7 +218,7 @@ export function useMeetingAi(
       discard();
     };
     const requested = settings.captureGrant;
-    const now = Date.now();
+    const now = performance.now();
     let expiry: ReturnType<typeof setTimeout> | undefined;
     if (
       !settings.consentReady ||
@@ -226,7 +226,7 @@ export function useMeetingAi(
       requested === invalidatedGrant.current ||
       (runtime.session.current &&
         requested.sessionId !== runtime.session.current) ||
-      requested.expiresAt <= now
+      requested.deadline <= now
     ) {
       discard();
     } else {
@@ -234,9 +234,9 @@ export function useMeetingAi(
       consentReadySince.current ??= now;
       runtime.capture.current?.update(
         streams.filter((source) => roomCaptureAllows(requested, source, now)),
-        requested.expiresAt
+        requested.deadline - now
       );
-      expiry = setTimeout(invalidate, requested.expiresAt - now);
+      expiry = setTimeout(invalidate, requested.deadline - now);
     }
     const unsubscribe = onRoomCaptureInvalidated(meetingId, invalidate);
     return () => {
@@ -346,7 +346,7 @@ export function useMeetingAi(
       if (
         !grant.current ||
         grant.current.sessionId !== sessionId ||
-        grant.current.expiresAt <= Date.now()
+        grant.current.deadline <= performance.now()
       )
         return;
       const bytes = clips.reduce((sum, clip) => sum + clip.audio.size, 0);
@@ -435,7 +435,7 @@ export function useMeetingAi(
       if (
         !source?.accountId ||
         grant.current?.sessionId !== runtime.session.current ||
-        !roomCaptureAllows(grant.current, source, Date.now())
+        !roomCaptureAllows(grant.current, source, performance.now())
       )
         return;
       const readySince = consentReadySince.current;
@@ -504,13 +504,13 @@ export function useMeetingAi(
         },
         3 * 60 * 60 * 1000 - 15_000
       );
-      const now = Date.now();
+      const now = performance.now();
       if (grant.current?.sessionId === result.sessionId)
         recorder.update(
           runtime.streams.current.filter((source) =>
             roomCaptureAllows(grant.current, source, now)
           ),
-          grant.current.expiresAt
+          grant.current.deadline - now
         );
       setCapturing(true);
       if (current()) await query.refetch();

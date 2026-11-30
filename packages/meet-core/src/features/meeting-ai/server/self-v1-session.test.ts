@@ -39,7 +39,11 @@ vi.mock('./self-v1-rpc', async (original) => ({
 }));
 
 import { MeetAiError } from './access';
-import { finishSelfSession, startSelfSession } from './self-v1-session';
+import {
+  finishSelfSession,
+  roomCaptureProtocol,
+  startSelfSession,
+} from './self-v1-session';
 
 const input = { db: {} as never, meetingId: 'm', wsId: 'w', hostId: 'host' };
 const session = { id: 's', generation: 1, capture_state: 'active' };
@@ -241,5 +245,20 @@ describe('self_v1 session finish', () => {
       })
     ).toEqual({ sessionId: 's' });
     expect(mocks.notes.mock.calls[0]?.[0]).toMatchObject({ session: closed });
+  });
+});
+
+it('propagates an unavailable or malformed room mode read', async () => {
+  mocks.room.mockRejectedValueOnce(new Error('room unavailable'));
+  await expect(
+    roomCaptureProtocol(input.meetingId, input.hostId)
+  ).rejects.toMatchObject({
+    status: 503,
+  });
+  mocks.room.mockResolvedValueOnce({});
+  await expect(
+    roomCaptureProtocol(input.meetingId, input.hostId)
+  ).rejects.toMatchObject({
+    status: 503,
   });
 });

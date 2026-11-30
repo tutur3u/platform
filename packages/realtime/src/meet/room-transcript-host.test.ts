@@ -38,18 +38,18 @@ describe('host transcript consent', () => {
     const admin = tokenOf(alice, {
       scopes: ['meet:server', MEET_CLASS_COHOST_SCOPE],
     });
+    const nudgeHost = {
+      action: 'transcript.host.nudge',
+      participantId: alias(hostToken.roomId, host),
+    };
     expect(
-      applyTranscriptHostCommand(
-        state,
-        admin,
-        {
-          action: 'transcript.host.nudge',
-          participantId: alias(hostToken.roomId, host),
-        },
-        connected,
-        0,
-        alias
-      )?.directMessages
+      applyTranscriptHostCommand(state, admin, nudgeHost, connected, 0, alias)
+        ?.status
+    ).toBe(403);
+    const granted = { ...state, roomAdmins: [alice] };
+    expect(
+      applyTranscriptHostCommand(granted, admin, nudgeHost, connected, 0, alias)
+        ?.directMessages
     ).toEqual([
       { userId: host, message: { type: 'transcript.consent.nudged' } },
     ]);

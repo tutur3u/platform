@@ -66,7 +66,7 @@ const view = (state: RoomServiceState) =>
 function room() {
   let state: RoomServiceState = createMeetRoomSnapshot();
   for (const id of [host, alice]) state = admit(state, id);
-  return acceptMira(state, host, 1, T - 90_000);
+  return mode(acceptMira(state, host, 1, T - 90_000), 'room');
 }
 
 describe('the notice mode of a Mira choice', () => {

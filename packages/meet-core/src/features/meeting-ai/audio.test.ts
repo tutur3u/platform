@@ -36,7 +36,7 @@ describe('participant capture lifecycle', () => {
               data: { samples?: Float32Array; flushed?: boolean };
             }) => void)
           | null;
-        postMessage: () => void;
+        postMessage: (message: unknown) => void;
       };
       connect: ReturnType<typeof vi.fn>;
       disconnect: ReturnType<typeof vi.fn>;
@@ -85,8 +85,8 @@ describe('participant capture lifecycle', () => {
             disconnect: vi.fn(),
             port: {
               onmessage: null,
-              postMessage: () => {
-                if (ack) {
+              postMessage: (message) => {
+                if (ack && message === 'flush') {
                   node.port.onmessage?.({
                     data: { samples: new Float32Array([0.5]) },
                   });
@@ -116,7 +116,7 @@ describe('participant capture lifecycle', () => {
     const chunk = vi.fn();
     const capture = new MeetAudioCapture(chunk);
     await capture.start();
-    capture.update([{ stream: stream('quiet'), kind: 'microphone' }]);
+    capture.update([{ stream: stream('quiet'), kind: 'microphone' }], 8_000);
     const silence = new Float32Array(160000);
     const speech = silence.slice();
     for (let i = 159680; i < speech.length; i++)
@@ -136,7 +136,7 @@ describe('participant capture lifecycle', () => {
       chunks.push({ audio, start })
     );
     await capture.start();
-    capture.update([{ stream: stream('long'), kind: 'microphone' }]);
+    capture.update([{ stream: stream('long'), kind: 'microphone' }], 8_000);
     nodes[0]!.port.onmessage?.({
       data: { samples: new Float32Array(500_000).fill(0.5) },
     });
@@ -174,7 +174,7 @@ describe('participant capture lifecycle', () => {
       accountId: 'bob',
       kind: 'shared_audio' as const,
     };
-    capture.update([a, b]);
+    capture.update([a, b], 8_000);
     nodes[0]!.port.onmessage?.({
       data: { samples: new Float32Array(16000).fill(0.1) },
     });
@@ -185,21 +185,21 @@ describe('participant capture lifecycle', () => {
       [0, { accountId: 'alice', kind: 'microphone' }],
       [0, { accountId: 'bob', kind: 'shared_audio' }],
     ]);
-    capture.update([a, b]);
+    capture.update([a, b], 8_000);
     expect(nodes).toHaveLength(2);
     expect(await capture.stop()).toBe(true);
     expect(chunk).toHaveBeenCalledTimes(4);
     expect(context.close).toHaveBeenCalled();
   });
-  it('remembers an earlier removal flush timeout and disables callbacks after disposal', async () => {
+  it('discards removed sources without asking their worklets to flush', async () => {
     const { nodes, stream } = setup(false);
     const chunk = vi.fn();
     const capture = new MeetAudioCapture(chunk);
     await capture.start();
-    capture.update([{ stream: stream('a'), kind: 'microphone' }]);
-    capture.update([]);
+    capture.update([{ stream: stream('a'), kind: 'microphone' }], 8_000);
+    capture.update([], 8_000);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(await capture.stop()).toBe(false);
+    expect(await capture.stop()).toBe(true);
     expect(nodes[0]!.port.onmessage).toBeNull();
     expect(chunk).not.toHaveBeenCalled();
   });
@@ -207,8 +207,8 @@ describe('participant capture lifecycle', () => {
     const { nodes, stream } = setup(false);
     const capture = new MeetAudioCapture(vi.fn());
     await capture.start();
-    capture.update([{ stream: stream('a'), kind: 'microphone' }]);
-    capture.update([]);
+    capture.update([{ stream: stream('a'), kind: 'microphone' }], 8_000);
+    capture.update([], 8_000);
     capture.dispose();
     expect(nodes[0]!.port.onmessage).toBeNull();
     await vi.advanceTimersByTimeAsync(1000);

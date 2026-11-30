@@ -70,7 +70,7 @@ function setup() {
     user: { id: host },
     canManage: true,
   });
-  return { rpc };
+  return { from, rpc };
 }
 
 function batchRequest() {
@@ -135,4 +135,36 @@ it('checks the fence before the limiter on an allowed chunk', async () => {
   });
   await meetAiResponse(() => transcribeMeetChunk(batchRequest(), params));
   expect(order).toEqual(['fence', 'limit']);
+});
+
+it('refuses dispatch when consent is withdrawn after admission and reservation', async () => {
+  const { from, rpc } = setup();
+  const provider = vi.fn();
+  const refusal = new MeetAiError(
+    409,
+    'consent',
+    'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+  );
+  mocks.fence.mockResolvedValueOnce(undefined).mockRejectedValueOnce(refusal);
+  rpc.mockResolvedValue({ data: { id, attempt_id: id }, error: null });
+  from.mockReturnValueOnce(
+    chain({ data: { id, ended_at: null }, error: null })
+  );
+  from.mockReturnValueOnce(chain({ data: { id }, error: null }));
+  mocks.generate.mockImplementation(
+    async (_input, _actor, _admission, hooks) => {
+      await hooks.beforeProvider();
+      provider();
+    }
+  );
+  const response = await meetAiResponse(() =>
+    transcribeMeetChunk(batchRequest(), params)
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  expect(mocks.fence).toHaveBeenCalledTimes(2);
+  expect(rpc).toHaveBeenCalledWith('reserve_meet_ai_chunk', expect.anything());
+  expect(provider).not.toHaveBeenCalled();
 });

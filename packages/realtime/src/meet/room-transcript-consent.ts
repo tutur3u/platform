@@ -31,6 +31,7 @@ export type MeetTranscriptChoice = {
 export type MeetTranscriptState = {
   choices: Record<string, MeetTranscriptChoice>;
   nudgedAt?: Record<string, number>;
+  captureRevision?: number;
   /** The host's running transcript session, shown to everyone as an indicator. */
   active?: { accountId: string; sessionId: string; since: number };
 };
@@ -51,7 +52,8 @@ export type MeetTranscriptConsentView = {
   /** A short-lived grant to attach room-capture taps for these devices. */
   captureGrant?: {
     sessionId: string;
-    expiresAt: number;
+    revision: number;
+    remainingMs: number;
     participantIds: string[];
   };
   /** Present when the read named chunk sources: every one has a current Allow. */
@@ -120,6 +122,12 @@ function hasRetainedAudio(
   connectedUsers?: ReadonlySet<string>
 ) {
   if (!connectedUsers) return false;
+  if (
+    state.budget?.pendingPublications?.some(
+      (track) => track.kind !== 'video' && track.kind !== 'screen'
+    )
+  )
+    return true;
   return Object.values(state.tracks).some(
     (track) =>
       track.kind !== 'video' &&
@@ -207,7 +215,11 @@ function view(
     state.selfCapture?.mode !== 'self'
       ? {
           sessionId: active.sessionId,
-          expiresAt: Math.min(now + ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt),
+          revision: state.transcriptConsent?.captureRevision ?? 0,
+          remainingMs: Math.max(
+            0,
+            Math.min(ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt - now)
+          ),
           participantIds: Object.values(state.presence)
             .filter(
               (person) =>

@@ -82,7 +82,9 @@ function roomConsent() {
   approvedGrant ??= {
     sessionId: 'session',
     participantIds: ['device'],
-    expiresAt: Date.now() + 300_000,
+    deadline: performance.now() + 4 * 60 * 60_000,
+    revision: 1,
+    requestedAt: performance.now(),
   };
   return { consentReady: true, captureGrant: approvedGrant };
 }

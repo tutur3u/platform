@@ -33,8 +33,7 @@ const unavailable = () =>
 
 /**
  * The protocol a new session takes from the room's capture mode. Outside the
- * Meet app, or when the room cannot be read, it is room capture; the room
- * still refuses a room-capture start while it is set to per-speaker.
+ * Meet app it is room capture. Meet requires an authoritative room read.
  */
 export async function roomCaptureProtocol(
   meetingId: string,
@@ -46,9 +45,11 @@ export async function roomCaptureProtocol(
     const view = await callRoomService<{ mode?: unknown }>(room.access, {
       action: 'transcript.consent.read',
     });
-    return view?.mode === 'self' ? 'self_v1' : 'legacy';
-  } catch {
-    return 'legacy';
+    if (view?.mode === 'self') return 'self_v1';
+    if (view?.mode === 'room') return 'legacy';
+    throw new MeetAiError(503, 'Could not resolve the transcription mode');
+  } catch (error) {
+    throw selfRoomError(error);
   }
 }
 

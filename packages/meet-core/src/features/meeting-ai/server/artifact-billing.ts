@@ -74,6 +74,7 @@ export async function generateBilledMeetArtifact(
   };
   const maxOutputTokens = Math.min(8192, allowance.maxOutputTokens ?? 8192);
   let mayHaveIncurredCost = false;
+  let checkingDispatch = false;
   const generate = async () => {
     const providerOptions =
       credential?.providerOptions ?? (await meetingProviderTransport());
@@ -85,6 +86,11 @@ export async function generateBilledMeetArtifact(
         ? { notesModel: { name: notesModel.providerModelId, pricing } }
         : {}),
     };
+    if (hooks?.beforeProvider) {
+      checkingDispatch = true;
+      await hooks.beforeProvider();
+      checkingDispatch = false;
+    }
     try {
       return await ('audioSegments' in input
         ? geminiSttProvider.transcribeBatch(
@@ -188,22 +194,6 @@ export async function generateBilledMeetArtifact(
     }
     throw error;
   });
-  if (hooks?.beforeProvider) {
-    try {
-      await hooks.beforeProvider();
-    } catch (error) {
-      await settleAiStudioRun({
-        runId: run.runId,
-        status: 'failed',
-        actualCredits: 0,
-        errorClass: 'dispatch_refused',
-        metadata: { ...metadata, usage_source: 'unavailable' },
-      }).catch(() => {
-        console.warn('Meeting AI run settlement pending', { runId: run.runId });
-      });
-      throw error;
-    }
-  }
   const started = Date.now();
   let measured: Awaited<ReturnType<typeof generateMeetArtifact>> | undefined;
   try {
@@ -215,7 +205,7 @@ export async function generateBilledMeetArtifact(
         runId: run.runId,
         status: 'failed',
         actualCredits: mayHaveIncurredCost ? reservedCredits : 0,
-        errorClass: 'provider_failed',
+        errorClass: checkingDispatch ? 'dispatch_refused' : 'provider_failed',
         metadata: {
           ...metadata,
           usage_source: mayHaveIncurredCost

@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { closeBudgetPublications } from './room-provider-cleanup';
+import { releaseParticipant } from './room';
 import {
   admitOrHold,
   createMeetRoomSnapshot,
@@ -120,6 +122,47 @@ describe('meeting transcript all-participant fence', () => {
       meetTranscriptFence({ ...retained, tracks: {} }, meetingId, connected)
         .ready
     ).toBe(true);
+  });
+
+  it('waits for provider confirmation after the room drops its audio publication', async () => {
+    const state = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    const track = { kind: 'audio', mid: '0', sessionId, userId: guest };
+    let removed = releaseParticipant(
+      {
+        ...state,
+        tracks: { retained: track },
+        budget: {
+          expiresAt: 120_000,
+          accountedAt: 1000,
+          participantMilliseconds: 0,
+          maxPublishers: 8,
+          maxViewers: 96,
+        },
+      },
+      guest,
+      'room'
+    ).state;
+    const connected = new Set([host]);
+    const ready = () =>
+      meetTranscriptFence(removed, meetingId, connected).ready;
+    expect(removed.tracks).toEqual({});
+    expect(ready()).toBe(false);
+    await expect(
+      closeBudgetPublications(
+        removed,
+        vi.fn().mockRejectedValue(new Error('temporary'))
+      )
+    ).rejects.toThrow();
+    expect(ready()).toBe(false);
+    removed = await closeBudgetPublications(
+      removed,
+      vi.fn().mockResolvedValue({ tracks: [{ mid: '0' }] })
+    );
+    expect(ready()).toBe(true);
   });
 
   it('pauses for everyone when one participant declines', () => {

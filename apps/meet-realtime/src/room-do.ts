@@ -153,7 +153,7 @@ export class MeetRoomDurableObject implements DurableObject {
       }
       if (!fromAlarm) await this.scheduleMediaCleanup();
       this.presence.restore(this.snapshot);
-      this.roomTranscript.refresh();
+      this.snapshot = this.roomTranscript.refresh();
       this.delivery.resyncRestoredSockets();
       if (restored?.closedPublications.length)
         this.broadcast(restored.closedPublications);
@@ -164,7 +164,7 @@ export class MeetRoomDurableObject implements DurableObject {
   private persist() {
     if (this.snapshot.usage) this.snapshot.usage.storageWrites++;
     this.snapshotStored = true;
-    this.roomTranscript.refresh();
+    this.snapshot = this.roomTranscript.refresh();
     const snapshot = (this.snapshot = emitEndedSameRoomAudioTelemetry(
       this.shares.flush(selfOutbox.settle(this.snapshot))
     ));
@@ -593,10 +593,10 @@ export class MeetRoomDurableObject implements DurableObject {
     this.snapshot = this.connectionState(socket, token);
     await this.persist();
     await this.scheduleEmptyRoom();
+    await this.scheduleMediaCleanup();
     this.broadcast(outcome.broadcast);
     this.delivery.sendToManagers(outcome.toManagers);
   }
-
   private scheduleSweep(deadline = Date.now() + PRESENCE_SWEEP_MS) {
     return armRoomAlarm(this.state.storage, deadline, Date.now());
   }

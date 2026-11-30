@@ -1,3 +1,4 @@
+import { queueRoomPublicationCleanup } from './room-cleanup';
 import type {
   MeetRealtimeClientMessage,
   MeetRealtimeSfuClientMessage,
@@ -189,7 +190,12 @@ export function applySfuCommand(
         .length > 6
     )
       return denied(state, 'media_track_limit_reached', message.requestId);
-    const next = { ...state, tracks, retiredTracks: retired };
+    const next = queueRoomPublicationCleanup(
+      { ...state, tracks, retiredTracks: retired },
+      broadcast.flatMap((message) =>
+        message.type === 'track.closed' ? message.tracks : []
+      )
+    );
 
     return outcome(next, {
       broadcast: [

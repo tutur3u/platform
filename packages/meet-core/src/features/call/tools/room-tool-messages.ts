@@ -26,11 +26,9 @@ function handleMeetToolMessage(
     'sendLiveQa' | 'sendSharedTool'
   >
 ) {
-  if (
-    message.type === 'transcript.capture.invalidated' ||
-    message.type === 'room.ended'
-  )
-    invalidateRoomCapture(meetingId);
+  if (message.type === 'transcript.capture.invalidated')
+    invalidateRoomCapture(meetingId, message.revision);
+  if (message.type === 'room.ended') invalidateRoomCapture(meetingId);
   if (message.type === 'quizArena.changed')
     setArenaAnnouncement(meetingId, message.active, message.teamId);
   if (

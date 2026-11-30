@@ -1,5 +1,6 @@
 'use client';
 
+import { stampRoomCaptureResponse } from './room-capture-grant';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type MeetTranscriptConsent,
@@ -66,7 +67,13 @@ export function useTranscriptConsent(
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: transcriptConsentKey(meetingId),
-    queryFn: () => readMeetTranscriptConsent(meetingId),
+    queryFn: async () => {
+      const requestedAt = performance.now();
+      return stampRoomCaptureResponse(
+        await readMeetTranscriptConsent(meetingId),
+        requestedAt
+      );
+    },
     enabled,
     refetchInterval: (current) => {
       const data = current.state.data;

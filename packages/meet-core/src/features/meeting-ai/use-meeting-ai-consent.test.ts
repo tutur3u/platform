@@ -77,7 +77,9 @@ beforeEach(() => {
 const grant = () => ({
   sessionId: 'session',
   participantIds: ['device'],
-  expiresAt: Date.now() + 90_000,
+  deadline: performance.now() + 90_000,
+  revision: 1,
+  requestedAt: performance.now(),
 });
 const source = {
   stream: {} as MediaStream,
@@ -111,7 +113,7 @@ it('keeps audio on the device while someone has not allowed the transcript', asy
   hook.rerender();
   expect(mocks.updateTaps).toHaveBeenLastCalledWith(
     [source],
-    captureGrant.expiresAt
+    expect.any(Number)
   );
   await act(async () => {
     mocks.onChunk?.(new Blob(['allowed']), 11);
@@ -244,7 +246,7 @@ it('discards buffered audio and disconnects taps as soon as the room invalidates
   await act(() => hook.result.current.start());
   expect(mocks.updateTaps).toHaveBeenLastCalledWith(
     [source],
-    captureGrant.expiresAt
+    expect.any(Number)
   );
   await act(async () => {
     mocks.onChunk?.(new Blob(['buffered']), 0);

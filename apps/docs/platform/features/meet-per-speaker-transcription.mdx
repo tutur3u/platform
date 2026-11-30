@@ -463,11 +463,12 @@ Meet defaults to per-speaker capture in eligible workspaces. A host can
 choose room capture before starting a session. The session locks its mode
 until it ends. Room capture requires Allow from every participant with a current
 connection lease before it starts. A disconnected audio publication holds the
-room fence until the media path retires it. The browser only attaches taps for
-sources on its short-lived server grant and discards worklet and upload buffers
-when that grant closes.
+room fence until the SFU confirms retirement. Browser taps require a fresh
+session and revision grant with a deadline measured from request start. The
+worklet drops buffered samples on expiry or a hard stop signal. The upload
+path verifies consent again immediately before dispatch to the provider.
 
-A host can see the names of connected participants who still need to
+The creator and room admins authorized by the room grant list can see the names of connected participants who still need to
 decide, and can nudge each person at most once per minute. Starting a
 per-speaker session lets each consenting participant contribute immediately.
 Meeting notes use the merged consented transcript and indicate partial

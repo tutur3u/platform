@@ -141,12 +141,14 @@ async function transcribeLegacyChunk(
     throw new MeetAiError(409, 'Transcription has ended');
   // Everyone present and every attributed source must currently allow the
   // transcript before any limiter, credit, row or provider work.
-  await requireMeetTranscriptFence({
-    meetingId,
-    actorId: user.id,
-    sessionId,
-    sourceAccountIds: parts.map((part) => part.speakerAccountId),
-  });
+  const requireCurrentConsent = () =>
+    requireMeetTranscriptFence({
+      meetingId,
+      actorId: user.id,
+      sessionId,
+      sourceAccountIds: parts.map((part) => part.speakerAccountId),
+    });
+  await requireCurrentConsent();
   // Per-user, per-meeting and per-workspace volume limits, charged in
   // server-computed audio seconds before any credit check, chunk row or
   // provider call. Fails closed (503) when the limiter cannot decide.
@@ -246,7 +248,8 @@ async function transcribeLegacyChunk(
         ? { audioSegments: parts.map((part) => part.bytes), hints }
         : { audio: parts[0]!.bytes, hints },
       { userId: user.id, meetingId, attemptId: inserted.data.attempt_id ?? id },
-      admission
+      admission,
+      { beforeProvider: requireCurrentConsent }
     );
     const segments = batched
       ? parts.map((part, index) => ({

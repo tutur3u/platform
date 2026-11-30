@@ -1,3 +1,4 @@
+import { queueRoomPublicationCleanup } from './room-cleanup';
 import { isMeetExternalParticipant } from './room-display-name';
 import {
   type AttendanceInterval,
@@ -363,7 +364,7 @@ export function releaseParticipant(
   const closed = Object.values(state.tracks).filter(
     (track) => track.userId === userId
   );
-  return outcome(next, {
+  return outcome(queueRoomPublicationCleanup(next, closed), {
     broadcast: [
       ...[...new Set(closed.map((track) => track.sessionId))].map(
         (sessionId) => ({

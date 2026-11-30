@@ -102,9 +102,13 @@ export class MeetAudioCapture {
     await context.resume();
     this.origin = context.currentTime;
   }
-  update(inputs: MeetAudioSource[], expiresAt: number) {
+  update(inputs: MeetAudioSource[], remainingMs: number) {
     const context = this.context;
     if (!context || !this.silent || this.stopping) return;
+    const expiresFrame = Math.floor(
+      (context.currentTime + Math.max(0, Math.min(8_000, remainingMs)) / 1000) *
+        context.sampleRate
+    );
     const tracks = inputs.flatMap((input) =>
       input.stream
         .getAudioTracks()
@@ -122,7 +126,7 @@ export class MeetAudioCapture {
       ]);
       const existing = this.sources.get(track.id);
       if (existing?.identity === identity) {
-        existing.node.port.postMessage({ expiresAt });
+        existing.node.port.postMessage({ expiresFrame });
         continue;
       }
       this.removeSource(track.id, true);
@@ -130,7 +134,7 @@ export class MeetAudioCapture {
       const node = new AudioWorkletNode(context, 'meet-audio', {
         channelCount: 1,
         channelCountMode: 'explicit',
-        processorOptions: { expiresAt },
+        processorOptions: { expiresFrame },
       });
       this.nodes.add(node);
       let elapsed = Math.max(0, context.currentTime - this.origin);

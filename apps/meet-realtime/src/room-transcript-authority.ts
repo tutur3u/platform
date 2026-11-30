@@ -58,9 +58,22 @@ export function createRoomTranscriptAuthority(
       grant && active
         ? JSON.stringify([active.sessionId, ...grant.participantIds.sort()])
         : undefined;
-    if (signature === next) return;
+    if (signature === next) return room;
     signature = next;
-    delivery.broadcast([{ type: 'transcript.capture.invalidated' }]);
+    const revision = Math.max(
+      now,
+      (room.transcriptConsent?.captureRevision ?? 0) + 1
+    );
+    delivery.broadcast([{ type: 'transcript.capture.invalidated', revision }]);
+    return room.transcriptConsent
+      ? {
+          ...room,
+          transcriptConsent: {
+            ...room.transcriptConsent,
+            captureRevision: revision,
+          },
+        }
+      : room;
   }
   return { connections, refresh };
 }
