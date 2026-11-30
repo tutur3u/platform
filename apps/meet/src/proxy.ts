@@ -45,6 +45,7 @@ import {
   pendingMeetInvite,
   rememberMeetInvite,
 } from './features/call/lib/invite-continuation';
+import { guestAdmissionProxyPolicies } from './lib/guest-admission-proxy-policies';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 import {
   isLegacyMeetAiApi,
@@ -316,6 +317,7 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
     const guardResponse = await guardApiProxyRequest(req, {
       prefixBase: 'proxy:meet:api',
+      additionalRoutePolicies: guestAdmissionProxyPolicies,
       maxPayloadBytes,
       rateLimitBeforeBody: isMeetAiChunksUpload,
       // The web app session is the shared-origin platform session.

@@ -1683,6 +1683,13 @@ event-scoped proof separately from eligibility for automatic admission.
 Restricted and hard-blocked guests remain refused. Signed-in participants and
 ordinary verified guests retain the room's existing automatic admission rules.
 
+Meet’s API proxy assigns guest admission, browser-check issuance, and
+browser-check verification their own POST budgets. Before a browser has a
+verified session, each route allows 100 requests per minute, 400 per hour,
+and 1,200 per day per source IP across meetings. The proof, risk and room
+checks inside each route also apply. For a two-step flow that posts twice to
+guest admission, stagger retries to stay within the shared join budget.
+
 The event allows 150 new guest sessions per network per room every ten minutes
 by default (`MEET_EVENT_GUEST_JOIN_LIMIT`).
 Turnstile or jigsaw submissions, work-ticket issuance, and work verification

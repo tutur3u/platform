@@ -1,3 +1,4 @@
+import type { GuardOptions } from '@tuturuuu/utils/api-proxy-guard';
 import { resolveMeetGuestRateLimitActor } from '@tuturuuu/meet-core/features/call/lib/guest-rate-limit-actor';
 import { encodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { NextRequest, NextResponse } from 'next/server';
@@ -670,5 +671,80 @@ describe('per-speaker outbox delivery admission', () => {
     expect(response.status).toBe(401);
     expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
     expect(mocks.guardApiProxyRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('Meet guest admission proxy budgets', () => {
+  it('admits a 70-guest NAT burst and retains the anonymous pool for other routes', async () => {
+    const counts = new Map<string, number>();
+    const origin = 'https://meet.tuturuuu.com';
+    const guestPath = '/api/meet-call/workshop-room/guest';
+    const request = (path: string, method = 'POST') =>
+      new NextRequest(`${origin}${path}`, {
+        method,
+        headers: { 'CF-Connecting-IP': '192.0.2.70' },
+      });
+
+    mocks.refreshAppSessionForRequest.mockResolvedValue(null);
+    mocks.guardApiProxyRequest.mockImplementation(
+      (req: NextRequest, options: GuardOptions) => {
+        const policy = options.additionalRoutePolicies?.find((entry) =>
+          entry.matches(req)
+        );
+        const read = req.method === 'GET';
+        const key = policy?.key ?? (read ? 'default-read' : 'default-write');
+        const limit =
+          policy?.rateLimits.mutate.find((entry) => entry.window === 'minute')
+            ?.limit ?? (read ? 60 : 30);
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        return Promise.resolve(
+          count > limit ? new NextResponse(null, { status: 429 }) : null
+        );
+      }
+    );
+    try {
+      const burst = await Promise.all(
+        Array.from({ length: 70 }, () => proxy(request(guestPath)))
+      );
+      expect(burst.map((response) => response.status)).toEqual(
+        Array(70).fill(200)
+      );
+      const remainder = await Promise.all(
+        Array.from({ length: 30 }, () => proxy(request(guestPath)))
+      );
+      expect(remainder.map((response) => response.status)).toEqual(
+        Array(30).fill(200)
+      );
+      expect((await proxy(request(guestPath))).status).toBe(429);
+
+      const proofPaths = ['/human-check', '/human-check/verify'];
+      for (const suffix of proofPaths) {
+        expect((await proxy(request(guestPath + suffix))).status).toBe(200);
+      }
+      expect((await proxy(request(guestPath, 'GET'))).status).toBe(200);
+      const ordinary = await Promise.all(
+        Array.from({ length: 30 }, () =>
+          proxy(request(guestPath + '/qa-session'))
+        )
+      );
+      expect(ordinary.map((response) => response.status)).toEqual(
+        Array(30).fill(200)
+      );
+      expect((await proxy(request(guestPath + '/qa-session'))).status).toBe(
+        429
+      );
+      expect(counts).toEqual(
+        new Map([
+          ['meet-guest-join', 101],
+          ['meet-guest-human-check', 1],
+          ['meet-guest-human-check-verify', 1],
+          ['default-read', 1],
+          ['default-write', 31],
+        ])
+      );
+    } finally {
+      mocks.guardApiProxyRequest.mockReset();
+    }
   });
 });
