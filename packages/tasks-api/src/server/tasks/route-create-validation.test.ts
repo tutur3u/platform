@@ -41,6 +41,10 @@ describe('workspace task creation validation', () => {
     ['a negative estimate', { name: 'Task', estimation_points: -1 }],
     ['an impossible start date', { name: 'Task', start_date: '2026-02-30' }],
     ['an unparseable end date', { name: 'Task', end_date: 'next friday' }],
+    [
+      'a year-zero start date',
+      { name: 'Task', start_date: '0000-01-01T00:00:00Z' },
+    ],
   ])('rejects %s with 400 before touching any table', async (_case, body) => {
     const response = await create(body);
 

@@ -243,6 +243,7 @@ describe('task PUT edit policy', () => {
   it.each([
     ['start_date', '2026-02-30'],
     ['end_date', 'next friday'],
+    ['end_date', '0000-01-01'],
   ])('rejects an invalid %s with 400', async (field, value) => {
     arrange({});
 

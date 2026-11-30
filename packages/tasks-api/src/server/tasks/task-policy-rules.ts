@@ -16,9 +16,11 @@ const isoDateTime = z.iso.datetime({ local: true, offset: true });
  * offset (stored values echoed back), or without an offset. Zod's ISO date
  * patterns check month lengths and leap years, so a date that does not exist,
  * such as `2026-02-30`, is refused in both forms even though `Date.parse`
- * rolls it over to March.
+ * rolls it over to March. Year `0000` is refused too: PostgreSQL has no year
+ * zero in its AD/BC calendar and rejects it as out of range.
  */
 export function isTaskDateInput(value: string) {
+  if (value.startsWith('0000-')) return false;
   return (
     isoCalendarDate.safeParse(value).success ||
     isoDateTime.safeParse(value).success

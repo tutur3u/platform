@@ -18,6 +18,7 @@ describe('task date input', () => {
     ['Dart microsecond UTC output', '2026-12-01T16:59:59.999999Z'],
     ['a stored value with a UTC offset', '2026-12-01T03:00:00+00:00'],
     ['a local offset', '2026-12-01T10:00:00+07:00'],
+    ['the first year PostgreSQL accepts', '0001-01-01'],
   ])('accepts %s', (_case, value) => {
     expect(isTaskDateInput(value)).toBe(true);
     expect(taskDateInputSchema.safeParse(value).success).toBe(true);
@@ -34,6 +35,9 @@ describe('task date input', () => {
     ['an out-of-range hour', '2026-12-01T25:00:00Z'],
     ['natural language', 'tomorrow'],
     ['an empty string', ''],
+    ['a year-zero calendar date', '0000-01-01'],
+    ['a year-zero date-time', '0000-06-15T10:00:00Z'],
+    ['a year-zero local date-time', '0000-12-31T23:59:59'],
   ])('rejects %s', (_case, value) => {
     expect(isTaskDateInput(value)).toBe(false);
     expect(taskDateInputSchema.safeParse(value).success).toBe(false);
