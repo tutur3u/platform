@@ -108,7 +108,9 @@ export async function POST(
       });
     };
     try {
-      return await meetCallRoomRoute(request, meetingId, true, run, { aiRefusals: true });
+      return await meetCallRoomRoute(request, meetingId, true, run, {
+        aiRefusals: true,
+      });
     } finally {
       timing.finish();
     }
