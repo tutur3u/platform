@@ -113,6 +113,21 @@ describe('parseSettingsPayload', () => {
     ['a session cookie', 'upskii.session_token=abc'],
     ['an assignment', 'api_key=abcdefgh12345'],
     ['high-entropy key material', 'Zx9' + 'aB3cD4eF5gH6iJ7kL8mN9oP0qR1sT2u'],
+    ['a certificate', '-----BEGIN CERTIFICATE-----'],
+    ['an OpenSSH key', '-----BEGIN OPENSSH PRIVATE KEY-----'],
+    ['a JWT without a signature', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIx'],
+    ['an unlabelled sk- key', 'sk-ant-api03-' + 'x7Kq-2mPz_9vR4'],
+    ['32 hex characters', 'a3f9c2e1b7d84f6a' + '9e0c1d2b3a4f5e6d'],
+    ['64 hex characters', '0123456789abcdef'.repeat(4)],
+    ['a base64 value', 'dGhpcyBpcyBhIHNlY3Jl' + 'dCB2YWx1ZSBmb3IgdGVzdA=='],
+    ['a base64url value', 'q3Zp8_wL-1nTk2Rx' + 'Vb7Jc0yHm4Ds9Ga6'],
+    ['a lower-case base32 value', 'k4tz9q2m7x1p8w3n' + '6v5b0c2r9d4f7g1h'],
+    [
+      'key material next to a UUID',
+      '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f/' +
+        'q3Zp8wL1nTk2RxVb' +
+        '7Jc0yHm4Ds9Ga6Ue',
+    ],
   ] as const;
 
   it.each(secrets)(
@@ -140,8 +155,57 @@ describe('parseSettingsPayload', () => {
     ).toThrow(/looks like a credential/u);
   });
 
+  it('never echoes an unrecognised key name, only a count', () => {
+    const key = 'operatorPrivateNote';
+    const attempt = () =>
+      parseSettingsPayload(
+        { hideVersionBadge: true, [key]: 'x', otherNote: 'y' },
+        'payload',
+        'display'
+      );
+    expect(attempt).toThrow(/2 unknown keys/u);
+    try {
+      attempt();
+    } catch (error) {
+      const message = String((error as Error).message);
+      expect(message).not.toContain(key);
+      expect(message).not.toContain('otherNote');
+    }
+  });
+
+  it('never echoes the name of an invalid field or section', () => {
+    try {
+      parseSettingsPayload({ tone: 'warm' }, 'payload', 'tutor');
+      expect.unreachable();
+    } catch (error) {
+      const message = String((error as Error).message);
+      expect(message).toContain('3 invalid or missing fields');
+      expect(message).not.toMatch(/responseLanguage|hintLevel/u);
+    }
+    try {
+      parseSettingsPayload({ a: 1 }, 'payload', 'operator-note-x');
+      expect.unreachable();
+    } catch (error) {
+      expect(String((error as Error).message)).not.toContain('operator-note-x');
+    }
+  });
+
+  it('refuses free text beyond its length cap', () => {
+    expect(() =>
+      parseSettingsPayload(
+        { section: 'about', headline: 'a '.repeat(101) },
+        'payload',
+        'profile'
+      )
+    ).toThrow(/1 invalid or missing field\b/u);
+  });
+
   it('keeps ordinary prose, slugs and identifiers', () => {
     for (const bio of [
+      'courses/2024/math/grade10/lesson12/intro',
+      'lesson-plan-week-12-unit-3-fractions-and-decimals',
+      'introduction-to-quadratic-equations-2024',
+      'Lớp 10A1 học kỳ 2 năm học 2025-2026, chương trình chuẩn',
       'Teaching physics-and-chemistry-for-grade-ten-students-in-hanoi',
       'Visit https://example.com/teachers/some-long-path-name-with-words',
       '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f',

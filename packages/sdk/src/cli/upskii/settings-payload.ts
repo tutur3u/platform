@@ -165,8 +165,9 @@ export function isUpdatableSettingsSection(
 
 /** Credential shapes refused in any settings value. */
 const secretPatterns = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/u,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./u,
+  /-----BEGIN [A-Z0-9 ]+-----/u,
+  /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/u,
+  /\bsk-[A-Za-z0-9_-]{12,}/u,
   /\b(?:sk|pk|rk)[-_](?:live|test|proj|ant)?[-_]?[A-Za-z0-9]{16,}/u,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/u,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/u,
@@ -176,6 +177,7 @@ const secretPatterns = [
   /\bbearer\s+[A-Za-z0-9._~+/-]{16,}/iu,
   /session_token=/iu,
   /\b(?:api[_-]?key|secret|password|token)\s*[:=]\s*\S{8,}/iu,
+  /(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}(?![0-9A-Fa-f])/u,
 ];
 
 /** A long unbroken run mixing upper case, lower case and digits. */
@@ -191,10 +193,40 @@ function looksLikeKeyMaterial(value: string) {
     );
 }
 
+function characterClass(char: string) {
+  if (char >= '0' && char <= '9') return 0;
+  return char === char.toLowerCase() ? 1 : 2;
+}
+
+/**
+ * Base64, base64url or base32 encoded key material of 32 or more characters.
+ * Random encodings switch between lower case, upper case and digits on most
+ * characters, while words, slugs and paths switch only at word boundaries.
+ */
+function looksLikeEncodedToken(value: string) {
+  // UUIDs are identifiers, not key material.
+  const withoutUuids = value.replace(
+    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu,
+    ' '
+  );
+  return withoutUuids.split(/[^A-Za-z0-9+/=_-]+/u).some((run) => {
+    if (run.length < 32) return false;
+    const alnum = run.replace(/[^A-Za-z0-9]/gu, '');
+    if (alnum.length < 28 || !/\d/u.test(alnum) || !/[A-Za-z]/u.test(alnum))
+      return false;
+    let switches = 0;
+    for (let index = 1; index < alnum.length; index += 1)
+      if (characterClass(alnum[index]!) !== characterClass(alnum[index - 1]!))
+        switches += 1;
+    return switches / (alnum.length - 1) >= 0.3;
+  });
+}
+
 export function looksLikeSecret(value: string) {
   return (
     secretPatterns.some((pattern) => pattern.test(value)) ||
-    looksLikeKeyMaterial(value)
+    looksLikeKeyMaterial(value) ||
+    looksLikeEncodedToken(value)
   );
 }
 
@@ -234,7 +266,7 @@ export function parseSettingsPayload(
   if (!isUpdatableSettingsSection(section))
     refuse(
       'SETTINGS_SECTION_NOT_UPDATABLE',
-      `Settings section "${section}" has no update endpoint. Use one of: ${Object.keys(settingsSectionSchemas).join(', ')}.`
+      `That settings section has no update endpoint. Use one of: ${Object.keys(settingsSectionSchemas).join(', ')}.`
     );
   const plain =
     input !== null &&
@@ -261,20 +293,23 @@ export function parseSettingsPayload(
       input
     );
   if (!parsed.success) {
-    const fields = [
-      ...new Set(
-        parsed.error.issues.flatMap((issue) =>
-          issue.code === 'unrecognized_keys'
-            ? issue.keys
-            : issue.path.length
-              ? [issue.path.join('.')]
-              : []
-        )
-      ),
-    ].filter((field) => /^[A-Za-z0-9_.-]{1,64}$/u.test(field));
+    // Key names are untrusted input as well: report counts only.
+    let unknownKeys = 0;
+    let invalidFields = 0;
+    for (const issue of parsed.error.issues)
+      if (issue.code === 'unrecognized_keys') unknownKeys += issue.keys.length;
+      else invalidFields += 1;
+    const counts = [
+      unknownKeys
+        ? `${unknownKeys} unknown key${unknownKeys === 1 ? '' : 's'}`
+        : '',
+      invalidFields
+        ? `${invalidFields} invalid or missing field${invalidFields === 1 ? '' : 's'}`
+        : '',
+    ].filter(Boolean);
     refuse(
       'INVALID_JSON_PAYLOAD',
-      `${source} does not match the "${section}" settings schema${fields.length ? ` (check: ${fields.join(', ')})` : ''}.`
+      `${source} does not match the "${section}" settings schema${counts.length ? ` (${counts.join(', ')})` : ''}.`
     );
   }
   return parsed.data as Record<string, unknown>;
