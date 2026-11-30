@@ -4,6 +4,8 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 
+const STAFF_AUTH_TIMEOUT_MS = 1000;
+
 /**
  * Kill switch and durable stop fence for room-synced same-room audio groups.
  * Stays off unless the Worker var is the exact string `true` on both the
@@ -31,16 +33,34 @@ export async function isVerifiedMeetStaffUser(
   emailHint?: string | null
 ): Promise<boolean> {
   if (!userId || !isExactTuturuuuDotComEmail(emailHint)) return false;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+      controller.abort();
+    }, STAFF_AUTH_TIMEOUT_MS);
+  });
   try {
-    const admin = await createAdminClient({ noCookie: true });
-    const { data, error } = await admin.auth.admin.getUserById(userId);
+    const admin = await createAdminClient({
+      noCookie: true,
+      fetch: (input, init) =>
+        fetch(input, { ...init, signal: controller.signal }),
+    });
+    const result = await Promise.race([
+      admin.auth.admin.getUserById(userId),
+      deadline,
+    ]);
     return (
-      !error &&
-      data.user?.id === userId &&
-      isVerifiedTuturuuuStaffSession(data.user)
+      result !== null &&
+      !result.error &&
+      result.data.user?.id === userId &&
+      isVerifiedTuturuuuStaffSession(result.data.user)
     );
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

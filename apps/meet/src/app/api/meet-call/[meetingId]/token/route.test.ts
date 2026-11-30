@@ -17,6 +17,14 @@ vi.mock('@tuturuuu/utils/meet-classroom-policy', async (importOriginal) => ({
   >()),
   getMeetRoomCapacityLimits: mocks.capacity,
 }));
+vi.mock('@tuturuuu/meet-core/features/workspace-settings/server', () => ({
+  readWorkspaceMeetSettings: async () => ({
+    roomDefaults: {},
+    roomMiraEnabled: true,
+    revision: 0,
+    updatedAt: null,
+  }),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/constants', () => ({
   LOCALE_COOKIE_NAME: 'NEXT_LOCALE',
@@ -163,12 +171,10 @@ it('preserves the Vietnamese fallback locale during refresh', async () => {
 it.each([false, true])(
   'reports a retryable outage without granting a device session (timeout: %s)',
   async (timeout) => {
-    vi.stubGlobal(
-      'fetch',
-      timeout
-        ? vi.fn().mockRejectedValue(new DOMException('timeout', 'TimeoutError'))
-        : vi.fn().mockResolvedValue(new Response('blocked', { status: 403 }))
-    );
+    const fetchDeviceCheck = timeout
+      ? vi.fn().mockRejectedValue(new DOMException('timeout', 'TimeoutError'))
+      : vi.fn().mockResolvedValue(new Response('blocked', { status: 403 }));
+    vi.stubGlobal('fetch', fetchDeviceCheck);
     const req = new Request(
       `https://meet.tuturuuu.com/api/meet-call/${id}/token`,
       {
@@ -181,6 +187,10 @@ it.each([false, true])(
       }
     );
     const response = await POST(req, context);
+    expect(fetchDeviceCheck).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ pathname: '/room-device' }),
+      expect.objectContaining({ method: 'POST' })
+    );
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('2');
     expect(await response.json()).toEqual({

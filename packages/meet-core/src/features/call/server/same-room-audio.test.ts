@@ -23,6 +23,7 @@ import {
 } from './same-room-audio';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
@@ -66,6 +67,22 @@ describe('same-room audio server flags and staff gate', () => {
       expect(mocks.getUserById).not.toHaveBeenCalled();
     }
   );
+
+  it('denies staff access after one second when Auth does not respond', async () => {
+    vi.useFakeTimers();
+    mocks.getUserById.mockImplementation(() => new Promise(() => {}));
+    const onResult = vi.fn();
+
+    void isVerifiedMeetStaffUser('user-staff', 'staff@tuturuuu.com').then(
+      onResult
+    );
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mocks.getUserById).toHaveBeenCalledExactlyOnceWith('user-staff');
+    expect(onResult).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(false);
+  });
 
   it('enforces kill switch first, then verified @tuturuuu.com staff session during trial', async () => {
     vi.stubEnv('MEET_SAME_ROOM_AUDIO_ENABLED', 'false');
