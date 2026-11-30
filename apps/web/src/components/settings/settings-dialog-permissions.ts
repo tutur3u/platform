@@ -16,7 +16,7 @@ export type WorkspaceSettingsPermissions = WorkspacePermissionsSummary;
 
 export type SettingsDialogAvailability = {
   allowWorkspaceBasicsEdit: boolean;
-  /** The workspace's own permission; the root override does not apply. */
+  /** The workspace's own admin-only provider-key capability. */
   canAccessAiProviderKeys: boolean;
   canAccessApiKeys: boolean;
   canAccessDomains: boolean;
@@ -100,7 +100,7 @@ export function getSettingsDialogAvailability({
       (Boolean(workspace?.personal) || canManageWorkspaceSettings),
     canAccessAiProviderKeys:
       !workspace?.deleted &&
-      (workspacePermissions?.manage_workspace_secrets ?? false),
+      workspacePermissions?.can_manage_ai_provider_keys === true,
     canAccessApiKeys,
     // The retired pages also refused deleted workspaces.
     canAccessDomains:

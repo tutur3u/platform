@@ -26,6 +26,7 @@ import {
 interface SettingsDialogContentProps {
   activeTab: string;
   allowWorkspaceBasicsEdit: boolean;
+  canAccessAiProviderKeys: boolean;
   canManageVersionBadge: boolean;
   canManageWorkspaceMembers: boolean;
   canManageWorkspaceRoles: boolean;
@@ -42,6 +43,7 @@ interface SettingsDialogContentProps {
 export function SettingsDialogContent({
   activeTab,
   allowWorkspaceBasicsEdit,
+  canAccessAiProviderKeys,
   canManageVersionBadge,
   canManageWorkspaceMembers,
   canManageWorkspaceRoles,
@@ -143,14 +145,15 @@ export function SettingsDialogContent({
           <WorkspaceBillingSettings wsId={wsId} />
         </div>
       )}
-      {wsId && (
-        <SettingsDialogNativeRoutePanels
-          activeTab={activeTab}
-          currentUserEmail={user?.email ?? null}
-          setActiveTab={setActiveTab}
-          wsId={wsId}
-        />
-      )}
+      {wsId &&
+        (activeTab !== 'ai_provider_keys' || canAccessAiProviderKeys) && (
+          <SettingsDialogNativeRoutePanels
+            activeTab={activeTab}
+            currentUserEmail={user?.email ?? null}
+            setActiveTab={setActiveTab}
+            wsId={wsId}
+          />
+        )}
     </>
   );
 }

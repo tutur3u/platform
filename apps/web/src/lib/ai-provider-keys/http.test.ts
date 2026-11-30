@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   binding: null as null | Record<string, ReturnType<typeof vi.fn>>,
   canManage: true,
+  isWorkspaceAdmin: true,
   rpc: vi.fn(),
   webBinding: undefined as unknown,
 }));
@@ -23,6 +24,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: async () => ({
     containsPermission: (name: string) =>
       name === 'manage_workspace_secrets' && mocks.canManage,
+    isWorkspaceAdmin: mocks.isWorkspaceAdmin,
     wsId: 'ws-1',
   }),
 }));
@@ -59,8 +61,23 @@ function request(method: string, body?: unknown) {
   );
 }
 
+const actions = {
+  list: () => request('GET'),
+  revoke: () => request('DELETE'),
+  save: () => request('PUT', { apiKey: KEY, provider: 'openai' }),
+  settings: () =>
+    request('PATCH', {
+      enabledGroups: ['meet'],
+      allowPlatformFallback: false,
+    }),
+  test: () => request('POST'),
+};
+
+const params = { params: { provider: 'openai', wsId: 'ws-1' } };
+
 beforeEach(() => {
   mocks.canManage = true;
+  mocks.isWorkspaceAdmin = true;
   mocks.webBinding = undefined;
   mocks.rpc.mockReset().mockResolvedValue({ data: [], error: null });
   mocks.binding = {
@@ -70,7 +87,7 @@ beforeEach(() => {
       last4: '1234',
       status: 'ok',
     })),
-    testAiProviderKey: vi.fn(),
+    testAiProviderKey: vi.fn(async () => ({ latencyMs: 3, status: 'ok' })),
   };
   process.env.AI_BYOK_ENABLED = 'true';
 });
@@ -113,6 +130,100 @@ describe('ai provider keys route', () => {
     expect(response.status).toBe(403);
     expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
   });
+
+  it.each(['list', 'save', 'settings', 'test', 'revoke'] as const)(
+    'denies %s to a non-admin with manage_workspace_secrets',
+    async (action) => {
+      mocks.isWorkspaceAdmin = false;
+      const response = await aiProviderKeysRoute(action)(
+        actions[action](),
+        params
+      );
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        error: 'ai_provider_keys_forbidden',
+      });
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      for (const method of Object.values(mocks.binding ?? {})) {
+        expect(method).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it.each([
+    ['list', 200],
+    ['save', 201],
+    ['settings', 200],
+    ['test', 200],
+    ['revoke', 200],
+  ] as const)('allows %s for a workspace admin', async (action, status) => {
+    if (action === 'settings')
+      mocks.rpc.mockResolvedValueOnce({ data: true, error: null });
+    const response = await aiProviderKeysRoute(action)(
+      actions[action](),
+      params
+    );
+    expect(response.status).toBe(status);
+  });
+
+  it.each(['PGRST202', 'PGRST205', '42P01', '42883'])(
+    'returns an unavailable list when the database reports %s',
+    async (code) => {
+      process.env.AI_BYOK_ENABLED = 'false';
+      mocks.rpc.mockResolvedValueOnce({ data: null, error: { code } });
+      const response = await aiProviderKeysRoute('list')(
+        actions.list(),
+        params
+      );
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        available: false,
+        events: [],
+        keys: [],
+      });
+    }
+  );
+
+  it('surfaces a real list database failure alongside an absent RPC', async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } })
+      .mockResolvedValueOnce({ data: null, error: { code: '57014' } });
+    const response = await aiProviderKeysRoute('list')(actions.list(), params);
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: 'ai_provider_keys_unavailable',
+    });
+  });
+
+  it.each([
+    ['save', 'saveAiProviderKey'],
+    ['test', 'testAiProviderKey'],
+    ['revoke', 'revokeAiProviderKey'],
+    ['settings', null],
+  ] as const)(
+    'makes %s retryable during the app-first rollout',
+    async (action, workerMethod) => {
+      if (workerMethod)
+        mocks.binding?.[workerMethod]?.mockResolvedValueOnce({
+          status: 'unavailable',
+        });
+      else
+        mocks.rpc.mockResolvedValueOnce({
+          data: null,
+          error: { code: 'PGRST205' },
+        });
+
+      const response = await aiProviderKeysRoute(action)(
+        actions[action](),
+        params
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe('30');
+      await expect(response.json()).resolves.toEqual({
+        error: 'byok_unavailable',
+      });
+    }
+  );
 
   it('hands the key to the secrets Worker and answers with last4 only', async () => {
     const response = await aiProviderKeysRoute('save')(

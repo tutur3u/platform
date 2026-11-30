@@ -140,6 +140,7 @@ export function SettingsDialog({
       <SettingsDialogContent
         activeTab={activeTab}
         allowWorkspaceBasicsEdit={availability.allowWorkspaceBasicsEdit}
+        canAccessAiProviderKeys={availability.canAccessAiProviderKeys}
         canManageVersionBadge={canManageVersionBadge}
         canManageWorkspaceMembers={availability.canManageWorkspaceMembers}
         canManageWorkspaceRoles={availability.canManageWorkspaceRoles}

@@ -504,6 +504,8 @@ export async function getGuestGroup({ groupId }: { groupId: string }) {
 
 export interface PermissionsResult {
   membershipType: WorkspaceMemberType;
+  /** The workspace creator or a member with an explicit admin role grant. */
+  isWorkspaceAdmin?: boolean;
   permissions: PermissionId[];
   wsId: string;
   containsPermission(permission: PermissionId): boolean;
@@ -704,15 +706,13 @@ async function getPermissionsImpl({
     permissions,
   });
 
-  const withoutPermission = (permission: PermissionId) =>
-    !containsPermission(permission);
-
   return {
     membershipType,
+    isWorkspaceAdmin: isCreator || roleGranted.includes('admin'),
     permissions,
     wsId: resolvedWorkspaceId,
     containsPermission,
-    withoutPermission,
+    withoutPermission: (permission) => !containsPermission(permission),
   };
 }
 

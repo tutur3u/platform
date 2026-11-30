@@ -25,7 +25,7 @@ the encrypted workspace secrets system:
 | Scope | Every AI feature that routes through `@tuturuuu/ai/routing`: Mira chat (`mira` group), Meet transcripts, notes, room and private Mira (`meet`), AI chat (`chat`), and AI tools such as drafting, labels and embeddings (`tools`). |
 | Order | The payer workspace's own key, when it is active and enabled for the feature's group, then the platform's managed key, then the deployment's environment key while the provider is unmanaged. With none, the request is refused with a fix-it action. |
 | Default | No workspace key. A new key serves all four groups and allows platform fallback. |
-| Who | Holders of the workspace's own `manage_workspace_secrets` permission (owners and admins by default), in **Settings → Developer → AI provider keys**. |
+| Who | Workspace owners and members with an explicit workspace admin role grant, with `manage_workspace_secrets` in that workspace. The management API and **Settings → Developer → AI provider keys** use the same gate. |
 | Billing | A request served by a workspace key reserves and deducts no AI credits; it is metered for the BYOK request fee in [BYOK rates](/platform/ai/mira-managed-pricing). A request that falls back to platform keys pays credits. |
 | Failure | A 401 marks the key invalid. A 403 marks it invalid only when a fresh read-only check with the same key also fails. An invalid key falls back to platform keys only when the workspace allows it, and the refusal `provider_key_invalid` (fix: `fix_workspace_key`) is still returned so the owner sees it. |
 | Fallback | At most two candidates per request, only before any output, each attempt with its own idempotency suffix. |
@@ -63,7 +63,9 @@ save rate limit, removal while off).
   A single revision-checked transaction writes the ciphertext, active revision
   and audit event. Manual tests and automatic 403 checks share one probe per
   key revision and at most six probes per provider in an hour. Removal works
-  while BYOK is off.
+  while BYOK is off. During an app-first rollout, missing key-management
+  database objects surface as unavailable in settings. Writes return a
+  retryable 503 until the database objects are available.
 - **Trust boundary.** The workspace id in a broker request comes from the
   calling Worker, which has already authorized the actor. A compromised caller
   Worker could spend another workspace's key within its own feature groups.

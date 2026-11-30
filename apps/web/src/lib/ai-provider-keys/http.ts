@@ -14,11 +14,12 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { resolveWebAiProviderBroker } from '@/lib/web-identity-abuse-guard';
+import { canManageWorkspaceAiProviderKeys } from './authorization';
 
 /**
  * Workspace AI provider keys (BYOK) at /api/v1/workspaces/:wsId/ai-provider-keys.
- * Every action needs the workspace's own manage_workspace_secrets permission;
- * the root-workspace override for generic secrets does not apply. Keys are
+ * Every action needs workspace admin authority and the workspace's own
+ * manage_workspace_secrets permission. The root override does not apply. Keys are
  * accepted once on save and handed straight to the secrets Worker; no
  * response, log or database row here carries one.
  */
@@ -43,6 +44,30 @@ const settingsSchema = z.object({
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: NO_STORE });
+}
+
+function byokUnavailable() {
+  return NextResponse.json(
+    { error: 'byok_unavailable' },
+    { status: 503, headers: { ...NO_STORE, 'Retry-After': '30' } }
+  );
+}
+
+const MISSING_SCHEMA_CODES = new Set([
+  'PGRST202',
+  'PGRST205',
+  '42P01',
+  '42883',
+]);
+
+function isMissingSchema(error: unknown) {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    MISSING_SCHEMA_CODES.has(error.code)
+  );
 }
 
 export function isByokEnabled() {
@@ -85,7 +110,7 @@ interface EventRow {
 }
 
 async function listKeys(admin: TypedSupabaseClient, wsId: string) {
-  // Functions from migration 20261130125000; typed by name until the
+  // Workspace key functions are typed by name until the
   // generated database types include them.
   const rpc = admin.rpc.bind(admin) as unknown as (
     name: string,
@@ -98,8 +123,10 @@ async function listKeys(admin: TypedSupabaseClient, wsId: string) {
       p_ws_id: wsId,
     }),
   ]);
-  if (keys.error || events.error)
+  const errors = [keys.error, events.error].filter((error) => error != null);
+  if (errors.some((error) => !isMissingSchema(error)))
     throw new Error('ai_provider_keys_list_failed');
+  if (errors.length) return null;
   return {
     events: ((events.data as EventRow[] | null) ?? []).map((row) => ({
       action: row.action,
@@ -140,22 +167,25 @@ async function handle(
     wsId: params.wsId,
   });
   if (!permissions) return json({ error: 'workspace_forbidden' }, 403);
-  if (!permissions.containsPermission('manage_workspace_secrets')) {
+  if (!canManageWorkspaceAiProviderKeys(permissions)) {
     return json({ error: 'ai_provider_keys_forbidden' }, 403);
   }
   const wsId = permissions.wsId;
   const binding = adminBinding();
   const available = isByokEnabled() && binding !== null;
-  const admin = (await createAdminClient()) as TypedSupabaseClient;
 
   try {
     if (action === 'list') {
-      return json({ available, ...(await listKeys(admin, wsId)) });
+      const results = await listKeys(await createAdminClient(), wsId);
+      return json(
+        results
+          ? { available, ...results }
+          : { available: false, events: [], keys: [] }
+      );
     }
 
     if (action === 'save') {
-      if (!available || !binding)
-        return json({ error: 'byok_unavailable' }, 503);
+      if (!available || !binding) return byokUnavailable();
       const body = saveSchema.safeParse(await request.json().catch(() => null));
       if (!body.success) return json({ error: 'invalid_request' }, 400);
       const result = await binding.saveAiProviderKey({
@@ -177,7 +207,7 @@ async function handle(
       }
       if (result.status === 'invalid')
         return json({ error: 'invalid_request' }, 400);
-      return json({ error: 'byok_unavailable' }, 503);
+      return byokUnavailable();
     }
 
     const provider = z.enum(AI_PROVIDERS).safeParse(params.provider);
@@ -188,6 +218,7 @@ async function handle(
         await request.json().catch(() => null)
       );
       if (!body.success) return json({ error: 'invalid_request' }, 400);
+      const admin = await createAdminClient();
       const rpc = admin.rpc.bind(admin) as unknown as (
         name: string,
         args: Record<string, unknown>
@@ -202,6 +233,7 @@ async function handle(
           p_ws_id: wsId,
         }
       );
+      if (isMissingSchema(error)) return byokUnavailable();
       if (error) throw new Error('ai_provider_key_settings_failed');
       invalidateAiCredentialCache(wsId);
       return data === true
@@ -210,8 +242,7 @@ async function handle(
     }
 
     if (action === 'test') {
-      if (!available || !binding)
-        return json({ error: 'byok_unavailable' }, 503);
+      if (!available || !binding) return byokUnavailable();
       const result = await binding.testAiProviderKey({
         actorUserId: userId,
         provider: provider.data,
@@ -231,11 +262,11 @@ async function handle(
         return json({ error: 'not_found' }, 404);
       if (result.status === 'rate_limited')
         return json({ error: 'rate_limited' }, 429);
-      return json({ error: 'byok_unavailable' }, 503);
+      return byokUnavailable();
     }
 
     // Revoke works even while BYOK is off, so a key can always be removed.
-    if (!binding) return json({ error: 'byok_unavailable' }, 503);
+    if (!binding) return byokUnavailable();
     const result = await binding.revokeAiProviderKey({
       actorKind: 'user',
       actorUserId: userId,
@@ -245,7 +276,7 @@ async function handle(
     invalidateAiCredentialCache(wsId);
     if (result.status === 'ok') return json({ ok: true });
     if (result.status === 'not_found') return json({ error: 'not_found' }, 404);
-    return json({ error: 'byok_unavailable' }, 503);
+    return byokUnavailable();
   } catch {
     // Names the action only: request bodies may hold a key.
     console.error('ai-provider-keys: request failed', { action });

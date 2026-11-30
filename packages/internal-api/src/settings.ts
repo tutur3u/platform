@@ -32,7 +32,7 @@ export type WorkspaceSettingsAvailabilityKey =
 /**
  * The complete `/settings/permissions` response.
  *
- * Every field is required on purpose. Consumers read these flags as
+ * Shared fields are required on purpose. Consumers read these flags as
  * `?? false`, so a payload that omits one is indistinguishable from a denial —
  * apps/contacts once answered this endpoint with a single field and locked its
  * whole settings dialog to read-only. Keeping the contract total means the
@@ -46,6 +46,8 @@ export interface WorkspacePermissionsSummary {
   can_access_inquiries: boolean;
   can_access_integrations: boolean;
   can_access_secrets: boolean;
+  /** Web's scoped provider-key capability. Older responses omit it. */
+  can_manage_ai_provider_keys?: boolean;
   enable_api_keys: boolean;
   is_root_workspace: boolean;
   is_tuturuuu_member: boolean;

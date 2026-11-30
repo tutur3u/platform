@@ -25,7 +25,10 @@ function chain<T extends Record<string, unknown>>(query: T, terminal: string) {
   return query;
 }
 
-function mockPlainMember(defaultPermissions: readonly string[]) {
+function mockMemberPermissions(
+  defaultPermissions: readonly string[],
+  rolePermissions: readonly string[] = []
+) {
   const membershipQuery = chain(
     { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() },
     'maybeSingle'
@@ -48,7 +51,18 @@ function mockPlainMember(defaultPermissions: readonly string[]) {
   roleMembersQuery.select.mockReturnValue(roleMembersQuery);
   roleMembersQuery.eq.mockImplementation((field) =>
     field === 'workspace_roles.workspace_role_permissions.enabled'
-      ? Promise.resolve({ data: [], error: null })
+      ? Promise.resolve({
+          data: [
+            {
+              workspace_roles: {
+                workspace_role_permissions: rolePermissions.map(
+                  (permission) => ({ permission })
+                ),
+              },
+            },
+          ],
+          error: null,
+        })
       : roleMembersQuery
   );
 
@@ -84,7 +98,7 @@ describe('seeded MEMBER defaults', () => {
   });
 
   it('give a plain member drive and chat access only', async () => {
-    mockPlainMember(SEEDED_MEMBER_DEFAULT_PERMISSIONS);
+    mockMemberPermissions(SEEDED_MEMBER_DEFAULT_PERMISSIONS);
 
     const permissions = await getPermissions({
       user: { id: 'member-1', email: 'member@example.com' },
@@ -105,6 +119,32 @@ describe('seeded MEMBER defaults', () => {
       expect(permissions?.containsPermission(sensitive as never)).toBe(false);
     }
   });
+
+  it.each([
+    ['custom-role member', 'member-1', [], ['manage_workspace_secrets'], false],
+    [
+      'member defaults',
+      'member-1',
+      ['admin'],
+      ['manage_workspace_secrets'],
+      false,
+    ],
+    ['explicit admin', 'member-1', [], ['admin'], true],
+    ['workspace owner', 'owner-1', [], [], true],
+  ] as const)(
+    'checks explicit workspace admin authority for %s',
+    async (_kind, id, defaults, role, allowed) => {
+      mockMemberPermissions(defaults, role);
+      const permissions = await getPermissions({
+        user: { id },
+        wsId: workspaceId,
+      });
+      expect(permissions?.containsPermission('manage_workspace_secrets')).toBe(
+        true
+      );
+      expect(permissions?.isWorkspaceAdmin).toBe(allowed);
+    }
+  );
 
   it('do not count the seeded baseline or admin as configured access', () => {
     expect(hasConfiguredMemberDefaults(SEEDED_MEMBER_DEFAULT_PERMISSIONS)).toBe(

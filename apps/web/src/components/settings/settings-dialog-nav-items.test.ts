@@ -1,10 +1,14 @@
+import { DENIED_WORKSPACE_PERMISSIONS } from '@tuturuuu/internal-api/settings';
 import { describe, expect, it } from 'vitest';
 import {
   buildSettingsNavItems,
   isSettingsTabVisible,
 } from './settings-dialog-nav-items';
 import type { SettingsTranslator } from './settings-dialog-nav-types';
-import type { SettingsDialogAvailability } from './settings-dialog-permissions';
+import {
+  getSettingsDialogAvailability,
+  type SettingsDialogAvailability,
+} from './settings-dialog-permissions';
 
 const t = Object.assign((key: string) => key, {
   has: () => true,
@@ -73,6 +77,23 @@ describe('settings dialog nav items', () => {
     expect(names).not.toContain('platform_billing');
     expect(names).not.toContain('infrastructure_overview');
   });
+
+  it.each([undefined, false, true])(
+    'uses the workspace provider-key capability %s for visibility',
+    (canManageProviderKeys) => {
+      const availability = getSettingsDialogAvailability({
+        workspace: null,
+        workspacePermissions: {
+          ...DENIED_WORKSPACE_PERMISSIONS,
+          can_manage_ai_provider_keys: canManageProviderKeys,
+          manage_workspace_secrets: true,
+        },
+      });
+      expect(availability.canAccessAiProviderKeys).toBe(
+        canManageProviderKeys === true
+      );
+    }
+  );
 
   it('includes permission-gated settings entries when availability allows them', () => {
     const names = namesFor(

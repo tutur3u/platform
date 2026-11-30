@@ -10,6 +10,7 @@ import { canViewWorkspaceUsage } from '@tuturuuu/utils/workspace-usage-access';
 import { NextResponse } from 'next/server';
 import { createLegacyHeadHandler } from '@/legacy-api-routes/head';
 import { CURRENT_USER_APP_SESSION_AUTH } from '@/legacy-api-routes/v1/users/me/session-auth';
+import { canManageWorkspaceAiProviderKeys } from '@/lib/ai-provider-keys/authorization';
 import { withSessionAuth } from '@/lib/api-auth';
 
 async function resolveDiscordIntegrationAccess({
@@ -131,6 +132,8 @@ export const GET = withSessionAuth<{ wsId: string }>(
         can_access_inquiries: canAccessInquiries,
         can_access_integrations: canAccessIntegrations,
         can_access_secrets: canManageWorkspaceSecrets,
+        can_manage_ai_provider_keys:
+          canManageWorkspaceAiProviderKeys(permissions),
         enable_api_keys: apiKeysEnabled,
         is_root_workspace: isRootWorkspace,
         is_tuturuuu_member: isTuturuuuMember,
