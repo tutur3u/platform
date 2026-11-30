@@ -22,13 +22,13 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
       en: 'Student sign-in and class join',
       vi: 'Học viên đăng nhập và vào lớp',
     },
-    status: 'ready',
+    status: 'at_risk',
     ownerLane: 'Upskii team',
-    lastVerifiedAt: '2026-11-29T00:58:00+07:00',
+    lastVerifiedAt: '2026-11-30T08:37:00+07:00',
     evidence: [],
     blocker: {
-      en: 'A synthetic 80-learner join from one network passed; venue Wi-Fi is untested (1 Dec full E2E).',
-      vi: 'Bài thử 80 học viên vào lớp từ cùng một mạng đã đạt; chưa thử trên Wi-Fi hội trường (E2E đầy đủ ngày 1/12).',
+      en: 'Production test accounts sign in without getting a session; cause under investigation. Venue Wi-Fi is untested.',
+      vi: 'Tài khoản thử trên production đăng nhập nhưng không nhận được phiên; đang tìm nguyên nhân. Chưa thử trên Wi-Fi hội trường.',
     },
     fallback: {
       en: 'Floor helpers hand out backup account cards; ask phones to use mobile data.',
