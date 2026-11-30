@@ -3,7 +3,7 @@
     "shadcn/no-arbitrary-values": 3058,
     "shadcn/no-inline-styles": 2424,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18301,
+    "shadcn/no-restyle": 18299,
     "shadcn/no-unknown-classes": 1278,
     "shadcn/require-static-classes": 414
   },
@@ -7151,9 +7151,6 @@
     "packages/meet-core/src/features/live-assistant/mira-consent-box.tsx": {
       "shadcn/no-restyle": 5
     },
-    "packages/meet-core/src/features/live-assistant/mira-workspace-off.tsx": {
-      "shadcn/no-restyle": 1
-    },
     "packages/meet-core/src/features/live-assistant/private-notice.tsx": {
       "shadcn/no-restyle": 5
     },
@@ -7167,9 +7164,6 @@
       "shadcn/no-restyle": 1
     },
     "packages/meet-core/src/features/meeting-ai/followup-picker.tsx": {
-      "shadcn/no-restyle": 1
-    },
-    "packages/meet-core/src/features/meeting-ai/meeting-transcript.tsx": {
       "shadcn/no-restyle": 1
     },
     "packages/meet-core/src/features/meeting-ai/transcript-consent-notice.tsx": {

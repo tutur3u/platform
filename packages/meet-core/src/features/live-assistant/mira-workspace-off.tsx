@@ -43,7 +43,8 @@ export function MiraWorkspaceOff({
           {openEnable ? (
             <Button
               type="button"
-              className="min-h-11 rounded-full"
+              shape="pill"
+              className="min-h-11"
               onClick={() => openEnable({ reason: 'workspace' })}
             >
               <Sparkles aria-hidden className="size-4" />
@@ -54,7 +55,8 @@ export function MiraWorkspaceOff({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 rounded-full"
+              shape="pill"
+              className="min-h-11"
               onClick={() => openSettings(MIRA_SETTINGS_TAB)}
             >
               <Settings2 className="size-4" />

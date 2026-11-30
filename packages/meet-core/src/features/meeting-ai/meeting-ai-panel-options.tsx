@@ -27,11 +27,14 @@ export function MeetingAiPanelOptions({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0 text-muted-foreground pointer-coarse:size-11"
+          className="group/trigger size-8 shrink-0 pointer-coarse:size-11"
           aria-label={label}
           title={label}
         >
-          <Icon aria-hidden className="size-4" />
+          <Icon
+            aria-hidden
+            className="size-4 text-muted-foreground group-hover/trigger:text-accent-foreground"
+          />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">

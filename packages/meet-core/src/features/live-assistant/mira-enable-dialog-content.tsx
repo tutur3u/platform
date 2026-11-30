@@ -120,8 +120,8 @@ export function MiraEnableDialogContent({
       onInteractOutside={hold}
     >
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <Sparkles aria-hidden className="size-4" />
+        <DialogTitle className="flex items-center">
+          <Sparkles aria-hidden className="me-2 size-4" />
           {plan.workspace ? t('consent_title') : ai('enable_title')}
         </DialogTitle>
         <DialogDescription>
@@ -131,10 +131,7 @@ export function MiraEnableDialogContent({
       <MiraWorkspaceTerms terms={plan.workspace} />
       {plan.workspace && (
         <div className="grid gap-2">
-          <Label
-            htmlFor={adultsId}
-            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal text-sm leading-snug"
-          >
+          <div className="relative flex min-h-11 items-start gap-3 rounded-lg border p-3">
             <Checkbox
               id={adultsId}
               className="mt-0.5"
@@ -142,8 +139,15 @@ export function MiraEnableDialogContent({
               disabled={busy || workspaceDone}
               onCheckedChange={(next) => setAdults(next === true)}
             />
-            <span>{t('toggle')}</span>
-          </Label>
+            <Label
+              htmlFor={adultsId}
+              className="cursor-pointer after:absolute after:inset-0"
+            >
+              <span className="font-normal text-sm leading-snug">
+                {t('toggle')}
+              </span>
+            </Label>
+          </div>
           <p className="text-muted-foreground text-xs">{t('responsibility')}</p>
         </div>
       )}

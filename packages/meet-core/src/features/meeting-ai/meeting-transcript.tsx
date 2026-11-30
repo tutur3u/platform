@@ -162,12 +162,17 @@ export function MeetingTranscript({
               type="button"
               size="xs"
               variant="ghost"
-              className="text-muted-foreground"
+              className="group/noise"
               aria-pressed={!showNoise}
               onClick={() => setShowNoise((value) => !value)}
             >
-              <VolumeX aria-hidden className="size-3.5" />
-              {t(showNoise ? 'noise_hide' : 'noise_show')}
+              <VolumeX
+                aria-hidden
+                className="size-3.5 text-muted-foreground group-hover/noise:text-accent-foreground"
+              />
+              <span className="text-muted-foreground group-hover/noise:text-accent-foreground">
+                {t(showNoise ? 'noise_hide' : 'noise_show')}
+              </span>
             </Button>
           )}
         </div>
@@ -205,19 +210,20 @@ export function MeetingTranscript({
         )}
       </div>
       {unseen && (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className="absolute bottom-2 left-1/2 -translate-x-1/2 shadow-sm"
-          onClick={() => {
-            setFollowing(true);
-            setSeen(lines);
-          }}
-        >
-          <ArrowDown aria-hidden className="size-4" />
-          {t('transcript_jump')}
-        </Button>
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md shadow-sm">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setFollowing(true);
+              setSeen(lines);
+            }}
+          >
+            <ArrowDown aria-hidden className="size-4" />
+            {t('transcript_jump')}
+          </Button>
+        </div>
       )}
     </section>
   );
