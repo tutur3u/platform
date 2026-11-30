@@ -252,6 +252,17 @@ describe('runTutoringExport', () => {
     if (!sheet) return;
 
     const headerRow = sheet.getRow(1);
+    expect((headerRow.values as unknown[]).slice(1)).toEqual([
+      'AttendanceStatus',
+      'Content',
+      'Date',
+      'DurationMinutes',
+      'Group',
+      'ReasonType',
+      'Student',
+      'Teacher',
+      'Time',
+    ]);
     const columnOf = (header: string) => {
       for (let column = 1; column <= headerRow.cellCount; column += 1) {
         if (headerRow.getCell(column).value === header) return column;

@@ -5,7 +5,10 @@ import type {
 } from '@tuturuuu/internal-api';
 import { exportTutoringSessions } from '@tuturuuu/internal-api';
 import { XLSX } from '@tuturuuu/ui/xlsx';
-import { escapeSpreadsheetFormula } from '@tuturuuu/utils/csv-safe';
+import {
+  escapeSpreadsheetFormula,
+  escapeSpreadsheetMatrix,
+} from '@tuturuuu/utils/csv-safe';
 import { rowsToCsvBlob, rowsToWorkbook } from '@/lib/spreadsheet-export';
 
 export type TutoringExportFormat =
@@ -107,7 +110,7 @@ export async function buildDetailedTutoringXlsx(
   const { Workbook } = await import('exceljs');
   const workbook = new Workbook();
   const sheet = workbook.addWorksheet('Detailed');
-  sheet.addRow([...DETAILED_HEADERS]);
+  sheet.addRows(escapeSpreadsheetMatrix([DETAILED_HEADERS]));
   const studentColumn = DETAILED_HEADERS.indexOf('Student') + 1;
 
   for (const source of rows) {
