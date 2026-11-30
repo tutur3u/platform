@@ -1,4 +1,5 @@
 import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
+import { meetRoomAdminKey } from './room-admins';
 import { applyLiveActivities } from './live-activities';
 import { meetRealtimeClientMessageSchema } from './messages';
 import { getMeetRealtimeScopesForRole } from './permissions';
@@ -39,8 +40,10 @@ export const cohost = {
   userId: crypto.randomUUID(),
   scopes: [...getMeetRealtimeScopesForRole('speaker'), MEET_CLASS_COHOST_SCOPE],
 };
-export const room = () => ({
+export const room = (): MeetRoomSnapshot => ({
   ...createMeetRoomSnapshot(),
+  // The creator granted the co-host the room-admin role.
+  roomAdmins: [meetRoomAdminKey(cohost)],
   presence: Object.fromEntries(
     [host, guest, other, cohost].map((token) => [
       token.userId,

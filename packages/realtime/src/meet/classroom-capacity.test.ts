@@ -284,9 +284,11 @@ it.each([
   (kind, lock, override, field) => {
     const host = token(1, 5);
     const guest = token(2, 5);
+    // A co-host the creator granted the room-admin role: the token the room
+    // acts with carries the room-admin scope.
     const cohost = {
       ...token(3, 5),
-      scopes: [...token(3, 5).scopes, 'participants:manage'],
+      scopes: [...token(3, 5).scopes, 'participants:manage', 'class:cohost'],
     };
     let state = createMeetRoomSnapshot();
     for (const actor of [host, guest, cohost])

@@ -9,7 +9,11 @@ import {
   type MeetRealtimeTokenPayload,
   meetRealtimeTokenPayloadSchema,
 } from './primitives';
-import { createMeetPresence, createMeetRoomSnapshot } from './room';
+import {
+  createMeetPresence,
+  createMeetRoomSnapshot,
+  type MeetRoomSnapshot,
+} from './room';
 import { admitOrHold, decideRoomAdmission } from './room-admission';
 import { applyMeetRoomCommand } from './room-commands';
 
@@ -66,7 +70,7 @@ const allMedia = {
 };
 
 function room() {
-  let state = { ...createMeetRoomSnapshot(), ...grants };
+  let state: MeetRoomSnapshot = { ...createMeetRoomSnapshot(), ...grants };
   for (const actor of Object.values(actors))
     state = admitOrHold(state, actor, now).state;
   // Guests wait in the lobby; the host lets them in.

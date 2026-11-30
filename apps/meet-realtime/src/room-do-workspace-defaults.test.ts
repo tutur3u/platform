@@ -372,7 +372,11 @@ test('room service announces a defaults update only after persistence', async ()
 });
 
 test('the Meet server announces a stored title to everyone in the room', async () => {
-  const { join, service } = fixture();
+  // The creator granted account 103 (user 3) the room-admin role.
+  const { join, service } = fixture(undefined, undefined, {
+    ...createMeetRoomSnapshot(),
+    roomAdmins: [id(103)],
+  });
   const host = await join(tokenFor(1));
   const other = await join(tokenFor(2, { admission: 'open' }));
   const coHost = tokenFor(3, {

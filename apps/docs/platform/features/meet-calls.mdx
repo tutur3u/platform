@@ -265,7 +265,10 @@ root invokes its preload and redirects to the monorepo test suite instead.
   "Camera is locked by the host, so screen video is locked too". Locking
   screen sharing alone does not lock cameras.
 - Exceptions: an event room's `co_host_ids` are its room admins. Managing
-  participants (admitting, muting, removing) is not a room-admin grant. The Web
+  participants (admitting, muting, removing) is not a room-admin grant.
+  Upskii live and presentation controls follow the same rule: a teacher who
+  is not the meeting creator needs the creator to make them a room admin in
+  the call, since being a workspace admin no longer counts. The Web
   meetings API that renames from a meetings list still allows workspace admins,
   because it manages the stored meeting rather than a live room.
 

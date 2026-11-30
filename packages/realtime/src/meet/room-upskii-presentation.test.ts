@@ -264,8 +264,19 @@ describe('applyUpskiiPresentation', () => {
     );
   });
 
-  it('accepts set and clear from participant managers and class co-hosts', () => {
-    for (const actor of [participantManager, cohost]) {
+  it('refuses a participant manager the creator did not grant', () => {
+    const refused = run(room(), participantManager, {
+      type: 'upskii.present.set',
+      item: lesson,
+      requestId: 'manager-set',
+    });
+    expect(errorOf(refused)).toBe('permission_denied');
+    expect(refused.state.upskiiPresentation).toBeUndefined();
+  });
+
+  it('accepts set and clear from the host and a granted room admin', () => {
+    // `cohost` is the token the room acts with for a granted room admin.
+    for (const actor of [host, cohost]) {
       const set = run(room(), actor, {
         type: 'upskii.present.set',
         item: lesson,

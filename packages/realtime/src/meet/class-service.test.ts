@@ -176,8 +176,9 @@ it('sets the epoch from the erasure generation and does not store a missing room
   ).toBe(1);
 });
 
-it('lets a rechecked host start the timer and refuses a co-host pause', () => {
-  const snapshot = createMeetRoomSnapshot();
+it('lets a granted co-host start the timer and refuses a co-host pause', () => {
+  // The creator granted USER the room-admin role.
+  const snapshot = { ...createMeetRoomSnapshot(), roomAdmins: [USER] };
   const started = applyMeetClassService(
     snapshot,
     {
