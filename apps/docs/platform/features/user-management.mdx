@@ -854,7 +854,9 @@ permission can act across workspaces as an operator.
 
 Force send stops admitting new work when a workspace has 5,000 queued or
 in-progress lesson emails. This advisory check applies to manual admission.
-Scheduled draining and reconciliation continue across all workspaces. Delivery
+Scheduled draining and reconciliation continue across all workspaces. Rate-window
+deferrals use the drain’s bounded scan budget and leave provider slots available
+for other workspaces in the same scan. Delivery
 stops after five provider attempts. Waiting for a rate window does not spend an attempt.
 Definite rejections refund delivery capacity, while a separate non-refundable
 budget caps provider calls at twice the workspace and sender minute limits.

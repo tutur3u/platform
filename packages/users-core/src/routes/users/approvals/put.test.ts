@@ -124,6 +124,63 @@ describe('Contacts approval mutation handler', () => {
     await expect(response.json()).resolves.toEqual({ success: true });
   });
 
+  it('rejects approval while preserving an in-flight lesson email claim', async () => {
+    const claim = {
+      status: 'processing',
+      batch_id: 'provider-claim',
+      claimed_at: '2026-11-30T10:00:00Z',
+    };
+    const queueUpdate = vi.fn((patch: Record<string, unknown>) => {
+      let matchesStatus = false;
+      const builder = {
+        eq: () => builder,
+        in: (column: string, values: string[]) => {
+          if (column === 'status') {
+            matchesStatus = values.includes(claim.status);
+            return builder;
+          }
+          if (matchesStatus && values.includes('recipient-1'))
+            Object.assign(claim, patch);
+          return Promise.resolve({ error: null });
+        },
+      };
+      return builder;
+    });
+    const createAdmin = await mocks.createAdminClient();
+    mocks.createAdminClient.mockResolvedValue({
+      ...createAdmin,
+      from: (table: string) => {
+        expect(table).toBe('post_email_queue');
+        return { update: queueUpdate };
+      },
+    });
+
+    const response = await handlePutApprovalsRequest(
+      new Request(
+        'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-alias/users/approvals',
+        {
+          body: JSON.stringify({
+            action: 'reject',
+            itemId: 'post-1:recipient-1',
+            kind: 'posts',
+            reason: 'Review again',
+          }),
+          method: 'PUT',
+        }
+      ),
+      context,
+      actor
+    );
+
+    expect(response.status).toBe(200);
+    expect(queueUpdate).toHaveBeenCalledOnce();
+    expect(claim).toEqual({
+      status: 'processing',
+      batch_id: 'provider-claim',
+      claimed_at: '2026-11-30T10:00:00Z',
+    });
+  });
+
   it('rejects malformed post approval IDs before querying protected data', async () => {
     const request = new Request(
       'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-alias/users/approvals',

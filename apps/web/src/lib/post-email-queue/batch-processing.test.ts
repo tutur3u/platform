@@ -55,6 +55,18 @@ import {
   WS_ID,
 } from './batch-test-utils';
 
+function sendImmediate(
+  sbAdmin: ReturnType<typeof createSbAdminMock>['sbAdmin']
+) {
+  return sendPostEmailImmediately(sbAdmin as never, {
+    wsId: WS_ID,
+    groupId: GROUP_ID,
+    postId: POST_ID,
+    userId: USER_ID,
+    senderPlatformUserId: SENDER_PLATFORM_USER_ID,
+  });
+}
+
 describe('post email batch processing', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -73,13 +85,7 @@ describe('post email batch processing', () => {
       queueRows: [],
     });
 
-    const result = await sendPostEmailImmediately(sbAdmin as never, {
-      wsId: WS_ID,
-      groupId: GROUP_ID,
-      postId: POST_ID,
-      userId: USER_ID,
-      senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-    });
+    const result = await sendImmediate(sbAdmin);
 
     expect(result).toEqual({
       id: QUEUE_ID,
@@ -111,14 +117,7 @@ describe('post email batch processing', () => {
       ],
       queueRows: [],
     });
-    const send = () =>
-      sendPostEmailImmediately(sbAdmin as never, {
-        wsId: WS_ID,
-        groupId: GROUP_ID,
-        postId: POST_ID,
-        userId: USER_ID,
-        senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-      });
+    const send = () => sendImmediate(sbAdmin);
 
     const results = await Promise.all([send(), send()]);
     expect(results.map(({ id }) => id)).toEqual([QUEUE_ID, QUEUE_ID]);
@@ -143,14 +142,7 @@ describe('post email batch processing', () => {
       ],
       queueRows: [],
     });
-    const send = () =>
-      sendPostEmailImmediately(sbAdmin as never, {
-        wsId: WS_ID,
-        groupId: GROUP_ID,
-        postId: POST_ID,
-        userId: USER_ID,
-        senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-      });
+    const send = () => sendImmediate(sbAdmin);
 
     expect(await send()).toMatchObject({ status: 'reconciliation_required' });
     expect(state.queueRows[0]).toMatchObject({
@@ -237,15 +229,7 @@ describe('post email batch processing', () => {
       queueRows: [],
     });
 
-    expect(
-      await sendPostEmailImmediately(sbAdmin as never, {
-        wsId: WS_ID,
-        groupId: GROUP_ID,
-        postId: POST_ID,
-        userId: USER_ID,
-        senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-      })
-    ).toEqual({
+    expect(await sendImmediate(sbAdmin)).toEqual({
       id: QUEUE_ID,
       status: 'queued',
       rateWindow: 'workspace_minute',
@@ -256,6 +240,36 @@ describe('post email batch processing', () => {
     const result = await processPostEmailQueueBatch(sbAdmin as never);
     expect(result.results).toEqual([{ id: QUEUE_ID, status: 'sent' }]);
     expect(result.failed).toBe(0);
+  });
+
+  it('retries a reservation failure before the provider fence without incrementing attempts', async () => {
+    mocks.emailServiceSendMock
+      .mockRejectedValueOnce(new Error('Redis reservation unavailable'))
+      .mockImplementationOnce(async (_params, options) => {
+        expect(await options.beforeProviderSend()).toBe(true);
+        return { success: true, deliveryOutcome: 'accepted' };
+      });
+    const { sbAdmin, state } = createSbAdminMock({
+      checkRows: [
+        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+      ],
+      queueRows: [createQueueRow({ id: QUEUE_ID, user_id: USER_ID })],
+    });
+
+    expect(
+      (await processPostEmailQueueBatch(sbAdmin as never)).results
+    ).toEqual([{ id: QUEUE_ID, status: 'failed' }]);
+    expect(state.queueRows[0]).toMatchObject({
+      status: 'failed',
+      attempt_count: 0,
+    });
+    expect(
+      (await processPostEmailQueueBatch(sbAdmin as never)).results
+    ).toEqual([{ id: QUEUE_ID, status: 'sent' }]);
+    expect(state.queueRows[0]).toMatchObject({
+      status: 'sent',
+      attempt_count: 1,
+    });
   });
 
   it('records rate-limited sends as failed queue rows', async () => {
@@ -278,13 +292,7 @@ describe('post email batch processing', () => {
       queueRows: [],
     });
 
-    const result = await sendPostEmailImmediately(sbAdmin as never, {
-      wsId: WS_ID,
-      groupId: GROUP_ID,
-      postId: POST_ID,
-      userId: USER_ID,
-      senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-    });
+    const result = await sendImmediate(sbAdmin);
 
     expect(result).toEqual({
       id: QUEUE_ID,
@@ -412,15 +420,10 @@ describe('post email batch processing', () => {
         queueRows: [],
       });
 
-      expect(
-        await sendPostEmailImmediately(sbAdmin as never, {
-          wsId: WS_ID,
-          groupId: GROUP_ID,
-          postId: POST_ID,
-          userId: USER_ID,
-          senderPlatformUserId: SENDER_PLATFORM_USER_ID,
-        })
-      ).toEqual({ id: QUEUE_ID, status: 'reconciliation_required' });
+      expect(await sendImmediate(sbAdmin)).toEqual({
+        id: QUEUE_ID,
+        status: 'reconciliation_required',
+      });
       expect(state.queueRows[0]).toMatchObject({
         status: 'skipped',
         attempt_count: 1,
@@ -496,6 +499,63 @@ describe('post email batch processing', () => {
       { id: 'queue-b', status: 'sent' },
     ]);
     expect(state.queueRows.map((row) => row.status)).toEqual(['sent', 'sent']);
+  });
+
+  it('scans past a throttled tenant without spending the provider send budget', async () => {
+    const wsB = 'workspace-b';
+    const postB = 'post-b';
+    const { sbAdmin, state } = createSbAdminMock({
+      postWorkspaces: { [postB]: wsB },
+      checkRows: [
+        createCheckRow({ user_id: USER_ID, userEmail: RECIPIENT_EMAIL }),
+        createCheckRow({
+          user_id: USER_ID_2,
+          userEmail: 'second@example.test',
+        }),
+        createCheckRow({
+          post_id: postB,
+          user_id: USER_ID,
+          userEmail: 'third@example.test',
+          userWsId: wsB,
+        }),
+      ],
+      queueRows: [
+        createQueueRow({ id: QUEUE_ID, user_id: USER_ID }),
+        createQueueRow({ id: 'queue-a2', user_id: USER_ID_2 }),
+        createQueueRow({
+          id: 'queue-b',
+          user_id: USER_ID,
+          ws_id: wsB,
+          post_id: postB,
+        }),
+      ],
+    });
+    mocks.emailServiceSendMock.mockImplementation(async (params, options) => {
+      if (params.metadata.wsId !== wsB) {
+        return {
+          success: false,
+          rateLimitInfo: {
+            allowed: false,
+            limitType: 'workspace_minute',
+            retryAfter: 60,
+          },
+        };
+      }
+      expect(await options.beforeProviderSend()).toBe(true);
+      return { success: true, deliveryOutcome: 'accepted' };
+    });
+
+    const result = await processPostEmailQueueBatch(sbAdmin as never, {
+      concurrency: 2,
+      limit: 3,
+      sendLimit: 2,
+    });
+    expect(result.results.map(({ id, status }) => [id, status])).toEqual([
+      [QUEUE_ID, 'queued'],
+      ['queue-a2', 'queued'],
+      ['queue-b', 'sent'],
+    ]);
+    expect(state.queueRows.map((row) => row.attempt_count)).toEqual([0, 0, 1]);
   });
 
   it('recovers queued rows from email audit without resending them', async () => {

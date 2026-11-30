@@ -126,7 +126,7 @@ export async function cancelQueuedPostEmails(
       status: 'cancelled',
     })
     .eq('post_id', postId)
-    .in('status', ['queued', 'processing', 'failed', 'blocked'])
+    .in('status', ['queued', 'failed', 'blocked'])
     .in('user_id', userIds);
 
   if (error) throw error;

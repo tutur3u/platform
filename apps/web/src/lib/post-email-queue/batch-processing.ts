@@ -293,7 +293,8 @@ function buildPostSendContextFromPrefetch(
 export async function processEmailWithContext(
   sbAdmin: TypedSupabaseClient,
   row: PostEmailQueueRow,
-  prefetch: BatchPrefetchContext
+  prefetch: BatchPrefetchContext,
+  onProviderStarted?: () => void
 ): Promise<BatchProcessResult> {
   const context = buildPostSendContextFromPrefetch(row, prefetch);
 
@@ -440,6 +441,7 @@ export async function processEmailWithContext(
     return { id: row.id, status: 'cancelled' };
   }
 
+  let providerStarted = false;
   const sendResult: SendEmailResult = await emailService
     .send(
       {
@@ -462,26 +464,30 @@ export async function processEmailWithContext(
         },
       },
       {
-        beforeProviderSend: () =>
-          markClaimedQueueRow(sbAdmin, row, {
+        beforeProviderSend: async () => {
+          providerStarted = await markClaimedQueueRow(sbAdmin, row, {
             attempt_count: row.attempt_count + 1,
             last_attempt_at: new Date().toISOString(),
-          }),
+          });
+          if (providerStarted) onProviderStarted?.();
+          return providerStarted;
+        },
       }
     )
-    .catch((error: unknown) => {
+    .catch((error: unknown): SendEmailResult => {
       console.error('[PostEmailQueueBatch] Delivery outcome unavailable', {
         errorName: getErrorName(error),
       });
-      return {
-        success: false,
-        deliveryOutcome: 'unknown',
-      } satisfies SendEmailResult;
+      return providerStarted
+        ? { success: false, deliveryOutcome: 'unknown' }
+        : { success: false, error: 'Could not prepare lesson email delivery' };
     });
 
   if (
     sendResult.deliveryOutcome === 'unknown' ||
-    (!sendResult.success && sendResult.deliveryOutcome === 'accepted')
+    (!sendResult.success &&
+      (sendResult.deliveryOutcome === 'accepted' ||
+        (providerStarted && sendResult.deliveryOutcome !== 'rejected')))
   ) {
     return holdPostEmailForReconciliation(sbAdmin, row);
   }
@@ -513,6 +519,7 @@ export async function processEmailWithContext(
         ? null
         : (rateLimit?.reason ?? sendResult.error ?? 'Unknown send failure'),
     }).catch((error: unknown) => {
+      if (!providerStarted) throw error;
       console.error('[PostEmailQueueBatch] Could not record delivery failure', {
         errorName: getErrorName(error),
       });
@@ -697,11 +704,12 @@ export async function processPostEmailQueueBatch(
   const batchId = crypto.randomUUID();
   const results: BatchProcessResult[] = [];
   let claimedCount = 0;
+  let providerAttempts = 0;
   let failed = 0;
   let timedOut = false;
   let rowIndex = 0;
 
-  while (claimedCount < safeSendLimit && rowIndex < rows.length) {
+  while (providerAttempts < safeSendLimit && rowIndex < rows.length) {
     if (Date.now() - startTime > maxDurationMs) {
       timedOut = true;
       break;
@@ -710,7 +718,7 @@ export async function processPostEmailQueueBatch(
     const now = new Date().toISOString();
     const slotsRemaining = Math.min(
       safeConcurrency,
-      safeSendLimit - claimedCount
+      safeSendLimit - providerAttempts
     );
     const claimWindow = rows.slice(rowIndex, rowIndex + slotsRemaining);
     rowIndex += claimWindow.length;
@@ -791,7 +799,10 @@ export async function processPostEmailQueueBatch(
 
     const batchResult = await processWithConcurrency(
       claimedRows,
-      (row) => processEmailWithContext(sbAdmin, row, prefetch),
+      (row) =>
+        processEmailWithContext(sbAdmin, row, prefetch, () => {
+          providerAttempts++;
+        }),
       (row, error) => normalizeQueueError(sbAdmin, row, error),
       safeConcurrency,
       maxDurationMs,
