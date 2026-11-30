@@ -172,6 +172,7 @@ export function EventRoomsClient({ baseHref }: { baseHref: string }) {
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('search_placeholder')}
             aria-label={t('search_label')}
+            // oxlint-disable-next-line shadcn/no-restyle -- leading search icon needs inset text; Input has no adornment slot
             className="pl-9"
           />
         </div>

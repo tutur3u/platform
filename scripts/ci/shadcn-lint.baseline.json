@@ -3,7 +3,7 @@
     "shadcn/no-arbitrary-values": 3058,
     "shadcn/no-inline-styles": 2424,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18302,
+    "shadcn/no-restyle": 18301,
     "shadcn/no-unknown-classes": 1278,
     "shadcn/require-static-classes": 414
   },
@@ -7129,9 +7129,6 @@
     "packages/meet-core/src/features/call/tools/tools-hub.tsx": {
       "shadcn/no-restyle": 2,
       "shadcn/require-static-classes": 1
-    },
-    "packages/meet-core/src/features/call/tools/upskii/upskii-presenting-view.tsx": {
-      "shadcn/no-restyle": 1
     },
     "packages/meet-core/src/features/call/tools/whiteboard/whiteboard-panel.tsx": {
       "shadcn/no-restyle": 1

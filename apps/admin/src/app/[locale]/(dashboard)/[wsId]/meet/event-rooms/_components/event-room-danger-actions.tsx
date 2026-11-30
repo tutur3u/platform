@@ -54,11 +54,7 @@ function ConfirmAction({
           <AlertDialogAction
             disabled={pending}
             onClick={onConfirm}
-            className={
-              destructive
-                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                : undefined
-            }
+            variant={destructive ? 'destructive' : 'default'}
           >
             {confirmLabel}
           </AlertDialogAction>

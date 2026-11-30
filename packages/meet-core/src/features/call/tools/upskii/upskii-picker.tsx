@@ -73,8 +73,10 @@ export function UpskiiPicker({
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage className="truncate font-medium">
-                {inClass.classTitle}
+              <BreadcrumbPage className="min-w-0">
+                <span className="block truncate font-medium">
+                  {inClass.classTitle}
+                </span>
               </BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>

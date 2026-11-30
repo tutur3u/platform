@@ -63,7 +63,8 @@ export function EventRoomPeoplePicker({
             aria-haspopup="dialog"
             aria-expanded={open}
             aria-invalid={invalid || undefined}
-            className="w-full justify-start gap-2 text-muted-foreground"
+            // oxlint-disable-next-line shadcn/no-restyle -- placeholder-toned trigger matches the adjacent inputs; outline hover still applies
+            className="w-full justify-start text-muted-foreground"
           >
             <UserPlus aria-hidden="true" className="size-4 shrink-0" />
             <span className="truncate">

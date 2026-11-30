@@ -183,11 +183,13 @@ function NativeActivity({
       )}
     >
       {query.isPending && (
-        <LoadingRegion srLabel={t('loading')} className="space-y-3">
-          <Skeleton className="h-6 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-3/4" />
+        <LoadingRegion srLabel={t('loading')}>
+          <div className="space-y-3">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
         </LoadingRegion>
       )}
       {(query.isError || showMutationError) && (

@@ -14,34 +14,36 @@ type Ready = Extract<UpskiiListState, { kind: 'ready' }>;
 export function UpskiiCardsSkeleton({ list }: { list: boolean }) {
   const t = useTranslations('meet.call.upskii');
   return (
-    <LoadingRegion
-      srLabel={t('loading')}
-      className={cn(
-        'grid gap-3',
-        list
-          ? 'grid-cols-1 @3xl:grid-cols-2'
-          : 'grid-cols-1 @2xs:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4'
-      )}
-    >
-      {Array.from({ length: 6 }, (_, index) =>
-        list ? (
-          <div key={index} className="flex items-center gap-3 px-2 py-2">
-            <Skeleton className="size-11 rounded-lg" />
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
+    <LoadingRegion srLabel={t('loading')}>
+      <div
+        className={cn(
+          'grid gap-3',
+          list
+            ? 'grid-cols-1 @3xl:grid-cols-2'
+            : 'grid-cols-1 @2xs:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4'
+        )}
+      >
+        {Array.from({ length: 6 }, (_, index) =>
+          list ? (
+            <div key={index} className="flex items-center gap-3 px-2 py-2">
+              <Skeleton radius="lg" className="size-11" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
             </div>
-          </div>
-        ) : (
-          <div key={index} className="overflow-hidden rounded-xl border">
-            <Skeleton className="aspect-video w-full rounded-none" />
-            <div className="flex flex-col gap-1.5 px-3 pt-2.5 pb-3">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
+          ) : (
+            <div key={index} className="overflow-hidden rounded-xl border">
+              {/* oxlint-disable-next-line shadcn/no-restyle -- media placeholder fills the clipped card edge to edge, matching the loaded cover */}
+              <Skeleton className="aspect-video w-full rounded-none" />
+              <div className="flex flex-col gap-1.5 px-3 pt-2.5 pb-3">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
             </div>
-          </div>
-        )
-      )}
+          )
+        )}
+      </div>
     </LoadingRegion>
   );
 }
@@ -50,17 +52,20 @@ export function UpskiiCardsSkeleton({ list }: { list: boolean }) {
 export function UpskiiRowsSkeleton() {
   const t = useTranslations('meet.call.upskii');
   return (
-    <LoadingRegion srLabel={t('loading')} className="flex flex-col gap-1">
-      {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 px-2 py-2">
-          <Skeleton className="aspect-4/3 w-14 rounded-lg" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-4 w-1/2" />
-            <Skeleton className="h-3 w-1/4" />
+    <LoadingRegion srLabel={t('loading')}>
+      <div className="flex flex-col gap-1">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 px-2 py-2">
+            <Skeleton radius="lg" className="aspect-4/3 w-14" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-1/4" />
+            </div>
+            {/* oxlint-disable-next-line shadcn/no-restyle -- stands in for the pill-shaped row action */}
+            <Skeleton className="h-8 w-20 rounded-full" />
           </div>
-          <Skeleton className="h-8 w-20 rounded-full" />
-        </div>
-      ))}
+        ))}
+      </div>
     </LoadingRegion>
   );
 }
@@ -137,7 +142,8 @@ export function UpskiiContentList({
               type="button"
               variant="ghost"
               size="sm"
-              className="self-center rounded-full"
+              shape="pill"
+              className="self-center"
               onClick={onLoadMore}
               disabled={state.loadingMore}
               aria-busy={state.loadingMore || undefined}

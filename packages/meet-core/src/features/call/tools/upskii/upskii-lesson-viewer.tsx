@@ -122,7 +122,8 @@ export function UpskiiLessonViewer({
               <Button
                 type="button"
                 size="sm"
-                className="h-8 rounded-full pointer-coarse:h-11"
+                shape="pill"
+                className="h-8 pointer-coarse:h-11"
                 onClick={() => setFollow(FOLLOWING)}
               >
                 <Radio className="size-4" />
@@ -133,6 +134,7 @@ export function UpskiiLessonViewer({
           <h3 className="wrap-break-word text-balance font-semibold text-xl leading-tight @lg:text-2xl">
             {titleOf(position.index)}
           </h3>
+          {/* oxlint-disable-next-line shadcn/no-unknown-classes -- prose utilities come from @tailwindcss/typography, loaded by @plugin in @tuturuuu/ui globals.css */}
           <div className="prose prose-sm @lg:prose-base dark:prose-invert max-w-none wrap-break-word">
             <MemoizedReactMarkdown
               skipHtml
@@ -149,7 +151,8 @@ export function UpskiiLessonViewer({
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 rounded-full pointer-coarse:h-11"
+          shape="pill"
+          className="h-8 pointer-coarse:h-11"
           onClick={() => go(position.index - 1)}
           disabled={!position.canPrevious}
           aria-label={t('previous')}
@@ -173,7 +176,8 @@ export function UpskiiLessonViewer({
           type="button"
           size="sm"
           variant={drives ? 'default' : 'outline'}
-          className="h-8 rounded-full pointer-coarse:h-11"
+          shape="pill"
+          className="h-8 pointer-coarse:h-11"
           onClick={() => go(position.index + 1)}
           disabled={!position.canNext}
           aria-label={t('next')}

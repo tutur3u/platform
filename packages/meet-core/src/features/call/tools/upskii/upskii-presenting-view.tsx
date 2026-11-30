@@ -54,7 +54,7 @@ export function UpskiiPresentingView({
           </span>
         </figcaption>
       </figure>
-      <Button asChild size="lg" className="rounded-full">
+      <Button asChild size="lg" shape="pill">
         <a
           href={url}
           target="_blank"
