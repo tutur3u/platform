@@ -112,3 +112,17 @@ it('keeps an unsettled failed answer pending and never exceeds the hold', async 
   ).toBe('pending');
   expect(settle).toHaveBeenCalledTimes(1);
 });
+
+it('recovers a terminal run receipt without requiring an active reservation', async () => {
+  const receipt = { runId, status: 'succeeded', actualCredits: 3 };
+  database.maybeSingle
+    .mockResolvedValueOnce({
+      data: { id: runId, metadata: { meet_room_settlement: receipt } },
+    })
+    .mockResolvedValueOnce({ data: { status: 'succeeded' } });
+  const intent = await readRoomChatBilling(key);
+  expect(intent).toEqual(receipt);
+  expect(database.in).not.toHaveBeenCalled();
+  expect(await reconcileRoomChatBilling(key, intent!)).toBe('succeeded');
+  expect(settle).not.toHaveBeenCalled();
+});

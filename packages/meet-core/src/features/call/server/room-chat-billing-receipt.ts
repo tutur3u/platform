@@ -81,7 +81,6 @@ export async function readRoomChatBilling(
     .eq('ws_id', key.workspaceId)
     .eq('actor_id', key.actorId)
     .eq('feature', 'chat')
-    .in('status', ['reserved', 'running'])
     .maybeSingle();
   if (error) throw new Error('Room Mira settlement receipt unavailable');
   if (!data) return;

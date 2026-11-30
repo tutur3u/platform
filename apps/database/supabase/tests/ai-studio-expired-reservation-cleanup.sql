@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(7);
+select plan(13);
 
 insert into public.users (id, display_name)
 values (
@@ -214,6 +214,96 @@ select lives_ok(
     )
   $$,
   'expiry reconciliation is idempotent'
+);
+
+
+-- Simulate one receipt staged before the settlement trigger was installed and
+-- one staged by a live request after migration. Both share a balance.
+update public.workspace_ai_credit_balances
+set total_used = 20
+where id = '30000000-0000-4000-8000-000000003020';
+
+insert into private.ai_credit_reservations (
+  id, ws_id, user_id, balance_id, amount, model_id, feature, status, expires_at
+)
+select
+  fixture.reservation_id::uuid,
+  '30000000-0000-4000-8000-000000003010',
+  '30000000-0000-4000-8000-000000003001',
+  '30000000-0000-4000-8000-000000003020',
+  10, 'google/gemini-3.5-flash-lite', 'chat', 'reserved', fixture.expires_at
+from (values
+  ('30000000-0000-4000-8000-000000003042', now() - interval '1 minute'),
+  ('30000000-0000-4000-8000-000000003043', now() + interval '1 minute')
+) as fixture(reservation_id, expires_at);
+
+insert into private.ai_studio_runs (
+  id, request_id, ws_id, actor_id, model_id, feature, reservation_id,
+  reserved_credits, status, metadata
+)
+values
+  (
+    '30000000-0000-4000-8000-000000003052', 'meet-attendee:expiry:actor:question',
+    '30000000-0000-4000-8000-000000003010', '30000000-0000-4000-8000-000000003001',
+    'google/gemini-3.5-flash-lite', 'chat', '30000000-0000-4000-8000-000000003042',
+    10, 'running',
+    '{"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003052","status":"failed","actualCredits":3,"usageSource":"observed_partial"}}'
+  ),
+  (
+    '30000000-0000-4000-8000-000000003053', 'meet-attendee:stage:actor:question',
+    '30000000-0000-4000-8000-000000003010', '30000000-0000-4000-8000-000000003001',
+    'google/gemini-3.5-flash-lite', 'chat', '30000000-0000-4000-8000-000000003043',
+    10, 'reserved', '{}'::jsonb
+  );
+
+set local role service_role;
+update private.ai_studio_runs
+set metadata = '{"meet_room_settlement":{"runId":"30000000-0000-4000-8000-000000003053","status":"succeeded","actualCredits":4,"inputTokens":12,"usageSource":"provider"}}'
+where id = '30000000-0000-4000-8000-000000003053';
+
+select public._release_expired_ai_credit_reservations(
+  '30000000-0000-4000-8000-000000003020'
+);
+select public._release_expired_ai_credit_reservations(
+  '30000000-0000-4000-8000-000000003020'
+);
+reset role;
+
+select results_eq(
+  $$select status, billed_credits, metadata ->> 'usage_source'
+    from private.ai_studio_runs where id = '30000000-0000-4000-8000-000000003052'$$,
+  $$values ('failed'::text, 3::numeric, 'observed_partial'::text)$$,
+  'expiry bills incurred usage on a staged failed turn'
+);
+select results_eq(
+  $$select status, billed_credits, input_tokens
+    from private.ai_studio_runs where id = '30000000-0000-4000-8000-000000003053'$$,
+  $$values ('succeeded'::text, 4::numeric, 12::integer)$$,
+  'staging settles a live turn before the originating request can terminate'
+);
+select is(
+  (select total_used from public.workspace_ai_credit_balances
+    where id = '30000000-0000-4000-8000-000000003020'),
+  7::numeric,
+  'the two holds refund only unused credits'
+);
+select is(
+  (select count(*) from private.ai_credit_reservations
+    where id in ('30000000-0000-4000-8000-000000003042', '30000000-0000-4000-8000-000000003043')
+      and status = 'committed'),
+  2::bigint,
+  'the staged expired hold is committed, not refunded as abandoned'
+);
+select is(
+  (select count(*) from public.ai_credit_transactions
+    where metadata ->> 'run_id' = '30000000-0000-4000-8000-000000003052'),
+  1::bigint,
+  'repeated sweeps cannot charge the expired run twice'
+);
+select ok(
+  not has_function_privilege('authenticated', 'private.settle_meet_attendee_receipt(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.settle_meet_attendee_receipt(uuid)', 'EXECUTE'),
+  'clients cannot trigger settlement for an arbitrary run'
 );
 
 select * from finish();

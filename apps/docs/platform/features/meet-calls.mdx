@@ -3556,6 +3556,17 @@ assistant `route.test.ts`.
 Requests are deduplicated by chat message ID. The internal server-service token
 scope is never included in browser join tokens.
 
+### Mira attendee answer expiry
+
+With Mira invited as a room attendee, an unanswered turn stops occupying an
+admission slot after two minutes once its provider dispatch leases expire.
+Provider usage is recorded on the Studio run. Staging settles the run in the
+same database transaction when possible, and the credit expiry sweep settles
+any staged receipt before refunding unused credits. Settlement uses the existing
+run ID and cannot publish an answer after the room consent or turn fence closes.
+Coverage: `room-mira-attendee.test.ts` and
+`ai-studio-expired-reservation-cleanup.sql`.
+
 ### One Mira confirmation per Meet account
 
 Meet uses this flow when `MEET_UX_V2` is on. Room Mira starts off. The workspace

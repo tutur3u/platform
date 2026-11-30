@@ -243,3 +243,74 @@ it('lets room admins configure standard limits and only verified staff set unlim
     canUseStaffTier: false,
   });
 });
+
+it('admits a fresh attendee turn after stranded requests expire', () => {
+  const now = Date.now();
+  const invited = applyMiraAttendee(
+    initial(),
+    host,
+    { action: 'mira.invite' },
+    true,
+    () => {
+      throw new Error('Unexpected fallthrough');
+    },
+    now
+  ).state;
+  const chat = ['stranded-0', 'fresh'].map((id) => ({
+    type: 'chat.message' as const,
+    id,
+    userId: host.userId,
+    displayName: 'Participant',
+    body: '@Mira question',
+    createdAt: new Date(now).toISOString(),
+  }));
+  const state: RoomServiceState = {
+    ...invited,
+    chat,
+    aiRequests: Object.fromEntries(
+      Array.from({ length: 1_000 }, (_, index) => [
+        `stranded-${index}`,
+        {
+          userId: host.userId,
+          status: 'pending',
+          startedAt: now - 120_001,
+          miraAttendeeRevision: invited.miraAttendee!.revision,
+        },
+      ])
+    ),
+  };
+
+  const input = { action: 'ai.reserve', attendee: true, messageId: 'fresh' };
+  const active: RoomServiceState = {
+    ...state,
+    aiRequests: {
+      ...state.aiRequests,
+      'stranded-0': {
+        ...state.aiRequests!['stranded-0']!,
+        miraDispatches: { lease: now - 1 },
+      },
+    },
+  };
+  expect(
+    applyMiraAttendee(
+      active,
+      host,
+      input,
+      true,
+      () => roomService(active, host, input),
+      now
+    )
+  ).toMatchObject({ status: 429 });
+
+  const result = applyMiraAttendee(
+    state,
+    host,
+    input,
+    true,
+    () => roomService(state, host, input),
+    now
+  );
+  expect(result.status).toBeUndefined();
+  expect(Object.keys(result.state.aiRequests ?? {})).toEqual(['fresh']);
+  expect(result.state.aiRequests?.fresh?.status).toBe('pending');
+});

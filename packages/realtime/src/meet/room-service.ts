@@ -1,4 +1,4 @@
-import { retainMiraAnswerReceipts } from './room-mira-attendee';
+import { retainMiraAnswerAdmissions } from './room-mira-attendee';
 import { z } from 'zod';
 import { meetClassFeatures } from './class-features';
 import {
@@ -436,17 +436,17 @@ export function roomService(
   )
     return fail('Join the active meeting first');
   if (message.action === 'ai.reserve') {
+    const now = Date.now();
+    const requests = retainMiraAnswerAdmissions(snapshot, now);
     if (
-      Object.values(snapshot.aiRequests ?? {}).some(
+      Object.values(requests).some(
         (request) =>
           request.userId === accountId &&
           request.status === 'pending' &&
-          (request.startedAt === undefined ||
-            Date.now() - request.startedAt < 120000)
+          (request.startedAt === undefined || now - request.startedAt < 120000)
       )
     )
       return fail('Assistant request already in progress', 409);
-    const requests = retainMiraAnswerReceipts(snapshot, Date.now());
     if (Object.keys(requests).length >= 1000)
       return fail('Room assistant limit reached', 409);
     const original = snapshot.chat?.find(
@@ -465,7 +465,7 @@ export function roomService(
         [message.messageId]: {
           userId: accountId,
           status: 'pending' as const,
-          startedAt: Date.now(),
+          startedAt: now,
           miraRoomModeRevision: snapshot.miraAttendee?.revision ?? 0,
         },
       },
@@ -570,7 +570,7 @@ export function roomService(
             request.userId === accountId &&
             request.status === 'pending' &&
             (request.startedAt === undefined ||
-              Date.now() - request.startedAt < 120000)
+              now - request.startedAt < 120000)
         )
       )
         return fail('Assistant request already in progress', 409);

@@ -26,6 +26,22 @@ export type MiraAttendee = {
 };
 
 const ANSWER_WINDOW_MS = 120_000;
+
+type AnswerAdmission = {
+  startedAt?: number;
+  miraDispatches?: Record<string, number>;
+};
+
+function hasLiveAnswerAdmission(request: AnswerAdmission, now: number) {
+  return (
+    (request.startedAt !== undefined &&
+      request.startedAt + ANSWER_WINDOW_MS > now) ||
+    Object.values(request.miraDispatches ?? {}).some(
+      (startedAt) => startedAt + ANSWER_WINDOW_MS > now
+    )
+  );
+}
+
 const limitsAction = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('mira.attendee.limits.get') }),
   z.strictObject({
@@ -230,11 +246,7 @@ export function applyMiraAttendee(
   if (
     attendeeRequests.some(
       (pending) =>
-        pending.status === 'pending' &&
-        ((pending.startedAt ?? now) + ANSWER_WINDOW_MS > now ||
-          Object.values(pending.miraDispatches ?? {}).some(
-            (startedAt) => startedAt + ANSWER_WINDOW_MS > now
-          ))
+        pending.status === 'pending' && hasLiveAnswerAdmission(pending, now)
     )
   )
     return fail(429, 'MIRA_ATTENDEE_RATE_LIMITED');
@@ -283,17 +295,23 @@ export function miraRoomTurnCurrent(
   );
 }
 
-export function retainMiraAnswerReceipts(state: RoomServiceState, now: number) {
+export function retainMiraAnswerAdmissions(
+  state: RoomServiceState,
+  now: number
+) {
   const requests = state.aiRequests ?? {};
   if (Object.keys(requests).length < 1_000) return requests;
   const liveMessages = new Set(state.chat?.map(({ id }) => id));
   return Object.fromEntries(
-    Object.entries(requests).filter(
-      ([id, request]) =>
-        request.miraAttendeeRevision === undefined ||
-        request.status === 'pending' ||
+    Object.entries(requests).filter(([id, request]) => {
+      if (request.miraAttendeeRevision === undefined) return true;
+      if (request.status === 'pending')
+        return hasLiveAnswerAdmission(request, now);
+      return (
         liveMessages.has(id) ||
-        now - (request.startedAt ?? now) < MIRA_ATTENDEE_RATE_WINDOW_MS
-    )
+        (request.startedAt !== undefined &&
+          now - request.startedAt < MIRA_ATTENDEE_RATE_WINDOW_MS)
+      );
+    })
   );
 }
