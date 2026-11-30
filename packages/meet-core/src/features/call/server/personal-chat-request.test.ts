@@ -6,7 +6,8 @@ vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -88,4 +89,33 @@ it('returns the paid answer after bounded identical receipt retries are exhauste
   } finally {
     warning.mockRestore();
   }
+});
+
+it('records a terminal receipt for a typed generation failure without returning an answer', async () => {
+  const { MeetCallAccessError } = await import('../lib/call-access');
+  const refusal = new MeetCallAccessError(
+    502,
+    'Provider unavailable',
+    'MIRA_PRIVATE_PROVIDER_FAILED'
+  );
+  mocks.answer.mockRejectedValue(refusal);
+  mocks.service
+    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ ok: true });
+  const access = { user: { id: 'user' } } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  const input = {
+    requestId: crypto.randomUUID(),
+    startedAt: Date.now(),
+    question: 'Hello',
+    timezone: 'UTC',
+    history: [],
+  };
+  await expect(requestPersonalMeetChat(access, input)).rejects.toBe(refusal);
+  expect(mocks.service).toHaveBeenLastCalledWith(access, {
+    action: 'personal.finish',
+    id: input.requestId,
+  });
+  expect(mocks.answer).toHaveBeenCalledOnce();
 });

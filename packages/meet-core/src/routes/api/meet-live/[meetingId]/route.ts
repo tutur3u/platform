@@ -160,9 +160,11 @@ export async function POST(
       const unavailableReason = !authority?.allowed
         ? authority?.reason === 'disabled'
           ? 'deployment'
-          : authority?.reason === 'workspace'
-            ? 'workspace'
-            : 'account'
+          : authority?.reason === 'workspace_disabled'
+            ? 'workspace_disabled'
+            : authority?.reason === 'workspace'
+              ? 'workspace'
+              : 'account'
         : !env.GOOGLE_GENERATIVE_AI_API_KEY
           ? 'provider'
           : !env.MEET_LIVE

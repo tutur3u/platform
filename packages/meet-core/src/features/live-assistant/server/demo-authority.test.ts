@@ -238,7 +238,7 @@ it('requires the meeting workspace to pass the Meet AI workspace gate', async ()
   f.gate.mockReturnValue(false);
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
-    reason: 'disabled',
+    reason: 'workspace_disabled',
   });
   expect(f.gate).toHaveBeenCalledWith(workspace.id, { synthetic: 'env' });
 });

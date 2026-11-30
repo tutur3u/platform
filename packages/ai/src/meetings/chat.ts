@@ -192,6 +192,7 @@ export async function answerMeetChat(
             );
           return {
             approvals,
+            finishReason: result.finishReason,
             privateResult,
             messages: [...initialMessages, ...result.responseMessages],
             text: search.unavailable()

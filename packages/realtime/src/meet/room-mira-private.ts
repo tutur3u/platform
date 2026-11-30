@@ -81,7 +81,14 @@ export function applyPrivateMira(
       messages: [meetPresenceMessage(next, token.roomId)],
     };
   }
-  if (!admitted || state.ended) return fail('Join an active meeting first');
+  if (!admitted || state.ended)
+    return {
+      ...fail('Join an active meeting first'),
+      body: {
+        error: 'Join an active meeting first',
+        code: 'MIRA_PRIVATE_JOIN_REQUIRED',
+      },
+    };
   if (message.action === 'mira.private.read')
     return {
       state,

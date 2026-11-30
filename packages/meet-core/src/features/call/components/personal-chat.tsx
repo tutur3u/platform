@@ -39,15 +39,28 @@ import { useRoomMiraConsent } from './use-room-mira';
 export type { MiraTutorReference };
 
 const privateFailureKeys = {
+  ai_consent_required: 'personal_data_consent_required',
+  MIRA_ACCOUNT_CONFIRMATION_REQUIRED: 'personal_account_confirmation_required',
   MIRA_ACCOUNT_UNAVAILABLE: 'personal_account_unavailable',
   MIRA_CONSENT_REQUIRED: 'personal_consent_required',
   MIRA_CREDITS_UNAVAILABLE: 'personal_credits_unavailable',
   MIRA_DEPLOYMENT_DISABLED: 'personal_deployment_unavailable',
   MIRA_DEPLOYMENT_UNAVAILABLE: 'personal_deployment_unavailable',
+  MIRA_PRIVATE_CONSENT_UNAVAILABLE: 'personal_room_unavailable',
+  MIRA_PRIVATE_CONTENT_FILTERED: 'personal_content_filtered',
   MIRA_PRIVATE_FAILED: 'personal_answer_failed',
+  MIRA_PRIVATE_JOIN_REQUIRED: 'personal_join_required',
+  MIRA_PRIVATE_MODEL_UNAVAILABLE: 'personal_model_unavailable',
   MIRA_PRIVATE_OFF: 'personal_off_in_meeting',
+  MIRA_PRIVATE_OUTPUT_LIMIT: 'personal_output_limit',
+  MIRA_PRIVATE_PROVIDER_FAILED: 'personal_provider_failed',
+  MIRA_PRIVATE_RATE_LIMITED: 'personal_rate_limited',
+  MIRA_PRIVATE_REQUEST_FAILED: 'personal_request_failed',
   MIRA_PRIVATE_ROOM_UNAVAILABLE: 'personal_room_unavailable',
   MIRA_PROVIDER_UNAVAILABLE: 'personal_provider_unavailable',
+  MIRA_SERVICE_UNAVAILABLE: 'personal_service_unavailable',
+  MIRA_WORKSPACE_DISABLED_UNAVAILABLE:
+    'personal_workspace_disabled_unavailable',
   MIRA_WORKSPACE_UNAVAILABLE: 'personal_workspace_unavailable',
 } as const;
 
@@ -58,7 +71,12 @@ function personalFailureKey(error: unknown) {
       : undefined;
   return typeof code === 'string' && Object.hasOwn(privateFailureKeys, code)
     ? privateFailureKeys[code as keyof typeof privateFailureKeys]
-    : 'assistant_failed';
+    : error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        error.status === 429
+      ? 'personal_rate_limited'
+      : 'personal_answer_failed';
 }
 
 export function PersonalChat({
@@ -118,7 +136,12 @@ export function PersonalChat({
   const ask = useMutation({
     onError: (error) => {
       // Only a confirmed terminal receipt can safely use a new request ID.
-      if ('status' in error && error.status === 422) retry.current = null;
+      const code = 'code' in error ? error.code : undefined;
+      if (
+        code === 'MIRA_PRIVATE_REQUEST_FAILED' ||
+        (!code && 'status' in error && error.status === 422)
+      )
+        retry.current = null;
     },
     mutationFn: async (question: string) => {
       if (retry.current?.question !== question)

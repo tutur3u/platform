@@ -1,3 +1,5 @@
+import { MeetAiGenerationError } from '@tuturuuu/ai/meetings/failure';
+import { AiStudioError } from '@tuturuuu/ai/studio/errors';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
@@ -49,7 +51,8 @@ vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -162,9 +165,12 @@ it('reserves a bounded search budget but settles only actual query usage', async
 });
 it('releases the reservation on provider failure without inventing usage', async () => {
   f.answer.mockRejectedValueOnce(new Error('provider unavailable'));
-  await expect(answerPersonalMeetChat('requester', input)).rejects.toThrow(
-    'provider unavailable'
-  );
+  await expect(
+    answerPersonalMeetChat('requester', input)
+  ).rejects.toMatchObject({
+    status: 502,
+    code: 'MIRA_PRIVATE_PROVIDER_FAILED',
+  });
   expect(f.settle).toHaveBeenCalledWith(
     expect.objectContaining({ status: 'failed', actualCredits: 0 })
   );
@@ -198,18 +204,28 @@ it('captures the reserved hold once for unknown usage and withholds the output',
   );
   expect(f.settle.mock.calls[0]![0].actualCredits).toBeGreaterThan(0);
 });
-it('accounts for empty output before reporting the provider failure', async () => {
-  f.answer.mockResolvedValueOnce({
-    text: '',
-    searchCount: 0,
-    usage: { available: true, inputTokens: 10, outputTokens: 20 },
-  });
-  await expect(
-    answerPersonalMeetChat('requester', input)
-  ).rejects.toMatchObject({ status: 503 });
-  expect(f.settle).toHaveBeenCalledOnce();
-  expect(f.service).not.toHaveBeenCalled();
-});
+it.each([
+  ['stop', 502, 'MIRA_PRIVATE_PROVIDER_FAILED'],
+  ['length', 422, 'MIRA_PRIVATE_OUTPUT_LIMIT'],
+  ['content-filter', 422, 'MIRA_PRIVATE_CONTENT_FILTERED'],
+])(
+  'accounts for an empty %s response before returning its cause',
+  async (finishReason, status, code) => {
+    f.answer.mockResolvedValueOnce({
+      text: '',
+      finishReason,
+      searchCount: 0,
+      usage: { available: true, inputTokens: 10, outputTokens: 20 },
+    });
+    await expect(
+      answerPersonalMeetChat('requester', input)
+    ).rejects.toMatchObject({ status, code });
+    expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ actualCredits: 30, status: 'failed' })
+    );
+    expect(f.service).not.toHaveBeenCalled();
+  }
+);
 it('attributes Parley runs and disables public search regardless of available credits', async () => {
   f.app = 'parley';
   await answerPersonalMeetChat('requester', input);
@@ -255,4 +271,62 @@ it('drains the root workspace for a staff payer and the Personal workspace other
   expect(f.begin).toHaveBeenLastCalledWith(
     expect.objectContaining({ workspaceId: 'requester-workspace' })
   );
+});
+
+it('preserves a Vietnamese essay answer without enabling external search', async () => {
+  const question = 'Cho tôi bài văn mẫu lão hạc';
+  const checkConsent = vi.fn(async () => {});
+  f.answer.mockResolvedValueOnce({
+    text: 'Trong truyện Lão Hạc…',
+    finishReason: 'stop',
+    searchCount: 0,
+    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+  });
+  await expect(
+    answerPersonalMeetChat(
+      'requester',
+      { ...input, question },
+      {
+        apiKey: 'synthetic',
+        checkConsent,
+      }
+    )
+  ).resolves.toEqual({ text: 'Trong truyện Lão Hạc…' });
+  expect(checkConsent).toHaveBeenCalledOnce();
+  expect(f.answer.mock.calls[0]?.[2]).toBe(question);
+  expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
+    audience: 'private',
+    allowSearch: false,
+  });
+});
+
+it('reports provider throttling and settles the hold without claiming usage', async () => {
+  f.answer.mockRejectedValueOnce(
+    new MeetAiGenerationError('quota_exceeded', 429)
+  );
+  await expect(
+    answerPersonalMeetChat('requester', input)
+  ).rejects.toMatchObject({
+    status: 429,
+    code: 'MIRA_PRIVATE_RATE_LIMITED',
+  });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ actualCredits: 0, status: 'failed' })
+  );
+});
+
+it('reports insufficient reservation credits without calling the provider', async () => {
+  f.begin.mockRejectedValueOnce(
+    new AiStudioError('Insufficient', {
+      code: 'insufficient_credits',
+      status: 402,
+    })
+  );
+  await expect(
+    answerPersonalMeetChat('requester', input)
+  ).rejects.toMatchObject({
+    status: 403,
+    code: 'MIRA_CREDITS_UNAVAILABLE',
+  });
+  expect(f.answer).not.toHaveBeenCalled();
 });

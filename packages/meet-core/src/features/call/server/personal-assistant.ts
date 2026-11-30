@@ -1,12 +1,15 @@
 import 'server-only';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
+import { PlanModelResolutionError } from '@tuturuuu/ai/credits/resolve-plan-model';
 import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
+import { describeMeetAiFailure } from '@tuturuuu/ai/meetings/failure';
+import { AiStudioError } from '@tuturuuu/ai/studio/errors';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '../../../runtime';
 import { meetingProviderTransport } from '../../meeting-ai/server/provider-transport';
 import { MeetCallAccessError } from '../lib/call-access';
-import { billMeetChat } from './chat-billing';
+import { billMeetChat, withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import { privateMiraBillingWorkspace } from '../../live-assistant/server/mira-billing';
 import type { MiraPayer } from '../../live-assistant/mira-entitlement';
@@ -42,7 +45,28 @@ export async function answerPersonalMeetChat(
     privateProvider?.payer,
     userId
   );
-  const model = await getMeetChatModel(wsId);
+  const model = await getMeetChatModel(wsId).catch((error: unknown) => {
+    if (error instanceof PlanModelResolutionError) {
+      if (error.code === 'NO_ALLOCATION')
+        throw new MeetCallAccessError(
+          403,
+          'AI quota is unavailable',
+          'MIRA_CREDITS_UNAVAILABLE'
+        );
+      throw new MeetCallAccessError(
+        503,
+        'No eligible Private Mira model is available',
+        'MIRA_PRIVATE_MODEL_UNAVAILABLE'
+      );
+    }
+    if (error instanceof MeetCallAccessError)
+      throw new MeetCallAccessError(
+        503,
+        'No eligible Private Mira model is available',
+        'MIRA_PRIVATE_MODEL_UNAVAILABLE'
+      );
+    throw error;
+  });
   const allowance = await checkAiCredits(wsId, model.id, 'chat', {
     userId,
     estimatedInputTokens: inputBudget,
@@ -79,7 +103,7 @@ export async function answerPersonalMeetChat(
     },
     async (allowSearch) => {
       await privateProvider?.checkConsent();
-      return answerMeetChat(
+      const result = await answerMeetChat(
         input.history.map((message) => ({
           ...message,
           displayName: message.assistant ? 'Mira' : 'You',
@@ -102,13 +126,64 @@ export async function answerPersonalMeetChat(
             : await meetingProviderTransport(),
           allowSearch,
         }
-      );
+      ).catch((error: unknown) => {
+        const { reason, providerStatus } = describeMeetAiFailure(error);
+        console.warn('Private Mira generation failed', {
+          reason,
+          providerStatus,
+        });
+        if (providerStatus === 429)
+          throw new MeetCallAccessError(
+            429,
+            'Private Mira is rate limited',
+            'MIRA_PRIVATE_RATE_LIMITED'
+          );
+        throw new MeetCallAccessError(
+          502,
+          'Private Mira provider could not answer',
+          'MIRA_PRIVATE_PROVIDER_FAILED'
+        );
+      });
+      if (result.finishReason === 'content-filter')
+        throw withObservedUsage(
+          new MeetCallAccessError(
+            422,
+            'Private Mira could not answer because of the content filter',
+            'MIRA_PRIVATE_CONTENT_FILTERED'
+          ),
+          result
+        );
+      if (!result.text.trim())
+        throw withObservedUsage(
+          result.finishReason === 'length'
+            ? new MeetCallAccessError(
+                422,
+                'Private Mira reached its output limit',
+                'MIRA_PRIVATE_OUTPUT_LIMIT'
+              )
+            : new MeetCallAccessError(
+                502,
+                'Private Mira provider returned no answer',
+                'MIRA_PRIVATE_PROVIDER_FAILED'
+              ),
+          result
+        );
+      return result;
     }
-  );
-  if (!answer.text.trim())
-    throw new MeetCallAccessError(
-      503,
-      'AI returned no answer. Please try again.'
-    );
+  ).catch((error: unknown) => {
+    if (error instanceof AiStudioError && error.code === 'insufficient_credits')
+      throw new MeetCallAccessError(
+        403,
+        'AI quota is unavailable',
+        'MIRA_CREDITS_UNAVAILABLE'
+      );
+    if (error instanceof AiStudioError && error.code === 'rate_limit_exceeded')
+      throw new MeetCallAccessError(
+        429,
+        'Private Mira is rate limited',
+        'MIRA_PRIVATE_RATE_LIMITED'
+      );
+    throw error;
+  });
   return { text: answer.text.slice(0, 16000) };
 }

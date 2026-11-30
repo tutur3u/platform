@@ -4,6 +4,14 @@ import { MeetCallAccessError } from '../lib/call-access';
 import { answerPersonalMeetChat } from './personal-assistant';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
+const terminalGenerationFailures = new Set([
+  'MIRA_PRIVATE_CONTENT_FILTERED',
+  'MIRA_PRIVATE_MODEL_UNAVAILABLE',
+  'MIRA_PRIVATE_OUTPUT_LIMIT',
+  'MIRA_PRIVATE_PROVIDER_FAILED',
+  'MIRA_PRIVATE_RATE_LIMITED',
+]);
+
 type Access = SignedInMeetCallAccess;
 type Input = Parameters<typeof answerPersonalMeetChat>[1] & {
   requestId: string;
@@ -55,6 +63,17 @@ export async function requestPersonalMeetChat(
         action: 'personal.release',
         id: input.requestId,
         fingerprint,
+      }).catch(() => undefined);
+    } else if (
+      error instanceof MeetCallAccessError &&
+      error.code &&
+      terminalGenerationFailures.has(error.code)
+    ) {
+      // The next attempt can use a new ID only after the room reports a
+      // terminal receipt. An uncertain write keeps the original receipt ID.
+      await callRoomService(access, {
+        action: 'personal.finish',
+        id: input.requestId,
       }).catch(() => undefined);
     }
     throw error;

@@ -142,3 +142,14 @@ it('initializes a first choice without reviving a private withdrawal', () => {
   expect(retried.status).toBe(409);
   expect(retried.state.miraPrivate?.choices[account]?.choice).toBe('mute');
 });
+
+it('explains why Private Mira cannot start after its meeting ends', () => {
+  const result = roomService({ ...initial(), ended: true }, token, {
+    action: 'mira.private.read',
+  });
+  expect(result.status).toBe(403);
+  expect(result.body).toEqual({
+    error: 'Join an active meeting first',
+    code: 'MIRA_PRIVATE_JOIN_REQUIRED',
+  });
+});

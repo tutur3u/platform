@@ -227,7 +227,10 @@ it.each([
     const response = await ask();
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({
-      code: 'MIRA_PRIVATE_ROOM_UNAVAILABLE',
+      code:
+        roomStatus === 429
+          ? 'MIRA_PRIVATE_RATE_LIMITED'
+          : 'MIRA_PRIVATE_ROOM_UNAVAILABLE',
       ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     });
     // A busy room is not a server failure; a failed one is logged once.
@@ -306,4 +309,35 @@ it('checks Mira AI data consent before the private flow', async () => {
   expect(fixture.aiConsent).toHaveBeenCalledWith(expect.any(Request), 'actor');
   expect(fixture.choice).not.toHaveBeenCalled();
   expect(fixture.privateRequest).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['workspace_disabled', 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'],
+  ['workspace', 'MIRA_WORKSPACE_UNAVAILABLE'],
+  ['account', 'MIRA_ACCOUNT_UNAVAILABLE'],
+])(
+  'distinguishes the %s admission denial without generating',
+  async (reason, code) => {
+    fixture.authority.mockResolvedValue({ allowed: false, reason });
+    const response = await ask();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code });
+    expect(fixture.privateRequest).not.toHaveBeenCalled();
+  }
+);
+
+it.each([
+  [403, 'MIRA_PRIVATE_JOIN_REQUIRED'],
+  [422, 'MIRA_PRIVATE_CONTENT_FILTERED'],
+  [422, 'MIRA_PRIVATE_OUTPUT_LIMIT'],
+  [429, 'MIRA_PRIVATE_RATE_LIMITED'],
+  [502, 'MIRA_PRIVATE_PROVIDER_FAILED'],
+  [503, 'MIRA_PRIVATE_MODEL_UNAVAILABLE'],
+])('preserves the status and public code for %s %s', async (status, code) => {
+  fixture.privateRequest.mockRejectedValue(
+    new MeetCallAccessError(status, 'Sanitized', code)
+  );
+  const response = await ask();
+  expect(response.status).toBe(status);
+  expect(await response.json()).toEqual({ code });
 });

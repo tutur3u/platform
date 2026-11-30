@@ -94,7 +94,8 @@ export type PrivateMiraPolicy = {
     | 'deployment'
     | 'provider'
     | 'service'
-    | 'workspace';
+    | 'workspace'
+    | 'workspace_disabled';
   choice: {
     choice: 'continue' | 'mute' | 'leave';
     version: string;

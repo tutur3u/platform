@@ -64,11 +64,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each([422, 409, 503])(
-  'retries status %i with a new ID only for a confirmed terminal receipt',
-  async (status) => {
+it.each([
+  [422, undefined, true],
+  [422, 'MIRA_PRIVATE_REQUEST_FAILED', true],
+  [422, 'MIRA_PRIVATE_CONTENT_FILTERED', false],
+  [409, undefined, false],
+  [503, undefined, false],
+] as const)(
+  'retries status %i with code %s and sends a new ID only for a confirmed terminal receipt',
+  async (status, code, newId) => {
     ask
-      .mockRejectedValueOnce(new InternalApiError('unavailable', status))
+      .mockRejectedValueOnce(new InternalApiError('unavailable', status, code))
       .mockResolvedValueOnce({ text: 'Answer' });
     render(
       <QueryClientProvider
@@ -88,7 +94,7 @@ it.each([422, 409, 503])(
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
     const first = ask.mock.calls[0]![1].requestId;
     const second = ask.mock.calls[1]![1].requestId;
-    if (status === 422) expect(second).not.toBe(first);
+    if (newId) expect(second).not.toBe(first);
     else expect(second).toBe(first);
     await screen.findByText('Answer');
   }

@@ -46,7 +46,8 @@ export async function requireRoomMiraAuthority(access: SignedInMeetCallAccess) {
     throw new MeetCallAccessError(
       403,
       'Room Mira is unavailable',
-      authority.reason === 'disabled'
+      authority.reason === 'disabled' ||
+        authority.reason === 'workspace_disabled'
         ? 'MIRA_DEPLOYMENT_DISABLED'
         : authority.reason === 'workspace'
           ? 'MIRA_WORKSPACE_UNAVAILABLE'

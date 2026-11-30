@@ -53,6 +53,15 @@ limits remain enforced by the server.
 
 ### How each rule is enforced
 
+- **Private Assistant in call chat.** Text replies require an active room,
+  an eligible account, an enabled meeting workspace with current 18+ terms,
+  and the requester's current consent. Private Assistant explains those
+  denials and distinguishes unavailable credits, model availability, rate
+  limits, safety filtering, reply limits, and provider failures in English
+  and Vietnamese. A retry reuses the original request ID until the room
+  confirms a terminal failure, so a lost reply can recover without another
+  provider request or charge. The Private Assistant route, room receipt,
+  and composer regression tests cover those decisions.
 - **Polls.** With the flag on, Private Mira voice has no `launch_poll` tool and
   the live worker refuses a `launch_poll` call. Mira's drafts stay drafts until
   someone who manages the room's polls launches them in Polls: the host, or a

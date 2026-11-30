@@ -90,7 +90,7 @@ function privateMiraFailure(error: unknown, stage: Stage) {
     return new MeetCallAccessError(
       429,
       'Private Mira is busy. Please try again.',
-      PRIVATE_MIRA_ROOM_UNAVAILABLE,
+      'MIRA_PRIVATE_RATE_LIMITED',
       retryAfterSeconds
     );
   if (!alreadyLogged(error))
@@ -189,7 +189,9 @@ async function answerPrivateMira(
       'Private Mira is unavailable for this workspace or account',
       authority.reason === 'workspace'
         ? 'MIRA_WORKSPACE_UNAVAILABLE'
-        : 'MIRA_ACCOUNT_UNAVAILABLE'
+        : authority.reason === 'workspace_disabled'
+          ? 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'
+          : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
   if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
     throw new MeetCallAccessError(

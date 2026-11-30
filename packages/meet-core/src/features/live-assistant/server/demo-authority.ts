@@ -49,11 +49,10 @@ export async function readMiraDemoAuthority(input: {
       workspace.data.deleted === true
     )
       return { allowed: false as const, reason: 'workspace' as const };
-    const enabled =
-      (input.disabledBinding === 'false' || input.disabledBinding === '0') &&
-      passesMeetAiOperatorControls(input.workspaceId, await meetAiGateEnv());
-    if (!enabled)
+    if (input.disabledBinding !== 'false' && input.disabledBinding !== '0')
       return { allowed: false as const, reason: 'disabled' as const };
+    if (!passesMeetAiOperatorControls(input.workspaceId, await meetAiGateEnv()))
+      return { allowed: false as const, reason: 'workspace_disabled' as const };
     const workspaceOwnerId = workspace.data.creator_id;
     const acceptance = await readStoredMeetAiWorkspaceAcceptance(
       input.workspaceId,

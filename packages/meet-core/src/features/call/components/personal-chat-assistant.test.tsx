@@ -206,3 +206,32 @@ for (const locale of ['en', 'vi'] as const) {
     expect(controls.start).not.toHaveBeenCalled();
   });
 }
+
+it.each([
+  [
+    'MIRA_WORKSPACE_DISABLED_UNAVAILABLE',
+    'personal_workspace_disabled_unavailable',
+  ],
+  ['ai_consent_required', 'personal_data_consent_required'],
+  ['MIRA_CREDITS_UNAVAILABLE', 'personal_credits_unavailable'],
+  ['MIRA_PRIVATE_CONTENT_FILTERED', 'personal_content_filtered'],
+  ['MIRA_PRIVATE_RATE_LIMITED', 'personal_rate_limited'],
+  ['MIRA_PRIVATE_PROVIDER_FAILED', 'personal_provider_failed'],
+] as const)('shows localized feedback for %s', async (code, key) => {
+  for (const locale of ['en', 'vi'] as const) {
+    ask.mockRejectedValueOnce(
+      Object.assign(new Error('Do not display this'), { code })
+    );
+    show(locale);
+    const box = screen.getByRole('textbox', {
+      name: (locale === 'en' ? messages : vietnamese).meet.call.personal_chat,
+    });
+    fireEvent.change(box, { target: { value: 'Hello' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      (locale === 'en' ? messages : vietnamese).meet.call[key]
+    );
+    cleanup();
+  }
+});
