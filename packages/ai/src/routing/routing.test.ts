@@ -12,6 +12,7 @@ import {
 } from './fallback';
 import {
   type AiCredentialResult,
+  type AiProviderBrokerPolicy,
   invalidateAiCredentialCache,
   resolveAiCredential,
 } from './resolve';
@@ -161,6 +162,26 @@ describe('resolveAiCredential', () => {
       })
     ).resolves.toMatchObject({ ok: true, source: 'environment' });
   });
+
+  it.each([undefined, 'automatic', 3])(
+    'refuses omitted, invalid or mistyped runtime policies (%j)',
+    async (invalidPolicy) => {
+      const { binding } = broker({ platform: { state: 'unmanaged' } });
+      const environmentKey = vi.fn(() => 'env');
+      await expect(
+        resolveAiCredential(
+          request,
+          invalidPolicy as unknown as AiProviderBrokerPolicy,
+          { broker: binding, environmentKey }
+        )
+      ).resolves.toMatchObject({
+        ok: false,
+        refusal: { code: 'provider_not_configured' },
+      });
+      expect(binding.resolveAiProvider).not.toHaveBeenCalled();
+      expect(environmentKey).not.toHaveBeenCalled();
+    }
+  );
 
   it('caches resolutions briefly per workspace, provider and group', async () => {
     const { binding } = broker({

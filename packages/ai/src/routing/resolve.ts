@@ -175,12 +175,19 @@ function isBrokerBinding(binding: unknown): binding is AiProviderBrokerBinding {
   }
 }
 
+function isBrokerPolicy(policy: unknown): policy is AiProviderBrokerPolicy {
+  return policy === 'required' || policy === 'legacy-env';
+}
+
 export async function resolveAiCredential(
   request: AiCredentialRequest,
   brokerPolicy: AiProviderBrokerPolicy,
   deps: ResolverDeps = {}
 ): Promise<AiCredentialResult> {
   const { provider, payerWsId, feature } = request;
+  const unconfigured = () =>
+    refusal(provider, 'provider_not_configured', 'contact_admin');
+  if (!isBrokerPolicy(brokerPolicy)) return unconfigured();
   const broker =
     deps.broker === undefined ? getAiProviderBroker() : deps.broker;
   const environmentKey = (deps.environmentKey ?? defaultEnvironmentKey)(
@@ -198,8 +205,8 @@ export async function resolveAiCredential(
         }
       : null;
 
-  const unconfigured = () =>
-    refusal(provider, 'provider_not_configured', 'contact_admin');
+  // Environment credentials require a truly absent legacy-env binding or a
+  // healthy bound broker that affirms unmanaged under either policy.
   if (!isBrokerBinding(broker)) {
     return brokerPolicy === 'legacy-env' && broker === null
       ? (environment() ?? unconfigured())

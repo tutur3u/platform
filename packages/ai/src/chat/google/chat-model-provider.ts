@@ -34,9 +34,8 @@ export async function resolveSubscriptionModel(
 /**
  * The Gemini model for shared chat, through `@tuturuuu/ai/routing`:
  * platform managed keys through the secrets broker, or the environment key
- * while Google is unmanaged. Chat settles AI credits for every request, so
- * workspace keys are not used here until chat billing settles BYOK requests.
- * Resolved before the credit preflight, so a refusal never holds credits.
+ * when the selected policy permits it. A provider refusal occurs before
+ * credit preflight and cannot leave a reservation.
  */
 export async function resolveChatGoogleModel(
   isMiraMode: boolean,

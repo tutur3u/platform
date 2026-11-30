@@ -77,9 +77,8 @@ stop fence, mixer and billing stay provider-independent.
   otherwise: `voice.reserve`, `voice.sources`, `voice.floor`,
   `voice.heartbeat` and `voice.stop`. The existing `live.*` denials stay.
 - The provider key stays in the `tuturuuu-meet` Worker
-  (`GOOGLE_GENERATIVE_AI_API_KEY`, and `OPENAI_API_KEY` for the OpenAI adapter),
-  or comes from a workspace key store after that rollout. The key stays
-  outside the room Worker and browser.
+  (`GOOGLE_GENERATIVE_AI_API_KEY` and `OPENAI_API_KEY` for the OpenAI adapter).
+  The key stays outside the room Worker and browser.
 
 ### Room audio to the agent
 
@@ -280,20 +279,9 @@ which runs the stop fence at once, and then:
 | --- | --- | --- |
 | Max session length | `MEET_ROOM_VOICE_MAX_MINUTES` (30, ceiling 60) | `deadlineAt` persisted at start; the alarm stops the session at the deadline. OpenAI's 60-minute session limit is a provider ceiling, not ours. |
 | Per-room-minute cap | `MEET_ROOM_VOICE_MAX_CREDITS_PER_MINUTE` | Accrued usage cost per wall-clock minute; at the cap, input pauses for the rest of that minute; three capped minutes in a row stop the session (`rate_cap`). |
-| Per-workspace daily cap | `MEET_ROOM_VOICE_WORKSPACE_DAILY_CREDITS` (platform credits) and `MEET_ROOM_VOICE_WORKSPACE_DAILY_BYOK_MICRO_USD` (BYOK estimated cost) | Checked under a row lock in `begin_meeting_ai_live_session`, which every renewal calls for the next session row, against the workspace's room-voice reservations and settlements for the current ICT day. BYOK sessions settle 0 credits, so they are capped on estimated provider cost instead. A refused renewal stops the session (`daily_cap`). |
-| BYOK hold cap | `MEET_ROOM_VOICE_BYOK_HOLD_MICRO_USD` (estimated cost per nine-minute hold) | The BYOK path of `begin_meeting_ai_live_session` reserves 0 credits but records an estimated-cost hold, renewed like a credit hold; a session past its hold stops (`rate_cap`). |
+| Per-workspace daily cap | `MEET_ROOM_VOICE_WORKSPACE_DAILY_CREDITS` | Checked under a row lock in `begin_meeting_ai_live_session`, which every renewal calls for the next session row, against the workspace's room-voice reservations and settlements for the current ICT day. A refused renewal stops the session (`daily_cap`). |
 | Idle stop | 5 minutes without a floor turn or mixed speech | Stop (`idle`). |
 | Adapters | `MEET_ROOM_VOICE_MAX_SOURCES` plus one ingest | Hard cap on adapter creation. |
-
-**Renewal guard for BYOK rows.** Live billing renews when
-`remaining_reserved_credits <= 300` or after eight minutes
-(`packages/meet-core/src/cloudflare/live/billing.ts`). A BYOK row reserves 0
-credits, so the credit condition is always true and would renew on every
-20-second tick. The implementation must renew a BYOK row only on the
-eight-minute timer or when its estimated-cost hold is used up, never on the
-credit condition. A test runs a BYOK session through several ticks and asserts
-exactly one renewal per eight minutes, and one renewal when the hold cap is
-reached.
 
 Credits reuse the Live ledger: `private.begin_meeting_ai_live_session` with a
 new `kind = 'room_voice'` on `private.ai_live_sessions`, nine-minute holds
@@ -301,13 +289,7 @@ renewed after eight minutes, `private.settle_ai_live_session` with
 sequence-checked updates, prices from `private.ai_live_model_prices` (new rows
 for the OpenAI models). The payer is the meeting workspace, or the Tuturuuu root
 workspace for staff acceptors, as for room Mira chat. Missing usage stays
-`incomplete`, never zero. With a workspace BYOK key, provider cost draws no
-credits and the BYOK platform fee ($1 per 1,000 requests, one per model
-response turn) applies instead. `begin_meeting_ai_live_session` gains an
-explicit BYOK path for this: it reserves 0 credits (the credit path refuses a
-workspace with 0 credits), checks the estimated-cost caps above, and returns
-the run-scoped proof that a workspace key store would require. Each renewal
-rotates the proof.
+`incomplete`, never zero.
 
 Cloudflare cost drivers per session (estimates; re-verify against
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
@@ -356,11 +338,7 @@ retries, idempotent progress, terminal-state scheduling and a tested stop.
 - **Gate rechecks** run like Private Live: on every tick, provider reconnect or
   `GoAway` resumption, floor grant and billing renewal. They cover the flag,
   `MEET_AI_DISABLED`, the full workspace gate, the owner attestation, a current
-  acceptance that includes `voice`, the payer and the daily cap. On a BYOK
-  session they also check the key's status through the keys Worker's
-  metadata-only `keyStatus(wsId, keyId)` (no decryption): `revoked`,
-  `invalid` or `missing` stops the session (`key_unusable`), so a revoked key stops within
-  20 seconds. A closed gate
+  acceptance that includes `voice`, the payer and the daily cap. A closed gate
   stops with `workspace_not_enabled` and passes the gate to the provider drain.
 - **Clock integrity.** Invalid or future timestamps fail closed, as in the
   registry lease rules.
@@ -434,7 +412,7 @@ Dialogs use the shared UI dialog components; colors use dynamic tokens.
   progress write, kill switch during reconnect, exhausted obligations. Count
   downstream calls and written keys.
 - **Billing:** per-minute and daily caps under concurrent sessions, renewal
-  refusal, incomplete usage, BYOK fee path.
+  refusal and incomplete usage.
 - **Runtime:** the real local Worker and Durable Object with Wrangler for the
   fence and storage; the hosted SFU adapter only in staging, with synthetic
   voices on two devices.
@@ -453,7 +431,6 @@ Dialogs use the shared UI dialog components; colors use dynamic tokens.
 | 8 | Consent race between withdrawal and a frame | Single-threaded Durable Object, ordered withdrawal handling | Frames already sent before the click | Medium, residual Low |
 | 9 | Cross-meeting leakage | Object per `workspaceId:meetingId`; tokens name the meeting | None known | Medium, residual Low |
 | 10 | Double settlement | Sequence-checked settlement | None known | Low |
-| 11 | BYOK room voice runs unbounded on the workspace's provider bill | Zero-credit BYOK path with estimated-cost hold and daily caps; key status checked every tick | Estimates differ from provider billing | Medium, residual Low |
 | 12 | A crash between `stopping` and the retry alarm stalls obligations | `stopping` and the alarm written in one storage transaction | None known | Medium, residual Low |
 
 Open risks: Gemini 3.8 Live pricing for room voice is unverified; Realtime SFU

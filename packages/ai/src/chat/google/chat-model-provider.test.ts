@@ -59,15 +59,23 @@ describe('resolveChatGoogleModel', () => {
     });
   });
 
-  it.each(sharedChatModes)(
-    'uses the environment credential for %s when the bound broker confirms unmanaged',
-    async (_name, isMira) => {
+  it.each(
+    sharedChatModes.flatMap(
+      ([name, mira]) =>
+        [
+          [name, mira, 'legacy-env'],
+          [name, mira, 'required'],
+        ] as const
+    )
+  )(
+    'uses an environment credential for bound %s only on affirmative unmanaged (%s, %s)',
+    async (_name, isMira, policy) => {
       const binding = broker({ state: 'unmanaged' });
       const result = await resolveChatGoogleModel(
         isMira,
         WS,
         'gemini-x',
-        'legacy-env',
+        policy,
         {
           broker: binding,
           environmentKey: () => ENV_KEY,
@@ -88,7 +96,7 @@ describe('resolveChatGoogleModel', () => {
   );
 
   it.each(sharedChatModes)(
-    'preserves the SDK environment path for %s when there is no broker binding',
+    'uses the legacy SDK environment path for %s only when unbound',
     async (_name, isMira) => {
       const result = await resolveChatGoogleModel(
         isMira,
