@@ -72,8 +72,11 @@ export function MiraWorkspaceTerms({
 export function useMiraWorkspaceTerms(wsId: string | undefined) {
   const t = useTranslations('meet.mira_adults');
   const audience = useMiraAudience(wsId);
-  const save = useSetMiraAudience(wsId ?? '', () =>
-    toast.error(t('save_failed'))
+  const save = useSetMiraAudience(wsId ?? '', (retry) =>
+    toast.error(t('save_failed'), {
+      description: t('save_failed_description'),
+      action: { label: t('retry'), onClick: retry },
+    })
   );
   const state: 'owner' | 'read-only' | 'accepted' | 'unknown' =
     audience.setting?.attested === true

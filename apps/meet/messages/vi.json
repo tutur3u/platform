@@ -6827,6 +6827,7 @@
       "responsibility": "Là chủ sở hữu không gian làm việc, bạn chịu trách nhiệm về quyền truy cập và việc sử dụng các tính năng này của các thành viên.",
       "retry": "Thử lại",
       "save_failed": "Không thể lưu cài đặt Mira",
+      "save_failed_description": "Kiểm tra kết nối rồi thử lại.",
       "settings_tab": "Mira",
       "toggle": "Mọi người trong không gian làm việc này đều từ 18 tuổi trở lên",
       "use_actions": "Việc cần làm",

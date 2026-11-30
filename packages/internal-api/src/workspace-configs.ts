@@ -224,6 +224,8 @@ export type MiraAudienceAttestation = {
   attested: boolean;
   attestedAt: string | null;
   attestedByCurrentUser: boolean;
+  /** False when the caller manages settings but is not the workspace owner. */
+  canEdit?: boolean;
 };
 
 export async function getMiraAudienceAttestation(

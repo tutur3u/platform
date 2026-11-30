@@ -89,9 +89,11 @@ describe('Mira audience attestation route', () => {
       data: { creator_id: 'another-owner', deleted: false },
       error: null,
     });
-    expect(
-      (await GET(new Request('http://localhost/api'), params)).status
-    ).toBe(200);
+    const read = await GET(new Request('http://localhost/api'), params);
+    expect(read.status).toBe(200);
+    // The settings UI renders the switch read-only from this flag instead of
+    // offering a save that is refused.
+    expect((await read.json()).canEdit).toBe(false);
     for (const attested of [true, false])
       expect((await put({ attested })).status).toBe(403);
     expect(mocks.upsert).not.toHaveBeenCalled();
@@ -114,6 +116,7 @@ describe('Mira audience attestation route', () => {
       attested: true,
       attestedAt: '2026-11-20T00:00:00Z',
       attestedByCurrentUser: true,
+      canEdit: true,
     });
     expect(mocks.tables).toEqual([
       'private.workspace_mira_audience_attestations',
@@ -135,6 +138,7 @@ describe('Mira audience attestation route', () => {
       attested: false,
       attestedAt: null,
       attestedByCurrentUser: false,
+      canEdit: true,
     });
   });
 

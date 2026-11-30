@@ -113,7 +113,13 @@ it off withdraws immediately. The setting records the accepted Mira terms versio
 `private.workspace_mira_audience_attestations` table (one row per workspace).
 The settings route lets only the current workspace owner (the workspace creator)
 confirm or withdraw; other managers can read the setting and receive 403 on a
-write. It records the owner, terms version and server time and withdraws by deleting the row;
+write. The read reports `canEdit`, so for a manager who is not the owner the
+switch is read-only and says **Only the workspace owner can change this
+setting**; a refused save shows the same reason. Any other save failure says
+what failed and offers **Retry**, which repeats the same save (Meet's save
+toast does the same). Regression coverage: the mira-audience `route.test.ts`,
+the Web `mira-audience-settings.test.tsx` and Meet's
+`mira-audience-settings.test.tsx`. It records the owner, terms version and server time and withdraws by deleting the row;
 older audience-only declarations require confirmation under the current terms.
 browsers and the anon or authenticated roles have no table access. Meet, Live
 and room Mira accept a declaration only when it was recorded by the current

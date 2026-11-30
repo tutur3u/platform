@@ -61,11 +61,18 @@ export function useMiraAudience(wsId: string | undefined) {
   };
 }
 
-export function useSetMiraAudience(wsId: string, onFailed: () => void) {
+/**
+ * Saves the owner-only Mira setting. `onFailed` receives a retry that repeats
+ * the failed save; a 403 turns the setting read-only instead.
+ */
+export function useSetMiraAudience(
+  wsId: string,
+  onFailed: (retry: () => void) => void
+) {
   const actor = useWorkspaceActor();
   const client = useQueryClient();
   const key = audienceKey(actor?.actorId, wsId);
-  return useMutation({
+  const mutation = useMutation({
     scope: { id: JSON.stringify(key) },
     mutationFn: async (attested: boolean) => {
       if (!actor || client.getQueryData<MiraAudience>(key)?.kind !== 'owner')
@@ -75,13 +82,15 @@ export function useSetMiraAudience(wsId: string, onFailed: () => void) {
       actor.assertActive();
       return saved;
     },
-    onError: (error) => {
+    onError: (error, attested) => {
       if (!actor?.lifetime.active) return;
       if (isRefusal(error)) {
         client.setQueryData<MiraAudience>(key, { kind: 'read-only' });
         return;
       }
-      onFailed();
+      onFailed(() => {
+        mutation.mutate(attested);
+      });
     },
     onSuccess: (setting) => {
       if (!actor?.lifetime.active) return;
@@ -96,4 +105,5 @@ export function useSetMiraAudience(wsId: string, onFailed: () => void) {
       });
     },
   });
+  return mutation;
 }

@@ -6069,6 +6069,7 @@
       "responsibility": "As the workspace owner, you are responsible for your members' access to and use of these features.",
       "retry": "Try again",
       "save_failed": "Couldn't save the Mira setting",
+      "save_failed_description": "Check your connection, then try again.",
       "settings_tab": "Mira",
       "toggle": "Everyone in this workspace is 18 or older",
       "use_actions": "Action items",

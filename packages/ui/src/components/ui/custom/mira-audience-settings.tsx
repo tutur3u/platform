@@ -26,6 +26,12 @@ import { SettingsSection } from './settings-section';
 
 const queryKey = (wsId: string) => ['mira-audience-attestation', wsId];
 
+const isOwnerOnlyRefusal = (error: unknown) =>
+  !!error &&
+  typeof error === 'object' &&
+  'status' in error &&
+  error.status === 403;
+
 /**
  * Workspace 18+ audience attestation for Meet Mira. Render only for workspace
  * settings managers; the API rechecks the permission on every read and write.
@@ -50,18 +56,41 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
       setConfirming(false);
       toast.success(t('mira_audience_saved'));
     },
-    onError: () => toast.error(t('mira_audience_failed')),
+    onError: (error, next) => {
+      // Only the workspace owner may write; other settings managers see why.
+      if (isOwnerOnlyRefusal(error)) {
+        setConfirming(false);
+        toast.error(t('mira_audience_owner_only'));
+        void attestation.refetch();
+        return;
+      }
+      toast.error(t('mira_audience_failed'), {
+        description: t('mira_audience_failed_description'),
+        action: {
+          label: tCommon('retry'),
+          // The owner already accepted the terms for this attempt.
+          onClick: () => {
+            update.mutate(next);
+          },
+        },
+      });
+    },
   });
+  const readOnly = attestation.data?.canEdit === false;
 
   const attested = attestation.data?.attested === true;
   const attestedAt = attestation.data?.attestedAt;
   const description = attestation.isError
     ? t('mira_audience_load_failed')
-    : attested && attestedAt
-      ? t('mira_audience_attested_at', {
-          date: format.dateTime(new Date(attestedAt), { dateStyle: 'medium' }),
-        })
-      : t('mira_audience_description');
+    : readOnly
+      ? t('mira_audience_owner_only')
+      : attested && attestedAt
+        ? t('mira_audience_attested_at', {
+            date: format.dateTime(new Date(attestedAt), {
+              dateStyle: 'medium',
+            }),
+          })
+        : t('mira_audience_description');
 
   return (
     <SettingsSection title={t('mira_audience_title')}>
@@ -83,7 +112,7 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
           <Switch
             id={switchId}
             checked={attested}
-            disabled={attestation.isPending || update.isPending}
+            disabled={attestation.isPending || update.isPending || readOnly}
             onCheckedChange={(next) =>
               next ? setConfirming(true) : update.mutate(false)
             }

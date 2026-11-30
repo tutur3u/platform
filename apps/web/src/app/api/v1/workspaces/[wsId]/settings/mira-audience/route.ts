@@ -54,11 +54,19 @@ async function current(db: AdminClient, wsId: string) {
   ]);
   if (attestation.error) throw new Error('Mira audience setting lookup failed');
   const row = attestation.data;
-  return row?.attested_by && row.attested_by === ownerId ? row : null;
+  return {
+    ownerId,
+    row: row?.attested_by && row.attested_by === ownerId ? row : null,
+  };
 }
 
+/**
+ * `canEdit` tells settings managers who are not the workspace owner that the
+ * switch is read-only for them, so the UI never offers a write that the PUT
+ * handler refuses.
+ */
 function view(
-  row: Awaited<ReturnType<typeof current>>,
+  { ownerId, row }: Awaited<ReturnType<typeof current>>,
   userId: string | undefined
 ) {
   const attested =
@@ -68,6 +76,7 @@ function view(
     attested,
     attestedAt: attested ? row!.attested_at : null,
     attestedByCurrentUser: attested && row!.attested_by === userId,
+    canEdit: !!userId && ownerId === userId,
   };
 }
 

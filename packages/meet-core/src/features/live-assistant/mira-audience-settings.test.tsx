@@ -141,9 +141,18 @@ it('puts the switch back and reports the failure when saving fails', async () =>
   await waitFor(() => expect(checked()).toBe('true'));
   fail(refused(500));
   await waitFor(() => expect(checked()).toBe('false'));
-  expect(f.toastError).toHaveBeenCalledExactlyOnceWith(copy.save_failed);
+  expect(f.toastError).toHaveBeenCalledExactlyOnceWith(copy.save_failed, {
+    description: copy.save_failed_description,
+    action: { label: copy.retry, onClick: expect.any(Function) },
+  });
   expect(toggle().disabled).toBe(false);
   expect(screen.queryByText(copy.owner_only)).toBeNull();
+
+  // The toast's retry repeats the same save.
+  f.write.mockResolvedValueOnce(on);
+  f.toastError.mock.calls[0]![1].action.onClick();
+  await waitFor(() => expect(checked()).toBe('true'));
+  expect(f.write).toHaveBeenNthCalledWith(2, WS, true);
 });
 
 it('keeps the setting read-only for non-owners even if they could read it as a manager', async () => {
