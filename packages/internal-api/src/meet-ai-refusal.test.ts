@@ -20,6 +20,20 @@ describe('Meet AI refusal transport', () => {
     expect(error.meetAiRefusal).toEqual(refusal);
   });
 
+  it.each([
+    'room_budget_reached',
+    'mira_attendee_absent',
+    'mira_attendee_muted',
+    'mira_attendee_stopped',
+    'mira_attendee_ended',
+    'mira_attendee_request_required',
+  ])('preserves the attendee refusal %s', async (code) => {
+    const error = await parseInternalApiError(
+      Response.json({ code, refusal: { code } }, { status: 409 })
+    );
+    expect(error.meetAiRefusal).toEqual({ code });
+  });
+
   it('removes an untrusted destination and suppresses mismatched error metadata', async () => {
     const refusal = {
       code: 'out_of_credits',
