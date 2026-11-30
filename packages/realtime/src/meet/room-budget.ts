@@ -1,3 +1,4 @@
+import { stopMiraAttendee } from './room-mira-attendee';
 import { closeOpenAttendanceIntervals } from './attendance-ledger';
 import { type MeetClassFeatures, meetClassFeatures } from './class-features';
 import type { MeetRealtimeRoomTrack } from './messages';
@@ -283,6 +284,7 @@ export function expireRoomBudget(
       endedAt: accounted.endedAt ?? leftAt,
       budget,
       ended: true,
+      miraAttendee: stopMiraAttendee(accounted),
       presence: {},
       waiting: {},
       tracks: {},

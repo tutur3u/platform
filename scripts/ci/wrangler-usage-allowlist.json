@@ -1507,11 +1507,11 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "243f37419cbcfb6f2260251d045a47cd1b098d929e7a156b2bb6ed002575d20c",
+      "digest": "00695585d4563648e92fa847bebdcc5bccef423983bc756aaf14da53e0f143c2",
       "gap": "pending-migration",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/fdec959b3c99c46e29df6bf6a4f47675d834d74f",
-        "reason": "Meet Realtime keeps event rooms disabled until the database migration applies. The flag value is the only configuration change."
+        "reason": "Meet Realtime carries default-off flags for event rooms and the synthetic Mira attendee. The bindings, deployment commands, and publication scope stay fixed."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {

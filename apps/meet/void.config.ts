@@ -92,6 +92,7 @@ const production = defineConfig({
       // NEXT_PUBLIC values are inlined at build time; Web and Meet Realtime
       // carry the matching server flags.
       MEET_EVENT_ROOMS_ENABLED: 'false',
+      MEET_MIRA_ATTENDEE_ENABLED: 'false',
       NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
       NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
       // A contained release applies the operator stop.

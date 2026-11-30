@@ -22,6 +22,7 @@ import {
   fenceMiraRoomRequest,
   guardMeetTranscriptAllow,
 } from '../../../packages/realtime/src/meet/room-mira-consent';
+import { applyMiraAttendee } from '../../../packages/realtime/src/meet/room-mira-attendee';
 import { MIRA_ROOM_DENIED } from '../../../packages/realtime/src/meet/room-mira-private';
 import { routeSelfCapture } from '../../../packages/realtime/src/meet/room-self-capture-route';
 import { applyMeetTranscriptConsent } from '../../../packages/realtime/src/meet/room-transcript-consent';
@@ -42,6 +43,7 @@ export type RoomServiceEnv = MeetRoomFormsEnv & {
   upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
   MEET_REALTIME_TOKEN_SECRET?: string;
   MEET_UPSKII_LIVE_ENABLED?: string;
+  MEET_MIRA_ATTENDEE_ENABLED?: string;
 };
 
 const aliases = new Map<string, MeetAccountAlias>();
@@ -157,6 +159,17 @@ function roomCommands(
     accountAlias
   );
   if (classroom) return classroom;
+  if (
+    formsEnv.MEET_MIRA_ATTENDEE_ENABLED !== 'true' &&
+    input &&
+    typeof input === 'object' &&
+    'action' in input &&
+    input.action === 'mira.room.dispatch' &&
+    'messageId' in input &&
+    typeof input.messageId === 'string' &&
+    state.aiRequests?.[input.messageId]?.miraAttendeeRevision !== undefined
+  )
+    return { state, status: 403, body: { error: 'MIRA_DEPLOYMENT_DISABLED' } };
   const consent = applyMiraRoomConsent(state, token, input);
   if (consent) return consent;
   // A transcript Allow needs the participant's own room Mira choice on.
@@ -164,10 +177,17 @@ function roomCommands(
   if (refused) return refused;
   const transcript = applyMeetTranscriptConsent(state, token, input);
   if (transcript) return transcript;
-  return fenceMiraRoomRequest(state, token, input, () =>
-    applyRoomService(state, token, input, features, {
-      ...formsEnv,
-      accountAlias,
-    })
+  return applyMiraAttendee(
+    state,
+    token,
+    input,
+    formsEnv.MEET_MIRA_ATTENDEE_ENABLED === 'true',
+    () =>
+      fenceMiraRoomRequest(state, token, input, () =>
+        applyRoomService(state, token, input, features, {
+          ...formsEnv,
+          accountAlias,
+        })
+      )
   );
 }

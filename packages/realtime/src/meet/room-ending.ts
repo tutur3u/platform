@@ -1,3 +1,4 @@
+import { stopMiraAttendee } from './room-mira-attendee';
 import { closeOpenAttendanceIntervals } from './attendance-ledger';
 import { type MeetClassFeatures, meetClassFeatures } from './class-features';
 import type { MeetRoomSnapshot } from './room';
@@ -57,6 +58,7 @@ export function endMeetRoom(
         }
       : undefined,
     ended: true,
+    miraAttendee: stopMiraAttendee(state),
     ...ENDED_ROOM_TOOLS,
     ...(state.publishedFormLaunches && {
       publishedFormLaunches: state.publishedFormLaunches.map((launch) => ({

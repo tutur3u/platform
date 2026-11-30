@@ -9,6 +9,7 @@ export interface MeetRoomEnv
   CLOUDFLARE_REALTIME_APP_SECRET: string;
   MEET_REALTIME_TOKEN_SECRET: string;
   MEET_EVENT_ROOMS_ENABLED?: string;
+  MEET_MIRA_ATTENDEE_ENABLED?: string;
   MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN?: string;
   MEET_ROOM: DurableObjectNamespace;
   MEET_UPSKII_LIVE_ENABLED?: string;

@@ -76,6 +76,7 @@ type MeetEventAdmissionAudit = {
 
 export interface MeetRoomSnapshot
   extends TranscriptionRoomState, RoomFormsState {
+  miraAttendee?: import('./room-mira-attendee').MiraAttendeeState;
   quizArena?: import('./room-quiz-arena-schema').RoomQuizArenaState;
   lifecycle?: import('./room-lifecycle').MeetRoomLifecycle;
   liveAssistant?: import('./room-live').RoomLiveState;

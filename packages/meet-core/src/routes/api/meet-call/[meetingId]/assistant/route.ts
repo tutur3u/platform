@@ -1,7 +1,13 @@
 import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { miraAttendeeCommand } from '@tuturuuu/realtime/meet';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
-import { roomRoute } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { resolveMeetClassRole } from '../../../../../features/call/server/class-role';
+import {
+  callRoomService,
+  roomRoute,
+} from '@tuturuuu/meet-core/features/call/server/room-service';
+import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
 import { z } from 'zod';
 
 const timezone = z
@@ -42,14 +48,34 @@ export async function POST(
 ) {
   const { meetingId } = await params;
   const run = async (access: SignedInMeetCallAccess) => {
+    const body = await request.json().catch(() => null);
+    const control = miraAttendeeCommand.safeParse(body);
+    if (control.success || body?.attendee === true) {
+      const env = (await meetAiGateEnv()) as {
+        MEET_MIRA_ATTENDEE_ENABLED?: string;
+      };
+      if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
+        throw new MeetCallAccessError(
+          403,
+          'Mira attendee is unavailable',
+          'MIRA_DEPLOYMENT_DISABLED'
+        );
+      if (control.success) {
+        const { coHost } = await resolveMeetClassRole(access, {
+          required: true,
+        });
+        return callRoomService(access, control.data, { coHost });
+      }
+    }
     const input = z
       .object({
         messageId: z.string().min(1).max(200),
         timezone: timezone.default('UTC'),
         workspaceId: z.uuid().optional(),
+        attendee: z.literal(true).optional(),
       })
       .strict()
-      .safeParse(await request.json().catch(() => null));
+      .safeParse(body);
     if (!input.success) throw new MeetCallAccessError(400, 'Invalid message');
     await requireMeetAiDataConsent(request, access.user.id);
     const { generateMeetAssistant } =

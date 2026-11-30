@@ -101,13 +101,14 @@ export function askMeetAssistant(
   meetingId: string,
   messageId: string,
   timezone?: string,
-  workspaceId?: string
+  workspaceId?: string,
+  attendee?: true
 ) {
   return getInternalApiClient().json<{ ok: boolean; reviewId?: string }>(
     `/api/meet-call/${encodePathSegment(meetingId)}/assistant`,
     {
       method: 'POST',
-      body: JSON.stringify({ messageId, timezone, workspaceId }),
+      body: JSON.stringify({ messageId, timezone, workspaceId, attendee }),
     }
   );
 }

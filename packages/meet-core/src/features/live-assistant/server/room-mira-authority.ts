@@ -125,3 +125,33 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
     return false;
   }
 }
+
+/** Eligibility for a host-funded attendee turn uses the room's settings. */
+export async function requireMiraAttendeeAuthority(
+  access: SignedInMeetCallAccess
+) {
+  const env = (await meetAiGateEnv()) as
+    | (MiraEnv & {
+        MEET_MIRA_ATTENDEE_ENABLED?: string;
+      })
+    | undefined;
+  if (env?.MEET_MIRA_ATTENDEE_ENABLED !== 'true')
+    throw new MeetCallAccessError(
+      403,
+      'Mira attendee is unavailable',
+      'MIRA_DEPLOYMENT_DISABLED'
+    );
+  if (!(await readRoomMiraAvailability(access)))
+    throw new MeetCallAccessError(
+      403,
+      'Room Mira is unavailable',
+      'MIRA_WORKSPACE_UNAVAILABLE'
+    );
+  if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
+    throw new MeetCallAccessError(
+      503,
+      'Room Mira provider is unavailable',
+      'MIRA_PROVIDER_UNAVAILABLE'
+    );
+  return env.GOOGLE_GENERATIVE_AI_API_KEY;
+}

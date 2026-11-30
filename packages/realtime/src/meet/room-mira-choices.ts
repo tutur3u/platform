@@ -1,3 +1,4 @@
+import { miraAttendeeRequestCurrent } from './room-mira-attendee';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
   currentMiraRoomAcceptance,
@@ -281,6 +282,8 @@ export function miraRoomRequestReady(
   return (
     !!request &&
     !!acceptance?.capabilities.includes('chat') &&
+    (request.miraAttendeeRevision === undefined ||
+      miraAttendeeRequestCurrent(state, request)) &&
     request.miraRoomAcceptance === acceptance.revision &&
     isCurrentMiraRoomOn(state, meetingId, request.userId) &&
     miraRoomSourcesCurrent(state, meetingId, request.miraRoomSources)

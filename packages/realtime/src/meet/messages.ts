@@ -431,6 +431,10 @@ export type MeetRealtimeServerMessage =
       requestId?: string;
     }
   | { type: 'room.title.changed'; title: string; requestId?: string }
+  | {
+      type: 'mira.attendee';
+      attendee: import('./room-mira-attendee').MiraAttendee | null;
+    }
   | { type: 'room.ended'; by?: string; requestId?: string }
   | {
       type: 'polls.changed';
@@ -517,6 +521,7 @@ export type MeetRealtimeServerMessage =
       requestId?: string;
       type: 'chat.message';
       replayed?: boolean;
+      replyToMessageId?: string;
       clientMessageId?: string;
       retained?: boolean;
       userId: string;

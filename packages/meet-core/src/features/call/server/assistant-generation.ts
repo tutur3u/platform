@@ -1,11 +1,13 @@
 import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import {
+  requireMiraAttendeeAuthority,
   requireRoomMiraAuthority,
   requireRoomMiraFence,
 } from '../../live-assistant/server/room-mira-authority';
 import { roomMiraProviderFetch } from '../../live-assistant/server/room-mira-provider-fetch';
 import 'server-only';
+import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
@@ -67,13 +69,16 @@ export async function generateMeetAssistant(
     timezone: string;
     locale?: string;
     workspaceId?: string;
+    attendee?: true;
     resume?: { revision: number; approved: boolean };
   }
 ) {
-  // Room Mira: eligible requester, attested meeting workspace, and payer.
-  const room = await requireRoomMiraAuthority(access);
-  // Checked before any credit work; the room rechecks it atomically when it
-  // releases room content for this request.
+  const room = input.attendee
+    ? {
+        apiKey: await requireMiraAttendeeAuthority(access),
+        billingWorkspaceId: await meetAiBillingWorkspaceId(access.meeting),
+      }
+    : await requireRoomMiraAuthority(access);
   await requireRoomMiraFence(access);
   const wsId = room.billingWorkspaceId;
   const existing = input.resume
@@ -82,30 +87,35 @@ export async function generateMeetAssistant(
         messageId: input.messageId,
       })
     : undefined;
-  // Tools act in the requester's chosen workspace, never the billing one.
-  const workspaceId =
-    existing?.workspaceId ??
-    input.workspaceId ??
-    (await personalWorkspace(access.user.id));
   const db = await createAdminClient({ noCookie: true });
-  const membership = await verifyWorkspaceMembershipType({
-    supabase: db,
-    userId: access.user.id,
-    wsId: workspaceId,
-    requiredType: 'MEMBER',
-  });
-  if (!membership.ok)
-    throw new MeetCallAccessError(403, 'Workspace access denied');
-  const { data: workspace } = await db
-    .from('workspaces')
-    .select('name')
-    .eq('id', workspaceId)
-    .single();
-  const workspaceName = workspace?.name ?? 'Workspace';
-  const permissions = await getPermissions({
-    wsId: workspaceId,
-    user: access.user,
-  });
+  // Only the interactive assistant can access a requester-selected workspace.
+  const workspaceId = input.attendee
+    ? wsId
+    : (existing?.workspaceId ??
+      input.workspaceId ??
+      (await personalWorkspace(access.user.id)));
+  let workspaceName = 'Workspace';
+  let permissions: Awaited<ReturnType<typeof getPermissions>> | undefined;
+  if (!input.attendee) {
+    const membership = await verifyWorkspaceMembershipType({
+      supabase: db,
+      userId: access.user.id,
+      wsId: workspaceId,
+      requiredType: 'MEMBER',
+    });
+    if (!membership.ok)
+      throw new MeetCallAccessError(403, 'Workspace access denied');
+    const { data: workspace } = await db
+      .from('workspaces')
+      .select('name')
+      .eq('id', workspaceId)
+      .single();
+    workspaceName = workspace?.name ?? workspaceName;
+    permissions = await getPermissions({
+      wsId: workspaceId,
+      user: access.user,
+    });
+  }
   const model = await getMeetChatModel(wsId);
   const allowance = await checkAiCredits(wsId, model.id, 'chat', {
     userId: access.user.id,
@@ -172,6 +182,7 @@ export async function generateMeetAssistant(
     context = await callRoomService<RoomContext>(access, {
       action: 'ai.reserve',
       messageId: input.messageId,
+      attendee: input.attendee,
     });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
@@ -196,7 +207,7 @@ export async function generateMeetAssistant(
         remainingCredits: allowance.remainingCredits,
         requestId: `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
         meetingId: access.meeting.id,
-        allowSearch: !messages && MEETING_APP !== 'parley',
+        allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
       },
       async (allowSearch) => {
         // Every provider request, including later steps and web search,
@@ -225,16 +236,18 @@ export async function generateMeetAssistant(
             allowSearch,
             provider: { apiKey: room.apiKey, fetch: provider.fetch },
             scenarioInstructions,
-            workspaceTools: createMeetWorkspaceTools(
-              {
-                userId: access.user.id,
-                wsId: workspaceId,
-                creditWsId: wsId,
-                supabase: db,
-                timezone: existing?.timezone ?? input.timezone,
-              },
-              permissions?.withoutPermission ?? (() => true)
-            ),
+            workspaceTools: input.attendee
+              ? undefined
+              : createMeetWorkspaceTools(
+                  {
+                    userId: access.user.id,
+                    wsId: workspaceId,
+                    creditWsId: wsId,
+                    supabase: db,
+                    timezone: existing?.timezone ?? input.timezone,
+                  },
+                  permissions?.withoutPermission ?? (() => true)
+                ),
           }
         ).catch((error: unknown) => {
           // Both settlements carry the usage of answers already received:

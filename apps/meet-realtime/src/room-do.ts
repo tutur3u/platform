@@ -57,6 +57,7 @@ import {
 import { roomDefaults } from './room-defaults';
 import { handleMeetRoomState } from './room-state-request';
 import { handleMeetRoomDevice } from './room-device-request';
+import { miraAttendeeEvent } from '../../../packages/realtime/src/meet/room-mira-attendee';
 import { MiraShareStorage } from './mira-share-storage';
 import { privateRoomStorage } from './private-room-storage';
 import {
@@ -74,6 +75,7 @@ import { readForwardedRoomToken } from './token';
 import { selfOutbox } from './room-self-outbox';
 import { prunePersonalReceiptStorage } from './personal-receipt-storage';
 export type { MeetRoomEnv };
+
 const SNAPSHOT_KEY = 'snapshot';
 const PRESENCE_SWEEP_MS = 10_000;
 export class MeetRoomDurableObject implements DurableObject {
@@ -91,7 +93,13 @@ export class MeetRoomDurableObject implements DurableObject {
     sockets: () => this.sockets(),
     read: () => this.snapshot,
     fullPresence: (roomId) => this.presence.full(roomId),
-    announcements: () => liveRoomAnnouncements(this.snapshot),
+    announcements: () => [
+      ...liveRoomAnnouncements(this.snapshot),
+      miraAttendeeEvent(
+        this.snapshot,
+        this.env.MEET_MIRA_ATTENDEE_ENABLED === 'true'
+      ),
+    ],
     accountAlias: createMeetRoomAccountAlias(
       () => this.env?.MEET_REALTIME_TOKEN_SECRET
     ),
@@ -100,7 +108,6 @@ export class MeetRoomDurableObject implements DurableObject {
   });
   private broadcast = this.delivery.broadcast;
   private readonly eventFence: EventRoomFence;
-
   constructor(state: DurableObjectState, env: MeetRoomEnv) {
     this.env = env;
     this.state = state;
@@ -431,7 +438,6 @@ export class MeetRoomDurableObject implements DurableObject {
     if (defaults.broadcast.length) this.broadcast(defaults.broadcast);
     if (this.snapshot.eventRoom) await this.scheduleEmptyRoom();
     this.delivery.notifyJoin(server, outcome, this.broadcast);
-
     this.delivery.sendJoinSnapshot(server, token);
 
     this.delivery.disconnect(outcome.disconnect);

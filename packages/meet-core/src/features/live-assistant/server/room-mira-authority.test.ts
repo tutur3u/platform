@@ -10,6 +10,10 @@ const f = vi.hoisted(() => ({
   getUserById: vi.fn(),
   meetSettings: vi.fn(),
   aiConsent: vi.fn(),
+  credits: vi.fn(),
+  cap: vi.fn(),
+  model: vi.fn(),
+  bill: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -54,10 +58,10 @@ vi.mock('../../call/server/ai-data-consent', () => ({
 }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
-  capMaxOutputTokensByCredits: vi.fn(),
+  capMaxOutputTokensByCredits: f.cap,
 }));
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
-  checkAiCredits: vi.fn(),
+  checkAiCredits: f.credits,
 }));
 vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: vi.fn() }));
 vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
@@ -71,10 +75,10 @@ vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   getScenarioPrompt: vi.fn(),
 }));
 vi.mock('../../call/server/chat-billing', () => ({
-  billMeetChat: vi.fn(),
+  billMeetChat: f.bill,
   withObservedUsage: vi.fn(),
 }));
-vi.mock('../../call/server/chat-model', () => ({ getMeetChatModel: vi.fn() }));
+vi.mock('../../call/server/chat-model', () => ({ getMeetChatModel: f.model }));
 vi.mock('../../call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
@@ -273,4 +277,59 @@ it('rejects an unconfirmed Meet account before requesting the room fence', async
     code: 'MIRA_ACCOUNT_CONFIRMATION_REQUIRED',
   });
   expect(f.room).not.toHaveBeenCalled();
+});
+
+it('checks and settles attendee usage against the meeting host workspace', async () => {
+  f.env.mockResolvedValue({
+    MEET_MIRA_ATTENDEE_ENABLED: 'true',
+    MEET_AI_DISABLED: 'false',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
+  });
+  f.authority.mockResolvedValue({ allowed: false, reason: 'account' });
+  f.room
+    .mockResolvedValueOnce({ ready: true })
+    .mockResolvedValueOnce({
+      chat: [],
+      prompt: '@Mira question',
+      meetingContext: {
+        observedAt: '2026-11-30T00:00:00Z',
+        participantCount: 1,
+        deviceCount: 1,
+        participants: [],
+      },
+    })
+    .mockResolvedValueOnce({ ok: true });
+  f.model.mockResolvedValue({ id: 'google/test' });
+  f.credits.mockResolvedValue({ allowed: true, remainingCredits: 100 });
+  f.cap.mockResolvedValue(128);
+  f.bill.mockResolvedValue({ text: 'Room answer', costUsd: 0.001 });
+  const response = await assistantPost(
+    new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ attendee: true, messageId: 'question' }),
+    }),
+    { params: Promise.resolve({ meetingId: 'meeting' }) }
+  );
+  expect(response.status).toBe(200);
+  expect(f.model).toHaveBeenCalledWith(WS);
+  expect(f.credits).toHaveBeenCalledWith(
+    WS,
+    'google/test',
+    'chat',
+    expect.any(Object)
+  );
+  expect(f.bill).toHaveBeenCalledWith(
+    expect.objectContaining({
+      workspaceId: WS,
+      requestId: 'meeting:question:initial',
+      allowSearch: false,
+    }),
+    expect.any(Function)
+  );
+  expect(f.room).toHaveBeenLastCalledWith(access, {
+    action: 'ai.finish',
+    messageId: 'question',
+    body: 'Room answer',
+    costUsd: 0.001,
+  });
 });

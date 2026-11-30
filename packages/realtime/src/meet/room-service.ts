@@ -86,7 +86,6 @@ export type RoomServiceState = MeetRoomSnapshot & {
   whiteboard?: RoomWhiteboard;
   breakouts?: RoomBreakouts;
   miraPrivate?: MiraPrivateState;
-  /** Per-person, owner-only shares of tutor chat with Private Mira. */
   miraShares?: MiraShareState;
   /** Shared tutor chat for the next storage write; stripped before persist. */
   miraSharePending?: MiraSharePending;
@@ -109,10 +108,9 @@ export type RoomServiceState = MeetRoomSnapshot & {
       status: 'pending' | 'done' | 'failed';
       review?: AssistantReview;
       startedAt?: number;
+      miraAttendeeRevision?: number;
       costUsd?: number | null;
-      /** Room Mira acceptance revision the request was reserved under. */
       miraRoomAcceptance?: number;
-      /** Room Mira source accounts and their choice revisions at reserve. */
       miraRoomSources?: Record<string, number>;
       /** Active room Mira provider requests: lease id -> admitted at. */
       miraDispatches?: Record<string, number>;
@@ -425,7 +423,6 @@ export function roomService(
       admin,
       admitted,
     });
-  // Finalize an already authorized generation even if its user left meanwhile.
   if (
     ![
       'ai.finish',
@@ -672,6 +669,9 @@ export function roomService(
         userId: MEET_ASSISTANT_USER_ID,
         displayName: 'Mira',
         assistant: true,
+        ...(pending.miraAttendeeRevision === undefined
+          ? {}
+          : { replyToMessageId: message.messageId }),
         body: message.body,
         createdAt: new Date().toISOString(),
       }
