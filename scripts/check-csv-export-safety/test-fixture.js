@@ -34,4 +34,4 @@ function rules(entries) {
   );
 }
 
-module.exports = { ALLOWLIST, MIRRORS, TRIGGER, rules };
+module.exports = { ALLOWLIST, MIRRORS, TRIGGER, fixture, rules };

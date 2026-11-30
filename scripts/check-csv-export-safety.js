@@ -15,9 +15,10 @@
  *   writes TSV (a `.tsv` download, or `.join('\t')` inside a CSV/TSV-named
  *   binding), or writes sheets with `aoa_to_sheet` / `json_to_sheet` /
  *   `sheet_add_*` / `table_to_book` / `table_to_sheet` (called, optionally
- *   called, bracket-accessed, renamed or aliased) or exceljs, without
- *   importing the helper directly or through one local module that does
- *   (`import type` and `type`-only specifiers do not count);
+ *   called, called with type arguments or `!`, through `.call` / `.apply` /
+ *   `.bind`, bracket-accessed, renamed or aliased; comments do not count) or
+ *   exceljs, without importing the helper directly or through one local
+ *   module that does (`import type` and `type`-only specifiers do not count);
  * - imports the helper but still builds CSV or fills a sheet from values
  *   that never pass through it (see `unescapedCsvSignals` and
  *   `check-csv-export-safety/sheet-writers.js`).
@@ -42,6 +43,9 @@ const {
   stripComments,
 } = require('./check-csv-export-safety/scan.js');
 const {
+  CALL_TAIL,
+  METHOD,
+  WRITER_NAMES,
   sheetWriterSignals,
 } = require('./check-csv-export-safety/sheet-writers.js');
 
@@ -89,8 +93,6 @@ const MIRRORS = [
 ];
 
 const CSV_MIME = String.raw`text\/(?:csv|tab-separated-values)`;
-const SHEET_WRITERS =
-  'aoa_to_sheet|json_to_sheet|sheet_add_aoa|sheet_add_json|sheet_add_dom|table_to_book|table_to_sheet';
 const RULES = {
   serializer: /\b(?:jsonToCSV|unparse)\s*\(/,
   csvLibrary: /^(?:csv-stringify(?:\/[\w./-]*)?|@fast-csv\/format|fast-csv)$/,
@@ -112,10 +114,10 @@ const RULES = {
     /(?:download|file_?name)\w*['"]?\s*[:=,(]\s*[^;\n]*\.tsv['"\x60]/i,
   sheet: new RegExp(
     [
-      String.raw`(?<![\w$])(?:${SHEET_WRITERS})\s*(?:\?\.\s*)?\(`,
-      String.raw`\[\s*(['"\x60])(?:${SHEET_WRITERS})\1\s*\]`,
-      String.raw`(?<![\w$])(?:${SHEET_WRITERS})\s*:\s*[A-Za-z_$][\w$]*\s*[,}=]`,
-      String.raw`=\s*[\w$.?\s]*?(?<![\w$])(?:${SHEET_WRITERS})\s*;`,
+      String.raw`(?<![\w$])(?:${WRITER_NAMES})${METHOD}${CALL_TAIL}`,
+      String.raw`\[\s*(?<quote>['"\x60])(?:${WRITER_NAMES})\k<quote>\s*\]`,
+      String.raw`(?<![\w$])(?:${WRITER_NAMES})\s*:\s*[A-Za-z_$][\w$]*\s*[,}=]`,
+      String.raw`=\s*[\w$.?!\s]*?(?<![\w$])(?:${WRITER_NAMES})(?:\s*!)?(?:\s*;|[ \t]*(?:\r?\n|$))`,
       String.raw`['"]exceljs(?:\/[^'"]*)?['"]`,
     ].join('|')
   ),
@@ -351,7 +353,7 @@ function exportSignals(source) {
     ['builder', firstMatch(source, RULES.builder)],
     ['csv-output', firstMatch(source, RULES.csvOutput)],
     ['csv-output', mimeConstantOutput(source)],
-    ['sheet', firstMatch(source, RULES.sheet)],
+    ['sheet', sheetExport(source)],
     [
       'join',
       RULES.csvMarker.test(source) ? firstMatch(source, RULES.join) : undefined,
@@ -359,6 +361,12 @@ function exportSignals(source) {
     ['tsv', firstMatch(source, RULES.tsvDownload)],
     ['tsv', tabJoinInCsvBinding(source)],
   ].filter(([, line]) => line !== undefined);
+}
+
+/** Line of the first sheet writer outside comments. */
+function sheetExport(source) {
+  if (!RULES.sheet.test(source)) return undefined;
+  return firstMatch(stripComments(source), RULES.sheet);
 }
 
 /** Line of a `.join('\t')` inside a CSV/TSV-named binding. */
@@ -378,6 +386,13 @@ const BLOCKING_MESSAGES = {
     'papaparse serialization; use objectRowsToSafeCsv or matrixToSafeCsv from @tuturuuu/utils/csv-safe',
   'csv-library':
     'CSV writer library; use objectRowsToSafeCsv or matrixToSafeCsv from @tuturuuu/utils/csv-safe',
+};
+
+const UNESCAPED_MESSAGES = {
+  sheet:
+    'sheet written from data that never passes through @tuturuuu/utils/csv-safe; escape the rows with escapeSpreadsheetMatrix, escapeSpreadsheetRows or escapeSpreadsheetFormula',
+  dom: 'DOM table writer, whose cell text cannot be escaped; read the table into an array of rows and write them with aoa_to_sheet(escapeSpreadsheetMatrix(rows))',
+  csv: 'CSV built from values that never pass through @tuturuuu/utils/csv-safe; escape each cell with the helper',
 };
 
 /**
@@ -442,15 +457,17 @@ function findCsvExportViolations(files) {
 
     if (signals.length === 0) continue;
     if (reachesHelper(file, source, files)) {
-      for (const [rule, line] of unescapedCsvSignals(file, source, files)) {
+      for (const [rule, line, kind] of unescapedCsvSignals(
+        file,
+        source,
+        files
+      )) {
         violations.push({
           file,
           line,
           rule,
           message:
-            rule === 'sheet'
-              ? 'sheet written from data that never passes through @tuturuuu/utils/csv-safe (or a DOM table writer); escape the rows with escapeSpreadsheetMatrix, escapeSpreadsheetRows or escapeSpreadsheetFormula'
-              : 'CSV built from values that never pass through @tuturuuu/utils/csv-safe; escape each cell with the helper',
+            UNESCAPED_MESSAGES[kind ?? (rule === 'sheet' ? rule : 'csv')],
         });
       }
       continue;
