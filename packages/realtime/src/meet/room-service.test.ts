@@ -343,7 +343,7 @@ it('replays personal responses only to their requester, never through room/admin
       .status
   ).toBe(409);
   expect(
-    roomService(done.state, token, {
+    roomService(done.state, other, {
       ...begin,
       startedAt: Date.now() - 3_600_001,
     }).status
