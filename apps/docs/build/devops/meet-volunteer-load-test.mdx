@@ -41,6 +41,13 @@ failed rehearsal.
 
 ## Before the session
 
+- [ ] Confirm the Meet Worker has `ABUSE_GUARD_KEY_PEPPER` by secret name
+      only. Record presence without reading or recording its value.
+- [ ] Read back `MEET_EVENT_ROOMS_ENABLED` after the Meet deploy. Event-room
+      rehearsal requires the flag and an isolated room with the planned cap.
+- [ ] Confirm the bound `ABUSE_GUARD` service returns a shared `proxy` and
+      guest admission decision before inviting the cohort.
+
 - [ ] Record the deployed Meet and `meet-realtime` commit SHAs. Confirm that the
       room server's `ready` message lists both `ascii-simulcast` and
       `layer-update` in `mediaCapabilities`:

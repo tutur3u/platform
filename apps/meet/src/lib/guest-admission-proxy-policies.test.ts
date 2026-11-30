@@ -112,10 +112,16 @@ it('admits 70 two-step joins and returns the real guard 429 on request 201', asy
   expect(denied?.status).toBe(429);
   expect(denied?.headers.get('X-RateLimit-Limit')).toBe('200');
   expect(denied?.headers.get('X-RateLimit-Window')).toBe('minute');
+  const joinSubjects: Subject[] = store.hitWindows.mock.lastCall?.[0];
+  expect(joinSubjects[0]?.windows.map(({ limit }) => limit)).toEqual([
+    200, 800, 2400,
+  ]);
   for (const path of [join + '/human-check', join + '/human-check/verify']) {
     expect(await send(path)).toBeNull();
     const subjects: Subject[] = store.hitWindows.mock.lastCall?.[0];
-    expect(subjects[0]?.windows[0]?.limit).toBe(100);
+    expect(subjects[0]?.windows.map(({ limit }) => limit)).toEqual([
+      100, 400, 1200,
+    ]);
   }
 });
 

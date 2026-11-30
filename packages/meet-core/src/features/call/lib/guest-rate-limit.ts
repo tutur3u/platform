@@ -144,9 +144,12 @@ export async function checkMeetGuestJoinLimit(
             retryAfterSeconds: retryAfter(outcome.resetAt, now()),
           };
     } catch (error) {
-      console.warn('Meet guest join limiter unavailable; counting locally', {
-        kind: error instanceof Error ? error.name : 'unknown',
-      });
+      console.warn(
+        input.requireSharedStore
+          ? 'Meet guest join limiter unavailable; refusing admission'
+          : 'Meet guest join limiter unavailable; counting locally',
+        { kind: error instanceof Error ? error.name : 'unknown' }
+      );
     }
   }
   if (input.requireSharedStore) return { ok: false, retryAfterSeconds: 60 };
