@@ -157,6 +157,9 @@ async function readResolution(
     return null;
   }
   if (result?.status !== 'ok' || !result.resolution?.platform) return null;
+  // Environment dispatch bypasses the broker, so it needs fresh confirmation.
+  // Managed credentials still go through the broker's dispatch-time check.
+  if (result.resolution.platform.state !== 'active') return result.resolution;
   if (cache.size >= MAX_CACHED)
     cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now(), broker, resolution: result.resolution });

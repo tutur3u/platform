@@ -183,6 +183,36 @@ describe('resolveAiCredential', () => {
     }
   );
 
+  it.each(['required', 'legacy-env'] as const)(
+    'requires fresh unmanaged confirmation on every bound environment resolution (%s)',
+    async (policy) => {
+      const { binding } = broker({ platform: { state: 'unmanaged' } });
+      const deps = {
+        broker: binding,
+        environmentKey: () => 'env',
+        now: () => 1,
+      };
+      await expect(
+        resolveAiCredential(request, policy, deps)
+      ).resolves.toMatchObject({ ok: true, source: 'environment' });
+      vi.mocked(binding.resolveAiProvider).mockRejectedValueOnce(
+        new Error('broker unavailable')
+      );
+      await expect(
+        resolveAiCredential(request, policy, deps)
+      ).resolves.toMatchObject({
+        ok: false,
+        refusal: {
+          code:
+            policy === 'required'
+              ? 'provider_not_configured'
+              : 'provider_unavailable',
+        },
+      });
+      expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
+    }
+  );
+
   it('caches resolutions briefly per workspace, provider and group', async () => {
     const { binding } = broker({
       platform: { keyRef: 'platform:1', state: 'active' },
