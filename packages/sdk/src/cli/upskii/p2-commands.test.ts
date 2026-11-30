@@ -192,7 +192,8 @@ describe('ttr external upskii P2 subfamilies', () => {
     );
     expect(unsupportedDisplay.exitCode).toBe(1);
     expect(unsupportedDisplay.stderr).toContain('INVALID_JSON_PAYLOAD');
-    expect(unsupportedDisplay.stderr).toContain('compact');
+    expect(unsupportedDisplay.stderr).toContain('1 unknown key');
+    expect(unsupportedDisplay.stderr).not.toContain('compact');
     expect(calls).toHaveLength(0);
 
     const applied = await execCli(
