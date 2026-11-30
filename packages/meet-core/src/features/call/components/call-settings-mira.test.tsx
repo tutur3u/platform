@@ -60,11 +60,17 @@ import { CallSettings } from './call-settings';
 import { CallSettingsLinkProvider } from './call-settings-link';
 
 const copy = messages.meet.mira_adults;
-const off = { attested: false, attestedAt: null, attestedByCurrentUser: false };
+const off = {
+  attested: false,
+  attestedAt: null,
+  attestedByCurrentUser: false,
+  canEdit: true,
+};
 const on = {
   attested: true,
   attestedAt: '2026-11-20T00:00:00Z',
   attestedByCurrentUser: true,
+  canEdit: true,
 };
 const withdrawLabel = { name: messages.meet.mira_consent.withdraw_account };
 

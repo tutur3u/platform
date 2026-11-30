@@ -228,6 +228,7 @@ it('sends the workspace owner to the Mira settings when the workspace has not de
     attested: false,
     attestedAt: null,
     attestedByCurrentUser: false,
+    canEdit: true,
   });
   refuseForWorkspace();
   fireEvent.click(

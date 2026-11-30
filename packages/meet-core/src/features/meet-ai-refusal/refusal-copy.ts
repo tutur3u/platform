@@ -74,9 +74,11 @@ export function refusalPresentation(
         ? { key: 'out_of_credits_manager', action: 'top_up' }
         : { key: 'out_of_credits_member', action: null };
     case 'owner_must_enable':
+      // Turning Mira on means accepting the current workspace terms; only
+      // the owner can, so everyone else is pointed at the owner.
       return refusal.viewerIsOwner
-        ? { key: 'owner_must_enable_owner', action: 'enable' }
-        : { key: 'owner_must_enable_member', action: 'copy_link' };
+        ? { key: 'owner_must_enable_owner', action: 'accept_terms' }
+        : { key: 'owner_must_enable_member', action: null };
     case 'terms_required':
       return refusal.viewerIsOwner
         ? { key: 'terms_required_owner', action: 'accept_terms' }

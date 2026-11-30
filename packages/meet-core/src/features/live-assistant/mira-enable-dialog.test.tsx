@@ -59,11 +59,17 @@ import {
 
 const copy = messages.meet.mira_adults;
 const ai = messages.meet.ai;
-const off = { attested: false, attestedAt: null, attestedByCurrentUser: false };
+const off = {
+  attested: false,
+  attestedAt: null,
+  attestedByCurrentUser: false,
+  canEdit: true,
+};
 const on = {
   attested: true,
   attestedAt: '2026-11-30T04:00:00.000Z',
   attestedByCurrentUser: true,
+  canEdit: true,
 };
 const roomOff = {
   available: true,

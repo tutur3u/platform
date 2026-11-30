@@ -5,7 +5,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -78,11 +77,12 @@ it('out_of_credits: everyone else gets a neutral line and no billing link', () =
   expect(screen.queryByRole('link')).toBeNull();
 });
 
-it('owner_must_enable: the owner opens the one Mira dialog', () => {
+it('owner_must_enable: the owner accepts the current terms in the one Mira dialog', () => {
   const unregister = registerMiraEnableHost();
   show({ code: 'owner_must_enable', viewerIsOwner: true });
   expect(alertText()).toContain(copy.owner_must_enable_owner);
-  fireEvent.click(screen.getByRole('button', { name: copy.enable }));
+  expect(copy.owner_must_enable_owner).toMatch(/current Mira terms/);
+  fireEvent.click(screen.getByRole('button', { name: copy.accept_terms }));
   unregister();
 });
 
@@ -93,23 +93,32 @@ it('owner_must_enable: without a dialog the owner follows enablePath', () => {
     enablePath: '/ws/settings/mira',
   });
   expect(
-    screen.getByRole('link', { name: copy.enable }).getAttribute('href')
+    screen.getByRole('link', { name: copy.accept_terms }).getAttribute('href')
   ).toBe('/ws/settings/mira');
 });
 
-it('owner_must_enable: a member asks the owner and copies the link with a toast', async () => {
-  const writeText = vi.fn(async () => {});
-  Object.assign(navigator, { clipboard: { writeText } });
-  show({ code: 'owner_must_enable', viewerIsOwner: false });
-  expect(alertText()).toContain(copy.owner_must_enable_member);
-  expect(screen.queryByRole('button', { name: copy.enable })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: copy.copy_link }));
-  await waitFor(() =>
-    expect(toast.success).toHaveBeenCalledWith(copy.link_copied)
-  );
-  expect(writeText).toHaveBeenCalledWith(
-    `${window.location.origin}${window.location.pathname}`
-  );
+it.each(['owner_must_enable', 'terms_required'] as const)(
+  '%s: a member is told the owner must accept the current terms, with no action',
+  (code) => {
+    show({ code, viewerIsOwner: false });
+    const text =
+      code === 'owner_must_enable'
+        ? copy.owner_must_enable_member
+        : copy.terms_required_member;
+    expect(alertText()).toBe(text);
+    expect(text).toMatch(/current Mira terms/);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  }
+);
+
+it('names the current terms for members in Vietnamese too', () => {
+  for (const key of [
+    'owner_must_enable_owner',
+    'owner_must_enable_member',
+    'terms_required_member',
+  ] as const)
+    expect(vi_.meet.ai_refusal[key]).toMatch(/hiện tại/);
 });
 
 it('terms_required: the owner accepts terms, others learn the owner must', () => {

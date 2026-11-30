@@ -31,6 +31,7 @@ const notAccepted = {
   attested: false,
   attestedAt: null,
   attestedByCurrentUser: false,
+  canEdit: true,
 };
 
 function show(messages: typeof en = en) {

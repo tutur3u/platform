@@ -34,11 +34,17 @@ import { MiraAudienceSettings } from './mira-audience-settings';
 
 const copy = messages.meet.mira_adults;
 const WS = 'synthetic-workspace';
-const off = { attested: false, attestedAt: null, attestedByCurrentUser: false };
+const off = {
+  attested: false,
+  attestedAt: null,
+  attestedByCurrentUser: false,
+  canEdit: true,
+};
 const on = {
   attested: true,
   attestedAt: '2026-11-20T00:00:00Z',
   attestedByCurrentUser: true,
+  canEdit: true,
 };
 const refused = (status: number) =>
   Object.assign(new Error('Synthetic refusal'), { status });

@@ -39,7 +39,12 @@ import {
 import { MiraWorkspaceOff } from './mira-workspace-off';
 
 const copy = messages.meet.mira_adults;
-const off = { attested: false, attestedAt: null, attestedByCurrentUser: false };
+const off = {
+  attested: false,
+  attestedAt: null,
+  attestedByCurrentUser: false,
+  canEdit: true,
+};
 const refused = (status: number) =>
   Object.assign(new Error('Synthetic refusal'), { status });
 
@@ -109,6 +114,16 @@ it('names the reason alone while it cannot tell who may change the setting', asy
   expect(screen.queryByText(copy.ask_owner)).toBeNull();
 });
 
+it('offers no owner action when the settings server says the creator cannot edit', async () => {
+  // The workspace read names this viewer as creator, but the settings
+  // server is the authority on who may accept.
+  f.read.mockResolvedValue({ ...off, canEdit: false });
+  show();
+  expect(await screen.findByText(copy.owner_needed)).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(f.open).not.toHaveBeenCalled();
+});
+
 it('asks the owner to accept again when the stored terms are out of date', async () => {
   // The setting read reports an acceptance of older terms as not accepted.
   f.read.mockResolvedValue({ ...off, canEdit: true });
@@ -166,6 +181,7 @@ it('says AI is on once the workspace has accepted', async () => {
     attested: true,
     attestedAt: '2026-11-30T04:00:00.000Z',
     attestedByCurrentUser: true,
+    canEdit: true,
   });
   show();
   expect(await screen.findByText(copy.allowed)).toBeTruthy();

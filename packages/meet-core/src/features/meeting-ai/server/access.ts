@@ -100,6 +100,24 @@ export async function meetAiAccess(
   // Postgres accepts alternate UUID spellings in the lookup. AI policy and all
   // downstream callers use only the canonical identity stored on the meeting.
   wsId = meeting.ws_id;
+  const parleySession = await isParleySession(
+    meetingId,
+    MEETING_APP === 'parley'
+  );
+  if (MEETING_APP === 'parley' && !parleySession)
+    throw new MeetAiError(404, 'Scenario session not found');
+  if (parleySession && MEETING_APP !== 'parley')
+    throw new MeetAiError(403, 'Open this scenario in Parley');
+  const canManage = meeting.creator_id === user.id;
+  if (canManage && !membership.ok)
+    throw new MeetAiError(403, 'Workspace access denied');
+  if (mutation && !canManage)
+    throw new MeetAiError(
+      403,
+      'Only the meeting host can manage transcription'
+    );
+  // Workspace terms status is disclosed only to the authorized host, so
+  // this runs after scenario, membership and host checks.
   if (mutation) {
     const availability = await readMeetTranscriptionAvailability(wsId);
     if (!availability.available)
@@ -117,22 +135,6 @@ export async function meetAiAccess(
         availability.code
       );
   }
-  const parleySession = await isParleySession(
-    meetingId,
-    MEETING_APP === 'parley'
-  );
-  if (MEETING_APP === 'parley' && !parleySession)
-    throw new MeetAiError(404, 'Scenario session not found');
-  if (parleySession && MEETING_APP !== 'parley')
-    throw new MeetAiError(403, 'Open this scenario in Parley');
-  const canManage = meeting.creator_id === user.id;
-  if (canManage && !membership.ok)
-    throw new MeetAiError(403, 'Workspace access denied');
-  if (mutation && !canManage)
-    throw new MeetAiError(
-      403,
-      'Only the meeting host can manage transcription'
-    );
   if (!mutation && !canManage) {
     let allowed = false;
     try {

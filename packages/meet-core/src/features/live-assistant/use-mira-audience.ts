@@ -45,6 +45,9 @@ export function useMiraAudience(wsId: string | undefined) {
         return { kind: 'read-only' };
       const setting = await getMiraAudienceAttestation(wsId);
       actor.assertActive();
+      // The settings server decides who may accept; a creator match from the
+      // workspace read alone never offers the owner action.
+      if (setting.canEdit !== true) return { kind: 'read-only' };
       return { kind: 'owner', setting };
     },
   });
