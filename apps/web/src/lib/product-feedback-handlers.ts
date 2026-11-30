@@ -1,3 +1,4 @@
+import { createRequestContentViolationResponse } from '@tuturuuu/utils/request-emoji-limit';
 import { z } from 'zod';
 import { StaffReadError } from '@/app/api/v1/product-feedback/staff-access';
 import {
@@ -5,6 +6,7 @@ import {
   type StaffOperationContext,
 } from '@/app/api/v1/product-feedback/staff-operation';
 import {
+  FeedbackContentError,
   FeedbackInputError,
   feedbackReceipt,
   normalizeFeedbackMedia,
@@ -140,6 +142,15 @@ export function createFeedbackSubmissionHandler(
             headers: feedbackHeaders,
           });
         } catch (error) {
+          if (error instanceof FeedbackContentError) {
+            // The proxy's 400 content-rejection body, with intake cache headers.
+            const response = createRequestContentViolationResponse(
+              error.violation
+            );
+            for (const [name, value] of Object.entries(feedbackHeaders))
+              response.headers.set(name, value);
+            return response;
+          }
           return feedbackFailure(
             error instanceof FeedbackInputError ||
               error instanceof StaffReadError

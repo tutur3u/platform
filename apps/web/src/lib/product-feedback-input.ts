@@ -1,4 +1,8 @@
 import { Buffer } from 'node:buffer';
+import {
+  findRequestContentViolation,
+  type RequestContentViolation,
+} from '@tuturuuu/utils/request-emoji-limit';
 import { z } from 'zod';
 import type { StaffOperationContext } from '@/app/api/v1/product-feedback/staff-operation';
 import { getImageTransformer, type ImageTransformer } from './image-transform';
@@ -7,6 +11,15 @@ import { FEEDBACK_REQUEST_BYTES } from './product-feedback-limits';
 export class FeedbackInputError extends Error {
   constructor(readonly status: 400 | 413) {
     super('feedback_invalid_submission');
+  }
+}
+/**
+ * The proxy never reads feedback bodies, so the handler applies the proxy's
+ * request-content rules (emoji, text-bomb, complexity) after its bounded read.
+ */
+export class FeedbackContentError extends Error {
+  constructor(readonly violation: RequestContentViolation) {
+    super('feedback_content_rejected');
   }
 }
 const text = (maximum: number) =>
@@ -81,10 +94,17 @@ export async function readFeedbackInput(
       if (size > maximum) throw new FeedbackInputError(413);
       chunks.push(value);
     }
+    let payload: unknown;
     try {
-      return feedbackInput.parse(
-        JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      );
+      payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new FeedbackInputError(400);
+    }
+    // Same walker and options the proxy content step uses for JSON bodies.
+    const violation = findRequestContentViolation(payload, 'body', {});
+    if (violation) throw new FeedbackContentError(violation);
+    try {
+      return feedbackInput.parse(payload);
     } catch {
       throw new FeedbackInputError(400);
     }
