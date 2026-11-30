@@ -153,19 +153,22 @@ afterEach(() => {
 });
 
 it.each([
-  { audio: false, host: false, verified: true, lookup: false },
-  { audio: true, host: false, verified: true, lookup: true },
-  { audio: false, host: true, verified: true, lookup: true },
-  { audio: true, host: true, verified: false, lookup: true },
+  { audio: false, host: false, event: false, verified: true, lookup: false },
+  { audio: true, host: false, event: false, verified: true, lookup: true },
+  { audio: false, host: true, event: false, verified: true, lookup: true },
+  { audio: true, host: true, event: false, verified: false, lookup: true },
+  { audio: false, host: true, event: true, verified: true, lookup: false },
+  { audio: true, host: true, event: true, verified: true, lookup: true },
 ])(
-  'checks staff only when needed (audio: $audio, host: $host, verified: $verified)',
-  async ({ audio, host, verified, lookup }) => {
+  'checks staff only when needed (audio: $audio, host: $host, event: $event, verified: $verified)',
+  async ({ audio, host, event, verified, lookup }) => {
     vi.stubEnv('MEET_SAME_ROOM_AUDIO_ENABLED', String(audio));
     const user = { id: 'staff-1', email: 'staff@tuturuuu.com' };
     mocks.signedInAccess.mockResolvedValue({
       ...guest(false),
       isHost: host,
       user,
+      eventRoom: event ? { waitingRoom: true } : undefined,
     });
     mocks.getUserById.mockResolvedValue({ data: { user }, error: null });
     mocks.isStaffSession.mockReturnValue(verified);
@@ -173,7 +176,9 @@ it.each([
     expect((await POST(request(), params)).status).toBe(200);
     expect(mocks.getUserById.mock.calls).toEqual(lookup ? [[user.id]] : []);
     const claims = mocks.session.mock.calls[0]?.[0];
-    expect(claims?.eventHost).toBe(host && verified ? true : undefined);
+    expect(claims?.eventHost).toBe(
+      host && !event && verified ? true : undefined
+    );
     expect(claims?.sameRoomAudioStaff).toBe(
       lookup && verified ? true : undefined
     );
