@@ -9,13 +9,15 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 
 -- Undo only the relation-block patches; abort if the deployed bodies drifted.
--- tuturuuu: reviewed(dynamic-sql-review): EXECUTEs only pg_get_functiondef output of two fixed signatures after a fixed text patch; aborts on drift.
+-- tuturuuu: reviewed(dynamic-sql-review): EXECUTEs only pg_get_functiondef output of two fixed routines after a fixed text patch; aborts on drift.
 DO $rollback$
 DECLARE
   definition text;
   previous text;
 BEGIN
-  definition := pg_get_functiondef('public.update_task_with_relations_legacy_20260321(uuid,jsonb,uuid[],boolean,uuid[],boolean,uuid[],boolean,uuid)'::regprocedure);
+  -- Resolved by name: the legacy task RPC has exactly one signature, which
+  -- gains p_require_active in 20261201030100.
+  definition := pg_get_functiondef('public.update_task_with_relations_legacy_20260321'::regproc);
   previous := definition;
   definition := replace(definition,
     'WHERE task_project_tasks.task_id = p_task_id AND NOT EXISTS (SELECT 1 FROM unnest(p_project_ids) requested(id) WHERE requested.id = task_project_tasks.project_id);',
