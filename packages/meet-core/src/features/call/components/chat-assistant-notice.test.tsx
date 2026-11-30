@@ -244,7 +244,7 @@ it('shows a neutral refusal to participants when Room Mira is off for the worksp
   });
   fireEvent.click(screen.getByRole('button', { name: call.send }));
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toContain(adults.workspace_off);
+  await waitFor(() => expect(alert.textContent).toContain(adults.owner_needed));
   expect(
     screen.queryByRole('button', { name: adults.accept_workspace_terms })
   ).toBeNull();

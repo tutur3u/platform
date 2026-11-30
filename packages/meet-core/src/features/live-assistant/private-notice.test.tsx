@@ -235,7 +235,7 @@ it('names the workspace 18+ setting when the workspace has not turned Mira on', 
   });
   show();
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toContain(messages.meet.mira_adults.workspace_off);
+  expect(alert.textContent).toContain(messages.meet.mira_adults.owner_needed);
   expect(alert.textContent).not.toContain(live.choice_unavailable);
   expect(alert.textContent).not.toContain(
     messages.meet.call.personal_workspace_unavailable

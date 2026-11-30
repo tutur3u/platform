@@ -79,6 +79,7 @@ import {
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { CallShareFrame } from './call-short-link-context';
 import { FollowBanner } from './room-navigation-controls';
+import { MiraEnableDialog } from '../../live-assistant/mira-enable-dialog';
 function CallShellContent({
   accountId,
   defaultDisplayName,
@@ -558,6 +559,15 @@ function CallShellContent({
           label={privateT('title')}
           onClose={() => setDrawer(null)}
         />
+        {inCall && !requiresAccount ? (
+          <MiraEnableDialog
+            key={meetingId}
+            wsId={wsId}
+            meetingId={meetingId}
+            data={ai.data}
+            canManage={canManage}
+          />
+        ) : null}
         <AccountGatedNotesDrawer
           open={drawer === 'notes'}
           onClose={() => setDrawer(null)}

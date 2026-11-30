@@ -1,0 +1,192 @@
+'use client';
+
+import { Loader2, Sparkles } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
+import {
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@tuturuuu/ui/dialog';
+import { Label } from '@tuturuuu/ui/label';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useTranslations } from 'next-intl';
+import { type RefObject, useId, useState } from 'react';
+import { MiraWorkspaceTerms } from './mira-workspace-terms';
+import { useMiraEnableFlow } from './use-mira-enable-flow';
+
+/**
+ * The steps still missing to turn Mira on, with one action for all of
+ * them. The 18+ declaration is a real attestation: its box starts unticked
+ * and the action stays disabled until it is ticked.
+ */
+export function MiraEnableDialogContent({
+  wsId,
+  meetingId,
+  canManage,
+  workspaceBlocked,
+  onEnabled,
+  onDecline,
+  onDone,
+  busyRef,
+}: {
+  wsId: string;
+  meetingId: string;
+  canManage: boolean;
+  workspaceBlocked: boolean;
+  onEnabled?: () => Promise<unknown>;
+  onDecline: () => void;
+  onDone: () => void;
+  /** Mirrors the running action so the host ignores closes meanwhile. */
+  busyRef?: RefObject<boolean>;
+}) {
+  const t = useTranslations('meet.mira_adults');
+  const ai = useTranslations('meet.ai');
+  const consent = useTranslations('meet.mira_consent');
+  const adultsId = useId();
+  const [adults, setAdults] = useState(false);
+  const { plan, workspaceDone, enable, failed, retry } = useMiraEnableFlow({
+    wsId,
+    meetingId,
+    canManage,
+    workspaceBlocked,
+  });
+  if (busyRef) busyRef.current = enable.isPending;
+  if (!plan && failed)
+    return (
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{ai('enable_title')}</DialogTitle>
+          <DialogDescription>{t('load_failed')}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={onDecline}>
+            {ai('enable_later')}
+          </Button>
+          <Button type="button" onClick={retry}>
+            {t('retry')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+  if (!plan)
+    return (
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{ai('enable_title')}</DialogTitle>
+        </DialogHeader>
+        <div role="status" aria-label={ai('loading')} className="space-y-2">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      </DialogContent>
+    );
+  if (plan.ownerNeeded || (!plan.workspace && !plan.room))
+    return (
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t('owner_needed_title')}</DialogTitle>
+          <DialogDescription>
+            {plan.ownerNeeded ? t('owner_needed') : ai('enable_host_needed')}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" onClick={onDecline}>
+            {t('got_it')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+  const attest = plan.workspace && !workspaceDone;
+  const primary = onEnabled
+    ? ai('enable_confirm')
+    : plan.workspace && plan.room
+      ? t('allow_and_enable')
+      : plan.workspace
+        ? t('allow')
+        : consent('host_turn_on');
+  const busy = enable.isPending;
+  const hold = (event: Event) => {
+    if (busy) event.preventDefault();
+  };
+  return (
+    <DialogContent
+      className="sm:max-w-md"
+      showCloseButton={!busy}
+      onEscapeKeyDown={hold}
+      onInteractOutside={hold}
+    >
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <Sparkles aria-hidden className="size-4" />
+          {plan.workspace ? t('consent_title') : ai('enable_title')}
+        </DialogTitle>
+        <DialogDescription>
+          {plan.workspace ? t('consent_description') : ai('enable_description')}
+        </DialogDescription>
+      </DialogHeader>
+      <MiraWorkspaceTerms terms={plan.workspace} />
+      {plan.workspace && (
+        <div className="grid gap-2">
+          <Label
+            htmlFor={adultsId}
+            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal text-sm leading-snug"
+          >
+            <Checkbox
+              id={adultsId}
+              className="mt-0.5"
+              checked={adults || workspaceDone}
+              disabled={busy || workspaceDone}
+              onCheckedChange={(next) => setAdults(next === true)}
+            />
+            <span>{t('toggle')}</span>
+          </Label>
+          <p className="text-muted-foreground text-xs">{t('responsibility')}</p>
+        </div>
+      )}
+      {plan.room && (
+        <div className="space-y-2 text-muted-foreground text-sm">
+          {plan.account && <p>{consent('account_statement')}</p>}
+          <p>
+            {consent('host_adults')}. {consent('host_terms_v2')}
+          </p>
+        </div>
+      )}
+      {enable.isError && (
+        <p className="text-destructive text-sm" role="alert">
+          {ai(workspaceDone ? 'enable_partial_failed' : 'enable_failed')}
+        </p>
+      )}
+      <DialogFooter className="gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={onDecline}
+        >
+          {plan.workspace ? t('decline') : ai('enable_later')}
+        </Button>
+        <Button
+          type="button"
+          disabled={busy || (attest && !adults)}
+          onClick={() =>
+            enable.mutate(onEnabled, {
+              onSuccess: () => {
+                if (plan.workspace) toast.success(t('allowed'));
+                onDone();
+              },
+            })
+          }
+        >
+          {busy && (
+            <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
+          )}
+          {primary}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}

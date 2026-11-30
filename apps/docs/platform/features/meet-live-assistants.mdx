@@ -45,6 +45,40 @@ code tools run, reading the paid tier and attestation over its server-only REST
 client. A saved session whose billing workspace no longer matches the payer
 (for example, a staff session after the account loses staff status) is denied.
 
+### In-meeting Mira enable dialog
+
+A call mounts one Mira enable dialog. It opens once per meeting when meeting
+AI is off only because the workspace has not accepted the current Mira terms
+(`unavailableReason: 'audience'`). It also opens whenever a surface requests
+Mira while a step is missing: **Start transcript** while Mira is off for the
+room, or **Allow AI** on a refused Mira request in chat, Private Mira or the
+notes panel.
+
+The dialog shows only the missing steps, and one primary action takes them in
+order:
+
+1. Workspace (current owner only): the 18+ declaration and the current terms.
+   The declaration is an unticked checkbox, and the action stays disabled
+   until it is ticked. Both are one write to the owner-only `mira-audience`
+   settings route, which records the owner, terms version and server time.
+2. Room (host or co-host only): the host account confirmation where the room
+   requires it, then the room Mira acceptance through its own route.
+3. The requested action, such as starting the transcript.
+
+The steps live in different stores (the workspace row and the meeting's room
+state), so they are not one transaction. Each step is authorized on its own
+route and runs only when a fresh read shows it is still missing, so a retry
+never repeats a step that already took effect. A failure after the workspace step keeps that record and says that
+only Mira for this meeting remains.
+
+**Continue without AI** writes nothing; it suppresses the automatic prompt
+for that meeting in the browser tab. A host who is not the owner sees that
+the owner must allow it, with no accept action. Other participants see no
+automatic prompt. Outside a call the off notice links to the Mira settings
+instead.
+
+Coverage: `mira-enable-dialog.test.tsx` and `mira-workspace-off.test.tsx`.
+
 ### Workspace 18+ setting
 
 Workspace settings in `workspace.tuturuuu.com` and `tuturuuu.com` show **Meet

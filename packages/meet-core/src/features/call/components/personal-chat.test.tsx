@@ -46,7 +46,8 @@ vi.mock('@tuturuuu/internal-api', () => ({
 }));
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
-  useTranslations: () => (key: string) => key,
+  useTranslations: () =>
+    Object.assign((key: string) => key, { rich: (key: string) => key }),
 }));
 vi.mock('./mira-profile', () => ({
   MiraProfile: () => <span>Mira</span>,
@@ -189,8 +190,8 @@ it('sends the workspace owner to the Mira settings when the workspace has not de
 it('shows a member a neutral refusal when workspace acceptance is missing', async () => {
   readAudience.mockRejectedValue(new InternalApiError('Denied', 403));
   refuseForWorkspace();
-  await screen.findByText('workspace_off');
-  expect(screen.getByRole('alert').textContent).toContain('workspace_off');
+  await screen.findByText('owner_needed');
+  expect(screen.getByRole('alert').textContent).toContain('owner_needed');
   expect(
     screen.queryByRole('button', { name: 'accept_workspace_terms' })
   ).toBeNull();

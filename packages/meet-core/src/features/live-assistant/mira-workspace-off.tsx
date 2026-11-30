@@ -1,17 +1,27 @@
 'use client';
 
-import { Settings2 } from '@tuturuuu/icons';
+import { Settings2, Sparkles } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useOpenCallSettings } from '../call/components/call-settings-link';
-import { MIRA_SETTINGS_TAB, useMiraAudience } from './use-mira-audience';
+import { useMiraEnableOpener } from './mira-enable-request';
+import { useMiraWorkspaceTerms } from './mira-workspace-terms';
+import { MIRA_SETTINGS_TAB } from './use-mira-audience';
+
+const messages = {
+  owner: 'workspace_off',
+  'read-only': 'owner_needed',
+  accepted: 'allowed',
+  unknown: 'workspace_off',
+} as const;
 
 /**
- * Shown where Mira is refused because the meeting workspace has not declared
- * an 18+ audience. People who may change that setting get a button to it in
- * the meeting settings, which open above whatever shows this message, so the
- * person returns to it afterwards.
+ * Shown where Mira is refused because the meeting workspace has not accepted
+ * the current Mira terms. In a call the workspace owner opens the Mira
+ * dialog, which shows the declaration and terms and takes every missing
+ * step at once; the Mira settings stay one click away. Everyone else learns
+ * that the owner has to allow it.
  */
 export function MiraWorkspaceOff({
   wsId,
@@ -22,20 +32,36 @@ export function MiraWorkspaceOff({
 }) {
   const t = useTranslations('meet.mira_adults');
   const openSettings = useOpenCallSettings();
-  const audience = useMiraAudience(wsId);
+  const openEnable = useMiraEnableOpener();
+  const terms = useMiraWorkspaceTerms(wsId);
+  const owner = terms.state === 'owner';
   return (
     <div className={cn('grid justify-items-start gap-2', className)}>
-      <p>{t('workspace_off')}</p>
-      {openSettings && audience.setting?.attested === false ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 rounded-full"
-          onClick={() => openSettings(MIRA_SETTINGS_TAB)}
-        >
-          <Settings2 className="size-4" />
-          {t('accept_workspace_terms')}
-        </Button>
+      <p>{t(messages[terms.state])}</p>
+      {owner && (openEnable || openSettings) ? (
+        <div className="flex flex-wrap gap-2">
+          {openEnable ? (
+            <Button
+              type="button"
+              className="min-h-11 rounded-full"
+              onClick={() => openEnable({ reason: 'workspace' })}
+            >
+              <Sparkles aria-hidden className="size-4" />
+              {t('allow')}
+            </Button>
+          ) : null}
+          {openSettings ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 rounded-full"
+              onClick={() => openSettings(MIRA_SETTINGS_TAB)}
+            >
+              <Settings2 className="size-4" />
+              {t('accept_workspace_terms')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

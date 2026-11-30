@@ -15,6 +15,7 @@ import vietnamese from '../../../../../apps/meet/messages/vi.json';
 
 const f = vi.hoisted(() => ({
   read: vi.fn(),
+  update: vi.fn(),
   workspace: vi.fn(),
   open: undefined as ((tab: string) => void) | undefined,
 }));
@@ -23,13 +24,18 @@ vi.mock('@tuturuuu/internal-api/workspaces', () => ({
 }));
 vi.mock('@tuturuuu/internal-api/workspace-configs', () => ({
   getMiraAudienceAttestation: f.read,
-  updateMiraAudienceAttestation: vi.fn(),
+  updateMiraAudienceAttestation: f.update,
 }));
 vi.mock('../call/components/call-settings-link', () => ({
   useOpenCallSettings: () => f.open,
 }));
 
 import { MiraAdultNotice } from './mira-adult-notice';
+import {
+  clearMiraEnableRequest,
+  registerMiraEnableHost,
+  useMiraEnableRequest,
+} from './mira-enable-request';
 import { MiraWorkspaceOff } from './mira-workspace-off';
 
 const copy = messages.meet.mira_adults;
@@ -66,7 +72,7 @@ afterEach(cleanup);
 it('gives a non-owner the neutral message without querying the setting', async () => {
   f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
   show();
-  expect(screen.getByText(copy.workspace_off)).toBeTruthy();
+  expect(await screen.findByText(copy.owner_needed)).toBeTruthy();
   await waitFor(() => expect(f.workspace).toHaveBeenCalled());
   expect(screen.queryByRole('button')).toBeNull();
   expect(f.read).not.toHaveBeenCalled();
@@ -88,7 +94,7 @@ it('shows the neutral message in Vietnamese when the setting read is refused', a
   show('vi');
   await waitFor(() => expect(f.read).toHaveBeenCalled());
   expect(
-    screen.getByText(vietnamese.meet.mira_adults.workspace_off)
+    await screen.findByText(vietnamese.meet.mira_adults.owner_needed)
   ).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
   expect(f.open).not.toHaveBeenCalled();
@@ -103,12 +109,43 @@ it('names the reason alone while it cannot tell who may change the setting', asy
   expect(screen.queryByText(copy.ask_owner)).toBeNull();
 });
 
-it('offers no button where the meeting settings cannot be opened', async () => {
+it('offers no button where neither the dialog nor the settings can open', async () => {
   f.open = undefined;
   f.read.mockResolvedValue(off);
   show();
   await waitFor(() => expect(f.read).toHaveBeenCalled());
   expect(screen.getByText(copy.workspace_off)).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('opens the call Mira dialog for the owner instead of accepting inline', async () => {
+  const release = registerMiraEnableHost();
+  try {
+    f.read.mockResolvedValue(off);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: copy.allow }));
+    expect(f.update).not.toHaveBeenCalled();
+    const seen: unknown[] = [];
+    function Probe() {
+      seen.push(useMiraEnableRequest());
+      return null;
+    }
+    render(<Probe />);
+    expect(seen.at(-1)).toEqual({ reason: 'workspace' });
+  } finally {
+    clearMiraEnableRequest();
+    release();
+  }
+});
+
+it('says AI is on once the workspace has accepted', async () => {
+  f.read.mockResolvedValue({
+    attested: true,
+    attestedAt: '2026-11-30T04:00:00.000Z',
+    attestedByCurrentUser: true,
+  });
+  show();
+  expect(await screen.findByText(copy.allowed)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });
 
