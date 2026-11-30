@@ -200,7 +200,7 @@ test('counts object literals, type casts and NaN as inline literals', () => {
   );
 });
 
-test('ignores sheet writers in comments without breaking strings', () => {
+test('counts sheet writer calls in comments without breaking strings', () => {
   assert.deepEqual(
     rules({
       'apps/a/src/line.ts': '// XLSX.utils.aoa_to_sheet(rows);',
@@ -209,6 +209,7 @@ test('ignores sheet writers in comments without breaking strings', () => {
         '   write(rows); */',
         'export const x = 1;'
       ),
+      'apps/a/src/prose.ts': '// Rows go through aoa_to_sheet once escaped.',
       'apps/a/src/string.ts': lines(
         "const url = 'https://example.com/*';",
         'XLSX.utils.aoa_to_sheet(rows);'
@@ -218,7 +219,12 @@ test('ignores sheet writers in comments without breaking strings', () => {
         'XLSX.utils.json_to_sheet(rows);'
       ),
     }),
-    ['apps/a/src/string.ts:sheet', 'apps/a/src/template.ts:sheet']
+    [
+      'apps/a/src/line.ts:sheet',
+      'apps/a/src/block.ts:sheet',
+      'apps/a/src/string.ts:sheet',
+      'apps/a/src/template.ts:sheet',
+    ]
   );
 });
 

@@ -16,9 +16,12 @@
  *   binding), or writes sheets with `aoa_to_sheet` / `json_to_sheet` /
  *   `sheet_add_*` / `table_to_book` / `table_to_sheet` (called, optionally
  *   called, called with type arguments or `!`, through `.call` / `.apply` /
- *   `.bind`, bracket-accessed, renamed or aliased; comments do not count) or
- *   exceljs, without importing the helper directly or through one local
- *   module that does (`import type` and `type`-only specifiers do not count);
+ *   `.bind`, bracket-accessed, renamed, imported `as` an alias or aliased,
+ *   also as an instantiation expression; comments count too, so reword a
+ *   comment that names a writer call; any other writer reference outside
+ *   comments, such as a callback, counts as well) or exceljs, without
+ *   importing the helper directly or through one local module that does
+ *   (`import type` and `type`-only specifiers do not count);
  * - imports the helper but still builds CSV or fills a sheet from values
  *   that never pass through it (see `unescapedCsvSignals` and
  *   `check-csv-export-safety/sheet-writers.js`).
@@ -43,11 +46,9 @@ const {
   stripComments,
 } = require('./check-csv-export-safety/scan.js');
 const {
-  CALL_TAIL,
-  METHOD,
-  WRITER_NAMES,
   sheetWriterSignals,
 } = require('./check-csv-export-safety/sheet-writers.js');
+const { firstSheetForm } = require('./check-csv-export-safety/writer-refs.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const HELPER_PATH = 'packages/utils/src/csv-safe.ts';
@@ -112,15 +113,6 @@ const RULES = {
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*([A-Za-z_$][\w$]*)\s*[;\n]/g,
   tsvDownload:
     /(?:download|file_?name)\w*['"]?\s*[:=,(]\s*[^;\n]*\.tsv['"\x60]/i,
-  sheet: new RegExp(
-    [
-      String.raw`(?<![\w$])(?:${WRITER_NAMES})${METHOD}${CALL_TAIL}`,
-      String.raw`\[\s*(?<quote>['"\x60])(?:${WRITER_NAMES})\k<quote>\s*\]`,
-      String.raw`(?<![\w$])(?:${WRITER_NAMES})\s*:\s*[A-Za-z_$][\w$]*\s*[,}=]`,
-      String.raw`=\s*[\w$.?!\s]*?(?<![\w$])(?:${WRITER_NAMES})(?:\s*!)?(?:\s*;|[ \t]*(?:\r?\n|$))`,
-      String.raw`['"]exceljs(?:\/[^'"]*)?['"]`,
-    ].join('|')
-  ),
   cellJoin: /\.join\(\s*(['"`])(?:,|\\t)\1\s*\)/,
   tabJoin: /\.join\(\s*(['"`])\\t\1\s*\)/,
   csvName: /[ct]sv/i,
@@ -328,7 +320,9 @@ function unescapedCsvSignals(file, source, files) {
       signals.push(['csv-output', lineOf(code, match.index)]);
     }
   }
-  signals.push(...sheetWriterSignals(code, (text) => mentionsAny(text, safe)));
+  signals.push(
+    ...sheetWriterSignals(code, (text) => mentionsAny(text, safe), source)
+  );
   return signals.sort((a, b) => a[1] - b[1]);
 }
 
@@ -363,10 +357,13 @@ function exportSignals(source) {
   ].filter(([, line]) => line !== undefined);
 }
 
-/** Line of the first sheet writer outside comments. */
+/**
+ * Line of the first sheet writer form or exceljs import, comments included,
+ * or of another writer reference outside comments.
+ */
 function sheetExport(source) {
-  if (!RULES.sheet.test(source)) return undefined;
-  return firstMatch(stripComments(source), RULES.sheet);
+  const index = firstSheetForm(source, stripComments(source));
+  return index === -1 ? undefined : lineOf(source, index);
 }
 
 /** Line of a `.join('\t')` inside a CSV/TSV-named binding. */
