@@ -1,7 +1,6 @@
 import 'server-only';
 import { invalidateAiCredentialCache } from '@tuturuuu/ai/routing/resolve';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import {
   AI_KEY_FEATURE_GROUPS,
   AI_PROVIDERS,
@@ -109,16 +108,38 @@ interface EventRow {
   at: string;
 }
 
-async function listKeys(admin: TypedSupabaseClient, wsId: string) {
-  // Workspace key functions are typed by name until the
-  // generated database types include them.
-  const rpc = admin.rpc.bind(admin) as unknown as (
-    name: string,
-    args: Record<string, unknown>
-  ) => Promise<{ data: unknown; error: unknown }>;
+type KeyRpcResult<T> = PromiseLike<{ data: T | null; error: unknown }>;
+
+interface KeyAdminRpcClient {
+  rpc(
+    name: 'list_workspace_ai_provider_keys',
+    args: { p_ws_id: string }
+  ): KeyRpcResult<KeyRow[]>;
+  rpc(
+    name: 'list_workspace_ai_provider_key_events',
+    args: { p_limit: number; p_ws_id: string }
+  ): KeyRpcResult<EventRow[]>;
+  rpc(
+    name: 'update_workspace_ai_provider_key_settings',
+    args: {
+      p_actor_user_id: string;
+      p_allow_platform_fallback: boolean;
+      p_enabled_groups: Array<(typeof AI_KEY_FEATURE_GROUPS)[number]>;
+      p_provider: (typeof AI_PROVIDERS)[number];
+      p_ws_id: string;
+    }
+  ): KeyRpcResult<boolean>;
+}
+
+async function createKeyAdminRpcClient(): Promise<KeyAdminRpcClient> {
+  // Declare the migration's RPC signatures at the client boundary.
+  return (await createAdminClient()) as unknown as KeyAdminRpcClient;
+}
+
+async function listKeys(admin: KeyAdminRpcClient, wsId: string) {
   const [keys, events] = await Promise.all([
-    rpc('list_workspace_ai_provider_keys', { p_ws_id: wsId }),
-    rpc('list_workspace_ai_provider_key_events', {
+    admin.rpc('list_workspace_ai_provider_keys', { p_ws_id: wsId }),
+    admin.rpc('list_workspace_ai_provider_key_events', {
       p_limit: 30,
       p_ws_id: wsId,
     }),
@@ -128,7 +149,7 @@ async function listKeys(admin: TypedSupabaseClient, wsId: string) {
     throw new Error('ai_provider_keys_list_failed');
   if (errors.length) return null;
   return {
-    events: ((events.data as EventRow[] | null) ?? []).map((row) => ({
+    events: (events.data ?? []).map((row) => ({
       action: row.action,
       actorKind: row.actor_kind,
       actorUserId: row.actor_user_id,
@@ -137,7 +158,7 @@ async function listKeys(admin: TypedSupabaseClient, wsId: string) {
       id: String(row.id),
       provider: row.provider,
     })),
-    keys: ((keys.data as KeyRow[] | null) ?? [])
+    keys: (keys.data ?? [])
       .filter((row) => isAiProvider(row.provider))
       .map((row) => ({
         allowPlatformFallback: row.allow_platform_fallback,
@@ -176,7 +197,7 @@ async function handle(
 
   try {
     if (action === 'list') {
-      const results = await listKeys(await createAdminClient(), wsId);
+      const results = await listKeys(await createKeyAdminRpcClient(), wsId);
       return json(
         results
           ? { available, ...results }
@@ -218,12 +239,8 @@ async function handle(
         await request.json().catch(() => null)
       );
       if (!body.success) return json({ error: 'invalid_request' }, 400);
-      const admin = await createAdminClient();
-      const rpc = admin.rpc.bind(admin) as unknown as (
-        name: string,
-        args: Record<string, unknown>
-      ) => Promise<{ data: unknown; error: unknown }>;
-      const { data, error } = await rpc(
+      const admin = await createKeyAdminRpcClient();
+      const { data, error } = await admin.rpc(
         'update_workspace_ai_provider_key_settings',
         {
           p_actor_user_id: userId,
