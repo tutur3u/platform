@@ -171,6 +171,23 @@ it('lets the host switch away from a revoked credit source', async () => {
       name: en.meet.ai_refusal.switch_source,
     })
   );
+  // The revoked payer leaves the picker unset, so the hosting workspace is
+  // a real change that saves rather than the stale default.
+  const picker = screen.getAllByRole('group')[0] as HTMLElement;
+  expect(picker.dataset.value).toBe('');
+  api.update.mockResolvedValueOnce(settings());
+  fireEvent.click(
+    within(picker).getByRole('option', { name: copy.credit_host_workspace })
+  );
+  await waitFor(() =>
+    expect(api.update).toHaveBeenCalledWith('room', {
+      creditSource: { kind: 'host_workspace' },
+    })
+  );
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect((screen.getAllByRole('group')[0] as HTMLElement).dataset.value).toBe(
+    'host_workspace'
+  );
 });
 
 it('offers the owner fix action for a settings refusal', async () => {

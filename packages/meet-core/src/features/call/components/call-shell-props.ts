@@ -10,6 +10,8 @@ export interface CallShellContentProps {
   /** The server's `MEET_SAME_ROOM_AUDIO_ENABLED` switch. */
   sameRoomAudioEnabled?: boolean;
   formsEnabled?: boolean;
+  /** Whether this app's API serves meeting AI settings. */
+  meetingAiSettings?: boolean;
   formsTurnstileSiteKey?: string;
   leaveHref: string;
   meetingId: string;

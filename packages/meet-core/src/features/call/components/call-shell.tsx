@@ -80,6 +80,7 @@ import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { CallShareFrame } from './call-short-link-context';
 import { FollowBanner } from './room-navigation-controls';
 import { MiraEnableDialog } from '../../live-assistant/mira-enable-dialog';
+import { MeetingAiSettingsAvailability } from '../../meeting-ai-settings/room-ai-settings';
 function CallShellContent({
   accountId,
   defaultDisplayName,
@@ -682,7 +683,9 @@ export function ConnectedCallShell(
       <CallPanelOwnerContext.Provider value={props.accountId}>
         <CallSettingsLinkProvider siteKey={props.formsTurnstileSiteKey}>
           <ActivitiesRequestProvider>
-            <CallShellContent {...props} />
+            <MeetingAiSettingsAvailability enabled={!!props.meetingAiSettings}>
+              <CallShellContent {...props} />
+            </MeetingAiSettingsAvailability>
           </ActivitiesRequestProvider>
         </CallSettingsLinkProvider>
       </CallPanelOwnerContext.Provider>

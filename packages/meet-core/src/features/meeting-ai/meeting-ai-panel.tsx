@@ -121,8 +121,9 @@ export function MeetingAiPanel({
     if (inCall) void refresh();
   };
   const finish = async (sessionId: string) => {
-    await ai.finish(sessionId);
+    const response = await ai.finish(sessionId);
     if (inCall) void refresh();
+    return response;
   };
   const live = status.kind === 'live';
   const pill = <MeetingAiStatusPill status={status} />;

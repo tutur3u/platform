@@ -44,11 +44,14 @@ export function CreditSourceField({
   onChange: (source: MeetAiCreditSource) => void;
 }) {
   const t = useTranslations('meet.ai_settings');
+  // A revoked payer is no source at all: the picker asks for a choice, so
+  // picking the hosting workspace saves instead of matching a stale default.
+  const revoked = settings.refusal?.code === 'credit_source_revoked';
   return (
     <SettingsField label={t('credit_source')} layout="compact">
       {(field) => (
         <Select
-          value={encode(settings.creditSource)}
+          value={revoked ? '' : encode(settings.creditSource)}
           disabled={disabled}
           onValueChange={(value) => {
             const source = decode(value);

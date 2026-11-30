@@ -30,7 +30,7 @@ export function createMeetCaptureRuntime(scope: {
     batches: slot<MeetAudioBatcher | null>(null),
     recovery: slot(new AbortController()),
     sequence: slot(0),
-    finishRef: slot<(() => Promise<void>) | null>(null),
+    finishRef: slot<(() => Promise<unknown>) | null>(null),
     autoFinishRequested: slot(false),
   };
 }

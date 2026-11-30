@@ -150,6 +150,7 @@ it('renders the invited call for a non-member after sign-in', async () => {
     meetingName: 'Invited call',
     canReadWorkspace: false,
     leaveHref: '/',
+    meetingAiSettings: true,
   });
   expect(mocks.session).not.toHaveBeenCalled();
   expect(result.props.defaultDisplayName).toBe('Guest Display Name');

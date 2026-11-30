@@ -131,6 +131,7 @@ export function RoomView({
           canReadWorkspace={canReadWorkspace}
           requiresAccount={requiresAccount}
           formsEnabled={model.formsEnabled}
+          meetingAiSettings
           meetUxV2={model.meetUxV2}
           guestWhiteboard={model.guestWhiteboard}
           sameRoomAudioEnabled={model.sameRoomAudioEnabled}

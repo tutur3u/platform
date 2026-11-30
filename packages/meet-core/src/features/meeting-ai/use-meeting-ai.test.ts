@@ -366,3 +366,21 @@ it.each(['auto', 'vi', 'en', 'vi+en'] as const)(
     hook.unmount();
   }
 );
+
+it('returns the finish response so its notices reach the caller', async () => {
+  const hook = renderHook(() => useMeetingAi('workspace', 'meeting'), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(WorkspaceVisibilityProvider, {
+        actorId: 'actor-a',
+        children,
+      }),
+  });
+  const response = { sessionId: 'earlier', notices: ['model_fallback_used'] };
+  mocks.update.mockResolvedValue(response);
+  let result: unknown;
+  await act(async () => {
+    result = await hook.result.current.finish('earlier');
+  });
+  expect(result).toBe(response);
+  hook.unmount();
+});

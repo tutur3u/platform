@@ -56,6 +56,8 @@ export function useMiraAudience(wsId: string | undefined) {
         ? query.data.setting
         : undefined,
     readOnly,
+    /** Confirmed workspace owner; false while the read is pending or failed. */
+    owner: !readOnly && !query.isError && query.data?.kind === 'owner',
     failed: query.isError && !readOnly,
     retry: () => void query.refetch(),
   };

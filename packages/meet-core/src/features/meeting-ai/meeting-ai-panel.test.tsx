@@ -12,6 +12,7 @@ import type { MeetAiSession, MeetAiState } from '@tuturuuu/internal-api';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from '@tuturuuu/ui/sonner';
 import messages from '../../../../../apps/meet/messages/en.json';
 
 const f = vi.hoisted(() => ({
@@ -544,5 +545,34 @@ it.each(['MIRA_ROOM_CONSENT_REQUIRED', 'MEET_SELF_MIRA_REQUIRED'])(
       clearMiraEnableRequest();
       release();
     }
+  }
+);
+
+it.each([
+  ['finish', () => session(), (name: typeof ai) => name.finish],
+  [
+    'retry',
+    () => session({ ended_at: '2026-11-23T09:30:00Z', notes_status: 'failed' }),
+    (name: typeof ai) => name.retry_notes,
+  ],
+] as const)(
+  'shows the model fallback notice when %s notes used the automatic model',
+  async (_label, current, button) => {
+    const info = vi.spyOn(toast, 'info');
+    f.read.mockResolvedValue(consent(true));
+    const value = hook({
+      data: data({ sessions: [current()] }),
+      capturing: current().ended_at === null,
+      finish: vi.fn(async () => ({ notices: ['model_fallback_used'] })),
+    });
+    show(value);
+    fireEvent.click(screen.getByRole('button', { name: button(ai) }));
+    await vi.waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        messages.meet.ai_settings.fallback_used,
+        expect.objectContaining({ id: 'model_fallback_used' })
+      )
+    );
+    info.mockRestore();
   }
 );

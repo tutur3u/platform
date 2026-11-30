@@ -86,7 +86,11 @@ test.each([
       }),
       mocks.shell
     );
-    expect(shell?.props).toMatchObject({ formsEnabled, classroomToolsEnabled });
+    expect(shell?.props).toMatchObject({
+      formsEnabled,
+      classroomToolsEnabled,
+      meetingAiSettings: true,
+    });
   }
 );
 

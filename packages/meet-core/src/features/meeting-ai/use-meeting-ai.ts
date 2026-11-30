@@ -503,7 +503,7 @@ export function useMeetingAi(
           await runtime.queue.current;
           if (!current()) return;
         }
-        await finishSession({
+        const response = await finishSession({
           epoch,
           payload: {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -525,6 +525,8 @@ export function useMeetingAi(
           setOwnsSession(false);
         }
         if (current()) await query.refetch();
+        // Returned so the caller can show notices the response carries.
+        return response;
       } catch (error) {
         if (current()) throw error;
       } finally {

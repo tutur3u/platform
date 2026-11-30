@@ -53,6 +53,8 @@ export async function generateMetadata({
 interface RoomPageProps {
   searchParams?: Promise<{ notes?: string }>;
   params: Promise<{ code: string; locale: string }>;
+  /** Set by apps whose API serves meeting AI settings. */
+  meetingAiSettings?: boolean;
 }
 
 /**
@@ -65,6 +67,7 @@ interface RoomPageProps {
 export default async function RoomPage({
   params,
   searchParams,
+  meetingAiSettings = false,
 }: RoomPageProps) {
   await connection();
 
@@ -238,6 +241,7 @@ export default async function RoomPage({
       ) : null}
       <CallShell
         formsEnabled={isMeetFormsEnabled()}
+        meetingAiSettings={meetingAiSettings}
         sameRoomAudioEnabled={sameRoomAudioEnabled}
         formsTurnstileSiteKey={turnstileSiteKey}
         meetUxV2={meetUxV2}
