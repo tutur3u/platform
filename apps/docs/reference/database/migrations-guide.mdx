@@ -1072,7 +1072,7 @@ replay of those exact bytes.
 Two task RPC migrations carry the same kind of disposition for
 `dynamic-execute-acl`, each pinned by block digest and full migration bytes:
 
-- `20261201030000_reset_task_display_number_on_board_move.sql:9` (finding
+- `20261201030000_reset_task_display_number_on_board_move.sql:14` (finding
   `7de2c46edfca7735aa55933c0a7e8bbf08661cd699b93c477af5b3da969dfb35`, block
   `a4c8d71d99c4a95a317d23dcc7de7f49ec2ebc541f4c44d7132c20e2a4809c07`) executes
   the fixed catalog definition of `public.assign_task_display_number()` with one
@@ -1100,6 +1100,17 @@ any tracked, non-test JavaScript or TypeScript file under `apps/` or `packages/`
 other than that helper and the generated database types, that contains
 `require_active` or joins a `p_require` fragment to another string. Names built
 from other fragments are outside its scope.
+
+To roll the task RPC migrations back, add a forward migration rather than editing
+them. For `20261201030100`, drop the three task update RPCs and create them with
+their 9-argument signatures (the legacy body without the row lock, the ordered
+board locks and the `p_require_active` checks), apply the same `REVOKE` from
+`PUBLIC`, `anon` and `authenticated` and `GRANT` to `authenticated` and
+`service_role`, and end with `NOTIFY pgrst, 'reload schema'`. Callers keep
+working, because `runTaskUpdateRpc` falls back on `PGRST202`. For
+`20261201030000`, remove the `board_id` change block from
+`public.assign_task_display_number()`. The board counter repair needs no undo: it
+only ever raised counters.
 
 ### Changing a migration that security records pin
 

@@ -56,11 +56,15 @@ PUT that resends the task's current `list_id`.
 
 Apps deploy before the production migration job. Until migrations
 `20261201030000` and `20261201030100` apply, PostgREST answers `PGRST202` to the
-flag. Move then writes the row directly: it clears the display number on a
-cross-board move, filters out trashed tasks, and records no task history. PUT and
-bulk retry the RPC without the flag, so the route's own read is their only
-trashed-task check, and a cross-board move keeps the source board's display
-number, which fails on a collision with a `500`.
+flag. Move, and a cross-board bulk move, then write the row directly: they clear
+the display number on a cross-board move, filter out trashed tasks, and record no
+task history. A same-board bulk move and PUT retry the RPC without the flag, so the
+route's own read is their only trashed-task check. A cross-board PUT keeps the
+source board's display number in that window: it fails with a `500` on a
+collision, and a number at or above the destination board's counter makes later
+task creation on that board fail until migration `20261201030000` repairs the
+counter. PUT's body also carries relations and fleet fields, which a direct table
+write cannot replace in the same transaction.
 
 A task moved to another board takes the destination board's next display number.
 Migration `20261201030000` also advances any board counter that a task's number,

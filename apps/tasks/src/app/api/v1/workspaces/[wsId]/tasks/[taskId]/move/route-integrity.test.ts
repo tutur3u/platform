@@ -268,6 +268,20 @@ describe('task move data integrity', () => {
     });
   });
 
+  it('sends completed false for a task whose completed is null', async () => {
+    const { rpcCalls } = arrange({
+      task: sourceTask({ completed: null }),
+      list: targetList(),
+    });
+
+    const response = await move();
+
+    expect(response.status).toBe(200);
+    expect(rpcCalls[0]?.args.p_task_updates).toMatchObject({
+      completed: false,
+    });
+  });
+
   it('does not move a trashed task onto another board', async () => {
     const { rpcCalls } = arrange({
       task: sourceTask({ deleted_at: '2026-11-29T00:00:00.000Z' }),

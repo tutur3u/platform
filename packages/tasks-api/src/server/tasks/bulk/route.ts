@@ -8,11 +8,6 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database } from '@tuturuuu/types';
 import type { TaskActorRpcArgs } from '@tuturuuu/types/db';
 import {
-  isTaskBoardCompletedStatus,
-  isTaskBoardResolvedStatus,
-  isTaskBoardTerminalStatus,
-} from '@tuturuuu/utils/task-list-status';
-import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
@@ -35,13 +30,9 @@ import {
   publishTaskRealtime,
   type TaskRealtimeEvent,
 } from '../realtime-broadcast';
-import { runTaskUpdateRpc } from '../require-active-rpc';
 import { taskDateInputSchema } from '../task-policy-rules';
-import {
-  authorizeBulkTaskEdits,
-  type BulkTargetListRow,
-  loadBulkTargetList,
-} from './bulk-edit-access';
+import { authorizeBulkTaskEdits, loadBulkTargetList } from './bulk-edit-access';
+import { buildMoveTaskUpdates, writeBulkTaskMove } from './move-task';
 
 const MAX_BULK_TASKS = 200;
 
@@ -184,13 +175,6 @@ async function resolveTaskBulkRequestAuth(
   return { auth: { supabase, user } };
 }
 
-type MoveTaskUpdates = {
-  list_id: string;
-  completed: boolean | null;
-  completed_at: string | null;
-  closed_at: string | null;
-};
-
 type UpdateFieldsPayload = {
   priority?: string | null;
   start_date?: string | null;
@@ -198,62 +182,6 @@ type UpdateFieldsPayload = {
   estimation_points?: number | null;
   deleted_at?: string | null;
 };
-
-function buildMoveTaskUpdates(
-  operationTimestamp: string,
-  task: TaskContextRow,
-  targetList: BulkTargetListRow
-): MoveTaskUpdates {
-  const sourceStatus = task.task_lists?.status ?? null;
-  const targetStatus = targetList.status;
-  const sourceIsResolved = isTaskBoardResolvedStatus(sourceStatus);
-  const targetIsResolved = isTaskBoardResolvedStatus(targetStatus);
-  const sourceIsCompleted = isTaskBoardCompletedStatus(sourceStatus);
-  const targetIsCompleted = isTaskBoardCompletedStatus(targetStatus);
-  const sourceIsTerminal = isTaskBoardTerminalStatus(sourceStatus);
-  const targetIsTerminal = isTaskBoardTerminalStatus(targetStatus);
-  const transitioningIntoResolved = !sourceIsResolved && targetIsResolved;
-  const transitioningOutOfResolved = sourceIsResolved && !targetIsResolved;
-
-  let closedAt: string | null;
-  if (!sourceIsTerminal && targetIsTerminal) {
-    closedAt = operationTimestamp;
-  } else if (
-    targetStatus === 'review' ||
-    (sourceIsTerminal && !targetIsTerminal)
-  ) {
-    closedAt = null;
-  } else {
-    closedAt = task.closed_at;
-  }
-
-  let completed: boolean | null;
-  let completedAt: string | null;
-
-  if (targetStatus === 'review') {
-    completed = false;
-    completedAt = null;
-  } else if (transitioningIntoResolved) {
-    completed = true;
-    completedAt = targetIsCompleted ? operationTimestamp : task.completed_at;
-  } else if (transitioningOutOfResolved) {
-    completed = false;
-    completedAt = null;
-  } else {
-    completed = targetIsResolved ? true : task.completed;
-    completedAt =
-      targetIsCompleted && !sourceIsCompleted && !task.completed_at
-        ? operationTimestamp
-        : task.completed_at;
-  }
-
-  return {
-    list_id: targetList.id,
-    closed_at: closedAt,
-    completed,
-    completed_at: completedAt,
-  };
-}
 
 function buildTaskUpdatePayload(
   operation: Extract<BulkOperation, { type: 'update_fields' }>
@@ -821,18 +749,14 @@ export async function handleTaskBulkRoutePOST(
               task,
               targetList
             );
-            const updatePayload: TaskActorRpcArgs<'update_task_fields_with_actor'> =
-              {
-                p_task_id: taskId,
-                p_task_updates: moveUpdates as TaskUpdateRpcJson,
-                p_actor_user_id: user.id,
-              };
-
-            const { data: movedRows, error } = await runTaskUpdateRpc(
-              updatePayload,
-              true,
-              (args) => sbAdmin.rpc('update_task_fields_with_actor', args)
-            );
+            const { data: movedRows, error } = await writeBulkTaskMove({
+              actorUserId: user.id,
+              moveUpdates,
+              sbAdmin,
+              sourceBoardId: task.task_lists?.board_id,
+              targetList,
+              taskId,
+            });
             if (error) {
               throw error;
             }

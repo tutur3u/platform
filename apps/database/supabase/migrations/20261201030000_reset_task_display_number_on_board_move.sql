@@ -5,6 +5,11 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
 
+-- Hold off concurrent task writes while the trigger is replaced and the board
+-- counters are repaired, so no write on the replaced trigger lands between the
+-- repair's snapshot and the commit.
+LOCK TABLE public.tasks IN SHARE ROW EXCLUSIVE MODE;
+
 -- tuturuuu: reviewed(dynamic-sql-review): EXECUTEs a fixed catalog function definition with one literal substitution checked for exactly one match.
 DO $migration$
 DECLARE

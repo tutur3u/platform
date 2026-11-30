@@ -94,7 +94,7 @@ const taskBlockReviews = [
     blockDigest:
       'a4c8d71d99c4a95a317d23dcc7de7f49ec2ebc541f4c44d7132c20e2a4809c07',
     sourceDigest:
-      '4d22c5c0abcfed809063b51ae4cfa3357857b79c28ae745493454b06fb4f634e',
+      '0c28f82eb64f08b9b84679eb9333e90a6918dcfbad6cde875eaf0acf80d4ead6',
     reason:
       'The migration rewrites the fixed catalog definition of the invoker display-number trigger with one checked literal substitution, preserving ownership, search path and ACLs.',
   },

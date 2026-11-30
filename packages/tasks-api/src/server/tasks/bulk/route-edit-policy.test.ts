@@ -261,6 +261,82 @@ describe('task bulk edit policy', () => {
     warn.mockRestore();
   });
 
+  it('writes a cross-board move directly when the schema predates the flag', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    arrange({
+      task_lists: [
+        { data: targetList({ board_id: OTHER_BOARD }), error: null },
+      ],
+      tasks: [
+        { data: [taskRow()], error: null },
+        { data: [{ id: TASK }], error: null },
+      ],
+      update_task_fields_with_actor: [
+        { data: null, error: { code: 'PGRST202' } },
+      ],
+    });
+
+    const { response, body } = await bulk(moveOperation);
+
+    expect(response.status).toBe(200);
+    expect(body.succeededTaskIds).toEqual([TASK]);
+    expect(rpcWrites()).toHaveLength(1);
+    const tableCalls = admin.calls.filter((call) => call.table === 'tasks');
+    expect(tableCalls).toContainEqual({
+      table: 'tasks',
+      method: 'update',
+      args: [
+        {
+          list_id: TARGET_LIST,
+          closed_at: null,
+          completed: false,
+          completed_at: null,
+          display_number: null,
+        },
+      ],
+    });
+    expect(tableCalls).toContainEqual({
+      table: 'tasks',
+      method: 'is',
+      args: ['deleted_at', null],
+    });
+    warn.mockRestore();
+  });
+
+  it('reports a cross-board fallback write that matches no row as not found', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    arrange({
+      task_lists: [
+        { data: targetList({ board_id: OTHER_BOARD }), error: null },
+      ],
+      tasks: [
+        { data: [taskRow()], error: null },
+        { data: [], error: null },
+      ],
+      update_task_fields_with_actor: [
+        { data: null, error: { code: 'PGRST202' } },
+      ],
+    });
+
+    const { body } = await bulk(moveOperation);
+
+    expect(body.failures).toEqual([{ taskId: TASK, error: 'Task not found' }]);
+    warn.mockRestore();
+  });
+
+  it('sends completed false for a task whose completed is null', async () => {
+    arrange({
+      task_lists: [{ data: targetList(), error: null }],
+      tasks: [{ data: [{ ...taskRow(), completed: null }], error: null }],
+    });
+
+    await bulk(moveOperation);
+
+    expect(rpcWrites()[0]?.args[0]).toMatchObject({
+      p_task_updates: { completed: false },
+    });
+  });
+
   it('reports a move that writes no row as not found', async () => {
     arrange({
       task_lists: [{ data: targetList(), error: null }],

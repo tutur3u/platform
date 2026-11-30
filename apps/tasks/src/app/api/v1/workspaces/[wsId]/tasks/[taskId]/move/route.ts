@@ -323,7 +323,9 @@ export async function POST(
       completed = false;
       completedAt = null;
     } else {
-      completed = isTargetResolvedList ? true : currentTask.completed;
+      completed = isTargetResolvedList
+        ? true
+        : (currentTask.completed ?? false);
       completedAt =
         isTargetCompletedList &&
         !isSourceCompletedList &&
