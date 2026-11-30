@@ -267,3 +267,25 @@ export async function meetAiRefusal(input: {
     ? { code, ...fix, retryWithNewRequestId: true }
     : { code, ...fix };
 }
+
+export async function roomSearchCreditStep(viewer: Viewer) {
+  const refusal = await meetAiRefusal({
+    status: 402,
+    code: 'MIRA_CREDITS_UNAVAILABLE',
+    viewer,
+  });
+  const billingPath =
+    refusal.code === Code.OutOfCredits && refusal.viewerCanManageCredits
+      ? refusal.billingPath
+      : undefined;
+  const progressRefusal: MeetAiRefusal = billingPath
+    ? { code: Code.OutOfCredits, viewerCanManageCredits: true, billingPath }
+    : { code: Code.OutOfCredits, viewerCanManageCredits: false };
+  return {
+    type: 'tool_step',
+    name: 'google_search',
+    status: 'error',
+    label: 'search_credits_unavailable',
+    refusal: progressRefusal,
+  } as const;
+}

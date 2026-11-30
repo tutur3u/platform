@@ -1,8 +1,15 @@
 import type { MeetChatProgress } from '@tuturuuu/ai/meetings/chat';
+import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
+
+type AssistantProgress =
+  | Exclude<MeetChatProgress, { type: 'tool_step' }>
+  | (Extract<MeetChatProgress, { type: 'tool_step' }> & {
+      refusal?: MeetAiRefusal;
+    });
 
 export type AssistantStream = {
   open: () => void;
-  emit: (event: MeetChatProgress) => void;
+  emit: (event: AssistantProgress) => void;
   signal: AbortSignal;
 };
 

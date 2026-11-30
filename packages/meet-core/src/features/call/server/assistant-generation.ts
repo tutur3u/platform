@@ -4,6 +4,7 @@ import { executeMeetAiCandidates } from '../../live-assistant/server/meet-ai-rou
 import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
 import { admitMeetChatCredits, runMeetChatAttempt } from './meet-chat-attempt';
 import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
+import { roomSearchCreditStep } from '../../live-assistant/server/refusals';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import {
   requireMiraAttendeeAuthority,

@@ -11,7 +11,11 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('server-only', () => ({}));
 vi.mock('./mira-attestation', () => ({ readMiraWorkspaceOwnerId: owner }));
 
-import { canDescribeMeetAiRefusal, meetAiRefusal } from './refusals';
+import {
+  canDescribeMeetAiRefusal,
+  meetAiRefusal,
+  roomSearchCreditStep,
+} from './refusals';
 
 const viewer = {
   userId: 'owner',
@@ -201,3 +205,29 @@ it('suggests retry for a temporary model provider outage', async () => {
     })
   ).resolves.toEqual({ code: Code.ModelUnavailable, fix: 'retry' });
 });
+
+it.each([true, false])(
+  'attaches a Search billing link only with manage_subscription (%s)',
+  async (allowed) => {
+    const containsPermission = vi.fn(() => allowed);
+    permissions.mockResolvedValue({ containsPermission });
+    expect(await roomSearchCreditStep(viewer)).toEqual({
+      type: 'tool_step',
+      name: 'google_search',
+      status: 'error',
+      label: 'search_credits_unavailable',
+      refusal: {
+        code: Code.OutOfCredits,
+        viewerCanManageCredits: allowed,
+        ...(allowed ? { billingPath: `/${viewer.workspaceId}/billing` } : {}),
+      },
+    });
+    expect(permissions).toHaveBeenCalledWith({
+      wsId: viewer.workspaceId,
+      user: { id: viewer.userId, email: null },
+    });
+    expect(containsPermission).toHaveBeenCalledExactlyOnceWith(
+      'manage_subscription'
+    );
+  }
+);
