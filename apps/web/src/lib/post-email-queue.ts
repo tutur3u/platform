@@ -1,7 +1,5 @@
-export {
-  processPostEmailQueueBatch,
-  sendPostEmailImmediately,
-} from './post-email-queue/batch-processing';
+export { processPostEmailQueueBatch } from './post-email-queue/batch-processing';
+export { sendPostEmailImmediately } from './post-email-queue/send-immediately';
 export {
   buildPostEmailAgeSkipReason,
   getPostEmailMaxAgeCutoff,
@@ -22,7 +20,6 @@ export {
   cancelPendingPostEmailsForRecipientEmail,
   cancelPendingPostEmailsForWorkspaceUser,
   cancelQueuedPostEmails,
-  cleanupStaleProcessingRows,
   enqueueApprovedPostEmails,
   getPostEmailQueueRows,
   hasPostEmailBeenSent,
@@ -30,6 +27,7 @@ export {
   reconcileOrphanedApprovedPosts,
   reEnqueueSkippedPostEmails,
 } from './post-email-queue/queue-core';
+export { cleanupStaleProcessingRows } from './post-email-queue/reconciliation';
 export type {
   PostEmailQueueRow,
   PostEmailQueueStatus,

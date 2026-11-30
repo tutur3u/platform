@@ -109,9 +109,11 @@ export class EmailService {
   /**
    * Send an email with full protection (rate limiting, blacklist, audit).
    */
-  async send(params: SendEmailParams): Promise<SendEmailResult> {
+  async send(
+    params: SendEmailParams,
+    options?: { beforeProviderSend?: () => Promise<boolean> }
+  ): Promise<SendEmailResult> {
     if (!this.supabase) {
-      // Try to get admin client
       try {
         const { createAdminClient } =
           await import('@tuturuuu/supabase/next/server');
@@ -229,10 +231,7 @@ export class EmailService {
       }
     }
 
-    // 1. Check sender rate limits (skip if bypassRateLimits is set)
-    if (this.bypassRateLimits) {
-      // Skip rate limiting for admin/system operations
-    } else {
+    if (!this.bypassRateLimits) {
       const rateLimitResult = await this.rateLimiter.checkRateLimits(
         params.metadata
       );
@@ -289,18 +288,15 @@ export class EmailService {
       }
     }
 
-    // 2. Check recipient rate limits (skip if bypassRateLimits is set)
     const recipientLimits = this.bypassRateLimits
       ? new Map()
       : await this.rateLimiter.checkRecipientLimits(allRecipients);
 
-    // 3. Check blacklist
     const blacklistResult = await this.blacklistChecker.checkEmails(
       allRecipients,
       this.supabase
     );
 
-    // Combine blocked recipients
     const blockedRecipients: BlockedRecipient[] = [];
 
     for (const blocked of blacklistResult.blocked as BlacklistedEmail[]) {
@@ -319,7 +315,6 @@ export class EmailService {
       });
     }
 
-    // Log blacklist blocks
     if (blacklistResult.blocked.length > 0) {
       await logEmailAbuseEvent(
         this.supabase,
@@ -334,7 +329,6 @@ export class EmailService {
       );
     }
 
-    // Filter to allowed recipients only
     const blockedSet = new Set(
       blockedRecipients.map((b: BlockedRecipient) => b.email)
     );
@@ -373,7 +367,6 @@ export class EmailService {
       };
     }
 
-    // 6. Check dev mode - skip actual sending but log as sent
     const shouldSkipSending = this.shouldSkipSendingInDevMode();
 
     const recipients = [...allowedTo, ...allowedCc, ...allowedBcc];
@@ -409,6 +402,11 @@ export class EmailService {
 
     if (!reservation) {
       await this.rateLimiter.incrementCounters(params.metadata, recipients);
+    }
+
+    if (options?.beforeProviderSend && !(await options.beforeProviderSend())) {
+      if (reservation) await reservation.refund();
+      return { success: false, error: 'Delivery claim was released' };
     }
 
     const result = await completeEmailDelivery({
@@ -476,7 +474,6 @@ export class EmailService {
       })
     );
 
-    // Filter to allowed recipients
     const blockedSet = new Set(
       blockedRecipients.map((b: BlockedRecipient) => b.email)
     );
@@ -502,7 +499,6 @@ export class EmailService {
 
     const source = params.source || this.config.defaultSource;
 
-    // Create audit record
     const auditId = await createAuditRecord(this.supabase, {
       wsId: params.metadata.wsId,
       userId: params.metadata.userId,

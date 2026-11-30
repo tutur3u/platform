@@ -3,6 +3,7 @@ export const POST_EMAIL_QUEUE_STATUSES = [
   'processing',
   'sent',
   'failed',
+  'reconciliation_required',
   'blocked',
   'cancelled',
   'skipped',

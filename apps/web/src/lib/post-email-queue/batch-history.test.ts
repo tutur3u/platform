@@ -21,7 +21,7 @@ vi.mock('@/components/email/templates/default-email-template', () => ({
 import {
   processPostEmailQueueBatch,
   sendPostEmailImmediately,
-} from './batch-processing';
+} from '@/lib/post-email-queue';
 import {
   createCheckRow,
   createQueueRow,

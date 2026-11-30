@@ -278,6 +278,36 @@ describe('EmailService', () => {
   });
 
   describe('send()', () => {
+    it('does not contact the provider after the delivery claim is released', async () => {
+      const refund = vi.fn(async () => undefined);
+      Reflect.set(service, 'rateLimiter', {
+        checkRateLimits: vi.fn(async () => ({ allowed: true })),
+        checkRecipientLimits: vi.fn(async () => new Map()),
+        reserveLessonDelivery: vi.fn(async () => ({ allowed: true, refund })),
+      });
+      Reflect.set(service, 'blacklistChecker', {
+        checkEmails: async (emails: string[]) => ({
+          allowed: emails,
+          blocked: [],
+        }),
+      });
+
+      const beforeProviderSend = vi.fn(async () => false);
+      const result = await service.send(
+        {
+          recipients: { to: ['lesson@example.test'] },
+          content: { subject: 'Lesson', text: 'Lesson notes' },
+          metadata: { ...defaultMetadata, templateType: 'user-group-post' },
+        },
+        { beforeProviderSend }
+      );
+
+      expect(result.success).toBe(false);
+      expect(beforeProviderSend).toHaveBeenCalledOnce();
+      expect(providerSend).not.toHaveBeenCalled();
+      expect(refund).toHaveBeenCalledOnce();
+    });
+
     it.each(['rejected', 'unknown', 'accepted'] as const)(
       'refunds lesson capacity only on a definite rejection (%s)',
       async (deliveryOutcome) => {

@@ -4971,6 +4971,7 @@
     "queued": "Queued for delivery",
     "queued_at": "Queued at",
     "recipient": "Recipient",
+    "reconciliation_required": "Delivery needs confirmation",
     "rejected": "Rejected",
     "rejected_at": "Rejected at",
     "review_stage": "Review Stage",

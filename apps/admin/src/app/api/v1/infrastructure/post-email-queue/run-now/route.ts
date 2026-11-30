@@ -1,11 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { getConfiguredInternalApiBaseUrl } from '@tuturuuu/internal-api/client';
+import { type NextRequest, NextResponse } from 'next/server';
 import {
   POST_EMAIL_QUEUE_DEFAULT_DRAIN_LIMIT,
   POST_EMAIL_QUEUE_DEFAULT_SEND_LIMIT,
   POST_EMAIL_QUEUE_MAX_DRAIN_LIMIT,
   POST_EMAIL_QUEUE_MAX_SEND_LIMIT,
 } from '@/lib/post-email-queue/observability';
-import { handlePostEmailQueueCron } from '@/lib/post-email-queue-cron';
 import { requirePostEmailQueueRootAdmin } from '../auth';
 
 function clampInteger(value: unknown, fallback: number, max: number) {
@@ -48,18 +48,20 @@ export async function POST(request: NextRequest) {
       POST_EMAIL_QUEUE_DEFAULT_SEND_LIMIT,
       POST_EMAIL_QUEUE_MAX_SEND_LIMIT
     );
-    const url = new URL('/api/cron/process-post-email-queue', request.url);
+    const url = new URL(
+      '/api/cron/process-post-email-queue',
+      getConfiguredInternalApiBaseUrl()
+    );
     url.searchParams.set('debug', '1');
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('sendLimit', String(sendLimit));
 
-    return await handlePostEmailQueueCron(
-      new NextRequest(url, {
-        headers: {
-          Authorization: `Bearer ${cronSecret}`,
-        },
-      })
-    );
+    return await fetch(url, {
+      headers: { Authorization: `Bearer ${cronSecret}` },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: request.signal,
+    });
   } catch (error) {
     console.error('[PostEmailQueueInfra] Error running queue manually', {
       errorName: error instanceof Error ? error.name : typeof error,

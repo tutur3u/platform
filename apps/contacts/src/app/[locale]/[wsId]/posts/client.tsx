@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPostEmailColumns } from './columns';
+import { PostDeliveryWindow } from './post-delivery-window';
 import PostsFilters from './filters';
 import {
   PostStatusSummarySkeleton,
@@ -281,11 +282,14 @@ export default function PostsClient({
           summary={postsStatus}
           toolbar={
             resolvedWsId && defaultDateRange ? (
-              <PostsFilters
-                wsId={resolvedWsId}
-                statusSummary={postsStatus}
-                defaultDateRange={defaultDateRange}
-              />
+              <>
+                <PostDeliveryWindow wsId={resolvedWsId} />
+                <PostsFilters
+                  wsId={resolvedWsId}
+                  statusSummary={postsStatus}
+                  defaultDateRange={defaultDateRange}
+                />
+              </>
             ) : null
           }
         />

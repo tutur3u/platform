@@ -86,6 +86,8 @@ export function PostDisplay({
     Boolean(postEmail.post_id && postEmail.user_id && postEmail.has_check) &&
     Boolean(postEmail.email) &&
     postEmail.delivery_issue_reason !== 'missing_email' &&
+    postEmail.queue_status !== 'reconciliation_required' &&
+    (postEmail.queue_attempt_count ?? 0) < 5 &&
     postEmail.stage !== 'processing' &&
     postEmail.stage !== 'queued' &&
     postEmail.stage !== 'sent';

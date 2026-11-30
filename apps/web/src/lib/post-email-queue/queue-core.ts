@@ -8,6 +8,9 @@ import { chargeWebCronPage } from '@/lib/cron/web-cron-budget';
 import {
   buildPostEmailAgeSkipReason,
   getPostEmailMaxAgeCutoff,
+  POST_EMAIL_MAX_ATTEMPTS,
+  POST_EMAIL_RECONCILIATION_REQUIRED,
+  needsPostEmailReconciliation,
   isPostEmailAgeSkipReason,
   POST_EMAIL_QUEUE_TABLE,
 } from './constants';
@@ -87,7 +90,6 @@ type CheckEligibilityRow = Pick<
 
 const CANCELLABLE_POST_EMAIL_STATUSES: PostEmailQueueRow['status'][] = [
   'queued',
-  'processing',
   'failed',
   'blocked',
 ];
@@ -386,11 +388,18 @@ async function updateQueueRowsInChunks(
   let totalUpdated = 0;
 
   for (const idChunk of chunkArray([...new Set(queueIds)])) {
-    const { data, error } = await getQueueTable(sbAdmin)
+    let update = getQueueTable(sbAdmin)
       .update(patch)
       .in('id', idChunk)
-      .in('status', statuses)
-      .select('id');
+      .in('status', statuses);
+    if (patch.status === 'queued') {
+      update = update
+        .lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS)
+        .or(
+          `last_error.is.null,last_error.neq.${POST_EMAIL_RECONCILIATION_REQUIRED}`
+        );
+    }
+    const { data, error } = await update.select('id');
 
     if (error) throw error;
     totalUpdated += data?.length ?? 0;
@@ -574,17 +583,14 @@ export async function enqueueApprovedPostEmails(
   }
 
   const existingQueueResult = await getQueueTable(sbAdmin)
-    .select('id, user_id, status')
+    .select('id, user_id, status, last_error, attempt_count')
     .eq('post_id', postId);
 
   if (existingQueueResult.error) throw existingQueueResult.error;
 
   const sentRecipientIds = new Set(sentEmailRows.map((row) => row.receiver_id));
   const existingByUserId = new Map<string, ExistingQueueState>(
-    (existingQueueResult.data ?? []).map((row) => [
-      row.user_id,
-      { id: row.id, user_id: row.user_id, status: row.status },
-    ])
+    (existingQueueResult.data ?? []).map((row) => [row.user_id, row])
   );
 
   const filteredRecipients = recipients.filter((recipient) => {
@@ -593,6 +599,8 @@ export async function enqueueApprovedPostEmails(
       return (
         existing.status !== 'sent' &&
         existing.status !== 'processing' &&
+        !needsPostEmailReconciliation(existing) &&
+        existing.attempt_count < POST_EMAIL_MAX_ATTEMPTS &&
         existing.status !== 'queued'
       );
     }
@@ -680,7 +688,6 @@ export async function enqueueApprovedPostEmails(
       sender_platform_user_id: resolvedSenderPlatformUserId,
       status: 'queued',
       batch_id: null,
-      attempt_count: 0,
       last_error: null,
       blocked_reason: null,
       claimed_at: null,
@@ -723,16 +730,39 @@ export async function enqueueApprovedPostEmails(
 
   if (upsertRows.length === 0) return { diagnostics, queued: 0 };
 
-  const { error: upsertError } = await getQueueTable(sbAdmin).upsert(
-    upsertRows,
-    {
-      onConflict: 'post_id,user_id',
-    }
+  const queue = getQueueTable(sbAdmin);
+  const newRows = upsertRows.filter(
+    (row) => !existingByUserId.has(row.user_id)
   );
+  let queued = 0;
+  if (newRows.length) {
+    const { data, error } = await queue
+      .upsert(newRows, {
+        onConflict: 'post_id,user_id',
+        ignoreDuplicates: true,
+      })
+      .select('id');
+    if (error) throw error;
+    queued = data?.length ?? 0;
+  }
 
-  if (upsertError) throw upsertError;
+  for (const row of upsertRows) {
+    const existing = existingByUserId.get(row.user_id);
+    if (!existing) continue;
+    const { data, error } = await queue
+      .update(row)
+      .eq('id', existing.id)
+      .eq('status', existing.status)
+      .eq('attempt_count', existing.attempt_count)
+      .or(
+        `last_error.is.null,last_error.neq.${POST_EMAIL_RECONCILIATION_REQUIRED}`
+      )
+      .select('id');
+    if (error) throw error;
+    queued += data?.length ?? 0;
+  }
 
-  return { diagnostics, queued: upsertRows.length };
+  return { diagnostics: { ...diagnostics, upserted: queued }, queued };
 }
 
 export async function cancelQueuedPostEmails(
@@ -794,32 +824,6 @@ export async function cancelPendingPostEmailsForWorkspaceUser(
   return data?.length ?? 0;
 }
 
-type CancelPendingPostEmailQueueForRecipientEmailRpcResponse = {
-  data: number | null;
-  error: unknown | null;
-};
-
-async function callCancelRecipientEmailRpc(
-  client: RpcCapableSupabaseClient,
-  {
-    email,
-    reason,
-  }: {
-    email: string;
-    reason: string;
-  }
-): Promise<CancelPendingPostEmailQueueForRecipientEmailRpcResponse> {
-  return (
-    client.schema('private').rpc as unknown as (
-      fn: string,
-      rpcArgs: { p_email: string; p_reason: string }
-    ) => Promise<CancelPendingPostEmailQueueForRecipientEmailRpcResponse>
-  )('cancel_pending_post_email_queue_for_recipient_email', {
-    p_email: email,
-    p_reason: reason,
-  });
-}
-
 export async function cancelPendingPostEmailsForRecipientEmail(
   sbAdmin: TypedSupabaseClient,
   {
@@ -833,35 +837,16 @@ export async function cancelPendingPostEmailsForRecipientEmail(
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail) return 0;
 
-  const rpcClient = getRpcClient(sbAdmin);
-  if (rpcClient?.rpc) {
-    const { data, error } = await callCancelRecipientEmailRpc(rpcClient, {
-      email: normalizedEmail,
-      reason,
-    });
-
-    if (!error) {
-      return data ?? 0;
-    }
-
-    if (
-      !shouldFallbackToAppRpc(
-        error,
-        'cancel_pending_post_email_queue_for_recipient_email'
-      )
-    ) {
-      throw error;
-    }
-  }
-
   const { data: users, error: usersError } = await sbAdmin
     .from('workspace_users')
-    .select('id')
+    .select('id, email')
     .ilike('email', normalizedEmail);
 
   if (usersError) throw usersError;
 
-  const userIds = [...new Set((users ?? []).map((user) => user.id))];
+  const userIds = (users ?? [])
+    .filter((user) => user.email?.trim().toLowerCase() === normalizedEmail)
+    .map((user) => user.id);
   if (userIds.length === 0) return 0;
 
   let totalUpdated = 0;
@@ -1078,28 +1063,6 @@ export async function autoSkipOldApprovedPostChecks(
   }
 
   return skippedCheckCount;
-}
-
-export async function cleanupStaleProcessingRows(
-  sbAdmin: TypedSupabaseClient,
-  { maxAgeMinutes = 10 }: { maxAgeMinutes?: number } = {}
-): Promise<number> {
-  const cutoff = new Date(Date.now() - maxAgeMinutes * 60 * 1000).toISOString();
-
-  const { data, error } = await getQueueTable(sbAdmin)
-    .update({
-      status: 'queued',
-      batch_id: null,
-      claimed_at: null,
-      last_error: null,
-    })
-    .eq('status', 'processing')
-    .lt('last_attempt_at', cutoff)
-    .select('id');
-
-  if (error) throw error;
-
-  return data?.length ?? 0;
 }
 
 export async function autoSkipRejectedPosts(
@@ -1556,7 +1519,6 @@ export async function reEnqueueSkippedPostEmails(
       cancelled_at: null,
       last_attempt_at: null,
       last_error: null,
-      attempt_count: 0,
       blocked_reason: null,
       sent_at: null,
       sent_email_id: null,

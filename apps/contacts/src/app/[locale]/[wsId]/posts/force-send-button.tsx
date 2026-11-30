@@ -2,11 +2,15 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Send } from '@tuturuuu/icons';
-import { forceSendWorkspacePostEmail } from '@tuturuuu/internal-api';
+import {
+  forceSendWorkspacePostEmail,
+  InternalApiError,
+} from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { postDeliveryMutationKey } from './post-delivery-window';
 
 interface ForceSendPostButtonProps {
   wsId: string;
@@ -31,24 +35,18 @@ export function ForceSendPostButton({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: async () =>
-      forceSendWorkspacePostEmail(wsId, {
+    mutationKey: postDeliveryMutationKey(wsId),
+    mutationFn: async () => {
+      const result = await forceSendWorkspacePostEmail(wsId, {
         postId,
         userId,
-      }),
+      });
+      return result.status === 'queued'
+        ? { ...result, resetsAt: Date.now() + result.retryAfter * 1000 }
+        : result;
+    },
     onSuccess: async (result) => {
-      if (result.status === 'queued') {
-        toast.info(
-          t(
-            result.rateWindow === 'workspace_minute'
-              ? 'force_send_queued_workspace'
-              : 'force_send_queued_sender',
-            { seconds: result.retryAfter }
-          )
-        );
-      } else if (result.status === 'processing') {
-        toast.info(t('processing'));
-      } else {
+      if (result.status === 'sent') {
         toast.success(t('force_send_success'));
       }
       await queryClient.invalidateQueries({
@@ -58,6 +56,15 @@ export function ForceSendPostButton({
       onCompleted?.();
     },
     onError: (error) => {
+      if (error instanceof InternalApiError) {
+        switch (error.code) {
+          case 'post_email_backlog_full':
+          case 'post_email_reconciliation_required':
+          case 'post_email_attempt_limit':
+            toast.error(t(error.code));
+            return;
+        }
+      }
       toast.error(error instanceof Error ? error.message : tCommon('error'));
     },
   });

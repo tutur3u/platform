@@ -30,7 +30,7 @@ return {0, 0, 0}
 
 export const REFUND_EMAIL_SCRIPT = `
 local size = #KEYS / 2
-for i = 1, size do
+for i = 1, tonumber(ARGV[1]) do
   if redis.call('DEL', KEYS[i + size]) == 1 then
     local count = tonumber(redis.call('GET', KEYS[i]) or '0')
     if count > 0 then

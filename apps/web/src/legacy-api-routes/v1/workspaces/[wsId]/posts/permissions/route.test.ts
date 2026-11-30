@@ -15,6 +15,7 @@ function permissions(permissionIds: string[]) {
   const permissionSet = new Set(permissionIds);
 
   return {
+    membershipType: 'MEMBER',
     containsPermission: vi.fn((permission: string) =>
       permissionSet.has(permission)
     ),
@@ -26,7 +27,7 @@ describe('post permissions route', () => {
     vi.clearAllMocks();
   });
 
-  it('does not expose post approval controls for send-email-only users', async () => {
+  it('exposes send controls without approval controls for send-email-only users', async () => {
     mocks.getPermissions
       .mockResolvedValueOnce(permissions(['send_user_group_post_emails']))
       .mockResolvedValueOnce(permissions([]));
@@ -41,7 +42,7 @@ describe('post permissions route', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       canApprovePosts: false,
-      canForceSendPosts: false,
+      canForceSendPosts: true,
     });
   });
 

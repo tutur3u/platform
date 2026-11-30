@@ -18,6 +18,10 @@ export async function GET(request: Request, { params }: Params) {
   return NextResponse.json({
     canApprovePosts: permissions?.containsPermission('approve_posts') ?? false,
     canForceSendPosts:
-      rootPermissions?.containsPermission('manage_workspace_roles') ?? false,
+      (permissions?.membershipType === 'MEMBER' &&
+        permissions.containsPermission('send_user_group_post_emails')) ||
+      (rootPermissions?.membershipType === 'MEMBER' &&
+        rootPermissions.containsPermission('manage_workspace_roles')) ||
+      false,
   });
 }

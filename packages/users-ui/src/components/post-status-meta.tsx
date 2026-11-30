@@ -38,6 +38,7 @@ export const POST_EMAIL_STATUS_ORDER: PostEmailQueueStatus[] = [
   'processing',
   'sent',
   'failed',
+  'reconciliation_required',
   'blocked',
   'cancelled',
   'skipped',
@@ -179,11 +180,12 @@ export function getPostEmailStatusAppearance(status?: PostEmailQueueStatus): {
         iconClassName: 'animate-spin',
         labelKey: 'processing',
       };
+    case 'reconciliation_required':
     case 'failed':
       return {
         icon: AlertTriangle,
         className: 'border-dynamic-red/20 bg-dynamic-red/10 text-dynamic-red',
-        labelKey: 'failed',
+        labelKey: status,
       };
     case 'blocked':
       return {

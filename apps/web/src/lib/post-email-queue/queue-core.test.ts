@@ -20,7 +20,12 @@ type MockState = {
   groups: Array<{ id: string; ws_id: string; is_guest: boolean }>;
   resolvedGuestStatuses: Array<{ user_id: string; is_guest: boolean }>;
   allCheckChunks: number[];
-  existingQueueRows: Array<{ id: string; status: string; user_id: string }>;
+  existingQueueRows: Array<{
+    id: string;
+    status: string;
+    user_id: string;
+    attempt_count?: number;
+  }>;
   sentReceiverChunks: number[];
   sentReceiverIds: string[];
   upsertRows: Array<Record<string, unknown>>;
@@ -43,6 +48,8 @@ function createMockQueryBuilder(
   const eqFilters = new Map<string, unknown>();
   const inFilters = new Map<string, string[]>();
   let selectClause: string | null = null;
+
+  let writtenRows: Array<Record<string, unknown>> | null = null;
 
   const execute = () => {
     switch (table) {
@@ -109,7 +116,7 @@ function createMockQueryBuilder(
 
       case 'post_email_queue':
         return {
-          data: state.existingQueueRows,
+          data: writtenRows ?? state.existingQueueRows,
           error: null,
         };
 
@@ -188,7 +195,18 @@ function createMockQueryBuilder(
       }
 
       state.upsertRows = rows;
-      return Promise.resolve({ error: null });
+      writtenRows = rows;
+      return builder;
+    },
+
+    update(row: Record<string, unknown>) {
+      state.upsertRows.push(row);
+      writtenRows = [row];
+      return builder;
+    },
+
+    or() {
+      return builder;
     },
   };
 
@@ -374,6 +392,7 @@ describe('enqueueApprovedPostEmails', () => {
     state.existingQueueRows = [
       {
         id: 'queue-1',
+        attempt_count: 3,
         status: 'skipped',
         user_id: userId,
       },
@@ -389,6 +408,7 @@ describe('enqueueApprovedPostEmails', () => {
     expect(result.queued).toBe(1);
     expect(result.diagnostics.upserted).toBe(1);
     expect(result.diagnostics.existingSkipped).toBe(0);
+    expect(state.upsertRows[0]).not.toHaveProperty('attempt_count');
     expect(state.upsertRows).toEqual([
       expect.objectContaining({
         post_id: POST_ID,

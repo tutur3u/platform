@@ -1,3 +1,4 @@
+import type { SendEmailResult } from '@tuturuuu/email-service';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import type { Database } from '@tuturuuu/types/db';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
@@ -6,6 +7,8 @@ import { prefetchBatchData } from './batch-prefetch';
 import {
   buildPostEmailAgeSkipReason,
   getPostEmailMaxAgeCutoff,
+  POST_EMAIL_MAX_ATTEMPTS,
+  POST_EMAIL_RECONCILIATION_REQUIRED,
 } from './constants';
 import { formatPostEmailSubjectDate } from './date-formatting';
 import { isWorkspaceUserInactiveForPostEmail } from './eligibility';
@@ -220,11 +223,7 @@ async function linkSentEmailToCheck(
     .eq('post_id', postId)
     .eq('user_id', userId);
 
-  if (checkUpdateError) {
-    console.warn('[PostEmailQueueBatch] Failed to link email_id to check', {
-      errorName: getErrorName(checkUpdateError),
-    });
-  }
+  if (checkUpdateError) throw checkUpdateError;
 }
 
 function buildSentEmailPersistenceWarning(
@@ -291,7 +290,7 @@ function buildPostSendContextFromPrefetch(
   };
 }
 
-async function processEmailWithContext(
+export async function processEmailWithContext(
   sbAdmin: TypedSupabaseClient,
   row: PostEmailQueueRow,
   prefetch: BatchPrefetchContext
@@ -441,25 +440,51 @@ async function processEmailWithContext(
     return { id: row.id, status: 'cancelled' };
   }
 
-  const sendResult = await emailService.send({
-    recipients: { to: [context.recipient.email] },
-    content: {
-      subject,
-      html: htmlContent,
-      headers: {
-        'List-Unsubscribe': `<${unsubscribeUrl}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  const sendResult: SendEmailResult = await emailService
+    .send(
+      {
+        recipients: { to: [context.recipient.email] },
+        content: {
+          subject,
+          html: htmlContent,
+          headers: {
+            'List-Unsubscribe': `<${unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        },
+        metadata: {
+          wsId: row.ws_id,
+          userId: row.sender_platform_user_id,
+          templateType: 'user-group-post',
+          entityType: 'post',
+          entityId: row.post_id,
+          priority: 'normal',
+        },
       },
-    },
-    metadata: {
-      wsId: row.ws_id,
-      userId: row.sender_platform_user_id,
-      templateType: 'user-group-post',
-      entityType: 'post',
-      entityId: row.post_id,
-      priority: 'normal',
-    },
-  });
+      {
+        beforeProviderSend: () =>
+          markClaimedQueueRow(sbAdmin, row, {
+            attempt_count: row.attempt_count + 1,
+            last_attempt_at: new Date().toISOString(),
+          }),
+      }
+    )
+    .catch((error: unknown) => {
+      console.error('[PostEmailQueueBatch] Delivery outcome unavailable', {
+        errorName: getErrorName(error),
+      });
+      return {
+        success: false,
+        deliveryOutcome: 'unknown',
+      } satisfies SendEmailResult;
+    });
+
+  if (
+    sendResult.deliveryOutcome === 'unknown' ||
+    (!sendResult.success && sendResult.deliveryOutcome === 'accepted')
+  ) {
+    return holdPostEmailForReconciliation(sbAdmin, row);
+  }
 
   if (!sendResult.success) {
     const blockedRecipient = sendResult.blockedRecipients?.[0];
@@ -476,8 +501,9 @@ async function processEmailWithContext(
     }
 
     const deferred =
-      rateLimit?.limitType === 'workspace_minute' ||
-      rateLimit?.limitType === 'user_minute';
+      rateLimit?.limit !== 0 &&
+      (rateLimit?.limitType === 'workspace_minute' ||
+        rateLimit?.limitType === 'user_minute');
     const status = deferred ? 'queued' : 'failed';
     const updated = await markClaimedQueueRow(sbAdmin, row, {
       status,
@@ -486,7 +512,13 @@ async function processEmailWithContext(
       last_error: deferred
         ? null
         : (rateLimit?.reason ?? sendResult.error ?? 'Unknown send failure'),
+    }).catch((error: unknown) => {
+      console.error('[PostEmailQueueBatch] Could not record delivery failure', {
+        errorName: getErrorName(error),
+      });
+      return null;
     });
+    if (updated === null) return holdPostEmailForReconciliation(sbAdmin, row);
     return {
       ...queueUpdateResult(row, status, updated),
       ...(updated &&
@@ -497,12 +529,8 @@ async function processEmailWithContext(
     };
   }
 
-  const deliveredAt = new Date().toISOString();
-  let sentEmail: PrefetchedSentEmail | null = null;
-  let persistenceWarning: string | null = null;
-
   try {
-    sentEmail = await persistSentEmailRecord(sbAdmin, {
+    const sentEmail = await persistSentEmailRecord(sbAdmin, {
       htmlContent,
       postId: row.post_id,
       recipientEmail: context.recipient.email,
@@ -518,94 +546,41 @@ async function processEmailWithContext(
       sentEmailId: sentEmail.id,
       userId: row.user_id,
     });
-  } catch (error) {
-    persistenceWarning = buildSentEmailPersistenceWarning(error, {
-      auditId: sendResult.auditId,
-      messageId: sendResult.messageId,
+
+    const updated = await markClaimedQueueRow(sbAdmin, row, {
+      status: 'sent',
+      batch_id: row.batch_id,
+      sent_at: new Date().toISOString(),
+      sent_email_id: sentEmail.id,
+      last_error: null,
+      blocked_reason: null,
     });
+    return updated
+      ? queueUpdateResult(row, 'sent', true)
+      : holdPostEmailForReconciliation(sbAdmin, row);
+  } catch (error) {
+    console.error('[PostEmailQueueBatch] Could not record accepted delivery', {
+      errorName: getErrorName(error),
+    });
+    return holdPostEmailForReconciliation(sbAdmin, row);
   }
-
-  const updated = await markClaimedQueueRow(sbAdmin, row, {
-    status: 'sent',
-    batch_id: row.batch_id,
-    sent_at: deliveredAt,
-    sent_email_id: sentEmail?.id ?? null,
-    last_error: persistenceWarning,
-    blocked_reason: null,
-  });
-
-  return queueUpdateResult(row, 'sent', updated);
 }
 
-export async function sendPostEmailImmediately(
+async function holdPostEmailForReconciliation(
   sbAdmin: TypedSupabaseClient,
-  {
-    wsId,
-    groupId,
-    postId,
-    userId,
-    senderPlatformUserId,
-  }: {
-    wsId: string;
-    groupId: string;
-    postId: string;
-    userId: string;
-    senderPlatformUserId: string;
-  }
+  row: PostEmailQueueRow
 ): Promise<BatchProcessResult> {
-  const now = new Date().toISOString();
-
-  const queue = getQueueTable(sbAdmin);
-  const findQueueRow = () =>
-    queue.select('*').eq('post_id', postId).eq('user_id', userId).maybeSingle();
-  const { data: existingRow, error: existingRowError } = await findQueueRow();
-  if (existingRowError) throw existingRowError;
-
-  if (existingRow?.status === 'processing') {
-    return { id: existingRow.id, status: 'processing' };
+  try {
+    await markClaimedQueueRow(sbAdmin, row, {
+      status: 'skipped',
+      last_error: POST_EMAIL_RECONCILIATION_REQUIRED,
+    });
+  } catch (error) {
+    console.error('[PostEmailQueueBatch] Could not record delivery hold', {
+      errorName: getErrorName(error),
+    });
   }
-
-  const claim = {
-    ws_id: wsId,
-    group_id: groupId,
-    post_id: postId,
-    user_id: userId,
-    sender_platform_user_id: senderPlatformUserId,
-    status: 'processing',
-    batch_id: null,
-    attempt_count: (existingRow?.attempt_count ?? 0) + 1,
-    last_error: null,
-    blocked_reason: null,
-    claimed_at: now,
-    last_attempt_at: now,
-    sent_at: null,
-    cancelled_at: null,
-    sent_email_id: null,
-  };
-  const { data, error } = await (
-    existingRow
-      ? queue
-          .update(claim)
-          .eq('id', existingRow.id)
-          .eq('status', existingRow.status)
-          .eq('attempt_count', existingRow.attempt_count)
-      : queue.upsert(claim, {
-          onConflict: 'post_id,user_id',
-          ignoreDuplicates: true,
-        })
-  ).select('*');
-  if (error) throw error;
-
-  const queueRow = data?.[0];
-  if (!queueRow) {
-    const { data: current, error: currentError } = await findQueueRow();
-    if (currentError) throw currentError;
-    if (!current) throw new Error('Could not claim lesson email');
-    return { id: current.id, status: current.status };
-  }
-
-  const prefetch = await prefetchBatchData(sbAdmin, [queueRow]);
-  return processEmailWithContext(sbAdmin, queueRow, prefetch);
+  return { id: row.id, status: 'reconciliation_required' };
 }
 
 async function normalizeQueueError(
@@ -662,6 +637,7 @@ export async function processPostEmailQueueBatch(
   const { data: queuedData, error: queuedError } = await getQueueTable(sbAdmin)
     .select('*')
     .eq('status', 'queued')
+    .lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS)
     .order('last_attempt_at', { ascending: true, nullsFirst: true })
     .order('created_at', { ascending: true })
     .limit(safeLimit);
@@ -683,6 +659,7 @@ export async function processPostEmailQueueBatch(
     )
       .select('*')
       .eq('status', 'failed')
+      .lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS)
       .order('last_attempt_at', { ascending: true, nullsFirst: true })
       .order('created_at', { ascending: true })
       .limit(remaining);
@@ -744,12 +721,12 @@ export async function processPostEmailQueueBatch(
       {
         rowIds: string[];
         rowStatus: PostEmailQueueRow['status'];
-        nextAttempt: number;
+        attemptCount: number;
       }
     >();
     for (const row of claimWindow) {
-      const nextAttempt = row.attempt_count + 1;
-      const groupKey = `${row.status}:${nextAttempt}`;
+      const attemptCount = row.attempt_count;
+      const groupKey = `${row.status}:${attemptCount}`;
       const existing = rowsByClaimGroup.get(groupKey);
       if (existing) {
         existing.rowIds.push(row.id);
@@ -759,7 +736,7 @@ export async function processPostEmailQueueBatch(
       rowsByClaimGroup.set(groupKey, {
         rowIds: [row.id],
         rowStatus: row.status,
-        nextAttempt,
+        attemptCount,
       });
     }
 
@@ -770,7 +747,6 @@ export async function processPostEmailQueueBatch(
         batch_id: batchId,
         claimed_at: now,
         last_attempt_at: now,
-        attempt_count: group.nextAttempt,
         cancelled_at: null,
       };
 
@@ -780,7 +756,8 @@ export async function processPostEmailQueueBatch(
         .update(claimPatch)
         .in('id', group.rowIds)
         .eq('status', group.rowStatus)
-        .eq('attempt_count', group.nextAttempt - 1)
+        .eq('attempt_count', group.attemptCount)
+        .lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS)
         .select('id');
 
       if (claimError) continue;
@@ -800,7 +777,6 @@ export async function processPostEmailQueueBatch(
         batch_id: batchId,
         claimed_at: now,
         last_attempt_at: now,
-        attempt_count: row.attempt_count + 1,
       });
       if (claimedRows.length >= slotsRemaining) break;
     }

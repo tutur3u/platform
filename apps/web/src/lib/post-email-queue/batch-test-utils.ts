@@ -113,7 +113,11 @@ export function createQueueRow(
 }
 
 export function createCheckRow(
-  overrides: Partial<CheckRow> & { user_id: string; userEmail: string }
+  overrides: Partial<CheckRow> & {
+    user_id: string;
+    userEmail: string;
+    userWsId?: string;
+  }
 ): CheckRow {
   return {
     approval_status: overrides.approval_status ?? 'APPROVED',
@@ -125,7 +129,7 @@ export function createCheckRow(
       email: overrides.userEmail,
       full_name: overrides.user?.full_name ?? 'Recipient',
       id: overrides.user?.id ?? overrides.user_id,
-      ws_id: overrides.user?.ws_id ?? WS_ID,
+      ws_id: overrides.userWsId ?? overrides.user?.ws_id ?? WS_ID,
       archived: overrides.user?.archived ?? false,
       archived_until: overrides.user?.archived_until ?? null,
     },
@@ -158,12 +162,15 @@ export function createSbAdminMock({
   checkRows,
   emailAuditRows = [],
   failSentEmailInsert = false,
+  failSentStatusUpdate = false,
+  postWorkspaces = {},
   memberships,
   membershipError = false,
   onQueueUpdate,
   onSendEmail,
   postCreatedAt,
   queueRows,
+  backlogCount,
   sentEmailRows = [],
   workspaceTimezone = null,
 }: {
@@ -171,6 +178,8 @@ export function createSbAdminMock({
   checkRows: CheckRow[];
   emailAuditRows?: EmailAuditRow[];
   failSentEmailInsert?: boolean;
+  failSentStatusUpdate?: boolean;
+  postWorkspaces?: Record<string, string>;
   memberships?: Array<{ group_id: string; user_id: string; ws_id: string }>;
   membershipError?: boolean;
   onQueueUpdate?: (args: {
@@ -183,6 +192,7 @@ export function createSbAdminMock({
   onSendEmail?: () => void;
   postCreatedAt?: string;
   queueRows: QueueRow[];
+  backlogCount?: number;
   sentEmailRows?: SentEmailRow[];
   workspaceTimezone?: string | null;
 }) {
@@ -299,6 +309,7 @@ export function createSbAdminMock({
           return {
             select: vi.fn(() => {
               const eqFilters = new Map<string, unknown>();
+              let attemptLimit = Number.POSITIVE_INFINITY;
               return {
                 eq(field: string, value: unknown) {
                   eqFilters.set(field, value);
@@ -308,12 +319,26 @@ export function createSbAdminMock({
                   eqFilters.set(field, value);
                   return this;
                 },
+                lt(field: string, value: number) {
+                  if (field === 'attempt_count') attemptLimit = value;
+                  return this;
+                },
+                in() {
+                  return Promise.resolve({
+                    count: backlogCount ?? 0,
+                    error: null,
+                  });
+                },
                 order() {
                   return this;
                 },
                 limit: vi.fn(async (limit: number) => ({
                   data: state.queueRows
-                    .filter((row) => matchesFilters(row, eqFilters, new Map()))
+                    .filter(
+                      (row) =>
+                        row.attempt_count < attemptLimit &&
+                        matchesFilters(row, eqFilters, new Map())
+                    )
                     .slice(0, limit),
                   error: null,
                 })),
@@ -372,12 +397,22 @@ export function createSbAdminMock({
                   inFilters.set(field, value);
                   return builder;
                 },
-                select: vi.fn(async (columns: string) => ({
-                  data: applyUpdate().map((row) =>
-                    columns === '*' ? row : { id: row.id }
-                  ),
-                  error: null,
-                })),
+                or() {
+                  return builder;
+                },
+                lt() {
+                  return builder;
+                },
+                select: vi.fn(async (columns: string) =>
+                  failSentStatusUpdate && patch.status === 'sent'
+                    ? { data: null, error: { message: 'Status write failed' } }
+                    : {
+                        data: applyUpdate().map((row) =>
+                          columns === '*' ? row : { id: row.id }
+                        ),
+                        error: null,
+                      }
+                ),
               };
 
               Object.defineProperty(builder, 'then', {
@@ -454,7 +489,7 @@ export function createSbAdminMock({
                   title: 'Post title',
                   workspace_user_groups: {
                     name: 'Group 1',
-                    ws_id: WS_ID,
+                    ws_id: postWorkspaces[postId] ?? WS_ID,
                   },
                 })),
                 error: null,

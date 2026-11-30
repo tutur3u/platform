@@ -9797,6 +9797,7 @@
     "queue_status": "Trạng thái hàng chờ",
     "queued": "Đang chờ",
     "recipient": "Người nhận",
+    "reconciliation_required": "Cần xác nhận đã gửi",
     "rejected": "Bị từ chối",
     "sent": "Đã gửi",
     "skipped": "Đã bỏ qua",

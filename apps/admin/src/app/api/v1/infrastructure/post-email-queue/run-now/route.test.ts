@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { handlePostEmailQueueCronMock, requireRootAdminMock } = vi.hoisted(
-  () => ({
-    handlePostEmailQueueCronMock: vi.fn(),
-    requireRootAdminMock: vi.fn(),
-  })
-);
+const { fetchMock, requireRootAdminMock } = vi.hoisted(() => ({
+  fetchMock: vi.fn(),
+  requireRootAdminMock: vi.fn(),
+}));
 
-vi.mock('@/lib/post-email-queue-cron', () => ({
-  handlePostEmailQueueCron: handlePostEmailQueueCronMock,
+vi.mock('@tuturuuu/internal-api/client', () => ({
+  getConfiguredInternalApiBaseUrl: () => 'https://web.example.test',
 }));
 
 vi.mock('../auth', () => ({
@@ -21,10 +19,11 @@ import { POST } from './route';
 describe('post email queue run-now route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('CRON_SECRET', 'server-cron-secret');
     vi.stubEnv('VERCEL_CRON_SECRET', '');
     requireRootAdminMock.mockResolvedValue({ user: { id: 'root-user' } });
-    handlePostEmailQueueCronMock.mockResolvedValue(
+    fetchMock.mockResolvedValue(
       NextResponse.json({
         claimed: 1,
         ok: true,
@@ -32,6 +31,8 @@ describe('post email queue run-now route', () => {
       })
     );
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('uses the server cron secret and clamps operator-provided limits', async () => {
     const response = await POST(
@@ -46,13 +47,16 @@ describe('post email queue run-now route', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(handlePostEmailQueueCronMock).toHaveBeenCalledTimes(1);
-    const cronRequest = handlePostEmailQueueCronMock.mock.calls[0]?.[0];
-    expect(cronRequest.headers.get('Authorization')).toBe(
-      'Bearer server-cron-secret'
-    );
-    expect(cronRequest.nextUrl.searchParams.get('limit')).toBe('500');
-    expect(cronRequest.nextUrl.searchParams.get('sendLimit')).toBe('200');
-    expect(cronRequest.nextUrl.searchParams.get('debug')).toBe('1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0] ?? [];
+    expect(url.origin).toBe('https://web.example.test');
+    expect(url.pathname).toBe('/api/cron/process-post-email-queue');
+    expect(options).toMatchObject({
+      headers: { Authorization: 'Bearer server-cron-secret' },
+      redirect: 'error',
+    });
+    expect(url.searchParams.get('limit')).toBe('500');
+    expect(url.searchParams.get('sendLimit')).toBe('200');
+    expect(url.searchParams.get('debug')).toBe('1');
   });
 });

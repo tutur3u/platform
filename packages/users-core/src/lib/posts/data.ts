@@ -129,7 +129,11 @@ function mapPostEmailRow(row: PostEmailRowRpc): PostEmail {
     queue_status: normalizePostEmailQueueStatus({
       approvalStatus: row.approval_status,
       emailId: row.email_id,
-      queueStatus: row.queue_status as PostEmailQueueStatus | null,
+      queueStatus:
+        row.queue_status === 'skipped' &&
+        row.queue_last_error === 'post_email_reconciliation_required'
+          ? 'reconciliation_required'
+          : (row.queue_status as PostEmailQueueStatus | null),
     }),
     queue_updated_at: row.queue_updated_at ?? null,
     recipient: row.recipient,

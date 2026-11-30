@@ -55,6 +55,28 @@ describe('EmailRateLimiter', () => {
     expect((await limiter.checkRateLimits(metadata)).allowed).toBe(false);
   });
 
+  it('refunds delivery capacity while retaining the provider attempt budget', async () => {
+    const limiter = new EmailRateLimiter({ workspacePerMinute: 1 });
+    const metadata = { wsId: 'lesson-provider-attempt-budget' };
+    const recipients = ['provider-budget@example.test'];
+    for (const _attempt of [1, 2]) {
+      const reservation = await limiter.reserveLessonDelivery(
+        metadata,
+        recipients
+      );
+      if (!reservation.allowed) throw new Error('Expected a provider attempt');
+      await reservation.refund();
+    }
+
+    expect((await limiter.checkRateLimits(metadata)).allowed).toBe(true);
+    expect(
+      await limiter.reserveLessonDelivery(metadata, recipients)
+    ).toMatchObject({
+      allowed: false,
+      rateLimit: { limitType: 'workspace_minute', usage: 2 },
+    });
+  });
+
   it('should respect user rate limits', async () => {
     const limiter = new EmailRateLimiter({
       workspacePerMinute: 100,

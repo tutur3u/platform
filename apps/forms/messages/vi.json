@@ -4971,6 +4971,7 @@
     "queued": "Đang chờ gửi",
     "queued_at": "Vào hàng đợi lúc",
     "recipient": "Người nhận",
+    "reconciliation_required": "Cần xác nhận đã gửi",
     "rejected": "Bị từ chối",
     "rejected_at": "Từ chối lúc",
     "review_stage": "Giai đoạn xem xét",

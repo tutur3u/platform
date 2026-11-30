@@ -312,6 +312,19 @@ export class EmailRateLimiter {
       );
     }
 
+    const refundableCount = budgets.length;
+    const providerAttemptBudgets = budgets
+      .filter(
+        ({ limitType }) =>
+          limitType === 'workspace_minute' || limitType === 'user_minute'
+      )
+      .map((budget) => ({
+        ...budget,
+        key: `${budget.key}:provider_attempts`,
+        limit: budget.limit * 2,
+      }));
+    budgets.push(...providerAttemptBudgets);
+
     const denied = (
       budget: EmailBudget,
       usage: number,
@@ -351,7 +364,9 @@ export class EmailRateLimiter {
         allowed: true,
         refund: async () => {
           try {
-            await redis.eval(REFUND_EMAIL_SCRIPT, scriptKeys, []);
+            await redis.eval(REFUND_EMAIL_SCRIPT, scriptKeys, [
+              refundableCount,
+            ]);
           } catch (error) {
             console.error(
               '[EmailRateLimiter] Lesson reservation refund failed:',
@@ -387,7 +402,8 @@ export class EmailRateLimiter {
       refund: async () => {
         if (refunded) return;
         refunded = true;
-        for (const window of reservations) window.count--;
+        for (const window of reservations.slice(0, refundableCount))
+          window.count--;
       },
     };
   }

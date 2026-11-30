@@ -9797,6 +9797,7 @@
     "queue_status": "Queue Status",
     "queued": "Queued",
     "recipient": "Recipient",
+    "reconciliation_required": "Delivery needs confirmation",
     "rejected": "Rejected",
     "sent": "Sent",
     "skipped": "Skipped",

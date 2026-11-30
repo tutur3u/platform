@@ -24,7 +24,7 @@ export type WorkspaceEmailCredentialRow =
 
 export type ExistingQueueState = Pick<
   PostEmailQueueRow,
-  'id' | 'user_id' | 'status'
+  'id' | 'user_id' | 'status' | 'last_error' | 'attempt_count'
 >;
 
 export type EligibleRecipient = {
@@ -198,6 +198,8 @@ export type BatchProcessResult = {
 export type QueuePatch = Pick<
   PostEmailQueueUpdate,
   | 'status'
+  | 'attempt_count'
+  | 'last_attempt_at'
   | 'batch_id'
   | 'cancelled_at'
   | 'blocked_reason'

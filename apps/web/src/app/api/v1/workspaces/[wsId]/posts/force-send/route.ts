@@ -18,6 +18,10 @@ import {
   POST_EMAIL_INACTIVE_RECIPIENT_REASON,
   sendPostEmailImmediately,
 } from '@/lib/post-email-queue';
+import {
+  needsPostEmailReconciliation,
+  POST_EMAIL_MAX_ATTEMPTS,
+} from '@/lib/post-email-queue/constants';
 import { isValidEmailAddress } from '@/lib/post-email-queue/utils';
 
 const ForceSendPostEmailSchema = z.object({
@@ -56,8 +60,9 @@ export async function POST(request: Request, { params }: Params) {
     const supabase = await createClient(request);
     const sbAdmin = await createAdminClient();
 
-    const [body, rootPermissions, authResult] = await Promise.all([
+    const [body, permissions, rootPermissions, authResult] = await Promise.all([
       request.json(),
+      getPermissions({ wsId, request }),
       getPermissions({ wsId: ROOT_WORKSPACE_ID, request }),
       resolveAuthenticatedSessionUser(supabase),
     ]);
@@ -70,8 +75,18 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
+    const user = authResult.user;
+    if (!user) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Root operators with explicit role-management authority may recover
+    // delivery in another workspace.
     const canForceSend =
-      rootPermissions?.containsPermission('manage_workspace_roles') ?? false;
+      (permissions?.membershipType === 'MEMBER' &&
+        permissions.containsPermission('send_user_group_post_emails')) ||
+      (rootPermissions?.membershipType === 'MEMBER' &&
+        rootPermissions.containsPermission('manage_workspace_roles'));
     if (!canForceSend) {
       return NextResponse.json(
         { message: 'Insufficient permissions' },
@@ -79,31 +94,21 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    const user = authResult.user;
-    if (!user) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-    }
-
     const { postId, userId } = parsed.data;
 
-    const [{ data: check, error: checkError }, alreadySent] = await Promise.all(
-      [
-        sbAdmin
-          .schema('private')
-          .from('user_group_post_checks')
-          .select(
-            'post_id, user_id, is_completed, user:workspace_users!user_id(id, email, ws_id, archived, archived_until), user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
-          )
-          .eq('post_id', postId)
-          .eq('user_id', userId)
-          .eq('user_group_posts.workspace_user_groups.ws_id', wsId)
-          .maybeSingle<ForceSendCheckRow>(),
-        hasPostEmailBeenSent(sbAdmin, postId, userId),
-      ]
-    );
+    const { data: check, error: checkError } = await sbAdmin
+      .schema('private')
+      .from('user_group_post_checks')
+      .select(
+        'post_id, user_id, is_completed, user:workspace_users!user_id(id, email, ws_id, archived, archived_until), user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
+      )
+      .eq('post_id', postId)
+      .eq('user_id', userId)
+      .eq('user_group_posts.workspace_user_groups.ws_id', wsId)
+      .maybeSingle<ForceSendCheckRow>();
 
     if (checkError) throw checkError;
-    if (!check) {
+    if (!check || check.user?.ws_id !== wsId) {
       return NextResponse.json(
         { message: 'Post recipient check not found' },
         { status: 404 }
@@ -146,7 +151,7 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    if (alreadySent) {
+    if (await hasPostEmailBeenSent(sbAdmin, postId, userId)) {
       return NextResponse.json(
         { message: 'This post email has already been sent' },
         { status: 409 }
@@ -155,24 +160,29 @@ export async function POST(request: Request, { params }: Params) {
 
     const { data: queueRow, error: queueLookupError } = await sbAdmin
       .from('post_email_queue')
-      .select('status')
+      .select('status, attempt_count, last_error')
       .eq('post_id', postId)
       .eq('user_id', userId)
       .maybeSingle();
 
     if (queueLookupError) throw queueLookupError;
 
-    if (queueRow?.status === 'queued') {
+    if (queueRow && needsPostEmailReconciliation(queueRow)) {
       return NextResponse.json(
-        { message: 'This post email is already queued' },
+        { code: 'post_email_reconciliation_required' },
         { status: 409 }
       );
     }
-
-    if (queueRow?.status === 'processing') {
+    if (queueRow && queueRow.attempt_count >= POST_EMAIL_MAX_ATTEMPTS) {
       return NextResponse.json(
-        { message: 'This post email is already being processed' },
+        { code: 'post_email_attempt_limit' },
         { status: 409 }
+      );
+    }
+    if (queueRow?.status === 'queued' || queueRow?.status === 'processing') {
+      return NextResponse.json(
+        { success: true, status: 'processing' },
+        { status: 202 }
       );
     }
 
@@ -197,21 +207,21 @@ export async function POST(request: Request, { params }: Params) {
         rejection_reason: null,
       };
 
-    const { error: approvalError } = await sbAdmin
-      .schema('private')
-      .from('user_group_post_checks')
-      .update(approvalPatch)
-      .eq('post_id', postId)
-      .eq('user_id', userId);
-
-    if (approvalError) throw approvalError;
-
     const result = await sendPostEmailImmediately(sbAdmin, {
       wsId,
       groupId: check.user_group_posts.group_id,
       postId,
       userId,
       senderPlatformUserId: user.id,
+      beforeClaim: async () => {
+        const { error } = await sbAdmin
+          .schema('private')
+          .from('user_group_post_checks')
+          .update(approvalPatch)
+          .eq('post_id', postId)
+          .eq('user_id', userId);
+        if (error) throw error;
+      },
     });
 
     if (
@@ -233,6 +243,13 @@ export async function POST(request: Request, { params }: Params) {
           retryAfter: result.retryAfter ?? 60,
         },
         { status: 202 }
+      );
+    }
+
+    if (result.status === 'reconciliation_required') {
+      return NextResponse.json(
+        { code: 'post_email_reconciliation_required' },
+        { status: 409 }
       );
     }
 
@@ -259,6 +276,18 @@ export async function POST(request: Request, { params }: Params) {
 
     return NextResponse.json({ success: true, status: result.status });
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'message' in error) {
+      const code = error.message;
+      if (code === 'post_email_backlog_full') {
+        return NextResponse.json({ code }, { status: 429 });
+      }
+      if (
+        code === 'post_email_reconciliation_required' ||
+        code === 'post_email_attempt_limit'
+      ) {
+        return NextResponse.json({ code }, { status: 409 });
+      }
+    }
     console.error('Error in POST /api/v1/workspaces/[wsId]/posts/force-send:', {
       error,
     });
