@@ -305,3 +305,18 @@ checks the request abort or response cancellation boundary and retained
 completion. The fixture uses synthetic work and does not contact Gemini or
 the billing database. It stops its Workerd process and removes its temporary
 files.
+
+
+### Private Mira recovery during rollout
+
+Until `supabase-production` applies `20261201020100`, the missing database
+capability selects the unstaged JSON billing path even if Realtime supports
+staging. That path verifies a positive charge before returning a reply.
+A timeout or an unexpected capability error returns a retryable refusal.
+
+An older Realtime room can recover a paid answer only after its finish write.
+If the Worker stops between charging and finishing, a retry reports a terminal
+failure. The old room supplies no server claim time, so an unreserved pending
+claim follows its existing one-hour receipt expiry. Upgraded rooms use a
+two-minute server-side claim clock and fence an unreserved attempt before
+reclaiming it.

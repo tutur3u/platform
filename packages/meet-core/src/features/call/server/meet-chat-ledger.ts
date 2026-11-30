@@ -44,13 +44,15 @@ export async function reconcileMeetChatRun(
       .maybeSingle();
     return error ? null : data;
   };
-  const outcome = (row: Awaited<ReturnType<typeof read>>) =>
-    recoverChargedAnswer &&
-    settlement.status === 'succeeded' &&
-    row?.status === 'failed' &&
-    Number(row.billed_credits) > 0
-      ? 'succeeded'
-      : terminalOutcome(row?.status, settlement.status);
+  const outcome = (row: Awaited<ReturnType<typeof read>>) => {
+    if (
+      recoverChargedAnswer &&
+      settlement.status === 'succeeded' &&
+      (row?.status === 'succeeded' || row?.status === 'failed')
+    )
+      return Number(row.billed_credits) > 0 ? 'succeeded' : 'failed';
+    return terminalOutcome(row?.status, settlement.status);
+  };
   const current = await read();
   const terminal = outcome(current);
   if (terminal !== 'pending') return terminal;

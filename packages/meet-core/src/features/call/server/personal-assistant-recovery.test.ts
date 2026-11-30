@@ -351,3 +351,121 @@ it('returns a terminal refusal for a charged legacy turn whose answer was never 
   expect(f.answer).not.toHaveBeenCalled();
   expect(f.settle).not.toHaveBeenCalled();
 });
+
+it('charges the hold for a nonempty provider response reported with zero billable usage', async () => {
+  const access = { user: { id: requester.userId }, meeting } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  const turn = { ...input, requestId: crypto.randomUUID(), startedAt: 0 };
+  f.begin.mockResolvedValueOnce({
+    runId: '52139e7d-859a-41c6-b3ae-90538145eded',
+    reservationId: 'hold',
+  });
+  f.service
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
+    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ok: true });
+  f.price.mockImplementation(async ({ inputTokens, outputTokens }) => ({
+    billedCredits: inputTokens === 0 && outputTokens === 0 ? 0 : 30,
+    providerCostUsd: 0,
+  }));
+  f.answer.mockImplementationOnce(async (...args) => {
+    const tracker = args.at(-1).usageCheckpoint;
+    const answer = {
+      text: 'Uncharged nonempty answer',
+      searchCount: 0,
+      usage: { available: true, inputTokens: 0, outputTokens: 0 },
+    };
+    await tracker.beforeDispatch();
+    await tracker.observe(answer);
+    return answer;
+  });
+  await expect(requestPersonalMeetChat(access, turn)).resolves.toEqual({
+    text: 'Uncharged nonempty answer',
+  });
+  const staged = f.service.mock.calls.find(
+    ([, command]) => command.action === 'personal.stage'
+  )?.[1];
+  expect(staged?.finalization).toMatchObject({
+    status: 'succeeded',
+    actualCredits: 60,
+    usageSource: 'unpriced_partial',
+  });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ actualCredits: 60 })
+  );
+  expect(f.checkpoint).toHaveBeenCalledWith(
+    expect.objectContaining({ meet_room_step_pending: true })
+  );
+});
+
+it('returns the staged answer when a retry tries to fail a receipt after the original settled', async () => {
+  const access = { user: { id: requester.userId }, meeting } as Parameters<
+    typeof requestPersonalMeetChat
+  >[0];
+  const turn = { ...input, requestId: crypto.randomUUID(), startedAt: 1_000 };
+  let receipts: PersonalChatReceipts | undefined;
+  let parkFirstTextFinish = true;
+  const answer = Promise.withResolvers<{
+    text: string;
+    searchCount: number;
+    usage: { available: true; inputTokens: number; outputTokens: number };
+  }>();
+  const retryObserved = Promise.withResolvers<void>();
+  const resumeRetry = Promise.withResolvers<void>();
+  const originalFinishedBilling = Promise.withResolvers<void>();
+  const resumeOriginal = Promise.withResolvers<void>();
+  f.begin.mockResolvedValueOnce({
+    runId: '52139e7d-859a-41c6-b3ae-90538145eded',
+    reservationId: 'hold',
+  });
+  f.answer.mockReturnValueOnce(answer.promise);
+  f.service.mockImplementation(async (_access, command: unknown) => {
+    const parsed = personalChatReceiptCommand.parse(command);
+    if (
+      parsed.action === 'personal.finish' &&
+      parsed.text &&
+      parkFirstTextFinish
+    ) {
+      parkFirstTextFinish = false;
+      originalFinishedBilling.resolve();
+      await resumeOriginal.promise;
+    }
+    const result = personalChatReceipt(
+      receipts,
+      requester.userId,
+      parsed,
+      1_000
+    );
+    receipts = result.receipts;
+    if (result.status)
+      throw new Error('Unexpected receipt status: ' + result.status);
+    return result.body;
+  });
+  const original = requestPersonalMeetChat(access, turn);
+  await vi.waitFor(() => expect(f.answer).toHaveBeenCalledOnce());
+  f.beforeLedgerRead.mockImplementationOnce(() => {
+    retryObserved.resolve();
+    return resumeRetry.promise;
+  });
+  const retry = requestPersonalMeetChat(access, turn);
+  await retryObserved.promise;
+  answer.resolve({
+    text: 'Paid answer',
+    searchCount: 0,
+    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+  });
+  await originalFinishedBilling.promise;
+  expect(f.settle).toHaveBeenCalledOnce();
+  resumeRetry.resolve();
+  await expect(retry).resolves.toEqual({ text: 'Paid answer' });
+  resumeOriginal.resolve();
+  await expect(original).resolves.toEqual({ text: 'Paid answer' });
+  expect(f.settle).toHaveBeenCalledOnce();
+  expect(
+    f.service.mock.calls.some(
+      ([, command]) =>
+        command.action === 'personal.finish' && command.text === undefined
+    )
+  ).toBe(true);
+});

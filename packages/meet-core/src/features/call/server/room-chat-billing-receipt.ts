@@ -142,7 +142,14 @@ export function trackMeetChatBilling(
       { usage, searchCount }: ReturnType<typeof measureMeetGeneration>,
       stepPending = false
     ) => {
-      if (!usage.available) return;
+      if (
+        !usage.available ||
+        (key.requestId.startsWith('meet-private:') &&
+          usage.inputTokens === 0 &&
+          usage.outputTokens === 0 &&
+          searchCount === 0)
+      )
+        return;
       const payload = stepUsageSchema.safeParse({
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,

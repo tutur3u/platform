@@ -161,6 +161,7 @@ export async function billMeetChat(
   let success:
     | {
         answer: Answer;
+        usageFallback: boolean;
         priced: Awaited<ReturnType<typeof calculateAiStudioUsageCost>>;
       }
     | undefined;
@@ -192,7 +193,18 @@ export async function billMeetChat(
         'MIRA_PRIVATE_BILLING_FAILED'
       );
     const priced = await price(answer.usage, answer.searchCount);
-    success = { answer, priced };
+    // Generated text with zero reported usage is an unmeasured provider
+    // response. Charge the same hold that expiry uses for an open step.
+    const usageFallback = !!(
+      input.privateChat &&
+      answer.text.trim() &&
+      priced.billedCredits <= 0
+    );
+    success = {
+      answer,
+      usageFallback,
+      priced: usageFallback ? { ...priced, billedCredits: held } : priced,
+    };
   } catch (error) {
     failure = error;
     observed ??= observedUsage(error);
@@ -363,7 +375,10 @@ export async function billMeetChat(
     inputTokens: settlement.inputTokens,
     outputTokens: settlement.outputTokens,
     latencyMs: Date.now() - started,
-    metadata: { app: MEETING_APP, usage_source: 'provider' },
+    metadata: {
+      app: MEETING_APP,
+      usage_source: success.usageFallback ? 'unpriced_partial' : 'provider',
+    },
   }).catch(() => {
     console.warn('Meeting AI run step recording pending', { runId: run.runId });
   });

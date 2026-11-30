@@ -115,9 +115,13 @@ const prepared = {
   usageSource: 'provider',
   answer: 'private reply',
 } as const;
-const ledgerRow = (status: string) => ({
+const ledgerRow = (
+  status: string,
+  billedCredits = status === 'succeeded' ? 12 : 0
+) => ({
   data: {
     status,
+    billed_credits: billedCredits,
     reserved_credits: 20,
     metadata: { provider_dispatched: true },
   },
@@ -256,5 +260,13 @@ it('uses the original JSON settlement RPC when the run has no durable dispatch m
 it('treats a paid terminal run without an answer as complete without charging again', async () => {
   mocks.query.maybeSingle.mockResolvedValue(ledgerRow('succeeded'));
   await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(true);
+  expect(mocks.settle).not.toHaveBeenCalled();
+});
+
+it('withholds a staged answer when a terminal success has zero billed credits', async () => {
+  mocks.query.maybeSingle.mockResolvedValueOnce(ledgerRow('succeeded', 0));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('failed');
   expect(mocks.settle).not.toHaveBeenCalled();
 });

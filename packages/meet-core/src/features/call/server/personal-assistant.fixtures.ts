@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   ledger: { status: 'running', metadata: {}, billedCredits: 0 },
   claimFence: vi.fn(),
   checkpoint: vi.fn(),
+  beforeLedgerRead: vi.fn(),
   app: 'meet' as 'meet' | 'parley',
 }));
 vi.mock('server-only', () => ({}));
@@ -84,21 +85,24 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         }
         return { error: null };
       },
-      maybeSingle: async () => ({
-        data:
-          mocks.ledger.status === 'fenced'
-            ? {
-                id: 'fence',
-                status: 'aborted',
-                error_class: 'private_chat_unstaged',
-              }
-            : {
-                billed_credits: mocks.ledger.billedCredits,
-                id: 'run',
-                reserved_credits: 60,
-                ...mocks.ledger,
-              },
-      }),
+      maybeSingle: async () => {
+        await mocks.beforeLedgerRead();
+        return {
+          data:
+            mocks.ledger.status === 'fenced'
+              ? {
+                  id: 'fence',
+                  status: 'aborted',
+                  error_class: 'private_chat_unstaged',
+                }
+              : {
+                  billed_credits: mocks.ledger.billedCredits,
+                  id: 'run',
+                  reserved_credits: 60,
+                  ...mocks.ledger,
+                },
+        };
+      },
     };
     return { schema: () => query };
   },

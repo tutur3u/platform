@@ -289,5 +289,5 @@ it('rotates a timed-out claim once and rejects a stale finish', () => {
   );
   expect(
     personalChatReceipt(done.receipts, 'actor', command, expired).body
-  ).toEqual({ text: 'Answer' });
+  ).toEqual({ text: 'Answer', attempt: 1 });
 });

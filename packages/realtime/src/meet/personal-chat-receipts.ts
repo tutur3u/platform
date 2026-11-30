@@ -277,7 +277,11 @@ export function personalChatReceipt(
     return result({ ok: true });
   }
   if (!existing) return result({ error: 'Request unavailable' }, 409);
+  if (existing.status === 'done')
+    return result({ ok: true, text: existing.text, ...attemptField });
   if (existing.status !== 'pending') return result({ ok: true });
+  if (input.text === undefined && existing.finalization?.status === 'succeeded')
+    return result({ finalization: existing.finalization, ...attemptField });
   if (existing.stagingClosed && input.text !== undefined)
     return result({ error: 'Request staging closed' }, 409);
   if (

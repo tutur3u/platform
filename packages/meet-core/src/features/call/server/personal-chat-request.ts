@@ -1,13 +1,12 @@
 import 'server-only';
-import {
-  PERSONAL_CHAT_STAGING_MS,
-  personalChatFinalizationSchema,
-} from '@tuturuuu/realtime/meet/personal-chat-finalization';
+import { personalChatFinalizationSchema } from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetCallAccessError } from '../lib/call-access';
 import { answerPersonalMeetChat } from './personal-assistant';
 import {
+  confirmPrivateChatCharge,
   isPrivateChatLedgerTerminal,
+  privateChatBillingRequestId,
   privateChatFinalization,
   reconcilePrivateChatFinalization,
   releaseUnstagedPrivateChatHold,
@@ -32,6 +31,16 @@ const terminalGenerationFailures = new Set([
 ]);
 
 type Access = SignedInMeetCallAccess;
+type Receipt = {
+  ok?: boolean;
+  started?: boolean;
+  attempt?: number;
+  pending?: boolean;
+  supportsFinalization?: boolean;
+  settleUnstaged?: boolean;
+  text?: string;
+  finalization?: unknown;
+};
 type Input = Omit<Parameters<typeof answerPersonalMeetChat>[1], 'attempt'> & {
   requestId: string;
   startedAt: number;
@@ -55,7 +64,7 @@ export async function requestPersonalMeetChat(
   let attempt = 0;
   const attemptField = () => (attempt ? { attempt } : {});
   const finishFailed = () =>
-    callRoomService<{ ok?: boolean }>(access, {
+    callRoomService<Receipt>(access, {
       action: 'personal.finish',
       ...attemptField(),
       id: input.requestId,
@@ -105,6 +114,51 @@ export async function requestPersonalMeetChat(
     );
     return { text, ...(notices ? { notices } : {}) };
   };
+  const replayAnswer = async (text: string) => {
+    const charge = await confirmPrivateChatCharge({
+      requestId: privateChatBillingRequestId(
+        access.meeting.id,
+        access.user.id,
+        input.requestId,
+        attempt
+      ),
+      userId: access.user.id,
+      workspaceId: access.meeting.ws_id,
+    }).catch(() => 'pending' as const);
+    if (charge === 'pending') throw settlementPending();
+    if (charge !== 'charged')
+      throw new MeetCallAccessError(
+        503,
+        'Private Mira could not confirm a credit charge',
+        'MIRA_PRIVATE_BILLING_FAILED'
+      );
+    return { text };
+  };
+  const recoverSavedAnswer = async (receipt: Receipt) => {
+    if (typeof receipt.text === 'string') return replayAnswer(receipt.text);
+    const intent = personalChatFinalizationSchema.safeParse(
+      receipt.finalization
+    );
+    if (!intent.success || intent.data.status !== 'succeeded') return undefined;
+    const outcome = await reconcilePrivateChatFinalization(
+      ledgerKey(),
+      intent.data
+    ).catch(() => 'pending' as const);
+    if (outcome === 'pending') throw settlementPending();
+    return outcome === 'succeeded' ? saveAnswer(intent.data.answer) : undefined;
+  };
+  const terminalFailure = async () => {
+    const finished = await finishFailed();
+    const recovered = finished && (await recoverSavedAnswer(finished));
+    if (recovered) return recovered;
+    const refusal = new MeetCallAccessError(
+      503,
+      'Private Mira could not complete this turn',
+      'MIRA_PRIVATE_REQUEST_FAILED'
+    );
+    if (finished?.ok) refusal.retryWithNewRequestId = true;
+    throw refusal;
+  };
   const streaming = !!provider?.stream;
   const queueStarted = performance.now();
   type Receipt = {
@@ -132,14 +186,6 @@ export async function requestPersonalMeetChat(
         () => false
       );
       if (terminal) return terminalFailure();
-      // Older rooms cannot rotate attempts. Fence a stale unreserved request
-      // and ask the client for a fresh ID after ending the old room claim.
-      if (Date.now() >= input.startedAt + PERSONAL_CHAT_STAGING_MS) {
-        const recovery = await releaseUnstagedPrivateChatHold(
-          ledgerKey()
-        ).catch(() => 'pending' as const);
-        if (recovery !== 'pending') return terminalFailure();
-      }
     }
     throw cause;
   });

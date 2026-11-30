@@ -126,21 +126,22 @@ const terminalRun = (status: string) =>
   status === 'succeeded' || status === 'failed' || status === 'aborted';
 
 export async function confirmPrivateChatCharge(input: {
-  runId: string;
+  runId?: string;
   requestId: string;
   userId: string;
   workspaceId: string;
 }): Promise<'charged' | 'uncharged' | 'pending'> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
-  const { data, error } = await db
+  const query = db
     .from('ai_studio_runs')
     .select('status, billed_credits')
-    .eq('id', input.runId)
     .eq('request_id', input.requestId)
     .eq('actor_id', input.userId)
     .eq('ws_id', input.workspaceId)
-    .eq('feature', 'chat')
-    .maybeSingle();
+    .eq('feature', 'chat');
+  const { data, error } = await (
+    input.runId ? query.eq('id', input.runId) : query
+  ).maybeSingle();
   if (error || !data || !terminalRun(data.status)) return 'pending';
   return Number(data.billed_credits) > 0 ? 'charged' : 'uncharged';
 }
