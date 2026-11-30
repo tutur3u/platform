@@ -7,22 +7,26 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { TTR_URL } from '../../constants/common';
 import { useRoomMiraConsent } from '../call/components/use-room-mira';
+import { useMiraEnableOpener } from '../live-assistant/mira-enable-request';
 import { CallPanelHeader } from '../call/tools/tool-ui';
 import { roomMiraFailureContext, showMeetingAiFailure } from './failure-toast';
+import { MeetingAiPanelOptions } from './meeting-ai-panel-options';
 import { MeetingAiStatusBar } from './meeting-ai-status-bar';
 import { meetingAiStatus } from './meeting-ai-status';
 import { MeetingAiStatusPill } from './meeting-ai-status-pill';
 import { MeetingAiTabs } from './meeting-ai-tabs';
+import { meetingAiRequestFailure } from './request-failure';
 import { readSelfRoom } from './self-room';
 import type { useMeetingAi } from './use-meeting-ai';
 import { useTranscriptConsent } from './use-transcript-consent';
 
 /**
- * Transcript and notes for one meeting: a status pill, one status line with
- * the host's next action (or an alert with its recovery step), and the live
- * transcript, notes and summary. Settings and the consent notice sit in a
- * quiet footer. In a call, starting records the host's own Allow; capture
- * waits for everyone else's.
+ * Transcript and notes for one meeting: a header with the status chip and a
+ * details popover (settings rows and the consent notice), one status row with
+ * the host's single next action (or an alert with its recovery step), and the
+ * transcript and notes tabs. In a call, starting records the host's own
+ * Allow; capture waits for everyone else's. While Mira is off for the room,
+ * Start opens one dialog that turns it on and starts.
  */
 export function MeetingAiPanel({
   ai,
@@ -55,10 +59,28 @@ export function MeetingAiPanel({
   // A Mira on given under the other notice is confirmed in the Mira notice
   // first; the room would refuse the host's Allow until then.
   const mira = useRoomMiraConsent(ai.meetingId, inCall);
+  const openEnable = useMiraEnableOpener();
+  const roomMira = roomMiraFailureContext(mira.data);
+  // Mira is off for the room and this person may turn it on here.
+  const canEnableMira =
+    inCall && !!openEnable && !!roomMira && !roomMira.on && roomMira.canTurnOn;
+  const enableAndStart = () =>
+    openEnable?.({
+      meetingId: ai.meetingId,
+      reason: 'room',
+      onEnabled: start,
+    });
   const run = (work: () => Promise<unknown>) =>
-    void work().catch((error: unknown) =>
-      showMeetingAiFailure(t, error, roomMiraFailureContext(mira.data))
-    );
+    void work().catch((error: unknown) => {
+      if (
+        canEnableMira &&
+        meetingAiRequestFailure(error).key === 'failure_mira_consent'
+      ) {
+        enableAndStart();
+        return;
+      }
+      showMeetingAiFailure(t, error, roomMira);
+    });
   const data = ai.data;
   const status = meetingAiStatus({
     isLoading: ai.isLoading,
@@ -88,8 +110,10 @@ export function MeetingAiPanel({
   };
   const live = status.kind === 'live';
   const pill = <MeetingAiStatusPill status={status} />;
-  const footer =
-    inCall && status.kind !== 'blocked' && status.kind !== 'loading';
+  const options =
+    settings || inCall ? (
+      <MeetingAiPanelOptions settings={settings} perSpeaker={perSpeaker} />
+    ) : null;
   const body = (
     <>
       <MeetingAiStatusBar
@@ -100,7 +124,8 @@ export function MeetingAiPanel({
         busy={ai.busy || choose.isPending}
         creditFailure={ai.creditFailure}
         billingHref={`${TTR_URL}/${encodeURIComponent(ai.wsId)}/billing`}
-        onStart={() => run(start)}
+        onStart={() => (canEnableMira ? enableAndStart() : run(start))}
+        miraOffForRoom={inCall && !!roomMira && !roomMira.on}
         onFinish={(sessionId) => run(() => finish(sessionId))}
         onRetryNotes={(sessionId) => run(() => ai.finish(sessionId))}
         onReload={() => void ai.refetch()}
@@ -137,21 +162,6 @@ export function MeetingAiPanel({
       ) : null}
     </>
   );
-  // Settings rows keep the footer's quiet size so the tabs keep the room.
-  const end = (settings || footer) && (
-    <div className="grid gap-3 [&_p]:text-xs">
-      {settings}
-      {footer ? (
-        <div
-          data-testid="meeting-ai-consent"
-          className="space-y-1 text-muted-foreground text-xs leading-relaxed"
-        >
-          {perSpeaker && <p>{t('self_body')}</p>}
-          <p>{t(perSpeaker ? 'self_notice' : 'notice')}</p>
-        </div>
-      ) : null}
-    </div>
-  );
   if (onClose)
     return (
       <section aria-label={t('title')} className="flex min-h-0 flex-1 flex-col">
@@ -160,22 +170,22 @@ export function MeetingAiPanel({
           title={t('title')}
           closeLabel={callT('close_panel')}
           onClose={onClose}
-          actions={pill}
+          subtitle={pill}
+          actions={options}
         />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden p-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
           {body}
         </div>
-        {end ? <footer className="border-t px-4 py-3">{end}</footer> : null}
       </section>
     );
   return (
     <section className="flex min-h-0 flex-col gap-3 rounded-lg border bg-card p-4">
-      <header className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">{t('title')}</h2>
+      <header className="flex items-center gap-3">
+        <h2 className="min-w-0 flex-1 truncate font-semibold">{t('title')}</h2>
         {pill}
+        {options}
       </header>
       {body}
-      {end ? <footer className="border-t pt-3">{end}</footer> : null}
     </section>
   );
 }

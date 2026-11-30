@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it } from 'vitest';
 import messages from '../../../../../apps/meet/messages/en.json';
@@ -126,4 +126,39 @@ it('shows a resolved verified selector label and keeps unknown or erased sources
   expect(
     screen.getByText('Some content was removed from this transcript.')
   ).toBeTruthy();
+});
+
+it('collapses repeated no-speech chunks into one quiet row that can be hidden', () => {
+  const silent = (id: string, sequence: number, start: number) => ({
+    id,
+    sequence,
+    start_seconds: start,
+    duration_seconds: 10,
+    status: 'completed',
+    transcript: '[Không có lời nói nghe được]',
+    cost_usd: null,
+  });
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <MeetingTranscript
+        chunks={[
+          { ...silent('a', 0, 0), transcript: 'Opening remarks' },
+          silent('b', 1, 21),
+          silent('c', 2, 31),
+          silent('d', 3, 41),
+          silent('e', 4, 51),
+          { ...silent('f', 5, 61), transcript: 'Back to the agenda' },
+        ]}
+      />
+    </NextIntlClientProvider>
+  );
+  const ai = messages.meet.ai;
+  const rows = screen.getAllByTestId('transcript-noise');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.textContent).toContain(`${ai.noise_silence} · 0:21–0:51`);
+  expect(screen.queryByText('[Không có lời nói nghe được]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: ai.noise_hide }));
+  expect(screen.queryByTestId('transcript-noise')).toBeNull();
+  expect(screen.getByText('Opening remarks')).toBeTruthy();
+  expect(screen.getByText('Back to the agenda')).toBeTruthy();
 });

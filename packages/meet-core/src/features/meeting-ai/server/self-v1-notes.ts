@@ -1,3 +1,4 @@
+import { isTranscriptNoise } from '@tuturuuu/ai/meetings/transcript-noise';
 import 'server-only';
 import { resolveTranscriptActionOwners } from '@tuturuuu/ai/meetings/transcript';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -77,7 +78,10 @@ export async function generateSelfNotes(input: {
       listSelfCoverage(db, session.id, hostId),
     ]);
     const incomplete = coverage.some((row) => row.coverage !== 'contributing');
-    const spoken = segments.filter((segment) => segment.transcript.trim());
+    const spoken = segments.filter(
+      (segment) =>
+        segment.transcript.trim() && !isTranscriptNoise(segment.transcript)
+    );
     const transcript =
       (incomplete
         ? '[Coverage is partial: some participants did not contribute.]\n'

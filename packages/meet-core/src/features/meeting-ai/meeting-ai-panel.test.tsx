@@ -31,6 +31,11 @@ vi.mock('../../constants/common', () => ({
   TTR_URL: 'https://web.example.test',
 }));
 
+import {
+  clearMiraEnableRequest,
+  registerMiraEnableHost,
+  useMiraEnableRequest,
+} from '../live-assistant/mira-enable-request';
 import { MeetingAiPanel } from './meeting-ai-panel';
 import {
   holdSelfCapture,
@@ -227,7 +232,12 @@ it.each(['self', 'room'] as const)(
     });
     show(hook());
 
+    // The consent notice sits behind the panel's Learn more popover.
+    fireEvent.click(screen.getByRole('button', { name: ai.privacy_more }));
     await screen.findByText(mode === 'self' ? ai.self_notice : ai.notice);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Escape',
+    });
     expect(screen.queryByText(ai.self_notes_pickup)).toBeNull();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: ai.notes }), {
@@ -236,7 +246,7 @@ it.each(['self', 'room'] as const)(
     if (mode === 'self') {
       expect(await screen.findByText(ai.self_notes_pickup)).toBeTruthy();
     } else {
-      expect(await screen.findByText(ai.notes_idle)).toBeTruthy();
+      expect(await screen.findByText(ai.notes_empty)).toBeTruthy();
       expect(screen.queryByText(ai.self_notes_pickup)).toBeNull();
     }
   }
@@ -368,7 +378,7 @@ it.each([
   await vi.waitFor(() => expect(pill()).toBe(label));
 });
 
-it('renders the side panel with one action, a settings row and a consent footer', async () => {
+it('renders the side panel with a status chip, one action and settings behind one icon', async () => {
   const onClose = vi.fn();
   show(hook(), true, {
     onClose,
@@ -376,8 +386,8 @@ it('renders the side panel with one action, a settings row and a consent footer'
   });
   const region = screen.getByRole('region', { name: ai.title });
   expect(within(region).getByRole('heading', { name: ai.title })).toBeTruthy();
-  // The close button is the header's only icon action; the body offers a
-  // single primary action.
+  // The header holds the options icon and close; the body offers a single
+  // primary action, and nothing sits in a footer.
   const buttons = within(region)
     .getAllByRole('button')
     .filter((button) => !button.closest('[role="tablist"]'));
@@ -385,18 +395,22 @@ it('renders the side panel with one action, a settings row and a consent footer'
     buttons.map(
       (button) => button.getAttribute('aria-label') ?? button.textContent
     )
-  ).toEqual([messages.meet.call.close_panel, ai.start]);
+  ).toEqual([ai.panel_options, messages.meet.call.close_panel, ai.start_short]);
+  expect(region.querySelector('footer')).toBeNull();
+  expect(screen.queryByText(messages.meet.call.share_ended_notes)).toBeNull();
+  fireEvent.click(
+    within(region).getByRole('button', { name: ai.panel_options })
+  );
+  expect(
+    await screen.findByText(messages.meet.call.share_ended_notes)
+  ).toBeTruthy();
+  expect(screen.getByText(ai.notice)).toBeTruthy();
   fireEvent.click(
     within(region).getByRole('button', {
       name: messages.meet.call.close_panel,
     })
   );
   expect(onClose).toHaveBeenCalled();
-  const footer = region.querySelector('footer');
-  expect(footer?.textContent).toContain(messages.meet.call.share_ended_notes);
-  expect(
-    await within(footer as HTMLElement).findByText(ai.notice)
-  ).toBeTruthy();
 });
 
 it('shows a credit refusal as an alert with its billing step', () => {
@@ -422,16 +436,54 @@ it('shows a credit refusal as an alert with its billing step', () => {
   expect(screen.getByRole('button', { name: ai.start_again })).toBeTruthy();
 });
 
-it('tabs the transcript, notes and summary, with an empty summary state', async () => {
+it('tabs the transcript and notes, with an empty notes state', async () => {
   show(hook());
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-    ai.transcript,
+    ai.transcript_tab,
     ai.notes,
-    ai.summary,
   ]);
-  fireEvent.keyDown(screen.getByRole('tab', { name: ai.summary }), {
+  fireEvent.keyDown(screen.getByRole('tab', { name: ai.notes }), {
     key: 'Enter',
   });
   expect(await screen.findByText(ai.summary_empty_title)).toBeTruthy();
   expect(screen.getByText(ai.notes_empty)).toBeTruthy();
+});
+
+it('opens the Mira dialog from Start while Mira is off for the room, then starts', async () => {
+  const release = registerMiraEnableHost();
+  try {
+    f.mira.mockResolvedValue({
+      available: true,
+      version: 'v',
+      acceptance: null,
+      choice: null,
+      lastChoice: null,
+      pausing: false,
+      ready: false,
+      canAccept: true,
+      status: { active: false, included: 0, admitted: 1 },
+      boxTickedByDefault: true,
+      noticeMode: 'room',
+    });
+    const value = hook() as unknown as { start: ReturnType<typeof vi.fn> };
+    show(value as never);
+    expect(await screen.findByText(ai.status_idle_mira_off)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: ai.start }));
+    let request: ReturnType<typeof useMiraEnableRequest> = null;
+    function Probe() {
+      request = useMiraEnableRequest();
+      return null;
+    }
+    render(<Probe />);
+    expect(request).toMatchObject({ reason: 'room' });
+    // Nothing starts or toasts until the dialog has turned Mira on.
+    expect(value.start).not.toHaveBeenCalled();
+    await (
+      request as { onEnabled: () => Promise<unknown> } | null
+    )?.onEnabled();
+    expect(value.start).toHaveBeenCalledTimes(1);
+  } finally {
+    clearMiraEnableRequest();
+    release();
+  }
 });

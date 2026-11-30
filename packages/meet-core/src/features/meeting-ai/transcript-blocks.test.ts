@@ -1,6 +1,16 @@
 import type { MeetAiChunk } from '@tuturuuu/internal-api';
 import { expect, it } from 'vitest';
-import { transcriptBlocks, transcriptTime } from './transcript-blocks';
+import {
+  type TranscriptBlock,
+  type TranscriptSpeechBlock,
+  transcriptBlocks,
+  transcriptTime,
+} from './transcript-blocks';
+
+const speech = (blocks: TranscriptBlock[]) =>
+  blocks.filter(
+    (block): block is TranscriptSpeechBlock => block.type === 'speech'
+  );
 
 const alice = { accountId: 'a', label: 'Alice', kind: 'microphone' as const };
 const bob = { accountId: 'b', label: 'Bob', kind: 'microphone' as const };
@@ -38,7 +48,7 @@ it('groups consecutive lines by speaker in time order within each chunk', () => 
     chunk('c1', 1, [say(bob, 12, 'Next item'), say(null, 15, 'Clip')]),
   ]);
   expect(
-    blocks.map((block) => [block.label, block.lines.map((l) => l.text)])
+    speech(blocks).map((block) => [block.label, block.lines.map((l) => l.text)])
   ).toEqual([
     ['Alice', ['Hi all']],
     ['Bob', ['Agreed', 'Next item']],
@@ -51,7 +61,7 @@ it('keeps chunk order across sessions that restart at zero', () => {
     chunk('late', 0, [say(alice, 600, 'End of first session')]),
     chunk('restart', 0, [say(bob, 0, 'Second session')]),
   ]);
-  expect(blocks.map((block) => block.label)).toEqual(['Alice', 'Bob']);
+  expect(speech(blocks).map((block) => block.label)).toEqual(['Alice', 'Bob']);
 });
 
 it('never renders erased segments and marks pending text', () => {
@@ -59,7 +69,43 @@ it('never renders erased segments and marks pending text', () => {
     chunk('c0', 0, [{ erased: true }, say(alice, 2, '  ')], 'processing'),
   ]);
   expect(blocks).toHaveLength(1);
-  expect(blocks[0]?.lines).toEqual([
+  expect(speech(blocks)[0]?.lines).toEqual([
     { key: 'c0:1', startSeconds: 2, text: null, status: 'processing' },
+  ]);
+});
+
+it('collapses consecutive no-speech markers into one row with a time range', () => {
+  const silent = '[Không có lời nói nghe được]';
+  const blocks = transcriptBlocks([
+    chunk('c0', 0, [say(alice, 5, 'Bắt đầu nhé'), say(null, 11, silent)]),
+    chunk('c1', 1, [
+      say(null, 21, silent),
+      say(bob, 31, '[No audible speech]'),
+    ]),
+    chunk('c2', 2, [say(null, 41, '   '), say(null, 51, '[Music]')]),
+    chunk('c3', 3, [say(alice, 61, 'Tiếp tục')]),
+  ]);
+  expect(
+    blocks.map((block) =>
+      block.type === 'noise'
+        ? [block.noise, block.fromSeconds, block.toSeconds, block.count]
+        : [block.label, block.lines.length]
+    )
+  ).toEqual([
+    ['Alice', 1],
+    ['silence', 11, 41, 4],
+    ['music', 51, 51, 1],
+    ['Alice', 1],
+  ]);
+});
+
+it('keeps speech that mentions a marker and pending or failed lines', () => {
+  const blocks = transcriptBlocks([
+    chunk('c0', 0, [say(alice, 1, 'We agreed [inaudible] Friday')]),
+    chunk('c1', 1, [say(alice, 11, '')], 'failed'),
+  ]);
+  expect(speech(blocks)[0]?.lines.map((line) => line.text)).toEqual([
+    'We agreed [inaudible] Friday',
+    null,
   ]);
 });

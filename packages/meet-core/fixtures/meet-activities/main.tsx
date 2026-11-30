@@ -32,6 +32,7 @@ import { PresenceSceneFixture } from './presence-scene';
 import { PrivateAppsFixtureScene } from './private-apps-scene';
 import { StageOverlayScene } from './stage-overlay-scene';
 import { TranscriptMenuScene } from './transcript-menu-scene';
+import { TranscriptPanelScene } from './transcript-panel-scene';
 
 const SettingsScene = lazy(() =>
   import('./settings-scene').then((module) => ({
@@ -352,6 +353,8 @@ createRoot(document.getElementById('root')!).render(
             <FollowSummonScene />
           ) : scene === 'transcript-menu' ? (
             <TranscriptMenuScene />
+          ) : scene === 'transcript-panel' ? (
+            <TranscriptPanelScene view={params.get('view')} />
           ) : scene === 'people' ? (
             <PeopleScene />
           ) : scene === 'polls' ? (

@@ -77,7 +77,31 @@ the owner must allow it, with no accept action. Other participants see no
 automatic prompt. Outside a call the off notice links to the Mira settings
 instead.
 
-Coverage: `mira-enable-dialog.test.tsx` and `mira-workspace-off.test.tsx`.
+Coverage: `mira-enable-dialog.test.tsx`, `mira-workspace-off.test.tsx` and
+`meeting-ai-panel.test.tsx`.
+
+### Transcript and notes panel
+
+The in-call panel has the following parts:
+
+- A header with the status chip and one options icon. The icon holds the
+  notes-sharing row for managers and the consent notice under **Learn more**.
+- One status row with a single primary action.
+- Two tabs. **Transcript** groups consecutive lines by speaker, with
+  session-relative timestamps in a shared gutter. **Notes** shows the running
+  session's live notes, then the summaries and action items.
+
+Segments that contain only a no-speech, music, inaudible or overlapping-speech
+marker (in any language the model writes, for example
+`[Không có lời nói nghe được]`) collapse into one muted row per run, with a
+time range. **Hide silence** removes those rows.
+
+The same classifier (`@tuturuuu/ai/meetings/transcript-noise`) keeps those
+segments out of the notes, draft-notes and per-speaker notes input. A session
+with only noise has no saved speech to summarize.
+
+The fixture scene `?scene=transcript-panel&view=<live|idle|blocked|dialog|dialog-room>`
+in `packages/meet-core/fixtures/meet-activities` renders each state.
 
 ### Workspace 18+ setting
 

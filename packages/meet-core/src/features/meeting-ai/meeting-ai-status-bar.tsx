@@ -39,6 +39,7 @@ export function MeetingAiStatusBar({
   onRetryNotes,
   onReload,
   reloading,
+  miraOffForRoom = false,
   block = false,
 }: {
   status: MeetingAiStatus;
@@ -54,6 +55,8 @@ export function MeetingAiStatusBar({
   onRetryNotes: (sessionId: string) => void;
   onReload: () => void;
   reloading: boolean;
+  /** Mira is off for the room, so Start first asks to turn it on. */
+  miraOffForRoom?: boolean;
   /** Stretches the action across a narrow side panel. */
   block?: boolean;
 }) {
@@ -80,13 +83,14 @@ export function MeetingAiStatusBar({
     status.kind === 'paused' ||
     status.kind === 'detached' ||
     (status.kind === 'failed' && !!session && !session.ended_at);
-  const width = block ? 'w-full' : 'self-start';
+  const width = block ? 'shrink-0' : 'self-start';
   let action = null;
   if (canManage && running && session)
     action = (
       <Button
         type="button"
         variant="secondary"
+        size={block ? 'sm' : 'default'}
         className={width}
         disabled={busy}
         onClick={() => onFinish(session.id)}
@@ -97,7 +101,12 @@ export function MeetingAiStatusBar({
     );
   else if (canManage && status.kind === 'starting')
     action = (
-      <Button type="button" className={width} disabled>
+      <Button
+        type="button"
+        size={block ? 'sm' : 'default'}
+        className={width}
+        disabled
+      >
         <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
         {t('status_starting_title')}
       </Button>
@@ -110,9 +119,17 @@ export function MeetingAiStatusBar({
       status.kind === 'failed')
   )
     action = (
-      <Button type="button" className={width} disabled={busy} onClick={onStart}>
+      <Button
+        type="button"
+        size={block ? 'sm' : 'default'}
+        className={width}
+        disabled={busy}
+        onClick={onStart}
+      >
         <Play aria-hidden className="size-4" />
-        {status.kind === 'idle' ? t('start') : t('start_again')}
+        {status.kind === 'idle'
+          ? t(block ? 'start_short' : 'start')
+          : t('start_again')}
       </Button>
     );
 
@@ -172,7 +189,9 @@ export function MeetingAiStatusBar({
   const copy = {
     idle: [
       t('status_idle_title'),
-      t(canManage ? 'status_idle' : 'status_idle_reader'),
+      miraOffForRoom
+        ? t(canManage ? 'status_idle_mira_off' : 'status_idle_reader_mira_off')
+        : t(canManage ? 'status_idle' : 'status_idle_reader'),
     ],
     starting: [t('status_starting_title'), t('status_starting')],
     live: [t('capturing'), t('status_live')],
@@ -186,8 +205,23 @@ export function MeetingAiStatusBar({
     processing: [t('status_processing_title'), t('status_processing')],
     ready: [t('status_ready_title'), t('review_notice')],
   }[status.kind];
+  if (block)
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2">
+        <div className="min-w-0 flex-1 basis-40" role="status">
+          <p className="truncate font-medium text-sm">{copy[0]}</p>
+          <p className="line-clamp-2 text-muted-foreground text-xs">
+            {copy[1]}
+            {status.kind === 'paused' && status.declined > 0
+              ? ` ${t('status_declined', { count: status.declined })}`
+              : ''}
+          </p>
+        </div>
+        {action}
+      </div>
+    );
   return (
-    <div className={cn('grid gap-3', !block && 'sm:flex sm:items-start')}>
+    <div className={cn('grid gap-3', 'sm:flex sm:items-start')}>
       <div className="min-w-0 flex-1 space-y-0.5" role="status">
         <p className="font-medium text-sm">{copy[0]}</p>
         <p className="text-muted-foreground text-xs">{copy[1]}</p>

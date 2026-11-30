@@ -10,9 +10,9 @@ import { MeetingSessionNotes } from './meeting-session-notes';
 import { MeetingTranscript } from './meeting-transcript';
 
 /**
- * The panel's three views: the live transcript, the running session's live
- * notes, and the summaries written when sessions stop. Each view has its own
- * empty state.
+ * The panel's two views: the live transcript, and the notes, which hold the
+ * running session's live notes above the summaries and action items written
+ * when sessions stop. Each view has its own empty state.
  */
 export function MeetingAiTabs({
   data,
@@ -40,27 +40,27 @@ export function MeetingAiTabs({
     (session: MeetAiSession) => session.notes
   );
   return (
-    <Tabs defaultValue={inCall ? 'transcript' : 'summary'} className="min-h-0">
+    <Tabs
+      defaultValue={inCall ? 'transcript' : 'notes'}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <TabsList className="w-full">
         <TabsTrigger value="transcript" className="flex-1">
-          {t('transcript')}
+          {t('transcript_tab')}
         </TabsTrigger>
         <TabsTrigger value="notes" className="flex-1">
           {t('notes')}
         </TabsTrigger>
-        <TabsTrigger value="summary" className="flex-1">
-          {t('summary')}
-        </TabsTrigger>
       </TabsList>
-      <TabsContent value="transcript">
+      <TabsContent value="transcript" className="min-h-0">
         <MeetingTranscript
           chunks={data.chunks}
           heading={false}
           live={live}
-          className="max-h-[min(28rem,55dvh)]"
+          className="max-h-[min(32rem,60dvh)]"
         />
       </TabsContent>
-      <TabsContent value="notes" className="space-y-3">
+      <TabsContent value="notes" className="space-y-4">
         {perSpeaker ? (
           <p className="text-muted-foreground text-sm">
             {t('self_notes_pickup')}
@@ -74,28 +74,19 @@ export function MeetingAiTabs({
             chunks={data.chunks}
             canManage={canManage}
           />
-        ) : (
-          <Empty
-            compact
-            icon={NotebookPen}
-            title={t('notes_idle_title')}
-            description={t('notes_idle')}
-          />
-        )}
-      </TabsContent>
-      <TabsContent value="summary" className="space-y-3">
+        ) : null}
         {summarized ? (
           <MeetingSessionNotes
             sessions={data.sessions}
             wsId={wsId}
             meetingId={meetingId}
           />
-        ) : (
+        ) : liveNotes ? null : (
           <Empty
             compact
-            icon={Sparkles}
-            title={t('summary_empty_title')}
-            description={t('notes_empty')}
+            icon={active ? NotebookPen : Sparkles}
+            title={t(active ? 'notes_idle_title' : 'summary_empty_title')}
+            description={t(active ? 'notes_idle' : 'notes_empty')}
           />
         )}
       </TabsContent>

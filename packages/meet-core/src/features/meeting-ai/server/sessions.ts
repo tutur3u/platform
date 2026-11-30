@@ -1,3 +1,4 @@
+import { isTranscriptNoise } from '@tuturuuu/ai/meetings/transcript-noise';
 import {
   formatTranscriptChunk,
   hasErasedTranscript,
@@ -244,10 +245,13 @@ export async function changeMeetAi(
       return segments.length
         ? segments.some(
             (segment) =>
-              !('erased' in segment) && Boolean(segment.transcript.trim())
+              !('erased' in segment) &&
+              Boolean(segment.transcript.trim()) &&
+              !isTranscriptNoise(segment.transcript)
           )
         : !hasErasedTranscript(chunk.usage) &&
-            Boolean(chunk.transcript?.trim());
+            Boolean(chunk.transcript?.trim()) &&
+            !isTranscriptNoise(chunk.transcript);
     });
     const transcript =
       (incomplete
@@ -258,6 +262,7 @@ export async function changeMeetAi(
           (a, b) => a.start_seconds - b.start_seconds || a.sequence - b.sequence
         )
         .map((chunk) => formatTranscriptChunk(chunk))
+        .filter(Boolean)
         .join('\n');
     if (transcript.length > 500_000)
       throw new MeetAiError(413, 'Transcript exceeds notes limit');

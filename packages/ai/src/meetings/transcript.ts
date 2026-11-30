@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isTranscriptNoise } from './transcript-noise';
 
 const sourceKind = z.enum(['microphone', 'shared_audio']);
 export const meetTranscriptSpeakerSchema = z.union([
@@ -105,7 +106,7 @@ export function formatTranscriptChunk(chunk: {
   if (segments.length)
     return segments
       .flatMap((segment) =>
-        'erased' in segment
+        'erased' in segment || isTranscriptNoise(segment.transcript)
           ? []
           : [
               JSON.stringify({
@@ -119,7 +120,8 @@ export function formatTranscriptChunk(chunk: {
             ]
       )
       .join('\n');
-  if (hasErasedTranscript(chunk.usage)) return '';
+  if (hasErasedTranscript(chunk.usage) || isTranscriptNoise(chunk.transcript))
+    return '';
   const speaker = readTranscriptSpeaker(chunk.usage);
   return JSON.stringify({
     seconds: chunk.start_seconds,

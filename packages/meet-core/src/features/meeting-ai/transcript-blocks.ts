@@ -1,3 +1,7 @@
+import {
+  type TranscriptNoiseKind,
+  transcriptNoiseKind,
+} from '@tuturuuu/ai/meetings/transcript-noise';
 import type { MeetAiChunk } from '@tuturuuu/internal-api';
 
 type Kind = 'microphone' | 'shared_audio';
@@ -16,13 +20,30 @@ export type TranscriptLine = {
   text: string | null;
   status: string;
 };
-export type TranscriptBlock = {
+export type TranscriptSpeechBlock = {
+  type: 'speech';
   key: string;
   /** Server-resolved speaker label; null for unattributed audio. */
   label: string | null;
   kind?: Kind;
   lines: TranscriptLine[];
 };
+/** A run of segments without usable speech, shown as one quiet row. */
+export type TranscriptNoiseBlock = {
+  type: 'noise';
+  key: string;
+  noise: TranscriptNoiseKind;
+  fromSeconds: number;
+  toSeconds: number;
+  count: number;
+};
+export type TranscriptBlock = TranscriptSpeechBlock | TranscriptNoiseBlock;
+
+/** A completed segment without words reads as silence. */
+function lineNoise(line: Line): TranscriptNoiseKind | null {
+  if (line.status === 'processing' || line.status === 'failed') return null;
+  return line.text === null ? 'silence' : transcriptNoiseKind(line.text);
+}
 
 /** `m:ss`, or `h:mm:ss` from the first hour on. */
 export function transcriptTime(seconds: number) {
@@ -38,7 +59,9 @@ export function transcriptTime(seconds: number) {
 /**
  * Transcript lines in order, grouped into blocks while the same speaker
  * and source keep talking. Only the server-resolved label names a speaker;
- * client display names are never shown. Erased segments never render.
+ * client display names are never shown. Erased segments never render, and
+ * consecutive silence, music, inaudible or overlapping markers of one kind
+ * collapse into a single noise block.
  */
 export function transcriptBlocks(chunks: MeetAiChunk[]): TranscriptBlock[] {
   // Chunks arrive in session and time order; sessions restart at zero, so
@@ -76,16 +99,39 @@ export function transcriptBlocks(chunks: MeetAiChunk[]): TranscriptBlock[] {
   const blocks: TranscriptBlock[] = [];
   for (const line of lines) {
     const last = blocks.at(-1);
+    const noise = lineNoise(line);
+    if (noise) {
+      // Consecutive markers of one kind collapse into one row, whoever's
+      // microphone produced them.
+      if (last?.type === 'noise' && last.noise === noise) {
+        last.toSeconds = Math.max(last.toSeconds, line.startSeconds);
+        last.count++;
+      } else
+        blocks.push({
+          type: 'noise',
+          key: line.key,
+          noise,
+          fromSeconds: line.startSeconds,
+          toSeconds: line.startSeconds,
+          count: 1,
+        });
+      continue;
+    }
     const entry = {
       key: line.key,
       startSeconds: line.startSeconds,
       text: line.text,
       status: line.status,
     };
-    if (last && last.label === line.label && last.kind === line.kind)
+    if (
+      last?.type === 'speech' &&
+      last.label === line.label &&
+      last.kind === line.kind
+    )
       last.lines.push(entry);
     else
       blocks.push({
+        type: 'speech',
         key: line.key,
         label: line.label,
         kind: line.kind,

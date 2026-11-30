@@ -1,15 +1,113 @@
 'use client';
-import { ArrowDown, Loader2 } from '@tuturuuu/icons';
+import type { TranscriptNoiseKind } from '@tuturuuu/ai/meetings/transcript-noise';
+import {
+  ArrowDown,
+  AudioLines,
+  EarOff,
+  Loader2,
+  Music,
+  Users,
+  VolumeX,
+} from '@tuturuuu/icons';
 import type { MeetAiChunk } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { Empty } from '@tuturuuu/ui/empty';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { personInitial } from '../call/lib/person-initials';
-import { transcriptBlocks, transcriptTime } from './transcript-blocks';
+import {
+  type TranscriptNoiseBlock,
+  type TranscriptSpeechBlock,
+  transcriptBlocks,
+  transcriptTime,
+} from './transcript-blocks';
+
+const noiseIcons: Record<TranscriptNoiseKind, typeof VolumeX> = {
+  silence: VolumeX,
+  music: Music,
+  inaudible: EarOff,
+  overlap: Users,
+};
+
+/** Time gutter shared by every row so timestamps align down the panel. */
+const row = 'grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2';
+
+function SpeechBlock({ block }: { block: TranscriptSpeechBlock }) {
+  const t = useTranslations('meet.ai');
+  return (
+    <article className="space-y-1">
+      <div className={cn(row, 'items-center')}>
+        <span
+          aria-hidden
+          className="flex size-6 items-center justify-center justify-self-start rounded-full bg-muted font-medium text-muted-foreground text-xs"
+        >
+          {personInitial(block.label ?? '')}
+        </span>
+        <p className="flex min-w-0 items-baseline gap-x-2 text-sm">
+          <span className="truncate font-medium">
+            {block.label ?? t('speaker_unknown')}
+          </span>
+          {block.kind === 'shared_audio' && (
+            <span className="shrink-0 text-muted-foreground text-xs">
+              {t('speaker_shared_audio')}
+            </span>
+          )}
+        </p>
+      </div>
+      {block.lines.map((line) => (
+        <p key={line.key} className={cn(row, 'text-sm leading-relaxed')}>
+          <time className="pt-0.5 text-muted-foreground text-xs tabular-nums">
+            {transcriptTime(line.startSeconds)}
+          </time>
+          <span
+            className={cn(
+              'break-words',
+              !line.text && 'text-muted-foreground italic'
+            )}
+          >
+            {line.status === 'processing' && !line.text && (
+              <Loader2
+                aria-hidden
+                className="mr-1 inline size-3 motion-safe:animate-spin"
+              />
+            )}
+            {line.text ||
+              t(line.status === 'processing' ? 'processing' : 'missing')}
+          </span>
+        </p>
+      ))}
+    </article>
+  );
+}
+
+function NoiseRow({ block }: { block: TranscriptNoiseBlock }) {
+  const t = useTranslations('meet.ai');
+  const Icon = noiseIcons[block.noise];
+  const from = transcriptTime(block.fromSeconds);
+  const to = transcriptTime(block.toSeconds);
+  return (
+    <p
+      data-testid="transcript-noise"
+      className={cn(row, 'items-center text-muted-foreground text-xs')}
+    >
+      <time className="tabular-nums">{from}</time>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">
+          {t(`noise_${block.noise}`)}
+          {block.count > 1 && from !== to ? ` · ${from}–${to}` : ''}
+        </span>
+      </span>
+    </p>
+  );
+}
 
 /**
- * The meeting transcript as speaker blocks with timestamps. While live it
- * follows new lines unless the reader scrolled up, then offers a jump back.
+ * The meeting transcript as speaker blocks with timestamps in a shared
+ * gutter. Runs of silence and other noise collapse into one quiet row and
+ * can be hidden. While live it follows new lines unless the reader scrolled
+ * up, then offers a jump back.
  */
 export function MeetingTranscript({
   chunks,
@@ -26,8 +124,16 @@ export function MeetingTranscript({
   live?: boolean;
 }) {
   const t = useTranslations('meet.ai');
-  const blocks = transcriptBlocks(chunks);
-  const lines = blocks.reduce((sum, block) => sum + block.lines.length, 0);
+  const [showNoise, setShowNoise] = useState(true);
+  const all = transcriptBlocks(chunks);
+  const noisy = all.some((block) => block.type === 'noise');
+  const blocks = showNoise
+    ? all
+    : all.filter((block) => block.type === 'speech');
+  const lines = all.reduce(
+    (sum, block) => sum + (block.type === 'speech' ? block.lines.length : 1),
+    0
+  );
   const scroller = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [seen, setSeen] = useState(lines);
@@ -44,12 +150,31 @@ export function MeetingTranscript({
   );
   return (
     <section className="relative min-h-0" aria-label={t('transcript')}>
-      {heading && (
-        <h3 className="mb-2 font-medium text-sm">{t('transcript')}</h3>
+      {(heading || noisy) && (
+        <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+          {heading ? (
+            <h3 className="font-medium text-sm">{t('transcript')}</h3>
+          ) : (
+            <span />
+          )}
+          {noisy && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="text-muted-foreground"
+              aria-pressed={!showNoise}
+              onClick={() => setShowNoise((value) => !value)}
+            >
+              <VolumeX aria-hidden className="size-3.5" />
+              {t(showNoise ? 'noise_hide' : 'noise_show')}
+            </Button>
+          )}
+        </div>
       )}
       <div
         ref={scroller}
-        className={`space-y-4 overflow-y-auto pr-1 ${className}`}
+        className={cn('space-y-3 overflow-y-auto pr-1', className)}
         aria-live={live ? 'polite' : undefined}
         onScroll={(event) => {
           const element = event.currentTarget;
@@ -64,63 +189,20 @@ export function MeetingTranscript({
           <p className="text-muted-foreground text-sm">{t('removed_banner')}</p>
         )}
         {!blocks.length && (
-          <p className="py-6 text-center text-muted-foreground text-sm">
-            {live ? t('transcript_listening') : t('empty')}
-          </p>
+          <Empty
+            compact
+            icon={live ? AudioLines : VolumeX}
+            title={live ? t('transcript_listening_title') : t('empty')}
+            description={live ? t('transcript_listening') : undefined}
+          />
         )}
-        {blocks.map((block) => (
-          <article key={block.key} className="flex gap-3">
-            <span
-              aria-hidden
-              className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-medium text-muted-foreground text-xs"
-            >
-              {personInitial(block.label ?? '')}
-            </span>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="break-words font-medium">
-                  {block.label ?? t('speaker_unknown')}
-                </span>
-                {block.kind && (
-                  <span className="text-muted-foreground text-xs">
-                    {t(
-                      block.kind === 'shared_audio'
-                        ? 'speaker_shared_audio'
-                        : 'speaker_microphone'
-                    )}
-                  </span>
-                )}
-              </p>
-              {block.lines.map((line) => (
-                <p key={line.key} className="flex gap-2 text-sm">
-                  <time className="w-10 shrink-0 pt-0.5 text-muted-foreground text-xs tabular-nums">
-                    {transcriptTime(line.startSeconds)}
-                  </time>
-                  <span
-                    className={`min-w-0 flex-1 break-words ${
-                      line.text ? '' : 'text-muted-foreground italic'
-                    }`}
-                  >
-                    {line.status === 'processing' && !line.text && (
-                      <Loader2
-                        aria-hidden
-                        className="mr-1 inline size-3 motion-safe:animate-spin"
-                      />
-                    )}
-                    {line.text ||
-                      t(
-                        line.status === 'processing'
-                          ? 'processing'
-                          : line.status === 'failed'
-                            ? 'missing'
-                            : 'silence'
-                      )}
-                  </span>
-                </p>
-              ))}
-            </div>
-          </article>
-        ))}
+        {blocks.map((block) =>
+          block.type === 'noise' ? (
+            <NoiseRow key={block.key} block={block} />
+          ) : (
+            <SpeechBlock key={block.key} block={block} />
+          )
+        )}
       </div>
       {unseen && (
         <Button
