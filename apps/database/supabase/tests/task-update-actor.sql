@@ -17,7 +17,7 @@ select ok(
   (select bool_and(
     has_function_privilege(
       oid,
-      'public.update_task_with_relations(uuid,jsonb,uuid[],boolean,uuid[],boolean,uuid[],boolean,uuid)',
+      'public.update_task_with_relations(uuid,jsonb,uuid[],boolean,uuid[],boolean,uuid[],boolean,uuid,boolean)',
       'EXECUTE'
     ) = (rolname <> 'anon')
   ) from pg_roles

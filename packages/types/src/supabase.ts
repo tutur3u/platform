@@ -68097,6 +68097,7 @@ export type Database = {
       update_task_fields_with_actor: {
         Args: {
           p_actor_user_id?: string;
+          p_require_active?: boolean;
           p_task_id: string;
           p_task_updates: Json;
         };
@@ -68143,6 +68144,7 @@ export type Database = {
           p_replace_assignees?: boolean;
           p_replace_labels?: boolean;
           p_replace_projects?: boolean;
+          p_require_active?: boolean;
           p_task_id: string;
           p_task_updates: Json;
         };
@@ -68189,6 +68191,7 @@ export type Database = {
           p_replace_assignees?: boolean;
           p_replace_labels?: boolean;
           p_replace_projects?: boolean;
+          p_require_active?: boolean;
           p_task_id: string;
           p_task_updates: Json;
         };
