@@ -1,3 +1,4 @@
+import type { MeetAiRefusal } from './meet-ai-refusal';
 import type { MeetTranscriptUnavailableReason } from './meet-transcript';
 import {
   encodePathSegment,
@@ -122,6 +123,8 @@ export type MeetAiDraft = {
   /** Completed transcript chunks the draft covers. */
   basedOnChunks: number;
   notes: MeetAiNotes | null;
+  notices?: string[];
+  providerWarning?: MeetAiRefusal;
 };
 /** Live notes for the host's running session; nothing is stored. */
 export function draftMeetAiNotes(

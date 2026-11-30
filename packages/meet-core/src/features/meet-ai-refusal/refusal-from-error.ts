@@ -20,7 +20,7 @@ const legacyCodes: Record<string, MeetAiRefusal> = {
   MIRA_PRIVATE_OFF: { code: 'consent_required' },
   MIRA_CREDITS_UNAVAILABLE: { code: 'out_of_credits' },
   MEET_AI_CREDITS_EXHAUSTED: { code: 'out_of_credits' },
-  MEET_AI_CREDITS_DAILY_LIMIT: { code: 'out_of_credits' },
+  MEET_AI_CREDITS_DAILY_LIMIT: { code: 'daily_credit_limit' },
   MIRA_DEPLOYMENT_DISABLED: { code: 'operator_disabled' },
   MIRA_DEPLOYMENT_UNAVAILABLE: { code: 'operator_disabled' },
   MIRA_PRIVATE_CONSENT_UNAVAILABLE: { code: 'meeting_unavailable' },

@@ -12,6 +12,22 @@ const mocks = vi.hoisted(() => ({
   context: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async () => ({
+    broker: null,
+    environmentKey: () => 'fixture',
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
+  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
+    workspaceId: meeting.ws_id,
+    models: {},
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-model-choice', () => ({
+  meetAiModelCandidates: async () => [await mocks.model()],
+}));
+
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.context,
 }));
@@ -35,7 +51,8 @@ vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -153,10 +170,9 @@ it('requires the durable manager check before calling credit or generation servi
   expect(mocks.answer).not.toHaveBeenCalled();
 });
 
-it.each(['quota', 'disabled', 'malformed', 'consent changed'])(
+it.each(['disabled', 'malformed', 'consent changed'])(
   'falls back to a safe draft when %s',
   async (reason) => {
-    if (reason === 'quota') mocks.credits.mockResolvedValue({ allowed: false });
     if (reason === 'disabled') mocks.context.mockResolvedValue({ env: {} });
     if (reason === 'malformed')
       mocks.answer.mockResolvedValue({
@@ -262,3 +278,17 @@ it.each([
     expect(mocks.room).toHaveBeenCalledOnce();
   }
 );
+
+it('publishes a credit refusal without drafting or calling the provider', async () => {
+  mocks.credits.mockResolvedValue({
+    allowed: false,
+    errorCode: 'CREDITS_EXHAUSTED',
+  });
+  mocks.room.mockResolvedValueOnce({ ok: true });
+  await expect(runPollAction(access, draftAction)).rejects.toMatchObject({
+    status: 402,
+    code: 'CREDITS_EXHAUSTED',
+  });
+  expect(mocks.answer).not.toHaveBeenCalled();
+  expect(mocks.room).toHaveBeenCalledOnce();
+});

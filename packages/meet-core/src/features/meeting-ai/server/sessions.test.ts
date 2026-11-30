@@ -13,9 +13,10 @@ vi.mock('@opennextjs/cloudflare', () => ({
 vi.mock('./transcript-roster', () => ({ readTranscriptRoster: mocks.roster }));
 vi.mock('server-only', () => ({}));
 // Entitlement, credits and the consent fence have their own tests.
-vi.mock('./credit-admission', () => ({ admitMeetCredits: async () => ({}) }));
 vi.mock('./transcript-authority', () => ({
-  requireMeetTranscriptPayer: async () => ({ billingWorkspaceId: 'payer' }),
+  requireMeetTranscriptPayer: async () => ({
+    billing: { workspaceId: 'payer', models: {} },
+  }),
 }));
 vi.mock('./transcript-fence', () => ({
   requireMeetTranscriptFence: async () => {},
@@ -27,8 +28,8 @@ vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: async () => {} }));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({}));
-vi.mock('./artifact-billing', () => ({
-  generateBilledMeetArtifact: mocks.generate,
+vi.mock('./routed-notes', () => ({
+  generateRoutedMeetNotes: mocks.generate,
 }));
 vi.mock('@tuturuuu/ai/meetings/gemini', () => ({
   meetNotesSchema: { parse: (value: unknown) => value },

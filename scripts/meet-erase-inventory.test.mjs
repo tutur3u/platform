@@ -149,7 +149,13 @@ const assertUsageKeys = (usage, model) => {
     assert.equal(usage.pricingDate, model ? undefined : '2026-11-29');
     assert.deepEqual(
       usage.pricing,
-      model?.pricing ?? { audio: 0.3, output: 2.5, text: 0.3 }
+      model
+        ? {
+            audio: model.pricing.audio,
+            output: model.pricing.output,
+            text: model.pricing.text,
+          }
+        : { audio: 0.3, output: 2.5, text: 0.3 }
     );
     assert.ok(Number.isFinite(usage.inputTokens));
     assert.ok(Number.isFinite(usage.outputTokens));
@@ -165,6 +171,10 @@ test('billing usage return shapes have only the explicitly classified billing ke
   const catalogModel = {
     name: 'catalog-model',
     pricing: { audio: 1, output: 2, text: 3 },
+  };
+  const selectedModel = {
+    name: 'configured-gemini',
+    pricing: { audio: 0.5, output: 4, text: 0.5, transcript: 'fixture canary' },
   };
   for (const metadata of [
     null,
@@ -195,7 +205,7 @@ test('billing usage return shapes have only the explicitly classified billing ke
     },
   ]) {
     for (const kind of ['audio', 'text']) {
-      for (const model of [undefined, notesModel, catalogModel]) {
+      for (const model of [undefined, notesModel, catalogModel, selectedModel]) {
         const measured = measureMeetUsage(metadata, kind, model);
         assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
         assert.ok(

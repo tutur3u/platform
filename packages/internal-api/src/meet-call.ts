@@ -1,3 +1,9 @@
+import type { MeetAiRefusal } from './meet-ai-refusal';
+import type {
+  MeetAiFeedback,
+  MeetAiSettingsResponse,
+  MeetAiSettingsUpdate,
+} from './meet-ai-settings';
 import {
   encodePathSegment,
   getInternalApiClient,
@@ -104,13 +110,12 @@ export function askMeetAssistant(
   workspaceId?: string,
   attendee?: true
 ) {
-  return getInternalApiClient().json<{ ok: boolean; reviewId?: string }>(
-    `/api/meet-call/${encodePathSegment(meetingId)}/assistant`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ messageId, timezone, workspaceId, attendee }),
-    }
-  );
+  return getInternalApiClient().json<
+    { ok: boolean; reviewId?: string } & MeetAiFeedback
+  >(`/api/meet-call/${encodePathSegment(meetingId)}/assistant`, {
+    method: 'POST',
+    body: JSON.stringify({ messageId, timezone, workspaceId, attendee }),
+  });
 }
 export {
   getMeetMiraAttendeeLimits,
@@ -249,13 +254,35 @@ export function askPersonalMeetAssistant(
     history: Array<{ body: string; assistant: boolean }>;
   }
 ) {
-  return getInternalApiClient().json<{ text: string }>(
-    `/api/meet-call/${encodePathSegment(meetingId)}/assistant/personal`,
-    {
-      method: 'POST',
-      body: JSON.stringify(input),
-      headers: { 'Content-Type': 'application/json' },
-    }
+  return getInternalApiClient().json<{
+    text: string;
+    notices?: string[];
+    providerWarning?: MeetAiRefusal;
+  }>(`/api/meet-call/${encodePathSegment(meetingId)}/assistant/personal`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export function readMeetAiSettings(
+  meetingId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<MeetAiSettingsResponse>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/ai-settings`,
+    { cache: 'no-store' }
+  );
+}
+
+export function updateMeetAiSettings(
+  meetingId: string,
+  settings: MeetAiSettingsUpdate,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<MeetAiSettingsResponse>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/ai-settings`,
+    { method: 'PATCH', body: JSON.stringify(settings) }
   );
 }
 

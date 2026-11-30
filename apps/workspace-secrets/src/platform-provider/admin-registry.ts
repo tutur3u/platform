@@ -3,12 +3,13 @@ import postgres, { type Sql } from 'postgres';
 export type RegistryEnv = {
   PLATFORM_PROVIDER_ADMIN_DB?: { connectionString: string };
   PLATFORM_PROVIDER_VERIFY_DB?: { connectionString: string };
+  PLATFORM_PROVIDER_RUNTIME_DB?: { connectionString: string };
   PLATFORM_PROVIDER_ENVIRONMENT?: string;
 };
 
 export async function withRegistry<T>(
   env: RegistryEnv,
-  role: 'admin' | 'verify',
+  role: 'admin' | 'verify' | 'runtime',
   run: (
     sql: Sql,
     environment: 'development' | 'staging' | 'production'
@@ -18,7 +19,9 @@ export async function withRegistry<T>(
   const binding =
     role === 'admin'
       ? env.PLATFORM_PROVIDER_ADMIN_DB
-      : env.PLATFORM_PROVIDER_VERIFY_DB;
+      : role === 'verify'
+        ? env.PLATFORM_PROVIDER_VERIFY_DB
+        : env.PLATFORM_PROVIDER_RUNTIME_DB;
   if (
     !binding?.connectionString ||
     (environment !== 'development' &&

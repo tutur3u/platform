@@ -12,6 +12,8 @@ import {
   type MeetCallRouteAccess,
 } from '../../call/server/room-service';
 
+import { providerDispatchUncertain } from './meet-ai-provider-failure';
+
 const consentRequired = () =>
   new MeetCallAccessError(
     409,
@@ -84,13 +86,16 @@ export function roomMiraProviderFetch(
   access: MeetCallRouteAccess,
   messageId: string,
   model: MeetChatModel,
-  upstream: typeof fetch = fetch,
+  brokerFetch?: typeof fetch,
   billing?: RoomChatProviderBilling
 ) {
+  const upstream = brokerFetch ?? fetch;
+  const dispatch = new AbortController();
   let refused: MeetCallAccessError | undefined;
   const steps: MeetGenerationStep[] = [];
   const guarded = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (refused) throw refused;
+    dispatch.signal.throwIfAborted();
     const leaseId = crypto.randomUUID();
     const release = () =>
       callRoomService<{ current?: boolean }>(access, {
@@ -125,9 +130,10 @@ export function roomMiraProviderFetch(
     // Request input's own signal, so a cancelled Request never reaches transport.
     const callerSignal =
       init?.signal ?? (input instanceof Request ? input.signal : undefined);
-    if (callerSignal?.aborted) {
+    if (dispatch.signal.aborted || callerSignal?.aborted) {
       await release();
-      throw callerSignal.reason ?? new Error('Provider request aborted');
+      dispatch.signal.throwIfAborted();
+      throw callerSignal?.reason ?? new Error('Provider request aborted');
     }
     if (billing) {
       try {
@@ -157,10 +163,11 @@ export function roomMiraProviderFetch(
     }
     // Signal construction can itself take time: recheck the absolute deadline
     // and the combined signal synchronously, with no yield before transport.
-    if (signal.aborted || remaining() <= 0) {
-      if (callerSignal?.aborted) {
+    if (signal.aborted || dispatch.signal.aborted || remaining() <= 0) {
+      if (dispatch.signal.aborted || callerSignal?.aborted) {
         await release();
-        throw callerSignal.reason ?? new Error('Provider request aborted');
+        dispatch.signal.throwIfAborted();
+        throw callerSignal?.reason ?? new Error('Provider request aborted');
       }
       return expire();
     }
@@ -170,13 +177,16 @@ export function roomMiraProviderFetch(
     } catch (error) {
       // No answer, but the provider may have billed it: unpriced, not zero.
       steps.push({});
+      dispatch.abort();
       if (timeout.aborted) return expire();
       await release();
       throw error;
     }
-    if (response.ok) {
-      // Error answers carry no billed usage; successful ones are measured
-      // within the lease, otherwise counted as unpriced.
+    if (providerDispatchUncertain(response, !!brokerFetch)) {
+      steps.push({});
+      dispatch.abort();
+    } else if (response.ok) {
+      // Successful responses are measured within the lease.
       const step = await within(observeStep(response), remaining());
       steps.push(step ?? {});
       if (!step) return expire();
@@ -207,6 +217,8 @@ export function roomMiraProviderFetch(
   return {
     fetch: guarded,
     withdrawn: () => refused,
+    signal: dispatch.signal,
+    dispatchUncertain: () => dispatch.signal.aborted,
     sent: () => steps.length > 0,
     observed: () => (steps.length ? measureMeetGeneration(steps, model) : null),
   };

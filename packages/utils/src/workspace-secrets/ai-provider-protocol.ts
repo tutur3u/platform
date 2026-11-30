@@ -1,0 +1,127 @@
+/**
+ * The AI provider broker contract of the tuturuuu-workspace-secrets Worker,
+ * shared by the Worker, `@tuturuuu/ai/routing` and the BYOK handlers.
+ *
+ * Provider keys never leave the Worker. A caller resolves which credential
+ * serves a request (metadata only), then sends the provider request itself
+ * through the binding's `fetch`, which adds the provider's auth header for a
+ * fixed provider origin and forwards the request. The routing headers below
+ * name the credential the caller resolved; the Worker refuses the request
+ * when that credential changed in between, so a request is never served, or
+ * billed, by a credential the caller did not account for.
+ */
+
+export const AI_PROVIDERS = ['google', 'openai', 'anthropic'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+export function isAiProvider(value: unknown): value is AiProvider {
+  return AI_PROVIDERS.some((provider) => provider === value);
+}
+
+/** Fixed provider origins. Requests to any other origin are refused. */
+export const AI_PROVIDER_ORIGINS: Readonly<Record<AiProvider, string>> = {
+  anthropic: 'https://api.anthropic.com',
+  google: 'https://generativelanguage.googleapis.com',
+  openai: 'https://api.openai.com',
+};
+
+/**
+ * Feature groups a workspace key can serve. Each AI feature key belongs to one
+ * group; a workspace enables its key per group.
+ */
+export const AI_KEY_FEATURE_GROUPS = ['mira', 'meet', 'chat', 'tools'] as const;
+export type AiKeyFeatureGroup = (typeof AI_KEY_FEATURE_GROUPS)[number];
+
+export function isAiKeyFeatureGroup(
+  value: unknown
+): value is AiKeyFeatureGroup {
+  return AI_KEY_FEATURE_GROUPS.some((group) => group === value);
+}
+
+/**
+ * - `workspace`: the payer workspace's own key (BYOK); no AI credits.
+ * - `platform`: the platform's managed default for the provider; AI credits.
+ * - `environment`: the caller's own environment key, used while the platform
+ *   provider is not yet managed in the registry; AI credits.
+ */
+export type AiCredentialSource = 'workspace' | 'platform' | 'environment';
+
+export const AI_PROVIDER_REFUSAL_CODES = [
+  'provider_not_configured',
+  'provider_key_invalid',
+  'provider_unavailable',
+] as const;
+export type AiProviderRefusalCode = (typeof AI_PROVIDER_REFUSAL_CODES)[number];
+
+export interface AiProviderResolveInput {
+  wsId: string;
+  provider: AiProvider;
+  group: AiKeyFeatureGroup;
+}
+
+/**
+ * A metadata-only resolution for each credential layer. `workspace` is null
+ * when the workspace has no usable key for this provider and group.
+ */
+export interface AiProviderResolution {
+  workspace: {
+    keyRef: string;
+    allowPlatformFallback: boolean;
+    status: 'active' | 'invalid';
+  } | null;
+  platform:
+    | { state: 'active'; keyRef: string }
+    | { state: 'unmanaged' }
+    | { state: 'unavailable' };
+}
+
+/** Headers carried on a broker `fetch`. The Worker strips them before forwarding. */
+export const AI_BROKER_HEADERS = {
+  feature: 'x-tuturuuu-ai-feature',
+  group: 'x-tuturuuu-ai-group',
+  keyRef: 'x-tuturuuu-ai-key-ref',
+  provider: 'x-tuturuuu-ai-provider',
+  source: 'x-tuturuuu-ai-source',
+  wsId: 'x-tuturuuu-ai-ws',
+} as const;
+
+/** Response header the Worker sets on its own refusals (never on provider responses). */
+export const AI_BROKER_REFUSAL_HEADER = 'x-tuturuuu-ai-refusal';
+
+/** Broker-owned disposition of a failed request when status alone is ambiguous. */
+export const AI_BROKER_DISPATCH_HEADER = 'x-tuturuuu-ai-dispatch';
+export type AiBrokerDispatch = 'not_sent' | 'rejected_no_charge' | 'uncertain';
+
+/**
+ * Provider docs identify 400 validation/precondition and 401/403
+ * authentication/permission failures as request admission rejections.
+ * The status alone cannot prove a rate-limited request was free of charge.
+ * https://aistudio.google.com/docs/api-errors#api-error-codes
+ * https://developers.openai.com/api/docs/guides/error-codes
+ * https://platform.claude.com/docs/en/api/errors#http-errors
+ */
+export function isAiProviderRequestRejection(status: number): boolean {
+  return status === 400 || status === 401 || status === 403;
+}
+
+/**
+ * Codes the Worker answers instead of forwarding: the resolved credential
+ * changed (`key_changed`), the request names a disallowed origin or path
+ * (`invalid_request`), or the credential is unusable now.
+ */
+export type AiBrokerRefusal =
+  | 'key_changed'
+  | 'invalid_request'
+  | 'forbidden'
+  | AiProviderRefusalCode;
+
+/** The broker methods on a caller's service binding. */
+export interface AiProviderBrokerBinding {
+  resolveAiProvider(
+    input: AiProviderResolveInput
+  ): Promise<
+    | { status: 'ok'; resolution: AiProviderResolution }
+    | { status: 'invalid' | 'forbidden' | 'unavailable' }
+  >;
+  fetch(request: Request): Promise<Response>;
+}

@@ -1,14 +1,20 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
+  const runs = vi.fn();
   const query = {
     from: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    in: vi.fn().mockReturnThis(),
+    then: (
+      resolve: (value: unknown) => void,
+      reject: (reason: unknown) => void
+    ) => Promise.resolve(runs()).then(resolve, reject),
     upsert: vi.fn(),
     maybeSingle: vi.fn(),
   };
-  return { query, settle: vi.fn(), schema: vi.fn(() => query) };
+  return { query, runs, settle: vi.fn(), schema: vi.fn(() => query) };
 });
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -157,14 +163,33 @@ it('never returns text for an expired reservation', async () => {
   expect(mocks.settle).not.toHaveBeenCalled();
 });
 
+const requestId = privateChatBillingRequestId(
+  receipt.meetingId,
+  receipt.userId,
+  receipt.requestId
+);
+const candidateIds = [
+  requestId,
+  `${requestId}:attempt-0`,
+  `${requestId}:attempt-1`,
+];
+const routedRuns = (status: string) => ({
+  data: candidateIds.map((id, index) => ({
+    id: index === 1 ? 'billing-run' : `cancelled-${index}`,
+    status: index === 1 ? status : 'aborted',
+    request_id: id,
+    idempotency_key: id,
+  })),
+});
+
 it('confirms a zero-credit release after losing the settlement response', async () => {
-  mocks.query.maybeSingle
-    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'reserved' } })
-    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'aborted' } });
+  mocks.runs
+    .mockResolvedValueOnce(routedRuns('reserved'))
+    .mockResolvedValueOnce(routedRuns('aborted'));
   mocks.settle.mockRejectedValueOnce(new Error('response lost'));
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
   expect(mocks.query.eq).toHaveBeenCalledWith('actor_id', receipt.userId);
-  expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', receipt.workspaceId);
+  expect(mocks.query.in).toHaveBeenCalledWith('request_id', candidateIds);
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
     runId: 'billing-run',
     status: 'aborted',
@@ -174,40 +199,35 @@ it('confirms a zero-credit release after losing the settlement response', async 
 });
 
 it('keeps the receipt pending when an unstaged release cannot be confirmed', async () => {
-  mocks.query.maybeSingle
-    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'reserved' } })
+  mocks.runs
+    .mockResolvedValueOnce(routedRuns('reserved'))
     .mockResolvedValueOnce({ error: { code: 'unavailable' } });
   mocks.settle.mockRejectedValueOnce(new Error('ledger unavailable'));
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
 });
 
-it('fences a late reservation before allowing a fresh request for an unstarted run', async () => {
-  const requestId = privateChatBillingRequestId(
-    receipt.meetingId,
-    receipt.userId,
-    receipt.requestId
-  );
-  mocks.query.maybeSingle.mockResolvedValueOnce({
-    data: { id: 'cancellation', status: 'aborted' },
-  });
+it('fences both model candidates and the original request before allowing a fresh attempt', async () => {
+  mocks.runs.mockResolvedValueOnce(routedRuns('aborted'));
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
   expect(mocks.query.upsert).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      actor_id: receipt.userId,
-      ws_id: receipt.workspaceId,
-      request_id: requestId,
-      idempotency_key: requestId,
-      status: 'aborted',
-    }),
+    candidateIds.map((id) =>
+      expect.objectContaining({
+        actor_id: receipt.userId,
+        ws_id: receipt.workspaceId,
+        request_id: id,
+        idempotency_key: id,
+        status: 'aborted',
+      })
+    ),
     { onConflict: 'request_id', ignoreDuplicates: true }
   );
-  expect(mocks.query.upsert).toHaveBeenCalledBefore(mocks.query.maybeSingle);
+  expect(mocks.query.upsert).toHaveBeenCalledBefore(mocks.runs);
   expect(mocks.settle).not.toHaveBeenCalled();
 });
 
 it('does not treat an unacknowledged cancellation as proof of no run', async () => {
   mocks.query.upsert.mockResolvedValueOnce({ error: { code: 'unavailable' } });
   await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
-  expect(mocks.query.maybeSingle).not.toHaveBeenCalled();
+  expect(mocks.runs).not.toHaveBeenCalled();
   expect(mocks.settle).not.toHaveBeenCalled();
 });

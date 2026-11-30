@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 const accounting = z.strictObject({
   runId: z.uuid(),
+  candidate: z
+    .strictObject({
+      index: z.union([z.literal(0), z.literal(1)]),
+      payerWorkspaceId: z.uuid(),
+      canFallback: z.literal(true).optional(),
+    })
+    .optional(),
   actualCredits: z.number().nonnegative(),
   providerCostUsd: z.number().nonnegative().optional(),
   inputTokens: z.number().int().nonnegative().optional(),

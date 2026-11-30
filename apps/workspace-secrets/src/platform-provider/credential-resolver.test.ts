@@ -174,3 +174,59 @@ it('drops bytes that expire during the claim before attempting a failed refill',
   expect(test.loadKey).toHaveBeenCalledTimes(3);
   expect(test.claim).toHaveBeenLastCalledWith(slot, undefined);
 });
+
+function windowed(initial: ProviderClaim, authorizationWindowMs: number) {
+  let now = 0;
+  let current = initial;
+  const claim = vi.fn(async (_slot: ProviderSlot, expectedEpoch?: number) =>
+    expectedEpoch !== undefined && expectedEpoch !== current.epoch
+      ? ({ state: 'stale', epoch: current.epoch } as const)
+      : current
+  );
+  const resolver = createPlatformCredentialResolver({
+    claim,
+    loadKey: () => ({ version: key.version, bytes: key.bytes.slice() }),
+    readLegacy: () => null,
+    now: () => now,
+    authorizationWindowMs,
+  });
+  return {
+    claim,
+    resolver,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    setClaim: (value: ProviderClaim) => {
+      current = value;
+    },
+    observe: () =>
+      resolver.run(slot, async (config) =>
+        'apiKey' in config ? config.apiKey : null
+      ),
+  };
+}
+
+it('serves dispatches inside the authorization window without a claim', async () => {
+  const test = windowed(await activeClaim(1, 'first-fixture'), 10_000);
+  await expect(test.observe()).resolves.toBe('first-fixture');
+  await expect(test.observe()).resolves.toBe('first-fixture');
+  await expect(test.observe()).resolves.toBe('first-fixture');
+  expect(test.claim).toHaveBeenCalledOnce();
+
+  test.advance(10_000);
+  await expect(test.observe()).resolves.toBe('first-fixture');
+  expect(test.claim).toHaveBeenCalledTimes(2);
+});
+
+it('picks up a rotation once the window ends, and at once after invalidate', async () => {
+  const test = windowed(await activeClaim(1, 'first-fixture'), 10_000);
+  await test.observe();
+  test.setClaim(await activeClaim(2, 'second-fixture'));
+  await expect(test.observe()).resolves.toBe('first-fixture');
+  test.resolver.invalidate(slot);
+  await expect(test.observe()).resolves.toBe('second-fixture');
+
+  test.setClaim({ state: 'unavailable', epoch: 3 });
+  test.advance(10_000);
+  await expect(test.observe()).rejects.toThrow('credential unavailable');
+});

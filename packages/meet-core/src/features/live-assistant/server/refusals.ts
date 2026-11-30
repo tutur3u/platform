@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   MeetAiRefusalCode as Code,
+  isPublicMeetAiRefusalCode,
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
@@ -83,7 +84,11 @@ const legacyCodes: Readonly<
 
 /** Protocol-specific faults keep their established code and recovery action. */
 export function canDescribeMeetAiRefusal(code: string | undefined) {
-  return code === undefined || Object.hasOwn(legacyCodes, code);
+  return (
+    code === undefined ||
+    isPublicMeetAiRefusalCode(code) ||
+    Object.hasOwn(legacyCodes, code)
+  );
 }
 
 export const meetAiRefusalMessages: Readonly<
@@ -118,6 +123,9 @@ export const meetAiRefusalMessages: Readonly<
   model_unavailable:
     'The hosting workspace has no eligible model for this request.',
   model_not_on_plan: 'The workspace plan does not include this model.',
+  credit_source_revoked: 'Choose an available Meet AI credit source.',
+  provider_not_configured: 'A provider key is required for Meet AI.',
+  provider_key_invalid: 'The Meet AI provider key needs attention.',
 };
 
 type Viewer = {
@@ -125,6 +133,7 @@ type Viewer = {
   workspaceId: string;
   meetingId: string;
   isHost: boolean;
+  payerWorkspaceId?: string;
 };
 
 export function workspaceOptInErrorCode(optIn?: unknown) {
@@ -138,12 +147,15 @@ export async function meetAiRefusal(input: {
   code?: string;
   viewer?: Viewer;
   terminalReceipt?: boolean;
+  providerTemporary?: boolean;
 }): Promise<MeetAiRefusal> {
   const { viewer, status } = input;
   const mapped =
     input.code && Object.hasOwn(legacyCodes, input.code)
       ? legacyCodes[input.code]
-      : undefined;
+      : input.code && isPublicMeetAiRefusalCode(input.code)
+        ? (input.code as MeetAiRefusal['code'])
+        : undefined;
   const code =
     mapped ??
     (status === 429
@@ -154,28 +166,21 @@ export async function meetAiRefusal(input: {
   if (
     code === Code.OwnerMustEnable ||
     code === Code.TermsRequired ||
+    code === Code.OutOfCredits ||
+    code === Code.DailyCreditLimit ||
     code === Code.ModelNotOnPlan ||
-    code === Code.OutOfCredits
+    code === Code.ProviderNotConfigured ||
+    code === Code.ProviderKeyInvalid
   ) {
-    const workspaceId = z.uuid().safeParse(viewer?.workspaceId);
-    if (code === Code.OutOfCredits) {
-      if (!viewer || !workspaceId.success) return { code };
-      const canManageCredits = await getPermissions({
-        wsId: workspaceId.data,
-        user: { id: viewer.userId, email: null },
-      })
-        .then(
-          (permissions) =>
-            permissions?.containsPermission('manage_subscription') === true
-        )
-        .catch(() => false);
-      if (!canManageCredits) return { code };
-      return {
-        code,
-        viewerCanManageCredits: true,
-        billingPath: `/${workspaceId.data}/billing`,
-      };
-    }
+    const hostSetting =
+      code === Code.OwnerMustEnable || code === Code.TermsRequired;
+    const workspaceId = z
+      .uuid()
+      .safeParse(
+        hostSetting
+          ? viewer?.workspaceId
+          : (viewer?.payerWorkspaceId ?? viewer?.workspaceId)
+      );
     const meetingId = z.uuid().safeParse(viewer?.meetingId);
     const viewerIsOwner = Boolean(
       viewer &&
@@ -183,15 +188,71 @@ export async function meetAiRefusal(input: {
       (await readMiraWorkspaceOwnerId(workspaceId.data).catch(() => null)) ===
         viewer.userId
     );
-    return viewerIsOwner && meetingId.success
-      ? {
-          code,
-          viewerIsOwner: true,
-          enablePath: `/r/${encodeRoomCode(meetingId.data)}?settingsTab=mira`,
-        }
-      : { code, viewerIsOwner: false };
+    if (code === Code.ProviderNotConfigured || code === Code.ProviderKeyInvalid)
+      return workspaceId.success && viewerIsOwner
+        ? {
+            code,
+            viewerIsOwner: true,
+            enablePath: `https://tuturuuu.com/${workspaceId.data}?settingsDialog=open&settingsTab=ai_provider_keys`,
+            fix: 'add_workspace_key',
+          }
+        : { code, viewerIsOwner: false, fix: 'contact_admin' };
+
+    const owner =
+      viewerIsOwner && meetingId.success
+        ? {
+            viewerIsOwner: true as const,
+            enablePath: `/r/${encodeRoomCode(meetingId.data)}?settingsTab=mira`,
+          }
+        : { viewerIsOwner: false as const };
+    if (code === Code.OwnerMustEnable || code === Code.TermsRequired)
+      return { code, ...owner };
+
+    const canManage =
+      viewer &&
+      workspaceId.success &&
+      (await Promise.resolve()
+        .then(() =>
+          getPermissions({
+            wsId: workspaceId.data,
+            user: { id: viewer.userId, email: null },
+          })
+        )
+        .then(
+          (permissions) =>
+            permissions?.containsPermission('manage_subscription') === true
+        )
+        .catch(() => false));
+    const billing =
+      workspaceId.success && canManage
+        ? {
+            viewerCanManageCredits: true as const,
+            billingPath: `/${workspaceId.data}/billing`,
+          }
+        : {};
+    if (code === Code.OutOfCredits)
+      return { code, ...billing, fix: canManage ? 'top_up' : 'contact_admin' };
+    return {
+      code,
+      ...billing,
+      ...owner,
+      fix: code === Code.ModelNotOnPlan ? 'pick_model' : 'retry',
+    };
   }
+
+  const fix =
+    code === Code.CreditSourceRevoked
+      ? { fix: 'switch_credit_source' as const }
+      : code === Code.ModelUnavailable
+        ? {
+            fix: input.providerTemporary
+              ? ('retry' as const)
+              : ('pick_model' as const),
+          }
+        : code === Code.TemporaryErrorRetry || code === Code.RateLimited
+          ? { fix: 'retry' as const }
+          : {};
   return input.terminalReceipt || input.code === 'MIRA_PRIVATE_REQUEST_FAILED'
-    ? { code, retryWithNewRequestId: true }
-    : { code };
+    ? { code, ...fix, retryWithNewRequestId: true }
+    : { code, ...fix };
 }

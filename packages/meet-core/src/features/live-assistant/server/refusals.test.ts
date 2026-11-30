@@ -28,7 +28,7 @@ beforeEach(() => {
 it.each([Code.OwnerMustEnable, Code.TermsRequired, Code.ModelNotOnPlan])(
   'returns a safe owner link for %s',
   async (code) => {
-    expect(await meetAiRefusal({ status: 403, code, viewer })).toEqual({
+    expect(await meetAiRefusal({ status: 403, code, viewer })).toMatchObject({
       code,
       viewerIsOwner: true,
       enablePath: expect.stringMatching(/^\/r\/[a-z0-9-]+\?settingsTab=mira$/i),
@@ -39,7 +39,7 @@ it.each([Code.OwnerMustEnable, Code.TermsRequired, Code.ModelNotOnPlan])(
         code,
         viewer: { ...viewer, userId: 'attendee' },
       })
-    ).toEqual({
+    ).toMatchObject({
       code,
       viewerIsOwner: false,
     });
@@ -62,6 +62,7 @@ it('returns the host billing path with a verified subscription permission', asyn
     code: Code.OutOfCredits,
     viewerCanManageCredits: true,
     billingPath: `/${viewer.workspaceId}/billing`,
+    fix: 'top_up',
   });
   expect(permissions).toHaveBeenCalledWith({
     wsId: viewer.workspaceId,
@@ -82,7 +83,7 @@ it('omits billing capabilities for a host without permission or with a failed lo
         code: 'MIRA_CREDITS_UNAVAILABLE',
         viewer: recipient,
       })
-    ).toEqual({ code: Code.OutOfCredits });
+    ).toEqual({ code: Code.OutOfCredits, fix: 'contact_admin' });
   }
 });
 
@@ -101,7 +102,7 @@ it.each([
   ['MIRA_PRIVATE_MODEL_UNAVAILABLE', 503, Code.ModelUnavailable],
 ])('publishes the stable refusal for %s', async (code, status, expected) => {
   expect(canDescribeMeetAiRefusal(code)).toBe(true);
-  expect(await meetAiRefusal({ code, status, viewer })).toEqual({
+  expect(await meetAiRefusal({ code, status, viewer })).toMatchObject({
     code: expected,
   });
 });
@@ -111,12 +112,14 @@ it('permits a new ID only once the previous receipt is terminal', async () => {
     await meetAiRefusal({ status: 422, code: 'MIRA_PRIVATE_REQUEST_FAILED' })
   ).toEqual({
     code: Code.TemporaryErrorRetry,
+    fix: 'retry',
     retryWithNewRequestId: true,
   });
   expect(
     await meetAiRefusal({ status: 503, code: 'MIRA_PRIVATE_PROVIDER_FAILED' })
   ).toEqual({
     code: Code.TemporaryErrorRetry,
+    fix: 'retry',
   });
   expect(
     await meetAiRefusal({
@@ -124,5 +127,74 @@ it('permits a new ID only once the previous receipt is terminal', async () => {
       code: 'MIRA_PRIVATE_PROVIDER_FAILED',
       terminalReceipt: true,
     })
-  ).toEqual({ code: Code.TemporaryErrorRetry, retryWithNewRequestId: true });
+  ).toEqual({
+    code: Code.TemporaryErrorRetry,
+    fix: 'retry',
+    retryWithNewRequestId: true,
+  });
+});
+
+it.each([Code.DailyCreditLimit, Code.ModelNotOnPlan])(
+  '%s keeps the payer billing capability and the owner action separately',
+  async (code) => {
+    permissions.mockResolvedValue({ containsPermission: () => true });
+    const payerWorkspaceId = '74c21735-8150-46c3-aaf8-e56ebb14dcee';
+    await expect(
+      meetAiRefusal({
+        status: 402,
+        code,
+        viewer: { ...viewer, payerWorkspaceId },
+      })
+    ).resolves.toMatchObject({
+      code,
+      viewerIsOwner: true,
+      viewerCanManageCredits: true,
+      billingPath: `/${payerWorkspaceId}/billing`,
+      fix: code === Code.ModelNotOnPlan ? 'pick_model' : 'retry',
+    });
+    permissions.mockRejectedValue(new Error('unavailable'));
+    const neutral = await meetAiRefusal({
+      status: 402,
+      code,
+      viewer: { ...viewer, userId: 'attendee', payerWorkspaceId },
+    });
+    expect(neutral).toMatchObject({ viewerIsOwner: false });
+    expect(neutral).not.toHaveProperty('billingPath');
+    expect(neutral).not.toHaveProperty('enablePath');
+  }
+);
+
+it.each([Code.ProviderNotConfigured, Code.ProviderKeyInvalid])(
+  '%s sends the payer settings link only to its owner',
+  async (code) => {
+    const input = { status: 503, code };
+    await expect(meetAiRefusal({ ...input, viewer })).resolves.toEqual({
+      code,
+      fix: 'add_workspace_key',
+      viewerIsOwner: true,
+      enablePath: `https://tuturuuu.com/${viewer.workspaceId}?settingsDialog=open&settingsTab=ai_provider_keys`,
+    });
+    await expect(
+      meetAiRefusal({ ...input, viewer: { ...viewer, userId: 'attendee' } })
+    ).resolves.toEqual({ code, fix: 'contact_admin', viewerIsOwner: false });
+  }
+);
+
+it('suggests switching credit sources on a revoked payer', async () => {
+  await expect(
+    meetAiRefusal({ status: 403, code: Code.CreditSourceRevoked })
+  ).resolves.toEqual({
+    code: Code.CreditSourceRevoked,
+    fix: 'switch_credit_source',
+  });
+});
+
+it('suggests retry for a temporary model provider outage', async () => {
+  await expect(
+    meetAiRefusal({
+      status: 503,
+      code: Code.ModelUnavailable,
+      providerTemporary: true,
+    })
+  ).resolves.toEqual({ code: Code.ModelUnavailable, fix: 'retry' });
 });

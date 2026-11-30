@@ -38,6 +38,8 @@ const HOST_REFUSAL_CODES = [
   'output_limit',
   'model_unavailable',
   'model_not_on_plan',
+  'credit_source_revoked',
+  ...MEET_AI_PROVIDER_REFUSAL_CODES,
 ] as const satisfies readonly HostMeetAiRefusalCode[];
 
 type MissingHostCode = Exclude<
@@ -60,7 +62,6 @@ export const MEET_AI_REFUSAL_CODES: readonly MeetAiRefusalCode[] &
   ([MissingHostCode] extends [never] ? unknown : never) = [
   ...HOST_REFUSAL_CODES,
   ...MEET_AI_ATTENDEE_REFUSAL_CODES,
-  ...MEET_AI_PROVIDER_REFUSAL_CODES,
 ];
 
 /**

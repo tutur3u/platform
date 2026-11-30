@@ -4375,6 +4375,7 @@
       "consent_required": "Bật Mira cho bạn trong cuộc họp này để tiếp tục.",
       "content_filtered": "Mira không thể trả lời vì bộ lọc an toàn. Hãy thử một câu hỏi khác.",
       "copy_link": "Sao chép liên kết",
+      "credit_source_revoked": "Hãy nhờ người chủ trì chọn một nguồn tín dụng AI khả dụng.",
       "daily_credit_limit_manager": "Đã đạt giới hạn credit AI hằng ngày. Nạp thêm, hoặc chờ đến khi hạn mức được đặt lại vào ngày mai.",
       "daily_credit_limit_member": "Giới hạn credit AI hằng ngày của người chủ trì cuộc họp đã hết. Hạn mức sẽ được đặt lại vào ngày mai.",
       "enable": "Bật Mira",

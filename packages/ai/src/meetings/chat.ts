@@ -18,7 +18,7 @@ export async function answerMeetChat(
   model: MeetChatModel,
   context: MeetAssistantContext,
   options: {
-    provider?: { apiKey?: string; fetch?: typeof fetch };
+    provider?: { apiKey?: string; fetch?: typeof fetch; signal?: AbortSignal };
     scenarioInstructions?: string;
     allowSearch?: boolean;
     workspaceTools?: ToolSet;
@@ -81,7 +81,10 @@ export async function answerMeetChat(
             apiKey,
             fetch: options.provider?.fetch,
           })(model.providerModelId);
-          const signal = AbortSignal.timeout(45000);
+          const timeout = AbortSignal.timeout(45000);
+          const signal = options.provider?.signal
+            ? AbortSignal.any([timeout, options.provider.signal])
+            : timeout;
           const stepBudget = options.jsonOnly
             ? maxOutputTokens
             : Math.max(1, Math.floor(maxOutputTokens / 4));
@@ -122,6 +125,7 @@ export async function answerMeetChat(
             toolApproval: ({ toolCall }) =>
               workspaceTools[toolCall.toolName] ? 'user-approval' : undefined,
             prepareStep: ({ stepNumber }) => {
+              signal.throwIfAborted();
               if (options.jsonOnly) return { toolChoice: 'none' as const };
               const selected = selection.active();
               if (stepNumber >= 2)
@@ -171,6 +175,7 @@ export async function answerMeetChat(
                   ].join(' '),
             messages: initialMessages,
           });
+          signal.throwIfAborted();
           const sources = [...search.sources, ...result.sources]
             .filter((source) => source.sourceType === 'url')
             .filter((source) => {

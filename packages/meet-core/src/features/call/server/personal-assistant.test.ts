@@ -24,8 +24,22 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
   recordAiStudioRunStep: f.step,
   calculateAiStudioUsageCost: f.price,
 }));
-vi.mock('../../meeting-ai/server/provider-transport', () => ({
-  meetingProviderTransport: async () => ({}),
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async () => ({
+    broker: null,
+    environmentKey: () => 'fixture',
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
+  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
+    workspaceId: meeting.ws_id,
+    models: {},
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-model-choice', () => ({
+  meetAiModelCandidates: async () => [
+    { id: 'google/test', providerModelId: 'gemini-3.1-flash-lite' },
+  ],
 }));
 vi.mock('./room-service', () => ({
   personalWorkspace: vi.fn(() => {
@@ -99,18 +113,22 @@ it('charges the host workspace through AI Hub and never publishes private contex
   expect(f.service).not.toHaveBeenCalled();
   expect(f.answer.mock.calls[0]?.at(-1)).toEqual({
     audience: 'private',
-    provider: {},
+    provider: {
+      apiKey: 'fixture',
+      fetch: expect.any(Function),
+      signal: expect.any(AbortSignal),
+    },
     allowSearch: true,
   });
   expect(f.begin).toHaveBeenCalledWith(
     expect.objectContaining({
       actorId: 'requester',
       workspaceId: meeting.ws_id,
-      metadata: {
+      metadata: expect.objectContaining({
         app: 'meet',
         source: 'meet_mira_personal',
         meetingId: meeting.id,
-      },
+      }),
       rejectExisting: true,
     })
   );
@@ -176,8 +194,8 @@ it('reserves a bounded search budget but settles only actual query usage', async
 it('releases the reservation on provider failure without inventing usage', async () => {
   f.answer.mockRejectedValueOnce(new Error('provider unavailable'));
   await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
-    status: 502,
-    code: 'MIRA_PRIVATE_PROVIDER_FAILED',
+    status: 503,
+    code: 'model_unavailable',
   });
   expect(f.settle).toHaveBeenCalledWith(
     expect.objectContaining({ status: 'failed', actualCredits: 0 })
@@ -208,7 +226,7 @@ it('captures the reserved hold once for unknown usage and withholds the output',
     code: 'MIRA_PRIVATE_BILLING_FAILED',
     aiBillingSettled: true,
   });
-  const billingRequestId = `meet-private:${meeting.id}:${requester.userId}:${requestId}`;
+  const billingRequestId = `meet-private:${meeting.id}:${requester.userId}:${requestId}:attempt-0`;
   expect(f.begin).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       requestId: billingRequestId,
@@ -286,7 +304,7 @@ it('attributes Parley runs and disables public search regardless of available cr
   f.app = 'parley';
   await answerPersonalMeetChat(requester, input);
   expect(f.answer.mock.calls[0]?.at(-1).allowSearch).toBe(false);
-  expect(f.begin.mock.calls[0]![0].metadata).toEqual({
+  expect(f.begin.mock.calls[0]![0].metadata).toMatchObject({
     app: 'parley',
     source: 'parley_mira_personal',
     meetingId: meeting.id,
@@ -361,7 +379,7 @@ it('reports provider throttling and settles the hold without claiming usage', as
   );
   await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
     status: 429,
-    code: 'MIRA_PRIVATE_RATE_LIMITED',
+    code: 'rate_limited',
   });
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ actualCredits: 0, status: 'failed' })
@@ -376,7 +394,7 @@ it('reports insufficient reservation credits without calling the provider', asyn
     })
   );
   await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
-    status: 403,
+    status: 402,
     code: 'MIRA_CREDITS_UNAVAILABLE',
   });
   expect(f.answer).not.toHaveBeenCalled();
@@ -398,7 +416,8 @@ it('holds the original receipt when finalization staging fails before any settle
       status: 'succeeded',
       actualCredits: 30,
     }),
-    'Private reply'
+    'Private reply',
+    expect.objectContaining({ index: 0, payerWorkspaceId: meeting.ws_id })
   );
   expect(f.settle).not.toHaveBeenCalled();
   expect(f.step).not.toHaveBeenCalled();

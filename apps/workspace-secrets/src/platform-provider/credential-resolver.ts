@@ -33,6 +33,13 @@ type ResolverDependencies = {
   loadKey(version: number): PlatformCredentialKey;
   readLegacy(slot: ProviderSlot): unknown;
   now?: () => number;
+  /**
+   * How long one authoritative claim authorizes cached plaintext for later
+   * dispatches in this isolate. Zero claims on every dispatch. A rotate or
+   * disable reaches every isolate within this window, and at once in the
+   * isolate that ran it (`invalidate`).
+   */
+  authorizationWindowMs?: number;
 };
 
 type CacheEntry = {
@@ -40,6 +47,7 @@ type CacheEntry = {
   epoch: number;
   plaintext: Uint8Array;
   expiresAt: number;
+  authorizedAt: number;
 };
 
 const cacheLifetimeMs = 30_000;
@@ -96,6 +104,10 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
     { identity: string; result: Promise<CacheEntry> }
   >();
   const now = deps.now ?? Date.now;
+  const authorizationWindowMs = Math.min(
+    Math.max(deps.authorizationWindowMs ?? 0, 0),
+    cacheLifetimeMs
+  );
 
   function evict(key: string, entry: CacheEntry | undefined) {
     if (!entry || entries.get(key) !== entry) return;
@@ -143,6 +155,7 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
         epoch: claim.epoch,
         plaintext,
         expiresAt: now() + cacheLifetimeMs,
+        authorizedAt: now(),
       };
     } catch {
       throw new PlatformCredentialUnavailable();
@@ -152,9 +165,16 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
   }
 
   return {
+    /** Drops this isolate's cached credential and authorization for a slot. */
+    invalidate(slot: ProviderSlot) {
+      const cacheKey = `${slot.environment}:${slot.provider}`;
+      loading.delete(cacheKey);
+      evict(cacheKey, entries.get(cacheKey));
+    },
     /**
-     * The operation stays inside the broker. A fresh claim authorizes each use
-     * before cached plaintext can participate in provider dispatch.
+     * The operation stays inside the broker. An authoritative claim no older
+     * than the authorization window authorizes each use before cached
+     * plaintext can participate in provider dispatch.
      */
     async run<T>(
       slot: ProviderSlot,
@@ -164,6 +184,14 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
       const previous = entries.get(cacheKey);
       if (previous && previous.expiresAt <= now()) evict(cacheKey, previous);
       const cached = entries.get(cacheKey);
+      if (
+        cached &&
+        authorizationWindowMs > 0 &&
+        now() - cached.authorizedAt < authorizationWindowMs &&
+        cached.epoch === latestEpochs.get(cacheKey)
+      ) {
+        return operation(parseEntry(cacheKey, cached, slot.provider));
+      }
       let claim = await readClaim(slot, cached?.epoch);
       if (claim.state === 'stale') {
         latestEpochs.set(
@@ -199,6 +227,7 @@ export function createPlatformCredentialResolver(deps: ResolverDependencies) {
       const identity = claimIdentity(claim);
       const current = entries.get(cacheKey);
       if (current?.identity === identity && current.expiresAt > now()) {
+        current.authorizedAt = now();
         return operation(parseEntry(cacheKey, current, slot.provider));
       }
       evict(cacheKey, current);

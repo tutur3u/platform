@@ -29,6 +29,11 @@ const production = defineConfig({
         service: 'tuturuuu-meet',
       },
       {
+        binding: 'AI_PROVIDER_BROKER',
+        service: 'tuturuuu-workspace-secrets',
+        entrypoint: 'MeetSecrets',
+      },
+      {
         // Meet AI usage limiter, reached over RPC with no public endpoint or
         // shared secret. Unbound or unreachable, the limiter fails closed.
         binding: 'ABUSE_GUARD',

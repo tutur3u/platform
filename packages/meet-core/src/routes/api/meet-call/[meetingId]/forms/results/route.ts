@@ -70,14 +70,19 @@ export async function GET(request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
-  return meetFormsRoute(request, meetingId, async (access) => {
-    const { launchId, locale } = parseQuery(request, summaryQuery);
-    const requestId = requestIdSchema.parse(
-      request.headers.get('Idempotency-Key')
-    );
-    // The summary sends aggregated answers to Gemini.
-    await requireMeetAiDataConsent(request, access.user.id);
-    const results = await authorizedResults(access, launchId);
-    return summarizeFormsResults(access, results, locale, requestId);
-  });
+  return meetFormsRoute(
+    request,
+    meetingId,
+    async (access) => {
+      const { launchId, locale } = parseQuery(request, summaryQuery);
+      const requestId = requestIdSchema.parse(
+        request.headers.get('Idempotency-Key')
+      );
+      // The summary sends aggregated answers to Gemini.
+      await requireMeetAiDataConsent(request, access.user.id);
+      const results = await authorizedResults(access, launchId);
+      return summarizeFormsResults(access, results, locale, requestId);
+    },
+    { aiRefusals: true }
+  );
 }

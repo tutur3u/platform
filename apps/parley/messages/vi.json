@@ -6192,6 +6192,7 @@
       "provider_key_owner": "Khóa AI của không gian làm việc này cần được kiểm tra.",
       "provider_key_member": "Khóa AI của không gian làm việc này cần được kiểm tra. Hãy nhờ chủ sở hữu không gian làm việc cập nhật.",
       "fix_provider_key": "Sửa khóa AI",
+      "credit_source_revoked": "Hãy nhờ người chủ trì chọn một nguồn tín dụng AI khả dụng.",
       "daily_credit_limit_manager": "Đã đạt giới hạn credit AI hằng ngày. Nạp thêm, hoặc chờ đến khi hạn mức được đặt lại vào ngày mai.",
       "daily_credit_limit_member": "Giới hạn credit AI hằng ngày của người chủ trì cuộc họp đã hết. Hạn mức sẽ được đặt lại vào ngày mai.",
       "model_not_on_plan_owner": "Mô hình AI đã chọn không có trong gói của không gian làm việc này.",

@@ -1,3 +1,8 @@
+import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
+import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
+import { executeMeetAiCandidates } from '../../live-assistant/server/meet-ai-routing';
+import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
+import { runMeetChatAttempt } from './meet-chat-attempt';
 import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import {
@@ -8,8 +13,6 @@ import {
 import { roomMiraProviderFetch } from '../../live-assistant/server/room-mira-provider-fetch';
 import 'server-only';
 import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
-import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
-import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
   answerMeetChat,
   type MeetAssistantMessage,
@@ -23,7 +26,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
-import { billMeetChat, withObservedUsage } from './chat-billing';
+import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import {
   callRoomService,
@@ -128,7 +131,10 @@ export async function generateMeetAssistant(
       'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE'
     );
   await requireRoomMiraFence(access);
-  const wsId = room.billingWorkspaceId;
+  const payer = roomBilling
+    ? { workspaceId: roomBilling.workspaceId, models: {}, revalidate: undefined }
+    : await resolveRoomAiPayer(access.meeting);
+  const wsId = payer.workspaceId;
   const existing = input.resume
     ? await callRoomService<PrivateAssistantReview>(access, {
         action: 'ai.review.get',
@@ -136,7 +142,7 @@ export async function generateMeetAssistant(
       })
     : undefined;
   const db = await createAdminClient({ noCookie: true });
-  // Only the interactive assistant can access a requester-selected workspace.
+  // Attendee generation never opens a requester's workspace or tools.
   const workspaceId = input.attendee
     ? wsId
     : (existing?.workspaceId ??
@@ -164,31 +170,6 @@ export async function generateMeetAssistant(
       user: access.user,
     });
   }
-  const model = await getMeetChatModel(wsId);
-  const allowance = await checkAiCredits(wsId, model.id, 'chat', {
-    userId: billingActorId,
-    estimatedInputTokens: existing
-      ? Math.ceil(existing.continuation.length / 2) + 24000
-      : 36000,
-  });
-  if (!allowance.allowed)
-    throw new MeetCallAccessError(
-      403,
-      'AI credits unavailable for the hosting workspace',
-      'MIRA_CREDITS_UNAVAILABLE'
-    );
-  const cap = await capMaxOutputTokensByCredits(
-    db,
-    model.id,
-    Math.min(allowance.maxOutputTokens ?? 2048, 2048),
-    allowance.remainingCredits
-  );
-  if (!cap)
-    throw new MeetCallAccessError(
-      402,
-      'AI credits exhausted',
-      'MIRA_CREDITS_UNAVAILABLE'
-    );
   let context: RoomContext;
   let messages: MeetAssistantMessage[] | undefined;
   if (input.resume) {
@@ -234,6 +215,12 @@ export async function generateMeetAssistant(
     });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
+  let deliveryNotice:
+    | Pick<
+        Awaited<ReturnType<typeof executeMeetAiCandidates>>,
+        'notices' | 'providerWarning'
+      >
+    | undefined;
   try {
     const scenarioInstructions = input.attendee
       ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
@@ -246,85 +233,107 @@ export async function generateMeetAssistant(
           (scenarioInstructions?.length ?? 0) +
           6000) +
       8192;
-    const answer = await billMeetChat(
+    const candidates =
+      MEETING_APP === 'meet'
+        ? await meetAiModelCandidates(payer, 'chat', inputBudget)
+        : [await getMeetChatModel(wsId)];
+    const { result: answer, ...routingNotice } = await executeMeetAiCandidates(
+      candidates,
       {
-        userId: billingActorId,
+        feature: 'meet_room_chat',
         workspaceId: wsId,
-        model,
-        maxOutputTokens: cap,
-        inputBudget,
-        remainingCredits: allowance.remainingCredits,
-        requestId: roomBilling
-          ? roomBillingRequestId(roomBilling)
-          : `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
-        ...(roomBilling
-          ? {
-              roomBilling,
-              finalizeChat: (charge) =>
-                finalizeRoomChatBilling(roomBilling, charge),
-            }
-          : {}),
+        userId: billingActorId,
         meetingId: access.meeting.id,
-        allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
+        requestId: `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
+        environmentKey: room.apiKey,
+        revalidatePayer: payer.revalidate,
+        // A review can have applied a tool action. An attendee turn has one durable billing run.
+        maxCandidates: input.resume || roomBilling ? 1 : 2,
       },
-      async (allowSearch, providerBilling) => {
-        // Every provider request, including later steps and web search,
-        // re-verifies the fence and this request's source consent first.
-        const provider = roomMiraProviderFetch(
-          access,
-          input.messageId,
-          model,
-          undefined,
-          providerBilling
-        );
-        costUsd = null;
-        const generated = await answerMeetChat(
-          context.chat,
-          cap,
-          context.prompt,
-          model,
+      ({ model, credential, requestId }) =>
+        runMeetChatAttempt(
           {
-            ...context.meetingContext,
-            title: access.meeting.name ?? 'Untitled meeting',
-            timezone: existing?.timezone ?? input.timezone,
+            userId: billingActorId,
+            workspaceId: wsId,
+            model,
+            credential,
+            inputBudget,
+            requestId: roomBilling ? roomBillingRequestId(roomBilling) : requestId,
+            ...(roomBilling
+              ? {
+                  roomBilling,
+                  finalizeChat: (charge) => finalizeRoomChatBilling(roomBilling, charge),
+                }
+              : {}),
+            meetingId: access.meeting.id,
+            allowSearch: !input.attendee && !messages && MEETING_APP !== 'parley',
           },
-          {
-            messages,
-            // A resumed review keeps its saved chat and question, so the
-            // rule matches the replyLanguage already in its saved messages.
-            replyLanguage: meetReplyLanguage(
+          async (cap, allowSearch, providerBilling) => {
+            const provider = roomMiraProviderFetch(
+              access,
+              input.messageId,
+              model,
+              credential.providerOptions.fetch,
+              providerBilling
+            );
+            costUsd = null;
+            const generated = await answerMeetChat(
               context.chat,
+              cap,
               context.prompt,
-              input.locale
-            ),
-            allowSearch,
-            ...(input.attendee ? { audience: 'attendee' as const } : {}),
-            provider: { apiKey: room.apiKey, fetch: provider.fetch },
-            scenarioInstructions,
-            workspaceTools: input.attendee
-              ? undefined
-              : createMeetWorkspaceTools(
-                  {
-                    userId: access.user.id,
-                    wsId: workspaceId,
-                    creditWsId: wsId,
-                    supabase: db,
-                    timezone: existing?.timezone ?? input.timezone,
-                  },
-                  permissions?.withoutPermission ?? (() => true)
+              model,
+              {
+                ...context.meetingContext,
+                title: access.meeting.name ?? 'Untitled meeting',
+                timezone: existing?.timezone ?? input.timezone,
+              },
+              {
+                messages,
+                replyLanguage: meetReplyLanguage(
+                  context.chat,
+                  context.prompt,
+                  input.locale
                 ),
+                allowSearch,
+                ...(input.attendee ? { audience: 'attendee' as const } : {}),
+                provider: {
+                  ...credential.providerOptions,
+                  fetch: provider.fetch,
+                  signal: provider.signal,
+                },
+                scenarioInstructions,
+                workspaceTools: input.attendee
+                  ? undefined
+                  : createMeetWorkspaceTools(
+                      {
+                        userId: access.user.id,
+                        wsId: workspaceId,
+                        creditWsId: wsId,
+                        supabase: db,
+                        timezone: existing?.timezone ?? input.timezone,
+                      },
+                      permissions?.withoutPermission ?? (() => true)
+                    ),
+              }
+            ).catch((error: unknown) => {
+              const observed = provider.observed();
+              costUsd = observed ? observed.costUsd : 0;
+              throw withObservedUsage(
+                provider.withdrawn() ??
+                  meetProviderFailure(
+                    error,
+                    !observed,
+                    provider.dispatchUncertain()
+                  ),
+                observed
+              );
+            });
+            costUsd = generated.costUsd;
+            return generated;
           }
-        ).catch((error: unknown) => {
-          // Both settlements carry the usage of answers already received:
-          // the room cost (null when unpriced) and AI Studio credits.
-          const observed = provider.observed();
-          costUsd = observed ? observed.costUsd : 0;
-          throw withObservedUsage(provider.withdrawn() ?? error, observed);
-        });
-        costUsd = generated.costUsd;
-        return generated;
-      }
+        )
     );
+    deliveryNotice = routingNotice;
     costUsd = answer.costUsd;
     if (!answer.text.trim() && !answer.approvals?.length)
       throw new MeetCallAccessError(
@@ -359,6 +368,7 @@ export async function generateMeetAssistant(
         await callRoomService(access, settlement);
         return {
           ok: true,
+          ...deliveryNotice,
           ...(answer.privateResult ? { reviewId: input.messageId } : {}),
         };
       } catch (error) {
@@ -379,6 +389,7 @@ export async function generateMeetAssistant(
         await callRoomService(access, settlement);
         return {
           ok: true,
+          ...deliveryNotice,
           ...(settlement.action === 'ai.review.save'
             ? { reviewId: input.messageId }
             : {}),

@@ -1,3 +1,9 @@
+import type { AiCredential } from '@tuturuuu/ai/routing';
+import {
+  measureByokMeetAi,
+  meetAiCredentialMetadata,
+} from '../../live-assistant/server/meet-ai-byok-ledger';
+import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
 import 'server-only';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
@@ -23,6 +29,16 @@ type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
 export type FinalizeMeetChat = (
   settlement: SettleAiStudioRunInput,
   answer?: string
+) => Promise<MeetChatLedgerOutcome>;
+export type PrivateMeetChatAttempt = {
+  index: 0 | 1;
+  payerWorkspaceId: string;
+  canFallback?: true;
+};
+export type FinalizePrivateMeetChat = (
+  settlement: SettleAiStudioRunInput,
+  answer?: string,
+  attempt?: PrivateMeetChatAttempt
 ) => Promise<MeetChatLedgerOutcome>;
 /** Usage measured from provider responses received before a failure. */
 export type ObservedMeetUsage = Pick<
@@ -60,6 +76,9 @@ export async function billMeetChat(
     privateChat?: true;
     finalizeChat?: FinalizeMeetChat;
     roomBilling?: RoomBillingKey;
+    finalizePrivateChat?: FinalizePrivateMeetChat;
+    credential?: AiCredential;
+    candidate?: { index: 0 | 1; hasNext: boolean };
     allowSearch: boolean;
   },
   generate: (
@@ -67,6 +86,31 @@ export async function billMeetChat(
     providerBilling?: RoomChatProviderBilling
   ) => Promise<Answer>
 ): Promise<Answer> {
+  const metadata = {
+    ...meetAiCredentialMetadata(input.credential),
+    app: MEETING_APP,
+    source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
+    ...(input.meetingId ? { meetingId: input.meetingId } : {}),
+  };
+  if (input.credential?.billing === 'byok') {
+    if (input.finalizePrivateChat)
+      throw new MeetCallAccessError(
+        503,
+        'Private Mira requires a metered provider'
+      );
+    return measureByokMeetAi(
+      {
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+        feature: 'chat',
+        modelId: input.model.id,
+        requestId: input.requestId,
+        metadata,
+      },
+      () => generate(input.allowSearch),
+      ({ usage }) => (usage.available ? usage : undefined)
+    );
+  }
   const base = await calculateAiStudioUsageCost({
     workspaceId: input.workspaceId,
     modelId: input.model.id,
@@ -90,11 +134,6 @@ export async function billMeetChat(
       allowSearch = true;
     }
   }
-  const metadata = {
-    app: MEETING_APP,
-    source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
-    ...(input.meetingId ? { meetingId: input.meetingId } : {}),
-  };
   const run = await beginAiStudioRun({
     actorId: input.userId,
     workspaceId: input.workspaceId,
@@ -148,18 +187,23 @@ export async function billMeetChat(
     // partial usage is priced when possible. An unpriced provider response
     // is bounded by the hold, while a refusal before output releases it.
     const usage = observed?.usage;
-    const measured =
-      success?.priced ??
-      (usage?.available === true
-        ? await Promise.resolve()
-            .then(() => price(usage, observed!.searchCount))
-            .catch(() => undefined)
-        : undefined);
-    const providerDispatched =
-      tracking?.metadata().provider_dispatched === true;
+    const attemptFailure =
+      failure instanceof MeetAiProviderAttemptError ? failure : undefined;
+    const mayHaveIncurredCost =
+      observed !== undefined ||
+      tracking?.metadata().provider_dispatched === true ||
+      attemptFailure?.dispatchedWithoutOutput === false;
+    const measured = attemptFailure?.dispatchUncertain
+      ? undefined
+      : (success?.priced ??
+        (usage?.available === true
+          ? await Promise.resolve()
+              .then(() => price(usage, observed!.searchCount))
+              .catch(() => undefined)
+          : undefined));
     const actualCredits = measured
       ? Math.min(measured.billedCredits, held)
-      : observed || providerDispatched
+      : mayHaveIncurredCost
         ? held
         : 0;
     settlement = {
@@ -180,7 +224,7 @@ export async function billMeetChat(
         ...(tracking?.metadata() ?? metadata),
         usage_source: success
           ? 'provider'
-          : !observed && !providerDispatched
+          : !mayHaveIncurredCost
             ? 'unavailable'
             : measured
               ? 'observed_partial'
@@ -191,11 +235,25 @@ export async function billMeetChat(
     if (tracking?.dispatchUnconfirmed()) {
       // Leave ambiguous checkpoint writes for the ledger's expiry decision.
       settlementPending = true;
-    } else if (input.finalizeChat) {
-      const finalized = await input
-        .finalizeChat(settlement, success?.answer.text)
+    } else if (input.finalizePrivateChat || input.finalizeChat) {
+      const safeFallback =
+        input.candidate?.hasNext &&
+        failure instanceof MeetAiProviderAttemptError &&
+        failure.dispatchedWithoutOutput &&
+        failure.failure !== 'fatal' &&
+        !observed &&
+        actualCredits === 0;
+      const attempt = input.candidate
+        ? {
+            index: input.candidate.index,
+            payerWorkspaceId: input.workspaceId,
+            ...(safeFallback ? { canFallback: true as const } : {}),
+          }
+        : undefined;
+      const finalize = input.finalizePrivateChat ?? input.finalizeChat;
+      const finalized = await finalize?.(settlement, success?.answer.text, attempt)
         .catch(() => 'pending' as const);
-      settlementPending = finalized === 'pending';
+      settlementPending = !finalized || finalized === 'pending';
       if (success && finalized === 'failed') {
         success = undefined;
         failure = new MeetCallAccessError(
@@ -234,6 +292,12 @@ export async function billMeetChat(
         : 'MIRA_PRIVATE_SETTLEMENT_PENDING'
     );
 
+  if (!success && failure instanceof MeetAiProviderAttemptError) {
+    failure.settlementConfirmed = true;
+    if (!observed && settlement.actualCredits === 0)
+      failure.zeroSettlementConfirmed = true;
+    throw failure;
+  }
   if (!success) {
     if (!(failure instanceof MeetCallAccessError) && !input.privateChat)
       throw failure;

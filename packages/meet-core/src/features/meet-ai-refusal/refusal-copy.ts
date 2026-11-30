@@ -19,6 +19,7 @@ export type RefusalMessageKey =
   | 'content_filtered'
   | 'output_limit'
   | 'model_unavailable'
+  | 'credit_source_revoked'
   | 'room_budget_reached'
   | 'mira_attendee_absent'
   | 'mira_attendee_muted'

@@ -9,8 +9,8 @@ import 'server-only';
 import type { MeetAiNotes } from '@tuturuuu/internal-api';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { MeetAiError } from './access';
-import { generateBilledMeetArtifact } from './artifact-billing';
-import { admitMeetCredits } from './credit-admission';
+import { generateRoutedMeetNotes } from './routed-notes';
+import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { requireMeetTranscriptPayer } from './transcript-authority';
 import { readTranscriptRoster } from './transcript-roster';
 import { enforceMeetAiUsage } from './usage-limit';
@@ -28,6 +28,8 @@ export type MeetAiDraft = {
   /** Completed chunks the draft covers; null notes when none hold speech. */
   basedOnChunks: number;
   notes: MeetAiNotes | null;
+  notices?: string[];
+  providerWarning?: MeetAiRefusal;
 };
 
 function hasSpeech(chunk: Chunk) {
@@ -105,20 +107,14 @@ export async function draftMeetAiNotes(input: {
     workspaceId: input.wsId,
   });
   // The same entitlement and payer as the final notes.
-  const { billingWorkspaceId } = await requireMeetTranscriptPayer({
+  const { billing } = await requireMeetTranscriptPayer({
     userId: input.userId,
     wsId: input.wsId,
     meetingId,
   });
-  const admission = await admitMeetCredits(
-    input.userId,
-    meetingId,
-    billingWorkspaceId,
-    'notes'
-  );
-  let result: Awaited<ReturnType<typeof generateBilledMeetArtifact>>;
+  let result: Awaited<ReturnType<typeof generateRoutedMeetNotes>>;
   try {
-    result = await generateBilledMeetArtifact(
+    result = await generateRoutedMeetNotes(
       {
         transcript,
         meetingStartedAt: input.meetingStartedAt,
@@ -128,8 +124,9 @@ export async function draftMeetAiNotes(input: {
         userId: input.userId,
         meetingId,
         attemptId: `${sessionId}:draft:${chunks.length}`,
+        hostingWorkspaceId: input.wsId,
       },
-      admission
+      billing
     );
   } catch (cause) {
     // The same covered transcript already has a draft run.
@@ -149,6 +146,10 @@ export async function draftMeetAiNotes(input: {
   return {
     sessionId,
     basedOnChunks: chunks.length,
+    ...(result.notices ? { notices: result.notices } : {}),
+    ...(result.providerWarning
+      ? { providerWarning: result.providerWarning }
+      : {}),
     notes: {
       ...notes,
       incomplete: true,

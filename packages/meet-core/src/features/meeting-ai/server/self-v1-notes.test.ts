@@ -29,8 +29,8 @@ vi.mock('./transcript-authority', () => ({
   requireMeetTranscriptPayer: mocks.payer,
 }));
 vi.mock('./credit-admission', () => ({ admitMeetCredits: mocks.credits }));
-vi.mock('./artifact-billing', () => ({
-  generateBilledMeetArtifact: mocks.generate,
+vi.mock('./routed-notes', () => ({
+  generateRoutedMeetNotes: mocks.generate,
 }));
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: mocks.limiter }));
 
@@ -75,7 +75,7 @@ beforeEach(() => {
   ]);
   mocks.payer.mockImplementation(async () => {
     order.push('payer');
-    return { billingWorkspaceId: 'root' };
+    return { billing: { workspaceId: 'root', models: {} } };
   });
   mocks.credits.mockResolvedValue({});
   mocks.attempt.mockImplementation(async () => {

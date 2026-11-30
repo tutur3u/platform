@@ -550,6 +550,7 @@
     "./routes/api/meet-live/[meetingId]/review/route.ts": "./src/routes/api/meet-live/[meetingId]/review/route.ts",
     "./routes/api/meet-call/[meetingId]/token/route": "./src/routes/api/meet-call/[meetingId]/token/route.ts",
     "./routes/api/meet-call/[meetingId]/token/route.ts": "./src/routes/api/meet-call/[meetingId]/token/route.ts",
+    "./routes/api/meet-call/[meetingId]/ai-settings/route": "./src/routes/api/meet-call/[meetingId]/ai-settings/route.ts",
     "./routes/api/meet-call/[meetingId]/assistant/route": "./src/routes/api/meet-call/[meetingId]/assistant/route.ts",
     "./routes/api/meet-call/[meetingId]/assistant/route.ts": "./src/routes/api/meet-call/[meetingId]/assistant/route.ts",
     "./routes/api/meet-call/[meetingId]/assistant/personal/route": "./src/routes/api/meet-call/[meetingId]/assistant/personal/route.ts",

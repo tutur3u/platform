@@ -26,6 +26,7 @@ export const personalChatReceiptCommand = z.discriminatedUnion('action', [
     action: z.literal('personal.finish'),
     id: z.uuid(),
     text: z.string().max(16000).optional(),
+    notices: z.array(z.literal('model_fallback_used')).max(1).optional(),
   }),
 ]);
 type Command = z.infer<typeof personalChatReceiptCommand>;
@@ -47,6 +48,7 @@ type Receipt = {
   fingerprint: string;
   status: 'pending' | 'done' | 'failed';
   text?: string;
+  notices?: Array<'model_fallback_used'>;
   finalization?: PersonalChatFinalization;
 };
 export type PersonalChatReceipts = Record<string, Record<string, Receipt>>;
@@ -113,9 +115,17 @@ export function personalChatReceipt(
           },
           422
         );
-      if (existing.status === 'pending' && existing.finalization)
-        return result({ finalization: existing.finalization });
       if (existing.status === 'pending') {
+        const finalization = existing.finalization;
+        if (
+          finalization &&
+          !(
+            finalization.status === 'failed' &&
+            finalization.actualCredits === 0 &&
+            finalization.candidate?.canFallback
+          )
+        )
+          return result({ finalization });
         // Older snapshots have only the client-provided retry timestamp.
         // Give these records the full staging window from the first read.
         const claimedAt = existing.claimedAt ?? now;
@@ -127,10 +137,14 @@ export function personalChatReceipt(
             [input.id]: { ...existing, claimedAt, stagingClosed },
           };
         if (stagingClosed) return result({ settleUnstaged: true });
+        if (finalization) return result({ finalization });
       }
       return result(
         existing.status === 'done'
-          ? { text: existing.text }
+          ? {
+              text: existing.text,
+              ...(existing.notices ? { notices: existing.notices } : {}),
+            }
           : {
               error: 'Request already attempted',
               code: 'MIRA_PRIVATE_REQUEST_PENDING',
@@ -159,11 +173,20 @@ export function personalChatReceipt(
       existing.fingerprint !== input.fingerprint
     )
       return result({ error: 'Request cannot be staged' }, 409);
-    if (existing.finalization) {
-      return JSON.stringify(existing.finalization) ===
-        JSON.stringify(input.finalization)
-        ? result({ ok: true })
-        : result({ error: 'Request finalization changed' }, 409);
+    const earlier = existing.finalization;
+    if (earlier) {
+      if (JSON.stringify(earlier) === JSON.stringify(input.finalization))
+        return result({ ok: true });
+      if (
+        earlier.status !== 'failed' ||
+        earlier.actualCredits !== 0 ||
+        earlier.candidate?.index !== 0 ||
+        !earlier.candidate.canFallback ||
+        input.finalization.candidate?.index !== 1 ||
+        input.finalization.candidate.payerWorkspaceId !==
+          earlier.candidate.payerWorkspaceId
+      )
+        return result({ error: 'Request finalization changed' }, 409);
     }
     receipts[accountId] = {
       ...own,
@@ -203,6 +226,7 @@ export function personalChatReceipt(
       fingerprint: existing.fingerprint,
       status: input.text === undefined ? 'failed' : 'done',
       text: input.text,
+      ...(input.notices && input.text ? { notices: input.notices } : {}),
     },
   };
   return result({ ok: true });

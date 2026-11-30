@@ -1,3 +1,12 @@
+import {
+  measureByokMeetAi,
+  meetAiCredentialMetadata,
+} from '../../live-assistant/server/meet-ai-byok-ledger';
+import {
+  MeetAiProviderAttemptError,
+  meetProviderFailure,
+} from '../../live-assistant/server/meet-ai-provider-failure';
+import { trackMeetProviderRequest } from '../../live-assistant/server/meet-ai-routing';
 import { WORKSPACE_TIER_ORDER } from '@tuturuuu/utils/feature-tier-policy';
 import { meetingProviderTransport } from './provider-transport';
 import 'server-only';
@@ -43,7 +52,7 @@ export async function generateBilledMeetArtifact(
     beforeProvider?: () => Promise<void>;
   }
 ) {
-  const { workspaceId, allowance, notesModel } =
+  const { workspaceId, allowance, notesModel, credential } =
     admission ??
     (await admitMeetCredits(
       actor.userId,
@@ -59,6 +68,87 @@ export async function generateBilledMeetArtifact(
         output: notesModel.outputPricePerToken * 1_000_000,
       }
     : MEET_AI_PRICING;
+  const metadata = {
+    app: MEETING_APP,
+    ...meetAiCredentialMetadata(credential),
+    source: `${MEETING_APP}_artifact`,
+    meetingId: actor.meetingId,
+    operation: 'transcript' in input ? 'meeting_notes' : 'transcription',
+  };
+  const maxOutputTokens = Math.min(8192, allowance?.maxOutputTokens ?? 8192);
+  let mayHaveIncurredCost = false;
+  const generate = async () => {
+    const providerOptions =
+      credential?.providerOptions ?? (await meetingProviderTransport());
+    const tracked = trackMeetProviderRequest(providerOptions.fetch);
+    const options = {
+      maxOutputTokens,
+      provider: { ...providerOptions, fetch: tracked.fetch },
+      ...(notesModel
+        ? { notesModel: { name: notesModel.providerModelId, pricing } }
+        : {}),
+    };
+    try {
+      return await ('audioSegments' in input
+        ? geminiSttProvider.transcribeBatch(
+            input.audioSegments,
+            input.hints,
+            options
+          )
+        : generateMeetArtifact(input, options));
+    } catch (error) {
+      mayHaveIncurredCost = !tracked.beforeOutput();
+      if (credential) {
+        const failure = meetProviderFailure(
+          error,
+          tracked.beforeOutput(),
+          tracked.dispatchUncertain()
+        );
+        if ('transcript' in input) throw failure;
+        const invalidKey =
+          failure.failure === 'auth' && credential?.source === 'workspace';
+        const retry = failure.failure !== 'rate_limited' && !invalidKey;
+        throw new MeetAiError(
+          failure.failure === 'rate_limited' ? 429 : 503,
+          'The meeting AI provider is unavailable',
+          failure.failure === 'rate_limited'
+            ? 'rate_limited'
+            : invalidKey
+              ? 'provider_key_invalid'
+              : 'model_unavailable',
+          undefined,
+          {
+            ...(await transcriptRefusalViewer(
+              actor.userId,
+              actor.meetingId,
+              workspaceId
+            )),
+            workspaceId,
+          },
+          undefined,
+          retry ? true : undefined
+        );
+      }
+      throw error;
+    }
+  };
+  if (credential?.billing === 'byok')
+    return measureByokMeetAi(
+      {
+        userId: actor.userId,
+        workspaceId,
+        feature: 'generate',
+        modelId,
+        requestId: actor.attemptId,
+        metadata,
+      },
+      async () => {
+        await hooks?.beforeProvider?.();
+        return generate();
+      },
+      ({ usage }) => (usage.available ? usage : undefined)
+    );
+  if (!allowance) throw new MeetAiError(503, 'AI credit admission unavailable');
   const db = await createAdminClient({ noCookie: true });
   const { data: allocation, error } = await db
     .from('ai_credit_plan_allocations')
@@ -69,7 +159,6 @@ export async function generateBilledMeetArtifact(
   const markup = Number(allocation?.markup_multiplier);
   if (error || !Number.isFinite(markup) || markup <= 0)
     throw new MeetAiError(503, 'AI pricing unavailable');
-  const maxOutputTokens = Math.min(8192, allowance.maxOutputTokens ?? 8192);
   if (maxOutputTokens < 1)
     throw new MeetAiError(402, 'AI output allowance unavailable');
   const audioBytes =
@@ -92,12 +181,6 @@ export async function generateBilledMeetArtifact(
         markup
     )
   );
-  const metadata = {
-    app: MEETING_APP,
-    source: `${MEETING_APP}_artifact`,
-    meetingId: actor.meetingId,
-    operation: 'transcript' in input ? 'meeting_notes' : 'transcription',
-  };
   const run = await beginAiStudioRun({
     actorId: actor.userId,
     workspaceId,
@@ -148,31 +231,30 @@ export async function generateBilledMeetArtifact(
   const started = Date.now();
   let measured: Awaited<ReturnType<typeof generateMeetArtifact>> | undefined;
   try {
-    const options = {
-      maxOutputTokens,
-      provider: await meetingProviderTransport(),
-      ...(notesModel
-        ? { notesModel: { name: notesModel.providerModelId, pricing } }
-        : {}),
-    };
-    measured =
-      'audioSegments' in input
-        ? await geminiSttProvider.transcribeBatch(
-            input.audioSegments,
-            input.hints,
-            options
-          )
-        : await generateMeetArtifact(input, options);
+    measured = await generate();
   } catch (error) {
-    await settleAiStudioRun({
-      runId: run.runId,
-      status: 'failed',
-      actualCredits: 0,
-      errorClass: 'provider_failed',
-      metadata: { ...metadata, usage_source: 'unavailable' },
-    }).catch((settlementError: unknown) => {
+    let settled = false;
+    try {
+      await settleAiStudioRun({
+        runId: run.runId,
+        status: 'failed',
+        actualCredits: mayHaveIncurredCost ? reservedCredits : 0,
+        errorClass: 'provider_failed',
+        metadata: {
+          ...metadata,
+          usage_source: mayHaveIncurredCost
+            ? 'unpriced_partial'
+            : 'unavailable',
+        },
+      });
+      settled = true;
+    } catch (settlementError) {
       logMeetAiError('Meeting AI failure settlement failed', settlementError);
-    });
+    }
+    if (settled && error instanceof MeetAiProviderAttemptError) {
+      error.settlementConfirmed = true;
+      error.zeroSettlementConfirmed = !mayHaveIncurredCost;
+    }
     throw error;
   }
   if (!measured.usage.available || measured.costUsd === null) {

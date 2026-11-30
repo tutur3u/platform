@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InternalApiError, parseInternalApiError } from './internal-api-error';
+import { readMeetAiRefusal } from './meet-ai-refusal';
 
 const billingPath = '/d290f1ee-6c54-4b01-90e6-d701748f0851/billing';
 
@@ -65,3 +66,34 @@ describe('Meet AI refusal transport', () => {
     ).toBeUndefined();
   });
 });
+
+it.each(['daily_credit_limit', 'model_not_on_plan'] as const)(
+  'keeps vetted billing and owner links for %s',
+  (code) => {
+    const enablePath = '/r/room?settingsTab=mira';
+    expect(
+      readMeetAiRefusal({
+        code,
+        viewerCanManageCredits: true,
+        billingPath,
+        viewerIsOwner: true,
+        enablePath,
+      })
+    ).toEqual({
+      code,
+      viewerCanManageCredits: true,
+      billingPath,
+      viewerIsOwner: true,
+      enablePath,
+    });
+    expect(
+      readMeetAiRefusal({
+        code,
+        viewerCanManageCredits: false,
+        billingPath,
+        viewerIsOwner: false,
+        enablePath,
+      })
+    ).toEqual({ code, viewerCanManageCredits: false, viewerIsOwner: false });
+  }
+);

@@ -197,13 +197,6 @@ async function answerPrivateMira(
           ? 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'
           : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
-  if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
-    throw new MeetCallAccessError(
-      503,
-      'Private Mira provider is unavailable',
-      'MIRA_PROVIDER_UNAVAILABLE'
-    );
-
   // Read with every consent check, so the latest one decides the forward.
   const tutorShare: { on: boolean; at?: number } = { on: false };
   async function checkConsent() {

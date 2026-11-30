@@ -25,6 +25,7 @@ import {
 type MiraEnv = {
   MEET_AI_DISABLED?: string;
   GOOGLE_GENERATIVE_AI_API_KEY?: string;
+  AI_PROVIDER_BROKER?: unknown;
 };
 
 /**
@@ -64,16 +65,16 @@ export async function requireRoomMiraAuthority(access: MeetCallRouteAccess) {
       'Room Mira is unavailable in this workspace',
       'MIRA_WORKSPACE_UNAVAILABLE'
     );
-  if (!env?.GOOGLE_GENERATIVE_AI_API_KEY)
+  if (!env?.GOOGLE_GENERATIVE_AI_API_KEY && !env?.AI_PROVIDER_BROKER)
     throw new MeetCallAccessError(
       503,
       'Room Mira provider is unavailable',
-      'MIRA_PROVIDER_UNAVAILABLE'
+      'provider_not_configured'
     );
   return {
     payer: authority.payer,
     billingWorkspaceId: meetAiBillingWorkspaceId(access.meeting),
-    apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
+    apiKey: env?.GOOGLE_GENERATIVE_AI_API_KEY,
   };
 }
 
@@ -119,7 +120,7 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
     const workspaceId = access.meeting.ws_id;
     return (
       (env?.MEET_AI_DISABLED === 'false' || env?.MEET_AI_DISABLED === '0') &&
-      !!env.GOOGLE_GENERATIVE_AI_API_KEY &&
+      Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY || env.AI_PROVIDER_BROKER) &&
       passesMeetAiOperatorControls(workspaceId, env) &&
       (await workspaceAllowsRoomMira(workspaceId)) &&
       (await readStoredMeetAiWorkspaceAcceptance(workspaceId)) === 'accepted'
@@ -162,11 +163,11 @@ export async function requireMiraAttendeeAuthority(
       'Room Mira is unavailable',
       workspaceOptInErrorCode(optIn)
     );
-  if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
+  if (!env.GOOGLE_GENERATIVE_AI_API_KEY && !env.AI_PROVIDER_BROKER)
     throw new MeetCallAccessError(
       503,
       'Room Mira provider is unavailable',
-      'MIRA_PROVIDER_UNAVAILABLE'
+      'provider_not_configured'
     );
   return env.GOOGLE_GENERATIVE_AI_API_KEY;
 }

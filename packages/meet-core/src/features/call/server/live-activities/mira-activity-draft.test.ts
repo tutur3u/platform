@@ -27,6 +27,22 @@ const { AccessError } = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('../../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async () => ({
+    broker: null,
+    environmentKey: () => 'fixture',
+  }),
+}));
+vi.mock('../../../live-assistant/server/meet-ai-settings', () => ({
+  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
+    workspaceId: mocks.billingWorkspace(meeting),
+    models: {},
+  }),
+}));
+vi.mock('../../../live-assistant/server/meet-ai-model-choice', () => ({
+  meetAiModelCandidates: async () => [await mocks.model()],
+}));
+
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.context,
 }));

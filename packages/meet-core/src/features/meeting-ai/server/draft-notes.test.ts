@@ -11,13 +11,8 @@ vi.mock('@tuturuuu/satellite/auth', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({}));
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: mocks.enforce }));
-vi.mock('./artifact-billing', () => ({
-  generateBilledMeetArtifact: mocks.generate,
-}));
-vi.mock('./credit-admission', () => ({
-  admitMeetCredits: async (_user: string, _meeting: string, payer: string) => ({
-    workspaceId: payer,
-  }),
+vi.mock('./routed-notes', () => ({
+  generateRoutedMeetNotes: mocks.generate,
 }));
 vi.mock('./transcript-authority', () => ({
   requireMeetTranscriptPayer: mocks.payer,
@@ -82,7 +77,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.payer.mockResolvedValue({
     payer: 'tuturuuu',
-    billingWorkspaceId: 'root',
+    billing: { workspaceId: 'root', models: {} },
   });
 });
 
@@ -105,8 +100,13 @@ it('drafts live notes from completed speech, billed once per covered transcript'
   );
   expect(mocks.generate).toHaveBeenCalledWith(
     expect.objectContaining({ timezone: 'Asia/Ho_Chi_Minh' }),
-    { userId: id, meetingId: id, attemptId: `${id}:draft:2` },
-    { workspaceId: 'root' }
+    {
+      userId: id,
+      meetingId: id,
+      attemptId: `${id}:draft:2`,
+      hostingWorkspaceId: id,
+    },
+    { workspaceId: 'root', models: {} }
   );
 });
 

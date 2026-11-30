@@ -125,6 +125,7 @@ export async function assistMeetingDocument(
           title: tab.title ?? 'Meeting document',
         }),
         timezone: input.timezone,
+        task: 'summary',
         history: [],
       },
       {

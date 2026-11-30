@@ -16195,6 +16195,31 @@ export type Database = {
           },
         ];
       };
+      meet_ai_room_settings: {
+        Row: {
+          authorized_by: string;
+          credit_source: string;
+          meeting_id: string;
+          models: NonNullable<Json>;
+          payer_ws_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          authorized_by: string;
+          credit_source: string;
+          meeting_id: string;
+          models?: NonNullable<Json>;
+          payer_ws_id?: string | null;
+        };
+        Update: {
+          authorized_by?: string;
+          credit_source?: string;
+          meeting_id?: string;
+          models?: NonNullable<Json>;
+          payer_ws_id?: string | null;
+        };
+        Relationships: [];
+      };
       meet_ai_self_v1_room_ops: {
         Row: {
           account_id: string;

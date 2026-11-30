@@ -391,9 +391,11 @@ export async function meetCallRoomRoute(
                     workspaceId: access.meeting.ws_id,
                     meetingId,
                     isHost: access.isHost,
+                    payerWorkspaceId: accessError?.meetAiPayerWorkspaceId,
                   }
                 : undefined,
             terminalReceipt: accessError?.retryWithNewRequestId,
+            providerTemporary: accessError?.meetAiProviderTemporary,
           })
         : undefined);
     return Response.json(
@@ -444,7 +446,8 @@ export async function roomRoute(
 export async function guestPollRoomRoute(
   request: Request,
   meetingId: string,
-  run: (access: MeetCallRouteAccess) => Promise<unknown>
+  run: (access: MeetCallRouteAccess) => Promise<unknown>,
+  options?: { aiRefusals: true }
 ) {
-  return meetCallRoomRoute(request, meetingId, true, run);
+  return meetCallRoomRoute(request, meetingId, true, run, options);
 }

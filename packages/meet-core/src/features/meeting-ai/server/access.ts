@@ -31,8 +31,10 @@ export class MeetAiError extends Error {
       workspaceId: string;
       meetingId: string;
       isHost: boolean;
+      payerWorkspaceId?: string;
     },
-    public refusalCode?: string
+    public refusalCode?: string,
+    public providerTemporary?: true
   ) {
     super(message);
   }
@@ -181,6 +183,10 @@ export async function meetAiResponse(work: () => Promise<unknown>) {
             code:
               error instanceof MeetAiError ? (error.refusalCode ?? code) : code,
             viewer: error instanceof MeetAiError ? error.viewer : undefined,
+            providerTemporary:
+              error instanceof MeetAiError
+                ? error.providerTemporary
+                : undefined,
           })
         : undefined;
     return Response.json(

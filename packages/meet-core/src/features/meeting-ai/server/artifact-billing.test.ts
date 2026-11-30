@@ -111,7 +111,7 @@ it('settles actual provider cost with plan markup in AI Hub without private cont
         name: 'gemini-3.5-flash-lite',
         pricing: { audio: 0.3, output: 2.5, text: 0.3 },
       },
-      provider: {},
+      provider: { fetch: expect.any(Function) },
     }
   );
   expect(f.settle).toHaveBeenCalledWith(
@@ -130,6 +130,69 @@ it('settles actual provider cost with plan markup in AI Hub without private cont
     'private conversation'
   );
 });
+it('settles the reservation when the provider may have accepted the request', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 502 }))
+  );
+  f.generate.mockImplementation(async (_input, { provider }) => {
+    const response = await provider.fetch('https://provider.example');
+    throw new MeetAiGenerationError(
+      'provider_rejected_request',
+      response.status
+    );
+  });
+  try {
+    await expect(
+      generateBilledMeetArtifact({ transcript: 'hello' }, actor)
+    ).rejects.toBeInstanceOf(MeetAiGenerationError);
+    expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        status: 'failed',
+        actualCredits: f.begin.mock.calls[0]?.[0].reservedCredits,
+        metadata: expect.objectContaining({ usage_source: 'unpriced_partial' }),
+      })
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps the reservation when a successful notes response fails schema validation', async () => {
+  const { generateMeetArtifact } = await vi.importActual<
+    typeof import('@tuturuuu/ai/meetings/gemini')
+  >('@tuturuuu/ai/meetings/gemini');
+  const upstream = vi.fn(async () =>
+    Response.json({
+      candidates: [
+        {
+          content: { role: 'model', parts: [{ text: '{}' }] },
+          finishReason: 'STOP',
+        },
+      ],
+    })
+  );
+  f.generate.mockImplementation(generateMeetArtifact);
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'fixture');
+  vi.stubGlobal('fetch', upstream);
+  try {
+    await expect(
+      generateBilledMeetArtifact({ transcript: 'hello' }, actor)
+    ).rejects.toBeInstanceOf(MeetAiGenerationError);
+    expect(upstream).toHaveBeenCalledOnce();
+    expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        status: 'failed',
+        actualCredits: f.begin.mock.calls[0]?.[0].reservedCredits,
+        metadata: expect.objectContaining({ usage_source: 'unpriced_partial' }),
+      })
+    );
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('retries settlement with the same run without repeating the provider', async () => {
   f.settle
     .mockRejectedValueOnce(new Error('transport'))

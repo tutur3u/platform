@@ -311,8 +311,12 @@ async function persistSelfChunk(
   );
   const usage = {
     model: result.usage.model,
-    inputTokens: result.usage.inputTokens ?? null,
-    outputTokens: result.usage.outputTokens ?? null,
+    inputTokens:
+      'inputTokens' in result.usage ? (result.usage.inputTokens ?? null) : null,
+    outputTokens:
+      'outputTokens' in result.usage
+        ? (result.usage.outputTokens ?? null)
+        : null,
   } as Json;
   let allowed = false;
   try {

@@ -21,6 +21,15 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     assert.equal(config.vars.MEET_AI_DISABLED, 'false');
     assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
     checkPolicy(config, identity, secretNames, true);
+    const broker = config.services.find(
+      ({ binding }) => binding === 'AI_PROVIDER_BROKER'
+    );
+    assert.equal(broker.entrypoint, 'MeetSecrets');
+    broker.entrypoint = 'WebSecrets';
+    assert.throws(() => checkPolicy(config, identity, secretNames, true), {
+      message: 'meet_normalization:inputrelation:services',
+    });
+    broker.entrypoint = 'MeetSecrets';
     config.vars.UNAPPROVED = 'true';
     assert.throws(() => checkPolicy(config, identity, secretNames, true), {
       message: 'meet_normalization:inputrelation:vars',

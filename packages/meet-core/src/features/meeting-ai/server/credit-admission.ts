@@ -1,5 +1,8 @@
 import { getMeetChatModel } from '../../call/server/chat-model';
 import 'server-only';
+import { resolveAiCredential, type AiCredential } from '@tuturuuu/ai/routing';
+import { meetAiCredentialContext } from '../../live-assistant/server/meet-ai-credential-context';
+import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import { MEET_AI_MODEL } from '@tuturuuu/ai/meetings/usage';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -10,11 +13,14 @@ import {
 import { Effect, Either, Schedule } from '@tuturuuu/utils/effect';
 import { MeetAiError } from './access';
 
+type CreditAllowance = Awaited<ReturnType<typeof checkAiCredits>>;
 export type MeetCreditAdmission = {
   workspaceId: string;
-  allowance: Awaited<ReturnType<typeof checkAiCredits>>;
-  notesModel?: Awaited<ReturnType<typeof getMeetChatModel>>;
-};
+  notesModel?: MeetChatModel;
+} & (
+  | { allowance: CreditAllowance; credential?: AiCredential }
+  | { allowance?: never; credential: AiCredential & { billing: 'byok' } }
+);
 
 /** Client-safe refusal reasons; anything else stays generic. */
 const refusalCodes: Record<string, string> = {
@@ -27,7 +33,7 @@ class TransientCreditCheck extends Error {}
 
 export function meetCreditRefusal(
   workspaceId: string,
-  reason: MeetCreditAdmission['allowance']['errorCode'],
+  reason: CreditAllowance['errorCode'],
   viewer?: { userId: string; meetingId: string; isHost: boolean }
 ) {
   return new MeetAiError(
@@ -77,20 +83,22 @@ export async function admitMeetCredits(
   userId: string,
   meetingId: string,
   billingWorkspaceId?: MeetBillingWorkspaceId,
-  operation: 'transcription' | 'notes' = 'transcription'
+  operation: 'transcription' | 'notes' = 'transcription',
+  attempt?: { model?: MeetChatModel; credential: AiCredential }
 ): Promise<MeetCreditAdmission> {
   const workspaceId =
     billingWorkspaceId ??
     meetAiBillingWorkspaceId(await readBillingMeeting(meetingId));
   const notesModel =
     operation === 'notes'
-      ? await getMeetChatModel(workspaceId).catch(() => {
+      ? (attempt?.model ??
+        (await getMeetChatModel(workspaceId).catch(() => {
           throw new MeetAiError(
             503,
             'No eligible meeting notes model',
             'MEET_AI_MODEL_UNAVAILABLE'
           );
-        })
+        })))
       : undefined;
   if (notesModel?.tieredPricing)
     throw new MeetAiError(
@@ -98,6 +106,44 @@ export async function admitMeetCredits(
       'Meeting notes model pricing is unavailable',
       'MEET_AI_MODEL_UNAVAILABLE'
     );
+  let credential = attempt?.credential;
+  if (!credential && operation === 'transcription') {
+    const context = await meetAiCredentialContext();
+    // With no broker binding the deployed Meet environment key applies.
+    if (context.broker) {
+      const resolved = await resolveAiCredential(
+        {
+          feature: 'meet_transcription',
+          payerWsId: workspaceId,
+          userId,
+          provider: 'google',
+        },
+        context
+      );
+      if (!resolved.ok) {
+        const unavailable = resolved.refusal.code === 'provider_unavailable';
+        throw new MeetAiError(
+          503,
+          'The meeting AI provider is unavailable',
+          unavailable ? 'model_unavailable' : resolved.refusal.code,
+          undefined,
+          {
+            ...(await transcriptRefusalViewer(userId, meetingId, workspaceId)),
+            workspaceId,
+          },
+          undefined,
+          unavailable ? true : undefined
+        );
+      }
+      credential = resolved;
+    }
+  }
+  if (credential?.billing === 'byok')
+    return {
+      workspaceId,
+      notesModel,
+      credential: { ...credential, billing: 'byok' },
+    };
   const checked = await Effect.runPromise(
     Effect.either(
       Effect.tryPromise({

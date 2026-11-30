@@ -1,14 +1,68 @@
 ---
 title: AI provider routing
 description: Design for one AI SDK provider layer that every Tuturuuu AI feature routes through, with per-feature model selection, a BYOK then platform-credit fallback order, a key health check and a call-site migration order.
-updatedAt: "2026-11-24"
+updatedAt: "2026-11-30"
 audience: developers
 ---
 
-**Status:** design, awaiting independent security review. Key storage is in
+**Status:** credential resolution, fallback and the broker are implemented in
+`@tuturuuu/ai/routing` and `tuturuuu-workspace-secrets`; per-feature routing
+rows, plan checks inside the router and call-site migration follow the order
+below. The platform broker can run without workspace key management. When
+the platform registry reports an unmanaged provider, callers keep their
+environment key and settle workspace credits. Workspace credentials require
+the workspace-key integration. Key storage is in
 [Per-workspace AI provider keys](/platform/features/workspace-ai-provider-keys);
 analytics and alerts are in
 [BYOK usage and observability](/platform/features/workspace-ai-provider-usage).
+
+## Credential resolution
+
+```ts
+import { resolveAiCredential, runWithAiFallback } from '@tuturuuu/ai/routing';
+
+const credential = await resolveAiCredential({ feature: 'meet_notes', payerWsId, provider: 'google' });
+// ok: { source, keyRef, billing: 'byok' | 'credits', providerOptions: { apiKey, fetch } }
+// refused: { code: 'provider_not_configured' | 'provider_key_invalid' | 'provider_unavailable', fix }
+
+const { result, used, attempts, workspaceKeyIssue } = await runWithAiFallback(
+  [{ provider: 'google', modelId: 'gemini-x' }, { provider: 'openai', modelId: 'gpt-y' }],
+  {
+    feature: 'meet_notes',
+    payerWsId,
+    outputStarted: () => streamed,
+    isRetryEligible: (failure) => confirmedUnusedReceipt(failure),
+  },
+  ({ credential, candidate, idempotencySuffix }) => generate(credential.providerOptions, candidate.modelId, idempotencySuffix),
+);
+```
+
+- Pass `providerOptions` to the provider SDK (`createGoogleGenerativeAI`,
+  `createOpenAI`, `createAnthropic`). For brokered sources `apiKey` is a
+  placeholder; the broker adds the real key.
+- `billing: 'byok'` reserves no credits; record the BYOK request fee instead.
+- Failures classify as `rate_limited`, `auth`, `unavailable`, or `fatal`.
+  Non-fatal failures allow fallback only before output and when
+  `isRetryEligible` returns true. In the example, `confirmedUnusedReceipt`
+  represents the calling feature's proof that the attempt incurred no
+  provider charge and settled at zero. The broker can confirm a failure
+  before dispatch or a provider rejection at request admission. An absent
+  or unknown broker marker, transport failures, and HTTP 429 are
+  insufficient proof. Every attempt logs `ai_provider_attempt` with
+  provider, model, source and outcome.
+- **Platform key cache.** The secrets Worker keeps a decrypted platform default
+  for 30 seconds and re-authorizes it against the registry at most every 10
+  seconds per isolate. Rotate and disable advance the provider epoch, which
+  every isolate observes within 10 seconds, and the isolate that ran the
+  mutation drops its cache at once. Callers cache resolutions for 5 seconds.
+- **Wired call sites.** Web shared chat (Mira and Rewise,
+  `packages/ai/src/chat/google/chat-model-provider.ts`) resolves Google
+  through the router with `workspaceKeys: false`, so it uses platform managed
+  keys and always pays credits until chat billing settles BYOK requests. Meet
+  call sites adopt the router in the Meet billing lane.
+- A broker that cannot resolve refuses with `provider_unavailable`; the
+  environment key serves only a provider the registry does not manage, so an
+  outage never bills a workspace that refuses platform keys.
 
 ## Today
 

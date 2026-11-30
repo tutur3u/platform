@@ -1,26 +1,21 @@
+import { generateMeetJson } from './meet-json-generation';
 import 'server-only';
 
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
-import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
-import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import {
   pollDefinitionSchema,
   pollMutationSchema,
   pollRoomCommandSchema,
 } from '@tuturuuu/realtime/meet/room-polls';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
-import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { requirePrivateMiraChoice } from '../../live-assistant/server/private-consent';
+import { canDescribeMeetAiRefusal } from '../../live-assistant/server/refusals';
 import { MeetCallAccessError } from '../lib/call-access';
 import type {
   MeetCallRouteAccess,
   SignedInMeetCallAccess,
 } from './room-service';
-import { billMeetChat } from './chat-billing';
-import { getMeetChatModel } from './chat-model';
 import { callRoomService } from './room-service';
 
 type Access = MeetCallRouteAccess;
@@ -65,13 +60,13 @@ async function generatePollJson<T>(
   access: SignedInMeetCallAccess,
   prompt: string,
   schema: z.ZodType<T>
-): Promise<T | null> {
+): Promise<{ data: T; notices?: string[] } | null> {
   try {
     const cloudflare = await getCloudflareContext({ async: true });
     const env = z
       .object({
         MEET_AI_DISABLED: z.enum(['false', '0']),
-        GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1),
+        GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
       })
       .safeParse(cloudflare.env);
     if (!env.success) return null;
@@ -93,54 +88,16 @@ async function generatePollJson<T>(
       if (current.revision !== consent.revision)
         throw new MeetCallAccessError(403, 'Private Mira choice changed');
     };
-    const wsId = meetAiBillingWorkspaceId(access.meeting);
-    const model = await getMeetChatModel(wsId);
-    const inputBudget =
-      3 * (new TextEncoder().encode(prompt).byteLength + 6000);
-    const allowance = await checkAiCredits(wsId, model.id, 'chat', {
-      userId,
-      estimatedInputTokens: inputBudget,
-    });
-    if (!allowance.allowed) return null;
-    const db = await createAdminClient({ noCookie: true });
-    const cap = await capMaxOutputTokensByCredits(
-      db,
-      model.id,
-      Math.min(allowance.maxOutputTokens ?? 4096, 4096),
-      allowance.remainingCredits
-    );
-    if (!cap) return null;
-    const provider = { apiKey: env.data.GOOGLE_GENERATIVE_AI_API_KEY };
-    const answer = await billMeetChat(
+    const { result: answer, notices } = await generateMeetJson(
+      { meeting: access.meeting, userId },
       {
-        userId,
-        workspaceId: wsId,
-        meetingId: access.meeting.id,
-        privateChat: true,
-        model,
-        maxOutputTokens: cap,
-        inputBudget,
-        remainingCredits: allowance.remainingCredits,
-        requestId: crypto.randomUUID(),
-        allowSearch: false,
-      },
-      async () => {
-        await checkConsent();
-        return answerMeetChat(
-          [],
-          cap,
-          prompt,
-          model,
-          {
-            title: 'Poll assistance',
-            observedAt: new Date().toISOString(),
-            timezone: 'UTC',
-            participantCount: 0,
-            deviceCount: 0,
-            participants: [],
-          },
-          { audience: 'private', provider, allowSearch: false, jsonOnly: true }
-        );
+        prompt,
+        title: 'Poll assistance',
+        task: 'summary',
+        outputBudget: 4096,
+        environmentKey: env.data.GOOGLE_GENERATIVE_AI_API_KEY,
+
+        checkConsent,
       }
     );
     await checkConsent();
@@ -148,8 +105,14 @@ async function generatePollJson<T>(
     if (text.length > 8000) return null;
     const json = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu)?.[1] ?? text;
     const parsed = schema.safeParse(JSON.parse(json));
-    return parsed.success ? parsed.data : null;
-  } catch {
+    return parsed.success ? { data: parsed.data, notices } : null;
+  } catch (error) {
+    if (
+      error instanceof MeetCallAccessError &&
+      error.code &&
+      canDescribeMeetAiRefusal(error.code)
+    )
+      throw error;
     return null;
   }
 }
@@ -174,7 +137,7 @@ export async function runPollAction(
     throw new MeetCallAccessError(403, 'Sign in to use this');
   if (action.action === 'mira_draft') {
     await callRoomService(access, { action: 'poll.authorize' });
-    const definition = await generatePollJson(
+    const generated = await generatePollJson(
       signedInAccess(access),
       [
         `Draft one poll in ${action.locale === 'vi' ? 'Vietnamese' : 'English'}.`,
@@ -188,6 +151,7 @@ export async function runPollAction(
       ].join('\n'),
       pollDefinitionSchema
     );
+    const definition = generated?.data ?? null;
     if (
       action.format &&
       (!definition ||
@@ -205,7 +169,11 @@ export async function runPollAction(
       },
       anonymous: action.anonymous,
     });
-    return { ...result, fallback: definition === null };
+    return {
+      ...result,
+      fallback: definition === null,
+      ...(generated?.notices ? { notices: generated.notices } : {}),
+    };
   }
   if (action.action === 'mira_summarize') {
     const input = summaryInput.parse(
@@ -238,7 +206,8 @@ export async function runPollAction(
           )
         : null;
     return {
-      summary: summary?.summary ?? null,
+      summary: summary?.data.summary ?? null,
+      ...(summary?.notices ? { notices: summary.notices } : {}),
       fallback: summary === null,
       responseCount: results.responseCount,
     };

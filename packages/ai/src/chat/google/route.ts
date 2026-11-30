@@ -1,4 +1,3 @@
-import { google } from '@ai-sdk/google';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   normalizeWorkspaceId,
@@ -9,6 +8,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { normalizeStableModelId } from '../../credits/model-mapping';
 import type { CreatePostOptions } from './create-post-options';
 import { enforceAiDataConsent } from '../ai-data-consent';
+import * as chatModels from './chat-model-provider';
 import {
   PlanModelResolutionError,
   resolvePlanModel,
@@ -19,6 +19,7 @@ import { shouldUseDayOverviewForLatestUserMessage } from '../mira-day-overview-i
 import {
   chatRequestErrorResponse,
   getChatStreamErrorMessage,
+  logChatStreamError,
 } from './chat-errors';
 import { ChatRequestBodySchema, mapToUIMessages } from './chat-request-schema';
 import { resolveChatTools } from './chat-tools';
@@ -161,21 +162,13 @@ export function createPOST(_options: CreatePostOptions = {}) {
       }
       let subscriptionModel: LanguageModel | undefined;
       if (_options.subscription) {
-        try {
-          subscriptionModel = await _options.subscription.resolveModel(
-            user.id,
-            model
-          );
-        } catch (error) {
-          const failure = _options.subscription.errorResponse?.(error);
-          return NextResponse.json(
-            {
-              error: failure?.message ?? _options.subscription.onError(),
-              code: failure?.code ?? 'CHATGPT_CONNECTION_REQUIRED',
-            },
-            { status: failure?.status ?? 403 }
-          );
-        }
+        const resolved = await chatModels.resolveSubscriptionModel(
+          _options.subscription,
+          user.id,
+          model
+        );
+        if ('response' in resolved) return resolved.response;
+        subscriptionModel = resolved.model;
       }
 
       recordStage('auth', authStartedAt);
@@ -363,7 +356,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
             };
           }
 
-          console.error('Failed to resolve chat model:', error);
+          console.error('Failed to resolve chat model');
           return {
             error: NextResponse.json(
               { error: 'Failed to resolve chat model' },
@@ -513,6 +506,14 @@ export function createPOST(_options: CreatePostOptions = {}) {
         return persistUserMessageError;
       }
 
+      const chat = subscriptionModel
+        ? null
+        : await chatModels.resolveChatGoogleModel(
+            isMiraMode === true,
+            billingWsId,
+            resolvedModelId
+          );
+      if (chat && 'response' in chat) return chat.response;
       const creditsStartedAt = stageStartedAt();
       const creditPreflight = subscriptionModel
         ? { cappedMaxOutput: null, allowNativeSearch: false }
@@ -579,7 +580,7 @@ export function createPOST(_options: CreatePostOptions = {}) {
         subscriptionModel ??
           withAiMemory({
             customId: chatId,
-            model: google(resolvedModelId.split('/').slice(-1)[0]!),
+            model: chat!.model,
             product: isMiraMode ? 'mira' : 'rewise',
             source: effectiveSource,
             surface: 'shared_chat',
@@ -650,7 +651,6 @@ export function createPOST(_options: CreatePostOptions = {}) {
             persistenceRequestId,
           }),
       });
-
       const streamStartedAt = stageStartedAt();
       const result = streamText({
         abortSignal: req.signal,
@@ -681,11 +681,11 @@ export function createPOST(_options: CreatePostOptions = {}) {
           : createGoogleChatProviderOptions(reasoning),
         onAbort: async ({ steps }) =>
           persistChatAssistantResponse(buildAbortedStreamFinishResponse(steps)),
+        onError: logChatStreamError,
         onFinish: persistChatAssistantResponse,
         onStepFinish: creditFinalizer.recordStep,
         timeout: { chunkMs: 20_000, stepMs: 45_000, totalMs: 120_000 },
       });
-
       recordStage('model-start', streamStartedAt);
       return withServerTiming(
         result.toUIMessageStreamResponse({

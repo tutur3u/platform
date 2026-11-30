@@ -4375,6 +4375,7 @@
       "consent_required": "Turn on Mira for yourself in this meeting to continue.",
       "content_filtered": "Mira can't answer this because of the safety filter. Try a different question.",
       "copy_link": "Copy link",
+      "credit_source_revoked": "Ask the host to choose an available AI credit source.",
       "daily_credit_limit_manager": "Daily AI credit limit reached. Top up, or wait until it resets tomorrow.",
       "daily_credit_limit_member": "The meeting host's daily AI credit limit is used up. It resets tomorrow.",
       "enable": "Enable Mira",

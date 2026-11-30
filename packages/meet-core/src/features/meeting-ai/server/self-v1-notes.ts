@@ -5,8 +5,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetAiError } from './access';
-import { generateBilledMeetArtifact } from './artifact-billing';
-import { admitMeetCredits } from './credit-admission';
+import { generateRoutedMeetNotes } from './routed-notes';
 import {
   formatSelfSegment,
   listSelfCoverage,
@@ -72,6 +71,12 @@ export async function generateSelfNotes(input: {
     .maybeSingle();
   if (claimed.error || !claimed.data)
     throw new MeetAiError(409, 'Notes are already processing');
+  let feedback:
+    | Pick<
+        Awaited<ReturnType<typeof generateRoutedMeetNotes>>,
+        'notices' | 'providerWarning'
+      >
+    | undefined;
   try {
     const [segments, coverage] = await Promise.all([
       listSelfSegments(db, session.id, hostId),
@@ -88,22 +93,16 @@ export async function generateSelfNotes(input: {
         : '') + spoken.map(formatSelfSegment).join('\n');
     if (transcript.length > 500_000)
       throw new MeetAiError(413, 'Transcript exceeds notes limit');
-    let result: Awaited<ReturnType<typeof generateBilledMeetArtifact>> | null =
+    let result: Awaited<ReturnType<typeof generateRoutedMeetNotes>> | null =
       null;
     if (spoken.length) {
-      const { billingWorkspaceId } = await requireMeetTranscriptPayer({
+      const { billing } = await requireMeetTranscriptPayer({
         userId: hostId,
         wsId: payerWsId,
         meetingId,
       });
-      const admission = await admitMeetCredits(
-        hostId,
-        meetingId,
-        billingWorkspaceId,
-        'notes'
-      );
       const attempt = await selfRpc.noteAttempt(db, session.id);
-      result = await generateBilledMeetArtifact(
+      result = await generateRoutedMeetNotes(
         {
           transcript,
           meetingStartedAt: input.meetingStartedAt,
@@ -113,10 +112,18 @@ export async function generateSelfNotes(input: {
           userId: hostId,
           meetingId,
           attemptId: `${session.id}:notes:${attempt}`,
+          hostingWorkspaceId: payerWsId,
         },
-        admission
+        billing
       );
     }
+    if (result)
+      feedback = {
+        ...(result.notices ? { notices: result.notices } : {}),
+        ...(result.providerWarning
+          ? { providerWarning: result.providerWarning }
+          : {}),
+      };
     if (result?.notes) {
       const roster = await readSelfRoster(db, spoken);
       result.notes.actionItems = resolveTranscriptActionOwners(
@@ -167,5 +174,5 @@ export async function generateSelfNotes(input: {
       .eq('notes_status', 'processing');
     throw error;
   }
-  return { sessionId: session.id };
+  return { sessionId: session.id, ...feedback };
 }

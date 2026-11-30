@@ -117,21 +117,21 @@ type PrivateChatReceiptKey = {
 
 export type PrivateChatFinalizationState = MeetChatLedgerOutcome;
 
-/** The room has sealed staging for this receipt, so no verified answer exists. */
+/** The room has sealed all candidate stages for this request. */
 export async function releaseUnstagedPrivateChatHold(
   key: PrivateChatReceiptKey
 ): Promise<boolean> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
-  const requestId = privateChatBillingRequestId(
+  const parent = privateChatBillingRequestId(
     key.meetingId,
     key.userId,
     key.requestId
   );
-  // A late reservation uses the same unique request and idempotency keys.
-  // If the reservation wins the insert, the scoped read below finds its hold.
-  // If cancellation wins, a racing reservation transaction rolls back.
+  const requestIds = [parent, `${parent}:attempt-0`, `${parent}:attempt-1`];
+  // Request IDs are unique across payers. Cancellation also covers a
+  // reservation that began under a different, formerly authorized payer.
   const { error: cancellationError } = await db.from('ai_studio_runs').upsert(
-    {
+    requestIds.map((requestId) => ({
       request_id: requestId,
       idempotency_key: requestId,
       ws_id: key.workspaceId,
@@ -140,44 +140,54 @@ export async function releaseUnstagedPrivateChatHold(
       model_id: 'unselected',
       status: 'aborted',
       error_class: 'private_chat_unstaged',
+      metadata: { meetingId: key.meetingId },
       completed_at: new Date().toISOString(),
-    },
+    })),
     { onConflict: 'request_id', ignoreDuplicates: true }
   );
   if (cancellationError) return false;
+
   const read = async () => {
     const { data, error } = await db
       .from('ai_studio_runs')
-      .select('id, status')
-      .eq('request_id', requestId)
-      .eq('ws_id', key.workspaceId)
+      .select('id, status, request_id, idempotency_key')
+      .in('request_id', requestIds)
       .eq('actor_id', key.userId)
-      .eq('feature', 'chat')
-      .maybeSingle();
-    return error ? null : data;
+      .eq('feature', 'chat');
+    return !error &&
+      data?.length === requestIds.length &&
+      data.every((run) => run.idempotency_key === run.request_id)
+      ? data
+      : null;
   };
-  const current = await read();
-  if (current?.status === 'aborted' || current?.status === 'failed')
-    return true;
-  if (!current || !['reserved', 'running'].includes(current.status))
-    return false;
-  await settleAiStudioRun({
-    runId: current.id,
-    status: 'aborted',
-    errorClass: 'private_chat_unstaged',
-    actualCredits: 0,
-  }).catch(() => undefined);
-  const settled = await read();
-  return settled?.status === 'aborted' || settled?.status === 'failed';
+  const terminal = ({ status }: { status: string }) =>
+    status === 'failed' || status === 'aborted';
+  const runs = await read();
+  if (!runs || runs.some(({ status }) => status === 'succeeded')) return false;
+  const active = runs.filter((run) => !terminal(run));
+  if (!active.length) return true;
+  await Promise.all(
+    active.map(({ id }) =>
+      settleAiStudioRun({
+        runId: id,
+        status: 'aborted',
+        errorClass: 'private_chat_unstaged',
+        actualCredits: 0,
+      }).catch(() => undefined)
+    )
+  );
+  return (await read())?.every(terminal) === true;
 }
 
 export function privateChatFinalization(
   settlement: SettleAiStudioRunInput,
-  answer?: string
+  answer?: string,
+  candidate?: PersonalChatFinalization['candidate']
 ) {
   const metadata = settlement.metadata;
   return personalChatFinalizationSchema.parse({
     runId: settlement.runId,
+    ...(candidate ? { candidate } : {}),
     status: settlement.status,
     actualCredits: settlement.actualCredits,
     providerCostUsd: settlement.providerCostUsd,
@@ -200,15 +210,18 @@ export function reconcilePrivateChatFinalization(
   key: PrivateChatReceiptKey,
   intent: PersonalChatFinalization
 ): Promise<PrivateChatFinalizationState> {
+  const parentRequest = privateChatBillingRequestId(
+    key.meetingId,
+    key.userId,
+    key.requestId
+  );
   return reconcileMeetChatRun(
     {
-      requestId: privateChatBillingRequestId(
-        key.meetingId,
-        key.userId,
-        key.requestId
-      ),
+      requestId: intent.candidate
+        ? `${parentRequest}:attempt-${intent.candidate.index}`
+        : parentRequest,
       actorId: key.userId,
-      workspaceId: key.workspaceId,
+      workspaceId: intent.candidate?.payerWorkspaceId ?? key.workspaceId,
     },
     {
       runId: intent.runId,

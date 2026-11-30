@@ -89,23 +89,29 @@ export async function GET(request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
-  return meetCallRoomRoute(request, meetingId, true, async (access) => {
-    const action = await readQuizArenaAction(request);
-    if (access.guest) {
-      if (
-        action.action !== 'buzz' &&
-        action.action !== 'wager' &&
-        action.action !== 'answer'
-      )
-        throw new MeetCallAccessError(403, 'Forbidden');
-      return callRoomService(access, {
-        ...action,
-        action: `arena.${action.action}`,
-      });
-    }
-    // A generated board sends the host's request to Gemini.
-    if (action.action === 'mira_generate_board' && !action.useStarterFallback)
-      await requireMeetAiDataConsent(request, access.user.id);
-    return runQuizArenaAction(access, action);
-  });
+  return meetCallRoomRoute(
+    request,
+    meetingId,
+    true,
+    async (access) => {
+      const action = await readQuizArenaAction(request);
+      if (access.guest) {
+        if (
+          action.action !== 'buzz' &&
+          action.action !== 'wager' &&
+          action.action !== 'answer'
+        )
+          throw new MeetCallAccessError(403, 'Forbidden');
+        return callRoomService(access, {
+          ...action,
+          action: `arena.${action.action}`,
+        });
+      }
+      // A generated board sends the host's request to Gemini.
+      if (action.action === 'mira_generate_board' && !action.useStarterFallback)
+        await requireMeetAiDataConsent(request, access.user.id);
+      return runQuizArenaAction(access, action);
+    },
+    { aiRefusals: true }
+  );
 }

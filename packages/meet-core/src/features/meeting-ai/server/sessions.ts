@@ -6,10 +6,9 @@ import {
   resolveTranscriptActionOwners,
 } from '@tuturuuu/ai/meetings/transcript';
 import { MEETING_APP } from '../../../runtime';
-import { generateBilledMeetArtifact } from './artifact-billing';
+import { generateRoutedMeetNotes } from './routed-notes';
 import { draftMeetAiNotes } from './draft-notes';
 import { readMeetingRoomPolicy } from './room-access';
-import { admitMeetCredits } from './credit-admission';
 import { requireMeetTranscriptPayer } from './transcript-authority';
 import { recordMeetTranscriptSession } from './transcript-fence';
 import { readTranscriptRoster } from './transcript-roster';
@@ -232,6 +231,12 @@ export async function changeMeetAi(
     .maybeSingle();
   if (claimed.error || !claimed.data)
     throw new MeetAiError(409, 'Notes are already processing');
+  let feedback:
+    | Pick<
+        Awaited<ReturnType<typeof generateRoutedMeetNotes>>,
+        'notices' | 'providerWarning'
+      >
+    | undefined;
   let providerStarted = false;
   try {
     const incomplete =
@@ -270,12 +275,9 @@ export async function changeMeetAi(
     const payer = hasSavedSpeech
       ? await requireMeetTranscriptPayer({ userId: user.id, wsId, meetingId })
       : null;
-    const admission = payer
-      ? await admitMeetCredits(user.id, meetingId, payer.billingWorkspaceId)
-      : undefined;
     providerStarted = hasSavedSpeech;
     const result = payer
-      ? await generateBilledMeetArtifact(
+      ? await generateRoutedMeetNotes(
           {
             transcript,
             meetingStartedAt,
@@ -285,10 +287,18 @@ export async function changeMeetAi(
             userId: user.id,
             meetingId,
             attemptId: `${sessionId}:${attemptStartedAt}`,
+            hostingWorkspaceId: wsId,
           },
-          admission
+          payer.billing
         )
       : null;
+    if (result)
+      feedback = {
+        ...(result.notices ? { notices: result.notices } : {}),
+        ...(result.providerWarning
+          ? { providerWarning: result.providerWarning }
+          : {}),
+      };
     if (result?.notes) {
       const roster = await readTranscriptRoster(db, chunks);
       result.notes.actionItems = resolveTranscriptActionOwners(
@@ -354,5 +364,5 @@ export async function changeMeetAi(
       .eq('notes_status', 'processing');
     throw error;
   }
-  return { sessionId };
+  return { sessionId, ...feedback };
 }

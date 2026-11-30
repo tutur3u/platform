@@ -60,12 +60,38 @@ opt-in. The operator kill switch, disabled and protected workspace controls,
 and malformed configuration can all keep AI off. The account and meeting
 consent gates also apply. Existing authorized readers can open saved notes.
 
-The hosting workspace pays for private and room chat, Live, transcripts,
-notes, and AI tools started in the meeting. A selected tools workspace,
-participant's Personal workspace, and staff account do not select the payer.
-Text uses the hosting workspace’s eligible plan model. Speech and Live use
-their modality-specific model only when the hosting workspace’s plan allows
-it. The existing usage ledger records the billed workspace for each run.
+The hosting workspace is the default payer for private and room chat,
+transcripts, notes, and tools started in the meeting. The host or the
+workspace owner can select their Personal plan or another workspace where
+they administer AI credits. Meet checks their authority again before each run.
+Revoked access stops the run and prompts an authorized viewer to switch the
+credit source. Each usage entry records the selected payer.
+
+The meeting's AI settings list models from the payer's plan. Automatic
+selection chooses the lowest estimated equivalent cost among models that meet
+the chat, summary, or transcription notes budget. Meet tries one additional
+eligible model when the provider refuses the first attempt before any output
+and its receipt confirms that no credits were charged. If a transport failure
+leaves it unclear whether the provider accepted a request, Meet stops after
+that attempt, ends its tool loop, and applies the existing credit reservation
+as the usage bound. A successful response whose usage cannot be measured
+keeps the reservation. Only a broker-confirmed pre-send failure or a
+broker-confirmed validation, authentication or permission rejection can
+release an otherwise unused reservation. An unconfirmed error or rate-limit
+response keeps the reservation and stops the attempt.
+
+Deploy the workspace-secrets broker and Meet from the same landed commit.
+Deploy the broker first so Meet can read the dispatch status from its first
+brokered request. On rollback, revert Meet first, then the broker. Meet at
+`a749c94d19` and `f236c6fffa` uses direct provider transport and has no
+broker fallback path. [Pre-broker Meet transport](https://github.com/tutur3u/platform/blob/f236c6fffa3bf903a2ef9170466c0eb7568be1db/packages/meet-core/src/features/meeting-ai/server/provider-transport.ts)
+
+Audio uses the plan-eligible transcription model. Live uses its own WebSocket
+transport, the environment credential, and the hosting workspace's credits.
+
+The [credit source and model tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/meet-ai-settings.test.ts)
+cover the server's authority and model eligibility. The [routing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/meet-ai-routing.test.ts)
+cover the bounded fallback and settlement checks.
 
 The [account-admission tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts)
 cover the opt-in. The [payer tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/server/payer-rule.test.ts)

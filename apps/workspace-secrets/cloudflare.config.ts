@@ -5,10 +5,12 @@ import { bindings, defineConfig } from 'cf/config';
 // no public route: workers.dev, preview URLs and routes stay off, and callers
 // reach it only through service bindings to a named entrypoint
 // (`bindings.worker({ worker, exportName })`), which selects that caller's
-// allowlist: WebSecrets, AdminSecrets, StorageSecrets or KeyStatusSecrets. Not yet published; secrets are provisioned by the
+// allowlist: WebSecrets, AdminSecrets, MeetSecrets, StorageSecrets or KeyStatusSecrets. Not yet published; secrets are provisioned by the
 // release authority, never in this file.
 const adminDatabase = process.env.PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID;
 const verifyDatabase = process.env.PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID;
+// Inference claims of the current verified default; its own scoped role.
+const runtimeDatabase = process.env.PLATFORM_PROVIDER_RUNTIME_HYPERDRIVE_ID;
 const environment = process.env.TUTURUUU_DEPLOY_ENV;
 if (
   adminDatabase ||
@@ -25,6 +27,16 @@ if (
       'Platform provider administration requires separate scoped databases and an explicit deployment environment'
     );
   }
+}
+if (
+  runtimeDatabase &&
+  (runtimeDatabase === adminDatabase ||
+    runtimeDatabase === verifyDatabase ||
+    !['staging', 'development', 'production'].includes(environment ?? ''))
+) {
+  throw new Error(
+    'Platform provider inference requires its own scoped database and an explicit deployment environment'
+  );
 }
 
 export default defineConfig({
@@ -52,6 +64,11 @@ export default defineConfig({
         Boolean(verifyDatabase) &&
         bindings.hyperdrive({
           id: verifyDatabase!,
+        }),
+      PLATFORM_PROVIDER_RUNTIME_DB:
+        Boolean(runtimeDatabase) &&
+        bindings.hyperdrive({
+          id: runtimeDatabase!,
         }),
       PLATFORM_PROVIDER_ENVIRONMENT: bindings.text(environment ?? ''),
       PLATFORM_PROVIDER_FINGERPRINT_KEY:

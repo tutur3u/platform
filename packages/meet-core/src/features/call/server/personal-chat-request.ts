@@ -20,6 +20,13 @@ const terminalGenerationFailures = new Set([
   'CREDIT_CHECK_FAILED',
   'DAILY_LIMIT_REACHED',
   'MODEL_NOT_ALLOWED',
+  'model_unavailable',
+  'model_not_on_plan',
+  'rate_limited',
+  'temporary_error_retry',
+  'provider_not_configured',
+  'provider_key_invalid',
+  'credit_source_revoked',
 ]);
 
 type Access = SignedInMeetCallAccess;
@@ -71,8 +78,13 @@ export async function requestPersonalMeetChat(
     refusal.retryWithNewRequestId = true;
     throw refusal;
   };
-  const saveAnswer = async (text: string) => {
-    const finish = { action: 'personal.finish', id: input.requestId, text };
+  const saveAnswer = async (text: string, notices?: string[]) => {
+    const finish = {
+      action: 'personal.finish',
+      id: input.requestId,
+      text,
+      ...(notices ? { notices } : {}),
+    };
     await Effect.runPromise(
       Effect.tryPromise(() => callRoomService(access, finish)).pipe(
         Effect.retry({
@@ -86,7 +98,7 @@ export async function requestPersonalMeetChat(
         )
       )
     );
-    return { text };
+    return { text, ...(notices ? { notices } : {}) };
   };
   const receipt = await callRoomService<{
     started?: boolean;
@@ -94,6 +106,7 @@ export async function requestPersonalMeetChat(
     settleUnstaged?: boolean;
     text?: string;
     finalization?: unknown;
+    notices?: string[];
   }>(access, {
     action: 'personal.begin',
     id: input.requestId,
@@ -108,7 +121,12 @@ export async function requestPersonalMeetChat(
       return terminalFailure();
     throw cause;
   });
-  if (typeof receipt.text === 'string') return { text: receipt.text };
+  if (typeof receipt.text === 'string') {
+    return {
+      text: receipt.text,
+      ...(receipt.notices ? { notices: receipt.notices } : {}),
+    };
+  }
   if (receipt.settleUnstaged === true) {
     if (await releaseUnstagedPrivateChatHold(ledgerKey).catch(() => false))
       return terminalFailure();
@@ -124,8 +142,13 @@ export async function requestPersonalMeetChat(
       intent.data
     ).catch(() => 'pending' as const);
     if (outcome === 'succeeded' && intent.data.status === 'succeeded')
-      return saveAnswer(intent.data.answer);
-    if (outcome === 'failed') return terminalFailure();
+      return saveAnswer(
+        intent.data.answer,
+        intent.data.candidate?.index === 1 ? ['model_fallback_used'] : undefined
+      );
+    // The active request may still be running the next model.
+    if (outcome === 'failed' && !intent.data.candidate?.canFallback)
+      return terminalFailure();
     throw settlementPending();
   }
   if (!receipt.started)
@@ -146,10 +169,11 @@ export async function requestPersonalMeetChat(
       { userId: access.user.id, meeting: access.meeting },
       input,
       provider,
-      async (settlement, text) => {
+      async (settlement, text, candidate) => {
         const finalization = privateChatFinalization(
           settlement,
-          text?.slice(0, 16_000)
+          text?.slice(0, 16_000),
+          candidate
         );
         const staged = await Effect.runPromise(
           Effect.tryPromise(() =>
@@ -193,5 +217,10 @@ export async function requestPersonalMeetChat(
     }
     throw error;
   }
-  return saveAnswer(answer.text);
+  return {
+    ...(await saveAnswer(answer.text, answer.notices)),
+    ...(answer.providerWarning
+      ? { providerWarning: answer.providerWarning }
+      : {}),
+  };
 }

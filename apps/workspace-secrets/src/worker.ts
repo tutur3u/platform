@@ -7,6 +7,8 @@
  * allowlist in ./policy.ts.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import type { AiProviderResolveInput } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import { brokerFetch, resolveAiProvider } from './ai-provider/broker';
 import { createDb, type DbEnv } from './db';
 import type { KekEnv } from './kek';
 import {
@@ -18,6 +20,8 @@ import {
   listEvents,
   type RegistryEnv,
 } from './platform-provider/admin-registry';
+import { invalidatePlatform } from './ai-provider/platform';
+import { AI_PROVIDERS } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import type { CallerId } from './policy';
 import {
   credentialKeyStatus,
@@ -29,7 +33,7 @@ import {
   type RevealInput,
 } from './service';
 
-export type Env = DbEnv & KekEnv;
+export type Env = DbEnv & KekEnv & RegistryEnv;
 
 function deps(env: Env) {
   return { db: createDb(env), env };
@@ -53,10 +57,24 @@ abstract class CallerEntrypoint extends WorkerEntrypoint<Env> {
   keyStatus(input: { wsId: string; keyId: string }) {
     return credentialKeyStatus(deps(this.env), this.caller, input);
   }
+
+  /** Which credential would serve a request; metadata only. */
+  resolveAiProvider(input: AiProviderResolveInput) {
+    return resolveAiProvider({ env: this.env }, this.caller, input);
+  }
+
+  /** Forwards one provider request with the resolved key added here. */
+  override fetch(request: Request) {
+    return brokerFetch({ env: this.env }, this.caller, request);
+  }
 }
 
 export class WebSecrets extends CallerEntrypoint {
   protected readonly caller = 'web' as const;
+}
+
+export class MeetSecrets extends CallerEntrypoint {
+  protected readonly caller = 'meet' as const;
 }
 
 export class AdminSecrets extends CallerEntrypoint {
@@ -77,7 +95,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-export class PlatformProviderAdmin extends WorkerEntrypoint<Env & RegistryEnv> {
+export class PlatformProviderAdmin extends WorkerEntrypoint<Env> {
   async list(cursor: string | null) {
     try {
       return await listCredentials(this.env, cursor);
@@ -92,7 +110,11 @@ export class PlatformProviderAdmin extends WorkerEntrypoint<Env & RegistryEnv> {
       throw new Error('unavailable');
     }
   }
-  mutate(input: Mutation) {
-    return mutateCredential(this.env, input);
+  async mutate(input: Mutation) {
+    const result = await mutateCredential(this.env, input);
+    // This isolate drops its cached defaults at once; other isolates follow
+    // within the platform authorization window.
+    for (const provider of AI_PROVIDERS) invalidatePlatform(this.env, provider);
+    return result;
   }
 }

@@ -1,7 +1,7 @@
 import { workspaceOptInErrorCode } from '../../live-assistant/server/refusals';
 import 'server-only';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
-import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
+import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
 import { MeetAiError } from './access';
 import { resolveMeetingWorkspaceTier } from './meeting-workspace-tier';
 import { meetAiGateEnv } from './workspace-gate';
@@ -44,9 +44,30 @@ export async function requireMeetTranscriptPayer(input: {
             isHost: true,
           }
         );
+  const billing = await resolveRoomAiPayer({
+    id: input.meetingId,
+    ws_id: input.wsId,
+  }).catch((cause: unknown) => {
+    if (
+      cause &&
+      typeof cause === 'object' &&
+      'code' in cause &&
+      cause.code === 'credit_source_revoked'
+    )
+      throw new MeetAiError(
+        403,
+        'The selected Meet AI credit source is unavailable',
+        'credit_source_revoked'
+      );
+    throw new MeetAiError(
+      503,
+      'Meeting AI billing settings are unavailable',
+      'temporary_error_retry'
+    );
+  });
   if (authority.payer === 'account') {
     const { plan } = await resolveMeetingWorkspaceTier({
-      ws_id: input.wsId,
+      ws_id: billing.workspaceId,
     }).catch(() => {
       throw new MeetAiError(
         503,
@@ -63,6 +84,7 @@ export async function requireMeetTranscriptPayer(input: {
   }
   return {
     payer: authority.payer,
-    billingWorkspaceId: meetAiBillingWorkspaceId({ ws_id: input.wsId }),
+    billingWorkspaceId: billing.workspaceId,
+    billing,
   };
 }

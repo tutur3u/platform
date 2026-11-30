@@ -6192,6 +6192,7 @@
       "provider_key_owner": "This workspace's AI key needs attention.",
       "provider_key_member": "This workspace's AI key needs attention. Ask the workspace owner to update it.",
       "fix_provider_key": "Fix AI key",
+      "credit_source_revoked": "Ask the host to choose an available AI credit source.",
       "daily_credit_limit_manager": "Daily AI credit limit reached. Top up, or wait until it resets tomorrow.",
       "daily_credit_limit_member": "The meeting host's daily AI credit limit is used up. It resets tomorrow.",
       "model_not_on_plan_owner": "The selected AI model isn't on this workspace's plan.",

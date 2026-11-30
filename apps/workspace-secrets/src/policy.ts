@@ -6,7 +6,7 @@
  * - `keyStatus`: whether it may read key metadata.
  */
 
-export type CallerId = 'admin' | 'key-status' | 'storage' | 'web';
+export type CallerId = 'admin' | 'key-status' | 'meet' | 'storage' | 'web';
 
 export type { WorkspaceSecretRevealPurpose as RevealPurpose } from '@tuturuuu/utils/workspace-secrets/protocol';
 import type { WorkspaceSecretRevealPurpose as RevealPurpose } from '@tuturuuu/utils/workspace-secrets/protocol';
@@ -61,6 +61,12 @@ export const CALLER_POLICIES: Readonly<Record<CallerId, CallerPolicy>> = {
     keyStatus: false,
     put: NOTHING,
     reveal: { storage: STORAGE_NAMES },
+  },
+  // Meet Workers: AI provider broker only (see ./ai-provider/broker.ts).
+  meet: {
+    keyStatus: false,
+    put: NOTHING,
+    reveal: {},
   },
   // Live and room voice ticks: key metadata only.
   'key-status': {

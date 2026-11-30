@@ -1,13 +1,9 @@
+import { generateMeetJson } from './meet-json-generation';
 import 'server-only';
 
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
-import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
-import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { readMiraDemoAuthority } from '../../live-assistant/server/demo-authority';
-import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
 import { requirePrivateMiraChoice } from '../../live-assistant/server/private-consent';
 import {
   type getMeetCallAccess,
@@ -15,13 +11,11 @@ import {
 } from '../lib/call-access';
 import { boardFromGenerated } from '../lib/quiz-arena-boards';
 import type { MiraBoardRequest } from '../lib/quiz-arena-options';
-import { billMeetChat } from './chat-billing';
-import { getMeetChatModel } from './chat-model';
 
 type Access = Awaited<ReturnType<typeof getMeetCallAccess>>;
 
 /**
- * Runs one private Mira generation under the caller's credits with the same
+ * Runs private Mira generation under the meeting's selected credits with the same
  * consent, demo-authority and billing guards as poll assistance. Returns
  * `null` when Mira is disabled, unaffordable or returns invalid JSON.
  */
@@ -31,7 +25,7 @@ async function generateArenaJson(access: Access, prompt: string) {
     const env = z
       .object({
         MEET_AI_DISABLED: z.enum(['false', '0']),
-        GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1),
+        GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
       })
       .safeParse(cloudflare.env);
     if (!env.success) return null;
@@ -53,54 +47,16 @@ async function generateArenaJson(access: Access, prompt: string) {
       if (current.revision !== consent.revision)
         throw new MeetCallAccessError(403, 'Private Mira choice changed');
     };
-    const wsId = meetAiBillingWorkspaceId(access.meeting);
-    const model = await getMeetChatModel(wsId);
-    const inputBudget =
-      3 * (new TextEncoder().encode(prompt).byteLength + 6000);
-    const allowance = await checkAiCredits(wsId, model.id, 'chat', {
-      userId,
-      estimatedInputTokens: inputBudget,
-    });
-    if (!allowance.allowed) return null;
-    const db = await createAdminClient({ noCookie: true });
-    const cap = await capMaxOutputTokensByCredits(
-      db,
-      model.id,
-      Math.min(allowance.maxOutputTokens ?? 8192, 8192),
-      allowance.remainingCredits
-    );
-    if (!cap) return null;
-    const provider = { apiKey: env.data.GOOGLE_GENERATIVE_AI_API_KEY };
-    const answer = await billMeetChat(
+    const { result: answer } = await generateMeetJson(
+      { meeting: access.meeting, userId },
       {
-        userId,
-        workspaceId: wsId,
-        meetingId: access.meeting.id,
-        privateChat: true,
-        model,
-        maxOutputTokens: cap,
-        inputBudget,
-        remainingCredits: allowance.remainingCredits,
-        requestId: crypto.randomUUID(),
-        allowSearch: false,
-      },
-      async () => {
-        await checkConsent();
-        return answerMeetChat(
-          [],
-          cap,
-          prompt,
-          model,
-          {
-            title: 'Quiz Arena assistance',
-            observedAt: new Date().toISOString(),
-            timezone: 'UTC',
-            participantCount: 0,
-            deviceCount: 0,
-            participants: [],
-          },
-          { audience: 'private', provider, allowSearch: false, jsonOnly: true }
-        );
+        prompt,
+        title: 'Quiz Arena assistance',
+        task: 'chat',
+        outputBudget: 8192,
+        environmentKey: env.data.GOOGLE_GENERATIVE_AI_API_KEY,
+
+        checkConsent,
       }
     );
     await checkConsent();
@@ -108,7 +64,15 @@ async function generateArenaJson(access: Access, prompt: string) {
     if (text.length > 60_000) return null;
     const json = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu)?.[1] ?? text;
     return JSON.parse(json) as unknown;
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof MeetCallAccessError &&
+      (error.code === 'provider_not_configured' ||
+        error.code === 'provider_key_invalid' ||
+        error.code === 'model_unavailable' ||
+        error.code === 'credit_source_revoked')
+    )
+      throw error;
     return null;
   }
 }

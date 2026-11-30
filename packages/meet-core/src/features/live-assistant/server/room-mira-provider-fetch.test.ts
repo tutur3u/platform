@@ -4,6 +4,7 @@ import {
   MIRA_ROOM_NOTICE_VERSION as version,
   meetRealtimeTokenPayloadSchema,
 } from '@tuturuuu/realtime/meet';
+import { AI_BROKER_DISPATCH_HEADER } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type RoomServiceState,
@@ -155,6 +156,45 @@ it('admits every request while consent holds and measures their usage', async ()
   });
   expect(room.aiRequests?.[mention]?.miraDispatches).toEqual({});
 });
+
+it.each([
+  [502, 'uncertain', true],
+  [502, 'not_sent', false],
+  [401, undefined, true],
+  [401, 'unknown', true],
+  [401, 'rejected_no_charge', false],
+  [429, 'rejected_no_charge', true],
+] as const)(
+  'accounts for HTTP %i with a broker dispatch disposition of %s',
+  async (status, dispatch, uncertain) => {
+    const upstream = vi.fn(
+      async () =>
+        new Response(null, {
+          status,
+          headers: dispatch ? { [AI_BROKER_DISPATCH_HEADER]: dispatch } : {},
+        })
+    );
+    const provider = roomMiraProviderFetch(access, mention, model, upstream);
+    await expect(provider.fetch(url)).resolves.toMatchObject({ status });
+    expect(provider.dispatchUncertain()).toBe(uncertain);
+    expect(provider.sent()).toBe(uncertain);
+    if (uncertain) {
+      expect(provider.observed()).toMatchObject({
+        costUsd: null,
+        usage: { available: false },
+      });
+      await expect(provider.fetch(url)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      expect(upstream).toHaveBeenCalledOnce();
+      expect(f.call.mock.calls.map(([, command]) => command.action)).toEqual([
+        'mira.room.dispatch',
+        'mira.room.release',
+      ]);
+    } else expect(provider.observed()).toBeNull();
+    expect(room.aiRequests?.[mention]?.miraDispatches).toEqual({});
+  }
+);
 
 it('sends nothing when a source pauses before admission', async () => {
   const upstream = vi.fn(async () => answer());

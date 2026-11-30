@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe.each(cases)('Meet Forms $name', ({ handler, method }) => {
+describe.each(cases)('Meet Forms $name', ({ name, handler, method }) => {
   const context = { params: Promise.resolve({ meetingId, launchId }) };
 
   it.each([undefined, 'false', '1', 'TRUE'])(
@@ -89,7 +89,8 @@ describe.each(cases)('Meet Forms $name', ({ handler, method }) => {
     expect(roomRoute).toHaveBeenCalledExactlyOnceWith(
       request,
       meetingId,
-      expect.any(Function)
+      expect.any(Function),
+      ...(name === 'summary' ? [{ aiRefusals: true }] : [])
     );
   });
 });

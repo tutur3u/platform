@@ -113,9 +113,7 @@ function providerUsage(input: number, output: number, reasoning = 0) {
 async function useProviderModel(model: MockLanguageModelV4) {
   const { streamText } = await vi.importActual<typeof import('ai')>('ai');
   mocks.withAiMemory.mockResolvedValue(model);
-  mocks.streamText.mockImplementationOnce((options) =>
-    streamText({ ...options, onError: () => {} })
-  );
+  mocks.streamText.mockImplementationOnce(streamText);
 }
 
 function fundedRequest(
@@ -336,7 +334,10 @@ describe('mira server first-byte route', () => {
     expect(model.doStreamCalls).toHaveLength(2);
     expect(body).toContain('Could not complete the request. Please try again.');
     expect(body).not.toContain(error.message);
-    expect(log).toHaveBeenCalledWith('AI chat stream failed.', error);
+    expect(log).toHaveBeenCalledWith('AI chat stream failed.', {
+      failure: 'fatal',
+    });
+    expect(log.mock.calls.flat()).not.toContain(error);
     log.mockRestore();
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith(
       'settle_metered_ai_credit_reservation',
@@ -350,6 +351,41 @@ describe('mira server first-byte route', () => {
     expect(mocks.deductAiCredits).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ inputTokens: 0, searchCount: 1 })
     );
+  });
+
+  it('keeps an HTTP-200 provider stream error out of logs and the client response', async () => {
+    const error = Object.assign(new Error('synthetic provider diagnostic'), {
+      statusCode: 503,
+      data: { diagnostic: 'synthetic provider payload' },
+    });
+    await useProviderModel(
+      new MockLanguageModelV4({
+        doStream: providerStream({
+          type: 'error',
+          error,
+        }),
+      })
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const response = await fundedRequest();
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      await mocks.after.mock.calls[0]?.[0];
+      expect(body).toContain(
+        'Could not complete the request. Please try again.'
+      );
+      expect(body).not.toContain(error.message);
+      expect(log).toHaveBeenCalledWith('AI chat stream failed.', {
+        failure: 'unavailable',
+      });
+      expect(log.mock.calls.flat()).not.toContain(error);
+      expect(JSON.stringify(log.mock.calls)).not.toContain(
+        'synthetic provider'
+      );
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('preserves the intentional empty-reply message in the SSE response', async () => {

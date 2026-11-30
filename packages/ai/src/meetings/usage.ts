@@ -12,7 +12,13 @@ export function measureMeetUsage(
   kind: 'audio' | 'text' = 'audio',
   model?: { name: string; pricing: MeetUsagePricing }
 ) {
-  const pricing = model?.pricing ?? MEET_AI_PRICING;
+  const pricing = model
+    ? {
+        text: model.pricing.text,
+        audio: model.pricing.audio,
+        output: model.pricing.output,
+      }
+    : MEET_AI_PRICING;
   const modelName = model?.name ?? MEET_AI_MODEL;
   const value = metadata as {
     promptTokenCount?: number;

@@ -17,6 +17,12 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({}));
 vi.mock('../../live-assistant/server/demo-authority', () => ({
   readMiraDemoAuthority: mocks.authority,
 }));
+vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
+  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
+    workspaceId: meeting.ws_id,
+    models: {},
+  }),
+}));
 
 import { requireMeetTranscriptPayer } from './transcript-authority';
 
@@ -35,6 +41,7 @@ it('bills staff to the meeting workspace', async () => {
   expect(await requireMeetTranscriptPayer(input)).toEqual({
     payer: 'tuturuuu',
     billingWorkspaceId: meetingWs,
+    billing: { workspaceId: meetingWs, models: {} },
   });
   expect(mocks.tier).not.toHaveBeenCalled();
   expect(mocks.authority).toHaveBeenCalledWith({
@@ -52,6 +59,7 @@ it('bills a paid host to the meeting workspace', async () => {
   expect(await requireMeetTranscriptPayer(input)).toEqual({
     payer: 'account',
     billingWorkspaceId: meetingWs,
+    billing: { workspaceId: meetingWs, models: {} },
   });
 });
 

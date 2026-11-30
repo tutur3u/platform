@@ -36,6 +36,11 @@ const identity = {
   services: [
     { binding: 'WORKER_SELF_REFERENCE', service: 'tuturuuu-meet' },
     {
+      binding: 'AI_PROVIDER_BROKER',
+      service: 'tuturuuu-workspace-secrets',
+      entrypoint: 'MeetSecrets',
+    },
+    {
       binding: 'ABUSE_GUARD',
       service: 'tuturuuu-abuse-guard',
       entrypoint: 'AbuseGuardEntrypoint',
