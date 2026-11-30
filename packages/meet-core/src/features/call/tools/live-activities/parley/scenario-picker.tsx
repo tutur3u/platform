@@ -47,12 +47,15 @@ export function ScenarioPicker({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (query.isPending)
     return (
+      // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
       <LoadingRegion srLabel={t('loading_scenarios')} className="space-y-3">
         <Skeleton className="h-9 w-full" />
         <SkeletonList
           rows={3}
           withAvatar={false}
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           className="gap-1.5"
+          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           rowClassName="rounded-2xl border px-4"
         />
       </LoadingRegion>
@@ -82,6 +85,7 @@ export function ScenarioPicker({
     : scenarios;
   const selected = scenarios.find(({ id }) => id === selectedId) ?? null;
   return (
+    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
     <FadeIn className="space-y-3">
       <div className="relative">
         <Search className="-translate-y-1/2 absolute top-1/2 left-3 size-4 text-muted-foreground" />

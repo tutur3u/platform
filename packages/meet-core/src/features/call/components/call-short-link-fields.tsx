@@ -40,6 +40,7 @@ export function CallShortLinkFields({
   if (query.data && !canCreate && !current) return null;
   if (query.isPending)
     return (
+      // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
       <LoadingRegion srLabel={t('loading')} className="border-t pt-4">
         <Skeleton className="h-9 w-full" />
       </LoadingRegion>

@@ -76,6 +76,7 @@ function SettingsSwitchPlaceholder({ hint = false }: { hint?: boolean }) {
       description={hint ? <SkeletonLine barClassName="w-3/4" /> : undefined}
       layout="compact"
     >
+      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <Skeleton className="h-5 w-9 rounded-full" />
     </SettingItemTab>
   );
