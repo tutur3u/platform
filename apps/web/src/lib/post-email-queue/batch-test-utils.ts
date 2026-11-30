@@ -171,6 +171,7 @@ export function createSbAdminMock({
   postCreatedAt,
   queueRows,
   backlogCount,
+  shouldFailPostPrefetch = () => false,
   sentEmailRows = [],
   workspaceTimezone = null,
 }: {
@@ -193,6 +194,7 @@ export function createSbAdminMock({
   postCreatedAt?: string;
   queueRows: QueueRow[];
   backlogCount?: number;
+  shouldFailPostPrefetch?: () => boolean;
   sentEmailRows?: SentEmailRow[];
   workspaceTimezone?: string | null;
 }) {
@@ -307,7 +309,7 @@ export function createSbAdminMock({
         }
         case 'post_email_queue':
           return {
-            select: vi.fn(() => {
+            select: vi.fn((_columns: string, options?: { head?: boolean }) => {
               const eqFilters = new Map<string, unknown>();
               let attemptLimit = Number.POSITIVE_INFINITY;
               return {
@@ -323,9 +325,16 @@ export function createSbAdminMock({
                   if (field === 'attempt_count') attemptLimit = value;
                   return this;
                 },
-                in() {
+                in(field: string, values: string[]) {
+                  if (options?.head)
+                    return Promise.resolve({
+                      count: backlogCount ?? 0,
+                      error: null,
+                    });
                   return Promise.resolve({
-                    count: backlogCount ?? 0,
+                    data: state.queueRows.filter((row) =>
+                      matchesFilters(row, eqFilters, new Map([[field, values]]))
+                    ),
                     error: null,
                   });
                 },
@@ -355,6 +364,7 @@ export function createSbAdminMock({
               const eqFilters = new Map<string, unknown>();
               const inFilters = new Map<string, unknown[]>();
               let executed = false;
+              let excludeHeld = false;
 
               const applyUpdate = () => {
                 if (executed) {
@@ -364,8 +374,11 @@ export function createSbAdminMock({
                 }
 
                 executed = true;
-                const updatedRows = state.queueRows.filter((row) =>
-                  matchesFilters(row, eqFilters, inFilters)
+                const updatedRows = state.queueRows.filter(
+                  (row) =>
+                    matchesFilters(row, eqFilters, inFilters) &&
+                    (!excludeHeld ||
+                      row.last_error !== 'post_email_reconciliation_required')
                 );
                 for (const row of updatedRows) {
                   Object.assign(row, patch);
@@ -397,7 +410,10 @@ export function createSbAdminMock({
                   inFilters.set(field, value);
                   return builder;
                 },
-                or() {
+                or(filter: string) {
+                  excludeHeld = filter.includes(
+                    'last_error.neq.post_email_reconciliation_required'
+                  );
                   return builder;
                 },
                 lt() {
@@ -435,10 +451,6 @@ export function createSbAdminMock({
                 options: { ignoreDuplicates?: boolean }
               ) => ({
                 select: vi.fn(async () => {
-                  if (!row) {
-                    throw new Error('Expected at least one queue upsert row');
-                  }
-
                   const existingRow = state.queueRows.find(
                     (queueRow) =>
                       queueRow.post_id === row.post_id &&
@@ -481,18 +493,25 @@ export function createSbAdminMock({
           return {
             select: vi.fn(() => ({
               in: vi.fn(async (_field: string, values: string[]) => ({
-                data: values.map((postId) => ({
-                  content: 'Post content',
-                  created_at: postCreatedAt ?? new Date().toISOString(),
-                  group_id: GROUP_ID,
-                  id: postId,
-                  title: 'Post title',
-                  workspace_user_groups: {
-                    name: 'Group 1',
-                    ws_id: postWorkspaces[postId] ?? WS_ID,
-                  },
-                })),
-                error: null,
+                ...(shouldFailPostPrefetch()
+                  ? {
+                      data: null,
+                      error: new Error('Post prefetch unavailable'),
+                    }
+                  : {
+                      data: values.map((postId) => ({
+                        content: 'Post content',
+                        created_at: postCreatedAt ?? new Date().toISOString(),
+                        group_id: GROUP_ID,
+                        id: postId,
+                        title: 'Post title',
+                        workspace_user_groups: {
+                          name: 'Group 1',
+                          ws_id: postWorkspaces[postId] ?? WS_ID,
+                        },
+                      })),
+                      error: null,
+                    }),
               })),
             })),
           };

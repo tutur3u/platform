@@ -1,6 +1,9 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import { prefetchBatchData } from './batch-prefetch';
-import { processEmailWithContext } from './batch-processing';
+import {
+  processEmailWithContext,
+  releaseClaimForRetry,
+} from './batch-processing';
 import {
   needsPostEmailReconciliation,
   POST_EMAIL_MAX_ATTEMPTS,
@@ -8,7 +11,7 @@ import {
   POST_EMAIL_RECONCILIATION_REQUIRED,
 } from './constants';
 import { getQueueTable } from './queue-core';
-import type { BatchProcessResult } from './types';
+import type { BatchPrefetchContext, BatchProcessResult } from './types';
 
 export async function sendPostEmailImmediately(
   sbAdmin: TypedSupabaseClient,
@@ -108,6 +111,11 @@ export async function sendPostEmailImmediately(
     };
   }
 
-  const prefetch = await prefetchBatchData(sbAdmin, [queueRow]);
+  let prefetch: BatchPrefetchContext;
+  try {
+    prefetch = await prefetchBatchData(sbAdmin, [queueRow]);
+  } catch (error) {
+    return releaseClaimForRetry(sbAdmin, queueRow, error);
+  }
   return processEmailWithContext(sbAdmin, queueRow, prefetch);
 }

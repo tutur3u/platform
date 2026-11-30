@@ -41,9 +41,6 @@ import type {
   PostScopeRow,
   QueueIdPostRow,
   QueueIdPostUserRow,
-  QueueSenderRow,
-  QueueSkipTarget,
-  QueueSkipUpdate,
   ReconcileOrphanedApprovedPostEmailsRpcRow,
   ReconcileOrphanedApprovedPostsDiagnostics,
   ReconcileOrphanedApprovedPostsResult,
@@ -393,11 +390,12 @@ async function updateQueueRowsInChunks(
       .in('id', idChunk)
       .in('status', statuses);
     if (patch.status === 'queued') {
-      update = update
-        .lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS)
-        .or(
-          `last_error.is.null,last_error.neq.${POST_EMAIL_RECONCILIATION_REQUIRED}`
-        );
+      update = update.lt('attempt_count', POST_EMAIL_MAX_ATTEMPTS);
+    }
+    if (patch.status === 'queued' || patch.status === 'skipped') {
+      update = update.or(
+        `last_error.is.null,last_error.neq.${POST_EMAIL_RECONCILIATION_REQUIRED}`
+      );
     }
     const { data, error } = await update.select('id');
 
@@ -957,92 +955,43 @@ export async function autoSkipOldApprovedPostChecks(
   );
   if (oldChecks.length === 0) return 0;
 
-  const queueUpdates: Array<QueueSkipUpdate & QueueSkipTarget> = [];
-  for (const check of oldChecks) {
-    const groupId = getWorkspaceGroupValue(
-      check.user_group_posts.workspace_user_groups,
-      'id'
-    );
-    const wsIdForRow = getWorkspaceGroupValue(
-      check.user_group_posts.workspace_user_groups,
-      'ws_id'
-    );
+  const oldPairs = new Set(
+    oldChecks.map((check) => `${check.post_id}:${check.user_id}`)
+  );
+  const oldPostIds = [...new Set(oldChecks.map((check) => check.post_id))];
+  const queueIds: string[] = [];
+  const protectedPairs = new Set<string>();
+  for (const postChunk of chunkArray(oldPostIds)) {
+    const { data, error } = await getQueueTable(sbAdmin)
+      .select('id, post_id, user_id, status, last_error')
+      .in('post_id', postChunk);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const key = `${row.post_id}:${row.user_id}`;
+      if (row.status === 'processing' || needsPostEmailReconciliation(row)) {
+        protectedPairs.add(key);
+      } else if (oldPairs.has(key)) {
+        queueIds.push(row.id);
+      }
+    }
+  }
 
-    if (!groupId || !wsIdForRow) continue;
-
-    queueUpdates.push({
-      post_id: check.post_id,
-      user_id: check.user_id,
-      ws_id: wsIdForRow,
-      group_id: groupId,
+  await updateQueueRowsInChunks(
+    sbAdmin,
+    queueIds,
+    {
       status: 'skipped',
       batch_id: null,
       claimed_at: null,
       cancelled_at: new Date().toISOString(),
       last_error: buildPostEmailAgeSkipReason(' - auto-skipped'),
-    });
-  }
+    },
+    ['queued', 'failed', 'blocked']
+  );
 
-  const oldPostIds = [...new Set(oldChecks.map((check) => check.post_id))];
-  const oldUserIds = [...new Set(oldChecks.map((check) => check.user_id))];
-  const oldUserIdSet = new Set(oldUserIds);
-  const existingQueueRowsData: QueueSenderRow[] = [];
-  for (const postChunk of chunkArray(oldPostIds)) {
-    const { data, error } = await getQueueTable(sbAdmin)
-      .select('post_id, user_id, sender_platform_user_id')
-      .in('post_id', postChunk);
-
-    if (error) throw error;
-    for (const row of (data ?? []) as QueueSenderRow[]) {
-      if (oldUserIdSet.has(row.user_id)) {
-        existingQueueRowsData.push(row);
-      }
-    }
-  }
-
-  const existingByPostUser = new Map<string, string>();
-  for (const row of existingQueueRowsData) {
-    existingByPostUser.set(
-      `${row.post_id}:${row.user_id}`,
-      row.sender_platform_user_id
-    );
-  }
-
-  const rowsToUpsert: PostEmailQueueUpsertRow[] = [];
-  for (const update of queueUpdates) {
-    const senderPlatformUserId = existingByPostUser.get(
-      `${update.post_id}:${update.user_id}`
-    );
-    if (!senderPlatformUserId) continue;
-
-    rowsToUpsert.push({
-      ws_id: update.ws_id,
-      group_id: update.group_id,
-      post_id: update.post_id,
-      user_id: update.user_id,
-      sender_platform_user_id: senderPlatformUserId,
-      status: update.status,
-      batch_id: update.batch_id,
-      claimed_at: update.claimed_at,
-      cancelled_at: update.cancelled_at,
-      last_error: update.last_error,
-    });
-  }
-
-  if (rowsToUpsert.length > 0) {
-    const { error: upsertError } = await getQueueTable(sbAdmin).upsert(
-      rowsToUpsert,
-      {
-        onConflict: 'post_id,user_id',
-      }
-    );
-    if (upsertError) throw upsertError;
-  }
-
-  const oldCheckPairs = oldChecks.map((check) => ({
-    post_id: check.post_id,
-    user_id: check.user_id,
-  }));
+  const oldCheckPairs = oldChecks.filter(
+    (check) => !protectedPairs.has(`${check.post_id}:${check.user_id}`)
+  );
   if (oldCheckPairs.length === 0) return 0;
 
   let skippedCheckCount = 0;

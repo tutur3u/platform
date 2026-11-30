@@ -590,10 +590,10 @@ async function holdPostEmailForReconciliation(
   return { id: row.id, status: 'reconciliation_required' };
 }
 
-async function normalizeQueueError(
+export async function releaseClaimForRetry(
   sbAdmin: TypedSupabaseClient,
   row: PostEmailQueueRow,
-  error: Error
+  error: unknown
 ): Promise<BatchProcessResult> {
   console.error('[PostEmailQueueBatch] Row processing failed', {
     attemptCount: row.attempt_count,
@@ -602,12 +602,14 @@ async function normalizeQueueError(
   });
 
   try {
-    await markClaimedQueueRow(sbAdmin, row, {
+    const updated = await markClaimedQueueRow(sbAdmin, row, {
       status: 'failed',
-      batch_id: row.batch_id,
+      batch_id: null,
+      claimed_at: null,
       blocked_reason: null,
-      last_error: error.message || 'Unknown processing error',
+      last_error: 'Could not prepare lesson email delivery',
     });
+    return queueUpdateResult(row, 'failed', updated);
   } catch (markError) {
     console.error('[PostEmailQueueBatch] Failed to persist row failure', {
       attemptCount: row.attempt_count,
@@ -795,7 +797,17 @@ export async function processPostEmailQueueBatch(
 
     claimedCount += claimedRows.length;
 
-    const prefetch = await prefetchBatchData(sbAdmin, claimedRows);
+    let prefetch: BatchPrefetchContext;
+    try {
+      prefetch = await prefetchBatchData(sbAdmin, claimedRows);
+    } catch (error) {
+      const released = await Promise.all(
+        claimedRows.map((row) => releaseClaimForRetry(sbAdmin, row, error))
+      );
+      results.push(...released);
+      failed += released.filter((row) => row.status === 'failed').length;
+      continue;
+    }
 
     const batchResult = await processWithConcurrency(
       claimedRows,
@@ -803,7 +815,7 @@ export async function processPostEmailQueueBatch(
         processEmailWithContext(sbAdmin, row, prefetch, () => {
           providerAttempts++;
         }),
-      (row, error) => normalizeQueueError(sbAdmin, row, error),
+      (row, error) => releaseClaimForRetry(sbAdmin, row, error),
       safeConcurrency,
       maxDurationMs,
       startTime

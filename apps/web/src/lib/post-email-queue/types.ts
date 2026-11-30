@@ -131,24 +131,6 @@ export type PostEmailQueueUpsertRow = Omit<
   'id' | 'created_at' | 'updated_at'
 >;
 
-export type QueueStatusUpdate = Pick<
-  Database['public']['Tables']['post_email_queue']['Update'],
-  'status' | 'batch_id' | 'claimed_at' | 'cancelled_at' | 'last_error'
->;
-
-export type QueueSkipUpdate = QueueStatusUpdate & {
-  status: 'skipped';
-  batch_id: null;
-  claimed_at: null;
-  cancelled_at: string;
-  last_error: string;
-};
-
-export type QueueSkipTarget = Pick<
-  PostEmailQueueRow,
-  'post_id' | 'user_id' | 'ws_id' | 'group_id'
->;
-
 export type PostScopeRow = Pick<
   Database['private']['Tables']['user_group_posts']['Row'],
   'id' | 'group_id' | 'created_at'
@@ -159,11 +141,6 @@ export type PostScopeRow = Pick<
 export type SentReceiverRow = Pick<
   Database['public']['Tables']['sent_emails']['Row'],
   'receiver_id'
->;
-
-export type QueueSenderRow = Pick<
-  Database['public']['Tables']['post_email_queue']['Row'],
-  'post_id' | 'user_id' | 'sender_platform_user_id'
 >;
 
 export type QueueIdPostRow = Pick<
@@ -201,6 +178,7 @@ export type QueuePatch = Pick<
   | 'attempt_count'
   | 'last_attempt_at'
   | 'batch_id'
+  | 'claimed_at'
   | 'cancelled_at'
   | 'blocked_reason'
   | 'last_error'
