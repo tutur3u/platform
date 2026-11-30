@@ -34,14 +34,19 @@ board:
 - A workspace member with `manage_projects` edits any task in the workspace.
 - A caller without `manage_projects` edits only through an `edit` board share, with
   the guest limits: no trashing or restoring, no workspace label or project
-  changes, and moves only within the shared board.
+  changes, and moves only within the shared board. PUT ignores an empty
+  `label_ids` or `project_ids` from a guest, since its body carries the whole edit
+  form; bulk refuses `clear_labels` and `clear_projects` with `403`, since clearing
+  is the operation's only effect.
 - Any other member gets `403 {"error": "Workspace access denied"}` before any
   write; move and bulk refuse non-members at the membership gate. Bulk checks every
   board in the request first, so a refusal writes nothing.
 
 Moving a task requires a target list that is not archived (`archived` or
 `deleted`); otherwise the route returns `400`. A trashed task cannot move: PUT returns `404`
-when `list_id` changes, and bulk `move_to_list` reports it as `Task not found`.
+when `list_id` changes, move returns `404 {"error": "Task not found"}`, including
+when the task is trashed after the route reads it, and bulk `move_to_list` reports it
+as `Task not found`.
 Restoring (`deleted: false`) and editing a trashed task still work, including a
 PUT that resends the task's current `list_id`.
 

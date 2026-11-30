@@ -266,16 +266,17 @@ describe('task bulk edit policy', () => {
       workspace_boards: { id: BOARD, ws_id: WS },
     };
 
-    it('refuses workspace-only resources like PUT does', async () => {
+    it.each([
+      ['adding a label', { type: 'add_label', labelId: LABEL }],
+      ['clearing labels', { type: 'clear_labels' }],
+      ['clearing projects', { type: 'clear_projects' }],
+    ])('refuses %s as a workspace-only resource', async (_case, operation) => {
       arrange({
         tasks: [{ data: [taskRow()], error: null }],
         task_board_shares: [{ data: [share], error: null }],
       });
 
-      const { response, body } = await bulk({
-        type: 'add_label',
-        labelId: LABEL,
-      });
+      const { response, body } = await bulk(operation);
 
       expect(response.status).toBe(403);
       expect(body).toEqual({

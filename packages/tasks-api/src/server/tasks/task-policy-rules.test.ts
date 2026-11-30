@@ -10,6 +10,7 @@ describe('task date input', () => {
   it.each([
     ['a calendar date from date inputs and the CLI', '2026-12-01'],
     ['a leap day', '2028-02-29'],
+    ['a leap-century leap day', '2000-02-29T00:00:00Z'],
     ['a local date-time without a time zone', '2026-12-01T10:00:00'],
     ['a local date-time with milliseconds', '2026-12-01T10:00:00.000'],
     ['a local date-time without seconds', '2026-12-01T10:00'],
@@ -25,7 +26,10 @@ describe('task date input', () => {
   it.each([
     ['an impossible calendar date', '2026-02-30'],
     ['an impossible date inside a date-time', '2026-02-30T10:00:00Z'],
+    ['an impossible date with an offset', '2026-04-31T10:00:00+07:00'],
+    ['an impossible date without a time zone', '2026-02-30T10:00:00'],
     ['a non-leap February 29', '2026-02-29'],
+    ['a non-leap century February 29', '2100-02-29T00:00:00Z'],
     ['an out-of-range month', '2026-13-01'],
     ['an out-of-range hour', '2026-12-01T25:00:00Z'],
     ['natural language', 'tomorrow'],

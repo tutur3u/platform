@@ -1,6 +1,7 @@
 import { MAX_TASK_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CreateTaskSchema } from './create-task-schema';
 import {
   mocks,
   PERSONAL_LIST_ID,
@@ -52,6 +53,24 @@ describe('workspace task creation validation', () => {
       name: 'x'.repeat(MAX_TASK_NAME_LENGTH),
       estimation_points: 8,
     });
+
+    expect(response.status).not.toBe(400);
+    expect(mocks.adminClient.from).toHaveBeenCalledWith('task_lists');
+  });
+
+  it.each([
+    ['an estimate of 0', { estimation_points: 0 }, 0],
+    ['a null estimate', { estimation_points: null }, null],
+    ['an absent estimate', {}, undefined],
+  ])('accepts %s', async (_case, estimate, parsed) => {
+    const body = { name: 'Task', ...estimate };
+
+    expect(
+      CreateTaskSchema.parse({ listId: PERSONAL_LIST_ID, ...body })
+        .estimation_points
+    ).toBe(parsed);
+
+    const response = await create(body);
 
     expect(response.status).not.toBe(400);
     expect(mocks.adminClient.from).toHaveBeenCalledWith('task_lists');

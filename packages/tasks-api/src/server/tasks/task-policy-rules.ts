@@ -13,16 +13,15 @@ const isoDateTime = z.iso.datetime({ local: true, offset: true });
  * Accepts the date formats task clients send: a calendar date (`2026-12-01`,
  * from date inputs and the CLI), or an ISO 8601 date-time in UTC (`Z`, from
  * `toISOString()` and Dart `toUtc().toIso8601String()`), with a `±HH:MM`
- * offset (stored values echoed back), or without an offset. Calendar dates
- * must exist, so `2026-02-30` is refused even though `Date.parse` rolls it
- * over to March.
+ * offset (stored values echoed back), or without an offset. Zod's ISO date
+ * patterns check month lengths and leap years, so a date that does not exist,
+ * such as `2026-02-30`, is refused in both forms even though `Date.parse`
+ * rolls it over to March.
  */
 export function isTaskDateInput(value: string) {
-  if (isoCalendarDate.safeParse(value).success) return true;
   return (
-    isoDateTime.safeParse(value).success &&
-    isoCalendarDate.safeParse(value.slice(0, 10)).success &&
-    !Number.isNaN(Date.parse(value))
+    isoCalendarDate.safeParse(value).success ||
+    isoDateTime.safeParse(value).success
   );
 }
 

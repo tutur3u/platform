@@ -26,6 +26,14 @@ type BulkTaskScope = {
   task_lists: { board_id: string } | null;
 };
 
+/**
+ * Bulk operations that change workspace labels or projects, which guests may
+ * not do. PUT accepts an empty `label_ids` or `project_ids` from a guest
+ * because its body carries the whole edit form, and it ignores those fields
+ * for guests. `clear_labels` and `clear_projects` are explicit operations
+ * whose only effect is that change, so bulk refuses them instead of reporting
+ * a clear that did not happen.
+ */
 const GUEST_DENIED_OPERATIONS = new Set([
   'add_label',
   'remove_label',
