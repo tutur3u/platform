@@ -281,3 +281,5 @@ bb0a750f3a63b925d40407227d149d031ad88fd7:apps/web/src/app/api/v1/mastermind/flee
 6c92da2aaea25c88cb015531c1cdb2296cb7afb2:apps/mastermind/src/native/auth.test.ts:generic-api-key:111
 bc96e939a32a89f8ae5fecd76fb279a1bfa80289:scripts/mastermind-fleet/alerts-pull.test.mjs:generic-api-key:14
 bc96e939a32a89f8ae5fecd76fb279a1bfa80289:apps/web/src/app/api/v1/mastermind/fleet/fleet-alerts.test.ts:generic-api-key:16
+# Synthetic Upskii scene fixture presentation key in TRAIN-C c1 (Iris FP IRIS-SEC-FP-20261130-gitleaks-9d48f1f73c; value replaced by b12779ba2f). Exact fingerprint only.
+9d48f1f73c9abba68d653a540f583dbe20c9e804:packages/meet-core/fixtures/meet-activities/upskii-scene.tsx:generic-api-key:15
