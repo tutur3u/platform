@@ -89,8 +89,8 @@ language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $$
 begin
-  if (new.slug, new.link, new.expires_at, new.password_hash, new.meet_meeting_id)
-      is distinct from (old.slug, old.link, old.expires_at, old.password_hash, old.meet_meeting_id)
+  if (new.slug, new.link, new.expires_at, new.password_hash, new.meet_meeting_id, new.ws_id, new.domain)
+      is distinct from (old.slug, old.link, old.expires_at, old.password_hash, old.meet_meeting_id, old.ws_id, old.domain)
     and exists (select 1 from private.meet_event_rooms where short_link_id = old.id)
   then
     raise exception 'Event room alias is managed by Meet' using errcode = '42501';
@@ -102,7 +102,7 @@ $$;
 revoke all on function private.guard_meet_event_short_link() from public, anon, authenticated, service_role;
 
 create trigger guard_meet_event_short_link
-before update of slug, link, expires_at, password_hash, meet_meeting_id on public.shortened_links
+before update of slug, link, expires_at, password_hash, meet_meeting_id, ws_id, domain on public.shortened_links
 for each row execute function private.guard_meet_event_short_link();
 
 create function private.meet_event_rooms_read(

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(39);
+select plan(41);
 
 insert into auth.users (id) values ('8ea00000-0000-4000-8000-000000000002');
 insert into public.users (id, display_name) values
@@ -70,6 +70,14 @@ select is((select m.ws_id from private.meet_event_rooms e join public.workspace_
   '8ea00000-0000-4000-8000-000000000003'::uuid, 'backing meeting belongs to the configured workspace');
 select is((select short_link_id from private.meet_event_rooms where slug = 'event-room-fixture'),
   (select id from public.shortened_links where slug = 'event-adopt-fixture'), 'room owns the original alias id');
+select throws_ok(
+  $$update public.shortened_links set domain = 'example.com' where slug = 'event-adopt-fixture'$$,
+  '42501', 'Event room alias is managed by Meet', 'event alias domain is immutable'
+);
+select throws_ok(
+  $$update public.shortened_links set ws_id = '8ea00000-0000-4000-8000-000000000003' where slug = 'event-adopt-fixture'$$,
+  '42501', 'Event room alias is managed by Meet', 'event alias workspace is immutable'
+);
 select ok(pg_temp.write_room('create', 'event-room-fixture', pg_temp.fields('event-adopt-fixture')) ? 'room',
   'an exact retry returns the room');
 select is((select count(*) from private.meet_event_room_audit a join private.meet_event_rooms e on e.id = a.event_room_id
