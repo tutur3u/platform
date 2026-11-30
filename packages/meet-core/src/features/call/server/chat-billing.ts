@@ -245,7 +245,6 @@ export async function billMeetChat(
         ...(success ? { search_count: success.answer.searchCount } : {}),
       },
     };
-  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
     if (tracking?.dispatchUnconfirmed()) {
       // Leave ambiguous checkpoint writes for the ledger's expiry decision.
       settlementPending = true;
@@ -295,10 +294,10 @@ export async function billMeetChat(
           ).catch(() => {
             console.warn('Private Mira settlement reminder unavailable');
           });
-  input.timing?.record('billing_reserve', performance.now() - reserveStarted);
         settlementPending = true;
       });
     }
+    input.timing?.record('settlement', performance.now() - settlementStarted);
   }
 
   if (settlementPending)

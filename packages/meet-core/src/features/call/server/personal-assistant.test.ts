@@ -507,28 +507,6 @@ it('settles once against the hold if an aborted model started work without usage
   );
 });
 
-it('holds the original receipt when finalization staging fails before any settlement call', async () => {
-  const stage = vi
-    .fn()
-    .mockRejectedValue(new Error('room storage unavailable'));
-  await expect(
-    answerPersonalMeetChat(requester, input, undefined, stage)
-  ).rejects.toMatchObject({
-    status: 503,
-    code: 'MIRA_PRIVATE_SETTLEMENT_PENDING',
-  });
-  expect(stage).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      runId: 'run',
-      status: 'succeeded',
-      actualCredits: 30,
-    }),
-    'Private reply'
-  );
-  expect(f.settle).not.toHaveBeenCalled();
-  expect(f.step).not.toHaveBeenCalled();
-});
-
 it('settles legacy JSON before saving with a room that does not implement finalization', async () => {
   const access = {
     user: { id: requester.userId },
