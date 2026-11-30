@@ -7,7 +7,10 @@ import { formatMeetSourceAnswer } from './chat-source-footer';
 import { type MeetAssistantContext, meetAssistantTools } from './chat-tools';
 import type { MeetChatModel } from './chat-usage';
 import { selectMeetWorkspaceTools } from './chat-workspace-selection';
-import { publicMeetSearch } from './public-chat-search';
+import {
+  publicMeetSearch,
+  SEARCH_GROUNDING_UNAVAILABLE,
+} from './public-chat-search';
 
 export type MeetAssistantMessage = ModelMessage;
 
@@ -206,6 +209,9 @@ export async function answerMeetChat(
             );
           return {
             approvals,
+            ...(search.groundingDenied()
+              ? { searchIssue: SEARCH_GROUNDING_UNAVAILABLE }
+              : {}),
             finishReason: result.finishReason,
             privateResult,
             messages: [...initialMessages, ...result.responseMessages],

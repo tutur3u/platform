@@ -77,6 +77,7 @@ export async function billMeetChat(
     credential?: AiCredential;
     candidate?: { index: 0 | 1; hasNext: boolean };
     allowSearch: boolean;
+    onSearchCreditsUnavailable?: () => void;
   },
   generate: (
     allowSearch: boolean,
@@ -123,6 +124,8 @@ export async function billMeetChat(
     reservedCredits: Math.max(1, Math.ceil(reservedCredits)),
     metadata,
   });
+  if (input.allowSearch && MEETING_APP !== 'parley' && !allowSearch)
+    input.onSearchCreditsUnavailable?.();
   const tracking = input.roomBilling
     ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
     : undefined;

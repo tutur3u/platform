@@ -1,4 +1,4 @@
-import { generateText, type LanguageModel, tool } from 'ai';
+import { APICallError, generateText, type LanguageModel, tool } from 'ai';
 import { z } from 'zod';
 import { createGoogleSearchToolSet } from '../tools/google-search-tool';
 import {
@@ -8,6 +8,23 @@ import {
 import type { MeetGenerationStep } from './chat-generation-usage';
 import { selectMeetSources } from './chat-source-footer';
 
+export const SEARCH_GROUNDING_UNAVAILABLE = 'search_grounding_unavailable';
+
+function groundingRejected(error: unknown) {
+  if (
+    !APICallError.isInstance(error) ||
+    (error.statusCode !== 400 && error.statusCode !== 403)
+  )
+    return false;
+  const diagnostic = error.message + ' ' + (error.responseBody ?? '');
+  return (
+    /grounding|google[_ ]search/i.test(diagnostic) &&
+    /not supported|unsupported|not available|unavailable|not enabled|billing|tier|disabled/i.test(
+      diagnostic
+    )
+  );
+}
+
 /** Search receives only the explicit public question, never the room history. */
 export function publicMeetSearch(
   model: LanguageModel,
@@ -15,17 +32,20 @@ export function publicMeetSearch(
   signal: AbortSignal,
   question: string,
   privateTerms: string[] = [],
-  beforeSearch?: () => Promise<void>
+  beforeSearch?: () => Promise<void>,
+  recordTiming?: (phase: string, elapsedMs: number) => void
 ) {
   const steps: MeetGenerationStep[] = [];
   const sources: MeetCitationSource[] = [];
   let searched = false;
   let groundedAnswer = '';
+  let denied = false;
   return {
     steps,
     sources,
     answer: () => groundedAnswer,
-    unavailable: () => searched && sources.length === 0,
+    unavailable: () => searched && !denied && sources.length === 0,
+    groundingDenied: () => denied,
     tool: tool({
       description:
         'Search Google for the requester’s explicit public question. No chat-history search or custom query is accepted. One provider attempt per answer.',
@@ -64,6 +84,7 @@ export function publicMeetSearch(
         searched = true;
         await beforeSearch?.();
         steps.push({}); // A failed provider attempt has unknown usage, never zero cost.
+        const started = performance.now();
         const result = await generateText({
           model,
           tools: createGoogleSearchToolSet(),
@@ -71,7 +92,30 @@ export function publicMeetSearch(
           maxOutputTokens,
           maxRetries: 0,
           abortSignal: signal,
-        });
+        })
+          .catch((error: unknown) => {
+            if (groundingRejected(error)) {
+              denied = true;
+              steps.pop(); // Explicit provider rejection performed no generation.
+              console.warn('Meet Mira Google Search request failed', {
+                code: SEARCH_GROUNDING_UNAVAILABLE,
+              });
+              return null;
+            }
+            console.warn('Meet Mira Google Search request failed');
+            throw error;
+          })
+          .finally(() => {
+            recordTiming?.(
+              'google_search_provider',
+              performance.now() - started
+            );
+          });
+        if (!result)
+          return {
+            code: SEARCH_GROUNDING_UNAVAILABLE,
+            error: SEARCH_GROUNDING_UNAVAILABLE,
+          };
         steps.length = 0;
         sources.push(
           ...selectMeetSources(

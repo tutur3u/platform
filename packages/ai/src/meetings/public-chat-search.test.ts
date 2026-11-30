@@ -242,3 +242,65 @@ it('claims one search before an asynchronous reservation permits concurrent tool
   await first;
   expect(generate).toHaveBeenCalledOnce();
 });
+
+it('keeps known answer usage when Google rejects grounding before generation', async () => {
+  const { APICallError } = await import('ai');
+  generate.mockRejectedValueOnce(
+    new APICallError({
+      message: 'Google Search grounding is not available on this billing tier',
+      url: 'https://example.test',
+      requestBodyValues: {},
+      statusCode: 403,
+    })
+  );
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const search = publicMeetSearch(
+      'google/gemini-3.1-flash-lite',
+      256,
+      AbortSignal.timeout(1000),
+      'RMIT'
+    );
+    await expect(
+      search.tool.execute!(
+        {},
+        { toolCallId: 'search', messages: [], context: {} }
+      )
+    ).resolves.toMatchObject({ code: 'search_grounding_unavailable' });
+    expect(search.groundingDenied()).toBe(true);
+    expect(search.unavailable()).toBe(false);
+    expect(search.steps).toEqual([]);
+    const measured = measureMeetGeneration(
+      [
+        {
+          providerMetadata: {
+            google: {
+              usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+            },
+          },
+        },
+        ...search.steps,
+      ],
+      {
+        id: 'google/gemini-3.1-flash-lite',
+        providerModelId: 'gemini-3.1-flash-lite',
+        inputPricePerToken: 0.001,
+        outputPricePerToken: 0.001,
+        cacheReadPricePerToken: null,
+        tieredPricing: false,
+      }
+    );
+    expect(measured).toMatchObject({
+      searchCount: 0,
+      usage: { available: true, inputTokens: 10, outputTokens: 5 },
+    });
+    expect(warn).toHaveBeenCalledWith(
+      'Meet Mira Google Search request failed',
+      {
+        code: 'search_grounding_unavailable',
+      }
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

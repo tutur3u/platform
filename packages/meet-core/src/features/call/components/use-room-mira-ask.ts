@@ -39,12 +39,20 @@ export function useRoomMiraAsk({
     try {
       if (!isCurrentAssistantWorkspace(scopeRef.current, next.scope))
         throw new Error('Assistant workspace choice changed');
-      await askMeetAssistant(
+      const result = await askMeetAssistant(
         meetingId,
         next.messageId,
         Intl.DateTimeFormat().resolvedOptions().timeZone,
         next.workspace === 'personal' ? undefined : next.workspace
       );
+      if (mounted.current) {
+        const searchIssue = result?.notices?.find(
+          (notice) =>
+            notice === 'search_credits_unavailable' ||
+            notice === 'search_grounding_unavailable'
+        );
+        if (searchIssue) setNotice(searchIssue);
+      }
     } catch (error) {
       if (mounted.current) setNotice(assistantFailureNotice(error));
       void queryClient.invalidateQueries({

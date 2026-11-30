@@ -347,7 +347,7 @@ it.each(['verified-staff', 'member-in-another-workspace'])(
   }
 );
 
-it('preserves a Vietnamese essay answer without enabling external search', async () => {
+it('registers credit-backed search with a fresh consent check for the private provider', async () => {
   const question = 'Cho tôi bài văn mẫu lão hạc';
   const checkConsent = vi.fn(async () => {});
   f.answer.mockResolvedValueOnce({
@@ -370,7 +370,8 @@ it('preserves a Vietnamese essay answer without enabling external search', async
   expect(f.answer.mock.calls[0]?.[2]).toBe(question);
   expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
     audience: 'private',
-    allowSearch: false,
+    allowSearch: true,
+    beforeSearch: checkConsent,
   });
 });
 

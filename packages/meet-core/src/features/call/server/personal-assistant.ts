@@ -81,7 +81,7 @@ export async function answerPersonalMeetChat(
           finalizePrivateChat,
           candidate,
           inputBudget,
-          allowSearch: !privateProvider && MEETING_APP !== 'parley',
+          allowSearch: MEETING_APP !== 'parley',
         },
         async (cap, allowSearch) => {
           await privateProvider?.checkConsent();
@@ -112,6 +112,7 @@ export async function answerPersonalMeetChat(
                 signal: tracked.signal,
               },
               allowSearch,
+              beforeSearch: privateProvider?.checkConsent,
             }
           ).catch((error: unknown) => {
             throw meetProviderFailure(

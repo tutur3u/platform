@@ -234,6 +234,14 @@ export async function generateMeetAssistant(
       ...(input.attendee ? { attendee: true } : {}),
       ...(input.proactive ? { proactive: true } : {}),
     });
+  let searchIssue:
+    | 'search_credits_unavailable'
+    | 'search_grounding_unavailable'
+    | undefined;
+  const searchNotice = (feedback: typeof deliveryNotice) => ({
+    ...feedback,
+    ...(searchIssue ? { notices: [...(feedback?.notices ?? []), searchIssue] } : {}),
+  });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
   let deliveryNotice:
@@ -295,6 +303,9 @@ export async function generateMeetAssistant(
               : {}),
             meetingId: access.meeting.id,
             allowSearch: !roomOnly && !messages && MEETING_APP !== 'parley',
+            onSearchCreditsUnavailable: () => {
+              searchIssue = 'search_credits_unavailable';
+            },
           },
           async (cap, allowSearch, providerBilling) => {
             const provider = roomMiraProviderFetch(
@@ -371,6 +382,7 @@ export async function generateMeetAssistant(
       }).catch(() => undefined);
       return { ok: true, skipped: true, ...deliveryNotice };
     }
+    searchIssue ??= answer.searchIssue;
     if (!answer.text.trim() && !answer.approvals?.length)
       throw new MeetCallAccessError(
         503,
@@ -404,7 +416,7 @@ export async function generateMeetAssistant(
         await callRoomService(access, settlement);
         return {
           ok: true,
-          ...deliveryNotice,
+          ...searchNotice(deliveryNotice),
           ...(answer.privateResult ? { reviewId: input.messageId } : {}),
         };
       } catch (error) {
@@ -425,7 +437,7 @@ export async function generateMeetAssistant(
         await callRoomService(access, settlement);
         return {
           ok: true,
-          ...deliveryNotice,
+          ...searchNotice(deliveryNotice),
           ...(settlement.action === 'ai.review.save'
             ? { reviewId: input.messageId }
             : {}),

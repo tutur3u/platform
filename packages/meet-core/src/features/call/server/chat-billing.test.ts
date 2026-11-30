@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
   f.settle.mockResolvedValue(undefined);
+  f.step.mockResolvedValue(undefined);
   // The reservation estimate is 40 credits; measured usage costs 12.
   f.price.mockImplementation(async (cost: { inputTokens?: number }) =>
     cost.inputTokens === 10000
@@ -145,4 +146,48 @@ it('settles an answer without measurable usage once, through the unpriced hold',
     })
   );
   expect(f.step).not.toHaveBeenCalled();
+});
+
+it('reports an unaffordable room Search before starting a text-only turn', async () => {
+  const onSearchCreditsUnavailable = vi.fn();
+  const generate = vi.fn(async () => {
+    expect(onSearchCreditsUnavailable).toHaveBeenCalledOnce();
+    expect(f.begin).toHaveBeenCalledBefore(onSearchCreditsUnavailable);
+    throw new Error('stop after admission');
+  });
+  await expect(
+    billMeetChat(
+      {
+        ...input,
+        allowSearch: true,
+        remainingCredits: 45,
+        onSearchCreditsUnavailable,
+      },
+      generate
+    )
+  ).rejects.toThrow('stop after admission');
+  expect(generate).toHaveBeenCalledExactlyOnceWith(false);
+  expect(f.begin).toHaveBeenCalledWith(
+    expect.objectContaining({ reservedCredits: 40 })
+  );
+});
+
+it('settles known text usage when grounding was rejected without generation', async () => {
+  const answer = {
+    approvals: [],
+    finishReason: 'stop' as const,
+    privateResult: false,
+    messages: [],
+    text: 'Answer without grounding.',
+    searchIssue: 'search_grounding_unavailable' as const,
+    costUsd: 0.0012,
+    searchCount: 0,
+    usage: { available: true, inputTokens: 200, outputTokens: 40 },
+  };
+  await expect(
+    billMeetChat({ ...input, allowSearch: true }, async () => answer)
+  ).resolves.toBe(answer);
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ status: 'succeeded', actualCredits: 12 })
+  );
 });

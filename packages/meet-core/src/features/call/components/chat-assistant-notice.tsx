@@ -11,6 +11,8 @@ import { MiraAvatar } from './mira-profile';
 export type AssistantFailureNotice =
   | 'room_unavailable'
   | 'consent_pending'
+  | 'search_credits_unavailable'
+  | 'search_grounding_unavailable'
   | { refusal: MeetAiRefusal };
 
 /**
@@ -71,7 +73,11 @@ export function ChatAssistantNotice({
         {t(
           notice === 'room_unavailable'
             ? 'assistant_private_only'
-            : 'assistant_consent_pending'
+            : notice === 'consent_pending'
+              ? 'assistant_consent_pending'
+              : notice === 'search_credits_unavailable'
+                ? 'assistant_search_credits_unavailable'
+                : 'assistant_search_grounding_unavailable'
         )}
       </p>
       {notice === 'room_unavailable' && onOpenPrivateMira && (

@@ -65,6 +65,7 @@ export async function runMeetChatAttempt(
     requestId: string;
     privateChat?: true;
     allowSearch: boolean;
+    onSearchCreditsUnavailable?: () => void;
     credential: AiCredential;
     finalizePrivateChat?: FinalizePrivateMeetChat;
     finalizeChat?: FinalizeMeetChat;

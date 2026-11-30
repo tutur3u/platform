@@ -206,6 +206,21 @@ cover the hosting workspace debit and requester attribution. The [receipt
 tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/personal-chat-request.test.ts)
 cover safe retries.
 
+### Google Search in meeting chat
+
+Room Mira and Private Mira can search for public information when the hosting
+workspace can reserve the search cost. Search uses the explicit question and
+Private Mira checks consent again before submitting it. Parley keeps external
+search disabled. Room Mira tells the requester when the credit reserve cannot
+cover Search or the provider rejects grounding. Mira can still answer from
+available context. An explicit provider rejection leaves the measured text
+usage billable without charging for a completed search.
+
+The [Search tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-chat-search.test.ts)
+cover provider rejection and known text usage. The
+[billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
+cover credit feedback after reservation and settlement without grounding.
+
 ### How each rule is enforced
 
 - **Private Assistant in call chat.** Text replies require an active room,
