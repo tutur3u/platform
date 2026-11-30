@@ -36,8 +36,12 @@ const RENAMED = new RegExp(
 const EXCELJS_IMPORT = /['"]exceljs(?:\/[^'"]*)?['"]/;
 const STATEMENT_END = /^(?:\s*;|[ \t]*(?:\r?\n|$))/;
 const METHOD_AT = /\??\.\s*(call|apply|bind)(?![\w$])/y;
+/** Member access before a writer name: `XLSX.utils.`, `utils?.`, `utils!.`. */
+const MEMBERS = String.raw`(?:[\w$]+!?\s*\??\.\s*)*`;
 /** A member chain (`XLSX.utils.`, `utils?.`) ending where a reference starts. */
-const CHAIN = String.raw`(?:[\w$]+!?\s*\??\.\s*)*(?:[\w$]+!?\s*(?:\?\.)?\s*)?$`;
+const CHAIN = String.raw`${MEMBERS}(?:[\w$]+!?\s*(?:\?\.)?\s*)?$`;
+/** `= utils.` right before a writer name: the writer itself is assigned. */
+const ASSIGNED_BEFORE = new RegExp(String.raw`=\s*${MEMBERS}$`);
 const TYPEOF_BEFORE = new RegExp(String.raw`\btypeof\s+${CHAIN}`);
 const COMPARED_BEFORE = new RegExp(String.raw`[=!]==?\s*${CHAIN}`);
 const COMPARED_AFTER = /^!?\s*[=!]==?/;
@@ -228,7 +232,7 @@ function sheetForms(source) {
       continue;
     }
     const before = source.slice(Math.max(0, ref.index - 200), ref.index);
-    if (!/=\s*[\w$.?!\s]*?$/.test(before)) continue;
+    if (!ASSIGNED_BEFORE.test(before)) continue;
     const end = afterTypeArgs(source, ref.end);
     if (end !== -1 && STATEMENT_END.test(source.slice(end))) found.push(ref.at);
   }
@@ -257,6 +261,7 @@ module.exports = {
   DATA_WRITERS,
   DOM_WRITERS,
   EXCELJS_IMPORT,
+  MEMBERS,
   NAME,
   RENAMED,
   STATEMENT_END,

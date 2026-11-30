@@ -62,6 +62,28 @@ function clauseEntries(clause, { values = false } = {}) {
 }
 
 /**
+ * `\u0061` / `\u{61}` escapes not preceded by a backslash: identifier
+ * escapes, or the same escapes inside strings.
+ */
+const UNICODE_ESCAPE = /(?<!\\)\\u(?:([\da-fA-F]{4})|\{0*([\da-fA-F]{1,6})\})/g;
+
+/**
+ * `source` with every `\uXXXX` / `\u{...}` escape that spells a word
+ * character (`[A-Za-z0-9_$]`) decoded, so `utils.\u0061oa_to_sheet` reads
+ * as `utils.aoa_to_sheet` and `N\u0061N` as `NaN`. Escapes never decode
+ * to a quote, slash, bracket or line break, so literals, comments and line
+ * numbers are unchanged; offsets within a line shift.
+ */
+function decodeIdentifierEscapes(source) {
+  return source.replace(UNICODE_ESCAPE, (escape, short, long) => {
+    const point = Number.parseInt(short ?? long, 16);
+    if (point > 0x10ffff) return escape;
+    const char = String.fromCodePoint(point);
+    return /^[\w$]$/.test(char) ? char : escape;
+  });
+}
+
+/**
  * Work done by the scans, which the performance tests read to bound it:
  * `bindingLists` counts binding-list checks in `literalWords` and
  * `typeArgSteps` the characters type argument scans visit.
@@ -331,6 +353,7 @@ module.exports = {
   clauseEntries,
   closingIndex,
   commentEnd,
+  decodeIdentifierEscapes,
   escapeRegExp,
   imports,
   lineOf,

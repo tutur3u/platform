@@ -131,10 +131,12 @@ function maskJsxText(source) {
 /**
  * `source` with only code visible: JSX text, string, template-text and
  * regex literal contents and real comments are blanked, keeping offsets and
- * line breaks. Template substitutions stay visible.
+ * line breaks. Template substitutions stay visible. With `jsx` false (a
+ * `.ts` file, which cannot hold JSX) nothing is read as JSX text, so a
+ * prefix cast such as `<Writer>utils.f` keeps the code after it visible.
  */
-function codeView(source) {
-  const text = maskJsxText(source);
+function codeView(source, { jsx = true } = {}) {
+  const text = jsx ? maskJsxText(source) : source;
   const { kinds } = lex(text, isRealComment);
   let out = '';
   for (let i = 0; i < text.length; i += 1) {

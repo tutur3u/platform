@@ -39,6 +39,22 @@
  * destructuring writes (`[cell.value] = [raw]`, `({ v: cell.value } = row)`),
  * exceljs cell writes outside a `.value(s)` assignment, and worksheets or
  * writers passed in from other modules.
+ *
+ * Unicode escapes that spell a name character are decoded first, so
+ * `utils.\u0061oa_to_sheet` is `utils.aoa_to_sheet`. A writer after `!`
+ * (`const missing = !utils.f`) is a boolean, not an alias. `.ts` files hold
+ * no JSX, so a prefix cast there (`const w = <Writer>utils.f`) keeps the code
+ * after it visible. The code view still misreads some text as a literal or
+ * comment, and a writer passed on without a call in that text is not
+ * reported; calls there are still checked. The known cases:
+ *
+ * - a comment opener after a space in JSX text kept as code (text holding
+ *   `;`, `=` or parentheses): `<p>Use (a) /* b</p>` hides up to the next
+ *   `*\/`;
+ * - a lone backtick in such JSX text, which opens a template;
+ * - a regex holding a quote right after `)`: `if (ok) /'/.test(s)` reads as
+ *   a division, and the quote hides the rest of the line;
+ * - a prefix cast in a `.tsx` or `.js` file, where it is not valid syntax.
  */
 const {
   callArguments,
@@ -54,6 +70,7 @@ const {
   DATA_WRITERS,
   DOM_WRITERS,
   EXCELJS_IMPORT,
+  MEMBERS,
   NAME,
   RENAMED,
   STATEMENT_END,
@@ -197,7 +214,7 @@ function writerAliases(code) {
     }
     return grew;
   };
-  scan(WRITER_NAMES, String.raw`[\w$.?!\s]*?`, (writer) => ({
+  scan(WRITER_NAMES, MEMBERS, (writer) => ({
     writer,
     offset: 0,
     spread: false,
@@ -263,12 +280,19 @@ function assignmentEnd(code, start) {
  *   exceljs value writes are checked there, other writer forms are reported,
  *   other references count unless the `codeView` of `source` blanks them,
  *   and a global bound in either text is not a literal word.
+ * @param {{ jsx?: boolean }} [options] `jsx`: whether the file can hold
+ *   JSX, for its `codeView`.
  */
-function sheetWriterSignals(code, isEscaped, source = code) {
+function sheetWriterSignals(
+  code,
+  isEscaped,
+  source = code,
+  { jsx = true } = {}
+) {
   const signals = [];
   const literal = literalWords(source);
   const words = new Set([...literalWords(code)].filter((w) => literal.has(w)));
-  const view = codeView(source);
+  const view = codeView(source, { jsx });
   const { aliases, boundAt, explained } = writerAliases(code);
   const hidden = (at) => code[at] !== source[at];
   const visible = (at) => view[at] === source[at];

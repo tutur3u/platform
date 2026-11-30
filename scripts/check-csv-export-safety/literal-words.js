@@ -11,6 +11,7 @@
 const {
   clauseEntries,
   closingIndex,
+  decodeIdentifierEscapes,
   imports,
   scanCounts,
   stripLiterals,
@@ -26,8 +27,6 @@ const NOT_PARAMETERS =
 const PARAMETERS_AFTER = /=>|\{|:/y;
 const PATTERN_AFTER = /=(?![=>])/y;
 const BINDS_AFTER = /=>|=(?![=>])/y;
-/** `\u0061` / `\u{61}` identifier escapes. */
-const IDENTIFIER_ESCAPE = /\\u(?:([\da-fA-F]{4})|\{([\da-fA-F]{1,6})\})/g;
 
 /** Whether the sticky `pattern` matches `code` at `index`. */
 function matchesAt(pattern, code, index) {
@@ -47,20 +46,6 @@ function previousChar(code, i) {
   let j = i - 1;
   while (/\s/.test(code[j] ?? '')) j -= 1;
   return code[j] ?? '';
-}
-
-/**
- * `code` with identifier escapes that spell a word character decoded, so
- * `function f(N\u0061N)` binds `NaN`. Offsets shift; callers only read
- * names from the result.
- */
-function decodeIdentifierEscapes(code) {
-  return code.replace(IDENTIFIER_ESCAPE, (escape, short, long) => {
-    const point = Number.parseInt(short ?? long, 16);
-    if (point > 0x10ffff) return escape;
-    const char = String.fromCodePoint(point);
-    return /^[\w$]$/.test(char) ? char : escape;
-  });
 }
 
 /**

@@ -40,6 +40,7 @@ const {
   bindings,
   clauseEntries,
   closingIndex,
+  decodeIdentifierEscapes,
   escapeRegExp,
   imports,
   lineOf,
@@ -62,6 +63,8 @@ const APPROVED_IMPORTS = [
   '@tuturuuu/utils/spreadsheet-text',
 ];
 const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+/** TypeScript files without JSX, where `<T>x` is a prefix cast. */
+const NO_JSX = /\.[cm]?ts$/;
 const EXCLUDED = [
   /(?:^|\/)node_modules\//,
   /(?:^|\/)\.next\//,
@@ -328,7 +331,9 @@ function unescapedCsvSignals(file, source, files) {
     }
   }
   signals.push(
-    ...sheetWriterSignals(code, (text) => mentionsAny(text, safe), source)
+    ...sheetWriterSignals(code, (text) => mentionsAny(text, safe), source, {
+      jsx: !NO_JSX.test(file),
+    })
   );
   return signals.sort((a, b) => a[1] - b[1]);
 }
@@ -347,14 +352,14 @@ function triggerLiteral(source, exported = false) {
 }
 
 /** `[rule, line]` pairs for each CSV/XLSX export signal in `source`. */
-function exportSignals(source) {
+function exportSignals(source, file) {
   return [
     ['serializer', firstMatch(source, RULES.serializer)],
     ['csv-library', csvLibraryImport(source)],
     ['builder', firstMatch(source, RULES.builder)],
     ['csv-output', firstMatch(source, RULES.csvOutput)],
     ['csv-output', mimeConstantOutput(source)],
-    ['sheet', sheetExport(source)],
+    ['sheet', sheetExport(source, !NO_JSX.test(file))],
     [
       'join',
       RULES.csvMarker.test(source) ? firstMatch(source, RULES.join) : undefined,
@@ -368,8 +373,8 @@ function exportSignals(source) {
  * Line of the first sheet writer form or exceljs import, comments included,
  * or of another writer reference outside comments, strings and JSX text.
  */
-function sheetExport(source) {
-  const view = WRITER_NAME.test(source) ? codeView(source) : source;
+function sheetExport(source, jsx) {
+  const view = WRITER_NAME.test(source) ? codeView(source, { jsx }) : source;
   const index = firstSheetForm(source, view);
   return index === -1 ? undefined : lineOf(source, index);
 }
@@ -427,10 +432,12 @@ function findCsvExportViolations(files) {
     }
   }
 
-  for (const [file, source] of files) {
+  for (const [file, raw] of files) {
     if (file === HELPER_PATH) continue;
+    // `utils.\u0061oa_to_sheet` names the same writer as its plain spelling.
+    const source = decodeIdentifierEscapes(raw);
     if (ALLOWLIST.has(file)) {
-      if (exportSignals(source).length === 0) {
+      if (exportSignals(source, file).length === 0) {
         violations.push({
           file,
           line: 1,
@@ -441,7 +448,7 @@ function findCsvExportViolations(files) {
       continue;
     }
     if (MIRRORS.includes(file)) {
-      if (trigger && triggerLiteral(source) !== trigger) {
+      if (trigger && triggerLiteral(raw) !== trigger) {
         violations.push({
           file,
           line: 1,
@@ -452,7 +459,7 @@ function findCsvExportViolations(files) {
       continue;
     }
 
-    const signals = exportSignals(source);
+    const signals = exportSignals(source, file);
     const blocking = signals.find(([rule]) => rule in BLOCKING_MESSAGES);
     if (blocking) {
       const [rule, line] = blocking;
