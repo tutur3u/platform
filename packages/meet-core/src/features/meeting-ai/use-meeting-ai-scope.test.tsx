@@ -136,7 +136,7 @@ for (const departure of ['workspace', 'meeting', 'actor']) {
     );
     await act(() => hook.result.current.start());
     mocks.refetch.mockClear();
-    let finished!: Promise<void>;
+    let finished!: Promise<unknown>;
     await act(async () => {
       mocks.chunk?.(new Blob(['Synthetic audio']), 0);
       finished = hook.result.current.finish();

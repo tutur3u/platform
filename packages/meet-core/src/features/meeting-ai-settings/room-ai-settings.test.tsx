@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { NextIntlClientProvider } from 'next-intl';
 import { createContext, type ReactNode, useContext } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -17,14 +19,20 @@ import type { MeetAiSettings } from './ai-settings-contract';
 const api = vi.hoisted(() => ({
   read: vi.fn(),
   update: vi.fn(),
-  audience: vi.fn(),
+  workspace: vi.fn(),
+  attestation: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/meet-call', () => ({
   readMeetAiSettings: api.read,
   updateMeetAiSettings: api.update,
 }));
-vi.mock('../live-assistant/use-mira-audience', () => ({
-  useMiraAudience: api.audience,
+// Ownership comes from the real Mira audience read over these responses.
+vi.mock('@tuturuuu/internal-api/workspaces', () => ({
+  getWorkspace: api.workspace,
+}));
+vi.mock('@tuturuuu/internal-api/workspace-configs', () => ({
+  getMiraAudienceAttestation: api.attestation,
+  updateMiraAudienceAttestation: vi.fn(),
 }));
 vi.mock('@tuturuuu/ui/select', async () => {
   const Choose = createContext<(value: string) => void>(() => {});
@@ -87,22 +95,40 @@ const settings: MeetAiSettings = {
   },
 };
 
+const ACCOUNT = 'synthetic-account';
+
 function show({
   enabled,
   isHost,
-  owner,
+  creator = 'synthetic-other-account',
 }: {
-  enabled: boolean;
+  enabled?: boolean;
   isHost: boolean;
-  owner: boolean;
+  creator?: string;
 }) {
-  api.audience.mockReturnValue({ owner, readOnly: !owner });
+  api.workspace.mockResolvedValue({ id: 'ws', creator_id: creator });
+  api.attestation.mockResolvedValue({
+    attested: false,
+    attestedAt: null,
+    attestedByCurrentUser: false,
+  });
+  const panel = <RoomAiSettings meetingId="room" wsId="ws" isHost={isHost} />;
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
       <NextIntlClientProvider locale="en" messages={en}>
-        <MeetingAiSettingsAvailability enabled={enabled}>
-          <RoomAiSettings meetingId="room" wsId="ws" isHost={isHost} />
-        </MeetingAiSettingsAvailability>
+        <WorkspaceVisibilityProvider actorId={ACCOUNT}>
+          {enabled === undefined ? (
+            panel
+          ) : (
+            <MeetingAiSettingsAvailability enabled={enabled}>
+              {panel}
+            </MeetingAiSettingsAvailability>
+          )}
+        </WorkspaceVisibilityProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -111,9 +137,9 @@ function show({
 it('lets the hosting workspace owner who did not create the room save', async () => {
   api.read.mockResolvedValueOnce(settings);
   api.update.mockResolvedValueOnce(settings);
-  show({ enabled: true, isHost: false, owner: true });
-  expect(api.audience).toHaveBeenCalledWith('ws');
+  show({ enabled: true, isHost: false, creator: ACCOUNT });
   await screen.findByText(copy.credit_source);
+  expect(api.workspace).toHaveBeenCalledWith('ws');
   const chat = screen.getAllByRole('group')[1] as HTMLElement;
   fireEvent.click(within(chat).getByRole('option', { name: 'Model A' }));
   await waitFor(() =>
@@ -123,26 +149,35 @@ it('lets the hosting workspace owner who did not create the room save', async ()
   );
 });
 
-it('hides the panel from an ordinary participant without asking for settings', () => {
-  show({ enabled: true, isHost: false, owner: false });
+it('keeps the settings query idle for an ordinary participant once ownership is read', async () => {
+  show({ enabled: true, isHost: false });
+  await waitFor(() => expect(api.workspace).toHaveBeenCalledWith('ws'));
+  // Let the ownership read settle before checking nothing else followed.
+  await act(async () => {
+    await api.workspace.mock.results[0]?.value;
+  });
+  expect(api.attestation).not.toHaveBeenCalled();
   expect(screen.queryByText(copy.title)).toBeNull();
   expect(api.read).not.toHaveBeenCalled();
 });
 
-it('shows the panel to the host', async () => {
+it('shows the panel to the host without an ownership read', async () => {
   api.read.mockResolvedValueOnce(settings);
-  show({ enabled: true, isHost: true, owner: false });
-  expect(await screen.findByText(copy.title)).toBeTruthy();
-  // The host needs no ownership read.
-  expect(api.audience).toHaveBeenCalledWith(undefined);
+  show({ enabled: true, isHost: true });
+  expect(await screen.findByText(copy.credit_source)).toBeTruthy();
+  expect(api.workspace).not.toHaveBeenCalled();
 });
 
-it.each([true, false])(
-  'stays hidden and quiet where the app serves no settings (host: %s)',
-  (isHost) => {
-    show({ enabled: false, isHost, owner: true });
+it.each([
+  ['an app that turns it off', false],
+  ['the Parley default, which sets nothing', undefined],
+] as const)('stays hidden and quiet in %s', async (_label, enabled) => {
+  for (const isHost of [true, false]) {
+    show({ enabled, isHost, creator: ACCOUNT });
     expect(screen.queryByText(copy.title)).toBeNull();
-    expect(api.read).not.toHaveBeenCalled();
-    expect(api.audience).toHaveBeenCalledWith(undefined);
+    cleanup();
   }
-);
+  await act(async () => {});
+  expect(api.read).not.toHaveBeenCalled();
+  expect(api.workspace).not.toHaveBeenCalled();
+});

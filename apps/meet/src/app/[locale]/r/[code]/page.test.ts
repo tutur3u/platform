@@ -99,6 +99,7 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { AccountRequiredInvite } from '@tuturuuu/meet-core/features/call/components/meeting-public-invite';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import SharedRoomPage from '@tuturuuu/meet-core/routes/[locale]/r/[code]/page.tsx';
 import RoomPage from './page';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -154,6 +155,14 @@ it('renders the invited call for a non-member after sign-in', async () => {
   });
   expect(mocks.session).not.toHaveBeenCalled();
   expect(result.props.defaultDisplayName).toBe('Guest Display Name');
+});
+
+it('keeps meeting AI settings off in the shared page that Parley renders', async () => {
+  // Parley renders the shared page without the flag; only Meet's route sets it.
+  const result = callResult(
+    await SharedRoomPage({ params: Promise.resolve({ code, locale: 'en' }) })
+  );
+  expect(result.props.meetingAiSettings).toBe(false);
 });
 
 it('leaves a personal workspace call through its canonical URL', async () => {

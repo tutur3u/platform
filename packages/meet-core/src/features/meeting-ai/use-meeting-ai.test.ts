@@ -271,7 +271,7 @@ it('waits for a delayed final worklet flush and its upload before notes finaliza
       }),
   });
   await act(() => hook.result.current.start());
-  let finished!: Promise<void>;
+  let finished!: Promise<unknown>;
   await act(async () => {
     finished = hook.result.current.finish();
     await Promise.resolve();
