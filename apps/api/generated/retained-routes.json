@@ -164,7 +164,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/ai/chatgpt/route.ts",
-    "sourceSha256": "1c73e21f21aea15679a4f67d143f10bb09daf7aec032423ac3dfb0af0c058965",
+    "sourceSha256": "2450db36891edb951c1fb11c751c18798b77867a578d64e368c176a5a3d4ad15",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
