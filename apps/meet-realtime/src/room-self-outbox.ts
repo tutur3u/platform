@@ -1,5 +1,9 @@
 import { emptyRoomDeadline } from '../../../packages/realtime/src/meet/room-lifecycle';
 import {
+  nextPersonalChatReceiptExpiry,
+  prunePersonalChatReceipts,
+} from '../../../packages/realtime/src/meet/personal-chat-receipts';
+import {
   earliestDeadline,
   runSelfOutboxDelivery,
   selfOutboxDeadline,
@@ -23,6 +27,12 @@ import type { RoomServiceState } from './room-service';
  * its grant is dropped, then per-speaker endings reach the outbox.
  */
 function settleRoom(snapshot: RoomServiceState, now: number) {
+  const personalChatReceipts = prunePersonalChatReceipts(
+    snapshot.personalChatReceipts,
+    now
+  );
+  if (personalChatReceipts !== snapshot.personalChatReceipts)
+    snapshot = { ...snapshot, personalChatReceipts };
   return settleSelfCapture(
     pruneMiraShares(expireMiraOn(snapshot, now), now),
     now
@@ -45,7 +55,8 @@ export const selfOutbox = {
       // An unconfirmed Mira on is dropped when it expires.
       nextMiraOnExpiry(snapshot),
       // So is shared tutor chat, even in a room with no further requests.
-      nextMiraShareExpiry(snapshot)
+      nextMiraShareExpiry(snapshot),
+      nextPersonalChatReceiptExpiry(snapshot.personalChatReceipts)
     ),
   deliver: async (input: {
     env: MeetRoomEnv;

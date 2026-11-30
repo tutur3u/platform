@@ -313,7 +313,7 @@ it('replays personal responses only to their requester, never through room/admin
     fingerprint: 'a'.repeat(64),
   };
   const claimed = roomService(initial(), token, begin);
-  expect(claimed.body).toEqual({ started: true });
+  expect(claimed.body).toEqual({ started: true, supportsFinalization: true });
   expect(claimed.messages).toBeUndefined();
   expect(roomService(claimed.state, token, begin).status).toBe(409);
   const done = roomService(claimed.state, token, {
@@ -331,7 +331,10 @@ it('replays personal responses only to their requester, never through room/admin
     )
   ).not.toContain('Private answer');
   const other = { ...token, accountId: 'another', userId: 'another' };
-  expect(roomService(done.state, other, begin).body).toEqual({ started: true });
+  expect(roomService(done.state, other, begin).body).toEqual({
+    started: true,
+    supportsFinalization: true,
+  });
   expect(roomService(done.state, { ...token, scopes: [] }, begin).status).toBe(
     403
   );
@@ -363,7 +366,7 @@ it('distinguishes a confirmed failed personal receipt from an uncertain pending 
   expect(roomService(failed.state, token, begin).status).toBe(422);
   expect(
     roomService(failed.state, token, { ...begin, id: crypto.randomUUID() }).body
-  ).toEqual({ started: true });
+  ).toEqual({ started: true, supportsFinalization: true });
 });
 
 it('limits transcript identities to signed host requests and admitted accounts', () => {

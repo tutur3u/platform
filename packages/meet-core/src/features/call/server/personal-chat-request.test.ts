@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   service: vi.fn(),
   billingSettled: vi.fn(),
   reconcile: vi.fn(),
+  releaseUnstaged: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/call-access', () => ({
@@ -25,6 +26,7 @@ vi.mock('./private-chat-billing-receipt', async (original) => ({
   ...(await original<typeof import('./private-chat-billing-receipt')>()),
   isPrivateChatBillingFailureSettled: mocks.billingSettled,
   reconcilePrivateChatFinalization: mocks.reconcile,
+  releaseUnstagedPrivateChatHold: mocks.releaseUnstaged,
 }));
 vi.mock('./room-service', () => ({ callRoomService: mocks.service }));
 
@@ -37,7 +39,7 @@ beforeEach(() => {
 it('replays a stored answer after a lost response without generating or charging again', async () => {
   mocks.answer.mockResolvedValue({ text: 'Private' });
   mocks.service
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockRejectedValueOnce(new Error('response lost'))
     .mockResolvedValueOnce({ ok: true })
     .mockResolvedValueOnce({ text: 'Private' });
@@ -73,7 +75,7 @@ it('replays a stored answer after a lost response without generating or charging
 it('returns the paid answer after bounded identical receipt retries are exhausted', async () => {
   mocks.answer.mockResolvedValue({ text: 'Private' });
   mocks.service
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockRejectedValue(new Error('storage offline'));
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const access = {
@@ -112,7 +114,7 @@ it('records a terminal receipt for a typed generation failure without returning 
   );
   mocks.answer.mockRejectedValue(refusal);
   mocks.service
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockResolvedValueOnce({ ok: true });
   const access = {
     user: { id: 'user' },
@@ -161,11 +163,11 @@ it('keeps the same receipt during uncertain settlement and permits a new ID afte
     .mockRejectedValueOnce(settling)
     .mockResolvedValueOnce({ text: 'Recovered' });
   mocks.service
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockRejectedValueOnce(pending)
     .mockRejectedValueOnce(pending)
     .mockResolvedValueOnce({ ok: true })
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockResolvedValueOnce({ ok: true });
   mocks.billingSettled.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
@@ -243,7 +245,7 @@ it('keeps the original request ID when persisting the finalization intent fails'
     'MIRA_PRIVATE_SETTLEMENT_PENDING'
   );
   mocks.service
-    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
     .mockRejectedValueOnce(new Error('room storage unavailable'))
     .mockRejectedValueOnce(new Error('room storage unavailable'));
   mocks.answer.mockImplementationOnce(
@@ -284,4 +286,45 @@ it('withholds the staged answer while the ledger still cannot confirm settlement
   expect(result).not.toHaveProperty('retryWithNewRequestId');
   expect(mocks.service).toHaveBeenCalledOnce();
   expect(mocks.answer).not.toHaveBeenCalled();
+});
+
+it('allows a fresh request only after an unstaged hold and its receipt are terminal', async () => {
+  mocks.service
+    .mockResolvedValueOnce({ settleUnstaged: true })
+    .mockResolvedValueOnce({ settleUnstaged: true })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.releaseUnstaged
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  const input = retryable();
+  await expect(
+    requestPersonalMeetChat(authorized, input)
+  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
+  await expect(
+    requestPersonalMeetChat(authorized, input)
+  ).rejects.toMatchObject({
+    code: 'MIRA_PRIVATE_REQUEST_FAILED',
+    retryWithNewRequestId: true,
+  });
+  expect(mocks.service).toHaveBeenLastCalledWith(authorized, {
+    action: 'personal.finish',
+    id: input.requestId,
+  });
+  expect(mocks.answer).not.toHaveBeenCalled();
+});
+
+it('releases the unused request on an older room without reserving credits', async () => {
+  const input = retryable();
+  mocks.service
+    .mockResolvedValueOnce({ started: true })
+    .mockResolvedValueOnce({ ok: true });
+  await expect(
+    requestPersonalMeetChat(authorized, input)
+  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_SETTLEMENT_PENDING' });
+  expect(mocks.service).toHaveBeenLastCalledWith(
+    authorized,
+    expect.objectContaining({ action: 'personal.release', id: input.requestId })
+  );
+  expect(mocks.answer).not.toHaveBeenCalled();
+  expect(mocks.releaseUnstaged).not.toHaveBeenCalled();
 });

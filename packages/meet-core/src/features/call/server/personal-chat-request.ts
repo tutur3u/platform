@@ -7,6 +7,7 @@ import {
   isPrivateChatBillingFailureSettled,
   privateChatFinalization,
   reconcilePrivateChatFinalization,
+  releaseUnstagedPrivateChatHold,
 } from './private-chat-billing-receipt';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
@@ -89,6 +90,8 @@ export async function requestPersonalMeetChat(
   };
   const receipt = await callRoomService<{
     started?: boolean;
+    supportsFinalization?: boolean;
+    settleUnstaged?: boolean;
     text?: string;
     finalization?: unknown;
   }>(access, {
@@ -106,6 +109,11 @@ export async function requestPersonalMeetChat(
     throw cause;
   });
   if (typeof receipt.text === 'string') return { text: receipt.text };
+  if (receipt.settleUnstaged === true) {
+    if (await releaseUnstagedPrivateChatHold(ledgerKey).catch(() => false))
+      return terminalFailure();
+    throw settlementPending();
+  }
   if (receipt.finalization !== undefined) {
     const intent = personalChatFinalizationSchema.safeParse(
       receipt.finalization
@@ -122,6 +130,16 @@ export async function requestPersonalMeetChat(
   }
   if (!receipt.started)
     throw new MeetCallAccessError(409, 'Request already attempted');
+  if (receipt.supportsFinalization !== true) {
+    // Old Realtime instances cannot stage the answer. Release the unused
+    // claim so the same request can be retried after the rollout.
+    await callRoomService(access, {
+      action: 'personal.release',
+      id: input.requestId,
+      fingerprint,
+    }).catch(() => undefined);
+    throw settlementPending();
+  }
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
   try {
     answer = await answerPersonalMeetChat(

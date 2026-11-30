@@ -113,6 +113,40 @@ type PrivateChatReceiptKey = {
 
 export type PrivateChatFinalizationState = 'succeeded' | 'failed' | 'pending';
 
+/** The room has sealed staging for this receipt, so no verified answer exists. */
+export async function releaseUnstagedPrivateChatHold(
+  key: PrivateChatReceiptKey
+): Promise<boolean> {
+  const db = (await createAdminClient({ noCookie: true })).schema('private');
+  const read = async () => {
+    const { data, error } = await db
+      .from('ai_studio_runs')
+      .select('id, status')
+      .eq(
+        'request_id',
+        privateChatBillingRequestId(key.meetingId, key.userId, key.requestId)
+      )
+      .eq('ws_id', key.workspaceId)
+      .eq('actor_id', key.userId)
+      .eq('feature', 'chat')
+      .maybeSingle();
+    return error ? null : data;
+  };
+  const current = await read();
+  if (current?.status === 'aborted' || current?.status === 'failed')
+    return true;
+  if (!current || !['reserved', 'running'].includes(current.status))
+    return false;
+  await settleAiStudioRun({
+    runId: current.id,
+    status: 'aborted',
+    errorClass: 'private_chat_unstaged',
+    actualCredits: 0,
+  }).catch(() => undefined);
+  const settled = await read();
+  return settled?.status === 'aborted' || settled?.status === 'failed';
+}
+
 export function privateChatFinalization(
   settlement: SettleAiStudioRunInput,
   answer?: string

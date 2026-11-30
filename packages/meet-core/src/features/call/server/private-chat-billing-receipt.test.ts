@@ -21,6 +21,7 @@ import {
   isPrivateChatBillingFailureSettled,
   privateChatBillingRequestId,
   reconcilePrivateChatFinalization,
+  releaseUnstagedPrivateChatHold,
 } from './private-chat-billing-receipt';
 
 const receipt = {
@@ -150,4 +151,28 @@ it('never returns text for an expired reservation', async () => {
     reconcilePrivateChatFinalization(receipt, prepared)
   ).resolves.toBe('failed');
   expect(mocks.settle).not.toHaveBeenCalled();
+});
+
+it('confirms a zero-credit release after losing the settlement response', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'reserved' } })
+    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'aborted' } });
+  mocks.settle.mockRejectedValueOnce(new Error('response lost'));
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
+  expect(mocks.query.eq).toHaveBeenCalledWith('actor_id', receipt.userId);
+  expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', receipt.workspaceId);
+  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
+    runId: 'billing-run',
+    status: 'aborted',
+    errorClass: 'private_chat_unstaged',
+    actualCredits: 0,
+  });
+});
+
+it('keeps the receipt pending when an unstaged release cannot be confirmed', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce({ data: { id: 'billing-run', status: 'reserved' } })
+    .mockResolvedValueOnce({ error: { code: 'unavailable' } });
+  mocks.settle.mockRejectedValueOnce(new Error('ledger unavailable'));
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
 });

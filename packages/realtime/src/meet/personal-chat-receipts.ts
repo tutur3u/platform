@@ -42,6 +42,8 @@ export function isPersonalChatReceiptCommand(input: {
 }
 type Receipt = {
   startedAt: number;
+  claimedAt?: number;
+  stagingClosed?: boolean;
   fingerprint: string;
   status: 'pending' | 'done' | 'failed';
   text?: string;
@@ -49,14 +51,24 @@ type Receipt = {
 };
 export type PersonalChatReceipts = Record<string, Record<string, Receipt>>;
 export const PERSONAL_CHAT_RETRY_MS = 60 * 60_000;
+export const PERSONAL_CHAT_STAGING_MS = 2 * 60_000;
 
-/** Requester-only retry receipts. Never emitted as room chat or admin context. */
-export function personalChatReceipt(
-  current: PersonalChatReceipts | undefined,
-  accountId: string,
-  input: Command,
-  now = Date.now()
+export function nextPersonalChatReceiptExpiry(
+  receipts: PersonalChatReceipts | undefined
 ) {
+  let earliest = Infinity;
+  for (const account of Object.values(receipts ?? {}))
+    for (const receipt of Object.values(account))
+      earliest = Math.min(earliest, receipt.startedAt + PERSONAL_CHAT_RETRY_MS);
+  return Number.isFinite(earliest) ? earliest : undefined;
+}
+
+export function prunePersonalChatReceipts(
+  current: PersonalChatReceipts | undefined,
+  now: number
+) {
+  const expiry = nextPersonalChatReceiptExpiry(current);
+  if (expiry === undefined || expiry > now) return current;
   const receipts: PersonalChatReceipts = {};
   for (const [account, entries] of Object.entries(current ?? {})) {
     const kept = Object.fromEntries(
@@ -66,6 +78,17 @@ export function personalChatReceipt(
     );
     if (Object.keys(kept).length) receipts[account] = kept;
   }
+  return Object.keys(receipts).length ? receipts : undefined;
+}
+
+/** Requester-only retry receipts. Never emitted as room chat or admin context. */
+export function personalChatReceipt(
+  current: PersonalChatReceipts | undefined,
+  accountId: string,
+  input: Command,
+  now = Date.now()
+) {
+  const receipts = { ...prunePersonalChatReceipts(current, now) };
   const own = receipts[accountId] ?? {};
   const existing = own[input.id];
   const result = (body: unknown, status?: number) => ({
@@ -92,6 +115,19 @@ export function personalChatReceipt(
         );
       if (existing.status === 'pending' && existing.finalization)
         return result({ finalization: existing.finalization });
+      if (existing.status === 'pending') {
+        // Older snapshots have only the client-provided retry timestamp.
+        // Give these records the full staging window from the first read.
+        const claimedAt = existing.claimedAt ?? now;
+        const stagingClosed =
+          existing.stagingClosed || now >= claimedAt + PERSONAL_CHAT_STAGING_MS;
+        if (existing.claimedAt === undefined || stagingClosed)
+          receipts[accountId] = {
+            ...own,
+            [input.id]: { ...existing, claimedAt, stagingClosed },
+          };
+        if (stagingClosed) return result({ settleUnstaged: true });
+      }
       return result(
         existing.status === 'done'
           ? { text: existing.text }
@@ -108,16 +144,18 @@ export function personalChatReceipt(
       ...own,
       [input.id]: {
         startedAt: input.startedAt,
+        claimedAt: now,
         fingerprint: input.fingerprint,
         status: 'pending',
       },
     };
-    return result({ started: true });
+    return result({ started: true, supportsFinalization: true });
   }
   if (input.action === 'personal.stage') {
     if (
       !existing ||
       existing.status !== 'pending' ||
+      existing.stagingClosed ||
       existing.fingerprint !== input.fingerprint
     )
       return result({ error: 'Request cannot be staged' }, 409);
@@ -137,6 +175,7 @@ export function personalChatReceipt(
     if (!existing) return result({ ok: true });
     if (
       existing.status !== 'pending' ||
+      existing.stagingClosed ||
       existing.finalization ||
       existing.fingerprint !== input.fingerprint
     )
@@ -148,6 +187,8 @@ export function personalChatReceipt(
   }
   if (!existing) return result({ error: 'Request unavailable' }, 409);
   if (existing.status !== 'pending') return result({ ok: true });
+  if (existing.stagingClosed && input.text !== undefined)
+    return result({ error: 'Request staging closed' }, 409);
   if (
     existing.finalization &&
     input.text !== undefined &&

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, setSystemTime, test } from 'bun:test';
+import { PERSONAL_CHAT_RETRY_MS } from '../../../packages/realtime/src/meet/personal-chat-receipts';
 import { meetRealtimeTokenPayloadSchema } from '../../../packages/realtime/src/meet/primitives';
 import { createMeetRoomSnapshot } from '../../../packages/realtime/src/meet/room';
 import { admitOrHold } from '../../../packages/realtime/src/meet/room-admission';
@@ -203,6 +204,50 @@ test('sweeps expired chat on the alarm with no further requests', async () => {
   await f.room.alarm();
   assert.equal(f.values.has(key), false);
   assert.equal(f.snapshot().miraShares?.[account]?.context, undefined);
+});
+
+test('removes a private staged answer when the room goes idle past its retry window', async () => {
+  const f = fixture();
+  const id = '00000000-0000-4000-8000-000000000008';
+  const fingerprint = 'a'.repeat(64);
+  assert.equal(
+    (
+      await f.call({
+        action: 'personal.begin',
+        id,
+        fingerprint,
+        startedAt: start,
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await f.call({
+        action: 'personal.stage',
+        id,
+        fingerprint,
+        finalization: {
+          runId: '00000000-0000-4000-8000-000000000009',
+          status: 'succeeded',
+          actualCredits: 1,
+          usageSource: 'provider',
+          answer: 'private staged reply',
+        },
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    f.snapshot().personalChatReceipts?.[account]?.[id]?.finalization?.status,
+    'succeeded'
+  );
+  assert.ok(
+    f.deadline() !== null && f.deadline()! <= start + PERSONAL_CHAT_RETRY_MS
+  );
+  f.advance(PERSONAL_CHAT_RETRY_MS);
+  await f.room.alarm();
+  assert.equal(f.snapshot().personalChatReceipts, undefined);
 });
 
 test('deletes an evicted person’s stored chat when the room cap is reached', async () => {

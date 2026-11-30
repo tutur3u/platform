@@ -86,8 +86,12 @@ cover safe retries.
   provider request or charge. Before settling credits, Meet records the
   intended settlement and the answer in a requester-only room receipt.
   Recovery checks the matching ledger run before returning the answer or
-  permitting a fresh request. The Private Assistant route, room receipt,
-  and composer regression tests cover those decisions.
+  permitting a fresh request. If the room could not record the answer, a
+  retry after the two-minute staging window seals the receipt and releases
+  any unsettled hold. The room alarm deletes private receipts one hour
+  after the request, including in idle rooms. Deploy Meet Realtime before
+  or alongside Meet so the room can stage replies. The Private Assistant
+  route, room receipt, and composer regression tests cover these rules.
 - **Refusal states.** Every Meet AI surface (Private Assistant, room
   @mira, transcript and notes, AI activities) renders a refused request with
   one shared presenter keyed by the `MeetAiRefusal` code, so each viewer sees

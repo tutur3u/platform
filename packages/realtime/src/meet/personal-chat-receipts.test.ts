@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  PERSONAL_CHAT_STAGING_MS,
   type PersonalChatReceipts,
   personalChatReceipt,
 } from './personal-chat-receipts';
@@ -42,7 +43,7 @@ it('releases a confirmed unwritten pending request so its id and capacity can be
       { ...command, id: receiptId(0) },
       1000
     ).body
-  ).toEqual({ started: true });
+  ).toEqual({ started: true, supportsFinalization: true });
 });
 it('rejects release with another fingerprint and preserves completed receipts', () => {
   const started = personalChatReceipt(undefined, 'actor', command, 1000);
@@ -123,7 +124,7 @@ it('stages an immutable answer with the requester’s fingerprint and keeps it r
   ).toBe(409);
   expect(
     personalChatReceipt(stored.receipts, 'other', command, 1000).body
-  ).toEqual({ started: true });
+  ).toEqual({ started: true, supportsFinalization: true });
   expect(
     personalChatReceipt(stored.receipts, 'actor', command, 1000).body
   ).toEqual({ finalization: stage.finalization });
@@ -153,4 +154,72 @@ it('stages an immutable answer with the requester’s fingerprint and keeps it r
   expect(
     personalChatReceipt(finished.receipts, 'actor', command, 1000).body
   ).toEqual({ text: 'private' });
+});
+
+it('seals an unstaged receipt after the server staging window before asking for a refund', () => {
+  const claimedAt = 20_000;
+  const started = personalChatReceipt(undefined, 'actor', command, claimedAt);
+  const recoverAt = claimedAt + PERSONAL_CHAT_STAGING_MS;
+  expect(
+    personalChatReceipt(started.receipts, 'actor', command, recoverAt - 1)
+      .status
+  ).toBe(409);
+  const recovering = personalChatReceipt(
+    started.receipts,
+    'actor',
+    command,
+    recoverAt
+  );
+  expect(recovering.body).toEqual({ settleUnstaged: true });
+  expect(
+    personalChatReceipt(
+      recovering.receipts,
+      'actor',
+      {
+        action: 'personal.stage',
+        id: command.id,
+        fingerprint: command.fingerprint,
+        finalization: {
+          status: 'succeeded',
+          runId: receiptId(1),
+          answer: 'too late',
+          actualCredits: 2,
+          usageSource: 'provider',
+        },
+      },
+      recoverAt
+    ).status
+  ).toBe(409);
+  const finished = personalChatReceipt(
+    recovering.receipts,
+    'actor',
+    { action: 'personal.finish', id: command.id },
+    recoverAt
+  );
+  expect(
+    personalChatReceipt(finished.receipts, 'actor', command, recoverAt).body
+  ).toMatchObject({ code: 'MIRA_PRIVATE_REQUEST_FAILED' });
+});
+
+it('initializes old receipts with a server time before permitting recovery', () => {
+  const olderReceipt: PersonalChatReceipts = {
+    actor: {
+      [command.id]: {
+        startedAt: command.startedAt,
+        fingerprint: command.fingerprint,
+        status: 'pending',
+      },
+    },
+  };
+  const now = command.startedAt + PERSONAL_CHAT_STAGING_MS;
+  const initial = personalChatReceipt(olderReceipt, 'actor', command, now);
+  expect(initial.status).toBe(409);
+  expect(
+    personalChatReceipt(
+      initial.receipts,
+      'actor',
+      command,
+      now + PERSONAL_CHAT_STAGING_MS
+    ).body
+  ).toEqual({ settleUnstaged: true });
 });
