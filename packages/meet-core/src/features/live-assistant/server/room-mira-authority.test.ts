@@ -294,11 +294,12 @@ const guest = {
 };
 
 it.each([
-  ['account', access, 'requester'],
-  ['guest', guest, 'host'],
+  ['account', access, 'requester', false],
+  ['guest', guest, 'host', false],
+  ['failed guest', guest, 'host', true],
 ] as const)(
-  'charges the hosting workspace for a %s attendee turn',
-  async (_kind, viewer, billingActorId) => {
+  'uses the hosting workspace and closes the room reservation for a %s turn',
+  async (_kind, viewer, billingActorId, fails) => {
     vi.stubEnv('MEET_UX_V2', 'false');
     f.viewer.mockReturnValue(viewer);
     f.env.mockResolvedValue({
@@ -323,7 +324,11 @@ it.each([
     f.model.mockResolvedValue({ id: 'google/test' });
     f.credits.mockResolvedValue({ allowed: true, remainingCredits: 100 });
     f.cap.mockResolvedValue(128);
-    f.bill.mockResolvedValue({ text: 'Room answer', costUsd: 0.001 });
+    if (fails)
+      f.bill.mockRejectedValue(
+        Object.assign(new Error('Answer failed'), { status: 500 })
+      );
+    else f.bill.mockResolvedValue({ text: 'Room answer', costUsd: 0.001 });
     const response = await assistantPost(
       new Request('https://meet.tuturuuu.com/api/meet-call/meeting/assistant', {
         method: 'POST',
@@ -331,7 +336,7 @@ it.each([
       }),
       { params: Promise.resolve({ meetingId: 'meeting' }) }
     );
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(fails ? 500 : 200);
     expect(f.model).toHaveBeenCalledWith(WS);
     expect(f.credits).toHaveBeenCalledWith(
       WS,
@@ -351,8 +356,7 @@ it.each([
     expect(f.room).toHaveBeenLastCalledWith(viewer, {
       action: 'ai.finish',
       messageId: 'question',
-      body: 'Room answer',
-      costUsd: 0.001,
+      ...(fails ? { costUsd: 0 } : { body: 'Room answer', costUsd: 0.001 }),
     });
   }
 );

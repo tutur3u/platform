@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
-import { isMeetRoomAdmin } from './room-admins';
+import { isMeetRoomAdmin, meetRoomAdminKey } from './room-admins';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
@@ -58,14 +58,21 @@ export function applyMiraAttendee(
   const current = state.miraAttendee;
   if (command.success) {
     if (!enabled) return fail(403, 'MIRA_DEPLOYMENT_DISABLED');
+    const accountId = meetRoomAdminKey(token);
     if (
       !token.scopes.includes('meet:server') ||
       token.guest ||
-      !isMeetRoomAdmin(token) ||
+      token.participantKind === 'guest' ||
+      !isMeetRoomAdmin({
+        role:
+          state.lifecycle?.ownerAccountId === accountId ? 'host' : 'speaker',
+        roomAdmin: state.roomAdmins?.includes(accountId),
+      }) ||
       !Object.values(state.presence).some(
         (person) =>
-          (person.accountId ?? person.userId) ===
-          (token.accountId ?? token.userId)
+          !person.guest &&
+          !person.external &&
+          meetRoomAdminKey(person) === accountId
       )
     )
       return fail(403, 'MIRA_ATTENDEE_FORBIDDEN');

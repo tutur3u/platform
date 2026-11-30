@@ -9,6 +9,7 @@ import {
   miraAttendeeRequestCurrent,
 } from './room-mira-attendee';
 import { withMeetRoomAdmin } from './room-admins';
+import { observeRoomConnections } from './room-lifecycle';
 import { liveRoomAnnouncements } from './room-live';
 import { endMeetRoom } from './room-ending';
 import { fenceMiraRoomRequest } from './room-mira-dispatch';
@@ -25,40 +26,58 @@ const attendee = meetRealtimeTokenPayloadSchema.parse({
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
   scopes: ['meet:server'],
 });
-const host = { ...attendee, role: 'host' as const };
-const initial = () =>
-  admitOrHold(createMeetRoomSnapshot(), attendee, new Date().toISOString())
-    .state;
+const host = {
+  ...attendee,
+  role: 'host' as const,
+  userId: '8b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+};
+const initial = () => {
+  const joinedAt = new Date().toISOString();
+  const state = admitOrHold(createMeetRoomSnapshot(), host, joinedAt).state;
+  return observeRoomConnections(
+    admitOrHold(state, attendee, joinedAt).state,
+    new Set([host.userId, attendee.userId]),
+    Date.parse(joinedAt),
+    host
+  );
+};
+const assigned = withMeetRoomAdmin({ roomAdmins: [attendee.userId] }, attendee);
 
 it.each([
-  [host, undefined],
-  [withMeetRoomAdmin({ roomAdmins: [attendee.userId] }, attendee), undefined],
-  [{ ...attendee, scopes: ['meet:server', 'participants:manage'] }, 403],
-  [{ ...attendee, guest: true, scopes: ['meet:server', 'class:cohost'] }, 403],
-  [attendee, 403],
-  [{ ...host, scopes: [] }, 403],
-] as const)('checks control authority for %j', (actor, status) => {
-  const state = initial();
-  const token = { ...actor, scopes: [...actor.scopes] };
-  for (const action of ['mira.invite', 'mira.remove', 'mira.mute']) {
-    const invited = applyMiraAttendee(
-      state,
-      host,
-      { action: 'mira.invite' },
-      true,
-      () => {
-        throw new Error('Unexpected fallthrough');
-      }
-    ).state;
-    const command =
-      action === 'mira.mute' ? { action, muted: true } : { action };
-    expect(
-      applyMiraAttendee(invited, token, command, true, () => {
-        throw new Error('Unexpected fallthrough');
-      }).status
-    ).toBe(status);
+  [host, [], undefined],
+  [attendee, [attendee.userId], undefined],
+  [assigned, [], 403],
+  [{ ...attendee, role: 'host' as const }, [], 403],
+  [{ ...attendee, guest: true as const }, [attendee.userId], 403],
+  [{ ...attendee, participantKind: 'guest' as const }, [attendee.userId], 403],
+  [{ ...attendee, scopes: ['meet:server', 'participants:manage'] }, [], 403],
+  [attendee, [], 403],
+  [{ ...host, scopes: [] }, [], 403],
+] as const)(
+  'checks current control authority for %j',
+  (actor, admins, status) => {
+    const state = { ...initial(), roomAdmins: [...admins] };
+    const token = { ...actor, scopes: [...actor.scopes] };
+    for (const action of ['mira.invite', 'mira.remove', 'mira.mute']) {
+      const invited = applyMiraAttendee(
+        state,
+        host,
+        { action: 'mira.invite' },
+        true,
+        () => {
+          throw new Error('Unexpected fallthrough');
+        }
+      ).state;
+      const command =
+        action === 'mira.mute' ? { action, muted: true } : { action };
+      expect(
+        applyMiraAttendee(invited, token, command, true, () => {
+          throw new Error('Unexpected fallthrough');
+        }).status
+      ).toBe(status);
+    }
   }
-});
+);
 
 it('charges admission against durable room limits and fences stopped revisions', () => {
   let state: RoomServiceState = initial();
