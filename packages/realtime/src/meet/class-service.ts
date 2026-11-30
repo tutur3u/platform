@@ -81,6 +81,16 @@ export function applyMeetClassService(
   now: string,
   existed = true
 ): MeetClassServiceResult {
+  // Event rooms take only the class timer, whose co-host claim the Meet API
+  // signs from the event's co-hosts; every other class service stays closed.
+  if (snapshot.eventRoom && claims.purpose !== 'class-timer')
+    return {
+      snapshot,
+      status: 403,
+      body: { error: 'event_room' },
+      persist: false,
+      broadcast: [],
+    };
   if (claims.purpose === 'attendance-erase' && !existed)
     return {
       snapshot,

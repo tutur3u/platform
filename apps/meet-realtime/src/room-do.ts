@@ -241,24 +241,22 @@ export class MeetRoomDurableObject implements DurableObject {
       );
 
     if (url.pathname === '/class-service')
-      return this.snapshot.eventRoom
-        ? new Response(null, { status: 403 })
-        : handleMeetClassServiceRequest({
-            request,
-            secret: this.env.MEET_REALTIME_TOKEN_SECRET,
-            features: meetClassFeatures(this.env),
-            snapshot: this.snapshot,
-            now: new Date().toISOString(),
-            existed: this.snapshotStored,
-            commit: async (snapshot, broadcast) => {
-              this.snapshot = snapshot;
-              await this.persist();
-              if (broadcast.length) this.broadcast(broadcast);
-            },
-            rememberRoom: (roomId) => {
-              this.roomName = roomId;
-            },
-          });
+      return handleMeetClassServiceRequest({
+        request,
+        secret: this.env.MEET_REALTIME_TOKEN_SECRET,
+        features: meetClassFeatures(this.env),
+        snapshot: this.snapshot,
+        now: new Date().toISOString(),
+        existed: this.snapshotStored,
+        commit: async (snapshot, broadcast) => {
+          this.snapshot = snapshot;
+          await this.persist();
+          if (broadcast.length) this.broadcast(broadcast);
+        },
+        rememberRoom: (roomId) => {
+          this.roomName = roomId;
+        },
+      });
 
     const signed = readForwardedRoomToken(request.headers);
     if (!signed) return new Response('Unauthorized', { status: 401 });

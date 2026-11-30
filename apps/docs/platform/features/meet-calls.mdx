@@ -270,7 +270,9 @@ root invokes its preload and redirects to the monorepo test suite instead.
   experience control, not a security boundary. This is an accepted risk
   (IRIS-RISK-20261130-meet-screen-lock-source, low severity, no expiry),
   revisited if the SFU gains trusted source attribution.
-- Exceptions: an event room's `co_host_ids` are its room admins. Managing
+- Exceptions: an event room's `co_host_ids` are its room admins, and they can
+  start its class timer; the room accepts no other class service (attendance
+  ledgers and erasure) in event rooms. Managing
   participants (admitting, muting, removing) is not a room-admin grant.
   Upskii live and presentation controls follow the same rule: a teacher who
   is not the meeting creator needs the creator to make them a room admin in
