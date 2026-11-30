@@ -217,10 +217,14 @@ function looksLikeBase32(token: string) {
   )
     return false;
   const alphabet = encoded.toUpperCase();
-  if (length >= 24) return characterEntropy(alphabet) >= 3.65;
-  // Short seeds use the uppercase alphabet. Padding or digits also identify
+  // Recognize 10- to 20-byte seeds by shape. Padding or digits also mark
   // lowercase encodings while allowing ordinary lowercase words.
-  return encoded === alphabet || padding !== '' || /[2-7]/u.test(encoded);
+  if (
+    length <= 32 &&
+    (encoded === alphabet || padding !== '' || /[2-7]/u.test(encoded))
+  )
+    return true;
+  return length >= 24 && characterEntropy(alphabet) >= 3.65;
 }
 
 function looksLikeBase64(token: string) {
