@@ -377,17 +377,6 @@ function decideParticipant(
   }
 
   if (state.budget) state = startRoomBudget(state, token, nowMs);
-  if (
-    state.eventRoom &&
-    !state.waiting[token.userId] &&
-    !state.presence[token.userId] &&
-    Object.keys(state.waiting).length + Object.keys(state.presence).length >=
-      (token.limits.maxParticipants ?? 0)
-  )
-    return outcome(state, {
-      reply: [{ type: 'error', error: 'participant_limit_reached' }],
-      disconnect: [token.userId],
-    });
   const role = pending.role;
   if (!role) return denied(state, 'awaiting_admission', requestId);
   const capacityError = roomCapacityError(state, token, targetId, role);

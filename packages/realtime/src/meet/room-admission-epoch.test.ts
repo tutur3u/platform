@@ -121,3 +121,30 @@ it('holds verified event-room guests when signed-in attendees skip the lobby', (
   ).toBeDefined();
   expect(admit(active, visitor).presence[guest.userId]).toBeDefined();
 });
+
+it('lets a host approve a waiter already counted toward event room capacity', () => {
+  const hostToken = {
+    ...host,
+    limits: { ...host.limits, maxParticipants: 2 },
+  };
+  const waiter = token('speaker', { limits: { maxParticipants: 2 } });
+  const waiting = admitOrHold(
+    {
+      ...createMeetRoomSnapshot(),
+      eventRoom: { roomId: host.roomId, checkedUntil: expiry },
+    },
+    waiter,
+    now
+  ).state;
+  const otherHost = { ...hostToken, userId: id('5') };
+  const full = admitOrHold(waiting, otherHost, now).state;
+  expect(Object.keys(full.presence)).toEqual([otherHost.userId]);
+  expect(Object.keys(full.waiting)).toEqual([waiter.userId]);
+  const decision = applyMeetRoomCommand(full, {
+    message: { type: 'admission.decide', userId: waiter.userId, admit: true },
+    token: hostToken,
+    now,
+  });
+  expect(decision.state.presence[waiter.userId]).toBeDefined();
+  expect(decision.disconnect).toEqual([]);
+});
