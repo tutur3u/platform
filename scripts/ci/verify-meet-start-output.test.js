@@ -720,18 +720,17 @@ test('capture remeasures complete loader/materializer state exactly twice', (t) 
     assert.equal(snapshots, 2, change);
   }
 });
-test('classroom flags are pinned in the production artifact without changing AI guards', () => {
-  assert.equal(identity.vars.MEET_CLASSROOM_LIMITS_ENABLED, 'true');
-  assert.equal(identity.vars.MEET_EDUCATION_ENABLED, 'true');
-  assert.equal(identity.vars.MEET_AI_DISABLED, 'false');
+test('rejects changed or missing production Worker vars', () => {
+  const mismatch = { message: 'meet_normalization:inputrelation:vars' };
   for (const flag of [
     'MEET_CLASSROOM_LIMITS_ENABLED',
     'MEET_EDUCATION_ENABLED',
+    'MEET_SAME_ROOM_AUDIO_ENABLED',
   ]) {
     const config = emitted();
     config.vars[flag] = config.vars[flag] === 'true' ? 'false' : 'true';
-    assert.throws(() => checkPolicy(config, identity, secretNames));
+    assert.throws(() => policy(config), mismatch);
     delete config.vars[flag];
-    assert.throws(() => checkPolicy(config, identity, secretNames));
+    assert.throws(() => policy(config), mismatch);
   }
 });
