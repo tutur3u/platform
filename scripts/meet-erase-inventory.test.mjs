@@ -135,17 +135,21 @@ const billingKeys = [
   'pricingDate',
 ];
 const assertUsageKeys = (usage) => {
+  assert.equal(typeof usage.available, 'boolean');
   assert.deepEqual(
     Object.keys(usage).sort(),
     usage.available ? billingKeys : ['available', 'model'],
     'Classify every new usage key as billing or content in a reviewed erase change.'
   );
-  if (usage.available)
-    assert.deepEqual(Object.keys(usage.pricing).sort(), [
-      'audio',
-      'output',
-      'text',
-    ]);
+  assert.equal(usage.model, 'gemini-3.5-flash-lite');
+  if (usage.available) {
+    assert.equal(usage.currency, 'USD');
+    assert.equal(usage.pricingDate, '2026-11-29');
+    assert.deepEqual(usage.pricing, { audio: 0.3, output: 2.5, text: 0.3 });
+    assert.ok(Number.isFinite(usage.inputTokens));
+    assert.ok(Number.isFinite(usage.outputTokens));
+    assert.ok(usage.audioTokens === null || Number.isFinite(usage.audioTokens));
+  }
 };
 
 test('billing usage return shapes have only the explicitly classified billing keys', () => {
@@ -168,9 +172,21 @@ test('billing usage return shapes have only the explicitly classified billing ke
       candidatesTokenCount: 2,
       promptTokensDetails: [null],
     },
+    {
+      promptTokenCount: 10,
+      candidatesTokenCount: 2,
+      promptTokensDetails: [
+        { modality: 'TEXT', tokenCount: 10, transcript: 'fixture canary' },
+      ],
+      notes: 'fixture canary',
+    },
   ]) {
-    for (const kind of ['audio', 'text'])
-      assertUsageKeys(measureMeetUsage(metadata, kind).usage);
+    for (const kind of ['audio', 'text']) {
+      const measured = measureMeetUsage(metadata, kind);
+      assert.deepEqual(Object.keys(measured).sort(), ['costUsd', 'usage']);
+      assert.ok(measured.costUsd === null || Number.isFinite(measured.costUsd));
+      assertUsageKeys(measured.usage);
+    }
   }
   // Pin the producer too: a new unexercised return branch must receive classification.
   assert.equal(
@@ -194,6 +210,9 @@ test('usage allowlist refuses unknown top-level and nested keys', () => {
       ...usage,
       pricing: { ...usage.pricing, speaker: 'fixture' },
     })
+  );
+  assert.throws(() =>
+    assertUsageKeys({ ...usage, inputTokens: 'fixture canary' })
   );
   assert.throws(
     () => assertUsageKeys({ model: 'fixture', available: false, extra: true }),

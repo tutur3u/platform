@@ -5,6 +5,12 @@ import { Play, Search } from '@tuturuuu/icons';
 import type { LiveParleyScenario } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
+import {
+  FadeIn,
+  LoadingRegion,
+  Skeleton,
+  SkeletonList,
+} from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -40,7 +46,17 @@ export function ScenarioPicker({
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (query.isPending)
-    return <ActivityEmpty>{t('loading_scenarios')}</ActivityEmpty>;
+    return (
+      <LoadingRegion srLabel={t('loading_scenarios')} className="space-y-3">
+        <Skeleton className="h-9 w-full" />
+        <SkeletonList
+          rows={3}
+          withAvatar={false}
+          className="gap-1.5"
+          rowClassName="rounded-2xl border px-4"
+        />
+      </LoadingRegion>
+    );
   if (query.isError)
     return (
       <div className="space-y-2">
@@ -66,7 +82,7 @@ export function ScenarioPicker({
     : scenarios;
   const selected = scenarios.find(({ id }) => id === selectedId) ?? null;
   return (
-    <div className="space-y-3">
+    <FadeIn className="space-y-3">
       <div className="relative">
         <Search className="-translate-y-1/2 absolute top-1/2 left-3 size-4 text-muted-foreground" />
         <Input
@@ -122,6 +138,6 @@ export function ScenarioPicker({
           />
         </div>
       )}
-    </div>
+    </FadeIn>
   );
 }

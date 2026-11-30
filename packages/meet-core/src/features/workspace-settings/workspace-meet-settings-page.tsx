@@ -8,12 +8,21 @@ import {
   type WorkspaceMeetSettingsPayload,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import {
   SettingsSection,
   SettingsSectionFooter,
   SettingsSectionMessage,
 } from '@tuturuuu/ui/custom/settings-section';
+import {
+  FadeIn,
+  LoadingRegion,
+  Skeleton,
+  skeletonClassName,
+  SkeletonLine,
+} from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import {
@@ -55,6 +64,22 @@ function isForbidden(error: unknown) {
 const same = (a: MeetSettingsValues, b: MeetSettingsValues) =>
   JSON.stringify([storedRoomDefaults(a.roomDefaults), a.roomMiraEnabled]) ===
   JSON.stringify([storedRoomDefaults(b.roomDefaults), b.roomMiraEnabled]);
+
+const sectionTitlePlaceholder = (
+  <span className={cn(skeletonClassName, 'block h-6 w-32')} />
+);
+
+function SettingsSwitchPlaceholder({ hint = false }: { hint?: boolean }) {
+  return (
+    <SettingItemTab
+      title={<SkeletonLine barClassName="w-32" />}
+      description={hint ? <SkeletonLine barClassName="w-3/4" /> : undefined}
+      layout="compact"
+    >
+      <Skeleton className="h-5 w-9 rounded-full" />
+    </SettingItemTab>
+  );
+}
 
 /**
  * Workspace-wide Meet defaults. Every meeting starts from these presets; a
@@ -99,9 +124,54 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
 
   if (query.isPending)
     return frame(
-      <SettingsSection>
-        <SettingsSectionMessage>{t('loading')}</SettingsSectionMessage>
-      </SettingsSection>
+      <LoadingRegion srLabel={t('loading')}>
+        <div aria-hidden="true" className="space-y-8">
+          <SettingsSection title={sectionTitlePlaceholder}>
+            {MEET_SETTINGS_SECTIONS.joining.map((name) => (
+              <SettingsSwitchPlaceholder
+                key={name}
+                hint={name === 'allowAnonymousGuests'}
+              />
+            ))}
+            <SettingsSwitchPlaceholder hint />
+            <SettingItemTab
+              title={<SkeletonLine barClassName="w-32" />}
+              controlWidth="sm"
+            >
+              <Skeleton className="h-9 w-full" />
+            </SettingItemTab>
+          </SettingsSection>
+          <SettingsSection
+            title={sectionTitlePlaceholder}
+            description={
+              <span className={cn(skeletonClassName, 'block h-5 w-64')} />
+            }
+          >
+            {MEET_SETTINGS_SECTIONS.media.map((name) => (
+              <SettingsSwitchPlaceholder key={name} />
+            ))}
+          </SettingsSection>
+          <SettingsSection title={sectionTitlePlaceholder}>
+            <SettingItemTab
+              title={<SkeletonLine barClassName="w-32" />}
+              controlWidth="md"
+            >
+              <Skeleton className="h-9 w-full" />
+            </SettingItemTab>
+            <SettingsSwitchPlaceholder />
+            <SettingsSwitchPlaceholder hint />
+          </SettingsSection>
+          <SettingsSection title={sectionTitlePlaceholder}>
+            {MEET_SETTINGS_SECTIONS.records.map((name) => (
+              <SettingsSwitchPlaceholder key={name} />
+            ))}
+            <SettingsSectionFooter>
+              <Skeleton className="h-9 w-28" />
+              <Skeleton className="h-9 w-16" />
+            </SettingsSectionFooter>
+          </SettingsSection>
+        </div>
+      </LoadingRegion>
     );
   const forbidden = isForbidden(query.error);
   if (query.isError)
@@ -143,7 +213,7 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
     />
   );
 
-  return frame(
+  const form = (
     <form
       className="space-y-8"
       onSubmit={(event) => {
@@ -218,4 +288,5 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
       </SettingsSection>
     </form>
   );
+  return frame(<FadeIn>{form}</FadeIn>);
 }

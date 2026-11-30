@@ -4,6 +4,7 @@ import { Copy } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { FadeIn, LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
   MEET_VANITY_MAX_LENGTH,
@@ -39,9 +40,9 @@ export function CallShortLinkFields({
   if (query.data && !canCreate && !current) return null;
   if (query.isPending)
     return (
-      <p role="status" className="text-muted-foreground text-sm">
-        {t('loading')}
-      </p>
+      <LoadingRegion srLabel={t('loading')} className="border-t pt-4">
+        <Skeleton className="h-9 w-full" />
+      </LoadingRegion>
     );
   if (query.isError && !query.data)
     return (
@@ -73,7 +74,7 @@ export function CallShortLinkFields({
       toast.error(t('copy_failed'));
     }
   };
-  return (
+  const fields = (
     <section className="grid gap-3 border-t pt-4">
       {current ? (
         <div className="grid gap-1.5">
@@ -161,4 +162,5 @@ export function CallShortLinkFields({
       )}
     </section>
   );
+  return <FadeIn>{fields}</FadeIn>;
 }
