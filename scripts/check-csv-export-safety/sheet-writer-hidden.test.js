@@ -4,6 +4,7 @@ const { findCsvExportViolations } = require('../check-csv-export-safety.js');
 const { codeView } = require('./code-view.js');
 const { decodeIdentifierEscapes, scanCounts } = require('./scan.js');
 const { fixture } = require('./test-fixture.js');
+const { isAssignedBefore, operandTarget } = require('./value-operands.js');
 
 const MATRIX_IMPORT =
   "import { escapeSpreadsheetMatrix } from '@tuturuuu/utils/csv-safe';";
@@ -273,6 +274,43 @@ test('long value operand chains take a bounded number of scan steps', () => {
           assert.ok(scanCounts.valueOperandSteps <= 4 * source.length);
         }
       }
+    }
+  }
+});
+
+test('operandTarget scans long value operand chains within its own step bound', () => {
+  const target = /aoa_to_sheet/y;
+  const assignment = 'const write =';
+  for (const count of [16, 24]) {
+    for (const operand of ['a?b: ', 'a?? ']) {
+      const chain = operand.repeat(count);
+      const before = assignment + ' ' + chain + 'utils.';
+      const source = before + 'aoa_to_sheet;';
+      scanCounts.valueOperandSteps = 0;
+      assert.deepEqual(
+        operandTarget(source, assignment.length, target, { members: true }),
+        [before.length, source.length - 1]
+      );
+      assert.ok(scanCounts.valueOperandSteps >= chain.length);
+      assert.ok(
+        scanCounts.valueOperandSteps <= source.length - assignment.length
+      );
+    }
+  }
+});
+
+test('isAssignedBefore scans long value operand chains within its own step bound', () => {
+  const assignment = 'const write =';
+  for (const count of [16, 24]) {
+    for (const operand of ['a?b: ', 'a?? ']) {
+      const chain = operand.repeat(count);
+      const before = assignment + ' ' + chain + 'utils.';
+      scanCounts.valueOperandSteps = 0;
+      assert.equal(isAssignedBefore(before), true);
+      assert.ok(scanCounts.valueOperandSteps >= chain.length);
+      assert.ok(
+        scanCounts.valueOperandSteps <= before.length - assignment.length
+      );
     }
   }
 });
