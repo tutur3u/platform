@@ -5,6 +5,7 @@ import {
   Wallet,
 } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
+import { useMemo } from 'react';
 import { countInvalidMoneyLoverRows } from './money-lover-import-dialog-utils';
 
 interface MoneyLoverImportStatsRow {
@@ -24,7 +25,7 @@ export function MoneyLoverImportStats({
   rows: readonly MoneyLoverImportStatsRow[];
 }) {
   const t = useTranslations();
-  const invalidRows = countInvalidMoneyLoverRows(rows);
+  const invalidRows = useMemo(() => countInvalidMoneyLoverRows(rows), [rows]);
 
   return (
     <>
