@@ -35,6 +35,73 @@ The retired `apps/tanstack-web` tree is not part of this program and is not
 revived. Current hosting (Vercel, or Next.js/OpenNext Workers) stays canonical
 for an app until its explicit cutover PR merges.
 
+## Hosted satellite republication
+
+Chat, CMS, Forms, Pay, and Inventory can republish their existing production
+Workers through `satellite-workers-production.yaml`. Dispatch from the
+`production` ref with `app` and the full `expected_sha`. Each selected app
+builds and seals its production artifact in the same run. The publisher
+verifies the restored artifact and rechecks the production ref before
+provider changes.
+
+Before enabling an app, confirm these prerequisites.
+
+- Independent security review, exact-source hosted qualification, and a
+  deployed coordinator that recognizes the workflow and the app's OIDC
+  environment claim and acknowledges each durable write reservation. Configure
+  its `DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN` with read access to the
+  intended account and Workers. Publish the token atomically with the
+  coordinator version.
+- A protected `satellite-<app>-production` environment limited to the
+  production branch, with reviewer approval and environment-scoped
+  `SATELLITE_PUBLICATION=enabled` and `SATELLITE_TOKEN_SCOPE=<app>`.
+- One distinct Worker-scoped `SATELLITE_<APP>_CLOUDFLARE_API_TOKEN` in each
+  matching environment. Keep these names out of repository and organization
+  secret scopes. Verify intended account, Worker, public origin, binding and
+  secret-name inventory, and the captured rollback version before the first run.
+- Document approval of the interim credential's same-Worker secret-management
+  capability. The target is a coordinator-mediated writer that retains the
+  token and exposes only version upload and deployment create for that Worker,
+  with the active lease, source SHA, and captured assignment checked before
+  accepting each operation.
+
+The upload gate confines the pinned cf subprocess to the selected Worker.
+It buffers and checks admission before forwarding each asset or version
+write, and forwards at most one version POST. The coordinator persists each
+write reservation before approving it. The publisher checks the exact
+production ref and live coordinator lease at those boundaries and before
+staging and assignment. After admission, the publisher re-reads the active
+provider deployment ID in one attempt bounded to three seconds. It then
+rechecks the production ref and the coordinator's stop and lease state
+immediately before forwarding, including recovery writes. GitHub, the
+coordinator and Cloudflare do not share a transaction. Ref, stop or lease
+state can change after the final checks and before Cloudflare accepts the
+write. The pinned CLI is given
+the account and Worker explicitly, and the gate exposes only Worker-scoped
+reads. Cloudflare offers no conditional deployment write. A writer outside the
+coordinator could change the assignment between the final read and the write.
+
+A pending receipt includes the operation, request ID, baseline and expected
+deployment. Recovery requires a live, unstopped lease and a provider-returned
+deployment ID recorded by the same attempt. Treat a lost provider result as
+uncertain. Late CI completion cannot clear an uncertain hold, and retention
+preserves it until resolution. An authenticated operator must supply the
+active Cloudflare deployment ID. The coordinator reads that deployment and
+its version from the provider, verifies the serving build or restored
+baseline, and rejects resume while the outcome remains unknown. Routing
+and DNS remain with their cutover workflows.
+
+If the staging response is lost and the active deployment splits the captured
+baseline at 100% and the candidate at 0%, the operator must restore the
+captured baseline at 100% before resolving the hold. Keep the lane stopped.
+Obtain release authorization for the exact account, Worker, active deployment
+ID and baseline version from the receipt. Verify that the current split still
+matches the captured staging intent and that no foreign writer has taken over.
+Use the authorized provider recovery path to restore the baseline only. Read
+back the new active deployment ID and confirm the baseline is the sole version
+at 100%. Supply that deployment ID to the coordinator's operator resolve call
+as a failed publication, then resume the lane.
+
 ## Mastermind build artifact delivery
 
 `mastermind-cloudflare.yaml` builds the native Worker on GitHub and uploads

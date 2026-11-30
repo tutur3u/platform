@@ -457,6 +457,7 @@ const TRANSITION_FIELDS = new Set([
   'durableObjects',
   'durableObjectClasses',
   'services',
+  'secrets',
 ]);
 
 /**
@@ -487,6 +488,20 @@ export function settingsPlan(baseline) {
       fields.every((field) => TRANSITION_FIELDS.has(field)),
     `transition.fields must list only ${[...TRANSITION_FIELDS].join(', ')}`
   );
+  if (fields.includes('secrets')) {
+    const added = identity.secrets.filter(
+      (name) => !previousIdentity.secrets.includes(name)
+    );
+    assert.ok(
+      identity.name === 'tuturuuu-deploy-coordinator' &&
+        added.length === 1 &&
+        added[0] === 'DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN' &&
+        previousIdentity.secrets.every((name) =>
+          identity.secrets.includes(name)
+        ),
+      'transition.fields may add only the coordinator readback secret'
+    );
+  }
   for (const key of new Set([
     ...Object.keys(identity),
     ...Object.keys(previousIdentity),
@@ -578,11 +593,23 @@ export function compareTransition(plan, before, after) {
     'before snapshot belongs to another settings transition'
   );
   assert.equal(after.stage, 'target', 'after snapshot must match the target');
-  compareSettings(
-    before,
-    after,
-    before.stage === 'previous' ? TRANSITION_SNAPSHOT_KEYS : []
-  );
+  const mutables =
+    before.stage === 'previous' ? [...TRANSITION_SNAPSHOT_KEYS] : [];
+  if (
+    before.stage === 'previous' &&
+    plan.transition.fields.includes('secrets')
+  ) {
+    const additions = plan.target.secrets.filter(
+      (name) => !plan.previous.secrets.includes(name)
+    );
+    assert.deepEqual(
+      after.secrets,
+      [...new Set([...before.secrets, ...additions])].sort(),
+      'secret transition must only add the reviewed names'
+    );
+    mutables.push('secrets');
+  }
+  compareSettings(before, after, mutables);
 }
 
 async function main(phase, baseline, beforePath, afterPath) {

@@ -1,5 +1,5 @@
 import { QUALIFIED_QUEUE_LIMIT } from './qualification';
-import type { Artifact, PlanRef } from './types';
+import type { Artifact, PlanRef, SatelliteWriteIntent } from './types';
 
 export const MAX_BODY_BYTES = 8_192;
 
@@ -201,4 +201,37 @@ export async function secretEquals(a: string, b: string): Promise<boolean> {
   for (let index = 0; index < left!.length; index += 1)
     difference |= left![index]! ^ right![index]!;
   return difference === 0;
+}
+
+const PROVIDER_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+export function providerDeploymentId(value: unknown) {
+  return match(value, PROVIDER_ID, 'provider deployment ID');
+}
+
+export function satelliteWriteIntent(value: unknown): SatelliteWriteIntent {
+  const intent = object(value, 'satellite write intent');
+  const operation = intent.operation;
+  if (
+    operation !== 'assets' &&
+    operation !== 'upload' &&
+    operation !== 'stage' &&
+    operation !== 'unstage' &&
+    operation !== 'assign' &&
+    operation !== 'rollback'
+  )
+    throw new InvalidInput('Unknown satellite write operation');
+  return {
+    operation,
+    requestId: match(
+      intent.requestId,
+      PROVIDER_ID,
+      'satellite write request ID'
+    ),
+    baselineVersion: match(
+      intent.baselineVersion,
+      PROVIDER_ID,
+      'baseline version ID'
+    ),
+    expectedDeployment: providerDeploymentId(intent.expectedDeployment),
+  };
 }

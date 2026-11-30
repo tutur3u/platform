@@ -127,6 +127,30 @@ describe('project catalog', () => {
       }
   });
 
+  it('binds the manual satellite publisher to five app projects', () => {
+    const workflow = 'satellite-workers-production.yaml';
+    const projects = PROJECTS.filter((project) =>
+      project.workflows.production.some(
+        (rule) =>
+          typeof rule === 'object' &&
+          rule.reusable === workflow &&
+          rule.caller === workflow &&
+          rule.deploymentEnvironment === `satellite-${project.id}-production`
+      )
+    ).map(({ id }) => id);
+    expect(projects.sort()).toEqual([
+      'chat',
+      'cms',
+      'forms',
+      'inventory',
+      'pay',
+    ]);
+    for (const app of projects)
+      expect(read(workflow)).toContain(
+        `uses: ./.github/workflows/${app}-cloudflare.yaml`
+      );
+  });
+
   it('gives every Web OpenNext family its own production project', () => {
     const families = JSON.parse(
       readFileSync(

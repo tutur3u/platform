@@ -10,7 +10,9 @@ export type Provider = 'cloudflare' | 'store' | 'supabase' | 'vercel';
 // workflow reports that reusable file as its `job_workflow_ref` and the
 // workflow the run started from as its `workflow_ref`; a shared reusable
 // publisher is therefore bound to a project through its calling workflow.
-export type WorkflowRule = string | { reusable: string; caller: string };
+export type WorkflowRule =
+  | string
+  | { reusable: string; caller: string; deploymentEnvironment?: string };
 
 export type ProjectEntry = {
   id: string;
@@ -76,6 +78,22 @@ const SERVING_RULE: WorkflowRule = {
 };
 const SERVING_PRODUCTION: WorkflowRule[] = [SERVING_RULE];
 
+export function isSatelliteProduction(
+  project: string,
+  environment: EnvironmentName
+) {
+  return (
+    environment === 'production' &&
+    ['chat', 'cms', 'forms', 'pay', 'inventory'].includes(project)
+  );
+}
+
+const satelliteRule = (app: string): WorkflowRule => ({
+  reusable: 'satellite-workers-production.yaml',
+  caller: 'satellite-workers-production.yaml',
+  deploymentEnvironment: `satellite-${app}-production`,
+});
+
 // Apps whose production moved from Vercel to a native Cloudflare release
 // (apps/docs/build/devops/native-start-migration.mdx). Only the releases
 // passed here report; the others publish by hand and list no workflow.
@@ -133,21 +151,21 @@ export const PROJECTS: readonly ProjectEntry[] = [
   vercel('ai'),
   wave1('apps'),
   wave1('calendar'),
-  cutover('chat'),
-  cutover('cms'),
+  cutover('chat', [satelliteRule('chat')]),
+  cutover('cms', [satelliteRule('cms')]),
   vercel('contacts'),
   cutover('drive', [WAVE1_DISPATCH]),
   vercel('finance', { production: [WAVE1_DISPATCH] }),
-  cutover('forms'),
+  cutover('forms', [satelliteRule('forms')]),
   vercel('git'),
   vercel('infrastructure'),
-  vercel('inventory'),
+  cutover('inventory', [satelliteRule('inventory')]),
   vercel('learn', { production: SERVING_PRODUCTION }),
   wave1('mail'),
   vercel('meet', { production: ['meet-cloudflare.yaml'] }),
   vercel('mind'),
   vercel('nova', { production: SERVING_PRODUCTION }),
-  vercel('pay'),
+  cutover('pay', [satelliteRule('pay')]),
   vercel('platform'),
   vercel('rewise'),
   vercel('shortener'),

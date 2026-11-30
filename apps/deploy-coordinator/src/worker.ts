@@ -12,6 +12,8 @@ type Env = {
   DEPLOY_COORDINATOR_OIDC_AUDIENCE: string;
   DEPLOY_COORDINATOR_REPOSITORY_ID: string;
   DEPLOY_COORDINATOR_OPERATOR_TOKEN?: string;
+  DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID?: string;
+  DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN?: string;
   DEPLOY_ENVIRONMENTS: DurableObjectNamespace<DeployEnvironment>;
 };
 
@@ -34,6 +36,10 @@ export default {
         upskiiEnabled: env.DEPLOY_COORDINATOR_UPSKII_ENABLED === 'true',
         audience: env.DEPLOY_COORDINATOR_OIDC_AUDIENCE,
         repositoryId: env.DEPLOY_COORDINATOR_REPOSITORY_ID,
+        satelliteReadback: {
+          account: env.DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID,
+          token: env.DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN,
+        },
         operatorToken: env.DEPLOY_COORDINATOR_OPERATOR_TOKEN,
         keys,
         now: Date.now,

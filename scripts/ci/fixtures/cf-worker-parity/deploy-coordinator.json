@@ -28,9 +28,13 @@
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
       "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
-      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
+      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false",
+      "DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID": "e8912e2867beecc673d171907bf09649"
     },
-    "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
+    "secrets": [
+      "DEPLOY_COORDINATOR_OPERATOR_TOKEN",
+      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN"
+    ],
     "durableObjects": {
       "DEPLOY_ENVIRONMENTS": {
         "className": "DeployEnvironment"
@@ -68,7 +72,8 @@
       "DEPLOY_COORDINATOR_CI_ENABLED": "false",
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
-      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722"
+      "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
+      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
     },
     "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
     "durableObjects": {
@@ -82,8 +87,8 @@
     "unmapped": {}
   },
   "transition": {
-    "decision": "DEPLOY-COORDINATOR-UPSKII-1: add the DEPLOY_COORDINATOR_UPSKII_ENABLED stop switch for opt-in Upskii OIDC trust, published off ('false'). The previous stage is the live DEPLOY-COORDINATOR-CI-1 identity.",
-    "fields": ["vars"]
+    "decision": "Satellite deployment recovery adds provider readback credentials without changing serving topology.",
+    "fields": ["vars", "secrets"]
   },
   "settingsDecision": "DEPLOY-COORDINATOR-1: first publication; the deploy job verifies live settings against this identity after publishing, and against it before every later publication."
 }

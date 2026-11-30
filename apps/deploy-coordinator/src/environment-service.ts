@@ -9,6 +9,8 @@ import {
   type Deployment,
   type QualificationProof,
   type Result,
+  type SatelliteWriteIntent,
+  type SatelliteRecoveryProof,
 } from './types';
 
 export type CallContext = {
@@ -31,6 +33,7 @@ export type Operation =
     }
   | {
       op: 'heartbeat' | 'check';
+      intent?: SatelliteWriteIntent;
       id: string;
       grant: GrantRef;
       runId: number | null;
@@ -45,6 +48,7 @@ export type Operation =
   | { op: 'cancel'; id: string; actor: string }
   | {
       op: 'resolve';
+      proof?: SatelliteRecoveryProof;
       id: string;
       outcome: 'succeeded' | 'failed';
       actor: string;
@@ -106,7 +110,13 @@ function dispatch(
       return core.heartbeat(operation.id, grant, operation.runId, now);
     }
     case 'check':
-      return core.check(operation.id, operation.grant, operation.runId, now);
+      return core.check(
+        operation.id,
+        operation.grant,
+        operation.runId,
+        now,
+        operation.intent
+      );
     case 'heartbeat':
       return core.heartbeat(
         operation.id,
@@ -126,7 +136,8 @@ function dispatch(
         operation.outcome,
         operation.actor,
         operation.url,
-        now
+        now,
+        operation.proof
       );
     case 'rollback':
       return core.rollback(operation.id, operation.actor, now);

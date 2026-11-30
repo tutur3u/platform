@@ -322,6 +322,7 @@ export function publish(
     receipt.migrationTag ?? null,
     'pending Durable Object migration: versioned publication cannot apply it'
   );
+  deps.beforeWrite?.();
   const output = cf(
     [
       'workers',
@@ -426,6 +427,7 @@ export function assign(
   const servedBefore = buildInfoUrl
     ? servedBaseline(buildInfoUrl, { expectAbsent: expectBeforeAbsent }, deps)
     : undefined;
+  deps.beforeWrite?.();
   cf(
     [
       'workers',
@@ -461,6 +463,7 @@ function parseFlags(argv) {
     const key = argv[i].replace(/^--/u, '');
     if (key === 'strict') flags.strict = true;
     else if (key === 'expect-before-absent') flags.expectBeforeAbsent = true;
+    else if (key === 'satellite-fence') flags.satelliteFence = true;
     else {
       assert.ok(argv[i + 1] !== undefined, `missing value for --${key}`);
       flags[key.replace(/-(\w)/gu, (_, c) => c.toUpperCase())] = argv[++i];
@@ -471,12 +474,22 @@ function parseFlags(argv) {
 
 function main([command, ...argv]) {
   const flags = parseFlags(argv);
+  const deps = flags.satelliteFence
+    ? {
+        beforeWrite: () =>
+          execFileSync(
+            process.execPath,
+            ['scripts/ci/satellite-workers-production.mjs', 'fence'],
+            { stdio: ['ignore', 'inherit', 'inherit'], timeout: 45_000 }
+          ),
+      }
+    : undefined;
   if (command === 'capture') {
     const result = capture(flags.worker);
     if (flags.out) writeFileSync(flags.out, `${JSON.stringify(result)}\n`);
     return { worker: result.worker, versionId: result.versionId };
   }
-  if (command === 'publish') return publish(flags);
+  if (command === 'publish') return publish(flags, deps);
   if (command === 'dry-run') {
     // Credential-free: cf checks the Build Output without uploading.
     assert.ok(flags.build, 'dry-run needs --build <dir>');
@@ -503,7 +516,7 @@ function main([command, ...argv]) {
     );
     return { build: flags.build, dryRun: true };
   }
-  if (command === 'assign') return assign(flags);
+  if (command === 'assign') return assign(flags, deps);
   throw new Error(
     'usage: void-cf-publisher.mjs capture|publish|assign|dry-run ...'
   );

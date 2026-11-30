@@ -27,6 +27,7 @@ export type GithubClaims = {
   // the job runs inside a reusable workflow.
   workflow_ref: string;
   actor: string;
+  environment?: string;
 };
 
 export type OidcFailure =
@@ -172,6 +173,7 @@ export async function verifyGithubToken(
     job_workflow_ref: payload.job_workflow_ref,
     workflow_ref: payload.workflow_ref,
     actor: payload.actor,
+    environment: payload.environment,
   };
   if (
     !isString(claims.repository) ||
@@ -182,7 +184,8 @@ export async function verifyGithubToken(
     !isString(claims.job_workflow_ref) ||
     !isString(claims.workflow_ref) ||
     !isString(claims.actor) ||
-    !isString(claims.event_name)
+    !isString(claims.event_name) ||
+    (claims.environment !== undefined && !isString(claims.environment))
   )
     return { ok: false, reason: 'MALFORMED' };
   if (!ALLOWED_EVENTS.has(claims.event_name))
@@ -220,7 +223,10 @@ export function authorizeForEnvironment(
       ? claims.job_workflow_ref === at(rule) &&
         (!repository || claims.workflow_ref === at(rule))
       : claims.job_workflow_ref === at(rule.reusable) &&
-        claims.workflow_ref === at(rule.caller)
+        claims.workflow_ref === at(rule.caller) &&
+        (!rule.deploymentEnvironment ||
+          (claims.event_name === 'workflow_dispatch' &&
+            claims.environment === rule.deploymentEnvironment))
   );
   if (!allowed) return 'BAD_WORKFLOW';
   return null;

@@ -209,3 +209,38 @@ describe('environment authorization', () => {
     ).toBe('BAD_WORKFLOW');
   });
 });
+
+it('binds the satellite lease to the dispatch and app environment', async () => {
+  const workflow =
+    'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/production';
+  const result = await verify(
+    await signer.sign({
+      job_workflow_ref: workflow,
+      workflow_ref: workflow,
+      event_name: 'workflow_dispatch',
+      environment: 'satellite-chat-production',
+    })
+  );
+  if (!result.ok) throw new Error(result.reason);
+  const { claims } = result;
+  expect(
+    authorizeForEnvironment(claims, findProject('chat')!, 'production')
+  ).toBeNull();
+  expect(
+    authorizeForEnvironment(claims, findProject('pay')!, 'production')
+  ).toBe('BAD_WORKFLOW');
+  expect(
+    authorizeForEnvironment(
+      { ...claims, environment: undefined },
+      findProject('chat')!,
+      'production'
+    )
+  ).toBe('BAD_WORKFLOW');
+  expect(
+    authorizeForEnvironment(
+      { ...claims, event_name: 'push' },
+      findProject('chat')!,
+      'production'
+    )
+  ).toBe('BAD_WORKFLOW');
+});

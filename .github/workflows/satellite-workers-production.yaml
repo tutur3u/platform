@@ -1,0 +1,179 @@
+name: Satellite Workers Production
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        type: choice
+        options: [chat, cms, pay, forms, inventory, all]
+        required: true
+      expected_sha:
+        description: Exact 40-hex production commit to publish
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      apps: ${{ steps.admit.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+          package-manager-cache: false
+      - id: admit
+        env:
+          APP: ${{ inputs.app }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/satellite-workers-production.mjs plan
+
+  build-chat:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'chat')
+    uses: ./.github/workflows/chat-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-cms:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'cms')
+    uses: ./.github/workflows/cms-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-pay:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'pay')
+    uses: ./.github/workflows/pay-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    with:
+      expected_sha: ${{ inputs.expected_sha }}
+
+  build-forms:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'forms')
+    uses: ./.github/workflows/forms-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-inventory:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'inventory')
+    uses: ./.github/workflows/inventory-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  publish:
+    needs: [plan, build-chat, build-cms, build-pay, build-forms, build-inventory]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/production' && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: satellite-${{ matrix.app }}-production
+    concurrency:
+      group: satellite-worker-publish-${{ matrix.app }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APP: ${{ matrix.app }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      CF_SEND_TELEMETRY: 'false'
+    steps:
+      - name: Require successful qualification for this app
+        env:
+          BUILD_RESULT: ${{ needs[format('build-{0}', matrix.app)].result }}
+        run: test "$BUILD_RESULT" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+          cache-enabled: 'false'
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
+      - id: artifact
+        run: node scripts/ci/satellite-workers-production.mjs artifact
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.artifact.outputs.artifact }}
+          path: ${{ runner.temp }}/satellite-artifact
+      - name: Verify and restore the sealed artifact
+        run: node scripts/ci/satellite-workers-production.mjs restore
+      - name: Acquire the durable publication lease
+        id: coordinator
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: enforce
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: ${{ matrix.app }}
+          environment: production
+          max-wait-minutes: '5'
+      - name: Require the coordinator lease
+        env:
+          ADMITTED: ${{ steps.coordinator.outputs.publish }}
+        run: test "$ADMITTED" = true
+      - name: Publish and verify
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets[format('SATELLITE_{0}_CLOUDFLARE_API_TOKEN', matrix.app)] }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SATELLITE_TOKEN_SCOPE: ${{ vars.SATELLITE_TOKEN_SCOPE }}
+          SERVING_WORKERS_PUBLICATION: ${{ vars.SATELLITE_PUBLICATION }}
+          DEPLOY_COORDINATOR_MODE: enforce
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          DC_PROJECT: ${{ matrix.app }}
+          DC_ENVIRONMENT: production
+        run: node scripts/ci/satellite-workers-production.mjs publish
+      - name: Retain the publication and rollback receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: satellite-${{ matrix.app }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/${{ matrix.app }}-serving-publication.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Record coordinator outcome
+        env:
+          DC_SATELLITE_RECEIPT: ${{ runner.temp }}/${{ matrix.app }}-serving-publication.json
+        if: always() && steps.coordinator.outcome == 'success' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: enforce
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: ${{ matrix.app }}
+          environment: production
+          job-status: ${{ job.status }}

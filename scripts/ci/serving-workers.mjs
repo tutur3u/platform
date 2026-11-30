@@ -24,12 +24,17 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { appConfig, SERVING_WORKERS } from './serving-workers-apps.mjs';
+import {
+  satelliteWrites,
+  uncertainPublication,
+} from './satellite-worker-writes.mjs';
 import { restore, run, SCHEDULES } from './serving-workers-restore.mjs';
 
 export { restore, SERVING_WORKERS };
@@ -144,14 +149,15 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createCloudflare(env, fetchImpl, sleep) {
+function createCloudflare(env, fetchImpl, sleep, singleWrite) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`;
-  const call = (route, init = {}) =>
+  const call = (route, init = {}, fresh = false) =>
     withRetry(
       async () => {
         const response = await fetchImpl(`${base}/${route}`, {
           ...init,
-          signal: AbortSignal.timeout(30_000),
+          signal: AbortSignal.timeout(fresh ? 3_000 : 30_000),
+          ...(fresh && { cache: 'no-store', redirect: 'error' }),
           headers: {
             authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
             'content-type': 'application/json',
@@ -164,17 +170,24 @@ function createCloudflare(env, fetchImpl, sleep) {
           throw new Error(`Cloudflare ${route}: request rejected`);
         return body.result;
       },
-      { sleep }
+      {
+        attempts:
+          fresh || (singleWrite && init.method === 'POST') ? 1 : undefined,
+        sleep,
+      }
     );
-  const deployment = async (worker) => {
+  const deployment = async (worker, { fresh = false } = {}) => {
     const [active] = [
-      ...(await call(`${worker}/deployments`)).deployments,
+      ...(await call(`${worker}/deployments`, {}, fresh)).deployments,
     ].sort((a, b) => String(b.created_on).localeCompare(String(a.created_on)));
-    return { id: active.id, versions: active.versions };
+    return {
+      id: active.id,
+      versions: active.versions,
+      message: active.annotations?.['workers/message'],
+    };
   };
   return {
     deployment,
-    /** Newest uploaded version: /settings and /secrets writes follow it. */
     async latestVersion(worker) {
       const result = await call(`${worker}/versions`);
       return (result.items ?? result)[0]?.id ?? null;
@@ -187,7 +200,7 @@ function createCloudflare(env, fetchImpl, sleep) {
       const result = await call(`${worker}/schedules`);
       return (result.schedules ?? []).map(({ cron }) => cron).sort();
     },
-    async deploy(worker, versions, message) {
+    async deploy(worker, versions, message, onWritten) {
       const result = await call(`${worker}/deployments`, {
         method: 'POST',
         body: JSON.stringify({
@@ -196,10 +209,10 @@ function createCloudflare(env, fetchImpl, sleep) {
           annotations: { 'workers/message': message },
         }),
       });
-      // The write answers with the new deployment's id alone, so the versions
-      // it serves are read back from the active deployment, which has to be
-      // the one just written. The listing can lag a write, so the read is
-      // retried over about a minute, like the settle that follows a write.
+      if (typeof result?.id !== 'string' || !result.id)
+        throw new Error('Cloudflare write returned no deployment ID');
+      onWritten?.(result.id);
+      // Wait for the active listing to reflect the provider-returned write ID.
       return withRetry(
         async () => {
           const active = await deployment(worker);
@@ -275,9 +288,13 @@ export async function publish(
     supersede = '',
     artifact = {},
     run: runIdentity = {},
+    config = appConfig(app),
+    checkAdmission,
+    requireMatchingOrigin = false,
+    guardPublisherWrites = false,
+    uploadGate,
   } = {}
 ) {
-  const config = appConfig(app);
   if (!['publish', 'rehearse'].includes(mode))
     throw new Error(`Unknown publication mode: ${mode}`);
   const receipt = {
@@ -294,13 +311,18 @@ export async function publish(
   const record = (step, detail = {}) => {
     receipt.steps.push({ step, at: new Date().toISOString(), ...detail });
     if (receiptPath)
-      writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+      writeFileSync(
+        `${receiptPath}.tmp`,
+        `${JSON.stringify(receipt, null, 2)}\n`
+      );
+    if (receiptPath) renameSync(`${receiptPath}.tmp`, receiptPath);
   };
-  const fence = () => {
+  const fence = async (intent) => {
     const stopped = admission(app, env, hold, mode);
     if (stopped) throw new Error(stopped);
+    await checkAdmission?.(intent);
   };
-  const cf = createCloudflare(env, fetchImpl, sleep);
+  const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission));
   const get = (url, override = null) => probe(url, override, fetchImpl, sleep);
   const publisher = (args) =>
     JSON.parse(
@@ -312,12 +334,20 @@ export async function publish(
   const [primary] = config.origins;
   let serving;
   const servingOnly = () => [{ version_id: serving, percentage: 100 }];
-  /**
-   * Put the captured version back alone, but only over a deployment this run
-   * wrote (`ours`); anything else belongs to another writer and is left alone.
-   */
-  // The API has no compare-and-swap: a writer landing between the settled
-  // read and the restore write can still be overwritten.
+  const { writeDeployment, restoreGuarded, writtenId, pending } =
+    satelliteWrites({
+      cf,
+      worker: config.worker,
+      app,
+      sha,
+      run: runIdentity,
+      record,
+      receipt,
+      fence,
+      recoveryFence: fence,
+      servingOnly,
+      sameVersions,
+    });
   const restoreServing = async (reason, ours) => {
     const current = await steadyRead();
     if (sameVersions(current.versions, servingOnly())) {
@@ -339,7 +369,6 @@ export async function publish(
     await settle(servingOnly(), 'restored serving deployment');
     record('restored', { deployment: restored.id, reason });
   };
-  /** Deployment reads lag writes: three identical reads 5 s apart. */
   const steadyRead = async () => {
     let last;
     let streak = 0;
@@ -353,7 +382,6 @@ export async function publish(
     }
     throw new Error('deployment did not settle');
   };
-  /** Wait until `versions` reads back steadily. */
   const settle = async (versions, what) => {
     let streak = 0;
     for (let attempt = 1; attempt <= 15; attempt += 1) {
@@ -369,7 +397,7 @@ export async function publish(
       throw new Error('Supply the exact 40-hex production SHA');
     if (mode === 'rehearse' && supersede)
       throw new Error('A rehearsal cannot supersede the live build');
-    fence();
+    await fence();
     const before = await cf.deployment(config.worker);
     if (before.versions.length !== 1 || before.versions[0].percentage !== 100)
       throw new Error(
@@ -378,8 +406,6 @@ export async function publish(
     serving = before.versions[0].version_id;
     receipt.rollbackVersion = serving;
     const live = buildCommit((await get(`${primary}/api/build-info`)).body);
-    // Preimage: what serves before this run touches anything. The version
-    // reads are evidence only, so an unreadable one is recorded as null.
     const optional = (read) => read().catch(() => null);
     receipt.preimage = {
       deploymentId: before.id,
@@ -391,6 +417,15 @@ export async function publish(
       liveBuild: live,
       capturedAt: new Date().toISOString(),
     };
+    if (
+      requireMatchingOrigin &&
+      (!SHA.test(live ?? '') ||
+        !receipt.preimage.servingMessage?.split(/\s+/u).includes(live))
+    ) {
+      throw new Error(
+        'The verification origin does not prove the active Worker version'
+      );
+    }
     const decision = sourceDecision(live, sha, isAncestor, supersede);
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {
@@ -408,8 +443,10 @@ export async function publish(
         );
     }
 
-    fence();
-    const upload = publisher([
+    if (checkAdmission && (await cf.deployment(config.worker)).id !== before.id)
+      throw new Error('serving deployment changed before upload');
+    await fence();
+    const args = [
       'publish',
       '--build',
       outDir,
@@ -418,7 +455,22 @@ export async function publish(
       '--message',
       `${app} ${sha}`,
       '--strict',
-    ]);
+    ];
+    const upload = uploadGate
+      ? await uploadGate(args, {
+          before,
+          serving,
+          record,
+          fence,
+          verifyDeployment: async () => {
+            if (
+              (await cf.deployment(config.worker, { fresh: true })).id !==
+              before.id
+            )
+              throw new Error('serving deployment changed during upload');
+          },
+        })
+      : publisher(args);
     const version = upload.versionId;
     receipt.version = version;
     record('upload', { version, previous: upload.previousVersionId });
@@ -427,7 +479,6 @@ export async function publish(
         `serving moved to ${upload.previousVersionId} during upload`
       );
 
-    fence();
     if ((await cf.deployment(config.worker)).id !== before.id)
       throw new Error('serving deployment changed before staging');
     const stage = [
@@ -436,16 +487,14 @@ export async function publish(
     ];
     let smokeError;
     try {
-      const staged = await cf.deploy(
-        config.worker,
-        stage,
-        `stage ${app} ${sha} at 0%`
-      );
+      await fence();
+      const staged = guardPublisherWrites
+        ? await writeDeployment('stage', stage, before.id)
+        : await cf.deploy(config.worker, stage, `stage ${app} ${sha} at 0%`);
       record('stage', { deployment: staged.id });
       if (!sameVersions(staged.versions, stage))
         throw new Error('staged deployment does not match');
       const override = `${config.worker}="${version}"`;
-      // The edge picks up a new deployment a few seconds after the write.
       await withRetry(
         async () => {
           const info = await get(`${primary}/api/build-info`, override);
@@ -487,16 +536,21 @@ export async function publish(
     } catch (error) {
       smokeError = error;
     }
+    let baselineId;
     try {
-      await restoreServing(`unstage ${app} ${sha}`, stage);
+      if (guardPublisherWrites) {
+        if (pending('stage'))
+          baselineId = await restoreGuarded('unstage', writtenId('stage'));
+      } else {
+        await restoreServing(`unstage ${app} ${sha}`, stage);
+      }
     } catch (error) {
       record('restore-failed', { message: error.message });
       if (!smokeError) throw error;
     }
     if (smokeError) throw smokeError;
-    await settle(servingOnly(), 'unstaged serving deployment');
-    // The uploaded version stays the newest one: a /settings or /secrets
-    // write now would build on it rather than on serving.
+    if (!guardPublisherWrites)
+      await settle(servingOnly(), 'unstaged serving deployment');
     receipt.latestIsNotServing = true;
     if (mode === 'rehearse') {
       receipt.outcome = 'rehearsed';
@@ -504,7 +558,37 @@ export async function publish(
       return receipt;
     }
 
-    fence();
+    if (guardPublisherWrites) {
+      const versions = [{ version_id: version, percentage: 100 }];
+      try {
+        const moved = await writeDeployment('assign', versions, baselineId);
+        if (!sameVersions(moved.versions, versions))
+          throw new Error('Assigned deployment does not match the candidate');
+        await withRetry(
+          async () => {
+            const info = await get(`${primary}/api/build-info`);
+            if (info.status !== 200 || buildCommit(info.body) !== sha)
+              throw new Error(
+                'Public origin does not serve the assigned build'
+              );
+          },
+          { attempts: 12, delayMs: 5000, linear: true, sleep }
+        );
+      } catch (error) {
+        if (pending('assign'))
+          await restoreGuarded('rollback', writtenId('assign')).catch(
+            (rollback) =>
+              record('restore-failed', { message: rollback.message })
+          );
+        throw error;
+      }
+      receipt.outcome = 'published';
+      receipt.latestIsNotServing = false;
+      record('verified');
+      return receipt;
+    }
+
+    await fence();
     try {
       const moved = publisher([
         'assign',
@@ -533,8 +617,12 @@ export async function publish(
     record('verified');
     return receipt;
   } catch (error) {
-    receipt.outcome = 'failed';
-    if (receipt.version) receipt.latestIsNotServing = true;
+    receipt.outcome = uncertainPublication(receipt, guardPublisherWrites)
+      ? 'uncertain'
+      : 'failed';
+    if (guardPublisherWrites && receipt.outcome === 'uncertain')
+      delete receipt.latestIsNotServing;
+    else if (receipt.version) receipt.latestIsNotServing = true;
     record('error', { message: error.message });
     throw error;
   }

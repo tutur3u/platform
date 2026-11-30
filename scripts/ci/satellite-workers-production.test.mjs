@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  admittedSource,
+  assertOutputIdentity,
+  checkCurrentProduction,
+  satelliteConfig,
+} from './satellite-workers-production.mjs';
+
+const sha = 'a'.repeat(40);
+const env = {
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  GITHUB_REF: 'refs/heads/production',
+  GITHUB_SHA: sha,
+  EXPECTED_SHA: sha,
+  GITHUB_TOKEN: 'synthetic-test-token',
+  GITHUB_REPOSITORY: 'tutur3u/platform',
+};
+
+test('admits only a manually dispatched exact production pin', () => {
+  assert.equal(admittedSource(env), sha);
+  for (const change of [
+    { GITHUB_EVENT_NAME: 'push' },
+    { GITHUB_REF: 'refs/heads/main' },
+    { EXPECTED_SHA: sha.slice(0, 10) },
+    { EXPECTED_SHA: 'b'.repeat(40) },
+  ]) {
+    assert.throws(() => admittedSource({ ...env, ...change }));
+  }
+});
+
+test('reads the production ref again and refuses a stale or unreadable pin', async () => {
+  const github = (ref, pin) => async (url, init) => {
+    assert.equal(
+      url,
+      'https://api.github.com/repos/tutur3u/platform/git/ref/heads/production'
+    );
+    assert.equal(init.redirect, 'error');
+    return Response.json({ ref, object: { sha: pin } });
+  };
+  await checkCurrentProduction(env, github(env.GITHUB_REF, sha));
+  await assert.rejects(
+    checkCurrentProduction(env, github(env.GITHUB_REF, 'b'.repeat(40))),
+    /Production advanced/
+  );
+  await assert.rejects(
+    checkCurrentProduction(env, github('refs/heads/main', sha))
+  );
+  await assert.rejects(
+    checkCurrentProduction(env, async () => new Response('', { status: 403 })),
+    /Cannot read/
+  );
+});
+
+test('the fixed catalog restricts Worker, verification origin and archive', () => {
+  for (const app of ['chat', 'cms', 'pay', 'forms', 'inventory']) {
+    const config = satelliteConfig(app);
+    assert.equal(config.worker, `tuturuuu-${app}`);
+    assert.deepEqual(config.origins, [`https://${app}.tuturuuu.com`]);
+    assert.ok(config.artifact(sha).endsWith(sha));
+    assert.doesNotMatch(config.artifact(sha), /fixture/);
+  }
+  assert.throws(() => satelliteConfig('https://chat.tuturuuu.com'));
+  assert.throws(() => satelliteConfig('drive'));
+});
+
+test('rejects fixture Worker, retargeted output and unrelated source', () => {
+  const config = satelliteConfig('pay');
+  const output = {
+    worker: config.worker,
+    sourceWorker: config.worker,
+    sourceSha: sha,
+  };
+  assertOutputIdentity(output, config, sha);
+  assert.throws(() =>
+    assertOutputIdentity(
+      { ...output, sourceWorker: 'tuturuuu-pay-vite-staging' },
+      config,
+      sha
+    )
+  );
+  assert.throws(() =>
+    assertOutputIdentity({ ...output, worker: 'tuturuuu-cms' }, config, sha)
+  );
+  assert.throws(() =>
+    assertOutputIdentity({ ...output, sourceSha: 'b'.repeat(40) }, config, sha)
+  );
+});
+
+test('the workflow isolates provider credentials to the app publish step', () => {
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/satellite-workers-production.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  assert.match(workflow, /^ {4}environment: satellite-.*-production$/m);
+  assert.match(workflow, /^ {6}group: satellite-worker-publish-/m);
+  assert.equal(
+    workflow.match(/secrets\[format\('SATELLITE_\{0\}_CLOUDFLARE_API_TOKEN'/g)
+      ?.length,
+    1
+  );
+  assert.match(workflow, /mode: enforce/);
+  assert.match(workflow, /steps\.coordinator\.outputs\.publish == 'true'/);
+  assert.doesNotMatch(
+    workflow,
+    /secrets: inherit|wrangler deploy|deployments: write/
+  );
+});
+
+test('Pay production artifact trust is bound to the exact publisher dispatch', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/pay-cloudflare.yaml', import.meta.url),
+    'utf8'
+  );
+  const trust = workflow.match(/^      TRUSTED: (.*)$/m)?.[1] ?? '';
+  assert.match(
+    trust,
+    /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/production'/
+  );
+  assert.match(
+    trust,
+    /satellite-workers-production\.yaml@refs\/heads\/production/
+  );
+  assert.match(trust, /inputs\.expected_sha == github\.sha/);
+  assert.match(
+    workflow,
+    /env\.TRUSTED == 'true' && 'production' \|\| 'fixture'/
+  );
+});

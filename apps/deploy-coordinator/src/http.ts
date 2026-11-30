@@ -1,3 +1,4 @@
+import { verifySatelliteReadback } from './satellite-readback';
 import { utcDay } from './core';
 import type { CallContext, Operation } from './environment-service';
 import {
@@ -10,6 +11,7 @@ import {
   type EnvironmentName,
   findProject,
   isEnvironment,
+  isSatelliteProduction,
   objectName,
   PROJECTS,
   type ProjectEntry,
@@ -33,6 +35,7 @@ export type RouterEnv = {
   audience: string;
   repositoryId: string;
   upskiiEnabled?: boolean;
+  satelliteReadback?: { account?: string; token?: string };
   operatorToken: string | undefined;
   keys: KeySource;
   now: () => number;
@@ -215,7 +218,37 @@ async function operatorAction(
     return invoke(env, target, { op: 'cancel', id, actor }, false);
   if (action === 'rollback')
     return invoke(env, target, { op: 'rollback', id, actor }, false);
-  if (action === 'resolve')
+  if (action === 'resolve') {
+    const outcome = v.outcome(body.outcome);
+    let proof;
+    if (isSatelliteProduction(target.project.id, target.environment)) {
+      const providerDeploymentId = v.providerDeploymentId(
+        body.providerDeploymentId
+      );
+      const stored = await env.call(
+        target.name,
+        {
+          project: target.project.id,
+          environment: target.environment,
+        },
+        { op: 'get', id }
+      );
+      if (!stored.ok)
+        return error(409, 'INVALID_STATE', 'Unknown deployment required');
+      proof = await verifySatelliteReadback({
+        ...env.satelliteReadback,
+        app: target.project.id,
+        deployment: stored.value as Deployment,
+        providerDeploymentId,
+        outcome,
+      });
+      if (!proof)
+        return error(
+          409,
+          'INVALID_STATE',
+          'Provider readback did not confirm the deployment'
+        );
+    }
     return invoke(
       env,
       target,
@@ -223,11 +256,13 @@ async function operatorAction(
         op: 'resolve',
         id,
         actor,
-        outcome: v.outcome(body.outcome),
+        outcome,
+        proof,
         url: body.url == null ? null : v.httpsUrl(body.url),
       },
       false
     );
+  }
   // promote: a succeeded staging deployment becomes a production promotion.
   if (target.environment !== 'staging')
     return error(409, 'INVALID_STATE', 'Only staging promotes to production');
@@ -347,7 +382,16 @@ async function ciAction(
       }),
     };
   else if (action === 'heartbeat' || action === 'check')
-    operation = { op: action, id, grant: v.grant(body.grant), runId };
+    operation = {
+      op: action,
+      id,
+      grant: v.grant(body.grant),
+      runId,
+      ...(action === 'check' &&
+        body.satelliteWrite != null && {
+          intent: v.satelliteWriteIntent(body.satelliteWrite),
+        }),
+    };
   else if (action === 'skip')
     operation = { op: 'skip', id, runId, reason: v.code(body.reason) };
   else {
@@ -361,7 +405,8 @@ async function ciAction(
         outcome,
         url: body.url == null ? null : v.httpsUrl(body.url),
         artifact: v.artifact(body.artifact),
-        ...(target.project.id === 'upskii' && {
+        ...((target.project.id === 'upskii' ||
+          isSatelliteProduction(target.project.id, target.environment)) && {
           failureSafe: body.failureSafe === true,
         }),
         failureReason:

@@ -29,8 +29,14 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
  * never change them, so they are recorded for the publish-time schedule check
  * and left out of the uploaded config.
  */
-export function restore(app, sha, artifactDir, outDir, exec = run) {
-  const config = appConfig(app);
+export function restore(
+  app,
+  sha,
+  artifactDir,
+  outDir,
+  exec = run,
+  config = appConfig(app)
+) {
   if (!SHA.test(sha ?? ''))
     throw new Error('Supply the exact 40-hex production SHA');
   const archive = path.join(artifactDir, config.archive);

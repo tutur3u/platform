@@ -1,8 +1,8 @@
 import { bindings, defineConfig, exports } from 'cf/config';
 
 // Deployment authority for GitHub Actions publishes. One SQLite Durable Object
-// per catalog project environment serializes publishes; the Worker holds no
-// provider credentials. Its only public address is the deploy.tuturuuu.com
+// per catalog project environment serializes publishes and verifies recovery with
+// a read-only provider credential. Its only public address is the deploy.tuturuuu.com
 // custom domain; workers.dev and preview URLs stay off.
 export default defineConfig({
   accountId: 'e8912e2867beecc673d171907bf09649',
@@ -31,6 +31,10 @@ export default defineConfig({
       // Immutable GitHub id of tutur3u/platform; survives renames and transfers.
       DEPLOY_COORDINATOR_REPOSITORY_ID: bindings.text('536896722'),
       DEPLOY_COORDINATOR_OPERATOR_TOKEN: bindings.secret(),
+      DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID: bindings.text(
+        'e8912e2867beecc673d171907bf09649'
+      ),
+      DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: bindings.secret(),
       DEPLOY_ENVIRONMENTS: bindings.durableObject({
         worker: 'tuturuuu-deploy-coordinator',
         exportName: 'DeployEnvironment',

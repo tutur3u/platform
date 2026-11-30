@@ -55,6 +55,18 @@ export type Attempt = Grant & {
   leaseDeadlineMs: number;
 };
 
+export type SatelliteWriteIntent = {
+  operation: 'assets' | 'upload' | 'stage' | 'unstage' | 'assign' | 'rollback';
+  requestId: string;
+  baselineVersion: string;
+  expectedDeployment: string;
+};
+
+export type SatelliteRecoveryProof = {
+  providerDeploymentId: string;
+  versionId: string;
+};
+
 export type Deployment = {
   id: string;
   project: string;
@@ -76,6 +88,8 @@ export type Deployment = {
   supersededBy: string | null;
   attempt: Attempt | null;
   reconciled: boolean;
+  satelliteWrites?: SatelliteWriteIntent[];
+  satelliteRecovery?: SatelliteRecoveryProof;
   failureReason: string | null;
   // Operator who cancelled or resolved the deployment.
   closedBy: string | null;

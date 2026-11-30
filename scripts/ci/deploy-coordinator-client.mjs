@@ -140,6 +140,7 @@ export function readConfig(env) {
     liveSha: env.DC_UPSKII_LIVE_SHA || '',
     deploymentId: env.DC_DEPLOYMENT_ID || '',
     failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
+    satelliteReceipt: env.DC_SATELLITE_RECEIPT || '',
     plan: env.DC_PLAN_DIGEST
       ? {
           source: env.DC_PLAN_SOURCE || 'affected-planner',
@@ -252,7 +253,10 @@ function requiresGrant(config) {
   return (
     config.mode === 'enforce' &&
     (isUpskiiProduction(config) ||
-      (config.project === 'worlds' && config.environment === 'production'))
+      (config.environment === 'production' &&
+        ['worlds', 'chat', 'cms', 'forms', 'pay', 'inventory'].includes(
+          config.project
+        )))
   );
 }
 
@@ -488,8 +492,26 @@ export async function finish(
   stopHeartbeat(state);
   removeState();
   if (!state?.grant) return null;
-  const outcome =
-    client.config.jobStatus === 'success' ? 'succeeded' : 'failed';
+  let outcome = client.config.jobStatus === 'success' ? 'succeeded' : 'failed';
+  let satelliteOutcome;
+  if (client.config.satelliteReceipt) {
+    try {
+      const receipt = JSON.parse(
+        readFileSync(client.config.satelliteReceipt, 'utf8')
+      );
+      if (
+        receipt.app === client.config.project &&
+        receipt.sourceSha === client.config.candidateSha &&
+        ['published', 'current', 'failed', 'uncertain'].includes(
+          receipt.outcome
+        )
+      )
+        satelliteOutcome = receipt.outcome;
+    } catch {}
+    outcome = ['published', 'current'].includes(satelliteOutcome)
+      ? 'succeeded'
+      : 'failed';
+  }
   const response = await client.post(
     `/deployments/${state.deploymentId}/complete`,
     {
@@ -497,7 +519,15 @@ export async function finish(
       outcome,
       url: client.config.url,
       artifact: client.config.artifact,
-      failureReason: outcome === 'failed' ? 'JOB_FAILED' : null,
+      failureReason:
+        outcome === 'failed'
+          ? client.config.satelliteReceipt && satelliteOutcome !== 'failed'
+            ? 'PUBLISH_OUTCOME_UNKNOWN'
+            : 'JOB_FAILED'
+          : null,
+      ...(client.config.satelliteReceipt && {
+        failureSafe: satelliteOutcome === 'failed',
+      }),
       ...(isUpskiiProduction(client.config) && {
         failureSafe: client.config.failureSafe,
       }),
@@ -589,16 +619,23 @@ async function main(phase) {
       const state = readState();
       if (state?.grant) {
         const { attemptId, epoch } = state.grant;
+        const intent = env.DC_SATELLITE_WRITE
+          ? JSON.parse(env.DC_SATELLITE_WRITE)
+          : null;
         const response = await client.post(
           `/deployments/${state.deploymentId}/check`,
-          { grant: { attemptId, epoch } }
+          {
+            grant: { attemptId, epoch },
+            ...(intent && { satelliteWrite: intent }),
+          }
         );
         const confirmed = response.body;
         if (
           !response.ok ||
           !validGrant(confirmed, Date.now()) ||
           confirmed.attemptId !== attemptId ||
-          confirmed.epoch !== epoch
+          confirmed.epoch !== epoch ||
+          (intent && confirmed.pendingWriteId !== intent.requestId)
         )
           code =
             confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';

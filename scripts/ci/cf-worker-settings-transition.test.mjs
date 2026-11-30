@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   captureAfter,
@@ -684,5 +685,46 @@ test('a reviewed compatibility flag transition preserves unrelated settings', as
   await assert.rejects(
     captureAfter({ plan: compatibilityPlan, ...credentials(liveWorker(LIVE)) }),
     /compatibility flags differ/
+  );
+});
+
+test('coordinator transition adds exactly its declared recovery read token', () => {
+  const plan = settingsPlan(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          './fixtures/cf-worker-parity/deploy-coordinator.json',
+          import.meta.url
+        ),
+        'utf8'
+      )
+    )
+  );
+  const before = {
+    transition: plan.transition.decision,
+    stage: 'previous',
+    secrets: plan.previous.secrets,
+  };
+  const after = {
+    transition: plan.transition.decision,
+    stage: 'target',
+    secrets: plan.target.secrets,
+  };
+  compareTransition(plan, before, after);
+  assert.throws(
+    () =>
+      compareTransition(plan, before, {
+        ...after,
+        secrets: [...after.secrets, 'UNREVIEWED'],
+      }),
+    /only add the reviewed names/
+  );
+  assert.throws(
+    () =>
+      compareTransition(plan, before, {
+        ...after,
+        secrets: after.secrets.slice(1),
+      }),
+    /only add the reviewed names/
   );
 });

@@ -1,4 +1,9 @@
-import type { EnvironmentName } from './projects';
+import {
+  makeRoomForLane,
+  markerKey,
+  reserveSatelliteWrite,
+} from './deployment-retention';
+import { type EnvironmentName, isSatelliteProduction } from './projects';
 import { assertQualifiedCapacity, checkQualification } from './qualification';
 import { defaultMeta, type EnvironmentStore } from './store';
 import {
@@ -12,10 +17,11 @@ import {
   type Grant,
   type Lane,
   type QualificationProof,
+  type SatelliteWriteIntent,
+  type SatelliteRecoveryProof,
 } from './types';
 
 export const LIMITS = {
-  // Heartbeats every four minutes keep a ten-minute lease alive.
   leaseMs: 10 * 60_000,
   graceMs: 2 * 60_000,
   maxAttemptMs: 90 * 60_000,
@@ -37,9 +43,7 @@ function fail(code: CoordinatorError['code'], message?: string): never {
   throw new CoordinatorError(code, message);
 }
 
-// The deployment state machine for one project environment. Every method is
-// synchronous over the injected store; the Durable Object provides the
-// single-threaded execution that makes each call atomic.
+// The Durable Object serializes this synchronous state machine.
 export class EnvironmentCore {
   constructor(
     private readonly store: EnvironmentStore,
@@ -47,14 +51,16 @@ export class EnvironmentCore {
     private readonly environment: EnvironmentName,
     private readonly newId: () => string
   ) {}
-
   #qualifiedQueue() {
     return this.project === 'upskii' && this.environment === 'production';
   }
-
-  // Counts the call against the durable daily budget before any other work.
-  // An exhausted budget rejects without writing. Exempt calls (operator stop,
-  // resume and reads) are neither counted nor rejected, so they write no rows.
+  #holdsUncertainOutcome() {
+    return (
+      this.#qualifiedQueue() ||
+      isSatelliteProduction(this.project, this.environment)
+    );
+  }
+  // Operator stop, resume and reads are exempt from the daily call budget.
   charge(now: number, exempt = false) {
     if (exempt) return;
     const used = this.store.countRequest(
@@ -64,12 +70,11 @@ export class EnvironmentCore {
     );
     if (used === null) fail('BUDGET_EXHAUSTED');
   }
-
   settle(now: number) {
     for (const deployment of this.store.publishing()) {
       const attempt = deployment.attempt;
       if (!attempt || now <= attempt.leaseDeadlineMs + LIMITS.graceMs) continue;
-      if (this.#qualifiedQueue())
+      if (this.#holdsUncertainOutcome())
         this.stop(
           'coordinator',
           'Publish lease lapsed; reconcile provider state',
@@ -85,15 +90,12 @@ export class EnvironmentCore {
       this.#finish(deployment, now);
     }
   }
-
   meta(): EnvironmentMeta {
     return this.store.readMeta();
   }
-
   get(id: string): Deployment {
     return this.store.readDeployment(id) ?? fail('NOT_FOUND');
   }
-
   create(input: CreateInput, now: number) {
     const existing = this.store.findByIdempotencyKey(input.idempotencyKey);
     if (existing) {
@@ -113,7 +115,14 @@ export class EnvironmentCore {
       this.store.openLaneCount() >= LIMITS.openPreviewLanes
     )
       fail('CAPACITY', 'Too many open preview lanes');
-    if (!this.store.readLane(input.lane)) this.#makeRoomForLane(now);
+    if (!this.store.readLane(input.lane))
+      makeRoomForLane(
+        this.store,
+        LIMITS.maxLanes,
+        isSatelliteProduction(this.project, this.environment)
+          ? 0
+          : now - LIMITS.reconcileMs
+      );
 
     const deployment: Deployment = {
       id: this.newId(),
@@ -163,7 +172,6 @@ export class EnvironmentCore {
     this.store.writeDeployment(deployment);
     return { deployment, created: true };
   }
-
   claim(
     id: string,
     workerId: string,
@@ -276,7 +284,6 @@ export class EnvironmentCore {
     this.store.writeDeployment(deployment);
     return this.#granted(deployment);
   }
-
   #activeLease(id: string, grant: GrantRef, runId: number | null, now: number) {
     const deployment = this.#owned(id, runId);
     if (deployment.status === 'unknown') fail('LEASE_EXPIRED');
@@ -289,13 +296,27 @@ export class EnvironmentCore {
       fail('LEASE_EXPIRED');
     return { deployment, attempt };
   }
-
-  check(id: string, grant: GrantRef, runId: number | null, now: number) {
+  check(
+    id: string,
+    grant: GrantRef,
+    runId: number | null,
+    now: number,
+    intent?: SatelliteWriteIntent
+  ) {
     const { deployment } = this.#activeLease(id, grant, runId, now);
     if (this.store.readMeta().stopped) fail('STOPPED');
+    if (intent) {
+      if (!isSatelliteProduction(this.project, this.environment))
+        fail('INVALID_STATE', 'Unexpected satellite write intent');
+      reserveSatelliteWrite(deployment, intent);
+      this.store.writeDeployment(deployment);
+      return {
+        ...this.#granted(deployment).grant,
+        pendingWriteId: intent.requestId,
+      };
+    }
     return this.#granted(deployment).grant;
   }
-
   heartbeat(id: string, grant: GrantRef, runId: number | null, now: number) {
     const { deployment, attempt } = this.#activeLease(id, grant, runId, now);
     attempt.leaseDeadlineMs = Math.min(
@@ -307,7 +328,6 @@ export class EnvironmentCore {
     this.store.writeDeployment(deployment);
     return this.#granted(deployment).grant;
   }
-
   complete(
     id: string,
     input: CompleteInput,
@@ -316,7 +336,14 @@ export class EnvironmentCore {
   ) {
     const deployment = this.#owned(id, runId);
     if (
-      this.#qualifiedQueue() &&
+      deployment.status === 'unknown' &&
+      isSatelliteProduction(this.project, this.environment)
+    ) {
+      this.#matching(deployment, input.grant);
+      return deployment;
+    }
+    if (
+      this.#holdsUncertainOutcome() &&
       (deployment.status === 'publishing' || deployment.status === 'unknown') &&
       input.outcome === 'failed' &&
       !input.failureSafe
@@ -378,7 +405,6 @@ export class EnvironmentCore {
     this.#finish(deployment, now);
     return deployment;
   }
-
   cancel(id: string, actor: string, now: number) {
     const deployment = this.get(id);
     if (deployment.status === 'cancelled') return deployment;
@@ -397,13 +423,26 @@ export class EnvironmentCore {
     outcome: 'succeeded' | 'failed',
     actor: string,
     url: string | null,
-    now: number
+    now: number,
+    proof?: SatelliteRecoveryProof
   ) {
     const deployment = this.get(id);
-    if (deployment.kind === 'deploy') fail('INVALID_STATE', 'Not a marker');
+    const recovery =
+      deployment.status === 'unknown' &&
+      isSatelliteProduction(this.project, this.environment) &&
+      Boolean(proof);
+    if (!recovery && deployment.kind === 'deploy')
+      fail(
+        'INVALID_STATE',
+        'Not a marker or an unknown satellite with evidence'
+      );
     if (deployment.status === outcome && deployment.closedBy === actor)
       return deployment;
-    if (deployment.status !== 'queued') fail('INVALID_STATE');
+    if (!recovery && deployment.status !== 'queued') fail('INVALID_STATE');
+    if (recovery) {
+      deployment.reconciled = true;
+      deployment.satelliteRecovery = proof;
+    }
     const lane = this.#lane(deployment.lane, now);
     if (lane.lockDeploymentId) fail('INVALID_STATE', 'Lane is publishing');
     lane.epoch += 1;
@@ -431,7 +470,6 @@ export class EnvironmentCore {
     this.#finish(deployment, now);
     return deployment;
   }
-
   rollback(targetId: string, actor: string, now: number) {
     if (this.environment === 'preview')
       fail('INVALID_STATE', 'Preview cannot roll back');
@@ -445,7 +483,8 @@ export class EnvironmentCore {
       fail('INVALID_STATE', 'Already current');
     // Keyed by what the target serves, so rollbacks to a deployment and to a
     // rollback of it share one marker.
-    const key = this.#markerKey(
+    const key = markerKey(
+      this.store,
       `rollback:${serves(target)}:${current?.id ?? 'none'}`
     );
     return this.create(
@@ -476,7 +515,7 @@ export class EnvironmentCore {
     if (this.environment !== 'production' || source.environment !== 'staging')
       fail('INVALID_STATE', 'Only staging promotes to production');
     if (source.status !== 'succeeded') fail('INVALID_STATE');
-    const key = this.#markerKey(`promote:${source.project}:${source.id}`);
+    const key = markerKey(this.store, `promote:${source.project}:${source.id}`);
     return this.create(
       {
         project: this.project,
@@ -497,7 +536,6 @@ export class EnvironmentCore {
       now
     );
   }
-
   releaseHold(laneName: string, now: number) {
     const lane = this.#lane(laneName, now);
     lane.held = false;
@@ -506,7 +544,6 @@ export class EnvironmentCore {
     this.store.writeLane(lane);
     return lane;
   }
-
   stop(actor: string, reason: string, now: number) {
     const meta = this.store.readMeta();
     if (meta.stopped) return meta;
@@ -520,15 +557,20 @@ export class EnvironmentCore {
     this.store.writeMeta(next);
     return next;
   }
-
   resume(now: number) {
     const meta = this.store.readMeta();
     if (!meta.stopped) return meta;
+    if (
+      isSatelliteProduction(this.project, this.environment) &&
+      this.store
+        .listLanes()
+        .some(({ lane }) => this.store.hasUnknownSince(lane, 0))
+    )
+      fail('INVALID_STATE', 'Resolve the unknown deployment before resuming');
     const next = { ...meta, stopped: false, stopReason: null, updatedAt: now };
     this.store.writeMeta(next);
     return next;
   }
-
   snapshot(): EnvironmentSnapshot {
     return {
       meta: this.store.readMeta(),
@@ -539,7 +581,6 @@ export class EnvironmentCore {
       })),
     };
   }
-
   #granted(deployment: Deployment) {
     const {
       startedAt: _started,
@@ -575,7 +616,6 @@ export class EnvironmentCore {
       fail('STALE_GRANT');
     return attempt;
   }
-
   #applyOutcome(deployment: Deployment, input: CompleteInput) {
     deployment.status = input.outcome;
     deployment.url = input.url ?? deployment.url;
@@ -618,10 +658,11 @@ export class EnvironmentCore {
       deployment.lane,
       LIMITS.retainPerLane,
       this.store.current(deployment.lane)?.id ?? null,
-      now - LIMITS.reconcileMs
+      isSatelliteProduction(this.project, this.environment)
+        ? 0
+        : now - LIMITS.reconcileMs
     );
   }
-
   #supersedeQueuedDeploys(lane: string, by: Deployment, now: number) {
     for (const queued of this.store.queued(lane)) {
       if (queued.kind !== 'deploy') continue;
@@ -639,44 +680,6 @@ export class EnvironmentCore {
       this.#finish(queued, now);
     }
   }
-
-  // Idempotency key for an operator marker. Repeating the request returns the
-  // open or succeeded marker; once the latest marker for the same request
-  // finished without succeeding (failed, cancelled, unknown), the request
-  // creates a new marker keyed after it, so a failed promotion or rollback can
-  // be retried. The chain is bounded by lane retention.
-  #markerKey(base: string) {
-    let key = base;
-    for (;;) {
-      const existing = this.store.findByIdempotencyKey(key);
-      if (
-        !existing ||
-        existing.status === 'queued' ||
-        existing.status === 'publishing' ||
-        existing.status === 'succeeded'
-      )
-        return key;
-      key = `${base}:after:${existing.id}`;
-    }
-  }
-
-  // Keeps the lane table bounded by dropping the least recently used idle lane.
-  // A lane with an unknown attempt young enough to still report its outcome
-  // is kept so that reconciliation has a row to land on.
-  #makeRoomForLane(now: number) {
-    const lanes = this.store.listLanes();
-    if (lanes.length < LIMITS.maxLanes) return;
-    for (const lane of lanes.reverse()) {
-      if (lane.lockDeploymentId || lane.held) continue;
-      if (this.store.queued(lane.lane).length > 0) continue;
-      if (this.store.hasUnknownSince(lane.lane, now - LIMITS.reconcileMs))
-        continue;
-      this.store.deleteLane(lane.lane);
-      return;
-    }
-    fail('CAPACITY', 'No idle lane can be released');
-  }
-
   #lane(name: string, now: number): Lane {
     return (
       this.store.readLane(name) ?? {

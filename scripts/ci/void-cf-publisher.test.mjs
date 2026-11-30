@@ -637,3 +637,32 @@ test('named inherited secrets are accepted and required', () => {
     ['NEW_SECRET: inherited secret missing from upload']
   );
 });
+
+test('assignment checks the fence after reading the serving and public baselines', () => {
+  for (const reason of ['coordinator stopped', 'production advanced']) {
+    const deps = {
+      ...fakeCf({ serving: V1 }),
+      fetchBuild: () => 'a'.repeat(40),
+      beforeWrite: () => {
+        throw new Error(reason);
+      },
+    };
+    assert.throws(
+      () =>
+        assign(
+          {
+            worker: 'app',
+            version: V2,
+            expectCurrent: V1,
+            buildInfoUrl: 'https://app.example/api/build-info',
+            expectBuild: 'b'.repeat(40),
+          },
+          deps
+        ),
+      new RegExp(reason)
+    );
+    assert.ok(
+      !deps.calls.some((call) => call.startsWith('workers deployments create'))
+    );
+  }
+});

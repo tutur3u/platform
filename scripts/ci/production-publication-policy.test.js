@@ -17,6 +17,9 @@ const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 
 const apps = [
   'lms',
+  'chat',
+  'cms',
+  'pay',
   'forms',
   'inventory',
   'nova',

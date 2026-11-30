@@ -190,6 +190,24 @@ export const productionPublicationPolicy = {
       'Tools serves tools.tuturuuu.com and tuturuuu.com/tools; serving-worker republication with 0% smoke and one-step version rollback',
     surfaces: ['frontend'],
   },
+  chat: {
+    state: 'admitted',
+    reason:
+      'Existing native Worker; hosted manual publication retains serving topology',
+    surfaces: ['frontend'],
+  },
+  cms: {
+    state: 'admitted',
+    reason:
+      'Existing native Worker; hosted manual publication retains serving topology',
+    surfaces: ['frontend'],
+  },
+  pay: {
+    state: 'admitted',
+    reason:
+      'Existing native Worker; hosted manual publication retains serving topology',
+    surfaces: ['frontend'],
+  },
   forms: {
     state: 'admitted',
     reason:
@@ -434,14 +452,32 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: 'none',
   },
+  chat: {
+    reason: 'Hosted manual publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-11-30',
+    source: 'none',
+  },
+  cms: {
+    reason: 'Hosted manual publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-11-30',
+    source: 'none',
+  },
+  pay: {
+    reason: 'Hosted manual publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-11-30',
+    source: 'none',
+  },
   forms: {
-    reason: 'Admitted for a manual route-free upload; no automatic publisher',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: 'none',
   },
   inventory: {
-    reason: 'Admitted for a manual route-free upload; no automatic publisher',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: 'none',

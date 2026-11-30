@@ -511,3 +511,107 @@ test('supersede never replaces a live build that already contains the source', (
   const isAncestor = (a, b) => a === SHA && b === LIVE;
   assert.equal(sourceDecision(LIVE, SHA, isAncestor, LIVE).action, 'refuse');
 });
+
+test('a durable stop before assignment leaves the original version serving', async () => {
+  const { state, out, options } = harness();
+  let reads = 0;
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      checkAdmission: async () => {
+        if (++reads === 4) throw new Error('stop fence closed');
+      },
+    }),
+    /stop fence closed/
+  );
+  assert.equal(state.writes.length, 2);
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('failed restoration leaves an uncertain receipt with rollback identity', async () => {
+  const { state, out, options } = harness({ smokeStatus: 500 });
+  const receiptPath = path.join(out, 'failed-restore.json');
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      receiptPath,
+      fetchImpl: async (url, init) => {
+        if (
+          init?.method === 'POST' &&
+          JSON.parse(init.body).versions.length === 1
+        ) {
+          return Response.json({ success: false }, { status: 400 });
+        }
+        return options.fetchImpl(url, init);
+      },
+    }),
+    /smoke failed/
+  );
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  assert.equal(receipt.outcome, 'uncertain');
+  assert.equal(receipt.rollbackVersion, SERVING);
+  assert.equal(state.writes.length, 1);
+});
+
+test('the satellite check refuses a public origin that names another build', async () => {
+  const { state, out, options } = harness();
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      requireMatchingOrigin: true,
+      fetchImpl: async (url, init) => {
+        if (url.endsWith(`/versions/${SERVING}`)) {
+          return Response.json({
+            success: true,
+            result: { annotations: { 'workers/message': SHA } },
+          });
+        }
+        return options.fetchImpl(url, init);
+      },
+    }),
+    /origin does not prove the active Worker/
+  );
+  assert.deepEqual(state.writes, []);
+});
+
+test('an uncertain stage write is reconciled without replay on a fenced publish', async () => {
+  const { state, out, options } = harness({ stageFails: true });
+  await assert.rejects(
+    publish('learn', SHA, out, { ...options, checkAdmission: async () => {} }),
+    /Cloudflare 503/
+  );
+  assert.equal(state.writes.length, 2);
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('the final satellite deployment read fails on the first provider error', async () => {
+  for (const upload of [true, false]) {
+    const { state, out, options } = harness();
+    let boundaryReads = 0;
+    await assert.rejects(
+      publish('learn', SHA, out, {
+        ...options,
+        checkAdmission: async () => {},
+        guardPublisherWrites: true,
+        uploadGate: upload
+          ? async (_args, { verifyDeployment }) => {
+              await verifyDeployment();
+              assert.fail('a failed read must prevent upload');
+            }
+          : undefined,
+        fetchImpl: async (url, init) => {
+          if (init?.cache === 'no-store' && url.endsWith('/deployments')) {
+            boundaryReads += 1;
+            assert.equal(init.redirect, 'error');
+            assert.equal(init.signal.aborted, false);
+            return new Response('', { status: 503 });
+          }
+          return options.fetchImpl(url, init);
+        },
+      }),
+      /Cloudflare 503/
+    );
+    assert.equal(boundaryReads, 1);
+    assert.deepEqual(state.writes, []);
+  }
+});
