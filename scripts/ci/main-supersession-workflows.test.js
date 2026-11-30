@@ -18,10 +18,15 @@ const exemptions = require('./main-supersession-exemptions.json');
 
 const workflowRoot = path.resolve(__dirname, '../../.github/workflows');
 const protectedCallers = {
+  'chat-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'cms-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'forms-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'inventory-cloudflare.yaml': 'satellite-workers-production.yaml',
   'learn-cloudflare.yaml': 'serving-workers-production.yaml',
   'lms-cloudflare.yaml': 'serving-workers-production.yaml',
   'mail-calendar-tasks-builds.yaml': 'tasks-cloudflare.yaml',
   'nova-cloudflare.yaml': 'serving-workers-production.yaml',
+  'pay-cloudflare.yaml': 'satellite-workers-production.yaml',
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',
   'tools-cloudflare.yaml': 'serving-workers-production.yaml',
 };

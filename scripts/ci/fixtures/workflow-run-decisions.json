@@ -143,6 +143,7 @@
   "roadmap-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "rust-backend.yml": ["path-filters"],
   "rust-verify.yml": ["always"],
+  "satellite-workers-production.yaml": ["always"],
   "sdk-package-qualification.yaml": ["path-filters"],
   "sdk-version-bump.yaml": ["always"],
   "security-checks.yaml": ["always"],
