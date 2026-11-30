@@ -27,6 +27,18 @@ and sizes. The fixture covers local room signaling and state recovery. Hosted
 media, real guest verification, heap profiling, and network behavior require
 separate evidence from a hosted rehearsal.
 
+## Shared-Wi-Fi guest admission
+
+Meet’s production Worker assigns the proxy rate limiter to the Abuse Guard
+Durable Object service through the `ABUSE_GUARD` binding. The guest admission
+POST limits in [Meet calls](/platform/features/meet-calls#event-room-admission)
+are shared across instances while that store is healthy. If its RPC fails, the
+proxy applies the same window limits per instance. Several instances can then
+admit more requests in aggregate. Event guest admission still requires its
+own shared guard and authoritative reputation decision, so it can refuse joins
+even when the proxy fallback admits the request. Record a guard outage as a
+failed rehearsal.
+
 ## Before the session
 
 - [ ] Record the deployed Meet and `meet-realtime` commit SHAs. Confirm that the

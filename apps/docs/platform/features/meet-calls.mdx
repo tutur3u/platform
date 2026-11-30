@@ -1685,10 +1685,12 @@ ordinary verified guests retain the room's existing automatic admission rules.
 
 Meet’s API proxy assigns guest admission, browser-check issuance, and
 browser-check verification their own POST budgets. Before a browser has a
-verified session, each route allows 100 requests per minute, 400 per hour,
-and 1,200 per day per source IP across meetings. The proof, risk and room
-checks inside each route also apply. For a two-step flow that posts twice to
-guest admission, stagger retries to stay within the shared join budget.
+verified session, guest admission allows 200 requests per minute, 800 per
+hour and 2,400 per day per source IP across meetings. The two browser-check
+routes each allow 100 per minute, 400 per hour and 1,200 per day. A
+70-person event-work burst uses 140 admission requests, with the remaining
+minute allowance available for retries. The proof, risk and room checks
+inside each route also apply.
 
 The event allows 150 new guest sessions per network per room every ten minutes
 by default (`MEET_EVENT_GUEST_JOIN_LIMIT`).
