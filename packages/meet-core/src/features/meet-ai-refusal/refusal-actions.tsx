@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Coins,
   Cpu,
   ExternalLink,
   Link2,
@@ -25,6 +26,8 @@ export type RefusalHandlers = {
   onDataConsent?: () => void;
   /** Opens the meeting AI model settings. */
   onPickModel?: () => void;
+  /** Opens the meeting AI credit source picker. */
+  onSwitchSource?: () => void;
   /** Asks the Mira attendee to join the meeting. */
   onRequestAttendee?: () => void;
 };
@@ -114,6 +117,7 @@ export function RefusalAction({
       'request_attendee',
     ],
     pick_model: [handlers.onPickModel ?? openMiraSettings, Cpu, 'pick_model'],
+    switch_source: [handlers.onSwitchSource, Coins, 'switch_source'],
   } as const;
   const [handler, Icon, label] = flow[action];
   if (!handler) return null;

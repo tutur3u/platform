@@ -6195,7 +6195,26 @@
       "daily_credit_limit_member": "The meeting host's daily AI credit limit is used up. It resets tomorrow.",
       "model_not_on_plan_owner": "The selected AI model isn't on this workspace's plan.",
       "model_not_on_plan_member": "The meeting host's plan doesn't include the selected AI model.",
-      "pick_model": "Pick another model"
+      "pick_model": "Pick another model",
+      "credit_source_revoked_host": "The credit source chosen for this meeting is no longer available.",
+      "switch_source": "Switch credit source"
+    },
+    "ai_settings": {
+      "title": "Meeting AI",
+      "loading": "Loading meeting AI settings",
+      "load_failed": "Couldn't load meeting AI settings.",
+      "retry": "Retry",
+      "save_failed": "Couldn't save the change. Try again.",
+      "credit_source": "Credits from",
+      "credit_source_placeholder": "Choose who pays",
+      "credit_host_workspace": "Hosting workspace",
+      "credit_personal": "Your personal workspace",
+      "model_chat": "Chat model",
+      "model_summary": "Summary model",
+      "model_transcription_notes": "Transcript notes model",
+      "model_placeholder": "Choose a model",
+      "automatic": "Automatic (recommended)",
+      "fallback_used": "A chosen model wasn't available, so Mira used the automatic one."
     }
   },
   "meet_workspace": {

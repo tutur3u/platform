@@ -70,7 +70,9 @@ export function MeetAiRefusalState({
   const ownerUnknown =
     (code === 'terms_required' || code === 'owner_must_enable') &&
     refusal.viewerIsOwner === undefined;
-  const { key, action } = refusalPresentation(refusal);
+  const { key, action } = refusalPresentation(refusal, {
+    canSwitchSource: !!handlers.onSwitchSource,
+  });
   return (
     <Alert variant={variant} data-refusal={code}>
       <Icon aria-hidden className="size-4" />

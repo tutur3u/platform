@@ -141,14 +141,27 @@ cover safe retries.
   its terms are missing, the owner gets the one-step Mira dialog (or the
   owner-only enable path) and members are asked to contact the owner, with a
   copy-link action. Consent and account confirmation refusals open the
-  existing flows. When the workspace's AI key is missing or invalid, the
-  owner gets a link to fix it and members are asked to contact the owner.
+  existing flows. When the platform AI provider is unavailable
+  (`provider_not_configured`), everyone sees the same neutral line asking
+  them to try again later, with no action; Meet offers no key management.
   Room Mira attendee and room budget refusals explain the attendee's state.
   Temporary, rate-limited and model failures offer Retry; a
   retry sends a new request ID only when the refusal marks it safe, and a
   rate-limited retry unlocks after a short cooldown. The presenter, Private
   Assistant and room chat tests cover owner and member views, billing-link
   presence, and request-ID reuse.
+- **Meeting AI settings.** Hosts and workspace owners choose, in the
+  call's Mira settings, which workspace pays for the meeting's AI (the
+  hosting workspace by default, their personal workspace, or another
+  eligible workspace) and which model chat, summaries and transcript notes
+  use. Automatic is the recommended default for every task, and only models
+  eligible for the paying workspace are offered. When a chosen model is
+  unavailable, Mira uses the automatic model and the response that used it
+  shows a calm notice; settings carry no private turn history. A revoked
+  credit source shows the shared refusal state with a Switch credit source
+  action. Participants never see this panel. The panel, presenter and
+  fallback-notice tests cover the defaults, saved changes, the revoked
+  source and the owner fix action.
 - **Polls.** With the flag on, Private Mira voice has no `launch_poll` tool and
   the live worker refuses a `launch_poll` call. Mira's drafts stay drafts until
   someone who manages the room's polls launches them in Polls: the host, or a

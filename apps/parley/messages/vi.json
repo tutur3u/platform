@@ -6195,7 +6195,26 @@
       "daily_credit_limit_member": "Giới hạn credit AI hằng ngày của người chủ trì cuộc họp đã hết. Hạn mức sẽ được đặt lại vào ngày mai.",
       "model_not_on_plan_owner": "Mô hình AI đã chọn không có trong gói của không gian làm việc này.",
       "model_not_on_plan_member": "Gói của người chủ trì cuộc họp không bao gồm mô hình AI đã chọn.",
-      "pick_model": "Chọn mô hình khác"
+      "pick_model": "Chọn mô hình khác",
+      "credit_source_revoked_host": "Nguồn credit đã chọn cho cuộc họp này không còn khả dụng.",
+      "switch_source": "Đổi nguồn credit"
+    },
+    "ai_settings": {
+      "title": "AI cuộc họp",
+      "loading": "Đang tải cài đặt AI của cuộc họp",
+      "load_failed": "Không thể tải cài đặt AI của cuộc họp.",
+      "retry": "Thử lại",
+      "save_failed": "Không thể lưu thay đổi. Hãy thử lại.",
+      "credit_source": "Dùng credit của",
+      "credit_source_placeholder": "Chọn nguồn chi trả",
+      "credit_host_workspace": "Không gian làm việc tổ chức",
+      "credit_personal": "Không gian cá nhân của bạn",
+      "model_chat": "Mô hình trò chuyện",
+      "model_summary": "Mô hình tóm tắt",
+      "model_transcription_notes": "Mô hình ghi chú bản ghi",
+      "model_placeholder": "Chọn mô hình",
+      "automatic": "Tự động (khuyến nghị)",
+      "fallback_used": "Mô hình đã chọn không khả dụng nên Mira đã dùng mô hình tự động."
     }
   },
   "meet_workspace": {

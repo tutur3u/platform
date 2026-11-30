@@ -14,6 +14,7 @@ import { liveErrorMessageKey } from '../../live-assistant/live-errors';
 import { useLiveSession } from '../../live-assistant/live-session-store';
 import { confirmPrivateChoice } from '../../live-assistant/private-choice';
 import { MeetAiRefusalState } from '../../meet-ai-refusal/meet-ai-refusal-state';
+import { showModelFallbackNotice } from '../../meeting-ai-settings/model-fallback';
 import {
   meetAiRefusalFromError,
   refusalCooldownSeconds,
@@ -59,6 +60,7 @@ export function PersonalChat({
   permissions?: MiraPermissionsProps;
 }) {
   const liveT = useTranslations('meet.live');
+  const settingsT = useTranslations('meet.ai_settings');
   const locale = useLocale();
   const v2 = useMeetUxV2() && MEETING_APP === 'meet';
   const queryClient = useQueryClient();
@@ -136,6 +138,7 @@ export function PersonalChat({
           assistant,
         })),
       });
+      showModelFallbackNotice(result, settingsT('fallback_used'));
       setHistory((current) => {
         const turns: Turn[] = [
           ...current,

@@ -231,3 +231,15 @@ it('model_not_on_plan: the owner picks another model, others get neutral text', 
   expect(alertText()).toBe(copy.model_not_on_plan_member);
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('credit_source_revoked: the host switches source, others ask the host', () => {
+  const onSwitchSource = vi.fn();
+  show({ code: 'credit_source_revoked' }, { onSwitchSource });
+  expect(alertText()).toContain(copy.credit_source_revoked_host);
+  fireEvent.click(screen.getByRole('button', { name: copy.switch_source }));
+  expect(onSwitchSource).toHaveBeenCalledOnce();
+  cleanup();
+  show({ code: 'credit_source_revoked' });
+  expect(alertText()).toBe(copy.credit_source_revoked);
+  expect(screen.queryByRole('button')).toBeNull();
+});

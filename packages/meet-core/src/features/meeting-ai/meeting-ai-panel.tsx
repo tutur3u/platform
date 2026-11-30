@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { TTR_URL } from '../../constants/common';
 import { useRoomMiraConsent } from '../call/components/use-room-mira';
 import { useMiraEnableOpener } from '../live-assistant/mira-enable-request';
+import { showModelFallbackNotice } from '../meeting-ai-settings/model-fallback';
 import { CallPanelHeader } from '../call/tools/tool-ui';
 import { roomMiraFailureContext, showMeetingAiFailure } from './failure-toast';
 import { MeetingAiPanelOptions } from './meeting-ai-panel-options';
@@ -46,6 +47,7 @@ export function MeetingAiPanel({
   settings?: ReactNode;
 }) {
   const t = useTranslations('meet.ai');
+  const settingsT = useTranslations('meet.ai_settings');
   const callT = useTranslations('meet.call');
   const { consent, choose, ensureAllowed, refresh } = useTranscriptConsent(
     ai.meetingId,
@@ -68,9 +70,11 @@ export function MeetingAiPanel({
   // room-capture start runs as is and asks only if the server refuses it.
   const startNeedsMira = canEnableMira && perSpeaker;
   const run = (work: () => Promise<unknown>) =>
-    void work().catch((error: unknown) =>
-      showMeetingAiFailure(t, error, roomMira)
-    );
+    void work()
+      .then((response) =>
+        showModelFallbackNotice(response, settingsT('fallback_used'))
+      )
+      .catch((error: unknown) => showMeetingAiFailure(t, error, roomMira));
   const enableAndStart = () =>
     openEnable?.({
       meetingId: ai.meetingId,

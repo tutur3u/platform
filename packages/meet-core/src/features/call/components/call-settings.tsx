@@ -42,6 +42,7 @@ import { RoomPermissionToggles } from './participants-panel';
 import { useTranslations } from 'next-intl';
 import type { MediaDiagnostics } from '../lib/media-diagnostics';
 import type { MeetRoomController } from '../lib/room-controller';
+import { MeetingAiSettingsPanel } from '../../meeting-ai-settings/meeting-ai-settings-panel';
 import { AiCosts } from './ai-costs';
 import { CallAppearanceSettings } from './call-appearance-settings';
 import { CallActivitySettings } from './call-activity-settings';
@@ -380,6 +381,13 @@ export function CallSettings({
         {activeTab === MIRA_SETTINGS_TAB && miraWorkspaceId && (
           <MeetSettingsStack>
             <MiraAudienceSettings wsId={miraWorkspaceId} />
+            {canManage && (
+              <MeetingAiSettingsPanel
+                meetingId={meetingId}
+                wsId={wsId}
+                canManage={canManage}
+              />
+            )}
             {MEETING_APP === 'meet' && accountId && (
               <MiraAccountSettings
                 key={accountId}
