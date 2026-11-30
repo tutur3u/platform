@@ -68,7 +68,7 @@ create or replace function private.grant_workspace_ai_credits(
   p_balance_id uuid default null,
   p_user_id uuid default null
 ) returns jsonb
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   v_existing private.workspace_ai_credit_grants;
   v_grant private.workspace_ai_credit_grants;
@@ -187,7 +187,7 @@ end $$;
 
 create or replace function private.list_workspace_ai_credit_grants(p_ws_id uuid, p_limit integer default 50)
 returns jsonb
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select coalesce(jsonb_agg(to_jsonb(g) order by g.created_at desc), '[]'::jsonb)
   from (
     select * from private.workspace_ai_credit_grants
