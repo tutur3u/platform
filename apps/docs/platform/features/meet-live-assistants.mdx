@@ -50,8 +50,9 @@ client. A saved session whose billing workspace no longer matches the payer
 A call mounts one Mira enable dialog. It opens once per meeting when meeting
 AI is off only because the workspace has not accepted the current Mira terms
 (`unavailableReason: 'audience'`). It also opens whenever a surface requests
-Mira while a step is missing: **Start transcript** while Mira is off for the
-room, or **Allow AI** on a refused Mira request in chat, Private Mira or the
+Mira while a step is missing: **Start transcript** in a per-speaker meeting
+while Mira is off for the room (a room-capture start runs without room Mira
+and opens the dialog only when the server refuses it for Mira), or **Allow AI** on a refused Mira request in chat, Private Mira or the
 notes panel.
 
 The dialog shows only the missing steps, and one primary action takes them in

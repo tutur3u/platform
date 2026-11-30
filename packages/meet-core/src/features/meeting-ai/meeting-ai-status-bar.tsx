@@ -210,7 +210,13 @@ export function MeetingAiStatusBar({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2">
         <div className="min-w-0 flex-1 basis-40" role="status">
           <p className="truncate font-medium text-sm">{copy[0]}</p>
-          <p className="line-clamp-2 text-muted-foreground text-xs">
+          <p
+            className={cn(
+              'text-muted-foreground text-xs',
+              // Consent-pending copy is never cut off.
+              status.kind !== 'paused' && 'line-clamp-2'
+            )}
+          >
             {copy[1]}
             {status.kind === 'paused' && status.declined > 0
               ? ` ${t('status_declined', { count: status.declined })}`

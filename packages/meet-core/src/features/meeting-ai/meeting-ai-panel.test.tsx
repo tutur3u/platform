@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -449,41 +450,99 @@ it('tabs the transcript and notes, with an empty notes state', async () => {
   expect(screen.getByText(ai.notes_empty)).toBeTruthy();
 });
 
-it('opens the Mira dialog from Start while Mira is off for the room, then starts', async () => {
+const roomMiraOff = {
+  available: true,
+  version: 'v',
+  acceptance: null,
+  choice: null,
+  lastChoice: null,
+  pausing: false,
+  ready: false,
+  canAccept: true,
+  status: { active: false, included: 0, admitted: 1 },
+  boxTickedByDefault: true,
+};
+function readRequest() {
+  let request: ReturnType<typeof useMiraEnableRequest> = null;
+  function Probe() {
+    request = useMiraEnableRequest();
+    return null;
+  }
+  render(<Probe />);
+  return request as {
+    reason: string;
+    onEnabled: () => Promise<unknown>;
+  } | null;
+}
+
+it('opens the Mira dialog from Start in a per-speaker meeting, then starts', async () => {
   const release = registerMiraEnableHost();
   try {
-    f.mira.mockResolvedValue({
-      available: true,
-      version: 'v',
-      acceptance: null,
-      choice: null,
-      lastChoice: null,
-      pausing: false,
-      ready: false,
-      canAccept: true,
-      status: { active: false, included: 0, admitted: 1 },
-      boxTickedByDefault: true,
-      noticeMode: 'room',
-    });
+    f.read.mockResolvedValue({ ...consent(true), mode: 'self', session: null });
+    f.mira.mockResolvedValue({ ...roomMiraOff, noticeMode: 'self' });
     const value = hook() as unknown as { start: ReturnType<typeof vi.fn> };
     show(value as never);
     expect(await screen.findByText(ai.status_idle_mira_off)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: ai.start }));
-    let request: ReturnType<typeof useMiraEnableRequest> = null;
-    function Probe() {
-      request = useMiraEnableRequest();
-      return null;
-    }
-    render(<Probe />);
+    const request = readRequest();
     expect(request).toMatchObject({ reason: 'room' });
-    // Nothing starts or toasts until the dialog has turned Mira on.
+    // Nothing starts until the dialog has turned Mira on.
     expect(value.start).not.toHaveBeenCalled();
-    await (
-      request as { onEnabled: () => Promise<unknown> } | null
-    )?.onEnabled();
+    await request?.onEnabled();
     expect(value.start).toHaveBeenCalledTimes(1);
   } finally {
     clearMiraEnableRequest();
     release();
   }
 });
+
+it('starts a room-capture transcript without asking to turn Mira on', async () => {
+  const release = registerMiraEnableHost();
+  try {
+    f.read.mockResolvedValue({ ...consent(true), mode: 'room' });
+    f.mira.mockResolvedValue({ ...roomMiraOff, noticeMode: 'room' });
+    const value = hook() as unknown as { start: ReturnType<typeof vi.fn> };
+    show(value as never);
+    await vi.waitFor(() => expect(f.mira).toHaveBeenCalled());
+    expect(screen.queryByText(ai.status_idle_mira_off)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: ai.start }));
+    await vi.waitFor(() => expect(value.start).toHaveBeenCalledTimes(1));
+    expect(readRequest()).toBeNull();
+  } finally {
+    clearMiraEnableRequest();
+    release();
+  }
+});
+
+it.each(['MIRA_ROOM_CONSENT_REQUIRED', 'MEET_SELF_MIRA_REQUIRED'])(
+  'opens the Mira dialog when the server refuses Start with %s',
+  async (code) => {
+    const release = registerMiraEnableHost();
+    try {
+      f.read.mockResolvedValue({ ...consent(true), mode: 'room' });
+      f.mira.mockResolvedValue({ ...roomMiraOff, noticeMode: 'room' });
+      const value = hook({
+        start: vi.fn(async () => {
+          throw Object.assign(new Error('Synthetic refusal'), {
+            status: 409,
+            code,
+          });
+        }),
+      }) as unknown as { start: ReturnType<typeof vi.fn> };
+      show(value as never);
+      await vi.waitFor(() => expect(f.mira).toHaveBeenCalled());
+      // Let the room view resolve before Start.
+      // Query results reach React on a later tick.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      fireEvent.click(screen.getByRole('button', { name: ai.start }));
+      await vi.waitFor(() => expect(value.start).toHaveBeenCalled());
+      await act(async () => {});
+      expect(readRequest()).toMatchObject({ reason: 'room' });
+    } finally {
+      clearMiraEnableRequest();
+      release();
+    }
+  }
+);

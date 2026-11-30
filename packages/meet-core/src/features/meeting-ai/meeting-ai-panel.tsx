@@ -64,14 +64,26 @@ export function MeetingAiPanel({
   // Mira is off for the room and this person may turn it on here.
   const canEnableMira =
     inCall && !!openEnable && !!roomMira && !roomMira.on && roomMira.canTurnOn;
+  // Only a per-speaker session needs room Mira on before it starts; a
+  // room-capture start runs as is and asks only if the server refuses it.
+  const startNeedsMira = canEnableMira && perSpeaker;
+  const run = (work: () => Promise<unknown>) =>
+    void work().catch((error: unknown) =>
+      showMeetingAiFailure(t, error, roomMira)
+    );
   const enableAndStart = () =>
     openEnable?.({
       meetingId: ai.meetingId,
       reason: 'room',
-      onEnabled: start,
+      // The dialog names its own failure; a refused start keeps its reason.
+      onEnabled: () =>
+        start().catch((error: unknown) => {
+          showMeetingAiFailure(t, error, roomMira);
+          throw error;
+        }),
     });
-  const run = (work: () => Promise<unknown>) =>
-    void work().catch((error: unknown) => {
+  const runStart = () =>
+    void start().catch((error: unknown) => {
       if (
         canEnableMira &&
         meetingAiRequestFailure(error).key === 'failure_mira_consent'
@@ -124,8 +136,15 @@ export function MeetingAiPanel({
         busy={ai.busy || choose.isPending}
         creditFailure={ai.creditFailure}
         billingHref={`${TTR_URL}/${encodeURIComponent(ai.wsId)}/billing`}
-        onStart={() => (canEnableMira ? enableAndStart() : run(start))}
-        miraOffForRoom={inCall && !!roomMira && !roomMira.on}
+        onStart={() => (startNeedsMira ? enableAndStart() : runStart())}
+        // Hosts see it only where Start can turn Mira on; readers learn to
+        // ask the host.
+        miraOffForRoom={
+          perSpeaker &&
+          !!roomMira &&
+          !roomMira.on &&
+          (canManage ? startNeedsMira : true)
+        }
         onFinish={(sessionId) => run(() => finish(sessionId))}
         onRetryNotes={(sessionId) => run(() => ai.finish(sessionId))}
         onReload={() => void ai.refetch()}

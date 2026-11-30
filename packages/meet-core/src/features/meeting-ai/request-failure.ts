@@ -16,6 +16,7 @@ const codes = new Set([
   'MEET_AI_LIMITER_UNAVAILABLE',
   'MEET_TRANSCRIPT_CONSENT_REQUIRED',
   'MIRA_ROOM_CONSENT_REQUIRED',
+  'MEET_SELF_MIRA_REQUIRED',
 ]);
 const creditReasons: Record<string, MeetingAiCreditReason> = {
   MEET_AI_CREDITS_EXHAUSTED: 'credits_exhausted',
@@ -41,7 +42,10 @@ export function meetingAiRequestFailure(error: unknown) {
   const rawCode = 'code' in record ? record.code : undefined;
   const code =
     typeof rawCode === 'string' && codes.has(rawCode) ? rawCode : null;
-  if (code === 'MIRA_ROOM_CONSENT_REQUIRED')
+  if (
+    code === 'MIRA_ROOM_CONSENT_REQUIRED' ||
+    code === 'MEET_SELF_MIRA_REQUIRED'
+  )
     return { status, code, key: 'failure_mira_consent' } as const;
   if (code === 'MEET_AI_MODEL_UNAVAILABLE')
     return { status, code, key: 'failure_model_unavailable' } as const;
