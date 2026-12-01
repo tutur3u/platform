@@ -86,7 +86,10 @@ function scopedDriveToken(
   ).token;
 }
 
-function getStat(path: string, { bearer, workspace = wsA }: { bearer?: string; workspace?: string } = {}) {
+function getStat(
+  path: string,
+  { bearer, workspace = wsA }: { bearer?: string; workspace?: string } = {}
+) {
   const headers = new Headers();
   if (bearer) headers.set('Authorization', `Bearer ${bearer}`);
   return statGET(
@@ -98,7 +101,10 @@ function getStat(path: string, { bearer, workspace = wsA }: { bearer?: string; w
   );
 }
 
-function getList(path = '', { bearer, workspace = wsA }: { bearer?: string; workspace?: string } = {}) {
+function getList(
+  path = '',
+  { bearer, workspace = wsA }: { bearer?: string; workspace?: string } = {}
+) {
   const headers = new Headers();
   if (bearer) headers.set('Authorization', `Bearer ${bearer}`);
   const query = path ? `?path=${encodeURIComponent(path)}` : '';
@@ -152,9 +158,9 @@ describe('CLI Drive stat and list route enforcement', () => {
       { secret }
     ).access.token;
 
-    expect((await getStat('workshops/deck.pdf', { bearer: rawCli })).status).toBe(
-      401
-    );
+    expect(
+      (await getStat('workshops/deck.pdf', { bearer: rawCli })).status
+    ).toBe(401);
     expect((await getList('workshops', { bearer: rawCli })).status).toBe(401);
     expect(mocks.getMetadata).not.toHaveBeenCalled();
     expect(mocks.listDirectory).not.toHaveBeenCalled();
@@ -259,9 +265,9 @@ describe('CLI Drive stat and list route enforcement', () => {
       },
       { secret }
     ).token;
-    expect((await getStat('workshops/deck.pdf', { bearer: overTtl })).status).toBe(
-      401
-    );
+    expect(
+      (await getStat('workshops/deck.pdf', { bearer: overTtl })).status
+    ).toBe(401);
 
     mocks.getPermissions.mockResolvedValueOnce({
       withoutPermission: () => true,

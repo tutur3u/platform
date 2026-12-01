@@ -146,7 +146,11 @@ export function verifyCliDriveSessionToken(
     claims.origin_app !== 'cli' ||
     claims.target_app !== CLI_DRIVE_TARGET_APP
   ) {
-    return { ok: false, error: 'Invalid CLI drive session target', status: 401 };
+    return {
+      ok: false,
+      error: 'Invalid CLI drive session target',
+      status: 401,
+    };
   }
 
   if (
@@ -187,7 +191,11 @@ export function verifyCliDriveSessionToken(
     !hasOperationScope ||
     claims.scopes.some((scope) => !ALLOWED_SCOPES.has(scope))
   ) {
-    return { ok: false, error: 'Invalid CLI drive session scopes', status: 401 };
+    return {
+      ok: false,
+      error: 'Invalid CLI drive session scopes',
+      status: 401,
+    };
   }
 
   const requiredScope = CLI_DRIVE_OPERATION_SCOPES[options.requiredOperation];

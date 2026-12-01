@@ -77,7 +77,8 @@ function createHashedFileStream(source: FileHandle, expectedSize: number) {
         return;
       }
 
-      const chunk = bytesRead === toRead ? buffer : buffer.subarray(0, bytesRead);
+      const chunk =
+        bytesRead === toRead ? buffer : buffer.subarray(0, bytesRead);
       hash.update(chunk);
       offset += bytesRead;
       controller.enqueue(chunk);
@@ -339,7 +340,12 @@ export async function runDriveCli(argv: string[]) {
       offset,
       path: values.path,
       search: values.search,
-      sortBy: sortBy as 'name' | 'created_at' | 'updated_at' | 'size' | undefined,
+      sortBy: sortBy as
+        | 'name'
+        | 'created_at'
+        | 'updated_at'
+        | 'size'
+        | undefined,
       sortOrder: sortOrder as 'asc' | 'desc' | undefined,
     });
     const output = {
@@ -393,5 +399,7 @@ export async function runDriveCli(argv: string[]) {
     return;
   }
 
-  throw new Error('Usage: ttr drive <upload|list|stat> --workspace <id> [options]');
+  throw new Error(
+    'Usage: ttr drive <upload|list|stat> --workspace <id> [options]'
+  );
 }

@@ -3137,6 +3137,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/storage/cli-session"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/storage/export-links"
     },
     {
@@ -3193,6 +3198,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/storage/share"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/storage/stat"
     },
     {
       "family": "api-core",

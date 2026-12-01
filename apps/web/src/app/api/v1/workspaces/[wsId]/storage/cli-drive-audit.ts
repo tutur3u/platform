@@ -1,4 +1,8 @@
-export type CliDriveAuditOperation = 'issue_session' | 'upload' | 'list' | 'stat';
+export type CliDriveAuditOperation =
+  | 'issue_session'
+  | 'upload'
+  | 'list'
+  | 'stat';
 
 export interface CliDriveAuditEvent {
   actorId: string | null;

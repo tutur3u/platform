@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1002,
+    "total": 1004,
     "categories": {
-      "api": 784,
+      "api": 786,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 990 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 992 }
   },
   "routes": [
     {
@@ -6550,6 +6550,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/storage/cli-session",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/cli-session/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/storage/export-links",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/export-links/route.ts",
       "category": "api",
@@ -6640,6 +6648,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/storage/share",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/share/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/storage/stat",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/stat/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

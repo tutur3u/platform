@@ -29,7 +29,9 @@ describe.each<Action>(['upload-url', 'finalize-upload'])(
           bearer: cliDriveSession().token,
           cookie: appToken('wiki'),
           payload:
-            action === 'finalize-upload' ? { sha256: fixtureSha256 } : undefined,
+            action === 'finalize-upload'
+              ? { sha256: fixtureSha256 }
+              : undefined,
         });
         expect(response.status).toBe(200);
         expect(mocks.getPermissions).toHaveBeenCalledWith({

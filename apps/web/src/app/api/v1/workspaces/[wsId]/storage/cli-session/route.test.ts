@@ -223,7 +223,10 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
   it('rejects TTL above 15 minutes, invalid operations, and unknown fields with 400', async () => {
     const bearer = cliBearer().access.token;
     for (const body of [
-      { operations: ['upload'], ttlSeconds: CLI_DRIVE_SESSION_MAX_TTL_SECONDS + 1 },
+      {
+        operations: ['upload'],
+        ttlSeconds: CLI_DRIVE_SESSION_MAX_TTL_SECONDS + 1,
+      },
       { operations: ['upload'], ttlSeconds: 0 },
       { operations: [] },
       { operations: ['delete'] },

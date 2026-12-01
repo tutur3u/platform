@@ -125,7 +125,11 @@ describe('ttr drive upload', () => {
       .mockResolvedValueOnce(
         Response.json({
           message: 'Finalized',
-          object: { path: drivePath, provider: 'r2', size: fileBytes.byteLength },
+          object: {
+            path: drivePath,
+            provider: 'r2',
+            size: fileBytes.byteLength,
+          },
         })
       );
 
