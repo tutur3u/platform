@@ -13,6 +13,7 @@ import {
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { aiConsentBrowserOriginTransferFor } from '@tuturuuu/utils/ai-consent-session';
 import { MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
 import { mfaProofFromVerifiedClaims } from '@tuturuuu/utils/required-mfa-policy';
@@ -318,7 +319,10 @@ export async function createCrossAppReturn(
   if (transaction) {
     let claimed: boolean;
     try {
-      claimed = await claimMastermindTransaction(transaction);
+      claimed = await claimMastermindTransaction(transaction, {
+        principal: user.id,
+        sourceIp: extractIPFromRequest(request.headers),
+      });
     } catch {
       return NextResponse.json(
         { code: 'AUTH_UNAVAILABLE' },

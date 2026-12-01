@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { AbuseGuardUnavailableError } from '@tuturuuu/utils/abuse-guard/client';
+import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
 import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { z } from 'zod';
+import { configureWebIdentityAbuseGuard } from '@/lib/web-identity-abuse-guard';
 
 // Allow the signed R2 PUT window (15 minutes) plus time to finalize.
 const intentTtlSeconds = 20 * 60;
@@ -31,14 +34,31 @@ function legacyIntentKey(binding: string) {
 }
 
 async function withUploadIntentStore<T>(
+  principal: string,
+  sourceIp: string | null | undefined,
   action: (
     store: NonNullable<Awaited<ReturnType<typeof getUpstashRestRedisClient>>>
   ) => Promise<T>
 ) {
+  const normalizedPrincipal = principal.trim();
+  if (!normalizedPrincipal) {
+    throw new WorkspaceStorageError('Upload intent store unavailable', 503);
+  }
   try {
-    const store = await getUpstashRestRedisClient({ family: 'replay' });
+    configureWebIdentityAbuseGuard();
+    const store = await getUpstashRestRedisClient({
+      family: 'replay',
+      fairness: {
+        principal: normalizedPrincipal,
+        source: guardSourceBucket(sourceIp),
+      },
+    });
     if (store) return await action(store);
-  } catch {
+  } catch (error) {
+    console.error(
+      '[drive-upload-intent] store unavailable',
+      error instanceof AbuseGuardUnavailableError ? error.code : 'unknown'
+    );
     throw new WorkspaceStorageError('Upload intent store unavailable', 503);
   }
   throw new WorkspaceStorageError('Upload intent store unavailable', 503);
@@ -47,7 +67,8 @@ async function withUploadIntentStore<T>(
 export async function issueDriveUploadIntent(
   binding: UploadBinding,
   data: Pick<UploadIntent, 'provider' | 'size'>,
-  legacyEligible = false
+  legacyEligible = false,
+  sourceIp?: string | null
 ) {
   const uploadId = randomUUID();
   const intent: UploadIntent = {
@@ -55,25 +76,32 @@ export async function issueDriveUploadIntent(
     binding: bindingDigest(binding),
     expiresAt: Date.now() + intentTtlSeconds * 1000,
   };
-  const created = await withUploadIntentStore(async (store) => {
-    const options = { ex: intentTtlSeconds, nx: true } as const;
-    if ((await store.set(intentKey(uploadId), intent, options)) !== 'OK')
-      return false;
-    if (!legacyEligible) return true;
-    return (
-      (await store.set(legacyIntentKey(intent.binding), intent, options)) ===
-      'OK'
-    );
-  });
+  const created = await withUploadIntentStore(
+    binding.userId,
+    sourceIp,
+    async (store) => {
+      const options = { ex: intentTtlSeconds, nx: true } as const;
+      if ((await store.set(intentKey(uploadId), intent, options)) !== 'OK')
+        return false;
+      if (!legacyEligible) return true;
+      return (
+        (await store.set(legacyIntentKey(intent.binding), intent, options)) ===
+        'OK'
+      );
+    }
+  );
   if (!created) {
     throw new WorkspaceStorageError('Could not issue upload intent', 503);
   }
   return uploadId;
 }
 
-export async function readLegacyDriveUploadIntent(binding: UploadBinding) {
+export async function readLegacyDriveUploadIntent(
+  binding: UploadBinding,
+  sourceIp?: string | null
+) {
   const digest = bindingDigest(binding);
-  const raw = await withUploadIntentStore((store) =>
+  const raw = await withUploadIntentStore(binding.userId, sourceIp, (store) =>
     store.get(legacyIntentKey(digest))
   );
   const parsed = intentSchema.safeParse(raw);
@@ -89,9 +117,10 @@ export async function readLegacyDriveUploadIntent(binding: UploadBinding) {
 
 export async function consumeDriveUploadIntent(
   uploadId: string,
-  binding: UploadBinding
+  binding: UploadBinding,
+  sourceIp?: string | null
 ) {
-  const raw = await withUploadIntentStore((store) =>
+  const raw = await withUploadIntentStore(binding.userId, sourceIp, (store) =>
     store.get(intentKey(uploadId))
   );
   const parsed = intentSchema.safeParse(raw);
@@ -111,8 +140,14 @@ export async function consumeDriveUploadIntent(
 
   // Keep the intent so wrong-principal attempts never spend it and each
   // concurrent valid request must win the same atomic NX claim.
-  const consumed = await withUploadIntentStore((store) =>
-    store.set(`drive:upload:finalized:${uploadId}`, '1', { ex: ttl, nx: true })
+  const consumed = await withUploadIntentStore(
+    binding.userId,
+    sourceIp,
+    (store) =>
+      store.set(`drive:upload:finalized:${uploadId}`, '1', {
+        ex: ttl,
+        nx: true,
+      })
   );
   if (intent.expiresAt <= Date.now()) {
     throw new WorkspaceStorageError('Upload intent is missing or expired', 409);

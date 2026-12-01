@@ -183,10 +183,24 @@ export function withLegacyReplayReads<TView extends ReplayView>(
  * policy applies) when the assignment is misconfigured or switched off.
  * Without a family, or for an unassigned one, this is the Upstash client.
  */
-export async function getUpstashRestRedisClient(options?: {
-  family?: AbuseGuardFamily;
-  fairness?: GuardFairnessInput;
-}): Promise<UpstashRestRedisClient | null> {
+export type RequiredPrincipalGuardFairness = {
+  source: string;
+  principal: string;
+};
+
+export type UpstashRestRedisClientOptions =
+  | {
+      family: 'replay' | 'integrity';
+      fairness: RequiredPrincipalGuardFairness;
+    }
+  | {
+      family?: Exclude<AbuseGuardFamily, 'replay' | 'integrity'>;
+      fairness?: GuardFairnessInput;
+    };
+
+export async function getUpstashRestRedisClient(
+  options?: UpstashRestRedisClientOptions
+): Promise<UpstashRestRedisClient | null> {
   if (options?.family) {
     const selection = selectAbuseGuard(options.family);
     if (selection.kind === 'off') {
@@ -194,6 +208,14 @@ export async function getUpstashRestRedisClient(options?: {
       return null;
     }
     if (selection.kind === 'durable-object') {
+      if (
+        (options.family === 'replay' || options.family === 'integrity') &&
+        (!options.fairness?.source?.trim() ||
+          !options.fairness?.principal?.trim())
+      ) {
+        reportGuardFamilyProblem(options.family, 'invalid-guard-config');
+        return null;
+      }
       // Covers GET/MGET/SET/DEL/INCR/DECR/EXPIRE/TTL; SCAN throws.
       const view = createGuardRedisView(
         options.fairness

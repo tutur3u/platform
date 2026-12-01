@@ -7,6 +7,7 @@ import {
   WorkspaceStorageError,
 } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { validateWorkspaceStorageUploadMetadata } from '@tuturuuu/storage-core/workspace-storage-upload-policy';
+import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { sanitizeFilename, sanitizePath } from '@tuturuuu/utils/storage-path';
 import { generateRandomUUID } from '@tuturuuu/utils/uuid-helper';
 import { NextResponse } from 'next/server';
@@ -361,7 +362,8 @@ async function createWorkspaceStorageUploadUrl(
       : await issueDriveUploadIntent(
           { userId, wsId: normalizedWsId, path: uploadPayload.path },
           { provider: uploadPayload.provider, size: parsed.data.size! },
-          Boolean(auth.legacyAuth)
+          Boolean(auth.legacyAuth),
+          extractIPFromRequest(request.headers)
         );
 
     return NextResponse.json({

@@ -6,6 +6,7 @@ import {
   getWorkspaceStorageObjectMetadataForProvider,
   WorkspaceStorageError,
 } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { sanitizePath } from '@tuturuuu/utils/storage-path';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -122,10 +123,11 @@ export async function POST(
     }
 
     const binding = { userId, wsId: normalizedWsId, path: sanitizedPath };
+    const sourceIp = extractIPFromRequest(request.headers);
     const intent =
       uploadId === undefined
-        ? await readLegacyDriveUploadIntent(binding)
-        : await consumeDriveUploadIntent(uploadId, binding);
+        ? await readLegacyDriveUploadIntent(binding, sourceIp)
+        : await consumeDriveUploadIntent(uploadId, binding, sourceIp);
     const object = await getWorkspaceStorageObjectMetadataForProvider(
       normalizedWsId,
       intent.provider,

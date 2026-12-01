@@ -141,10 +141,16 @@ describe('SR-951 legacy-family store report', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
     reportLegacyFamilyWithoutStore('password');
 
@@ -182,7 +188,10 @@ describe('SR-951 legacy-family store report', () => {
     resetLegacyFamilyReportsForTests();
     vi.stubEnv('NODE_ENV', 'test');
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
 
     expect(error).not.toHaveBeenCalled();
@@ -201,11 +210,17 @@ describe('SR-951 legacy-family store report', () => {
 
     vi.stubEnv('ABUSE_GUARD_BACKEND', '');
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
     vi.stubEnv('ABUSE_GUARD_BACKEND', 'off');
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
 
     const payloads = error.mock.calls.map(([message]) =>

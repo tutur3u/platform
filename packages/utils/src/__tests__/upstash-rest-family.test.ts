@@ -29,17 +29,49 @@ describe('getUpstashRestRedisClient family routing', () => {
   });
 
   it('serves an assigned family from the guard store', async () => {
-    const client = { get: vi.fn(async () => '1700000000') };
+    const client = {
+      get: vi.fn(async () => '1700000000'),
+      withFairness: vi.fn(),
+    };
+    client.withFairness.mockReturnValue(client);
     mocks.select.mockReturnValue({ kind: 'durable-object', client });
-    const redis = await getUpstashRestRedisClient({ family: 'replay' });
+    const redis = await getUpstashRestRedisClient({
+      family: 'replay',
+      fairness: { principal: 'test-user', source: 'unknown' },
+    });
     await expect(redis?.get('k')).resolves.toBe(1700000000);
+    expect(client.withFairness).toHaveBeenCalledWith({
+      principal: 'test-user',
+      source: 'unknown',
+    });
     expect(mocks.fromEnv).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when replay or integrity fairness principal is blank', async () => {
+    const client = { get: vi.fn(), withFairness: vi.fn() };
+    mocks.select.mockReturnValue({ kind: 'durable-object', client });
+    await expect(
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: '   ', source: 'unknown' },
+      })
+    ).resolves.toBeNull();
+    await expect(
+      getUpstashRestRedisClient({
+        family: 'integrity',
+        fairness: { principal: 'user-1', source: ' ' },
+      })
+    ).resolves.toBeNull();
+    expect(client.withFairness).not.toHaveBeenCalled();
   });
 
   it('reports a switched-off or misconfigured family as unavailable', async () => {
     mocks.select.mockReturnValue({ kind: 'off' });
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
     expect(mocks.fromEnv).not.toHaveBeenCalled();
   });
@@ -47,7 +79,10 @@ describe('getUpstashRestRedisClient family routing', () => {
   it('keeps Upstash for unassigned families and family-less callers', async () => {
     mocks.select.mockReturnValue({ kind: 'legacy' });
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.not.toBeNull();
     await expect(getUpstashRestRedisClient()).resolves.not.toBeNull();
     expect(mocks.select).toHaveBeenCalledTimes(1);
@@ -108,7 +143,9 @@ describe('withLegacyReplayReads', () => {
     const client = {
       get: vi.fn(async () => null),
       set: vi.fn(async () => true),
+      withFairness: vi.fn(),
     };
+    client.withFairness.mockReturnValue(client);
     mocks.select.mockReturnValue({ kind: 'durable-object', client });
     mocks.fromEnv.mockReturnValue({
       scan: () => undefined,
@@ -117,12 +154,18 @@ describe('withLegacyReplayReads', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://redis.example.test');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'synthetic');
     vi.stubEnv('ABUSE_GUARD_REPLAY_LEGACY_UNTIL', '2999-01-01T00:00:00Z');
-    const redis = await getUpstashRestRedisClient({ family: 'replay' });
+    const redis = await getUpstashRestRedisClient({
+      family: 'replay',
+      fairness: { principal: 'test-user', source: 'unknown' },
+    });
     await expect(
       redis?.set('k', '1', { nx: true, ex: 60 })
     ).resolves.toBeNull();
     vi.stubEnv('ABUSE_GUARD_REPLAY_LEGACY_UNTIL', '2000-01-01T00:00:00Z');
-    const after = await getUpstashRestRedisClient({ family: 'replay' });
+    const after = await getUpstashRestRedisClient({
+      family: 'replay',
+      fairness: { principal: 'test-user', source: 'unknown' },
+    });
     await expect(after?.set('k', '1', { nx: true, ex: 60 })).resolves.toBe(
       'OK'
     );
@@ -178,12 +221,21 @@ describe('replay legacy migration state', () => {
   it('reports the replay store unavailable for an invalid migration', async () => {
     mocks.select.mockReturnValue({
       kind: 'durable-object',
-      client: { get: vi.fn(), set: vi.fn() },
+      client: {
+        get: vi.fn(),
+        set: vi.fn(),
+        withFairness() {
+          return this;
+        },
+      },
     });
     withCredentials('https://redis.example.test', '');
     vi.stubEnv('ABUSE_GUARD_REPLAY_LEGACY_UNTIL', '2999-01-01T00:00:00Z');
     await expect(
-      getUpstashRestRedisClient({ family: 'replay' })
+      getUpstashRestRedisClient({
+        family: 'replay',
+        fairness: { principal: 'test-user', source: 'unknown' },
+      })
     ).resolves.toBeNull();
   });
 });

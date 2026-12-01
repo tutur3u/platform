@@ -35,6 +35,10 @@ describe.each<Action>(['upload-url', 'finalize-upload'])(
         { windowMs: 60_000, maxRequests: 120 },
         { failClosed: true }
       );
+      expect(mocks.intentStore).toHaveBeenCalledWith({
+        family: 'replay',
+        fairness: { principal: actor.id, source: 'unknown' },
+      });
       if (action === 'upload-url') {
         expect(mocks.signUpload).toHaveBeenCalledWith(
           wsId,
