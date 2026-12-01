@@ -513,5 +513,27 @@
     "classification": "verified false positive",
     "effectiveRoles": [],
     "reason": "Grants vault._crypto_aead_det_decrypt (signature resolved from pg_proc at migration time) to the NOLOGIN workspace_secrets_definer role only; accepted residual (d) of workspace-secrets step 1; approved by Iris 2026-11-24."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261201030000_reset_task_display_number_on_board_move.sql",
+    "line": 14,
+    "sourceDigest": "0c28f82eb64f08b9b84679eb9333e90a6918dcfbad6cde875eaf0acf80d4ead6",
+    "rule": "dynamic-execute-acl",
+    "signature": "<dynamic-execute-acl>",
+    "digest": "7de2c46edfca7735aa55933c0a7e8bbf08661cd699b93c477af5b3da969dfb35",
+    "classification": "verified false positive",
+    "effectiveRoles": [],
+    "reason": "Fixed catalog invoker trigger replacement uses a checked literal substitution, preserving owner, search path and ACL. Verified false positive per review t3-thread://v2/2423a798-2db7-4b2e-b621-df0c22000db8/thread:delegated-task:command%3Amcp%3Aeb31312f-29fb-4932-8635-3e07fcb005e2%3Adelegate-task%3Afbac33f1-e9db-4726-a592-13a52296d7ee; approved by Iris under USER standing gate-approval rule."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261201030100_task_rpc_require_active.sql",
+    "line": 21,
+    "sourceDigest": "1bebf1d8543c4f78c1ba1c304eae4d4fb5e5444c1955d43c4de3d4350eee186d",
+    "rule": "dynamic-execute-acl",
+    "signature": "<dynamic-execute-acl>",
+    "digest": "29981d7ea35112f414d0931c5b8b30c2201c2fc739b6bed16567f00e5275748f",
+    "classification": "verified false positive",
+    "effectiveRoles": [],
+    "reason": "Fixed catalog invoker RPC replacement uses checked literal substitutions and wrapper hashes. Separate static ACL statements control EXECUTE. Verified false positive per review t3-thread://v2/2423a798-2db7-4b2e-b621-df0c22000db8/thread:delegated-task:command%3Amcp%3Aeb31312f-29fb-4932-8635-3e07fcb005e2%3Adelegate-task%3Afbac33f1-e9db-4726-a592-13a52296d7ee; approved by Iris under USER standing gate-approval rule."
   }
 ]
