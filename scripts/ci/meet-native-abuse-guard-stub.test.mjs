@@ -13,6 +13,7 @@ import {
 import { appBindings, EDGES, fixtureBindings } from './meet-native-profile.mjs';
 
 const secret = () => randomUUID() + randomUUID();
+const brokerEnabled = process.env.AI_BYOK_ENABLED === 'true';
 const services = () => [
   { binding: 'WORKER_SELF_REFERENCE', service: 'tuturuuu-meet' },
   { ...REAL_ABUSE_GUARD },
@@ -82,12 +83,13 @@ test('the stub can never be the real guard or a lookalike', () => {
     );
 });
 
-test('app bindings are the fixture values plus exactly the local stub', () => {
+test('app bindings are the fixture values and the local stubs', () => {
   const value = secret();
   const { binding } = createAbuseGuardStub();
   const bindings = appBindings(value, binding);
   assert.deepEqual(Object.keys(bindings).sort(), [
     'ABUSE_GUARD',
+    ...(brokerEnabled ? ['AI_PROVIDER_BROKER'] : []),
     ...Object.keys(fixtureBindings(value)).sort(),
   ]);
   assert.equal(bindings.ABUSE_GUARD, binding);
@@ -104,7 +106,10 @@ test('the ABUSE_GUARD edge is required exactly and only as a local stub', () => 
     'stub-service',
     ABUSE_GUARD_STUB,
   ]);
-  assert.equal(EDGES.filter(([, , kind]) => kind === 'stub-service').length, 1);
+  assert.equal(
+    EDGES.filter(([, , kind]) => kind === 'stub-service').length,
+    brokerEnabled ? 2 : 1
+  );
   for (const item of EDGES.flat())
     assert.ok(
       item !== REAL_ABUSE_GUARD.service && item !== REAL_ABUSE_GUARD.entrypoint,

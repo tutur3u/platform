@@ -33,7 +33,16 @@ test('finite Meet admission preserves full config, manifest and typed edges', as
   assert.equal(plan.profile, 'meet-emitted-v1');
   assert.ok(Object.isFrozen(plan.config.services));
   assert.equal(plan.seal['empty-directory/'], null);
-  assert.equal(plan.edges.length, 8);
+  const broker = plan.config.services.some(
+    ({ binding }) => binding === 'AI_PROVIDER_BROKER'
+  );
+  assert.equal(plan.edges.length, broker ? 10 : 9);
+  assert.deepEqual(
+    plan.edges.find(
+      ([role, name]) => role === 'app' && name === 'MEET_ROOM_VOICE'
+    ),
+    ['app', 'MEET_ROOM_VOICE', 'sqlite', 'app:MeetRoomVoiceDurableObject']
+  );
   assert.deepEqual(
     plan.edges.find(([role, name]) => role === 'app' && name === 'ABUSE_GUARD'),
     ['app', 'ABUSE_GUARD', 'stub-service', 'fixture:abuse-guard-stub']
