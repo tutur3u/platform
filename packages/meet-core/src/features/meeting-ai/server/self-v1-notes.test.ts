@@ -62,6 +62,7 @@ const run = (client: never, row: Record<string, unknown> = session) =>
     session: row as never,
     meetingId: 'm',
     meetingStartedAt: 't',
+    requireAiConsent: async () => {},
   });
 
 beforeEach(() => {

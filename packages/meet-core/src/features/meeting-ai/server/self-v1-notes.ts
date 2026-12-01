@@ -36,6 +36,8 @@ export async function generateSelfNotes(input: {
   meetingId: string;
   meetingStartedAt: string;
   timezone?: string;
+  /** Rechecked before each provider dispatch of the notes run. */
+  requireAiConsent: () => Promise<void>;
 }) {
   const { db, session, meetingId } = input;
   const hostId = session.billing_host_id;
@@ -114,7 +116,8 @@ export async function generateSelfNotes(input: {
           attemptId: `${session.id}:notes:${attempt}`,
           hostingWorkspaceId: payerWsId,
         },
-        billing
+        billing,
+        { beforeProvider: input.requireAiConsent }
       );
     }
     if (result)

@@ -75,7 +75,11 @@ export async function changeMeetAi(
   if (MEETING_APP !== 'parley' && !process.env.GOOGLE_GENERATIVE_AI_API_KEY)
     throw new MeetAiError(503, 'Meeting AI is not configured');
   const { action, sessionId } = parsed.data;
-  if (action !== 'finish') await requireAiConsent?.(user.id);
+  // Notes paths repeat this at every provider dispatch, fallbacks included.
+  const recheckAiConsent = async () => {
+    await requireAiConsent?.(user.id);
+  };
+  if (action !== 'finish') await recheckAiConsent();
   if (action === 'draft') {
     if (!sessionId) throw new MeetAiError(400, 'Missing session');
     return draftMeetAiNotes({
@@ -86,6 +90,7 @@ export async function changeMeetAi(
       sessionId,
       meetingStartedAt,
       timezone: parsed.data.timezone,
+      requireAiConsent: recheckAiConsent,
     });
   }
   // The room's capture mode picks the protocol unless the host names one.
@@ -144,7 +149,7 @@ export async function changeMeetAi(
       session,
       meetingStartedAt,
       timezone: parsed.data.timezone,
-      requireAiConsent: async () => requireAiConsent?.(user.id),
+      requireAiConsent: recheckAiConsent,
     });
   if (session.notes_status === 'completed') return { sessionId };
   if (
@@ -179,7 +184,7 @@ export async function changeMeetAi(
       sessionId,
       active: false,
     });
-  await requireAiConsent?.(user.id);
+  await recheckAiConsent();
   const { data: chunks, error: chunkError } = await db
     .from('meet_ai_chunks')
     .select('*')
@@ -275,7 +280,8 @@ export async function changeMeetAi(
             attemptId: `${sessionId}:${attemptStartedAt}`,
             hostingWorkspaceId: wsId,
           },
-          payer.billing
+          payer.billing,
+          { beforeProvider: recheckAiConsent }
         )
       : null;
     if (result)

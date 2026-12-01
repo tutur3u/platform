@@ -62,6 +62,7 @@ function db(session: unknown, chunks: unknown[]) {
   });
   return { client: { from } as never, filters };
 }
+const requireAiConsent = async () => {};
 const draft = (client: never) =>
   draftMeetAiNotes({
     db: client,
@@ -71,6 +72,7 @@ const draft = (client: never) =>
     sessionId: id,
     meetingStartedAt: '2026-11-23T00:00:00Z',
     timezone: 'Asia/Ho_Chi_Minh',
+    requireAiConsent,
   });
 
 beforeEach(() => {
@@ -106,7 +108,8 @@ it('drafts live notes from completed speech, billed once per covered transcript'
       attemptId: `${id}:draft:2`,
       hostingWorkspaceId: id,
     },
-    { workspaceId: 'root', models: {} }
+    { workspaceId: 'root', models: {} },
+    { beforeProvider: requireAiConsent }
   );
 });
 

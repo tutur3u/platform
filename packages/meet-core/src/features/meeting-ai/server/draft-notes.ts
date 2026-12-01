@@ -45,6 +45,8 @@ export async function draftMeetAiNotes(input: {
   sessionId: string;
   meetingStartedAt: string;
   timezone?: string;
+  /** Rechecked before each provider dispatch of the draft run. */
+  requireAiConsent: () => Promise<void>;
 }): Promise<MeetAiDraft> {
   const { db, meetingId, sessionId } = input;
   const { data: session, error } = await db
@@ -110,7 +112,8 @@ export async function draftMeetAiNotes(input: {
         attemptId: `${sessionId}:draft:${chunks.length}`,
         hostingWorkspaceId: input.wsId,
       },
-      billing
+      billing,
+      { beforeProvider: input.requireAiConsent }
     );
   } catch (cause) {
     // The same covered transcript already has a draft run.

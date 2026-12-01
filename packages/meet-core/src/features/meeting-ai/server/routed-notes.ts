@@ -23,7 +23,13 @@ export async function generateRoutedMeetNotes(
     attemptId: string;
     hostingWorkspaceId: string;
   },
-  payer: Awaited<ReturnType<typeof resolveRoomAiPayer>>
+  payer: Awaited<ReturnType<typeof resolveRoomAiPayer>>,
+  /**
+   * Rechecks consent immediately before each candidate's provider dispatch,
+   * fallbacks included. A refusal settles that run at zero credits and ends
+   * the candidate chain.
+   */
+  hooks: { beforeProvider: () => Promise<void> }
 ): Promise<RoutedMeetNotes> {
   try {
     const models = await meetAiModelCandidates(
@@ -52,7 +58,8 @@ export async function generateRoutedMeetNotes(
         return generateBilledMeetArtifact(
           input,
           { ...actor, attemptId: requestId },
-          admission
+          admission,
+          { beforeProvider: hooks.beforeProvider }
         );
       }
     );

@@ -217,12 +217,16 @@ export async function finishSelfSession(
   if (inFlight.error) throw new MeetAiError(500, 'Transcript lookup failed');
   if ((inFlight.count ?? 0) > 0)
     throw new MeetAiError(409, 'Audio is still processing');
-  await input.requireAiConsent?.();
+  const requireAiConsent = async () => {
+    await input.requireAiConsent?.();
+  };
+  await requireAiConsent();
   return generateSelfNotes({
     db,
     session,
     meetingId,
     meetingStartedAt: input.meetingStartedAt,
     timezone: input.timezone,
+    requireAiConsent,
   });
 }

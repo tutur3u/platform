@@ -110,6 +110,7 @@ describe('room-capture paths read only legacy sessions', () => {
         userId: 'host',
         sessionId: self,
         meetingStartedAt: new Date().toISOString(),
+        requireAiConsent: async () => {},
       })
     ).rejects.toMatchObject({
       status: 409,
