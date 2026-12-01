@@ -102,7 +102,10 @@ test.describe('Wiki space permissions', () => {
           });
           expect(created.status(), await created.text()).toBe(201);
         }
-        expect((await putPage(manager, team, teamSecret)).status()).toBe(201);
+        expect(
+          (await putPage(manager, team, `${teamSecret} v1`)).status()
+        ).toBe(201);
+        expect((await putPage(manager, team, teamSecret)).status()).toBe(200);
         expect((await putPage(manager, vault, vaultSecret)).status()).toBe(201);
 
         const invite = await manager.context.request.put(api.members(vault), {
@@ -166,6 +169,34 @@ test.describe('Wiki space permissions', () => {
           page.getByRole('button', { name: 'Share', exact: true })
         ).toHaveCount(0);
 
+        await page.getByRole('link', { name: 'History', exact: true }).click();
+        await expect(
+          page.getByRole('heading', {
+            level: 1,
+            name: 'History of Overview',
+            exact: true,
+          })
+        ).toBeVisible({ timeout: 60_000 });
+        await page
+          .getByRole('list', { name: 'Revisions' })
+          .getByRole('button', { name: /Revision 1/ })
+          .click();
+        await expect(
+          page.getByRole('heading', {
+            level: 2,
+            name: 'Changes in revision 1',
+            exact: true,
+          })
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: 'Restore', exact: true })
+        ).toHaveCount(0);
+        const deniedRestore = await member.context.request.post(
+          `${api.space(team)}/page/restore?path=overview`,
+          { data: { base_revision: 2, revision: 1 }, failOnStatusCode: false }
+        );
+        expect(deniedRestore.status()).toBe(403);
+
         await page.goto(href.base, { waitUntil: 'domcontentloaded' });
         await expect(
           page.getByRole('heading', { level: 2, name: 'Spaces' })
@@ -205,6 +236,29 @@ test.describe('Wiki space permissions', () => {
         );
         expect((await putPage(guest, vault, 'Overwrite')).status()).toBe(403);
         expect((await get(guest, api.members(vault))).status()).toBe(403);
+
+        await guest.page.goto(href.page(vault, 'overview'), {
+          waitUntil: 'domcontentloaded',
+        });
+        await expect(
+          guest.page.getByRole('heading', {
+            level: 1,
+            name: 'Overview',
+            exact: true,
+          })
+        ).toBeVisible({ timeout: 60_000 });
+        await expect(renderedBody(guest.page)).toContainText(vaultSecret);
+        await expect(
+          guest.page.getByRole('link', { name: 'Edit', exact: true })
+        ).toHaveCount(0);
+        await expect(
+          guest.page.getByRole('button', { name: 'Share', exact: true })
+        ).toHaveCount(0);
+        await expectDashboardNotFound(
+          guest.page,
+          href.page(team, 'overview'),
+          teamSecret
+        );
       });
 
       await test.step('stranger gets the same 404 for every space and an empty list', async () => {
@@ -266,6 +320,50 @@ test.describe('Wiki space permissions', () => {
         expect(revoke.status()).toBe(204);
         expect((await get(guest, api.page(vault, 'overview'))).status()).toBe(
           404
+        );
+        await expectDashboardNotFound(
+          guest.page,
+          href.page(vault, 'overview'),
+          vaultSecret
+        );
+      });
+
+      await test.step('manager restricts a space via the Share dialog and revokes member access', async () => {
+        const page = manager.page;
+        await page.goto(href.page(team, 'overview'), {
+          waitUntil: 'domcontentloaded',
+        });
+        await expect(
+          page.getByRole('heading', { level: 1, name: 'Overview', exact: true })
+        ).toBeVisible({ timeout: 60_000 });
+        await page.getByRole('button', { name: 'Share', exact: true }).click();
+        const dialog = page.getByRole('dialog', {
+          name: `Share Space ${team}`,
+        });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('radio', { name: /Specific members/ }).click();
+        const updated = page.waitForResponse(
+          (response) =>
+            response.request().method() === 'PATCH' &&
+            new URL(response.url()).pathname ===
+              `/api/v1/workspaces/${workspace!.workspaceId}/wiki/spaces/${team}`
+        );
+        await dialog
+          .getByRole('button', { name: 'Save access', exact: true })
+          .click();
+        const response = await updated;
+        expect(response.status(), await response.text()).toBe(200);
+        await expect(
+          page.getByText('Access updated', { exact: true })
+        ).toBeVisible();
+
+        expect((await get(member, api.page(team, 'overview'))).status()).toBe(
+          404
+        );
+        await expectDashboardNotFound(
+          member.page,
+          href.page(team, 'overview'),
+          teamSecret
         );
       });
     } finally {

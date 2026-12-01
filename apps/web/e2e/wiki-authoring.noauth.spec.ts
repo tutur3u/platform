@@ -140,6 +140,27 @@ test.describe('Wiki authoring', () => {
           'Rotate the signing key before the rollout.'
         );
         await expect(callout).not.toContainText('[!WARNING]');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(page.getByText(/Revision 1$/)).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(
+          body.locator('[data-streamdown="code-block"][data-language="bash"]')
+        ).toContainText('bun run deploy --dry-run');
+        await expect(
+          body
+            .locator('.katex annotation[encoding="application/x-tex"]')
+            .first()
+        ).toHaveText('E = mc^2');
+        await expect(body.locator('[data-callout="warning"]')).toContainText(
+          'Rotate the signing key before the rollout.'
+        );
+        await expect(
+          body.locator(
+            '[data-streamdown="mermaid-block"] [data-streamdown="mermaid"] [role="img"] svg'
+          )
+        ).toBeVisible({ timeout: 30_000 });
       });
 
       await test.step('page appears in the space page tree', async () => {
@@ -188,6 +209,19 @@ test.describe('Wiki authoring', () => {
         await expect(renderedBody(page).locator('[data-callout]')).toHaveCount(
           0
         );
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(page.getByText(/Revision 2$/)).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(
+          renderedBody(page).getByText('Ship behind the canary flag', {
+            exact: false,
+          })
+        ).toBeVisible();
+        await expect(renderedBody(page).locator('[data-callout]')).toHaveCount(
+          0
+        );
       });
 
       await test.step('restore revision 1 from history', async () => {
@@ -209,6 +243,16 @@ test.describe('Wiki authoring', () => {
         await expect(
           page.getByRole('button', { name: 'Restore', exact: true })
         ).toHaveCount(0);
+        await expect(page.getByText(/\d+ lines? added/)).toBeVisible();
+        await expect(page.getByText(/\d+ lines? removed/)).toBeVisible();
+        await expect(
+          page.getByText(
+            'Ship behind the canary flag and watch error rates for ten minutes.'
+          )
+        ).toBeVisible();
+        await expect(
+          page.getByText('> Rotate the signing key before the rollout.')
+        ).toBeVisible();
 
         await revisions.getByRole('button', { name: /Revision 1/ }).click();
         await expect(
@@ -217,6 +261,10 @@ test.describe('Wiki authoring', () => {
             name: 'Changes in revision 1',
             exact: true,
           })
+        ).toBeVisible();
+        await expect(page.getByText('0 lines removed')).toBeVisible();
+        await expect(
+          page.getByText('> Rotate the signing key before the rollout.')
         ).toBeVisible();
         await page
           .getByRole('button', { name: 'Restore', exact: true })
@@ -254,6 +302,19 @@ test.describe('Wiki authoring', () => {
         await expect(
           renderedBody(page).locator('[data-callout="warning"]')
         ).toContainText('Rotate the signing key before the rollout.');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(page.getByText(/Revision 3$/)).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(
+          renderedBody(page).locator('[data-callout="warning"]')
+        ).toContainText('Rotate the signing key before the rollout.');
+        await expect(
+          renderedBody(page).locator(
+            '[data-streamdown="code-block"][data-language="bash"]'
+          )
+        ).toContainText('bun run deploy --dry-run');
       });
 
       await test.step('history records the restore as a new revision', async () => {

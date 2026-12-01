@@ -14,6 +14,7 @@ import {
 import {
   createPageFromSpace,
   createSpaceFromHome,
+  editPageFromReader,
   markdownSource,
   renderedBody,
 } from './helpers/wiki-ui';
@@ -137,8 +138,18 @@ test.describe('Wiki links and search', () => {
           href.page(slug, 'release-notes')
         );
 
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(
+          page
+            .getByRole('region', { name: 'Linked from' })
+            .getByRole('link', { name: 'Release notes', exact: true })
+        ).toHaveAttribute('href', href.page(slug, 'release-notes'));
+
         // The linking page itself has no backlinks, so the panel is absent.
-        await source.click();
+        await page
+          .getByRole('region', { name: 'Linked from' })
+          .getByRole('link', { name: 'Release notes', exact: true })
+          .click();
         await expect(
           page.getByRole('heading', {
             level: 1,
@@ -203,6 +214,38 @@ test.describe('Wiki links and search', () => {
             .getByRole('status')
             .getByText(`No results for "missing${runId}"`, { exact: true })
         ).toBeVisible();
+      });
+
+      await test.step('removing a wikilink clears the target backlink', async () => {
+        await page.goto(href.page(slug, 'release-notes'), {
+          waitUntil: 'domcontentloaded',
+        });
+        await expect(
+          page.getByRole('heading', {
+            level: 1,
+            name: 'Release notes',
+            exact: true,
+          })
+        ).toBeVisible({ timeout: 60_000 });
+        await editPageFromReader(page, workspaceId, slug, {
+          body: `Tracking ${marker} for this release.\n\nNo cross-links remain.\n`,
+          message: 'Remove deploy checklist wikilink',
+          path: 'release-notes',
+        });
+
+        await page.goto(href.page(slug, 'deploy-checklist'), {
+          waitUntil: 'domcontentloaded',
+        });
+        await expect(
+          page.getByRole('heading', {
+            level: 1,
+            name: 'Deploy checklist',
+            exact: true,
+          })
+        ).toBeVisible({ timeout: 60_000 });
+        await expect(
+          page.getByRole('region', { name: 'Linked from' })
+        ).toHaveCount(0);
       });
     } finally {
       await cleanupWikiFixtures(request, { actors: [editor], workspace });
