@@ -68,6 +68,26 @@ const summarySchema = z.strictObject({
   summary: z.string().trim().min(1).max(1000),
 });
 
+function parseGeneratedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Fall through to fenced or embedded JSON extraction.
+  }
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/iu)?.[1];
+  if (fenced) {
+    try {
+      return JSON.parse(fenced);
+    } catch {
+      // Fall through to brace extraction.
+    }
+  }
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) return JSON.parse(text.slice(start, end + 1));
+  throw new SyntaxError('No JSON object found in generated output');
+}
+
 export async function generatePollJson<T>(
   access: SignedInMeetCallAccess,
   prompt: string,
@@ -82,10 +102,18 @@ export async function generatePollJson<T>(
     const env = z
       .object({
         MEET_AI_DISABLED: z.enum(['false', '0']),
-        GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
+        GOOGLE_GENERATIVE_AI_API_KEY: z
+          .string()
+          .optional()
+          .transform((value) =>
+            value && value.trim().length > 0 ? value : undefined
+          ),
       })
       .safeParse(cloudflare.env);
-    if (!env.success) return null;
+    if (!env.success) {
+      console.warn('[meet-polls] generatePollJson skipped: env_invalid');
+      return null;
+    }
     const userId = access.user.id;
     const authority = await readMiraDemoAuthority({
       accountId: userId,
@@ -95,7 +123,10 @@ export async function generatePollJson<T>(
       admitted: true,
       disabledBinding: env.data.MEET_AI_DISABLED,
     });
-    if (!authority.allowed) return null;
+    if (!authority.allowed) {
+      console.warn('[meet-polls] generatePollJson skipped: authority_denied');
+      return null;
+    }
     const consent = await requirePrivateMiraChoice(access, {
       initialize: true,
     });
@@ -118,10 +149,21 @@ export async function generatePollJson<T>(
     );
     await checkConsent();
     const text = answer.text.trim();
-    if (text.length > limits.maxChars) return null;
-    const json = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu)?.[1] ?? text;
-    const parsed = schema.safeParse(JSON.parse(json));
-    return parsed.success ? { data: parsed.data, notices } : null;
+    if (text.length > limits.maxChars) {
+      console.warn('[meet-polls] generatePollJson rejected: output_too_long');
+      return null;
+    }
+    const parsed = schema.safeParse(parseGeneratedJson(text));
+    if (!parsed.success) {
+      console.warn('[meet-polls] generatePollJson rejected: schema_invalid', {
+        issues: parsed.error.issues.slice(0, 5).map((issue) => ({
+          path: issue.path.join('.'),
+          code: issue.code,
+        })),
+      });
+      return null;
+    }
+    return { data: parsed.data, notices };
   } catch (error) {
     if (
       error instanceof MeetCallAccessError &&
@@ -129,6 +171,11 @@ export async function generatePollJson<T>(
       canDescribeMeetAiRefusal(error.code)
     )
       throw error;
+    console.warn('[meet-polls] generatePollJson failed', {
+      name: error instanceof Error ? error.name : 'unknown',
+      status: error instanceof MeetCallAccessError ? error.status : undefined,
+      code: error instanceof MeetCallAccessError ? error.code : undefined,
+    });
     return null;
   }
 }

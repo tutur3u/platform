@@ -208,6 +208,8 @@ export function ChatPanel({
   const [draft, setDraft] = useState(''),
     [files, setFiles] = useState<File[]>([]),
     [busy, setBusy] = useState(false),
+    nextSubmit = useRef(0),
+    activeSubmit = useRef<number | null>(null),
     currentAssistantScope = useRef<AssistantScope | null>(null),
     mounted = useRef(true);
   const roomAsk = useRoomMiraAsk({
@@ -220,7 +222,7 @@ export function ChatPanel({
   const assistantScope = useAssistantWorkspaceSelection(
     assistantWorkspace,
     accountId,
-    hasMeetAssistantMention(draft) || thinking
+    hasMeetAssistantMention(draft) || thinking || roomAsk.hasPendingAsk
   );
   currentAssistantScope.current = assistantScope;
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -257,6 +259,8 @@ export function ChatPanel({
   const uploaded = useRef(new Map<File, { id: string }>());
   useEffect(() => {
     mounted.current = true;
+    activeSubmit.current = null;
+    setBusy(false);
     const receipts = uploaded.current;
     return () => {
       mounted.current = false;
@@ -264,7 +268,7 @@ export function ChatPanel({
         void discardMeetChatFile(meetingId, receipt.id).catch(() => undefined);
       receipts.clear();
     };
-  }, [meetingId]);
+  }, [meetingId, selfUserId]);
   const bottom = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
   const miraTyping = thinking || !!mira?.typing;
@@ -284,6 +288,8 @@ export function ChatPanel({
     )
       return;
     const requestedScope = assistantScope;
+    const token = ++nextSubmit.current;
+    activeSubmit.current = token;
     setBusy(true);
     try {
       const attachments = [];
@@ -291,7 +297,7 @@ export function ChatPanel({
         const receipt =
           uploaded.current.get(file) ??
           (await uploadMeetChatFile(meetingId, file));
-        if (!mounted.current) {
+        if (!mounted.current || activeSubmit.current !== token) {
           void discardMeetChatFile(meetingId, receipt.id).catch(
             () => undefined
           );
@@ -305,6 +311,7 @@ export function ChatPanel({
         body,
         attachments.map((a) => a.id)
       );
+      if (activeSubmit.current !== token) return;
       uploaded.current.clear();
       setDraft('');
       setFiles([]);
@@ -315,9 +322,12 @@ export function ChatPanel({
           scope: requestedScope,
         });
     } catch {
-      toast.error(t('chat_send_failed'));
+      if (activeSubmit.current === token) toast.error(t('chat_send_failed'));
     } finally {
-      setBusy(false);
+      if (activeSubmit.current === token) {
+        activeSubmit.current = null;
+        setBusy(false);
+      }
     }
   };
   return (
@@ -467,6 +477,7 @@ export function ChatPanel({
             notice={roomAsk.notice}
             meetingId={meetingId}
             onRetry={roomAsk.retry}
+            onFixed={roomAsk.retryAfterEnable}
             wsId={wsId}
             onOpenPrivateMira={onOpenPrivateMira}
           />

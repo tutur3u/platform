@@ -43,6 +43,7 @@ export function ChatAssistantNotice({
   wsId,
   onOpenPrivateMira,
   onRetry,
+  onFixed,
 }: {
   notice: AssistantFailureNotice;
   meetingId?: string;
@@ -50,6 +51,8 @@ export function ChatAssistantNotice({
   onOpenPrivateMira?: () => void;
   /** Repeats the ask for the same chat message, which keys the request. */
   onRetry?: () => void;
+  /** Runs once when Mira is enabled in place after a workspace or consent refusal. */
+  onFixed?: () => void;
 }) {
   const t = useTranslations('meet.call');
   if (typeof notice === 'object')
@@ -60,6 +63,7 @@ export function ChatAssistantNotice({
           meetingId={meetingId}
           wsId={wsId}
           onRetry={onRetry && (() => onRetry())}
+          onFixed={onFixed}
         />
       </div>
     );

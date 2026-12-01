@@ -21,6 +21,8 @@ export type MeetAiRefusalStateProps = RefusalHandlers & {
   retrying?: boolean;
   /** `freshRequestId`: the server marked a new request id as safe. */
   onRetry?: (options: { freshRequestId: boolean }) => void;
+  /** Repeats the refused request once Mira is turned on in place. */
+  onFixed?: () => void;
 };
 
 const variants = {
@@ -51,6 +53,7 @@ export function MeetAiRefusalState({
   cooldownDeadline,
   retrying,
   onRetry,
+  onFixed,
   ...handlers
 }: MeetAiRefusalStateProps) {
   const t = useTranslations('meet.ai_refusal');
@@ -73,12 +76,18 @@ export function MeetAiRefusalState({
   const { key, action } = refusalPresentation(refusal, {
     canSwitchSource: !!handlers.onSwitchSource,
   });
+  const resolvedOnFixed =
+    onFixed ?? (onRetry ? () => onRetry({ freshRequestId: true }) : undefined);
   return (
     <Alert variant={variant} data-refusal={code}>
       <Icon aria-hidden className="size-4" />
       <AlertDescription>
         {ownerUnknown ? (
-          <MiraWorkspaceOff wsId={wsId} />
+          <MiraWorkspaceOff
+            wsId={wsId}
+            meetingId={meetingId}
+            onFixed={resolvedOnFixed}
+          />
         ) : (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p className="min-w-0 flex-1">{t(key)}</p>
@@ -105,9 +114,7 @@ export function MeetAiRefusalState({
                 refusal={refusal}
                 meetingId={meetingId}
                 handlers={handlers}
-                onFixed={
-                  onRetry ? () => onRetry({ freshRequestId: true }) : undefined
-                }
+                onFixed={resolvedOnFixed}
               />
             ) : null}
           </div>

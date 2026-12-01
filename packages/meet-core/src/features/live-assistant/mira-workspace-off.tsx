@@ -26,9 +26,13 @@ const messages = {
  */
 export function MiraWorkspaceOff({
   wsId,
+  meetingId,
+  onFixed,
   className,
 }: {
   wsId?: string;
+  meetingId?: string;
+  onFixed?: () => void;
   className?: string;
 }) {
   const t = useTranslations('meet.mira_adults');
@@ -48,7 +52,13 @@ export function MiraWorkspaceOff({
               className="min-h-11"
               data-testid="meet-mira-quick-fix"
               data-fix="accept"
-              onClick={() => openEnable({ reason: 'workspace' })}
+              onClick={() =>
+                openEnable({
+                  ...(meetingId ? { meetingId } : {}),
+                  reason: 'workspace',
+                  ...(onFixed ? { onEnabled: async () => onFixed() } : {}),
+                })
+              }
             >
               <Sparkles aria-hidden className="size-4" />
               {t('allow')}
