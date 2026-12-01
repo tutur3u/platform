@@ -46,14 +46,19 @@ export function isUpskiiQaEmail(email: unknown): email is string {
   return typeof email === 'string' && UPSKII_QA_EMAIL_PATTERN.test(email);
 }
 
-export function formatQaMarker(runLabel: string, title: string): string {
+export function assertQaRunLabel(runLabel: string): void {
   if (!UPSKII_RUN_LABEL_PATTERN.test(runLabel)) {
     throw new CliError({
       code: 'INVALID_RUN_LABEL',
       exitCode: CLI_EXIT.usage,
-      message: `Invalid run label "${runLabel}". Expected lowercase alphanumeric/hyphen label of 4-31 chars.`,
+      message:
+        'Flag "--run" must be 4–31 lowercase letters, digits, or hyphens, starting with a letter or digit.',
     });
   }
+}
+
+export function formatQaMarker(runLabel: string, title: string): string {
+  assertQaRunLabel(runLabel);
   return `${UPSKII_QA_MARKER_PREFIX}${runLabel}] ${title}`.slice(0, 120);
 }
 

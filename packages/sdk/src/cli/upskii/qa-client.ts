@@ -7,12 +7,12 @@ import {
   type UpskiiOrigins,
 } from '../cli-env';
 import {
+  assertQaRunLabel,
   assertSafeResponseText,
   buildTraceHeaders,
   buildUpskiiUrl,
   isUpskiiQaEmail,
   type PlaywrightStorageState,
-  UPSKII_RUN_LABEL_PATTERN,
   upskiiCookieToStorageState,
   upskiiFetchJson,
 } from './http';
@@ -177,18 +177,12 @@ export function createUpskiiQaClient(options: CreateUpskiiQaClientOptions) {
       runLabel: string;
       ttlSeconds: number;
     }): Promise<UpskiiQaIdentity> {
-      if (!UPSKII_RUN_LABEL_PATTERN.test(input.runLabel)) {
-        throw new CliError({
-          code: 'INVALID_RUN_LABEL',
-          exitCode: CLI_EXIT.usage,
-          message: `Invalid run label "${input.runLabel}". Expected /^[a-z0-9][a-z0-9-]{3,30}$/.`,
-        });
-      }
+      assertQaRunLabel(input.runLabel);
       if (!qaRoleSchema.safeParse(input.role).success) {
         throw new CliError({
           code: 'INVALID_QA_ROLE',
           exitCode: CLI_EXIT.usage,
-          message: `Invalid QA role "${String(input.role)}". Expected teacher, student, or outsider.`,
+          message: 'Flag "--role" must be teacher, student, or outsider.',
         });
       }
       if (
@@ -231,13 +225,7 @@ export function createUpskiiQaClient(options: CreateUpskiiQaClientOptions) {
     ): Promise<UpskiiQaListPage> {
       const query = new URLSearchParams();
       if (filter.runLabel) {
-        if (!UPSKII_RUN_LABEL_PATTERN.test(filter.runLabel)) {
-          throw new CliError({
-            code: 'INVALID_RUN_LABEL',
-            exitCode: CLI_EXIT.usage,
-            message: `Invalid run label "${filter.runLabel}".`,
-          });
-        }
+        assertQaRunLabel(filter.runLabel);
         query.set('runLabel', filter.runLabel);
       }
       if (filter.state) {

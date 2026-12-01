@@ -18,6 +18,7 @@ import {
 import type { CliEnv, UpskiiOrigins } from '../cli-env';
 import {
   assertNoUntrustedPathSymlinks,
+  assertQaRunLabel,
   assertSafeResponseText,
   assertVerifiedDirectory,
   captureVerifiedDirectory,
@@ -95,7 +96,7 @@ export function parseQaArgs(args: string[]): {
       else
         fail(
           'INVALID_FLAG_VALUE',
-          `Flag "--${key}" does not accept value "${inlineValue}".`
+          `Flag "--${key}" accepts no value, or an inline value of true or false.`
         );
       continue;
     }
@@ -214,21 +215,16 @@ export function upskiiQaHelp(): string {
 
 export function parseQaTtlSeconds(value?: string): number {
   if (value === undefined || value.trim() === '') return 7200;
+  const invalidTtl =
+    'Flag "--ttl" must be a duration between 60s and 7200s, such as 15m, 2h, or 300s.';
   const match = /^(\d+)(s|m|h)?$/u.exec(value.trim().toLowerCase());
-  if (!match?.[1])
-    fail(
-      'INVALID_TTL',
-      `Invalid --ttl "${value}". Use 60s..7200s (e.g. 15m, 2h, 300s).`
-    );
+  if (!match?.[1]) fail('INVALID_TTL', invalidTtl);
   const unit = match[2] ?? 's';
   const seconds =
     Number.parseInt(match[1], 10) *
     (unit === 'h' ? 3600 : unit === 'm' ? 60 : 1);
   if (!Number.isInteger(seconds) || seconds < 60 || seconds > 7200) {
-    fail(
-      'INVALID_TTL',
-      `Invalid --ttl "${value}". Must be between 60s and 7200s.`
-    );
+    fail('INVALID_TTL', invalidTtl);
   }
   return seconds;
 }
@@ -588,8 +584,7 @@ export async function handleSweep(
   flags: Record<string, FlagValue>
 ): Promise<void> {
   const runLabel = getFlag(flags, 'run')?.trim();
-  if (runLabel && !UPSKII_RUN_LABEL_PATTERN.test(runLabel))
-    fail('INVALID_RUN_LABEL', `Invalid --run "${runLabel}".`);
+  if (runLabel) assertQaRunLabel(runLabel);
   const expired = flags.expired === true;
   const apply = flags.yes === true;
   if (flags['dry-run'] === true && apply)

@@ -15,11 +15,11 @@ import {
   type UpskiiOrigins,
 } from '../cli-env';
 import {
+  assertQaRunLabel,
   assertSafeParsedValue,
   assertVerifiedDirectory,
   ensurePrivateDir,
   readPrivateJsonFile,
-  UPSKII_RUN_LABEL_PATTERN,
   type VerifiedDirectory,
   writePrivateFile,
 } from './http';
@@ -154,12 +154,7 @@ function requireFlag(flags: Record<string, FlagValue>, name: string): string {
 
 function requireRunLabel(flags: Record<string, FlagValue>): string {
   const runLabel = requireFlag(flags, 'run');
-  if (!UPSKII_RUN_LABEL_PATTERN.test(runLabel)) {
-    fail(
-      'INVALID_RUN_LABEL',
-      `Invalid --run "${runLabel}". Expected /^[a-z0-9][a-z0-9-]{3,30}$/.`
-    );
-  }
+  assertQaRunLabel(runLabel);
   return runLabel;
 }
 
@@ -167,7 +162,7 @@ function parseRoleFlag(value: string): UpskiiQaRole {
   if (!(UPSKII_QA_ROLES as readonly string[]).includes(value)) {
     fail(
       'INVALID_QA_ROLE',
-      `Invalid --role "${value}". Expected teacher, student, or outsider.`
+      'Flag "--role" must be teacher, student, or outsider.'
     );
   }
   return value as UpskiiQaRole;
@@ -181,7 +176,7 @@ function parsePurgeMode(
   if (!(UPSKII_QA_PURGE_MODES as readonly string[]).includes(mode)) {
     fail(
       'INVALID_PURGE_MODE',
-      `Invalid --mode "${mode}". Expected dry-run, apply, or verify.`
+      'Flag "--mode" must be dry-run, apply, or verify.'
     );
   }
   return mode as UpskiiQaPurgeMode;
@@ -317,12 +312,10 @@ async function handleUsersSubcommand(
 
   if (action === 'list') {
     const runLabel = getFlag(flags, 'run')?.trim();
+    if (runLabel) assertQaRunLabel(runLabel);
     const stateRaw = getFlag(flags, 'state')?.trim();
     if (stateRaw && stateRaw !== 'active' && stateRaw !== 'expired') {
-      fail(
-        'INVALID_STATE_FILTER',
-        `Invalid --state "${stateRaw}". Expected active or expired.`
-      );
+      fail('INVALID_STATE_FILTER', 'Flag "--state" must be active or expired.');
     }
     const page = await (
       await ctx.getClient()
@@ -552,7 +545,7 @@ export async function runUpskiiQaCommand(
     if (format !== 'storage-state' && format !== 'cookie')
       fail(
         'INVALID_SESSION_FORMAT',
-        `Invalid --format "${format}". Expected storage-state or cookie.`
+        'Flag "--format" must be storage-state or cookie.'
       );
     const parsedCreds = credentialsFileSchema.safeParse(
       await readPrivateJsonFile(credentialsPath, 'credentials')

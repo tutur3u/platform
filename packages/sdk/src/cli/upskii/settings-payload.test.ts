@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCredentialStore } from '../credential-store';
 import { runUpskiiCommand } from './index';
-import { parseSettingsPayload } from './settings-payload';
+import { looksLikeSecret, parseSettingsPayload } from './settings-payload';
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -17,6 +18,37 @@ async function makeTempDir() {
   const dir = await mkdtemp(join(tmpdir(), 'ttr-upskii-settings-'));
   tempDirs.push(dir);
   return dir;
+}
+
+function dummyBytes(label: string, index: number, length: number) {
+  return createHash('sha256')
+    .update(`settings-screening-fixture:${label}:${index}`)
+    .digest()
+    .subarray(0, length);
+}
+
+function encodeBase32(bytes: Buffer) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let output = '';
+  let buffered = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    buffered = (buffered << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      output += alphabet[(buffered >>> bits) & 31];
+    }
+  }
+  if (bits > 0) output += alphabet[(buffered << (5 - bits)) & 31];
+  return output;
+}
+
+function percentEncode(value: string) {
+  return Array.from(
+    value,
+    (char) => `%${char.charCodeAt(0).toString(16)}`
+  ).join('');
 }
 
 describe('parseSettingsPayload', () => {
@@ -148,6 +180,50 @@ describe('parseSettingsPayload', () => {
     }
   );
 
+  const generatedShapes = [
+    ['Base32 80-bit', 10, 'base32'],
+    ['Base32 104-bit', 13, 'base32'],
+    ['Base32 160-bit', 20, 'base32'],
+    ['Base64url 128-bit', 16, 'base64url'],
+    ['Base64url 160-bit', 20, 'base64url'],
+    ['hex 128-bit', 16, 'hex'],
+    ['hex 256-bit', 32, 'hex'],
+  ] as const;
+
+  it.each(generatedShapes)(
+    'refuses all 4096 generated %s values',
+    (label, length, encoding) => {
+      let accepted = 0;
+      for (let index = 0; index < 4096; index += 1) {
+        const bytes = dummyBytes(label, index, length);
+        const value =
+          encoding === 'base32'
+            ? encodeBase32(bytes)
+            : bytes.toString(encoding);
+        if (!looksLikeSecret(value)) accepted += 1;
+      }
+      expect(accepted).toBe(0);
+    }
+  );
+
+  it('refuses a canonical 128-bit Base64url value with lowercase slug syntax', () => {
+    const generated = dummyBytes('lowercase-url', 0, 16)
+      .toString('base64url')
+      .toLowerCase()
+      .replace(/[-_]/gu, 'a');
+    const value = `7${generated.slice(1, 8)}-8${generated.slice(10, 21)}g`;
+    const bytes = Buffer.from(value, 'base64url');
+    expect(bytes).toHaveLength(16);
+    expect(bytes.toString('base64url')).toBe(value);
+    expect(() =>
+      parseSettingsPayload(
+        { section: 'teaching', subjects: [value] },
+        'payload',
+        'profile'
+      )
+    ).toThrow(/looks like a credential/u);
+  });
+
   it('refuses a credential-shaped key name and never echoes it', () => {
     const key = 'ghp_' + 'A'.repeat(36);
     expect(() =>
@@ -221,7 +297,7 @@ describe('parseSettingsPayload', () => {
       'project-status-meeting',
       'project_status_meeting',
       'institutionalizations',
-      'INSTITUTIONALIZATIONS',
+      'WORKSHOP MATERIALS',
       'psychopharmacological',
       'lesson-plan-week-12-unit-3-fractions-and-decimals',
       'introduction-to-quadratic-equations-2024',
@@ -229,6 +305,7 @@ describe('parseSettingsPayload', () => {
       'Teaching physics-and-chemistry-for-grade-ten-students-in-hanoi',
       'Visit https://example.com/teachers/some-long-path-name-with-words',
       'Visit https://example.com/teachers/@teacher',
+      'Read [the lesson](https://example.com/guides/project-status-meeting?topic=linear-equations#sample-exercises).',
       '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f',
     ])
       expect(
@@ -301,6 +378,39 @@ describe('ttr external upskii settings update refuses credentials before apply',
     expect(result.stderr).toBe('');
     expect(result.requests).toBe(1);
   });
+
+  const linkValue = dummyBytes('url', 0, 20).toString('base64url');
+  const encodedLinkValue = percentEncode(linkValue);
+  const linkOrigin = 'https://example.test';
+
+  it.each([
+    ['query', `${linkOrigin}/lessons?ref=${linkValue}`],
+    [
+      'repeated query',
+      `${linkOrigin}/lessons?ref=ordinary&ref=${encodedLinkValue}`,
+    ],
+    ['path', `${linkOrigin}/lessons/${encodedLinkValue}/intro`],
+    ['fragment', `${linkOrigin}/lessons#${encodedLinkValue}`],
+    [
+      'fragment assignment',
+      `${linkOrigin}/lessons#section=${encodedLinkValue}`,
+    ],
+  ])(
+    'refuses a credential in a URL %s before any request',
+    async (_component, url) => {
+      const result = await execSettings([
+        '--section',
+        'profile',
+        '--json-payload',
+        JSON.stringify({ section: 'about', bio: `Read [the lesson](${url}).` }),
+      ]);
+      expect(result.requests).toBe(0);
+      expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');
+      expect(result.stderr.includes(linkValue)).toBe(false);
+      expect(result.stderr.includes(encodedLinkValue)).toBe(false);
+      expect(result.stdout).toBe('');
+    }
+  );
 
   it('uses fixed stderr for an invalid section', async () => {
     const value = 'private-section-argument';
