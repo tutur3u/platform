@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { verifyWorkspaceSecretsOutput } from './verify-workspace-secrets-output.mjs';
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../..'
+);
 
 function productionWorker() {
   return {
@@ -57,5 +65,34 @@ test('refuses public routes, invocation logging and shared database roles', () =
     const config = productionWorker();
     change(config.worker);
     assert.throws(() => verifyWorkspaceSecretsOutput(config, false));
+  }
+});
+
+test('workspace-secrets turbo.json forwards all Worker build and type-check env vars', () => {
+  const turboConfig = JSON.parse(
+    fs.readFileSync(
+      path.join(REPO_ROOT, 'apps/workspace-secrets/turbo.json'),
+      'utf8'
+    )
+  );
+  const required = [
+    '$TURBO_EXTENDS$',
+    'ADMIN_AI_PROVIDERS_ENABLED',
+    'AI_BYOK_ALLOWLIST_EXPIRES_AT',
+    'AI_BYOK_ENABLED',
+    'AI_BYOK_WORKSPACE_ALLOWLIST',
+    'PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID',
+    'PLATFORM_PROVIDER_RUNTIME_HYPERDRIVE_ID',
+    'PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID',
+    'TUTURUUU_DEPLOY_ENV',
+  ];
+  for (const task of ['build', 'type-check']) {
+    const envList = turboConfig.tasks?.[task]?.env ?? [];
+    for (const key of required) {
+      assert.ok(
+        envList.includes(key),
+        `apps/workspace-secrets/turbo.json tasks.${task}.env missing ${key}`
+      );
+    }
   }
 });

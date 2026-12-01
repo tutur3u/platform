@@ -2,7 +2,31 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "build": {
+      "env": [
+        "$TURBO_EXTENDS$",
+        "ADMIN_AI_PROVIDERS_ENABLED",
+        "AI_BYOK_ALLOWLIST_EXPIRES_AT",
+        "AI_BYOK_ENABLED",
+        "AI_BYOK_WORKSPACE_ALLOWLIST",
+        "PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID",
+        "PLATFORM_PROVIDER_RUNTIME_HYPERDRIVE_ID",
+        "PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID",
+        "TUTURUUU_DEPLOY_ENV"
+      ]
+    },
     "type-check": {
+      "env": [
+        "$TURBO_EXTENDS$",
+        "ADMIN_AI_PROVIDERS_ENABLED",
+        "AI_BYOK_ALLOWLIST_EXPIRES_AT",
+        "AI_BYOK_ENABLED",
+        "AI_BYOK_WORKSPACE_ALLOWLIST",
+        "PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID",
+        "PLATFORM_PROVIDER_RUNTIME_HYPERDRIVE_ID",
+        "PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID",
+        "TUTURUUU_DEPLOY_ENV"
+      ],
       "inputs": ["$TURBO_EXTENDS$", ".dev.vars*", ".env*"],
       "outputs": ["$TURBO_EXTENDS$", ".cloudflare/types/**"]
     }
