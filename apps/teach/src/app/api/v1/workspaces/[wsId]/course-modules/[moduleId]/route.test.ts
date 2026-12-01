@@ -203,4 +203,31 @@ describe('workspace course module route', () => {
     expect(mocks.deleteQuery.eq).toHaveBeenCalledWith('id', MODULE_ID);
     expect(mocks.deleteQuery.eq).toHaveBeenCalledWith('group_id', GROUP_ID);
   });
+
+  it('denies deleting a module or moving it to another group without manage_courses', async () => {
+    mocks.containsPermission.mockImplementation(
+      (permission: string) => permission === 'manage_users'
+    );
+    const { DELETE, PUT } = await import('./route');
+
+    const deleteResponse = await DELETE(createDeleteRequest(), createParams());
+    expect(deleteResponse.status).toBe(403);
+    expect(mocks.deleteModule).not.toHaveBeenCalled();
+
+    const moveResponse = await PUT(
+      new NextRequest(
+        `http://localhost/api/v1/workspaces/${WORKSPACE_ID}/course-modules/${MODULE_ID}`,
+        {
+          body: JSON.stringify({
+            group_id: '55555555-5555-4555-8555-555555555555',
+            module_group_id: '66666666-6666-4666-8666-666666666666',
+          }),
+          method: 'PUT',
+        }
+      ),
+      createParams()
+    );
+    expect(moveResponse.status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
 });

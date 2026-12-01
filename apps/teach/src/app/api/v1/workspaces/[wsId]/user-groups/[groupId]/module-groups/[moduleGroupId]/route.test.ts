@@ -6,6 +6,7 @@ const MODULE_GROUP_ID = '33333333-3333-4333-8333-333333333333';
 
 const mocks = vi.hoisted(() => {
   const normalizeWorkspaceId = vi.fn();
+  const containsPermission = vi.fn((_permission: string) => true);
   const existingMaybeSingle = vi.fn();
   const groupMaybeSingle = vi.fn();
   const updateEq = vi.fn();
@@ -52,6 +53,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     adminSupabase,
+    containsPermission,
     deleteEq,
     deleteMaybeSingle,
     existingMaybeSingle,
@@ -86,7 +88,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', async (importOriginal) => {
     await importOriginal<typeof import('@tuturuuu/utils/workspace-helper')>();
   return {
     ...actual,
-    getPermissions: vi.fn(async () => ({ containsPermission: () => true })),
+    getPermissions: vi.fn(async () => ({
+      containsPermission: mocks.containsPermission,
+    })),
     normalizeWorkspaceId: (
       ...args: Parameters<typeof mocks.normalizeWorkspaceId>
     ) => mocks.normalizeWorkspaceId(...args),
@@ -102,6 +106,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 describe('module group item route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.containsPermission.mockReturnValue(true);
     mocks.normalizeWorkspaceId.mockResolvedValue(
       '00000000-0000-0000-0000-000000000001'
     );
@@ -219,5 +224,29 @@ describe('module group item route', () => {
     );
 
     expect(response.status).toBe(404);
+  });
+
+  it('denies deleting a module group without manage_courses to prevent cascading module deletion', async () => {
+    mocks.containsPermission.mockImplementation(
+      (permission: string) => permission === 'manage_users'
+    );
+    const { DELETE } = await import('./route');
+
+    const response = await DELETE(
+      new NextRequest(
+        `http://localhost/api/v1/workspaces/ws-1/user-groups/${GROUP_ID}/module-groups/${MODULE_GROUP_ID}`,
+        { method: 'DELETE' }
+      ),
+      {
+        params: Promise.resolve({
+          wsId: 'ws-1',
+          groupId: GROUP_ID,
+          moduleGroupId: MODULE_GROUP_ID,
+        }),
+      }
+    );
+
+    expect(response.status).toBe(403);
+    expect(mocks.deleteEq).not.toHaveBeenCalled();
   });
 });

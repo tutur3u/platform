@@ -51,6 +51,32 @@ broad viewers, denied actors, workspace boundaries, filters and pagination, and
 member field permissions. `bootstrap.test.ts` covers the initial group list and
 filtered totals when a teacher has multiple assignments.
 
+## Group membership permissions
+
+Adding or removing `STUDENT` members in an ordinary Contacts group requires
+`update_user_groups` (or `manage_courses`). An ordinary Contacts group is one
+where `is_course_published` is `false` and the group has no rows in
+`workspace_course_modules` or `course_tests`.
+
+Assigning, demoting, or removing a `TEACHER` / group manager — or changing any
+membership in a published course or a group with `workspace_course_modules` or
+`course_tests` — requires the creator-granted `manage_courses` permission.
+Workspace `admin` does not imply `manage_courses`.
+
+This rule applies across Contacts group detail UI (`/{wsId}/users/groups/{groupId}`),
+the shared Contacts/Web group-member APIs
+(`/api/v1/workspaces/{wsId}/user-groups/{groupId}/members` and
+`.../members/{userId}`), the audited membership RPCs, and direct
+`public.workspace_user_groups_users` RLS policies. Unauthorized course or
+teacher roster writes return HTTP `403` with an explicit permission error rather
+than `500`. Teach course-member endpoints continue to require `manage_courses`.
+
+Regression coverage:
+`apps/database/supabase/tests/contacts-student-roster-permissions.sql`,
+`apps/database/supabase/tests/lms-course-publication-permissions.sql`,
+`packages/users-core/src/routes/user-groups/[groupId]/members/route.test.ts`, and
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/group-members.test.tsx`.
+
 ## Mobile report previews
 
 Open **More tools**, then **Sections**, then **Reports**. Select a report to
@@ -114,10 +140,15 @@ merge widget tests cover cancellation and stopping after an unconfirmed pair.
 ## Mobile group membership
 
 Open a group's **Group members** action to see its members and their roles.
-Members load in pages. People who can update user groups can remove a member.
-People with that permission and contact-directory access can search for a
-contact and add them as a student or teacher. Removing a group membership keeps
-the contact in the workspace directory.
+Members load in pages. People with `update_user_groups` can add or remove
+`STUDENT` members in ordinary unpublished Contacts groups that have no course
+modules or tests. Adding or removing `TEACHER` managers — or changing any
+membership in a published or LMS course group — requires `manage_courses`.
+The mobile UI currently gates the member sheet on `update_user_groups`, while
+the shared server API enforces `manage_courses` and returns HTTP `403` for
+unauthorized teacher or course-group mutations. Adding a member also requires
+contact-directory access. Removing a group membership keeps the contact in the
+workspace directory.
 
 The mobile group membership widget tests exercise adding and removing a member
 in light and dark appearance.

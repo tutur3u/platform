@@ -41,6 +41,36 @@ export const getCachedGroupRow = cache(
   }
 );
 
+export const getCachedGroupCourseManagedStatus = cache(
+  async (wsId: string, groupId: string): Promise<boolean> => {
+    const row = (await getCachedGroupRow(wsId, groupId)) as
+      | (UserGroup & { is_course_published?: boolean | null })
+      | null;
+    if (!row || row.is_course_published !== false) return true;
+
+    const sbAdmin = await createAdminClient({ noCookie: true });
+    const [moduleResult, testResult] = await Promise.all([
+      sbAdmin
+        .from('workspace_course_modules')
+        .select('id')
+        .eq('group_id', groupId)
+        .limit(1)
+        .maybeSingle(),
+      sbAdmin
+        .from('course_tests')
+        .select('id')
+        .eq('course_id', groupId)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (moduleResult.error) throw moduleResult.error;
+    if (testResult.error) throw testResult.error;
+
+    return Boolean(moduleResult.data || testResult.data);
+  }
+);
+
 export const getCachedGroupSchedule = cache(
   async (wsId: string, groupId: string): Promise<GroupScheduleData | null> => {
     const row = (await getCachedGroupRow(wsId, groupId)) as

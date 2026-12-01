@@ -29,7 +29,8 @@ async function validateModuleGroupRouteAccess(
   user: SupabaseUser,
   sessionSupabase: Parameters<
     typeof verifyWorkspaceMembershipType
-  >[0]['supabase']
+  >[0]['supabase'],
+  options?: { requireCourseManagement?: boolean }
 ) {
   const normalizedWsId = await normalizeWorkspaceId(wsId, sessionSupabase);
 
@@ -57,7 +58,10 @@ async function validateModuleGroupRouteAccess(
     user,
     wsId: normalizedWsId,
   });
-  if (!permissions?.containsPermission('manage_users')) {
+  const requiredPermission = options?.requireCourseManagement
+    ? 'manage_courses'
+    : 'manage_users';
+  if (!permissions?.containsPermission(requiredPermission)) {
     return NextResponse.json(
       { message: 'Insufficient permissions' },
       { status: 403 }
@@ -209,7 +213,8 @@ export const DELETE = withSessionAuth(
       groupId,
       context.user.id,
       context.user,
-      context.supabase
+      context.supabase,
+      { requireCourseManagement: true }
     );
     if (access instanceof NextResponse) return access;
 

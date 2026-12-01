@@ -63,7 +63,8 @@ async function validateWorkspaceModuleAccess(
   wsId: string,
   moduleId: string,
   userId: string,
-  sessionSupabase: TypedSupabaseClient
+  sessionSupabase: TypedSupabaseClient,
+  options?: { requireCourseManagement?: boolean }
 ) {
   const normalizedWsId = await normalizeWorkspaceId(wsId, sessionSupabase);
 
@@ -91,7 +92,10 @@ async function validateWorkspaceModuleAccess(
     user: { id: userId },
     wsId: normalizedWsId,
   });
-  if (!permissions?.containsPermission('manage_users')) {
+  const requiredPermission = options?.requireCourseManagement
+    ? 'manage_courses'
+    : 'manage_users';
+  if (!permissions?.containsPermission(requiredPermission)) {
     return NextResponse.json(
       { message: 'Insufficient permissions' },
       { status: 403 }
@@ -117,7 +121,7 @@ async function validateWorkspaceModuleAccess(
     return NextResponse.json({ message: 'Module not found' }, { status: 404 });
   }
 
-  return { module, normalizedWsId, sbAdmin };
+  return { module, normalizedWsId, permissions, sbAdmin };
 }
 
 export const PUT = withSessionAuth(
@@ -152,6 +156,18 @@ export const PUT = withSessionAuth(
 
     const targetGroupId = parsed.data.group_id ?? access.module.group_id;
     const isChangingGroup = targetGroupId !== access.module.group_id;
+    if (
+      isChangingGroup &&
+      !access.permissions.containsPermission('manage_courses')
+    ) {
+      return NextResponse.json(
+        {
+          message:
+            'Course management permission is required to move modules between groups',
+        },
+        { status: 403 }
+      );
+    }
     if (isChangingGroup && !parsed.data.module_group_id) {
       return NextResponse.json(
         {
@@ -295,7 +311,8 @@ export const DELETE = withSessionAuth(
       wsId,
       moduleId,
       context.user.id,
-      context.supabase
+      context.supabase,
+      { requireCourseManagement: true }
     );
     if (access instanceof NextResponse) return access;
 

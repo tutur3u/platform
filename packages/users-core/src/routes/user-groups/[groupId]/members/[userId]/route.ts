@@ -1,11 +1,11 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { NextResponse } from 'next/server';
-import { revalidateUserGroupCache } from '../../../../../lib/user-groups/revalidate';
-import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
+import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
+import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
-} from '../../../../../lib/user-groups/route-helpers';
+} from '@tuturuuu/users-core/lib/user-groups/route-helpers';
+import { NextResponse } from 'next/server';
 
 interface Params {
   params: Promise<{ groupId: string; userId: string; wsId: string }>;
@@ -19,7 +19,10 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!permissions) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
-  if (permissions.withoutPermission('manage_courses')) {
+  if (
+    permissions.withoutPermission('manage_courses') &&
+    permissions.withoutPermission('update_user_groups')
+  ) {
     return NextResponse.json(
       { message: 'Insufficient permissions to update user groups' },
       { status: 403 }
@@ -41,9 +44,31 @@ export async function DELETE(request: Request, { params }: Params) {
 
   if (error) {
     console.error('Error removing group member:', error);
+    if (error.code === '42501') {
+      const errorMessage = error.message ?? '';
+      if (errorMessage.includes('user_group_member_workspace_mismatch')) {
+        return NextResponse.json(
+          { message: 'Selected user does not belong to this workspace' },
+          { status: 403 }
+        );
+      }
+      if (errorMessage.includes('user_group_not_found')) {
+        return NextResponse.json(
+          { message: 'Workspace user group not found or inaccessible' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.json(
+        {
+          message:
+            'Course management permission is required to remove published or course group members and teachers',
+        },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       { message: 'Error removing group member' },
-      { status: error.code === '42501' ? 403 : 500 }
+      { status: 500 }
     );
   }
   if (!deletedMember) {

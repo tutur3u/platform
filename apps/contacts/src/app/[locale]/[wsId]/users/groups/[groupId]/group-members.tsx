@@ -39,7 +39,8 @@ interface GroupMembersProps {
   pageSize: number;
   canViewPersonalInfo: boolean;
   canViewPublicInfo: boolean;
-  canUpdateUserGroups: boolean;
+  canManageMembers: boolean;
+  canManageManagers: boolean;
   initialData?: { items: GroupMember[]; next?: number };
 }
 
@@ -49,7 +50,8 @@ export default function GroupMembers({
   pageSize,
   canViewPersonalInfo,
   canViewPublicInfo,
-  canUpdateUserGroups,
+  canManageMembers,
+  canManageManagers,
   initialData,
 }: GroupMembersProps) {
   const t = useTranslations();
@@ -223,13 +225,14 @@ export default function GroupMembers({
               </DropdownMenuCheckboxItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {canUpdateUserGroups && (
+          {(canManageMembers || canManageManagers) && (
             <GroupMemberActions
               wsId={wsId}
               groupId={groupId}
               memberIds={memberIds}
               managerIds={managerIds}
-              canUpdateUserGroups={canUpdateUserGroups}
+              canManageMembers={canManageMembers}
+              canManageManagers={canManageManagers}
             />
           )}
         </div>
@@ -253,7 +256,11 @@ export default function GroupMembers({
               person={person}
               wsId={wsId}
               canViewPersonalInfo={canViewPersonalInfo}
-              canUpdateUserGroups={canUpdateUserGroups}
+              canRemove={
+                person.role == null || person.role === 'STUDENT'
+                  ? canManageMembers
+                  : canManageManagers
+              }
               userStatusLabels={userStatusLabels}
               onRemove={setRemoveTarget}
             />

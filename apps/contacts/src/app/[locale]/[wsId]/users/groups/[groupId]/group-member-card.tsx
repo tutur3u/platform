@@ -47,7 +47,7 @@ interface GroupMemberCardProps {
   person: GroupMember;
   wsId: string;
   canViewPersonalInfo: boolean;
-  canUpdateUserGroups: boolean;
+  canRemove: boolean;
   userStatusLabels: ReturnType<typeof useUserStatusLabels>;
   onRemove: (person: GroupMember) => void;
 }
@@ -56,7 +56,7 @@ export function GroupMemberCard({
   person,
   wsId,
   canViewPersonalInfo,
-  canUpdateUserGroups,
+  canRemove,
   userStatusLabels,
   onRemove,
 }: GroupMemberCardProps) {
@@ -161,7 +161,7 @@ export function GroupMemberCard({
               </div>
             )}
           </div>
-          {canUpdateUserGroups && (
+          {canRemove && (
             <div className="absolute top-1/2 right-2 z-10 -translate-y-1/2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

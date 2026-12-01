@@ -38,6 +38,10 @@ on conflict (platform_user_id, ws_id) do nothing;
 insert into public.workspace_user_groups (id, ws_id, name, is_course_published) values
   (pg_temp.lms_publication_id(20), pg_temp.lms_publication_id(10), 'Existing draft', false),
   (pg_temp.lms_publication_id(29), pg_temp.lms_publication_id(10), 'Contacts draft', false);
+insert into public.workspace_course_module_groups (id, group_id, sort_key, title) values
+  (pg_temp.lms_publication_id(24), pg_temp.lms_publication_id(20), 1, 'Draft modules');
+insert into public.workspace_course_modules (id, group_id, module_group_id, sort_key, name) values
+  (pg_temp.lms_publication_id(25), pg_temp.lms_publication_id(20), pg_temp.lms_publication_id(24), 1, 'Draft lesson');
 
 insert into public.workspace_user_groups_users (group_id, user_id, role)
 values (pg_temp.lms_publication_id(20), pg_temp.lms_publication_id(13), 'STUDENT');

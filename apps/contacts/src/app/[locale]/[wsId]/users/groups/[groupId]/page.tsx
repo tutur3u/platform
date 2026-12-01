@@ -1,5 +1,8 @@
 import { Separator } from '@tuturuuu/ui/separator';
-import { getCachedGroupRow } from '@tuturuuu/users-core/lib/user-groups/server-cache';
+import {
+  getCachedGroupCourseManagedStatus,
+  getCachedGroupRow,
+} from '@tuturuuu/users-core/lib/user-groups/server-cache';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -51,6 +54,14 @@ export default async function UserGroupDetailsPage({
       const canViewPersonalInfo = containsPermission('view_users_private_info');
       const canViewPublicInfo = containsPermission('view_users_public_info');
       const canUpdateUserGroups = containsPermission('update_user_groups');
+      const canManageCourses = containsPermission('manage_courses');
+      const isCourseManagedGroup = await getCachedGroupCourseManagedStatus(
+        wsId,
+        groupId
+      );
+      const canManageGroupMembers =
+        canManageCourses || (canUpdateUserGroups && !isCourseManagedGroup);
+      const canManageGroupManagers = canManageCourses;
       const canViewAuditLogs =
         accessibleGroupIds === null &&
         containsPermission('manage_workspace_audit_logs');
@@ -77,6 +88,8 @@ export default async function UserGroupDetailsPage({
             canViewAllGroups={accessibleGroupIds === null}
             canViewPersonalInfo={canViewPersonalInfo}
             canViewPublicInfo={canViewPublicInfo}
+            canManageGroupMembers={canManageGroupMembers}
+            canManageGroupManagers={canManageGroupManagers}
             canUpdateUserGroups={canUpdateUserGroups}
             canViewAuditLogs={canViewAuditLogs}
             canViewUserGroupsPosts={canViewUserGroupsPosts}

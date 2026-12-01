@@ -26,6 +26,8 @@ describe('GroupOverview', () => {
         canViewAllGroups
         canViewPersonalInfo
         canViewPublicInfo
+        canManageGroupMembers
+        canManageGroupManagers
         canUpdateUserGroups
         canViewAuditLogs
         canViewUserGroupsPosts
@@ -49,6 +51,8 @@ describe('GroupOverview', () => {
         searchParams={Promise.resolve({})}
         canViewPersonalInfo
         canViewPublicInfo
+        canManageGroupMembers={false}
+        canManageGroupManagers={false}
         canUpdateUserGroups={false}
         canViewAuditLogs={false}
         canViewAllGroups={false}

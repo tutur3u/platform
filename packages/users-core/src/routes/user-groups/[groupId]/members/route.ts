@@ -100,8 +100,10 @@ export async function POST(req: Request, { params }: Params) {
   if (!permissions) {
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
-  const { withoutPermission } = permissions;
-  if (withoutPermission('manage_courses')) {
+  const canManageCourses = permissions.containsPermission('manage_courses');
+  const canUpdateUserGroups =
+    permissions.containsPermission('update_user_groups');
+  if (!canManageCourses && !canUpdateUserGroups) {
     return NextResponse.json(
       { message: 'Insufficient permissions to update user groups' },
       { status: 403 }
@@ -114,6 +116,16 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json(
       { message: 'Invalid request', errors: data.error.issues },
       { status: 400 }
+    );
+  }
+
+  if (data.data.role !== 'STUDENT' && !canManageCourses) {
+    return NextResponse.json(
+      {
+        message:
+          'Course management permission is required to assign group managers or teachers',
+      },
+      { status: 403 }
     );
   }
 
@@ -134,9 +146,31 @@ export async function POST(req: Request, { params }: Params) {
 
   if (groupError) {
     console.error('Error adding new members to group:', groupError);
+    if (groupError.code === '42501') {
+      const errorMessage = groupError.message ?? '';
+      if (errorMessage.includes('user_group_member_workspace_mismatch')) {
+        return NextResponse.json(
+          { message: 'Selected users do not belong to this workspace' },
+          { status: 403 }
+        );
+      }
+      if (errorMessage.includes('user_group_not_found')) {
+        return NextResponse.json(
+          { message: 'Workspace user group not found or inaccessible' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.json(
+        {
+          message:
+            'Course management permission is required to update published or course group rosters and teacher assignments',
+        },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       { message: 'Error adding new members to group' },
-      { status: groupError.code === '42501' ? 403 : 500 }
+      { status: 500 }
     );
   }
 

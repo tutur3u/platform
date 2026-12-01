@@ -49,7 +49,8 @@ export interface GroupMemberActionsProps {
   groupId: string;
   memberIds: Set<string>; // non-managers
   managerIds: Set<string>;
-  canUpdateUserGroups: boolean;
+  canManageMembers: boolean;
+  canManageManagers: boolean;
 }
 
 export default function GroupMemberActions({
@@ -57,7 +58,8 @@ export default function GroupMemberActions({
   groupId,
   memberIds,
   managerIds,
-  canUpdateUserGroups,
+  canManageMembers,
+  canManageManagers,
 }: GroupMemberActionsProps) {
   const t = useTranslations();
   const queryClient = useQueryClient();
@@ -196,7 +198,7 @@ export default function GroupMemberActions({
               setActiveAction('add_members');
               setSelectedUsersMap({});
             }}
-            disabled={!canUpdateUserGroups}
+            disabled={!canManageMembers}
           >
             {t('ws-user-group-details.add_members')}
           </DropdownMenuItem>
@@ -205,7 +207,7 @@ export default function GroupMemberActions({
               setActiveAction('add_managers');
               setSelectedUsersMap({});
             }}
-            disabled={!canUpdateUserGroups}
+            disabled={!canManageManagers}
           >
             {t('ws-user-group-details.add_managers')}
           </DropdownMenuItem>
