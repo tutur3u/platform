@@ -50,6 +50,34 @@ it('retracts released text and withholds private reasoning on terminal refusal',
   ]);
 });
 
+it('ends a thrown turn with a retraction and a retryable refusal', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const response = await streamAssistantResponse(
+    request(),
+    async (stream) => {
+      stream?.open();
+      stream?.emit({ type: 'token_delta', delta: 'Partial answer' });
+      throw new Error('provider failed');
+    },
+    'private'
+  );
+  expect(
+    (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+  ).toEqual([
+    { type: 'token_delta', delta: 'Partial answer' },
+    { type: 'retract' },
+    {
+      type: 'refusal',
+      status: 500,
+      payload: { code: 'MIRA_SERVICE_UNAVAILABLE' },
+    },
+  ]);
+  error.mockRestore();
+});
+
 it('aborts provider work when a requester cancels the response', async () => {
   let cancelled!: Promise<unknown>;
   const response = await streamAssistantResponse(request(), async (stream) => {

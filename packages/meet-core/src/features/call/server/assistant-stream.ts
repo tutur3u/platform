@@ -104,7 +104,18 @@ export async function streamAssistantResponse(
       })
       .catch((error: unknown) => {
         if (!opened) reject(error);
-        else if (!signal.aborted) controller.error(error);
+        else if (!signal.aborted) {
+          // An error would drop queued events, so a failed turn ends with a
+          // retraction of any shown text and a retryable refusal instead.
+          console.error('Mira assistant stream failed', error);
+          if (deliveredText) emit({ type: 'retract' });
+          emit({
+            type: 'refusal',
+            status: 500,
+            payload: { code: 'MIRA_SERVICE_UNAVAILABLE' },
+          });
+          controller.close();
+        }
       })
       .finally(() => signal.removeEventListener('abort', abortResponse));
     try {
