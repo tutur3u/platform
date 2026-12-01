@@ -201,8 +201,10 @@ it('offers the owner fix action for a settings refusal', async () => {
     })
   );
   show();
+  // Turning Mira on means accepting the current workspace terms, so the
+  // owner's fix action is Accept terms.
   const fix = await screen.findByRole('link', {
-    name: en.meet.ai_refusal.enable,
+    name: en.meet.ai_refusal.accept_terms,
   });
   expect(fix.getAttribute('href')).toBe('/r/room?settingsTab=mira');
 });

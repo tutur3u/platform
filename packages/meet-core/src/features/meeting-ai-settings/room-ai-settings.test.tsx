@@ -111,6 +111,8 @@ function show({
     attested: false,
     attestedAt: null,
     attestedByCurrentUser: false,
+    // The settings server confirms only the workspace owner may accept.
+    canEdit: creator === ACCOUNT,
   });
   const panel = <RoomAiSettings meetingId="room" wsId="ws" isHost={isHost} />;
   render(
