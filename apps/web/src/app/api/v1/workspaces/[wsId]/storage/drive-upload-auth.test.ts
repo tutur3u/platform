@@ -1,4 +1,8 @@
 import { createAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
+import {
+  APP_SESSION_COOKIE_NAME,
+  WEB_APP_SESSION_COOKIE_NAME,
+} from '@tuturuuu/auth/app-session';
 import { CLI_DRIVE_SESSION_MAX_TTL_SECONDS } from '@tuturuuu/auth/cli-session';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -450,4 +454,68 @@ describe('signed Drive upload intents', () => {
     expect(mocks.headObject).not.toHaveBeenCalled();
     expect(mocks.triggerAutoExtract).not.toHaveBeenCalled();
   });
+});
+
+describe('resolveWorkspaceStorageRouteAuth CLI origin guard', () => {
+  it.each([
+    {
+      credential: 'bearer',
+      headers: new Headers({
+        Authorization: `Bearer ${appToken('drive', 'cli')}`,
+      }),
+    },
+    {
+      credential: 'cookie selected after an unrelated app cookie',
+      headers: new Headers({
+        Cookie: `${WEB_APP_SESSION_COOKIE_NAME}=${appToken('wiki')}; ${APP_SESSION_COOKIE_NAME}=${appToken('drive', 'cli')}`,
+      }),
+    },
+  ])(
+    'refuses a verified CLI $credential on ordinary storage routes',
+    async ({ headers }) => {
+      const { resolveWorkspaceStorageRouteAuth } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth');
+      const result = await resolveWorkspaceStorageRouteAuth(
+        new Request(
+          `https://web.example.test/api/v1/workspaces/${wsId}/storage/share?path=deck.pptx`,
+          { headers }
+        ),
+        wsId
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.response.status).toBe(401);
+      }
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts a browser Drive session behind an unrelated app cookie', async () => {
+    const { resolveWorkspaceStorageRouteAuth } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth');
+    const result = await resolveWorkspaceStorageRouteAuth(
+      new Request(
+        `https://web.example.test/api/v1/workspaces/${wsId}/storage/share?path=deck.pptx`,
+        {
+          headers: {
+            Cookie: `${WEB_APP_SESSION_COOKIE_NAME}=${appToken('wiki')}; ${APP_SESSION_COOKIE_NAME}=${appToken('drive')}`,
+          },
+        }
+      ),
+      wsId
+    );
+
+    expect(result.ok).toBe(true);
+    expect(mocks.getPermissions).toHaveBeenCalledOnce();
+  });
+});
+
+it('refuses a CLI upload filename that finalization would normalize to a different path', async () => {
+  const response = await post('upload-url', {
+    bearer: cliDriveSession().token,
+    payload: { filename: `${filename}\t` },
+  });
+
+  expect(response.status).toBe(400);
+  expect(mocks.signUpload).not.toHaveBeenCalled();
 });

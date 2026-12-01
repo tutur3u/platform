@@ -249,6 +249,15 @@ async function createWorkspaceStorageUploadUrl(
     const requestedStoragePath = sanitizedPath
       ? posix.join(sanitizedPath, sanitizedFilename)
       : sanitizedFilename;
+    if (
+      auth.isCli &&
+      sanitizePath(requestedStoragePath) !== requestedStoragePath
+    ) {
+      return NextResponse.json(
+        { message: 'Invalid filename' },
+        { status: 400 }
+      );
+    }
     audit.set({ path: requestedStoragePath });
     if (isReservedExternalProjectPath(sanitizedPath)) {
       return NextResponse.json(

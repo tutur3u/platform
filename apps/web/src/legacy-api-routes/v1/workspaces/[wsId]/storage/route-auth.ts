@@ -39,6 +39,7 @@ export async function resolveWorkspaceStorageRouteAuth(
 ) {
   const auth = await resolveSessionAuthContext(request, {
     allowAppSessionAuth: {
+      rejectCliOrigin: true,
       targetApp: options.appSessionTargets ?? 'drive',
     },
   });

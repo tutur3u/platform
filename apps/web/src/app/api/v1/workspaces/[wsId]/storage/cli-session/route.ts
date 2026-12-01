@@ -23,7 +23,6 @@ import {
 import { NextResponse } from 'next/server';
 import { validate as validateUUID } from 'uuid';
 import { z } from 'zod';
-import { logWorkspaceStorageRouteError } from '@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth';
 import {
   isCliAppSessionClaims,
   verifyConfiguredAppSessionRequest,
@@ -119,9 +118,59 @@ async function issueCliDriveSession(
       );
     }
 
-    const now = new Date();
-    const nowSeconds = Math.floor(now.getTime() / 1000);
-    if (verification.claims.exp <= nowSeconds) {
+    if (await isUserCurrentlySuspended(user.id)) {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
+      return NextResponse.json(
+        { message: 'Account suspended' },
+        { status: 403 }
+      );
+    }
+
+    const limit = await checkRateLimitRedis(
+      `drive:cli:session:${user.id}`,
+      CLI_DRIVE_SESSION_RATE_LIMIT,
+      { failClosed: true }
+    );
+    if (!limit.allowed) {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
+      return limit.unavailable
+        ? NextResponse.json(
+            { message: 'Session rate limit unavailable' },
+            { status: 503 }
+          )
+        : NextResponse.json(
+            { message: 'Too many Drive session requests' },
+            {
+              status: 429,
+              headers: {
+                'Retry-After': String(
+                  Math.max(1, limit.reset - Math.floor(Date.now() / 1000))
+                ),
+              },
+            }
+          );
+    }
+
+    if (verification.claims.exp <= Math.floor(Date.now() / 1000)) {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
@@ -132,6 +181,13 @@ async function issueCliDriveSession(
         userId: user.id,
       });
     } catch {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
       return NextResponse.json(
         { message: 'CLI sessions temporarily unavailable' },
         { headers: { 'Retry-After': '30' }, status: 503 }
@@ -153,44 +209,6 @@ async function issueCliDriveSession(
         },
         { status: 401 }
       );
-    }
-
-    if (await isUserCurrentlySuspended(user.id)) {
-      logCliDriveAuditEvent({
-        actorId: user.id,
-        cliSessionId,
-        op: 'session_issue',
-        outcome: 'denied',
-        wsId: null,
-      });
-      return NextResponse.json(
-        { message: 'Account suspended' },
-        { status: 403 }
-      );
-    }
-
-    const limit = await checkRateLimitRedis(
-      `drive:cli:session:${user.id}`,
-      CLI_DRIVE_SESSION_RATE_LIMIT,
-      { failClosed: true }
-    );
-    if (!limit.allowed) {
-      return limit.unavailable
-        ? NextResponse.json(
-            { message: 'Session rate limit unavailable' },
-            { status: 503 }
-          )
-        : NextResponse.json(
-            { message: 'Too many Drive session requests' },
-            {
-              status: 429,
-              headers: {
-                'Retry-After': String(
-                  Math.max(1, limit.reset - Math.floor(Date.now() / 1000))
-                ),
-              },
-            }
-          );
     }
 
     let payload: unknown;
@@ -289,6 +307,21 @@ async function issueCliDriveSession(
       );
     }
 
+    const issuedAt = new Date();
+    if (
+      Math.floor(verification.claims.exp) <=
+      Math.floor(issuedAt.getTime() / 1000)
+    ) {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: normalizedWsId,
+      });
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
     const issued = createCliDriveSessionToken(
       {
         aiConsentRequired: appSessionClaimsRequireAiConsent(
@@ -303,7 +336,7 @@ async function issueCliDriveSession(
         userId: user.id,
         workspaceId: normalizedWsId,
       },
-      { now }
+      { now: issuedAt }
     );
 
     logCliDriveAuditEvent({
@@ -326,8 +359,8 @@ async function issueCliDriveSession(
     });
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
-  } catch (error) {
-    logWorkspaceStorageRouteError('CLI Drive session issuance error:', error);
+  } catch {
+    console.error('CLI Drive session issuance failed');
     return NextResponse.json(
       { message: 'Internal server error' },
       { status: 500 }

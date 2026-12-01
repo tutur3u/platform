@@ -317,10 +317,11 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
     expect(mocks.getPermissions).not.toHaveBeenCalled();
   });
 
-  it('enforces suspension and fail-closed rate limiting', async () => {
+  it('enforces suspension and fail-closed rate limiting before querying the CLI session registry', async () => {
     const bearer = cliBearer().access.token;
     mocks.suspended.mockResolvedValueOnce(true);
     expect((await issue({ bearer })).status).toBe(403);
+    expect(mocks.cliSessionList).not.toHaveBeenCalled();
 
     mocks.rateLimit
       .mockResolvedValueOnce({
@@ -330,5 +331,56 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
       .mockResolvedValueOnce({ allowed: false, unavailable: true });
     expect((await issue({ bearer })).status).toBe(429);
     expect((await issue({ bearer })).status).toBe(503);
+    expect(mocks.cliSessionList).not.toHaveBeenCalled();
+  });
+
+  it('maps a parent CLI session expiring mid-request to 401 with a denied audit', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.useFakeTimers();
+    const startMs = Date.parse('2026-12-01T12:00:00.000Z');
+    vi.setSystemTime(startMs);
+    const parent = cliBearer(actor, {
+      accessExpiresInSeconds: 2,
+      now: new Date(startMs),
+    });
+    mocks.getPermissions.mockImplementationOnce(async () => {
+      vi.setSystemTime(startMs + 5_000);
+      return {
+        withoutPermission: (permission: string) =>
+          permission !== 'manage_drive',
+      };
+    });
+    try {
+      const response = await issue({
+        bearer: parent.access.token,
+        body: { operations: ['upload'] },
+        workspace: wsA,
+      });
+      expect(response.status).toBe(401);
+      expect(info).toHaveBeenCalledWith(
+        '[audit] drive.cli',
+        expect.objectContaining({
+          actorId: actor.id,
+          cliSessionId: activeCliSessionId,
+          op: 'session_issue',
+          outcome: 'denied',
+          wsId: wsA,
+        })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps unexpected issuance errors out of the response and logs', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bearer = cliBearer().access.token;
+    mocks.getPermissions.mockRejectedValueOnce(new Error(bearer));
+
+    const response = await issue({ bearer });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ message: 'Internal server error' });
+    expect(error.mock.calls).toEqual([['CLI Drive session issuance failed']]);
   });
 });

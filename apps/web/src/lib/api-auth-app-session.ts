@@ -15,6 +15,7 @@ import { isExternalAppClaims } from './app-coordination/reserved-app-names';
 import { getDefaultAppSessionVerificationOptions } from './api-auth-audiences';
 
 type StrictAppSessionAuthOptions = {
+  rejectCliOrigin?: boolean;
   requiredScope?: string | false;
   targetApp?: AppSessionTargetApp | readonly AppSessionTargetApp[];
 };
@@ -76,6 +77,12 @@ export async function verifyConfiguredAppSessionRequest(
     );
 
     if (verification.ok) {
+      if (
+        verificationOptions.rejectCliOrigin &&
+        verification.claims.origin_app === 'cli'
+      ) {
+        continue;
+      }
       if (!isExternalAppClaims(verification.claims)) return verification;
 
       const admin = (await createAdminClient({
