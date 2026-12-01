@@ -162,7 +162,9 @@ void main() {
         expect(retryButton, findsOneWidget);
         await tester.ensureVisible(retryButton);
         await tester.tap(retryButton);
-        await tester.pumpAndSettle();
+        for (var i = 0; i < 10 && repository.starts < 2; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
 
         expect(repository.starts, 2);
         repository.replacement

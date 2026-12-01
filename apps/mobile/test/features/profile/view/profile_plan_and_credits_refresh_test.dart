@@ -9,6 +9,7 @@ import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/profile/view/profile_plan_and_credits.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
+import 'package:mobile/l10n/l10n.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 
@@ -77,35 +78,67 @@ void main() {
       ).thenAnswer((_) => const Stream<WorkspaceState>.empty());
 
       final cardKey = GlobalKey<ProfilePlanAndCreditsState>();
-      Widget buildHost(int replayToken) => MultiBlocProvider(
-        providers: [
-          BlocProvider<AuthCubit>.value(value: auth),
-          BlocProvider<WorkspaceCubit>.value(value: workspace),
-        ],
-        child: Scaffold(
-          body: SingleChildScrollView(
-            child: ProfilePlanAndCredits(
-              key: cardKey,
-              replayToken: replayToken,
-              cacheUserId: () => actorId,
-              repository: repo,
+      final replayToken = ValueNotifier<int>(0);
+      addTearDown(replayToken.dispose);
+
+      await tester.pumpApp(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthCubit>.value(value: auth),
+            BlocProvider<WorkspaceCubit>.value(value: workspace),
+          ],
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: ValueListenableBuilder<int>(
+                valueListenable: replayToken,
+                builder: (_, token, _) => ProfilePlanAndCredits(
+                  key: cardKey,
+                  replayToken: token,
+                  cacheUserId: () => actorId,
+                  repository: repo,
+                ),
+              ),
             ),
           ),
         ),
       );
-
-      await tester.pumpApp(buildHost(0));
       await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfilePlanAndCredits)),
+      );
+      final initialState = cardKey.currentState!;
       expect(fetches, 1);
+      expect(
+        find.text(l10n.assistantCreditsSummary(100, 'PLUS')),
+        findsOneWidget,
+      );
 
-      await tester.pumpApp(buildHost(1));
+      replayToken.value = 1;
       await tester.pumpAndSettle();
+      expect(cardKey.currentState, same(initialState));
       expect(fetches, 2);
+      expect(
+        find.text(l10n.assistantCreditsSummary(100, 'PLUS')),
+        findsNothing,
+      );
+      expect(
+        find.text(l10n.assistantCreditsSummary(200, 'PLUS')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
 
       await cardKey.currentState!.refresh();
       await tester.pumpAndSettle();
+      expect(cardKey.currentState, same(initialState));
       expect(fetches, 3);
+      expect(
+        find.text(l10n.assistantCreditsSummary(200, 'PLUS')),
+        findsNothing,
+      );
+      expect(
+        find.text(l10n.assistantCreditsSummary(300, 'PLUS')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
