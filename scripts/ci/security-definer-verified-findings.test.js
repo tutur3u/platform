@@ -31,6 +31,10 @@ test('an SQL string body cannot pretend to be a search_path option', () => {
     lintMigration(sql).some((entry) => entry.rule === 'missing-search-path')
   );
 });
+const mig1Files = [
+  'apps/database/supabase/migrations/20261201030000_reset_task_display_number_on_board_move.sql',
+  'apps/database/supabase/migrations/20261201030100_task_rpc_require_active.sql',
+];
 const expectedVerifiedIdentities = [
   [
     'apps/database/supabase/migrations/20261029030500_align_cross_app_token_grant_and_private_fence.sql',
@@ -262,6 +266,11 @@ const expectedVerifiedIdentities = [
     '<dynamic-execute-acl>',
     'dynamic-execute-acl',
   ],
+  ...mig1Files.map((file) => [
+    file,
+    '<dynamic-execute-acl>',
+    'dynamic-execute-acl',
+  ]),
 ];
 const identity = ({ file, signature, rule }) => [file, signature, rule];
 const sortedIdentities = (entries) =>
@@ -293,7 +302,8 @@ test('verified findings remain separate from the historical debt inventory', () 
                 (entry.file.includes('20261121140000') &&
                   entry.rule === 'dynamic-execute-acl') ||
                 // Grants only to the NOLOGIN workspace_secrets_definer role.
-                entry.file.includes('20261124150200')
+                entry.file.includes('20261124150200') ||
+                mig1Files.includes(entry.file)
               ? []
               : ['service_role']
     );
@@ -309,26 +319,38 @@ test('verified findings remain separate from the historical debt inventory', () 
 test('each verified finding binds file, line, rule and all source bytes', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'verified-definers-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Give MIG1 fixture files distinct paths so the production migration-path
+  // exception cannot mask a broken verified-finding record.
+  const fixtureFile = (file) =>
+    mig1Files.includes(file) ? `ledger-fixtures/${file}` : file;
+  const fixtureEntries = verified.map((entry) => ({
+    ...entry,
+    file: fixtureFile(entry.file),
+  }));
   const files = [...new Set(verified.map((entry) => entry.file))];
   for (const file of files) {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.copyFileSync(
-      path.resolve(__dirname, '../..', file),
-      path.join(root, file)
-    );
+    const target = path.join(root, fixtureFile(file));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.resolve(__dirname, '../..', file), target);
   }
-  const run = (verifiedFindings = verified) =>
+  const run = (verifiedFindings = fixtureEntries) =>
     checkRepository({
       root,
-      files,
+      files: files.map(fixtureFile),
       baseline: [],
       historicalBlocks: [],
       reviewedBlocks: [],
       verifiedFindings,
     });
   assert.deepEqual(run(), []);
-  assert.deepEqual(sortedIdentities(run([])), expectedVerifiedIdentities);
-  for (const entry of verified) {
+  const unadmitted = sortedIdentities(
+    run([]).map((finding) => ({
+      ...finding,
+      file: finding.file.replace(/^ledger-fixtures\//, ''),
+    }))
+  );
+  assert.deepEqual(unadmitted, expectedVerifiedIdentities);
+  for (const entry of fixtureEntries) {
     for (const changed of [
       { ...entry, file: 'copied.sql' },
       { ...entry, line: entry.line + 1 },
@@ -337,13 +359,17 @@ test('each verified finding binds file, line, rule and all source bytes', (t) =>
       { ...entry, digest: '0'.repeat(64) },
     ]) {
       assert.equal(
-        run(verified.map((row) => (row === entry ? changed : row))).length,
+        run(fixtureEntries.map((row) => (row === entry ? changed : row)))
+          .length,
         1
       );
     }
   }
   for (const file of files)
-    fs.appendFileSync(path.join(root, file), '\n-- changed source\n');
+    fs.appendFileSync(
+      path.join(root, fixtureFile(file)),
+      '\n-- changed source\n'
+    );
   assert.equal(run().length, expectedVerifiedIdentities.length + 4);
 });
 
