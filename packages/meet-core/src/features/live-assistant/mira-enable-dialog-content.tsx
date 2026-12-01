@@ -183,7 +183,8 @@ export function MiraEnableDialogContent({
           disabled={busy || (attest && !adults)}
           onClick={() =>
             enable.mutate(onEnabled, {
-              onSuccess: () => {
+              onSuccess: (outcome) => {
+                if (outcome === 'account_statement_required') return;
                 if (plan.workspace) toast.success(t('allowed'));
                 onDone();
               },

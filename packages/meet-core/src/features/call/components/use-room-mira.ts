@@ -164,7 +164,8 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     ? { mode: data.noticeMode, known: true }
     : transcriptNotice;
   const legacyText = useMiraConsentText(notice.mode);
-  const accountFlow = useMeetUxV2() && data?.accountConfirmation !== undefined;
+  const meetUxV2 = useMeetUxV2();
+  const accountFlow = meetUxV2 && data?.accountConfirmation !== undefined;
   const text = accountFlow ? t('account_statement') : legacyText;
   const locale = useLocale();
   const save = (next: RoomMiraConsent) =>
@@ -269,14 +270,24 @@ export function useRoomMira(meetingId: string, accountId?: string) {
   });
 
   const acceptance = useMutation({
-    mutationFn: (action: 'accept' | 'turn_off' | 'report') =>
-      action === 'accept'
-        ? accountFlow
+    mutationFn: (action: 'accept' | 'turn_off' | 'report') => {
+      if (action === 'accept') {
+        // Read the live query cache so callers that just refreshed room state
+        // in the same turn send the actor id without waiting for a re-render.
+        const cached = queryClient.getQueryData<RoomMiraConsent>(
+          roomMiraConsentKey(meetingId)
+        );
+        const liveData = cached?.available ? cached : data;
+        const useAccountFlow =
+          meetUxV2 && liveData?.accountConfirmation !== undefined;
+        return useAccountFlow
           ? acceptRoomMira(meetingId, ['chat', 'captions', 'notes'], accountId)
-          : acceptRoomMira(meetingId, ['chat', 'captions', 'notes'])
-        : action === 'turn_off'
-          ? turnOffRoomMira(meetingId)
-          : reportRoomMiraMinor(meetingId),
+          : acceptRoomMira(meetingId, ['chat', 'captions', 'notes']);
+      }
+      return action === 'turn_off'
+        ? turnOffRoomMira(meetingId)
+        : reportRoomMiraMinor(meetingId);
+    },
     // Turning Mira off for everyone stops this device's capture at once.
     onMutate: (action) => {
       if (action !== 'accept') holdSelfCapture(meetingId);

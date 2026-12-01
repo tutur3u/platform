@@ -1,8 +1,9 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   confirmMeetMiraAccount,
+  readMeetMiraAccountConfirmation,
   readRoomMiraConsent,
 } from '@tuturuuu/internal-api';
 import { useLocale } from 'next-intl';
@@ -10,7 +11,9 @@ import { useContext, useState } from 'react';
 import { CallPanelOwnerContext } from '../call/components/resizable-call-panel';
 import { roomMiraConsentKey } from '../call/components/room-mira-key';
 import { useRoomMira } from '../call/components/use-room-mira';
+import { useMeetCallUx } from '../call/prejoin/use-meet-call-ux';
 import { useMiraWorkspaceTerms } from './mira-workspace-terms';
+import { miraAccountConfirmationKey } from './use-mira-account-confirmation';
 
 /** Which steps the person still has to take, fixed when first known. */
 export type MiraEnablePlan = {
@@ -48,23 +51,45 @@ export function useMiraEnableFlow({
   workspaceBlocked: boolean;
 }) {
   const accountId = useContext(CallPanelOwnerContext);
+  const callUx = useMeetCallUx();
   const locale = useLocale();
   const client = useQueryClient();
   const key = roomMiraConsentKey(meetingId);
   const terms = useMiraWorkspaceTerms(wsId);
   const mira = useRoomMira(meetingId, accountId);
   const room = mira.data;
+  // When room Mira is unavailable only because workspace terms are missing,
+  // read the host's account confirmation upfront so the account statement is
+  // shown before the host clicks to confirm.
+  const needsAccountLookup =
+    callUx && !room && canManage && terms.state === 'owner' && !!accountId;
+  const accountQuery = useQuery({
+    queryKey: miraAccountConfirmationKey(accountId ?? ''),
+    queryFn: async ({ signal }) => {
+      const account = await readMeetMiraAccountConfirmation(signal);
+      if (account.accountId !== accountId)
+        throw new Error('Mira account changed');
+      return account.confirmed;
+    },
+    enabled: needsAccountLookup,
+    retry: false,
+  });
   const known =
-    terms.state !== 'unknown' && (!canManage || !mira.loading || !!room);
+    terms.state !== 'unknown' &&
+    (!canManage || !mira.loading || !!room) &&
+    (!needsAccountLookup || !accountQuery.isPending);
   // Without a room view, Mira can only be turned on here when the room is
   // off because of the workspace step this dialog takes first.
   const roomOff = room
     ? !room.acceptance && room.canAccept
     : canManage && terms.state === 'owner';
+  const accountRequired = room
+    ? room.accountConfirmation === 'required'
+    : needsAccountLookup && accountQuery.data !== true;
   const live: MiraEnablePlan = {
     workspace: terms.state === 'owner',
     room: roomOff,
-    account: room?.accountConfirmation === 'required',
+    account: accountRequired,
     ownerNeeded:
       terms.state === 'read-only' && (workspaceBlocked || !mira.available),
     role: terms.role,
@@ -72,13 +97,19 @@ export function useMiraEnableFlow({
   // Fixed once known, so the dialog keeps its copy while it closes.
   const [plan, setPlan] = useState<MiraEnablePlan | null>(null);
   if (!plan && known) setPlan(live);
+  const activePlan = plan ?? live;
   const enable = useMutation({
-    mutationFn: async (onEnabled?: () => Promise<unknown>) => {
+    mutationFn: async (
+      onEnabled?: () => Promise<unknown>
+    ): Promise<'enabled' | 'account_statement_required'> => {
       if (terms.state === 'owner') {
         const saved = await terms.acceptAsync();
         if (!saved.attested) throw new Error('Mira terms were not accepted');
       }
-      if (!plan?.room) return onEnabled?.();
+      if (!activePlan.room) {
+        await onEnabled?.();
+        return 'enabled';
+      }
       // Read the room fresh on every attempt: a repeated acceptance opens a
       // new revision and resets everyone's choice, so it must never follow
       // one that already took effect.
@@ -93,12 +124,28 @@ export function useMiraEnableFlow({
         if (!current.canAccept) throw new Error('Host permission required');
         if (current.accountConfirmation === 'required') {
           if (!accountId) throw new Error('Mira account is unavailable');
+          // Never record account confirmation unless the dialog already showed
+          // the account statement before the user clicked.
+          if (!activePlan.account) {
+            setPlan((prev) => ({ ...(prev ?? live), account: true }));
+            return 'account_statement_required';
+          }
           current = await confirmMeetMiraAccount(meetingId, accountId, locale);
           client.setQueryData(key, current);
+          void client.invalidateQueries({
+            queryKey: miraAccountConfirmationKey(accountId),
+          });
+          if (!current.available) throw new Error('Room Mira is unavailable');
+          if (current.acceptance) {
+            await onEnabled?.();
+            return 'enabled';
+          }
+          if (!current.canAccept) throw new Error('Host permission required');
         }
         await mira.acceptance.mutateAsync('accept');
       }
       await onEnabled?.();
+      return 'enabled';
     },
   });
   return {
