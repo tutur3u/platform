@@ -23,7 +23,10 @@ import {
   publicationConfig,
   releaseRecipes,
 } from './wave1-native-profile.mjs';
-import { nativeRuntimeHostTargets } from './wave1-native-runtime.mjs';
+import {
+  assertDriveRuntimeProbe,
+  nativeRuntimeHostTargets,
+} from './wave1-native-runtime.mjs';
 import {
   assertReleaseInputs,
   DRIVE_PRODUCTION_HOST,
@@ -577,4 +580,114 @@ test('the document gate needs an enforcing nonce policy and report-only Trusted 
       undefined,
       name
     );
+});
+
+test('Drive runtime probe expects 404 HTML on canonical host and login redirect plus CSP report route on apex mount', async () => {
+  const probePath = '/verify-token/__native-asset-probe/missing';
+  const nonce = 'dGVzdC1ub25jZS0xMjM0NQ==';
+  const cspHeaders = {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+    'content-security-policy-report-only':
+      "require-trusted-types-for 'script'; trusted-types default; report-uri /api/csp-report",
+  };
+  await assertDriveRuntimeProbe({
+    host: 'drive.tuturuuu.com',
+    basePath: '',
+    fetchWorker: async (path) => {
+      assert.equal(path, probePath);
+      return new Response('<html>404</html>', {
+        status: 404,
+        headers: cspHeaders,
+      });
+    },
+  });
+  await assert.rejects(() =>
+    assertDriveRuntimeProbe({
+      host: 'drive.tuturuuu.com',
+      basePath: '',
+      fetchWorker: async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: 'https://tuturuuu.com/login' },
+        }),
+    })
+  );
+
+  const returnUrl = new URL('https://tuturuuu.com/drive/verify-token');
+  returnUrl.searchParams.set('nextUrl', probePath);
+  const login = new URL('https://tuturuuu.com/login');
+  login.searchParams.set('returnUrl', returnUrl.href);
+  const seen = [];
+  await assertDriveRuntimeProbe({
+    host: 'tuturuuu.com',
+    basePath: '/drive',
+    fetchWorker: async (path) => {
+      seen.push(path);
+      if (path === probePath) {
+        return new Response(null, {
+          status: 307,
+          headers: {
+            location: login.href,
+            'cache-control': 'private, no-store',
+          },
+        });
+      }
+      if (path === '/api/csp-report') {
+        return new Response(null, { status: 405, headers: { allow: 'POST' } });
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    },
+  });
+  assert.deepEqual(seen, [probePath, '/api/csp-report']);
+
+  for (const [label, handler] of [
+    [
+      'apex returns 404 instead of 307',
+      async () => new Response('<html>404</html>', { status: 404 }),
+    ],
+    [
+      'apex redirect sets a cookie',
+      async () =>
+        new Response(null, {
+          status: 307,
+          headers: {
+            location: login.href,
+            'set-cookie': 'session=leaked; Path=/drive; Secure',
+          },
+        }),
+    ],
+    [
+      'apex redirect targets wrong returnUrl',
+      async () =>
+        new Response(null, {
+          status: 307,
+          headers: {
+            location:
+              'https://tuturuuu.com/login?returnUrl=https%3A%2F%2Fdrive.tuturuuu.com%2Fverify-token',
+          },
+        }),
+    ],
+    [
+      'apex csp-report returns wrong allow header',
+      async (path) =>
+        path === probePath
+          ? new Response(null, {
+              status: 307,
+              headers: { location: login.href },
+            })
+          : new Response(null, { status: 405, headers: { allow: 'GET' } }),
+    ],
+  ]) {
+    await assert.rejects(
+      () =>
+        assertDriveRuntimeProbe({
+          host: 'tuturuuu.com',
+          basePath: '/drive',
+          fetchWorker: handler,
+        }),
+      undefined,
+      label
+    );
+  }
 });

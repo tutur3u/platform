@@ -91,6 +91,42 @@ export function nativeRuntimeHostTargets(app, environment, recipe) {
   return { foreignHost, pathTarget };
 }
 
+/**
+ * On Drive's canonical host, `/verify-token` is public so a missing child path
+ * renders Drive's 404 HTML with report-only Trusted Types. On the apex mount,
+ * mounted auth fails closed with a login redirect; verify that redirect and the
+ * mounted `/api/csp-report` endpoint.
+ */
+export async function assertDriveRuntimeProbe({ fetchWorker, host, basePath }) {
+  const probePath = '/verify-token/__native-asset-probe/missing';
+  const document = await fetchWorker(probePath);
+  if (!basePath) {
+    assert.equal(document.status, 404);
+    assert.match(document.headers.get('content-type') ?? '', /^text\/html\b/u);
+    await document.body?.cancel();
+    assertReportOnlyTrustedTypes((name) => document.headers.get(name), {
+      where: `${host}${basePath}`,
+      basePath,
+    });
+    return;
+  }
+  assert.equal(document.status, 307);
+  const login = new URL(document.headers.get('location'));
+  assert.equal(login.origin, 'https://tuturuuu.com');
+  assert.equal(login.pathname, '/login');
+  const returnUrl = new URL(login.searchParams.get('returnUrl'));
+  assert.equal(returnUrl.origin, 'https://tuturuuu.com');
+  assert.equal(returnUrl.pathname, `${basePath}/verify-token`);
+  assert.equal(returnUrl.searchParams.get('nextUrl'), probePath);
+  assert.deepEqual(document.headers.getSetCookie(), []);
+  await document.body?.cancel();
+  const cspReport = await fetchWorker('/api/csp-report');
+  assert.equal(cspReport.status, 405);
+  assert.equal(cspReport.headers.get('allow'), 'POST');
+  assert.deepEqual(cspReport.headers.getSetCookie(), []);
+  await cspReport.body?.cancel();
+}
+
 /** A browser document navigation, which fetch() cannot express. */
 function documentNavigation(url, host, path) {
   return new Promise((resolveNavigation, reject) => {
@@ -498,20 +534,7 @@ async function runRuntimeAcceptance() {
           await readFile(join(appRoot, 'dist', file))
         );
         if (app === 'drive') {
-          // An owned HTML response: the app's own 404 document.
-          const document = await fetchWorker(
-            '/verify-token/__native-asset-probe/missing'
-          );
-          assert.equal(document.status, 404);
-          assert.match(
-            document.headers.get('content-type') ?? '',
-            /^text\/html\b/u
-          );
-          await document.body?.cancel();
-          assertReportOnlyTrustedTypes((name) => document.headers.get(name), {
-            where: `${host}${basePath}`,
-            basePath,
-          });
+          await assertDriveRuntimeProbe({ fetchWorker, host, basePath });
         }
         if (
           app === 'mail' ||
