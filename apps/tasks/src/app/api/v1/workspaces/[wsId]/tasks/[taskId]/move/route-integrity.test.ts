@@ -56,7 +56,7 @@ function arrange({
   rpcError = null,
   legacySchema = false,
 }: {
-  task: Record<string, unknown>;
+  task: Row;
   list: Row;
   trashAfterRead?: boolean;
   rpcError?: Record<string, unknown> | null;
@@ -70,7 +70,7 @@ function arrange({
     applied: boolean;
   }> = [];
   let taskReads = 0;
-  let deletedAt = task.deleted_at ?? null;
+  let deletedAt = task?.deleted_at ?? null;
   const rpc = (name: string, args: Record<string, unknown>) => ({
     maybeSingle: async () => {
       rpcCalls.push({ name, args });
@@ -112,7 +112,9 @@ function arrange({
             : { data: null, error: null };
         }
         taskReads += 1;
-        if (hidesTrashed && deletedAt) return { data: null, error: null };
+        if (!task || (hidesTrashed && deletedAt)) {
+          return { data: null, error: null };
+        }
         if (trashAfterRead) deletedAt = '2026-11-29T00:00:00.000Z';
         return {
           data:
@@ -204,6 +206,51 @@ describe('task move data integrity', () => {
       sourceBoardId: SOURCE_BOARD,
       targetBoardId: TARGET_BOARD,
     });
+  });
+
+  it('attributes a same-board move to the signed-in actor', async () => {
+    const { applied, tableWrites } = arrange({
+      task: sourceTask(),
+      list: targetList({ board_id: SOURCE_BOARD }),
+    });
+
+    const response = await move();
+
+    expect(response.status).toBe(200);
+    expect(tableWrites).toEqual([]);
+    expect(applied).toEqual([
+      {
+        name: 'update_task_fields_with_actor',
+        args: expect.objectContaining({
+          p_task_id: TASK,
+          p_task_updates: expect.objectContaining({ list_id: TARGET_LIST }),
+          p_actor_user_id: 'user-1',
+        }),
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      'outside the workspace',
+      sourceTask({
+        task_lists: {
+          status: 'active',
+          board_id: SOURCE_BOARD,
+          workspace_boards: { ws_id: OTHER_WS },
+        },
+      }),
+    ],
+    ['missing', null],
+  ])('returns the same 404 when the source task is %s', async (_case, task) => {
+    const { rpcCalls, tableWrites } = arrange({ task, list: targetList() });
+
+    const response = await move();
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: 'Task not found' });
+    expect(rpcCalls).toEqual([]);
+    expect(tableWrites).toEqual([]);
   });
 
   describe('before the require_active migration applies', () => {

@@ -183,7 +183,19 @@ describe('task bulk edit policy', () => {
 
     expect(response.status).toBe(200);
     expect(body.succeededTaskIds).toEqual([TASK]);
-    expect(rpcWrites()).toHaveLength(1);
+    expect(rpcWrites()).toEqual([
+      {
+        table: 'update_task_fields_with_actor',
+        method: 'rpc',
+        args: [
+          expect.objectContaining({
+            p_task_id: TASK,
+            p_task_updates: expect.objectContaining({ list_id: TARGET_LIST }),
+            p_actor_user_id: USER.id,
+          }),
+        ],
+      },
+    ]);
   });
 
   it('reports a trashed task as not found for move_to_list', async () => {
@@ -256,6 +268,7 @@ describe('task bulk edit policy', () => {
     expect(writes[1]).not.toHaveProperty('p_require_active');
     expect(writes[1]).toMatchObject({
       p_task_id: TASK,
+      p_actor_user_id: USER.id,
       p_task_updates: { list_id: TARGET_LIST },
     });
     warn.mockRestore();

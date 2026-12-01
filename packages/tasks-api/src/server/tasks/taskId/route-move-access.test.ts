@@ -165,6 +165,7 @@ describe('task detail PUT move authorization', () => {
     expect(write?.args[0]).toMatchObject({
       p_task_id: TASK,
       p_task_updates: { list_id: TARGET_LIST, sort_key: 5 },
+      p_actor_user_id: USER.id,
       p_require_active: true,
     });
   });
@@ -200,6 +201,7 @@ describe('task detail PUT move authorization', () => {
     ]);
     expect(writes[1]?.args[0]).toMatchObject({
       p_task_id: TASK,
+      p_actor_user_id: USER.id,
       p_task_updates: { list_id: TARGET_LIST },
     });
     warn.mockRestore();

@@ -1,10 +1,12 @@
 import { MAX_TASK_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CreateTaskSchema } from './create-task-schema';
 import {
   mocks,
+  PERSONAL_BOARD_ID,
   PERSONAL_LIST_ID,
+  PERSONAL_WS_ID,
+  queueResult,
   resetTaskRouteFixtures,
   USER_ID,
 } from './task-route.test-fixture';
@@ -65,19 +67,50 @@ describe('workspace task creation validation', () => {
   it.each([
     ['an estimate of 0', { estimation_points: 0 }, 0],
     ['a null estimate', { estimation_points: null }, null],
-    ['an absent estimate', {}, undefined],
-  ])('accepts %s', async (_case, estimate, parsed) => {
-    const body = { name: 'Task', ...estimate };
+    ['an absent estimate', {}, null],
+  ])('creates a task with %s', async (_case, estimate, storedEstimate) => {
+    queueResult(mocks.adminQueues, 'task_lists', {
+      data: {
+        board_id: PERSONAL_BOARD_ID,
+        deleted: false,
+        id: PERSONAL_LIST_ID,
+        status: 'active',
+        workspace_boards: { ws_id: PERSONAL_WS_ID },
+      },
+      error: null,
+    });
+    queueResult(mocks.adminQueues, 'tasks', { data: null, error: null });
+    queueResult(mocks.adminQueues, 'tasks', {
+      data: {
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        list_id: PERSONAL_LIST_ID,
+        estimation_points: storedEstimate,
+        name: 'Task',
+      },
+      error: null,
+    });
 
-    expect(
-      CreateTaskSchema.parse({ listId: PERSONAL_LIST_ID, ...body })
-        .estimation_points
-    ).toBe(parsed);
+    const response = await create({ name: 'Task', ...estimate });
 
-    const response = await create(body);
-
-    expect(response.status).not.toBe(400);
-    expect(mocks.adminClient.from).toHaveBeenCalledWith('task_lists');
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({
+      task: { estimation_points: storedEstimate },
+    });
+    const taskWrites = mocks.adminQueries
+      .filter((query) => query.table === 'tasks')
+      .flatMap((query) => query.calls)
+      .filter(([method]) => method === 'insert');
+    expect(taskWrites).toEqual([
+      [
+        'insert',
+        [
+          expect.objectContaining({
+            estimation_points: storedEstimate,
+            list_id: PERSONAL_LIST_ID,
+          }),
+        ],
+      ],
+    ]);
   });
 
   it.each([
