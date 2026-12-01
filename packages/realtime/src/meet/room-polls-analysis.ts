@@ -295,7 +295,10 @@ export function applyPollAnalysis(
       // Every answer it drew on was withdrawn and none remain: drop it
       // without a model call.
       if (dropped && !answers.length)
-        return { poll: { ...poll, analysis: undefined }, body: { current: true } };
+        return {
+          poll: { ...poll, analysis: undefined },
+          body: { current: true },
+        };
       if ((poll.analysisLeaseUntil ?? 0) > now)
         return { error: 'Analysis in progress', status: 409 };
       if (storageLeft < ANALYSIS_STORAGE_HEADROOM)

@@ -36,7 +36,7 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
   const browserTimeZone = useMeetingTimeZone();
   const timeZone = appTimeZone ?? browserTimeZone;
   const audience = useMiraAudience(wsId);
-  // An admin or staff account confirms in their own name before accepting.
+  // Every role, the owner included, confirms in their own name before accepting.
   const [confirming, setConfirming] = useState(false);
   const save = useSetMiraAudience(
     wsId,
