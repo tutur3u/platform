@@ -121,15 +121,20 @@ it('names the current terms for members in Vietnamese too', () => {
     expect(vi_.meet.ai_refusal[key]).toMatch(/hiện tại/);
 });
 
-it('terms_required: the owner accepts terms, others learn the owner must', () => {
+it('terms_required: an owner, admin or staff accepts; others request a fix in the call', () => {
   const unregister = registerMiraEnableHost();
   show({ code: 'terms_required', viewerIsOwner: true });
   expect(screen.getByRole('button', { name: copy.accept_terms })).toBeTruthy();
   cleanup();
   show({ code: 'terms_required', viewerIsOwner: false });
-  expect(alertText()).toBe(copy.terms_required_member);
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByText(copy.terms_required_member)).toBeTruthy();
+  const request = screen.getByRole('button', { name: copy.request_fix });
+  expect(request.getAttribute('data-testid')).toBe('meet-mira-quick-fix');
   unregister();
+  cleanup();
+  // Outside a call there is no room chat to ask in.
+  show({ code: 'terms_required', viewerIsOwner: false });
+  expect(screen.queryByRole('button')).toBeNull();
 });
 
 it('terms and enable refusals without an owner flag resolve the owner from workspace terms', () => {

@@ -37,6 +37,11 @@ export function miraPromptDefault(
 export function hasMiraAdultAttestation(
   policy: Pick<MiraConsentPolicy, 'workspaceId' | 'attestation'> & {
     workspaceOwnerId: string | null;
+    /**
+     * The acceptance was recorded by a current workspace admin or verified
+     * staff account, checked by the reader when it loaded the acceptance.
+     */
+    acceptorEligible?: boolean;
   }
 ) {
   const attestation = policy.attestation;
@@ -44,7 +49,8 @@ export function hasMiraAdultAttestation(
     attestation &&
     attestation.workspaceId === policy.workspaceId &&
     attestation.actorId &&
-    attestation.actorId === policy.workspaceOwnerId &&
+    (attestation.actorId === policy.workspaceOwnerId ||
+      policy.acceptorEligible === true) &&
     attestation.audience === 'adults-only' &&
     Number.isSafeInteger(attestation.attestedAt) &&
     attestation.attestedAt > 0

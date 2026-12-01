@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   workspace: vi.fn(),
   upsert: vi.fn(),
   deleteEq: vi.fn(),
+  rpc: vi.fn(),
+  getUserById: vi.fn(),
+  session: vi.fn(),
   tables: [] as string[],
 }));
 
@@ -17,8 +20,16 @@ vi.mock('next/server', async (importOriginal) => {
 vi.mock('@/lib/workspace-route-access', () => ({
   resolveWorkspaceRouteAccess: mocks.access,
 }));
+vi.mock('@/lib/api-auth', () => ({
+  resolveSessionAuthContext: mocks.session,
+}));
+vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
+  CURRENT_USER_APP_SESSION_AUTH: {},
+}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
+    rpc: mocks.rpc,
+    auth: { admin: { getUserById: mocks.getUserById } },
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: mocks.workspace }) }),
     }),
@@ -65,6 +76,13 @@ describe('Mira audience attestation route', () => {
     });
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.deleteEq.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    mocks.getUserById.mockResolvedValue({ data: { user: null }, error: null });
+    mocks.session.mockResolvedValue({
+      ok: false,
+      response: NextResponse.json({}, { status: 401 }),
+    });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
   });
 
   it('requires workspace settings management for reads and writes', async () => {
@@ -84,7 +102,7 @@ describe('Mira audience attestation route', () => {
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
-  it('forbids a settings manager who does not own the workspace from writing', async () => {
+  it('forbids a settings manager who is neither owner, admin nor staff from writing', async () => {
     mocks.workspace.mockResolvedValue({
       data: { creator_id: 'another-owner', deleted: false },
       error: null,
@@ -116,14 +134,16 @@ describe('Mira audience attestation route', () => {
       attested: true,
       attestedAt: '2026-11-20T00:00:00Z',
       attestedByCurrentUser: true,
+      attestedByRole: 'owner',
       canEdit: true,
+      editRole: 'owner',
     });
     expect(mocks.tables).toEqual([
       'private.workspace_mira_audience_attestations',
     ]);
   });
 
-  it('reports a former owner or manager declaration as unset', async () => {
+  it('reports a declaration by someone no longer owner, admin or staff as unset', async () => {
     mocks.maybeSingle.mockResolvedValue({
       data: {
         audience: 'adults-only',
@@ -138,8 +158,109 @@ describe('Mira audience attestation route', () => {
       attested: false,
       attestedAt: null,
       attestedByCurrentUser: false,
+      attestedByRole: null,
       canEdit: true,
+      editRole: 'owner',
     });
+  });
+
+  it('lets a current admin accept in their own name only after confirming', async () => {
+    const ADMIN = 'b0a6b3b7-0d27-4b8b-9f7f-3c0d2b8f5a11';
+    mocks.access.mockResolvedValue({
+      ok: true,
+      user: { id: ADMIN },
+      permissions: { wsId: WS },
+    });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    expect(
+      (await put({ attested: true, termsVersion: '2026-11-29' })).status
+    ).toBe(400);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    const saved = await put({
+      attested: true,
+      termsVersion: '2026-11-29',
+      confirmedByCaller: true,
+    });
+    expect(saved.status).toBe(200);
+    expect(mocks.upsert.mock.calls[0]![0]).toMatchObject({
+      attested_by: ADMIN,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('has_workspace_permission', {
+      p_ws_id: WS,
+      p_user_id: ADMIN,
+      p_permission: 'admin',
+    });
+    expect(console.info).toHaveBeenCalledWith(
+      expect.stringContaining('"role":"admin"')
+    );
+  });
+
+  it('counts an acceptance by a current admin, and not after demotion', async () => {
+    const ADMIN = 'b0a6b3b7-0d27-4b8b-9f7f-3c0d2b8f5a11';
+    mocks.maybeSingle.mockResolvedValue({
+      data: {
+        audience: 'adults-only',
+        attested_by: ADMIN,
+        terms_version: '2026-11-29',
+        attested_at: '2026-11-20T00:00:00Z',
+      },
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    const read = async () =>
+      (await GET(new Request('http://localhost/api'), params)).json();
+    expect(await read()).toMatchObject({
+      attested: true,
+      attestedByRole: 'admin',
+    });
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    expect(await read()).toMatchObject({ attested: false });
+  });
+
+  it('lets verified staff outside the workspace read and accept by workspace ID', async () => {
+    const STAFF = 'c1d2e3f4-0d27-4b8b-9f7f-3c0d2b8f5a22';
+    const staffParams = { params: Promise.resolve({ wsId: WS }) };
+    mocks.access.mockResolvedValue({
+      ok: false,
+      response: NextResponse.json({}, { status: 403 }),
+    });
+    mocks.session.mockResolvedValue({ ok: true, user: { id: STAFF } });
+    mocks.getUserById.mockResolvedValue({
+      data: {
+        user: {
+          id: STAFF,
+          email: 'ops@tuturuuu.com',
+          email_confirmed_at: '2026-01-01T00:00:00Z',
+          identities: [{ provider: 'email', identity_data: {} }],
+        },
+      },
+      error: null,
+    });
+    const read = await GET(new Request('http://localhost/api'), staffParams);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({
+      canEdit: true,
+      editRole: 'staff',
+    });
+    const saved = await PUT(
+      new Request('http://localhost/api', {
+        method: 'PUT',
+        body: JSON.stringify({
+          attested: true,
+          termsVersion: '2026-11-29',
+          confirmedByCaller: true,
+        }),
+      }),
+      staffParams
+    );
+    expect(saved.status).toBe(200);
+    expect(mocks.upsert.mock.calls[0]![0]).toMatchObject({
+      attested_by: STAFF,
+    });
+    // A slug never reaches the staff path.
+    expect(
+      (await GET(new Request('http://localhost/api'), params)).status
+    ).toBe(403);
   });
 
   it('records the authenticated actor and server time, never request values', async () => {

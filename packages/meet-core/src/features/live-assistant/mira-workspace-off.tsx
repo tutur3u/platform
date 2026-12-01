@@ -6,6 +6,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useOpenCallSettings } from '../call/components/call-settings-link';
 import { useMiraEnableOpener } from './mira-enable-request';
+import { MiraRequestFixButton } from './mira-request-fix-button';
 import { useMiraWorkspaceTerms } from './mira-workspace-terms';
 import { MIRA_SETTINGS_TAB } from './use-mira-audience';
 
@@ -45,6 +46,8 @@ export function MiraWorkspaceOff({
               type="button"
               shape="pill"
               className="min-h-11"
+              data-testid="meet-mira-quick-fix"
+              data-fix="accept"
               onClick={() => openEnable({ reason: 'workspace' })}
             >
               <Sparkles aria-hidden className="size-4" />
@@ -64,6 +67,8 @@ export function MiraWorkspaceOff({
             </Button>
           ) : null}
         </div>
+      ) : terms.state === 'read-only' && openEnable ? (
+        <MiraRequestFixButton />
       ) : null}
     </div>
   );

@@ -6133,9 +6133,9 @@
       "load_failed": "Không thể tải cài đặt này.",
       "notice": "Mira chỉ dành cho người từ 18 tuổi trở lên.",
       "open_settings": "Mở cài đặt Mira",
-      "owner_needed": "Meet AI đang tắt cho đến khi chủ không gian làm việc chấp nhận điều khoản Mira hiện tại.",
+      "owner_needed": "Meet AI đang tắt cho đến khi chủ sở hữu hoặc quản trị viên không gian làm việc chấp nhận điều khoản Mira hiện tại.",
       "owner_needed_title": "Mira AI đang tắt",
-      "owner_only": "Chỉ chủ sở hữu không gian làm việc mới có thể thay đổi cài đặt này.",
+      "owner_only": "Chỉ chủ sở hữu hoặc quản trị viên không gian làm việc mới có thể thay đổi cài đặt này.",
       "processing": "Âm thanh cuộc họp và bản chép lời được gửi đến dịch vụ AI của Tuturuuu để tạo các kết quả này.",
       "responsibility": "Là chủ sở hữu không gian làm việc, bạn chịu trách nhiệm về quyền truy cập và việc sử dụng các tính năng này của các thành viên.",
       "retry": "Thử lại",
@@ -6148,7 +6148,11 @@
       "use_notes": "Ghi chú và tóm tắt AI",
       "use_transcript": "Chép lời trực tiếp",
       "workspace_off": "Chấp nhận điều khoản Mira hiện tại để bật Meet AI cho không gian làm việc này.",
-      "workspace_terms": "Khi bật tùy chọn này, bạn chấp nhận <terms>Điều khoản dịch vụ</terms> và các rủi ro khi dùng <ai>Mira AI</ai> trong không gian làm việc này."
+      "workspace_terms": "Khi bật tùy chọn này, bạn chấp nhận <terms>Điều khoản dịch vụ</terms> và các rủi ro khi dùng <ai>Mira AI</ai> trong không gian làm việc này.",
+      "acting_as": {
+        "admin": "Bạn xác nhận với tư cách quản trị viên không gian làm việc. Thao tác được ghi lại dưới tên bạn.",
+        "staff": "Bạn xác nhận với tư cách nhân viên Tuturuuu. Thao tác được ghi lại dưới tên bạn."
+      }
     },
     "mira_consent": {
       "adults": "Mira dành cho người từ 18 tuổi trở lên. Dưới 18 tuổi? Hãy bỏ chọn ô này.",
@@ -6230,13 +6234,13 @@
       "out_of_credits_member": "Credit AI của người chủ trì cuộc họp đã hết",
       "top_up": "Nạp thêm",
       "owner_must_enable_owner": "Chấp nhận điều khoản Mira hiện tại để bật Mira trong không gian làm việc này.",
-      "owner_must_enable_member": "Mira đang tắt cho đến khi chủ không gian làm việc chấp nhận điều khoản Mira hiện tại.",
+      "owner_must_enable_member": "Mira đang tắt cho đến khi chủ sở hữu hoặc quản trị viên không gian làm việc chấp nhận điều khoản Mira hiện tại.",
       "enable": "Bật Mira",
       "copy_link": "Sao chép liên kết",
       "link_copied": "Đã sao chép liên kết cuộc họp",
       "link_copy_failed": "Không thể sao chép liên kết",
       "terms_required_owner": "Chấp nhận điều khoản Mira hiện tại để dùng Mira tại đây.",
-      "terms_required_member": "Chủ không gian làm việc cần chấp nhận điều khoản Mira hiện tại trước.",
+      "terms_required_member": "Chủ sở hữu hoặc quản trị viên không gian làm việc cần chấp nhận điều khoản Mira hiện tại trước.",
       "accept_terms": "Chấp nhận điều khoản",
       "operator_disabled": "Tuturuuu đang tạm tắt AI",
       "temporary_error_retry": "Mira đang gặp sự cố tạm thời.",
@@ -6271,7 +6275,13 @@
       "model_not_on_plan_member": "Gói của người chủ trì cuộc họp không bao gồm mô hình AI đã chọn.",
       "pick_model": "Chọn mô hình khác",
       "credit_source_revoked_host": "Nguồn credit đã chọn cho cuộc họp này không còn khả dụng.",
-      "switch_source": "Đổi nguồn credit"
+      "switch_source": "Đổi nguồn credit",
+      "request_fix": "Yêu cầu sửa",
+      "fix_requested": "Đã báo cho chủ sở hữu và quản trị viên không gian làm việc trong cuộc họp",
+      "fix_requested_short": "Đã yêu cầu",
+      "fix_request_line": {
+        "workspace_terms": "Chủ sở hữu hoặc quản trị viên không gian làm việc có thể bật Mira không? Không gian làm việc cần xác nhận các cuộc họp chỉ dành cho người lớn (18+) và chấp nhận điều khoản Mira hiện tại."
+      }
     },
     "ai_settings": {
       "title": "AI cuộc họp",

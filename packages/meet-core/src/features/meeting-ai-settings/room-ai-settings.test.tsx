@@ -111,8 +111,10 @@ function show({
     attested: false,
     attestedAt: null,
     attestedByCurrentUser: false,
-    // The settings server confirms only the workspace owner may accept.
+    // The settings server names the caller's role; only the owner manages
+    // the room's AI settings here.
     canEdit: creator === ACCOUNT,
+    editRole: creator === ACCOUNT ? 'owner' : null,
   });
   const panel = <RoomAiSettings meetingId="room" wsId="ws" isHost={isHost} />;
   render(
@@ -141,7 +143,7 @@ it('lets the hosting workspace owner who did not create the room save', async ()
   api.update.mockResolvedValueOnce(settings);
   show({ enabled: true, isHost: false, creator: ACCOUNT });
   await screen.findByText(copy.credit_source);
-  expect(api.workspace).toHaveBeenCalledWith('ws');
+  expect(api.attestation).toHaveBeenCalledWith('ws');
   const chat = screen.getAllByRole('group')[1] as HTMLElement;
   fireEvent.click(within(chat).getByRole('option', { name: 'Model A' }));
   await waitFor(() =>
@@ -153,12 +155,11 @@ it('lets the hosting workspace owner who did not create the room save', async ()
 
 it('keeps the settings query idle for an ordinary participant once ownership is read', async () => {
   show({ enabled: true, isHost: false });
-  await waitFor(() => expect(api.workspace).toHaveBeenCalledWith('ws'));
+  await waitFor(() => expect(api.attestation).toHaveBeenCalledWith('ws'));
   // Let the ownership read settle before checking nothing else followed.
   await act(async () => {
-    await api.workspace.mock.results[0]?.value;
+    await api.attestation.mock.results[0]?.value;
   });
-  expect(api.attestation).not.toHaveBeenCalled();
   expect(screen.queryByText(copy.title)).toBeNull();
   expect(api.read).not.toHaveBeenCalled();
 });

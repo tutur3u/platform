@@ -3,9 +3,11 @@ import {
   readMeetAiWorkspaceAcceptance,
   readMeetAiWorkspaceOptIn,
 } from '../workspace-acceptance';
+import { miraAcceptorEligible } from '../workspace-acceptor';
 import {
   readMiraAdultAttestation,
   readMiraWorkspaceOwnerId,
+  serverMiraAcceptorChecks,
 } from './mira-attestation';
 
 function storedWorkspaceAcceptance(
@@ -17,7 +19,12 @@ function storedWorkspaceAcceptance(
       readMiraAdultAttestation(workspaceId),
       readOwner(),
     ]);
-    return { attestation, workspaceOwnerId };
+    const acceptorEligible = await miraAcceptorEligible(
+      attestation,
+      workspaceOwnerId,
+      () => serverMiraAcceptorChecks(workspaceId)
+    );
+    return { attestation, workspaceOwnerId, acceptorEligible };
   };
 }
 

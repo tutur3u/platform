@@ -7,7 +7,11 @@ import {
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 import { encodeRoomCode } from '../../call/lib/room-code';
-import { readMiraWorkspaceOwnerId } from './mira-attestation';
+import { miraAcceptorEligible } from '../workspace-acceptor';
+import {
+  readMiraWorkspaceOwnerId,
+  serverMiraAcceptorChecks,
+} from './mira-attestation';
 
 type GenericMeetAiRefusalCode = Exclude<
   MeetAiRefusal['code'],
@@ -188,11 +192,21 @@ export async function meetAiRefusal(input: {
           : (viewer?.payerWorkspaceId ?? viewer?.workspaceId)
       );
     const meetingId = z.uuid().safeParse(viewer?.meetingId);
+    const ownerId =
+      viewer && workspaceId.success
+        ? await readMiraWorkspaceOwnerId(workspaceId.data).catch(() => null)
+        : null;
+    // For the workspace terms, a current admin or verified staff account
+    // may accept too, in their own name.
     const viewerIsOwner = Boolean(
       viewer &&
       workspaceId.success &&
-      (await readMiraWorkspaceOwnerId(workspaceId.data).catch(() => null)) ===
-        viewer.userId
+      (ownerId === viewer.userId ||
+        (hostSetting &&
+          ownerId !== null &&
+          (await miraAcceptorEligible({ actorId: viewer.userId }, ownerId, () =>
+            serverMiraAcceptorChecks(workspaceId.data)
+          ))))
     );
     const owner =
       viewerIsOwner && meetingId.success

@@ -1,14 +1,22 @@
 import { MIRA_WORKSPACE_TERMS_VERSION } from '@tuturuuu/internal-api/workspace-configs';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { CURRENT_USER_APP_SESSION_AUTH } from '@/legacy-api-routes/v1/users/me/session-auth';
+import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { resolveWorkspaceRouteAccess } from '@/lib/workspace-route-access';
 
 /**
- * Workspace settings managers may read the Meet Mira 18+ declaration. Only
- * the workspace owner may change it. The server records the authenticated
- * caller and the server time.
+ * The Meet Mira 18+ declaration and workspace terms acceptance.
+ *
+ * Workspace settings managers and verified Tuturuuu staff may read it. The
+ * workspace owner, a current workspace admin, or verified staff may record
+ * it, always as themselves: the server stores the authenticated caller and
+ * the server time, and anyone other than the owner must send an explicit
+ * confirmation. An acceptance counts only while its recorder is still the
+ * owner, an admin or staff. Every change is logged.
  */
 interface Params {
   params: Promise<{ wsId: string }>;
@@ -20,17 +28,64 @@ const body = z.discriminatedUnion('attested', [
     .object({
       attested: z.literal(true),
       termsVersion: z.literal(MIRA_WORKSPACE_TERMS_VERSION),
+      /** The caller confirmed the declaration themselves, in their name. */
+      confirmedByCaller: z.literal(true).optional(),
     })
     .strict(),
   z.object({ attested: z.literal(false) }).strict(),
 ]);
 
-async function access(req: Request, params: Params['params']) {
-  const { wsId } = await params;
-  return resolveWorkspaceRouteAccess(req, wsId, ['manage_workspace_settings']);
+type AdminClient = TypedSupabaseClient;
+type Role = 'owner' | 'admin' | 'staff';
+
+async function isStaff(db: AdminClient, userId: string) {
+  const { data, error } = await db.auth.admin.getUserById(userId);
+  return (
+    !error &&
+    data.user?.id === userId &&
+    isVerifiedTuturuuuStaffSession(data.user)
+  );
 }
 
-type AdminClient = TypedSupabaseClient;
+async function isAdmin(db: AdminClient, wsId: string, userId: string) {
+  const { data, error } = await db.rpc('has_workspace_permission', {
+    p_ws_id: wsId,
+    p_user_id: userId,
+    p_permission: 'admin',
+  });
+  if (error) throw new Error('Mira workspace role lookup failed');
+  return data === true;
+}
+
+/**
+ * Members who manage settings, or verified staff for any existing
+ * workspace. Everyone else gets the member route's uniform refusal.
+ */
+async function access(req: Request, params: Params['params']) {
+  const { wsId } = await params;
+  const member = await resolveWorkspaceRouteAccess(req, wsId, [
+    'manage_workspace_settings',
+  ]);
+  if (member.ok)
+    return {
+      ok: true as const,
+      user: member.user,
+      wsId: member.permissions.wsId,
+    };
+  if (!z.uuid().safeParse(wsId).success) return member;
+  const session = await resolveSessionAuthContext(req, {
+    allowAppSessionAuth: CURRENT_USER_APP_SESSION_AUTH,
+  });
+  if (!session.ok || !session.user?.id) return member;
+  try {
+    const db = await createAdminClient({ noCookie: true });
+    if (!(await isStaff(db, session.user.id))) return member;
+    if ((await readOwner(db, wsId)) === null) return member;
+  } catch {
+    return member;
+  }
+  return { ok: true as const, user: session.user, wsId };
+}
 
 async function readOwner(db: AdminClient, wsId: string) {
   const { data, error } = await db
@@ -40,6 +95,19 @@ async function readOwner(db: AdminClient, wsId: string) {
     .maybeSingle();
   if (error) throw new Error('Mira workspace owner lookup failed');
   return data?.deleted !== true ? (data?.creator_id ?? null) : null;
+}
+
+/** The caller's role for this setting, or null when they cannot change it. */
+async function roleOf(
+  db: AdminClient,
+  wsId: string,
+  ownerId: string | null,
+  userId: string | undefined
+): Promise<Role | null> {
+  if (!userId || !ownerId) return null;
+  if (userId === ownerId) return 'owner';
+  if (await isAdmin(db, wsId, userId)) return 'admin';
+  return (await isStaff(db, userId)) ? 'staff' : null;
 }
 
 async function current(db: AdminClient, wsId: string) {
@@ -54,20 +122,20 @@ async function current(db: AdminClient, wsId: string) {
   ]);
   if (attestation.error) throw new Error('Mira audience setting lookup failed');
   const row = attestation.data;
-  return {
-    ownerId,
-    row: row?.attested_by && row.attested_by === ownerId ? row : null,
-  };
+  const recorder = row?.attested_by
+    ? await roleOf(db, wsId, ownerId, row.attested_by).catch(() => null)
+    : null;
+  return { ownerId, row: recorder ? row : null, recorder };
 }
 
 /**
- * `canEdit` tells settings managers who are not the workspace owner that the
- * switch is read-only for them, so the UI never offers a write that the PUT
- * handler refuses.
+ * `canEdit` tells settings managers whether they may record or withdraw the
+ * acceptance, so the UI never offers a write that the PUT handler refuses.
  */
 function view(
-  { ownerId, row }: Awaited<ReturnType<typeof current>>,
-  userId: string | undefined
+  { row, recorder }: Awaited<ReturnType<typeof current>>,
+  userId: string | undefined,
+  role: Role | null
 ) {
   const attested =
     row?.audience === 'adults-only' &&
@@ -76,7 +144,9 @@ function view(
     attested,
     attestedAt: attested ? row!.attested_at : null,
     attestedByCurrentUser: attested && row!.attested_by === userId,
-    canEdit: !!userId && ownerId === userId,
+    attestedByRole: attested ? recorder : null,
+    canEdit: role !== null,
+    editRole: role,
   };
 }
 
@@ -86,9 +156,9 @@ export async function GET(req: Request, { params }: Params) {
   if (!result.ok) return result.response;
   try {
     const db = await createAdminClient({ noCookie: true });
-    return NextResponse.json(
-      view(await current(db, result.permissions.wsId), result.user?.id)
-    );
+    const state = await current(db, result.wsId);
+    const role = await roleOf(db, result.wsId, state.ownerId, result.user?.id);
+    return NextResponse.json(view(state, result.user?.id, role));
   } catch (error) {
     console.error('Failed to read Mira audience attestation', error);
     return NextResponse.json(
@@ -104,17 +174,28 @@ export async function PUT(req: Request, { params }: Params) {
   const userId = result.user?.id;
   if (!userId)
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  const wsId = result.permissions.wsId;
+  const { wsId } = result;
   try {
     const db = await createAdminClient({ noCookie: true });
-    if ((await readOwner(db, wsId)) !== userId)
+    const role = await roleOf(db, wsId, await readOwner(db, wsId), userId);
+    if (!role)
       return NextResponse.json(
-        { message: 'Workspace owner permission required' },
+        { message: 'Workspace owner or admin permission required' },
         { status: 403 }
       );
     const parsed = body.safeParse(await req.json().catch(() => null));
     if (!parsed.success)
       return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
+    // Anyone but the owner confirms the declaration explicitly as themselves.
+    if (
+      parsed.data.attested &&
+      role !== 'owner' &&
+      parsed.data.confirmedByCaller !== true
+    )
+      return NextResponse.json(
+        { message: 'Confirm the declaration yourself' },
+        { status: 400 }
+      );
     const { error } = parsed.data.attested
       ? await db.schema('private').from(TABLE).upsert(
           {
@@ -122,14 +203,24 @@ export async function PUT(req: Request, { params }: Params) {
             audience: 'adults-only',
             terms_version: parsed.data.termsVersion,
             attested_by: userId,
-            // Re-attesting records the current owner and a fresh time.
+            // Re-attesting records the current caller and a fresh time.
             attested_at: new Date().toISOString(),
           },
           { onConflict: 'ws_id' }
         )
       : await db.schema('private').from(TABLE).delete().eq('ws_id', wsId);
     if (error) throw new Error('Mira audience setting write failed');
-    return NextResponse.json(view(await current(db, wsId), userId));
+    console.info(
+      JSON.stringify({
+        event: 'meet.mira.workspace_acceptance',
+        wsId,
+        actorId: userId,
+        role,
+        attested: parsed.data.attested,
+        termsVersion: parsed.data.attested ? parsed.data.termsVersion : null,
+      })
+    );
+    return NextResponse.json(view(await current(db, wsId), userId, role));
   } catch (error) {
     console.error('Failed to update Mira audience attestation', error);
     return NextResponse.json(

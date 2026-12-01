@@ -224,9 +224,16 @@ export type MiraAudienceAttestation = {
   attested: boolean;
   attestedAt: string | null;
   attestedByCurrentUser: boolean;
-  /** False when the caller manages settings but is not the workspace owner. */
+  /** Whether the recorder was the owner, an admin or staff. */
+  attestedByRole?: MiraAcceptorRole | null;
+  /** Whether the caller may record or withdraw the acceptance. */
   canEdit?: boolean;
+  /** The caller's role for this setting; null when they cannot change it. */
+  editRole?: MiraAcceptorRole | null;
 };
+
+/** Who may record the workspace Mira acceptance, always as themselves. */
+export type MiraAcceptorRole = 'owner' | 'admin' | 'staff';
 
 export async function getMiraAudienceAttestation(
   workspaceId: string,
@@ -239,10 +246,15 @@ export async function getMiraAudienceAttestation(
   );
 }
 
+/**
+ * Records or withdraws the acceptance as the signed-in caller. Anyone but
+ * the owner must pass `confirmedByCaller` after confirming it themselves.
+ */
 export async function updateMiraAudienceAttestation(
   workspaceId: string,
   attested: boolean,
-  options?: InternalApiClientOptions
+  options?: InternalApiClientOptions,
+  { confirmedByCaller = false }: { confirmedByCaller?: boolean } = {}
 ) {
   const client = getInternalApiClient(options);
   return client.json<MiraAudienceAttestation>(
@@ -252,7 +264,11 @@ export async function updateMiraAudienceAttestation(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(
         attested
-          ? { attested, termsVersion: MIRA_WORKSPACE_TERMS_VERSION }
+          ? {
+              attested,
+              termsVersion: MIRA_WORKSPACE_TERMS_VERSION,
+              ...(confirmedByCaller ? { confirmedByCaller: true } : {}),
+            }
           : { attested }
       ),
     }

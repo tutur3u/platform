@@ -15,6 +15,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useOpenCallSettings } from '../call/components/call-settings-link';
 import { useMiraEnableOpener } from '../live-assistant/mira-enable-request';
+import { MiraRequestFixButton } from '../live-assistant/mira-request-fix-button';
 import { MIRA_SETTINGS_TAB } from '../live-assistant/use-mira-audience';
 import type { RefusalAction } from './refusal-copy';
 import type { MeetAiRefusal } from './refusal-types';
@@ -55,6 +56,9 @@ export function RefusalAction({
   const openMiraSettings = openSettings
     ? () => openSettings(MIRA_SETTINGS_TAB)
     : undefined;
+  // Requests post in the call's chat, so they need a call.
+  if (action === 'request_fix')
+    return openEnable ? <MiraRequestFixButton /> : null;
   if (action === 'top_up')
     return (
       <Button asChild type="button" size="sm">
@@ -72,6 +76,8 @@ export function RefusalAction({
         <Button
           type="button"
           size="sm"
+          data-testid="meet-mira-quick-fix"
+          data-fix="accept"
           onClick={() => openEnable({ meetingId, reason: 'workspace' })}
         >
           <Icon aria-hidden className="size-4" />

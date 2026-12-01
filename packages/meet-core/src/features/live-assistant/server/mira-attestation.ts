@@ -1,7 +1,33 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { miraAttestationFromRow } from '../demo-admission';
 import type { MiraWorkspaceAttestation } from '../participant-consent';
+import type { MiraAcceptorChecks } from '../workspace-acceptor';
+
+/** Current admin and staff lookups, read with the service role. */
+export function serverMiraAcceptorChecks(
+  workspaceId: string
+): MiraAcceptorChecks {
+  return {
+    isWorkspaceAdmin: async (userId) => {
+      const db = await createAdminClient({ noCookie: true });
+      const { data, error } = await db.rpc('has_workspace_permission', {
+        p_ws_id: workspaceId,
+        p_user_id: userId,
+        p_permission: 'admin',
+      });
+      if (error) throw new Error('Mira acceptor role lookup failed');
+      return data === true;
+    },
+    isVerifiedStaff: async (userId) => {
+      const db = await createAdminClient({ noCookie: true });
+      const { data, error } = await db.auth.admin.getUserById(userId);
+      if (error || data.user?.id !== userId) return false;
+      return isVerifiedTuturuuuStaffSession(data.user);
+    },
+  };
+}
 
 /** Authoritative 18+ audience attestation, read with the service role. */
 export async function readMiraAdultAttestation(

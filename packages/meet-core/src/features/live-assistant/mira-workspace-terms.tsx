@@ -88,6 +88,8 @@ export function useMiraWorkspaceTerms(wsId: string | undefined) {
           : 'unknown';
   return {
     state,
+    /** The caller's role when they may accept: owner, admin or staff. */
+    role: audience.role,
     failed: audience.failed,
     retry: audience.retry,
     pending: save.isPending,

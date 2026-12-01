@@ -131,6 +131,11 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
       {audience.setting && (
         <SettingsSectionBlock className="text-muted-foreground text-sm">
           {t('responsibility')}
+          {audience.role && audience.role !== 'owner' && (
+            <span className="mt-1 block font-medium text-foreground">
+              {t(`acting_as.${audience.role}`)}
+            </span>
+          )}
         </SettingsSectionBlock>
       )}
       {audience.readOnly && (

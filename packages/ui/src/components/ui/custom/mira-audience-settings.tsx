@@ -49,8 +49,11 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
     retry: false,
   });
   const update = useMutation({
+    // A switch-on always follows the confirm dialog, in the caller's name.
     mutationFn: (attested: boolean) =>
-      updateMiraAudienceAttestation(wsId, attested),
+      updateMiraAudienceAttestation(wsId, attested, undefined, {
+        confirmedByCaller: attested,
+      }),
     onSuccess: (data: MiraAudienceAttestation) => {
       queryClient.setQueryData(queryKey(wsId), data);
       setConfirming(false);

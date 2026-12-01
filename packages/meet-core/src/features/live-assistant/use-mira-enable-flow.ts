@@ -20,8 +20,10 @@ export type MiraEnablePlan = {
   room: boolean;
   /** The room asks the host to confirm their account first. */
   account: boolean;
-  /** Only the workspace owner can allow AI; this person cannot. */
+  /** Only the workspace owner, an admin or staff can allow AI; this person cannot. */
   ownerNeeded: boolean;
+  /** Who is accepting for the workspace: owner, admin or staff. */
+  role?: 'owner' | 'admin' | 'staff' | null;
 };
 
 /**
@@ -65,6 +67,7 @@ export function useMiraEnableFlow({
     account: room?.accountConfirmation === 'required',
     ownerNeeded:
       terms.state === 'read-only' && (workspaceBlocked || !mira.available),
+    role: terms.role,
   };
   // Fixed once known, so the dialog keeps its copy while it closes.
   const [plan, setPlan] = useState<MiraEnablePlan | null>(null);

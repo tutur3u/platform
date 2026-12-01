@@ -3,10 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMiraAudienceAttestation,
+  type MiraAcceptorRole,
   type MiraAudienceAttestation,
   updateMiraAudienceAttestation,
 } from '@tuturuuu/internal-api/workspace-configs';
-import { getWorkspace } from '@tuturuuu/internal-api/workspaces';
 import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 
 export const MIRA_SETTINGS_TAB = 'mira';
@@ -39,15 +39,16 @@ export function useMiraAudience(wsId: string | undefined) {
     queryFn: async (): Promise<MiraAudience> => {
       if (!actor || !wsId) return { kind: 'read-only' };
       actor.assertActive();
-      const workspace = await getWorkspace(wsId);
+      // The settings server decides who may accept: the owner, a current
+      // admin or verified staff, each in their own name.
+      const setting = await getMiraAudienceAttestation(wsId).catch(
+        (error: unknown) => {
+          if (isRefusal(error)) return null;
+          throw error;
+        }
+      );
       actor.assertActive();
-      if (workspace.deleted || workspace.creator_id !== actor.actorId)
-        return { kind: 'read-only' };
-      const setting = await getMiraAudienceAttestation(wsId);
-      actor.assertActive();
-      // The settings server decides who may accept; a creator match from the
-      // workspace read alone never offers the owner action.
-      if (setting.canEdit !== true) return { kind: 'read-only' };
+      if (setting?.canEdit !== true) return { kind: 'read-only' };
       return { kind: 'owner', setting };
     },
   });
@@ -60,7 +61,19 @@ export function useMiraAudience(wsId: string | undefined) {
         : undefined,
     readOnly,
     /** Confirmed workspace owner; false while the read is pending or failed. */
-    owner: !readOnly && !query.isError && query.data?.kind === 'owner',
+    owner:
+      !readOnly &&
+      !query.isError &&
+      query.data?.kind === 'owner' &&
+      (query.data.setting.editRole ?? 'owner') === 'owner',
+    /**
+     * May accept the workspace terms (owner, admin or staff); false while
+     * the read is pending or failed.
+     */
+    canAccept: !readOnly && !query.isError && query.data?.kind === 'owner',
+    role: (!readOnly && query.data?.kind === 'owner'
+      ? (query.data.setting.editRole ?? 'owner')
+      : null) as MiraAcceptorRole | null,
     failed: query.isError && !readOnly,
     retry: () => void query.refetch(),
   };
@@ -83,7 +96,13 @@ export function useSetMiraAudience(
       if (!actor || client.getQueryData<MiraAudience>(key)?.kind !== 'owner')
         throw new Error('Workspace owner permission required');
       actor.assertActive();
-      const saved = await updateMiraAudienceAttestation(wsId, attested);
+      // Every acceptance follows the person's own explicit confirmation.
+      const saved = await updateMiraAudienceAttestation(
+        wsId,
+        attested,
+        undefined,
+        { confirmedByCaller: attested }
+      );
       actor.assertActive();
       return saved;
     },

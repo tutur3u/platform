@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -80,13 +80,12 @@ it.each([
 ] as const)(
   'tells a participant in %s that the owner must accept, with no action',
   async (_label, messages) => {
-    f.workspace.mockResolvedValue({ creator_id: 'synthetic-owner' });
+    // The settings server says this participant cannot accept.
+    f.read.mockResolvedValue({ ...notAccepted, canEdit: false });
     show(messages);
     expect(
       await screen.findByText(messages.meet.mira_adults.owner_needed)
     ).toBeTruthy();
-    await waitFor(() => expect(f.workspace).toHaveBeenCalled());
     expect(screen.queryByRole('button')).toBeNull();
-    expect(f.read).not.toHaveBeenCalled();
   }
 );

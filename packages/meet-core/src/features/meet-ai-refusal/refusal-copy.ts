@@ -47,6 +47,7 @@ export type RefusalAction =
   | 'request_attendee'
   | 'pick_model'
   | 'switch_source'
+  | 'request_fix'
   | null;
 
 /**
@@ -74,15 +75,15 @@ export function refusalPresentation(
         ? { key: 'out_of_credits_manager', action: 'top_up' }
         : { key: 'out_of_credits_member', action: null };
     case 'owner_must_enable':
-      // Turning Mira on means accepting the current workspace terms; only
-      // the owner can, so everyone else is pointed at the owner.
+      // Turning Mira on means accepting the current workspace terms. The
+      // owner, an admin or staff can; everyone else asks them in the room.
       return refusal.viewerIsOwner
         ? { key: 'owner_must_enable_owner', action: 'accept_terms' }
-        : { key: 'owner_must_enable_member', action: null };
+        : { key: 'owner_must_enable_member', action: 'request_fix' };
     case 'terms_required':
       return refusal.viewerIsOwner
         ? { key: 'terms_required_owner', action: 'accept_terms' }
-        : { key: 'terms_required_member', action: null };
+        : { key: 'terms_required_member', action: 'request_fix' };
     case 'consent_required':
       return { key: 'consent_required', action: 'consent' };
     case 'account_confirmation_required':

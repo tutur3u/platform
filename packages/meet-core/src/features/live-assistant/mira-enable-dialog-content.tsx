@@ -149,6 +149,11 @@ export function MiraEnableDialogContent({
             </Label>
           </div>
           <p className="text-muted-foreground text-xs">{t('responsibility')}</p>
+          {plan.role && plan.role !== 'owner' && (
+            <p className="font-medium text-xs" data-testid="mira-acting-as">
+              {t(`acting_as.${plan.role}`)}
+            </p>
+          )}
         </div>
       )}
       {plan.room && (

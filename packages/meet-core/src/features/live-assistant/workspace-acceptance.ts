@@ -16,6 +16,8 @@ type WorkspaceOptIn =
 type ReadWorkspaceAcceptance = () => Promise<{
   workspaceOwnerId: string | null;
   attestation: MiraWorkspaceAttestation | null;
+  /** See `hasMiraAdultAttestation`. */
+  acceptorEligible?: boolean;
 }>;
 
 export async function readMeetAiWorkspaceOptIn(

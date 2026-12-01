@@ -24,8 +24,10 @@ export const MEET_ROOMS_HELP = `ttr meet rooms
     [--short-slug <alias>] [--short-link-mode ensure|adopt] [--settings <json>]
   update <slug> --settings <json>
   archive <slug>
+ttr meet ai status|fix <workspace-id | room:<meeting-id>>
 
-All commands support --json. Mutations support --dry-run.
+All commands support --json. Mutations support --dry-run; ttr meet ai fix
+is a dry run until --apply.
 `;
 
 function parseSettings(value: string | undefined): unknown {
@@ -114,6 +116,10 @@ export function parseMeetRoomsCommand(argv: string[]) {
 }
 
 export async function runMeetRoomsCli(argv: string[]) {
+  if (argv[1] === 'ai')
+    return import('./meet-ai.js').then(({ runMeetAiCli }) =>
+      runMeetAiCli(argv.slice(1))
+    );
   if (
     argv[0] === 'help' ||
     argv.length === 1 ||

@@ -10,6 +10,7 @@ import { useCallStageOverlayEntries } from '../stage-overlay/call-stage-overlay-
 import { StageOverlaySlot } from '../stage-overlay/stage-overlay-slot';
 import { ReactionOverlay } from './reaction-overlay';
 import { ScreenAudioStatus } from './screen-audio-status';
+import { MiraFixRequestRelay } from './mira-fix-request-relay';
 import { MiraSuggestions } from './mira-suggestions';
 import { StageJoinQr } from './stage-join-qr';
 import { useProactiveMira } from './use-proactive-mira';
@@ -78,6 +79,7 @@ export function CallStageOverlays({
         pinnable={pinnable}
       />
       <StageOverlaySlot entries={entries} />
+      {mira && <MiraFixRequestRelay sendChat={room.sendChat} />}
       {mira && (
         <MiraSuggestions
           chat={state.chat}

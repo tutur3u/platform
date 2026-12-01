@@ -74,7 +74,11 @@ it('asks for confirmation before attesting and saves only on confirm', async () 
   fireEvent.click(
     await screen.findByRole('button', { name: 'mira_audience_confirm' })
   );
-  await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(WS, true));
+  await waitFor(() =>
+    expect(mocks.update).toHaveBeenCalledWith(WS, true, undefined, {
+      confirmedByCaller: true,
+    })
+  );
   await screen.findByText('mira_audience_attested_at');
   expect(mocks.success).toHaveBeenCalled();
 });
@@ -86,7 +90,11 @@ it('withdraws immediately and shows a retry when loading fails', async () => {
   const toggle = await screen.findByRole('switch');
   await waitFor(() => expect(toggle).toBeChecked());
   fireEvent.click(toggle);
-  await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(WS, false));
+  await waitFor(() =>
+    expect(mocks.update).toHaveBeenCalledWith(WS, false, undefined, {
+      confirmedByCaller: false,
+    })
+  );
   expect(screen.queryByRole('alertdialog')).toBeNull();
 
   document.body.replaceChildren();
@@ -141,6 +149,8 @@ it('reports what failed with a retry that repeats the save', async () => {
   );
   mocks.error.mock.calls[0]![1].action.onClick();
   await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
-  expect(mocks.update).toHaveBeenLastCalledWith(WS, false);
+  expect(mocks.update).toHaveBeenLastCalledWith(WS, false, undefined, {
+    confirmedByCaller: false,
+  });
   await waitFor(() => expect(mocks.success).toHaveBeenCalled());
 });

@@ -114,7 +114,9 @@ it('declares 18+ with one click before the server answers, then withdraws it the
   fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
   await waitFor(() => expect(checked()).toBe('true'));
   await waitFor(() =>
-    expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, true)
+    expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, true, undefined, {
+      confirmedByCaller: true,
+    })
   );
   expect(screen.queryByRole('alertdialog')).toBeNull();
   confirm(on);
@@ -128,7 +130,11 @@ it('declares 18+ with one click before the server answers, then withdraws it the
   f.write.mockResolvedValueOnce(off);
   await waitFor(() => expect(toggle().disabled).toBe(false));
   fireEvent.click(toggle());
-  await waitFor(() => expect(f.write).toHaveBeenLastCalledWith(WS, false));
+  await waitFor(() =>
+    expect(f.write).toHaveBeenLastCalledWith(WS, false, undefined, {
+      confirmedByCaller: false,
+    })
+  );
   await waitFor(() => expect(checked()).toBe('false'));
   await waitFor(() => expect(screen.queryByText(/Confirmed on/)).toBeNull());
   expect(f.toastError).not.toHaveBeenCalled();
@@ -158,25 +164,32 @@ it('puts the switch back and reports the failure when saving fails', async () =>
   f.write.mockResolvedValueOnce(on);
   f.toastError.mock.calls[0]![1].action.onClick();
   await waitFor(() => expect(checked()).toBe('true'));
-  expect(f.write).toHaveBeenNthCalledWith(2, WS, true);
+  expect(f.write).toHaveBeenNthCalledWith(2, WS, true, undefined, {
+    confirmedByCaller: true,
+  });
 });
 
-it('keeps the setting read-only for non-owners even if they could read it as a manager', async () => {
-  f.read.mockResolvedValue(on);
+it('keeps the setting read-only when the server says this manager cannot accept', async () => {
+  f.read.mockResolvedValue({ ...on, canEdit: false, editRole: null });
   show('synthetic-manager');
   await screen.findByText(copy.owner_only);
   expect(screen.queryByRole('switch')).toBeNull();
   expect(screen.queryByText(copy.responsibility)).toBeNull();
-  expect(f.read).not.toHaveBeenCalled();
   expect(f.write).not.toHaveBeenCalled();
 });
 
-it('waits for ownership confirmation before loading or exposing the switch', () => {
-  f.workspace.mockReturnValue(new Promise(() => undefined));
+it('gives a current admin the switch and names the role they confirm in', async () => {
+  f.read.mockResolvedValue({ ...off, editRole: 'admin' });
+  show('synthetic-admin');
+  await screen.findByRole('switch', { name: copy.toggle });
+  expect(screen.getByText(copy.acting_as.admin)).toBeTruthy();
+});
+
+it('waits for the server to say who may accept before exposing the switch', () => {
+  f.read.mockReturnValue(new Promise(() => undefined));
   show();
   expect(screen.getByText(copy.toggle)).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
-  expect(f.read).not.toHaveBeenCalled();
 });
 
 it('goes read-only when the server refuses an attempted change', async () => {
@@ -185,7 +198,9 @@ it('goes read-only when the server refuses an attempted change', async () => {
   show();
   fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
   await screen.findByText(copy.owner_only);
-  expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, false);
+  expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, false, undefined, {
+    confirmedByCaller: false,
+  });
   expect(screen.queryByRole('switch')).toBeNull();
   expect(screen.queryByText(copy.responsibility)).toBeNull();
   expect(f.toastError).not.toHaveBeenCalled();

@@ -13,6 +13,7 @@ import {
   isMiraPaidTierEnabled,
 } from '../../features/live-assistant/mira-entitlement';
 import { MiraTtlCache } from '../../features/live-assistant/mira-ttl-cache';
+import { miraAcceptorEligible } from '../../features/live-assistant/workspace-acceptor';
 import {
   MIRA_WORKSPACE_UNAVAILABLE,
   readMeetAiWorkspaceAcceptance,
@@ -158,7 +159,42 @@ function readLiveWorkspaceAcceptance(
       env,
       z.uuid().parse(workspaceId)
     );
-    return { workspaceOwnerId: workspace.creator_id, attestation };
+    return {
+      workspaceOwnerId: workspace.creator_id,
+      attestation,
+      acceptorEligible: await liveAcceptorEligible(
+        env,
+        workspaceId,
+        workspace.creator_id,
+        attestation
+      ),
+    };
+  });
+}
+
+/** See `miraAcceptorEligible`: current admin or staff roles, read live. */
+function liveAcceptorEligible(
+  env: LiveEnvironment,
+  workspaceId: string,
+  ownerId: string | null,
+  attestation: Parameters<typeof miraAcceptorEligible>[0]
+) {
+  return miraAcceptorEligible(attestation, ownerId, {
+    isWorkspaceAdmin: async (userId) =>
+      z.boolean().parse(
+        await liveDatabase<unknown>(env, 'rpc/has_workspace_permission', {
+          method: 'POST',
+          body: {
+            p_ws_id: workspaceId,
+            p_user_id: userId,
+            p_permission: 'admin',
+          },
+        })
+      ),
+    isVerifiedStaff: async (userId) => {
+      const user = authResult.parse(await liveAuthUser(env, userId));
+      return user.id === userId && isVerifiedTuturuuuStaffSession(user);
+    },
   });
 }
 
@@ -238,6 +274,12 @@ export async function requireCurrentLiveDemoAuthority(
       return {
         workspaceOwnerId: audience.workspace.creator_id,
         attestation: audience.attestation,
+        acceptorEligible: await liveAcceptorEligible(
+          env,
+          workspaceId,
+          audience.workspace.creator_id,
+          audience.attestation
+        ),
       };
     })) === 'accepted';
   if (!workspaceAccepted || !audience)

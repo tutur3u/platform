@@ -71,16 +71,25 @@ beforeEach(() => {
   vi.resetAllMocks();
   f.open = vi.fn();
   f.workspace.mockResolvedValue({ creator_id: 'synthetic-account' });
+  // The settings server decides who may accept; by default this viewer cannot.
+  f.read.mockResolvedValue({ ...off, canEdit: false, editRole: null });
 });
 afterEach(cleanup);
 
-it('gives a non-owner the neutral message without querying the setting', async () => {
-  f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
+it('gives someone who cannot accept the neutral message and no write', async () => {
   show();
   expect(await screen.findByText(copy.owner_needed)).toBeTruthy();
-  await waitFor(() => expect(f.workspace).toHaveBeenCalled());
   expect(screen.queryByRole('button')).toBeNull();
-  expect(f.read).not.toHaveBeenCalled();
+  expect(f.update).not.toHaveBeenCalled();
+});
+
+it('gives a current admin the same owner action', async () => {
+  f.read.mockResolvedValue({ ...off, canEdit: true, editRole: 'admin' });
+  show();
+  expect(await screen.findByText(copy.workspace_off)).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: copy.accept_workspace_terms })
+  ).toBeTruthy();
 });
 
 it('gives the workspace owner a button to the Mira settings', async () => {
@@ -151,8 +160,7 @@ it('offers no button where neither the dialog nor the settings can open', async 
   f.open = undefined;
   f.read.mockResolvedValue(off);
   show();
-  await waitFor(() => expect(f.read).toHaveBeenCalled());
-  expect(screen.getByText(copy.workspace_off)).toBeTruthy();
+  expect(await screen.findByText(copy.workspace_off)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });
 

@@ -150,6 +150,24 @@ afterEach(() => {
   clearMiraEnableRequest();
 });
 
+it('lets a current admin accept in their own name after the same 18+ tick', async () => {
+  f.read.mockResolvedValue({ ...off, editRole: 'admin' });
+  show();
+  const action = await primary(copy.allow_and_enable);
+  expect(screen.getByText(copy.acting_as.admin)).toBeTruthy();
+  expect((action as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: copy.toggle }));
+  fireEvent.click(action);
+  await waitFor(() =>
+    expect(f.update).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-ws',
+      true,
+      undefined,
+      { confirmedByCaller: true }
+    )
+  );
+});
+
 it('asks the owner host for the unticked 18+ declaration, then allows and turns Mira on', async () => {
   const client = show();
   const action = await primary(copy.allow_and_enable);
@@ -162,7 +180,12 @@ it('asks the owner host for the unticked 18+ declaration, then allows and turns 
   expect((action as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(action);
   await waitFor(() => expect(f.accept).toHaveBeenCalledWith('accept'));
-  expect(f.update).toHaveBeenCalledExactlyOnceWith('synthetic-ws', true);
+  expect(f.update).toHaveBeenCalledExactlyOnceWith(
+    'synthetic-ws',
+    true,
+    undefined,
+    { confirmedByCaller: true }
+  );
   expect(f.update.mock.invocationCallOrder[0]).toBeLessThan(
     f.accept.mock.invocationCallOrder[0] ?? 0
   );
@@ -297,7 +320,7 @@ it('confirms the host account before turning Mira on where the room asks', async
 });
 
 it('tells a host who is not the owner, in Vietnamese, with no writes', async () => {
-  f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
+  f.read.mockResolvedValue({ ...off, canEdit: false, editRole: null });
   show({ locale: 'vi' });
   const vi_ = vietnamese.meet.mira_adults;
   expect(
@@ -324,7 +347,7 @@ it('declines the automatic prompt for the rest of the meeting without writing', 
 });
 
 it('stays closed for a participant who is neither owner nor host', async () => {
-  f.workspace.mockResolvedValue({ creator_id: 'someone-else' });
+  f.read.mockResolvedValue({ ...off, canEdit: false, editRole: null });
   const client = show({ canManage: false });
   await settled(client);
   await act(async () => {});

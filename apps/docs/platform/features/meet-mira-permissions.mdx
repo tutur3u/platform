@@ -65,6 +65,47 @@ Regression coverage: the proactive admission and question tests in
 `packages/realtime/src/meet/meet-proactive.test.ts` and the collapse and card
 tests in `packages/meet-core/src/features/call/lib/proactive-mira.test.ts`.
 
+### Fixing a blocked Mira in the meeting
+
+Decision (1 December 2026). Status: on for every eligible meeting.
+
+When a setting blocks Mira, every blocked surface
+states the reason. People who may change that setting get **Fix**, and everyone
+else gets **Request fix**, which notifies the people who can fix it in the room.
+
+| Blocker | Who can fix it |
+| --- | --- |
+| Workspace 18+ confirmation or current terms | Workspace owners and admins, and platform staff. The person fixing confirms in their own name; the record keeps their identity. |
+| Room-level switches, such as proactive answers | The meeting owner and hosts. |
+| Credits or payer | The host or anyone who administers the selected credit source. |
+| Personal consent or account confirmation | Only that person. |
+| Deployment kill switch, protected workspace | No in-meeting fix; the reason is shown. |
+
+A meeting owner who is not a workspace owner or admin never makes the
+workspace 18+ confirmation.
+
+- **Fix in the meeting.** **Accept terms** opens the Mira dialog with the
+  unticked 18+ declaration and the terms. An admin or staff account also sees
+  that they confirm in their own role and that it is recorded in their name.
+  The settings server stores the caller as the recorder, refuses a non-owner
+  without the explicit confirmation, and logs every change
+  (`meet.mira.workspace_acceptance`). Nobody can record it for someone else.
+- **Request fix.** People who cannot fix it post one room chat line that
+  says what is needed, at most once per blocker every five minutes from a
+  device. The owners, admins and staff in the call see it, and their own
+  Mira surfaces show **Accept terms**.
+- **CLI.** `ttr meet ai status <workspace-id | room:<meeting-id>>` shows
+  the blocker and whether you may fix it. `ttr meet ai fix <target>` is a
+  dry run; `--apply --confirm-adults-only` records the acceptance in your
+  name through the same settings server. A room target resolves its
+  workspace only for that workspace's members and verified staff.
+
+Regression coverage: `workspace-acceptor.test.ts` (eligibility, demotion,
+fail-closed lookups), the web `mira-audience/route.test.ts` (owner, admin,
+staff, confirmation and logging), `mira-workspace/route.test.ts`, the
+refusal and enable dialog component tests, `mira-fix-request.test.ts` and
+the CLI's `meet-ai.test.ts`.
+
 ### Activity availability
 
 Private Mira’s capability card reflects the current meeting policy and the
@@ -91,19 +132,22 @@ limits remain enforced by the server.
 
 ### Who can enable Mira and which workspace pays
 
-Meet AI is off until the current owner of the workspace hosting the meeting
-opens Mira in meeting settings, confirms meetings are for adults, and accepts
-the current workspace terms. Team and Personal workspaces use the same
+Meet AI is off until someone who may decide for the workspace hosting the
+meeting (its current owner, a current workspace admin, or verified Tuturuuu
+staff) opens Mira, confirms meetings are for adults, and accepts the current
+workspace terms in their own name. Team and Personal workspaces use the same
 opt-in. The operator kill switch, disabled and protected workspace controls,
 and malformed configuration can all keep AI off. The account and meeting
 consent gates also apply. Existing authorized readers can open saved notes.
 
-An environment workspace allowlist grants no grandfathered access. The current
-owner must have an adults-only acceptance for terms version `2026-11-29`.
-An older age-only attestation, an acceptance by a former owner, or a
-withdrawal leaves new Meet AI requests blocked. The in-call refusal directs
-the owner to **Meeting settings → Mira** to accept. Other participants see
-that the workspace owner must accept. Acceptance does not change the other
+An environment workspace allowlist grants no grandfathered access. The
+workspace needs an adults-only acceptance for terms version `2026-11-29`
+recorded by its current owner, or by someone who is still a workspace admin
+or verified staff each time the gate reads it. An older age-only
+attestation, an acceptance by a former owner or demoted admin, or a
+withdrawal leaves new Meet AI requests blocked. The in-call refusal gives
+the owner, admins and staff **Accept terms**. Other participants see that a
+workspace owner or admin must accept, with **Request fix**. Acceptance does not change the other
 account, room, billing, or operator controls. The localized owner and member
 paths are covered by the [Meet AI refusal component tests](https://github.com/tutur3u/platform/blob/main/apps/meet/tests/meet-release-product.test.tsx).
 
@@ -176,10 +220,11 @@ cover safe retries.
   limit follows the same split, and says when it resets. When the selected
   model is not on the host plan, the owner gets a Pick another model action
   and others neutral text. When Mira is off or
-  its terms are missing, the owner, as confirmed by the Mira settings
-  server, gets Accept terms, which opens the one-step Mira dialog (or the
-  owner-only enable path); everyone else learns that the owner must accept
-  the current Mira terms, with no action. An acceptance of older terms
+  its terms are missing, the owner, a current admin or verified staff, as
+  confirmed by the Mira settings server, gets Accept terms, which opens the
+  one-step Mira dialog (or the Mira settings path); everyone else learns
+  that a workspace owner or admin must accept the current Mira terms and
+  gets Request fix. An acceptance of older terms
   counts as missing, and the meeting AI panel, the Mira panel and these
   refusals all name the current Mira terms rather than hiding AI. Transcript
   changes check the workspace terms only after the caller is authorized as

@@ -6133,9 +6133,9 @@
       "load_failed": "Couldn't load this setting.",
       "notice": "Mira is only for people aged 18 or older.",
       "open_settings": "Open Mira settings",
-      "owner_needed": "Meet AI is off until the workspace owner accepts the current Mira terms.",
+      "owner_needed": "Meet AI is off until a workspace owner or admin accepts the current Mira terms.",
       "owner_needed_title": "Mira AI is off",
-      "owner_only": "Only the workspace owner can change this.",
+      "owner_only": "Only a workspace owner or admin can change this.",
       "processing": "Meeting audio and the transcript are sent to Tuturuuu AI services to produce these results.",
       "responsibility": "As the workspace owner, you are responsible for your members' access to and use of these features.",
       "retry": "Try again",
@@ -6148,7 +6148,11 @@
       "use_notes": "AI notes and summary",
       "use_transcript": "Live transcript",
       "workspace_off": "Accept the current Mira terms to turn on Meet AI for this workspace.",
-      "workspace_terms": "By turning this on, you accept the <terms>Terms of Service</terms> and the risks of using <ai>Mira AI</ai> in this workspace."
+      "workspace_terms": "By turning this on, you accept the <terms>Terms of Service</terms> and the risks of using <ai>Mira AI</ai> in this workspace.",
+      "acting_as": {
+        "admin": "You're confirming as a workspace admin. It's recorded in your name.",
+        "staff": "You're confirming as Tuturuuu staff. It's recorded in your name."
+      }
     },
     "mira_consent": {
       "adults": "Mira is for people 18 or older. Under 18? Untick the box.",
@@ -6230,13 +6234,13 @@
       "out_of_credits_member": "The meeting host's AI credits are used up",
       "top_up": "Top up",
       "owner_must_enable_owner": "Accept the current Mira terms to turn on Mira in this workspace.",
-      "owner_must_enable_member": "Mira is off until the workspace owner accepts the current Mira terms.",
+      "owner_must_enable_member": "Mira is off until a workspace owner or admin accepts the current Mira terms.",
       "enable": "Enable Mira",
       "copy_link": "Copy link",
       "link_copied": "Meeting link copied",
       "link_copy_failed": "Couldn't copy the link",
       "terms_required_owner": "Accept the current Mira terms to use Mira here.",
-      "terms_required_member": "The workspace owner must accept the current Mira terms first.",
+      "terms_required_member": "A workspace owner or admin must accept the current Mira terms first.",
       "accept_terms": "Accept terms",
       "operator_disabled": "AI is temporarily turned off by Tuturuuu",
       "temporary_error_retry": "Mira hit a temporary problem.",
@@ -6271,7 +6275,13 @@
       "model_not_on_plan_member": "The meeting host's plan doesn't include the selected AI model.",
       "pick_model": "Pick another model",
       "credit_source_revoked_host": "The credit source chosen for this meeting is no longer available.",
-      "switch_source": "Switch credit source"
+      "switch_source": "Switch credit source",
+      "request_fix": "Request fix",
+      "fix_requested": "Asked the workspace owners and admins in this call",
+      "fix_requested_short": "Requested",
+      "fix_request_line": {
+        "workspace_terms": "Could a workspace owner or admin turn on Mira? The workspace still needs to confirm meetings are for adults (18+) and accept the current Mira terms."
+      }
     },
     "ai_settings": {
       "title": "Meeting AI",
