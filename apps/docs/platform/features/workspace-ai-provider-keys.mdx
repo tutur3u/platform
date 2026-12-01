@@ -43,26 +43,29 @@ save rate limit, removal while off).
 
 In a meeting, a host or workspace owner can select **Use workspace key** in
 Mira settings when the hosting workspace has an active Google key with Meet
-access. The setting applies to room and private chat, AI analysis, notes, and
-Gemini Live. Meet still checks room and workspace eligibility, consent, and
-model and plan limits. An explicit workspace-key selection is refused if
+access. The setting applies to room and private Mira chat, AI analysis,
+notes, and Gemini Live. Live transcription continues using the hosting
+workspace's platform credits and transcription model. Meet checks room and
+workspace eligibility, consent, and model and plan limits. An explicit workspace-key selection is refused if
 the key is removed, rotated during an active request, or disabled for Meet.
 Switch the meeting's payer to resume on platform credits.
 
 Each brokered use writes a revision-bound audit receipt before dispatch. The
 lease for Live is rechecked server-side and ends when the selected revision
 changes. The Workspace Secrets Worker creates a single-use Gemini Live token
-and returns it only over a server binding. The long-lived key remains inside
-that Worker. Its daily workspace cap is 2,000 dispatches, including at most
-40 room voice token mints. Meet text requests retain provider usage in the
-metering ledger with zero platform credits.
+and returns it only over a server binding. The long-lived key stays in that
+Worker. Each workspace has a shared daily cap of 2,000 provider dispatches
+across feature groups, with up to 40 room voice token mints. Each step of a
+multi-step request counts as one dispatch. Meet text runs log provider usage
+and settle at zero platform credits.
 
-Deploy the secrets Worker and Meet from the same gated source. The key-use
-capability query treats a missing RPC as unavailable, so a pre-migration
-meeting keeps its existing payer. Enable the keys for all eligible
-workspaces by setting `AI_BYOK_ENABLED=true` for the secrets, Web, and Meet
-deployments. Verify the managed platform credential or legacy routing before
-switching traffic. See the [room voice controls](/platform/features/meet-mira-room-voice).
+Deploy the secrets Worker and Meet from the same gated source. Keep
+`AI_BYOK_ENABLED=false` in the secrets, Web, and Meet builds until the gated
+production migration applies and the managed Google default is verified.
+The capability query treats a missing RPC as unavailable, so a pre-migration
+meeting keeps its existing payer. Follow the payer-proof requirement below
+before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
+[room voice controls](/platform/features/meet-mira-room-voice).
 
 - **Keys never leave the secrets Worker.** `resolveAiProvider` returns
   metadata only. The caller's provider SDK uses a `fetch` that sends each
@@ -102,10 +105,28 @@ switching traffic. See the [room voice controls](/platform/features/meet-mira-ro
   `AI_PROVIDER_BROKER` only when enabled. With the flag off, Web key management
   reports unavailable and shared Web chat and Meet use platform environment
   credentials on credits. When enabled, Meet requires a broker-managed
-  credential. Meet and shared Web chat continue to use credits until their
-  callers can account for workspace-key charges.
+  credential. Shared Web chat uses platform credits. Meet's explicit
+  workspace-key selection uses the workspace's provider account for the
+  supported meeting features described above.
 
-### Disable or roll back workspace keys
+#### Production readiness
+
+Run the **Workspace Secrets Cloudflare** workflow with the reviewed source SHA.
+Its default operation produces a sealed Worker artifact. Production publishes
+require the same SHA on the production branch and the protected
+`workspace-secrets-production` environment. Set
+`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after configuring its reviewers
+and scoped deployment credential. Confirm the three distinct Hyperdrive
+bindings and keep the Worker free of public routes.
+
+Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
+authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
+to verify the production Google AI Studio default. After the gated database
+migration succeeds and the release gates pass, set `AI_BYOK_ENABLED=true`
+for the secrets, Web vinext and Meet production builds. Check that a standard
+Mira request and a workspace-key request both work on the released builds.
+
+## Disable or roll back workspace keys
 
 Disable `AI_BYOK_ENABLED` on both Workers first. Roll back the Web management
 routes and deploy a broker that does not call the workspace RPCs. An operator

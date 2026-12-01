@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { verifyWorkspaceSecretsOutput } from './verify-workspace-secrets-output.mjs';
+
+function productionWorker() {
+  return {
+    accountId: 'e8912e2867beecc673d171907bf09649',
+    buildContext: { mode: 'production', isPreview: false },
+    worker: {
+      name: 'tuturuuu-workspace-secrets',
+      workersDev: false,
+      previewUrls: false,
+      observability: { logs: { invocationLogs: false } },
+      env: {
+        AI_BYOK_ENABLED: { type: 'text', value: 'false' },
+        PLATFORM_PROVIDER_ENVIRONMENT: { type: 'text', value: 'production' },
+        WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: { type: 'text', value: '1' },
+        PLATFORM_PROVIDER_FINGERPRINT_KEY: { type: 'secret' },
+        SUPABASE_SECRET_KEY: { type: 'secret' },
+        SUPABASE_URL: { type: 'secret' },
+        WORKSPACE_SECRETS_KEK_V1: { type: 'secret' },
+        PLATFORM_PROVIDER_ADMIN_DB: { type: 'hyperdrive', id: '1'.repeat(32) },
+        PLATFORM_PROVIDER_RUNTIME_DB: {
+          type: 'hyperdrive',
+          id: '2'.repeat(32),
+        },
+        PLATFORM_PROVIDER_VERIFY_DB: { type: 'hyperdrive', id: '3'.repeat(32) },
+      },
+    },
+  };
+}
+
+test('admits the private Worker and checks the requested feature flag', () => {
+  const config = productionWorker();
+  verifyWorkspaceSecretsOutput(config, false);
+  assert.throws(() => verifyWorkspaceSecretsOutput(config, true));
+  config.worker.env.AI_BYOK_ENABLED.value = 'true';
+  verifyWorkspaceSecretsOutput(config, true);
+});
+
+test('refuses public routes, invocation logging and shared database roles', () => {
+  for (const change of [
+    (worker) => (worker.workersDev = true),
+    (worker) => (worker.domains = ['secret.example.test']),
+    (worker) => (worker.observability.logs.invocationLogs = true),
+    (worker) =>
+      (worker.env.PLATFORM_PROVIDER_RUNTIME_DB.id =
+        worker.env.PLATFORM_PROVIDER_ADMIN_DB.id),
+    (worker) =>
+      (worker.env.WORKSPACE_SECRETS_KEK_V1 = {
+        type: 'text',
+        value: 'synthetic-secret',
+      }),
+  ]) {
+    const config = productionWorker();
+    change(config.worker);
+    assert.throws(() => verifyWorkspaceSecretsOutput(config, false));
+  }
+});

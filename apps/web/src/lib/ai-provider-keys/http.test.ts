@@ -1,9 +1,11 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   binding: null as null | Record<string, ReturnType<typeof vi.fn>>,
   canManage: true,
+  signedIn: true,
+  workspaceFound: true,
   isWorkspaceAdmin: true,
   rpc: vi.fn(),
   webBinding: undefined as unknown,
@@ -18,15 +20,20 @@ vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
     (handler: (...args: unknown[]) => unknown) =>
     (request: unknown, context?: { params?: unknown }) =>
-      handler(request, { user: { id: 'user-1' } }, context?.params ?? {}),
+      mocks.signedIn
+        ? handler(request, { user: { id: 'user-1' } }, context?.params ?? {})
+        : NextResponse.json({ error: 'unauthorized' }, { status: 401 }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getPermissions: async () => ({
-    containsPermission: (name: string) =>
-      name === 'manage_workspace_secrets' && mocks.canManage,
-    isWorkspaceAdmin: mocks.isWorkspaceAdmin,
-    wsId: 'ws-1',
-  }),
+  getPermissions: async () =>
+    mocks.workspaceFound
+      ? {
+          containsPermission: (name: string) =>
+            name === 'manage_workspace_secrets' && mocks.canManage,
+          isWorkspaceAdmin: mocks.isWorkspaceAdmin,
+          wsId: 'ws-1',
+        }
+      : null,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
@@ -77,6 +84,8 @@ const params = { params: { provider: 'openai', wsId: 'ws-1' } };
 
 beforeEach(() => {
   mocks.canManage = true;
+  mocks.signedIn = true;
+  mocks.workspaceFound = true;
   mocks.isWorkspaceAdmin = true;
   mocks.webBinding = undefined;
   mocks.rpc.mockReset().mockResolvedValue({ data: [], error: null });
@@ -129,7 +138,8 @@ describe('ai provider keys route', () => {
       request('PUT', { apiKey: KEY, provider: 'openai' }),
       { params: { wsId: 'ws-1' } }
     );
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: 'not_found' });
     expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
   });
 
@@ -141,14 +151,26 @@ describe('ai provider keys route', () => {
         actions[action](),
         params
       );
-      expect(response.status).toBe(403);
-      await expect(response.json()).resolves.toEqual({
-        error: 'ai_provider_keys_forbidden',
-      });
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({ error: 'not_found' });
       expect(mocks.rpc).not.toHaveBeenCalled();
       for (const method of Object.values(mocks.binding ?? {})) {
         expect(method).not.toHaveBeenCalled();
       }
+    }
+  );
+
+  it.each(['signedIn', 'workspaceFound'] as const)(
+    'returns the same 404 when %s is false',
+    async (gate) => {
+      mocks[gate] = false;
+      const response = await aiProviderKeysRoute('list')(
+        actions.list(),
+        params
+      );
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({ error: 'not_found' });
+      expect(mocks.rpc).not.toHaveBeenCalled();
     }
   );
 

@@ -45,6 +45,10 @@ function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: NO_STORE });
 }
 
+function notFound() {
+  return json({ error: 'not_found' }, 404);
+}
+
 function byokUnavailable() {
   return NextResponse.json(
     { error: 'byok_unavailable' },
@@ -187,10 +191,8 @@ async function handle(
     user,
     wsId: params.wsId,
   });
-  if (!permissions) return json({ error: 'workspace_forbidden' }, 403);
-  if (!canManageWorkspaceAiProviderKeys(permissions)) {
-    return json({ error: 'ai_provider_keys_forbidden' }, 403);
-  }
+  if (!permissions || !canManageWorkspaceAiProviderKeys(permissions))
+    return notFound();
   const wsId = permissions.wsId;
   const binding = adminBinding();
   const available = isByokEnabled() && binding !== null;
@@ -305,9 +307,15 @@ async function handle(
 }
 
 export function aiProviderKeysRoute(action: Action) {
-  return withSessionAuth<Params>(
+  const route = withSessionAuth<Params>(
     async (request, { user }, params) =>
       handle(request, user.id, user, params, action),
     { rateLimitKind: action === 'list' ? 'read' : 'mutate' }
   );
+  return async (...args: Parameters<typeof route>) => {
+    const response = await route(...args);
+    return response.status === 401 || response.status === 403
+      ? notFound()
+      : response;
+  };
 }

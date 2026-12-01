@@ -38,8 +38,8 @@ function decode(value: string): MeetAiCreditSource | null {
 /**
  * Who pays for Mira in this meeting; the hosting workspace by default. The
  * hosting workspace's own AI key is offered when the workspace has one with
- * Meet access, or when it is already the choice; it never falls back to
- * platform credits.
+ * Meet access, or when it is already the choice. Mira chat, analysis and
+ * Live requests stop if that key is unavailable.
  */
 export function CreditSourceField({
   settings,

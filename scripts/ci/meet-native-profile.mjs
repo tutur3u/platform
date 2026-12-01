@@ -23,6 +23,10 @@ const { validateOutput, verifyManifest, identity, secretNames } = createRequire(
   import.meta.url
 )('./verify-meet-start-output.js');
 export const PROFILE = 'meet-emitted-v1';
+const brokerBinding = 'AI_PROVIDER_BROKER';
+const brokerEnabled = identity.services.some(
+  ({ binding }) => binding === brokerBinding
+);
 export const SUPPLIER = Object.freeze({
   wranglerVersion: '4.151.2',
   wranglerSha256:
@@ -39,6 +43,9 @@ export const EDGES = Object.freeze(
     ['app', 'NEXT_INC_CACHE_R2_BUCKET', 'local-r2', 'scratch'],
     ['app', 'IMAGES', 'local-images', 'scratch'],
     ['app', ABUSE_GUARD_BINDING, 'stub-service', ABUSE_GUARD_STUB],
+    ...(brokerEnabled
+      ? [['app', brokerBinding, 'stub-service', 'fixture:ai-provider-broker']]
+      : []),
     ['probe', 'LIVE', 'external-sqlite', 'app:MeetLiveDurableObject'],
     ['probe', 'PROVIDER', 'service', 'app:MeetingAIProvider'],
   ].map(Object.freeze)
@@ -125,12 +132,19 @@ export function fixtureBindings(secret) {
     },
   };
 }
-// Fixture values plus the local abuse-guard stub, which replaces the emitted
-// service binding of the same name; nothing else may be overridden.
+// Replace the emitted external service bindings with local fixture services.
 export function appBindings(secret, abuseGuard) {
   return {
     ...fixtureBindings(secret),
     [ABUSE_GUARD_BINDING]: admitAbuseGuardStub(abuseGuard),
+    ...(brokerEnabled
+      ? {
+          [brokerBinding]: {
+            type: 'fetcher',
+            fetcher: () => new Response(null, { status: 503 }),
+          },
+        }
+      : {}),
   };
 }
 
