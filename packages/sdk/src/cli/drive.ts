@@ -177,7 +177,24 @@ async function uploadDriveFile(
     }
 
     const sha256 = getSha256();
-    const finalized = await finalizeDriveUpload(driveApi, scopedWsId, {
+    // Mint a fresh short-lived Drive session right before finalization so a
+    // slow large-file PUT cannot fail because the initial 5-minute token expired.
+    let finalizeApi: Awaited<ReturnType<typeof issueCliDriveSession>>['driveApi'];
+    let finalizeWsId: string;
+    try {
+      ({ driveApi: finalizeApi, workspaceId: finalizeWsId } =
+        await issueCliDriveSession(client, scopedWsId, ['upload']));
+    } catch (error) {
+      const reason =
+        error instanceof Error
+          ? error.message
+          : 'Drive declined the CLI session.';
+      throw new Error(
+        `File stored at ${JSON.stringify(upload.path)}. ${reason}`
+      );
+    }
+
+    const finalized = await finalizeDriveUpload(finalizeApi, finalizeWsId, {
       path: upload.path,
       sha256,
       uploadId: upload.uploadId,

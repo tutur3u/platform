@@ -12,6 +12,7 @@ const signedUrl =
 const drivePath = 'workshops/signed-workshop.pptx';
 const uploadId = '11ecface-75ba-4dd7-8891-92b4217c8f1f';
 const scopedDriveToken = 'ttr_app_scoped.drive.fixture-secret-token';
+const finalizeDriveToken = 'ttr_app_scoped.drive.fixture-finalize-token';
 const operatorAccessToken = 'ttr_app_operator.cli.fixture-access-token';
 const fileBytes = new Uint8Array([0, 6, 101, 255, 10, 42]);
 const fileSha256 = createHash('sha256').update(fileBytes).digest('hex');
@@ -51,14 +52,17 @@ function run(...args: string[]) {
   return runDelegatedCommand(['drive', ...args, '--no-update-check']);
 }
 
-function sessionResponse(operations: ('upload' | 'list' | 'stat')[]) {
+function sessionResponse(
+  operations: ('upload' | 'list' | 'stat')[],
+  token = scopedDriveToken
+) {
   return Response.json({
     expiresAt: '2026-12-01T12:15:00.000Z',
     expiresInSeconds: 300,
     operations,
     scopes: operations.map((op) => `drive:storage:${op}`),
     targetApp: 'drive',
-    token: scopedDriveToken,
+    token,
     tokenType: 'bearer',
     workspaceId: normalizedWsId,
   });
@@ -110,10 +114,10 @@ describe('ttr drive upload', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('exchanges for a scoped drive session, streams bytes, verifies server size, and never persists or prints tokens', async () => {
+  it('exchanges for a scoped drive session, streams bytes, mints a fresh session before finalize, verifies server size, and never persists or prints tokens', async () => {
     let capturedPutBytes: Uint8Array | null = null;
     fetchMock
-      .mockResolvedValueOnce(sessionResponse(['upload']))
+      .mockResolvedValueOnce(sessionResponse(['upload'], scopedDriveToken))
       .mockResolvedValueOnce(signResponse())
       .mockImplementationOnce(async (_url, init) => {
         expect(init?.body).toBeInstanceOf(ReadableStream);
@@ -122,6 +126,7 @@ describe('ttr drive upload', () => {
         );
         return new Response(null, { status: 200 });
       })
+      .mockResolvedValueOnce(sessionResponse(['upload'], finalizeDriveToken))
       .mockResolvedValueOnce(
         Response.json({
           message: 'Finalized',
@@ -154,13 +159,15 @@ describe('ttr drive upload', () => {
       [`${baseUrl}/api/v1/workspaces/internal/storage/cli-session`, 'POST'],
       [`${scopedBase}/upload-url`, 'POST'],
       [signedUrl, 'PUT'],
+      [`${scopedBase}/cli-session`, 'POST'],
       [`${scopedBase}/finalize-upload`, 'POST'],
     ]);
 
     const issueInit = fetchMock.mock.calls[0]?.[1];
     const signInit = fetchMock.mock.calls[1]?.[1];
     const putInit = fetchMock.mock.calls[2]?.[1];
-    const finalizeInit = fetchMock.mock.calls[3]?.[1];
+    const finalizeSessionInit = fetchMock.mock.calls[3]?.[1];
+    const finalizeInit = fetchMock.mock.calls[4]?.[1];
 
     expect(new Headers(issueInit?.headers).get('authorization')).toBe(
       `Bearer ${operatorAccessToken}`
@@ -189,8 +196,15 @@ describe('ttr drive upload', () => {
     );
     expect(capturedPutBytes).toEqual(fileBytes);
 
+    expect(new Headers(finalizeSessionInit?.headers).get('authorization')).toBe(
+      `Bearer ${operatorAccessToken}`
+    );
+    expect(JSON.parse(String(finalizeSessionInit?.body))).toEqual({
+      operations: ['upload'],
+    });
+
     expect(new Headers(finalizeInit?.headers).get('authorization')).toBe(
-      `Bearer ${scopedDriveToken}`
+      `Bearer ${finalizeDriveToken}`
     );
     expect(JSON.parse(String(finalizeInit?.body))).toEqual({
       path: drivePath,
@@ -206,22 +220,26 @@ describe('ttr drive upload', () => {
       sha256: fileSha256,
     });
     expect(out).not.toContain(scopedDriveToken);
+    expect(out).not.toContain(finalizeDriveToken);
     expect(out).not.toContain(operatorAccessToken);
     expect(err).not.toContain(scopedDriveToken);
+    expect(err).not.toContain(finalizeDriveToken);
     expect(err).not.toContain(operatorAccessToken);
 
     const savedConfig = await readFile(configFile, 'utf8');
     expect(savedConfig).not.toContain(scopedDriveToken);
+    expect(savedConfig).not.toContain(finalizeDriveToken);
   });
 
-  it('rejects server-side size mismatch and never echoes credentials in errors', async () => {
+  it('rejects server-side size mismatch and reports stored path without echoing credentials when finalize session fails', async () => {
     fetchMock
-      .mockResolvedValueOnce(sessionResponse(['upload']))
+      .mockResolvedValueOnce(sessionResponse(['upload'], scopedDriveToken))
       .mockResolvedValueOnce(signResponse())
       .mockImplementationOnce(async (_url, init) => {
         await new Response(init?.body).arrayBuffer();
         return new Response(null, { status: 200 });
       })
+      .mockResolvedValueOnce(sessionResponse(['upload'], finalizeDriveToken))
       .mockResolvedValueOnce(
         Response.json({
           message: 'Finalized',
@@ -232,6 +250,30 @@ describe('ttr drive upload', () => {
     await expect(
       run('upload', file, '--workspace', 'internal')
     ).rejects.toThrow(/size mismatch/u);
+
+    fetchMock
+      .mockReset()
+      .mockResolvedValueOnce(sessionResponse(['upload'], scopedDriveToken))
+      .mockResolvedValueOnce(signResponse())
+      .mockImplementationOnce(async (_url, init) => {
+        await new Response(init?.body).arrayBuffer();
+        return new Response(null, { status: 200 });
+      })
+      .mockResolvedValueOnce(
+        Response.json({ message: finalizeDriveToken }, { status: 401 })
+      );
+
+    let caughtFinalizeSession: Error | null = null;
+    try {
+      await run('upload', file, '--workspace', 'internal');
+    } catch (error) {
+      caughtFinalizeSession = error as Error;
+    }
+    expect(caughtFinalizeSession?.message).toBe(
+      `File stored at ${JSON.stringify(drivePath)}. Drive declined the CLI session (HTTP 401).`
+    );
+    expect(caughtFinalizeSession?.message).not.toContain(finalizeDriveToken);
+    expect(caughtFinalizeSession?.message).not.toContain(scopedDriveToken);
 
     fetchMock
       .mockReset()
