@@ -104,7 +104,7 @@ env:
   SOURCE_SHA: ${{ github.event.pull_request.head.sha || (github.event_name == 'workflow_dispatch' && inputs.release && inputs.source_sha) || github.sha }}
   EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
   MEET_PRODUCTION: ${{ github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true) }}
-  AI_BYOK_ENABLED: ${{ (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && vars.AI_BYOK_ENABLED == 'true' && 'true' || 'false' }}
+  AI_BYOK_ENABLED: ${{ (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && vars.AI_BYOK_ENABLED == 'true' && vars.AI_BYOK_COHORT_READY == 'true' && 'true' || 'false' }}
 jobs:
   affected-gate:
     if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}

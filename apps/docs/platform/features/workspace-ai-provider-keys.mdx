@@ -115,15 +115,18 @@ Run the **Workspace Secrets Cloudflare** workflow with the reviewed source SHA.
 Its default operation produces a sealed Worker artifact. Production publishes
 require the same SHA on the production branch and the protected
 `workspace-secrets-production` environment. Set
-`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after configuring its reviewers
-and scoped deployment credential. Confirm the three distinct Hyperdrive
-bindings and keep the Worker free of public routes.
+`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after confirming vhpx is the
+sole reviewer, self-approval and administrator bypass are disabled, and the
+scoped deployment credential is in that environment. Confirm the three
+distinct Hyperdrive bindings and keep the Worker free of public routes.
 
 Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
 authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
 to verify the production Google AI Studio default. After the gated database
-migration succeeds and the release gates pass, set `AI_BYOK_ENABLED=true`
-for the secrets, Web vinext and Meet production builds. The restricted
+migration succeeds and the managed Google default passes readback, record
+the exact production receipts. Set `AI_BYOK_COHORT_READY=true` and
+`AI_BYOK_ENABLED=true` for the secrets, Web vinext and Meet production
+builds. Deploy the Secrets Worker first, then Web and Meet. The restricted
 rollout uses `AI_BYOK_WORKSPACE_ALLOWLIST` for a comma-separated list of
 approved workspace IDs and `AI_BYOK_ALLOWLIST_EXPIRES_AT` for the expiry.
 The broker refuses workspace keys outside the list or after expiry under

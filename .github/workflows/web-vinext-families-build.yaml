@@ -102,7 +102,7 @@ jobs:
       SHA: ${{ needs.plan.outputs.sha }}
       FAMILY: ${{ matrix.family }}
       CF_SEND_TELEMETRY: "false"
-      AI_BYOK_ENABLED: ${{ vars.AI_BYOK_ENABLED == 'true' && 'true' || 'false' }}
+      AI_BYOK_ENABLED: ${{ vars.AI_BYOK_ENABLED == 'true' && vars.AI_BYOK_COHORT_READY == 'true' && 'true' || 'false' }}
       AI_BYOK_WORKSPACE_ALLOWLIST: ${{ vars.AI_BYOK_WORKSPACE_ALLOWLIST }}
       AI_BYOK_ALLOWLIST_EXPIRES_AT: ${{ vars.AI_BYOK_ALLOWLIST_EXPIRES_AT }}
       ADMIN_AI_PROVIDERS_ENABLED: ${{ vars.ADMIN_AI_PROVIDERS_ENABLED == 'true' && 'true' || 'false' }}
@@ -127,7 +127,9 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Refuse a non-public build env
-        run: node scripts/ci/web-vinext-seal.mjs env-guard
+        run: |
+          node scripts/ci/web-vinext-seal.mjs env-guard
+          node scripts/ci/check-ai-byok-cohort.mjs
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4

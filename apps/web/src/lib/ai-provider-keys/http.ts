@@ -201,11 +201,7 @@ async function handle(
     wsId
   );
   const available = binding !== null && workspaceAllowed;
-  if (
-    process.env.AI_BYOK_ENABLED === 'true' &&
-    !workspaceAllowed &&
-    action !== 'revoke'
-  ) {
+  if (!workspaceAllowed && action !== 'revoke') {
     return action === 'list'
       ? json({ available: false, events: [], keys: [] })
       : byokUnavailable();

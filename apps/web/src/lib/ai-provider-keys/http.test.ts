@@ -115,10 +115,11 @@ afterEach(() => {
 });
 
 describe('ai provider keys route', () => {
-  it.each(['', '39120000-0000-4000-8000-0000000000b2'])(
+  it.each(['disabled', '', '39120000-0000-4000-8000-0000000000b2'])(
     'hides workspace keys and refuses a save outside the rollout cohort',
     async (cohort) => {
-      vi.stubEnv('AI_BYOK_WORKSPACE_ALLOWLIST', cohort);
+      if (cohort === 'disabled') vi.stubEnv('AI_BYOK_ENABLED', 'false');
+      else vi.stubEnv('AI_BYOK_WORKSPACE_ALLOWLIST', cohort);
       const response = await aiProviderKeysRoute('list')(
         actions.list(),
         params
@@ -230,7 +231,6 @@ describe('ai provider keys route', () => {
   it.each(['PGRST202', 'PGRST205', '42P01', '42883'])(
     'returns an unavailable list when the database reports %s',
     async (code) => {
-      vi.stubEnv('AI_BYOK_ENABLED', 'false');
       mocks.rpc.mockResolvedValueOnce({ data: null, error: { code } });
       const response = await aiProviderKeysRoute('list')(
         actions.list(),
