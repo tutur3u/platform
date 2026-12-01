@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PAGE_REWRITE_HEADER } from '../lib/page-rewrite';
+import { tasksDocumentPolicy } from './document-policy';
 import {
   createTasksRequestHandler,
   denyFraming,
@@ -511,13 +512,15 @@ describe('Tasks document security headers (D87 per-app gate)', () => {
     );
   });
 
-  it('serves the static offline page under a same-origin script policy', async () => {
-    const { OFFLINE_PAGE_POLICY, tasksPagePolicy } =
-      await import('./worker-handler');
-    expect(OFFLINE_PAGE_POLICY).toContain("script-src 'self'");
-    expect(OFFLINE_PAGE_POLICY).toContain("form-action 'self'");
+  it('serves the static offline page under a same-origin script policy', () => {
+    const offlinePolicy = tasksDocumentPolicy('n0nce', {
+      path: '/offline.html',
+    });
+    expect(offlinePolicy).toContain("script-src 'self'");
+    expect(offlinePolicy).toContain("form-action 'self'");
+    const pagePolicy = tasksDocumentPolicy('n0nce', { path: '/personal' });
     for (const directive of POLICY.split('; '))
-      expect(tasksPagePolicy('n0nce')).toContain(directive);
+      expect(pagePolicy).toContain(directive);
   });
 });
 
