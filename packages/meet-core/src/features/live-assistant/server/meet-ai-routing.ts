@@ -159,22 +159,33 @@ export function trackMeetProviderRequest(brokerFetch?: typeof fetch) {
   const upstream = brokerFetch ?? fetch;
   const dispatch = new AbortController();
   let mayHaveOutput = false;
+  let pending = 0;
+  let brokerRejectedWithoutCharge = false;
+  const beforeOutput = () =>
+    pending === 0 && !mayHaveOutput && !dispatch.signal.aborted;
   const tracked = (async (request, init) => {
     dispatch.signal.throwIfAborted();
+    pending++;
     try {
       const response = await upstream(request, init);
-      if (providerDispatchUncertain(response, !!brokerFetch)) dispatch.abort();
+      const uncertain = providerDispatchUncertain(response, !!brokerFetch);
+      if (uncertain) dispatch.abort();
+      brokerRejectedWithoutCharge ||=
+        !!brokerFetch && !response.ok && !uncertain;
       mayHaveOutput ||= response.ok;
       return response;
     } catch (error) {
       dispatch.abort();
       throw error;
+    } finally {
+      pending--;
     }
   }) as typeof fetch;
   return {
     fetch: tracked,
     signal: dispatch.signal,
-    beforeOutput: () => !mayHaveOutput && !dispatch.signal.aborted,
-    dispatchUncertain: () => dispatch.signal.aborted,
+    beforeOutput,
+    dispatchUncertain: () => pending > 0 || dispatch.signal.aborted,
+    confirmedNoCharge: () => brokerRejectedWithoutCharge && beforeOutput(),
   };
 }

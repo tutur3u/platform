@@ -30,6 +30,24 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 vi.mock('../../meeting-ai/server/provider-transport', () => ({
   meetingProviderTransport: async () => ({}),
 }));
+vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
+  meetAiCredentialContext: async (key?: string) => ({
+    broker: null,
+    brokerPolicy: 'legacy-env',
+    environmentKey: () => key ?? 'fixture',
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
+  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
+    workspaceId: meeting.ws_id,
+    models: {},
+  }),
+}));
+vi.mock('../../live-assistant/server/meet-ai-model-choice', () => ({
+  meetAiModelCandidates: async () => [
+    { id: 'google/test', providerModelId: 'gemini-3.1-flash-lite' },
+  ],
+}));
 vi.mock('./room-service', () => ({
   personalWorkspace: vi.fn(() => {
     throw new Error('Unexpected Personal workspace lookup');
@@ -51,6 +69,24 @@ vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
 vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: mocks.answer }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => {
+    const readLedger = async () => {
+      await mocks.beforeLedgerRead();
+      return {
+        data:
+          mocks.ledger.status === 'fenced'
+            ? {
+                id: 'fence',
+                status: 'aborted',
+                error_class: 'private_chat_unstaged',
+              }
+            : {
+                billed_credits: mocks.ledger.billedCredits,
+                id: 'run',
+                reserved_credits: 60,
+                ...mocks.ledger,
+              },
+      };
+    };
     const query = {
       rpc: (name: string, args?: { p_request_id?: string }) => {
         if (
@@ -78,30 +114,33 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         mocks.ledger.metadata = values.metadata;
         return query;
       },
-      upsert: async (row: { request_id: string }) => {
+      upsert: async (rows: Array<{ request_id: string }>) => {
         if (mocks.ledger.status === 'empty') {
-          mocks.claimFence(row.request_id);
+          for (const row of rows) mocks.claimFence(row.request_id);
           mocks.ledger.status = 'fenced';
         }
         return { error: null };
       },
-      maybeSingle: async () => {
-        await mocks.beforeLedgerRead();
-        return {
-          data:
-            mocks.ledger.status === 'fenced'
-              ? {
-                  id: 'fence',
-                  status: 'aborted',
-                  error_class: 'private_chat_unstaged',
-                }
-              : {
-                  billed_credits: mocks.ledger.billedCredits,
-                  id: 'run',
-                  reserved_credits: 60,
-                  ...mocks.ledger,
-                },
-        };
+      maybeSingle: readLedger,
+      then: async (
+        resolve: (value: unknown) => void,
+        reject: (reason: unknown) => void
+      ) => {
+        try {
+          const { data } = await readLedger();
+          resolve({
+            data:
+              mocks.ledger.status === 'fenced'
+                ? mocks.claimFence.mock.calls.map(([key]) => ({
+                    ...data,
+                    request_id: key,
+                    idempotency_key: key,
+                  }))
+                : [data],
+          });
+        } catch (error) {
+          reject(error);
+        }
       },
     };
     return { schema: () => query };

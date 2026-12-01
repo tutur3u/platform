@@ -9,179 +9,12 @@ import {
   requester,
 } from './personal-assistant.fixtures';
 
-const f = vi.hoisted(() => ({
-  answer: vi.fn(),
-  check: vi.fn(),
-  begin: vi.fn(),
-  settle: vi.fn(),
-  step: vi.fn(),
-  price: vi.fn(),
-  service: vi.fn(),
-  capabilityMissing: false,
-  ledger: { status: 'running', metadata: {}, billedCredits: 0 },
-  claimFence: vi.fn(),
-  checkpoint: vi.fn(),
-  app: 'meet' as 'meet' | 'parley',
-}));
-vi.mock('server-only', () => ({}));
-vi.mock('../../../runtime', () => ({
-  get MEETING_APP() {
-    return f.app;
-  },
-}));
-vi.mock('@tuturuuu/ai/studio/metering', () => ({
-  beginAiStudioRun: f.begin,
-  settleAiStudioRun: f.settle,
-  recordAiStudioRunStep: f.step,
-  calculateAiStudioUsageCost: f.price,
-}));
-vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
-  meetAiCredentialContext: async (key?: string) => ({
-    broker: null,
-    brokerPolicy: 'legacy-env',
-    environmentKey: () => key ?? 'fixture',
-  }),
-}));
-vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
-  resolveRoomAiPayer: async (meeting: { ws_id: string }) => ({
-    workspaceId: meeting.ws_id,
-    models: {},
-  }),
-}));
-vi.mock('../../live-assistant/server/meet-ai-model-choice', () => ({
-  meetAiModelCandidates: async () => [
-    { id: 'google/test', providerModelId: 'gemini-3.1-flash-lite' },
-  ],
-}));
-vi.mock('./room-service', () => ({
-  personalWorkspace: vi.fn(() => {
-    throw new Error('Unexpected Personal workspace lookup');
-  }),
-  callRoomService: f.service,
-}));
-vi.mock('./chat-model', () => ({
-  getMeetChatModel: async () => ({
-    id: 'google/test',
-    providerModelId: 'gemini-3.1-flash-lite',
-  }),
-}));
-vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
-  checkAiCredits: f.check,
-}));
-vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
-  capMaxOutputTokensByCredits: async () => 1024,
-}));
-vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: f.answer }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => {
-    const query = {
-      rpc: (name: string, args?: { p_request_id?: string }) => {
-        if (
-          name === 'begin_ai_studio_run' &&
-          f.claimFence.mock.calls.some(([key]) => key === args?.p_request_id)
-        ) {
-          return Promise.resolve({ data: null, error: { code: '23505' } });
-        }
-        return {
-          abortSignal: async () =>
-            f.capabilityMissing
-              ? { data: null, error: { code: 'PGRST202' } }
-              : { data: 'private-settlement-v1' },
-        };
-      },
-      from: () => query,
-      select: () => query,
-      eq: () => query,
-      in: () => query,
-      is: () => query,
-      update: (values: { metadata: Record<string, unknown> }) => {
-        f.checkpoint(values.metadata);
-        f.ledger.metadata = values.metadata;
-        return query;
-      },
-      upsert: async (row: { request_id: string }) => {
-        if (f.ledger.status === 'empty') {
-          f.claimFence(row.request_id);
-          f.ledger.status = 'fenced';
-        }
-        return { error: null };
-      },
-      maybeSingle: async () => ({
-        data:
-          f.ledger.status === 'fenced'
-            ? {
-                id: 'fence',
-                status: 'aborted',
-                error_class: 'private_chat_unstaged',
-              }
-            : {
-                billed_credits: f.ledger.billedCredits,
-                id: 'run',
-                reserved_credits: 60,
-                ...f.ledger,
-              },
-      }),
-    };
-    return { schema: () => query };
-  },
-}));
-vi.mock('../lib/call-access', () => ({
-  MeetCallAccessError: class extends Error {
-    constructor(
-      public status: number,
-      message: string,
-      public code?: string
-    ) {
-      super(message);
-    }
-  },
-}));
-
-import { answerPersonalMeetChat } from './personal-assistant';
-import { requestPersonalMeetChat } from './personal-chat-request';
-import { MeetCallAccessError } from '../lib/call-access';
-
-const meeting = {
-  id: '1f93de4c-aa24-4567-a9f7-cadb0123b8df',
-  ws_id: 'd290f1ee-6c54-4b01-90e6-d701748f0851',
-};
-const requester = { userId: 'requester', meeting };
-
-const input = {
-  question: 'Synthetic private question',
-  timezone: 'UTC',
-  history: [],
-};
-beforeEach(() => {
-  vi.resetAllMocks();
-  f.app = 'meet';
-  f.ledger.status = 'running';
-  f.capabilityMissing = false;
-  f.ledger.billedCredits = 0;
-  f.ledger.metadata = {};
-  f.settle.mockImplementation(async ({ status }) => {
-    f.ledger.status = status;
-  });
-  f.step.mockResolvedValue(undefined);
-  f.answer.mockResolvedValue({
-    text: 'Private reply',
-    searchCount: 0,
-    usage: { available: true, inputTokens: 10, outputTokens: 20 },
-  });
-  f.check.mockResolvedValue({
-    allowed: true,
-    remainingCredits: 100,
-    maxOutputTokens: 1024,
-  });
-  f.price.mockResolvedValue({ billedCredits: 30, providerCostUsd: 0.003 });
-  f.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
-});
 it('charges the host workspace through AI Hub and never publishes private context', async () => {
   expect(await answerPersonalMeetChat(requester, input)).toEqual({
     text: 'Private reply',
   });
   expect(f.service).not.toHaveBeenCalled();
-  expect(f.answer.mock.calls[0]?.at(-1)).toEqual({
+  expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
     audience: 'private',
     provider: {
       apiKey: 'fixture',
@@ -279,7 +112,10 @@ it('releases the reservation on provider failure without inventing usage', async
 it('retries settlement with the same run without regenerating or double billing', async () => {
   f.settle
     .mockRejectedValueOnce(new Error('transport'))
-    .mockResolvedValue(undefined);
+    .mockImplementation(async ({ status, actualCredits }) => {
+      f.ledger.status = status;
+      f.ledger.billedCredits = actualCredits;
+    });
   await answerPersonalMeetChat(requester, input);
   expect(f.answer).toHaveBeenCalledOnce();
   expect(f.settle.mock.calls.map(([call]) => call.runId)).toEqual([
@@ -575,7 +411,7 @@ it('settles once against the hold if an aborted model started work without usage
       checkConsent: async () => {},
       signal: cancelled.signal,
     })
-  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_PROVIDER_FAILED' });
+  ).rejects.toMatchObject({ code: 'model_unavailable' });
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ status: 'failed', actualCredits: 60 })
   );

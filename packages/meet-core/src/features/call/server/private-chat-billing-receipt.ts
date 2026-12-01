@@ -82,26 +82,36 @@ export async function isPrivateChatLedgerTerminal(input: {
   attempt?: number;
 }) {
   const db = await createAdminClient({ noCookie: true });
-  const { data, error } = await db
+  const parent = privateChatBillingRequestId(
+    input.meetingId,
+    input.userId,
+    input.requestId,
+    input.attempt
+  );
+  const { data: runs, error } = await db
     .schema('private')
     .from('ai_studio_runs')
-    .select('id, status, reserved_credits, metadata')
-    .eq(
-      'request_id',
-      privateChatBillingRequestId(
-        input.meetingId,
-        input.userId,
-        input.requestId,
-        input.attempt
-      )
+    .select(
+      'id, status, request_id, reserved_credits, billed_credits, metadata'
     )
+    .in('request_id', privateChatCandidateRequestIds(parent))
     .eq('actor_id', input.userId)
-    .eq('ws_id', input.workspaceId)
-    .eq('feature', 'chat')
-    .maybeSingle();
-  if (error || !data) return false;
-  if (terminalRun(data.status)) return true;
-  if (!['reserved', 'running'].includes(data.status)) return false;
+    .eq('feature', 'chat');
+  if (error || !runs?.length) return false;
+  const active = runs.filter((run) =>
+    ['reserved', 'running'].includes(run.status)
+  );
+  if (!active.length)
+    return runs.some(
+      (run) =>
+        terminalRun(run.status) &&
+        (run.status !== 'failed' ||
+          Number(run.billed_credits) > 0 ||
+          run.request_id !== `${parent}:attempt-0`)
+    );
+  if (active.length !== 1) return false;
+  const data = active[0];
+  if (!data) return false;
 
   const metadata = z
     .object({
@@ -125,20 +135,46 @@ export async function isPrivateChatLedgerTerminal(input: {
 const terminalRun = (status: string) =>
   status === 'succeeded' || status === 'failed' || status === 'aborted';
 
+function privateChatCandidateRequestIds(parent: string) {
+  return [parent, `${parent}:attempt-0`, `${parent}:attempt-1`];
+}
+
 export async function confirmPrivateChatCharge(input: {
   runId?: string;
   requestId: string;
   userId: string;
   workspaceId: string;
+  replay?: true;
 }): Promise<'charged' | 'uncharged' | 'pending'> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
-  const query = db
+  const scoped = db
     .from('ai_studio_runs')
     .select('status, billed_credits')
-    .eq('request_id', input.requestId)
     .eq('actor_id', input.userId)
-    .eq('ws_id', input.workspaceId)
     .eq('feature', 'chat');
+
+  if (input.replay) {
+    // Router IDs are globally unique and contain the trusted meeting, actor,
+    // request and retry. The original authorized payer can differ from the host.
+    const { data, error } = await scoped.in(
+      'request_id',
+      privateChatCandidateRequestIds(input.requestId)
+    );
+    if (error || !data?.length) return 'pending';
+    if (
+      data.some(
+        (run) => terminalRun(run.status) && Number(run.billed_credits) > 0
+      )
+    )
+      return 'charged';
+    return data.every((run) => terminalRun(run.status))
+      ? 'uncharged'
+      : 'pending';
+  }
+
+  const query = scoped
+    .eq('request_id', input.requestId)
+    .eq('ws_id', input.workspaceId);
   const { data, error } = await (
     input.runId ? query.eq('id', input.runId) : query
   ).maybeSingle();
@@ -167,7 +203,7 @@ export async function releaseUnstagedPrivateChatHold(
     key.requestId,
     key.attempt
   );
-  const requestIds = [parent, `${parent}:attempt-0`, `${parent}:attempt-1`];
+  const requestIds = privateChatCandidateRequestIds(parent);
   // Request IDs are unique across payers. Cancellation also covers a
   // reservation that began under a different, formerly authorized payer.
   const { error: cancellationError } = await db.from('ai_studio_runs').upsert(
@@ -185,38 +221,31 @@ export async function releaseUnstagedPrivateChatHold(
     })),
     { onConflict: 'request_id', ignoreDuplicates: true }
   );
-  if (cancellationError) return false;
-
-  const read = async () => {
-    const { data, error } = await db
-      .from('ai_studio_runs')
-      .select('id, status, request_id, idempotency_key')
-      .in('request_id', requestIds)
-      .eq('actor_id', key.userId)
-      .eq('feature', 'chat');
-    return !error &&
-      data?.length === requestIds.length &&
-      data.every((run) => run.idempotency_key === run.request_id)
-      ? data
-      : null;
-  };
-  const terminal = ({ status }: { status: string }) =>
-    status === 'failed' || status === 'aborted';
-  const runs = await read();
-  if (!runs || runs.some(({ status }) => status === 'succeeded')) return false;
-  const active = runs.filter((run) => !terminal(run));
-  if (!active.length) return true;
-  await Promise.all(
-    active.map(({ id }) =>
-      settleAiStudioRun({
-        runId: id,
-        status: 'aborted',
-        errorClass: 'private_chat_unstaged',
-        actualCredits: 0,
-      }).catch(() => undefined)
+  if (cancellationError) return 'pending';
+  const { data, error } = await db
+    .from('ai_studio_runs')
+    .select('status, request_id, idempotency_key, error_class')
+    .in('request_id', requestIds)
+    .eq('actor_id', key.userId)
+    .eq('feature', 'chat');
+  // The SQL tombstones fence all stale candidates before rotating the room
+  // attempt. An active candidate must keep its hold for expiry recovery.
+  if (
+    error ||
+    !data ||
+    data.length !== requestIds.length ||
+    data.some(
+      (run) =>
+        run.idempotency_key !== run.request_id || !terminalRun(run.status)
     )
-  );
-  return (await read())?.every(terminal) === true;
+  )
+    return 'pending';
+  return data.every(
+    (run) =>
+      run.status === 'aborted' && run.error_class === 'private_chat_unstaged'
+  )
+    ? 'reclaim'
+    : 'terminal';
 }
 
 export function privateChatFinalization(
@@ -253,15 +282,30 @@ export async function reconcilePrivateChatFinalization(
   const parentRequest = privateChatBillingRequestId(
     key.meetingId,
     key.userId,
-    key.requestId
+    key.requestId,
+    key.attempt
   );
-  return reconcileMeetChatRun(
-    {
-      requestId: intent.candidate
-        ? `${parentRequest}:attempt-${intent.candidate.index}`
-        : parentRequest,
-      actorId: key.userId,
-      workspaceId: intent.candidate?.payerWorkspaceId ?? key.workspaceId,
+  const scope = {
+    requestId: intent.candidate
+      ? `${parentRequest}:attempt-${intent.candidate.index}`
+      : parentRequest,
+    actorId: key.userId,
+    workspaceId: intent.candidate?.payerWorkspaceId ?? key.workspaceId,
+  };
+  const settlement = {
+    runId: intent.runId,
+    status: intent.status,
+    actualCredits: intent.actualCredits,
+    providerCostUsd: intent.providerCostUsd,
+    inputTokens: intent.inputTokens,
+    outputTokens: intent.outputTokens,
+    latencyMs: intent.latencyMs,
+    ...(intent.status === 'failed' ? { errorClass: 'provider_failed' } : {}),
+    metadata: {
+      usage_source: intent.usageSource,
+      ...(intent.searchCount !== undefined
+        ? { search_count: intent.searchCount }
+        : {}),
     },
   };
   return reconcileMeetChatRun(

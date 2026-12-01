@@ -17,6 +17,12 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('../../../runtime', () => ({ MEETING_APP: 'meet' }));
 const getCloudflareContext = vi.hoisted(() => vi.fn());
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext }));
+vi.mock('../../call/server/room-chat-billing-receipt', async (original) => ({
+  ...(await original<
+    typeof import('../../call/server/room-chat-billing-receipt')
+  >()),
+  privateChatRecoveryAvailable: async () => 'ready',
+}));
 vi.mock('./refusals', () => ({
   meetAiRefusal: async ({ code }: { code: string }) => ({ code }),
 }));
@@ -153,6 +159,10 @@ it('uses one extra receipt after a confirmed pre-send failure and charges only t
         remainingCredits: 10,
         allowSearch: false,
         privateChat: true,
+        finalizePrivateChat: async (settlement) => {
+          await ledger.settle(settlement);
+          return settlement.status === 'succeeded' ? 'succeeded' : 'failed';
+        },
       },
       invoke
     )
@@ -431,4 +441,23 @@ it('stops before a second ledger attempt when the payer is revoked', async () =>
   ).rejects.toMatchObject({ code: 'credit_source_revoked' });
   expect(revalidatePayer).toHaveBeenCalledTimes(2);
   expect(attempt).toHaveBeenCalledOnce();
+});
+
+it('keeps an in-flight broker request uncertain until a confirmed no-charge response', async () => {
+  const response = Promise.withResolvers<Response>();
+  const tracked = trackMeetProviderRequest(() => response.promise);
+  const pending = tracked.fetch('https://provider.invalid');
+  expect(tracked.beforeOutput()).toBe(false);
+  expect(tracked.dispatchUncertain()).toBe(true);
+  expect(tracked.confirmedNoCharge()).toBe(false);
+  response.resolve(
+    new Response(null, {
+      status: 403,
+      headers: { [AI_BROKER_DISPATCH_HEADER]: 'rejected_no_charge' },
+    })
+  );
+  await pending;
+  expect(tracked.beforeOutput()).toBe(true);
+  expect(tracked.dispatchUncertain()).toBe(false);
+  expect(tracked.confirmedNoCharge()).toBe(true);
 });

@@ -42,7 +42,8 @@ export class MeetAiProviderAttemptError extends Error {
   constructor(
     readonly failure: AiProviderFailure,
     readonly dispatchedWithoutOutput: boolean,
-    readonly dispatchUncertain: boolean
+    readonly dispatchUncertain: boolean,
+    readonly brokerRejectedWithoutCharge = false
   ) {
     super('Meet AI provider attempt failed');
     this.statusCode = statusByFailure[failure];
@@ -52,7 +53,8 @@ export class MeetAiProviderAttemptError extends Error {
 export function meetProviderFailure(
   cause: unknown,
   dispatchedWithoutOutput: boolean,
-  dispatchUncertain = false
+  dispatchUncertain = false,
+  brokerRejectedWithoutCharge = false
 ) {
   const classified =
     cause instanceof MeetAiGenerationError && cause.providerStatus !== null
@@ -61,6 +63,7 @@ export function meetProviderFailure(
   return new MeetAiProviderAttemptError(
     classifyAiProviderFailure(classified),
     dispatchedWithoutOutput && !dispatchUncertain,
-    dispatchUncertain
+    dispatchUncertain,
+    brokerRejectedWithoutCharge
   );
 }

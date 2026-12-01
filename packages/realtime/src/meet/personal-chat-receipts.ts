@@ -36,6 +36,7 @@ export const personalChatReceiptCommand = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('personal.finish'),
+    afterBillingFence: z.literal(true).optional(),
     attempt: attemptSchema.optional(),
     id: z.uuid(),
     text: z.string().max(16000).optional(),
@@ -164,7 +165,7 @@ export function personalChatReceipt(
             finalization.candidate?.canFallback
           )
         )
-          return result({ finalization });
+          return result({ finalization, ...attemptField });
         // Older snapshots have only the client-provided retry timestamp.
         // Give these records the full staging window from the first read.
         const claimedAt = existing.claimedAt ?? now;
@@ -182,13 +183,17 @@ export function personalChatReceipt(
               stagingClosed: existing.streamed ? stagingClosed : false,
             },
           };
-        if (stagingClosed) return result({ settleUnstaged: true });
-        if (finalization) return result({ finalization });
+        if (stagingClosed)
+          return result({ settleUnstaged: true, ...attemptField });
+        if (finalization) return result({ finalization, ...attemptField });
+        if (input.recoverPending || attempt)
+          return result({ pending: true, ...attemptField });
       }
       return result(
         existing.status === 'done'
           ? {
               text: existing.text,
+              ...attemptField,
               ...(existing.notices ? { notices: existing.notices } : {}),
             }
           : {
@@ -299,9 +304,19 @@ export function personalChatReceipt(
   }
   if (!existing) return result({ error: 'Request unavailable' }, 409);
   if (existing.status === 'done')
-    return result({ ok: true, text: existing.text, ...attemptField });
+    return result({
+      ok: true,
+      text: existing.text,
+      ...attemptField,
+      ...(existing.notices ? { notices: existing.notices } : {}),
+    });
   if (existing.status !== 'pending') return result({ ok: true });
-  if (input.text === undefined && existing.finalization?.status === 'succeeded')
+  if (
+    input.text === undefined &&
+    (existing.finalization?.status === 'succeeded' ||
+      (existing.finalization?.candidate?.canFallback &&
+        !input.afterBillingFence))
+  )
     return result({ finalization: existing.finalization, ...attemptField });
   if (existing.stagingClosed && input.text !== undefined)
     return result({ error: 'Request staging closed' }, 409);

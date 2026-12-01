@@ -14,6 +14,8 @@ import {
 import { roomMiraProviderFetch } from '../../live-assistant/server/room-mira-provider-fetch';
 import 'server-only';
 import { meetAiBillingWorkspaceId } from '../../live-assistant/server/mira-billing';
+import type { AssistantStream } from './assistant-stream';
+import type { AssistantTiming } from './assistant-timing';
 import {
   answerMeetChat,
   type MeetAssistantMessage,
@@ -149,6 +151,10 @@ export async function generateMeetAssistant(
       }
     : await resolveRoomAiPayer(access.meeting);
   const wsId = payer.workspaceId;
+  input.timing?.record(
+    'room_authority_and_consent',
+    performance.now() - roomStarted
+  );
   const existing = input.resume
     ? await callRoomService<PrivateAssistantReview>(access, {
         action: 'ai.review.get',
@@ -195,6 +201,7 @@ export async function generateMeetAssistant(
       user: access.user,
     });
   }
+  const contextStarted = performance.now();
   let context: RoomContext;
   let messages: MeetAssistantMessage[] | undefined;
   if (input.resume) {
@@ -239,13 +246,19 @@ export async function generateMeetAssistant(
       ...(input.attendee ? { attendee: true } : {}),
       ...(input.proactive ? { proactive: true } : {}),
     });
+  input.timing?.record(
+    'room_context_and_request_reservation',
+    performance.now() - contextStarted
+  );
   let searchIssue:
     | 'search_credits_unavailable'
     | 'search_grounding_unavailable'
     | undefined;
   const searchNotice = (feedback: typeof deliveryNotice) => ({
     ...feedback,
-    ...(searchIssue ? { notices: [...(feedback?.notices ?? []), searchIssue] } : {}),
+    ...(searchIssue
+      ? { notices: [...(feedback?.notices ?? []), searchIssue] }
+      : {}),
   });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
@@ -269,6 +282,8 @@ export async function generateMeetAssistant(
           (scenarioInstructions?.length ?? 0) +
           6000) +
       8192;
+    let searchCreditStep: Promise<void> | undefined;
+    let outputStarted = false;
     const candidates = attendeeModel
       ? [attendeeModel]
       : MEETING_APP === 'meet'
@@ -286,6 +301,7 @@ export async function generateMeetAssistant(
         revalidatePayer: payer.revalidate,
         // A review can have applied a tool action. An attendee turn has one durable billing run.
         maxCandidates: input.resume || roomBilling ? 1 : 2,
+        outputStarted: () => outputStarted,
       },
       ({ model, credential, requestId }) =>
         runMeetChatAttempt(
@@ -308,8 +324,24 @@ export async function generateMeetAssistant(
               : {}),
             meetingId: access.meeting.id,
             allowSearch: !roomOnly && !messages && MEETING_APP !== 'parley',
+            onReserved: input.stream?.open,
+            timing: input.timing,
             onSearchCreditsUnavailable: () => {
               searchIssue = 'search_credits_unavailable';
+              if (input.stream && !access.guest)
+                searchCreditStep = roomSearchCreditStep({
+                  userId: access.user.id,
+                  workspaceId: wsId,
+                  meetingId: access.meeting.id,
+                  isHost: access.isHost,
+                })
+                  .then((step) => {
+                    outputStarted = true;
+                    input.stream?.emit(step);
+                  })
+                  .catch(() => {
+                    console.warn('Room Mira Search credit notice unavailable');
+                  });
             },
           },
           async (cap, allowSearch, providerBilling) => {
@@ -333,6 +365,16 @@ export async function generateMeetAssistant(
               },
               {
                 messages,
+                inputTokenBudget: inputBudget,
+                recordTiming: input.timing?.record,
+                onProgress: input.stream
+                  ? (event) => {
+                      if (event.type !== 'tool_step') return;
+                      outputStarted = true;
+                      input.stream?.emit(event);
+                    }
+                  : undefined,
+                signal: input.stream?.signal ?? input.signal,
                 replyLanguage: meetReplyLanguage(
                   context.chat,
                   context.prompt,
@@ -373,10 +415,19 @@ export async function generateMeetAssistant(
               );
             });
             costUsd = generated.costUsd;
+            if (generated.finishReason === 'content-filter')
+              throw withObservedUsage(
+                new MeetCallAccessError(
+                  422,
+                  'Mira reply was filtered',
+                  'content_filtered'
+                ),
+                generated
+              );
             return generated;
           }
         )
-    );
+    ).finally(() => searchCreditStep);
     deliveryNotice = routingNotice;
     costUsd = answer.costUsd;
     if (input.proactive && isProactiveSkip(answer.text)) {

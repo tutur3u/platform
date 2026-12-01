@@ -291,3 +291,68 @@ it('rotates a timed-out claim once and rejects a stale finish', () => {
     personalChatReceipt(done.receipts, 'actor', command, expired).body
   ).toEqual({ text: 'Answer', attempt: 1 });
 });
+
+it('never replaces a broker fallback in progress or its staged paid answer with a failure', () => {
+  const started = personalChatReceipt(undefined, 'actor', command, 1000);
+  const stage = {
+    action: 'personal.stage' as const,
+    id: command.id,
+    fingerprint: command.fingerprint,
+  };
+  const payerWorkspaceId = receiptId(12);
+  const first = personalChatReceipt(
+    started.receipts,
+    'actor',
+    {
+      ...stage,
+      finalization: {
+        status: 'failed',
+        runId: receiptId(13),
+        actualCredits: 0,
+        usageSource: 'observed_partial',
+        candidate: { index: 0, payerWorkspaceId, canFallback: true },
+      },
+    },
+    1001
+  );
+  const finishFailed = { action: 'personal.finish' as const, id: command.id };
+  const overlap = personalChatReceipt(
+    first.receipts,
+    'actor',
+    finishFailed,
+    1002
+  );
+  expect(overlap.body).toMatchObject({
+    finalization: { candidate: { index: 0, canFallback: true } },
+  });
+  const second = personalChatReceipt(
+    overlap.receipts,
+    'actor',
+    {
+      ...stage,
+      finalization: {
+        status: 'succeeded',
+        runId: receiptId(14),
+        actualCredits: 12,
+        usageSource: 'provider',
+        answer: 'paid fallback',
+        candidate: { index: 1, payerWorkspaceId },
+      },
+    },
+    1003
+  );
+  expect(second.body).toEqual({ ok: true });
+  expect(
+    personalChatReceipt(
+      second.receipts,
+      'actor',
+      {
+        ...finishFailed,
+        afterBillingFence: true,
+      },
+      1004
+    ).body
+  ).toMatchObject({
+    finalization: { status: 'succeeded', answer: 'paid fallback' },
+  });
+});

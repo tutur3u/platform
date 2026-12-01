@@ -40,6 +40,7 @@ type Receipt = {
   settleUnstaged?: boolean;
   text?: string;
   finalization?: unknown;
+  notices?: string[];
 };
 type Input = Omit<Parameters<typeof answerPersonalMeetChat>[1], 'attempt'> & {
   requestId: string;
@@ -63,9 +64,10 @@ export async function requestPersonalMeetChat(
   ).join('');
   let attempt = 0;
   const attemptField = () => (attempt ? { attempt } : {});
-  const finishFailed = () =>
+  const finishFailed = (afterBillingFence = false) =>
     callRoomService<Receipt>(access, {
       action: 'personal.finish',
+      ...(afterBillingFence ? { afterBillingFence: true } : {}),
       ...attemptField(),
       id: input.requestId,
     }).catch(() => undefined);
@@ -82,20 +84,11 @@ export async function requestPersonalMeetChat(
       'AI usage settlement is still pending',
       'MIRA_PRIVATE_SETTLEMENT_PENDING'
     );
-  const terminalFailure = async () => {
-    const finished = await finishFailed();
-    const refusal = new MeetCallAccessError(
-      503,
-      'Private Mira could not complete this turn',
-      'MIRA_PRIVATE_REQUEST_FAILED'
-    );
-    if (finished?.ok) refusal.retryWithNewRequestId = true;
-    throw refusal;
-  };
   const saveAnswer = async (text: string, notices?: string[]) => {
     const finish = {
       action: 'personal.finish',
       id: input.requestId,
+      ...attemptField(),
       text,
       ...(notices ? { notices } : {}),
     };
@@ -114,7 +107,7 @@ export async function requestPersonalMeetChat(
     );
     return { text, ...(notices ? { notices } : {}) };
   };
-  const replayAnswer = async (text: string) => {
+  const replayAnswer = async (text: string, notices?: string[]) => {
     const charge = await confirmPrivateChatCharge({
       requestId: privateChatBillingRequestId(
         access.meeting.id,
@@ -124,6 +117,7 @@ export async function requestPersonalMeetChat(
       ),
       userId: access.user.id,
       workspaceId: access.meeting.ws_id,
+      replay: true,
     }).catch(() => 'pending' as const);
     if (charge === 'pending') throw settlementPending();
     if (charge !== 'charged')
@@ -132,10 +126,11 @@ export async function requestPersonalMeetChat(
         'Private Mira could not confirm a credit charge',
         'MIRA_PRIVATE_BILLING_FAILED'
       );
-    return { text };
+    return { text, ...(notices ? { notices } : {}) };
   };
   const recoverSavedAnswer = async (receipt: Receipt) => {
-    if (typeof receipt.text === 'string') return replayAnswer(receipt.text);
+    if (typeof receipt.text === 'string')
+      return replayAnswer(receipt.text, receipt.notices);
     const intent = personalChatFinalizationSchema.safeParse(
       receipt.finalization
     );
@@ -145,10 +140,17 @@ export async function requestPersonalMeetChat(
       intent.data
     ).catch(() => 'pending' as const);
     if (outcome === 'pending') throw settlementPending();
-    return outcome === 'succeeded' ? saveAnswer(intent.data.answer) : undefined;
+    return outcome === 'succeeded'
+      ? saveAnswer(
+          intent.data.answer,
+          intent.data.candidate?.index === 1
+            ? ['model_fallback_used']
+            : undefined
+        )
+      : undefined;
   };
-  const terminalFailure = async () => {
-    const finished = await finishFailed();
+  const terminalFailure = async (afterBillingFence = false) => {
+    const finished = await finishFailed(afterBillingFence);
     const recovered = finished && (await recoverSavedAnswer(finished));
     if (recovered) return recovered;
     const refusal = new MeetCallAccessError(
@@ -161,16 +163,7 @@ export async function requestPersonalMeetChat(
   };
   const streaming = !!provider?.stream;
   const queueStarted = performance.now();
-  type Receipt = {
-    started?: boolean;
-    attempt?: number;
-    pending?: boolean;
-    supportsFinalization?: boolean;
-    settleUnstaged?: boolean;
-    text?: string;
-    finalization?: unknown;
-    notices?: string[];
-  }>(access, {
+  let receipt: Receipt = await callRoomService<Receipt>(access, {
     action: 'personal.begin',
     recoverPending: true,
     ...(streaming ? { streamed: true } : {}),
@@ -189,18 +182,28 @@ export async function requestPersonalMeetChat(
     }
     throw cause;
   });
-  if (typeof receipt.text === 'string') {
-    return {
-      text: receipt.text,
-      ...(receipt.notices ? { notices: receipt.notices } : {}),
-    };
+  provider?.timing?.record(
+    'request_reservation',
+    performance.now() - queueStarted
+  );
+  attempt = receipt.attempt ?? 0;
+  if (typeof receipt.text === 'string')
+    return replayAnswer(receipt.text, receipt.notices);
+  if (receipt.pending) {
+    if (await isPrivateChatLedgerTerminal(ledgerKey()).catch(() => false))
+      return terminalFailure();
+    throw new MeetCallAccessError(
+      409,
+      'Request already attempted',
+      'MIRA_PRIVATE_REQUEST_PENDING'
+    );
   }
   if (receipt.settleUnstaged === true) {
     const recovery = await releaseUnstagedPrivateChatHold(ledgerKey()).catch(
       () => 'pending' as const
     );
     if (recovery === 'terminal' || (recovery === 'reclaim' && attempt >= 3))
-      return terminalFailure();
+      return terminalFailure(true);
     if (recovery !== 'reclaim') throw settlementPending();
     receipt = await callRoomService<Receipt>(access, {
       action: 'personal.reclaim',

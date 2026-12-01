@@ -113,9 +113,12 @@ export async function answerMeetChat(
               : options.provider?.fetch,
           })(model.providerModelId);
           const timeout = AbortSignal.timeout(45000);
-          const signal = options.provider?.signal
-            ? AbortSignal.any([timeout, options.provider.signal])
-            : timeout;
+          const signal = AbortSignal.any(
+            [timeout, options.provider?.signal, options.signal].filter(
+              (candidate): candidate is AbortSignal => candidate !== undefined
+            )
+          );
+          signal.throwIfAborted();
           const stepBudget = options.jsonOnly
             ? maxOutputTokens
             : Math.max(1, Math.floor(maxOutputTokens / 4));
@@ -275,13 +278,65 @@ export async function answerMeetChat(
                     ' Workspace tools require the requester to review and approve the exact action before execution. Do not claim an action succeeded while approval is pending. Workspace results are private drafts until the requester explicitly shares them. If approval is denied, do not retry the denied action. When select_workspace_tools is available, use it first to enable relevant tools for task, calendar, finance and time-tracking requests; private files and unrelated platform controls are unavailable here. Never invent meeting decisions or facts.',
                   ].join(' '),
             messages: initialMessages,
-          }).catch((error: unknown) => {
-            if (search.steps.length)
+          } satisfies Parameters<typeof generateText<ToolSet>>[0];
+          const modelStarted = performance.now();
+          let incompleteUsage: Record<string, unknown> | undefined;
+          let completedStreamSteps: MeetGenerationStep[] = [];
+          const generation = privateStream
+            ? streamMeetChat(
+                {
+                  ...settings,
+                  includeRawChunks: true,
+                  providerOptions: {
+                    google: { thinkingConfig: { includeThoughts: true } },
+                  },
+                },
+                {
+                  ...options,
+                  includeReasoning: true,
+                  usageLimits,
+                  onCompletedUsage: async (snapshots) => {
+                    completedStreamSteps = snapshots.map((usageMetadata) => ({
+                      providerMetadata: { google: { usageMetadata } },
+                    }));
+                    await options.usageCheckpoint?.observe(
+                      boundedUsage([...completedStreamSteps, ...search.steps]),
+                      providerCalls > snapshots.length
+                    );
+                  },
+                  onIncompleteUsage: (metadata) => {
+                    incompleteUsage = metadata;
+                  },
+                }
+              )
+            : generateText(settings);
+          const result = await generation.catch((error: unknown) => {
+            const completed = privateStream
+              ? completedStreamSteps
+              : observedSteps;
+            if (providerCalls > 0 || search.steps.length > 0)
               options.onStreamFailure?.(
-                measureMeetGeneration(search.steps, model)
+                boundedUsage([
+                  ...completed,
+                  ...search.steps,
+                  ...(providerCalls > completed.length
+                    ? [
+                        {
+                          providerMetadata: {
+                            google: { usageMetadata: incompleteUsage },
+                          },
+                        },
+                      ]
+                    : []),
+                ])
               );
             throw error;
           });
+          if (!privateStream)
+            options.recordTiming?.(
+              'model_and_tools',
+              performance.now() - modelStarted
+            );
           signal.throwIfAborted();
           const sources = [...search.sources, ...result.sources]
             .filter((source) => source.sourceType === 'url')

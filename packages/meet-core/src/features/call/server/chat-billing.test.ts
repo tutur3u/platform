@@ -47,6 +47,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
   calculateAiStudioUsageCost: f.price,
 }));
 
+import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
 import { streamAssistantResponse } from './assistant-stream';
 import { billMeetChat, withObservedUsage } from './chat-billing';
 
@@ -390,5 +391,51 @@ it('matches expiry and charges the full hold for an open dispatched step with pa
       }),
     }),
     undefined
+  );
+});
+
+it('records broker-confirmed zero usage before allowing a reserved attempt to fall back', async () => {
+  const failure = new MeetAiProviderAttemptError(
+    'unavailable',
+    true,
+    false,
+    true
+  );
+  const finalizePrivateChat = vi.fn(async () => 'failed' as const);
+  f.price.mockResolvedValueOnce({ billedCredits: 40, providerCostUsd: 0.004 });
+  f.price.mockResolvedValueOnce({ billedCredits: 0, providerCostUsd: 0 });
+  await expect(
+    billMeetChat(
+      {
+        ...input,
+        requestId: 'meet-private:meeting:requester:request:attempt-0',
+        privateChat: true,
+        candidate: { index: 0, hasNext: true },
+        finalizePrivateChat,
+      },
+      async (_, tracker) => {
+        await tracker!.beforeDispatch();
+        throw failure;
+      }
+    )
+  ).rejects.toMatchObject({
+    settlementConfirmed: true,
+    zeroSettlementConfirmed: true,
+  });
+  expect(f.checkpoint).toHaveBeenLastCalledWith({
+    metadata: expect.objectContaining({
+      provider_dispatched: true,
+      meet_room_step_pending: false,
+      meet_room_observed_usage: {
+        inputTokens: 0,
+        outputTokens: 0,
+        searchCount: 0,
+      },
+    }),
+  });
+  expect(finalizePrivateChat).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ status: 'failed', actualCredits: 0 }),
+    undefined,
+    { index: 0, canFallback: true, payerWorkspaceId: input.workspaceId }
   );
 });

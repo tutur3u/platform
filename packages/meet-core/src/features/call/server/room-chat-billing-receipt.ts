@@ -163,6 +163,24 @@ export function trackMeetChatBilling(
         completedUsage = { usage, searchCount, costUsd: null };
       }
     },
+    // Only the trusted broker's no-charge result can close a dispatched
+    // private step with zero usage. Provider-reported zero is still unknown.
+    confirmRejectedWithoutCharge: async () => {
+      const usage = {
+        available: true as const,
+        inputTokens: 0,
+        outputTokens: 0,
+      };
+      await write({
+        meet_room_step_pending: false,
+        meet_room_observed_usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          searchCount: 0,
+        },
+      });
+      completedUsage = { usage, searchCount: 0, costUsd: null };
+    },
     metadata: () => metadata,
     completedUsage: () =>
       metadata.meet_room_step_pending === false ? completedUsage : undefined,

@@ -14,7 +14,13 @@ const mocks = vi.hoisted(() => {
     upsert: vi.fn(),
     maybeSingle: vi.fn(),
   };
-  return { query, runs, settle: vi.fn(), schema: vi.fn(() => query) };
+  return {
+    query,
+    runs,
+    stage: vi.fn(),
+    settle: vi.fn(),
+    schema: vi.fn(() => query),
+  };
 });
 vi.mock('server-only', () => ({}));
 vi.mock('./room-chat-billing-receipt', () => ({
@@ -28,6 +34,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 }));
 
 import {
+  confirmPrivateChatCharge,
   isPrivateChatLedgerTerminal,
   privateChatBillingRequestId,
   reconcilePrivateChatFinalization,
@@ -47,26 +54,26 @@ beforeEach(() => {
   mocks.stage.mockResolvedValue(undefined);
 });
 
-it('replays only a recorded failed settlement for the exact receipt and payer', async () => {
-  mocks.query.maybeSingle.mockResolvedValue({
-    data: {
-      id: 'billing-run',
-      status: 'running',
-      reserved_credits: 20,
-      metadata: {
-        meet_failed_settlement: {
-          actualCredits: 12,
-          inputTokens: 100,
+it('replays only a recorded failed settlement for the exact receipt and actor', async () => {
+  mocks.runs.mockResolvedValue({
+    data: [
+      {
+        id: 'billing-run',
+        status: 'running',
+        reserved_credits: 20,
+        metadata: {
+          meet_failed_settlement: {
+            actualCredits: 12,
+            inputTokens: 100,
+          },
         },
       },
-    },
+    ],
   });
   mocks.settle.mockResolvedValue(undefined);
   await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(true);
   expect(mocks.query.eq.mock.calls).toEqual([
-    ['request_id', privateChatBillingRequestId('meeting', 'viewer', 'request')],
     ['actor_id', 'viewer'],
-    ['ws_id', 'workspace'],
     ['feature', 'chat'],
   ]);
   expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
@@ -84,8 +91,8 @@ it.each([
 ])(
   'leaves a %s run alone without eligible failure evidence',
   async (status, metadata) => {
-    mocks.query.maybeSingle.mockResolvedValue({
-      data: { id: 'billing-run', status, reserved_credits: 20, metadata },
+    mocks.runs.mockResolvedValue({
+      data: [{ id: 'billing-run', status, reserved_credits: 20, metadata }],
     });
     await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(false);
     expect(mocks.settle).not.toHaveBeenCalled();
@@ -93,13 +100,15 @@ it.each([
 );
 
 it('keeps a failed settlement uncertain while the ledger is unavailable', async () => {
-  mocks.query.maybeSingle.mockResolvedValue({
-    data: {
-      id: 'billing-run',
-      status: 'reserved',
-      reserved_credits: 20,
-      metadata: { meet_failed_settlement: { actualCredits: 0 } },
-    },
+  mocks.runs.mockResolvedValue({
+    data: [
+      {
+        id: 'billing-run',
+        status: 'reserved',
+        reserved_credits: 20,
+        metadata: { meet_failed_settlement: { actualCredits: 0 } },
+      },
+    ],
   });
   mocks.settle.mockRejectedValue(new Error('ledger unavailable'));
   await expect(isPrivateChatLedgerTerminal(receipt)).rejects.toThrow(
@@ -191,36 +200,37 @@ const routedRuns = (status: string) => ({
     status: index === 1 ? status : 'aborted',
     request_id: id,
     idempotency_key: id,
+    error_class: 'private_chat_unstaged',
   })),
 });
 
-it('confirms a zero-credit release after losing the settlement response', async () => {
-  mocks.runs
-    .mockResolvedValueOnce(routedRuns('reserved'))
-    .mockResolvedValueOnce(routedRuns('aborted'));
-  mocks.settle.mockRejectedValueOnce(new Error('response lost'));
-  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
+it('leaves an active unstaged hold with the ledger', async () => {
+  mocks.runs.mockResolvedValueOnce(routedRuns('reserved'));
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(
+    'pending'
+  );
   expect(mocks.query.eq).toHaveBeenCalledWith('actor_id', receipt.userId);
   expect(mocks.query.in).toHaveBeenCalledWith('request_id', candidateIds);
-  expect(mocks.settle).toHaveBeenCalledExactlyOnceWith({
-    runId: 'billing-run',
-    status: 'aborted',
-    errorClass: 'private_chat_unstaged',
-    actualCredits: 0,
-  });
+  expect(mocks.settle).not.toHaveBeenCalled();
 });
 
-it('keeps the receipt pending when an unstaged release cannot be confirmed', async () => {
-  mocks.runs
-    .mockResolvedValueOnce(routedRuns('reserved'))
-    .mockResolvedValueOnce({ error: { code: 'unavailable' } });
-  mocks.settle.mockRejectedValueOnce(new Error('ledger unavailable'));
-  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
+it('accepts a staged receipt settled by the database trigger without calling the RPC', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce(ledgerRow('reserved'))
+    .mockResolvedValueOnce(ledgerRow('succeeded'));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  expect(mocks.stage).toHaveBeenCalledOnce();
+  expect(JSON.stringify(mocks.stage.mock.calls)).not.toContain(prepared.answer);
+  expect(mocks.settle).not.toHaveBeenCalled();
 });
 
-it('fences both model candidates and the original request before allowing a fresh attempt', async () => {
+it('fences the original request and both model candidates before rotating the receipt', async () => {
   mocks.runs.mockResolvedValueOnce(routedRuns('aborted'));
-  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(true);
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(
+    'reclaim'
+  );
   expect(mocks.query.upsert).toHaveBeenCalledExactlyOnceWith(
     candidateIds.map((id) =>
       expect.objectContaining({
@@ -239,7 +249,9 @@ it('fences both model candidates and the original request before allowing a fres
 
 it('does not treat an unacknowledged cancellation as proof of no run', async () => {
   mocks.query.upsert.mockResolvedValueOnce({ error: { code: 'unavailable' } });
-  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(false);
+  await expect(releaseUnstagedPrivateChatHold(receipt)).resolves.toBe(
+    'pending'
+  );
   expect(mocks.runs).not.toHaveBeenCalled();
   expect(mocks.settle).not.toHaveBeenCalled();
 });
@@ -258,7 +270,7 @@ it('uses the original JSON settlement RPC when the run has no durable dispatch m
 });
 
 it('treats a paid terminal run without an answer as complete without charging again', async () => {
-  mocks.query.maybeSingle.mockResolvedValue(ledgerRow('succeeded'));
+  mocks.runs.mockResolvedValue({ data: [ledgerRow('succeeded').data] });
   await expect(isPrivateChatLedgerTerminal(receipt)).resolves.toBe(true);
   expect(mocks.settle).not.toHaveBeenCalled();
 });
@@ -269,4 +281,26 @@ it('withholds a staged answer when a terminal success has zero billed credits', 
     reconcilePrivateChatFinalization(receipt, prepared)
   ).resolves.toBe('failed');
   expect(mocks.settle).not.toHaveBeenCalled();
+});
+
+it('confirms a paid replay for the exact broker candidate IDs after a payer change', async () => {
+  mocks.runs.mockResolvedValueOnce({
+    data: [
+      { status: 'failed', billed_credits: 0 },
+      { status: 'succeeded', billed_credits: 7 },
+    ],
+  });
+  await expect(
+    confirmPrivateChatCharge({
+      requestId,
+      userId: receipt.userId,
+      workspaceId: receipt.workspaceId,
+      replay: true,
+    })
+  ).resolves.toBe('charged');
+  expect(mocks.query.in).toHaveBeenCalledWith('request_id', candidateIds);
+  expect(mocks.query.eq.mock.calls).toEqual([
+    ['actor_id', receipt.userId],
+    ['feature', 'chat'],
+  ]);
 });

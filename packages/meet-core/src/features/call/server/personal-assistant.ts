@@ -1,4 +1,7 @@
 import 'server-only';
+import type { AssistantStream } from './assistant-stream';
+import type { AssistantTiming } from './assistant-timing';
+import { watchPrivateAssistantLifecycle } from './private-assistant-lifecycle';
 import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import { MEETING_APP } from '../../../runtime';
 import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
@@ -28,6 +31,7 @@ export async function answerPersonalMeetChat(
     question: string;
     timezone: string;
     requestId?: string;
+    attempt?: number;
     task?: 'chat' | 'summary';
     history: Array<{ body: string; assistant: boolean }>;
   },
@@ -39,7 +43,8 @@ export async function answerPersonalMeetChat(
     stream?: AssistantStream;
     signal?: AbortSignal;
   },
-  finalizePrivateChat?: FinalizePrivateMeetChat
+  finalizePrivateChat?: FinalizePrivateMeetChat,
+  legacyRoom = false
 ) {
   const contextBytes = new TextEncoder().encode(
     JSON.stringify({
@@ -58,6 +63,7 @@ export async function answerPersonalMeetChat(
     MEETING_APP === 'meet'
       ? await meetAiModelCandidates(payer, input.task ?? 'chat', inputBudget)
       : [await getMeetChatModel(workspaceId)];
+  let outputStarted = false;
   const routed = await executeMeetAiCandidates(
     candidates,
     {
@@ -73,6 +79,7 @@ export async function answerPersonalMeetChat(
       ),
       environmentKey: privateProvider?.apiKey,
       revalidatePayer: payer.revalidate,
+      outputStarted: () => outputStarted,
     },
     async ({ model, credential, requestId, candidate }) =>
       runMeetChatAttempt(
@@ -88,13 +95,23 @@ export async function answerPersonalMeetChat(
           candidate,
           inputBudget,
           allowSearch: MEETING_APP !== 'parley',
+          legacyPrivateChat: legacyRoom,
+          onReserved: privateProvider?.stream?.open,
+          timing: privateProvider?.timing,
         },
-        async (cap, allowSearch) => {
+        async (cap, allowSearch, checkpoint) => {
           await privateProvider?.checkConsent();
+          privateProvider?.signal?.throwIfAborted();
+          const lifecycle = privateProvider?.signal
+            ? watchPrivateAssistantLifecycle(
+                privateProvider.signal,
+                privateProvider.checkConsent
+              )
+            : undefined;
+          let observed: ObservedMeetUsage | undefined;
           const tracked = trackMeetProviderRequest(
             credential.providerOptions.fetch
           );
-          let observed: ObservedMeetUsage | undefined;
           const result = await answerMeetChat(
             input.history.map((message) => ({
               ...message,
@@ -113,23 +130,57 @@ export async function answerPersonalMeetChat(
             },
             {
               audience: 'private',
+              inputTokenBudget: inputBudget,
+              usageCheckpoint: checkpoint,
+              signal: lifecycle?.signal,
+              beforeSearch: privateProvider?.checkConsent,
+              onStreamFailure: (usage) => {
+                observed = usage;
+              },
+              recordTiming: privateProvider?.timing?.record,
+              onProgress:
+                checkpoint && privateProvider?.stream
+                  ? (event) => {
+                      if (event.type !== 'reasoning_summary')
+                        outputStarted = true;
+                      privateProvider.stream?.emit(event);
+                    }
+                  : undefined,
+              authorizeSegment: checkpoint
+                ? privateProvider?.checkProgressConsent
+                : undefined,
               provider: {
                 ...credential.providerOptions,
                 fetch: tracked.fetch,
                 signal: tracked.signal,
               },
               allowSearch,
-              beforeSearch: privateProvider?.checkConsent,
-              onStreamFailure: (usage) => {
-                observed = usage;
-              },
             }
-          ).catch((error: unknown) => {
-            throw withObservedUsage(
-              meetProviderFailure(error, tracked.beforeOutput(), tracked.dispatchUncertain()),
-              observed
-            );
-          });
+          )
+            .catch((error: unknown) => {
+              const abortReason = lifecycle?.signal.reason;
+              const failure =
+                error instanceof MeetCallAccessError
+                  ? error
+                  : abortReason instanceof MeetCallAccessError
+                    ? abortReason
+                    : meetProviderFailure(
+                        error,
+                        tracked.beforeOutput(),
+                        tracked.dispatchUncertain(),
+                        tracked.confirmedNoCharge()
+                      );
+              // A broker-proven non-dispatch or zero-charge rejection can
+              // close the open step. An SDK usage placeholder is not evidence.
+              const measured =
+                tracked.confirmedNoCharge() &&
+                observed?.usage.available === false &&
+                observed.searchCount === 0
+                  ? undefined
+                  : observed;
+              throw withObservedUsage(failure, measured);
+            })
+            .finally(() => lifecycle?.dispose());
           if (result.finishReason === 'content-filter')
             throw withObservedUsage(
               new MeetCallAccessError(

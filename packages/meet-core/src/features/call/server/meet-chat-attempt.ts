@@ -1,4 +1,5 @@
 import 'server-only';
+import type { AssistantTiming } from './assistant-timing';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
@@ -65,7 +66,10 @@ export async function runMeetChatAttempt(
     requestId: string;
     privateChat?: true;
     allowSearch: boolean;
+    legacyPrivateChat?: boolean;
+    onReserved?: () => void;
     onSearchCreditsUnavailable?: () => void;
+    timing?: AssistantTiming;
     credential: AiCredential;
     finalizePrivateChat?: FinalizePrivateMeetChat;
     finalizeChat?: FinalizeMeetChat;

@@ -93,6 +93,51 @@ export async function billMeetChat(
     providerBilling?: RoomChatProviderBilling
   ) => Promise<Answer>
 ): Promise<Answer> {
+  const recovery = input.privateChat
+    ? await privateChatRecoveryAvailable()
+    : undefined;
+  if (
+    recovery === 'unavailable' ||
+    (recovery === 'ready' && input.legacyPrivateChat)
+  )
+    throw new MeetCallAccessError(
+      503,
+      'Private Mira billing recovery is temporarily unavailable',
+      'MIRA_PRIVATE_RECOVERY_UNAVAILABLE'
+    );
+  // Remove the old-schema path after the recovery migration and room protocol
+  // are deployed to every serving Meet environment.
+  const legacyPrivateChat = input.privateChat && recovery === 'missing';
+  const onReserved = legacyPrivateChat ? undefined : input.onReserved;
+  const finalizeChat = legacyPrivateChat ? undefined : input.finalizeChat;
+  const finalizePrivateChat = legacyPrivateChat
+    ? undefined
+    : input.finalizePrivateChat;
+  const reserveStarted = performance.now();
+  const [base, search] = await Promise.all([
+    calculateAiStudioUsageCost({
+      workspaceId: input.workspaceId,
+      modelId: input.model.id,
+      inputTokens: input.inputBudget,
+      outputTokens: input.maxOutputTokens,
+      reasoningTokens: input.maxOutputTokens,
+    }),
+    input.allowSearch && MEETING_APP !== 'parley'
+      ? calculateAiStudioUsageCost({
+          workspaceId: input.workspaceId,
+          modelId: input.model.id,
+          // Reserve one attempt, including up to ten Gemini 3 search queries.
+          searchCount: input.model.providerModelId.startsWith('gemini-2.5')
+            ? 1
+            : 10,
+        })
+      : undefined,
+  ]);
+  const allowSearch =
+    !!search &&
+    base.billedCredits + search.billedCredits <= input.remainingCredits;
+  const reservedCredits =
+    base.billedCredits + (allowSearch ? (search?.billedCredits ?? 0) : 0);
   const metadata = {
     ...meetAiCredentialMetadata(input.credential),
     app: MEETING_APP,
@@ -107,29 +152,6 @@ export async function billMeetChat(
         }
       : {}),
   };
-  const base = await calculateAiStudioUsageCost({
-    workspaceId: input.workspaceId,
-    modelId: input.model.id,
-    inputTokens: input.inputBudget,
-    outputTokens: input.maxOutputTokens,
-    reasoningTokens: input.maxOutputTokens,
-  });
-  let reservedCredits = base.billedCredits;
-  let allowSearch = false;
-  if (input.allowSearch && MEETING_APP !== 'parley') {
-    // publicMeetSearch permits one provider attempt per answer.
-    const search = await calculateAiStudioUsageCost({
-      workspaceId: input.workspaceId,
-      modelId: input.model.id,
-      searchCount: input.model.providerModelId.startsWith('gemini-2.5')
-        ? 1
-        : 10,
-    });
-    if (reservedCredits + search.billedCredits <= input.remainingCredits) {
-      reservedCredits += search.billedCredits;
-      allowSearch = true;
-    }
-  }
   const run = await beginAiStudioRun({
     actorId: input.userId,
     workspaceId: input.workspaceId,
@@ -209,24 +231,37 @@ export async function billMeetChat(
     failure = error;
     observed ??= observedUsage(error);
   } finally {
-    // Match expiry recovery for a failed tracked run. Only a closed,
-    // durably checkpointed step is eligible for partial pricing.
+    // Match expiry for tracked failures and the broker's uncertainty rule
+    // for an attempt without a durable checkpoint.
     const settlementStarted = performance.now();
-    const usage = observed?.usage;
+    const providerDispatched =
+      tracking?.metadata().provider_dispatched === true;
     const attemptFailure =
       failure instanceof MeetAiProviderAttemptError ? failure : undefined;
+    if (
+      input.privateChat &&
+      providerDispatched &&
+      !observed &&
+      attemptFailure?.brokerRejectedWithoutCharge &&
+      !attemptFailure.dispatchUncertain
+    )
+      await tracking?.confirmRejectedWithoutCharge().catch(() => undefined);
     const mayHaveIncurredCost =
       observed !== undefined ||
-      tracking?.metadata().provider_dispatched === true ||
+      providerDispatched ||
       attemptFailure?.dispatchedWithoutOutput === false;
-    const measured = attemptFailure?.dispatchUncertain
-      ? undefined
-      : (success?.priced ??
-        (usage?.available === true
-          ? await Promise.resolve()
-              .then(() => price(usage, observed!.searchCount))
-              .catch(() => undefined)
-          : undefined));
+    const billable =
+      !success && tracking ? tracking.completedUsage() : observed;
+    const usage = billable?.usage;
+    const measured =
+      !tracking && attemptFailure?.dispatchUncertain
+        ? undefined
+        : (success?.priced ??
+          (billable && usage?.available === true
+            ? await Promise.resolve()
+                .then(() => price(usage, billable.searchCount))
+                .catch(() => undefined)
+            : undefined));
     const actualCredits = measured
       ? Math.min(measured.billedCredits, held)
       : mayHaveIncurredCost
@@ -252,7 +287,9 @@ export async function billMeetChat(
           ? { meet_stream_settlement: { state: 'finalized' } }
           : {}),
         usage_source: success
-          ? 'provider'
+          ? success.usageFallback
+            ? 'unpriced_partial'
+            : 'provider'
           : !mayHaveIncurredCost
             ? 'unavailable'
             : measured
@@ -264,7 +301,7 @@ export async function billMeetChat(
     if (tracking?.dispatchUnconfirmed()) {
       // Leave ambiguous checkpoint writes for the ledger's expiry decision.
       settlementPending = true;
-    } else if (input.finalizePrivateChat || input.finalizeChat) {
+    } else if (finalizePrivateChat || finalizeChat) {
       const safeFallback =
         input.candidate?.hasNext &&
         failure instanceof MeetAiProviderAttemptError &&
@@ -279,14 +316,13 @@ export async function billMeetChat(
             ...(safeFallback ? { canFallback: true as const } : {}),
           }
         : undefined;
-      const finalize = input.finalizePrivateChat ?? input.finalizeChat;
-      const finalized = await finalize?.(
-        settlement,
-        success?.answer.text,
-        attempt
-      ).catch(() => 'pending' as const);
+      const finalized = await (
+        finalizePrivateChat
+          ? finalizePrivateChat(settlement, success?.answer.text, attempt)
+          : finalizeChat?.(settlement, success?.answer.text)
+      )?.catch(() => 'pending' as const);
       settlementPending = !finalized || finalized === 'pending';
-      if (success && finalized === 'failed') {
+      if (success && finalized !== 'succeeded' && !settlementPending) {
         success = undefined;
         failure = new MeetCallAccessError(
           503,
@@ -313,7 +349,13 @@ export async function billMeetChat(
         settlementPending = true;
       });
     }
-    if (legacyPrivateChat && success && !settlementPending) {
+    if (
+      input.privateChat &&
+      !finalizePrivateChat &&
+      !finalizeChat &&
+      success &&
+      !settlementPending
+    ) {
       const charge = await confirmPrivateChatCharge({
         runId: run.runId,
         requestId: input.requestId,

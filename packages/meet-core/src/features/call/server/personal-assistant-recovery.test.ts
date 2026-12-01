@@ -15,16 +15,16 @@ import {
 } from './personal-assistant.fixtures';
 
 it.each([true, false])(
-  'serves legacy JSON during rollout (missing RPC: %s)',
-  async (missingRpc) => {
+  'serves legacy JSON when the recovery RPC is missing (current room: %s)',
+  async (currentRoom) => {
     const access = { user: { id: requester.userId }, meeting } as Parameters<
       typeof requestPersonalMeetChat
     >[0];
-    f.capabilityMissing = missingRpc;
+    f.capabilityMissing = true;
     f.service
       .mockResolvedValueOnce({
         started: true,
-        supportsFinalization: missingRpc,
+        supportsFinalization: currentRoom,
       })
       .mockResolvedValueOnce({ ok: true });
     const turn = { ...input, requestId: 'legacy-request', startedAt: 0 };
@@ -37,9 +37,7 @@ it.each([true, false])(
     ]);
     expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
       allowSearch: true,
-      usageCheckpoint: missingRpc
-        ? undefined
-        : expect.objectContaining({ beforeDispatch: expect.any(Function) }),
+      usageCheckpoint: undefined,
     });
     expect(f.settle).toHaveBeenCalledOnce();
     expect(f.checkpoint).not.toHaveBeenCalled();
@@ -199,11 +197,15 @@ it('reclaims the same JSON request after a crash before reservation', async () =
     text: 'Private reply',
   });
   const key = `meet-private:${meeting.id}:${requester.userId}:${turn.requestId}`;
-  expect(f.claimFence).toHaveBeenCalledExactlyOnceWith(key);
+  expect(f.claimFence.mock.calls.map(([id]) => id)).toEqual([
+    key,
+    key + ':attempt-0',
+    key + ':attempt-1',
+  ]);
   expect(f.begin).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      requestId: key + ':retry-1',
-      idempotencyKey: key + ':retry-1',
+      requestId: key + ':retry-1:attempt-0',
+      idempotencyKey: key + ':retry-1:attempt-0',
     })
   );
   expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
@@ -219,8 +221,8 @@ it('reclaims the same JSON request after a crash before reservation', async () =
   await expect(
     actualMetering.beginAiStudioRun({
       ...f.begin.mock.calls[0]?.[0],
-      requestId: key,
-      idempotencyKey: key,
+      requestId: key + ':attempt-0',
+      idempotencyKey: key + ':attempt-0',
     })
   ).rejects.toMatchObject({ status: 409 });
   expect(
@@ -282,48 +284,25 @@ it.each([true, false])(
   }
 );
 
-it('checkpoints provider dispatch on the upgraded database with an old room', async () => {
+it('releases an old room claim before reservation when database recovery is ready', async () => {
   const access = { user: { id: requester.userId }, meeting } as Parameters<
     typeof requestPersonalMeetChat
   >[0];
   f.service
     .mockResolvedValueOnce({ started: true })
     .mockResolvedValueOnce({ ok: true });
-  f.answer.mockImplementationOnce(async (...args) => {
-    const tracker = args.at(-1).usageCheckpoint;
-    await tracker.beforeDispatch();
-    const result = {
-      text: 'Paid answer',
-      searchCount: 0,
-      usage: { available: true, inputTokens: 10, outputTokens: 20 },
-    };
-    await tracker.observe(result);
-    return result;
-  });
   await expect(
     requestPersonalMeetChat(access, {
       ...input,
       requestId: crypto.randomUUID(),
       startedAt: 0,
     })
-  ).resolves.toEqual({ text: 'Paid answer' });
-  expect(f.checkpoint).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({
-      provider_dispatched: true,
-      meet_room_step_pending: true,
-    })
-  );
-  expect(f.checkpoint).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({
-      provider_dispatched: true,
-      meet_room_step_pending: false,
-    })
-  );
+  ).rejects.toMatchObject({ code: 'MIRA_PRIVATE_RECOVERY_UNAVAILABLE' });
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.answer).not.toHaveBeenCalled();
   expect(f.service.mock.calls.map(([, command]) => command.action)).toEqual([
     'personal.begin',
-    'personal.finish',
+    'personal.release',
   ]);
 });
 
