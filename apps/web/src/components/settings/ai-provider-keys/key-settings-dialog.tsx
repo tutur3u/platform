@@ -35,9 +35,7 @@ function SwitchRow({
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4 py-2">
-      <Label htmlFor={id}>
-        {label}
-      </Label>
+      <Label htmlFor={id}>{label}</Label>
       <Switch checked={checked} id={id} onCheckedChange={onChange} />
     </div>
   );
