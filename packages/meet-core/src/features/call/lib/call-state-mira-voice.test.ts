@@ -49,4 +49,24 @@ describe('Mira room voice state', () => {
     expect(state.miraVoice).toBeNull();
     expect(state.miraVoiceCaptions).toEqual([]);
   });
+
+  it('clears stale voice state when the room is ready, then takes the replay', () => {
+    let state = reduceCallState(INITIAL_CALL_STATE, {
+      type: 'mira.voice',
+      voice,
+    });
+    state = reduceCallState(state, {
+      type: 'mira.voice.caption',
+      sessionId: 'voice-1',
+      text: 'old',
+    });
+    state = reduceCallState(state, {
+      type: 'ready',
+      admission: 'open',
+    } as never);
+    expect(state.miraVoice).toBeNull();
+    expect(state.miraVoiceCaptions).toEqual([]);
+    state = reduceCallState(state, { type: 'mira.voice', voice });
+    expect(state.miraVoice).toEqual(voice);
+  });
 });

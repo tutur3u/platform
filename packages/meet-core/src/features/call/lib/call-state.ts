@@ -252,6 +252,9 @@ export function reduceCallState(
       return {
         ...state,
         liveAssistant: undefined,
+        // The room replays an active voice after ready; anything older is stale.
+        miraVoice: null,
+        miraVoiceCaptions: [],
         admission: message.admission === 'waiting' ? 'waiting' : 'admitted',
         admissionReason: undefined,
         roomExpiresAt: message.roomExpiresAt,
