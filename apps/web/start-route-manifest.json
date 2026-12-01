@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1000,
+    "total": 1001,
     "categories": {
-      "api": 782,
+      "api": 783,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 988 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 989 }
   },
   "routes": [
     {
@@ -3664,6 +3664,14 @@
     {
       "pattern": "/api/v1/meetings/[meetingId]/collaboration",
       "source": "apps/web/src/app/api/v1/meetings/[meetingId]/collaboration/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/meetings/[meetingId]/mira-workspace",
+      "source": "apps/web/src/app/api/v1/meetings/[meetingId]/mira-workspace/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

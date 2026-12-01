@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { executeMeetAiCommand, parseMeetAiCommand } from './meet-ai';
+import { MIRA_WORKSPACE_TERMS_VERSION } from '@tuturuuu/internal-api/workspace-configs';
+import {
+  executeMeetAiCommand,
+  MEET_AI_TERMS_VERSION,
+  parseMeetAiCommand,
+} from './meet-ai';
 
 const WS = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
 const MEETING = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
@@ -116,4 +121,8 @@ describe('ttr meet ai execution', () => {
       )
     ).rejects.toThrow(/owner, a workspace admin or Tuturuuu staff/);
   });
+});
+
+it('records the same terms version Meet requires', () => {
+  expect(MEET_AI_TERMS_VERSION).toBe(MIRA_WORKSPACE_TERMS_VERSION);
 });

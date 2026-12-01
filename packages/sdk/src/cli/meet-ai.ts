@@ -1,9 +1,11 @@
-import { MIRA_WORKSPACE_TERMS_VERSION } from '@tuturuuu/internal-api/workspace-configs';
 import { z } from 'zod';
 import { parseArgs } from './args';
 
-/** The Mira workspace terms version this CLI records, shared with Meet. */
-export const MEET_AI_TERMS_VERSION = MIRA_WORKSPACE_TERMS_VERSION;
+/**
+ * The Mira workspace terms version this CLI records. It must equal Meet's
+ * `MIRA_WORKSPACE_TERMS_VERSION`; the settings API refuses any other.
+ */
+export const MEET_AI_TERMS_VERSION = '2026-11-29';
 
 export const MEET_AI_HELP = `ttr meet ai
   status <workspace-id | room:<meeting-id>>

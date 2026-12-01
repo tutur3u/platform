@@ -1342,6 +1342,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/meetings/[meetingId]/mira-workspace"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/mira/achievements"
     },
     {

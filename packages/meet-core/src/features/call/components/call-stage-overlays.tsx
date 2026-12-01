@@ -10,7 +10,9 @@ import { useCallStageOverlayEntries } from '../stage-overlay/call-stage-overlay-
 import { StageOverlaySlot } from '../stage-overlay/stage-overlay-slot';
 import { ReactionOverlay } from './reaction-overlay';
 import { ScreenAudioStatus } from './screen-audio-status';
+import { useContext } from 'react';
 import { MiraFixRequestRelay } from './mira-fix-request-relay';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { MiraSuggestions } from './mira-suggestions';
 import { StageJoinQr } from './stage-join-qr';
 import { useProactiveMira } from './use-proactive-mira';
@@ -35,28 +37,26 @@ export function CallStageOverlays({
   meetingId,
   room,
   qr,
-  mira,
+  setDrawer,
 }: {
   meetingId: string;
   room: MeetRoomController;
   qr: StageJoinQrState;
-  /** Proactive room Mira for signed-in people in the call. */
-  mira?:
-    | false
-    | {
-        accountId: string;
-        /** Opens the chat panel, where a prepared prompt waits. */
-        onDrawer: (drawer: 'chat') => void;
-      };
+  /** Opens the chat panel, where a prepared Mira prompt waits. */
+  setDrawer?: (drawer: 'chat') => void;
 }) {
   const { state } = room;
-  const roomMira = useRoomMiraConsent(meetingId, !!mira);
+  // Proactive room Mira runs for the signed-in account that owns this call
+  // panel; the room's consent read keeps it off where Mira is unavailable.
+  const accountId = useContext(CallPanelOwnerContext);
+  const mira = !!accountId && !!setDrawer;
+  const roomMira = useRoomMiraConsent(meetingId, mira);
   useProactiveMira({
     meetingId,
     chat: state.chat,
     selfUserId: state.selfUserId,
-    accountId: mira ? mira.accountId : '',
-    roomEnabled: !!mira && state.settings.miraProactive !== false,
+    accountId: accountId ?? '',
+    roomEnabled: mira && state.settings.miraProactive !== false,
   });
   const onSettings = offersJoinQrOptions(state)
     ? room.updateSettings
@@ -85,7 +85,7 @@ export function CallStageOverlays({
           chat={state.chat}
           manages={!!(state.canManageParticipants ?? state.role === 'host')}
           available={roomMira.data?.available === true}
-          onOpenChat={() => mira.onDrawer('chat')}
+          onOpenChat={() => setDrawer?.('chat')}
         />
       )}
     </>

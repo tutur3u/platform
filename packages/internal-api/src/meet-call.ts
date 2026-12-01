@@ -117,22 +117,7 @@ export function askMeetAssistant(
     body: JSON.stringify({ messageId, timezone, workspaceId, attendee }),
   });
 }
-/**
- * Asks room Mira to answer the caller's own unmentioned chat question. The
- * room decides whether the question qualifies; `skipped` means Mira stayed quiet.
- */
-export function askMeetAssistantProactively(
-  meetingId: string,
-  messageId: string,
-  timezone?: string
-) {
-  return getInternalApiClient().json<
-    { ok: boolean; skipped?: boolean } & MeetAiFeedback
-  >(`/api/meet-call/${encodePathSegment(meetingId)}/assistant`, {
-    method: 'POST',
-    body: JSON.stringify({ messageId, timezone, proactive: true }),
-  });
-}
+export { askMeetAssistantProactively } from './meet-call-proactive';
 export {
   getMeetMiraAttendeeLimits,
   type MeetMiraAttendeeLimits,
