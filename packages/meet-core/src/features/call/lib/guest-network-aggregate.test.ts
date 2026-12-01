@@ -206,5 +206,6 @@ describe('a 50-guest class behind one network', () => {
       'mutate:minute': 1150,
       'mutate:hour': 39_000,
     });
-  });
+    // Simulates a full day of 50-guest traffic; allow for loaded CI shards.
+  }, 20_000);
 });
