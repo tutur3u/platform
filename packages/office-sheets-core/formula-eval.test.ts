@@ -137,6 +137,193 @@ describe('formula circular references and recovery', () => {
       },
     ]);
   }, 10_000);
+
+  it('recovers from direct self-reference and range self-reference cycles once broken', async () => {
+    const cyclic = await calculateFormulas([
+      {
+        name: 'Self',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=$A$1' },
+          { kind: 'formula', row: 0, column: 1, source: '=A1+5' },
+          { kind: 'formula', row: 1, column: 0, source: '=SUM(A1:A2)' },
+        ],
+      },
+    ]);
+    expect(cyclic.map(({ value, error }) => [value, error])).toEqual([
+      [CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+    ]);
+
+    const recovered = await calculateFormulas([
+      {
+        name: 'Self',
+        cells: [
+          { kind: 'value', row: 0, column: 0, value: 10 },
+          { kind: 'formula', row: 0, column: 1, source: '=A1+5' },
+          { kind: 'formula', row: 1, column: 0, source: '=SUM(A1:A1)' },
+        ],
+      },
+    ]);
+    expect(recovered.map(({ value, error }) => [value, error])).toEqual([
+      [15, undefined],
+      [10, undefined],
+    ]);
+  }, 15_000);
+
+  it('propagates cross-sheet #CIRC! errors into a third sheet, contains via IFERROR, and recovers', async () => {
+    const cyclic = await calculateFormulas([
+      {
+        name: 'Totals',
+        cells: [
+          {
+            kind: 'formula',
+            row: 0,
+            column: 0,
+            source: "=SUM('Sales Data'!A1:A2)",
+          },
+        ],
+      },
+      {
+        name: 'Sales Data',
+        cells: [
+          { kind: 'value', row: 0, column: 0, value: 4 },
+          { kind: 'formula', row: 1, column: 0, source: '=Totals!A1' },
+        ],
+      },
+      {
+        name: 'Summary',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=Totals!A1*2' },
+          { kind: 'formula', row: 0, column: 1, source: '=IFERROR(A1,-1)' },
+        ],
+      },
+    ]);
+
+    expect(
+      cyclic.map(({ sheet, column, value, error }) => [
+        sheet,
+        column,
+        value,
+        error,
+      ])
+    ).toEqual([
+      ['Totals', 0, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      ['Sales Data', 0, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      ['Summary', 0, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      ['Summary', 1, -1, undefined],
+    ]);
+
+    const recovered = await calculateFormulas([
+      {
+        name: 'Totals',
+        cells: [
+          {
+            kind: 'formula',
+            row: 0,
+            column: 0,
+            source: "=SUM('Sales Data'!A1:A2)",
+          },
+        ],
+      },
+      {
+        name: 'Sales Data',
+        cells: [
+          { kind: 'value', row: 0, column: 0, value: 4 },
+          { kind: 'value', row: 1, column: 0, value: 6 },
+        ],
+      },
+      {
+        name: 'Summary',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=Totals!A1*2' },
+          { kind: 'formula', row: 0, column: 1, source: '=IFERROR(A1,-1)' },
+        ],
+      },
+    ]);
+
+    expect(
+      recovered.map(({ sheet, column, value, error }) => [
+        sheet,
+        column,
+        value,
+        error,
+      ])
+    ).toEqual([
+      ['Totals', 0, 10, undefined],
+      ['Summary', 0, 20, undefined],
+      ['Summary', 1, 20, undefined],
+    ]);
+  }, 15_000);
+
+  it('propagates #CIRC! across multi-hop dependents, handles disjoint cycles, and keeps literal #CYCLE! values as text', async () => {
+    const multiHop = await calculateFormulas([
+      {
+        name: 'Propagate',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=B1+1' },
+          { kind: 'formula', row: 0, column: 1, source: '=A1+1' },
+          { kind: 'formula', row: 0, column: 2, source: '=A1*2' },
+          { kind: 'formula', row: 0, column: 3, source: '=C1+3' },
+          { kind: 'formula', row: 0, column: 4, source: '=MIN(A1,10)' },
+          { kind: 'formula', row: 0, column: 5, source: '=MAX(A1,10)' },
+          { kind: 'formula', row: 0, column: 6, source: '=ABS(A1)' },
+          { kind: 'formula', row: 0, column: 7, source: '=COUNT(A1,10)' },
+          { kind: 'formula', row: 0, column: 8, source: '=IF(TRUE,7,A1)' },
+          { kind: 'value', row: 1, column: 0, value: '#CYCLE!' },
+          { kind: 'formula', row: 1, column: 1, source: '=A2' },
+          { kind: 'formula', row: 1, column: 2, source: '=IFERROR(B2,99)' },
+        ],
+      },
+    ]);
+
+    expect(
+      multiHop.map(({ row, column, value, error }) => [
+        row,
+        column,
+        value,
+        error,
+      ])
+    ).toEqual([
+      [0, 0, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 1, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 2, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 3, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 4, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 5, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 6, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [0, 7, 1, undefined],
+      [0, 8, 7, undefined],
+      [1, 1, '#CYCLE!', undefined],
+      [1, 2, '#CYCLE!', undefined],
+    ]);
+
+    // Breaking one of two disjoint cycles lets that component recover while the other stays #CIRC!.
+    const partialRecovery = await calculateFormulas([
+      {
+        name: 'Disjoint',
+        cells: [
+          { kind: 'formula', row: 0, column: 0, source: '=B1+1' },
+          { kind: 'value', row: 0, column: 1, value: 5 },
+          { kind: 'formula', row: 1, column: 0, source: '=B2+1' },
+          { kind: 'formula', row: 1, column: 1, source: '=A2+1' },
+        ],
+      },
+    ]);
+
+    expect(
+      partialRecovery.map(({ row, column, value, error }) => [
+        row,
+        column,
+        value,
+        error,
+      ])
+    ).toEqual([
+      [0, 0, 6, undefined],
+      [1, 0, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+      [1, 1, CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],
+    ]);
+  }, 15_000);
 });
 
 describe('formula error values and allowlisted functions', () => {

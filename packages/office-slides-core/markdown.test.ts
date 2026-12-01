@@ -95,4 +95,66 @@ describe('parseMarkdownDeck', () => {
       },
     ]);
   });
+
+  it('preserves deterministic slide ordering across interleaved blank chunks and reordered blocks', () => {
+    const blocks = ['# One\n', '# Two\n<!-- notes -->\nCue 2\n', '# One\n'];
+    const deck = `---\n\n---\n${blocks.join('---\n   \n---\n')}---\n`;
+    expect(parseMarkdownDeck(deck)).toEqual([
+      { markdown: '# One\n', speakerNotes: '' },
+      { markdown: '# Two\n', speakerNotes: 'Cue 2\n' },
+      { markdown: '# One\n', speakerNotes: '' },
+    ]);
+
+    const reordered = [blocks[1], blocks[0], blocks[2]].join('---\n');
+    expect(parseMarkdownDeck(reordered).map((slide) => slide.markdown)).toEqual(
+      ['# Two\n', '# One\n', '# One\n']
+    );
+  });
+
+  it('handles whitespace-only notes, EOF notes marker, and non-3-hyphen rules', () => {
+    expect(
+      parseMarkdownDeck(
+        '# Slide\n<!-- notes -->\n   \t\n---\n  \n<!-- notes -->\n  \n---\n# Next\n<!-- notes -->'
+      )
+    ).toEqual([
+      { markdown: '# Slide\n', speakerNotes: '   \t\n' },
+      { markdown: '# Next\n', speakerNotes: '' },
+    ]);
+    expect(parseMarkdownDeck('<!-- notes -->')).toEqual([]);
+
+    const nonRules = '# Rules\n--\n----\n-----\n';
+    expect(parseMarkdownDeck(nonRules)).toEqual([
+      { markdown: nonRules, speakerNotes: '' },
+    ]);
+  });
+
+  it('respects tilde fence rules, unclosed fences in notes, and CR-only decks', () => {
+    const tildeMarkdown = [
+      '~~~~js `backtick-info`',
+      '---',
+      '~~~',
+      '````',
+      '~~~~ trailing',
+      '    ~~~~',
+      '<!-- notes -->',
+      '~~~~~  ',
+      '',
+    ].join('\n');
+    expect(parseMarkdownDeck(`${tildeMarkdown}---\n# After`)).toEqual([
+      { markdown: tildeMarkdown, speakerNotes: '' },
+      { markdown: '# After', speakerNotes: '' },
+    ]);
+
+    const unclosedNotesDeck =
+      '# Slide 1\n<!-- notes -->\n```\n---\n# Still notes';
+    expect(parseMarkdownDeck(unclosedNotesDeck)).toEqual([
+      { markdown: '# Slide 1\n', speakerNotes: '```\n---\n# Still notes' },
+    ]);
+
+    const crDeck = '# First\r<!-- notes -->\rCue 1\r---\r# Second\r';
+    expect(parseMarkdownDeck(crDeck)).toEqual([
+      { markdown: '# First\r', speakerNotes: 'Cue 1\r' },
+      { markdown: '# Second\r', speakerNotes: '' },
+    ]);
+  });
 });

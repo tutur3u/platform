@@ -239,4 +239,40 @@ describe('CSV round-trip fidelity', () => {
       importCsv(',kept', csvParserFromPapa(withUndefined)).sheets[0]?.cells
     ).toEqual([cell(1, 0, text('kept'))]);
   });
+
+  it('preserves ISO dates, Excel date serials, quoting edge cases, and Unicode formula triggers', () => {
+    const source = book([
+      cell(0, 0, text('2026-12-01')),
+      cell(1, 0, text('2026-12-01T17:35:00Z')),
+      cell(2, 0, num(46357)),
+      cell(3, 0, num(46357.5)),
+      cell(0, 1, text('"quoted"')),
+      cell(1, 1, text('""')),
+      cell(2, 1, text('line1\rline2')),
+      cell(3, 1, text('   ')),
+      cell(0, 2, text('\t')),
+      cell(1, 2, text('\uff0b1')),
+      cell(2, 2, text('\uff0d1')),
+      cell(3, 2, text('\u200b=1')),
+    ]);
+
+    const csv = exportCsv(source);
+    const imported = importCsv(csv, parser);
+
+    expect(imported.sheets[0]?.cells).toEqual([
+      cell(0, 0, text('2026-12-01')),
+      cell(1, 0, text('2026-12-01T17:35:00Z')),
+      cell(2, 0, text('46357')),
+      cell(3, 0, text('46357.5')),
+      cell(0, 1, text('"quoted"')),
+      cell(1, 1, text('""')),
+      cell(2, 1, text('line1\rline2')),
+      cell(3, 1, text('   ')),
+      cell(0, 2, text("'\t")),
+      cell(1, 2, text("'\uff0b1")),
+      cell(2, 2, text("'\uff0d1")),
+      cell(3, 2, text("'\u200b=1")),
+    ]);
+    expect(exportCsv(imported)).toBe(csv);
+  });
 });

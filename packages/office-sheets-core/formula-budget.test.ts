@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { calculateFormulas } from './formula.ts';
+import { calculateFormulas, FORMULA_LIMITS } from './formula.ts';
 import { formulaReferenceCost } from './formula-policy.ts';
 
 it('counts reversed absolute range endpoints and rejects one extra row', () => {
@@ -24,4 +24,43 @@ it('rejects cumulative reference work across otherwise admissible sheets', async
       { name: 'Third', cells: [{ ...cells[0]!, source: '=A1' }] },
     ])
   ).rejects.toThrow('Workbook exceeds formula limits');
+});
+
+it('enforces sheet, cell, and formula count ceilings', async () => {
+  const tooManySheets = Array.from(
+    { length: FORMULA_LIMITS.sheets + 1 },
+    (_, index) => ({
+      name: `S${index + 1}`,
+      cells: [],
+    })
+  );
+  await expect(calculateFormulas(tooManySheets)).rejects.toThrow(
+    'Workbook exceeds sheet bounds'
+  );
+
+  const tooManyFormulas = Array.from(
+    { length: FORMULA_LIMITS.formulas + 1 },
+    (_, row) => ({
+      kind: 'formula' as const,
+      row,
+      column: 0,
+      source: '=1+1',
+    })
+  );
+  await expect(
+    calculateFormulas([{ name: 'Formulas', cells: tooManyFormulas }])
+  ).rejects.toThrow('Workbook exceeds formula limits');
+
+  const tooManyCells = Array.from(
+    { length: FORMULA_LIMITS.cells + 1 },
+    (_, index) => ({
+      kind: 'value' as const,
+      row: Math.floor(index / FORMULA_LIMITS.columns),
+      column: index % FORMULA_LIMITS.columns,
+      value: 1,
+    })
+  );
+  await expect(
+    calculateFormulas([{ name: 'Cells', cells: tooManyCells }])
+  ).rejects.toThrow('Workbook exceeds cell limit');
 });
