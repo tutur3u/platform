@@ -25,6 +25,10 @@ export async function readLiveWorkspaceKeyRef(
       workspaceKeys: true,
     });
     if (result?.status !== 'ok') return;
+    // The strict broker registry refuses every key, the workspace's
+    // included, while the platform provider is unconfigured or unavailable.
+    const platform = result.resolution.platform?.state;
+    if (platform !== 'active' && platform !== 'unmanaged') return;
     const key = result.resolution.workspace;
     return key?.status === 'active' ? key.keyRef : undefined;
   } catch {
