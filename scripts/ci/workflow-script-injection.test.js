@@ -25,7 +25,6 @@ const acceptedOutputInterpolations = {
   'apps-cloudflare.yaml': ['steps.output.outputs.config'],
   'e2e-tests.yaml': ['steps.buildx.outputs.name'],
   'mail-calendar-tasks-builds.yaml': ['steps.output.outputs.config'],
-  'meet-cloudflare.yaml': ['steps.meet-output.outputs.config'],
   'mobile-deploy-stores.yaml': [
     'needs.mobile-credentials-preflight.outputs.build_name',
     'needs.mobile-credentials-preflight.outputs.build_number',

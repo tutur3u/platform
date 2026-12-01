@@ -41,7 +41,6 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
   });
 }
 
-
 test('Meet config output rejects control characters in artifact filenames', () => {
   assert.equal(
     configOutput('dist/valid config.json'),
