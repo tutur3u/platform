@@ -115,7 +115,7 @@ it('declares 18+ with one click before the server answers, then withdraws it the
   await waitFor(() => expect(checked()).toBe('true'));
   await waitFor(() =>
     expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, true, undefined, {
-      confirmedByCaller: true,
+      confirmedByCaller: false,
     })
   );
   expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -165,7 +165,7 @@ it('puts the switch back and reports the failure when saving fails', async () =>
   f.toastError.mock.calls[0]![1].action.onClick();
   await waitFor(() => expect(checked()).toBe('true'));
   expect(f.write).toHaveBeenNthCalledWith(2, WS, true, undefined, {
-    confirmedByCaller: true,
+    confirmedByCaller: false,
   });
 });
 
@@ -178,11 +178,20 @@ it('keeps the setting read-only when the server says this manager cannot accept'
   expect(f.write).not.toHaveBeenCalled();
 });
 
-it('gives a current admin the switch and names the role they confirm in', async () => {
+it('makes a current admin confirm in their own name before accepting', async () => {
   f.read.mockResolvedValue({ ...off, editRole: 'admin' });
+  f.write.mockResolvedValue({ ...on, editRole: 'admin' });
   show('synthetic-admin');
-  await screen.findByRole('switch', { name: copy.toggle });
-  expect(screen.getByText(copy.acting_as.admin)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog.textContent).toContain(copy.acting_as.admin);
+  expect(f.write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: copy.allow }));
+  await waitFor(() =>
+    expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, true, undefined, {
+      confirmedByCaller: true,
+    })
+  );
 });
 
 it('waits for the server to say who may accept before exposing the switch', () => {

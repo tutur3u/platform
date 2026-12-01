@@ -1,6 +1,16 @@
 'use client';
 
 import { RotateCcw, ShieldCheck } from '@tuturuuu/icons';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
 import {
   SettingsSection,
@@ -11,6 +21,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useFormatter, useTimeZone, useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { SettingsField } from '../../../../ui/src/components/ui/custom/settings-field';
 import { SettingItemTab } from '../../../../ui/src/components/ui/custom/settings-item-tab';
 import { useMeetingTimeZone } from '../call/components/meeting-local-time';
@@ -31,7 +42,12 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
       action: { label: t('retry'), onClick: retry },
     })
   );
-  const checked = save.isPending ? save.variables : audience.setting?.attested;
+  const checked = save.isPending
+    ? save.variables?.attested
+    : audience.setting?.attested;
+  // An admin or staff account confirms in their own name before accepting.
+  const [confirming, setConfirming] = useState(false);
+  const role = audience.role;
   if (audience.failed)
     return (
       <SettingsSection>
@@ -114,7 +130,11 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
                 {...field}
                 checked={checked}
                 disabled={save.isPending}
-                onCheckedChange={(next) => save.mutate(next)}
+                onCheckedChange={(next) =>
+                  next && role && role !== 'owner'
+                    ? setConfirming(true)
+                    : save.mutate({ attested: next })
+                }
               />
             </Label>
           )}
@@ -127,6 +147,27 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
           layout="compact"
         />
       )}
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('confirm_title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('confirm_description')}{' '}
+              {role && role !== 'owner' ? t(`acting_as.${role}`) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('decline')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                save.mutate({ attested: true, confirmedByCaller: true })
+              }
+            >
+              {t('allow')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {audience.setting && <MiraConsentDefaultField wsId={wsId} />}
       {audience.setting && (
         <SettingsSectionBlock className="text-muted-foreground text-sm">

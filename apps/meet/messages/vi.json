@@ -6911,6 +6911,8 @@
       "allow_and_enable": "Cho phép và bật Mira",
       "allowed": "Đã bật Mira AI cho không gian làm việc",
       "ask_owner": "Hãy nhờ chủ sở hữu không gian làm việc kiểm tra cài đặt Mira.",
+      "confirm_description": "Bạn xác nhận mọi người trong không gian làm việc này đều từ 18 tuổi trở lên và chấp nhận điều khoản Mira hiện tại.",
+      "confirm_title": "Cho phép Mira AI trong không gian làm việc này?",
       "confirmed_at": "Đã xác nhận ngày {date}",
       "consent": "Mira chỉ dành cho người từ 18 tuổi trở lên. Chỉ chọn Tiếp tục nếu bạn đã đủ 18 tuổi.",
       "consent_description": "AI trong cuộc họp đang tắt cho đến khi không gian làm việc chấp nhận điều khoản Mira hiện hành.",

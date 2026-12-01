@@ -14,7 +14,7 @@ const notFound = () =>
 
 /**
  * The workspace that hosts a meeting, for the Meet AI fix tools
- * (`ttr meet ai status|fix room:<id>`). Members of that workspace and
+ * (`ttr meet ai status|fix room:<id>`). Full members of that workspace and
  * verified Tuturuuu staff may read it; everyone else gets the same 404 as a
  * missing meeting.
  */
@@ -37,6 +37,7 @@ export const GET = withSessionAuth<{ meetingId: string }>(
           .select('user_id')
           .eq('ws_id', meeting.ws_id)
           .eq('user_id', user.id)
+          .eq('type', 'MEMBER')
           .maybeSingle(),
         db.auth.admin.getUserById(user.id),
       ]);

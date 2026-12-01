@@ -6152,7 +6152,9 @@
       "acting_as": {
         "admin": "Bạn xác nhận với tư cách quản trị viên không gian làm việc. Thao tác được ghi lại dưới tên bạn.",
         "staff": "Bạn xác nhận với tư cách nhân viên Tuturuuu. Thao tác được ghi lại dưới tên bạn."
-      }
+      },
+      "confirm_title": "Cho phép Mira AI trong không gian làm việc này?",
+      "confirm_description": "Bạn xác nhận mọi người trong không gian làm việc này đều từ 18 tuổi trở lên và chấp nhận điều khoản Mira hiện tại."
     },
     "mira_consent": {
       "adults": "Mira dành cho người từ 18 tuổi trở lên. Dưới 18 tuổi? Hãy bỏ chọn ô này.",

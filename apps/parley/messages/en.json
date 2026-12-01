@@ -6152,7 +6152,9 @@
       "acting_as": {
         "admin": "You're confirming as a workspace admin. It's recorded in your name.",
         "staff": "You're confirming as Tuturuuu staff. It's recorded in your name."
-      }
+      },
+      "confirm_title": "Allow Mira AI for this workspace?",
+      "confirm_description": "You confirm that everyone in this workspace is 18 or older and accept the current Mira terms."
     },
     "mira_consent": {
       "adults": "Mira is for people 18 or older. Under 18? Untick the box.",

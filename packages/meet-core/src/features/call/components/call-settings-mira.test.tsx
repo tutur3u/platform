@@ -168,7 +168,7 @@ it('opens the meeting settings on the Mira section from a refusal and saves the 
       'synthetic-workspace',
       true,
       undefined,
-      { confirmedByCaller: true }
+      { confirmedByCaller: false }
     )
   );
   await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));

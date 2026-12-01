@@ -92,28 +92,38 @@ export function useSetMiraAudience(
   const key = audienceKey(actor?.actorId, wsId);
   const mutation = useMutation({
     scope: { id: JSON.stringify(key) },
-    mutationFn: async (attested: boolean) => {
+    /**
+     * `confirmedByCaller` is set only by a surface where the person just
+     * confirmed the 18+ declaration themselves; the server requires it from
+     * anyone but the owner.
+     */
+    mutationFn: async ({
+      attested,
+      confirmedByCaller = false,
+    }: {
+      attested: boolean;
+      confirmedByCaller?: boolean;
+    }) => {
       if (!actor || client.getQueryData<MiraAudience>(key)?.kind !== 'owner')
         throw new Error('Workspace owner permission required');
       actor.assertActive();
-      // Every acceptance follows the person's own explicit confirmation.
       const saved = await updateMiraAudienceAttestation(
         wsId,
         attested,
         undefined,
-        { confirmedByCaller: attested }
+        { confirmedByCaller: attested && confirmedByCaller }
       );
       actor.assertActive();
       return saved;
     },
-    onError: (error, attested) => {
+    onError: (error, change) => {
       if (!actor?.lifetime.active) return;
       if (isRefusal(error)) {
         client.setQueryData<MiraAudience>(key, { kind: 'read-only' });
         return;
       }
       onFailed(() => {
-        mutation.mutate(attested);
+        mutation.mutate(change);
       });
     },
     onSuccess: (setting) => {

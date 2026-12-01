@@ -84,12 +84,17 @@ else gets **Request fix**, which notifies the people who can fix it in the room.
 A meeting owner who is not a workspace owner or admin never makes the
 workspace 18+ confirmation.
 
+"Admin" means `has_workspace_permission(…, 'admin')`, so a workspace whose
+default member permissions include admin makes every member an eligible
+acceptor.
+
 - **Fix in the meeting.** **Accept terms** opens the Mira dialog with the
   unticked 18+ declaration and the terms. An admin or staff account also sees
   that they confirm in their own role and that it is recorded in their name.
-  The settings server stores the caller as the recorder, refuses a non-owner
-  without the explicit confirmation, and logs every change
-  (`meet.mira.workspace_acceptance`). Nobody can record it for someone else.
+  Admins and staff who use the Mira settings switch get the same confirm
+  dialog first. The settings server stores the caller as the recorder,
+  refuses a non-owner without the explicit confirmation, and logs every
+  change with the replaced recorder (`meet.mira.workspace_acceptance`). Nobody can record it for someone else.
 - **Request fix.** People who cannot fix it post one room chat line that
   says what is needed, at most once per blocker every five minutes from a
   device. The owners, admins and staff in the call see it, and their own

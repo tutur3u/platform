@@ -6911,6 +6911,8 @@
       "allow_and_enable": "Allow and turn on Mira",
       "allowed": "Mira AI is on for this workspace",
       "ask_owner": "Ask your workspace owner to check the Mira setting.",
+      "confirm_description": "You confirm that everyone in this workspace is 18 or older and accept the current Mira terms.",
+      "confirm_title": "Allow Mira AI for this workspace?",
       "confirmed_at": "Confirmed on {date}",
       "consent": "Mira is only for people aged 18 or older. Choose Continue only if you are 18 or older.",
       "consent_description": "Meet AI is off until the workspace accepts the current Mira terms.",

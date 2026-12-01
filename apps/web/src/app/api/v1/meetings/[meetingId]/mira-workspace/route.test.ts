@@ -32,7 +32,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         eq: () =>
           table === 'workspace_meetings'
             ? { maybeSingle: mocks.meeting }
-            : { eq: () => ({ maybeSingle: mocks.member }) },
+            : {
+                eq: () => ({ eq: () => ({ maybeSingle: mocks.member }) }),
+              },
       }),
     }),
     auth: { admin: { getUserById: mocks.getUserById } },

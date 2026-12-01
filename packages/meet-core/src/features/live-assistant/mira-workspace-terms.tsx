@@ -94,6 +94,8 @@ export function useMiraWorkspaceTerms(wsId: string | undefined) {
     retry: audience.retry,
     pending: save.isPending,
     /** Resolves with the saved setting; rejects when the save fails. */
-    acceptAsync: () => save.mutateAsync(true),
+    // The Mira dialog's unticked 18+ box is the person's own confirmation.
+    acceptAsync: () =>
+      save.mutateAsync({ attested: true, confirmedByCaller: true }),
   };
 }

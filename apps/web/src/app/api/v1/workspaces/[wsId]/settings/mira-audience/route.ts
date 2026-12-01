@@ -177,7 +177,8 @@ export async function PUT(req: Request, { params }: Params) {
   const { wsId } = result;
   try {
     const db = await createAdminClient({ noCookie: true });
-    const role = await roleOf(db, wsId, await readOwner(db, wsId), userId);
+    const ownerId = await readOwner(db, wsId);
+    const role = await roleOf(db, wsId, ownerId, userId);
     if (!role)
       return NextResponse.json(
         { message: 'Workspace owner or admin permission required' },
@@ -196,6 +197,8 @@ export async function PUT(req: Request, { params }: Params) {
         { message: 'Confirm the declaration yourself' },
         { status: 400 }
       );
+    // The audit line names whose acceptance a change replaces or removes.
+    const previous = await current(db, wsId).catch(() => null);
     const { error } = parsed.data.attested
       ? await db.schema('private').from(TABLE).upsert(
           {
@@ -218,6 +221,8 @@ export async function PUT(req: Request, { params }: Params) {
         role,
         attested: parsed.data.attested,
         termsVersion: parsed.data.attested ? parsed.data.termsVersion : null,
+        previousActorId: previous?.row?.attested_by ?? null,
+        previousRole: previous?.recorder ?? null,
       })
     );
     return NextResponse.json(view(await current(db, wsId), userId, role));
