@@ -169,6 +169,25 @@ export const SHARED_SECRETS = Object.freeze({
       ...vinextTargets(root, environment, 'ABUSE_GUARD_KEY_PEPPER'),
     ],
   },
+  // Separate client-side bucket pepper for the six native satellite Workers
+  // (mail, calendar, finance, contacts, ai, inventory). Kept independent of
+  // ABUSE_GUARD_KEY_PEPPER so seeding or rotating these six Workers never
+  // touches cms/nova/rewise or the web-vinext group (including api-core).
+  ABUSE_GUARD_KEY_PEPPER_NATIVE_WORKERS: {
+    mode: 'mint',
+    environments: ['production'],
+    targets: (root, environment) =>
+      [
+        'tuturuuu-mail',
+        'tuturuuu-calendar',
+        'tuturuuu-finance',
+        'tuturuuu-contacts',
+        'tuturuuu-ai',
+        'tuturuuu-inventory',
+      ].flatMap((worker) =>
+        peer(worker, 'ABUSE_GUARD_KEY_PEPPER')(root, environment)
+      ),
+  },
   CLOUDFLARE_COORDINATION_TOKEN: {
     mode: 'mint',
     environments: ['production'],

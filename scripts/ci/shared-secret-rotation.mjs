@@ -33,6 +33,16 @@ export const ROTATION = Object.freeze({
     impact:
       'All rate-limit, quota and replay-fence buckets restart from zero; old Durable Object rows expire by TTL. While consumers disagree, one subject is counted in separate buckets per app. Nothing fails outright.',
   },
+  ABUSE_GUARD_KEY_PEPPER_NATIVE_WORKERS: {
+    dualAccept:
+      'no: a single client-side HMAC pepper for bucket keys (the guard Worker never sees it).',
+    source: 'none readable (Worker secret)',
+    order: [
+      'Confirm the six native Workers (mail, calendar, finance, contacts, ai, inventory) are live with ABUSE_GUARD bound, then mint with shared-secret-write.',
+    ],
+    impact:
+      'Only the six native Workers (mail, calendar, finance, contacts, ai, inventory) receive this pepper; cms/nova/rewise and web-vinext Workers (including api-core) are untouched. Proxy-family buckets on all six Workers (plus ratelimit and integrity buckets on inventory) restart from zero; old Durable Object rows expire by TTL. Nothing fails outright.',
+  },
   CLOUDFLARE_COORDINATION_TOKEN: {
     dualAccept: 'no: tuturuuu-coordination checks one COORDINATION_TOKEN.',
     source: 'none readable (Worker secret)',

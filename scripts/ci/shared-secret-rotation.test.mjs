@@ -348,6 +348,130 @@ test('the Cron Control relay token reaches only Cron Control and api-core', asyn
   );
 });
 
+test('the native-worker pepper targets only the six native Workers without touching web-vinext or api-core', async () => {
+  const expectedWorkers = [
+    'tuturuuu-mail',
+    'tuturuuu-calendar',
+    'tuturuuu-finance',
+    'tuturuuu-contacts',
+    'tuturuuu-ai',
+    'tuturuuu-inventory',
+  ];
+  const resolved = resolveSharedSecret({
+    secret: 'ABUSE_GUARD_KEY_PEPPER_NATIVE_WORKERS',
+    environment: 'production',
+    root: ROOT,
+    scope: 'all',
+  });
+  assert.equal(resolved.mode, 'mint');
+  assert.deepEqual(
+    resolved.workers.map(({ name, binding, type, group }) => [
+      name,
+      binding,
+      type,
+      group,
+    ]),
+    expectedWorkers.map((name) => [
+      name,
+      'ABUSE_GUARD_KEY_PEPPER',
+      'secret_text',
+      'peer',
+    ])
+  );
+
+  // Zero overlap with the existing cms/nova/rewise + web-vinext pepper group.
+  const webPepper = resolveSharedSecret({
+    secret: 'ABUSE_GUARD_KEY_PEPPER',
+    environment: 'production',
+    root: ROOT,
+    scope: 'all',
+  });
+  const webPepperNames = new Set(webPepper.workers.map(({ name }) => name));
+  for (const name of expectedWorkers) {
+    assert.ok(
+      !webPepperNames.has(name),
+      `${name} must stay out of ABUSE_GUARD_KEY_PEPPER`
+    );
+  }
+  assert.ok(webPepperNames.has('tuturuuu-web-vinext-api-core'));
+
+  assert.throws(
+    () =>
+      resolveSharedSecret({
+        secret: 'ABUSE_GUARD_KEY_PEPPER_NATIVE_WORKERS',
+        environment: 'staging',
+        root: ROOT,
+        scope: 'all',
+      }),
+    /no staging destinations/
+  );
+
+  // Offline plan lists all six Workers and prints rotation guidance.
+  const planLines = [];
+  const originalLog = console.log;
+  console.log = (line) => planLines.push(line);
+  try {
+    await sharedSecret.main(
+      ['plan', 'ABUSE_GUARD_KEY_PEPPER_NATIVE_WORKERS', 'production'],
+      {
+        env: {},
+        fetchImpl: () => assert.fail('plan must not call a provider'),
+      }
+    );
+  } finally {
+    console.log = originalLog;
+  }
+  const planText = planLines.join('\n');
+  for (const name of expectedWorkers) {
+    assert.match(planText, new RegExp(`peer ${name}: ABUSE_GUARD_KEY_PEPPER`));
+  }
+  assert.match(
+    planText,
+    /web-vinext Workers \(including api-core\) are untouched/
+  );
+
+  // Provider-double preflight + write + verify touches only those six Workers
+  // and never prints the secret value.
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const href = String(url);
+    calls.push({ url: href, method: init.method ?? 'GET', body: init.body });
+    if (href.endsWith('/settings')) return new Response('{}');
+    if ((init.method ?? 'GET') === 'PUT')
+      return new Response(JSON.stringify({ success: true }));
+    return new Response(
+      JSON.stringify({
+        result: [{ name: 'ABUSE_GUARD_KEY_PEPPER', type: 'secret_text' }],
+      })
+    );
+  };
+  const out = [];
+  const log = (line) => out.push(line);
+  await sharedSecret.preflight(resolved, { env: ENV, fetchImpl, log });
+  await sharedSecret.writeWorkers(resolved, VALUE, {
+    env: ENV,
+    fetchImpl,
+    log,
+  });
+  await sharedSecret.verify(resolved, {
+    env: ENV,
+    fetchImpl,
+    log,
+    retry: { attempts: 1, delayMs: 0 },
+  });
+  const puts = calls.filter(({ method }) => method === 'PUT');
+  assert.equal(puts.length, 6);
+  for (const call of calls) {
+    assert.ok(
+      expectedWorkers.some((name) => call.url.includes(`/scripts/${name}/`)),
+      `unexpected Worker target: ${call.url}`
+    );
+    assert.ok(!call.url.includes('tuturuuu-web-vinext-'));
+    assert.ok(!call.url.includes(VALUE));
+  }
+  assert.ok(!out.join('\n').includes(VALUE));
+});
+
 test('the committed vinext table lists the live family Workers', () => {
   const workers = readVinextWorkers(join(import.meta.dirname, '../..'));
   assert.ok(workers.includes('tuturuuu-web-vinext-public-auth'));
