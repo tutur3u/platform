@@ -77,10 +77,12 @@ export async function POST(request: Request, { params }: Params) {
     meetingId,
     async (access) => {
       const action = await readPollAction(request);
-      // Mira drafts and summaries send the prompt or results to Gemini.
+      // Mira drafts, summaries and analyses send the prompt, results or
+      // answers to Gemini.
       if (
         (action.action === 'mira_draft' ||
-          action.action === 'mira_summarize') &&
+          action.action === 'mira_summarize' ||
+          action.action === 'mira_analyze') &&
         !access.guest
       )
         await requireMeetAiDataConsent(request, access.user.id);

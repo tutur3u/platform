@@ -176,6 +176,8 @@ export type RoomPoll = PollQuestion & {
   resultsVisible: boolean;
   responses: StoredResponse[];
   analysis?: StoredPollAnalysis;
+  /** Expiry of the running analysis, so racing hosts make one model call. */
+  analysisLeaseUntil?: number;
 };
 type PollTally = { label: string; count: number };
 export type PollResults = {
@@ -185,7 +187,10 @@ export type PollResults = {
   answers?: string[];
 };
 export type ProjectedPoll = PollQuestion &
-  Omit<RoomPoll, keyof PollQuestion | 'responses' | 'analysis'> & {
+  Omit<
+    RoomPoll,
+    keyof PollQuestion | 'responses' | 'analysis' | 'analysisLeaseUntil'
+  > & {
     myResponse: PollResponse | null;
     results: PollResults | null;
     analysis?: ProjectedPollAnalysis;
@@ -321,7 +326,13 @@ export function projectPollsForUser(
 ): ProjectedPoll[] {
   return polls.flatMap((poll) => {
     if (poll.status === 'draft' && !canManage) return [];
-    const { responses, quizMeta, analysis, ...rest } = poll;
+    const {
+      responses,
+      quizMeta,
+      analysis,
+      analysisLeaseUntil: _lease,
+      ...rest
+    } = poll;
     const fields =
       'modelAnswer' in rest && !canManage && poll.status !== 'closed'
         ? { ...rest, modelAnswer: undefined }
@@ -344,12 +355,7 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
-        analysis: projectPollAnalysis(
-          analysis,
-          responses,
-          canManage,
-          poll.anonymous
-        ),
+        analysis: projectPollAnalysis(analysis, responses, canManage, poll),
       },
     ];
   });
@@ -587,13 +593,26 @@ export function applyRoomPolls(
           command.format === 'csv' ? exportPollCsv(poll) : exportPollJson(poll),
       };
     case 'poll.analysis.input':
+    case 'poll.analysis.release':
     case 'poll.analysis.save':
     case 'poll.analysis_share':
     case 'poll.analysis_reveal': {
-      const result = applyPollAnalysis(poll, command, now);
+      const used = new TextEncoder().encode(JSON.stringify(polls)).byteLength;
+      const result = applyPollAnalysis(
+        poll,
+        command,
+        now,
+        MAX_POLL_BYTES - used
+      );
       if ('error' in result) return fail(result.error, result.status);
-      if ('body' in result) return { state: snapshot, body: result.body };
-      return update(result.poll, [{ type: 'polls.changed', pollId: poll.id }]);
+      if (!result.poll)
+        return { state: snapshot, body: 'body' in result ? result.body : null };
+      const quiet = 'quiet' in result && result.quiet;
+      return save(
+        polls.map((item) => (item === poll ? result.poll! : item)),
+        'body' in result ? result.body : { ok: true },
+        quiet ? undefined : [{ type: 'polls.changed', pollId: poll.id }]
+      );
     }
     case 'poll.summary':
       if (poll.status === 'draft') return fail('Poll has not launched', 409);

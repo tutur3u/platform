@@ -4870,7 +4870,7 @@
         "placeholder_short_answer": "Write a short answer",
         "placeholder_long_answer": "Explain your answer in your own words",
         "chars_left": "{count, plural, one {# character left} other {# characters left}}",
-        "analysis_notice": "Mira reads every answer to help the host; names stay hidden unless the host reveals one.",
+        "analysis_notice": "Mira, an AI service, reads every answer to help the host; names stay hidden unless the host reveals one.",
         "analysis_title": "Mira analysis",
         "analysis_refresh": "Analyze now",
         "analysis_progress": "{analyzed} of {count} answers analyzed",
@@ -4891,7 +4891,8 @@
           "partial": "Partly correct",
           "incorrect": "Incorrect",
           "other": "Other"
-        }
+        },
+        "analysis_share_hint": "The room sees it while results are shown or after the question closes."
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

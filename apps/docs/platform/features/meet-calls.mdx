@@ -1731,23 +1731,30 @@ status colours.
 
 - A host's device asks for a fresh analysis after every five new answers
   and once more when the question closes; **Analyze now** refreshes on
-  demand. The server reuses the stored analysis when the answer set is
+  demand. The room reuses the stored analysis when the answer set is
   unchanged, or when fewer than five answers are new on a running question,
-  so it makes no model call.
+  so it makes no model call. One analysis runs at a time per question (a
+  90-second lease), so hosts racing each other make one call, and the room
+  refuses to start one when its poll storage is nearly full.
 - Each analysis sends at most the latest 150 answers, 700 characters each and
   48,000 characters in total, and runs on the existing Mira poll path: the
-  workspace 18+ terms, the requester's Private Mira choice, the hosting
-  workspace payer and credits all apply.
+  native AI data consent, the workspace 18+ terms, the requester's Private
+  Mira choice, the hosting workspace payer and credits all apply.
 - The room keeps one analysis per question. Answers are cited by random
-  response IDs, never account IDs. Outstanding answers show as "Student 1"
-  until a host chooses **Reveal name**; anonymous questions never reveal.
+  response IDs, never account IDs, and people outside the managers receive
+  only counts. Outstanding answers show as "Student 1" until a host chooses
+  **Reveal name**; only a current outstanding answer can be named, and
+  anonymous questions never reveal.
 - Hosts see the analysis as it updates. **Share analysis with the room**
-  shows it to everyone in the call.
+  shows it to everyone in the call while results are shown to the room or
+  after the question closes.
 
 Coverage: `packages/realtime/src/meet/room-polls-analysis.test.ts` covers
 answer IDs, the manager-only input, bounded storage, sharing and reveal, and
-the length limits. `answer-analysis.test.tsx` covers the five-answer
-refresh, the final analysis on close, the report, reveal and share.
+the length limits, the lease and reuse, and the participant projection.
+`answer-analysis.test.tsx` covers the five-answer refresh, the final
+analysis on close, the report, reveal and share, and the polls route's
+`route-ai-consent.test.ts` covers the AI data consent gate.
 
 ### Event-room admission
 

@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  ANALYSIS_REFRESH_EVERY,
-  pollAnalysisSchema,
-} from '@tuturuuu/realtime/meet/room-polls';
+import { pollAnalysisSchema } from '@tuturuuu/realtime/meet/room-polls';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
 import { generatePollJson } from './polls';
@@ -15,17 +12,17 @@ const MAX_ANSWER_CHARS = 700;
 /** Total answer characters sent per analysis. */
 const MAX_PROMPT_CHARS = 48_000;
 
-const inputSchema = z.object({
-  question: z.string().max(240),
-  type: z.enum(['short_answer', 'long_answer']),
-  status: z.enum(['active', 'closed']),
-  modelAnswer: z.string().max(1000).optional(),
-  answers: z.array(z.object({ id: z.string(), text: z.string() })),
-  answerHash: z.string(),
-  analyzed: z
-    .object({ answerHash: z.string(), answerCount: z.number() })
-    .nullable(),
-});
+const inputSchema = z.union([
+  z.object({ current: z.literal(true) }),
+  z.object({
+    question: z.string().max(240),
+    type: z.enum(['short_answer', 'long_answer']),
+    status: z.enum(['active', 'closed']),
+    modelAnswer: z.string().max(1000).optional(),
+    answers: z.array(z.object({ id: z.string(), text: z.string() })).min(1),
+    answerHash: z.string(),
+  }),
+]);
 
 const INSTRUCTIONS = [
   'You are helping a teacher read every answer the room gave to one free-text question.',
@@ -46,8 +43,9 @@ const INSTRUCTIONS = [
 /**
  * Reads every free-text answer to a question for the room's managers and
  * stores one bounded analysis in the room. The room re-checks that the
- * caller manages polls; an unchanged answer set or fewer than five new
- * answers on a running question reuse the stored analysis without a call.
+ * caller manages polls, reuses the stored analysis for an unchanged set or
+ * fewer than five new answers on a running question, holds a lease so one
+ * analysis runs at a time, and refuses when its poll storage is short.
  */
 export async function analyzePollAnswers(
   access: SignedInMeetCallAccess,
@@ -59,15 +57,13 @@ export async function analyzePollAnswers(
       pollId: action.pollId,
     })
   );
+  if ('current' in input) return { analyzed: false };
+  const release = () =>
+    callRoomService(access, {
+      action: 'poll.analysis.release',
+      pollId: action.pollId,
+    }).catch(() => undefined);
   const count = input.answers.length;
-  if (!count) return { analyzed: false, reason: 'no_answers' as const };
-  if (
-    input.analyzed &&
-    (input.analyzed.answerHash === input.answerHash ||
-      (input.status === 'active' &&
-        count - input.analyzed.answerCount < ANALYSIS_REFRESH_EVERY))
-  )
-    return { analyzed: false, reason: 'current' as const };
   let budget = MAX_PROMPT_CHARS;
   const answers = input.answers
     .slice(-MAX_ANSWERS)
@@ -90,13 +86,18 @@ export async function analyzePollAnswers(
     ].join('\n'),
     pollAnalysisSchema,
     { outputBudget: 8192, maxChars: 30_000 }
-  );
-  if (!generated)
+  ).catch(async (error: unknown) => {
+    await release();
+    throw error;
+  });
+  if (!generated) {
+    await release();
     throw new MeetCallAccessError(
       503,
       'Mira could not analyze the answers. Try again.',
       'POLL_ANALYSIS_UNAVAILABLE'
     );
+  }
   await callRoomService(access, {
     action: 'poll.analysis.save',
     pollId: action.pollId,

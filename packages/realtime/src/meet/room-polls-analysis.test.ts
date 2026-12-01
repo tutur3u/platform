@@ -119,6 +119,23 @@ describe('free-text answer analysis', () => {
       'Answer 1',
     ]);
     expect(input.answerHash).toBe(pollAnswerHash(input.answers));
+    // The first request holds the question; a racing host waits.
+    const leased = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    }).state;
+    expect(
+      applyRoomPolls(leased, host, { action: 'poll.analysis.input', pollId })
+        .status
+    ).toBe(409);
+    const released = applyRoomPolls(leased, host, {
+      action: 'poll.analysis.release',
+      pollId,
+    }).state;
+    expect(
+      applyRoomPolls(released, host, { action: 'poll.analysis.input', pollId })
+        .status ?? 200
+    ).toBe(200);
     expect(
       applyRoomPolls(state, voters[0]!, {
         action: 'poll.analysis.input',
@@ -129,10 +146,15 @@ describe('free-text answer analysis', () => {
 
   it('stores a bounded analysis, hides it until shared, and reveals only on request', () => {
     let state = answered();
-    const { answers, answerHash } = applyRoomPolls(state, host, {
+    const input = applyRoomPolls(state, host, {
       action: 'poll.analysis.input',
       pollId,
-    }).body as { answers: { id: string }[]; answerHash: string };
+    });
+    state = input.state;
+    const { answers, answerHash } = input.body as {
+      answers: { id: string }[];
+      answerHash: string;
+    };
     const ids = answers.map(({ id }) => id);
     state = applyRoomPolls(state, host, {
       action: 'poll.analysis.save',
@@ -148,6 +170,11 @@ describe('free-text answer analysis', () => {
     expect(
       projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!.analysis
     ).toBeUndefined();
+    // An unchanged answer set reuses the stored analysis.
+    expect(
+      applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+        .body
+    ).toEqual({ current: true });
     expect(JSON.stringify(managerView)).not.toContain(voterIds[0]);
 
     expect(
@@ -167,8 +194,26 @@ describe('free-text answer analysis', () => {
       pollId,
       responseId: ids[0]!,
     }).state;
+    // Shared, but results are still hidden from the room.
+    expect(
+      projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!.analysis
+    ).toBeUndefined();
+    state = {
+      ...state,
+      polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
+    };
     const roomView = projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!;
     expect(roomView.analysis?.authors).toEqual({ [ids[0]!]: 'Name 1' });
+    expect(roomView.analysis?.data.clusters[0]?.responseIds).toEqual(['', '']);
+    expect(JSON.stringify(roomView)).not.toContain(ids[1]!);
+    // Only a current outstanding answer can be named.
+    expect(
+      applyRoomPolls(state, host, {
+        action: 'poll.analysis_reveal',
+        pollId,
+        responseId: ids[1]!,
+      }).status
+    ).toBe(404);
     expect(
       applyRoomPolls(state, host, {
         action: 'poll.analysis_reveal',

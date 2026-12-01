@@ -51,6 +51,11 @@ export const pollAnalysisSchema = z.strictObject({
 });
 export type PollAnalysis = z.infer<typeof pollAnalysisSchema>;
 
+/** How long one analysis may hold a question before another can start. */
+export const ANALYSIS_LEASE_MS = 90_000;
+/** Room poll storage an analysis needs before a model call starts. */
+export const ANALYSIS_STORAGE_HEADROOM = 40_000;
+
 export type StoredPollAnalysis = {
   data: PollAnalysis;
   answerCount: number;
@@ -125,20 +130,47 @@ export function boundPollAnalysis(
   };
 }
 
+/**
+ * Managers see the analysis as it updates. Everyone else sees it once a host
+ * shares it and the room can already see results (shown to the room or the
+ * question closed). Outside managers, answer groups carry counts only: each
+ * response ID becomes an empty placeholder, so no ID can be tied to a name.
+ */
 export function projectPollAnalysis(
   analysis: StoredPollAnalysis | undefined,
   responses: readonly AnswerResponse[],
   canManage: boolean,
-  anonymous: boolean
+  poll: { anonymous: boolean; resultsVisible: boolean; status: string }
 ): ProjectedPollAnalysis | undefined {
-  if (!analysis || (!canManage && !analysis.shared)) return undefined;
+  if (
+    !analysis?.generatedAt ||
+    (!canManage &&
+      !(analysis.shared && (poll.resultsVisible || poll.status === 'closed')))
+  )
+    return undefined;
   const { answerHash: _, revealed, ...rest } = analysis;
+  const highlighted = new Set(
+    analysis.data.highlights.map(({ responseId }) => responseId)
+  );
   const authors: Record<string, string> = {};
-  if (!anonymous)
+  if (!poll.anonymous)
     for (const id of revealed) {
+      if (!highlighted.has(id)) continue;
       const name = responses.find((entry) => entry.id === id)?.displayName;
       if (name) authors[id] = name;
     }
+  const counts = (ids: string[]) => (canManage ? ids : ids.map(() => ''));
+  rest.data = {
+    ...rest.data,
+    clusters: rest.data.clusters.map((cluster) => ({
+      ...cluster,
+      responseIds: counts(cluster.responseIds),
+    })),
+    misconceptions: rest.data.misconceptions.map((item) => ({
+      ...item,
+      responseIds: counts(item.responseIds),
+    })),
+  };
   const quotes: Record<string, string> = {};
   for (const { responseId } of analysis.data.highlights) {
     const text = responses.find((entry) => entry.id === responseId)?.response
@@ -151,6 +183,10 @@ export function projectPollAnalysis(
 export const pollAnalysisCommands = [
   z.strictObject({
     action: z.literal('poll.analysis.input'),
+    pollId: z.uuid(),
+  }),
+  z.strictObject({
+    action: z.literal('poll.analysis.release'),
     pollId: z.uuid(),
   }),
   z.strictObject({
@@ -175,7 +211,7 @@ export const pollAnalysisCommands = [
 type AnalysisCommand = z.infer<(typeof pollAnalysisCommands)[number]>;
 type AnalysisResult =
   | { error: string; status: number }
-  | { body: unknown }
+  | { body: unknown; poll?: RoomPoll; quiet?: true }
   | { poll: RoomPoll };
 
 /**
@@ -185,36 +221,57 @@ type AnalysisResult =
 export function applyPollAnalysis(
   poll: RoomPoll,
   command: AnalysisCommand,
-  now: number
+  now: number,
+  storageLeft: number
 ): AnalysisResult {
   if (!isAnswerPollType(poll.type))
     return { error: 'Poll has no answers to analyze', status: 409 };
   const answers = pollAnswerEntries(poll.responses);
   const known = new Set(answers.map(({ id }) => id));
   switch (command.action) {
-    case 'poll.analysis.input':
+    case 'poll.analysis.input': {
       if (poll.status === 'draft')
         return { error: 'Poll has not launched', status: 409 };
+      const answerHash = pollAnswerHash(answers);
+      const analyzed = poll.analysis;
+      // An unchanged set, or fewer than five new answers on a running
+      // question, reuses the stored analysis without a model call.
+      if (
+        !answers.length ||
+        (analyzed &&
+          (analyzed.answerHash === answerHash ||
+            (poll.status === 'active' &&
+              answers.length - analyzed.answerCount < ANALYSIS_REFRESH_EVERY)))
+      )
+        return { body: { current: true } };
+      if ((poll.analysisLeaseUntil ?? 0) > now)
+        return { error: 'Analysis in progress', status: 409 };
+      if (storageLeft < ANALYSIS_STORAGE_HEADROOM)
+        return { error: 'Room poll storage is full', status: 409 };
       return {
+        quiet: true,
+        poll: { ...poll, analysisLeaseUntil: now + ANALYSIS_LEASE_MS },
         body: {
           question: poll.question,
           type: poll.type,
           status: poll.status,
           modelAnswer: 'modelAnswer' in poll ? poll.modelAnswer : undefined,
           answers,
-          answerHash: pollAnswerHash(answers),
-          analyzed: poll.analysis
-            ? {
-                answerHash: poll.analysis.answerHash,
-                answerCount: poll.analysis.answerCount,
-              }
-            : null,
+          answerHash,
         },
+      };
+    }
+    case 'poll.analysis.release':
+      return {
+        quiet: true,
+        body: { ok: true },
+        poll: { ...poll, analysisLeaseUntil: undefined },
       };
     case 'poll.analysis.save':
       return {
         poll: {
           ...poll,
+          analysisLeaseUntil: undefined,
           analysis: {
             data: boundPollAnalysis(command.analysis, known),
             answerCount: command.answerCount,
@@ -236,7 +293,15 @@ export function applyPollAnalysis(
         },
       };
     case 'poll.analysis_reveal':
-      if (!poll.analysis || poll.anonymous || !known.has(command.responseId))
+      // Only a current outstanding answer can be named.
+      if (
+        !poll.analysis ||
+        poll.anonymous ||
+        !known.has(command.responseId) ||
+        !poll.analysis.data.highlights.some(
+          ({ responseId: id }) => id === command.responseId
+        )
+      )
         return { error: 'Answer not found', status: 404 };
       return {
         poll: {

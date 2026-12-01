@@ -96,15 +96,24 @@ export function AnswerAnalysis({
       )}
       {canManage && analysis && (
         <div className="flex items-center justify-between gap-3 border-t pt-3">
-          <label
-            htmlFor={`${id}-share`}
-            className="flex items-center gap-1.5 text-sm"
-          >
-            <Share2 aria-hidden className="size-4 text-muted-foreground" />
-            {t('analysis_share')}
-          </label>
+          <div className="grid gap-0.5">
+            <label
+              htmlFor={`${id}-share`}
+              className="flex items-center gap-1.5 text-sm"
+            >
+              <Share2 aria-hidden className="size-4 text-muted-foreground" />
+              {t('analysis_share')}
+            </label>
+            <p
+              id={`${id}-share-hint`}
+              className="text-muted-foreground text-xs"
+            >
+              {t('analysis_share_hint')}
+            </p>
+          </div>
           <Switch
             id={`${id}-share`}
+            aria-describedby={`${id}-share-hint`}
             checked={analysis.shared}
             disabled={busy}
             onCheckedChange={(shared) =>
