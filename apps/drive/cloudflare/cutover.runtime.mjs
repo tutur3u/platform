@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
-import { assertReportOnlyTrustedTypes } from '../../../scripts/ci/wave1-document-security.mjs';
+import { assertEnforcedTrustedTypes } from '../../../scripts/ci/wave1-document-security.mjs';
 import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 
 const app = fileURLToPath(new URL('../', import.meta.url));
@@ -166,12 +166,12 @@ test(
       assertRenderedAssets(t, require, call, documentProbes)
     );
     await t.test(
-      'owned HTML enforces the nonce policy and only reports Trusted Types',
+      'owned HTML enforces the nonce policy and Trusted Types',
       async () => {
         for (const { host, base, path } of documentProbes) {
           const page = await call(path, host);
           assert.equal(page.status, 404, host);
-          assertReportOnlyTrustedTypes((name) => page.headers[name], {
+          assertEnforcedTrustedTypes((name) => page.headers[name], {
             where: host,
             basePath: base,
           });

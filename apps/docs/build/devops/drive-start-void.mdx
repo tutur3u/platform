@@ -1,7 +1,7 @@
 ---
 title: "Drive on Start + Void"
 description: "Native Drive Worker profiles, the sealed Cloudflare artifact, and the cutover and Vercel rollback packet."
-updatedAt: "2026-11-23"
+updatedAt: "2026-12-01"
 audience: developers
 ---
 
@@ -19,14 +19,14 @@ stable, so the canonical host keeps a one-step route back.
 
 The script policy comes from the bridge's nonce CSP (`strict-dynamic`) and is
 enforced in both profiles. The production profile sets
-`TTR_TRUSTED_TYPES_DRIVE=report`, which the bridge reads: Trusted Types reports
-violations without blocking. The Worker refuses a production request whose
-bindings differ from this file, so it answers 503 when the var is missing or
-different. Enforcing Trusted Types is a reviewed profile change to `enforce`,
-made after a signed-in crawl of every Drive route shows zero violations, and it
-ships before `tuturuuu.com/drive` is mounted. The profile carries no `TUTURUUU_NOINDEX` or
-`TTR_ONE_ORIGIN_DRIVE`: the response policy always sends `noindex`, and the apex
-mount is served from the profile alone.
+`TTR_TRUSTED_TYPES_DRIVE=enforce`, which the bridge reads to enforce Trusted
+Types in `Content-Security-Policy` with violation reporting to
+`<basePath>/api/csp-report` and no Trusted Types report-only header. The Worker
+refuses a production request whose bindings differ from this file, so it answers
+503 when the var is missing or different. Enforced Trusted Types is required
+before `tuturuuu.com/drive` is mounted. The profile carries no
+`TUTURUUU_NOINDEX` or `TTR_ONE_ORIGIN_DRIVE`: the response policy always sends
+`noindex`, and the apex mount is served from the profile alone.
 
 Neither profile declares routes, custom domains, `workers_dev` or
 `preview_urls`. The hostname is attached at cutover by the release operator.
@@ -68,8 +68,10 @@ the restored archive without provider credentials. The recipe's vars equal
 the recipe's public input pin both name the production Supabase origin. The runtime
 gates (`cutover.runtime.mjs` on the emitted build, `wave1-native-runtime.mjs` on the
 restored archive) also require, on `drive.tuturuuu.com` and `tuturuuu.com/drive`, an
-enforcing nonce and `'strict-dynamic'` `Content-Security-Policy` on an owned HTML
-response and `require-trusted-types-for` only in `Content-Security-Policy-Report-Only`. The publish job does not run for a release artifact,
+enforcing nonce and `'strict-dynamic'` `Content-Security-Policy` with
+`require-trusted-types-for 'script'` and `report-uri <basePath>/api/csp-report` on
+owned HTML responses, and no `require-trusted-types-for` directive in
+`Content-Security-Policy-Report-Only`. The publish job does not run for a release artifact,
 and production publication stays held until an explicit cutover change admits Drive.
 
 ## Cutover packet

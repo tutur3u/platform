@@ -36,3 +36,35 @@ export function assertReportOnlyTrustedTypes(header, { where, basePath = '' }) {
     `${where}: Trusted Types violations report to the app's own endpoint`
   );
 }
+
+/**
+ * Asserts an owned HTML response carries an enforcing nonce script policy with
+ * Trusted Types enforced in `Content-Security-Policy`, violation reporting to
+ * the app's own endpoint, and no Trusted Types report-only header.
+ *
+ * @param {(name: string) => string | null | undefined} header
+ * @param {{ where: string, basePath?: string }} options
+ */
+export function assertEnforcedTrustedTypes(header, { where, basePath = '' }) {
+  const enforcing = header('content-security-policy') ?? '';
+  const reportOnly = header('content-security-policy-report-only') ?? '';
+  assert.match(
+    enforcing,
+    NONCE_SCRIPT_POLICY,
+    `${where}: enforcing nonce and strict-dynamic script policy`
+  );
+  assert.match(
+    enforcing,
+    TRUSTED_TYPES_DIRECTIVE,
+    `${where}: Trusted Types must be enforced`
+  );
+  assert.ok(
+    enforcing.includes(`report-uri ${basePath}/api/csp-report`),
+    `${where}: Trusted Types violations report to the app's own endpoint`
+  );
+  assert.doesNotMatch(
+    reportOnly,
+    TRUSTED_TYPES_DIRECTIVE,
+    `${where}: Trusted Types must not be delivered through report-only`
+  );
+}

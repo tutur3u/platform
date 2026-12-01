@@ -19,7 +19,7 @@ import {
   storefrontAssetFile,
   storefrontRuntimeHosts,
 } from './storefront-native-runtime.mjs';
-import { assertReportOnlyTrustedTypes } from './wave1-document-security.mjs';
+import { assertEnforcedTrustedTypes } from './wave1-document-security.mjs';
 import { verify } from './wave1-native-artifact.mjs';
 import { releaseRecipes } from './wave1-native-profile.mjs';
 import { runInfrastructureProductionRuntime } from './infrastructure-production-runtime.mjs';
@@ -93,7 +93,7 @@ export function nativeRuntimeHostTargets(app, environment, recipe) {
 
 /**
  * On Drive's canonical host, `/verify-token` is public so a missing child path
- * renders Drive's 404 HTML with report-only Trusted Types. On the apex mount,
+ * renders Drive's 404 HTML with enforced Trusted Types. On the apex mount,
  * mounted auth fails closed with a login redirect; verify that redirect and the
  * mounted `/api/csp-report` endpoint.
  */
@@ -104,7 +104,7 @@ export async function assertDriveRuntimeProbe({ fetchWorker, host, basePath }) {
     assert.equal(document.status, 404);
     assert.match(document.headers.get('content-type') ?? '', /^text\/html\b/u);
     await document.body?.cancel();
-    assertReportOnlyTrustedTypes((name) => document.headers.get(name), {
+    assertEnforcedTrustedTypes((name) => document.headers.get(name), {
       where: `${host}${basePath}`,
       basePath,
     });

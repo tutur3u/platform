@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { assertReportOnlyTrustedTypes } from './wave1-document-security.mjs';
+import { assertEnforcedTrustedTypes } from './wave1-document-security.mjs';
 import { prepare, verify } from './wave1-native-artifact.mjs';
 import { assertRouteFree } from './wave1-native-production.mjs';
 import {
@@ -118,12 +118,11 @@ test('Drive secrets and pinned vars are exactly the Worker bindings it refuses t
   }
 });
 
-test('the Drive production vars keep Trusted Types report-only', () => {
+test('the Drive production vars enforce Trusted Types', () => {
   const vars = releaseRecipes.drive.allowedVars;
-  // The bridge always enforces the nonce script policy. Trusted Types stays
-  // report-only until a signed-in crawl is clean; enforcing it is a reviewed
-  // profile change.
-  assert.equal(vars.TTR_TRUSTED_TYPES_DRIVE, 'report');
+  // The bridge enforces both the nonce script policy and Trusted Types on
+  // owned Drive HTML documents.
+  assert.equal(vars.TTR_TRUSTED_TYPES_DRIVE, 'enforce');
   // No one-origin flag: the subdomain keeps serving and the mount is always on.
   assert.ok(
     !Object.keys(vars).some((name) => name.startsWith('TTR_ONE_ORIGIN'))
@@ -233,10 +232,10 @@ for (const [name, change, message] of [
     /Source vars require explicit profile review/,
   ],
   [
-    'enforced Trusted Types',
+    'report-only Trusted Types',
     (base) => ({
       ...base,
-      vars: { ...base.vars, TTR_TRUSTED_TYPES_DRIVE: 'enforce' },
+      vars: { ...base.vars, TTR_TRUSTED_TYPES_DRIVE: 'report' },
     }),
     /Source vars require explicit profile review/,
   ],
@@ -341,7 +340,7 @@ test('Drive secret names never duplicate a bound var and the source must be exac
   const options = { main: 'index.js', assets: 'client', sourceSha: sha };
   assert.equal(
     publicationConfig(base, profile, options).vars.TTR_TRUSTED_TYPES_DRIVE,
-    'report'
+    'enforce'
   );
   assert.throws(
     () =>
@@ -528,52 +527,51 @@ test('the runtime gate exercises the Drive apex mount and refuses the staging ho
   );
 });
 
-test('the document gate needs an enforcing nonce policy and report-only Trusted Types', () => {
+test('the document gate needs an enforcing nonce policy and enforced Trusted Types', () => {
   const nonce = 'dGVzdC1ub25jZS0xMjM0NQ==';
-  const enforcing = `script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
-  const reportOnly = (base) =>
-    `require-trusted-types-for 'script'; trusted-types default; report-uri ${base}/api/csp-report`;
+  const baseCsp = `script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`;
+  const tt = (base) =>
+    `require-trusted-types-for 'script'; trusted-types default dompurify; report-uri ${base}/api/csp-report`;
+  const enforced = (base) => `${baseCsp}; ${tt(base)}`;
   const headers = (values) => (name) => values[name] ?? null;
   for (const base of ['', '/drive'])
-    assertReportOnlyTrustedTypes(
-      headers({
-        'content-security-policy': enforcing,
-        'content-security-policy-report-only': reportOnly(base),
-      }),
+    assertEnforcedTrustedTypes(
+      headers({ 'content-security-policy': enforced(base) }),
       { where: 'fixture', basePath: base }
     );
   const refused = [
-    [
-      'no enforcing policy',
-      { 'content-security-policy-report-only': reportOnly('') },
-    ],
+    ['no enforcing policy', { 'content-security-policy-report-only': tt('') }],
     [
       'a script policy without strict-dynamic',
+      { 'content-security-policy': `script-src 'nonce-${nonce}'; ${tt('')}` },
+    ],
+    [
+      'report-only Trusted Types',
       {
-        'content-security-policy': `script-src 'nonce-${nonce}'`,
-        'content-security-policy-report-only': reportOnly(''),
+        'content-security-policy': baseCsp,
+        'content-security-policy-report-only': tt(''),
       },
     ],
     [
-      'enforced Trusted Types',
+      'enforced plus report-only Trusted Types',
       {
-        'content-security-policy': `${enforcing}; ${reportOnly('')}`,
-        'content-security-policy-report-only': reportOnly(''),
+        'content-security-policy': enforced(''),
+        'content-security-policy-report-only': tt(''),
       },
     ],
-    ['no report-only policy', { 'content-security-policy': enforcing }],
+    [
+      'missing Trusted Types directive',
+      { 'content-security-policy': `${baseCsp}; report-uri /api/csp-report` },
+    ],
     [
       'a report endpoint outside the base',
-      {
-        'content-security-policy': enforcing,
-        'content-security-policy-report-only': reportOnly('/other'),
-      },
+      { 'content-security-policy': enforced('/other') },
     ],
   ];
   for (const [name, values] of refused)
     assert.throws(
       () =>
-        assertReportOnlyTrustedTypes(headers(values), {
+        assertEnforcedTrustedTypes(headers(values), {
           where: name,
           basePath: '',
         }),
@@ -587,9 +585,7 @@ test('Drive runtime probe expects 404 HTML on canonical host and login redirect 
   const nonce = 'dGVzdC1ub25jZS0xMjM0NQ==';
   const cspHeaders = {
     'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
-    'content-security-policy-report-only':
-      "require-trusted-types-for 'script'; trusted-types default; report-uri /api/csp-report",
+    'content-security-policy': `script-src 'nonce-${nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default dompurify; report-uri /api/csp-report`,
   };
   await assertDriveRuntimeProbe({
     host: 'drive.tuturuuu.com',
