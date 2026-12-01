@@ -179,7 +179,9 @@ async function uploadDriveFile(
     const sha256 = getSha256();
     // Mint a fresh short-lived Drive session right before finalization so a
     // slow large-file PUT cannot fail because the initial 5-minute token expired.
-    let finalizeApi: Awaited<ReturnType<typeof issueCliDriveSession>>['driveApi'];
+    let finalizeApi: Awaited<
+      ReturnType<typeof issueCliDriveSession>
+    >['driveApi'];
     let finalizeWsId: string;
     try {
       ({ driveApi: finalizeApi, workspaceId: finalizeWsId } =
