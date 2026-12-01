@@ -12,17 +12,26 @@ import {
   sha256,
 } from './web-vinext-sealed-artifact.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
+import {
+  assertCandidate,
+  assertSettingsProjection,
+  assertUploadedNext,
+  bindingMap,
+  expectedSettings,
+  header,
+  message,
+  MESSAGE,
+  STAMP,
+} from './web-vinext-hosted-candidate.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
 const ORIGIN = 'https://tuturuuu.com';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
-const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
-const TAG = 'workers/tag';
-const MESSAGE = 'workers/message';
-const TRIGGER = 'workers/triggered_by';
 const WRANGLER_VERSION = '4.152.0';
+// Staged and live probes retry edge propagation within one 30 s deadline.
+const SMOKE_ATTEMPTS = 4;
 const run = promisify(execFile);
 const routes = {
   'api-core': [['/api/build-info', 200]],
@@ -47,14 +56,6 @@ function worker(family) {
   return `tuturuuu-web-vinext-${family}`;
 }
 
-function bindingMap(list) {
-  const map = Object.fromEntries(
-    list.map((binding) => [binding.name, binding])
-  );
-  assert.equal(Object.keys(map).length, list.length, 'Duplicate bindings');
-  return map;
-}
-
 function serving(deployment) {
   assert.match(deployment.id, UUID);
   assert.ok(
@@ -73,8 +74,6 @@ const shares = (deployment) =>
       percentage,
     ])
   );
-const message = ({ family, seal }) => `vinext ${family} ${seal.sha}`;
-const header = (sha) => `/*\n  x-tuturuuu-build: ${sha}\n`;
 const modules = (target) =>
   Object.fromEntries(
     Object.entries(target.seal.files)
@@ -236,71 +235,13 @@ function buildConfig(target, before) {
   return config;
 }
 
-const normalizeScript = ({ etag, last_deployed_from, ...rest }) => rest;
-
-function assertCandidate(target, before, candidate) {
-  const old = before.version.resources;
-  const next = candidate.resources;
-  const bindings = bindingMap(structuredClone(old.bindings));
-  bindings[STAMP].text = target.seal.sha.slice(0, 12);
-  assert.deepEqual(
-    bindingMap(next.bindings),
-    bindings,
-    'Version binding parity failed'
-  );
-  const runtime = structuredClone(old.script_runtime);
-  assert.equal(
-    runtime.assets.headers.rules['/*'].set['x-tuturuuu-build'],
-    before.sha
-  );
-  runtime.assets.raw_headers = header(target.seal.sha);
-  runtime.assets.headers.rules['/*'].set['x-tuturuuu-build'] = target.seal.sha;
-  assert.deepEqual(
-    next.script_runtime,
-    runtime,
-    'Version runtime parity failed'
-  );
-  assert.deepEqual(
-    normalizeScript(next.script),
-    normalizeScript(old.script),
-    'Version script parity failed'
-  );
-  assert.deepEqual(
-    candidate.annotations,
-    {
-      [MESSAGE]: message(target),
-      [TAG]: target.digest,
-      [TRIGGER]: 'version_upload',
-    },
-    'Version annotations differ'
-  );
-}
-
-function expectedSettings(target, before, candidate) {
-  const expected = structuredClone(before.settings);
-  if (candidate) {
-    const bindings = bindingMap(expected.bindings);
-    assert.deepEqual(
-      bindings[STAMP],
-      bindingMap(before.version.resources.bindings)[STAMP]
-    );
-    bindings[STAMP].text = target.seal.sha.slice(0, 12);
-    expected.annotations = candidate.annotations;
-  }
-  return expected;
-}
-
-export function matchesDigest(target, version) {
-  return (
-    version.annotations?.[TAG] === target.digest &&
-    version.annotations?.[MESSAGE] === message(target)
-  );
-}
+export { matchesDigest } from './web-vinext-hosted-candidate.mjs';
 
 export function cloudflareProvider({
   token,
   wrangler = resolve('node_modules/wrangler/bin/wrangler.js'),
   fetcher = fetch,
+  smokeDelayMs = 6000,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -374,22 +315,26 @@ export function cloudflareProvider({
       request(family, 'script-settings'),
       latest(family),
     ]);
-    assert.equal(
-      latestId,
-      versionId,
-      'Latest upload and active deployment differ'
-    );
-    assert.deepEqual(
-      settings.annotations,
-      current.annotations,
-      'Active version and settings differ'
-    );
+    const projected =
+      latestId === versionId ? current : await version(family, latestId);
+    const sha = previousSha(target, current);
+    assertSettingsProjection({
+      family,
+      deployment,
+      current,
+      currentSha: sha,
+      projected,
+      settings,
+      scriptSettings,
+    });
     const before = {
       deployment,
       version: current,
+      projected,
+      latestId,
       settings,
       scriptSettings,
-      sha: previousSha(target, current),
+      sha,
     };
     return { ...before, config: buildConfig(target, before) };
   }
@@ -401,7 +346,7 @@ export function cloudflareProvider({
     );
     assert.equal(
       await latest(target.family),
-      before.version.id,
+      before.latestId ?? before.version.id,
       'Another version was uploaded'
     );
     await parity(target, before);
@@ -490,6 +435,11 @@ export function cloudflareProvider({
       try {
         const candidate = await version(target.family, ids[0].version_id);
         assertCandidate(target, before, candidate);
+        assertUploadedNext(
+          await request(target.family, 'versions?per_page=2'),
+          candidate.id,
+          before.latestId ?? before.version.id
+        );
         await parity(target, before, candidate);
         return candidate;
       } catch (error) {
@@ -600,7 +550,7 @@ export function cloudflareProvider({
     const url = new URL(path, ORIGIN);
     for (
       let attempt = 0;
-      attempt < 2 && performance.now() < deadline;
+      attempt < SMOKE_ATTEMPTS && performance.now() < deadline;
       attempt += 1
     ) {
       url.searchParams.set('vinext_probe', randomUUID());
@@ -649,7 +599,10 @@ export function cloudflareProvider({
         priorSha,
         'Canonical smoke saw an unexpected build identity'
       );
-      if (attempt === 0) await delay(6000);
+      if (attempt < SMOKE_ATTEMPTS - 1)
+        await delay(
+          Math.max(0, Math.min(smokeDelayMs, deadline - performance.now()))
+        );
     }
     throw new Error(
       'Canonical identity failed to reach the sealed SHA within the probe budget'

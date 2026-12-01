@@ -142,7 +142,12 @@ test('publish refuses a seal digest changed after preparation', (t) => {
 
 function releaseFixture(
   t,
-  { noOp = false, smokeFails = false, lostResponse = false } = {}
+  {
+    noOp = false,
+    smokeFails = false,
+    lostResponse = false,
+    rollbackParityFails = false,
+  } = {}
 ) {
   const f = fixtureApp(t);
   const directory = join(f.root, 'work');
@@ -169,6 +174,7 @@ function releaseFixture(
   };
   const baseline = { deployment: current, version, sha: noOp ? SHA : BEFORE };
   const traffic = [];
+  const parityCalls = [];
   const provider = {
     snapshot: async () => baseline,
     active: async () => current,
@@ -177,7 +183,14 @@ function releaseFixture(
       assert.equal(noOp, false, 'same digest must not upload');
       return candidate;
     },
-    parity: async () => {},
+    parity: async (...args) => {
+      const rolledBack = current.annotations?.['workers/message']?.startsWith(
+        'hosted vinext rollback '
+      );
+      parityCalls.push({ args, rolledBack });
+      if (rollbackParityFails && rolledBack)
+        throw new Error('public settings changed');
+    },
     smoke: async (_, __, override) => {
       if (smokeFails && !override)
         throw new Error('canonical identity differs');
@@ -202,6 +215,8 @@ function releaseFixture(
   };
   return {
     traffic,
+    candidate,
+    parityCalls,
     execute: () =>
       publishFamilies(plan, {
         provider,
@@ -231,6 +246,28 @@ test('a failed live smoke restores the captured preimage', async (t) => {
     { preimage: 100 },
   ]);
   assert.equal(f.receipt().families['api-core'].status, 'rolled-back');
+});
+
+test('rollback parity is checked against the inactive candidate', async (t) => {
+  const f = releaseFixture(t, { smokeFails: true });
+  await assert.rejects(f.execute());
+  const rollbackChecks = f.parityCalls.filter(({ rolledBack }) => rolledBack);
+  assert.equal(rollbackChecks.length, 1);
+  const [target, before, candidate] = rollbackChecks[0].args;
+  assert.equal(target.family, 'api-core');
+  assert.equal(before.version.id, 'preimage');
+  assert.equal(candidate, f.candidate);
+  assert.equal(f.receipt().families['api-core'].status, 'rolled-back');
+});
+
+test('a rollback whose parity fails still needs reconciliation', async (t) => {
+  const f = releaseFixture(t, { smokeFails: true, rollbackParityFails: true });
+  await assert.rejects(f.execute());
+  assert.deepEqual(f.traffic.at(-1), { preimage: 100 });
+  assert.equal(
+    f.receipt().families['api-core'].status,
+    'rollback-needs-reconciliation'
+  );
 });
 
 test('a lost write response never authorizes rollback by matching annotation', async (t) => {

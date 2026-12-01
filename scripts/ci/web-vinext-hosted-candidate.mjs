@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+
+export const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
+export const TAG = 'workers/tag';
+export const MESSAGE = 'workers/message';
+export const TRIGGER = 'workers/triggered_by';
+
+export const message = ({ family, seal }) => `vinext ${family} ${seal.sha}`;
+export const header = (sha) => `/*\n  x-tuturuuu-build: ${sha}\n`;
+
+export function bindingMap(list) {
+  const map = Object.fromEntries(
+    list.map((binding) => [binding.name, binding])
+  );
+  assert.equal(Object.keys(map).length, list.length, 'Duplicate bindings');
+  return map;
+}
+
+const normalizeScript = ({ etag, last_deployed_from, ...rest }) => rest;
+
+export function assertCandidate(target, before, candidate) {
+  const old = before.version.resources;
+  const next = candidate.resources;
+  const bindings = bindingMap(structuredClone(old.bindings));
+  bindings[STAMP].text = target.seal.sha.slice(0, 12);
+  assert.deepEqual(
+    bindingMap(next.bindings),
+    bindings,
+    'Version binding parity failed'
+  );
+  const runtime = structuredClone(old.script_runtime);
+  assert.equal(
+    runtime.assets.headers.rules['/*'].set['x-tuturuuu-build'],
+    before.sha
+  );
+  runtime.assets.raw_headers = header(target.seal.sha);
+  runtime.assets.headers.rules['/*'].set['x-tuturuuu-build'] = target.seal.sha;
+  assert.deepEqual(
+    next.script_runtime,
+    runtime,
+    'Version runtime parity failed'
+  );
+  assert.deepEqual(
+    normalizeScript(next.script),
+    normalizeScript(old.script),
+    'Version script parity failed'
+  );
+  assert.deepEqual(
+    candidate.annotations,
+    {
+      [MESSAGE]: message(target),
+      [TAG]: target.digest,
+      [TRIGGER]: 'version_upload',
+    },
+    'Version annotations differ'
+  );
+}
+
+export function expectedSettings(target, before, candidate) {
+  const expected = structuredClone(before.settings);
+  if (candidate) {
+    const bindings = bindingMap(expected.bindings);
+    assert.deepEqual(
+      bindings[STAMP],
+      bindingMap((before.projected ?? before.version).resources.bindings)[STAMP]
+    );
+    bindings[STAMP].text = target.seal.sha.slice(0, 12);
+    expected.annotations = candidate.annotations;
+  }
+  return expected;
+}
+
+// Public settings keys; the non-versioned ones are pinned to script-settings.
+const SETTINGS_KEYS = [
+  'annotations',
+  'bindings',
+  'compatibility_date',
+  'compatibility_flags',
+  'logpush',
+  'observability',
+  'placement',
+  'tags',
+  'tail_consumers',
+  'usage_model',
+];
+
+/**
+ * Public settings project the latest upload. A failed run that rolled back
+ * leaves its inactive candidate as that upload, so accept a latest version
+ * other than the serving one only when it is an exact, newer Vinext
+ * candidate of this family built on the serving version: same bindings,
+ * runtime and script apart from the stamp and build header. Secret VALUES
+ * cannot be read back, so they remain an accepted, unverifiable risk.
+ */
+export function assertSettingsProjection({
+  family,
+  deployment,
+  current,
+  currentSha,
+  projected,
+  settings,
+  scriptSettings,
+}) {
+  if (projected.id !== current.id) {
+    const annotations = projected.annotations;
+    const leftover =
+      typeof annotations?.[MESSAGE] === 'string' &&
+      annotations[MESSAGE].match(
+        new RegExp(`^vinext ${family} ([0-9a-f]{40})$`, 'u')
+      );
+    assert.ok(
+      annotations !== null &&
+        typeof annotations === 'object' &&
+        !Array.isArray(annotations) &&
+        Object.keys(annotations).sort().join() ===
+          [MESSAGE, TAG, TRIGGER].sort().join() &&
+        annotations[TRIGGER] === 'version_upload' &&
+        typeof annotations[TAG] === 'string' &&
+        /^[0-9a-f]{64}$/u.test(annotations[TAG]) &&
+        leftover &&
+        leftover[1] !== currentSha &&
+        Number.isSafeInteger(projected.number) &&
+        Number.isSafeInteger(current.number) &&
+        projected.number > current.number &&
+        !deployment.versions.some(
+          ({ version_id }) => version_id === projected.id
+        ),
+      'Latest upload is not an inactive Vinext candidate'
+    );
+    assertCandidate(
+      { family, digest: annotations[TAG], seal: { sha: leftover[1] } },
+      { version: current, sha: currentSha },
+      projected
+    );
+    assert.deepEqual(
+      Object.keys(settings ?? {}).sort(),
+      SETTINGS_KEYS,
+      'Unexpected public settings'
+    );
+    const runtime = current.resources.script_runtime;
+    assert.deepEqual(
+      {
+        bindings: bindingMap(settings.bindings),
+        compatibility_date: settings.compatibility_date,
+        compatibility_flags: settings.compatibility_flags,
+        usage_model: settings.usage_model,
+        logpush: settings.logpush,
+        observability: settings.observability,
+        tags: settings.tags,
+        tail_consumers: settings.tail_consumers,
+      },
+      {
+        bindings: bindingMap(projected.resources.bindings),
+        compatibility_date: runtime.compatibility_date,
+        compatibility_flags: runtime.compatibility_flags,
+        usage_model: runtime.usage_model,
+        logpush: scriptSettings.logpush,
+        observability: scriptSettings.observability,
+        tags: scriptSettings.tags ?? [],
+        tail_consumers: scriptSettings.tail_consumers ?? [],
+      },
+      'Latest upload settings drift from the serving version'
+    );
+  }
+  assert.deepEqual(
+    settings?.annotations,
+    projected.annotations,
+    'Latest version and settings differ'
+  );
+}
+
+/** The candidate must directly follow the latest upload seen at snapshot. */
+export function assertUploadedNext(recent, candidateId, previousId) {
+  assert.deepEqual(
+    recent?.items?.map(({ id }) => id),
+    [candidateId, previousId],
+    'Another version was uploaded'
+  );
+}
+
+export function matchesDigest(target, version) {
+  return (
+    version.annotations?.[TAG] === target.digest &&
+    version.annotations?.[MESSAGE] === message(target)
+  );
+}

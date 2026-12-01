@@ -236,7 +236,8 @@ export async function publishFamilies(
         { rollback: true }
       );
       state.evidence.rollbackDeployment = rollback.id;
-      await provider.parity(state.target, state.before);
+      // The inactive candidate stays the latest upload after a rollback.
+      await provider.parity(state.target, state.before, state.candidate);
       status(state, 'rolled-back');
     } catch {
       status(state, 'rollback-needs-reconciliation');
