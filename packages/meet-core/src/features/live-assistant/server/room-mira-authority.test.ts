@@ -144,13 +144,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   f.recoveryAvailable.mockResolvedValue(true);
   f.credentialContext.mockResolvedValue({
-    broker: {
-      fetch: vi.fn(),
-      resolveAiProvider: async () => ({
-        status: 'ok',
-        resolution: { platform: { state: 'unmanaged' } },
-      }),
-    },
+    broker: null,
+    brokerPolicy: 'legacy-env',
+    environmentKey: () => 'synthetic-key',
   });
   f.env.mockResolvedValue({
     MEET_AI_DISABLED: 'false',
@@ -433,14 +429,18 @@ it('checks hosting workspace credits before admitting an attendee turn', async (
   expect(f.bill).not.toHaveBeenCalled();
 });
 
-it('does not use the environment key without a broker for an attendee turn', async () => {
+it('refuses an attendee turn when the broker context is unreadable', async () => {
   vi.stubEnv('MEET_UX_V2', 'false');
   f.env.mockResolvedValue({
     MEET_MIRA_ATTENDEE_ENABLED: 'true',
     MEET_AI_DISABLED: 'false',
     GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-key',
   });
-  f.credentialContext.mockResolvedValue({ broker: null });
+  f.credentialContext.mockResolvedValue({
+    broker: null,
+    brokerPolicy: 'required',
+    environmentKey: () => undefined,
+  });
   f.model.mockResolvedValue({ id: 'google/test' });
   f.credits.mockResolvedValue({ allowed: true, remainingCredits: 100 });
   f.cap.mockResolvedValue(128);

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   binding: null as null | Record<string, ReturnType<typeof vi.fn>>,
@@ -89,8 +89,10 @@ beforeEach(() => {
     })),
     testAiProviderKey: vi.fn(async () => ({ latencyMs: 3, status: 'ok' })),
   };
-  process.env.AI_BYOK_ENABLED = 'true';
+  vi.stubEnv('AI_BYOK_ENABLED', 'true');
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('ai provider keys route', () => {
   it('lists provider keys and updates settings through the client RPC receiver', async () => {
@@ -169,7 +171,7 @@ describe('ai provider keys route', () => {
   it.each(['PGRST202', 'PGRST205', '42P01', '42883'])(
     'returns an unavailable list when the database reports %s',
     async (code) => {
-      process.env.AI_BYOK_ENABLED = 'false';
+      vi.stubEnv('AI_BYOK_ENABLED', 'false');
       mocks.rpc.mockResolvedValueOnce({ data: null, error: { code } });
       const response = await aiProviderKeysRoute('list')(
         actions.list(),
@@ -183,6 +185,30 @@ describe('ai provider keys route', () => {
       });
     }
   );
+
+  it('returns unavailable when the Worker has no provider-key binding', async () => {
+    vi.stubEnv('AI_BYOK_ENABLED', undefined);
+    mocks.webBinding = null;
+    const list = await aiProviderKeysRoute('list')(actions.list(), params);
+    expect(list.status).toBe(200);
+    await expect(list.json()).resolves.toEqual({
+      available: false,
+      events: [],
+      keys: [],
+    });
+
+    for (const action of ['save', 'settings', 'test', 'revoke'] as const) {
+      const response = await aiProviderKeysRoute(action)(
+        actions[action](),
+        params
+      );
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toEqual({
+        error: 'byok_unavailable',
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 
   it('surfaces a real list database failure alongside an absent RPC', async () => {
     mocks.rpc
@@ -260,7 +286,7 @@ describe('ai provider keys route', () => {
   });
 
   it('refuses saves while BYOK is off but still allows removal', async () => {
-    process.env.AI_BYOK_ENABLED = 'false';
+    vi.stubEnv('AI_BYOK_ENABLED', 'false');
     const save = await aiProviderKeysRoute('save')(
       request('PUT', { apiKey: KEY, provider: 'openai' }),
       { params: { wsId: 'ws-1' } }

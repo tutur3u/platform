@@ -112,23 +112,17 @@ function storage(...results: unknown[]) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.providerContext.mockResolvedValue({
-    broker: {
-      fetch: async () => new Response(null, { status: 500 }),
-      resolveAiProvider: async () => ({
-        status: 'ok' as const,
-        resolution: {
-          platform: { state: 'unmanaged' as const },
-        },
-      }),
-    },
+    broker: null,
+    brokerPolicy: 'legacy-env',
     environmentKey: () => 'fixture',
   });
 });
 
-it('refuses a missing broker before claiming a transcript chunk or touching credits', async () => {
+it('refuses an unreadable broker context before claiming a transcript chunk or touching credits', async () => {
   mocks.providerContext.mockResolvedValue({
     broker: null,
-    environmentKey: () => 'fixture',
+    brokerPolicy: 'required',
+    environmentKey: () => undefined,
   });
   const { from, rpc } = storage();
   const response = await meetAiResponse(() =>

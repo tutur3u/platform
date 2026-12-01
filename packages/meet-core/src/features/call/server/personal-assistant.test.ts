@@ -25,17 +25,10 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
   calculateAiStudioUsageCost: f.price,
 }));
 vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
-  meetAiCredentialContext: async () => ({
-    broker: {
-      fetch: async () => new Response(null, { status: 500 }),
-      resolveAiProvider: async () => ({
-        status: 'ok' as const,
-        resolution: {
-          platform: { state: 'unmanaged' as const },
-        },
-      }),
-    },
-    environmentKey: () => 'fixture',
+  meetAiCredentialContext: async (key?: string) => ({
+    broker: null,
+    brokerPolicy: 'legacy-env',
+    environmentKey: () => key ?? 'fixture',
   }),
 }));
 vi.mock('../../live-assistant/server/meet-ai-settings', () => ({

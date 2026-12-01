@@ -1,6 +1,8 @@
 import { defineConfig } from 'void/config';
 import { meetStagingConfig } from './void.staging.config';
 
+const byokEnabled = process.env.AI_BYOK_ENABLED === 'true';
+
 const production = defineConfig({
   target: 'cloudflare',
   inference: {
@@ -28,11 +30,15 @@ const production = defineConfig({
         binding: 'WORKER_SELF_REFERENCE',
         service: 'tuturuuu-meet',
       },
-      {
-        binding: 'AI_PROVIDER_BROKER',
-        service: 'tuturuuu-workspace-secrets',
-        entrypoint: 'MeetSecrets',
-      },
+      ...(byokEnabled
+        ? [
+            {
+              binding: 'AI_PROVIDER_BROKER',
+              service: 'tuturuuu-workspace-secrets',
+              entrypoint: 'MeetSecrets',
+            },
+          ]
+        : []),
       {
         // Meet AI usage limiter, reached over RPC with no public endpoint or
         // shared secret. Unbound or unreachable, the limiter fails closed.

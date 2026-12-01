@@ -121,6 +121,39 @@ describe('vinext route families', () => {
     }
   });
 
+  it('emits workspace AI bindings only when explicitly enabled', async () => {
+    try {
+      for (const family of ['', ...config.families.map(({ id }) => id)]) {
+        for (const flag of [undefined, 'false', 'true']) {
+          vi.resetModules();
+          vi.stubEnv('WEB_VINEXT_FAMILY', family);
+          vi.stubEnv('AI_BYOK_ENABLED', flag);
+          const { default: config } = await import('../../cloudflare.config');
+          const { env } = config.worker;
+          if (flag === 'true') {
+            expect(env.AI_BYOK_ENABLED).toMatchObject({
+              type: 'text',
+              value: 'true',
+            });
+          } else {
+            expect(env.AI_BYOK_ENABLED).toBeFalsy();
+          }
+          if (flag === 'true' && (!family || family === 'api-core')) {
+            expect(env.WORKSPACE_SECRETS).toMatchObject({
+              type: 'worker',
+              worker: 'tuturuuu-workspace-secrets',
+              exportName: 'WebSecrets',
+            });
+          } else {
+            expect(env.WORKSPACE_SECRETS).toBeFalsy();
+          }
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('binds Cron Control on api-core only', async () => {
     const workerEnv = async (family?: string) => {
       vi.resetModules();

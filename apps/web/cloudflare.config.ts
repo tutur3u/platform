@@ -5,6 +5,7 @@ import { bindings, defineConfig, defineWorker } from 'cf/config';
 // no workers.dev or preview URL; traffic can only reach it through an explicit
 // gateway binding.
 const family = process.env.WEB_VINEXT_FAMILY?.trim();
+const byokEnabled = process.env.AI_BYOK_ENABLED === 'true';
 // build-family.sh sets the build commit; the service-worker URL uses it as
 // its cache-buster.
 const deploymentStamp = process.env.PLATFORM_DEPLOYMENT_STAMP?.trim();
@@ -83,6 +84,7 @@ export default defineConfig({
         bindings.worker({ worker: 'tuturuuu-cron-control' }),
       // Key administration and the broker used by Web shared chat.
       WORKSPACE_SECRETS:
+        byokEnabled &&
         (!family || family === 'api-core') &&
         bindings.worker({
           worker: 'tuturuuu-workspace-secrets',
@@ -90,9 +92,7 @@ export default defineConfig({
         }),
       // Workspace AI provider keys (BYOK) settings; the secrets Worker has
       // its own flag and refuses BYOK while that one is off.
-      AI_BYOK_ENABLED: bindings.text(
-        process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false'
-      ),
+      AI_BYOK_ENABLED: byokEnabled && bindings.text('true'),
       ADMIN_AI_PROVIDERS_ENABLED: bindings.text(
         process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true' ? 'true' : 'false'
       ),

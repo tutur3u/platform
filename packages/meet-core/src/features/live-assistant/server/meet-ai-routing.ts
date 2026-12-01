@@ -65,14 +65,14 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
   attempt: (input: Attempt<M>) => Promise<T>
 ): Promise<{ result: T; notices?: string[]; providerWarning?: MeetAiRefusal }> {
   const { workspaceId, userId } = input;
-  const credentialContext = input.resolve
-    ? {}
-    : await meetAiCredentialContext();
+  const { brokerPolicy, ...credentialContext } = input.resolve
+    ? { brokerPolicy: 'required' as const }
+    : await meetAiCredentialContext(input.environmentKey);
   try {
     const routed = await runWithAiFallback(
       models.map(({ id }) => ({ provider: 'google', modelId: id })),
       {
-        brokerPolicy: 'required',
+        brokerPolicy,
         feature: input.feature,
         payerWsId: workspaceId,
         userId,
@@ -85,12 +85,7 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
         resolve:
           input.resolve ??
           ((request) =>
-            resolveAiCredential(request, 'required', {
-              ...credentialContext,
-              ...(input.environmentKey === undefined
-                ? {}
-                : { environmentKey: () => input.environmentKey }),
-            })),
+            resolveAiCredential(request, brokerPolicy, credentialContext)),
       },
       async ({ attempt: index, credential, idempotencySuffix }) => {
         try {

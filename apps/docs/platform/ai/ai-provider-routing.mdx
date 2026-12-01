@@ -54,9 +54,12 @@ const { result, used, attempts } = await runWithAiFallback(
   every isolate observes within 10 seconds, and the isolate that ran the
   mutation drops its cache at once. Callers cache managed resolutions for
   5 seconds. Each bound environment request requires fresh unmanaged confirmation.
-- Meet passes `required`. A missing or malformed broker, failed resolution
-  or unknown registry state refuses the request. It uses an environment key
-  only if a configured broker affirmatively reports `unmanaged`.
+- Meet uses `legacy-env` when BYOK is off and the Worker context confirms the
+  broker binding is absent. Google requests use the environment credential and
+  still pay credits. When BYOK is enabled, the binding selects `required`
+  and Meet uses a broker-managed credential. An unreadable context, malformed
+  binding, failed resolution, or unmanaged provider in required mode refuses
+  the request.
 - With workspace keys disabled, Web Mira and Rewise use `legacy-env` without
   sharing the key management binding, so chat uses its existing environment
   credential. With the flag enabled, Web passes `required` and its broker

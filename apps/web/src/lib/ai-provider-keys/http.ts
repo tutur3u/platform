@@ -197,7 +197,9 @@ async function handle(
 
   try {
     if (action === 'list') {
-      const results = await listKeys(await createKeyAdminRpcClient(), wsId);
+      const results = binding
+        ? await listKeys(await createKeyAdminRpcClient(), wsId)
+        : null;
       return json(
         results
           ? { available, ...results }
@@ -235,6 +237,7 @@ async function handle(
     if (!provider.success) return json({ error: 'invalid_request' }, 400);
 
     if (action === 'settings') {
+      if (!binding) return byokUnavailable();
       const body = settingsSchema.safeParse(
         await request.json().catch(() => null)
       );

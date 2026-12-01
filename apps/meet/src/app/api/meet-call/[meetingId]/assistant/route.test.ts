@@ -56,7 +56,14 @@ vi.mock(
 vi.mock(
   '../../../../../../../../packages/meet-core/src/features/live-assistant/server/meet-ai-credential-context',
   () => ({
-    meetAiCredentialContext: async () => ({ broker: mocks.broker() }),
+    meetAiCredentialContext: async (key?: string) => {
+      const broker = mocks.broker();
+      return {
+        broker,
+        brokerPolicy: broker === null ? 'legacy-env' : 'required',
+        environmentKey: () => (broker === null ? key : undefined),
+      };
+    },
   })
 );
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
@@ -150,12 +157,7 @@ beforeEach(() => {
     status: 'ok',
     resolution: { platform: { state: 'unmanaged' } },
   });
-  mocks.broker.mockImplementation(() => ({
-    resolveAiProvider: mocks.resolveProvider,
-    fetch: async () => {
-      throw new Error('Unmanaged credentials must use the environment fetch');
-    },
-  }));
+  mocks.broker.mockReturnValue(null);
   mocks.fence.mockResolvedValue(undefined);
   mocks.verify.mockResolvedValue({ ok: true, expiresInMs: 120_000 });
   mocks.release.mockResolvedValue({ current: true });
@@ -275,13 +277,10 @@ it.each([
   const response = await post({ messageId: 'message', timezone: 'UTC' });
   expect(await response.json()).toEqual({ ok: true });
   expect(mocks.check.mock.calls[0]?.[0]).toBe(MEETING_WS);
-  expect(mocks.resolveProvider).toHaveBeenCalledWith(
-    expect.objectContaining({ wsId: MEETING_WS, provider: 'google' })
-  );
+  expect(mocks.resolveProvider).not.toHaveBeenCalled();
   expect(mocks.begin).toHaveBeenCalledWith(
     expect.objectContaining({ actorId: 'tagger', workspaceId: MEETING_WS })
   );
-  // A broker without a managed platform key allows the Worker's key.
   const options = mocks.answer.mock.calls[0]?.at(-1);
   expect(options.provider).toEqual({
     apiKey: 'synthetic-key',
@@ -302,13 +301,21 @@ it.each([
   );
 });
 
-it('refuses an environment key without the required broker', async () => {
-  mocks.broker.mockReturnValue(null);
+it('refuses an environment key when a bound broker has no managed key', async () => {
+  const fetch = vi.fn();
+  mocks.broker.mockReturnValue({
+    fetch,
+    resolveAiProvider: mocks.resolveProvider,
+  });
 
   await expect(post({ messageId: 'message' })).rejects.toMatchObject({
     status: 503,
     code: 'provider_not_configured',
   });
+  expect(mocks.resolveProvider).toHaveBeenCalledWith(
+    expect.objectContaining({ wsId: MEETING_WS, provider: 'google' })
+  );
+  expect(fetch).not.toHaveBeenCalled();
   expect(mocks.begin).not.toHaveBeenCalled();
   expect(mocks.answer).not.toHaveBeenCalled();
   expect(mocks.upstream).not.toHaveBeenCalled();

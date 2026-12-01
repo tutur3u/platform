@@ -16,7 +16,12 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     const config = JSON.parse(
       execFileSync('bun', ['--eval', script], {
         cwd: join(__dirname, '../..'),
-        env: { ...process.env, MEET_DEPLOYMENT_PROFILE: '', MEET_PRODUCTION },
+        env: {
+          ...process.env,
+          AI_BYOK_ENABLED: '',
+          MEET_DEPLOYMENT_PROFILE: '',
+          MEET_PRODUCTION,
+        },
         encoding: 'utf8',
       })
     );
@@ -25,21 +30,48 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     assert.equal(config.vars.MEET_AI_DISABLED, 'false');
     assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
     checkPolicy(config, identity, secretNames, true);
-    const broker = config.services.find(
-      ({ binding }) => binding === 'AI_PROVIDER_BROKER'
+    assert.deepEqual(
+      config.services.map(({ binding }) => binding),
+      ['WORKER_SELF_REFERENCE', 'ABUSE_GUARD']
     );
-    assert.equal(broker.entrypoint, 'MeetSecrets');
-    broker.entrypoint = 'WebSecrets';
+    config.services[1].entrypoint = 'UnexpectedEntrypoint';
     assert.throws(() => checkPolicy(config, identity, secretNames, true), {
       message: 'meet_normalization:inputrelation:services',
     });
-    broker.entrypoint = 'MeetSecrets';
+    config.services[1].entrypoint = 'AbuseGuardEntrypoint';
     config.vars.UNAPPROVED = 'true';
     assert.throws(() => checkPolicy(config, identity, secretNames, true), {
       message: 'meet_normalization:inputrelation:vars',
     });
   });
 }
+
+test('the opt-in Meet binding and verifier agree on the broker entrypoint', () => {
+  const script = `import config from './apps/meet/void.config.ts';
+    const { checkPolicy } = require('./scripts/ci/meet-emitted-defaults.mjs');
+    const { identity, secretNames } = require('./scripts/ci/verify-meet-start-output.js');
+    checkPolicy(config.cloudflare, identity, secretNames, true);
+    console.log(JSON.stringify(config.cloudflare.services));`;
+  const services = JSON.parse(
+    execFileSync('bun', ['--eval', script], {
+      cwd: join(__dirname, '../..'),
+      env: {
+        ...process.env,
+        AI_BYOK_ENABLED: 'true',
+        MEET_DEPLOYMENT_PROFILE: '',
+      },
+      encoding: 'utf8',
+    })
+  );
+  assert.deepEqual(
+    services.find(({ binding }) => binding === 'AI_PROVIDER_BROKER'),
+    {
+      binding: 'AI_PROVIDER_BROKER',
+      service: 'tuturuuu-workspace-secrets',
+      entrypoint: 'MeetSecrets',
+    }
+  );
+});
 
 test('Meet config output rejects control characters in artifact filenames', () => {
   assert.equal(

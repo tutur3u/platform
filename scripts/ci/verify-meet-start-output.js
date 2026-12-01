@@ -27,6 +27,7 @@ const secretNames = [
   'SUPABASE_SECRET_KEY',
   'TURNSTILE_SECRET_KEY',
 ];
+const byokEnabled = process.env.AI_BYOK_ENABLED === 'true';
 const identity = {
   name: 'tuturuuu-meet',
   account_id: 'e8912e2867beecc673d171907bf09649',
@@ -35,11 +36,15 @@ const identity = {
   placement: { region: 'aws:ap-southeast-1' },
   services: [
     { binding: 'WORKER_SELF_REFERENCE', service: 'tuturuuu-meet' },
-    {
-      binding: 'AI_PROVIDER_BROKER',
-      service: 'tuturuuu-workspace-secrets',
-      entrypoint: 'MeetSecrets',
-    },
+    ...(byokEnabled
+      ? [
+          {
+            binding: 'AI_PROVIDER_BROKER',
+            service: 'tuturuuu-workspace-secrets',
+            entrypoint: 'MeetSecrets',
+          },
+        ]
+      : []),
     {
       binding: 'ABUSE_GUARD',
       service: 'tuturuuu-abuse-guard',

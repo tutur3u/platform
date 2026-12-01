@@ -107,7 +107,7 @@ export async function admitMeetCredits(
     );
   let credential = attempt?.credential;
   if (!credential && operation === 'transcription') {
-    const context = await meetAiCredentialContext();
+    const { brokerPolicy, ...context } = await meetAiCredentialContext();
     const resolved = await resolveAiCredential(
       {
         feature: 'meet_transcription',
@@ -115,7 +115,7 @@ export async function admitMeetCredits(
         userId,
         provider: 'google',
       },
-      'required',
+      brokerPolicy,
       context
     );
     if (!resolved.ok) {

@@ -71,14 +71,14 @@ save rate limit, removal while off).
   Worker could spend another workspace's key within its own feature groups.
   Before `AI_BYOK_ENABLED` turns on in production, the run-scoped proof below
   (or a web-signed payer assertion) and the daily BYOK caps must ship.
-- **Release.** Keep `AI_BYOK_ENABLED` off on the web Worker and the secrets
-  Worker until payer proof and daily caps have been verified. The Web settings
-  service and shared Web chat bind `WORKSPACE_SECRETS` on the chat API Worker.
-  With the flag on, Web chat requires a healthy broker. With it off, Web
-  chat uses the legacy environment credential without the key management
-  binding. Meet's resolver keeps the platform contract: environment credentials require a configured broker to report the
-  provider as unmanaged. Meet and shared Web chat continue to use credits
-  until their callers can account for workspace-key charges.
+- **Release.** Enable `AI_BYOK_ENABLED` on the Web, Meet, and secrets Workers
+  after payer proof and daily caps are verified and the secrets Worker exists.
+  The Web chat API Worker emits `WORKSPACE_SECRETS` and Meet emits
+  `AI_PROVIDER_BROKER` only when enabled. With the flag off, Web key management
+  reports unavailable and shared Web chat and Meet use platform environment
+  credentials on credits. When enabled, Meet requires a broker-managed
+  credential. Meet and shared Web chat continue to use credits until their
+  callers can account for workspace-key charges.
 
 ### Disable or roll back workspace keys
 
@@ -161,7 +161,7 @@ tier ships, so there is one encrypted store for every workspace credential.
 | Who | Holders of `manage_workspace_secrets` in that workspace. The root override in `getWorkspaceSecretsAccess` does **not** apply: platform operators can revoke for abuse through the operator path below, never read or replace. |
 | Operator revocation | `DELETE /api/v1/infrastructure/workspaces/[wsId]/ai-provider-keys/[provider]` in `apps/admin`. Requires the root workspace's `manage_workspace_secrets` and a verified staff session, and a `reason` from a fixed enum. It calls `revoke_workspace_ai_provider_key` with `actor_kind = 'operator'`, writes an `operator_revoked` event, and notifies the workspace's key holders. It never returns or replaces a key. |
 | Default | No key. Every feature uses platform keys and AI credits, as today. |
-| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` on the web Worker and `tuturuuu-workspace-secrets`; source configuration carries `false`. While off, the tab is hidden, saves are refused and `resolve` returns `none`, so every request takes the platform path. Flips need the release authority's acknowledgement. |
+| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab is hidden, saves are refused and `resolve` returns `none`, so every request takes the platform path. Flips need the release authority's acknowledgement. |
 
 ## Data model
 

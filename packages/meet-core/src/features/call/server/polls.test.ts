@@ -14,15 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('../../live-assistant/server/meet-ai-credential-context', () => ({
   meetAiCredentialContext: async () => ({
-    broker: {
-      fetch: async () => new Response(null, { status: 500 }),
-      resolveAiProvider: async () => ({
-        status: 'ok' as const,
-        resolution: {
-          platform: { state: 'unmanaged' as const },
-        },
-      }),
-    },
+    broker: null,
+    brokerPolicy: 'legacy-env',
     environmentKey: () => 'fixture',
   }),
 }));

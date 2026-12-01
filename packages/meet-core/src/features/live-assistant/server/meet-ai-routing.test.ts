@@ -15,9 +15,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: ledger.admin,
 }));
 vi.mock('../../../runtime', () => ({ MEETING_APP: 'meet' }));
-vi.mock('./meet-ai-credential-context', () => ({
-  meetAiCredentialContext: async () => ({}),
-}));
+const getCloudflareContext = vi.hoisted(() => vi.fn());
+vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext }));
 vi.mock('./refusals', () => ({
   meetAiRefusal: async ({ code }: { code: string }) => ({ code }),
 }));
@@ -80,6 +79,56 @@ beforeEach(() => {
   ledger.settle.mockResolvedValue(undefined);
   ledger.price.mockResolvedValue({ billedCredits: 3, providerCostUsd: 0.001 });
   ledger.step.mockResolvedValue(undefined);
+});
+
+it('uses the Google environment credential when the Worker has no broker', async () => {
+  getCloudflareContext.mockResolvedValue({
+    env: { GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-google-key' },
+  });
+  const attempt = vi.fn(
+    async ({ credential }: { credential: AiCredential }) =>
+      credential.providerOptions.apiKey
+  );
+  await expect(
+    executeMeetAiCandidates(models, { ...request, resolve: undefined }, attempt)
+  ).resolves.toEqual({ result: 'fixture-google-key' });
+  expect(attempt).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      credential: expect.objectContaining({
+        provider: 'google',
+        source: 'environment',
+        billing: 'credits',
+      }),
+    })
+  );
+});
+
+it('requires broker credentials even if a bound broker reports unmanaged', async () => {
+  const resolveAiProvider = vi.fn(async () => ({
+    status: 'ok',
+    resolution: { platform: { state: 'unmanaged' } },
+  }));
+  getCloudflareContext.mockResolvedValue({
+    env: {
+      GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-google-key',
+      AI_PROVIDER_BROKER: { fetch: vi.fn(), resolveAiProvider },
+    },
+  });
+  const attempt = vi.fn();
+  await expect(
+    executeMeetAiCandidates(
+      models,
+      {
+        ...request,
+        resolve: undefined,
+        environmentKey: 'fixture-explicit-key',
+        maxCandidates: 1,
+      },
+      attempt
+    )
+  ).rejects.toMatchObject({ code: 'provider_not_configured' });
+  expect(resolveAiProvider).toHaveBeenCalledOnce();
+  expect(attempt).not.toHaveBeenCalled();
 });
 
 it('uses one extra receipt after a confirmed pre-send failure and charges only the successful attempt', async () => {
