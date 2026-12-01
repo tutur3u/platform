@@ -12,6 +12,7 @@ import {
 } from './room-mira.fixtures';
 import {
   type RoomChatMessage,
+  type RoomServiceResult,
   roomService,
   type RoomServiceState,
 } from './room-service';
@@ -28,7 +29,7 @@ function act(id: string, input: unknown, role: 'host' | 'speaker' = 'speaker') {
     fenceMiraRoomRequest(current, t, command, () =>
       roomService(current, t, command)
     );
-  const result = withConfirm(run(room, input), run);
+  const result = withConfirm(run(room, input), run) as RoomServiceResult;
   room = result.state;
   return result;
 }
@@ -108,7 +109,10 @@ it('refuses other people’s questions, statements, off choices and off rooms', 
     status: 409,
     body: { code: 'MIRA_ROOM_CONSENT_REQUIRED' },
   });
-  room = { ...room, settings: { ...room.settings, miraProactive: false } };
+  room = {
+    ...room,
+    settings: { ...room.settings, shareNotes: false, miraProactive: false },
+  };
   expect(proactive(bob, 'q-bob').status).toBe(409);
   expect(room.aiRequests?.['q-bob']).toBeUndefined();
 });
