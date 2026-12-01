@@ -115,10 +115,13 @@ Run the **Workspace Secrets Cloudflare** workflow with the reviewed source SHA.
 Its default operation produces a sealed Worker artifact. Production publishes
 require the same SHA on the production branch and the protected
 `workspace-secrets-production` environment. Set
-`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after confirming vhpx is the
-sole reviewer, self-approval and administrator bypass are disabled, and the
-scoped deployment credential is in that environment. Confirm the three
-distinct Hyperdrive bindings and keep the Worker free of public routes.
+`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after verifying that the
+environment matches `meet-cloudflare-production` and contains the scoped
+deployment credential. The `production` branch requires approval from its
+sole reviewer, vhpx, who may also dispatch the workflow. The repository's
+administrator bypass default applies. Use the normal reviewer gate. Confirm
+the three distinct Hyperdrive bindings and keep the Worker free of public
+routes.
 
 Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
 authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
