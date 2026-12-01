@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Clock3 } from '@tuturuuu/icons';
+import { Timer as TimerIcon } from '@tuturuuu/icons';
 import { commandMeetClassTimer } from '@tuturuuu/internal-api/meet-call';
 import {
   CLASS_TIMER_PRESETS_MS,
@@ -9,6 +9,7 @@ import {
 } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import type { CallState } from '../lib/call-state';
@@ -73,10 +74,12 @@ export function useClassTimerAnnouncement(timer: Timer, clockSkew = 0) {
 export function ClassTimerChip({
   timer,
   clockSkew = 0,
+  className,
 }: {
   timer: NonNullable<Timer>;
   /** `CallState.classTimerClockSkew`, measured when the timer arrived. */
   clockSkew?: number;
+  className?: string;
 }) {
   const t = useTranslations('meet.call');
   const { remaining, ended } = useRemaining(timer, clockSkew);
@@ -84,11 +87,14 @@ export function ClassTimerChip({
   const time = formatClassTimer(remaining ?? 0);
   return (
     <span
-      className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 font-medium text-sm tabular-nums"
+      className={cn(
+        'inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 font-medium text-sm tabular-nums',
+        className
+      )}
       data-slot="class-timer-chip"
       title={`${t('class_timer')} · ${t('class_timer_remaining', { time })}`}
     >
-      <Clock3 className="size-4 shrink-0" aria-hidden="true" />
+      <TimerIcon className="size-4 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t('class_timer')}: </span>
       <span className="truncate">{time}</span>
     </span>

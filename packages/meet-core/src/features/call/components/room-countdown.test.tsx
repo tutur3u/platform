@@ -34,7 +34,7 @@ it('clamps the ring and remaining time at the server deadline', () => {
     fraction: 1,
   });
 });
-it('shows a compact countdown and exposes the localized deadline on click', () => {
+it('shows a live countdown readout and exposes the localized deadline on click', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-09-15T10:00:00Z'));
   const { container } = render(
@@ -45,8 +45,10 @@ it('shows a compact countdown and exposes the localized deadline on click', () =
     </NextIntlClientProvider>
   );
   const button = screen.getByRole('button', { name: 'Meeting ends in' });
+  expect(button.textContent).toBe('02:00');
   expect(container.querySelector('[role="alert"]')).toBeNull();
   act(() => vi.advanceTimersByTime(90_000));
+  expect(button.textContent).toBe('00:30');
   expect(
     container
       .querySelector('[stroke-dashoffset]')
@@ -59,7 +61,68 @@ it('shows a compact countdown and exposes the localized deadline on click', () =
   expect(screen.getByRole('dialog').textContent).toMatch(/5:02|17:02/);
   expect(button.getAttribute('aria-label')).toBe('Meeting ends in');
   act(() => vi.advanceTimersByTime(30_000));
+  expect(button.textContent).toBe('00:00');
   expect(screen.getByRole('dialog').textContent).toContain(
     'Meeting time limit reached'
   );
+});
+
+it('applies normal, warning (<=5m), and critical (<=1m) urgency tones', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-09-15T10:00:00Z'));
+  const { rerender } = render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <TooltipProvider>
+        <RoomCountdown expiresAt="2026-09-15T10:10:00Z" />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  const button = screen.getByRole('button', { name: 'Meeting ends in' });
+  expect(button.getAttribute('data-urgency')).toBe('normal');
+  expect(button.className).toContain('text-foreground');
+
+  rerender(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <TooltipProvider>
+        <RoomCountdown expiresAt="2026-09-15T10:04:00Z" />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  expect(button.getAttribute('data-urgency')).toBe('warning');
+  expect(button.className).toContain('text-dynamic-orange');
+  expect(button.className).not.toContain('text-dynamic-red');
+
+  rerender(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <TooltipProvider>
+        <RoomCountdown expiresAt="2026-09-15T10:00:45Z" />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  expect(button.getAttribute('data-urgency')).toBe('critical');
+  expect(button.className).toContain('text-dynamic-red');
+});
+
+it('supports compact header sizing and returns null when expiresAt is absent', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-09-15T10:00:00Z'));
+  const { container, rerender } = render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <TooltipProvider>
+        <RoomCountdown expiresAt="2026-09-15T10:25:00Z" compact />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  const button = screen.getByRole('button', { name: 'Meeting ends in' });
+  expect(button.className).toContain('text-xs');
+  expect(button.textContent).toBe('25:00');
+
+  rerender(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <TooltipProvider>
+        <RoomCountdown />
+      </TooltipProvider>
+    </NextIntlClientProvider>
+  );
+  expect(container.innerHTML).toBe('');
 });

@@ -47,13 +47,24 @@ async function openByFocus() {
   return screen.findByRole('tooltip');
 }
 
-it('renders the tier inside the fixed-width slot', () => {
+it('renders the tier inside a compact slot without fixed w-18 dead space', () => {
   render(wrap(<MeetingTierBadge tier="PRO" workspaceName="Acme" />));
   const slot = screen.getByTestId('meeting-tier-slot');
-  expect(slot.className).toContain('w-18');
-  expect(within(slot).getByText('PRO').className).toContain(
-    'text-dynamic-purple'
-  );
+  expect(slot.className).not.toContain('w-18');
+  expect(slot.className).toContain('empty:hidden');
+  const badge = within(slot).getByText('PRO');
+  expect(badge.className).toContain('text-dynamic-purple');
+  expect(badge.className).toContain('rounded-full');
+  expect(badge.querySelector('svg')).not.toBeNull();
+});
+
+it('renders FREE without the paid AI sparkle icon', () => {
+  render(wrap(<MeetingTierBadge tier="FREE" workspaceName="Acme" />));
+  const badge = screen.getByRole('button', {
+    name: 'Acme workspace, FREE plan',
+  });
+  expect(badge.className).toContain('text-muted-foreground');
+  expect(badge.querySelector('svg')).toBeNull();
 });
 
 it('opens the workspace, tier and AI features on keyboard focus', async () => {
@@ -80,6 +91,18 @@ it('opens the same details on hover', async () => {
   expect(tooltip.textContent).toContain('ENTERPRISE plan');
 });
 
+it('opens the details popover when clicked or tapped', () => {
+  render(wrap(<MeetingTierBadge tier="PRO" workspaceName="Acme" />));
+  const badge = screen.getByRole('button', {
+    name: 'Acme workspace, PRO plan',
+  });
+  fireEvent.click(badge);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('Acme');
+  expect(dialog.textContent).toContain('PRO plan');
+  expect(dialog.textContent).toContain('MiraIncluded');
+});
+
 it('marks features the plan does not include', async () => {
   render(
     wrap(
@@ -95,11 +118,12 @@ it('marks features the plan does not include', async () => {
   expect(tooltip.textContent).toContain('Live assessmentsNot included');
 });
 
-it('keeps the slot empty while the tier is unknown', () => {
+it('collapses the slot while the tier is unknown', () => {
   render(wrap(<MeetingTierBadge tier={null} workspaceName="Acme" />));
   const slot = screen.getByTestId('meeting-tier-slot');
   expect(slot.childElementCount).toBe(0);
-  expect(slot.className).toContain('w-18');
+  expect(slot.className).not.toContain('w-18');
+  expect(slot.className).toContain('empty:hidden');
   expect(screen.queryByRole('button')).toBeNull();
 });
 
