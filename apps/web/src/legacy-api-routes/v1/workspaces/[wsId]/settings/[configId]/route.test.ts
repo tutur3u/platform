@@ -429,7 +429,47 @@ describe('workspace settings route guest self-join access', () => {
     await expect(response.json()).resolves.toEqual({ value: 'true' });
   });
 
-  it('allows GET on allowlisted member-readable configs without manage_workspace_settings', async () => {
+  it.each(['DEFAULT_CURRENCY', 'INVOICE_GROUP_PENDING_INVOICES_BY_USER'])(
+    'allows GET on allowlisted member-readable config %s without manage_workspace_settings',
+    async (configId) => {
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'normalized-ws',
+          permissions: {
+            membershipType: 'MEMBER',
+            withoutPermission: (perm: string) =>
+              perm === 'manage_workspace_settings',
+          },
+          sbAdmin: createAdmin().admin,
+        },
+        response: null,
+      });
+      const { GET } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+
+      const response = await GET(
+        new Request(
+          `http://localhost/api/v1/workspaces/ws-1/settings/${configId}`
+        ),
+        {
+          params: Promise.resolve({
+            configId,
+            wsId: 'ws-1',
+          }),
+        }
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ value: 'true' });
+      expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
+        'normalized-ws',
+        configId
+      );
+    }
+  );
+
+  it('returns 404 when INVOICE_GROUP_PENDING_INVOICES_BY_USER is unset for an active member without manage_workspace_settings', async () => {
+    mocks.getWorkspaceConfig.mockResolvedValueOnce(null);
     mocks.getFinanceRouteContext.mockResolvedValue({
       context: {
         normalizedWsId: 'normalized-ws',
@@ -447,48 +487,89 @@ describe('workspace settings route guest self-join access', () => {
 
     const response = await GET(
       new Request(
-        'http://localhost/api/v1/workspaces/ws-1/settings/DEFAULT_CURRENCY'
+        'http://localhost/api/v1/workspaces/ws-1/settings/INVOICE_GROUP_PENDING_INVOICES_BY_USER'
       ),
       {
         params: Promise.resolve({
-          configId: 'DEFAULT_CURRENCY',
+          configId: 'INVOICE_GROUP_PENDING_INVOICES_BY_USER',
           wsId: 'ws-1',
         }),
       }
     );
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ value: 'true' });
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({});
   });
 
-  it('rejects GET on allowlisted configs when caller is a guest', async () => {
+  it('still rejects PUT on INVOICE_GROUP_PENDING_INVOICES_BY_USER without manage_workspace_settings', async () => {
+    const admin = createAdmin();
     mocks.getFinanceRouteContext.mockResolvedValue({
       context: {
         normalizedWsId: 'normalized-ws',
         permissions: {
-          membershipType: 'GUEST',
-          withoutPermission: () => false,
+          membershipType: 'MEMBER',
+          withoutPermission: (perm: string) =>
+            perm === 'manage_workspace_settings',
         },
-        sbAdmin: createAdmin().admin,
+        sbAdmin: admin.admin,
       },
       response: null,
     });
-    const { GET } =
+    const { PUT } =
       await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
 
-    const response = await GET(
+    const response = await PUT(
       new Request(
-        'http://localhost/api/v1/workspaces/ws-1/settings/DEFAULT_CURRENCY'
+        'http://localhost/api/v1/workspaces/ws-1/settings/INVOICE_GROUP_PENDING_INVOICES_BY_USER',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: 'true' }),
+        }
       ),
       {
         params: Promise.resolve({
-          configId: 'DEFAULT_CURRENCY',
+          configId: 'INVOICE_GROUP_PENDING_INVOICES_BY_USER',
           wsId: 'ws-1',
         }),
       }
     );
 
     expect(response.status).toBe(403);
-    expect(mocks.getWorkspaceConfig).not.toHaveBeenCalled();
+    expect(admin.upsert).not.toHaveBeenCalled();
   });
+
+  it.each(['DEFAULT_CURRENCY', 'INVOICE_GROUP_PENDING_INVOICES_BY_USER'])(
+    'rejects GET on allowlisted config %s when caller is a guest',
+    async (configId) => {
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'normalized-ws',
+          permissions: {
+            membershipType: 'GUEST',
+            withoutPermission: () => false,
+          },
+          sbAdmin: createAdmin().admin,
+        },
+        response: null,
+      });
+      const { GET } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+
+      const response = await GET(
+        new Request(
+          `http://localhost/api/v1/workspaces/ws-1/settings/${configId}`
+        ),
+        {
+          params: Promise.resolve({
+            configId,
+            wsId: 'ws-1',
+          }),
+        }
+      );
+
+      expect(response.status).toBe(403);
+      expect(mocks.getWorkspaceConfig).not.toHaveBeenCalled();
+    }
+  );
 });
