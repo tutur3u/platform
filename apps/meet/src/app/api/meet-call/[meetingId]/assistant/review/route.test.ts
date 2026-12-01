@@ -132,20 +132,27 @@ it('resumes approvals through generation and forwards share or discard with auth
     billingWorkspaceId: '00000000-0000-4000-8000-0000000000a1',
     apiKey: 'synthetic-key',
   });
-  const post = (action: string) =>
+  const post = (action: string, signal?: AbortSignal) =>
     POST(
       new Request('https://meet.test/review', {
         method: 'POST',
         body: JSON.stringify({ messageId: 'message', revision: 1, action }),
+        signal,
       }),
       params
     );
-  await post('approve');
+  const controller = new AbortController();
+  await post('approve', controller.signal);
   expect(mocks.generate).toHaveBeenCalledWith(access, {
+    signal: expect.any(AbortSignal),
     messageId: 'message',
     timezone: 'UTC',
     resume: { revision: 1, approved: true },
   });
+  const passedSignal = mocks.generate.mock.calls[0]?.[1]?.signal as AbortSignal;
+  expect(passedSignal.aborted).toBe(false);
+  controller.abort();
+  expect(passedSignal.aborted).toBe(true);
   await post('share');
   expect(mocks.service).toHaveBeenLastCalledWith(access, {
     action: 'ai.review.share',
