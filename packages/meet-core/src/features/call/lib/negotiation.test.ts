@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   diffLocalTracks,
   localTrackName,
+  meetTransportAudience,
   planLocalTracks,
   planRemoteSubscriptions,
   planWindowedRemoteSubscriptions,
@@ -24,6 +25,25 @@ function track(userId: string, kind: string): MeetRealtimeRoomTrack {
 }
 
 describe('local track planning', () => {
+  it('opens media for a solo host and Mira with only the microphone track', () => {
+    const solo = { participants: { [SELF]: {} } };
+    expect(meetTransportAudience(solo)).toBe(0);
+    expect(
+      meetTransportAudience({ ...solo, miraVoice: { id: 'voice-session' } })
+    ).toBe(1);
+    expect(
+      meetTransportAudience({ participants: { [SELF]: {}, [OTHER]: {} } })
+    ).toBe(1);
+    expect(
+      planLocalTracks(
+        SELF,
+        { audioEnabled: true, videoEnabled: true, screenEnabled: true },
+        true,
+        true
+      ).map(({ kind }) => kind)
+    ).toEqual(['audio']);
+  });
+
   it('publishes only what the user has enabled', () => {
     expect(
       planLocalTracks(SELF, {

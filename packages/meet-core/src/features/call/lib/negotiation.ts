@@ -52,6 +52,14 @@ export interface LocalTrackPlan {
   trackName: string;
 }
 
+export function meetTransportAudience(state: {
+  participants: Readonly<Record<string, unknown>>;
+  miraVoice?: { id: string } | null;
+}) {
+  const peers = Math.max(0, Object.keys(state.participants).length - 1);
+  return peers + Number(Boolean(state.miraVoice));
+}
+
 /**
  * Track names have to be stable and unique per participant: the SFU addresses a
  * remote track by `{sessionId, trackName}`, so two people publishing "video"
@@ -73,12 +81,14 @@ export function planLocalTracks(
     screenEnabled: boolean;
     videoEnabled: boolean;
   },
-  screenHasAudio = false
+  screenHasAudio = false,
+  microphoneOnly = false
 ): LocalTrackPlan[] {
   const plan: LocalTrackPlan[] = [];
   if (media.audioEnabled) {
     plan.push({ kind: 'audio', trackName: localTrackName(userId, 'audio') });
   }
+  if (microphoneOnly) return plan;
   if (media.videoEnabled) {
     plan.push({ kind: 'video', trackName: localTrackName(userId, 'video') });
   }
@@ -349,10 +359,7 @@ export function useWindowedSubscriber({
   useEffect(() => {
     if (admission !== 'admitted') return;
     const pull = async () => {
-      if (
-        !activeRef.current ||
-        Object.keys(stateRef.current.participants).length < 2
-      )
+      if (!activeRef.current || !meetTransportAudience(stateRef.current))
         return;
       pruneObsoleteReceivers(
         stateRef.current.remoteTracks,

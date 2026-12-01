@@ -5,7 +5,8 @@ import {
   meetRealtimeTokenPayloadSchema,
 } from './index';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
-import { applyRoomMiraVoice } from './room-mira-voice';
+import { applyRoomMiraVoice, MIRA_ROOM_VOICE_MAX_MS } from './room-mira-voice';
+import { liveRoomAnnouncements } from './room-live';
 import type { RoomServiceState } from './room-service';
 import { applySfuCommand } from './room-sfu';
 import { MEET_REALTIME_SCOPES } from './permissions';
@@ -166,6 +167,30 @@ it('fences media publication and captions after the host removes Mira', () => {
   expect(
     room.run(voiceWorker, { action: 'end', sessionId }).status
   ).toBeUndefined();
+});
+
+it('replays the active voice indicator when a participant is admitted', () => {
+  const room = fixture();
+  const { state } = room.run(host, {
+    action: 'invite',
+    sessionId,
+    mode: 'addressed',
+  });
+  expect(liveRoomAnnouncements(state, false, 11)).toEqual([
+    {
+      type: 'mira.voice',
+      voice: {
+        id: sessionId,
+        expiresAt: 10 + MIRA_ROOM_VOICE_MAX_MS,
+        mode: 'addressed',
+        muted: false,
+        speaking: false,
+      },
+    },
+  ]);
+  expect(
+    liveRoomAnnouncements(state, false, 10 + MIRA_ROOM_VOICE_MAX_MS)
+  ).toEqual([]);
 });
 
 it('rejects subscribing to Mira in a different room', () => {

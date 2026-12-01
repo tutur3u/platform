@@ -58,6 +58,7 @@ import {
   diffLocalTracks,
   type LocalTrackPlan,
   localTrackSource,
+  meetTransportAudience,
   planLocalTracks,
   useRecentSpeakers,
   useWindowedSubscriber,
@@ -324,20 +325,16 @@ export function useMeetRoom({
   /** Pushes newly enabled local tracks to the SFU. */
   const syncLocalTracks = useCallback(
     async (stream: MediaStream, next: MeetMediaState) => {
-      if (
-        !activeRef.current ||
-        !mediaAllowed() ||
-        Object.keys(stateRef.current.participants).length < 2
-      )
-        return;
-      const selfUserId = stateRef.current.selfUserId;
-      if (!selfUserId) return;
+      if (!activeRef.current || !mediaAllowed()) return;
+      const current = stateRef.current;
+      if (!meetTransportAudience(current) || !current.selfUserId) return;
       const desired = planLocalTracks(
-        selfUserId,
-        clampLocalMedia(stateRef.current, next),
+        current.selfUserId,
+        clampLocalMedia(current, next),
         screenStreamRef.current
           ?.getAudioTracks()
-          .some((track) => track.readyState === 'live')
+          .some((track) => track.readyState === 'live'),
+        Object.keys(current.participants).length < 2
       );
       const previousPc = publishPcRef.current,
         epoch = publishEpoch.current;
@@ -451,7 +448,7 @@ export function useMeetRoom({
     ).catch(() => undefined);
   }, [queueLocalTracks]);
   useSoloTransport(
-    Math.max(0, Object.keys(state.participants).length - 1),
+    meetTransportAudience(state),
     state.admission === 'admitted',
     connectionStatus,
     {

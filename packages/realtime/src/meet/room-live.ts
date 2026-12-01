@@ -1,4 +1,6 @@
 import { miraAttendeeEvent } from './room-mira-attendee';
+import { currentMiraRoomAcceptance } from './room-mira-acceptance';
+import { roomMiraVoiceView } from './room-mira-voice';
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { meetPresenceMessage } from './room';
@@ -217,6 +219,13 @@ export function liveRoomAnnouncements(
   const messages: import('./messages').MeetRealtimeServerMessage[] = [];
   if (snapshot.ended) return messages;
   if (showMiraAttendee) messages.push(miraAttendeeEvent(snapshot, true));
+  const voice = snapshot.miraVoice;
+  if (
+    voice &&
+    voice.expiresAt > now &&
+    voice.acceptanceRevision === currentMiraRoomAcceptance(snapshot)?.revision
+  )
+    messages.push({ type: 'mira.voice', voice: roomMiraVoiceView(voice) });
   if (snapshot.liveAssistant && snapshot.liveAssistant.expiresAt > now)
     messages.push({
       type: 'assistant.live',
