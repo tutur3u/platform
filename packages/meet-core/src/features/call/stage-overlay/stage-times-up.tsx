@@ -125,7 +125,7 @@ export function StageTimesUp({
           type="button"
           size="icon"
           variant="ghost"
-          className="size-9 shrink-0 rounded-full sm:order-2 pointer-coarse:size-11"
+          className="size-9 shrink-0 sm:order-2 pointer-coarse:size-11"
           aria-label={t('class_timer_dismiss')}
           title={t('class_timer_dismiss')}
           onClick={onDismiss}

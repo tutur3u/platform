@@ -298,20 +298,28 @@ function ParticipantTileImpl({
               size={floating ? 48 : 120}
             />
           ) : (
-            <Avatar
+            <div
               className={
                 floating
-                  ? 'size-[clamp(1.75rem,calc((100cqh-1.75rem)*0.75),5rem)] text-[clamp(0.75rem,16cqh,1.25rem)]'
-                  : // Beside an open activity the people column keeps
-                    // avatars small, in step with its names and tiles.
-                    'size-[clamp(min(2rem,100cqh),calc(100cqh-0.5rem),5rem)] text-[clamp(0.75rem,25cqh,1.25rem)] in-data-[activity-video-rail]:size-[clamp(min(1.75rem,100cqh),calc(100cqh-0.5rem),2.5rem)] in-data-[activity-video-rail]:text-sm'
+                  ? 'text-[clamp(0.75rem,16cqh,1.25rem)]'
+                  : 'text-[clamp(0.75rem,25cqh,1.25rem)] in-data-[activity-video-rail]:text-sm'
               }
             >
-              <AvatarImage src={participant.avatarUrl} alt="" />
-              <AvatarFallback>
-                {getInitials(displayName, { firstTwoWords: true }) || '?'}
-              </AvatarFallback>
-            </Avatar>
+              <Avatar
+                className={
+                  floating
+                    ? 'size-[clamp(1.75rem,calc((100cqh-1.75rem)*0.75),5rem)]'
+                    : // Beside an open activity the people column keeps
+                      // avatars small, in step with its names and tiles.
+                      'size-[clamp(min(2rem,100cqh),calc(100cqh-0.5rem),5rem)] in-data-[activity-video-rail]:size-[clamp(min(1.75rem,100cqh),calc(100cqh-0.5rem),2.5rem)]'
+                }
+              >
+                <AvatarImage src={participant.avatarUrl} alt="" />
+                <AvatarFallback>
+                  {getInitials(displayName, { firstTwoWords: true }) || '?'}
+                </AvatarFallback>
+              </Avatar>
+            </div>
           )}
         </div>
       )}

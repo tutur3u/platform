@@ -445,8 +445,8 @@ export function StageLayoutView({
             <Button
               type="button"
               size="icon"
-              variant="ghost"
-              className="absolute top-1 right-1 z-10 size-7 rounded-full bg-background/80 backdrop-blur pointer-coarse:size-11"
+              variant="secondary"
+              className="absolute top-1 right-1 z-10 size-7 pointer-coarse:size-11"
               aria-label={t('people_hide')}
               title={t('people_hide')}
               onClick={() => setPeopleHidden(true)}
@@ -477,7 +477,7 @@ export function StageLayoutView({
             type="button"
             size="sm"
             variant="outline"
-            className="h-8 gap-1.5 rounded-full px-3 pointer-coarse:h-11"
+            className="pointer-coarse:h-11"
             onClick={() => setPeopleHidden(false)}
           >
             <UsersRound aria-hidden="true" className="size-4" />
