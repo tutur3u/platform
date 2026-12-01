@@ -3,10 +3,12 @@
 // Cloudflare's version inventory while the preimage remains active at 100%.
 // Preflight accepts such an inactive candidate only when it is proven by the
 // rolled-back receipt, carries exact upload provenance (message, tag,
-// triggered_by), serves no traffic, and matches the active version's bindings,
-// runtime, and script resources. Secret binding values cannot be read back
-// from Cloudflare; only secret names and types are compared.
+// triggered_by), serves no traffic, and matches the active version's or
+// current admitted publication config's bindings, runtime, and script
+// resources. Secret binding values cannot be read back from Cloudflare; only
+// secret names and types are compared.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import {
   canonicalDeploymentId,
   sameSplit,
@@ -18,6 +20,7 @@ export const TAG = 'workers/tag';
 export const TRIGGER = 'workers/triggered_by';
 const SHA_PATTERN = /^[a-f0-9]{40}$/u;
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
 // Restored receipt states where uploaded modules were already verified before
 // staging or traffic switch. Module-compare failures never qualify.
@@ -45,6 +48,206 @@ export function bindingMap(list) {
     map[binding.name] = binding;
   }
   return map;
+}
+
+function normalizeBinding(binding) {
+  if (
+    binding.type === 'service' &&
+    Object.hasOwn(binding, 'environment') &&
+    (binding.environment === undefined ||
+      binding.environment === null ||
+      binding.environment === 'production')
+  ) {
+    const { environment: _environment, ...rest } = binding;
+    return rest;
+  }
+  return binding;
+}
+
+function normalizedBindingMap(list) {
+  const raw = bindingMap(list);
+  const map = Object.create(null);
+  for (const [name, binding] of Object.entries(raw)) {
+    map[name] = normalizeBinding(binding);
+  }
+  return map;
+}
+
+function assertExpectedConfigShape(expectedConfig) {
+  assert.ok(
+    isPlainObject(expectedConfig),
+    'Expected production config missing for inactive candidate parity'
+  );
+  assert.ok(
+    isPlainObject(expectedConfig.assets) &&
+      typeof expectedConfig.assets.binding === 'string' &&
+      expectedConfig.assets.binding.length > 0,
+    'Expected config assets binding missing'
+  );
+  assert.ok(isPlainObject(expectedConfig.vars), 'Expected config vars missing');
+  const seen = new Set([expectedConfig.assets.binding]);
+  for (const [name, value] of Object.entries(expectedConfig.vars)) {
+    assert.ok(
+      typeof name === 'string' && name.length > 0 && typeof value === 'string',
+      'Malformed expected config var'
+    );
+    assert.ok(!seen.has(name), 'Duplicate expected config binding');
+    seen.add(name);
+  }
+  if (expectedConfig.services !== undefined) {
+    assert.ok(
+      Array.isArray(expectedConfig.services),
+      'Malformed expected config services'
+    );
+    for (const service of expectedConfig.services) {
+      assert.ok(
+        isPlainObject(service) &&
+          Object.keys(service).every(
+            (key) =>
+              key === 'binding' || key === 'service' || key === 'entrypoint'
+          ) &&
+          typeof service.binding === 'string' &&
+          service.binding.length > 0 &&
+          typeof service.service === 'string' &&
+          service.service.length > 0 &&
+          (service.entrypoint === undefined ||
+            (typeof service.entrypoint === 'string' &&
+              service.entrypoint.length > 0)),
+        'Malformed expected config service binding'
+      );
+      assert.ok(
+        !seen.has(service.binding),
+        'Duplicate expected config binding'
+      );
+      seen.add(service.binding);
+    }
+  }
+  assert.ok(
+    isPlainObject(expectedConfig.secrets) &&
+      Array.isArray(expectedConfig.secrets.required),
+    'Expected config required secrets missing'
+  );
+  for (const name of expectedConfig.secrets.required) {
+    assert.ok(
+      typeof name === 'string' && name.length > 0,
+      'Malformed expected required secret'
+    );
+    assert.ok(!seen.has(name), 'Duplicate expected config binding');
+    seen.add(name);
+  }
+  assert.ok(
+    typeof expectedConfig.compatibility_date === 'string' &&
+      DATE_PATTERN.test(expectedConfig.compatibility_date),
+    'Expected config compatibility_date invalid'
+  );
+  assert.ok(
+    Array.isArray(expectedConfig.compatibility_flags) &&
+      expectedConfig.compatibility_flags.every(
+        (flag) => typeof flag === 'string' && flag.length > 0
+      ),
+    'Expected config compatibility_flags invalid'
+  );
+}
+
+/**
+ * Derives the exact Cloudflare version binding map admitted by the verified
+ * production publication config plus all secret_text bindings present on the
+ * active serving version.
+ */
+export function expectedBindingsFromConfig(expectedConfig, activeBindings) {
+  assertExpectedConfigShape(expectedConfig);
+  const expected = Object.create(null);
+  const assetsBinding = expectedConfig.assets.binding;
+  expected[assetsBinding] = { name: assetsBinding, type: 'assets' };
+  for (const [name, value] of Object.entries(expectedConfig.vars)) {
+    expected[name] = { name, type: 'plain_text', text: value };
+  }
+  for (const service of expectedConfig.services ?? []) {
+    expected[service.binding] = {
+      name: service.binding,
+      type: 'service',
+      service: service.service,
+      ...(service.entrypoint !== undefined
+        ? { entrypoint: service.entrypoint }
+        : {}),
+    };
+  }
+  const secretNames = new Set(expectedConfig.secrets.required);
+  for (const [name, binding] of Object.entries(activeBindings)) {
+    if (binding.type !== 'secret_text') continue;
+    assert.ok(
+      isDeepStrictEqual(binding, { name, type: 'secret_text' }),
+      'Inactive candidate binding parity failed'
+    );
+    secretNames.add(name);
+  }
+  for (const name of secretNames) {
+    assert.ok(
+      !Object.hasOwn(expected, name),
+      'Inactive candidate binding parity failed'
+    );
+    expected[name] = { name, type: 'secret_text' };
+  }
+  return expected;
+}
+
+function assertCandidateBindings(activeVersion, candidate, expectedConfig) {
+  const candidateBindings = normalizedBindingMap(candidate.resources.bindings);
+  const activeBindings = normalizedBindingMap(activeVersion.resources.bindings);
+  if (isDeepStrictEqual(candidateBindings, activeBindings)) return;
+  if (expectedConfig === undefined) {
+    assert.deepEqual(
+      candidateBindings,
+      activeBindings,
+      'Inactive candidate binding parity failed'
+    );
+    return;
+  }
+  const expectedBindings = expectedBindingsFromConfig(
+    expectedConfig,
+    activeBindings
+  );
+  assert.deepEqual(
+    candidateBindings,
+    expectedBindings,
+    'Inactive candidate binding parity failed'
+  );
+}
+
+function assertCandidateRuntime(activeVersion, candidate, expectedConfig) {
+  assert.ok(
+    isPlainObject(candidate.resources.script_runtime) &&
+      isPlainObject(activeVersion.resources.script_runtime),
+    'Version runtime metadata missing for inactive candidate parity'
+  );
+  const candidateRuntime = candidate.resources.script_runtime;
+  const activeRuntime = activeVersion.resources.script_runtime;
+  if (isDeepStrictEqual(candidateRuntime, activeRuntime)) return;
+  if (expectedConfig === undefined) {
+    assert.deepEqual(
+      candidateRuntime,
+      activeRuntime,
+      'Inactive candidate runtime parity failed'
+    );
+    return;
+  }
+  const normalizeRuntimeFlags = (runtime) =>
+    Array.isArray(runtime.compatibility_flags)
+      ? {
+          ...runtime,
+          compatibility_flags: [...runtime.compatibility_flags].sort(),
+        }
+      : runtime;
+  const expectedRuntime = {
+    ...activeRuntime,
+    compatibility_date: expectedConfig.compatibility_date,
+    compatibility_flags: [...expectedConfig.compatibility_flags],
+  };
+  assert.deepEqual(
+    normalizeRuntimeFlags(candidateRuntime),
+    normalizeRuntimeFlags(expectedRuntime),
+    'Inactive candidate runtime parity failed'
+  );
 }
 
 const normalizeScript = (script) => {
@@ -91,7 +294,9 @@ function assertCandidateModules(activeVersion, candidate) {
 /**
  * Verifies an inactive uploaded candidate against the active serving version:
  * exact provenance annotations/tag/trigger, strict ordering (newer than
- * active), and deep parity on bindings, script_runtime, and script metadata.
+ * active), and deep parity on bindings, script_runtime, and script metadata
+ * (allowing exact parity with the current verified production config when
+ * supplied).
  */
 export function assertCandidateParity({
   activeVersion,
@@ -99,11 +304,13 @@ export function assertCandidateParity({
   expectedSha,
   expectedDigest,
   activeSha,
+  expectedConfig,
 }) {
   assert.ok(
     isPlainObject(activeVersion) && isPlainObject(candidate),
     'Version detail missing for inactive candidate parity'
   );
+  if (expectedConfig !== undefined) assertExpectedConfigShape(expectedConfig);
   assert.match(activeVersion.id ?? '', UUID_PATTERN);
   assert.match(candidate.id ?? '', UUID_PATTERN);
   assert.notEqual(
@@ -162,21 +369,8 @@ export function assertCandidateParity({
       isPlainObject(candidate.resources),
     'Version resources missing for inactive candidate parity'
   );
-  assert.deepEqual(
-    bindingMap(candidate.resources.bindings),
-    bindingMap(activeVersion.resources.bindings),
-    'Inactive candidate binding parity failed'
-  );
-  assert.ok(
-    isPlainObject(candidate.resources.script_runtime) &&
-      isPlainObject(activeVersion.resources.script_runtime),
-    'Version runtime metadata missing for inactive candidate parity'
-  );
-  assert.deepEqual(
-    candidate.resources.script_runtime,
-    activeVersion.resources.script_runtime,
-    'Inactive candidate runtime parity failed'
-  );
+  assertCandidateBindings(activeVersion, candidate, expectedConfig);
+  assertCandidateRuntime(activeVersion, candidate, expectedConfig);
   assert.deepEqual(
     normalizeScript(candidate.resources.script),
     normalizeScript(activeVersion.resources.script),
@@ -335,6 +529,7 @@ export function assertInactiveCandidatesSafe({
   rollback,
   restoredContext,
   activeSha,
+  expectedConfig,
 }) {
   const canonicalMatches = matches.map(canonicalDeploymentId);
   const activeVersions = (deployments[0]?.versions ?? []).map((entry) => ({
@@ -435,6 +630,7 @@ export function assertInactiveCandidatesSafe({
           ? receipt.digest
           : undefined,
       activeSha,
+      expectedConfig,
     });
     verifiedIds.push(id);
   }

@@ -205,7 +205,8 @@ export async function main({
       'Production publication is held'
     );
     const artifact = verify(appRoot, app, 'production', sha);
-    assertRouteFree(JSON.parse(readFileSync(artifact.config, 'utf8')));
+    const parsedConfig = JSON.parse(readFileSync(artifact.config, 'utf8'));
+    assertRouteFree(parsedConfig);
     assert.equal(
       artifact.receipt.publicInputsSha256,
       publicInputsDigest(env),
@@ -216,9 +217,9 @@ export async function main({
         !env.NEXT_PUBLIC_SUPABASE_URL.includes('.invalid'),
       'Production public configuration is not provisioned'
     );
-    return artifact;
+    return { ...artifact, parsedConfig };
   };
-  const { receipt, config } = validate();
+  const { receipt, config, parsedConfig } = validate();
   const p = receipt.profile;
   const expectedObservability = await settingsExpectation({
     app,
@@ -463,6 +464,7 @@ export async function main({
         rollback,
         restoredContext,
         activeSha: live,
+        expectedConfig: parsedConfig,
       });
       // The proven serving SHA lets a later attempt identify this baseline
       // even when this attempt restores it after a failure.

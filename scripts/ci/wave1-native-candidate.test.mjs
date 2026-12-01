@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 import {
   MESSAGE,
@@ -12,138 +9,24 @@ import {
   bindingMap,
 } from './wave1-native-candidate.mjs';
 import {
+  activeSha,
+  digestHex,
+  foreignId,
+  mailPostAbuseGuardResources,
+  mailPreAbuseGuardResources,
+  makeActiveVersion,
+  makeCandidateVersion,
+  makeRestoredReceipt,
+  orphanId,
+  priorSha,
+  safeCandidateInput,
+  setupWithRolledBackCandidate,
+} from './wave1-native-candidate-test-helper.mjs';
+import {
   assertNoEarlierUpload,
   uploadStepName,
 } from './wave1-native-production-history.mjs';
-import {
-  newId,
-  oldId,
-  setup,
-  sha,
-} from './wave1-native-production-test-helper.mjs';
-
-const activeSha = 'e'.repeat(40);
-const priorSha = 'f'.repeat(40);
-const digestHex = 'c'.repeat(64);
-const orphanId = 'd3333333-3333-3333-3333-333333333333';
-const foreignId = 'f4444444-4444-4444-4444-444444444444';
-
-function baseResources() {
-  return {
-    bindings: [
-      { name: 'ASSETS', type: 'assets' },
-      {
-        name: 'TUTURUUU_SERVICE_NAME',
-        type: 'plain_text',
-        text: 'tuturuuu-mail',
-      },
-      {
-        name: 'ABUSE_GUARD',
-        type: 'service',
-        service: 'tuturuuu-abuse-guard',
-        entrypoint: 'AbuseGuardEntrypoint',
-      },
-      { name: 'SUPABASE_SECRET_KEY', type: 'secret_text' },
-    ],
-    script: {
-      etag: 'etag-active',
-      handlers: ['fetch'],
-      last_deployed_from: 'api',
-    },
-    script_runtime: {
-      compatibility_date: '2026-10-19',
-      compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
-      usage_model: 'standard',
-      limits: {},
-    },
-  };
-}
-
-function makeActiveVersion(overrides = {}) {
-  return {
-    id: oldId,
-    number: 10,
-    annotations: { [MESSAGE]: activeSha },
-    resources: baseResources(),
-    ...overrides,
-  };
-}
-
-function makeCandidateVersion(overrides = {}) {
-  const resources = structuredClone(baseResources());
-  resources.script.etag = 'etag-candidate';
-  resources.script.last_deployed_from = 'cli';
-  return {
-    id: orphanId,
-    number: 11,
-    annotations: {
-      [MESSAGE]: sha,
-      [TAG]: digestHex,
-      [TRIGGER]: 'version_upload',
-    },
-    resources,
-    ...overrides,
-  };
-}
-
-function makeRestoredReceipt(overrides = {}) {
-  return {
-    schema: 1,
-    app: 'mail',
-    worker: 'tuturuuu-mail',
-    sha,
-    digest: digestHex,
-    versionId: orphanId,
-    state: 'rolled-back',
-    runId: '123',
-    runAttempt: '1',
-    servingSha: activeSha,
-    rollback: {
-      id: 'a0000000-0000-0000-0000-000000000001',
-      versions: [{ version_id: oldId, percentage: 100 }],
-    },
-    moduleCompare: {
-      uploaded: 94,
-      expected: 94,
-      onlySealed: [],
-      onlyUploaded: [],
-      duplicates: [],
-      state: 'match',
-    },
-    ...overrides,
-  };
-}
-
-function zipReceipt(app, receipt) {
-  return execFileSync('python3', [
-    '-I',
-    '-c',
-    `import io,sys,zipfile
-b=io.BytesIO()
-with zipfile.ZipFile(b,'w') as z:z.writestr(${JSON.stringify(`${app}-production-publication.json`)},${JSON.stringify(JSON.stringify(receipt))})
-sys.stdout.buffer.write(b.getvalue())`,
-  ]);
-}
-
-function safeCandidateInput(overrides = {}) {
-  return {
-    deployments: [{ versions: [{ version_id: oldId, percentage: 100 }] }],
-    observedVersions: [makeCandidateVersion(), makeActiveVersion()],
-    matches: [orphanId],
-    sha,
-    digest: digestHex,
-    app: 'mail',
-    worker: 'tuturuuu-mail',
-    rollback: { versions: [{ version_id: oldId, percentage: 100 }] },
-    restoredContext: {
-      receipt: makeRestoredReceipt(),
-      run: { id: 123, head_sha: sha },
-      job: { run_attempt: 1 },
-    },
-    activeSha,
-    ...overrides,
-  };
-}
+import { newId, oldId, sha } from './wave1-native-production-test-helper.mjs';
 
 test('inactive rolled-back candidate with exact provenance and parity is accepted', () => {
   assert.deepEqual(assertInactiveCandidatesSafe(safeCandidateInput()), [
@@ -287,8 +170,6 @@ for (const [label, mutate, pattern] of [
 }
 
 test('orphan with module-mismatch receipt or failed moduleCompare is refused', () => {
-  const activeVersion = makeActiveVersion();
-  const candidate = makeCandidateVersion();
   for (const override of [
     {
       state: 'module-mismatch',
@@ -386,105 +267,6 @@ test('active deployment drift or foreign unreceipted newer version is refused', 
   );
 });
 
-function setupWithRolledBackCandidate(
-  t,
-  { app = 'mail', sameSha = true, mutateCandidate, mutateReceipt } = {}
-) {
-  const p = setup(t, { app });
-  const sealed = JSON.parse(
-    readFileSync(join(p.appRoot, 'wave1-artifact.json'), 'utf8')
-  );
-  const candidateSha = sameSha ? sha : priorSha;
-  const candidateDigest = sameSha ? p.digest : 'd'.repeat(64);
-  const receiptObj = makeRestoredReceipt({
-    app,
-    worker: sealed.profile.name,
-    sha: candidateSha,
-    digest: candidateDigest,
-    versionId: orphanId,
-    runId: sameSha ? '123' : '122',
-    runAttempt: '1',
-  });
-  if (mutateReceipt) mutateReceipt(receiptObj);
-  const archive = zipReceipt(app, receiptObj);
-  const activeResources = baseResources();
-  const candidateResources = structuredClone(activeResources);
-  candidateResources.script.etag = 'etag-orphan';
-  const candidateObj = {
-    id: orphanId,
-    number: 11,
-    annotations: {
-      [MESSAGE]: candidateSha,
-      [TAG]: candidateDigest,
-      [TRIGGER]: 'version_upload',
-    },
-    resources: candidateResources,
-  };
-  if (mutateCandidate) mutateCandidate(candidateObj);
-  p.state.ids = [orphanId, oldId];
-  p.state.active = oldId;
-  p.env.GITHUB_RUN_ATTEMPT = sameSha ? '2' : '1';
-  if (!sameSha) p.state.prior = true;
-  const origFetcher = p.fetcher;
-  const customFetcher = async (url, options) => {
-    if (url.startsWith('https://api.github.com/')) {
-      if (url.includes('/artifacts?')) {
-        const expectedName = `wave1-${app}-production-publication-${candidateSha}-${receiptObj.runId}-${receiptObj.runAttempt}`;
-        return Response.json({
-          total_count: 1,
-          artifacts: [{ id: 77, name: expectedName, expired: false }],
-        });
-      }
-      if (url.endsWith('/artifacts/77/zip')) {
-        return new Response(null, {
-          status: 302,
-          headers: {
-            location: 'https://fixture.blob.core.windows.net/receipt.zip',
-          },
-        });
-      }
-      if (!sameSha && url.includes('/runs?')) {
-        return Response.json({
-          total_count: 2,
-          workflow_runs: [
-            {
-              id: 123,
-              head_sha: sha,
-              head_branch: 'production',
-              run_attempt: 1,
-            },
-            {
-              id: 122,
-              head_sha: priorSha,
-              head_branch: 'production',
-              run_attempt: 1,
-            },
-          ],
-        });
-      }
-    }
-    if (url === 'https://fixture.blob.core.windows.net/receipt.zip') {
-      return new Response(archive, { status: 200 });
-    }
-    if (url.endsWith(`/versions/${orphanId}`)) {
-      return Response.json({ success: true, result: candidateObj });
-    }
-    if (url.endsWith(`/versions/${oldId}`)) {
-      return Response.json({
-        success: true,
-        result: {
-          id: oldId,
-          number: 10,
-          annotations: { [MESSAGE]: activeSha },
-          resources: activeResources,
-        },
-      });
-    }
-    return origFetcher(url, options);
-  };
-  return { p, customFetcher };
-}
-
 test('end-to-end same-SHA retry accepts rolled-back inactive candidate and publishes fresh version', async (t) => {
   const { p, customFetcher } = setupWithRolledBackCandidate(t, {
     app: 'mail',
@@ -496,6 +278,39 @@ test('end-to-end same-SHA retry accepts rolled-back inactive candidate and publi
   assert.equal(result.versionId, newId);
   assert.deepEqual(result.inactiveCandidateIds, [orphanId]);
   assert.equal(p.state.writes, 1);
+});
+
+test('end-to-end preflight accepts Mail rolled-back candidate with admitted ABUSE_GUARD delta over older active version', async (t) => {
+  const { p, customFetcher } = setupWithRolledBackCandidate(t, {
+    app: 'mail',
+    sameSha: false,
+    activeResources: mailPreAbuseGuardResources(),
+    candidateResources: mailPostAbuseGuardResources({
+      serviceEnvironment: 'production',
+    }),
+  });
+  const result = await p.run({ fetcher: customFetcher });
+  assert.equal(result.state, 'accepted-private');
+  assert.equal(result.versionId, newId);
+  assert.deepEqual(result.inactiveCandidateIds, [orphanId]);
+  assert.equal(p.state.writes, 1);
+});
+
+test('end-to-end preflight refuses Mail rolled-back candidate with undeclared binding delta before any upload', async (t) => {
+  const { p, customFetcher } = setupWithRolledBackCandidate(t, {
+    app: 'mail',
+    sameSha: false,
+    activeResources: mailPreAbuseGuardResources(),
+    candidateResources: mailPostAbuseGuardResources(),
+    mutateCandidate: (c) => {
+      c.resources.bindings.push({ name: 'ROGUE_SECRET', type: 'secret_text' });
+    },
+  });
+  await assert.rejects(
+    p.run({ fetcher: customFetcher }),
+    /binding parity failed/
+  );
+  assert.equal(p.state.writes, 0);
 });
 
 test('end-to-end new-SHA push tolerates earlier rolled-back inactive candidate and publishes', async (t) => {
