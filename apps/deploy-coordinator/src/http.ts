@@ -69,6 +69,10 @@ const OPERATOR_ACTIONS = new Set(['cancel', 'resolve', 'promote', 'rollback']);
 
 export async function handle(request: Request, env: RouterEnv) {
   const url = new URL(request.url);
+  const rawPath = /^https?:\/\/[^/?#\\]+(\/[^?#]*)?(?=[?#]|$)/iu.exec(
+    request.url
+  )?.[1];
+  if (rawPath !== url.pathname) return NOT_FOUND();
   const method = request.method;
   if (url.pathname === '/health')
     return method === 'GET' ? json({ ok: true }) : NOT_FOUND();
