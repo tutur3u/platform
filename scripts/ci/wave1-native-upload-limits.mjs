@@ -223,6 +223,7 @@ export function measureUpload(configPath, outdir, secretNames = [], cliSize) {
 export class UploadLimitsError extends Error {
   constructor(measurements, failures) {
     super(`Documented upload limits exceeded: ${failures.join(', ')}`);
+    this.name = 'UploadLimitsError';
     this.measurements = measurements;
   }
 }

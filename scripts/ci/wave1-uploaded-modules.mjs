@@ -8,6 +8,10 @@
 // its own byte limit, derived from the measured upload, and a 15 s timeout.
 import assert from 'node:assert/strict';
 import { assertUploadedModuleSet } from './cf-build-output-publisher.mjs';
+import {
+  ProductionPublicationError,
+  PUBLICATION_FAILURE_REASONS,
+} from './wave1-native-upload-error.mjs';
 
 export const MODULE_READ_TIMEOUT_MS = 15_000;
 const MAX_KEPT_STRING = 4096;
@@ -366,10 +370,17 @@ export async function compareUploadedModules({
           ? error.message.split('\n')[0].slice(0, 300)
           : 'unknown read error',
     };
-    save();
-    throw new Error(
-      `Uploaded module compare failed (${record.moduleCompare.error}); no traffic moved`
+    const classified = new ProductionPublicationError(
+      `Uploaded module compare failed (${record.moduleCompare.error}); no traffic moved`,
+      {
+        reason: PUBLICATION_FAILURE_REASONS.MODULE_COMPARE_FAILED,
+        phase: 'module-compare',
+        rollbackState: 'none',
+      }
     );
+    record.uploadFailure = classified.uploadFailure;
+    save();
+    throw classified;
   }
   const difference = moduleSetDifference(listing.names, manifest.modules);
   const mainMatches =
@@ -388,10 +399,17 @@ export async function compareUploadedModules({
   } catch (error) {
     record.state = 'module-mismatch';
     record.moduleCompare.state = 'mismatch';
-    save();
-    throw new Error(
-      `Uploaded modules differ from the emitted manifest (${error instanceof Error ? error.message.split('\n')[0] : 'mismatch'}; ${difference.onlySealed.length} only sealed, ${difference.onlyUploaded.length} only uploaded, ${difference.duplicates.length} repeated); no traffic moved`
+    const classified = new ProductionPublicationError(
+      `Uploaded modules differ from the emitted manifest (${error instanceof Error ? error.message.split('\n')[0] : 'mismatch'}; ${difference.onlySealed.length} only sealed, ${difference.onlyUploaded.length} only uploaded, ${difference.duplicates.length} repeated); no traffic moved`,
+      {
+        reason: PUBLICATION_FAILURE_REASONS.MODULE_MISMATCH,
+        phase: 'module-compare',
+        rollbackState: 'none',
+      }
     );
+    record.uploadFailure = classified.uploadFailure;
+    save();
+    throw classified;
   }
   record.moduleCompare.state = 'match';
   save();

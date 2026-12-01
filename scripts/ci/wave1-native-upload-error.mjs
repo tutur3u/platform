@@ -196,6 +196,142 @@ export class NativeUploadError extends Error {
   }
 }
 
+const ALLOWED_OBSERVED_URL =
+  /^https:\/\/(?:[a-z0-9-]+\.tuturuuu\.com|tuturuuu\.com\/[a-z0-9-]+)\/api\/build-info$/u;
+const ALLOWED_OBSERVED_VALUE =
+  /^(?:[a-f0-9]{40}|error:timeout|error:request-failed|status:[1-5]\d{2}|missing-commit|wrong-app|invalid-commit)$/u;
+const ALLOWED_ROLLBACK_STATES = new Set([
+  'restored',
+  'failed',
+  'concurrent-change',
+  'none',
+]);
+const ALLOWED_PHASES = new Set([
+  'preflight',
+  'upload',
+  'module-compare',
+  'stage',
+  'smoke',
+  'switch',
+  'health',
+]);
+
+export const PUBLICATION_FAILURE_REASONS = Object.freeze({
+  HEALTH_PROPAGATION_TIMEOUT: 'health-propagation-timeout',
+  HEALTH_UNEXPECTED_SHA: 'health-unexpected-sha',
+  HEALTH_PROBE_FAILED: 'health-probe-failed',
+  HEALTH_ROLLBACK_FAILED: 'health-rollback-failed',
+  HEALTH_CONCURRENT_CHANGE: 'health-concurrent-change',
+  SMOKE_FAILED: 'smoke-failed',
+  STAGE_FAILED: 'stage-failed',
+  SWITCH_FAILED: 'switch-failed',
+  UPLOAD_REFUSED: 'upload-refused',
+  MODULE_MISMATCH: 'module-mismatch',
+  MODULE_COMPARE_FAILED: 'module-compare-failed',
+});
+
+const KNOWN_REASONS = new Set(Object.values(PUBLICATION_FAILURE_REASONS));
+
+/** Keep only allowlisted public build-info URLs and sanitized observation values. */
+export function sanitizeObservedEndpoints(observed) {
+  if (!observed || typeof observed !== 'object' || Array.isArray(observed))
+    return undefined;
+  const entries = [];
+  for (const [url, value] of Object.entries(observed)) {
+    if (!ALLOWED_OBSERVED_URL.test(url)) continue;
+    const normalized =
+      typeof value === 'string' && ALLOWED_OBSERVED_VALUE.test(value)
+        ? value
+        : 'invalid-commit';
+    entries.push([url, normalized]);
+    if (entries.length >= 8) break;
+  }
+  return entries.length
+    ? Object.freeze(Object.fromEntries(entries))
+    : undefined;
+}
+
+function sanitizePublicationMessage(message) {
+  const raw =
+    typeof message === 'string' ? message : 'Production publication failed';
+  const normalized = stripVTControlCharacters(raw)
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s/]*@[^\s]*/giu, '[REDACTED URL]')
+    .replace(/([?&][^=\s&#?]+)=([^#\s&]*)/gu, '$1=[REDACTED]')
+    .replace(/\b(?:Bearer|Basic)\s+[^\s,]+/giu, '[REDACTED AUTH]');
+  return redactFields(normalized).slice(0, 500);
+}
+
+/**
+ * Classified failure for staged smoke, module compare, deployment switch,
+ * and health gate outcomes. Carries only allowlisted enums, attempt counts,
+ * commit SHAs, and public build-info endpoint URLs so logs never leak secrets.
+ */
+export class ProductionPublicationError extends Error {
+  constructor(
+    message,
+    { reason, phase, attempts, expected, observed, rollbackState, healthReason }
+  ) {
+    const safeReason = KNOWN_REASONS.has(reason)
+      ? reason
+      : PUBLICATION_FAILURE_REASONS.UPLOAD_REFUSED;
+    const safeObserved = sanitizeObservedEndpoints(observed);
+    const safeAttempts =
+      Number.isSafeInteger(attempts) && attempts >= 0 ? attempts : undefined;
+    const safeExpected =
+      typeof expected === 'string' && /^[a-f0-9]{40}$/u.test(expected)
+        ? expected
+        : undefined;
+    const safeRollback = ALLOWED_ROLLBACK_STATES.has(rollbackState)
+      ? rollbackState
+      : undefined;
+    const safeHealthReason = KNOWN_REASONS.has(healthReason)
+      ? healthReason
+      : undefined;
+    const safePhase = ALLOWED_PHASES.has(phase) ? phase : undefined;
+    const suffixParts = [`uploadFailure=${safeReason}`];
+    if (safeAttempts !== undefined)
+      suffixParts.push(`attempts=${safeAttempts}`);
+    if (safeObserved)
+      suffixParts.push(`observed=${JSON.stringify(safeObserved)}`);
+    const suffix = suffixParts.join(' ');
+    const safeMessage = sanitizePublicationMessage(message);
+    const fullMessage = safeMessage.includes(`uploadFailure=${safeReason}`)
+      ? safeMessage
+      : `${safeMessage}; ${suffix}`;
+    super(fullMessage);
+    this.name = 'ProductionPublicationError';
+    this.uploadFailure = Object.freeze({
+      reason: safeReason,
+      ...(safePhase ? { phase: safePhase } : {}),
+      ...(safeHealthReason && safeHealthReason !== safeReason
+        ? { healthReason: safeHealthReason }
+        : {}),
+      ...(safeAttempts !== undefined ? { attempts: safeAttempts } : {}),
+      ...(safeExpected ? { expected: safeExpected } : {}),
+      ...(safeObserved ? { observed: safeObserved } : {}),
+      ...(safeRollback ? { rollbackState: safeRollback } : {}),
+    });
+  }
+}
+
+function formatClassifiedFailure(failure) {
+  const details = [];
+  if (failure.healthReason)
+    details.push(`healthReason=${failure.healthReason}`);
+  if (failure.attempts !== undefined)
+    details.push(`attempts=${failure.attempts}`);
+  if (failure.expected) details.push(`expected=${failure.expected}`);
+  if (failure.observed)
+    details.push(`observed=${JSON.stringify(failure.observed)}`);
+  if (failure.rollbackState) details.push(`rollback=${failure.rollbackState}`);
+  return details.length
+    ? `uploadFailure=${failure.reason} (${details.join(', ')})`
+    : `uploadFailure=${failure.reason}`;
+}
+
 /**
  * Name the refusing check only when it is one of the script's own authored
  * assertion messages. A generated assertion message can quote provider
@@ -231,6 +367,12 @@ export function productionFailureMessage(error) {
     'Production upload refused or uncertain; inspect the retained receipt and provider versions before another attempt';
   if (error instanceof NativeUploadError)
     return `${message}; uploadFailure=${JSON.stringify(error.uploadFailure)}`;
+  if (error instanceof ProductionPublicationError)
+    return `${message}; ${formatClassifiedFailure(error.uploadFailure)}`;
+  if (error?.name === 'UploadLimitsError')
+    return `${message}; uploadFailure=${PUBLICATION_FAILURE_REASONS.UPLOAD_REFUSED}`;
   const refusal = authoredRefusal(error);
-  return refusal ? `${message}; refusal=${JSON.stringify(refusal)}` : message;
+  return refusal
+    ? `${message}; uploadFailure=${PUBLICATION_FAILURE_REASONS.UPLOAD_REFUSED}; refusal=${JSON.stringify(refusal)}`
+    : message;
 }

@@ -13,6 +13,10 @@ import {
   publicInputsDigest,
   verify,
 } from './wave1-native-artifact.mjs';
+import {
+  assertInactiveCandidatesSafe,
+  classifyMatchingVersions,
+} from './wave1-native-candidate.mjs';
 import { isHistoricalVersionNotFound } from './wave1-native-historical-version.mjs';
 import { assertNoEarlierUpload } from './wave1-native-production-history.mjs';
 import {
@@ -38,6 +42,7 @@ import {
 import { waitForScriptObservability } from './wave1-native-script-settings.mjs';
 import {
   NativeUploadError,
+  PUBLICATION_FAILURE_REASONS,
   productionFailureMessage,
 } from './wave1-native-upload-error.mjs';
 import { UploadLimitsError } from './wave1-native-upload-limits.mjs';
@@ -299,6 +304,10 @@ export async function main({
   const path = resolve(env.RUNNER_TEMP, `${app}-production-publication.json`);
   let record;
   let before;
+  const save = () =>
+    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
+      mode: 0o600,
+    });
   if (mode === 'all' || mode === 'preflight') {
     before = await topology();
     const names = await provider(`${script}/secrets`);
@@ -368,33 +377,16 @@ export async function main({
         matches.push(canonicalDeploymentId(version.id));
     }
     assertResolvedVersionsAbsent({ app, versions: observedVersions });
-    assert.ok(matches.length <= 1, 'Ambiguous matching production versions');
-    if (matches.length)
-      assert.deepEqual(
-        deployments[0].versions.map((version) => ({
-          ...version,
-          version_id: canonicalDeploymentId(version.version_id),
-        })),
-        [{ version_id: canonicalDeploymentId(matches[0]), percentage: 100 }],
-        'Matching production version must be active at 100% before upload'
-      );
-    const candidates = matches.length
-      ? deployments.filter(
-          (deployment) =>
-            Array.isArray(deployment.versions) &&
-            !deployment.versions.some(
-              (version) =>
-                canonicalDeploymentId(version.version_id) ===
-                canonicalDeploymentId(matches[0])
-            )
-        )
-      : deployments;
+    const { activeMatch, candidates } = classifyMatchingVersions({
+      deployments,
+      matches,
+    });
     assert.ok(
       candidates.length > 0,
       'No earlier rollback deployment; require the original receipt'
     );
     const rollback = requireRollback(candidates);
-    if (matches.length)
+    if (activeMatch)
       assertActiveVersionsPresent({
         deployments,
         rollback,
@@ -413,9 +405,10 @@ export async function main({
       runId: env.GITHUB_RUN_ID,
       runAttempt: env.GITHUB_RUN_ATTEMPT,
       preflightAt: Date.now(),
-      ...(matches.length ? { versionId: matches[0], reconciled: true } : {}),
+      ...(activeMatch ? { versionId: matches[0], reconciled: true } : {}),
     };
-    if (!matches.length) {
+    if (!activeMatch) {
+      let restoredContext = null;
       const baseline = await assertNoEarlierUpload({
         env,
         sha,
@@ -423,6 +416,9 @@ export async function main({
         worker: p.name,
         rollback,
         fetcher: boundedFetch,
+        onRestoredReceipt: (receipt, context) => {
+          restoredContext = { receipt, ...context };
+        },
       });
       // A newer production push may already serve: an older SHA never
       // downgrades it and stops here as superseded, before any write. An
@@ -453,14 +449,26 @@ export async function main({
           runAttempt: env.GITHUB_RUN_ATTEMPT,
           preflightAt: Date.now(),
         };
-        writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-          mode: 0o600,
-        });
+        save();
         return record;
       }
+      const inactiveCandidateIds = assertInactiveCandidatesSafe({
+        deployments,
+        observedVersions,
+        matches,
+        sha,
+        digest,
+        app,
+        worker: p.name,
+        rollback,
+        restoredContext,
+        activeSha: live,
+      });
       // The proven serving SHA lets a later attempt identify this baseline
       // even when this attempt restores it after a failure.
       record.servingSha = live;
+      if (inactiveCandidateIds.length)
+        record.inactiveCandidateIds = inactiveCandidateIds;
     }
     try {
       record.measurements = await uploadArtifact({
@@ -480,15 +488,15 @@ export async function main({
       if (error instanceof UploadLimitsError) {
         record.measurements = error.measurements;
         record.state = 'refused-before-upload';
-        writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-          mode: 0o600,
-        });
+        record.uploadFailure = {
+          reason: PUBLICATION_FAILURE_REASONS.UPLOAD_REFUSED,
+          phase: 'preflight',
+        };
+        save();
       }
       throw error;
     }
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      mode: 0o600,
-    });
+    save();
     assert.deepEqual(
       await topology(),
       before,
@@ -499,9 +507,7 @@ export async function main({
     // The upload accepts a young preflight only. Its age runs from this last
     // topology confirmation, not from before the history walk.
     record.preflightAt = Date.now();
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      mode: 0o600,
-    });
+    save();
     if (mode === 'preflight') return record;
   } else {
     record = JSON.parse(readFileSync(path, 'utf8'));
@@ -555,10 +561,6 @@ export async function main({
     );
     validate();
   };
-  const save = () =>
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      mode: 0o600,
-    });
   if (mode === 'all' || mode === 'upload') {
     assert.equal(record.state, 'preflight');
     assert.ok(

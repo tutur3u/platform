@@ -154,6 +154,8 @@ export function setup(
   };
   const version = (id) => ({
     id: state.uppercaseVersionDetail ? id.toUpperCase() : id,
+    number:
+      state.versionNumbers?.[id] ?? (id === oldId ? 1 : id === newId ? 2 : 0),
     annotations:
       state.versionAnnotationsById?.[id] ??
       state.versionAnnotations ??
@@ -485,6 +487,8 @@ export function setup(
     state,
     env,
     appRoot,
+    digest,
+    fetcher,
     exec,
     run: (options = {}) =>
       main({

@@ -10,6 +10,10 @@
 // still current.
 import assert from 'node:assert/strict';
 import {
+  ProductionPublicationError,
+  PUBLICATION_FAILURE_REASONS,
+} from './wave1-native-upload-error.mjs';
+import {
   ConcurrentDeploymentError,
   guardedDeploy,
   splitOf,
@@ -87,6 +91,25 @@ function observed(step, result, extra = {}) {
   };
 }
 
+const SAFE_TOKEN_RE = /^[a-z0-9-]{1,32}$/u;
+
+function safeToken(value, fallback = 'invalid') {
+  if (value === null || value === undefined) return 'none';
+  return typeof value === 'string' && SAFE_TOKEN_RE.test(value)
+    ? value
+    : fallback;
+}
+
+function safeRedirectTarget(location, baseUrl) {
+  if (location === null || location === undefined) return 'nowhere';
+  try {
+    const parsed = new URL(String(location), baseUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return 'invalid-redirect';
+  }
+}
+
 function failureOf(result) {
   if (result.error) return `${result.url} ${result.error}`;
   if (result.status >= 500) return `${result.url} answered ${result.status}`;
@@ -143,7 +166,7 @@ export async function stagedSmoke({
       if (failure) return fail(failure);
       if (result.status === 200 && appName !== app)
         return fail(
-          `${result.url} reports app ${appName ?? 'none'}, expected ${app}`
+          `${result.url} reports app ${safeToken(appName, 'invalid-app')}, expected ${app}`
         );
       if (result.status !== 200 || commit !== sha) {
         still.push(origin);
@@ -152,7 +175,7 @@ export async function stagedSmoke({
       const runtime = result.headers['x-tuturuuu-runtime'];
       if (runtimeHeader && runtime !== 'native')
         return fail(
-          `${result.url} has x-tuturuuu-runtime ${runtime ?? 'missing'}, expected native`
+          `${result.url} has x-tuturuuu-runtime ${runtime == null ? 'missing' : safeToken(runtime, 'invalid')}, expected native`
         );
     }
     pending = still;
@@ -177,7 +200,7 @@ export async function stagedSmoke({
       )
     )
       return fail(
-        `${mount.url} redirected to ${result.headers.location ?? 'nowhere'}, expected https://tuturuuu.com/login`
+        `${mount.url} redirected to ${safeRedirectTarget(result.headers.location, mount.url)}, expected https://tuturuuu.com/login`
       );
   }
   for (const url of pages) {
@@ -244,14 +267,34 @@ export async function stageSmokeSwitch({
   const switched = [{ version_id: record.versionId, percentage: 100 }];
   const message = (error) =>
     error instanceof Error ? error.message : 'unknown error';
+  const stateReason = (state) =>
+    state === 'smoke-failed'
+      ? PUBLICATION_FAILURE_REASONS.SMOKE_FAILED
+      : state === 'stage-failed'
+        ? PUBLICATION_FAILURE_REASONS.STAGE_FAILED
+        : PUBLICATION_FAILURE_REASONS.SWITCH_FAILED;
+  const statePhase = (state) =>
+    state === 'smoke-failed'
+      ? 'smoke'
+      : state === 'stage-failed'
+        ? 'stage'
+        : 'switch';
   // Another writer's deployment is never overwritten: record it and stop.
-  const concurrent = (error, failure) => {
+  const concurrent = (error, failure, state) => {
     record.state = 'concurrent-change';
     record.concurrent = { active: error.active };
-    save();
-    return new Error(
-      `${failure}; another writer changed the deployment, so this attempt wrote nothing more`
+    const classified = new ProductionPublicationError(
+      `${failure}; another writer changed the deployment, so this attempt wrote nothing more`,
+      {
+        reason: stateReason(state),
+        phase: statePhase(state),
+        expected: sha,
+        rollbackState: 'concurrent-change',
+      }
     );
+    record.uploadFailure = classified.uploadFailure;
+    save();
+    return classified;
   };
   // Restores the serving deployment only over a split this attempt wrote.
   const restore = async (state, failure) => {
@@ -265,17 +308,35 @@ export async function stageSmokeSwitch({
       });
     } catch (error) {
       if (error instanceof ConcurrentDeploymentError)
-        throw concurrent(error, failure);
+        throw concurrent(error, failure, state);
       record.state = 'uncertain';
       record.rollbackResult = { state: 'failed', error: message(error) };
-      save();
-      throw new Error(
-        `${failure}; restoring the serving deployment FAILED, receipt marked uncertain`
+      const classified = new ProductionPublicationError(
+        `${failure}; restoring the serving deployment FAILED, receipt marked uncertain`,
+        {
+          reason: stateReason(state),
+          phase: statePhase(state),
+          expected: sha,
+          rollbackState: 'failed',
+        }
       );
+      record.uploadFailure = classified.uploadFailure;
+      save();
+      throw classified;
     }
     record.state = state;
+    const classified = new ProductionPublicationError(
+      `${failure}; the serving deployment is restored`,
+      {
+        reason: stateReason(state),
+        phase: statePhase(state),
+        expected: sha,
+        rollbackState: 'restored',
+      }
+    );
+    record.uploadFailure = classified.uploadFailure;
     save();
-    throw new Error(`${failure}; the serving deployment is restored`);
+    throw classified;
   };
   try {
     await guardedDeploy({
@@ -287,7 +348,7 @@ export async function stageSmokeSwitch({
     });
   } catch (error) {
     if (error instanceof ConcurrentDeploymentError)
-      throw concurrent(error, 'Staging at 0% refused');
+      throw concurrent(error, 'Staging at 0% refused', 'stage-failed');
     await restore('stage-failed', `Staging at 0% failed (${message(error)})`);
   }
   record.state = 'staged';
@@ -339,7 +400,7 @@ export async function stageSmokeSwitch({
     });
   } catch (error) {
     if (error instanceof ConcurrentDeploymentError)
-      throw concurrent(error, 'Switching traffic refused');
+      throw concurrent(error, 'Switching traffic refused', 'switch-failed');
     await restore(
       'switch-failed',
       `Switching traffic failed (${message(error)})`

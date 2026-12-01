@@ -247,6 +247,7 @@ export async function assertNoEarlierUpload({
   fetcher,
   readReceipt = publicationReceipt,
   readOptions,
+  onRestoredReceipt,
 }) {
   const base = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions`;
   const read = historyReader({ ...readOptions, env, fetcher });
@@ -323,11 +324,18 @@ export async function assertNoEarlierUpload({
       // and confirmed it; that run's own preflight already cleared
       // everything older. An unconfirmed restore is `uncertain` and blocks.
       if (restoredStates.has(receipt.state)) {
+        assert.equal(receipt.app, app);
+        assert.equal(receipt.worker, worker);
+        assert.equal(receipt.sha, run.head_sha);
+        assert.equal(receipt.runId, String(run.id));
+        assert.equal(receipt.runAttempt, String(job.run_attempt));
+        assert.match(receipt.digest ?? '', /^[a-f0-9]{64}$/u);
         assert.ok(
           sameSplit(receipt.rollback?.versions, rollback.versions),
           'Earlier rolled-back upload no longer matches the serving baseline; owner reconciliation required'
         );
         assertCurrentSeen();
+        onRestoredReceipt?.(receipt, { run, job });
         // The restored serving version, with the SHA that attempt proved for
         // it in its preflight, identifies the baseline for the next attempt.
         const [serving] = rollback.versions;

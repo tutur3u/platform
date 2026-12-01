@@ -5,8 +5,11 @@ import { setup, sha } from './wave1-native-production-test-helper.mjs';
 import { uploadArtifact } from './wave1-native-publish.mjs';
 import {
   NativeUploadError,
+  PUBLICATION_FAILURE_REASONS,
+  ProductionPublicationError,
   productionFailureMessage,
 } from './wave1-native-upload-error.mjs';
+import { UploadLimitsError } from './wave1-native-upload-limits.mjs';
 
 test('upload failure exposes only numeric exit, signal and CF code metadata', async (t) => {
   const { appRoot, env } = setup(t);
@@ -236,4 +239,74 @@ test('a refusal names its authored assertion but never a generated one', () => {
     generatedMessage: false,
   });
   assert.equal(productionFailureMessage(withPath).includes('refusal='), false);
+});
+
+test('classified publication errors format stable uploadFailure reasons without leaking arbitrary values', () => {
+  const secret = ['cf_secr', 'et_fixt', 'ure_CLASS', 'IFIED'].join('');
+  const sha = 'a'.repeat(40);
+  const older = 'b'.repeat(40);
+  const healthTimeout = new ProductionPublicationError(
+    'Production health gate failed (stale); rolled back to deployment d1',
+    {
+      reason: PUBLICATION_FAILURE_REASONS.HEALTH_PROPAGATION_TIMEOUT,
+      phase: 'health',
+      attempts: 12,
+      expected: sha,
+      observed: {
+        'https://mail.tuturuuu.com/api/build-info': sha,
+        'https://tuturuuu.com/mail/api/build-info': older,
+        'https://evil.example/api/build-info': secret,
+        'https://apps.tuturuuu.com/api/build-info': secret,
+      },
+      rollbackState: 'restored',
+    }
+  );
+  assert.match(
+    healthTimeout.message,
+    /uploadFailure=health-propagation-timeout/
+  );
+  const rendered = productionFailureMessage(healthTimeout);
+  assert.match(rendered, /uploadFailure=health-propagation-timeout/);
+  assert.match(rendered, /attempts=12/);
+  assert.match(rendered, new RegExp(`expected=${sha}`));
+  assert.match(rendered, /rollback=restored/);
+  assert.equal(rendered.includes(secret), false);
+  assert.equal(rendered.includes('evil.example'), false);
+  assert.equal(
+    healthTimeout.uploadFailure.observed[
+      'https://apps.tuturuuu.com/api/build-info'
+    ],
+    'invalid-commit'
+  );
+
+  const smoke = new ProductionPublicationError('Staged smoke failed', {
+    reason: PUBLICATION_FAILURE_REASONS.SMOKE_FAILED,
+    phase: 'smoke',
+    rollbackState: 'restored',
+  });
+  assert.match(productionFailureMessage(smoke), /uploadFailure=smoke-failed/);
+
+  const limits = new UploadLimitsError({}, ['script bytes 99 > 10']);
+  assert.match(
+    productionFailureMessage(limits),
+    /uploadFailure=upload-refused/
+  );
+
+  const unknownReason = new ProductionPublicationError('Other', {
+    reason: secret,
+  });
+  assert.equal(
+    unknownReason.uploadFailure.reason,
+    PUBLICATION_FAILURE_REASONS.UPLOAD_REFUSED
+  );
+  assert.equal(productionFailureMessage(unknownReason).includes(secret), false);
+
+  const leaky = new ProductionPublicationError(
+    `Failed\x1b[31m\nhttps://user:pass@evil.example/cb?token=${secret} Bearer ${secret} api_key=${secret}`,
+    { reason: PUBLICATION_FAILURE_REASONS.SMOKE_FAILED, phase: 'smoke' }
+  );
+  assert.equal(leaky.message.includes('\n'), false);
+  assert.equal(leaky.message.includes('\x1b'), false);
+  assert.equal(leaky.message.includes(secret), false);
+  assert.equal(leaky.message.includes('user:pass'), false);
 });
