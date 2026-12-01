@@ -202,7 +202,7 @@ export function MeetFormsLaunchTools({
       </details>
       {(launch.isError || draft.isError) && (
         <MiraBlockedNotice
-          error={draft.error}
+          error={launch.isError ? null : draft.error}
           meetingId={meetingId}
           retry={() => draft.mutate()}
         >

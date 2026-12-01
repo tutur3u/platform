@@ -68,3 +68,12 @@ it('gives everyone else Request fix', () => {
   expect(screen.queryByRole('button', { name: copy.accept_terms })).toBeNull();
   release();
 });
+
+it('keeps the surface message for transient refusals', () => {
+  show(
+    Object.assign(new Error('conflict'), {
+      meetAiRefusal: { code: 'temporary_error_retry' },
+    })
+  );
+  expect(screen.getByText('surface error')).toBeTruthy();
+});

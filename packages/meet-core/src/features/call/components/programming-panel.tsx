@@ -40,8 +40,10 @@ import {
   type ProgrammingLanguage,
   ProgrammingSetup,
 } from './programming-setup';
-import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
-import { structuredMeetAiRefusal } from '../../meet-ai-refusal/refusal-from-error';
+import {
+  MiraBlockedNotice,
+  miraSettingBlock,
+} from '../../meet-ai-refusal/mira-blocked-notice';
 
 const Workbench = dynamic(
   () => import('@tuturuuu/programming-ui').then((m) => m.ProgrammingWorkbench),
@@ -248,7 +250,7 @@ export function ProgrammingPanel({
     onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   });
   // A Mira block shows its own fix above the workbench instead.
-  const miraBlocked = !!structuredMeetAiRefusal(miraAction.error);
+  const miraBlocked = !!miraSettingBlock(miraAction.error);
   const miraError = miraBlocked ? null : miraAction.error;
   const miraCode =
     miraError && 'code' in miraError ? miraError.code : undefined;
