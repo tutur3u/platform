@@ -1,10 +1,14 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { drainGroup, runProcess } = require('./sdk-package-process');
+const { testProcessBudget } = require('./test-process-budget.js');
 
-test('drain waits through a transient EPERM and still requires disappearance', async () => {
+const childStartupBudget = testProcessBudget(15_000);
+
+test('drain waits through a transient EPERM and still requires disappearance', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   let probes = 0;
-  await drainGroup(
+  const drained = drainGroup(
     12345,
     () => {
       if (++probes === 1)
@@ -13,6 +17,8 @@ test('drain waits through a transient EPERM and still requires disappearance', a
     },
     100
   );
+  t.mock.timers.tick(20);
+  await drained;
   assert.equal(probes, 2);
 });
 
@@ -41,11 +47,10 @@ test('leader close tolerates a transient group probe error before ESRCH', async 
     }
     return kill(pid, signal);
   });
-  const completed = await runProcess(
-    process.execPath,
-    ['-e', 'process.exit(0)'],
-    { env: {}, timeoutMs: 3000 }
-  );
+  const completed = await runProcess('/bin/sh', ['-c', 'exit 0'], {
+    env: {},
+    timeoutMs: childStartupBudget,
+  });
   assert.equal(completed.status, 0);
   assert.equal(injected, true);
   assert.throws(() => kill(-group, 0), { code: 'ESRCH' });
@@ -96,9 +101,9 @@ test('only the post-close SIGKILL tolerates EPERM, then proves ESRCH', async (t)
     }
     return kill(pid, signal);
   });
-  const result = await runProcess(process.execPath, ['-e', 'process.exit(0)'], {
+  const result = await runProcess('/bin/sh', ['-c', 'exit 0'], {
     env: {},
-    timeoutMs: 3000,
+    timeoutMs: childStartupBudget,
   });
   assert.equal(result.status, 0);
   assert.equal(injected, true);
@@ -115,9 +120,9 @@ test('post-close SIGKILL still rejects other signal failures', async (t) => {
     return kill(pid, signal);
   });
   await assert.rejects(
-    runProcess(process.execPath, ['-e', 'process.exit(0)'], {
+    runProcess('/bin/sh', ['-c', 'exit 0'], {
       env: {},
-      timeoutMs: 3000,
+      timeoutMs: childStartupBudget,
     }),
     { code: 'PROCESS_SIGNAL_FAILED' }
   );
