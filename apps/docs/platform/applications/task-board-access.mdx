@@ -65,10 +65,12 @@ with per-task results if
 some moves succeed. A same-board bulk move or PUT retries the RPC without the
 flag, so the route's read is its only trashed-task check.
 
-A cross-board PUT returns `503` with `TASK_MOVE_SCHEMA_NOT_READY` and
-`Retry-After: 60` before writing anything. Retry the request after the schema is
-ready. The task and its assignees, labels, projects, and fleet fields are updated
-together by the migrated RPC.
+On the legacy schema, PUT returns `503` with `TASK_MOVE_SCHEMA_NOT_READY` and
+`Retry-After: 60` without writing if the authorized task read places the task on
+a different board from the target list. If that read places the task on the
+target board, PUT retries the RPC without the flag. A concurrent move can change
+the task's board between the authorized read and that retry. The migrated RPC
+updates the task and its assignees, labels, projects, and fleet fields together.
 
 A task moved to another board takes the destination board's next display number.
 Migration `20261201030000` also advances any board counter that a task's number,
