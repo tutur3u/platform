@@ -156,9 +156,13 @@ export class MeetRoomVoiceDurableObject {
         return new Response(null, { status: 202 });
       });
     }
-    const sessionId = z
-      .uuid()
-      .safeParse((await request.json().catch(() => null))?.sessionId);
+    const sessionId = z.uuid().safeParse(
+      (
+        (await request.json().catch(() => null)) as {
+          sessionId?: unknown;
+        } | null
+      )?.sessionId
+    );
     if (!sessionId.success || this.saved?.ticket.id !== sessionId.data)
       return new Response(null, { status: 404 });
     if (path === '/stop') {

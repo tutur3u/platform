@@ -9,10 +9,11 @@ const mediaPath = /^\/room-voice-sfu\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/u;
 export function routeRoomVoiceMedia(request: Request, env: RoomVoiceMediaEnv) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/room-voice-sfu/')) return;
-  const path = mediaPath.exec(url.pathname);
+  const [, roomKey, sessionKey] = mediaPath.exec(url.pathname) ?? [];
   const namespace = env.MEET_ROOM_VOICE;
   if (
-    !path ||
+    !roomKey ||
+    !sessionKey ||
     !namespace ||
     request.method !== 'GET' ||
     env.MEET_ROOM_VOICE_ENABLED !== 'true' ||
@@ -21,8 +22,8 @@ export function routeRoomVoiceMedia(request: Request, env: RoomVoiceMediaEnv) {
   )
     return new Response(null, { status: 404 });
   return namespace
-    .get(namespace.idFromName(path[1]))
+    .get(namespace.idFromName(roomKey))
     .fetch(
-      new Request(`https://room-voice.internal/media/${path[2]}`, request)
+      new Request(`https://room-voice.internal/media/${sessionKey}`, request)
     );
 }

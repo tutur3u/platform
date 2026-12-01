@@ -9,7 +9,7 @@ export function sfuPcmPayload(buffer: ArrayBuffer) {
   const readVarint = () => {
     let value = 0;
     for (let shift = 0; shift <= 28 && offset < bytes.length; shift += 7) {
-      const byte = bytes[offset++];
+      const byte = bytes[offset++] ?? 0;
       if (shift === 28 && byte > 15) return;
       value += (byte & 127) * 2 ** shift;
       if (!(byte & 128)) return value;
@@ -73,8 +73,8 @@ export function toSfuPcm(mono: Uint8Array) {
   const stereo = new Uint8Array(mono.length * 4);
   for (let i = 0; i < mono.length; i += 2)
     for (let offset = 0; offset < 8; offset += 2) {
-      stereo[i * 4 + offset] = mono[i];
-      stereo[i * 4 + offset + 1] = mono[i + 1];
+      stereo[i * 4 + offset] = mono[i] ?? 0;
+      stereo[i * 4 + offset + 1] = mono[i + 1] ?? 0;
     }
   return stereo;
 }
