@@ -84,17 +84,22 @@ else gets **Request fix**, which notifies the people who can fix it in the room.
 A meeting owner who is not a workspace owner or admin never makes the
 workspace 18+ confirmation.
 
-"Admin" means `has_workspace_permission(…, 'admin')`, so a workspace whose
-default member permissions include admin makes every member an eligible
-acceptor.
+"Admin" means a current workspace member for whom
+`has_workspace_permission(…, 'admin')` holds. A workspace whose default member
+permissions include admin makes every current member an eligible acceptor; an
+account that left the workspace is never one, so its acceptance stops counting.
 
 - **Fix in the meeting.** **Accept terms** opens the Mira dialog with the
   unticked 18+ declaration and the terms. An admin or staff account also sees
   that they confirm in their own role and that it is recorded in their name.
   Admins and staff who use the Mira settings switch get the same confirm
-  dialog first. The settings server stores the caller as the recorder,
-  refuses a non-owner without the explicit confirmation, and logs every
-  change with the replaced recorder (`meet.mira.workspace_acceptance`). Nobody can record it for someone else.
+  dialog first. The settings server stores the caller as the recorder and
+  refuses any caller, the owner included, without the explicit confirmation.
+  Before each record or withdrawal it writes an append-only row to
+  `private.workspace_mira_audience_audit` (actor, role, terms version, and the
+  replaced recorder and their role) and refuses the change if that write
+  fails; it also logs `meet.mira.workspace_acceptance`. Nobody can record it
+  for someone else.
 - **Every blocked action.** Chat, Draft with Mira (polls, forms, live
   activities, Quiz Arena boards), summaries, answer analysis, document
   assist and code review all show the refusal in place of their error. After
@@ -112,7 +117,7 @@ acceptor.
 
 Regression coverage: `workspace-acceptor.test.ts` (eligibility, demotion,
 fail-closed lookups), the web `mira-audience/route.test.ts` (owner, admin,
-staff, confirmation and logging), `mira-workspace/route.test.ts`, the
+staff, confirmation, membership, audit rows and logging), `mira-workspace/route.test.ts`, the
 refusal and enable dialog component tests, `mira-fix-request.test.ts` and
 the CLI's `meet-ai.test.ts`.
 

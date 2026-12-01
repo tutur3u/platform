@@ -10,8 +10,19 @@ export function serverMiraAcceptorChecks(
   workspaceId: string
 ): MiraAcceptorChecks {
   return {
+    // Admin counts only for a current member: default workspace
+    // permissions alone never keep an account that left eligible.
     isWorkspaceAdmin: async (userId) => {
       const db = await createAdminClient({ noCookie: true });
+      const member = await db
+        .from('workspace_members')
+        .select('user_id')
+        .eq('ws_id', workspaceId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (member.error)
+        throw new Error('Mira acceptor membership lookup failed');
+      if (!member.data) return false;
       const { data, error } = await db.rpc('has_workspace_permission', {
         p_ws_id: workspaceId,
         p_user_id: userId,

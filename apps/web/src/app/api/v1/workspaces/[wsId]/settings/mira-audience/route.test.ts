@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   maybeSingle: vi.fn(),
   workspace: vi.fn(),
   upsert: vi.fn(),
+  insert: vi.fn(),
+  member: vi.fn(),
   deleteEq: vi.fn(),
   rpc: vi.fn(),
   getUserById: vi.fn(),
@@ -30,15 +32,21 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
     rpc: mocks.rpc,
     auth: { admin: { getUserById: mocks.getUserById } },
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: mocks.workspace }) }),
-    }),
+    from: (table: string) =>
+      table === 'workspace_members'
+        ? {
+            select: () => ({
+              eq: () => ({ eq: () => ({ maybeSingle: mocks.member }) }),
+            }),
+          }
+        : { select: () => ({ eq: () => ({ maybeSingle: mocks.workspace }) }) },
     schema: (name: string) => ({
       from: (table: string) => {
         mocks.tables.push(`${name}.${table}`);
         return {
           select: () => ({ eq: () => ({ maybeSingle: mocks.maybeSingle }) }),
           upsert: mocks.upsert,
+          insert: mocks.insert,
           delete: () => ({ eq: mocks.deleteEq }),
         };
       },
@@ -75,6 +83,8 @@ describe('Mira audience attestation route', () => {
       error: null,
     });
     mocks.upsert.mockResolvedValue({ error: null });
+    mocks.insert.mockResolvedValue({ error: null });
+    mocks.member.mockResolvedValue({ data: { user_id: USER }, error: null });
     mocks.deleteEq.mockResolvedValue({ error: null });
     mocks.rpc.mockResolvedValue({ data: false, error: null });
     mocks.getUserById.mockResolvedValue({ data: { user: null }, error: null });
@@ -265,7 +275,11 @@ describe('Mira audience attestation route', () => {
 
   it('records the authenticated actor and server time, never request values', async () => {
     const before = Date.now();
-    await put({ attested: true, termsVersion: '2026-11-29' });
+    await put({
+      attested: true,
+      termsVersion: '2026-11-29',
+      confirmedByCaller: true,
+    });
     const [row, options] = mocks.upsert.mock.calls[0]!;
     expect(row).toMatchObject({
       ws_id: WS,
@@ -299,12 +313,108 @@ describe('Mira audience attestation route', () => {
       },
       error: null,
     });
-    await put({ attested: true, termsVersion: '2026-11-29' });
+    await put({
+      attested: true,
+      termsVersion: '2026-11-29',
+      confirmedByCaller: true,
+    });
     expect(console.info).toHaveBeenCalledWith(
       expect.stringContaining(
         '"previousActorId":"former-admin","previousRole":null'
       )
     );
+  });
+
+  it('requires the owner to confirm the declaration too', async () => {
+    expect(
+      (await put({ attested: true, termsVersion: '2026-11-29' })).status
+    ).toBe(400);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it('writes an append-only audit row before each change', async () => {
+    await put({
+      attested: true,
+      termsVersion: '2026-11-29',
+      confirmedByCaller: true,
+    });
+    await put({ attested: false });
+    expect(mocks.tables).toContain('private.workspace_mira_audience_audit');
+    expect(mocks.insert.mock.calls.map(([row]) => row)).toEqual([
+      expect.objectContaining({
+        ws_id: WS,
+        actor_id: USER,
+        actor_role: 'owner',
+        attested: true,
+        terms_version: '2026-11-29',
+      }),
+      expect.objectContaining({
+        actor_id: USER,
+        attested: false,
+        terms_version: null,
+      }),
+    ]);
+    expect(mocks.insert.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.upsert.mock.invocationCallOrder[0]!
+    );
+  });
+
+  it('refuses the change when the audit write fails', async () => {
+    mocks.insert.mockResolvedValue({ error: { code: '42501' } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(
+      (
+        await put({
+          attested: true,
+          termsVersion: '2026-11-29',
+          confirmedByCaller: true,
+        })
+      ).status
+    ).toBe(500);
+    expect((await put({ attested: false })).status).toBe(500);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.deleteEq).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('still records the change before the audit table exists', async () => {
+    mocks.insert.mockResolvedValue({ error: { code: 'PGRST205' } });
+    expect(
+      (
+        await put({
+          attested: true,
+          termsVersion: '2026-11-29',
+          confirmedByCaller: true,
+        })
+      ).status
+    ).toBe(200);
+    expect(mocks.upsert).toHaveBeenCalled();
+  });
+
+  it('never counts an admin permission for an account that left', async () => {
+    const ADMIN = 'b0a6b3b7-0d27-4b8b-9f7f-3c0d2b8f5a11';
+    mocks.access.mockResolvedValue({
+      ok: true,
+      user: { id: ADMIN },
+      permissions: { wsId: WS },
+    });
+    mocks.workspace.mockResolvedValue({
+      data: { creator_id: 'another-owner', deleted: false },
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    mocks.member.mockResolvedValue({ data: null, error: null });
+    expect(
+      (
+        await put({
+          attested: true,
+          termsVersion: '2026-11-29',
+          confirmedByCaller: true,
+        })
+      ).status
+    ).toBe(403);
+    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
   it('withdraws by deleting the workspace row', async () => {
@@ -317,7 +427,13 @@ describe('Mira audience attestation route', () => {
     mocks.upsert.mockResolvedValue({ error: { message: 'synthetic' } });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(
-      (await put({ attested: true, termsVersion: '2026-11-29' })).status
+      (
+        await put({
+          attested: true,
+          termsVersion: '2026-11-29',
+          confirmedByCaller: true,
+        })
+      ).status
     ).toBe(500);
     error.mockRestore();
   });

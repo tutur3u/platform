@@ -172,6 +172,7 @@ function readLiveWorkspaceAcceptance(
   });
 }
 
+const memberResult = z.array(z.object({ user_id: z.uuid() })).max(1);
 /** See `miraAcceptorEligible`: current admin or staff roles, read live. */
 function liveAcceptorEligible(
   env: LiveEnvironment,
@@ -180,8 +181,17 @@ function liveAcceptorEligible(
   attestation: Parameters<typeof miraAcceptorEligible>[0]
 ) {
   return miraAcceptorEligible(attestation, ownerId, {
-    isWorkspaceAdmin: async (userId) =>
-      z.boolean().parse(
+    // Admin counts only for a current member: default workspace
+    // permissions alone never keep an account that left eligible.
+    isWorkspaceAdmin: async (userId) => {
+      const member = memberResult.parse(
+        await liveDatabase<unknown>(
+          env,
+          `workspace_members?ws_id=eq.${workspaceId}&user_id=eq.${z.uuid().parse(userId)}&select=user_id&limit=1`
+        )
+      );
+      if (member.length === 0) return false;
+      return z.boolean().parse(
         await liveDatabase<unknown>(env, 'rpc/has_workspace_permission', {
           method: 'POST',
           body: {
@@ -190,7 +200,8 @@ function liveAcceptorEligible(
             p_permission: 'admin',
           },
         })
-      ),
+      );
+    },
     isVerifiedStaff: async (userId) => {
       const user = authResult.parse(await liveAuthUser(env, userId));
       return user.id === userId && isVerifiedTuturuuuStaffSession(user);

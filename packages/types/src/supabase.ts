@@ -28414,6 +28414,72 @@ export type Database = {
           },
         ];
       };
+      workspace_mira_audience_audit: {
+        Row: {
+          actor_id: string | null;
+          actor_role: string;
+          attested: boolean;
+          created_at: string;
+          id: string;
+          previous_actor_id: string | null;
+          previous_role: string | null;
+          terms_version: string | null;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          actor_role: string;
+          attested: boolean;
+          created_at?: string;
+          id?: string;
+          previous_actor_id?: string | null;
+          previous_role?: string | null;
+          terms_version?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          actor_role?: string;
+          attested?: boolean;
+          created_at?: string;
+          id?: string;
+          previous_actor_id?: string | null;
+          previous_role?: string | null;
+          terms_version?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workspace_mira_audience_audit_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_mira_audience_audit_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_mira_audience_audit_previous_actor_id_fkey';
+            columns: ['previous_actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_mira_audience_audit_previous_actor_id_fkey';
+            columns: ['previous_actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       workspace_mira_consent_defaults: {
         Row: {
           box_ticked: boolean;

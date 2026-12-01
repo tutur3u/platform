@@ -14,15 +14,20 @@ import { resolveWorkspaceRouteAccess } from '@/lib/workspace-route-access';
  * Workspace settings managers and verified Tuturuuu staff may read it. The
  * workspace owner, a current workspace admin, or verified staff may record
  * it, always as themselves: the server stores the authenticated caller and
- * the server time, and anyone other than the owner must send an explicit
- * confirmation. An acceptance counts only while its recorder is still the
- * owner, an admin or staff. Every change is logged.
+ * the server time, and every caller must send an explicit confirmation. An
+ * acceptance counts only while its recorder is still the owner, a current
+ * member who is an admin, or staff. Every change is written to an
+ * append-only audit table and logged.
  */
 interface Params {
   params: Promise<{ wsId: string }>;
 }
 
 const TABLE = 'workspace_mira_audience_attestations';
+const AUDIT_TABLE = 'workspace_mira_audience_audit';
+/** PostgREST and Postgres codes for a table its migration has not created. */
+const isMissingRelation = (error: { code?: string }) =>
+  error.code === 'PGRST205' || error.code === '42P01';
 const body = z.discriminatedUnion('attested', [
   z
     .object({
@@ -47,7 +52,19 @@ async function isStaff(db: AdminClient, userId: string) {
   );
 }
 
+/**
+ * A current member with the admin permission. Default workspace permissions
+ * alone never make an account that left the workspace an admin here.
+ */
 async function isAdmin(db: AdminClient, wsId: string, userId: string) {
+  const member = await db
+    .from('workspace_members')
+    .select('user_id')
+    .eq('ws_id', wsId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (member.error) throw new Error('Mira workspace membership lookup failed');
+  if (!member.data) return false;
   const { data, error } = await db.rpc('has_workspace_permission', {
     p_ws_id: wsId,
     p_user_id: userId,
@@ -187,12 +204,9 @@ export async function PUT(req: Request, { params }: Params) {
     const parsed = body.safeParse(await req.json().catch(() => null));
     if (!parsed.success)
       return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
-    // Anyone but the owner confirms the declaration explicitly as themselves.
-    if (
-      parsed.data.attested &&
-      role !== 'owner' &&
-      parsed.data.confirmedByCaller !== true
-    )
+    // Every caller, the owner included, confirms the declaration explicitly
+    // as themselves.
+    if (parsed.data.attested && parsed.data.confirmedByCaller !== true)
       return NextResponse.json(
         { message: 'Confirm the declaration yourself' },
         { status: 400 }
@@ -213,6 +227,23 @@ export async function PUT(req: Request, { params }: Params) {
     const previousRole = previous
       ? await roleOf(db, wsId, ownerId, previous).catch(() => null)
       : null;
+    // The durable audit row is written before the change; a failed audit
+    // write refuses the change. Before its migration is applied the table is
+    // missing, and the console line below remains the record.
+    const audit = await db
+      .schema('private')
+      .from(AUDIT_TABLE)
+      .insert({
+        ws_id: wsId,
+        actor_id: userId,
+        actor_role: role,
+        attested: parsed.data.attested,
+        terms_version: parsed.data.attested ? parsed.data.termsVersion : null,
+        previous_actor_id: previous,
+        previous_role: previousRole,
+      });
+    if (audit.error && !isMissingRelation(audit.error))
+      throw new Error('Mira audience audit write failed');
     const { error } = parsed.data.attested
       ? await db.schema('private').from(TABLE).upsert(
           {
