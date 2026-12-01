@@ -35,6 +35,10 @@ on:
         description: "Read-only list of applied production migration versions. Never applies migrations."
         type: boolean
         default: false
+      sync_ai_provider_login_passwords:
+        description: "Sync SCRAM-SHA-256 verifiers for the three AI provider credential login roles from protected environment secrets after migration"
+        type: boolean
+        default: false
 concurrency:
   group: ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Production Deployment Planner' && github.event.workflow_run.head_branch == 'production' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'))))) && 'supabase-production-migration' || format('supabase-production-migration-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
@@ -511,6 +515,18 @@ jobs:
           # unattended consent for this hosted mutation; it also lets the CLI
           # lift a network ban on the runner's address for this project.
           supabase db push --remote --include-all --yes
+
+      - name: Sync AI provider login role passwords
+        if: success() && steps.coordinator.outputs.publish != 'false' && inputs.sync_ai_provider_login_passwords == true
+        env:
+          PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+          ALLOW_CLOUDFLARE_VERIFICATION_FAILURES: ${{ inputs.allow_cloudflare_verification_failures }}
+          EXPECTED_PROJECT_REF: ${{ inputs.expected_project_ref }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+          AI_PROVIDER_ADMIN_LOGIN_PASSWORD: ${{ secrets.AI_PROVIDER_ADMIN_LOGIN_PASSWORD }}
+          AI_PROVIDER_VERIFY_LOGIN_PASSWORD: ${{ secrets.AI_PROVIDER_VERIFY_LOGIN_PASSWORD }}
+          AI_PROVIDER_RUNTIME_LOGIN_PASSWORD: ${{ secrets.AI_PROVIDER_RUNTIME_LOGIN_PASSWORD }}
+        run: node scripts/ci/sync-ai-provider-login-passwords.mjs
 
       - name: Record successful production migration marker
         if: steps.coordinator.outputs.publish != 'false'
