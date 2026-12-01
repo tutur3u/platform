@@ -12,6 +12,7 @@ type SearchResult = {
 const DATABASE_PAGE_SIZE = 1000;
 const THREAD_SCAN_PAGE_SIZE = 200;
 const MAX_INLINE_FILTER_IDS = 250;
+const COUNT_ONLY_COLUMNS = 'id,status,thread_id';
 const MESSAGE_LIST_COLUMNS =
   'body_text,created_at,direction,from_address,from_name,has_attachments,id,mailbox_id,received_at,sent_at,snippet,status,subject,thread_id';
 const THREAD_SCAN_COLUMNS =
@@ -31,6 +32,26 @@ export async function loadAllRows(
     const page = data ?? [];
     rows.push(...page);
     if (page.length < DATABASE_PAGE_SIZE) return rows;
+  }
+}
+
+export async function countAllRows(
+  createQuery: () => AnyRecord,
+  includeRow: (row: AnyRecord) => boolean,
+  errorMessage: string
+) {
+  let total = 0;
+  for (let start = 0; ; start += DATABASE_PAGE_SIZE) {
+    const { data, error } = await createQuery().range(
+      start,
+      start + DATABASE_PAGE_SIZE - 1
+    );
+    if (error) throw new Error(`${errorMessage}: ${error.message}`);
+    const page = data ?? [];
+    for (const row of page) {
+      if (includeRow(row)) total += 1;
+    }
+    if (page.length < DATABASE_PAGE_SIZE) return total;
   }
 }
 
@@ -165,6 +186,7 @@ function idsWithTimestamp(rows: AnyRecord[], column: string) {
 
 export async function queryMailMessageRows({
   admin,
+  countOnly = false,
   mailboxId,
   params,
   privateToUser = false,
@@ -172,12 +194,16 @@ export async function queryMailMessageRows({
   userId,
 }: {
   admin: AnyRecord;
+  countOnly?: boolean;
   privateToUser?: boolean;
   mailboxId: string;
   params: ListMailMessagesParams;
   threadScan?: boolean;
   userId: string;
 }): Promise<SearchResult> {
+  if (countOnly && threadScan) {
+    throw new Error('countOnly cannot be combined with threadScan');
+  }
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(Math.max(1, params.pageSize ?? 40), 100);
   const parsed = parseMailSearch(params.query);
@@ -273,12 +299,23 @@ export async function queryMailMessageRows({
     ['snoozed', 'muted'].includes(params.folder ?? '') ||
     (includedIds?.size ?? 0) > MAX_INLINE_FILTER_IDS ||
     excludedIds.size > MAX_INLINE_FILTER_IDS;
-  const buildQuery = ({ count = false }: { count?: boolean } = {}) => {
+  const buildQuery = ({
+    count = false,
+    head = false,
+  }: { count?: boolean; head?: boolean } = {}) => {
     const source = privateTable(admin, 'mail_messages');
+    const cols = countOnly
+      ? COUNT_ONLY_COLUMNS
+      : threadScan
+        ? THREAD_SCAN_COLUMNS
+        : MESSAGE_LIST_COLUMNS;
     let query = (
       count
-        ? source.select(MESSAGE_LIST_COLUMNS, { count: 'exact' })
-        : source.select(threadScan ? THREAD_SCAN_COLUMNS : MESSAGE_LIST_COLUMNS)
+        ? source.select(
+            cols,
+            head ? { count: 'exact', head: true } : { count: 'exact' }
+          )
+        : source.select(cols)
     ).eq('mailbox_id', mailboxId);
 
     if (privateToUser) query = query.eq('created_by', userId);
@@ -321,6 +358,7 @@ export async function queryMailMessageRows({
         type: 'websearch',
       });
     }
+    if (head) return query;
     return query
       .order('created_at', { ascending: false })
       .order('id', { ascending: false });
@@ -340,6 +378,14 @@ export async function queryMailMessageRows({
       }
       return true;
     };
+    if (countOnly) {
+      const total = await countAllRows(
+        buildQuery,
+        includeRow,
+        'Failed to list mail messages'
+      );
+      return { rows: [], total };
+    }
     if (threadScan) {
       const targetThreadCount = page * pageSize + 1;
       const result = await loadRowsUntilThreadCount(
@@ -360,6 +406,14 @@ export async function queryMailMessageRows({
       rows: rows.slice(start, start + pageSize),
       total: rows.length,
     };
+  }
+
+  if (countOnly) {
+    const { error, count } = await buildQuery({ count: true, head: true });
+    if (error) {
+      throw new Error(`Failed to list mail messages: ${error.message}`);
+    }
+    return { rows: [], total: count ?? 0 };
   }
 
   const { data, error, count } = await buildQuery({ count: true }).range(

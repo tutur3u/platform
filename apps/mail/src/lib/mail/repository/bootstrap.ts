@@ -40,6 +40,7 @@ export async function getUnreadInboxCounts(
       total: (
         await queryRows({
           admin,
+          countOnly: true,
           mailboxId,
           params: {
             folder: 'inbox',

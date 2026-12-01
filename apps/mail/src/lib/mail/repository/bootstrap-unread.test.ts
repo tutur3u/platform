@@ -19,6 +19,7 @@ describe('getUnreadInboxCounts', () => {
     expect(queryRows).toHaveBeenCalledTimes(2);
     expect(queryRows).toHaveBeenCalledWith(
       expect.objectContaining({
+        countOnly: true,
         mailboxId: 'primary',
         params: {
           folder: 'inbox',
