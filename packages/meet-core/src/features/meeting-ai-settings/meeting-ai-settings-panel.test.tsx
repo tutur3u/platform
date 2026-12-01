@@ -224,3 +224,36 @@ it('explains a failed load and retries it, in Vietnamese too', async () => {
     await screen.findByText(vi_.meet.ai_settings.credit_source)
   ).toBeTruthy();
 });
+
+it('offers the workspace key only when the workspace has one, and saves it', async () => {
+  api.read.mockResolvedValueOnce(settings());
+  show();
+  await screen.findByText(copy.credit_source);
+  expect(
+    screen.queryByRole('option', { name: copy.credit_workspace_key })
+  ).toBeNull();
+  cleanup();
+
+  api.read.mockResolvedValueOnce(settings({ workspaceKeyAvailable: true }));
+  show();
+  await screen.findByText(copy.credit_source);
+  api.update.mockResolvedValueOnce(
+    settings({
+      workspaceKeyAvailable: true,
+      creditSource: { kind: 'workspace_key' },
+    })
+  );
+  fireEvent.click(
+    screen.getByRole('option', { name: copy.credit_workspace_key })
+  );
+  await waitFor(() =>
+    expect(api.update).toHaveBeenLastCalledWith('room', {
+      creditSource: { kind: 'workspace_key' },
+    })
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole('group')[0]?.getAttribute('data-value')).toBe(
+      'workspace_key'
+    )
+  );
+});

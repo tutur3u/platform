@@ -6302,7 +6302,8 @@
       "model_transcription_notes": "Transcript notes model",
       "model_placeholder": "Choose a model",
       "automatic": "Automatic (recommended)",
-      "fallback_used": "A chosen model wasn't available, so Mira used the automatic one."
+      "fallback_used": "A chosen model wasn't available, so Mira used the automatic one.",
+      "credit_workspace_key": "Use workspace key"
     }
   },
   "meet_workspace": {

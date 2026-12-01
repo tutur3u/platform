@@ -4429,6 +4429,7 @@
       "credit_personal": "Không gian cá nhân của bạn",
       "credit_source": "Dùng credit của",
       "credit_source_placeholder": "Chọn nguồn chi trả",
+      "credit_workspace_key": "Dùng khóa của không gian làm việc",
       "fallback_used": "Mô hình đã chọn không khả dụng nên Mira đã dùng mô hình tự động.",
       "load_failed": "Không thể tải cài đặt AI của cuộc họp.",
       "loading": "Đang tải cài đặt AI của cuộc họp",

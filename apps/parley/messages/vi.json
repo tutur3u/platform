@@ -6302,7 +6302,8 @@
       "model_transcription_notes": "Mô hình ghi chú bản ghi",
       "model_placeholder": "Chọn mô hình",
       "automatic": "Tự động (khuyến nghị)",
-      "fallback_used": "Mô hình đã chọn không khả dụng nên Mira đã dùng mô hình tự động."
+      "fallback_used": "Mô hình đã chọn không khả dụng nên Mira đã dùng mô hình tự động.",
+      "credit_workspace_key": "Dùng khóa của không gian làm việc"
     }
   },
   "meet_workspace": {

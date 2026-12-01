@@ -4429,6 +4429,7 @@
       "credit_personal": "Your personal workspace",
       "credit_source": "Credits from",
       "credit_source_placeholder": "Choose who pays",
+      "credit_workspace_key": "Use workspace key",
       "fallback_used": "A chosen model wasn't available, so Mira used the automatic one.",
       "load_failed": "Couldn't load meeting AI settings.",
       "loading": "Loading meeting AI settings",

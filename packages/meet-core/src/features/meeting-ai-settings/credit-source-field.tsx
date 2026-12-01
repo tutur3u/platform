@@ -24,14 +24,23 @@ function encode(source: MeetAiCreditSource) {
 }
 
 function decode(value: string): MeetAiCreditSource | null {
-  if (value === 'host_workspace' || value === 'personal')
+  if (
+    value === 'host_workspace' ||
+    value === 'personal' ||
+    value === 'workspace_key'
+  )
     return { kind: value };
   return value.startsWith(WORKSPACE_PREFIX)
     ? { kind: 'workspace', workspaceId: value.slice(WORKSPACE_PREFIX.length) }
     : null;
 }
 
-/** Who pays for Mira in this meeting; the hosting workspace by default. */
+/**
+ * Who pays for Mira in this meeting; the hosting workspace by default. The
+ * hosting workspace's own AI key is offered when the workspace has one with
+ * Meet access, or when it is already the choice; it never falls back to
+ * platform credits.
+ */
 export function CreditSourceField({
   settings,
   disabled,
@@ -47,6 +56,9 @@ export function CreditSourceField({
   // A revoked payer is no source at all: the picker asks for a choice, so
   // picking the hosting workspace saves instead of matching a stale default.
   const revoked = settings.refusal?.code === 'credit_source_revoked';
+  const workspaceKey =
+    settings.workspaceKeyAvailable === true ||
+    settings.creditSource.kind === 'workspace_key';
   return (
     <SettingsField label={t('credit_source')} layout="compact">
       {(field) => (
@@ -65,6 +77,14 @@ export function CreditSourceField({
             <SelectItem value="host_workspace">
               {t('credit_host_workspace')}
             </SelectItem>
+            {workspaceKey && (
+              <SelectItem
+                value="workspace_key"
+                data-testid="meet-ai-credit-workspace-key"
+              >
+                {t('credit_workspace_key')}
+              </SelectItem>
+            )}
             <SelectItem value="personal">{t('credit_personal')}</SelectItem>
             {settings.creditWorkspaces.map((workspace) => (
               <SelectItem
