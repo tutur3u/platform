@@ -62,6 +62,10 @@ export function PollComposer({
   );
   const [scale, setScale] = useState(draft?.type === 'rating' ? draft.max : 5);
   const [anonymous, setAnonymous] = useState(draft?.anonymous ?? false);
+  const [modelAnswer, setModelAnswer] = useState(
+    draft && 'modelAnswer' in draft ? (draft.modelAnswer ?? '') : ''
+  );
+  const answerType = type === 'short_answer' || type === 'long_answer';
   const [invalid, setInvalid] = useState(false);
   const withChoices = type === 'single_choice' || type === 'multiple_choice';
 
@@ -85,7 +89,9 @@ export function PollComposer({
           ? { options, maxChoices: limit }
           : type === 'rating'
             ? { min: 1, max: scale }
-            : {}),
+            : answerType && modelAnswer.trim()
+              ? { modelAnswer }
+              : {}),
     });
   };
   const submit = async (start: boolean) => {
@@ -232,6 +238,19 @@ export function PollComposer({
             placeholder={t('placeholder_limit')}
             value={limit || ''}
             onChange={(event) => setLimit(Number(event.target.value))}
+          />
+        </div>
+      )}
+      {manual && answerType && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-model`}>{t('model_answer')}</Label>
+          <Textarea
+            id={`${id}-model`}
+            rows={2}
+            maxLength={1000}
+            placeholder={t('placeholder_model_answer')}
+            value={modelAnswer}
+            onChange={(event) => setModelAnswer(event.target.value)}
           />
         </div>
       )}

@@ -220,7 +220,11 @@ it('switches composer formats with the segmented control', () => {
   expect(screen.queryByLabelText(m.max_choices)).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: m.multiple_choice }));
   expect(screen.getByLabelText(m.max_choices)).toHaveProperty('value', '2');
-  fireEvent.click(screen.getByRole('radio', { name: m.open_text }));
+  fireEvent.click(screen.getByRole('radio', { name: m.long_answer }));
   expect(screen.queryByLabelText('Choice 1')).toBeNull();
   expect(screen.queryByLabelText(m.max_choices)).toBeNull();
+  expect(screen.getByLabelText(m.model_answer)).toHaveProperty(
+    'placeholder',
+    m.placeholder_model_answer
+  );
 });

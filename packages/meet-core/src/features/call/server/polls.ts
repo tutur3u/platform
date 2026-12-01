@@ -28,7 +28,14 @@ function signedInAccess(access: Access): SignedInMeetCallAccess {
 const locale = z.enum(['en', 'vi']).default('en');
 const draftFormatSchema = z.discriminatedUnion('type', [
   z.strictObject({
-    type: z.enum(['single_choice', 'rating', 'word_cloud', 'open_text']),
+    type: z.enum([
+      'single_choice',
+      'rating',
+      'word_cloud',
+      'open_text',
+      'short_answer',
+      'long_answer',
+    ]),
   }),
   z.strictObject({
     type: z.literal('multiple_choice'),
@@ -49,6 +56,11 @@ export const pollActionSchema = z.union([
     pollId: z.uuid(),
     locale,
   }),
+  z.strictObject({
+    action: z.literal('mira_analyze'),
+    pollId: z.uuid(),
+    locale,
+  }),
 ]);
 export type PollAction = z.input<typeof pollActionSchema>;
 
@@ -56,10 +68,14 @@ const summarySchema = z.strictObject({
   summary: z.string().trim().min(1).max(1000),
 });
 
-async function generatePollJson<T>(
+export async function generatePollJson<T>(
   access: SignedInMeetCallAccess,
   prompt: string,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  limits: { outputBudget: number; maxChars: number } = {
+    outputBudget: 4096,
+    maxChars: 8000,
+  }
 ): Promise<{ data: T; notices?: string[] } | null> {
   try {
     const cloudflare = await getCloudflareContext({ async: true });
@@ -94,7 +110,7 @@ async function generatePollJson<T>(
         prompt,
         title: 'Poll assistance',
         task: 'summary',
-        outputBudget: 4096,
+        outputBudget: limits.outputBudget,
         environmentKey: env.data.GOOGLE_GENERATIVE_AI_API_KEY,
 
         checkConsent,
@@ -102,7 +118,7 @@ async function generatePollJson<T>(
     );
     await checkConsent();
     const text = answer.text.trim();
-    if (text.length > 8000) return null;
+    if (text.length > limits.maxChars) return null;
     const json = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu)?.[1] ?? text;
     const parsed = schema.safeParse(JSON.parse(json));
     return parsed.success ? { data: parsed.data, notices } : null;
@@ -142,7 +158,7 @@ export async function runPollAction(
       [
         `Draft one poll in ${action.locale === 'vi' ? 'Vietnamese' : 'English'}.`,
         'Return only a JSON object with question (1–240 characters) and type.',
-        'Allowed types are single_choice or multiple_choice (options: 2–10 unique strings, with maxChoices for multiple_choice), rating (min: 1, max: 5 or 10), word_cloud, and open_text.',
+        'Allowed types are single_choice or multiple_choice (options: 2–10 unique strings, with maxChoices for multiple_choice), rating (min: 1, max: 5 or 10), word_cloud, open_text, short_answer and long_answer (both may add modelAnswer, a reference answer of at most 1,000 characters).',
         action.format
           ? `Use this exact type and choice limit: ${JSON.stringify(action.format)}. Include at least maxChoices options for multiple_choice.`
           : '',
@@ -174,6 +190,10 @@ export async function runPollAction(
       fallback: definition === null,
       ...(generated?.notices ? { notices: generated.notices } : {}),
     };
+  }
+  if (action.action === 'mira_analyze') {
+    const { analyzePollAnswers } = await import('./poll-analysis');
+    return analyzePollAnswers(signedInAccess(access), action);
   }
   if (action.action === 'mira_summarize') {
     const input = summaryInput.parse(

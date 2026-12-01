@@ -1,0 +1,118 @@
+'use client';
+
+import { RefreshCw, Share2, Sparkles } from '@tuturuuu/icons';
+import {
+  ANALYSIS_REFRESH_EVERY,
+  type ProjectedPoll,
+} from '@tuturuuu/realtime/meet/room-polls';
+import { Switch } from '@tuturuuu/ui/switch';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useId, useRef } from 'react';
+import type { PollAction } from '../../server/polls';
+import { ToolAction } from '../tool-ui';
+import { AnswerAnalysisReport } from './answer-analysis-report';
+
+/**
+ * Mira's room-wide reading of short and long answers. A host's device asks
+ * for a fresh analysis after every five new answers and once more when the
+ * question closes; the room keeps one copy, which hosts can share.
+ */
+export function AnswerAnalysis({
+  poll,
+  canManage,
+  busy,
+  onAction,
+}: {
+  poll: ProjectedPoll;
+  canManage: boolean;
+  busy: boolean;
+  onAction: (action: PollAction) => void;
+}) {
+  const t = useTranslations('meet.call.polls');
+  const locale = useLocale() === 'vi' ? 'vi' : 'en';
+  const id = useId();
+  const count = poll.results?.responseCount ?? 0;
+  const analysis = poll.analysis;
+  const analyzed = analysis?.answerCount ?? 0;
+  const requested = useRef(-1);
+  const due =
+    canManage &&
+    poll.status !== 'draft' &&
+    count > 0 &&
+    count !== analyzed &&
+    (poll.status === 'closed' || count - analyzed >= ANALYSIS_REFRESH_EVERY);
+  useEffect(() => {
+    if (!due || busy || requested.current === count) return;
+    requested.current = count;
+    onAction({ action: 'mira_analyze', pollId: poll.id, locale });
+  }, [due, busy, count, onAction, poll.id, locale]);
+
+  if (!analysis && !canManage) return null;
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      data-testid="meet-quiz-analysis"
+      className="flex flex-col gap-3 rounded-xl border p-3"
+    >
+      <header className="flex flex-wrap items-center gap-2">
+        <h4
+          id={`${id}-title`}
+          className="flex min-w-0 flex-1 items-center gap-1.5 font-medium"
+        >
+          <Sparkles aria-hidden className="size-4" />
+          {t('analysis_title')}
+        </h4>
+        {canManage && count > 0 && (
+          <ToolAction
+            icon={RefreshCw}
+            label={t('analysis_refresh')}
+            busy={busy}
+            disabled={busy || count === analyzed}
+            onClick={() => {
+              requested.current = count;
+              onAction({ action: 'mira_analyze', pollId: poll.id, locale });
+            }}
+          />
+        )}
+      </header>
+      <p className="text-muted-foreground text-xs tabular-nums" role="status">
+        {analysis
+          ? t('analysis_progress', { analyzed, count })
+          : count
+            ? t('analysis_waiting', {
+                count: Math.max(0, ANALYSIS_REFRESH_EVERY - count),
+              })
+            : t('analysis_empty')}
+      </p>
+      {analysis && (
+        <AnswerAnalysisReport
+          analysis={analysis}
+          count={analyzed}
+          canReveal={canManage && !poll.anonymous}
+          onReveal={(responseId) =>
+            onAction({ action: 'analysis_reveal', pollId: poll.id, responseId })
+          }
+        />
+      )}
+      {canManage && analysis && (
+        <div className="flex items-center justify-between gap-3 border-t pt-3">
+          <label
+            htmlFor={`${id}-share`}
+            className="flex items-center gap-1.5 text-sm"
+          >
+            <Share2 aria-hidden className="size-4 text-muted-foreground" />
+            {t('analysis_share')}
+          </label>
+          <Switch
+            id={`${id}-share`}
+            checked={analysis.shared}
+            disabled={busy}
+            onCheckedChange={(shared) =>
+              onAction({ action: 'analysis_share', pollId: poll.id, shared })
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}

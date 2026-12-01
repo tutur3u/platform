@@ -52,6 +52,12 @@ export function bankArenaTile({ question, reveal }: ProjectedArenaTile) {
 export function bankPoll(poll: ProjectedPoll): ArenaQuestionInput | undefined {
   if (poll.type === 'open_text')
     return bankText(poll.question, [], poll.quizMeta?.explanation);
+  if (poll.type === 'short_answer' || poll.type === 'long_answer')
+    return bankText(
+      poll.question,
+      poll.modelAnswer ? [poll.modelAnswer.slice(0, 120)] : [],
+      poll.quizMeta?.explanation
+    );
   if (poll.type === 'single_choice')
     return bankChoice(
       poll.question,

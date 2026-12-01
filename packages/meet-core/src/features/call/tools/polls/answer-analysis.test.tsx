@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, expect, it, vi } from 'vitest';
+import en from '../../../../../../../apps/meet/messages/en.json';
+import vi_ from '../../../../../../../apps/meet/messages/vi.json';
+import { AnswerAnalysis } from './answer-analysis';
+
+const m = en.meet.call.polls;
+afterEach(cleanup);
+
+const poll = (count: number, extra: Partial<ProjectedPoll> = {}) =>
+  ({
+    id: '00000000-0000-4000-8000-000000000020',
+    kind: 'poll',
+    status: 'active',
+    type: 'long_answer',
+    question: 'Why does a plant cell not burst?',
+    anonymous: false,
+    resultsVisible: false,
+    myResponse: null,
+    results: { responseCount: count, tally: [], answers: [] },
+    ...extra,
+  }) as ProjectedPoll;
+
+const analysis = {
+  answerCount: 5,
+  generatedAt: 1,
+  shared: false,
+  authors: {},
+  quotes: { r1: 'The wall pushes back as the vacuole swells.' },
+  data: {
+    summary: 'Most answers name the wall.',
+    clusters: [
+      {
+        label: 'Cell wall',
+        description: 'Wall resists',
+        verdict: 'correct',
+        responseIds: ['r1', 'r2', 'r3'],
+      },
+      {
+        label: 'Stops entering',
+        description: 'Water stops',
+        verdict: 'incorrect',
+        responseIds: ['r4', 'r5'],
+      },
+    ],
+    trends: [],
+    misconceptions: [
+      { text: 'Water stops entering when full', responseIds: ['r4', 'r5'] },
+    ],
+    strengths: ['Direction of water movement'],
+    gaps: [],
+    highlights: [{ responseId: 'r1', reason: 'Explains turgor' }],
+    nextSteps: ['Try salt water next'],
+    illustration: {
+      title: 'Turgor',
+      kind: 'flow',
+      nodes: ['Water enters', 'Vacuole swells', 'Wall pushes back'],
+    },
+  },
+} as const;
+
+const renderIt = (
+  props: Partial<Parameters<typeof AnswerAnalysis>[0]>,
+  messages: typeof en = en
+) => {
+  const onAction = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <AnswerAnalysis
+        poll={poll(0)}
+        canManage
+        busy={false}
+        onAction={onAction}
+        {...props}
+      />
+    </NextIntlClientProvider>
+  );
+  return onAction;
+};
+
+it('asks Mira once five answers arrive, and not before', () => {
+  expect(renderIt({ poll: poll(4) })).not.toHaveBeenCalled();
+  cleanup();
+  const onAction = renderIt({ poll: poll(5) });
+  expect(onAction).toHaveBeenCalledWith({
+    action: 'mira_analyze',
+    pollId: poll(5).id,
+    locale: 'en',
+  });
+});
+
+it('runs a final analysis when the question closes with new answers', () => {
+  const onAction = renderIt({
+    poll: poll(7, { status: 'closed', analysis: { ...analysis } as never }),
+  });
+  expect(onAction).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'mira_analyze' })
+  );
+});
+
+it('shows the report with anonymous highlights and a host reveal', () => {
+  const onAction = renderIt({ poll: poll(5, { analysis: analysis as never }) });
+  expect(screen.getByTestId('meet-quiz-analysis')).toBeTruthy();
+  expect(screen.getByText('Water stops entering when full')).toBeTruthy();
+  expect(screen.getByText('Student 1')).toBeTruthy();
+  expect(screen.getByText('Wall pushes back')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: m.analysis_reveal }));
+  expect(onAction).toHaveBeenCalledWith({
+    action: 'analysis_reveal',
+    pollId: poll(5).id,
+    responseId: 'r1',
+  });
+  fireEvent.click(screen.getByRole('switch', { name: m.analysis_share }));
+  expect(onAction).toHaveBeenCalledWith({
+    action: 'analysis_share',
+    pollId: poll(5).id,
+    shared: true,
+  });
+});
+
+it('shows nothing to participants until a host shares it', () => {
+  renderIt({ poll: poll(5), canManage: false });
+  expect(screen.queryByTestId('meet-quiz-analysis')).toBeNull();
+});
+
+it('ships Vietnamese strings for every analysis label', () => {
+  const vm = vi_.meet.call.polls as Record<string, unknown>;
+  for (const key of Object.keys(m).filter((k) => k.startsWith('analysis_')))
+    expect(vm[key], key).toBeTruthy();
+});

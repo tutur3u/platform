@@ -1,0 +1,215 @@
+'use client';
+
+import { Eye, Lightbulb, Quote, TriangleAlert } from '@tuturuuu/icons';
+import type { ProjectedPollAnalysis } from '@tuturuuu/realtime/meet/room-polls';
+import { Badge } from '@tuturuuu/ui/badge';
+import { Button } from '@tuturuuu/ui/button';
+import { Progress } from '@tuturuuu/ui/progress';
+import { cn } from '@tuturuuu/utils/format';
+import { useLocale, useTranslations } from 'next-intl';
+import { AnswerAnalysisIllustration } from './answer-analysis-illustration';
+
+type Verdict = ProjectedPollAnalysis['data']['clusters'][number]['verdict'];
+export const VERDICT_TONE: Record<Verdict, string> = {
+  correct: 'bg-dynamic-green',
+  partial: 'bg-dynamic-yellow',
+  incorrect: 'bg-dynamic-red',
+  other: 'bg-dynamic-gray',
+};
+const VERDICTS: Verdict[] = ['correct', 'partial', 'incorrect', 'other'];
+
+function List({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <h5 className="font-medium text-foreground text-xs">{title}</h5>
+      <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+        {items.map((item, index) => (
+          <li key={`${index}-${item}`} className="wrap-break-word">
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The analysis as a teacher reads it: the overall reading, a verdict bar,
+ * answer groups with counts, misconceptions, strengths and gaps, outstanding
+ * answers (anonymous until revealed), next directions and a sketch.
+ */
+export function AnswerAnalysisReport({
+  analysis,
+  count,
+  canReveal,
+  onReveal,
+}: {
+  analysis: ProjectedPollAnalysis;
+  count: number;
+  canReveal: boolean;
+  onReveal: (responseId: string) => void;
+}) {
+  const t = useTranslations('meet.call.polls');
+  const percent = new Intl.NumberFormat(useLocale(), {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  });
+  const { data } = analysis;
+  const clusters = data.clusters.toSorted(
+    (a, b) => b.responseIds.length - a.responseIds.length
+  );
+  const top = Math.max(1, ...clusters.map((c) => c.responseIds.length));
+  const byVerdict = VERDICTS.map((verdict) => ({
+    verdict,
+    count: clusters
+      .filter((cluster) => cluster.verdict === verdict)
+      .reduce((sum, cluster) => sum + cluster.responseIds.length, 0),
+  }));
+  const grouped = Math.max(1, ...[byVerdict.reduce((s, v) => s + v.count, 0)]);
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <p className="wrap-break-word">{data.summary}</p>
+      <div className="flex flex-col gap-1.5">
+        <div
+          role="img"
+          aria-label={byVerdict
+            .map((v) => `${t(`verdict.${v.verdict}`)} ${v.count}`)
+            .join(', ')}
+          className="flex h-3 overflow-hidden rounded-full bg-muted"
+        >
+          {byVerdict.map(({ verdict, count: n }) =>
+            n ? (
+              <span
+                key={verdict}
+                className={VERDICT_TONE[verdict]}
+                style={{ width: `${(n / grouped) * 100}%` }}
+              />
+            ) : null
+          )}
+        </div>
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
+          {byVerdict.map(({ verdict, count: n }) => (
+            <li key={verdict} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className={cn('size-2 rounded-full', VERDICT_TONE[verdict])}
+              />
+              {t(`verdict.${verdict}`)} · {percent.format(n / grouped)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {clusters.length > 0 && (
+        <ul className="flex flex-col gap-2.5" aria-label={t('analysis_groups')}>
+          {clusters.map((cluster) => (
+            <li key={cluster.label} className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 wrap-break-word font-medium">
+                  {cluster.label}
+                </span>
+                <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+                  {t('tally', {
+                    count: cluster.responseIds.length,
+                    share: percent.format(
+                      cluster.responseIds.length / Math.max(1, count)
+                    ),
+                  })}
+                </span>
+              </div>
+              <Progress
+                aria-label={cluster.label}
+                value={(cluster.responseIds.length / top) * 100}
+                // oxlint-disable-next-line shadcn/no-restyle -- verdict colour carries meaning
+                indicatorClassName={VERDICT_TONE[cluster.verdict]}
+              />
+              <p className="wrap-break-word text-muted-foreground text-xs">
+                {cluster.description}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.misconceptions.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-lg bg-dynamic-red/10 p-3">
+          <h5 className="flex items-center gap-1.5 font-medium text-dynamic-red text-xs">
+            <TriangleAlert aria-hidden className="size-3.5" />
+            {t('analysis_misconceptions')}
+          </h5>
+          <ul className="space-y-1">
+            {data.misconceptions.map((item) => (
+              <li key={item.text} className="flex justify-between gap-3">
+                <span className="min-w-0 wrap-break-word">{item.text}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {item.responseIds.length}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="grid gap-3 @md:grid-cols-2">
+        <List title={t('analysis_strengths')} items={data.strengths} />
+        <List title={t('analysis_gaps')} items={data.gaps} />
+        <List title={t('analysis_trends')} items={data.trends} />
+      </div>
+      {data.highlights.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h5 className="font-medium text-xs">{t('analysis_highlights')}</h5>
+          {data.highlights.map(({ responseId, reason }, index) => (
+            <figure
+              key={responseId}
+              className="flex flex-col gap-1.5 rounded-lg border p-3"
+            >
+              <blockquote className="flex gap-2 wrap-break-word">
+                <Quote
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+                <span className="whitespace-pre-wrap">
+                  {analysis.quotes[responseId] ?? ''}
+                </span>
+              </blockquote>
+              <figcaption className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
+                <Badge variant="secondary">
+                  {analysis.authors[responseId] ??
+                    t('analysis_student', { number: index + 1 })}
+                </Badge>
+                <span className="min-w-0 flex-1 wrap-break-word">{reason}</span>
+                {canReveal && !analysis.authors[responseId] && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 rounded-full"
+                    onClick={() => onReveal(responseId)}
+                  >
+                    <Eye aria-hidden className="size-3.5" />
+                    {t('analysis_reveal')}
+                  </Button>
+                )}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {data.nextSteps.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-lg bg-dynamic-blue/10 p-3">
+          <h5 className="flex items-center gap-1.5 font-medium text-dynamic-blue text-xs">
+            <Lightbulb aria-hidden className="size-3.5" />
+            {t('analysis_next')}
+          </h5>
+          <ul className="list-disc space-y-1 pl-4">
+            {data.nextSteps.map((step) => (
+              <li key={step} className="wrap-break-word">
+                {step}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {data.illustration && (
+        <AnswerAnalysisIllustration illustration={data.illustration} />
+      )}
+    </div>
+  );
+}

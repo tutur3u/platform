@@ -16,6 +16,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { ToolAction } from '../tool-ui';
+import { answerLimit, PollAnswerField } from './poll-answer-field';
 
 const choiceRowClass =
   // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
@@ -218,6 +219,19 @@ export function PollBallot({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        )}
+        {!draft && answerLimit(poll.type) && (
+          <PollAnswerField
+            id={`${id}-answer`}
+            type={poll.type as 'short_answer' | 'long_answer'}
+            value={text}
+            onChange={(value) =>
+              setResponse({
+                type: poll.type as 'short_answer' | 'long_answer',
+                text: value,
+              })
+            }
+          />
         )}
         {!draft &&
           (poll.type === 'word_cloud' || poll.type === 'open_text') && (

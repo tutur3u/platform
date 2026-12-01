@@ -1691,8 +1691,8 @@ rows.
 
 The Polls panel shows managers and attendees different views of the same poll.
 The composer picks the format with a segmented control (Single choice, Multiple
-choice, Open text; Rating and Word cloud under More) and shows the 18+ Mira
-notice once. Attendees get a radio list for single choice, or a checkbox list
+choice, Short answer, Long answer; Open text, Rating and Word cloud under More)
+and shows the 18+ Mira notice once. Attendees get a radio list for single choice, or a checkbox list
 with a live "n of max" count that locks the remaining choices at the limit; a
 recorded response collapses to a submitted state until they change it.
 Managers see live results as bars with share and count instead of a ballot,
@@ -1711,6 +1711,43 @@ the format control and the delete confirmation. The fixture scene
 in `packages/meet-core/fixtures/meet-activities` renders each state, with
 `&layout=stage` for the full stage. The server’s `polls.test.ts` covers Mira
 draft format, output validation and privacy.
+
+### Short and long answer questions
+
+Decision (1 December 2026). Status: on for every eligible meeting.
+
+A host asks a free-text question as a **Short answer** (up to 280
+characters) or **Long answer** (up to 2,000 characters), with an optional
+model answer that participants see only after the question closes. The
+answer box tells participants that Mira reads every answer for the host and
+that names stay hidden unless the host reveals one.
+
+Mira analyzes all answers across the room: groups of answers with counts and
+a correct, partly correct, incorrect or other verdict, trends,
+misconceptions, strengths and gaps, up to three outstanding answers, next
+directions for the teacher, and a small sketch of the key idea. The report
+shows a verdict bar and one bar per answer group in the design system's
+status colours.
+
+- A host's device asks for a fresh analysis after every five new answers
+  and once more when the question closes; **Analyze now** refreshes on
+  demand. The server reuses the stored analysis when the answer set is
+  unchanged, or when fewer than five answers are new on a running question,
+  so it makes no model call.
+- Each analysis sends at most the latest 150 answers, 700 characters each and
+  48,000 characters in total, and runs on the existing Mira poll path: the
+  workspace 18+ terms, the requester's Private Mira choice, the hosting
+  workspace payer and credits all apply.
+- The room keeps one analysis per question. Answers are cited by random
+  response IDs, never account IDs. Outstanding answers show as "Student 1"
+  until a host chooses **Reveal name**; anonymous questions never reveal.
+- Hosts see the analysis as it updates. **Share analysis with the room**
+  shows it to everyone in the call.
+
+Coverage: `packages/realtime/src/meet/room-polls-analysis.test.ts` covers
+answer IDs, the manager-only input, bounded storage, sharing and reveal, and
+the length limits. `answer-analysis.test.tsx` covers the five-answer
+refresh, the final analysis on close, the report, reveal and share.
 
 ### Event-room admission
 

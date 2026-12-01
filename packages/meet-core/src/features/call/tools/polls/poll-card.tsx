@@ -20,6 +20,7 @@ import { ToolAction } from '../tool-ui';
 import { PollBallot } from './poll-ballot';
 import { PollComposer } from './poll-composer';
 import { PollHostMenu } from './poll-host-menu';
+import { AnswerAnalysis } from './answer-analysis';
 import { PollResults } from './poll-results';
 
 function myTallyRows(poll: ProjectedPoll) {
@@ -167,6 +168,22 @@ export function PollCard({
             {t('results_hidden')}
           </p>
         ))}
+      {'modelAnswer' in poll && poll.modelAnswer && (
+        <div className="flex flex-col gap-1 rounded-xl bg-muted/50 p-3">
+          <p className="font-medium text-xs">{t('model_answer')}</p>
+          <p className="wrap-break-word whitespace-pre-wrap">
+            {poll.modelAnswer}
+          </p>
+        </div>
+      )}
+      {(poll.type === 'short_answer' || poll.type === 'long_answer') && (
+        <AnswerAnalysis
+          poll={poll}
+          canManage={canManage}
+          busy={busy}
+          onAction={onAction}
+        />
+      )}
       {summary && (
         <div
           role="status"

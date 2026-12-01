@@ -1,10 +1,12 @@
 'use client';
 
 import {
+  AlignLeft,
   ChevronDown,
   CircleDot,
   Cloud,
   type LucideIcon,
+  MessageSquareText,
   SquareCheck,
   Star,
   TextCursorInput,
@@ -27,9 +29,11 @@ type PollType = PollDefinition['type'];
 const PRIMARY = [
   ['single_choice', CircleDot],
   ['multiple_choice', SquareCheck],
-  ['open_text', TextCursorInput],
+  ['short_answer', TextCursorInput],
+  ['long_answer', AlignLeft],
 ] as const satisfies readonly (readonly [PollType, LucideIcon])[];
 const MORE = [
+  ['open_text', MessageSquareText],
   ['rating', Star],
   ['word_cloud', Cloud],
 ] as const satisfies readonly (readonly [PollType, LucideIcon])[];
@@ -38,8 +42,9 @@ const isPollType = (value: string): value is PollType =>
   [...PRIMARY, ...MORE].some(([type]) => type === value);
 
 /**
- * The poll format as a segmented control: single choice, multiple choice and
- * open text, with rating and word cloud under More.
+ * The poll format as a segmented control: single choice, multiple choice,
+ * short answer and long answer, with open text, rating and word cloud under
+ * More. Short and long answers get Mira's room-wide analysis.
  */
 export function PollFormatPicker({
   value,

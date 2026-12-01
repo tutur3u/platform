@@ -6,6 +6,18 @@ import type { MeetRealtimeTokenPayload } from './primitives';
 import { spreadsheetCsvCell } from './csv-cell';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
+import {
+  applyPollAnalysis,
+  isAnswerPollType,
+  LONG_ANSWER_MAX,
+  pollAnalysisCommands,
+  type ProjectedPollAnalysis,
+  projectPollAnalysis,
+  SHORT_ANSWER_MAX,
+  type StoredPollAnalysis,
+} from './room-polls-analysis';
+
+export * from './room-polls-analysis';
 
 const MAX_POLLS = 50;
 const MAX_RESPONSES = 500;
@@ -19,6 +31,8 @@ const options = z
   .max(10)
   .refine((labels) => new Set(labels.map(wordKey)).size === labels.length);
 const fields = { question: z.string().trim().min(1).max(240) };
+/** A host's reference answer; participants see it once the poll closes. */
+const modelAnswer = z.string().trim().min(1).max(1000).optional();
 export const pollDefinitionSchema = z
   .discriminatedUnion('type', [
     z.strictObject({ ...fields, type: z.literal('single_choice'), options }),
@@ -36,6 +50,8 @@ export const pollDefinitionSchema = z
     }),
     z.strictObject({ ...fields, type: z.literal('word_cloud') }),
     z.strictObject({ ...fields, type: z.literal('open_text') }),
+    z.strictObject({ ...fields, type: z.literal('short_answer'), modelAnswer }),
+    z.strictObject({ ...fields, type: z.literal('long_answer'), modelAnswer }),
   ])
   .refine(
     (poll) =>
@@ -67,6 +83,14 @@ const responseSchema = z.discriminatedUnion('type', [
     type: z.literal('open_text'),
     text: z.string().trim().min(1).max(500),
   }),
+  z.strictObject({
+    type: z.literal('short_answer'),
+    text: z.string().trim().min(1).max(SHORT_ANSWER_MAX),
+  }),
+  z.strictObject({
+    type: z.literal('long_answer'),
+    text: z.string().trim().min(1).max(LONG_ANSWER_MAX),
+  }),
 ]);
 export type PollDefinition = z.infer<typeof pollDefinitionSchema>;
 export type PollResponse = z.infer<typeof responseSchema>;
@@ -86,6 +110,16 @@ export const pollMutationSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('close'), pollId }),
   z.strictObject({ action: z.literal('visibility'), ...visibility }),
   z.strictObject({ action: z.literal('delete'), pollId }),
+  z.strictObject({
+    action: z.literal('analysis_share'),
+    pollId,
+    shared: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal('analysis_reveal'),
+    pollId,
+    responseId: z.string().min(1).max(64),
+  }),
 ]);
 
 export const pollRoomCommandSchema = z.discriminatedUnion('action', [
@@ -105,6 +139,7 @@ export const pollRoomCommandSchema = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('poll.summary'), pollId }),
   z.strictObject({ action: z.literal('poll.authorize') }),
+  ...pollAnalysisCommands,
 ]);
 
 type PollCommand = z.infer<typeof pollRoomCommandSchema>;
@@ -119,6 +154,8 @@ type PollQuestion =
     });
 
 type StoredResponse = {
+  /** Set on free-text answers, so an analysis can cite them. */
+  id?: string;
   userId: string;
   displayName: string;
   response: PollResponse;
@@ -138,6 +175,7 @@ export type RoomPoll = PollQuestion & {
   anonymous: boolean;
   resultsVisible: boolean;
   responses: StoredResponse[];
+  analysis?: StoredPollAnalysis;
 };
 type PollTally = { label: string; count: number };
 export type PollResults = {
@@ -147,9 +185,10 @@ export type PollResults = {
   answers?: string[];
 };
 export type ProjectedPoll = PollQuestion &
-  Omit<RoomPoll, keyof PollQuestion | 'responses'> & {
+  Omit<RoomPoll, keyof PollQuestion | 'responses' | 'analysis'> & {
     myResponse: PollResponse | null;
     results: PollResults | null;
+    analysis?: ProjectedPollAnalysis;
   };
 export type PollsView = { canManage: boolean; polls: ProjectedPoll[] };
 
@@ -259,12 +298,16 @@ function pollResults(poll: RoomPoll): PollResults {
       };
     }
     case 'open_text':
+    case 'short_answer':
+    case 'long_answer':
       return {
         responseCount,
         tally: [],
         answers: poll.responses
           .flatMap(({ response }) =>
-            response.type === 'open_text' ? [response.text] : []
+            'text' in response && response.type === poll.type
+              ? [response.text]
+              : []
           )
           .sort(),
       };
@@ -278,7 +321,11 @@ export function projectPollsForUser(
 ): ProjectedPoll[] {
   return polls.flatMap((poll) => {
     if (poll.status === 'draft' && !canManage) return [];
-    const { responses, quizMeta, ...fields } = poll;
+    const { responses, quizMeta, analysis, ...rest } = poll;
+    const fields =
+      'modelAnswer' in rest && !canManage && poll.status !== 'closed'
+        ? { ...rest, modelAnswer: undefined }
+        : rest;
     const visibleQuizMeta =
       canManage || poll.status === 'closed'
         ? quizMeta
@@ -297,6 +344,12 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
+        analysis: projectPollAnalysis(
+          analysis,
+          responses,
+          canManage,
+          poll.anonymous
+        ),
       },
     ];
   });
@@ -533,6 +586,15 @@ export function applyRoomPolls(
         body:
           command.format === 'csv' ? exportPollCsv(poll) : exportPollJson(poll),
       };
+    case 'poll.analysis.input':
+    case 'poll.analysis.save':
+    case 'poll.analysis_share':
+    case 'poll.analysis_reveal': {
+      const result = applyPollAnalysis(poll, command, now);
+      if ('error' in result) return fail(result.error, result.status);
+      if ('body' in result) return { state: snapshot, body: result.body };
+      return update(result.poll, [{ type: 'polls.changed', pollId: poll.id }]);
+    }
     case 'poll.summary':
       if (poll.status === 'draft') return fail('Poll has not launched', 409);
       return {
@@ -566,6 +628,9 @@ export function applyRoomPolls(
         responses: [
           ...poll.responses.filter((entry) => entry.userId !== accountId),
           {
+            ...(isAnswerPollType(command.response.type)
+              ? { id: crypto.randomUUID() }
+              : {}),
             userId: accountId,
             displayName: poll.anonymous
               ? ''
