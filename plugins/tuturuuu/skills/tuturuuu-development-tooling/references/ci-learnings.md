@@ -199,3 +199,30 @@ Longest queues (p90): Supabase Staging Migration / Migrate staging database 140.
 Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
 
 Cause: a burst of pushes. The run listing caps at 1000 results, so this 24h window really covers about four hours: 940 push runs for 40 commits, 755 runs created within one hour. Since 7707b126f6 every main push had its own non-cancelling group, so superseded runs stacked on the hosted pool and had to be cancelled by hand. Part of the cancelled count is that manual cleanup. Change (this commit): the 25 pure build-and-test workflows listed before 7707b126f6 supersede on main again and diff from their last green main run; none changed since. Deploy, publish, migration and release runs, Test, Type Check and Oxc keep one run per SHA, and a new test rejects a listed workflow that gains write access, an environment, a provider secret, a caller or a workflow_run consumer. Estimate, not a measurement: those 25 were about a quarter of sampled job-minute demand, and replaying push times bounds the removable share at 8 to 18 percent for 3 to 10 minute runs. This reduces queue pressure and does not by itself prevent starvation; the other per-SHA runs remain. No failed-then-passed job, so no flake fix. Recheck queue p90 after the next burst. Rollback condition: a promotion or release gate needs push evidence from a listed workflow at a superseded SHA that a rerun or release-candidate dispatch cannot supply, or a continuous push stream leaves a listed workflow without a green main run for a working day.
+
+## 2026-12-01 | Daily CI sample
+
+Window 2026-11-30T00:46 to 2026-12-01T00:46 UTC, main branch: 1000 workflow runs (635 success, 181 cancelled, 88 skipped, 83 failure, 10 in_progress, 3 queued). Job timing covers 120 sampled runs; execution uses successful jobs only.
+
+| Slowest workflows (wall) | p50 / p90 (n) |
+| --- | ---: |
+| mobile | 28.5 min / 39.0 min (4) |
+| Apps Cloudflare Source | 25.0 min / 52.8 min (4) |
+| Mail Calendar Tasks builds | 23.0 min / 49.0 min (15) |
+| Web E2E report-only | 22.4 min / 29.5 min (26) |
+| Finance Cloudflare Source | 21.8 min / 27.7 min (7) |
+| Learn Cloudflare Source | 21.6 min / 42.0 min (6) |
+
+| Slowest jobs (execution) | p50 / p90 (n) | queue p90 |
+| --- | ---: | ---: |
+| Web E2E report-only / e2e | 26.2 min / 26.2 min (1) | 9.1 min |
+| Mail Calendar Tasks builds / calendar-native | 13.6 min / 13.6 min (1) | 3.7 min |
+| CodeQL Manual Fallback / Analyze (javascript-typescript) | 10.0 min / 12.5 min (2) | 5.2 min |
+| Parley Cloudflare / validate | 5.3 min / 6.0 min (3) | 62 s |
+| Mail Calendar Tasks builds / build (web) | 5.0 min / 5.0 min (1) | 5.6 min |
+| Infrastructure Cloudflare Source / native / validate | 4.8 min / 5.0 min (2) | 6.6 min |
+
+Longest queues (p90): Workspace Cloudflare Source / check-ci / Check CI Config 33.6 min; Sheets Cloudflare Source / check-ci / Check CI Config 30.5 min; Apps Cloudflare Source / check-ci / Check CI Config 30.4 min; Learn Cloudflare Source / check-ci / Check CI Config 28.2 min.
+Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
+
+No failed-then-passed job, so no flake fix. Infrastructure Cloudflare Source was red on four consecutive main SHAs at 'Reject unregistered App Router routes and pages': the admin credits page (780bc2b2d8) landed without regenerating the start-bridge page registry. fix(admin): register the credits page in the bridge page registry (2f733a87ec) adds the one generated entry; the codegen check moves from stale to current, and root-script and Oxc fleet shards plus 15 codegen tests pass. App build and Worker runtime contracts are left to hosted CI, so this does not prove the workflow green. Local changed checks did not stop the stale registry from landing; run the codegen check after adding a page. Rewise Cloudflare Source runtime contracts also stay red: the root now redirects to /mira while the contract still expects /login. That belongs to the Rewise rename owner and was not changed. Rollback condition: the credits page is removed or deliberately excluded from the admin Worker, in which case regenerate the registry.
