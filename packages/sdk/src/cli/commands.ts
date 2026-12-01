@@ -102,6 +102,11 @@ import {
 } from './task-collaboration-command';
 import { runTaskTemplateCliCommand } from './task-template-command';
 import {
+  parseTaskTemplatePriority,
+  parseTaskTemplateVisibility,
+} from './task-template-flags';
+import { runMailCli } from './mail-admin';
+import {
   isLocalTaskTemplateReference,
   parseLocalTaskTemplateFile,
   resolveLocalTaskTemplatePath,
@@ -113,11 +118,6 @@ const closeActions = new Set(['archive', 'close', 'closed', 'mark-closed']);
 const DEFAULT_TASK_PAGE_SIZE = 50;
 const ACTIVE_TASK_LIST_STATUSES = ['not_started', 'active'] as const;
 const DOCUMENT_TASK_LIST_STATUSES = ['documents'] as const;
-const TASK_TEMPLATE_PRIORITIES = ['critical', 'high', 'normal', 'low'] as const;
-const TASK_TEMPLATE_VISIBILITIES = ['private', 'workspace'] as const;
-
-type TaskTemplatePriority = (typeof TASK_TEMPLATE_PRIORITIES)[number];
-type TaskTemplateVisibility = (typeof TASK_TEMPLATE_VISIBILITIES)[number];
 const REVIEW_TASK_LIST_STATUSES = ['review'] as const;
 const DONE_TASK_LIST_STATUSES = ['review', 'done'] as const;
 const CLOSED_TASK_LIST_STATUSES = ['closed'] as const;
@@ -196,28 +196,6 @@ function parseNonNegativeInteger(value: string | undefined) {
   if (!value) return undefined;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
-
-function parseTaskTemplatePriority(value: string | undefined) {
-  if (!value) return undefined;
-  if (TASK_TEMPLATE_PRIORITIES.includes(value as TaskTemplatePriority)) {
-    return value as TaskTemplatePriority;
-  }
-
-  throw new Error(
-    'Invalid task template priority. Use critical, high, normal, or low.'
-  );
-}
-
-function parseTaskTemplateVisibility(value: string | undefined) {
-  if (!value) return undefined;
-  if (TASK_TEMPLATE_VISIBILITIES.includes(value as TaskTemplateVisibility)) {
-    return value as TaskTemplateVisibility;
-  }
-
-  throw new Error(
-    'Invalid task template visibility. Use private or workspace.'
-  );
 }
 
 function getTaskPagination(flags: Record<string, FlagValue>) {
@@ -1785,6 +1763,7 @@ export async function runCli(argv = process.argv.slice(2)) {
   if (group === 'feedback')
     return runFeedbackCli({ positionals, flags, json, argv }, getClient);
   if (group === 'links') return runLinksCommand(rawAction, argv, flags);
+  if (group === 'mail') return runMailCli(positionals.slice(1), flags);
   let config = await readCommandConfig(flags);
 
   const sessionAction = group === 'sessions' ? rawAction : action;

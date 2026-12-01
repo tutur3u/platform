@@ -662,6 +662,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/admin/mail"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/admin/meet/event-rooms/[slug]/archive"
     },
     {

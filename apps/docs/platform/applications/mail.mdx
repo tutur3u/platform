@@ -1210,6 +1210,46 @@ deployment precedes the migration.
   literals. Next.js statically parses proxy matcher config during Vercel builds
   and rejects imported constants even when they resolve to strings.
 
+## Managed mailbox operations
+
+`ttr mail admin inspect <address>` reports mailbox status, owner IDs, member
+IDs and roles, employee routing status, configured delivery modes, and up to
+20 recent routing records.
+A delivery record identifies an exact or catch-all delivery. An ingest job
+record shows the transport job's status and can cover multiple recipients.
+Both streams cover the last 30 days. The response includes no message content.
+
+`ttr mail admin grant <address> --member <auth-uuid-or-login-email>` previews
+viewer access. Verify the resolved account ID, then repeat with that UUID and
+`--apply`. Both commands require a verified Tuturuuu staff account with root
+platform-admin permission and the required MFA. The address must match the
+managed `tuturuuu.com` recipient exactly, using the same local-part characters
+as the mailbox address constraint, including underscores. Grants require an
+active mailbox and verified staff account. Mail groups also require the member
+to have an active personal mailbox on the same domain. The command preserves any
+existing role and cannot reactivate an ineligible mailbox. Every grant, with or
+without `--ensure-owner`, refuses employee-managed addresses, mailboxes bound
+to an employee record or a retained adoption, and personal mailboxes that have
+an owner other than their creator. The operator's staff status and ban state are
+verified again once the writer locks are held, before an applied grant writes.
+With `--ensure-owner`, a staff
+admin can provision a missing personal mailbox for the verified account whose
+login exactly matches the recipient, or add its missing owner membership when
+the mailbox records that same creator and no conflicting membership. This
+option refuses shared mailboxes, employee-managed addresses, pending employee
+reservations, and retained employee adoptions. An applied grant and its audit
+event commit together. If a request times out after the commit, repeating the
+grant reports the member as already present. Inspect records a server-side audit
+event. A grant preview leaves membership and the durable audit table untouched.
+The route returns 503 while the database operation is not deployed.
+
+The existing Mail settings **Members** tab lets a mailbox owner or admin grant
+access using the member's active personal mailbox address in the same domain.
+Check existing membership and preserve any role already assigned. Use this
+path only for a delegable mailbox outside the employee lifecycle.
+
+Coverage: `mail-admin.test.ts` and `mail-admin-operations.sql`.
+
 ## CI and deployment
 
 Mail qualification and Cloudflare publication use `mail-cloudflare.yaml` and

@@ -17,12 +17,11 @@ import { calendarActionHelp } from './help-calendar';
 import { relationshipsHelp } from './help-relationships';
 import { taskCollaborationHelp } from './help-task-collaboration';
 import { getGlobalHelp } from './help-global';
+import { mailHelp } from './help-mail';
 import { upgradeHelp } from './help-upgrade';
 import { resourcesHelp } from './resources';
-
 import { adminHelp, isAdminHelp } from './admin-groups';
 import { accountsHelp, isAccountsHelp } from './accounts';
-
 export { getGlobalHelp } from './help-global';
 const helpTopics: Record<string, HelpTopic> = {
   box: boxHelp,
@@ -138,6 +137,7 @@ const helpTopics: Record<string, HelpTopic> = {
     ],
     usage: 'ttr host [current|list|use] [target] [options]',
   },
+  mail: mailHelp,
   labels: {
     commands: [
       'list                         list labels',

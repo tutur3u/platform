@@ -12,6 +12,7 @@ const embeddedPackages = new Set([
 const portableEntries = new Set([
   '@tuturuuu/internal-api/client',
   '@tuturuuu/internal-api/external-projects',
+  '@tuturuuu/internal-api/mail-admin',
   '@tuturuuu/internal-api/people-registry',
   '@tuturuuu/internal-api/product-feedback',
   '@tuturuuu/internal-api/shortener-links',
@@ -39,6 +40,8 @@ const portableFiles = new Set([
   'internal-api/internal-api-error.ts',
   'internal-api/internal-api-url.ts',
   'internal-api/known-app-hosts.ts',
+  'internal-api/mail-admin.ts',
+  'internal-api/mail-paths.ts',
   // The shared API error parser imports these portable refusal validators.
   'internal-api/meet-ai-refusal.ts',
   'internal-api/origin-policy.ts',

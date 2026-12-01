@@ -336,6 +336,11 @@
       "import": "./dist/mail.js",
       "require": "./dist/mail.js"
     },
+    "./mail-admin": {
+      "types": "./dist/mail-admin.d.ts",
+      "import": "./dist/mail-admin.js",
+      "require": "./dist/mail-admin.js"
+    },
     "./meetings": {
       "types": "./dist/meetings.d.ts",
       "import": "./dist/meetings.js",

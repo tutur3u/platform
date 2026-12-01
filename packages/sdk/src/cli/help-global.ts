@@ -20,6 +20,7 @@ export function getGlobalHelp() {
     '  ieeai handbook stats --from <YYYY-MM-DD> --to <YYYY-MM-DD> | --fixture',
     '  whoami',
     '  auth step-up              Refresh MFA in your browser',
+    '  mail admin <inspect|grant>  managed mailbox access and routing',
     '  doctor [--env <env>] [--family all|upskii|infra|db|local] [--json]',
     '  env [current|list|use <prod|staging|sandbox|local>]',
     '  infra <cloudflare|workers|deploys|dns-readonly|runners|hosts|packet>  read-only infra inventory & Exact-ACK packets',

@@ -850,6 +850,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/admin/mail",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/admin/mail/route.ts",
+    "sourceSha256": "e3606afc9f1a52b664286fa25924635d5cc5cb0a83ce943ffc4c13674412e00a",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/admin/meet/event-rooms/{slug}/archive",
     "sideEffects": "unknown",
     "shadow": "never",
