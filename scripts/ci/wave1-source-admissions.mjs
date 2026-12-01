@@ -26,18 +26,33 @@ export const REWISE_QUALIFICATION_SOURCE_VARS = Object.freeze({
   TUTURUUU_NOINDEX: '1',
 });
 
-export const AI_SOURCE_VARS = Object.freeze({
+export const AI_PRODUCTION_VARS = Object.freeze({
   TUTURUUU_NOINDEX: '1',
+  ABUSE_GUARD_FAMILIES: 'proxy',
+  TUTURUUU_SERVICE_NAME: 'tuturuuu-ai',
 });
 
-const ABUSE_GUARD_APPS = new Set(['calendar', 'finance', 'nova', 'rewise']);
+export const AI_QUALIFICATION_SOURCE_VARS = Object.freeze({
+  TUTURUUU_NOINDEX: '1',
+  ABUSE_GUARD_FAMILIES: 'proxy',
+  TUTURUUU_SERVICE_NAME: 'tuturuuu-ai-vite-staging',
+});
+
+const ABUSE_GUARD_APPS = new Set([
+  'ai',
+  'calendar',
+  'finance',
+  'mail',
+  'nova',
+  'rewise',
+]);
 
 export function validateAdmittedSourceServices(app, services) {
   assert.ok(Array.isArray(services));
   if (!services.length) return;
   assert.ok(
     ABUSE_GUARD_APPS.has(app),
-    'Admitted source services are limited to calendar, finance, nova and rewise'
+    'Admitted source services are limited to ai, calendar, finance, mail, nova and rewise'
   );
   assert.deepEqual(services, [ABUSE_GUARD_SERVICE_BINDING]);
 }
@@ -64,8 +79,8 @@ export function assertProductionOnlyVars(app, allowedVars, sourceVars) {
     return;
   }
   if (app === 'ai') {
-    assert.deepEqual(sourceVars, AI_SOURCE_VARS);
-    assert.deepEqual(allowedVars, AI_SOURCE_VARS);
+    assert.deepEqual(sourceVars, AI_QUALIFICATION_SOURCE_VARS);
+    assert.deepEqual(allowedVars, AI_PRODUCTION_VARS);
     return;
   }
   assert.deepEqual(

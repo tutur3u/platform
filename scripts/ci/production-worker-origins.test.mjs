@@ -20,10 +20,6 @@ const transition = new Map([
     '94c271e823f707332215e38e69543e5f5a06fe976a0e737976333661b210d3ef',
   ],
   [
-    'apps/calendar/void.config.ts',
-    'b7c00d7f6e4f7a4c4e3386f1775619d22353262a9a24cc6bd1c1cf1757abeb71',
-  ],
-  [
     'apps/learn/void.config.ts',
     'd48b76991817103b8c5b907f0400e887e2c3d7d373f5cd0e833461c948471056',
   ],

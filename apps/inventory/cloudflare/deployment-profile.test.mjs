@@ -9,6 +9,7 @@ test('staging and production use isolated route-free Worker identities', () => {
     vars: {
       TUTURUUU_NOINDEX: '1',
       ABUSE_GUARD_FAMILIES: 'proxy,ratelimit,integrity',
+      TUTURUUU_SERVICE_NAME: 'tuturuuu-inventory-vite-staging',
     },
   });
   assert.deepEqual(deploymentProfile('production'), {
@@ -16,6 +17,7 @@ test('staging and production use isolated route-free Worker identities', () => {
     vars: {
       TUTURUUU_NOINDEX: '0',
       ABUSE_GUARD_FAMILIES: 'proxy,ratelimit,integrity',
+      TUTURUUU_SERVICE_NAME: 'tuturuuu-inventory',
     },
   });
   assert.throws(() => deploymentProfile('prod'), /Expected/);

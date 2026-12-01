@@ -76,6 +76,18 @@ test('Mail staging seal restores its explicit host without a provider subdomain'
   assert.equal(config.vars.NEXT_PUBLIC_WEB_APP_URL, 'https://web.tutur3u.com');
   assert.equal(config.vars.MAIL_R2_BUCKET_NAME, 'tuturuuu-mail-wave1-staging');
   assert.equal(config.vars.TUTURUUU_NOINDEX, '1');
+  assert.equal(config.vars.ABUSE_GUARD_FAMILIES, 'proxy');
+  assert.equal(
+    config.vars.TUTURUUU_SERVICE_NAME,
+    'tuturuuu-mail-wave1-staging'
+  );
+  assert.deepEqual(config.services, [
+    {
+      binding: 'ABUSE_GUARD',
+      service: 'tuturuuu-abuse-guard',
+      entrypoint: 'AbuseGuardEntrypoint',
+    },
+  ]);
 });
 
 // Wave-1 apps sample every request; other profiled apps keep 0.05.
@@ -128,6 +140,15 @@ test('Mail production seal keeps its production identity and no Access names', (
   const restored = verify(app, 'mail', 'production', sha);
   const config = JSON.parse(readFileSync(restored.config, 'utf8'));
   assert.equal(config.name, 'tuturuuu-mail');
+  assert.equal(config.vars.ABUSE_GUARD_FAMILIES, 'proxy');
+  assert.equal(config.vars.TUTURUUU_SERVICE_NAME, 'tuturuuu-mail');
+  assert.deepEqual(config.services, [
+    {
+      binding: 'ABUSE_GUARD',
+      service: 'tuturuuu-abuse-guard',
+      entrypoint: 'AbuseGuardEntrypoint',
+    },
+  ]);
   assert.equal(config.vars.NEXT_PUBLIC_APP_URL, 'https://mail.tuturuuu.com');
   assert.equal(
     Object.hasOwn(config.vars, 'NEXT_PUBLIC_TUTURUUU_SHARED_COOKIE_DOMAIN'),

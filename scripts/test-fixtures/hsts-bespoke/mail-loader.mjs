@@ -28,6 +28,7 @@ export async function loadMail(result) {
     decideOneOriginRequest: (request) => ({ action: 'serve', request }),
     workerBuildInfo: () => Response.json({ app: 'mail' }),
     proxy: () => {},
+    configureMailAbuseGuard: () => {},
     endpoints: [],
     MAIL_FUNCTION_BASE: '/_server',
     registerMailServerApiPaths: () => {},

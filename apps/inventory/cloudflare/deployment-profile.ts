@@ -4,14 +4,16 @@ export function deploymentProfile(
   if (value !== 'staging' && value !== 'production') {
     throw new Error('Expected inventory native profile staging or production');
   }
+  const name =
+    value === 'production'
+      ? 'tuturuuu-inventory'
+      : 'tuturuuu-inventory-vite-staging';
   return {
-    name:
-      value === 'production'
-        ? 'tuturuuu-inventory'
-        : 'tuturuuu-inventory-vite-staging',
+    name,
     vars: {
       TUTURUUU_NOINDEX: value === 'production' ? '0' : '1',
       ABUSE_GUARD_FAMILIES: 'proxy,ratelimit,integrity',
+      TUTURUUU_SERVICE_NAME: name,
     },
   };
 }

@@ -113,6 +113,7 @@ function fixture(run) {
     compatibility_date: '2026-10-19',
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     workers_dev: false,
+    preview_urls: false,
     services: [
       {
         binding: 'ABUSE_GUARD',
@@ -120,7 +121,10 @@ function fixture(run) {
         entrypoint: 'AbuseGuardEntrypoint',
       },
     ],
-    vars: { ABUSE_GUARD_FAMILIES: 'proxy' },
+    vars: {
+      ABUSE_GUARD_FAMILIES: 'proxy',
+      TUTURUUU_SERVICE_NAME: 'tuturuuu-calendar',
+    },
     assets: {
       binding: 'ASSETS',
       directory: '../client',

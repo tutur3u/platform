@@ -29,6 +29,7 @@ export interface ContactsEnvironment {
   ABUSE_GUARD_TIMEOUT_MS?: string;
   INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
+  TUTURUUU_SERVICE_NAME?: string;
 }
 
 interface WorkerContext {

@@ -30,6 +30,7 @@ export const CALENDAR_ABUSE_GUARD_SERVICES = Object.freeze([
 ]);
 export const CALENDAR_SOURCE_VARS = Object.freeze({
   ABUSE_GUARD_FAMILIES: 'proxy',
+  TUTURUUU_SERVICE_NAME: 'tuturuuu-calendar',
 });
 const EMPTY_RESOURCES = {
   ...Object.fromEntries(
@@ -142,6 +143,7 @@ function validateArtifact(directory, sealedNormalization) {
     'global_fetch_strictly_public',
   ]);
   assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
   assert.equal(config.no_bundle, true, 'emitted Worker must remain prebundled');
   assert.ok(
     isDeepStrictEqual(config.rules, [
@@ -161,6 +163,7 @@ function validateArtifact(directory, sealedNormalization) {
     'compatibility_date',
     'compatibility_flags',
     'workers_dev',
+    'preview_urls',
     'assets',
     'vars',
     'secrets',

@@ -28,6 +28,7 @@ def load():
         "vars": {
             "TUTURUUU_NOINDEX": "0" if PROFILE == "production" else "1",
             "ABUSE_GUARD_FAMILIES": "proxy,ratelimit,integrity",
+            "TUTURUUU_SERVICE_NAME": WORKER,
         },
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],

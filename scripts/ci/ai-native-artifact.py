@@ -25,11 +25,24 @@ def load():
     module.IDENTITY = {
         **module.IDENTITY,
         "name": WORKER,
+        "vars": {
+            "TUTURUUU_NOINDEX": "1",
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": WORKER,
+        },
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public","enable_request_signal"],
         "workers_dev": False, "preview_urls": False,
     }
-    module.NORMALIZED_DEFAULTS = {**module.NORMALIZED_DEFAULTS, "topLevelName": WORKER}
+    module.NORMALIZED_DEFAULTS = {
+        **module.NORMALIZED_DEFAULTS,
+        "topLevelName": WORKER,
+        "services": [{
+            "binding": "ABUSE_GUARD",
+            "service": "tuturuuu-abuse-guard",
+            "entrypoint": "AbuseGuardEntrypoint",
+        }],
+    }
     module.RECEIPT = "ai-native-artifact.json"
     module.PUBLIC_FILES = PUBLIC_FILES
     return module

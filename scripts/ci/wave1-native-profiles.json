@@ -51,7 +51,8 @@
           "MICROSOFT_REDIRECT_URI": "https://calendar.tuturuuu.com/api/v1/calendar/auth/microsoft/callback",
           "TUTURUUU_NOINDEX": "0",
           "TTR_ONE_ORIGIN_CALENDAR": "shadow",
-          "ABUSE_GUARD_FAMILIES": "proxy"
+          "ABUSE_GUARD_FAMILIES": "proxy",
+          "TUTURUUU_SERVICE_NAME": "tuturuuu-calendar"
         },
         "publicInputPins": [],
         "publicationPolicyKey": "productionPublicationPolicy",
@@ -85,7 +86,10 @@
           "doctorExpectations": {
             "expectRedirect": true
           },
-          "sourceVars": { "ABUSE_GUARD_FAMILIES": "proxy" },
+          "sourceVars": {
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-calendar"
+          },
           "stagingPublicationVars": {
             "NEXT_PUBLIC_TUTURUUU_SHARED_COOKIE_DOMAIN": ".staging.tutur3u.com",
             "NEXT_PUBLIC_APP_URL": "https://{{host}}",
@@ -95,7 +99,8 @@
             "MICROSOFT_REDIRECT_URI": "https://{{host}}/api/v1/calendar/auth/microsoft/callback",
             "TUTURUUU_NOINDEX": "1",
             "TTR_ONE_ORIGIN_CALENDAR": "off",
-            "ABUSE_GUARD_FAMILIES": "proxy"
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-calendar-wave1-staging"
           },
           "admittedSourceServices": [
             {
@@ -164,6 +169,8 @@
           "MAIL_CLOUDFLARE_INGEST_SECRET"
         ],
         "allowedVars": {
+          "ABUSE_GUARD_FAMILIES": "proxy",
+          "TUTURUUU_SERVICE_NAME": "tuturuuu-mail",
           "NEXT_PUBLIC_APP_URL": "https://mail.tuturuuu.com",
           "NEXT_PUBLIC_MAIL_APP_URL": "https://mail.tuturuuu.com",
           "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
@@ -203,11 +210,15 @@
           "productionOnly": false,
           "doctorExpectations": { "expectRedirect": true },
           "sourceVars": {
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-mail",
             "NEXT_PUBLIC_APP_URL": "https://mail.tuturuuu.com",
             "NEXT_PUBLIC_MAIL_APP_URL": "https://mail.tuturuuu.com",
             "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com"
           },
           "stagingPublicationVars": {
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-mail-wave1-staging",
             "NEXT_PUBLIC_TUTURUUU_SHARED_COOKIE_DOMAIN": ".staging.tutur3u.com",
             "NEXT_PUBLIC_APP_URL": "https://{{host}}",
             "NEXT_PUBLIC_MAIL_APP_URL": "https://{{host}}",
@@ -215,7 +226,13 @@
             "MAIL_R2_BUCKET_NAME": "tuturuuu-mail-wave1-staging",
             "TUTURUUU_NOINDEX": "1"
           },
-          "admittedSourceServices": []
+          "admittedSourceServices": [
+            {
+              "binding": "ABUSE_GUARD",
+              "service": "tuturuuu-abuse-guard",
+              "entrypoint": "AbuseGuardEntrypoint"
+            }
+          ]
         }
       }
     },
@@ -310,7 +327,8 @@
         "NEXT_PUBLIC_APP_URL": "https://finance.tuturuuu.com",
         "FINANCE_APP_URL": "https://finance.tuturuuu.com",
         "NEXT_PUBLIC_SUPABASE_URL": "https://nzamlzqfdwaaxdefwraj.supabase.co",
-        "ABUSE_GUARD_FAMILIES": ""
+        "ABUSE_GUARD_FAMILIES": "proxy",
+        "TUTURUUU_SERVICE_NAME": "tuturuuu-finance"
       },
       "secrets": [
         "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
@@ -334,7 +352,8 @@
           "NEXT_PUBLIC_APP_URL": "https://finance.tuturuuu.com",
           "FINANCE_APP_URL": "https://finance.tuturuuu.com",
           "NEXT_PUBLIC_SUPABASE_URL": "https://nzamlzqfdwaaxdefwraj.supabase.co",
-          "ABUSE_GUARD_FAMILIES": ""
+          "ABUSE_GUARD_FAMILIES": "proxy",
+          "TUTURUUU_SERVICE_NAME": "tuturuuu-finance"
         },
         "publicInputPins": ["https://nzamlzqfdwaaxdefwraj.supabase.co"],
         "publicationPolicyKey": "productionPublicationPolicy",
@@ -357,7 +376,8 @@
             "NEXT_PUBLIC_APP_URL": "https://finance.tuturuuu.com",
             "FINANCE_APP_URL": "https://finance.tuturuuu.com",
             "NEXT_PUBLIC_SUPABASE_URL": "https://nzamlzqfdwaaxdefwraj.supabase.co",
-            "ABUSE_GUARD_FAMILIES": ""
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-finance"
           },
           "stagingPublicationVars": {},
           "admittedSourceServices": [
@@ -645,7 +665,9 @@
           "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
         ],
         "allowedVars": {
-          "TUTURUUU_NOINDEX": "1"
+          "TUTURUUU_NOINDEX": "1",
+          "ABUSE_GUARD_FAMILIES": "proxy",
+          "TUTURUUU_SERVICE_NAME": "tuturuuu-ai"
         },
         "publicInputPins": [],
         "publicationPolicyKey": "productionPublicationPolicy",
@@ -693,10 +715,18 @@
             "expectRedirect": false
           },
           "sourceVars": {
-            "TUTURUUU_NOINDEX": "1"
+            "TUTURUUU_NOINDEX": "1",
+            "ABUSE_GUARD_FAMILIES": "proxy",
+            "TUTURUUU_SERVICE_NAME": "tuturuuu-ai-vite-staging"
           },
           "stagingPublicationVars": {},
-          "admittedSourceServices": []
+          "admittedSourceServices": [
+            {
+              "binding": "ABUSE_GUARD",
+              "service": "tuturuuu-abuse-guard",
+              "entrypoint": "AbuseGuardEntrypoint"
+            }
+          ]
         }
       }
     },

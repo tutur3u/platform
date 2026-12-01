@@ -24,7 +24,7 @@ import {
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const sha = 'a'.repeat(40);
 const baselineBindings =
-  'ASSETS: Fetcher; ABUSE_GUARD: Service; ABUSE_GUARD_FAMILIES: "proxy";';
+  'ASSETS: Fetcher; ABUSE_GUARD: Service; ABUSE_GUARD_FAMILIES: "proxy"; TUTURUUU_SERVICE_NAME: "tuturuuu-calendar";';
 const original = `/// unchanged declaration\ninterface CloudflareEnv { ${baselineBindings} }\n`;
 const generated = `type Config = import("cf/config").UnwrapConfig<typeof import("../../cloudflare.config").default>;
 type Worker = import("cf/config").UnwrapConfig<Config["worker"]>;
@@ -51,6 +51,7 @@ function fixture(t) {
     compatibility_date: '2026-10-19',
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     workers_dev: false,
+    preview_urls: false,
     services: [
       {
         binding: 'ABUSE_GUARD',
@@ -58,7 +59,10 @@ function fixture(t) {
         entrypoint: 'AbuseGuardEntrypoint',
       },
     ],
-    vars: { ABUSE_GUARD_FAMILIES: 'proxy' },
+    vars: {
+      ABUSE_GUARD_FAMILIES: 'proxy',
+      TUTURUUU_SERVICE_NAME: 'tuturuuu-calendar',
+    },
     no_bundle: true,
     rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }],
     assets: {
@@ -109,6 +113,10 @@ function fixture(t) {
         /"ABUSE_GUARD": bindings\.worker\(\{\s*worker: "tuturuuu-abuse-guard",\s*exportName: "AbuseGuardEntrypoint"\s*\}\)/
       );
       assert.match(input, /ABUSE_GUARD_FAMILIES: bindings\.text\("proxy"\)/);
+      assert.match(
+        input,
+        /TUTURUUU_SERVICE_NAME: bindings\.text\("tuturuuu-calendar"\)/
+      );
       const destination = join(options.cwd, '.cloudflare/types/index.d.ts');
       mkdirSync(dirname(destination), { recursive: true });
       writeFileSync(destination, generated);
@@ -160,6 +168,7 @@ test('cf inferred bindings and reference agree; only the standalone declaration 
   assert.match(declaration, /import\("\.\/dist\/server\/worker\.js"\)/);
   assert.match(declaration, /ABUSE_GUARD: Service;/);
   assert.match(declaration, /ABUSE_GUARD_FAMILIES: "proxy";/);
+  assert.match(declaration, /TUTURUUU_SERVICE_NAME: "tuturuuu-calendar";/);
   assert.doesNotMatch(
     declaration,
     /cf\/config|\.cloudflare|UnwrapConfig|calendar-types-/

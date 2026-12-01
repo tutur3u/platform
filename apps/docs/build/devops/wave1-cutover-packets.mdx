@@ -120,7 +120,7 @@ unauthenticated workspace route. Meet and Roadmap use their own workflows and ar
 | Worker | `tuturuuu-calendar` |
 | Canonical host | `calendar.tuturuuu.com` |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, `CRON_SECRET`; optional `TUTURUUU_APP_COORDINATION_SECRET` |
-| Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`); no database, KV, R2 or queue. Var `ABUSE_GUARD_FAMILIES=proxy`; Web sets `ABUSE_GUARD_KEY_PEPPER`, which is not deploy-required (without it `proxy` is `off` and fails open) |
+| Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`); no database, KV, R2 or queue. Vars `ABUSE_GUARD_FAMILIES=proxy` and `TUTURUUU_SERVICE_NAME=tuturuuu-calendar`; `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Publication | Admitted in `tuturuuu.ci.ts`; its `productionServingTopology` record admits exactly `calendar.tuturuuu.com`. Its first staged release runs by dispatching `wave1-native-production.yaml` with `app=calendar` from `production` (environment `wave1-calendar-production`); its `productionPublicationExemptions` record holds planner publication until that release is smoked and serving. See [Wave-1 production publication](/build/devops/wave1-production-publication) |
 | Rollback | Previous `tuturuuu-calendar` version verified on the canonical host |
 
@@ -141,6 +141,7 @@ subdomain.
 | Worker | `tuturuuu-mail` |
 | Canonical host | `mail.tuturuuu.com` |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `MAIL_CONNECTED_ACCOUNTS_KEY`, `MAIL_R2_ACCOUNT_ID`, `MAIL_R2_ACCESS_KEY_ID`, `MAIL_R2_SECRET_ACCESS_KEY`, `MAIL_CLOUDFLARE_ACCOUNT_ID`, `MAIL_CLOUDFLARE_API_TOKEN`, `MAIL_CLOUDFLARE_INGEST_SECRET` |
+| Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`). Vars `ABUSE_GUARD_FAMILIES=proxy` and `TUTURUUU_SERVICE_NAME=tuturuuu-mail`; `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Resources | Existing R2 bucket `tuturuuu-mail` (retained); the email-routing Worker (`wrangler.email-routing.jsonc`) is a separate deployment and is not touched by this cutover |
 | Publication | Admitted in `tuturuuu.ci.ts`; the production planner publishes it through `mail-cloudflare.yaml` and `wave1-native-production.yaml` (environment `wave1-mail-production`); the Worker must stay route-free. Recovery: dispatch `wave1-native-production.yaml` with `app=mail` from `production` |
 | Rollback | Previous `tuturuuu-mail` version verified on the canonical host |
@@ -176,8 +177,8 @@ configured separately by the release operator.
 | Canonical host | `finance.tuturuuu.com` |
 | Admitted apex mount | `https://tuturuuu.com/finance`; the production Worker rejects other apex paths and hosts |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`; the Worker refuses to start without the last two |
-| Vars | The production entry of `apps/finance/cloudflare/native-profiles.json`: `INTERNAL_WEB_API_ORIGIN`, `NEXT_PUBLIC_WEB_APP_URL`, `NEXT_PUBLIC_APP_URL`, `FINANCE_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL` and an empty `ABUSE_GUARD_FAMILIES`. The Supabase URL is a var, so it is not a Worker secret |
-| Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`). The production proxy family stays unassigned until the separate pepper rollout and family activation |
+| Vars | The production entry of `apps/finance/cloudflare/native-profiles.json`: `INTERNAL_WEB_API_ORIGIN`, `NEXT_PUBLIC_WEB_APP_URL`, `NEXT_PUBLIC_APP_URL`, `FINANCE_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `ABUSE_GUARD_FAMILIES=proxy`, and `TUTURUUU_SERVICE_NAME=tuturuuu-finance`. The Supabase URL is a var, so it is not a Worker secret |
+| Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`). `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Compatibility | `2026-10-12`, `nodejs_compat` and `global_fetch_strictly_public`, from `apps/finance/void.config.ts` |
 | Publication | Admitted in `tuturuuu.ci.ts`; dispatch `wave1-native-production.yaml` with `app=finance` from `production` (environment `wave1-finance-production`) |
 | Anonymous `/` | 307 to `https://tuturuuu.com/login`; the pre-seal doctor runs with `--expect-redirect` |

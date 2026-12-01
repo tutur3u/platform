@@ -8,14 +8,24 @@ import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { proxy, config as proxyConfig } from '../src/proxy';
+import { configureAiAbuseGuard } from '../src/runtime/abuse-guard';
 import { centralFirst } from '../src/start-bridge/central-first';
 import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
 import appConfig from '../start-bridge.config';
 
 export interface AiEnvironment {
   ASSETS: AssetsBinding;
+  // Emitted binding types describe the guard service by its fetch surface;
+  // configureAiAbuseGuard calls it through its RPC API.
+  ABUSE_GUARD?:
+    | import('@tuturuuu/utils/abuse-guard/client').AbuseGuardBinding
+    | { fetch(...args: never[]): Promise<unknown>; run?: never };
+  ABUSE_GUARD_KEY_PEPPER?: string;
+  ABUSE_GUARD_FAMILIES?: string;
+  ABUSE_GUARD_TIMEOUT_MS?: string;
   INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
+  TUTURUUU_SERVICE_NAME?: string;
 }
 
 interface WorkerContext {
@@ -60,6 +70,7 @@ const handler = (
 export default {
   fetch: withHstsResponsePolicy(
     async (request: Request, env: AiEnvironment, ctx: WorkerContext) => {
+      configureAiAbuseGuard(env);
       const response = await (await handler)(request, env, ctx);
       return appConfig.wrapResponse
         ? appConfig.wrapResponse(response, { request, env, mounts })

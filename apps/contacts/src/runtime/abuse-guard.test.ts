@@ -70,5 +70,6 @@ describe('Contacts production config', () => {
   it('binds the guard and assigns only the proxy family', async () => {
     const profile = await import('../../cloudflare/production-profile.json');
     expect(profile.ABUSE_GUARD_FAMILIES).toBe('proxy');
+    expect(profile.TUTURUUU_SERVICE_NAME).toBe('tuturuuu-contacts');
   });
 });

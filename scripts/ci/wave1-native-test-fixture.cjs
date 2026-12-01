@@ -8,7 +8,8 @@ const financeVars = {
   NEXT_PUBLIC_APP_URL: 'https://finance.tuturuuu.com',
   FINANCE_APP_URL: 'https://finance.tuturuuu.com',
   NEXT_PUBLIC_SUPABASE_URL: 'https://nzamlzqfdwaaxdefwraj.supabase.co',
-  ABUSE_GUARD_FAMILIES: '',
+  ABUSE_GUARD_FAMILIES: 'proxy',
+  TUTURUUU_SERVICE_NAME: 'tuturuuu-finance',
 };
 // Drive's emitted production config (apps/drive/cloudflare/production-profile.json).
 const driveVars = JSON.parse(
@@ -69,6 +70,8 @@ function fixture(t, app = 'mail') {
             ? { TUTURUUU_NOINDEX: '1' }
             : app === 'mail'
               ? {
+                  ABUSE_GUARD_FAMILIES: 'proxy',
+                  TUTURUUU_SERVICE_NAME: 'tuturuuu-mail',
                   NEXT_PUBLIC_APP_URL: 'https://mail.tuturuuu.com',
                   NEXT_PUBLIC_MAIL_APP_URL: 'https://mail.tuturuuu.com',
                   NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
@@ -78,9 +81,12 @@ function fixture(t, app = 'mail') {
                 : app === 'drive'
                   ? driveVars
                   : app === 'calendar'
-                    ? { ABUSE_GUARD_FAMILIES: 'proxy' }
+                    ? {
+                        ABUSE_GUARD_FAMILIES: 'proxy',
+                        TUTURUUU_SERVICE_NAME: 'tuturuuu-calendar',
+                      }
                     : {},
-      ...(app === 'calendar' || app === 'finance'
+      ...(app === 'calendar' || app === 'finance' || app === 'mail'
         ? {
             services: [
               {

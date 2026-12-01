@@ -6,6 +6,7 @@ const bindings = {
   ASSETS: 'Fetcher',
   ABUSE_GUARD: 'Service',
   ABUSE_GUARD_FAMILIES: '"proxy"',
+  TUTURUUU_SERVICE_NAME: '"tuturuuu-calendar"',
 };
 
 export function standaloneDeclaration(output, main) {

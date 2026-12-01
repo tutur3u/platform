@@ -20,7 +20,20 @@ export default defineConfig({
     ],
     workers_dev: false,
     preview_urls: false,
-    vars: { TUTURUUU_NOINDEX: '1' },
+    // Proxy abuse-guard state over RPC (SR-951). Without ABUSE_GUARD_KEY_PEPPER
+    // the assigned proxy family reports `off` and the proxy fails open.
+    services: [
+      {
+        binding: 'ABUSE_GUARD',
+        service: 'tuturuuu-abuse-guard',
+        entrypoint: 'AbuseGuardEntrypoint',
+      },
+    ],
+    vars: {
+      TUTURUUU_NOINDEX: '1',
+      ABUSE_GUARD_FAMILIES: 'proxy',
+      TUTURUUU_SERVICE_NAME: profile.workerName,
+    },
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

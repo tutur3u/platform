@@ -162,7 +162,8 @@ export default defineConfig({ worker: {
       worker: ${JSON.stringify(guard.service)},
       exportName: ${JSON.stringify(guard.entrypoint)}
     }),
-    ABUSE_GUARD_FAMILIES: bindings.text(${JSON.stringify(config.vars.ABUSE_GUARD_FAMILIES)})
+    ABUSE_GUARD_FAMILIES: bindings.text(${JSON.stringify(config.vars.ABUSE_GUARD_FAMILIES)}),
+    TUTURUUU_SERVICE_NAME: bindings.text(${JSON.stringify(config.vars.TUTURUUU_SERVICE_NAME)})
   }
 } });\n`
     );

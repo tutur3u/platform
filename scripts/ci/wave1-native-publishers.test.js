@@ -28,7 +28,7 @@ for (const app of ['calendar', 'mail', 'apps']) {
       assert.deepEqual(emitted.routes, []);
       assert.ok(receipt.files['server/index.js']);
       assert.deepEqual(emitted.secrets.required, p.secrets);
-      if (app === 'calendar')
+      if (app === 'calendar' || app === 'mail')
         assert.deepEqual(emitted.services, [
           {
             binding: 'ABUSE_GUARD',
@@ -124,7 +124,9 @@ for (const resource of [
     fs.writeFileSync(config, JSON.stringify(base));
     assert.throws(
       () => prepare(dir, 'mail', 'staging', 'owner-example', sha),
-      /Unadmitted source resource/
+      resource === 'services'
+        ? /Unexpected source service bindings/
+        : /Unadmitted source resource/
     );
   });
 }

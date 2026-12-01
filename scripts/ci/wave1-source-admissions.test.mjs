@@ -118,11 +118,28 @@ test('calendar admits exactly the shared abuse guard', () => {
   ]);
   assert.equal(recipe.cf.sourceVars.ABUSE_GUARD_FAMILIES, 'proxy');
   assert.equal(recipe.allowedVars.ABUSE_GUARD_FAMILIES, 'proxy');
+  assert.equal(recipe.allowedVars.TUTURUUU_SERVICE_NAME, 'tuturuuu-calendar');
   assertSourceResources({ services: [ABUSE_GUARD_SERVICE_BINDING] }, recipe);
 });
 
-test('abuse-guard admissions stay limited to calendar, finance, nova and rewise', () => {
+test('mail and ai admit the shared abuse guard with proxy family and service name', () => {
+  for (const [app, expectedService] of [
+    ['mail', 'tuturuuu-mail'],
+    ['ai', 'tuturuuu-ai'],
+  ]) {
+    const recipe = policy.apps[app].releaseRecipe;
+    assert.deepEqual(recipe.cf.admittedSourceServices, [
+      ABUSE_GUARD_SERVICE_BINDING,
+    ]);
+    assert.equal(recipe.cf.sourceVars.ABUSE_GUARD_FAMILIES, 'proxy');
+    assert.equal(recipe.allowedVars.ABUSE_GUARD_FAMILIES, 'proxy');
+    assert.equal(recipe.allowedVars.TUTURUUU_SERVICE_NAME, expectedService);
+    assertSourceResources({ services: [ABUSE_GUARD_SERVICE_BINDING] }, recipe);
+  }
+});
+
+test('abuse-guard admissions stay limited to ai, calendar, finance, mail, nova and rewise', () => {
   assert.throws(() =>
-    validateAdmittedSourceServices('ai', [ABUSE_GUARD_SERVICE_BINDING])
+    validateAdmittedSourceServices('tools', [ABUSE_GUARD_SERVICE_BINDING])
   );
 });

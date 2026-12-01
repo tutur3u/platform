@@ -23,6 +23,7 @@ export interface InventoryEnvironment extends RuntimeEnvironment {
   ASSETS: AssetsBinding;
   INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
+  TUTURUUU_SERVICE_NAME?: string;
 }
 
 interface WorkerContext {

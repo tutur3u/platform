@@ -20,6 +20,7 @@ export default defineConfig({
       html_handling: 'none',
     },
     workers_dev: false,
+    preview_urls: false,
     // Proxy abuse-guard state over RPC (SR-951). Without ABUSE_GUARD_KEY_PEPPER
     // the assigned proxy family reports `off` and the proxy fails open.
     services: [
@@ -29,6 +30,9 @@ export default defineConfig({
         entrypoint: 'AbuseGuardEntrypoint',
       },
     ],
-    vars: { ABUSE_GUARD_FAMILIES: 'proxy' },
+    vars: {
+      ABUSE_GUARD_FAMILIES: 'proxy',
+      TUTURUUU_SERVICE_NAME: 'tuturuuu-calendar',
+    },
   },
 });

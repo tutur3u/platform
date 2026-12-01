@@ -22,6 +22,7 @@ import {
 import { signedInLoaderTiming } from '@tuturuuu/utils/signed-in-loader-timing';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
 import { proxy } from '../proxy';
+import { configureMailAbuseGuard } from './abuse-guard';
 import { endpoints } from './api-registry.bridge.gen';
 import { isMailStagingArtifact } from './deployment-profile';
 import { MAIL_FUNCTION_BASE } from './mail-api-policy';
@@ -89,6 +90,8 @@ export async function handleMailRequest(
   env: MailRuntimeEnv,
   ctx: MailExecutionContext
 ) {
+  // Install the RPC guard binding before the proxy reads any guard family.
+  configureMailAbuseGuard(env);
   const finish = (response: Response) =>
     applyMailDocumentHeaders(
       incoming,

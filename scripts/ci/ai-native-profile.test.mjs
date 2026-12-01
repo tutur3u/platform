@@ -17,24 +17,40 @@ test('AI profiles default to isolated staging and select production explicitly',
 
 test('artifact identity follows the selected build profile and rejects typos', () => {
   for (const profile of ['staging', 'production']) {
-    const output = execFileSync(
-      'python3',
-      [
-        '-c',
-        `
-import importlib.util
+    const output = JSON.parse(
+      execFileSync(
+        'python3',
+        [
+          '-c',
+          `
+import importlib.util, json
 s = importlib.util.spec_from_file_location('ai', 'scripts/ci/ai-native-artifact.py')
 m = importlib.util.module_from_spec(s)
 s.loader.exec_module(m)
-print(m.load().IDENTITY['name'])
+loaded = m.load()
+print(json.dumps({'identity': loaded.IDENTITY, 'defaults': loaded.NORMALIZED_DEFAULTS}))
 `,
-      ],
-      {
-        env: { ...process.env, VITE_AI_NATIVE_PROFILE: profile },
-        encoding: 'utf8',
-      }
+        ],
+        {
+          env: { ...process.env, VITE_AI_NATIVE_PROFILE: profile },
+          encoding: 'utf8',
+        }
+      )
     );
-    assert.equal(output.trim(), resolveAiNativeProfile(profile).workerName);
+    const expectedWorker = resolveAiNativeProfile(profile).workerName;
+    assert.equal(output.identity.name, expectedWorker);
+    assert.deepEqual(output.identity.vars, {
+      TUTURUUU_NOINDEX: '1',
+      ABUSE_GUARD_FAMILIES: 'proxy',
+      TUTURUUU_SERVICE_NAME: expectedWorker,
+    });
+    assert.deepEqual(output.defaults.services, [
+      {
+        binding: 'ABUSE_GUARD',
+        service: 'tuturuuu-abuse-guard',
+        entrypoint: 'AbuseGuardEntrypoint',
+      },
+    ]);
   }
 });
 
