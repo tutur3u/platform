@@ -72,8 +72,8 @@ the exact-artifact gate. Do not provision Void DB/auth/storage or fork the SDK.
 
 ## Shared tooling and qualification
 
-Root Vitest, coverage and the Vitest override are pinned to 5.0.5. Apps pins
-Vite+ and its Vite alias to 1.3.0. Other Vite+ consumers require their own
+Root Vitest, coverage and the Vitest override are pinned to 5.1.2. Apps pins
+Vite+ and its Vite alias to 1.5.1. Other Vite+ consumers require their own
 applicable checks; the Apps result does not qualify every consumer.
 The owning CI integrates app-local tests, emitted Worker acceptance and browser
 navigation for original and restored artifacts. Preserve exact-commit build,

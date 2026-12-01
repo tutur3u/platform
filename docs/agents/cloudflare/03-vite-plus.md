@@ -1,7 +1,7 @@
-# Vite+ 1.3.0
+# Vite+ 1.5.1
 
-Migrated app manifests use `vite-plus` 1.3.0 and alias `vite` to
-`npm:@voidzero-dev/vite-plus-core@1.3.0`.
+Migrated app manifests use `vite-plus` 1.5.1 and alias `vite` to
+`npm:@voidzero-dev/vite-plus-core@1.5.1`.
 The workspace lock determines the actual dependency graph.
 
 ## App configuration

@@ -16,7 +16,7 @@ Upstream links marked `latest` can change independently of these pins.
 | --- | --- | --- |
 | TanStack Start | 1.169.3 | [Server functions and request boundaries](01-tanstack-start.md) |
 | TanStack Router | 1.170.45 | [Routes, search, and navigation](02-tanstack-router.md) |
-| Vite+ | 1.3.0 | [Build configuration](03-vite-plus.md) |
+| Vite+ | 1.5.1 | [Build configuration](03-vite-plus.md) |
 | Void | 1.1.12 | [Worker configuration](04-void.md) |
 | Next.js | 16.4.2 | [Migration map](05-nextjs.md) |
 | React | 19.2.9 | [Rendering and state](06-react.md) |
