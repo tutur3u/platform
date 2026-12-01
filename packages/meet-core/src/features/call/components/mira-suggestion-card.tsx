@@ -59,7 +59,7 @@ export function MiraSuggestionCard({
       className="pointer-events-auto mx-auto w-full max-w-lg rounded-2xl border bg-card p-3 text-card-foreground shadow-md"
     >
       <div className="flex items-start gap-2">
-        <Badge variant="secondary" className="shrink-0 gap-1">
+        <Badge variant="secondary" className="shrink-0">
           <Sparkles aria-hidden className="size-3" />
           {t('badge')}
         </Badge>
@@ -85,7 +85,7 @@ export function MiraSuggestionCard({
             key={action.id}
             size="sm"
             variant={index === 0 ? 'default' : 'outline'}
-            className="rounded-full"
+            shape="pill"
             onClick={() => onAction(action.target, action.prompt)}
           >
             {t(`actions.${action.id}`, { term })}

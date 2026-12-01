@@ -25,9 +25,15 @@ const badgeVariants = cva(
         error:
           'border-dynamic-red/20 bg-dynamic-red/10 text-dynamic-red hover:bg-dynamic-red/20',
       },
+      size: {
+        default: '',
+        // A tag set inline beside a name or timestamp.
+        sm: 'h-5 px-1.5 text-[11px]',
+      },
     },
     defaultVariants: {
       variant: 'default',
+      size: 'default',
     },
   }
 );
@@ -35,6 +41,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant,
+  size,
   asChild = false,
   ...props
 }: React.ComponentProps<'span'> &
@@ -45,7 +52,7 @@ function Badge({
     <Comp
       data-slot="badge"
       className={cn(
-        badgeVariants({ variant }),
+        badgeVariants({ variant, size }),
         // Unset (classic), the radius falls back to rounded-md; Sorbet sets it.
         'rounded-[var(--badge-radius,calc(var(--radius)_-_2px))]',
         className

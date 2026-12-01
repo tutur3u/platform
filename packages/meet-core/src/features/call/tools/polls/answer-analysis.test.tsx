@@ -121,6 +121,27 @@ it('shows the report with anonymous highlights and a host reveal', () => {
   });
 });
 
+it('draws the verdict bar and group bars with design-system tones', () => {
+  renderIt({ poll: poll(5, { analysis: analysis as never }) });
+  const bar = screen.getByRole('img', { name: /Correct 3/ });
+  const rects = [...bar.querySelectorAll('rect')];
+  expect(
+    rects.map((r) => [
+      r.getAttribute('class'),
+      r.getAttribute('x'),
+      r.getAttribute('width'),
+    ])
+  ).toEqual([
+    ['fill-dynamic-green', '0', '3'],
+    ['fill-dynamic-red', '3', '2'],
+  ]);
+  expect(bar.querySelector('[style]')).toBeNull();
+  const wall = screen.getByRole('progressbar', { name: 'Cell wall' });
+  expect(
+    wall.querySelector('[data-slot="progress-indicator"]')?.className
+  ).toContain('bg-dynamic-green');
+});
+
 it('shows nothing to participants until a host shares it', () => {
   renderIt({ poll: poll(5), canManage: false });
   expect(screen.queryByTestId('meet-quiz-analysis')).toBeNull();

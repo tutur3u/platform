@@ -19,6 +19,8 @@ const buttonVariants = cva(
         secondary:
           'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
+        muted:
+          'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -26,6 +28,10 @@ const buttonVariants = cva(
         xs: 'h-8 rounded-md has-[>svg]:px-2',
         sm: 'h-8 rounded-md px-3 has-[>svg]:px-2.5',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
+        // A full-width call to action on focused auth and handoff screens.
+        cta: 'h-12 rounded-md px-6 font-bold has-[>svg]:px-4',
+        // An inline disclosure inside dense text, such as a folded chat answer.
+        compact: 'h-7 gap-1 rounded-md px-2 text-xs has-[>svg]:px-2.5',
         icon: 'size-9',
       },
     },

@@ -9,6 +9,9 @@ const INDICATOR_TONES = {
   warning: 'bg-dynamic-orange',
   critical: 'bg-dynamic-red',
   muted: 'bg-muted-foreground',
+  success: 'bg-dynamic-green',
+  caution: 'bg-dynamic-yellow',
+  neutral: 'bg-dynamic-gray',
 } as const;
 
 function Progress({

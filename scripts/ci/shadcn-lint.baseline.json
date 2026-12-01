@@ -3,7 +3,7 @@
     "shadcn/no-arbitrary-values": 3058,
     "shadcn/no-inline-styles": 2424,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18299,
+    "shadcn/no-restyle": 18298,
     "shadcn/no-unknown-classes": 1278,
     "shadcn/require-static-classes": 414
   },
@@ -3953,8 +3953,7 @@
       "shadcn/no-restyle": 2
     },
     "apps/web/src/app/[locale]/(auth)/login/invalid-return-url-warning.tsx": {
-      "shadcn/no-arbitrary-values": 1,
-      "shadcn/no-restyle": 1
+      "shadcn/no-arbitrary-values": 1
     },
     "apps/web/src/app/[locale]/(auth)/login/login-brand.tsx": {
       "shadcn/no-arbitrary-values": 7,

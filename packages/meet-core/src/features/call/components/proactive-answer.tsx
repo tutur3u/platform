@@ -12,7 +12,7 @@ import { proactiveAnswerState } from '../lib/proactive-mira';
 export function ProactiveAnswerTag() {
   const t = useTranslations('meet.call.miraSuggest');
   return (
-    <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
+    <Badge variant="secondary" size="sm">
       {t('ai_answer')}
     </Badge>
   );
@@ -49,10 +49,10 @@ export function ProactiveAnswer({
       data-corrected={state.correctedBy ? 'true' : 'false'}
     >
       <Button
-        variant="ghost"
-        size="sm"
+        variant="muted"
+        size="compact"
         aria-expanded={open}
-        className="-ml-2 h-7 gap-1 px-2 text-muted-foreground text-xs"
+        className="-ml-2"
         onClick={() => setOpen(!open)}
       >
         {state.correctedBy

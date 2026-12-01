@@ -16,6 +16,18 @@ export const VERDICT_TONE: Record<Verdict, string> = {
   incorrect: 'bg-dynamic-red',
   other: 'bg-dynamic-gray',
 };
+const VERDICT_FILL: Record<Verdict, string> = {
+  correct: 'fill-dynamic-green',
+  partial: 'fill-dynamic-yellow',
+  incorrect: 'fill-dynamic-red',
+  other: 'fill-dynamic-gray',
+};
+const VERDICT_PROGRESS_TONE = {
+  correct: 'success',
+  partial: 'caution',
+  incorrect: 'critical',
+  other: 'neutral',
+} as const satisfies Record<Verdict, string>;
 const VERDICTS: Verdict[] = ['correct', 'partial', 'incorrect', 'other'];
 
 function List({ title, items }: { title: string; items: string[] }) {
@@ -67,6 +79,14 @@ export function AnswerAnalysisReport({
       .reduce((sum, cluster) => sum + cluster.responseIds.length, 0),
   }));
   const grouped = Math.max(1, ...[byVerdict.reduce((s, v) => s + v.count, 0)]);
+  const verdictSegments = byVerdict.reduce<
+    { verdict: Verdict; x: number; width: number }[]
+  >((segments, { verdict, count: n }) => {
+    const last = segments.at(-1);
+    if (n)
+      segments.push({ verdict, x: last ? last.x + last.width : 0, width: n });
+    return segments;
+  }, []);
   return (
     <div className="flex flex-col gap-4 text-sm">
       <p className="wrap-break-word">{data.summary}</p>
@@ -78,15 +98,22 @@ export function AnswerAnalysisReport({
             .join(', ')}
           className="flex h-3 overflow-hidden rounded-full bg-muted"
         >
-          {byVerdict.map(({ verdict, count: n }) =>
-            n ? (
-              <span
+          <svg
+            aria-hidden
+            className="block size-full"
+            viewBox={`0 0 ${grouped} 1`}
+            preserveAspectRatio="none"
+          >
+            {verdictSegments.map(({ verdict, x, width }) => (
+              <rect
                 key={verdict}
-                className={VERDICT_TONE[verdict]}
-                style={{ width: `${(n / grouped) * 100}%` }}
+                className={VERDICT_FILL[verdict]}
+                x={x}
+                width={width}
+                height={1}
               />
-            ) : null
-          )}
+            ))}
+          </svg>
         </div>
         <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
           {byVerdict.map(({ verdict, count: n }) => (
@@ -120,8 +147,7 @@ export function AnswerAnalysisReport({
               <Progress
                 aria-label={cluster.label}
                 value={(cluster.responseIds.length / top) * 100}
-                // oxlint-disable-next-line shadcn/no-restyle -- verdict colour carries meaning
-                indicatorClassName={VERDICT_TONE[cluster.verdict]}
+                indicatorTone={VERDICT_PROGRESS_TONE[cluster.verdict]}
               />
               <p className="wrap-break-word text-muted-foreground text-xs">
                 {cluster.description}
@@ -180,7 +206,8 @@ export function AnswerAnalysisReport({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-7 rounded-full"
+                    shape="pill"
+                    className="h-7"
                     onClick={() => onReveal(responseId)}
                   >
                     <Eye aria-hidden className="size-3.5" />

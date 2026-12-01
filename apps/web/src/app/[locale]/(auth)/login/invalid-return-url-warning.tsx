@@ -71,7 +71,7 @@ export function InvalidReturnUrlWarning({
       </div>
 
       {fallback ? (
-        <Button asChild className="h-12 w-full font-bold">
+        <Button asChild size="cta" className="w-full">
           <a href={`${fallback.origin}/`} referrerPolicy="no-referrer">
             {t('login.return_to_registered_origin', {
               origin: fallback.origin,
@@ -81,7 +81,8 @@ export function InvalidReturnUrlWarning({
       ) : null}
 
       <Button
-        className="h-12 w-full font-bold"
+        size="cta"
+        className="w-full"
         variant={fallback ? 'outline' : 'default'}
         onClick={linkIsInvalid ? onClear : () => window.location.reload()}
         type="button"
