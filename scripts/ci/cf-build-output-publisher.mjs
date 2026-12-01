@@ -92,18 +92,18 @@ function matchesModuleGlob(rel, globs) {
 /** Maps Wrangler observability fields to cf Build Output worker schema casing. */
 export function buildOutputObservability(observability) {
   if (observability === undefined) return undefined;
-  const output = { ...observability };
-  if (Object.hasOwn(observability, 'head_sampling_rate')) {
-    output.headSamplingRate = observability.head_sampling_rate;
-    delete output.head_sampling_rate;
-  }
-  if (observability.logs && typeof observability.logs === 'object') {
-    const logs = { ...observability.logs };
-    if (Object.hasOwn(observability.logs, 'head_sampling_rate')) {
-      logs.headSamplingRate = observability.logs.head_sampling_rate;
-      delete logs.head_sampling_rate;
-    }
-    output.logs = logs;
+  const rename = (src, m) =>
+    Object.fromEntries(
+      Object.entries(src).map(([k, v]) => [Object.hasOwn(m, k) ? m[k] : k, v])
+    );
+  const output = rename(observability, {
+    head_sampling_rate: 'headSamplingRate',
+  });
+  if (output.logs && typeof output.logs === 'object') {
+    output.logs = rename(output.logs, {
+      head_sampling_rate: 'headSamplingRate',
+      invocation_logs: 'invocationLogs',
+    });
   }
   return output;
 }

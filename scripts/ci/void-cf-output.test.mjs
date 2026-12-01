@@ -45,7 +45,11 @@ const meetLike = () => ({
   images: { binding: 'IMAGES' },
   durable_objects: { bindings: [{ name: 'LIVE', class_name: 'LiveObject' }] },
   migrations: [{ tag: 'live-v1', new_sqlite_classes: ['LiveObject'] }],
-  observability: { enabled: true, head_sampling_rate: 0.05 },
+  observability: {
+    enabled: true,
+    head_sampling_rate: 0.05,
+    logs: { enabled: true, invocation_logs: false },
+  },
   kv_namespaces: [],
   queues: { producers: [], consumers: [] },
 });
@@ -80,7 +84,11 @@ test('maps every serving binding into its Workers API wire shape', () => {
   });
   assert.deepEqual(config.placement, { region: 'aws:ap-southeast-1' });
   assert.equal(config.assets.runWorkerFirst, true);
-  assert.equal(config.observability.headSamplingRate, 0.05);
+  assert.deepEqual(config.observability, {
+    enabled: true,
+    headSamplingRate: 0.05,
+    logs: { enabled: true, invocationLogs: false },
+  });
   // Never adopt the one-way `exports` lifecycle or send migrations.
   assert.equal(config.exports, undefined);
   assert.equal(config.unsafe, undefined);
@@ -253,6 +261,11 @@ test('emits schema-valid Build Output with a byte-addressed receipt', async () =
       vars: { TTR_ONE_ORIGIN_APP: 'off' },
     });
     const base = '.cloudflare/output/v0/workers/default/';
+    assert.deepEqual(result.workerConfig.observability, {
+      enabled: true,
+      headSamplingRate: 0.05,
+      logs: { enabled: true, invocationLogs: false },
+    });
     assert.equal(result.migrationTag, 'live-v1');
     assert.deepEqual(result.varOverrides, ['TTR_ONE_ORIGIN_APP']);
     assert.ok(result.files[`${base}bundle/assets/resvg.wasm`]);

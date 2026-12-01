@@ -78,6 +78,25 @@ test('buildOutputObservability maps Wrangler head sampling fields', () => {
   );
 });
 
+test('buildOutputObservability maps invocation_logs to invocationLogs', () => {
+  assert.deepEqual(
+    buildOutputObservability({
+      enabled: true,
+      head_sampling_rate: 0.05,
+      logs: {
+        enabled: true,
+        head_sampling_rate: 0.01,
+        invocation_logs: false,
+      },
+    }),
+    {
+      enabled: true,
+      headSamplingRate: 0.05,
+      logs: { enabled: true, headSamplingRate: 0.01, invocationLogs: false },
+    }
+  );
+});
+
 test('discoverCfBuildOutputEsmModules emits sealed modules and excludes only listed orphans', () => {
   const bundleRoot = mkdtempSync(join(tmpdir(), 'cf-build-output-vite-graph-'));
   mkdirSync(join(bundleRoot, 'assets'), { recursive: true });
