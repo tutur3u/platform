@@ -1,18 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} = require('node:fs');
-const { tmpdir } = require('node:os');
-const { dirname, join } = require('node:path');
+const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
+const {
+  fixture,
+  plan,
+  planEvents,
+  runPolicy,
+  subprocessTimeout,
+} = require('./production-publication-policy-harness.js');
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 
 const apps = [
@@ -97,139 +95,6 @@ function publicationWrites(jobs) {
   );
 }
 
-function fixture(t, policy) {
-  const root = mkdtempSync(join(tmpdir(), 'publication-policy-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const file of [
-    'scripts/safe-fs.js',
-    'tuturuuu.ts',
-    'tuturuuu.ci.ts',
-    'scripts/ci/production-publication-policy.ts',
-    'scripts/ci/wave1-native-publish.mjs',
-    // The real ingress preflight and its imports; never a stub.
-    'scripts/ci/wave1-ingress-preflight.mjs',
-    'scripts/ci/wave1-ingress-topology.mjs',
-    'scripts/ci/wave1-ingress-policies.mjs',
-    'scripts/native-cutover/route-pattern.mjs',
-    'scripts/wave1-staging/readback-probes.mjs',
-    'scripts/ci/wave1-native-emitted-observability.mjs',
-    'scripts/ci/wave1-native-script-settings.mjs',
-    'scripts/ci/wave1-native-upload-error.mjs',
-    'scripts/ci/wave1-native-upload-limits.mjs',
-    'scripts/ci/wave1-native-admission.mjs',
-    'scripts/ci/wave1-native-attempt.mjs',
-    'scripts/ci/wave1-native-profile.mjs',
-    'scripts/ci/release-recipe-config.mjs',
-    'scripts/ci/wave1-source-admissions.mjs',
-    'scripts/ci/wave1-native-profiles.json',
-    'scripts/ci/wave1-native-artifact.mjs',
-    'scripts/ci/wave1-native-source-maps.mjs',
-    'scripts/ci/mail-node-imports.mjs',
-    'scripts/ci/mail-node-scopes.mjs',
-    'scripts/ci/calendar-native-inventory.mjs',
-    'scripts/ci/mobile-build-selection.ts',
-    'scripts/ci/production-test-only-paths.ts',
-    'scripts/ci/tasks-production-inputs.ts',
-    'scripts/ci/mastermind-production-target.ts',
-    'scripts/ci/workspace-dependency-closure.ts',
-    'scripts/ci/resolve-production-targets.ts',
-    'scripts/ci/resolve-changed-files-core.ts',
-    'scripts/ci/github-deployment-markers.ts',
-    'scripts/ci/workflow-config-core.ts',
-  ]) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    copyFileSync(join(repoRoot, file), join(root, file));
-  }
-  // Fixtures assert publication-policy states, so the deny-list entries for
-  // the policy-governed apps are cleared in the fixture copy.
-  const exclusionConfig = join(root, 'tuturuuu.ci.ts');
-  let exclusionSource = readFileSync(exclusionConfig, 'utf8');
-  for (const app of ['meet', 'mail', 'calendar', 'tasks']) {
-    exclusionSource = exclusionSource.replace(
-      new RegExp(`\\n  ${app}:\\s*'[^']*',`),
-      ''
-    );
-  }
-  // Exemption records hold automatic publication; these fixtures assert the
-  // source policy alone, so the copy starts without records.
-  exclusionSource = exclusionSource.replace(
-    /export const productionPublicationExemptions = \{[\s\S]*?\n\} satisfies [^;]+;/,
-    'export const productionPublicationExemptions = {};'
-  );
-  writeFileSync(exclusionConfig, exclusionSource);
-  if (policy !== undefined) {
-    const config = join(root, 'tuturuuu.ci.ts');
-    writeFileSync(
-      config,
-      readFileSync(config, 'utf8').replace(
-        /export const productionPublicationPolicy = [\s\S]*?\} satisfies ProductionPublicationPolicy;\n/,
-        `export const productionPublicationPolicy = ${JSON.stringify(policy)};\n`
-      )
-    );
-  }
-  return root;
-}
-
-function plan(root, workflows, eventName = 'workflow_dispatch') {
-  return JSON.parse(
-    execFileSync(
-      'bun',
-      [
-        '--eval',
-        `
-    import { resolveProductionTargets } from './scripts/ci/resolve-production-targets.ts';
-    const result = await resolveProductionTargets({
-      eventName: ${JSON.stringify(eventName)}, refName: 'production',
-      rootDir: ${JSON.stringify(root)}, workspaceManifests: [],
-      targets: ${JSON.stringify(workflows.map((productionWorkflow) => ({ productionWorkflow })))},
-    });
-    console.log(JSON.stringify(result));
-  `,
-      ],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        timeout: 10000,
-        env: {
-          ...process.env,
-          GITHUB_TOKEN: '',
-          GITHUB_REPOSITORY: '',
-          GITHUB_EVENT_PATH: '',
-        },
-      }
-    )
-  );
-}
-
-function runPolicy(root, workflow, command) {
-  const output = join(root, 'output');
-  const summary = join(root, 'summary');
-  writeFileSync(output, '');
-  writeFileSync(summary, '');
-  const env = {
-    ...process.env,
-    GITHUB_OUTPUT: output,
-    GITHUB_STEP_SUMMARY: summary,
-  };
-  const stdout = command
-    ? execFileSync('bash', ['-eu', '-c', command], {
-        cwd: root,
-        env,
-        encoding: 'utf8',
-        timeout: 60000,
-      })
-    : execFileSync(
-        process.execPath,
-        ['scripts/ci/production-publication-policy.ts', workflow, summary],
-        { cwd: root, env, encoding: 'utf8', timeout: 60000 }
-      );
-  return {
-    stdout,
-    output: readFileSync(output, 'utf8'),
-    summary: readFileSync(summary, 'utf8'),
-  };
-}
-
 const mutations = {
   missing(policy, app) {
     delete policy[app];
@@ -255,8 +120,11 @@ for (const app of apps.filter((name) => name !== 'mind')) {
         `vercel-production-${app}.yaml`,
       ];
       const root = fixture(t, policy);
-      const decisions = plan(root, workflows);
-      assert.deepEqual(plan(root, workflows, 'push'), decisions);
+      const [decisions, pushDecisions] = planEvents(root, workflows, [
+        'workflow_dispatch',
+        'push',
+      ]);
+      assert.deepEqual(pushDecisions, decisions);
       assert.equal(decisions.length, 2);
       for (const [index, workflow] of workflows.entries()) {
         assert.equal(decisions[index].workflowName, workflow);
@@ -351,8 +219,11 @@ test('all per-app Vercel publishers are retired regardless of switchboard or dis
     'vercel-production-future-app.yaml',
     'vercel-production-meet.yml',
   ];
-  for (const event of ['push', 'workflow_dispatch']) {
-    for (const decision of plan(root, workflows, event)) {
+  for (const decisions of planEvents(root, workflows, [
+    'push',
+    'workflow_dispatch',
+  ])) {
+    for (const decision of decisions) {
       assert.equal(decision.held, true);
       assert.equal(decision.shouldRun, false);
       assert.match(decision.reason, /publisher retired/);
@@ -364,19 +235,22 @@ test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) 
   const root = fixture(t);
   for (const workflow of ['calendar-cloudflare.yaml', 'meet-cloudflare.yaml'])
     assert.equal(runPolicy(root, workflow).output, 'allowed=true\n');
-  for (const event of ['push', 'workflow_dispatch']) {
-    const [native, legacy] = plan(
-      root,
-      ['calendar-cloudflare.yaml', 'vercel-production-calendar.yaml'],
-      event
-    );
+  const [pushDecisions, dispatchDecisions] = planEvents(
+    root,
+    [
+      'calendar-cloudflare.yaml',
+      'vercel-production-calendar.yaml',
+      'meet-cloudflare.yaml',
+      'vercel-production-meet.yaml',
+    ],
+    ['push', 'workflow_dispatch']
+  );
+  for (const [event, [native, legacy, meetNative, meetLegacy]] of [
+    ['push', pushDecisions],
+    ['workflow_dispatch', dispatchDecisions],
+  ]) {
     assert.equal(native.shouldRun, true);
     assert.equal(legacy.shouldRun, false);
-    const [meetNative, meetLegacy] = plan(
-      root,
-      ['meet-cloudflare.yaml', 'vercel-production-meet.yaml'],
-      event
-    );
     // Admission opens the native publisher. Without a success marker, a
     // commit-driven push still fails closed; operator dispatch selects it.
     if (event === 'push') {
@@ -517,17 +391,17 @@ for (const { workflow, job } of publishers) {
 
 test('all unrelated real production targets retain planner selection with invalid wave-1 policy', (t) => {
   const output = execFileSync(
-    'bun',
+    process.execPath,
     [
+      '--experimental-strip-types',
+      '--input-type=module',
       '--eval',
-      `
-    import { cloudflareProductionTargets } from './tuturuuu.ts';
-    console.log(JSON.stringify(cloudflareProductionTargets
-      .filter(({app}) => !${JSON.stringify(apps)}.includes(app))
-      .map(({productionWorkflow}) => productionWorkflow)));
-  `,
+      `import { cloudflareProductionTargets } from './tuturuuu.ts';
+console.log(JSON.stringify(cloudflareProductionTargets
+  .filter(({app}) => !${JSON.stringify(apps)}.includes(app))
+  .map(({productionWorkflow}) => productionWorkflow)));`,
     ],
-    { cwd: repoRoot, encoding: 'utf8', timeout: 10000 }
+    { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
   );
   const workflows = JSON.parse(output);
   const original = plan(fixture(t, heldPolicy), workflows);
@@ -584,7 +458,7 @@ for (const app of ['calendar', 'mail', 'apps']) {
               ...profiles.stagingAdmission,
             }),
           },
-          timeout: 10000,
+          timeout: subprocessTimeout,
         }
       );
       assert.equal(readFileSync(output, 'utf8'), `allowed=${allowed}\n`);
@@ -632,15 +506,17 @@ test('Mastermind publishes only its sealed artifact from the gated deploy job', 
 
 test('the production app deny-list holds exactly the listed apps and never web', () => {
   const listed = execFileSync(
-    'bun',
+    process.execPath,
     [
+      '--experimental-strip-types',
+      '--input-type=module',
       '--eval',
       `import { productionAppExclusions } from './tuturuuu.ci.ts';
-       const keys = Object.keys(productionAppExclusions).sort();
-       if (keys.includes('web') || keys.includes('platform')) throw new Error(keys.join(','));
-       console.log(keys.join(','));`,
+const keys = Object.keys(productionAppExclusions).sort();
+if (keys.includes('web') || keys.includes('platform')) throw new Error(keys.join(','));
+console.log(keys.join(','));`,
     ],
-    { cwd: repoRoot, encoding: 'utf8' }
+    { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
   );
   assert.equal(listed.trim(), 'colab,lettin,mind,parley,track,worlds');
 });
@@ -668,8 +544,15 @@ test('an exemption record holds planner publication but not the manual path', (t
       })};`
     )
   );
-  for (const eventName of ['push', 'workflow_dispatch']) {
-    const [decision] = plan(root, ['calendar-cloudflare.yaml'], eventName);
+  const [pushExempt, dispatchExempt] = planEvents(
+    root,
+    ['calendar-cloudflare.yaml'],
+    ['push', 'workflow_dispatch']
+  );
+  for (const [eventName, [decision]] of [
+    ['push', pushExempt],
+    ['workflow_dispatch', dispatchExempt],
+  ]) {
     assert.equal(decision.shouldRun, false, eventName);
     assert.equal(decision.held, true, eventName);
     assert.match(decision.reason, /held from automatic publication/);

@@ -6,6 +6,7 @@ const { tmpdir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 const test = require('node:test');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
+const { testProcessBudget } = require('./test-process-budget');
 const { discoverScriptTests } = require('../run-script-tests');
 const root = resolve(__dirname, '../..');
 const workflow = readWorkflow('meet-cloudflare.yaml');
@@ -429,7 +430,7 @@ test('Meet archives either selected pointer and excludes private source files', 
   }
 });
 
-test('source-only discovery excludes the emitted runtime while both artifact gates require it', async () => {
+test('source-only discovery excludes the emitted runtime while both artifact gates require it', async (t) => {
   const runtimePath = 'scripts/ci/meet-cloudflare-render.runtime.mjs';
   assert.ok(existsSync(resolve(root, runtimePath)));
   const launcherPath = 'scripts/ci/meet-native-launcher.mjs';
@@ -512,47 +513,44 @@ test('source-only discovery excludes the emitted runtime while both artifact gat
     assert.equal(setup.with['bun-version'], '1.4.4');
   }
   const sink = await mkdtemp(join(tmpdir(), 'meet-launcher-command-'));
-  try {
-    await writeFile(
-      join(sink, 'node'),
-      '#!/bin/sh\nprintf "%s\\n" "$1" >> "$MEET_INVOCATIONS"\ncase "$1" in scripts/ci/verify-meet-start-output.js) exit 0 ;; scripts/ci/meet-native-launcher.mjs) exit "$MEET_EXIT" ;; --test) exit "$SDK_EXIT" ;; *) exit 99 ;; esac\n',
-      { mode: 0o700 }
+  t.after(() => rm(sink, { recursive: true, force: true }));
+  await writeFile(
+    join(sink, 'node'),
+    '#!/bin/sh\nprintf "%s\\n" "$1" >> "$MEET_INVOCATIONS"\ncase "$1" in scripts/ci/verify-meet-start-output.js) exit 0 ;; scripts/ci/meet-native-launcher.mjs) exit "$MEET_EXIT" ;; --test) exit "$SDK_EXIT" ;; *) exit 99 ;; esac\n',
+    { mode: 0o700 }
+  );
+  for (const [meetExit, sdkExit] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const calls = join(sink, `calls-${meetExit}-${sdkExit}`);
+    const result = spawnSync(
+      'bash',
+      ['-eu', '-c', runtimeGateCommands.validate],
+      {
+        cwd: sink,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${sink}:${process.env.PATH}`,
+          RUNNER_TEMP: sink,
+          SOURCE_SHA: 'a'.repeat(40),
+          MEET_FIXTURE_RECEIPT: join(sink, 'fixture-receipt.json'),
+          MEET_INVOCATIONS: calls,
+          MEET_EXIT: String(meetExit),
+          SDK_EXIT: String(sdkExit),
+        },
+      }
     );
-    for (const [meetExit, sdkExit] of [
-      [0, 0],
-      [1, 0],
-      [0, 1],
-      [1, 1],
-    ]) {
-      const calls = join(sink, `calls-${meetExit}-${sdkExit}`);
-      const result = spawnSync(
-        'bash',
-        ['-eu', '-c', runtimeGateCommands.validate],
-        {
-          cwd: sink,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            PATH: `${sink}:${process.env.PATH}`,
-            RUNNER_TEMP: sink,
-            SOURCE_SHA: 'a'.repeat(40),
-            MEET_FIXTURE_RECEIPT: join(sink, 'fixture-receipt.json'),
-            MEET_INVOCATIONS: calls,
-            MEET_EXIT: String(meetExit),
-            SDK_EXIT: String(sdkExit),
-          },
-        }
-      );
-      assert.equal(result.status, meetExit || sdkExit ? 1 : 0, result.stderr);
-      assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
-        'scripts/ci/verify-meet-start-output.js',
-        launcherPath,
-        'scripts/ci/verify-meet-start-output.js',
-        '--test',
-      ]);
-    }
-  } finally {
-    await rm(sink, { recursive: true, force: true });
+    assert.equal(result.status, meetExit || sdkExit ? 1 : 0, result.stderr);
+    assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+      'scripts/ci/verify-meet-start-output.js',
+      launcherPath,
+      'scripts/ci/verify-meet-start-output.js',
+      '--test',
+    ]);
   }
 });
 
@@ -579,52 +577,53 @@ test('metadata source and environment identity participate in dependency cache i
   );
 });
 
-test('Meet workflow contracts run in a clean snapshot without Node dependencies', async () => {
+test('Meet workflow contracts run in a clean snapshot without Node dependencies', async (t) => {
   const snapshot = await mkdtemp(join(tmpdir(), 'meet-workflow-clean-'));
-  try {
-    for (const file of [
-      'scripts/ci/meet-build-metadata.test.js',
-      'scripts/ci/workflow-yaml-test-helper.js',
-      'scripts/ci/pr-label-gate.js',
-      'scripts/run-script-tests.js',
-      'scripts/paused-runtimes.js',
-      'scripts/ci/verify-meet-start-output.test.js',
-      'scripts/ci/meet-cloudflare-render.runtime.mjs',
-      'scripts/ci/meet-native-launcher.mjs',
-      'scripts/ci/meet-release-operations.sh',
-      '.github/workflows/meet-cloudflare.yaml',
-      'turbo.json',
-      'packages/utils/src/generated/platform-build-metadata.ts',
-    ]) {
-      const destination = join(snapshot, file);
-      await mkdir(dirname(destination), { recursive: true });
-      await cp(resolve(root, file), destination);
-    }
-    const env = { ...process.env, NODE_PATH: '' };
-    // A nested Node test worker otherwise suppresses its standalone reporter.
-    delete env.NODE_TEST_CONTEXT;
-    const result = spawnSync(
-      process.execPath,
-      [
-        '--test',
-        '--test-reporter=tap',
-        '--test-name-pattern=Meet generates|only the production|metadata source|Meet qualifies|Meet archives|source-only discovery',
-        join(snapshot, 'scripts/ci/meet-build-metadata.test.js'),
-      ],
-      {
-        cwd: snapshot,
-        env,
-        encoding: 'utf8',
-        timeout: 15000,
-        maxBuffer: 128 * 1024,
-      }
-    );
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /pass 6/);
-    assert.match(result.stdout, /fail 0/);
-  } finally {
-    await rm(snapshot, { recursive: true, force: true });
+  t.after(() => rm(snapshot, { recursive: true, force: true }));
+  for (const file of [
+    'scripts/ci/meet-build-metadata.test.js',
+    'scripts/ci/workflow-yaml-test-helper.js',
+    'scripts/ci/test-process-budget.js',
+    'scripts/ci/pr-label-gate.js',
+    'scripts/run-script-tests.js',
+    'scripts/paused-runtimes.js',
+    'scripts/ci/verify-meet-start-output.test.js',
+    'scripts/ci/meet-cloudflare-render.runtime.mjs',
+    'scripts/ci/meet-native-launcher.mjs',
+    'scripts/ci/meet-release-operations.sh',
+    '.github/workflows/meet-cloudflare.yaml',
+    'turbo.json',
+    'packages/utils/src/generated/platform-build-metadata.ts',
+  ]) {
+    const destination = join(snapshot, file);
+    await mkdir(dirname(destination), { recursive: true });
+    await cp(resolve(root, file), destination);
   }
+  const env = { ...process.env, NODE_PATH: '' };
+  // A nested Node test worker otherwise suppresses its standalone reporter.
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--test',
+      '--test-isolation=none',
+      '--test-reporter=tap',
+      '--test-name-pattern=Meet generates|only the production|metadata source|Meet qualifies|Meet archives|source-only discovery',
+      join(snapshot, 'scripts/ci/meet-build-metadata.test.js'),
+    ],
+    {
+      cwd: snapshot,
+      env,
+      encoding: 'utf8',
+      timeout: testProcessBudget(90_000),
+      maxBuffer: 128 * 1024,
+    }
+  );
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.signal, null, result.stderr || result.stdout);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /pass 6/);
+  assert.match(result.stdout, /fail 0/);
 });
 
 test('Meet exact normalization helper and public probe changes select both workflow triggers', () => {

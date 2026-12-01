@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { signalOwnedProcess } = require('./e2e-owned-process-group');
+const { testProcessBudget } = require('./ci/test-process-budget');
+const {
+  drainOwnedProcessGroup,
+  signalOwnedProcess,
+} = require('./e2e-owned-process-group');
+
+const childDeadlineMs = testProcessBudget(20_000);
 test('signals only the created process group including launcher descendants', () => {
   const signals = [];
   signalOwnedProcess(
@@ -56,12 +62,12 @@ test(
       { detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
     );
     const runtime = { processGroup: true, child };
-    t.after(() => signalOwnedProcess(runtime, 'SIGKILL'));
+    t.after(() => drainOwnedProcessGroup(runtime));
     let timer;
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(
         () => reject(new Error('owned descendant cleanup deadline')),
-        20000
+        childDeadlineMs
       );
     });
     try {
@@ -72,11 +78,53 @@ test(
       await Promise.race([exit, deadline]);
       signalOwnedProcess(runtime, 'SIGKILL');
       await Promise.race([closed, deadline]);
+      await drainOwnedProcessGroup(runtime);
     } finally {
       clearTimeout(timer);
     }
   }
 );
+
+test('drainOwnedProcessGroup tolerates transient EPERM until ESRCH and surfaces persistent EPERM', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const calls = [];
+  const transient = drainOwnedProcessGroup(
+    { processGroup: true, child: { pid: 123 } },
+    {
+      timeoutMs: 100,
+      intervalMs: 20,
+      kill: (pid, sig) => {
+        calls.push([pid, sig]);
+        if (calls.length <= 2) {
+          throw Object.assign(new Error('transient eperm'), { code: 'EPERM' });
+        }
+        throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+      },
+    }
+  );
+  t.mock.timers.tick(20);
+  await transient;
+  assert.deepEqual(calls, [
+    [-123, 'SIGKILL'],
+    [-123, 0],
+    [-123, 0],
+  ]);
+
+  const persistent = drainOwnedProcessGroup(
+    { processGroup: true, child: { pid: 456 } },
+    {
+      timeoutMs: 40,
+      intervalMs: 20,
+      kill: () => {
+        throw Object.assign(new Error('denied'), { code: 'EPERM' });
+      },
+    }
+  );
+  const rejected = assert.rejects(persistent, { code: 'EPERM' });
+  t.mock.timers.tick(20);
+  t.mock.timers.tick(20);
+  await rejected;
+});
 
 test('owned exit wait clears its timer and reports non-exiting children', async () => {
   const { waitForOwnedExit } = require('./e2e-owned-process-group');
@@ -98,7 +146,7 @@ for (const [signal, exitCode] of [
     `runner ${signal} kills only registered detached groups and exits ${exitCode}`,
     {
       skip: process.platform === 'win32',
-      timeout: 20000,
+      timeout: childDeadlineMs,
     },
     async (t) => {
       const { spawn } = require('node:child_process');

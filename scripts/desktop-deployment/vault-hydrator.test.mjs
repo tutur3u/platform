@@ -7,7 +7,8 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { testProcessBudget } from '../ci/test-process-budget.js';
+import { drainOwnedProcessGroup } from '../e2e-owned-process-group.js';
 import { decodeSigningBundle } from './vault-bundle.mjs';
 import {
   assertVaultRunner,
@@ -459,33 +460,29 @@ test('wire-valid large material fails portable environment admission before sign
 
 test(
   'cancellation kills a real TERM-resistant descendant with the still-owned process group',
-  {
-    skip: process.platform === 'win32',
-    timeout: 5000,
-  },
+  { skip: process.platform === 'win32', timeout: testProcessBudget(20_000) },
   async () => {
-    const root = await mkdtemp(join(tmpdir(), 'desktop-process-group-test-'));
-    const marker = join(root, 'survived');
     let parent;
     let readyResolve;
+    let buffer = '';
     const ready = new Promise((resolve) => {
       readyResolve = resolve;
     });
-    const descendantSource =
-      "require('node:process').on('SIGTERM',()=>{});process.stdout.write('ready');setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],'survived'),400);setInterval(()=>{},10000)";
-    const parentSource =
-      "const child=require('node:child_process').spawn(process.execPath,['-e',process.argv[1],process.argv[2]],{stdio:['ignore','pipe','ignore']});child.stdout.on('data',chunk=>process.stdout.write(chunk));setInterval(()=>{},10000)";
+    const parentCmd =
+      'sh -c \'trap "" TERM; printf "%s\\n" "$$"; exec sleep 60\' & exec sleep 60';
     const completion = packageChild(
       { DESKTOP_PLATFORM: 'macos' },
       {
         launch: (_command, _args, options) => {
-          const args = ['-e', parentSource, descendantSource, marker];
-          parent = spawn(process.execPath, args, {
+          parent = spawn('/bin/sh', ['-c', parentCmd], {
             ...options,
-            env: {},
+            env: { PATH: '/usr/bin:/bin' },
             stdio: ['ignore', 'pipe', 'ignore'],
           });
-          parent.stdout.once('data', () => readyResolve());
+          parent.stdout.on('data', (chunk) => {
+            buffer += chunk.toString('utf8');
+            if (buffer.includes('\n')) readyResolve(Number(buffer.trim()));
+          });
           return parent;
         },
       }
@@ -493,15 +490,17 @@ test(
     // Attach the assertion before cancellation so a fast close cannot be unhandled.
     const rejected = assert.rejects(completion, /signing child failed/);
     try {
-      await ready;
+      const descendantPid = await ready;
+      assert.ok(descendantPid > 0 && descendantPid !== parent.pid);
+      process.kill(descendantPid, 'SIGTERM');
+      process.kill(descendantPid, 0);
       process.emit('SIGTERM');
       await rejected;
-      await delay(550);
-      await assert.rejects(stat(marker), { code: 'ENOENT' });
+      await drainOwnedProcessGroup({ processGroup: true, child: parent });
+      assert.throws(() => process.kill(descendantPid, 0), { code: 'ESRCH' });
     } finally {
-      if (parent?.exitCode === null && parent?.signalCode === null)
-        stopSignerTree(parent, 'macos');
-      await rm(root, { recursive: true, force: true });
+      if (parent)
+        await drainOwnedProcessGroup({ processGroup: true, child: parent });
     }
   }
 );

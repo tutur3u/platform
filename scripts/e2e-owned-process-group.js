@@ -47,6 +47,48 @@ function signalOwnedProcess(runtime, signal, kill = process.kill) {
     runtime.child.kill(signal);
   }
 }
+
+// Terminate an owned process group and wait for the kernel to reap its members.
+// Darwin can return transient EPERM for kill(-pgid, ...) while a killed group
+// is still exiting; only disappearance (ESRCH) proves drain, while persistent
+// EPERM or surviving processes still surface as failures.
+async function drainOwnedProcessGroup(
+  runtime,
+  { kill = process.kill, timeoutMs = 5_000, intervalMs = 20 } = {}
+) {
+  if (!runtime?.processGroup || !Number.isSafeInteger(runtime.child?.pid)) {
+    return;
+  }
+  const pgid = -runtime.child.pid;
+  try {
+    kill(pgid, 'SIGKILL');
+  } catch (error) {
+    if (error?.code === 'ESRCH') return;
+    if (error?.code !== 'EPERM') throw error;
+  }
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  while (true) {
+    try {
+      kill(pgid, 0);
+      lastError = undefined;
+    } catch (error) {
+      if (error?.code === 'ESRCH') return;
+      if (error?.code !== 'EPERM') throw error;
+      lastError = error;
+    }
+    if (Date.now() >= deadline) {
+      throw (
+        lastError ??
+        Object.assign(new Error('Owned process group did not drain'), {
+          code: 'PROCESS_GROUP_UNDRAINED',
+        })
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
 async function waitForOwnedExit(runtime, timeoutMs) {
   let timer;
   try {
@@ -61,6 +103,7 @@ async function waitForOwnedExit(runtime, timeoutMs) {
   }
 }
 module.exports = {
+  drainOwnedProcessGroup,
   signalOwnedProcess,
   waitForOwnedExit,
   registerOwnedRuntime,
