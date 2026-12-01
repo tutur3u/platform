@@ -40,6 +40,7 @@ function context(ref, allowed = 'false', event = 'workflow_dispatch') {
       qualify: { result: 'success' },
       restored: { result: 'success' },
       'restored-artifact': { result: 'success' },
+      'prepare-approval': { result: 'success' },
       'restore-acceptance': { result: 'success' },
       validate: { result: 'success' },
       'check-ci': {
