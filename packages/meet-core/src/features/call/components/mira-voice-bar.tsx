@@ -75,7 +75,7 @@ export function MiraVoiceBar({
         <Button
           size="sm"
           variant="secondary"
-          className="pointer-events-auto rounded-full shadow-sm"
+          className="pointer-events-auto"
           data-testid="meet-mira-voice-invite"
           disabled={busy}
           onClick={() =>
@@ -125,7 +125,6 @@ export function MiraVoiceBar({
           <Button
             size="sm"
             variant={consented ? 'outline' : 'default'}
-            className="rounded-full"
             data-testid="meet-mira-voice-consent"
             disabled={busy}
             onClick={() =>
@@ -148,7 +147,6 @@ export function MiraVoiceBar({
               <Button
                 size="sm"
                 variant="ghost"
-                className="rounded-full"
                 disabled={busy}
                 onClick={() =>
                   control.mutate({ action: 'mute', muted: !voice.muted })
@@ -159,7 +157,6 @@ export function MiraVoiceBar({
               <Button
                 size="sm"
                 variant="ghost"
-                className="rounded-full"
                 disabled={busy}
                 onClick={() =>
                   control.mutate({
@@ -177,8 +174,7 @@ export function MiraVoiceBar({
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
-                className="rounded-full text-destructive"
+                variant="destructive"
                 disabled={busy}
                 onClick={() => control.mutate({ action: 'remove' })}
               >
