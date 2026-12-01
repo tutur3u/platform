@@ -24,7 +24,8 @@ describe('Meet Live workspace keys', () => {
     const { calls, db } = fakeDb({
       get_workspace_ai_provider_key_payload: () => [row],
     });
-    const upstream = vi.fn(async (request: Request) => {
+    const upstream = vi.fn<typeof fetch>(async (input, init) => {
+      const request = new Request(input, init);
       expect(calls.at(-1)).toMatchObject({
         name: 'admit_workspace_ai_provider_key_use',
         args: {

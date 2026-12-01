@@ -21,7 +21,8 @@ export function isMeetWorkspaceKeyRun(metadata: Json): boolean {
 }
 
 export async function beginMeetAiRun(input: BeginAiStudioRunInput) {
-  if (!isMeetWorkspaceKeyRun(input.metadata ?? null))
+  const metadata = input.metadata;
+  if (metadata == null || !isMeetWorkspaceKeyRun(metadata))
     return beginAiStudioRun(input);
   const db = (await createAdminClient({ noCookie: true })).schema('private');
   const { data, error } = await db
@@ -33,7 +34,7 @@ export async function beginMeetAiRun(input: BeginAiStudioRunInput) {
       idempotency_key: input.idempotencyKey,
       feature: input.feature,
       model_id: input.modelId,
-      metadata: input.metadata,
+      metadata,
       status: 'running',
       started_at: new Date().toISOString(),
     })

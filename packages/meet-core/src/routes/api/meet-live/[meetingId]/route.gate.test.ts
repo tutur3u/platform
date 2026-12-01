@@ -20,8 +20,9 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/notes-admin', () => ({
 vi.mock('../../../../features/call/server/ai-data-consent', () => ({
   requireMeetAiDataConsent: async () => undefined,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
+vi.mock('@tuturuuu/supabase/next/server', async () => ({
   createAdminClient: async () => ({
+    schema: (await import('./phase-a-fixture')).noRoomAiSettings,
     auth: {
       admin: {
         getUserById: async () => ({

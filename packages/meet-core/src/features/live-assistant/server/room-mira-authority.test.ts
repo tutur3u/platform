@@ -25,6 +25,15 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
     auth: { admin: { getUserById: f.getUserById } },
+    schema: () => ({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+          }),
+        }),
+      }),
+    }),
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: f.workspace }) }),
     }),

@@ -7,9 +7,9 @@ vi.mock('server-only', () => ({}));
 vi.mock('../../../../features/call/server/ai-data-consent', () => ({
   requireMeetAiDataConsent: async () => undefined,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
-}));
+vi.mock('@tuturuuu/supabase/next/server', async () =>
+  (await import('./phase-a-fixture')).phaseAModules.supabase()
+);
 vi.mock('@opennextjs/cloudflare', async () =>
   (await import('./phase-a-fixture')).phaseAModules.cloudflare()
 );

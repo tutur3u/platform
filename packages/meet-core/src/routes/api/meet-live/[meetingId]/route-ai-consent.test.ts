@@ -9,9 +9,9 @@ vi.mock('@tuturuuu/utils/ai-data-consent-store', () => ({
   AI_DATA_CONSENT_POLICY_VERSION: '2026-11-28',
   lookupAiDataConsent: consent.lookup,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
-}));
+vi.mock('@tuturuuu/supabase/next/server', async () =>
+  (await import('./phase-a-fixture')).phaseAModules.supabase()
+);
 vi.mock('@opennextjs/cloudflare', async () =>
   (await import('./phase-a-fixture')).phaseAModules.cloudflare()
 );

@@ -53,11 +53,22 @@ async function roomRoute(
     );
   }
 }
+export const noRoomAiSettings = () => ({
+  from: () => ({
+    select: () => ({
+      eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+    }),
+  }),
+});
+
 // vi.mock only hoists from test files, so the module mocks themselves live in
 // route.billing.test.ts and route.gate.test.ts; each vi.mock there returns one
 // of these factories so both suites mock exactly the same module set.
 // private-consent and the workspace gate are intentionally NOT mocked.
 export const phaseAModules = {
+  supabase: () => ({
+    createAdminClient: async () => ({ schema: noRoomAiSettings }),
+  }),
   creditAdmission: () => ({ checkAiCredits: mocks.credits }),
   cloudflare: () => ({
     getCloudflareContext: mocks.cloudflare,
