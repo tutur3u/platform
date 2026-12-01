@@ -48,3 +48,14 @@ it('recognizes DOCX filenames only with the binary fallback MIME', () => {
     mailAttachmentPreviewType('application/octet-stream', 'Report.docm')
   ).toBeNull();
 });
+
+it('recognizes PDFs with generic MIME and rejects other explicitly typed formats', () => {
+  expect(
+    mailAttachmentPreviewType('application/octet-stream', 'file.PDF')
+  ).toEqual({ kind: 'pdf', contentType: 'application/pdf' });
+  expect(mailAttachmentPreviewType('application/x-pdf', 'file')).toEqual({
+    kind: 'pdf',
+    contentType: 'application/pdf',
+  });
+  expect(mailAttachmentPreviewType('text/html', 'file.pdf')).toBeNull();
+});

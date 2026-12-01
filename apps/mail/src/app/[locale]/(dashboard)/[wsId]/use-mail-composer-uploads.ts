@@ -166,11 +166,6 @@ export function useMailComposerUploads({
       },
       [store]
     ),
-    addUploaded: useCallback(
-      (items: MailAttachment[], owner: MailMediaOwner) =>
-        store.addUploaded(items, owner),
-      [store]
-    ),
     announcement: snapshot.announcement,
     announcementSeq: snapshot.announcementSeq,
     attachments: snapshot.attachments,

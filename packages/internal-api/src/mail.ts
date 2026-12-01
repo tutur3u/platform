@@ -41,6 +41,7 @@ import type {
 
 export {
   getMailAttachmentDocx,
+  getMailAttachmentDownload,
   getMailAttachmentText,
 } from './mail-attachment-preview';
 export * from './mail-blacklist';

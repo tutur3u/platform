@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   getMailAttachmentDocx,
+  getMailAttachmentDownload,
   getMailAttachmentText,
 } from './mail-attachment-preview';
 
@@ -130,4 +131,37 @@ describe('DOCX attachment loading', () => {
       getMailAttachmentDocx(path, undefined, config)
     ).rejects.toThrow('too large');
   });
+});
+
+describe('attachment downloads', () => {
+  it('returns the attachment bytes and type', async () => {
+    const config = options(
+      new Response('%PDF-1.7', {
+        headers: {
+          'content-type': 'application/pdf',
+          'content-disposition': 'attachment; filename="file.pdf"',
+        },
+      })
+    );
+    const file = await getMailAttachmentDownload(path, undefined, config);
+    expect(file.type).toBe('application/pdf');
+    expect(await file.text()).toBe('%PDF-1.7');
+    expect(config.fetch).toHaveBeenCalledWith(
+      `https://mail.example.com${path}?download=1`,
+      expect.objectContaining({ credentials: 'include' })
+    );
+  });
+
+  it.each([200, 401, 403, 404, 500])(
+    'never saves an error envelope (HTTP %s)',
+    async (status) => {
+      await expect(
+        getMailAttachmentDownload(
+          path,
+          undefined,
+          options(Response.json({ error: 'Unavailable' }, { status }))
+        )
+      ).rejects.toThrow('Attachment download failed');
+    }
+  );
 });

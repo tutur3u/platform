@@ -49,7 +49,6 @@ import {
 } from './mail-composer-utils';
 import { visibleMediaChips } from './mail-composer-upload-state';
 import { RecipientField } from './recipient-field';
-import { useMailAttachmentCopy } from './use-mail-composer-attachment-copy';
 import { useMailComposerKeyboard } from './use-mail-composer-keyboard';
 import { useMailComposerUploads } from './use-mail-composer-uploads';
 
@@ -119,15 +118,6 @@ export function FloatingComposer({
     workspaceId,
   });
   const { attachments } = uploads;
-  const attachmentCopy = useMailAttachmentCopy({
-    ensureDraft: () => ensureDraftRef.current(),
-    mailboxId,
-    onCopied: uploads.addUploaded,
-    onFailed: () => setSaveState('failed'),
-    open,
-    workspaceId,
-  });
-  const copying = attachmentCopy.copying;
   const activeMailbox = sendableMailboxes.find(
     (mailbox) => mailbox.id === mailboxId
   );
@@ -163,14 +153,6 @@ export function FloatingComposer({
           }
         : null
     );
-    attachmentCopy.schedule(
-      initialDraft?.sourceMessageId && initialDraft.sourceAttachmentIds?.length
-        ? {
-            attachmentIds: initialDraft.sourceAttachmentIds,
-            sourceMessageId: initialDraft.sourceMessageId,
-          }
-        : null
-    );
     setSaveState(initialDraft?.draftId ? 'saved' : 'idle');
     setSendReviewOpen(false);
     setAiOpen(false);
@@ -180,7 +162,6 @@ export function FloatingComposer({
     dirtyVersionRef.current = initialDraft ? 1 : 0;
     setMinimized(false);
   }, [
-    attachmentCopy.schedule,
     defaultMailbox,
     initialDraft,
     open,
@@ -316,7 +297,7 @@ export function FloatingComposer({
         total + Math.ceil(attachment.sizeBytes / 3) * 4 + 512,
       0
     );
-  const mediaBusy = copying || !uploads.settled;
+  const mediaBusy = !uploads.settled;
   mediaBusyRef.current = mediaBusy;
   const canSend =
     online &&
@@ -375,8 +356,7 @@ export function FloatingComposer({
   };
 
   const saveAndClose = async (close = true): Promise<boolean> => {
-    if (copying || uploads.inFlight || sending || closingRef.current)
-      return false;
+    if (uploads.inFlight || sending || closingRef.current) return false;
     if (!dirty) {
       await saveChainRef.current;
       if (close) onOpenChange(false);

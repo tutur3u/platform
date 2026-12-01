@@ -20,8 +20,12 @@ export function mailAttachmentPreviewType(
       contentType:
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     } as const;
-  if (type === 'application/pdf')
-    return { kind: 'pdf', contentType: type } as const;
+  if (
+    type === 'application/pdf' ||
+    type === 'application/x-pdf' ||
+    (type === 'application/octet-stream' && /\.pdf$/iu.test(filename))
+  )
+    return { kind: 'pdf', contentType: 'application/pdf' } as const;
   if (
     type === 'text/plain' ||
     (type === 'application/octet-stream' && /\.txt$/iu.test(filename))

@@ -46,6 +46,7 @@ import {
   normalizeMailPaneLayout,
   setCurrentMailPaneLayout,
 } from './mail-pane-layout';
+import { prepareMailComposeDraft } from './mail-compose-prepare';
 import { MailQuickFilters } from './mail-quick-filters';
 import { isMailReadTimeout } from './mail-read-query';
 import { createMailReplyActions } from './mail-reply-actions';
@@ -80,6 +81,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
     null
   );
   const composerRef = useRef<MailComposerHandle>(null);
+  const openingComposer = useRef<symbol | null>(null);
   const [composeSession, setComposeSession] = useState(0);
   const [composerVisible, setComposerVisible] = useState(composeParam === '1');
   const [composerMounted, setComposerMounted] = useState(composeParam === '1');
@@ -93,7 +95,10 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
 
   useEffect(() => {
     setComposerVisible(composeParam === '1');
-  }, [composeParam]);
+    return () => {
+      openingComposer.current = null;
+    };
+  }, [composeParam, workspaceId]);
 
   if (composerVisible && !composerMounted) setComposerMounted(true);
 
@@ -251,13 +256,34 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
   );
 
   const openCompose = async (draft: ComposeInitialDraft | null) => {
-    if (composerVisible && !(await composerRef.current?.save())) return;
-    if (composerVisible)
-      void queryClient.invalidateQueries({ queryKey: ['mail', workspaceId] });
-    setComposeSession((current) => current + 1);
-    setComposeDraft(draft);
-    setComposerVisible(true);
-    void setComposeParam('1');
+    if (openingComposer.current) return;
+    const opening = Symbol();
+    openingComposer.current = opening;
+    let copyToast: ReturnType<typeof toast.loading> | undefined;
+    try {
+      if (composerVisible && !(await composerRef.current?.save())) return;
+      if (openingComposer.current !== opening) return;
+      if (draft?.sourceAttachmentIds?.length)
+        copyToast = toast.loading(t('copying_attachments'));
+      const prepared = await prepareMailComposeDraft({
+        draft,
+        mailboxes,
+        workspaceId,
+      });
+      if (openingComposer.current !== opening) return;
+      if (composerVisible)
+        void queryClient.invalidateQueries({ queryKey: ['mail', workspaceId] });
+      setComposeSession((current) => current + 1);
+      setComposeDraft(prepared);
+      setComposerVisible(true);
+      void setComposeParam('1');
+    } catch {
+      if (openingComposer.current === opening)
+        toast.error(t('attachment_copy_failed'));
+    } finally {
+      if (copyToast !== undefined) toast.dismiss(copyToast);
+      if (openingComposer.current === opening) openingComposer.current = null;
+    }
   };
   const openThread = (thread: MailThreadSummary): void => {
     void setThreadId(thread.id);

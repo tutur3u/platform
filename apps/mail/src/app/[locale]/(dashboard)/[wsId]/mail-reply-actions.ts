@@ -35,6 +35,7 @@ export function createMailReplyActions(
     openCompose({
       bodyHtml: quote(message),
       quotedAttachments: message.attachments,
+      mailboxId: message.mailboxId,
       sourceMessageId: message.id,
       sourceAttachmentIds: message.attachments
         .filter((item) => item.contentId)
@@ -80,6 +81,7 @@ export function createMailReplyActions(
       bodyHtml: quote(message),
       quotedAttachments: message.attachments,
       cc: cc.map((recipient) => recipient.address),
+      mailboxId: message.mailboxId,
       sourceMessageId: message.id,
       sourceAttachmentIds: message.attachments
         .filter((item) => item.contentId)
@@ -105,6 +107,7 @@ export function createMailReplyActions(
       sourceAttachmentIds: message.attachments.map(
         (attachment) => attachment.id
       ),
+      mailboxId: message.mailboxId,
       sourceMessageId: message.id,
       subject: forwardSubject(message.subject),
       threadId: message.threadId ?? undefined,

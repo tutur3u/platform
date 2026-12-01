@@ -41,18 +41,25 @@ export async function GET(
       /[^\u0020-\u007e]|["\\]/gu,
       '_'
     );
-    const preview = mailAttachmentPreviewType(
-      object.contentType ??
-        authorized.attachment.content_type ??
-        'application/octet-stream',
-      authorized.attachment.filename
-    );
+    const storedType = object.contentType?.trim();
+    const contentType =
+      storedType && storedType.toLowerCase() !== 'application/octet-stream'
+        ? storedType
+        : authorized.attachment.content_type ||
+          storedType ||
+          'application/octet-stream';
+    const preview = mailAttachmentPreviewType(contentType, originalFilename);
     const inline =
+      request.nextUrl.searchParams.get('download') !== '1' &&
       preview !== null &&
-      preview.kind !== 'pdf' &&
       preview.kind !== 'docx' &&
       (request.nextUrl.searchParams.get('preview') === '1' ||
-        authorized.attachment.disposition === 'inline');
+        (preview.kind !== 'pdf' &&
+          authorized.attachment.disposition === 'inline'));
+    const encodedFilename = encodeURIComponent(originalFilename).replaceAll(
+      /['()*]/gu,
+      (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase()
+    );
     const headers = new Headers({
       'Content-Security-Policy':
         "sandbox; default-src 'none'; frame-ancestors 'self'",
@@ -62,10 +69,9 @@ export async function GET(
         inline ? 'inline' : 'attachment'
       }; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(originalFilename)}`,
       'Content-Type':
-        (inline ? preview.contentType : null) ??
-        object.contentType ??
-        authorized.attachment.content_type ??
-        'application/octet-stream',
+        preview && (inline || preview.kind === 'pdf')
+          ? preview.contentType
+          : contentType,
       'X-Content-Type-Options': 'nosniff',
     });
     if (object.contentLength != null) {

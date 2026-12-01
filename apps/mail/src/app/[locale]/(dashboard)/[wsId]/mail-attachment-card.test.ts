@@ -11,8 +11,13 @@ import type { MailAttachment } from '@tuturuuu/internal-api';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ text: vi.fn() }));
-vi.mock('@tuturuuu/internal-api', () => ({ getMailAttachmentText: api.text }));
+const api = vi.hoisted(() => ({ download: vi.fn(), text: vi.fn() }));
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', () => ({
+  getMailAttachmentDownload: api.download,
+  getMailAttachmentText: api.text,
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 // The dynamic preview boundary receives the URL that the DOCX helper validates.
 vi.mock('next/dynamic', () => ({
@@ -56,6 +61,8 @@ function show(value: MailAttachment) {
 describe('attachment transport and rendered mount URLs', () => {
   beforeEach(() => {
     api.text.mockReset().mockResolvedValue('Fixture preview');
+    api.download.mockReset();
+    toast.error.mockReset();
   });
   afterEach(() => {
     cleanup();
@@ -70,11 +77,10 @@ describe('attachment transport and rendered mount URLs', () => {
         expect(api.text).toHaveBeenCalledWith(path, expect.any(AbortSignal))
       );
       expect(await screen.findByText('Fixture preview')).toBeTruthy();
-      for (const link of screen.getAllByRole('link'))
-        expect(link.getAttribute('href')).toBe(`${base}${path}`);
+      expect(screen.getByRole('button', { name: 'download' })).toBeTruthy();
     }
   );
-  it('keeps the DOCX helper boundary raw while mounting its download', () => {
+  it('keeps the DOCX helper boundary raw', () => {
     vi.stubGlobal('__tuturuuuAppBase', '/mail');
     show({
       ...attachment,
@@ -85,7 +91,24 @@ describe('attachment transport and rendered mount URLs', () => {
     expect(
       screen.getByTestId('document-preview').getAttribute('data-url')
     ).toBe(path);
-    for (const link of screen.getAllByRole('link'))
-      expect(link.getAttribute('href')).toBe(`/mail${path}`);
+  });
+
+  it('mounts generic PDF previews and shows a download error without creating a file', async () => {
+    vi.stubGlobal('__tuturuuuAppBase', '/mail');
+    api.download.mockRejectedValueOnce(new Error('Not available'));
+    show({
+      ...attachment,
+      filename: 'fixture.pdf',
+      contentType: 'application/octet-stream',
+    });
+    expect(
+      screen.getByTestId('document-preview').getAttribute('data-url')
+    ).toBe('/mail' + path + '?preview=1');
+    fireEvent.click(screen.getByRole('button', { name: 'download' }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('attachment_download_failed')
+    );
+    expect(api.download).toHaveBeenCalledExactlyOnceWith(path);
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

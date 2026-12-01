@@ -526,13 +526,16 @@ visible. Quote detection runs on the sanitized isolated document before it is
 revealed; it never modifies stored message content or outgoing reply headers.
 
 The protected attachment endpoint accepts `?preview=1` for a passive-format
-allowlist: raster images, supported video/audio types, and plain text (including
-`.txt` files stored as `application/octet-stream`). Preview access uses the same
-mailbox and message authorization as downloads and preserves byte-range support.
+allowlist: raster images, supported video/audio types, PDFs, and plain text.
+Generic binary attachments named `.pdf` or `.txt` use their document media type
+for preview. PDFs retain `application/pdf` on download and open inline only when
+preview is requested. Preview access uses the same mailbox and message
+authorization as downloads and preserves byte-range support.
 HTML, SVG, and other unsupported types remain downloads. Responses are private,
 uncached, MIME-sniffing-disabled, and sandboxed. The reader exposes previews from
-both the conversation and Attachments tab, with a separate download action. Text
-previews use the internal API client, render escaped text in the reader theme, and
+both the conversation and Attachments tab, with a separate download action.
+Downloads save only successful responses with an attachment disposition.
+Text previews use the internal API client, render escaped text in the reader theme, and
 fall back to download on authorization failures or files larger than 1 MiB.
 
 The web message reader resolves `cid:` image references against that message's
@@ -570,8 +573,13 @@ Regression coverage lives in `repository/raw-source.test.ts`, the source route's
 Close saves the latest draft before dismissing the composer; offline or failed saves
 keep the editor open. Untouched empty composers close without creating a draft.
 Drafts exposes Continue editing and deletion, and reopening keeps the original draft
-identity, recipients, reply headers and attachments. Switching composers waits for
-the previous draft to save before starting a new editor session. The reader header omits its back
+identity, recipients, reply headers and attachments. Forwarding a managed mailbox
+message copies its original attachments by default. The source message and draft
+must be in the same mailbox and the caller must be able to read the message and
+send from the mailbox. The editor opens after the attachment copy succeeds. Reply
+and Reply all carry only the inline parts needed for the quotation. Coverage is in
+\`mail-compose-prepare.test.ts\` and \`repository/attachments.test.ts\`.
+Switching composers waits for the previous draft to save before starting a new editor session. The reader header omits its back
 button; narrow layouts retain a message-list action on the floating toolbar.
 
 The composer keeps recognized trailing Gmail/Outlook history outside the rich-text

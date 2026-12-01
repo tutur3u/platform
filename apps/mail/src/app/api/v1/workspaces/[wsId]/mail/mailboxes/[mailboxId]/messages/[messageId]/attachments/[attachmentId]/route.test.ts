@@ -80,7 +80,7 @@ describe('attachment preview route', () => {
       (await GET(request(true), { params })).headers.get('content-disposition')
     ).toMatch(/^attachment;/);
   });
-  it('keeps safely rendered PDFs downloadable at the attachment endpoint', async () => {
+  it('streams PDFs with a UTF-8 filename and explicit inline preview', async () => {
     mocks.authorized.mockResolvedValue({
       attachment: {
         filename: 'ĐƠN HÀNG CÔNG TY.pdf',
@@ -89,19 +89,25 @@ describe('attachment preview route', () => {
       },
       location: {},
     });
+    const bytes = new TextEncoder().encode('%PDF-1.7');
     mocks.stream.mockResolvedValue({
-      body: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
-      contentType: 'application/pdf',
+      body: bytes,
+      contentType: 'application/octet-stream',
+      contentLength: bytes.length,
     });
 
-    expect(
-      (await GET(request(), { params })).headers.get('content-disposition')
-    ).toBe(
+    const download = await GET(request(), { params });
+    expect(download.headers.get('content-type')).toBe('application/pdf');
+    expect(download.headers.get('content-disposition')).toBe(
       'attachment; filename="__N H_NG C_NG TY.pdf"; filename*=UTF-8\'\'%C4%90%C6%A0N%20H%C3%80NG%20C%C3%94NG%20TY.pdf'
     );
     const response = await GET(request(true), { params });
-    expect(response.headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect(response.headers.get('content-disposition')).toMatch(/^inline;/);
     expect(response.headers.get('content-type')).toBe('application/pdf');
+    expect(response.headers.get('content-security-policy')).toContain(
+      'sandbox'
+    );
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
   it('retains video seeking ranges and partial response headers', async () => {
     mocks.stream.mockResolvedValue({
@@ -141,4 +147,20 @@ it('serves DOCX as a protected download for the sandboxed renderer', async () =>
   expect(response.headers.get('content-type')).toBe(mime);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+});
+
+it('forces a download disposition for an inline attachment when requested', async () => {
+  mocks.authorized.mockResolvedValue({
+    attachment: {
+      filename: 'image.png',
+      content_type: 'image/png',
+      disposition: 'inline',
+    },
+    location: {},
+  });
+  const response = await GET(
+    new NextRequest('https://mail.example.com/attachment?download=1'),
+    { params }
+  );
+  expect(response.headers.get('content-disposition')).toMatch(/^attachment;/);
 });

@@ -4,6 +4,7 @@ import { createMailReplyActions } from './mail-reply-actions';
 
 const message = {
   id: 'message',
+  mailboxId: 'message-mailbox',
   threadId: 'thread',
   subject: 'Hello',
   fromAddress: 'sender@example.com',
@@ -92,5 +93,26 @@ it('replies to sent mail using its original To recipients', async () => {
   });
   expect(open).toHaveBeenCalledWith(
     expect.objectContaining({ to: ['recipient@example.com'] })
+  );
+});
+
+it('forwards every attachment from the source mailbox and leaves recipients empty', async () => {
+  const open = vi.fn().mockResolvedValue(undefined);
+  const attachments = [
+    { id: 'pdf', filename: 'document.pdf', contentId: null },
+    { id: 'logo', filename: 'logo.png', contentId: 'logo@example.com' },
+  ] as MailMessageDetail['attachments'];
+  await createMailReplyActions(() => '', [], open).handleForward({
+    ...message,
+    attachments,
+  });
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      mailboxId: 'message-mailbox',
+      sourceMessageId: 'message',
+      sourceAttachmentIds: ['pdf', 'logo'],
+      quotedAttachments: attachments,
+      to: [],
+    })
   );
 });

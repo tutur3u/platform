@@ -7,11 +7,7 @@ import {
 
 const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024;
 
-export async function getMailAttachmentText(
-  protectedUrl: string,
-  signal?: AbortSignal,
-  options?: InternalApiClientOptions
-) {
+function assertMailAttachmentPath(protectedUrl: string) {
   if (
     !/^\/api\/v1\/workspaces\/[^/]+\/mail\/mailboxes\/[^/]+\/messages\/[^/]+\/attachments\/[^/?]+$/u.test(
       protectedUrl
@@ -19,6 +15,38 @@ export async function getMailAttachmentText(
   ) {
     throw new Error('Invalid Mail attachment path');
   }
+}
+
+export async function getMailAttachmentDownload(
+  protectedUrl: string,
+  signal?: AbortSignal,
+  options?: InternalApiClientOptions
+) {
+  assertMailAttachmentPath(protectedUrl);
+  const response = await getInternalApiClient(
+    withMailApiBaseUrl(options)
+  ).fetch(protectedUrl, {
+    credentials: 'include',
+    cache: 'no-store',
+    signal,
+    query: { download: '1' },
+  });
+  if (
+    response.status !== 200 ||
+    !/^attachment\s*;/iu.test(response.headers.get('content-disposition') ?? '')
+  ) {
+    await response.body?.cancel();
+    throw new InternalApiError('Attachment download failed', response.status);
+  }
+  return response.blob();
+}
+
+export async function getMailAttachmentText(
+  protectedUrl: string,
+  signal?: AbortSignal,
+  options?: InternalApiClientOptions
+) {
+  assertMailAttachmentPath(protectedUrl);
   const response = await getInternalApiClient(
     withMailApiBaseUrl(options)
   ).fetch(protectedUrl, {
@@ -73,13 +101,7 @@ export async function getMailAttachmentDocx(
   options?: InternalApiClientOptions
 ) {
   const limit = 10 * 1024 * 1024;
-  if (
-    !/^\/api\/v1\/workspaces\/[^/]+\/mail\/mailboxes\/[^/]+\/messages\/[^/]+\/attachments\/[^/?]+$/u.test(
-      protectedUrl
-    )
-  ) {
-    throw new Error('Invalid Mail attachment path');
-  }
+  assertMailAttachmentPath(protectedUrl);
   const response = await getInternalApiClient(
     withMailApiBaseUrl(options)
   ).fetch(protectedUrl, {

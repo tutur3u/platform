@@ -95,11 +95,6 @@ export class MailUploadStore {
     this.commit(seedMediaItems(attachments, owner));
   }
 
-  /** Server-created attachments (forwarded files) join as uploaded items. */
-  addUploaded(attachments: MailAttachment[], owner: MailMediaOwner) {
-    this.commit([...this.items(), ...seedMediaItems(attachments, owner)]);
-  }
-
   /** Abort every request, drop every item and release every preview URL. */
   cancelAll(notify = true) {
     this.deletedAttachments.clear();

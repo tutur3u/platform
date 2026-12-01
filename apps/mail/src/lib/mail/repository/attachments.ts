@@ -88,6 +88,29 @@ export async function getAuthorizedAttachment({
   };
 }
 
+async function getDraftAttachmentAccess(
+  ctx: MailRouteContext,
+  mailboxId: string,
+  draftId: string
+) {
+  const access = await requireMailboxAccess(ctx, mailboxId, [
+    'owner',
+    'admin',
+    'sender',
+  ]);
+  if (!access) return null;
+  const { data: draft, error: draftError } = await mailMessageTable(access, ctx)
+    .select('id')
+    .eq('id', draftId)
+    .eq('mailbox_id', mailboxId)
+    .eq('status', 'draft')
+    .maybeSingle();
+  if (draftError)
+    throw new Error(`Failed to load draft: ${draftError.message}`);
+  if (!draft) return null;
+  return access;
+}
+
 export async function uploadDraftAttachment({
   bytes,
   clientAttachmentId,
@@ -109,11 +132,7 @@ export async function uploadDraftAttachment({
   filename: string;
   mailboxId: string;
 }) {
-  const access = await requireMailboxAccess(ctx, mailboxId, [
-    'owner',
-    'admin',
-    'sender',
-  ]);
+  const access = await getDraftAttachmentAccess(ctx, mailboxId, draftId);
   if (!access) return null;
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_MAIL_ATTACHMENT_BYTES) {
     throw new Error('Attachment size is outside the allowed range');
@@ -121,15 +140,6 @@ export async function uploadDraftAttachment({
   if (contentId && !CONTENT_ID_PATTERN.test(contentId)) {
     throw new Error('Attachment content ID is invalid');
   }
-  const { data: draft, error: draftError } = await mailMessageTable(access, ctx)
-    .select('id')
-    .eq('id', draftId)
-    .eq('mailbox_id', mailboxId)
-    .eq('status', 'draft')
-    .maybeSingle();
-  if (draftError)
-    throw new Error(`Failed to load draft: ${draftError.message}`);
-  if (!draft) return null;
 
   if (clientAttachmentId) {
     const { data: previous, error: previousError } = await privateTable(
@@ -252,26 +262,36 @@ export async function copyAttachmentsToDraft({
   mailboxId: string;
   sourceMessageId: string;
 }) {
-  const copied = [];
-  for (const attachmentId of attachmentIds) {
+  if (
+    sourceMessageId === draftId ||
+    !(await getDraftAttachmentAccess(ctx, mailboxId, draftId))
+  )
+    return null;
+
+  const sources = [];
+  for (const attachmentId of new Set(attachmentIds)) {
     const source = await getAuthorizedAttachment({
       attachmentId,
       ctx,
       mailboxId,
       messageId: sourceMessageId,
     });
-    if (!source) throw new Error('Source attachment was not found');
-    const sourceContentId = source.attachment.content_id?.replace(
-      /^<|>$/gu,
-      ''
-    );
-    // Inbound mail can contain malformed CIDs; preserve the file without blocking recovery.
-    const contentId =
-      sourceContentId && CONTENT_ID_PATTERN.test(sourceContentId)
-        ? sourceContentId
-        : null;
-    copied.push(
-      await uploadDraftAttachment({
+    if (!source) return null;
+    sources.push(source);
+  }
+
+  const copied = [];
+  try {
+    for (const source of sources) {
+      const sourceContentId = source.attachment.content_id?.replace(
+        /^<|>$/gu,
+        ''
+      );
+      const contentId =
+        sourceContentId && CONTENT_ID_PATTERN.test(sourceContentId)
+          ? sourceContentId
+          : null;
+      const attachment = await uploadDraftAttachment({
         bytes: await readMailStoredObject(source.location),
         contentId,
         contentType:
@@ -284,8 +304,26 @@ export async function copyAttachmentsToDraft({
         draftId,
         filename: source.attachment.filename,
         mailboxId,
-      })
-    );
+      });
+      if (!attachment) throw new Error('Draft is unavailable');
+      copied.push(attachment);
+    }
+  } catch (error) {
+    for (const attachment of copied) {
+      try {
+        await deleteDraftAttachment({
+          attachmentId: attachment.id,
+          ctx,
+          draftId,
+          mailboxId,
+        });
+      } catch (cleanupError) {
+        console.error('[mail] failed to clean up copied draft attachment', {
+          error: safeErrorFields(cleanupError),
+        });
+      }
+    }
+    throw error;
   }
   return copied;
 }

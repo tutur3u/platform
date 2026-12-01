@@ -1,8 +1,9 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Paperclip } from '@tuturuuu/icons';
 import {
+  getMailAttachmentDownload,
   getMailAttachmentText,
   type MailAttachment,
 } from '@tuturuuu/internal-api';
@@ -16,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { toast } from '@tuturuuu/ui/sonner';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -50,7 +52,19 @@ export function MailAttachmentCard({
     attachment.filename
   );
   const url = attachment.protectedUrl ?? undefined;
-  const downloadUrl = url ? withAppBase(url) : undefined;
+  const download = useMutation({
+    mutationFn: async () => {
+      if (!url) return;
+      const file = await getMailAttachmentDownload(url);
+      const objectUrl = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = attachment.filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+    },
+    onError: () => toast.error(t('attachment_download_failed')),
+  });
   const textPreview = useQuery({
     queryKey: ['mail', 'attachment-text', url],
     queryFn: ({ signal }) => getMailAttachmentText(url!, signal),
@@ -88,16 +102,17 @@ export function MailAttachmentCard({
           </span>
         </div>
         {url ? (
-          <Button asChild size="icon" variant="ghost">
-            <a
-              download
-              href={downloadUrl}
-              aria-label={t('download_attachment', {
-                filename: attachment.filename,
-              })}
-            >
-              <Download className="size-4" />
-            </a>
+          <Button
+            size="icon"
+            variant="ghost"
+            type="button"
+            disabled={download.isPending}
+            onClick={() => download.mutate()}
+            aria-label={t('download_attachment', {
+              filename: attachment.filename,
+            })}
+          >
+            <Download className="size-4" />
           </Button>
         ) : null}
       </div>
@@ -159,11 +174,15 @@ export function MailAttachmentCard({
             ) : null}
           </div>
           {url ? (
-            <Button asChild className="self-end" variant="secondary">
-              <a download href={downloadUrl}>
-                <Download className="size-4" />
-                {t('download')}
-              </a>
+            <Button
+              className="self-end"
+              variant="secondary"
+              type="button"
+              disabled={download.isPending}
+              onClick={() => download.mutate()}
+            >
+              <Download className="size-4" />
+              {t('download')}
             </Button>
           ) : null}
         </DialogContent>

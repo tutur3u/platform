@@ -33,9 +33,9 @@ export async function POST(
         draftId,
         mailboxId,
       });
-      return NextResponse.json({
-        attachments: attachments.map(toAttachment),
-      });
+      return attachments
+        ? NextResponse.json({ attachments: attachments.map(toAttachment) })
+        : NextResponse.json({ error: 'Not found' }, { status: 404 });
     });
   }
   let formData: FormData;
