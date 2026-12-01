@@ -16,6 +16,12 @@ import { listWikiPages } from '@/lib/wiki/pages';
  * Resolves the workspace from the URL segment, enforces ENABLE_WIKI and
  * computes the viewer facts once per request (layouts and pages share it).
  * Every miss is a 404 so the wiki never reveals what exists.
+ *
+ * The dashboard wiki is for workspace members only. The dashboard layout also
+ * admits non-members who hold a task-board guest share, so membership is
+ * checked here rather than inherited from the layout. Outside wiki guests
+ * (space roles without membership) read through the Wiki API and published
+ * public pages, never this reader.
  */
 export const loadWikiWorkspace = cache(async (wsParam: string) => {
   const workspace = await getWorkspace(wsParam);
@@ -26,6 +32,7 @@ export const loadWikiWorkspace = cache(async (wsParam: string) => {
     wsId: workspace.id,
     userId: user?.id ?? null,
   });
+  if (!viewer.workspaceMember) notFound();
   return { workspace, wsId: workspace.id, viewer };
 });
 
