@@ -9,7 +9,6 @@ import {
 } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import type { CallState } from '../lib/call-state';
@@ -65,9 +64,11 @@ export function useClassTimerAnnouncement(timer: Timer, clockSkew = 0) {
 }
 
 /**
- * The read-only timer chip everyone sees while the room has a timer. Hosts
- * set and change it from Activities. It is not a live region; the header's
- * status announces changes (see `useClassTimerAnnouncement`).
+ * The read-only timer chip everyone sees while the room timer runs or is
+ * paused. Hosts set and change it from Activities. Once time is up it steps
+ * aside: the stage's one Time's up notice says so, with its own close button.
+ * It is not a live region; the header's status announces changes (see
+ * `useClassTimerAnnouncement`).
  */
 export function ClassTimerChip({
   timer,
@@ -79,24 +80,17 @@ export function ClassTimerChip({
 }) {
   const t = useTranslations('meet.call');
   const { remaining, ended } = useRemaining(timer, clockSkew);
-  const label = ended
-    ? t('class_timer_ended')
-    : t('class_timer_remaining', { time: formatClassTimer(remaining ?? 0) });
+  if (ended) return null;
+  const time = formatClassTimer(remaining ?? 0);
   return (
     <span
-      className={cn(
-        'inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 font-medium text-sm tabular-nums',
-        ended &&
-          'motion-safe:animate-pulse bg-dynamic-orange/15 text-dynamic-orange'
-      )}
+      className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 font-medium text-sm tabular-nums"
       data-slot="class-timer-chip"
-      title={`${t('class_timer')} · ${label}`}
+      title={`${t('class_timer')} · ${t('class_timer_remaining', { time })}`}
     >
       <Clock3 className="size-4 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t('class_timer')}: </span>
-      <span className="truncate">
-        {ended ? label : formatClassTimer(remaining ?? 0)}
-      </span>
+      <span className="truncate">{time}</span>
     </span>
   );
 }

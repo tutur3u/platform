@@ -249,7 +249,7 @@ function ParticipantTileImpl({
       data-testid={`participant-${participant.userId}-${kind}`}
       data-focus-view={expanded || undefined}
       className={cn(
-        '@container group relative isolate min-h-0 overflow-hidden rounded-2xl bg-muted/40 ring-1 ring-border',
+        '@container group relative isolate min-h-0 overflow-hidden rounded-sm bg-muted/40 ring-1 ring-border',
         isSpeaking && 'ring-2 ring-dynamic-green',
         handRaised &&
           kind === 'camera' &&
@@ -302,7 +302,9 @@ function ParticipantTileImpl({
               className={
                 floating
                   ? 'size-[clamp(1.75rem,calc((100cqh-1.75rem)*0.75),5rem)] text-[clamp(0.75rem,16cqh,1.25rem)]'
-                  : 'size-[clamp(min(2rem,100cqh),calc(100cqh-0.5rem),5rem)] text-[clamp(0.75rem,25cqh,1.25rem)]'
+                  : // Beside an open activity the people column keeps
+                    // avatars small, in step with its names and tiles.
+                    'size-[clamp(min(2rem,100cqh),calc(100cqh-0.5rem),5rem)] text-[clamp(0.75rem,25cqh,1.25rem)] in-data-[activity-video-rail]:size-[clamp(min(1.75rem,100cqh),calc(100cqh-0.5rem),2.5rem)] in-data-[activity-video-rail]:text-sm'
               }
             >
               <AvatarImage src={participant.avatarUrl} alt="" />

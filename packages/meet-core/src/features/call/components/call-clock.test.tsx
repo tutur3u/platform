@@ -105,9 +105,11 @@ it('announces each timer change in one always-mounted polite status', () => {
     },
   });
   expect(status.textContent).toBe("Time's up");
-  expect(screen.getByTitle("Class timer · Time's up").className).toContain(
-    'motion-safe:animate-pulse'
-  );
+  // The stage shows the one Time's up notice; the chip steps aside.
+  expect(screen.queryByTitle(/^Class timer ·/)).toBeNull();
+  expect(
+    view.container.querySelector('[data-slot="class-timer-chip"]')
+  ).toBeNull();
   expect(view.container.querySelector('audio, video')).toBeNull();
   view.update(idle);
   expect(status.textContent).toBe('Timer stopped');

@@ -147,7 +147,7 @@ export function PaneChrome({
       inert={hidden || undefined}
       style={style}
       className={cn(
-        '@container absolute flex flex-col overflow-hidden rounded-2xl border bg-card shadow-elevation-1 outline-none',
+        '@container absolute flex flex-col overflow-hidden rounded-lg border bg-card shadow-elevation-1 outline-none',
         focused ? 'border-foreground/20 ring-1 ring-border' : 'border-border',
         'focus-visible:ring-1 focus-visible:ring-ring/60',
         hidden && 'invisible'

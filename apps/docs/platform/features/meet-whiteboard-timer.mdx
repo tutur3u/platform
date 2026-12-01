@@ -381,6 +381,20 @@ in Meet and Parley.
 
 The meeting deadline has its own **Meeting ends in** clock.
 
+**Time's up.** When the room timer ends, everyone sees exactly one notice,
+"Time's up" ("Hết giờ"), at the top center of the stage; the call bar's timer
+chip steps aside rather than showing a second one. Each person closes it for
+themselves with its X button, or with Esc while focus is in the notice or on
+the page itself; Esc stays with an open dialog, popover, focused whiteboard or
+control, and full screen. It hides by itself after 6 seconds, and the full
+countdown restarts after it is hovered or focused. A failed Add 1 minute or End
+timer shows an error toast and keeps the notice up. Hosts and co-hosts see **Add 1 minute**
+(a fresh one-minute room timer) and the host also sees **End timer** (stops
+the room timer); attendees only close it. A new timer run shows it again. The
+header's polite status still announces "Time's up" once; the notice is not a
+live region. This replaced a top-center pill and a pulsing bar chip that both
+stayed up with no way to close them (COO feedback, 1 Dec 2026).
+
 **Where it opens.** For people who browse the tools it is the Class timer pane
 (`tool:timers`). A host or co-host who does not browse the tools (for example in
 a host-only room) still gets the Class timer as a page in the Activities dialog
@@ -422,6 +436,11 @@ Under `packages/meet-core/src/features/call`:
 - `stage-layout/room-stage-merged.test.tsx`: pane titles for every older id.
 - `components/timer-modes.test.tsx`: the switch defaults, Everyone through the
   class timer command, Just me without room writes, and the disabled reason.
+- `stage-overlay/stage-times-up.test.tsx`: one Time's up notice, X and Esc
+  close it, Esc is left to dialogs, popovers, the whiteboard and full screen,
+  the 6-second auto-hide restarts after hover and focus, attendees get
+  only close, co-hosts add a minute, only the host ends it, and a new run shows
+  it again. `components/call-clock.test.tsx`: the bar chip steps aside.
 - `components/class-timer.test.tsx`: setting a preset or typing in Minutes
   leaves a room idle until Start, and authorized room state replays on late mount.
 - `components/room-countdown.test.tsx`: the separate deadline clock shows the

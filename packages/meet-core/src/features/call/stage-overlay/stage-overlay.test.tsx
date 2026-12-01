@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
@@ -64,9 +65,11 @@ function Overlay({
 
 function show(state: CallState, onSettings?: (patch: object) => void) {
   return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <Overlay state={state} onSettings={onSettings} />
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <Overlay state={state} onSettings={onSettings} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -165,7 +168,7 @@ describe('stage timer', () => {
     expect(timer()).toBeNull();
   });
 
-  it('counts down locally through warning and critical to the end cue', () => {
+  it("counts down locally through warning and critical to Time's up", () => {
     show(withTimer(61_000));
     const urgency = () =>
       timer()?.querySelector('[data-urgency]')?.getAttribute('data-urgency');
@@ -175,10 +178,12 @@ describe('stage timer', () => {
     act(() => vi.advanceTimersByTime(50_000));
     expect(urgency()).toBe('critical');
     act(() => vi.advanceTimersByTime(10_000));
-    expect(urgency()).toBe('ended');
-    expect(within(timer()!).getAllByText("Time's up").length).toBeGreaterThan(
-      0
-    );
+    // The pill hands over to the one closable Time's up notice.
+    expect(urgency()).toBeUndefined();
+    expect(within(timer()!).getAllByText("Time's up")).toHaveLength(1);
+    expect(
+      timer()?.querySelector('[data-slot="stage-times-up"]')
+    ).not.toBeNull();
   });
 
   it('shows a paused timer as paused', () => {

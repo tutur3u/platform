@@ -90,7 +90,7 @@ export function MiraParticipant({
     >
       <div
         className={cn(
-          'relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl border border-dynamic-purple/35 bg-gradient-to-br from-dynamic-purple/15 via-background to-muted',
+          'relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-sm border border-dynamic-purple/35 bg-gradient-to-br from-dynamic-purple/15 via-background to-muted',
           compact ? 'gap-1 p-1.5' : 'gap-1.5 p-2',
           mode === 'speaking' && 'ring-1 ring-dynamic-purple'
         )}

@@ -10,6 +10,7 @@ import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import viMessages from '../../../../../../apps/meet/messages/vi.json';
 import { type CallLayout, CallStage } from '../components/call-stage';
 import type { MeetRoomController } from '../lib/room-controller';
 import { StageLayoutView } from './stage-layout-view';
@@ -225,4 +226,60 @@ it('puts the CallStage camera rail after the activity group in DOM order', () =>
   expect(rail).toBeTruthy();
   expect(group.nextElementSibling).toBe(rail);
   expect(screen.getByTestId('participant-peer-camera')).toBe(camera);
+});
+
+it('widens the people column beside activities and lets each person hide it', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <Harness media={room()} layout="auto" activityUx />
+    </NextIntlClientProvider>
+  );
+  const copy = messages.meet.call.stage_layout;
+  expect(screen.queryByRole('button', { name: copy.people_hide })).toBeNull();
+  act(() => controller.open('document'));
+  const camera = screen.getByTestId('participant-peer-camera');
+  const rail = camera.closest<HTMLElement>('[data-activity-video-rail]')!;
+  expect(rail.className).toContain('lg:w-60');
+  // Corners closer to Zoom and Google Meet: 12px windows, 8px tiles.
+  const pane = document.querySelector<HTMLElement>('[data-pane-id]')!;
+  expect(pane.className).toContain('rounded-lg');
+  expect(pane.className).not.toContain('rounded-2xl');
+  expect(rail.querySelector('.rounded-sm.ring-1')).toBeTruthy();
+  expect(rail.querySelector('.rounded-2xl')).toBeNull();
+  // Beside activities, avatars cap at 40px (2.5rem) and names drop to xs.
+  const classes = [...rail.querySelectorAll<HTMLElement>('*')].map(
+    (node) => node.getAttribute('class') ?? ''
+  );
+  expect(
+    classes.some((name) =>
+      name.includes(
+        'in-data-[activity-video-rail]:size-[clamp(min(1.75rem,100cqh),calc(100cqh-0.5rem),2.5rem)]'
+      )
+    )
+  ).toBe(true);
+  expect(
+    classes.some((name) =>
+      name.includes('in-data-[activity-video-rail]:text-xs')
+    )
+  ).toBe(true);
+  expect(rail.getAttribute('aria-hidden')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: copy.people_hide }));
+  expect(rail.getAttribute('aria-hidden')).toBe('true');
+  expect(rail.hasAttribute('inert')).toBe(true);
+  // The media stays mounted while the column is folded away.
+  expect(screen.getByTestId('participant-peer-camera')).toBe(camera);
+  const showPeople = screen.getByRole('button', {
+    name: /^Show people \(\d+\)$/,
+  });
+  // In the layout flow, not a stage corner a pinned join QR may use.
+  expect(showPeople.className).not.toContain('absolute');
+  fireEvent.click(showPeople);
+  expect(rail.getAttribute('aria-hidden')).toBeNull();
+  expect(screen.getByRole('button', { name: copy.people_hide })).toBeTruthy();
+});
+
+it('names the people column controls in both languages', () => {
+  const vi_ = viMessages.meet.call.stage_layout;
+  expect(vi_.people_hide).toBe('Ẩn người tham gia');
+  expect(vi_.people_show).toBe('Hiện người tham gia ({count})');
 });

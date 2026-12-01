@@ -1,6 +1,12 @@
 'use client';
 
-import { ChevronDown, ChevronUp, Video } from '@tuturuuu/icons';
+import {
+  ChevronDown,
+  ChevronUp,
+  EyeOff,
+  UsersRound,
+  Video,
+} from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
@@ -238,6 +244,9 @@ export function StageLayoutView({
   };
 
   const overlayHidden = mode === 'overlay' && peopleHidden;
+  // Each person may fold away the people column beside open activities.
+  const railHidden = activityRail && peopleHidden;
+  const peopleOff = mode === 'pill' || overlayHidden || railHidden;
   const focusedPane = panes.find((pane) => pane.id === focusedPaneId);
   const dockActivity = meta(
     (maximizedId ? panes.find((pane) => pane.id === maximizedId) : focusedPane)
@@ -402,18 +411,19 @@ export function StageLayoutView({
       {stage != null && (
         <div
           data-activity-video-rail={activityRail || undefined}
-          aria-hidden={mode === 'pill' || overlayHidden || undefined}
-          inert={mode === 'pill' || overlayHidden || undefined}
+          aria-hidden={peopleOff || undefined}
+          inert={peopleOff || undefined}
           className={cn(
             'relative min-w-0',
             activityRail
-              ? 'h-24 shrink-0 md:landscape:h-auto md:landscape:w-40 lg:h-auto lg:w-44'
+              ? 'h-24 shrink-0 md:landscape:h-auto md:landscape:w-48 lg:h-auto lg:w-60'
               : mode === 'full' && 'min-h-0 flex-1',
+            railHidden && 'h-0 overflow-hidden md:landscape:w-0 lg:w-0',
             !presentation && 'order-first',
             mode === 'row' && 'h-32 shrink-0',
             mode === 'pill' && 'h-0 overflow-hidden',
             mode === 'overlay' &&
-              'absolute right-3 bottom-3 z-30 h-28 w-48 overflow-hidden rounded-2xl border bg-background shadow-elevation-2',
+              'absolute right-3 bottom-3 z-30 h-28 w-48 overflow-hidden rounded-lg border bg-background shadow-elevation-2',
             overlayHidden && 'h-0 w-0 border-0'
           )}
         >
@@ -431,6 +441,19 @@ export function StageLayoutView({
               <ChevronDown aria-hidden="true" className="size-4" />
             </Button>
           )}
+          {activityRail && !railHidden && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="absolute top-1 right-1 z-10 size-7 rounded-full bg-background/80 backdrop-blur pointer-coarse:size-11"
+              aria-label={t('people_hide')}
+              title={t('people_hide')}
+              onClick={() => setPeopleHidden(true)}
+            >
+              <EyeOff aria-hidden="true" className="size-4" />
+            </Button>
+          )}
           {mode === 'row' && (
             <Button
               type="button"
@@ -444,6 +467,22 @@ export function StageLayoutView({
               <ChevronUp aria-hidden="true" className="size-4" />
             </Button>
           )}
+        </div>
+      )}
+      {stage != null && railHidden && (
+        // In the flow where the column was, so no stage corner overlay (such
+        // as a pinned join QR) can sit on top of it.
+        <div className="flex shrink-0 justify-end md:landscape:items-start lg:items-start">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5 rounded-full px-3 pointer-coarse:h-11"
+            onClick={() => setPeopleHidden(false)}
+          >
+            <UsersRound aria-hidden="true" className="size-4" />
+            {t('people_show', { count: peopleCount })}
+          </Button>
         </div>
       )}
       {stage != null && overlayHidden && (

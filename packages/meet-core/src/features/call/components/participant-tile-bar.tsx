@@ -60,7 +60,9 @@ export function ParticipantTileBar({
       <span
         className={cn(
           'min-w-0 font-medium leading-tight',
-          floating ? 'truncate text-xs' : 'truncate text-sm'
+          floating
+            ? 'truncate text-xs'
+            : 'truncate text-sm in-data-[activity-video-rail]:text-xs'
         )}
         title={floating ? undefined : displayName}
       >

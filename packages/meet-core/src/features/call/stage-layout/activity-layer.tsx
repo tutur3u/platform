@@ -85,7 +85,7 @@ export function ActivityLayer({
       inert={!visible || undefined}
       style={style}
       className={cn(
-        '@container absolute overflow-hidden rounded-b-[calc(var(--radius-2xl)-1px)] bg-card [contain:layout_paint]',
+        '@container absolute overflow-hidden rounded-b-[calc(var(--radius-lg)-1px)] bg-card [contain:layout_paint]',
         !visible && 'invisible'
       )}
     >

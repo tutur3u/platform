@@ -2596,6 +2596,15 @@ media, or tool access.
 - **Video.** In Meet with `MEET_UX_V2` on, video sits in a scrolling strip to
   the right of open activities on desktop and landscape tablets. Narrow
   screens and portrait tablets use a scrolling rail below the activities.
+  Beside open activities the people column is 240px wide on desktop (192px on
+  landscape tablets), with avatars capped at 40px and smaller names so avatar,
+  name and tile stay in proportion. Each person can fold it away with **Hide
+  people** ("Ẩn người tham gia") and bring it back from **Show people (N)**,
+  which takes the column's place in the layout so no stage corner overlay
+  covers it; the choice is theirs alone and the media stays mounted. Activity windows use
+  the theme's row radius (12px under Sorbet's default corners) and participant
+  tiles its small radius (8px), closer to Zoom and Google Meet (COO feedback,
+  1 Dec 2026; `stage-layout/stage-layout-media.test.tsx`).
   With the flag off, desktop starts with video above the panes and smaller
   viewports start with a count pill. The legacy video toggle remembers its
   choice. The media stage stays mounted through these layout changes.
