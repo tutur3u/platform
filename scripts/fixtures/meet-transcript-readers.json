@@ -45,6 +45,6 @@
   "packages/meet-core/src/features/meeting-ai/server/transcript-roster.ts": "476bcd70754ef5f7d4c6a0c7474d0a8da9c21b5e52e6772e4988c12992d30c21",
   "packages/meet-core/src/features/meeting-ai/server/transcript-speaker.ts": "9e75fbd4512f7cc2af9c159080656be67a9b6e63dff51a48775b780580018fc3",
   "packages/meet-core/src/features/meeting-ai/transcript-blocks.ts": "20bf39c619288b0c05c0927c2931031eb5362f84fd8672cc71541875cbff82b8",
-  "packages/meet-core/src/features/meeting-ai/use-meeting-ai.ts": "c954ee25ce7fd856553553393268a4ede94f7f791adf161e29b658947316a68c",
+  "packages/meet-core/src/features/meeting-ai/use-meeting-ai.ts": "dcd692633c185467b072220bad2fd68ae9cbc3320e58047d0e2d76d9ed10e24e",
   "scripts/ci/production-migration-option-a-postcheck.sql": "3c94b6e95c69523d45adf155728acc4eab03f1aeba22fda229d34fc122a212c6"
 }
