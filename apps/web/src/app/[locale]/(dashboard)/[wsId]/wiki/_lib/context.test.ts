@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const WS_ID = '22222222-2222-4222-8222-222222222222';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const SPACE_ID = '33333333-3333-4333-8333-333333333333';
+const OTHER_SPACE_ID = '44444444-4444-4444-8444-444444444444';
 
 const mocks = vi.hoisted(() => ({
   getWorkspace: vi.fn(),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   listPages: vi.fn(),
   spaces: new Map<string, Record<string, unknown>>(),
   roles: [] as { space_id: string; role: string }[],
+  dbTables: [] as string[],
 }));
 
 vi.mock('react', async (importOriginal) => ({
@@ -45,6 +47,7 @@ vi.mock('@/lib/wiki/pages', () => ({ listWikiPages: mocks.listPages }));
 vi.mock('@/lib/wiki/db', () => ({
   wikiDb: async () => ({
     from: (table: string) => {
+      mocks.dbTables.push(table);
       const filters: Record<string, unknown> = {};
       const builder = {
         select: () => builder,
@@ -52,7 +55,14 @@ vi.mock('@/lib/wiki/db', () => ({
           filters[column] = value;
           return builder;
         },
-        in: async () => ({ data: mocks.roles, error: null }),
+        in: async (column: string, values: readonly unknown[]) => {
+          if (table !== 'wiki_space_members' || column !== 'space_id')
+            throw new Error(`unexpected ${table}.${column}`);
+          return {
+            data: mocks.roles.filter((row) => values.includes(row.space_id)),
+            error: null,
+          };
+        },
         maybeSingle: async () => {
           if (table !== 'wiki_spaces') throw new Error(`unexpected ${table}`);
           const space = mocks.spaces.get(String(filters.slug));
@@ -68,6 +78,7 @@ vi.mock('@/lib/wiki/db', () => ({
 }));
 
 const { loadWikiSpace, loadWikiWorkspace } = await import('./context');
+const { WikiAccessError } = await import('@/lib/wiki/access');
 
 function space(slug: string, visibility: string) {
   mocks.spaces.set(slug, {
@@ -99,11 +110,24 @@ function taskBoardGuest() {
   });
 }
 
+/**
+ * A `workspace_members.type === 'GUEST'` row: the workspace reports it as
+ * joined, but the membership-type check only admits full members.
+ */
+function guestMemberRow() {
+  mocks.getWorkspace.mockResolvedValue({ id: WS_ID, joined: true });
+  mocks.membership.mockResolvedValue({
+    ok: false,
+    error: 'membership_type_mismatch',
+  });
+}
+
 describe('dashboard wiki context', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.spaces.clear();
     mocks.roles = [];
+    mocks.dbTables = [];
     mocks.featureFlag.mockResolvedValue(true);
     mocks.currentUser.mockResolvedValue({ id: USER_ID });
     mocks.permissions.mockResolvedValue({
@@ -130,6 +154,59 @@ describe('dashboard wiki context', () => {
     taskBoardGuest();
     space('restricted-notes', 'restricted');
     mocks.roles = [{ space_id: SPACE_ID, role: 'viewer' }];
+    await expect(
+      loadWikiSpace(WS_ID, 'restricted-notes', null)
+    ).rejects.toThrow('not_found');
+    expect(mocks.listPages).not.toHaveBeenCalled();
+  });
+
+  it('404s a GUEST membership row before any wiki read', async () => {
+    guestMemberRow();
+    space('handbook', 'workspace');
+    mocks.roles = [{ space_id: SPACE_ID, role: 'editor' }];
+    await expect(loadWikiSpace(WS_ID, 'handbook', null)).rejects.toThrow(
+      'not_found'
+    );
+    expect(mocks.membership).toHaveBeenCalledWith(
+      expect.objectContaining({ wsId: WS_ID, userId: USER_ID })
+    );
+    expect(mocks.featureFlag).not.toHaveBeenCalled();
+    expect(mocks.dbTables).toEqual([]);
+    expect(mocks.listPages).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the membership lookup fails', async () => {
+    mocks.getWorkspace.mockResolvedValue({ id: WS_ID, joined: true });
+    mocks.membership.mockResolvedValue({
+      ok: false,
+      error: 'membership_lookup_failed',
+    });
+    space('handbook', 'workspace');
+
+    const error = await loadWikiSpace(WS_ID, 'handbook', null).catch(
+      (caught: unknown) => caught
+    );
+
+    expect(error).toBeInstanceOf(WikiAccessError);
+    expect(error).toMatchObject({ status: 500 });
+    expect(mocks.permissions).not.toHaveBeenCalled();
+    expect(mocks.featureFlag).not.toHaveBeenCalled();
+    expect(mocks.dbTables).toEqual([]);
+    expect(mocks.listPages).not.toHaveBeenCalled();
+  });
+
+  it('does not read the ENABLE_WIKI flag for a non-member', async () => {
+    taskBoardGuest();
+    await expect(loadWikiWorkspace(WS_ID)).rejects.toThrow('not_found');
+    expect(mocks.membership).toHaveBeenCalled();
+    expect(mocks.featureFlag).not.toHaveBeenCalled();
+  });
+
+  it('ignores space roles granted on other spaces', async () => {
+    mocks.getWorkspace.mockResolvedValue({ id: WS_ID, joined: true });
+    mocks.membership.mockResolvedValue({ ok: true });
+    space('restricted-notes', 'restricted');
+    mocks.roles = [{ space_id: OTHER_SPACE_ID, role: 'viewer' }];
     await expect(
       loadWikiSpace(WS_ID, 'restricted-notes', null)
     ).rejects.toThrow('not_found');
@@ -165,5 +242,6 @@ describe('dashboard wiki context', () => {
     mocks.membership.mockResolvedValue({ ok: true });
     mocks.featureFlag.mockResolvedValue(false);
     await expect(loadWikiWorkspace(WS_ID)).rejects.toThrow('not_found');
+    expect(mocks.featureFlag).toHaveBeenCalledWith(WS_ID, 'ENABLE_WIKI');
   });
 });
