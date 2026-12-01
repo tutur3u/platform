@@ -179,7 +179,8 @@ export async function confirmPrivateChatCharge(input: {
     input.runId ? query.eq('id', input.runId) : query
   ).maybeSingle();
   if (error || !data || !terminalRun(data.status)) return 'pending';
-  return Number(data.billed_credits) > 0 ? 'charged' : 'uncharged';
+  if (data.billed_credits === 0) return 'uncharged';
+  return Number(data.billed_credits) > 0 ? 'charged' : 'pending';
 }
 
 type PrivateChatReceiptKey = {

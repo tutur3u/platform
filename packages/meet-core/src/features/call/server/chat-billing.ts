@@ -189,6 +189,7 @@ export async function billMeetChat(
     | undefined;
   let failure: unknown;
   let settlementPending = false;
+  let brokerNoChargeRecorded = false;
   const price = (usage: Answer['usage'], searchCount: number) =>
     calculateAiStudioUsageCost({
       workspaceId: input.workspaceId,
@@ -245,7 +246,11 @@ export async function billMeetChat(
       attemptFailure?.brokerRejectedWithoutCharge &&
       !attemptFailure.dispatchUncertain
     )
-      await tracking?.confirmRejectedWithoutCharge().catch(() => undefined);
+      brokerNoChargeRecorded =
+        (await tracking?.confirmRejectedWithoutCharge().then(
+          () => true,
+          () => false
+        )) ?? false;
     const mayHaveIncurredCost =
       observed !== undefined ||
       providerDispatched ||
@@ -307,6 +312,7 @@ export async function billMeetChat(
         failure instanceof MeetAiProviderAttemptError &&
         failure.dispatchedWithoutOutput &&
         failure.failure !== 'fatal' &&
+        (!failure.brokerRejectedWithoutCharge || brokerNoChargeRecorded) &&
         !observed &&
         actualCredits === 0;
       const attempt = input.candidate
@@ -387,8 +393,18 @@ export async function billMeetChat(
 
   if (!success && failure instanceof MeetAiProviderAttemptError) {
     failure.settlementConfirmed = true;
-    if (!observed && settlement.actualCredits === 0)
-      failure.zeroSettlementConfirmed = true;
+    if (
+      !observed &&
+      settlement.actualCredits === 0 &&
+      (!failure.brokerRejectedWithoutCharge || brokerNoChargeRecorded)
+    )
+      failure.zeroSettlementConfirmed =
+        (await confirmPrivateChatCharge({
+          runId: settlement.runId,
+          requestId: input.requestId,
+          userId: input.userId,
+          workspaceId: input.workspaceId,
+        }).catch(() => 'pending' as const)) === 'uncharged';
     throw failure;
   }
   if (!success) {

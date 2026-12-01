@@ -9,6 +9,8 @@ const ledger = vi.hoisted(() => ({
   price: vi.fn(),
   step: vi.fn(),
   admin: vi.fn(),
+  recovery: vi.fn(),
+  readRun: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -21,7 +23,7 @@ vi.mock('../../call/server/room-chat-billing-receipt', async (original) => ({
   ...(await original<
     typeof import('../../call/server/room-chat-billing-receipt')
   >()),
-  privateChatRecoveryAvailable: async () => 'ready',
+  privateChatRecoveryAvailable: ledger.recovery,
 }));
 vi.mock('./refusals', () => ({
   meetAiRefusal: async ({ code }: { code: string }) => ({ code }),
@@ -79,6 +81,20 @@ const request = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  ledger.recovery.mockResolvedValue('ready');
+  ledger.readRun.mockResolvedValue({
+    data: { id: 'first', status: 'failed', billed_credits: 0 },
+  });
+  const query = {
+    from: () => query,
+    select: () => query,
+    eq: () => query,
+    in: () => query,
+    is: () => query,
+    update: () => query,
+    maybeSingle: ledger.readRun,
+  };
+  ledger.admin.mockResolvedValue({ schema: () => query });
   ledger.start
     .mockResolvedValueOnce({ runId: 'first', reservationId: 'first-hold' })
     .mockResolvedValueOnce({ runId: 'second', reservationId: 'second-hold' });
@@ -461,3 +477,49 @@ it('keeps an in-flight broker request uncertain until a confirmed no-charge resp
   expect(tracked.dispatchUncertain()).toBe(false);
   expect(tracked.confirmedNoCharge()).toBe(true);
 });
+
+it.each(['expiry wins', 'missing recovery'] as const)(
+  'refuses a broker rejection without a second reservation when %s',
+  async (scenario) => {
+    const missing = scenario === 'missing recovery';
+    if (missing) ledger.recovery.mockResolvedValue('missing');
+    else {
+      ledger.readRun.mockResolvedValue({
+        data: { id: 'first', status: 'failed', billed_credits: 3 },
+      });
+      ledger.price.mockResolvedValueOnce({
+        billedCredits: 3,
+        providerCostUsd: 0,
+      });
+      ledger.price.mockResolvedValueOnce({
+        billedCredits: 0,
+        providerCostUsd: 0,
+      });
+    }
+    const generate = vi.fn(async (_allowSearch, checkpoint) => {
+      await checkpoint?.beforeDispatch();
+      throw meetProviderFailure({ status: 502 }, true, false, true);
+    });
+    await expect(
+      executeMeetAiCandidates(models, request, (candidate) =>
+        billMeetChat(
+          {
+            ...candidate,
+            userId: request.userId,
+            workspaceId: request.workspaceId,
+            privateChat: true,
+            maxOutputTokens: 100,
+            inputBudget: 100,
+            remainingCredits: 10,
+            allowSearch: false,
+            finalizePrivateChat: async () => 'failed',
+          },
+          generate
+        )
+      )
+    ).rejects.toMatchObject({ code: 'model_unavailable' });
+    expect(ledger.start).toHaveBeenCalledOnce();
+    expect(generate).toHaveBeenCalledOnce();
+    if (missing) expect(ledger.readRun).not.toHaveBeenCalled();
+  }
+);

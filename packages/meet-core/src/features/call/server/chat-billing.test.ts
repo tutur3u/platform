@@ -23,7 +23,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       in: () => query,
       is: () => query,
       select: () => query,
-      maybeSingle: async () => ({ data: { id: 'run' } }),
+      maybeSingle: async () => ({
+        data: { id: 'run', status: 'failed', billed_credits: 0 },
+      }),
     };
     f.checkpoint.mockReturnValue(query);
     return { schema: () => query };
