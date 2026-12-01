@@ -319,6 +319,7 @@ it('allows a fresh request only after an unstaged hold and its receipt are termi
   });
   expect(mocks.service).toHaveBeenLastCalledWith(authorized, {
     action: 'personal.finish',
+    afterBillingFence: true,
     id: input.requestId,
   });
   expect(mocks.answer).not.toHaveBeenCalled();
@@ -369,6 +370,7 @@ it('withholds a cached done reply when the scoped ledger shows zero charge', asy
     requestId: `meet-private:${authorized.meeting.id}:${authorized.user.id}:${turn.requestId}:retry-1`,
     userId: authorized.user.id,
     workspaceId: authorized.meeting.ws_id,
+    replay: true,
   });
   expect(mocks.answer).not.toHaveBeenCalled();
 });

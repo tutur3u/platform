@@ -10,6 +10,7 @@ const f = vi.hoisted(() => ({
   checkpoint: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('./private-chat-billing-receipt', { spy: true });
 vi.mock('./room-chat-billing-receipt', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./room-chat-billing-receipt')>()),
   privateChatRecoveryAvailable: f.privateRecovery,
@@ -50,6 +51,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 }));
 
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
+import { confirmPrivateChatCharge } from './private-chat-billing-receipt';
 import { streamAssistantResponse } from './assistant-stream';
 import { billMeetChat, withObservedUsage } from './chat-billing';
 
@@ -423,6 +425,12 @@ it('records broker-confirmed zero usage before allowing a reserved attempt to fa
   ).rejects.toMatchObject({
     settlementConfirmed: true,
     zeroSettlementConfirmed: true,
+  });
+  expect(confirmPrivateChatCharge).toHaveBeenCalledExactlyOnceWith({
+    runId: 'run',
+    requestId: 'meet-private:meeting:requester:request:attempt-0',
+    userId: input.userId,
+    workspaceId: input.workspaceId,
   });
   expect(f.checkpoint).toHaveBeenLastCalledWith({
     metadata: expect.objectContaining({
