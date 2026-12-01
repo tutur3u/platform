@@ -39,6 +39,8 @@ export type CliDriveSessionPayload = {
   expiresInSeconds?: number;
   mfa?: MfaSessionProof;
   operations: readonly CliDriveStorageOperation[];
+  /** Unix epoch seconds (`exp`) of the parent CLI access token; clamps output `exp`. */
+  parentExpiresAt?: number;
   userId: string;
   workspaceId: string;
 };
@@ -81,15 +83,32 @@ export function createCliDriveSessionToken(
     throw new Error('Invalid CLI drive session operations');
   }
 
-  const expiresInSeconds =
+  const requestedExpiresInSeconds =
     payload.expiresInSeconds ?? CLI_DRIVE_SESSION_DEFAULT_TTL_SECONDS;
   if (
-    !Number.isInteger(expiresInSeconds) ||
-    expiresInSeconds < 1 ||
-    expiresInSeconds > CLI_DRIVE_SESSION_MAX_TTL_SECONDS
+    !Number.isInteger(requestedExpiresInSeconds) ||
+    requestedExpiresInSeconds < 1 ||
+    requestedExpiresInSeconds > CLI_DRIVE_SESSION_MAX_TTL_SECONDS
   ) {
     throw new Error(
       `CLI drive session TTL must be between 1 and ${CLI_DRIVE_SESSION_MAX_TTL_SECONDS} seconds`
+    );
+  }
+
+  let expiresInSeconds = requestedExpiresInSeconds;
+  if (payload.parentExpiresAt !== undefined) {
+    if (!Number.isFinite(payload.parentExpiresAt)) {
+      throw new Error('Invalid parent CLI session expiry');
+    }
+    const nowSeconds = Math.floor((options.now ?? new Date()).getTime() / 1000);
+    const parentRemainingSeconds =
+      Math.floor(payload.parentExpiresAt) - nowSeconds;
+    if (parentRemainingSeconds <= 0) {
+      throw new Error('Parent CLI session has expired');
+    }
+    expiresInSeconds = Math.min(
+      requestedExpiresInSeconds,
+      parentRemainingSeconds
     );
   }
 

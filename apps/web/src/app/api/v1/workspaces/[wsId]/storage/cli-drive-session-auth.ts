@@ -23,8 +23,17 @@ import {
   type WorkspaceStorageRouteAuthContext,
   type WorkspaceStorageRouteAuthOptions,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth';
-import { isCliAppSessionClaims } from '@/lib/api-auth-app-session';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
+import {
+  type CliDriveAuditOperation,
+  logCliDriveAuditEvent,
+} from './cli-drive-audit';
+
+const CLI_READ_RATE_LIMIT = {
+  keyPrefix: 'drive:cli:read',
+  maxRequests: 120,
+  windowMs: 60_000,
+};
 
 export type CliDriveSessionAuthResult =
   | { matched: false }
@@ -54,21 +63,54 @@ export function stripCookiesIfAuthorizationPresent(request: Request) {
   };
 }
 
+function defaultAuditOp(
+  requiredOperation: CliDriveStorageOperation
+): CliDriveAuditOperation {
+  return requiredOperation === 'upload' ? 'upload_intent' : requiredOperation;
+}
+
+function denyCliDrive(
+  status: number,
+  message: string,
+  audit: {
+    actorId: string | null;
+    cliSessionId?: string | null;
+    op: CliDriveAuditOperation;
+    wsId: string | null;
+  },
+  headers?: HeadersInit
+): CliDriveSessionAuthResult {
+  logCliDriveAuditEvent({
+    actorId: audit.actorId,
+    cliSessionId: audit.cliSessionId ?? null,
+    op: audit.op,
+    outcome: 'denied',
+    wsId: audit.wsId,
+  });
+  return {
+    matched: true,
+    ok: false,
+    response: NextResponse.json({ message }, { headers, status }),
+  };
+}
+
 export async function resolveCliDriveSessionAuth(
   request: Request,
   wsId: string,
   options: {
+    auditOp?: CliDriveAuditOperation;
     rateLimit?: { keyPrefix: string; maxRequests: number; windowMs: number };
     requiredOperation: CliDriveStorageOperation;
   }
 ): Promise<CliDriveSessionAuthResult> {
+  const auditOp = options.auditOp ?? defaultAuditOp(options.requiredOperation);
   const authorization = request.headers.get('authorization');
   if (authorization !== null && hasAppLogoutFence(request)) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
-    };
+    return denyCliDrive(401, 'Unauthorized', {
+      actorId: null,
+      op: auditOp,
+      wsId: null,
+    });
   }
 
   const bearer = getBearerAppCoordinationToken(request);
@@ -78,51 +120,51 @@ export async function resolveCliDriveSessionAuth(
 
   const raw = verifyAppCoordinationToken(bearer);
   if (!raw.ok) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
-    };
+    return denyCliDrive(401, 'Unauthorized', {
+      actorId: null,
+      op: auditOp,
+      wsId: null,
+    });
   }
 
-  if (isCliAppSessionClaims(raw.claims)) {
-    // Raw CLI sessions must exchange for a short-lived workspace-scoped Drive
-    // session instead of calling storage routes directly.
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }),
-    };
+  // Every `origin_app === 'cli'` bearer is handled exclusively on the scoped
+  // CLI Drive path and must never fall through to browser Drive/Finance auth.
+  if (raw.claims.origin_app !== 'cli') {
+    return { matched: false };
   }
+
+  const actorId = raw.claims.sub;
+  const cliSessionId = raw.claims.cli_session_id ?? null;
 
   if (!isCliDriveSessionClaims(raw.claims)) {
-    return { matched: false };
+    return denyCliDrive(401, 'Unauthorized', {
+      actorId,
+      cliSessionId,
+      op: auditOp,
+      wsId: null,
+    });
   }
 
   const verified = verifyCliDriveSessionToken(bearer, {
     requiredOperation: options.requiredOperation,
   });
   if (!verified.ok) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json(
-        { message: verified.error },
-        { status: verified.status }
-      ),
-    };
+    return denyCliDrive(verified.status, verified.error, {
+      actorId,
+      cliSessionId,
+      op: auditOp,
+      wsId: null,
+    });
   }
 
   const user = createAppSessionUser(verified.claims);
   if (await isUserCurrentlySuspended(user.id)) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json(
-        { message: 'Account suspended' },
-        { status: 403 }
-      ),
-    };
+    return denyCliDrive(403, 'Account suspended', {
+      actorId: user.id,
+      cliSessionId,
+      op: auditOp,
+      wsId: verified.claims.workspace_id,
+    });
   }
 
   if (options.rateLimit) {
@@ -135,26 +177,37 @@ export async function resolveCliDriveSessionAuth(
       { failClosed: true }
     );
     if (!limit.allowed) {
-      return {
-        matched: true,
-        ok: false,
-        response: limit.unavailable
-          ? NextResponse.json(
-              { message: 'Upload rate limit unavailable' },
-              { status: 503 }
-            )
-          : NextResponse.json(
-              { message: 'Too many upload requests' },
-              {
-                status: 429,
-                headers: {
-                  'Retry-After': String(
-                    Math.max(1, limit.reset - Math.floor(Date.now() / 1000))
-                  ),
-                },
-              }
-            ),
-      };
+      if (limit.unavailable) {
+        return denyCliDrive(
+          503,
+          options.requiredOperation === 'upload'
+            ? 'Upload rate limit unavailable'
+            : 'Rate limit unavailable',
+          {
+            actorId: user.id,
+            cliSessionId,
+            op: auditOp,
+            wsId: verified.claims.workspace_id,
+          }
+        );
+      }
+      return denyCliDrive(
+        429,
+        options.requiredOperation === 'upload'
+          ? 'Too many upload requests'
+          : 'Too many requests',
+        {
+          actorId: user.id,
+          cliSessionId,
+          op: auditOp,
+          wsId: verified.claims.workspace_id,
+        },
+        {
+          'Retry-After': String(
+            Math.max(1, limit.reset - Math.floor(Date.now() / 1000))
+          ),
+        }
+      );
     }
   }
 
@@ -162,20 +215,29 @@ export async function resolveCliDriveSessionAuth(
     noCookie: true,
   })) as TypedSupabaseClient;
   const supabase = attachSupabaseAuthUser(admin, user);
-  const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
+
+  let normalizedWsId: string;
+  try {
+    normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
+  } catch {
+    return denyCliDrive(403, 'Token is not valid for this workspace', {
+      actorId: user.id,
+      cliSessionId,
+      op: auditOp,
+      wsId: verified.claims.workspace_id,
+    });
+  }
 
   if (
     verified.claims.workspace_id.toLowerCase() !==
     normalizedWsId.trim().toLowerCase()
   ) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json(
-        { message: 'Token is not valid for this workspace' },
-        { status: 403 }
-      ),
-    };
+    return denyCliDrive(403, 'Token is not valid for this workspace', {
+      actorId: user.id,
+      cliSessionId,
+      op: auditOp,
+      wsId: normalizedWsId,
+    });
   }
 
   const auth = await authorizeWorkspaceStorageActor(
@@ -183,18 +245,23 @@ export async function resolveCliDriveSessionAuth(
     normalizedWsId
   );
   if (!auth.ok) {
+    logCliDriveAuditEvent({
+      actorId: user.id,
+      cliSessionId,
+      op: auditOp,
+      outcome: 'denied',
+      wsId: normalizedWsId,
+    });
     return { matched: true, ok: false, response: auth.response };
   }
 
   if (auth.context.permissions.withoutPermission('manage_drive')) {
-    return {
-      matched: true,
-      ok: false,
-      response: NextResponse.json(
-        { message: 'Insufficient permissions' },
-        { status: 403 }
-      ),
-    };
+    return denyCliDrive(403, 'Insufficient permissions', {
+      actorId: user.id,
+      cliSessionId,
+      op: auditOp,
+      wsId: normalizedWsId,
+    });
   }
 
   return {
@@ -214,6 +281,8 @@ export async function resolveWorkspaceDriveReadAuth(
   }
 ) {
   const cliAuth = await resolveCliDriveSessionAuth(request, wsId, {
+    auditOp: options.requiredOperation,
+    rateLimit: CLI_READ_RATE_LIMIT,
     requiredOperation: options.requiredOperation,
   });
   if (cliAuth.matched) {

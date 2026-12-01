@@ -19,9 +19,11 @@ const CLI_UPLOAD_RATE_LIMIT = {
 
 export async function resolveWorkspaceDriveUploadAuth(
   request: Request,
-  wsId: string
+  wsId: string,
+  auditOp: 'upload_intent' | 'upload_finalized' = 'upload_intent'
 ) {
   const cliAuth = await resolveCliDriveSessionAuth(request, wsId, {
+    auditOp,
     rateLimit: CLI_UPLOAD_RATE_LIMIT,
     requiredOperation: 'upload',
   });

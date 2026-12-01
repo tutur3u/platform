@@ -205,7 +205,11 @@ async function createWorkspaceStorageUploadUrl(
 ) {
   try {
     const { wsId } = await params;
-    const auth = await resolveWorkspaceDriveUploadAuth(request, wsId);
+    const auth = await resolveWorkspaceDriveUploadAuth(
+      request,
+      wsId,
+      'upload_intent'
+    );
     if (!auth.ok) {
       return auth.response;
     }
@@ -371,7 +375,7 @@ async function createWorkspaceStorageUploadUrl(
       logCliDriveAuditEvent({
         actorId: userId,
         cliSessionId: auth.cliSessionId,
-        op: 'upload',
+        op: 'upload_intent',
         outcome: 'allowed',
         path: uploadPayload.path,
         size: parsed.data.size ?? null,

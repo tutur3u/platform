@@ -78,7 +78,11 @@ async function finalizeWorkspaceStorageUpload(
 ) {
   try {
     const { wsId } = await params;
-    const auth = await resolveWorkspaceDriveUploadAuth(request, wsId);
+    const auth = await resolveWorkspaceDriveUploadAuth(
+      request,
+      wsId,
+      'upload_finalized'
+    );
     if (!auth.ok) {
       return auth.response;
     }
@@ -203,10 +207,10 @@ async function finalizeWorkspaceStorageUpload(
       logCliDriveAuditEvent({
         actorId: userId,
         cliSessionId: auth.cliSessionId,
-        op: 'upload',
+        clientSha256: parsed.data.sha256?.toLowerCase() ?? null,
+        op: 'upload_finalized',
         outcome: 'allowed',
         path: object.path,
-        sha256: parsed.data.sha256?.toLowerCase() ?? null,
         size: object.size,
         wsId: normalizedWsId,
       });

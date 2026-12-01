@@ -59,6 +59,17 @@ describe.each<Action>(['upload-url', 'finalize-upload'])(
             provider: 'r2',
             uploadId: expect.any(String),
           });
+          expect(info).toHaveBeenCalledWith(
+            '[audit] drive.cli',
+            expect.objectContaining({
+              actorId: actor.id,
+              op: 'upload_intent',
+              outcome: 'allowed',
+              size: uploadedSize,
+              targetApp: 'drive',
+              wsId,
+            })
+          );
         } else {
           expect(mocks.triggerAutoExtract).toHaveBeenCalledWith(
             wsId,
@@ -74,10 +85,10 @@ describe.each<Action>(['upload-url', 'finalize-upload'])(
             '[audit] drive.cli',
             expect.objectContaining({
               actorId: actor.id,
-              op: 'upload',
+              clientSha256: fixtureSha256,
+              op: 'upload_finalized',
               outcome: 'allowed',
               path: filename,
-              sha256: fixtureSha256,
               size: uploadedSize,
               targetApp: 'drive',
               wsId,
@@ -101,46 +112,74 @@ describe.each<Action>(['upload-url', 'finalize-upload'])(
       expect(mocks.triggerAutoExtract).not.toHaveBeenCalled();
     });
 
-    it('refuses raw CLI sessions, over-TTL tokens, other targets, refresh, and cookie-only credentials with 401', async () => {
+    it('refuses raw CLI sessions, broad origin_app=cli drive tokens, over-TTL tokens, other targets, refresh, and cookie-only credentials with 401', async () => {
       const cli = cliSession();
       const driveScoped = cliDriveSession();
-      for (const credentials of [
-        { bearer: cli.access.token },
-        { bearer: cli.refresh.token },
-        { bearer: appToken('wiki', 'cli', ['cli:access']) },
-        { bearer: appToken('platform', 'wiki', ['cli:access']) },
-        { bearer: appToken('platform', 'cli') },
-        {
-          bearer: cliDriveSession(actor, { now: new Date(0) }).token,
-        },
-        {
-          bearer: createAppCoordinationToken(
-            {
-              expiresInSeconds: CLI_DRIVE_SESSION_MAX_TTL_SECONDS + 60,
-              originApp: 'cli',
-              scopes: ['drive:storage:upload'],
-              targetApp: 'drive',
-              userId: actor.id,
-              workspaceId: wsId,
-            },
-            { secret: fixtureSecret }
-          ).token,
-        },
-        { cookie: cli.access.token },
-        { cookie: driveScoped.token },
-      ]) {
-        expect((await post(action, credentials)).status).toBe(401);
+      const broadCliDriveToken = appToken('drive', 'cli');
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      try {
+        for (const credentials of [
+          { bearer: cli.access.token },
+          { bearer: cli.refresh.token },
+          { bearer: broadCliDriveToken },
+          { bearer: appToken('wiki', 'cli', ['cli:access']) },
+          { bearer: appToken('platform', 'wiki', ['cli:access']) },
+          { bearer: appToken('platform', 'cli') },
+          {
+            bearer: cliDriveSession(actor, { now: new Date(0) }).token,
+          },
+          {
+            bearer: createAppCoordinationToken(
+              {
+                expiresInSeconds: CLI_DRIVE_SESSION_MAX_TTL_SECONDS + 60,
+                originApp: 'cli',
+                scopes: ['drive:storage:upload'],
+                targetApp: 'drive',
+                userId: actor.id,
+                workspaceId: wsId,
+              },
+              { secret: fixtureSecret }
+            ).token,
+          },
+          { cookie: cli.access.token },
+          { cookie: driveScoped.token },
+        ]) {
+          expect((await post(action, credentials)).status).toBe(401);
+        }
+        expect(info).toHaveBeenCalledWith(
+          '[audit] drive.cli',
+          expect.objectContaining({
+            actorId: actor.id,
+            op: action === 'upload-url' ? 'upload_intent' : 'upload_finalized',
+            outcome: 'denied',
+            targetApp: 'drive',
+          })
+        );
+        const logged = JSON.stringify(info.mock.calls);
+        expect(logged).not.toContain(cli.access.token);
+        expect(logged).not.toContain(broadCliDriveToken);
+      } finally {
+        info.mockRestore();
       }
       expect(mocks.getPermissions).not.toHaveBeenCalled();
       expect(mocks.signUpload).not.toHaveBeenCalled();
       expect(mocks.triggerAutoExtract).not.toHaveBeenCalled();
     });
 
-    it('refuses wrong workspace and non-upload scoped CLI drive tokens with 403', async () => {
+    it('refuses wrong workspace, unresolvable workspace, and non-upload scoped CLI drive tokens with 403', async () => {
       expect(
         (
           await post(action, {
             bearer: cliDriveSession(actor, { workspaceId: otherWsId }).token,
+          })
+        ).status
+      ).toBe(403);
+      mocks.normalizeWorkspaceId.mockRejectedValueOnce(new Error('not found'));
+      expect(
+        (
+          await post(action, {
+            bearer: cliDriveSession().token,
+            workspace: 'unknown-ws',
           })
         ).status
       ).toBe(403);

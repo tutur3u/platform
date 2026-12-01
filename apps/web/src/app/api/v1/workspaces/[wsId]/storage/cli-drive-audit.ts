@@ -1,16 +1,18 @@
 export type CliDriveAuditOperation =
-  | 'issue_session'
-  | 'upload'
+  | 'session_issue'
+  | 'upload_intent'
+  | 'upload_finalized'
   | 'list'
   | 'stat';
 
 export interface CliDriveAuditEvent {
   actorId: string | null;
   cliSessionId?: string | null;
+  /** Client-supplied SHA-256 digest; not independently re-hashed by the server. */
+  clientSha256?: string | null;
   op: CliDriveAuditOperation;
   outcome: 'allowed' | 'denied' | 'invalid' | 'error';
   path?: string | null;
-  sha256?: string | null;
   size?: number | null;
   wsId: string | null;
 }
@@ -23,10 +25,10 @@ export function logCliDriveAuditEvent(event: CliDriveAuditEvent) {
   console.info('[audit] drive.cli', {
     actorId: event.actorId,
     cliSessionId: event.cliSessionId ?? null,
+    clientSha256: event.clientSha256 ?? null,
     op: event.op,
     outcome: event.outcome,
     path: event.path ?? null,
-    sha256: event.sha256 ?? null,
     size: event.size ?? null,
     targetApp: 'drive',
     wsId: event.wsId,

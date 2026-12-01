@@ -1,4 +1,5 @@
 import { createAppCoordinationToken } from '@tuturuuu/auth/app-coordination';
+import { createAppSessionToken } from '@tuturuuu/auth/app-session';
 import {
   CLI_DRIVE_SESSION_MAX_TTL_SECONDS,
   createCliAppSession,
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getPermissions: vi.fn(),
   listDirectory: vi.fn(),
   normalizeWorkspaceId: vi.fn(),
+  rateLimit: vi.fn(),
   resolveProvider: vi.fn(),
   resolveSessionUser: vi.fn(),
   suspended: vi.fn(),
@@ -43,6 +45,9 @@ vi.mock('@/lib/infrastructure/log-drain', () => ({
 }));
 vi.mock('@/lib/server-timing', () => ({
   resolveTimedSessionUser: mocks.resolveSessionUser,
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimitRedis: mocks.rateLimit,
 }));
 vi.mock('@tuturuuu/finance-core/storage-access', () => ({
   canAccessFinanceTransactionStoragePath: mocks.canAccessFinance,
@@ -129,6 +134,7 @@ beforeEach(() => {
     withoutPermission: (permission: string) => permission !== 'manage_drive',
   });
   mocks.suspended.mockResolvedValue(false);
+  mocks.rateLimit.mockResolvedValue({ allowed: true });
   mocks.canAccessFinance.mockResolvedValue(false);
   mocks.resolveProvider.mockResolvedValue({ provider: 'r2' });
   mocks.getMetadata.mockResolvedValue({
@@ -152,21 +158,50 @@ afterEach(() => {
 });
 
 describe('CLI Drive stat and list route enforcement', () => {
-  it('refuses raw CLI sessions directly on both /storage/stat and /storage/list with 401', async () => {
+  it('refuses raw CLI sessions and broad origin_app=cli drive tokens directly on stat and list with 401 and denied audit', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const rawCli = createCliAppSession(
       { email: actor.email, userId: actor.id },
       { secret }
     ).access.token;
+    const broadCliDrive = createAppSessionToken(
+      { originApp: 'cli', targetApp: 'drive', userId: actor.id },
+      { secret }
+    ).token;
 
-    expect(
-      (await getStat('workshops/deck.pdf', { bearer: rawCli })).status
-    ).toBe(401);
-    expect((await getList('workshops', { bearer: rawCli })).status).toBe(401);
+    for (const bearer of [rawCli, broadCliDrive]) {
+      expect((await getStat('workshops/deck.pdf', { bearer })).status).toBe(
+        401
+      );
+      expect((await getList('workshops', { bearer })).status).toBe(401);
+    }
+
+    expect(info).toHaveBeenCalledWith(
+      '[audit] drive.cli',
+      expect.objectContaining({
+        actorId: actor.id,
+        op: 'stat',
+        outcome: 'denied',
+        targetApp: 'drive',
+      })
+    );
+    expect(info).toHaveBeenCalledWith(
+      '[audit] drive.cli',
+      expect.objectContaining({
+        actorId: actor.id,
+        op: 'list',
+        outcome: 'denied',
+        targetApp: 'drive',
+      })
+    );
+    const logged = JSON.stringify(info.mock.calls);
+    expect(logged).not.toContain(rawCli);
+    expect(logged).not.toContain(broadCliDrive);
     expect(mocks.getMetadata).not.toHaveBeenCalled();
     expect(mocks.listDirectory).not.toHaveBeenCalled();
   });
 
-  it('accepts a workspace- and op-scoped CLI drive token on stat and list and logs an audit record', async () => {
+  it('accepts a workspace- and op-scoped CLI drive token on stat and list, enforces read rate limits, and logs an audit record', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
     const statRes = await getStat('workshops/deck.pdf', {
@@ -183,6 +218,11 @@ describe('CLI Drive stat and list route enforcement', () => {
         updatedAt: '2026-12-01T10:00:00.000Z',
       },
     });
+    expect(mocks.rateLimit).toHaveBeenCalledWith(
+      `drive:cli:read:${actor.id}`,
+      { maxRequests: 120, windowMs: 60_000 },
+      { failClosed: true }
+    );
 
     const listRes = await getList('workshops', {
       bearer: scopedDriveToken(['list']),
@@ -216,14 +256,42 @@ describe('CLI Drive stat and list route enforcement', () => {
         wsId: wsA,
       })
     );
+
+    // Rate-limit exceeded (429) and store unavailable (503) on read routes
+    mocks.rateLimit
+      .mockResolvedValueOnce({
+        allowed: false,
+        reset: Math.floor(Date.now() / 1000) + 15,
+      })
+      .mockResolvedValueOnce({ allowed: false, unavailable: true });
+    expect(
+      (
+        await getStat('workshops/deck.pdf', {
+          bearer: scopedDriveToken(['stat']),
+        })
+      ).status
+    ).toBe(429);
+    expect(
+      (await getList('workshops', { bearer: scopedDriveToken(['list']) }))
+        .status
+    ).toBe(503);
   });
 
-  it('rejects wrong workspace and wrong operation scope with 403', async () => {
+  it('rejects wrong workspace, unresolvable workspace, and wrong operation scope with 403', async () => {
     expect(
       (
         await getStat('workshops/deck.pdf', {
           bearer: scopedDriveToken(['stat'], wsA),
           workspace: wsB,
+        })
+      ).status
+    ).toBe(403);
+    mocks.normalizeWorkspaceId.mockRejectedValueOnce(new Error('not found'));
+    expect(
+      (
+        await getStat('workshops/deck.pdf', {
+          bearer: scopedDriveToken(['stat'], wsA),
+          workspace: 'unknown-ws',
         })
       ).status
     ).toBe(403);

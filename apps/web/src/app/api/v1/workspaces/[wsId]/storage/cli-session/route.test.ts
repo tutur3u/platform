@@ -12,6 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  cliSessionList: vi.fn(),
   createAdminClient: vi.fn(),
   getPermissions: vi.fn(),
   normalizeWorkspaceId: vi.fn(),
@@ -29,6 +30,11 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
   isUserCurrentlySuspended: mocks.suspended,
 }));
+vi.mock('@/lib/cli-sessions/store', () => ({
+  supabaseCliSessionStore: {
+    list: mocks.cliSessionList,
+  },
+}));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimitRedis: mocks.rateLimit,
 }));
@@ -39,15 +45,25 @@ const secret = 'cli-drive-issuance-test-secret';
 const wsA = '00000000-0000-4000-8000-000000000001';
 const wsB = '00000000-0000-4000-8000-000000000002';
 const actor = { id: 'operator-1', email: 'operator@example.test' };
+const activeCliSessionId = '0d6e1c4a-0000-4000-8000-000000000001';
 
-function cliBearer(user = actor) {
+function cliBearer(
+  user = actor,
+  options: {
+    accessExpiresInSeconds?: number;
+    cliSessionId?: string | undefined;
+    now?: Date;
+  } = {}
+) {
   return createCliAppSession(
     {
-      cliSessionId: '0d6e1c4a-0000-4000-8000-000000000001',
+      accessExpiresInSeconds: options.accessExpiresInSeconds,
+      cliSessionId:
+        'cliSessionId' in options ? options.cliSessionId : activeCliSessionId,
       email: user.email,
       userId: user.id,
     },
-    { secret }
+    { now: options.now, secret }
   );
 }
 
@@ -82,6 +98,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', secret);
   vi.stubEnv('STORAGE_ACCESS_AUDIT_ENABLED', 'false');
+  mocks.cliSessionList.mockResolvedValue({ sessions: [], status: 'ok' });
   mocks.createAdminClient.mockResolvedValue({ auth: {} });
   mocks.normalizeWorkspaceId.mockImplementation(async (id: string) =>
     id === 'internal' ? wsA : id
@@ -99,7 +116,7 @@ afterEach(() => {
 });
 
 describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
-  it('issues a short-lived workspace- and operation-scoped drive token and writes an audit record without logging the token', async () => {
+  it('issues a short-lived workspace- and operation-scoped drive token and writes a session_issue audit without logging the token', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const response = await issue({
       bearer: cliBearer().access.token,
@@ -109,6 +126,10 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.cliSessionList).toHaveBeenCalledWith({
+      actorSessionId: activeCliSessionId,
+      userId: actor.id,
+    });
 
     const json = await response.json();
     expect(json).toMatchObject({
@@ -153,7 +174,7 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
       '[audit] drive.cli',
       expect.objectContaining({
         actorId: actor.id,
-        op: 'issue_session',
+        op: 'session_issue',
         outcome: 'allowed',
         targetApp: 'drive',
         wsId: wsA,
@@ -161,6 +182,64 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
     );
     const loggedText = JSON.stringify(info.mock.calls);
     expect(loggedText).not.toContain(json.token);
+  });
+
+  it('refuses revoked or unregistered CLI sessions with 401 and fails closed on store outages', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    // Unregistered CLI bearer (no cli_session_id) -> 401
+    const unregistered = cliBearer(actor, { cliSessionId: undefined });
+    expect((await issue({ bearer: unregistered.access.token })).status).toBe(
+      401
+    );
+    expect(mocks.cliSessionList).not.toHaveBeenCalled();
+
+    // Revoked / missing row in private.cli_sessions -> 401
+    mocks.cliSessionList.mockResolvedValueOnce({ status: 'actor_inactive' });
+    expect((await issue({ bearer: cliBearer().access.token })).status).toBe(
+      401
+    );
+    expect(info).toHaveBeenCalledWith(
+      '[audit] drive.cli',
+      expect.objectContaining({
+        actorId: actor.id,
+        cliSessionId: activeCliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        targetApp: 'drive',
+      })
+    );
+
+    // Registry lookup failure -> 503 fail-closed
+    mocks.cliSessionList.mockRejectedValueOnce(new Error('db unavailable'));
+    expect((await issue({ bearer: cliBearer().access.token })).status).toBe(
+      503
+    );
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
+  });
+
+  it('clamps the issued drive token exp to the parent CLI access token exp', async () => {
+    const parent = cliBearer(actor, { accessExpiresInSeconds: 90 });
+    const response = await issue({
+      bearer: parent.access.token,
+      body: { operations: ['upload'], ttlSeconds: 600 },
+      workspace: wsA,
+    });
+
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    expect(json.expiresInSeconds).toBeLessThanOrEqual(90);
+    expect(json.expiresInSeconds).toBeGreaterThan(0);
+
+    const verified = verifyCliDriveSessionToken(json.token, {
+      requiredOperation: 'upload',
+      secret,
+      workspaceId: wsA,
+    });
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.claims.exp).toBeLessThanOrEqual(parent.access.claims.exp);
+    }
   });
 
   it('refuses unauthenticated, non-CLI, refresh, cookie-only, and logout-fenced callers with 401', async () => {
@@ -202,7 +281,7 @@ describe('POST /api/v1/workspaces/[wsId]/storage/cli-session', () => {
       '[audit] drive.cli',
       expect.objectContaining({
         actorId: actor.id,
-        op: 'issue_session',
+        op: 'session_issue',
         outcome: 'denied',
         targetApp: 'drive',
         wsId: wsA,

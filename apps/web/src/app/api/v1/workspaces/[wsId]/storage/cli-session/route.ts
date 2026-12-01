@@ -28,6 +28,8 @@ import {
   isCliAppSessionClaims,
   verifyConfiguredAppSessionRequest,
 } from '@/lib/api-auth-app-session';
+import { isCliSessionId } from '@/lib/cli-sessions/remote-token';
+import { supabaseCliSessionStore } from '@/lib/cli-sessions/store';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
 import { storageAccessAuditScope } from '@/lib/storage/storage-access-audit';
 import { logCliDriveAuditEvent } from '../cli-drive-audit';
@@ -55,7 +57,11 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ wsId: string }> }
 ) {
-  const audit = storageAccessAuditScope({ action: 'list', route: AUDIT_ROUTE });
+  // `private.storage_access_events.action` enforces a SQL CHECK over
+  // ('sign','list','download','upload','delete','share'); credential signing
+  // uses 'sign' alongside this route template, while `[audit] drive.cli`
+  // records `op: 'session_issue'`.
+  const audit = storageAccessAuditScope({ action: 'sign', route: AUDIT_ROUTE });
   return audit.finish(await issueCliDriveSession(audit, request, params));
 }
 
@@ -96,11 +102,64 @@ async function issueCliDriveSession(
     const cliSessionId = verification.claims.cli_session_id;
     audit.set({ actorId: user.id });
 
+    if (!isCliSessionId(cliSessionId)) {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId: null,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
+      return NextResponse.json(
+        {
+          code: 'CLI_SESSION_INACTIVE',
+          message: 'CLI session is unregistered or inactive',
+        },
+        { status: 401 }
+      );
+    }
+
+    const now = new Date();
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+    if (verification.claims.exp <= nowSeconds) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
+    let sessionLookup: Awaited<ReturnType<typeof supabaseCliSessionStore.list>>;
+    try {
+      sessionLookup = await supabaseCliSessionStore.list({
+        actorSessionId: cliSessionId,
+        userId: user.id,
+      });
+    } catch {
+      return NextResponse.json(
+        { message: 'CLI sessions temporarily unavailable' },
+        { headers: { 'Retry-After': '30' }, status: 503 }
+      );
+    }
+
+    if (sessionLookup.status !== 'ok') {
+      logCliDriveAuditEvent({
+        actorId: user.id,
+        cliSessionId,
+        op: 'session_issue',
+        outcome: 'denied',
+        wsId: null,
+      });
+      return NextResponse.json(
+        {
+          code: 'CLI_SESSION_INACTIVE',
+          message: 'This CLI session is no longer active. Run ttr login again.',
+        },
+        { status: 401 }
+      );
+    }
+
     if (await isUserCurrentlySuspended(user.id)) {
       logCliDriveAuditEvent({
         actorId: user.id,
         cliSessionId,
-        op: 'issue_session',
+        op: 'session_issue',
         outcome: 'denied',
         wsId: null,
       });
@@ -187,7 +246,7 @@ async function issueCliDriveSession(
         logCliDriveAuditEvent({
           actorId: user.id,
           cliSessionId,
-          op: 'issue_session',
+          op: 'session_issue',
           outcome: 'denied',
           wsId: normalizedWsId,
         });
@@ -201,7 +260,7 @@ async function issueCliDriveSession(
         logCliDriveAuditEvent({
           actorId: user.id,
           cliSessionId,
-          op: 'issue_session',
+          op: 'session_issue',
           outcome: 'denied',
           wsId: normalizedWsId,
         });
@@ -220,7 +279,7 @@ async function issueCliDriveSession(
       logCliDriveAuditEvent({
         actorId: user.id,
         cliSessionId,
-        op: 'issue_session',
+        op: 'session_issue',
         outcome: 'denied',
         wsId: normalizedWsId,
       });
@@ -230,21 +289,27 @@ async function issueCliDriveSession(
       );
     }
 
-    const issued = createCliDriveSessionToken({
-      aiConsentRequired: appSessionClaimsRequireAiConsent(verification.claims),
-      cliSessionId,
-      email: user.email ?? null,
-      expiresInSeconds: parsed.data.ttlSeconds,
-      mfa: verification.claims.mfa,
-      operations: parsed.data.operations,
-      userId: user.id,
-      workspaceId: normalizedWsId,
-    });
+    const issued = createCliDriveSessionToken(
+      {
+        aiConsentRequired: appSessionClaimsRequireAiConsent(
+          verification.claims
+        ),
+        cliSessionId,
+        email: user.email ?? null,
+        expiresInSeconds: parsed.data.ttlSeconds,
+        mfa: verification.claims.mfa,
+        operations: parsed.data.operations,
+        parentExpiresAt: verification.claims.exp,
+        userId: user.id,
+        workspaceId: normalizedWsId,
+      },
+      { now }
+    );
 
     logCliDriveAuditEvent({
       actorId: user.id,
       cliSessionId,
-      op: 'issue_session',
+      op: 'session_issue',
       outcome: 'allowed',
       wsId: normalizedWsId,
     });

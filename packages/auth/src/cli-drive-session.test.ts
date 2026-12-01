@@ -48,6 +48,37 @@ describe('CLI Drive scoped app sessions', () => {
     expect(verified.ok).toBe(true);
   });
 
+  it('clamps the issued expiry to the parent CLI access token exp', () => {
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+    const parentExpiresAt = nowSeconds + 90;
+    const issued = createCliDriveSessionToken(
+      {
+        expiresInSeconds: 600,
+        operations: ['upload'],
+        parentExpiresAt,
+        userId: 'user-1',
+        workspaceId: wsA,
+      },
+      { now, secret }
+    );
+
+    expect(issued.expiresInSeconds).toBe(90);
+    expect(issued.claims.exp).toBe(parentExpiresAt);
+
+    expect(() =>
+      createCliDriveSessionToken(
+        {
+          expiresInSeconds: 300,
+          operations: ['upload'],
+          parentExpiresAt: nowSeconds,
+          userId: 'user-1',
+          workspaceId: wsA,
+        },
+        { now, secret }
+      )
+    ).toThrow(/Parent CLI session has expired/u);
+  });
+
   it('rejects wrong workspace with 403 and wrong operation with 403', () => {
     const issued = createCliDriveSessionToken(
       {
