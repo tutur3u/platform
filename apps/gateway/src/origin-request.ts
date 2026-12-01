@@ -3,10 +3,10 @@ import { HOP_HEADER, stripHttpOriginHeaders } from './forwarding-headers';
 export function hasAmbiguousOriginPath(request: Request) {
   const { pathname, search } = new URL(request.url);
   return (
-    /^\/(?:\/|%2f|%5c)/iu.test(pathname) ||
+    /^\/(?:\/|%2f|%5c|%252f|%255c)/iu.test(pathname) ||
     /^[^?#]*\\/u.test(request.url) ||
-    /[\r\n\t]/u.test(request.url) ||
-    /%0[ad]/iu.test(pathname + search)
+    /[\0\r\n\t]/u.test(request.url) ||
+    /%0[09ad]/iu.test(pathname + search)
   );
 }
 

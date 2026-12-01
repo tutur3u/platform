@@ -20,8 +20,10 @@ function apex() {
   ];
   const env = {
     PUBLIC_HOST: 'tuturuuu.com',
-    GATEWAY_MOUNTED_PATHS: '/tasks,/tasks/*',
+    GATEWAY_MOUNTED_PATHS: '/tasks,/tasks/*,/ai,/ai/*,/wiki,/wiki/*',
     MOUNT_TASKS: { fetch },
+    MOUNT_AI: { fetch },
+    MOUNT_WIKI: { fetch },
     GATEWAY_MARKETING_GROUPS: 'company',
     MARKETING_ORIGIN: 'https://marketing.example',
     GATEWAY_WEB_FAMILIES: families.map(({ id }) => id).join(','),
@@ -46,11 +48,25 @@ const apiCases = [
     `${CONFIG_ID_PATH}/a%2fb/configs/demo`,
     400,
   ],
+  [
+    'encoded traversal in a workspace ID',
+    '/api/v1/workspaces/%2e%2e%2fother/tasks',
+    400,
+  ],
+  [
+    'double-encoded traversal in a workspace ID',
+    `${CONFIG_ID_PATH}/%252e%252e/configs/demo`,
+    400,
+  ],
   ['encoded backslash', `${CONFIG_ID_PATH}/a%5Cb/configs/demo`, 400],
   ['double-encoded slash', `${CONFIG_ID_PATH}/a%252Fb/configs/demo`, 400],
   ['double-encoded backslash', `${CONFIG_ID_PATH}/a%255cb/configs/demo`, 400],
   ['NUL within an ID', `${CONFIG_ID_PATH}/a%00b/configs/demo`, 400],
+  ['NUL in non-workspace segment', '/api/v1/storage/file%00.png', 400],
+  ['leading duplicate slash', '//api/v1/workspaces/personal', 400],
+  ['duplicate slash after version', '/api/v1//workspaces/personal', 400],
   ['empty middle segment', `${CONFIG_ID_PATH}//configs/demo`, 400],
+  ['trailing duplicate slash', '/api/v1/workspaces/personal/tasks//', 400],
   ['trailing dot in an ID', `${CONFIG_ID_PATH}/personal./configs/demo`, 400],
   [
     'encoded query delimiter',
@@ -62,11 +78,20 @@ const apiCases = [
     `${CONFIG_ID_PATH}/personal%23q/configs/demo`,
     400,
   ],
+  ['oversize ASCII segment', `/api/v1/workspaces/${'a'.repeat(2049)}`, 400],
   [
     'oversize UTF-8 segment',
     `/api/v1/storage/${'%F0%9F%90%88'.repeat(2050)}`,
     400,
   ],
+  ['encoded slash in API family', '/api/v1/workspaces%2fpersonal', 404],
+  ['encoded backslash in API family', '/api/v1/workspaces%5cpersonal', 404],
+  [
+    'double-encoded traversal in API family',
+    '/api/v1/%252e%252e/workspaces',
+    404,
+  ],
+  ['unknown app API prefix', '/api/v1/unknown-app/items', 404],
   [
     'query resembling a route',
     '/api/v1/unknown-test-family?next=/api/v1/users',
@@ -193,4 +218,70 @@ describe('legacy Worker host admission', () => {
     expect(await response.text()).toBe('Not Found');
     expect(fetch).toHaveBeenCalledTimes(0);
   });
+});
+
+describe('gateway mount, origin and method rejection matrix', () => {
+  it.each([
+    ['encoded traversal on mounted carve-out', '/ai/tmp/%2e%2e/chats', true],
+    [
+      'double-encoded traversal on mounted carve-out',
+      '/ai/tmp/%252e%252e/chats',
+      false,
+    ],
+    ['encoded slash on mounted carve-out', '/ai/chats%2fref', false],
+    ['double-encoded slash on mounted carve-out', '/ai/chats%252fref', false],
+    ['encoded backslash on mounted carve-out', '/wiki/p%5cref', false],
+    ['double-encoded backslash on mounted carve-out', '/wiki/p%255cref', false],
+    ['raw backslash on mounted carve-out', '/ai/chats\\ref', true],
+    ['NUL byte on mounted carve-out', '/ai/chats/%00', false],
+    ['duplicate slash on mounted carve-out', '/wiki//s/doc', false],
+  ])(
+    'rejects %s with 400 before forwarding',
+    async (_label, path, preserveRawUrl) => {
+      const edge = apex();
+      const url = `${PUBLIC_ORIGIN}${path}`;
+      const request = new Request(url);
+      if (preserveRawUrl) Object.defineProperty(request, 'url', { value: url });
+      const response = await edge.request(request);
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('invalid gateway mount path');
+      edge.expectNoUpstreamWork();
+    }
+  );
+
+  it.each([
+    ['NUL byte on marketing asset path', '/assets/fixture.js%00', false],
+    ['NUL byte on marketing page query', '/about?q=%00', false],
+    ['raw backslash on marketing asset', '/assets/sub\\fixture.js', true],
+    ['encoded CRLF on marketing asset', '/assets/fixture%0d%0a.js', false],
+  ])(
+    'rejects %s with 400 before cache or origin fetch',
+    async (_label, path, preserveRawUrl) => {
+      const edge = apex();
+      const url = `${PUBLIC_ORIGIN}${path}`;
+      const request = new Request(url);
+      if (preserveRawUrl) Object.defineProperty(request, 'url', { value: url });
+      const response = await edge.request(request);
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('invalid gateway forwarding URL');
+      edge.expectNoUpstreamWork();
+    }
+  );
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])(
+    'rejects %s on marketing assets with 405 before cache or origin work',
+    async (method) => {
+      const edge = apex();
+      const response = await edge.request(
+        new Request(`${PUBLIC_ORIGIN}/assets/fixture.js`, { method })
+      );
+      expect(response.status).toBe(405);
+      expect(response.headers.get('allow')).toBe('GET, HEAD');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('');
+      edge.expectNoUpstreamWork();
+    }
+  );
 });

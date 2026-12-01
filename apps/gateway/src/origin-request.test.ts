@@ -38,9 +38,16 @@ it.each([
   ['backslash', '/about\\child'],
   ['leading encoded slash', '/%2ffixture'],
   ['leading encoded backslash', '/%5Cfixture'],
+  ['leading double-encoded slash', '/%252ffixture'],
+  ['leading double-encoded backslash', '/%255Cfixture'],
+  ['raw NUL byte', '/about\0child'],
+  ['encoded path NUL byte', '/about%00child'],
+  ['encoded query NUL byte', '/about?q=%00'],
   ['raw CRLF', '/about\r\nchild'],
   ['encoded path CRLF', '/about%0D%0achild'],
   ['encoded query CRLF', '/about?q=%0d%0A'],
+  ['encoded path tab', '/about%09child'],
+  ['encoded query tab', '/about?q=%09'],
 ])('rejects %s before cache access or dispatch', async (_label, path) => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
