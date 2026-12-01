@@ -94,3 +94,21 @@ it('gives hosts mute, mode and remove', async () => {
   );
   expect(screen.getByRole('button', { name: copy.stop_hearing })).toBeTruthy();
 });
+
+it('shows why a setting blocks Mira with its fix in place, and keeps the toast for other failures', async () => {
+  const { toast } = await import('@tuturuuu/ui/sonner');
+  api.get.mockResolvedValue({ voice, consented: false, canManage: false });
+  api.control.mockRejectedValueOnce(
+    Object.assign(new Error('refused'), {
+      meetAiRefusal: { code: 'terms_required', viewerIsOwner: false },
+    })
+  );
+  show({ miraVoice: voice, miraVoiceCaptions: [] });
+  fireEvent.click(await screen.findByTestId('meet-mira-voice-consent'));
+  await screen.findByText(en.meet.ai_refusal.terms_required_member);
+  expect(toast.error).not.toHaveBeenCalled();
+
+  api.control.mockRejectedValueOnce(new Error('network'));
+  fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(copy.failed));
+});

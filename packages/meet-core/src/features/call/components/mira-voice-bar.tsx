@@ -12,6 +12,10 @@ import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import {
+  MiraBlockedNotice,
+  miraSettingBlock,
+} from '../../meet-ai-refusal/mira-blocked-notice';
 import type { CallState } from '../lib/call-state';
 
 const voiceKey = (meetingId: string, voiceId: string | null) =>
@@ -48,14 +52,26 @@ export function MiraVoiceBar({
       controlMeetRoomVoice(meetingId, input),
     onSettled: () =>
       client.invalidateQueries({ queryKey: ['meet-room-voice', meetingId] }),
-    onError: () => toast.error(t('failed')),
+    // A setting block shows its reason and fix in place; anything else
+    // keeps the toast.
+    onError: (error) => {
+      if (!miraSettingBlock(error)) toast.error(t('failed'));
+    },
   });
+  const blocked =
+    control.error && miraSettingBlock(control.error) ? (
+      <MiraBlockedNotice
+        error={control.error}
+        meetingId={meetingId}
+        retry={() => control.variables && control.mutate(control.variables)}
+      />
+    ) : null;
   if (!available || !room.data) return null;
   const { canManage, consented } = room.data;
   const busy = control.isPending;
   if (!voice)
     return canManage ? (
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col items-center">
         <Button
           size="sm"
           variant="secondary"
@@ -69,6 +85,11 @@ export function MiraVoiceBar({
           <Sparkles aria-hidden className="size-4" />
           {t('invite')}
         </Button>
+        {blocked && (
+          <div className="pointer-events-auto mt-2 w-full max-w-xl rounded-2xl border bg-card p-3 text-card-foreground shadow-md">
+            {blocked}
+          </div>
+        )}
       </div>
     ) : null;
   const caption = state.miraVoiceCaptions?.at(-1)?.text;
@@ -167,6 +188,7 @@ export function MiraVoiceBar({
             </>
           )}
         </div>
+        {blocked}
       </section>
     </div>
   );
