@@ -39,10 +39,10 @@ select pg_temp.admit_key_use('39550000-0000-4000-8000-000000000010') as retried 
 select pg_temp.admit_key_use('39550000-0000-4000-8000-000000000011', 1) as changed \gset
 reset role;
 
-select is(:'capability', 'meet-key-v1', 'PostgREST capability marks the new schema');
-select is(:'admitted', 'admitted', 'service role admits the current enabled revision');
-select is(:'retried', 'admitted', 'the same audit id may recover a lost DB response');
-select is(:'changed', 'key_changed', 'the wrong credential revision never dispatches');
+select is(:'capability'::text, 'meet-key-v1', 'PostgREST capability marks the new schema');
+select is(:'admitted'::text, 'admitted', 'service role admits the current enabled revision');
+select is(:'retried'::text, 'admitted', 'the same audit id may recover a lost DB response');
+select is(:'changed'::text, 'key_changed', 'the wrong credential revision never dispatches');
 select is((select count(*) from private.workspace_ai_provider_key_uses
   where ws_id = '39550000-0000-4000-8000-000000000002'), 1::bigint,
   'retry writes one audit entry');
@@ -54,7 +54,7 @@ insert into private.workspace_ai_provider_key_uses (
 from generate_series(1, 39);
 
 select pg_temp.admit_key_use('39550000-0000-4000-8000-000000000012') as capped \gset
-select is(:'capped', 'rate_limited', 'workspace room voice mints have a daily cap');
+select is(:'capped'::text, 'rate_limited', 'workspace room voice mints have a daily cap');
 
 update private.workspace_ai_provider_keys set enabled_groups = array['chat']
 where ws_id = '39550000-0000-4000-8000-000000000002' and provider = 'google';
