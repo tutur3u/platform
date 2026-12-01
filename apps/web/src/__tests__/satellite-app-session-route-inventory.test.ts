@@ -145,6 +145,8 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-mira/account/route.ts',
   // Admitted participants read the live transcript notice and record their own choice.
   'apps/meet/src/app/api/meet-call/[meetingId]/transcript-consent/route.ts',
+  // Signed-in hosts can inspect pending consent and nudge from the same origin.
+  'apps/meet/src/app/api/meet-call/[meetingId]/transcript-consent/host/route.ts',
   'apps/meet/src/app/api/meet-call/[meetingId]/costs/route.ts',
   // Host and co-host attendance. App session plus the host or workspace-admin check.
   // Rows live in a private table. The service client reads them after that check.

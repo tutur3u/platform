@@ -21,10 +21,7 @@ import {
 } from '../../../packages/realtime/src/meet/room-self-capture-state';
 import { MIRA_ROOM_NOTICE_VERSION } from '../../../packages/realtime/src/meet/room-mira-acceptance';
 import { acceptMira } from '../../../packages/realtime/src/meet/room-mira.fixtures';
-import {
-  admitOrHold,
-  createMeetRoomSnapshot,
-} from '../../../packages/realtime/src/meet';
+import { createMeetRoomSnapshot } from '../../../packages/realtime/src/meet';
 import { endMeetRoom } from '../../../packages/realtime/src/meet/room-ending';
 import { verifyMeetSelfOutboxCredential } from '../../../packages/realtime/src/meet/service-credential';
 import { MeetRoomDurableObject, type MeetRoomEnv } from './room-do';

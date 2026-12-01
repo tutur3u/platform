@@ -131,7 +131,7 @@ describe('SES envelope routing', () => {
     expect(mocks.delivered).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       '[mail] SES recipient route unavailable',
-      { jobId, reason: 'recipient_route_unavailable' }
+      { jobId }
     );
   });
 });

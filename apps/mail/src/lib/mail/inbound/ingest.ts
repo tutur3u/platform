@@ -553,7 +553,6 @@ export async function ingestSesNotification(notification: SesNotification) {
     if (!resolved) {
       console.warn('[mail] SES recipient route unavailable', {
         jobId: safeLogUuid(job.id),
-        reason: 'recipient_route_unavailable',
       });
       continue;
     }
