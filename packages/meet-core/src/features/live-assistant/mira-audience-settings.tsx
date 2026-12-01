@@ -133,10 +133,10 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
                 {...field}
                 checked={checked}
                 disabled={save.isPending}
+                // Turning it on always opens the confirmation, the owner's
+                // included; the server refuses an unconfirmed declaration.
                 onCheckedChange={(next) =>
-                  next && role && role !== 'owner'
-                    ? setConfirming(true)
-                    : save.mutate({ attested: next })
+                  next ? setConfirming(true) : save.mutate({ attested: false })
                 }
               />
             </Label>

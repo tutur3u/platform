@@ -401,6 +401,32 @@ describe('free-text answer analysis', () => {
     expect(summary).not.toContain('Answer 1');
   });
 
+  it.each([
+    ['open_text', 'Typed by voter'],
+    ['word_cloud', 'osmosis'],
+  ] as const)(
+    'sends %s text to Mira summaries only from authors who are on',
+    (type, text) => {
+      const typed = { ...quiz, type } as unknown as RoomPoll;
+      let state: RoomServiceState = {
+        ...room([voterIds[0]!]),
+        polls: [typed],
+      };
+      voters.forEach((voter, index) => {
+        state = applyRoomPolls(state, voter, {
+          action: 'poll.vote',
+          pollId,
+          response: { type, text: `${text} ${index}` },
+        }).state;
+      });
+      const summary = JSON.stringify(
+        applyRoomPolls(state, host, { action: 'poll.summary', pollId }).body
+      );
+      expect(summary.toLowerCase()).toContain(`${text} 0`.toLowerCase());
+      expect(summary.toLowerCase()).not.toContain(`${text} 1`.toLowerCase());
+    }
+  );
+
   it('never reveals names on an anonymous question', () => {
     let state = answered();
     state = {

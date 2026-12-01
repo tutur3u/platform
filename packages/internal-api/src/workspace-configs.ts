@@ -247,8 +247,9 @@ export async function getMiraAudienceAttestation(
 }
 
 /**
- * Records or withdraws the acceptance as the signed-in caller. Anyone but
- * the owner must pass `confirmedByCaller` after confirming it themselves.
+ * Records or withdraws the acceptance as the signed-in caller. Every caller,
+ * the owner included, must pass `confirmedByCaller` when recording it, after
+ * confirming it themselves.
  */
 export async function updateMiraAudienceAttestation(
   workspaceId: string,

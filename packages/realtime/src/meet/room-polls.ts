@@ -640,15 +640,16 @@ export function applyRoomPolls(
       if (poll.status === 'draft') return fail('Poll has not launched', 409);
       return {
         state: snapshot,
-        // Summaries go to the model: free-text answers count only from
-        // authors whose room Mira choice is on.
+        // Summaries go to the model: any answer carrying typed text (open
+        // text, word cloud, short or long answer) counts only from authors
+        // whose room Mira choice is on.
         body: {
           question: poll.question,
           results: pollResults({
             ...poll,
             responses: poll.responses.filter(
               ({ userId, response }) =>
-                !isAnswerPollType(response.type) || miraReads(userId)
+                !('text' in response) || miraReads(userId)
             ),
           }),
         },

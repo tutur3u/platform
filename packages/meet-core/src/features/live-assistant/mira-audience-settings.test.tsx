@@ -101,7 +101,7 @@ it('gives the workspace owner one switch, what it does and who is responsible', 
   expect(f.write).not.toHaveBeenCalled();
 });
 
-it('declares 18+ with one click before the server answers, then withdraws it the same way', async () => {
+it('makes the owner confirm 18+ too, shows it before the server answers, then withdraws with one click', async () => {
   f.read.mockResolvedValue(off);
   let confirm: (saved: typeof on) => void = () => undefined;
   f.write.mockReturnValueOnce(
@@ -112,13 +112,16 @@ it('declares 18+ with one click before the server answers, then withdraws it the
   const client = show();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog.textContent).not.toContain(copy.acting_as.admin);
+  expect(f.write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: copy.allow }));
   await waitFor(() => expect(checked()).toBe('true'));
   await waitFor(() =>
     expect(f.write).toHaveBeenCalledExactlyOnceWith(WS, true, undefined, {
-      confirmedByCaller: false,
+      confirmedByCaller: true,
     })
   );
-  expect(screen.queryByRole('alertdialog')).toBeNull();
   confirm(on);
   await screen.findByText('Confirmed on Nov 20, 2026');
   // Mira surfaces read their availability again after the change.
@@ -150,6 +153,7 @@ it('puts the switch back and reports the failure when saving fails', async () =>
   );
   show();
   fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
+  fireEvent.click(await screen.findByRole('button', { name: copy.allow }));
   await waitFor(() => expect(checked()).toBe('true'));
   fail(refused(500));
   await waitFor(() => expect(checked()).toBe('false'));
@@ -165,7 +169,7 @@ it('puts the switch back and reports the failure when saving fails', async () =>
   f.toastError.mock.calls[0]![1].action.onClick();
   await waitFor(() => expect(checked()).toBe('true'));
   expect(f.write).toHaveBeenNthCalledWith(2, WS, true, undefined, {
-    confirmedByCaller: false,
+    confirmedByCaller: true,
   });
 });
 

@@ -618,8 +618,13 @@ describe('room poll actions', () => {
     expect(vote(admitted, token, 'x'.repeat(61)).status).toBe(400);
     const first = vote(admitted, token, '  Great   Team  ');
     const second = vote(first.state, other, 'great team');
+    // The host export's results; Mira summaries are fenced separately.
     expect(
-      roomService(second.state, host, { action: 'poll.summary', pollId }).body
+      roomService(second.state, host, {
+        action: 'poll.export',
+        pollId,
+        format: 'json',
+      }).body
     ).toMatchObject({
       results: { responseCount: 2, tally: [{ label: 'Great Team', count: 2 }] },
     });

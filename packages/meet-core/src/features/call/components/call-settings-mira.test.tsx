@@ -163,12 +163,13 @@ it('opens the meeting settings on the Mira section from a refusal and saves the 
   expect(screen.queryByText('Device controls')).toBeNull();
   expect(await screen.findByRole('button', withdrawLabel)).toBeTruthy();
   fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole('button', { name: copy.allow }));
   await waitFor(() =>
     expect(f.write).toHaveBeenCalledExactlyOnceWith(
       'synthetic-workspace',
       true,
       undefined,
-      { confirmedByCaller: false }
+      { confirmedByCaller: true }
     )
   );
   await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));

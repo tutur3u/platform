@@ -1732,7 +1732,9 @@ analysis records the answers it was given. Once any of their authors turns
 Mira off, the room stops seeing that analysis, the host's view and JSON
 export drop the withdrawn answer's quote, name and ID, and the next analysis
 request rebuilds it; the host still sees the old summary text until then.
-Poll summaries sent to Mira apply the same rule to free-text answers. The
+Poll summaries sent to Mira apply the same rule to every typed answer (open
+text, word cloud, short and long answer). An analysis whose answers were all
+withdrawn is cleared without a model call. The
 analysis gives: groups of answers with counts and
 a correct, partly correct, incorrect or other verdict, trends,
 misconceptions, strengths and gaps, up to three outstanding answers, next
