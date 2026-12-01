@@ -1,5 +1,4 @@
 import { expect, type Page, test } from '@playwright/test';
-import { DEFAULT_LOCALE } from './helpers/constants';
 import { assertSafeE2EEnvironment } from './helpers/environment';
 import { resetDbRateLimits } from './helpers/rate-limits';
 import { deleteRestRows } from './helpers/supabase-rest';
@@ -25,7 +24,9 @@ import {
  */
 
 const PREP_SLUG = 'edufest-2026-workshop';
-const PREP_URL = `/${DEFAULT_LOCALE}/workshops/edufest-2026/prep`;
+// Prep links carry no locale prefix: the locale middleware serves the
+// viewer's language, so a shared link opens in the reader's language.
+const PREP_URL = '/workshops/edufest-2026/prep';
 
 async function expectNoPrepContent(page: Page, secrets: string[]) {
   for (const secret of secrets)
@@ -104,7 +105,7 @@ test.describe('EduFest workshop prep access', () => {
         const signIn = gate.getByRole('link', { name: 'Sign in', exact: true });
         await expect(signIn).toHaveAttribute(
           'href',
-          `/${DEFAULT_LOCALE}/login?nextUrl=${encodeURIComponent(pageUrl)}`
+          `/login?nextUrl=${encodeURIComponent(pageUrl)}`
         );
         await expectNoPrepContent(page, gateSecrets);
       });
@@ -139,7 +140,7 @@ test.describe('EduFest workshop prep access', () => {
           await expect(gate).toBeVisible({ timeout: 60_000 });
           await expect(
             gate.getByRole('link', { name: 'Switch account', exact: true })
-          ).toHaveAttribute('href', `/${DEFAULT_LOCALE}/logout`);
+          ).toHaveAttribute('href', '/logout');
           await expectNoPrepContent(page, gateSecrets);
           await expect(
             page.getByRole('navigation', { name: 'Page navigation' })

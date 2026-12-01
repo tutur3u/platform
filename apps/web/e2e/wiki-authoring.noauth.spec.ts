@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { assertSafeE2EEnvironment } from './helpers/environment';
 import { resetDbRateLimits } from './helpers/rate-limits';
 import {
@@ -54,6 +54,17 @@ const EDITED_BODY = [
   'Ship behind the canary flag and watch error rates for ten minutes.',
   '',
 ].join('\n');
+
+/** The history diff panel for `revision`, titled "Changes in revision N". */
+function revisionDiff(page: Page, revision: number) {
+  return page.locator('section').filter({
+    has: page.getByRole('heading', {
+      level: 2,
+      name: `Changes in revision ${revision}`,
+      exact: true,
+    }),
+  });
+}
 
 test.describe('Wiki authoring', () => {
   test.beforeAll(() => {
@@ -243,15 +254,19 @@ test.describe('Wiki authoring', () => {
         await expect(
           page.getByRole('button', { name: 'Restore', exact: true })
         ).toHaveCount(0);
-        await expect(page.getByText(/\d+ lines? added/)).toBeVisible();
-        await expect(page.getByText(/\d+ lines? removed/)).toBeVisible();
+        // Cache Components keeps the reader mounted but hidden, so its
+        // rendered text also matches; scope to the selected revision's diff.
+        const latestDiff = revisionDiff(page, 2);
+        await expect(latestDiff).toBeVisible();
+        await expect(latestDiff.getByText(/\d+ lines? added/)).toBeVisible();
+        await expect(latestDiff.getByText(/\d+ lines? removed/)).toBeVisible();
         await expect(
-          page.getByText(
+          latestDiff.getByText(
             'Ship behind the canary flag and watch error rates for ten minutes.'
           )
         ).toBeVisible();
         await expect(
-          page.getByText('> Rotate the signing key before the rollout.')
+          latestDiff.getByText('> Rotate the signing key before the rollout.')
         ).toBeVisible();
 
         await revisions.getByRole('button', { name: /Revision 1/ }).click();
@@ -262,9 +277,10 @@ test.describe('Wiki authoring', () => {
             exact: true,
           })
         ).toBeVisible();
-        await expect(page.getByText('0 lines removed')).toBeVisible();
+        const firstDiff = revisionDiff(page, 1);
+        await expect(firstDiff.getByText('0 lines removed')).toBeVisible();
         await expect(
-          page.getByText('> Rotate the signing key before the rollout.')
+          firstDiff.getByText('> Rotate the signing key before the rollout.')
         ).toBeVisible();
         await page
           .getByRole('button', { name: 'Restore', exact: true })
