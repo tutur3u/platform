@@ -53,8 +53,9 @@ export type PollAnalysis = z.infer<typeof pollAnalysisSchema>;
 
 /** How long one analysis may hold a question before another can start. */
 export const ANALYSIS_LEASE_MS = 90_000;
-/** Room poll storage an analysis needs before a model call starts. */
-export const ANALYSIS_STORAGE_HEADROOM = 40_000;
+/** Room poll storage an analysis needs before a model call starts: room
+ * for the largest stored analysis in multi-byte UTF-8. */
+export const ANALYSIS_STORAGE_HEADROOM = 96_000;
 
 export type StoredPollAnalysis = {
   data: PollAnalysis;
@@ -267,7 +268,13 @@ export function applyPollAnalysis(
         body: { ok: true },
         poll: { ...poll, analysisLeaseUntil: undefined },
       };
-    case 'poll.analysis.save':
+    case 'poll.analysis.save': {
+      // A late save for an older answer set never replaces a newer one.
+      if (command.answerHash !== pollAnswerHash(answers))
+        return { error: 'Answers changed', status: 409 };
+      const highlighted = new Set(
+        command.analysis.highlights.map(({ responseId: id }) => id)
+      );
       return {
         poll: {
           ...poll,
@@ -278,12 +285,14 @@ export function applyPollAnalysis(
             answerHash: command.answerHash,
             generatedAt: now,
             shared: poll.analysis?.shared ?? false,
-            revealed: (poll.analysis?.revealed ?? []).filter((id) =>
-              known.has(id)
+            // A reveal holds only while the answer stays highlighted.
+            revealed: (poll.analysis?.revealed ?? []).filter(
+              (id) => known.has(id) && highlighted.has(id)
             ),
           },
         },
       };
+    }
     case 'poll.analysis_share':
       if (!poll.analysis) return { error: 'Analysis not found', status: 404 };
       return {

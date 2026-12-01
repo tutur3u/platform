@@ -98,13 +98,18 @@ export async function analyzePollAnswers(
       'POLL_ANALYSIS_UNAVAILABLE'
     );
   }
-  await callRoomService(access, {
-    action: 'poll.analysis.save',
-    pollId: action.pollId,
-    answerHash: input.answerHash,
-    answerCount: count,
-    analysis: generated.data,
-  });
+  try {
+    await callRoomService(access, {
+      action: 'poll.analysis.save',
+      pollId: action.pollId,
+      answerHash: input.answerHash,
+      answerCount: count,
+      analysis: generated.data,
+    });
+  } catch (error) {
+    await release();
+    throw error;
+  }
   return {
     analyzed: true,
     ...(generated.notices ? { notices: generated.notices } : {}),

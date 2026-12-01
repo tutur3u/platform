@@ -170,6 +170,16 @@ describe('free-text answer analysis', () => {
     expect(
       projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!.analysis
     ).toBeUndefined();
+    // A late save for an older answer set is refused.
+    expect(
+      applyRoomPolls(state, host, {
+        action: 'poll.analysis.save',
+        pollId,
+        answerHash: 'stale',
+        answerCount: 1,
+        analysis: analysis(ids),
+      }).status
+    ).toBe(409);
     // An unchanged answer set reuses the stored analysis.
     expect(
       applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
