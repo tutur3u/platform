@@ -182,7 +182,7 @@ jobs:
         with:
           # The TanStack Start migration is paused; keep maintained workspace
           # type checks active without scheduling its package.
-          command: bun turbo:local run type-check --concurrency=4 $TYPECHECK_FILTERS
+          command: bun turbo:local run type-check --concurrency=2 --log-order=stream $TYPECHECK_FILTERS
           api: ${{ vars.TURBO_API || '' }}
           token: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
           team: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
@@ -340,7 +340,7 @@ jobs:
         with:
           # The TanStack Start migration is paused; keep maintained workspace
           # type checks active without scheduling its package.
-          command: bun turbo:local run type-check --concurrency=4 $TYPECHECK_FILTERS
+          command: bun turbo:local run type-check --concurrency=2 --log-order=stream $TYPECHECK_FILTERS
 
       - name: Report skipped type check
         if: (needs.plan.result == 'success' && needs.plan.outputs.run == 'false' && (github.event_name != 'push' || github.ref != 'refs/heads/main')) || steps.check_config.outputs.should_run != 'true' || steps.release_relevance.outputs.run_checks != 'true'

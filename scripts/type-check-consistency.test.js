@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { parseDryJson } = require('./check-changed/affected');
 
 const repoRoot = path.resolve(__dirname, '..');
 const expectedTypeScriptVersion = '7.0.2';
@@ -59,6 +61,42 @@ test('type-check turbo task invalidates on root dependency/runtime changes', () 
   assert.equal(turboConfig.tasks['type-check'].cache, undefined);
   assert.ok(turboConfig.tasks['type-check'].inputs.includes('bun.lock'));
   assert.ok(turboConfig.tasks['type-check'].inputs.includes('package.json'));
+});
+
+test('type-check graph runs compiler checks without building apps', () => {
+  const stdout = execFileSync(
+    path.join(repoRoot, 'node_modules', '.bin', 'turbo'),
+    [
+      'run',
+      'type-check',
+      '--filter=!@tuturuuu/tanstack-web',
+      '--dry=json',
+      '--cache=local:rw',
+      '--no-update-notifier',
+    ],
+    { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+  const graph = parseDryJson(stdout);
+  assert.ok(Array.isArray(graph?.tasks), 'Turbo should emit a task graph');
+
+  const scheduled = graph.tasks.filter(
+    ({ command }) => command && command !== '<NONEXISTENT>'
+  );
+  const appBuilds = scheduled
+    .filter(
+      ({ task, directory }) => task === 'build' && /^apps[/\\]/.test(directory)
+    )
+    .map(({ taskId }) => taskId);
+  assert.deepEqual(appBuilds, []);
+  for (const taskId of [
+    '@tuturuuu/admin#type-check',
+    '@tuturuuu/ops-hub#type-check',
+  ]) {
+    assert.ok(
+      scheduled.some((task) => task.taskId === taskId),
+      `Expected ${taskId}`
+    );
+  }
 });
 
 test('type-check workflow Bun version matches the repo packageManager pin', () => {

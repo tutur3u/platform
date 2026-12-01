@@ -380,6 +380,18 @@ label write generates the real `pull_request:labeled` event. Security classifica
 continues on drafts and bot-authored PRs. Summary metadata events retain draft and
 label transitions so the displayed readiness state stays accurate.
 
+### Type Check runtime budget
+
+The Type Check step runs at most two Turbo tasks concurrently to limit runner
+pressure. Turbo streams output with task labels as packages start and report
+results. If a job reaches its 20-minute limit, use the last task labels in the
+retained log to narrow the investigation.
+
+Admin's type check reads the Ops Hub protocol from source. Its Turbo task
+keeps dependency type checks and builds its required package declarations.
+The root type-check graph test rejects executable app builds in the Type Check
+workflow's full Turbo scope.
+
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.

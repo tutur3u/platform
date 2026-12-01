@@ -257,7 +257,7 @@ test('gitignored env files that change results are hashed', () => {
   assert.ok(workers >= 3, 'expected the Cloudflare Worker type-check apps');
 });
 
-test('package Turbo configs extend the root and only widen inputs', () => {
+test('package Turbo configs preserve root cache and invalidation rules', () => {
   for (const dir of listWorkspaceDirs()) {
     const configPath = `${dir}/turbo.json`;
     if (!fs.existsSync(path.join(repoRoot, configPath))) continue;
@@ -275,9 +275,21 @@ test('package Turbo configs extend the root and only widen inputs', () => {
         false,
         `${configPath} ${name} disables cache`
       );
-      assert.equal(
+      // Admin reads the Ops Hub protocol from source and needs only these
+      // declaration builds. Its upstream type-check links stay in place.
+      const dependencies =
+        configPath === 'apps/admin/turbo.json' && name === 'type-check'
+          ? [
+              '^type-check',
+              '@tuturuuu/devbox#build',
+              '@tuturuuu/internal-api#build',
+              '@tuturuuu/supabase#build',
+              '@tuturuuu/types#build',
+            ]
+          : undefined;
+      assert.deepEqual(
         task.dependsOn,
-        undefined,
+        dependencies,
         `${configPath} ${name} overrides upstream invalidation links`
       );
       for (const variable of task.env ?? []) {

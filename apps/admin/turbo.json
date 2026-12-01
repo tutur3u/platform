@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "type-check": {
+      "dependsOn": [
+        "^type-check",
+        "@tuturuuu/devbox#build",
+        "@tuturuuu/internal-api#build",
+        "@tuturuuu/supabase#build",
+        "@tuturuuu/types#build"
+      ]
+    }
+  }
+}

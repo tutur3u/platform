@@ -166,7 +166,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
   const typecheck = job.steps.find((entry) => entry.name === 'Run type check');
   assert.equal(
     typecheck.with.command,
-    'bun turbo:local run type-check --concurrency=4 $TYPECHECK_FILTERS'
+    'bun turbo:local run type-check --concurrency=2 --log-order=stream $TYPECHECK_FILTERS'
   );
   assert.doesNotMatch(typecheck.with.command, /\$\{\{/);
   assert.match(
