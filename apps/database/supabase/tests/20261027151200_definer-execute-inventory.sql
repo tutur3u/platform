@@ -557,7 +557,16 @@ INSERT INTO definer_added_later VALUES
   ('public.read_external_app_google_flow(text)'),
   ('public.record_external_app_google_login(uuid,uuid)'),
   ('public.get_external_app_session_state(uuid,uuid,uuid)'),
-  ('public.revoke_external_app_origin_session(uuid,uuid)');
+  ('public.revoke_external_app_origin_session(uuid,uuid)'),
+  -- apps/database/supabase/migrations/20261129102000_external_project_binding_cli_actor.sql
+  -- Service-role CLI/admin actor wrapper (called by /api/v1/admin/external-project-bindings/[workspaceId]);
+  -- rechecks non-null p_actor_id root manage_external_projects permission before mutating bindings and audits.
+  ('public.set_workspace_external_project_binding_as_actor(uuid,uuid,text)'),
+  -- apps/database/supabase/migrations/20261201020400_workspace_ai_provider_keys.sql
+  -- Service-role BYOK save rate-limiter and encrypted payload reader (called by apps/workspace-secrets Worker);
+  -- protects private.workspace_ai_provider_key_save_attempts and private.workspace_secret_payloads without granting table access.
+  ('public.begin_workspace_ai_provider_key_save(uuid,uuid)'),
+  ('public.get_workspace_ai_provider_key_payload(uuid,text)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')
