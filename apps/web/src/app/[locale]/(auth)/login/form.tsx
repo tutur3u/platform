@@ -46,7 +46,10 @@ import {
 import { appendDiagnosticReference } from './auth-diagnostic-copy';
 import { resolveAuthRedirectOrigin } from './auth-redirect-origin';
 import type { LoginViewState } from './use-login-view';
-import { useReturnApp } from './use-return-app';
+import {
+  classifyReturnAppResolveFailure,
+  useReturnApp,
+} from './use-return-app';
 import { useSignInRouting } from './use-sign-in-routing';
 import { ProfileLoadingState } from './internal-app-account-confirmation-parts';
 import {
@@ -159,6 +162,7 @@ export default function LoginForm({
     localReturnPath,
     refetchResolvedReturnApp,
     requiresReturnAppConfirmation,
+    resolveReturnAppFailureKind,
     returnApp,
     returnAppName,
     shouldResolveReturnApp,
@@ -338,7 +342,7 @@ export default function LoginForm({
       !captchaToken);
   const resolvedReturnUrlFailure =
     shouldResolveReturnApp && didFailToResolveReturnApp && returnUrl
-      ? { kind: 'invalid' as const, returnUrl }
+      ? { kind: resolveReturnAppFailureKind, returnUrl }
       : null;
   const activeReturnUrlFailure =
     returnUrlValidationFailure?.returnUrl === returnUrl
@@ -539,7 +543,10 @@ export default function LoginForm({
       const refetchResult = await refetchResolvedReturnApp();
 
       if (refetchResult.error) {
-        markReturnUrlValidationFailure(returnUrl);
+        markReturnUrlValidationFailure(
+          returnUrl,
+          classifyReturnAppResolveFailure(refetchResult.error)
+        );
         return true;
       }
 

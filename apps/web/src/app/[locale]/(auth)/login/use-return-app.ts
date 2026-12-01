@@ -10,7 +10,23 @@ import {
   getStaticReturnApp,
   MANAGED_TUTURUUU_RETURN_APP,
 } from './return-url-helpers';
+import type { ReturnUrlFailureKind } from './invalid-return-url-warning';
 import type { LoginViewState } from './use-login-view';
+
+const INVALID_RETURN_URL_MESSAGE = 'Invalid returnUrl';
+
+/**
+ * Only the server's explicit refusal means the link itself is bad. A timeout,
+ * a 5xx or a blocked response says nothing about the link, so it keeps the
+ * retry card instead of claiming the app is unregistered.
+ */
+export function classifyReturnAppResolveFailure(
+  error: unknown
+): ReturnUrlFailureKind {
+  return error instanceof Error && error.message === INVALID_RETURN_URL_MESSAGE
+    ? 'invalid'
+    : 'handoff';
+}
 
 /**
  * Resolves the app a sign-in returns to: a static internal or managed app, the
@@ -44,6 +60,7 @@ export function useReturnApp({
   );
   const {
     data: resolvedReturnApp,
+    error: resolveReturnAppError,
     isError: didFailToResolveReturnApp,
     // isPending stays true while a request is paused offline, unlike
     // isLoading, so a provider never starts before an unverified target.
@@ -57,7 +74,11 @@ export function useReturnApp({
       });
 
       if (!result.targetApp) {
-        throw new Error(result.error ?? 'Invalid returnUrl');
+        throw new Error(
+          result.error === INVALID_RETURN_URL_MESSAGE
+            ? INVALID_RETURN_URL_MESSAGE
+            : (result.error ?? 'Return app could not be resolved')
+        );
       }
 
       return result;
@@ -96,6 +117,9 @@ export function useReturnApp({
     localReturnPath,
     refetchResolvedReturnApp,
     requiresReturnAppConfirmation,
+    resolveReturnAppFailureKind: classifyReturnAppResolveFailure(
+      resolveReturnAppError
+    ),
     returnApp,
     returnAppName,
     shouldResolveReturnApp,
