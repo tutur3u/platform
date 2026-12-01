@@ -331,63 +331,57 @@ const storageAclProof = {
 
 // Exact later migrations reviewed not to change the storage helper's ACL.
 // The pin is the file's SHA-256, so any edit falls back to the full proof.
+const storagePin = (file, sourceDigest, reason) => ({
+  file: `apps/database/supabase/migrations/${file}`,
+  sourceDigest,
+  reason,
+});
 const storageAclReviewedLater = [
-  {
-    file: 'apps/database/supabase/migrations/20261123061000_memory_postgrest.sql',
-    sourceDigest:
-      '61d5fdb82345f491276d1ef1e8138a1d5a74886b2e9ab57474813d088847700a',
-    reason:
-      'Creates the NOLOGIN memory roles and schemas. It never names workspace_storage, grants authenticated or service_role, or runs dynamic SQL; its execute literals are PostgREST paths and privilege-check arguments.',
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261124133300_protect_teacher_contact_merges.sql',
-    sourceDigest:
-      'c67ba55471ee8fb5e17222c354a00c497e12e47398744cc02293e77a94118739',
-    reason:
-      "Adds the manage_courses teacher-transfer fence to the Contacts merge routines. It never names workspace_storage, changes role membership or runs dynamic SQL; the only escape literal is the E'\\n\\n[Merged from user ...]' note separator in an UPDATE of public.workspace_users, and its ACL statements touch only the three merge routines it defines.",
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261124150100_workspace_secrets_credential_rpcs.sql',
-    sourceDigest:
-      '0fdf29faac13c1b55d43adf93d002b28ca5ad374d92470b201da3a56877cb9c9',
-    reason:
-      "Workspace secrets step 1 credential RPCs. It never names workspace_storage, changes role membership or has ALTER DEFAULT PRIVILEGES; its only GRANTs give service_role EXECUTE on public.put_, get_workspace_secret_credential and workspace_secret_credential_status. It runs no dynamic SQL: the end-of-migration DO block only passes the 'EXECUTE' privilege name to has_function_privilege() and raises.",
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261124150200_workspace_secrets_config_vault.sql',
-    sourceDigest:
-      '5d27cfaf2d9fce91d4ad43b532fffe0d48b2731428d8dc7b06e745fb5c5965c2',
-    reason:
-      'Workspace secrets step 1 config tier. It never names workspace_storage and has no ALTER DEFAULT PRIVILEGES. Every GRANT targets workspace_secrets_definer (vault, private.workspace_secret_* and public.workspace_secrets objects, plus a CREATE on private and public revoked right after ALTER OWNER), service_role (public.list_ and put_workspace_secret_config) or the migration user (role membership, private config readers). Its only dynamic EXECUTE grants vault._crypto_aead_det_decrypt, resolved from pg_proc, to workspace_secrets_definer.',
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261125073000_sso_signer_transaction_confirmation.sql',
-    sourceDigest:
-      '775a62679521a2790619a36dbd17dd1eb0de8dabdf097d0d381f0029973ae895',
-    reason:
-      'SSO signer S1d transaction confirmation. It never names workspace_storage, has no ALTER DEFAULT PRIVILEGES and runs no dynamic SQL. Its role statements are CREATE ROLE sso_signer NOLOGIN NOINHERIT with no IN ROLE, ROLE or ADMIN clause, and three ALTER ROLE sso_signer SET timeouts. Its only GRANTs give sso_signer USAGE on schema public and EXECUTE on public.sso_signer_confirm_transaction(uuid, uuid, text); its only REVOKE removes that function from PUBLIC, anon, authenticated and service_role.',
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261125085300_workspace_storage_service_roots.sql',
-    sourceDigest:
-      'f732c594b90b962f1fdaaf29ae90ea1eafac6fffb9b01ba49e5d8cc278d365de',
-    reason:
-      'Redefines the body of workspace_storage.object_access with the same signature to classify external-projects, project-updates and template-backgrounds roots, then ends with REVOKE ALL on that function from public, anon and authenticated and a reviewed GRANT EXECUTE to authenticated and service_role, the same final ACL as 20261122182652. It has no role membership changes, no ALTER DEFAULT PRIVILEGES and no dynamic SQL; its only other statements are COMMENT ON FUNCTION and session-local lock and statement timeouts.',
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261129150000_ai_provider_credentials.sql',
-    sourceDigest:
-      '7bbcbfb01adc14f45763e5d5c31e20972a72fb715ed6704f6a1c61e0d7eec7c6',
-    reason:
-      'Creates four dedicated NOLOGIN NOINHERIT credential roles. Its sole membership grant gives the migration user SET access to the credential definer with INHERIT FALSE. Object grants and revokes target the private schema and its credential tables and routines. It has no dynamic SQL, default privilege changes, or references to workspace_storage.',
-  },
-  {
-    file: 'apps/database/supabase/migrations/20261130012500_workspace_review_grant_entitlement_boundaries.sql',
-    sourceDigest:
-      '78bb65ef80c9f2496557aadc3c696cf22c00da204cbf5b074ebfed9bb6d11619',
-    reason:
-      'Defines public workspace tier and storage limit routines and scopes EXECUTE grants to those exact routines. The public.get_workspace_storage_limit name shares a substring with workspace_storage. The migration changes no workspace_storage objects or privileges and uses no dynamic SQL, role membership changes, or default privilege changes.',
-  },
+  storagePin(
+    '20261123061000_memory_postgrest.sql',
+    '61d5fdb82345f491276d1ef1e8138a1d5a74886b2e9ab57474813d088847700a',
+    'Creates the NOLOGIN memory roles and schemas. It never names workspace_storage, grants authenticated or service_role, or runs dynamic SQL; its execute literals are PostgREST paths and privilege-check arguments.'
+  ),
+  storagePin(
+    '20261124133300_protect_teacher_contact_merges.sql',
+    'c67ba55471ee8fb5e17222c354a00c497e12e47398744cc02293e77a94118739',
+    "Adds the manage_courses teacher-transfer fence to the Contacts merge routines. It never names workspace_storage, changes role membership or runs dynamic SQL; the only escape literal is the E'\\n\\n[Merged from user ...]' note separator in an UPDATE of public.workspace_users, and its ACL statements touch only the three merge routines it defines."
+  ),
+  storagePin(
+    '20261124150100_workspace_secrets_credential_rpcs.sql',
+    '0fdf29faac13c1b55d43adf93d002b28ca5ad374d92470b201da3a56877cb9c9',
+    "Workspace secrets step 1 credential RPCs. It never names workspace_storage, changes role membership or has ALTER DEFAULT PRIVILEGES; its only GRANTs give service_role EXECUTE on public.put_, get_workspace_secret_credential and workspace_secret_credential_status. It runs no dynamic SQL: the end-of-migration DO block only passes the 'EXECUTE' privilege name to has_function_privilege() and raises."
+  ),
+  storagePin(
+    '20261124150200_workspace_secrets_config_vault.sql',
+    '5d27cfaf2d9fce91d4ad43b532fffe0d48b2731428d8dc7b06e745fb5c5965c2',
+    'Workspace secrets step 1 config tier. It never names workspace_storage and has no ALTER DEFAULT PRIVILEGES. Every GRANT targets workspace_secrets_definer (vault, private.workspace_secret_* and public.workspace_secrets objects, plus a CREATE on private and public revoked right after ALTER OWNER), service_role (public.list_ and put_workspace_secret_config) or the migration user (role membership, private config readers). Its only dynamic EXECUTE grants vault._crypto_aead_det_decrypt, resolved from pg_proc, to workspace_secrets_definer.'
+  ),
+  storagePin(
+    '20261125073000_sso_signer_transaction_confirmation.sql',
+    '775a62679521a2790619a36dbd17dd1eb0de8dabdf097d0d381f0029973ae895',
+    'SSO signer S1d transaction confirmation. It never names workspace_storage, has no ALTER DEFAULT PRIVILEGES and runs no dynamic SQL. Its role statements are CREATE ROLE sso_signer NOLOGIN NOINHERIT with no IN ROLE, ROLE or ADMIN clause, and three ALTER ROLE sso_signer SET timeouts. Its only GRANTs give sso_signer USAGE on schema public and EXECUTE on public.sso_signer_confirm_transaction(uuid, uuid, text); its only REVOKE removes that function from PUBLIC, anon, authenticated and service_role.'
+  ),
+  storagePin(
+    '20261125085300_workspace_storage_service_roots.sql',
+    'f732c594b90b962f1fdaaf29ae90ea1eafac6fffb9b01ba49e5d8cc278d365de',
+    'Redefines the body of workspace_storage.object_access with the same signature to classify external-projects, project-updates and template-backgrounds roots, then ends with REVOKE ALL on that function from public, anon and authenticated and a reviewed GRANT EXECUTE to authenticated and service_role, the same final ACL as 20261122182652. It has no role membership changes, no ALTER DEFAULT PRIVILEGES and no dynamic SQL; its only other statements are COMMENT ON FUNCTION and session-local lock and statement timeouts.'
+  ),
+  storagePin(
+    '20261129150000_ai_provider_credentials.sql',
+    '7bbcbfb01adc14f45763e5d5c31e20972a72fb715ed6704f6a1c61e0d7eec7c6',
+    'Creates four dedicated NOLOGIN NOINHERIT credential roles. Its sole membership grant gives the migration user SET access to the credential definer with INHERIT FALSE. Object grants and revokes target the private schema and its credential tables and routines. It has no dynamic SQL, default privilege changes, or references to workspace_storage.'
+  ),
+  storagePin(
+    '20261130012500_workspace_review_grant_entitlement_boundaries.sql',
+    '78bb65ef80c9f2496557aadc3c696cf22c00da204cbf5b074ebfed9bb6d11619',
+    'Defines public workspace tier and storage limit routines and scopes EXECUTE grants to those exact routines. The public.get_workspace_storage_limit name shares a substring with workspace_storage. The migration changes no workspace_storage objects or privileges and uses no dynamic SQL, role membership changes, or default privilege changes.'
+  ),
+  storagePin(
+    '20261201172800_ai_provider_credential_login_roles.sql',
+    '29d1c80faac63a5ebca76c1e614fe38db540d32046339db8b32966f6313faf24',
+    'Creates three dedicated passwordless LOGIN roles (tuturuuu_ai_provider_{admin,verify,runtime}_login) and grants exact 1-to-1 INHERIT membership in ai_provider_credentials_{admin,verify,runtime} with ADMIN FALSE and SET FALSE. Revokes direct privileges on private.provider_credential* tables, runs no dynamic SQL, changes no default privileges, and never references workspace_storage.'
+  ),
 ];
 
 function withoutReviewedLater(sources, reviewed = storageAclReviewedLater) {
