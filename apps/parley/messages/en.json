@@ -5924,7 +5924,26 @@
         }
       },
       "mira_proactive": "Mira answers questions",
-      "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off."
+      "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off.",
+      "miraVoice": {
+        "label": "Mira in the call",
+        "invite": "Invite Mira to speak",
+        "live": "Mira is in the call",
+        "speaking": "Mira is speaking",
+        "muted": "Mira is muted",
+        "mode": {
+          "addressed": "Answers when asked",
+          "proactive": "Joins in"
+        },
+        "let_hear": "Let Mira hear me",
+        "stop_hearing": "Stop Mira hearing me",
+        "mute": "Mute Mira",
+        "unmute": "Unmute Mira",
+        "switch_proactive": "Let her join in",
+        "switch_addressed": "Only when asked",
+        "remove": "Remove Mira",
+        "failed": "Mira's voice could not be changed. Try again."
+      }
     },
     "collaboration": {
       "board_live_note": "Every change reaches the workspace whiteboard as you draw.",

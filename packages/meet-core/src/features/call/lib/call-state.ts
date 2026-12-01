@@ -72,8 +72,21 @@ export function navigationEventId(
   return `${message.createdAt}:${message.from}:${message.mode}`;
 }
 
+/** Mira speaking in the room as a voice participant, as the room reports it. */
+export type CallMiraVoice = {
+  id: string;
+  expiresAt: number;
+  mode: 'addressed' | 'proactive';
+  muted: boolean;
+  speaking: boolean;
+};
+
 export interface CallState {
   liveAssistant?: { sessionId: string; ownerId: string };
+  /** Mira's room voice; null when she is not speaking in the room. */
+  miraVoice?: CallMiraVoice | null;
+  /** The latest few captions of Mira's room voice, oldest first. */
+  miraVoiceCaptions?: { sessionId: string; text: string; at: number }[];
   title?: string;
   roomExpiresAt?: string;
   maxParticipants?: number;
@@ -347,6 +360,23 @@ export function reduceCallState(
           denied: message.denied,
           remaining: message.remaining,
         },
+      };
+
+    case 'mira.voice':
+      return {
+        ...state,
+        miraVoice: message.voice,
+        ...(message.voice ? {} : { miraVoiceCaptions: [] }),
+      };
+
+    case 'mira.voice.caption':
+      if (state.miraVoice?.id !== message.sessionId) return state;
+      return {
+        ...state,
+        miraVoiceCaptions: [
+          ...(state.miraVoiceCaptions ?? []),
+          { sessionId: message.sessionId, text: message.text, at: Date.now() },
+        ].slice(-3),
       };
 
     case 'stage':

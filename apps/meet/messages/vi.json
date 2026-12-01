@@ -5477,6 +5477,25 @@
           "summarize": "Đã có {count} tin nhắn"
         }
       },
+      "miraVoice": {
+        "failed": "Không thể thay đổi giọng nói của Mira. Vui lòng thử lại.",
+        "invite": "Mời Mira nói",
+        "label": "Mira trong cuộc họp",
+        "let_hear": "Cho Mira nghe tôi",
+        "live": "Mira đang ở trong cuộc họp",
+        "mode": {
+          "addressed": "Trả lời khi được hỏi",
+          "proactive": "Chủ động tham gia"
+        },
+        "mute": "Tắt tiếng Mira",
+        "muted": "Mira đang tắt tiếng",
+        "remove": "Mời Mira rời đi",
+        "speaking": "Mira đang nói",
+        "stop_hearing": "Không cho Mira nghe tôi",
+        "switch_addressed": "Chỉ khi được hỏi",
+        "switch_proactive": "Cho Mira chủ động",
+        "unmute": "Bật tiếng Mira"
+      },
       "more_actions": "Thêm thao tác",
       "more_actions_activity": "Thêm thao tác, phòng đang có hoạt động",
       "more_groups": {

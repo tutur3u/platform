@@ -5924,7 +5924,26 @@
         }
       },
       "mira_proactive": "Mira trả lời câu hỏi",
-      "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt."
+      "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
+      "miraVoice": {
+        "label": "Mira trong cuộc họp",
+        "invite": "Mời Mira nói",
+        "live": "Mira đang ở trong cuộc họp",
+        "speaking": "Mira đang nói",
+        "muted": "Mira đang tắt tiếng",
+        "mode": {
+          "addressed": "Trả lời khi được hỏi",
+          "proactive": "Chủ động tham gia"
+        },
+        "let_hear": "Cho Mira nghe tôi",
+        "stop_hearing": "Không cho Mira nghe tôi",
+        "mute": "Tắt tiếng Mira",
+        "unmute": "Bật tiếng Mira",
+        "switch_proactive": "Cho Mira chủ động",
+        "switch_addressed": "Chỉ khi được hỏi",
+        "remove": "Mời Mira rời đi",
+        "failed": "Không thể thay đổi giọng nói của Mira. Vui lòng thử lại."
+      }
     },
     "collaboration": {
       "board_live_note": "Mọi thay đổi được ghi vào bảng trắng của không gian làm việc ngay khi bạn vẽ.",

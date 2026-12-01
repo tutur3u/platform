@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, expect, it, vi } from 'vitest';
+import en from '../../../../../../apps/meet/messages/en.json';
+import { MiraVoiceBar } from './mira-voice-bar';
+
+const api = vi.hoisted(() => ({ get: vi.fn(), control: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', () => ({
+  getMeetRoomVoice: api.get,
+  controlMeetRoomVoice: api.control,
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+
+const copy = en.meet.call.miraVoice;
+const voice = {
+  id: 'voice-1',
+  expiresAt: 2_000_000_000_000,
+  mode: 'addressed' as const,
+  muted: false,
+  speaking: false,
+};
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function show(state: Parameters<typeof MiraVoiceBar>[0]['state']) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en}>
+        <MiraVoiceBar meetingId="room" state={state} available />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+
+it('lets a host invite Mira, and shows nothing to others while she is away', async () => {
+  api.get.mockResolvedValue({ voice: null, consented: false, canManage: true });
+  api.control.mockResolvedValue({ voice });
+  show({ miraVoice: null });
+  fireEvent.click(await screen.findByTestId('meet-mira-voice-invite'));
+  await waitFor(() =>
+    expect(api.control).toHaveBeenCalledWith('room', {
+      action: 'invite',
+      mode: 'addressed',
+    })
+  );
+  cleanup();
+  api.get.mockResolvedValue({
+    voice: null,
+    consented: false,
+    canManage: false,
+  });
+  show({ miraVoice: null });
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  expect(screen.queryByTestId('meet-mira-voice-invite')).toBeNull();
+});
+
+it('shows the live banner and caption to someone who has not consented, with their own consent action', async () => {
+  api.get.mockResolvedValue({ voice, consented: false, canManage: false });
+  api.control.mockResolvedValue({ voice });
+  show({
+    miraVoice: voice,
+    miraVoiceCaptions: [{ sessionId: 'voice-1', text: 'Hello room', at: 1 }],
+  });
+  expect(await screen.findByTestId('meet-mira-voice-banner')).toBeTruthy();
+  expect(screen.getByText('Hello room')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: copy.remove })).toBeNull();
+  fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
+  await waitFor(() =>
+    expect(api.control).toHaveBeenCalledWith('room', {
+      action: 'consent',
+      sessionId: 'voice-1',
+      allowed: true,
+    })
+  );
+});
+
+it('gives hosts mute, mode and remove', async () => {
+  api.get.mockResolvedValue({ voice, consented: true, canManage: true });
+  api.control.mockResolvedValue({ voice: null });
+  show({ miraVoice: voice });
+  fireEvent.click(await screen.findByRole('button', { name: copy.remove }));
+  await waitFor(() =>
+    expect(api.control).toHaveBeenCalledWith('room', { action: 'remove' })
+  );
+  expect(screen.getByRole('button', { name: copy.stop_hearing })).toBeTruthy();
+});
