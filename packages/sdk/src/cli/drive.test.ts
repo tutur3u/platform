@@ -260,7 +260,7 @@ describe('ttr drive upload', () => {
         return new Response(null, { status: 200 });
       })
       .mockResolvedValueOnce(
-        Response.json({ message: finalizeDriveToken }, { status: 401 })
+        Response.json({ message: finalizeDriveToken }, { status: 403 })
       );
 
     let caughtFinalizeSession: Error | null = null;
@@ -270,7 +270,7 @@ describe('ttr drive upload', () => {
       caughtFinalizeSession = error as Error;
     }
     expect(caughtFinalizeSession?.message).toBe(
-      `File stored at ${JSON.stringify(drivePath)}. Drive declined the CLI session (HTTP 401).`
+      `File stored at ${JSON.stringify(drivePath)}. Drive declined the CLI session (HTTP 403).`
     );
     expect(caughtFinalizeSession?.message).not.toContain(finalizeDriveToken);
     expect(caughtFinalizeSession?.message).not.toContain(scopedDriveToken);
