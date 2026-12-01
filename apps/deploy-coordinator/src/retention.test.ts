@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from './core';
+import { QUALIFIED_QUEUE_LIMIT } from './qualification';
 import { SqlEnvironmentStore } from './sql-store';
 import { MemoryStore } from './store';
 import { harness, meteredSql, STORES } from './test-support';
 import type { Deployment } from './types';
 
 const start = Date.UTC(2026, 10, 29);
+const sealedArtifact = {
+  kind: 'actions',
+  id: 'sealed',
+  digest: `sha256:${'a'.repeat(64)}`,
+};
+const liveSha = 'f'.repeat(40);
 
 describe.each(STORES)('queue and retention boundaries (%s)', (_, store) => {
   it('expires only entries strictly older than the queue TTL', () => {
@@ -125,6 +132,132 @@ describe.each(STORES)('queue and retention boundaries (%s)', (_, store) => {
       });
     }
   );
+
+  it('never picks an expired queued entry and frees qualified capacity for fresh entries', () => {
+    const h = harness(store, 'production', 'upskii');
+    const expired = Array.from({ length: QUALIFIED_QUEUE_LIMIT }, (_, index) =>
+      h.deploy(index + 1, start + index, { artifact: sealedArtifact })
+    );
+    const oldest = expired[0]!;
+    const cutoff = start + LIMITS.queueTtlMs + 1;
+
+    expect(
+      h.call(
+        {
+          op: 'claim',
+          id: oldest.id,
+          workerId: 'ci',
+          runId: oldest.runId,
+          proof: { liveSha, ancestors: [liveSha], coveredByLive: false },
+        },
+        cutoff
+      )
+    ).toEqual({ decision: 'terminal', status: 'cancelled' });
+    expect(h.store.readLane('default')?.lockDeploymentId).toBeNull();
+    expect(h.call({ op: 'ready' }, cutoff).queuedShas).not.toContain(
+      oldest.sha
+    );
+
+    const fresh = h.deploy(QUALIFIED_QUEUE_LIMIT + 1, cutoff, {
+      artifact: sealedArtifact,
+    });
+    const allExpiredAt =
+      start + QUALIFIED_QUEUE_LIMIT - 1 + LIMITS.queueTtlMs + 1;
+    expect(h.call({ op: 'ready' }, allExpiredAt).queuedShas).toEqual([
+      fresh.sha,
+    ]);
+    expect(
+      h.call(
+        {
+          op: 'claim',
+          id: fresh.id,
+          workerId: 'ci',
+          runId: fresh.runId,
+          proof: { liveSha, ancestors: [liveSha], coveredByLive: false },
+        },
+        allExpiredAt
+      )
+    ).toMatchObject({ decision: 'granted' });
+  });
+
+  it.each([
+    [
+      'standard production prunes unknown strictly past reconcileMs',
+      'calendar',
+      true,
+    ],
+    ['satellite production retains unknown past reconcileMs', 'chat', false],
+  ] as const)('%s', (_, project, prunedPastWindow) => {
+    const h = harness(store, 'production', project);
+    const stuck = h.deploy(1, start);
+    h.claim(stuck.id, start);
+    const lapsedAt = start + LIMITS.leaseMs + LIMITS.graceMs + 1;
+    expect(
+      h.call<Deployment>({ op: 'get', id: stuck.id }, lapsedAt)
+    ).toMatchObject({ status: 'unknown', finishedAt: lapsedAt });
+    for (let run = 2; run <= LIMITS.retainPerLane + 3; run++) {
+      const queued = h.deploy(run, lapsedAt + run);
+      h.call(
+        { op: 'skip', id: queued.id, runId: run, reason: 'SKIP' },
+        lapsedAt + run
+      );
+    }
+
+    const atBoundary = lapsedAt + LIMITS.reconcileMs;
+    const atBoundarySkip = h.deploy(500, atBoundary);
+    h.call(
+      { op: 'skip', id: atBoundarySkip.id, runId: 500, reason: 'SKIP' },
+      atBoundary
+    );
+    expect(
+      h.call<Deployment>({ op: 'get', id: stuck.id }, atBoundary).status
+    ).toBe('unknown');
+
+    const pastBoundary = atBoundary + 1;
+    const pastBoundarySkip = h.deploy(501, pastBoundary);
+    h.call(
+      { op: 'skip', id: pastBoundarySkip.id, runId: 501, reason: 'SKIP' },
+      pastBoundary
+    );
+    const lookup = h.attempt({ op: 'get', id: stuck.id }, pastBoundary);
+    if (prunedPastWindow) {
+      expect(lookup).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    } else {
+      expect(lookup).toMatchObject({
+        ok: true,
+        value: { id: stuck.id, status: 'unknown' },
+      });
+    }
+  });
+
+  it('orders lanes and failures deterministically on timestamp ties', () => {
+    const preview = harness(store, 'preview');
+    preview.deploy(1, start, { lane: 'feature/b', idempotencyKey: 'k:b' });
+    preview.deploy(2, start, { lane: 'feature/a', idempotencyKey: 'k:a' });
+    preview.deploy(3, start + 10, { lane: 'feature/c', idempotencyKey: 'k:c' });
+    expect(preview.store.listLanes().map((lane) => lane.lane)).toEqual([
+      'feature/c',
+      'feature/a',
+      'feature/b',
+    ]);
+
+    const prod = harness(store, 'production');
+    const first = prod.deploy(10, start);
+    prod.complete(
+      first.id,
+      prod.claim(first.id, start).grant,
+      start + 5,
+      'failed'
+    );
+    const second = prod.deploy(11, start + 1);
+    prod.complete(
+      second.id,
+      prod.claim(second.id, start + 1).grant,
+      start + 5,
+      'failed'
+    );
+    expect(prod.store.lastFailure('default')?.id).toBe(second.id);
+  });
 });
 
 it('bounds pruning writes when a new publish replaces a marker and the preserved run', () => {

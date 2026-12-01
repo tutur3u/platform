@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  attach,
+  begin,
+  createClient,
+  LIMITS,
+  qualifiedAncestry,
+} from './deploy-coordinator-client.mjs';
+
+const candidateSha = 'a'.repeat(40);
+const liveSha = 'b'.repeat(40);
+const queuedA = 'c'.repeat(40);
+const queuedB = 'd'.repeat(40);
+const queuedC = 'e'.repeat(40);
+const ID = '11111111-1111-4111-8111-111111111111';
+const BASE_ENV = {
+  DEPLOY_COORDINATOR_MODE: 'enforce',
+  DEPLOY_COORDINATOR_ORIGIN: 'https://coordinator.test',
+  DC_PROJECT: 'calendar',
+  DC_ENVIRONMENT: 'production',
+  DC_MAX_WAIT_MINUTES: '2',
+  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://tokens.test/request',
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+  GITHUB_RUN_ID: '42',
+  GITHUB_RUN_ATTEMPT: '1',
+  GITHUB_JOB: 'deploy',
+};
+
+function makeGit(overrides = {}) {
+  return (args) => {
+    if (args[1] === 'HEAD')
+      return { status: 0, stdout: overrides.head ?? candidateSha };
+    if (args[1] === '--is-shallow-repository')
+      return { status: 0, stdout: overrides.shallow ?? 'false' };
+    if (args[0] === 'merge-base') {
+      const key = `${args[2]}->${args[3]}`;
+      if (key in (overrides.mergeBase ?? {}))
+        return { status: overrides.mergeBase[key] };
+      if (args[2] === candidateSha && args[3] === 'origin/main')
+        return { status: 0 };
+      if (args[2] === candidateSha && args[3] === liveSha) return { status: 1 };
+      if (args[2] === liveSha && args[3] === candidateSha) return { status: 0 };
+      return { status: 0 };
+    }
+    return { status: 128 };
+  };
+}
+
+describe('qualifiedAncestry rejection and deterministic ordering matrix', () => {
+  const invalidCases = [
+    [
+      'bad candidateSha',
+      { candidateSha: 'not-a-sha' },
+      {},
+      /INVALID_QUALIFICATION_ANCHORS/,
+    ],
+    ['bad liveSha', { liveSha: 'short' }, {}, /INVALID_QUALIFICATION_ANCHORS/],
+    [
+      'too many queuedShas (>20)',
+      {
+        queuedShas: Array.from({ length: 21 }, (_, index) =>
+          index.toString(16).padStart(40, '0')
+        ),
+      },
+      {},
+      /INVALID_QUALIFICATION_ANCHORS/,
+    ],
+    [
+      'malformed queued SHA',
+      { queuedShas: [queuedA, 'zz'] },
+      {},
+      /INVALID_QUALIFICATION_ANCHORS/,
+    ],
+    [
+      'recordedSha mismatch',
+      { recordedSha: queuedA },
+      {},
+      /LIVE_SHA_NEEDS_RECONCILIATION/,
+    ],
+    [
+      'HEAD does not match candidateSha',
+      {},
+      { head: queuedA },
+      /QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT/,
+    ],
+    [
+      'shallow checkout',
+      {},
+      { shallow: 'true' },
+      /QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT/,
+    ],
+    [
+      'candidate off origin/main',
+      {},
+      { mergeBase: { [`${candidateSha}->origin/main`]: 1 } },
+      /QUALIFIED_CANDIDATE_OFF_MAIN/,
+    ],
+    [
+      'candidate diverged from liveSha',
+      {},
+      { mergeBase: { [`${liveSha}->${candidateSha}`]: 1 } },
+      /QUALIFIED_CANDIDATE_DIVERGED/,
+    ],
+    [
+      'git ancestry lookup error',
+      {},
+      { mergeBase: { [`${candidateSha}->origin/main`]: 128 } },
+      /QUALIFICATION_ANCESTRY_UNAVAILABLE/,
+    ],
+  ];
+
+  for (const [
+    label,
+    inputOverrides,
+    gitOverrides,
+    expectedError,
+  ] of invalidCases) {
+    test(`rejects ${label}`, () => {
+      assert.throws(
+        () =>
+          qualifiedAncestry(
+            {
+              candidateSha,
+              liveSha,
+              recordedSha: liveSha,
+              queuedShas: [queuedA],
+              ...inputOverrides,
+            },
+            makeGit(gitOverrides)
+          ),
+        expectedError
+      );
+    });
+  }
+
+  test('deduplicates queued SHAs and preserves deterministic ancestor order', () => {
+    const proof = qualifiedAncestry(
+      {
+        candidateSha,
+        liveSha,
+        recordedSha: liveSha,
+        queuedShas: [liveSha, queuedA, queuedB, queuedA, queuedC],
+      },
+      makeGit({
+        mergeBase: {
+          [`${queuedA}->${candidateSha}`]: 0,
+          [`${queuedB}->${candidateSha}`]: 1,
+          [`${queuedC}->${candidateSha}`]: 0,
+        },
+      })
+    );
+    assert.deepEqual(proof, {
+      liveSha,
+      ancestors: [liveSha, queuedA, queuedC],
+      coveredByLive: false,
+    });
+  });
+});
+
+describe('coordinator client bounded retry matrix', () => {
+  const retryCases = [
+    [
+      'HTTP 500 retries to exact attempt cap',
+      500,
+      { error: 'INTERNAL' },
+      LIMITS.attempts,
+      [1_000, 2_000],
+    ],
+    [
+      'HTTP 502 retries to exact attempt cap',
+      502,
+      { error: 'BAD_GATEWAY' },
+      LIMITS.attempts,
+      [1_000, 2_000],
+    ],
+    [
+      'HTTP 503 transient retries to exact attempt cap',
+      503,
+      { error: 'COORDINATOR_OFF' },
+      LIMITS.attempts,
+      [1_000, 2_000],
+    ],
+    [
+      'HTTP 504 retries to exact attempt cap',
+      504,
+      { error: 'TIMEOUT' },
+      LIMITS.attempts,
+      [1_000, 2_000],
+    ],
+    ['HTTP 503 STOPPED never retries', 503, { error: 'STOPPED' }, 1, []],
+    ['HTTP 400 never retries', 400, { error: 'INVALID_INPUT' }, 1, []],
+    ['HTTP 401 never retries', 401, { error: 'UNAUTHORIZED' }, 1, []],
+    ['HTTP 403 never retries', 403, { error: 'FORBIDDEN' }, 1, []],
+    ['HTTP 404 never retries', 404, { error: 'NOT_FOUND' }, 1, []],
+    ['HTTP 409 never retries', 409, { error: 'CONFLICT' }, 1, []],
+    ['HTTP 429 never retries', 429, { error: 'BUDGET_EXHAUSTED' }, 1, []],
+  ];
+
+  for (const [
+    label,
+    status,
+    body,
+    expectedCalls,
+    expectedSleeps,
+  ] of retryCases) {
+    test(label, async () => {
+      const slept = [];
+      let coordinatorCalls = 0;
+      const client = createClient({
+        env: BASE_ENV,
+        fetch: async (url) => {
+          if (url.startsWith('https://tokens.test/'))
+            return new Response(JSON.stringify({ value: 'oidc-token' }));
+          coordinatorCalls += 1;
+          return new Response(JSON.stringify(body), { status });
+        },
+        sleep: async (ms) => slept.push(ms),
+        log: () => {},
+      });
+
+      const result = await begin(client, {
+        now: () => 0,
+        sleep: async (ms) => slept.push(ms),
+        writeState: () => {},
+        startHeartbeat: async () => {},
+      });
+      assert.equal(result.publish, true);
+      assert.equal(coordinatorCalls, expectedCalls);
+      assert.deepEqual(slept, expectedSleeps);
+    });
+  }
+
+  test('attach does not retry 503 STOPPED and fails closed', async () => {
+    const slept = [];
+    let attachCalls = 0;
+    const client = createClient({
+      env: {
+        ...BASE_ENV,
+        DC_PROJECT: 'upskii',
+        DC_DEPLOYMENT_ID: ID,
+      },
+      fetch: async (url) => {
+        if (url.startsWith('https://tokens.test/'))
+          return new Response(JSON.stringify({ value: 'oidc-token' }));
+        attachCalls += 1;
+        return new Response(JSON.stringify({ error: 'STOPPED' }), {
+          status: 503,
+        });
+      },
+      sleep: async (ms) => slept.push(ms),
+      log: () => {},
+    });
+
+    await assert.rejects(
+      attach(client, {
+        now: () => 0,
+        writeState: () => {},
+        startHeartbeat: async () => {},
+      }),
+      /STOPPED/
+    );
+    assert.equal(attachCalls, 1);
+    assert.deepEqual(slept, []);
+  });
+});
