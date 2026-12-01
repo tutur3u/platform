@@ -1,10 +1,10 @@
+import type { AiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import {
   catalogPrices,
   defaultsByTier,
 } from '../../../../../../../../packages/ai/src/test-fixtures/tool-first';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const ROOT = '00000000-0000-0000-0000-000000000000';
 const MEETING_WS = '00000000-0000-4000-8000-0000000000a1';
 const mocks = vi.hoisted(() => ({
   authority: vi.fn(),
@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   release: vi.fn(),
   upstream: vi.fn(),
-  model: vi.fn(),
+  modelCandidates: vi.fn(),
+  broker: vi.fn<() => AiProviderBrokerBinding | null>(),
+  resolveProvider: vi.fn<AiProviderBrokerBinding['resolveAiProvider']>(),
   personal: vi.fn(),
   service: vi.fn(),
   check: vi.fn(),
@@ -47,9 +49,16 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
   createMeetWorkspaceTools: () => ({}),
 }));
-vi.mock('@tuturuuu/meet-core/features/call/server/chat-model', () => ({
-  getMeetChatModel: mocks.model,
-}));
+vi.mock(
+  '../../../../../../../../packages/meet-core/src/features/live-assistant/server/meet-ai-model-choice',
+  () => ({ meetAiModelCandidates: mocks.modelCandidates })
+);
+vi.mock(
+  '../../../../../../../../packages/meet-core/src/features/live-assistant/server/meet-ai-credential-context',
+  () => ({
+    meetAiCredentialContext: async () => ({ broker: mocks.broker() }),
+  })
+);
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
@@ -70,6 +79,19 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
 vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: mocks.answer }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
+    schema: (schema: string) => {
+      expect(schema).toBe('private');
+      return {
+        from: (table: string) => {
+          expect(table).toBe('meet_ai_room_settings');
+          return {
+            select: () => ({
+              eq: () => ({ maybeSingle: async () => ({ data: null }) }),
+            }),
+          };
+        },
+      };
+    },
     from: () => ({
       select: () => ({
         eq: () => ({ single: async () => ({ data: { name: 'Personal' } }) }),
@@ -117,13 +139,23 @@ const context = {
 };
 const room = (payer: 'tuturuuu' | 'account') => ({
   payer,
-  billingWorkspaceId: payer === 'tuturuuu' ? ROOT : MEETING_WS,
+  billingWorkspaceId: MEETING_WS,
   apiKey: 'synthetic-key',
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.authority.mockResolvedValue(room('account'));
+  mocks.resolveProvider.mockResolvedValue({
+    status: 'ok',
+    resolution: { platform: { state: 'unmanaged' } },
+  });
+  mocks.broker.mockImplementation(() => ({
+    resolveAiProvider: mocks.resolveProvider,
+    fetch: async () => {
+      throw new Error('Unmanaged credentials must use the environment fetch');
+    },
+  }));
   mocks.fence.mockResolvedValue(undefined);
   mocks.verify.mockResolvedValue({ ok: true, expiresInMs: 120_000 });
   mocks.release.mockResolvedValue({ current: true });
@@ -139,14 +171,16 @@ beforeEach(() => {
   );
   vi.stubGlobal('fetch', mocks.upstream);
   mocks.personal.mockResolvedValue('tagger-personal-workspace');
-  mocks.model.mockResolvedValue({
-    id: 'google/gemini-3.5-flash-lite',
-    providerModelId: 'gemini-3.5-flash-lite',
-    inputPricePerToken: 0.3 / 1_000_000,
-    outputPricePerToken: 2.5 / 1_000_000,
-    cacheReadPricePerToken: null,
-    tieredPricing: false,
-  });
+  mocks.modelCandidates.mockResolvedValue([
+    {
+      id: 'google/gemini-3.5-flash-lite',
+      providerModelId: 'gemini-3.5-flash-lite',
+      inputPricePerToken: 0.3 / 1_000_000,
+      outputPricePerToken: 2.5 / 1_000_000,
+      cacheReadPricePerToken: null,
+      tieredPricing: false,
+    },
+  ]);
   mocks.check.mockResolvedValue({
     allowed: true,
     remainingCredits: 100,
@@ -234,22 +268,25 @@ it('waits for every participant before credits, context or provider', async () =
 });
 
 it.each([
-  ['staff requester drains the root workspace', 'tuturuuu', ROOT],
-  ['paid requester charges the meeting workspace', 'account', MEETING_WS],
-] as const)('%s', async (_, payer, billed) => {
+  ['staff', 'tuturuuu'],
+  ['paid', 'account'],
+] as const)('%s requester charges the hosting workspace', async (_, payer) => {
   mocks.authority.mockResolvedValue(room(payer));
   const response = await post({ messageId: 'message', timezone: 'UTC' });
   expect(await response.json()).toEqual({ ok: true });
-  expect(mocks.check.mock.calls[0]?.[0]).toBe(billed);
-  expect(mocks.begin).toHaveBeenCalledWith(
-    expect.objectContaining({ actorId: 'tagger', workspaceId: billed })
+  expect(mocks.check.mock.calls[0]?.[0]).toBe(MEETING_WS);
+  expect(mocks.resolveProvider).toHaveBeenCalledWith(
+    expect.objectContaining({ wsId: MEETING_WS, provider: 'google' })
   );
-  // The provider key is the Worker's own; tools default to the requester's
-  // Personal workspace, never the billing workspace.
+  expect(mocks.begin).toHaveBeenCalledWith(
+    expect.objectContaining({ actorId: 'tagger', workspaceId: MEETING_WS })
+  );
+  // A broker without a managed platform key allows the Worker's key.
   const options = mocks.answer.mock.calls[0]?.at(-1);
   expect(options.provider).toEqual({
     apiKey: 'synthetic-key',
     fetch: expect.any(Function),
+    signal: expect.any(AbortSignal),
   });
   expect(mocks.answer.mock.calls[0]?.[0]).toEqual(context.chat);
   expect(mocks.service).toHaveBeenCalledWith(expect.anything(), {
@@ -263,6 +300,18 @@ it.each([
   expect(mocks.fence.mock.invocationCallOrder[0]).toBeLessThan(
     mocks.check.mock.invocationCallOrder[0]!
   );
+});
+
+it('refuses an environment key without the required broker', async () => {
+  mocks.broker.mockReturnValue(null);
+
+  await expect(post({ messageId: 'message' })).rejects.toMatchObject({
+    status: 503,
+    code: 'provider_not_configured',
+  });
+  expect(mocks.begin).not.toHaveBeenCalled();
+  expect(mocks.answer).not.toHaveBeenCalled();
+  expect(mocks.upstream).not.toHaveBeenCalled();
 });
 
 it('never posts a blank answer and records incurred cost', async () => {
@@ -511,14 +560,16 @@ function useToolFirstRoomModel(tier: string, modelId: string, text: string) {
       ])
     )
     .mockResolvedValueOnce(reply(text ? [{ text }] : []));
-  mocks.model.mockResolvedValue({
-    id: modelId,
-    providerModelId,
-    inputPricePerToken: catalogPrices.input_price_per_token,
-    outputPricePerToken: catalogPrices.output_price_per_token,
-    cacheReadPricePerToken: catalogPrices.cache_read_price_per_token,
-    tieredPricing: false,
-  });
+  mocks.modelCandidates.mockResolvedValue([
+    {
+      id: modelId,
+      providerModelId,
+      inputPricePerToken: catalogPrices.input_price_per_token,
+      outputPricePerToken: catalogPrices.output_price_per_token,
+      cacheReadPricePerToken: catalogPrices.cache_read_price_per_token,
+      tieredPricing: false,
+    },
+  ]);
   mocks.check.mockResolvedValue({
     tier,
     allowed: true,
