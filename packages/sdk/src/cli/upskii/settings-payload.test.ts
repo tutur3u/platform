@@ -143,7 +143,7 @@ describe('parseSettingsPayload', () => {
     ['a Google key', 'AIza' + 'b'.repeat(35)],
     ['a bearer header', 'Bearer abcdefghijklmnopqrstuvwxyz'],
     ['a session cookie', 'upskii.session_token=abc'],
-    ['an assignment', 'api_key=abcdefgh12345'],
+    ['an assignment', 'api_key=' + 'abcdefgh12345'],
     ['high-entropy key material', 'Zx9' + 'aB3cD4eF5gH6iJ7kL8mN9oP0qR1sT2u'],
     ['a certificate', '-----BEGIN CERTIFICATE-----'],
     ['an OpenSSH key', '-----BEGIN OPENSSH PRIVATE KEY-----'],

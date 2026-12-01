@@ -283,3 +283,5 @@ bc96e939a32a89f8ae5fecd76fb279a1bfa80289:scripts/mastermind-fleet/alerts-pull.te
 bc96e939a32a89f8ae5fecd76fb279a1bfa80289:apps/web/src/app/api/v1/mastermind/fleet/fleet-alerts.test.ts:generic-api-key:16
 # Synthetic Upskii scene fixture presentation key in TRAIN-C c1 (Iris FP IRIS-SEC-FP-20261130-gitleaks-9d48f1f73c; value replaced by b12779ba2f). Exact fingerprint only.
 9d48f1f73c9abba68d653a540f583dbe20c9e804:packages/meet-core/fixtures/meet-activities/upskii-scene.tsx:generic-api-key:15
+# Synthetic fake assignment-style credential in a refusal test (CLI Upskii settings payload), triaged as a false positive; the literal is now built by concatenation (IRIS-SEC-FP-20261201-gitleaks-fc1a6d873a). Exact fingerprint only.
+fc1a6d873a4af88538d59cf78006eecda9a14726:packages/sdk/src/cli/upskii/settings-payload.test.ts:generic-api-key:114
