@@ -1,4 +1,8 @@
-import { resolveOwnAppApiPath } from '@tuturuuu/internal-api/client';
+import {
+  hasAppBaseResolverFor,
+  type InternalApiClientOptions,
+  resolveOwnAppApiPath,
+} from '@tuturuuu/internal-api/client';
 
 /**
  * A Tasks API path for browser fetches from tasks-ui. Inside Tasks, its own
@@ -7,6 +11,19 @@ import { resolveOwnAppApiPath } from '@tuturuuu/internal-api/client';
  */
 export function tasksApiPath(path: string): string {
   return resolveOwnAppApiPath('tasks', path);
+}
+
+/**
+ * Browser options for `@tuturuuu/internal-api/tasks` helpers. Inside Tasks
+ * (which registers the `'tasks'` app-base resolver), return `undefined` so
+ * Tasks-owned routes resolve under `/tasks/api/...` on `tuturuuu.com/tasks`
+ * and `/api/...` on `tasks.tuturuuu.com` instead of bypassing the resolver
+ * with `window.location.origin`. Outside Tasks, keep `window.location.origin`.
+ */
+export function tasksBrowserApiOptions(): InternalApiClientOptions | undefined {
+  if (typeof window === 'undefined') return undefined;
+  if (hasAppBaseResolverFor('tasks', {})) return undefined;
+  return { baseUrl: window.location.origin };
 }
 
 /** Global the start-bridge head script sets to the document's app base. */

@@ -7,6 +7,7 @@ import {
 } from '@tuturuuu/internal-api/tasks';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
+import { tasksBrowserApiOptions } from '../../shared/tasks-paths';
 import type { TaskLabel } from '../types';
 
 interface UseTaskLabelsProps {
@@ -15,9 +16,7 @@ interface UseTaskLabelsProps {
 }
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  return tasksBrowserApiOptions();
 }
 
 export function useTaskLabels({ wsId, initialLabels }: UseTaskLabelsProps) {

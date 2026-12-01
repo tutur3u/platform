@@ -14,6 +14,7 @@ import {
   clearDraft,
   getDraftStorageKey,
 } from '../shared/task-edit-dialog/utils';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import { DraftCard, type TaskDraft } from './draft-card';
 import { DraftConvertDialog } from './draft-convert-dialog';
 
@@ -24,9 +25,7 @@ interface DraftsPageProps {
 }
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  return tasksBrowserApiOptions();
 }
 
 export function DraftsPage({

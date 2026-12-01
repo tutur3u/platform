@@ -3,15 +3,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { getWorkspaceTaskBoard } from '@tuturuuu/internal-api/tasks';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { tasksBrowserApiOptions } from '../tasks-paths';
 
 const BOARD_SETTINGS_PRELOAD_EVENT = 'tuturuuu:board-settings-intent';
 const SETTINGS_DIALOG_OPEN_INTENT_EVENT =
   'tuturuuu:settings-dialog-open-intent';
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  return tasksBrowserApiOptions();
 }
 
 /**

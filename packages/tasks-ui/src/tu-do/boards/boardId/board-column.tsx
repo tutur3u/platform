@@ -20,6 +20,7 @@ import {
   type ExternalTaskSortBy,
   listWorkspaceTaskBoardCapacityRules,
 } from '@tuturuuu/internal-api/tasks';
+import { tasksBrowserApiOptions } from '../../shared/tasks-paths';
 import type { SupportedColor } from '@tuturuuu/types/primitives/SupportedColors';
 import type { Task } from '@tuturuuu/types/primitives/Task';
 import type { TaskList } from '@tuturuuu/types/primitives/TaskList';
@@ -254,11 +255,10 @@ export function BoardColumn({
   const [isRefreshingList, setIsRefreshingList] = useState(false);
   const capacityQuery = useQuery({
     queryKey: ['task-capacity-rules', wsId, boardId],
-    queryFn: () =>
-      listWorkspaceTaskBoardCapacityRules(wsId, boardId, {
-        baseUrl:
-          typeof window !== 'undefined' ? window.location.origin : undefined,
-      }),
+    queryFn: () => {
+      const options = tasksBrowserApiOptions();
+      return listWorkspaceTaskBoardCapacityRules(wsId, boardId, options);
+    },
     enabled: Boolean(wsId && boardId && !isExternalStaging && !readOnly),
     staleTime: 15_000,
   });

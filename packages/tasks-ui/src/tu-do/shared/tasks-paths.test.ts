@@ -1,6 +1,11 @@
 import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
+import { listWorkspaceTaskBoardCapacityRules } from '@tuturuuu/internal-api/tasks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { tasksApiPath, withDocumentAppBase } from './tasks-paths';
+import {
+  tasksApiPath,
+  tasksBrowserApiOptions,
+  withDocumentAppBase,
+} from './tasks-paths';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -57,5 +62,44 @@ describe('withDocumentAppBase', () => {
     expect(withDocumentAppBase('/ws/tasks/1')).toBe('/ws/tasks/1');
     vi.stubGlobal('__tuturuuuAppBase', undefined);
     expect(withDocumentAppBase('/ws/tasks/1')).toBe('/ws/tasks/1');
+  });
+});
+
+describe('tasksBrowserApiOptions', () => {
+  it('returns undefined when window is unavailable', () => {
+    vi.stubGlobal('window', undefined);
+    expect(tasksBrowserApiOptions()).toBeUndefined();
+  });
+
+  it('defers to the registered tasks app-base resolver on tuturuuu.com/tasks', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://tuturuuu.com' } });
+    register('tasks', '/tasks');
+    const fetchMock = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ rules: [] })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(tasksBrowserApiOptions()).toBeUndefined();
+    await listWorkspaceTaskBoardCapacityRules(
+      'ws-1',
+      'board-1',
+      tasksBrowserApiOptions()
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/tasks/api/v1/workspaces/ws-1/task-boards/board-1/capacity-rules',
+      expect.anything()
+    );
+  });
+
+  it('keeps window.location.origin outside Tasks', () => {
+    vi.stubGlobal('window', { location: { origin: 'https://tuturuuu.com' } });
+    expect(tasksBrowserApiOptions()).toEqual({
+      baseUrl: 'https://tuturuuu.com',
+    });
+
+    register('web', '/web');
+    expect(tasksBrowserApiOptions()).toEqual({
+      baseUrl: 'https://tuturuuu.com',
+    });
   });
 });

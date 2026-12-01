@@ -26,6 +26,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import type { TaskDraft } from './draft-card';
 
 interface DraftConvertDialogProps {
@@ -47,10 +48,7 @@ export function DraftConvertDialog({
   const [selectedBoardId, setSelectedBoardId] = useState<string>('');
   const [selectedListId, setSelectedListId] = useState<string>('');
   const [isConverting, setIsConverting] = useState(false);
-  const internalApiOptions =
-    typeof window !== 'undefined'
-      ? { baseUrl: window.location.origin }
-      : undefined;
+  const internalApiOptions = tasksBrowserApiOptions();
 
   // Sync selections when draft changes (useState initializer only runs on mount)
   useEffect(() => {

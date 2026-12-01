@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { useBoardBroadcast } from '../../shared/board-broadcast-context';
 import { ListSettingsDialog } from '../../shared/list-settings-dialog';
 import { isTaskListNameExistsError } from '../../shared/task-board-errors';
+import { tasksBrowserApiOptions } from '../../shared/tasks-paths';
 import { BoardSelector } from '../board-selector';
 import { ArchiveTasksDialog, DeleteListDialog } from './list-action-dialogs';
 import { ListActionsMenu } from './list-actions-menu';
@@ -95,10 +96,7 @@ export function ListActions({
         boardId,
         listId,
         { deleted: true },
-        {
-          baseUrl:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
-        }
+        tasksBrowserApiOptions()
       );
     },
     onMutate: async () => {
@@ -170,10 +168,7 @@ export function ListActions({
         boardId,
         listId,
         { name: trimmedName, status, color },
-        {
-          baseUrl:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
-        }
+        tasksBrowserApiOptions()
       );
     },
     onMutate: async ({ trimmedName, status, color }) => {

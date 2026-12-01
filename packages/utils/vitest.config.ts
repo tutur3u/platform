@@ -54,6 +54,10 @@ export default defineConfig({
         ),
       },
       {
+        find: '@tuturuuu/internal-api/client',
+        replacement: resolve(__dirname, '../internal-api/src/client.ts'),
+      },
+      {
         find: '@tuturuuu/internal-api/tasks',
         replacement: resolve(__dirname, '../internal-api/src/tasks.ts'),
       },

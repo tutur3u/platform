@@ -23,6 +23,7 @@ import {
   updateWorkspaceTaskInitiative,
 } from '@tuturuuu/internal-api/tasks';
 import { Badge } from '@tuturuuu/ui/badge';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Card,
@@ -108,11 +109,7 @@ const STATUS_BADGE_CLASS: Record<InitiativeStatus, string> = {
   cancelled: 'bg-dynamic-red/15 text-dynamic-red border-transparent',
 };
 
-function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
-}
+const getBrowserInternalApiOptions = tasksBrowserApiOptions;
 
 export function TaskInitiativesClient({
   wsId,

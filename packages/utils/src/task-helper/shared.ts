@@ -1,4 +1,7 @@
-import type { InternalApiClientOptions } from '@tuturuuu/internal-api/client';
+import {
+  hasAppBaseResolverFor,
+  type InternalApiClientOptions,
+} from '@tuturuuu/internal-api/client';
 import { listWorkspaceTasks } from '@tuturuuu/internal-api/tasks';
 import type { Task } from '@tuturuuu/types/primitives/Task';
 
@@ -106,15 +109,11 @@ export function getTaskIdentifierForSearch(task: {
 export async function getMutationApiOptions(): Promise<
   InternalApiClientOptions | undefined
 > {
-  if (typeof window !== 'undefined') {
-    return { baseUrl: window.location.origin };
-  }
-
-  return undefined;
+  return getBrowserApiOptions();
 }
 
 export function getBrowserApiOptions(): InternalApiClientOptions | undefined {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || hasAppBaseResolverFor('tasks', {})) {
     return undefined;
   }
 

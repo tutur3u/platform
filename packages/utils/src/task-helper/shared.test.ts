@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { getTaskTicketLabel, getTicketIdentifier } from './shared';
+import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  getBrowserApiOptions,
+  getMutationApiOptions,
+  getTaskTicketLabel,
+  getTicketIdentifier,
+} from './shared';
 
 const project = {
   id: 'a',
@@ -77,4 +83,35 @@ describe('getTaskTicketLabel', () => {
       ).toBeNull();
     }
   );
+});
+
+describe('task-helper browser API options', () => {
+  const cleanups: Array<() => void> = [];
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('defers to the registered tasks app-base resolver on tuturuuu.com/tasks', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://tuturuuu.com' } });
+    cleanups.push(
+      registerDefaultAppBaseResolver((path) => `/tasks${path}`, {
+        app: 'tasks',
+      })
+    );
+    expect(getBrowserApiOptions()).toBeUndefined();
+    expect(await getMutationApiOptions()).toBeUndefined();
+  });
+
+  it('keeps window.location.origin outside Tasks and undefined without window', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://tuturuuu.com' } });
+    expect(getBrowserApiOptions()).toEqual({ baseUrl: 'https://tuturuuu.com' });
+    expect(await getMutationApiOptions()).toEqual({
+      baseUrl: 'https://tuturuuu.com',
+    });
+
+    vi.stubGlobal('window', undefined);
+    expect(getBrowserApiOptions()).toBeUndefined();
+    expect(await getMutationApiOptions()).toBeUndefined();
+  });
 });

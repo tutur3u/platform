@@ -7,6 +7,7 @@ import type { Task } from '@tuturuuu/types/primitives/Task';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
 import { useBoardBroadcast } from '../shared/board-broadcast-context';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import {
   applyOptimisticTaskPatch,
   getTaskFromVisibleCaches,
@@ -17,11 +18,7 @@ import {
 } from '../shared/task-cache-patches';
 
 function getInternalApiOptions() {
-  if (typeof window === 'undefined') {
-    return undefined;
-  }
-
-  return { baseUrl: window.location.origin };
+  return tasksBrowserApiOptions();
 }
 
 interface TaskProject {

@@ -41,11 +41,12 @@ export function useMoveTask(boardId: string, wsId?: string) {
         throw new Error('Workspace ID is required to move tasks');
       }
 
-      const baseUrl =
-        typeof window !== 'undefined' ? window.location.origin : undefined;
-      const result = await moveTask(wsId, taskId, newListId, {
-        baseUrl: baseUrl ?? undefined,
-      });
+      const result = await moveTask(
+        wsId,
+        taskId,
+        newListId,
+        getBrowserApiOptions()
+      );
 
       return result;
     },

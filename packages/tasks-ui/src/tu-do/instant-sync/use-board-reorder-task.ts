@@ -9,6 +9,7 @@ import { useReorderTask } from '@tuturuuu/utils/task-helper';
 import { isTaskBoardResolvedStatus } from '@tuturuuu/utils/task-list-status';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import type { InstantReorderInput } from './board-task-actions';
 import { useInstantBoardSync } from './instant-board-sync-context';
 
@@ -18,14 +19,8 @@ type ReorderVariables = Omit<InstantReorderInput, 'targetListStatus'> & {
 
 /** Ids this task was blocking, fetched before a move to a resolved list. */
 function loadBlockedTaskIds(wsId: string, taskId: string) {
-  const baseUrl =
-    typeof window !== 'undefined' ? window.location.origin : undefined;
   return Promise.resolve(
-    getWorkspaceTaskRelationships(
-      wsId,
-      taskId,
-      baseUrl ? { baseUrl } : undefined
-    )
+    getWorkspaceTaskRelationships(wsId, taskId, tasksBrowserApiOptions())
   )
     .then((relationships) =>
       (relationships?.blocking ?? []).map((task) => task.id)

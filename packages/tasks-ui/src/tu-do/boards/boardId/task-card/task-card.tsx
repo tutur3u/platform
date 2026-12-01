@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { taskDetailQuery } from '../../../providers/task-detail-query';
+import { tasksBrowserApiOptions } from '../../../shared/tasks-paths';
 import {
   AlertCircle,
   Archive,
@@ -773,9 +774,7 @@ function TaskCardInner({
       const { lists } = await listWorkspaceTaskLists(
         effectiveWorkspaceId,
         taskBoardId,
-        typeof window !== 'undefined'
-          ? { baseUrl: window.location.origin }
-          : undefined
+        tasksBrowserApiOptions()
       );
 
       return lists.filter((list) => !list.deleted) as TaskList[];

@@ -10,6 +10,7 @@ import type { Task } from '@tuturuuu/types/primitives/Task';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
 import { useBoardBroadcast } from '../shared/board-broadcast-context';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import {
   applyOptimisticTaskPatch,
   getTaskFromVisibleCaches,
@@ -188,10 +189,7 @@ export function useTaskLabelManagement({
     let mutationFailed = false;
 
     try {
-      const internalApiOptions =
-        typeof window !== 'undefined'
-          ? { baseUrl: window.location.origin }
-          : undefined;
+      const internalApiOptions = tasksBrowserApiOptions();
       const settledResults = await Promise.allSettled(
         targetTaskIds.map((tid) =>
           active
@@ -291,9 +289,7 @@ export function useTaskLabelManagement({
           name: newLabelName.trim(),
           color: newLabelColor,
         },
-        typeof window !== 'undefined'
-          ? { baseUrl: window.location.origin }
-          : undefined
+        tasksBrowserApiOptions()
       );
 
       // Optimistically add the new label to ALL workspace labels caches
@@ -370,9 +366,7 @@ export function useTaskLabelManagement({
           {
             label_ids: nextLabelIds,
           },
-          typeof window !== 'undefined'
-            ? { baseUrl: window.location.origin }
-            : undefined
+          tasksBrowserApiOptions()
         );
         linkSucceeded = true;
       } catch (linkErr: any) {

@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from '@tuturuuu/icons';
+import { hasAppBaseResolverFor } from '@tuturuuu/internal-api/client';
 import {
   getWorkspaceTaskBoard,
   listWorkspaceLabels,
@@ -51,9 +52,10 @@ import { TaskBoardLifecycleSettings } from './task-board-lifecycle-settings';
 import { listPublicBoardTemplates } from './template-marketplace-actions';
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  if (typeof window === 'undefined' || hasAppBaseResolverFor('tasks', {})) {
+    return undefined;
+  }
+  return { baseUrl: window.location.origin };
 }
 
 function LoadingPanel() {

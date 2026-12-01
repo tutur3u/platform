@@ -17,6 +17,7 @@ import {
 } from '@tuturuuu/utils/task-helper';
 import { useTranslations } from 'next-intl';
 import { isTaskListNameExistsError } from '../../shared/task-board-errors';
+import { tasksBrowserApiOptions } from '../../shared/tasks-paths';
 import { BulkProgressToast } from './bulk-progress-toast';
 
 export type ListBulkMoveKind = 'archive' | 'move' | 'undo';
@@ -132,10 +133,7 @@ async function resolveClosedListId(
     ?.find(isOpenClosedList);
   if (cached) return cached.id;
 
-  const options =
-    typeof window !== 'undefined'
-      ? { baseUrl: window.location.origin }
-      : undefined;
+  const options = tasksBrowserApiOptions();
   const { lists } = await listWorkspaceTaskLists(wsId, boardId, options);
   const existing = lists.find(isOpenClosedList);
   if (existing) return existing.id;

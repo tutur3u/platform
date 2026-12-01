@@ -2,7 +2,10 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Save } from '@tuturuuu/icons';
-import { InternalApiError } from '@tuturuuu/internal-api/client';
+import {
+  hasAppBaseResolverFor,
+  InternalApiError,
+} from '@tuturuuu/internal-api/client';
 import {
   updateWorkspaceTaskBoard,
   type WorkspaceTaskBoardDetail,
@@ -18,9 +21,10 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  if (typeof window === 'undefined' || hasAppBaseResolverFor('tasks', {})) {
+    return undefined;
+  }
+  return { baseUrl: window.location.origin };
 }
 
 export function BoardDetailsSettings({

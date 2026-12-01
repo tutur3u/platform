@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, KanbanSquare, Loader2 } from '@tuturuuu/icons';
+import { hasAppBaseResolverFor } from '@tuturuuu/internal-api/client';
 import { listWorkspaceTaskBoards } from '@tuturuuu/internal-api/tasks';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -13,9 +14,10 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 
 function getBrowserInternalApiOptions() {
-  return typeof window !== 'undefined'
-    ? { baseUrl: window.location.origin }
-    : undefined;
+  if (typeof window === 'undefined' || hasAppBaseResolverFor('tasks', {})) {
+    return undefined;
+  }
+  return { baseUrl: window.location.origin };
 }
 
 interface TaskBoardSettingsPickerProps {

@@ -13,7 +13,7 @@ import {
   updateWorkspaceTaskList,
 } from '@tuturuuu/internal-api/tasks';
 import type { Database, WorkspaceTaskBoard } from '@tuturuuu/types';
-import { getMutationApiOptions } from './shared';
+import { getBrowserApiOptions, getMutationApiOptions } from './shared';
 
 export async function getTaskBoard(
   boardId: string,
@@ -83,11 +83,13 @@ export function useCreateBoardWithTemplate(wsId: string) {
       templateId?: string;
       icon?: Database['public']['Enums']['platform_icon'] | null;
     }) => {
-      const baseUrl =
-        typeof window !== 'undefined' ? window.location.origin : undefined;
-      return createBoardWithTemplate(wsId, name, templateId, icon, {
-        baseUrl: baseUrl ?? undefined,
-      });
+      return createBoardWithTemplate(
+        wsId,
+        name,
+        templateId,
+        icon,
+        getBrowserApiOptions()
+      );
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['boards', wsId] });
@@ -118,10 +120,7 @@ export function useUpdateBoardWithTemplate(wsId: string) {
           name,
           icon: icon as Database['public']['Enums']['platform_icon'] | null,
         },
-        {
-          baseUrl:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
-        }
+        getBrowserApiOptions()
       );
     },
     onSuccess: () => {

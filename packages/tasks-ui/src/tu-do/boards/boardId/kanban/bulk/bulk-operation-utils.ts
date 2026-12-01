@@ -4,6 +4,7 @@ import {
   setBoardTaskQuery,
 } from '@tuturuuu/utils/task-helper/board-task-query-cache';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { tasksBrowserApiOptions } from '../../../../shared/tasks-paths';
 import {
   type BulkWorkspaceTaskOperation,
   type BulkWorkspaceTasksResponse,
@@ -357,11 +358,7 @@ export function restoreDeletedBoardTasks({
 }
 
 export function getInternalApiOptions() {
-  if (typeof window === 'undefined') {
-    return undefined;
-  }
-
-  return { baseUrl: window.location.origin };
+  return tasksBrowserApiOptions();
 }
 
 export async function getTaskForRelationMutation(

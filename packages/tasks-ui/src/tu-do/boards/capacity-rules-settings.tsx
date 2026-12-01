@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { SettingsGroup } from '../shared/settings-group';
+import { tasksBrowserApiOptions } from '../shared/tasks-paths';
 import {
   type CapacityDraft,
   CapacityRuleEditor,
@@ -27,9 +28,7 @@ import {
 } from './capacity-rule-editor';
 
 function browserOptions() {
-  return typeof window === 'undefined'
-    ? undefined
-    : { baseUrl: window.location.origin };
+  return tasksBrowserApiOptions();
 }
 
 export function CapacityRulesSettings({
