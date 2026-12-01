@@ -139,7 +139,7 @@ export default async function WikiPageRoute({ params, searchParams }: Props) {
     );
   }
 
-  const member = ctx.viewer.workspaceMember || ctx.spaceRole !== null;
+  const member = ctx.viewer.workspaceMember;
   const actorId = ctx.viewer.userId;
   const readable = (await listReadableWikiSpaces(ctx.wsId, ctx.viewer)).map(
     ({ space: item }) => item
