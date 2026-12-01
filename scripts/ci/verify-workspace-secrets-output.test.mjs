@@ -13,6 +13,8 @@ function productionWorker() {
       observability: { logs: { invocationLogs: false } },
       env: {
         AI_BYOK_ENABLED: { type: 'text', value: 'false' },
+        AI_BYOK_WORKSPACE_ALLOWLIST: { type: 'text', value: '' },
+        AI_BYOK_ALLOWLIST_EXPIRES_AT: { type: 'text', value: '' },
         PLATFORM_PROVIDER_ENVIRONMENT: { type: 'text', value: 'production' },
         WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: { type: 'text', value: '1' },
         PLATFORM_PROVIDER_FINGERPRINT_KEY: { type: 'secret' },

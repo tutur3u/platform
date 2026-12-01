@@ -31,7 +31,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
           containsPermission: (name: string) =>
             name === 'manage_workspace_secrets' && mocks.canManage,
           isWorkspaceAdmin: mocks.isWorkspaceAdmin,
-          wsId: 'ws-1',
+          wsId: '39120000-0000-4000-8000-0000000000b1',
         }
       : null,
 }));
@@ -60,7 +60,7 @@ const KEY = 'sk-fixture-0000000000001234';
 
 function request(method: string, body?: unknown) {
   return new NextRequest(
-    'https://example.test/api/v1/workspaces/ws-1/ai-provider-keys',
+    'https://example.test/api/v1/workspaces/39120000-0000-4000-8000-0000000000b1/ai-provider-keys',
     {
       body: body === undefined ? undefined : JSON.stringify(body),
       method,
@@ -80,7 +80,9 @@ const actions = {
   test: () => request('POST'),
 };
 
-const params = { params: { provider: 'openai', wsId: 'ws-1' } };
+const params = {
+  params: { provider: 'openai', wsId: '39120000-0000-4000-8000-0000000000b1' },
+};
 
 beforeEach(() => {
   mocks.canManage = true;
@@ -98,19 +100,49 @@ beforeEach(() => {
     })),
     testAiProviderKey: vi.fn(async () => ({ latencyMs: 3, status: 'ok' })),
   };
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T08:00:00Z'));
   vi.stubEnv('AI_BYOK_ENABLED', 'true');
+  vi.stubEnv(
+    'AI_BYOK_WORKSPACE_ALLOWLIST',
+    '39120000-0000-4000-8000-0000000000b1'
+  );
+  vi.stubEnv('AI_BYOK_ALLOWLIST_EXPIRES_AT', '2026-12-07T17:00:00Z');
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe('ai provider keys route', () => {
+  it.each(['', '39120000-0000-4000-8000-0000000000b2'])(
+    'hides workspace keys and refuses a save outside the rollout cohort',
+    async (cohort) => {
+      vi.stubEnv('AI_BYOK_WORKSPACE_ALLOWLIST', cohort);
+      const response = await aiProviderKeysRoute('list')(
+        actions.list(),
+        params
+      );
+      await expect(response.json()).resolves.toEqual({
+        available: false,
+        keys: [],
+        events: [],
+      });
+      expect(
+        (await aiProviderKeysRoute('save')(actions.save(), params)).status
+      ).toBe(503);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
+    }
+  );
+
   it('lists provider keys and updates settings through the client RPC receiver', async () => {
     const list = await aiProviderKeysRoute('list')(request('GET'), {
-      params: { wsId: 'ws-1' },
+      params: { wsId: '39120000-0000-4000-8000-0000000000b1' },
     });
     expect(list.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith('list_workspace_ai_provider_keys', {
-      p_ws_id: 'ws-1',
+      p_ws_id: '39120000-0000-4000-8000-0000000000b1',
     });
 
     mocks.rpc.mockResolvedValueOnce({ data: true, error: null });
@@ -119,7 +151,12 @@ describe('ai provider keys route', () => {
         enabledGroups: ['meet'],
         allowPlatformFallback: false,
       }),
-      { params: { wsId: 'ws-1', provider: 'openai' } }
+      {
+        params: {
+          wsId: '39120000-0000-4000-8000-0000000000b1',
+          provider: 'openai',
+        },
+      }
     );
     expect(settings.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith(
@@ -136,7 +173,7 @@ describe('ai provider keys route', () => {
     mocks.canManage = false;
     const response = await aiProviderKeysRoute('save')(
       request('PUT', { apiKey: KEY, provider: 'openai' }),
-      { params: { wsId: 'ws-1' } }
+      { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
     );
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({ error: 'not_found' });
@@ -276,7 +313,7 @@ describe('ai provider keys route', () => {
   it('hands the key to the secrets Worker and answers with last4 only', async () => {
     const response = await aiProviderKeysRoute('save')(
       request('PUT', { apiKey: KEY, provider: 'openai' }),
-      { params: { wsId: 'ws-1' } }
+      { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
     );
     expect(response.status).toBe(201);
     const text = await response.text();
@@ -286,7 +323,7 @@ describe('ai provider keys route', () => {
       expect.objectContaining({
         actorUserId: 'user-1',
         apiKey: KEY,
-        wsId: 'ws-1',
+        wsId: '39120000-0000-4000-8000-0000000000b1',
       })
     );
   });
@@ -298,7 +335,7 @@ describe('ai provider keys route', () => {
     const save = () =>
       aiProviderKeysRoute('save')(
         request('PUT', { apiKey: KEY, provider: 'openai' }),
-        { params: { wsId: 'ws-1' } }
+        { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
       );
     expect((await save()).status).toBe(201);
     mocks.binding = configuredBinding;
@@ -311,11 +348,14 @@ describe('ai provider keys route', () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
     const save = await aiProviderKeysRoute('save')(
       request('PUT', { apiKey: KEY, provider: 'openai' }),
-      { params: { wsId: 'ws-1' } }
+      { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
     );
     expect(save.status).toBe(503);
     const revoke = await aiProviderKeysRoute('revoke')(request('DELETE'), {
-      params: { provider: 'openai', wsId: 'ws-1' },
+      params: {
+        provider: 'openai',
+        wsId: '39120000-0000-4000-8000-0000000000b1',
+      },
     });
     expect(revoke.status).toBe(200);
   });
@@ -326,7 +366,7 @@ describe('ai provider keys route', () => {
     });
     const response = await aiProviderKeysRoute('save')(
       request('PUT', { apiKey: KEY, provider: 'openai' }),
-      { params: { wsId: 'ws-1' } }
+      { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
     );
     expect(response.status).toBe(429);
     await expect(response.json()).resolves.toEqual({ error: 'rate_limited' });
@@ -351,7 +391,7 @@ describe('ai provider keys route', () => {
         : { data: [], error: null }
     );
     const response = await aiProviderKeysRoute('list')(request('GET'), {
-      params: { wsId: 'ws-1' },
+      params: { wsId: '39120000-0000-4000-8000-0000000000b1' },
     });
     await expect(response.json()).resolves.toMatchObject({
       available: true,

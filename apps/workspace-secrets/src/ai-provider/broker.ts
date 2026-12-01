@@ -6,9 +6,11 @@
  */
 import {
   AI_BROKER_HEADERS,
+  allowsWorkspaceAiProviderKeys,
   type AiKeyFeatureGroup,
   type AiProviderResolution,
   type AiProviderResolveInput,
+  type WorkspaceAiKeyRollout,
   isAiKeyFeatureGroup,
   isAiProvider,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
@@ -58,13 +60,9 @@ export const BROKER_GROUPS: Readonly<
 
 export interface BrokerDeps {
   db: Db;
-  env: PlatformEnv & { AI_BYOK_ENABLED?: unknown };
+  env: PlatformEnv & WorkspaceAiKeyRollout;
   upstream?: typeof fetch;
   verify?: typeof verifyProviderCredential;
-}
-
-export function byokEnabled(env: { AI_BYOK_ENABLED?: unknown }) {
-  return env.AI_BYOK_ENABLED === 'true';
 }
 
 function allowed(caller: CallerId, group: AiKeyFeatureGroup) {
@@ -109,7 +107,8 @@ export async function resolveAiProvider(
   if (!allowed(caller, input.group)) return { status: 'forbidden' };
   try {
     const [meta, platform] = await Promise.all([
-      input.workspaceKeys === true && byokEnabled(deps.env)
+      input.workspaceKeys === true &&
+      allowsWorkspaceAiProviderKeys(deps.env, input.wsId)
         ? workspaceMetadata(deps.db, caller, input)
         : Promise.resolve(null),
       resolvePlatform(deps.env, input.provider),
@@ -189,7 +188,10 @@ export async function brokerFetch(
         invalidatePlatform(deps.env, provider);
       return passThrough(response);
     }
-    if (source === 'workspace' && byokEnabled(deps.env) && UUID.test(wsId)) {
+    if (
+      source === 'workspace' &&
+      allowsWorkspaceAiProviderKeys(deps.env, wsId)
+    ) {
       const feature = header(AI_BROKER_HEADERS.feature);
       const actor = header(AI_BROKER_HEADERS.actor);
       if (

@@ -3,7 +3,7 @@ import {
   AI_BROKER_DISPATCH_HEADER,
   AI_BROKER_HEADERS,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb } from '../db';
 import * as platformRegistry from '../platform-provider/admin-registry';
 import { brokerFetch, resolveAiProvider } from './broker';
@@ -17,10 +17,14 @@ import {
   fakeDb,
   KEY,
   payloadRow,
+  rolloutTestTime,
   SECRET,
   USER,
   WS,
 } from './broker-test-fixtures';
+
+beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(rolloutTestTime));
+afterEach(() => vi.restoreAllMocks());
 
 function brokerRequest(
   headers: Record<string, string>,

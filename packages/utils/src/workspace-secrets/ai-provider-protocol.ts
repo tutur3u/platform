@@ -11,6 +11,46 @@
  * billed, by a credential the caller did not account for.
  */
 
+export type WorkspaceAiKeyRollout = {
+  AI_BYOK_ENABLED?: unknown;
+  AI_BYOK_WORKSPACE_ALLOWLIST?: unknown;
+  AI_BYOK_ALLOWLIST_EXPIRES_AT?: unknown;
+};
+
+const workspaceUuid =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+// RA-BYOK-20261201 applies only until the start of 8 December ICT.
+const rolloutDeadline = Date.parse('2026-12-07T17:00:00Z');
+
+export function allowsWorkspaceAiProviderKeys(
+  env: WorkspaceAiKeyRollout,
+  workspaceId: unknown,
+  now = Date.now()
+) {
+  if (
+    env.AI_BYOK_ENABLED !== 'true' ||
+    typeof env.AI_BYOK_WORKSPACE_ALLOWLIST !== 'string' ||
+    typeof env.AI_BYOK_ALLOWLIST_EXPIRES_AT !== 'string' ||
+    typeof workspaceId !== 'string'
+  )
+    return false;
+  const expiresAt = Date.parse(env.AI_BYOK_ALLOWLIST_EXPIRES_AT);
+  if (
+    !Number.isFinite(expiresAt) ||
+    expiresAt > rolloutDeadline ||
+    now >= expiresAt
+  )
+    return false;
+  const allowed = env.AI_BYOK_WORKSPACE_ALLOWLIST.split(',').map((id) =>
+    id.trim().toLowerCase()
+  );
+  return (
+    allowed.every((id) => workspaceUuid.test(id)) &&
+    allowed.includes(workspaceId.toLowerCase())
+  );
+}
+
 export const AI_PROVIDERS = ['google', 'openai', 'anthropic'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 

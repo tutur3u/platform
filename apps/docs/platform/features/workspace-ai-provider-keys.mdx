@@ -123,8 +123,12 @@ Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
 authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
 to verify the production Google AI Studio default. After the gated database
 migration succeeds and the release gates pass, set `AI_BYOK_ENABLED=true`
-for the secrets, Web vinext and Meet production builds. Check that a standard
-Mira request and a workspace-key request both work on the released builds.
+for the secrets, Web vinext and Meet production builds. The restricted
+rollout uses `AI_BYOK_WORKSPACE_ALLOWLIST` for a comma-separated list of
+approved workspace IDs and `AI_BYOK_ALLOWLIST_EXPIRES_AT` for the expiry.
+The broker refuses workspace keys outside the list or after expiry under
+RA-BYOK-20261201. A public rollout requires the payer proof below. Check that
+standard Mira works outside the list and workspace-key requests work inside it.
 
 ## Disable or roll back workspace keys
 

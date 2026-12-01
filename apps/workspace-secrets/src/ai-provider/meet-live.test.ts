@@ -1,15 +1,19 @@
 import { MEET_GEMINI_LIVE_MODEL } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   env,
   fakeDb,
   KEY,
   payloadRow,
+  rolloutTestTime,
   SECRET,
   USER,
   WS,
 } from './broker-test-fixtures';
 import { mintMeetLiveKeyToken } from './meet-live';
+
+beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(rolloutTestTime));
+afterEach(() => vi.restoreAllMocks());
 
 describe('Meet Live workspace keys', () => {
   const input = {
@@ -53,6 +57,25 @@ describe('Meet Live workspace keys', () => {
     expect(result).toEqual({ status: 'ok', token: 'auth_tokens/test-live' });
     expect(JSON.stringify(result)).not.toContain(KEY);
     expect(upstream).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { AI_BYOK_WORKSPACE_ALLOWLIST: '' },
+    { AI_BYOK_WORKSPACE_ALLOWLIST: USER },
+    { AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},invalid` },
+    { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-01T00:00:00Z' },
+    { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-08T17:00:00Z' },
+  ])('refuses Live minting outside a valid rollout grant', async (override) => {
+    const { calls, db } = fakeDb({});
+    const upstream = vi.fn();
+    await expect(
+      mintMeetLiveKeyToken(
+        { db, env: { ...env, ...override }, upstream },
+        input
+      )
+    ).resolves.toEqual({ status: 'unavailable' });
+    expect(calls).toEqual([]);
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   it('refuses to mint after the key revision changes', async () => {

@@ -103,6 +103,8 @@ jobs:
       FAMILY: ${{ matrix.family }}
       CF_SEND_TELEMETRY: "false"
       AI_BYOK_ENABLED: ${{ vars.AI_BYOK_ENABLED == 'true' && 'true' || 'false' }}
+      AI_BYOK_WORKSPACE_ALLOWLIST: ${{ vars.AI_BYOK_WORKSPACE_ALLOWLIST }}
+      AI_BYOK_ALLOWLIST_EXPIRES_AT: ${{ vars.AI_BYOK_ALLOWLIST_EXPIRES_AT }}
       ADMIN_AI_PROVIDERS_ENABLED: ${{ vars.ADMIN_AI_PROVIDERS_ENABLED == 'true' && 'true' || 'false' }}
       # Public values only (environment variables, never secrets); every one
       # is inlined into the client and server bundles.

@@ -4,6 +4,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   AI_KEY_FEATURE_GROUPS,
   AI_PROVIDERS,
+  allowsWorkspaceAiProviderKeys,
   type AiProviderKeyAdminBinding,
   isAiProvider,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
@@ -71,10 +72,6 @@ function isMissingSchema(error: unknown) {
     typeof error.code === 'string' &&
     MISSING_SCHEMA_CODES.has(error.code)
   );
-}
-
-export function isByokEnabled() {
-  return process.env.AI_BYOK_ENABLED === 'true';
 }
 
 function adminBinding(): AiProviderKeyAdminBinding | null {
@@ -195,7 +192,24 @@ async function handle(
     return notFound();
   const wsId = permissions.wsId;
   const binding = adminBinding();
-  const available = isByokEnabled() && binding !== null;
+  const workspaceAllowed = allowsWorkspaceAiProviderKeys(
+    {
+      AI_BYOK_ENABLED: process.env.AI_BYOK_ENABLED,
+      AI_BYOK_WORKSPACE_ALLOWLIST: process.env.AI_BYOK_WORKSPACE_ALLOWLIST,
+      AI_BYOK_ALLOWLIST_EXPIRES_AT: process.env.AI_BYOK_ALLOWLIST_EXPIRES_AT,
+    },
+    wsId
+  );
+  const available = binding !== null && workspaceAllowed;
+  if (
+    process.env.AI_BYOK_ENABLED === 'true' &&
+    !workspaceAllowed &&
+    action !== 'revoke'
+  ) {
+    return action === 'list'
+      ? json({ available: false, events: [], keys: [] })
+      : byokUnavailable();
+  }
 
   try {
     if (action === 'list') {

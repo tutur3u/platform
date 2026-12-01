@@ -93,6 +93,12 @@ export default defineConfig({
       // Workspace AI provider keys (BYOK) settings; the secrets Worker has
       // its own flag and refuses BYOK while that one is off.
       AI_BYOK_ENABLED: byokEnabled && bindings.text('true'),
+      AI_BYOK_WORKSPACE_ALLOWLIST:
+        byokEnabled &&
+        bindings.text(process.env.AI_BYOK_WORKSPACE_ALLOWLIST ?? ''),
+      AI_BYOK_ALLOWLIST_EXPIRES_AT:
+        byokEnabled &&
+        bindings.text(process.env.AI_BYOK_ALLOWLIST_EXPIRES_AT ?? ''),
       ADMIN_AI_PROVIDERS_ENABLED: bindings.text(
         process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true' ? 'true' : 'false'
       ),

@@ -3,17 +3,14 @@ const { execFileSync } = require('node:child_process');
 const { join } = require('node:path');
 const test = require('node:test');
 const { checkPolicy } = require('./meet-emitted-defaults.mjs');
-const {
-  configOutput,
-  identity,
-  secretNames,
-} = require('./verify-meet-start-output');
+const { configOutput } = require('./verify-meet-start-output');
 
 for (const MEET_PRODUCTION of ['false', 'true']) {
   test(`checks the authored production Worker vars with MEET_PRODUCTION=${MEET_PRODUCTION}`, () => {
     const script = `import config from './apps/meet/void.config.ts';
-      console.log(JSON.stringify(config.cloudflare));`;
-    const config = JSON.parse(
+      const { identity, secretNames } = require('./scripts/ci/verify-meet-start-output.js');
+      console.log(JSON.stringify({ config: config.cloudflare, identity, secretNames }));`;
+    const { config, identity, secretNames } = JSON.parse(
       execFileSync('bun', ['--eval', script], {
         cwd: join(__dirname, '../..'),
         env: {

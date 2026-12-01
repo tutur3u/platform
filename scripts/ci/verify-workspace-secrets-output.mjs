@@ -22,11 +22,23 @@ export function verifyWorkspaceSecretsOutput(config, byokEnabled) {
   assert.equal(worker.name, 'tuturuuu-workspace-secrets');
   assert.equal(worker.workersDev, false);
   assert.equal(worker.previewUrls, false);
-  assert.ok(!worker.domains?.length && !worker.triggers?.length);
+  assert.ok(
+    !worker.domains?.length &&
+      !worker.triggers?.length &&
+      !worker.routes?.length
+  );
   assert.equal(worker.observability?.logs?.invocationLogs, false);
 
   const expected = {
     AI_BYOK_ENABLED: { type: 'text', value: byokEnabled ? 'true' : 'false' },
+    AI_BYOK_WORKSPACE_ALLOWLIST: {
+      type: 'text',
+      value: process.env.AI_BYOK_WORKSPACE_ALLOWLIST ?? '',
+    },
+    AI_BYOK_ALLOWLIST_EXPIRES_AT: {
+      type: 'text',
+      value: process.env.AI_BYOK_ALLOWLIST_EXPIRES_AT ?? '',
+    },
     PLATFORM_PROVIDER_ENVIRONMENT: { type: 'text', value: 'production' },
     WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: { type: 'text', value: '1' },
   };

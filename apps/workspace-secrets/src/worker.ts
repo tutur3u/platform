@@ -14,11 +14,7 @@ import type {
   AiProviderResolveInput,
   MeetLiveKeyInput,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import {
-  brokerFetch,
-  byokEnabled,
-  resolveAiProvider,
-} from './ai-provider/broker';
+import { brokerFetch, resolveAiProvider } from './ai-provider/broker';
 import {
   revokeWorkspaceAiProviderKey,
   saveWorkspaceAiProviderKey,
@@ -37,7 +33,11 @@ import {
   type RegistryEnv,
 } from './platform-provider/admin-registry';
 import { invalidatePlatform } from './ai-provider/platform';
-import { AI_PROVIDERS } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import {
+  AI_PROVIDERS,
+  allowsWorkspaceAiProviderKeys,
+  type WorkspaceAiKeyRollout,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import type { CallerId } from './policy';
 import {
   credentialKeyStatus,
@@ -49,12 +49,7 @@ import {
   type RevealInput,
 } from './service';
 
-export type Env = DbEnv &
-  KekEnv &
-  RegistryEnv & {
-    /** Exactly `true` turns on workspace provider keys (BYOK). */
-    AI_BYOK_ENABLED?: string;
-  };
+export type Env = DbEnv & KekEnv & RegistryEnv & WorkspaceAiKeyRollout;
 
 function deps(env: Env) {
   return { db: createDb(env), env };
@@ -98,12 +93,14 @@ export class WebSecrets extends CallerEntrypoint {
   // Workspace provider keys: only the web BYOK handlers, which check the
   // workspace's manage_workspace_secrets permission, hold this binding.
   saveAiProviderKey(input: AiProviderKeySaveInput) {
-    if (!byokEnabled(this.env)) return byokRefused;
+    if (!allowsWorkspaceAiProviderKeys(this.env, input?.wsId))
+      return byokRefused;
     return saveWorkspaceAiProviderKey(deps(this.env), input);
   }
 
   testAiProviderKey(input: AiProviderKeyTestInput) {
-    if (!byokEnabled(this.env)) return byokRefused;
+    if (!allowsWorkspaceAiProviderKeys(this.env, input?.wsId))
+      return byokRefused;
     return testWorkspaceAiProviderKey(deps(this.env), input);
   }
 

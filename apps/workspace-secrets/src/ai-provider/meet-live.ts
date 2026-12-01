@@ -1,10 +1,11 @@
 import {
   AI_PROVIDER_ORIGINS,
+  allowsWorkspaceAiProviderKeys,
   MEET_GEMINI_LIVE_MODEL,
   type MeetLiveKeyInput,
   type MeetLiveKeyMintResult,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import { type BrokerDeps, byokEnabled } from './broker';
+import type { BrokerDeps } from './broker';
 import {
   admitWorkspaceKeyUse,
   withWorkspaceKey,
@@ -18,7 +19,7 @@ export async function mintMeetLiveKeyToken(
   input: MeetLiveKeyInput
 ): Promise<MeetLiveKeyMintResult> {
   if (
-    !byokEnabled(deps.env) ||
+    !allowsWorkspaceAiProviderKeys(deps.env, input?.wsId) ||
     !UUID.test(input?.wsId) ||
     !UUID.test(input?.actorId) ||
     typeof input?.keyRef !== 'string' ||
