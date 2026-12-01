@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SettleAiStudioRunInput } from '@tuturuuu/ai/studio/metering';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { Json } from '@tuturuuu/types';
 import {
   isMeetWorkspaceKeyRun,
   settleMeetAiRun,
@@ -29,7 +30,7 @@ function terminalOutcome(
 export async function reconcileMeetChatRun(
   scope: MeetChatLedgerScope,
   settlement: SettleAiStudioRunInput,
-  stage?: () => Promise<void>,
+  stage?: (existingMetadata: Record<string, Json | undefined>) => Promise<void>,
   recoverChargedAnswer = false
 ): Promise<MeetChatLedgerOutcome> {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
@@ -70,21 +71,20 @@ export async function reconcileMeetChatRun(
   )
     return 'pending';
 
+  const workspaceKey = isMeetWorkspaceKeyRun(current.metadata ?? null);
   const metadata = current.metadata;
   if (
+    !workspaceKey &&
     stage &&
     metadata &&
     typeof metadata === 'object' &&
     !Array.isArray(metadata) &&
     metadata.provider_dispatched === true
   ) {
-    await stage().catch(() => undefined);
+    await stage(metadata).catch(() => undefined);
     const staged = outcome(await read());
     if (staged !== 'pending') return staged;
   }
-  await settleMeetAiRun(
-    settlement,
-    isMeetWorkspaceKeyRun(current.metadata ?? null)
-  ).catch(() => undefined);
+  await settleMeetAiRun(settlement, workspaceKey).catch(() => undefined);
   return outcome(await read());
 }

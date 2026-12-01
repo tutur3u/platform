@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
     ) => Promise.resolve(runs()).then(resolve, reject),
     upsert: vi.fn(),
     maybeSingle: vi.fn(),
+    rpc: vi.fn(),
   };
   return {
     query,
@@ -51,6 +52,7 @@ const receipt = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.query.upsert.mockResolvedValue({ error: null });
+  mocks.query.rpc.mockResolvedValue({ data: true, error: null });
   mocks.stage.mockResolvedValue(undefined);
 });
 
@@ -303,4 +305,113 @@ it('confirms a paid replay for the exact broker candidate IDs after a payer chan
     ['actor_id', receipt.userId],
     ['feature', 'chat'],
   ]);
+});
+
+const workspaceKeyMetadata = {
+  app: 'meet',
+  credentialSource: 'workspace',
+  billing: 'byok',
+  provider_dispatched: true,
+};
+
+it('skips credit receipt staging and settles dispatched workspace-key runs directly', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce({
+      data: {
+        status: 'running',
+        reserved_credits: 0,
+        billed_credits: 0,
+        metadata: workspaceKeyMetadata,
+      },
+      error: null,
+    })
+    .mockResolvedValueOnce({
+      data: {
+        status: 'succeeded',
+        reserved_credits: 0,
+        billed_credits: 0,
+        metadata: workspaceKeyMetadata,
+      },
+      error: null,
+    });
+  await expect(
+    reconcilePrivateChatFinalization(receipt, {
+      ...prepared,
+      actualCredits: 0,
+    })
+  ).resolves.toBe('succeeded');
+  expect(mocks.stage).not.toHaveBeenCalled();
+  expect(mocks.settle).not.toHaveBeenCalled();
+  expect(mocks.query.rpc).toHaveBeenCalledWith(
+    'settle_meet_workspace_key_run',
+    expect.objectContaining({ p_run_id: prepared.runId, p_status: 'succeeded' })
+  );
+});
+
+it('preserves existing run metadata when staging credit-funded private settlements', async () => {
+  mocks.query.maybeSingle
+    .mockResolvedValueOnce({
+      data: {
+        status: 'reserved',
+        reserved_credits: 20,
+        billed_credits: 0,
+        metadata: {
+          app: 'meet',
+          credentialSource: 'platform',
+          provider_dispatched: true,
+        },
+      },
+      error: null,
+    })
+    .mockResolvedValueOnce(ledgerRow('succeeded'));
+  await expect(
+    reconcilePrivateChatFinalization(receipt, prepared)
+  ).resolves.toBe('succeeded');
+  expect(mocks.stage).toHaveBeenCalledWith(
+    expect.objectContaining({ workspaceId: receipt.workspaceId }),
+    expect.objectContaining({
+      metadata: expect.objectContaining({
+        app: 'meet',
+        credentialSource: 'platform',
+        provider_dispatched: true,
+        usage_source: prepared.usageSource,
+      }),
+    })
+  );
+});
+
+it('confirms succeeded workspace-key runs as charged and failed ones as uncharged', async () => {
+  mocks.query.maybeSingle.mockResolvedValueOnce({
+    data: {
+      status: 'succeeded',
+      billed_credits: 0,
+      metadata: workspaceKeyMetadata,
+    },
+    error: null,
+  });
+  await expect(
+    confirmPrivateChatCharge({
+      runId: 'byok-run',
+      requestId,
+      userId: receipt.userId,
+      workspaceId: receipt.workspaceId,
+    })
+  ).resolves.toBe('charged');
+
+  mocks.query.maybeSingle.mockResolvedValueOnce({
+    data: {
+      status: 'failed',
+      billed_credits: 0,
+      metadata: workspaceKeyMetadata,
+    },
+    error: null,
+  });
+  await expect(
+    confirmPrivateChatCharge({
+      runId: 'byok-run',
+      requestId,
+      userId: receipt.userId,
+      workspaceId: receipt.workspaceId,
+    })
+  ).resolves.toBe('uncharged');
 });

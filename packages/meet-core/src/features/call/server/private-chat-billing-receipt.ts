@@ -325,8 +325,11 @@ export async function reconcilePrivateChatFinalization(
   return reconcileMeetChatRun(
     scope,
     settlement,
-    async () => {
-      await stageMeetChatBilling(scope, settlement);
+    async (existing) => {
+      await stageMeetChatBilling(scope, {
+        ...settlement,
+        metadata: { ...existing, ...settlement.metadata },
+      });
     },
     true
   );

@@ -3,6 +3,7 @@ import { meetAiCredentialMetadata } from '../../live-assistant/server/meet-ai-cr
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
 import {
   beginMeetAiRun,
+  isMeetWorkspaceKeyRun,
   settleMeetAiRun,
 } from '../../live-assistant/server/meet-workspace-key-metering';
 import 'server-only';
@@ -140,7 +141,6 @@ export async function billMeetChat(
     base.billedCredits + search.billedCredits <= input.remainingCredits;
   const reservedCredits =
     base.billedCredits + (allowSearch ? (search?.billedCredits ?? 0) : 0);
-  const workspaceKey = input.credential?.billing === 'byok';
   const metadata = {
     ...meetAiCredentialMetadata(input.credential),
     app: MEETING_APP,
@@ -155,6 +155,7 @@ export async function billMeetChat(
         }
       : {}),
   };
+  const workspaceKey = isMeetWorkspaceKeyRun(metadata);
   const run = await beginMeetAiRun({
     actorId: input.userId,
     workspaceId: input.workspaceId,
@@ -222,6 +223,7 @@ export async function billMeetChat(
     // Generated text with zero reported usage is an unmeasured provider
     // response. Charge the same hold that expiry uses for an open step.
     const usageFallback = !!(
+      !workspaceKey &&
       input.privateChat &&
       answer.text.trim() &&
       priced.billedCredits <= 0
