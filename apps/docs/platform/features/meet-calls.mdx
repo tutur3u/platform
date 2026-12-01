@@ -1727,8 +1727,13 @@ Mira analyzes the answers across the room from every account whose current
 room Mira choice is on, the same per-author fence as room chat. Answers from
 guests or members who are off, or who have a pending opt-out, are never sent
 to the provider, counted, highlighted or revealed (regression coverage:
-`packages/realtime/src/meet/room-polls-analysis.test.ts`). The analysis
-gives: groups of answers with counts and
+`packages/realtime/src/meet/room-polls-analysis.test.ts`). Each saved
+analysis records the answers it was given. Once any of their authors turns
+Mira off, the room stops seeing that analysis, the host's view and JSON
+export drop the withdrawn answer's quote, name and ID, and the next analysis
+request rebuilds it; the host still sees the old summary text until then.
+Poll summaries sent to Mira apply the same rule to free-text answers. The
+analysis gives: groups of answers with counts and
 a correct, partly correct, incorrect or other verdict, trends,
 misconceptions, strengths and gaps, up to three outstanding answers, next
 directions for the teacher, and a small sketch of the key idea. The report

@@ -65,11 +65,16 @@ export type StoredPollAnalysis = {
   shared: boolean;
   /** Response IDs whose author a host chose to show. */
   revealed: string[];
+  /**
+   * Every readable answer ID when the analysis was saved. Its text can draw
+   * on answers it never cites, so withdrawal is checked against this set.
+   */
+  answerIds?: string[];
 };
 
 export type ProjectedPollAnalysis = Omit<
   StoredPollAnalysis,
-  'answerHash' | 'revealed'
+  'answerHash' | 'revealed' | 'answerIds'
 > & {
   /** Author names for revealed highlights only. */
   authors: Record<string, string>;
@@ -168,7 +173,7 @@ export function projectPollAnalysis(
   const readable = new Set(responses.map(({ id }) => id));
   if (!canManage && analysisIds(analysis).some((id) => !readable.has(id)))
     return undefined;
-  const { answerHash: _, revealed, ...rest } = analysis;
+  const { answerHash: _, answerIds: _ids, revealed, ...rest } = analysis;
   const highlighted = new Set(
     analysis.data.highlights.map(({ responseId }) => responseId)
   );
@@ -206,9 +211,10 @@ export function projectPollAnalysis(
   return { ...rest, authors, quotes };
 }
 
-/** Every answer ID a stored analysis refers to. */
+/** Every answer ID a stored analysis drew on or refers to. */
 function analysisIds(analysis: StoredPollAnalysis) {
   const { clusters, misconceptions, highlights } = analysis.data;
+  if (analysis.answerIds) return analysis.answerIds;
   return [
     ...clusters.flatMap(({ responseIds }) => responseIds),
     ...misconceptions.flatMap(({ responseIds }) => responseIds),
@@ -324,6 +330,7 @@ export function applyPollAnalysis(
             data: boundPollAnalysis(command.analysis, known),
             answerCount: command.answerCount,
             answerHash: command.answerHash,
+            answerIds: [...known],
             generatedAt: now,
             shared: poll.analysis?.shared ?? false,
             // A reveal holds only while the answer stays highlighted.

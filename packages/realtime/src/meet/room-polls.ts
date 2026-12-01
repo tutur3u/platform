@@ -370,10 +370,16 @@ export function projectPollsForUser(
   });
 }
 
-export function exportPollJson(poll: RoomPoll) {
-  const { responses, ...fields } = poll;
+export function exportPollJson(
+  poll: RoomPoll,
+  /** Whose answers the exported analysis may cite; none by default. */
+  canRead: (userId: string) => boolean = () => false
+) {
+  const { responses, analysis, analysisLeaseUntil: _lease, ...fields } = poll;
   return {
     ...fields,
+    // The host's view: only answers Mira may still read are cited.
+    analysis: projectPollAnalysis(analysis, responses, true, poll, canRead),
     kind: fields.kind ?? 'poll',
     results: pollResults(poll),
     ...(poll.anonymous ? {} : { responses }),
@@ -601,7 +607,9 @@ export function applyRoomPolls(
       return {
         state: snapshot,
         body:
-          command.format === 'csv' ? exportPollCsv(poll) : exportPollJson(poll),
+          command.format === 'csv'
+            ? exportPollCsv(poll)
+            : exportPollJson(poll, miraReads),
       };
     case 'poll.analysis.input':
     case 'poll.analysis.release':
@@ -632,7 +640,18 @@ export function applyRoomPolls(
       if (poll.status === 'draft') return fail('Poll has not launched', 409);
       return {
         state: snapshot,
-        body: { question: poll.question, results: pollResults(poll) },
+        // Summaries go to the model: free-text answers count only from
+        // authors whose room Mira choice is on.
+        body: {
+          question: poll.question,
+          results: pollResults({
+            ...poll,
+            responses: poll.responses.filter(
+              ({ userId, response }) =>
+                !isAnswerPollType(response.type) || miraReads(userId)
+            ),
+          }),
+        },
       };
     case 'poll.vote': {
       const voteLimit = takeActorRateLimitWindow(

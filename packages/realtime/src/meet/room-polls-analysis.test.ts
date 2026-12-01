@@ -3,6 +3,7 @@ import { meetRealtimeTokenPayloadSchema } from './primitives';
 import { createMeetRoomSnapshot } from './room';
 import {
   applyRoomPolls,
+  exportPollJson,
   type PollAnalysis,
   pollAnswerHash,
   pollRoomCommandSchema,
@@ -338,6 +339,66 @@ describe('free-text answer analysis', () => {
           .body as { answers?: { id: string }[] }
       ).answers?.map(({ id }) => id)
     ).toEqual([ids[1]]);
+  });
+
+  it('treats an uncited answer as withdrawn and keeps exports and summaries to readable answers', () => {
+    let state = answered();
+    const { answers, answerHash } = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    }).body as { answers: { id: string }[]; answerHash: string };
+    const ids = answers.map(({ id }) => id);
+    // The saved analysis cites only voter 0's answer.
+    for (const command of [
+      {
+        action: 'poll.analysis.save',
+        pollId,
+        answerHash,
+        answerCount: 2,
+        analysis: analysis([ids[0]!]),
+      },
+      { action: 'poll.analysis_share', pollId, shared: true },
+    ] as const)
+      state = applyRoomPolls(state, host, command).state;
+    state = {
+      ...state,
+      polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
+    };
+    // Voter 1, never cited, turns Mira off.
+    state.miraRoom = {
+      ...state.miraRoom!,
+      pending: { [voterIds[1]!]: {} },
+    } as RoomServiceState['miraRoom'];
+    const list = (token: typeof host) =>
+      (
+        applyRoomPolls(state, token, { action: 'poll.list' }).body as {
+          polls: { analysis?: unknown }[];
+        }
+      ).polls[0]!.analysis;
+    expect(list(voters[0]!)).toBeUndefined();
+    expect(
+      (
+        applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+          .body as { answers?: { id: string }[] }
+      ).answers?.map(({ id }) => id)
+    ).toEqual([ids[0]]);
+    const exported = JSON.stringify(
+      applyRoomPolls(state, host, {
+        action: 'poll.export',
+        pollId,
+        format: 'json',
+      }).body
+    );
+    expect(exported).not.toContain('answerHash');
+    expect(exported).not.toContain('revealed');
+    expect(JSON.stringify(exportPollJson(state.polls![0]!))).not.toContain(
+      `"quotes":{"${ids[0]}"`
+    );
+    const summary = JSON.stringify(
+      applyRoomPolls(state, host, { action: 'poll.summary', pollId }).body
+    );
+    expect(summary).toContain('Answer 0');
+    expect(summary).not.toContain('Answer 1');
   });
 
   it('never reveals names on an anonymous question', () => {
