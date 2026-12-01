@@ -127,6 +127,9 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-call/[meetingId]/guest/qa-session/route.ts',
   // Meet room services use app-session auth plus the signed Durable Object admission/admin policy.
   'apps/meet/src/app/api/meet-call/[meetingId]/assistant/route.ts',
+  // Room AI settings: Meet app-session auth via roomRoute (guests refused); only the
+  // hosting workspace owner or a member creator can PATCH, others read neutral defaults.
+  'apps/meet/src/app/api/meet-call/[meetingId]/ai-settings/route.ts',
   // Requester-only AI: no room history or room publication.
   'apps/meet/src/app/api/meet-call/[meetingId]/assistant/personal/route.ts',
   // Owner-only review of server-held Mira continuations on the Meet Worker.
