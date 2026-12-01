@@ -42,7 +42,10 @@ export function ReactionIcon({
   return <Icon className={cn(tone, className)} />;
 }
 
-/** The six reactions as one row of icon buttons. */
+/**
+ * The six reactions as icon buttons that share the row's width and wrap
+ * onto a second line before any would be clipped or scroll sideways.
+ */
 export function ReactionPicker({
   react,
   onPicked,
@@ -52,7 +55,7 @@ export function ReactionPicker({
 }) {
   const t = useTranslations('meet.call');
   return (
-    <fieldset className="flex items-center gap-1 border-0 p-0">
+    <fieldset className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1 border-0 p-0">
       <legend className="sr-only">{t('reactions')}</legend>
       {REACTIONS.map((reaction) => (
         <Button
@@ -60,7 +63,7 @@ export function ReactionPicker({
           type="button"
           size="icon"
           variant="ghost"
-          className="size-11 rounded-full"
+          className="size-10 shrink-0 rounded-full"
           aria-label={t(`reaction_${reaction}`)}
           title={t(`reaction_${reaction}`)}
           onClick={() => {

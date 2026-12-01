@@ -142,7 +142,7 @@ export function CallMoreMenu({
           <div className="min-[360px]:hidden">{phone.chat}</div>
           <div className="md:hidden">{phone.hand}</div>
           {phone.reactions && (
-            <div className="px-1 sm:hidden">{phone.reactions}</div>
+            <div className="min-w-0 px-1 sm:hidden">{phone.reactions}</div>
           )}
           {liveMenu ? (
             <div className="flex flex-col gap-0.5">{liveMenu}</div>
