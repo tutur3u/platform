@@ -37,6 +37,17 @@ import { readMiraDemoAuthority } from '../../../../features/live-assistant/serve
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../../../features/live-assistant/workspace-acceptance';
 import { meetAiBillingWorkspaceId } from '../../../../features/live-assistant/server/mira-billing';
 import {
+  readRoomAiSettings,
+  resolveRoomAiPayer,
+} from '../../../../features/live-assistant/server/meet-ai-settings';
+import { creditSourceUnavailable } from '../../../../features/live-assistant/server/meet-ai-credit-source';
+import {
+  type LiveWorkspaceKey,
+  readLiveWorkspaceKeyRef,
+  WORKSPACE_KEY_LIVE_MAX_MS,
+} from '../../../../cloudflare/live/workspace-key';
+import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import {
   readPrivateMiraChoice,
   recordPrivateMiraChoice,
   requirePrivateMiraChoice,
@@ -116,6 +127,7 @@ export async function POST(
       MEET_REALTIME_TOKEN_SECRET: string;
       GOOGLE_GENERATIVE_AI_API_KEY?: string;
       MEET_AI_DISABLED?: string;
+      AI_PROVIDER_BROKER?: MeetAiProviderBrokerBinding;
     };
     // Owner-only: the room keys every share by the signed-in account.
     if (command.action === 'share')
@@ -316,6 +328,21 @@ export async function POST(
       };
     }
     const billingWorkspaceId = meetAiBillingWorkspaceId(access.meeting);
+    const settings =
+      MEETING_APP === 'meet' ? await readRoomAiSettings(meetingId) : null;
+    let workspaceKey: LiveWorkspaceKey | undefined;
+    if (settings?.settings.creditSource.kind === 'workspace_key') {
+      await resolveRoomAiPayer(access.meeting, settings);
+      const keyRef = await readLiveWorkspaceKeyRef(
+        env.AI_PROVIDER_BROKER,
+        billingWorkspaceId
+      );
+      if (!keyRef) throw creditSourceUnavailable();
+      workspaceKey = {
+        keyRef,
+        expiresAt: Date.now() + WORKSPACE_KEY_LIVE_MAX_MS,
+      };
+    }
     const allowance = await checkAiCredits(
       billingWorkspaceId,
       `google/${MEET_LIVE_MODEL}`,
@@ -359,6 +386,7 @@ export async function POST(
           method: 'POST',
           body: JSON.stringify({
             claims,
+            ...(workspaceKey ? { workspaceKey } : {}),
             voice: command.voice,
             identity: {
               workspaceId: access.meeting.ws_id,

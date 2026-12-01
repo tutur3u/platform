@@ -10,7 +10,6 @@ import {
   liveClientCommandSchema,
 } from '../../features/live-assistant/contracts';
 import { LiveActions } from './actions';
-import type { LiveAudioBatcher } from './audio-batcher';
 import { LiveAudioInput } from './audio-input';
 import { beginLiveBilling, LiveBillingRefusal } from './billing';
 import { executeLiveDecision } from './decision';
@@ -28,8 +27,6 @@ import {
   type LiveProposal,
   liveReviewEvent,
 } from './reviews';
-import { liveRoomCommand } from './room';
-import { createRoomLiveAudioBatcher } from './room-audio-batcher';
 import { cleanupEndedLiveSession } from './session-cleanup';
 import * as sessions from './session-state';
 import { executeLiveTool } from './session-tools';
@@ -38,6 +35,7 @@ import { type LiveEnvironment, LiveTurnArchive } from './storage';
 import { settleTickBilling } from './tick-billing';
 import { replayLiveToolResponses } from './tool-responses';
 import { reportLiveUsage } from './usage-report';
+import { mintLiveWorkspaceToken, WORKSPACE_KEY_STOP } from './workspace-key';
 import { liveWorkspaceAllowed } from './workspace-gate';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
 import {
@@ -64,7 +62,6 @@ export class MeetLiveDurableObject {
   private userText = '';
   private modelText = '';
   private archive: LiveTurnArchive;
-  private audioBatcher?: LiveAudioBatcher;
   private lastPersistAt = 0;
   private lastCheckpointRequestAt = 0;
   private audioInput = new LiveAudioInput();
@@ -106,7 +103,11 @@ export class MeetLiveDurableObject {
   private allowed(
     session: Parameters<typeof liveWorkspaceAllowed>[1] = this.saved
   ) {
-    return liveWorkspaceAllowed(this.env, session);
+    const key = this.saved?.workspaceKey;
+    return (
+      (!key || Date.now() < key.expiresAt) &&
+      liveWorkspaceAllowed(this.env, session)
+    );
   }
   private emit(event: LiveAssistantEvent) {
     if (this.socket?.readyState === WebSocket.OPEN)
@@ -280,25 +281,43 @@ export class MeetLiveDurableObject {
     const generation = ++this.generation;
     try {
       await requireCurrentPrivateGrant(this.env, saved);
-      if (!saved.billing) {
-        saved.billing = await beginLiveBilling(
+      let ephemeralToken: string | undefined;
+      if (saved.workspaceKey) {
+        if (saved.workspaceKey.started)
+          return await this.stop(WORKSPACE_KEY_STOP);
+        saved.workspaceKey.started = true;
+        await this.persist();
+        ephemeralToken = await mintLiveWorkspaceToken(
+          this.env.AI_PROVIDER_BROKER,
+          {
+            actorId: saved.claims.ownerId,
+            wsId: saved.claims.billingWorkspaceId,
+            keyRef: saved.workspaceKey.keyRef,
+            feature: 'meet_live_private',
+          }
+        );
+      } else {
+        if (!saved.billing) {
+          saved.billing = await beginLiveBilling(
+            this.env,
+            saved.claims,
+            0,
+            saved.identity.workspaceId
+          );
+          await this.persist();
+        }
+        await reportLiveUsage(
           this.env,
           saved.claims,
-          0,
-          saved.identity.workspaceId
+          saved.identity,
+          saved.billing
         );
-        await this.persist();
       }
-      await reportLiveUsage(
-        this.env,
-        saved.claims,
-        saved.identity,
-        saved.billing
-      );
       const handle = saved.toolResponses?.length ? undefined : saved.handle;
       if (!handle) saved.searchTurn = undefined;
       const provider = await this.providerFactory({
         env: this.env,
+        ...(ephemeralToken ? { ephemeralToken } : {}),
         claims: saved.claims,
         timezone: saved.timezone,
         voice: saved.voice,
@@ -330,7 +349,11 @@ export class MeetLiveDurableObject {
           }
         },
       });
-      if (generation !== this.generation || saved.ended) {
+      if (
+        generation !== this.generation ||
+        saved.ended ||
+        !this.allowed(saved)
+      ) {
         provider.close();
         return;
       }
@@ -341,6 +364,7 @@ export class MeetLiveDurableObject {
       this.emit({ type: 'state', state: this.paused ? 'paused' : 'listening' });
       await this.state.storage.setAlarm(Date.now() + 20_000);
     } catch (error) {
+      if (saved.workspaceKey) return await this.stop(WORKSPACE_KEY_STOP);
       if (error instanceof LiveBillingRefusal)
         return await this.stop(error.code);
       if (
@@ -404,6 +428,7 @@ export class MeetLiveDurableObject {
   private async message(message: LiveServerMessage) {
     const saved = this.saved;
     if (!saved || saved.ended || this.stopping) return;
+    if (saved.workspaceKey && !this.allowed(saved)) return;
     if (
       message.sessionResumptionUpdate?.resumable &&
       message.sessionResumptionUpdate.newHandle
@@ -418,9 +443,7 @@ export class MeetLiveDurableObject {
     }
     if (cancelledIds.length) await this.persist();
     const content = message.serverContent;
-    if (content?.interrupted) {
-      await this.interruptAudio();
-    }
+    if (content?.interrupted) this.emit({ type: 'interrupt' });
     if (content?.inputTranscription?.text) {
       this.userText = (this.userText + content.inputTranscription.text).slice(
         -32000
@@ -446,21 +469,11 @@ export class MeetLiveDurableObject {
         part.inlineData?.data &&
         part.inlineData.mimeType?.startsWith('audio/pcm')
       ) {
-        if (saved.claims.mode === 'personal')
-          this.emit({
-            type: 'audio',
-            data: part.inlineData.data,
-            sampleRate: 24000,
-          });
-        else {
-          this.audioBatcher ??= createRoomLiveAudioBatcher(
-            this.env,
-            saved,
-            (event) => this.emit(event),
-            () => this.playbackState()
-          );
-          this.audioBatcher.push(part.inlineData.data);
-        }
+        this.emit({
+          type: 'audio',
+          data: part.inlineData.data,
+          sampleRate: 24000,
+        });
       }
     }
     if (content?.turnComplete) {
@@ -519,20 +532,6 @@ export class MeetLiveDurableObject {
       this.emit({ type: 'state', state: 'recovering' });
       await this.connect();
     }
-  }
-  private playbackState() {
-    if (!this.provider) return 'recovering';
-    return this.paused ? 'paused' : 'listening';
-  }
-  private async interruptAudio() {
-    const sequence = this.audioBatcher?.clear();
-    this.emit({ type: 'interrupt' });
-    if (this.saved?.claims.mode === 'room')
-      await liveRoomCommand(this.env, this.saved.claims, this.saved.identity, {
-        action: 'live.interrupt',
-        sequence,
-        sessionId: this.saved.claims.sessionId,
-      }).catch(() => undefined);
   }
   private emitReview(review: LiveProposal) {
     this.emit(liveReviewEvent(review));
@@ -661,10 +660,11 @@ export class MeetLiveDurableObject {
     this.paused = true;
     const actionsSettled = this.actions.cancel();
     const messagesSettled = this.incoming.cancel();
-    this.audioBatcher?.clear();
     await drainLiveProvider(
       this.provider,
-      detail !== 'workspace_not_enabled' && this.allowed()
+      !this.saved.workspaceKey &&
+        detail !== 'workspace_not_enabled' &&
+        this.allowed()
     );
     markInterruptedUsage(this.saved);
     ++this.generation;

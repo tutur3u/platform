@@ -1,10 +1,11 @@
 import 'server-only';
 
-import {
-  settleAiStudioRun,
-  type SettleAiStudioRunInput,
-} from '@tuturuuu/ai/studio/metering';
+import type { SettleAiStudioRunInput } from '@tuturuuu/ai/studio/metering';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  isMeetWorkspaceKeyRun,
+  settleMeetAiRun,
+} from '../../live-assistant/server/meet-workspace-key-metering';
 
 type MeetChatLedgerScope = {
   workspaceId: string;
@@ -50,7 +51,13 @@ export async function reconcileMeetChatRun(
       settlement.status === 'succeeded' &&
       (row?.status === 'succeeded' || row?.status === 'failed')
     )
-      return Number(row.billed_credits) > 0 ? 'succeeded' : 'failed';
+      return isMeetWorkspaceKeyRun(row.metadata ?? null)
+        ? row.status === 'succeeded'
+          ? 'succeeded'
+          : 'failed'
+        : Number(row.billed_credits) > 0
+          ? 'succeeded'
+          : 'failed';
     return terminalOutcome(row?.status, settlement.status);
   };
   const current = await read();
@@ -75,6 +82,9 @@ export async function reconcileMeetChatRun(
     const staged = outcome(await read());
     if (staged !== 'pending') return staged;
   }
-  await settleAiStudioRun(settlement).catch(() => undefined);
+  await settleMeetAiRun(
+    settlement,
+    isMeetWorkspaceKeyRun(current.metadata ?? null)
+  ).catch(() => undefined);
   return outcome(await read());
 }

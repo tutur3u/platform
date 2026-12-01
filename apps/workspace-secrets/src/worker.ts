@@ -12,6 +12,7 @@ import type {
   AiProviderKeySaveInput,
   AiProviderKeyTestInput,
   AiProviderResolveInput,
+  MeetLiveKeyInput,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import {
   brokerFetch,
@@ -23,6 +24,7 @@ import {
   saveWorkspaceAiProviderKey,
   testWorkspaceAiProviderKey,
 } from './ai-provider/manage';
+import { mintMeetLiveKeyToken } from './ai-provider/meet-live';
 import { createDb, type DbEnv } from './db';
 import type { KekEnv } from './kek';
 import {
@@ -116,6 +118,10 @@ export class WebSecrets extends CallerEntrypoint {
 
 export class MeetSecrets extends CallerEntrypoint {
   protected readonly caller = 'meet' as const;
+
+  mintMeetLiveKeyToken(input: MeetLiveKeyInput) {
+    return mintMeetLiveKeyToken(deps(this.env), input);
+  }
 }
 
 export class AdminSecrets extends CallerEntrypoint {

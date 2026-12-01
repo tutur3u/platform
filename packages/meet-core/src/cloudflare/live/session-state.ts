@@ -6,6 +6,7 @@ import { verifyLiveSession } from '../../features/live-assistant/token';
 import type { LiveBillingState } from './billing';
 import { type LiveProposal, proposalSchema } from './reviews';
 import type { LiveRoomIdentity } from './room';
+import type { LiveWorkspaceKey } from './workspace-key';
 
 export type SavedSession = {
   claims: LiveSessionClaims;
@@ -22,6 +23,7 @@ export type SavedSession = {
   handle?: string;
   toolResponses?: import('./tool-responses').LiveToolResponse[];
   billing?: LiveBillingState;
+  workspaceKey?: LiveWorkspaceKey;
   billingFinalized?: boolean;
   coverageGap?: boolean;
   pendingUsage?: boolean;
@@ -85,6 +87,7 @@ export type LiveSessionInitialization = Pick<
   | 'scenarioInstructions'
   | 'workspace'
   | 'voice'
+  | 'workspaceKey'
 >;
 
 export function matchesLiveSocketTicket(

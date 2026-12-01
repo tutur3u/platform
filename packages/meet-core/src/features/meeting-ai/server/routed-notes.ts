@@ -43,6 +43,7 @@ export async function generateRoutedMeetNotes(
         feature: 'meet_notes',
         workspaceId: payer.workspaceId,
         revalidatePayer: payer.revalidate,
+        workspaceKey: payer.sourceKind === 'workspace_key',
         userId: actor.userId,
         meetingId: actor.meetingId,
         requestId: actor.attemptId,

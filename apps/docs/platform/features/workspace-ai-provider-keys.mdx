@@ -39,6 +39,31 @@ save rate limit, removal while off).
 
 ## Implementation
 
+### Meet payer selection
+
+In a meeting, a host or workspace owner can select **Use workspace key** in
+Mira settings when the hosting workspace has an active Google key with Meet
+access. The setting applies to room and private chat, AI analysis, notes, and
+Gemini Live. Meet still checks room and workspace eligibility, consent, and
+model and plan limits. An explicit workspace-key selection is refused if
+the key is removed, rotated during an active request, or disabled for Meet.
+Switch the meeting's payer to resume on platform credits.
+
+Each brokered use writes a revision-bound audit receipt before dispatch. The
+lease for Live is rechecked server-side and ends when the selected revision
+changes. The Workspace Secrets Worker creates a single-use Gemini Live token
+and returns it only over a server binding. The long-lived key remains inside
+that Worker. Its daily workspace cap is 2,000 dispatches, including at most
+40 room voice token mints. Meet text requests retain provider usage in the
+metering ledger with zero platform credits.
+
+Deploy the secrets Worker and Meet from the same gated source. The key-use
+capability query treats a missing RPC as unavailable, so a pre-migration
+meeting keeps its existing payer. Enable the keys for all eligible
+workspaces by setting `AI_BYOK_ENABLED=true` for the secrets, Web, and Meet
+deployments. Verify the managed platform credential or legacy routing before
+switching traffic. See the [room voice controls](/platform/features/meet-mira-room-voice).
+
 - **Keys never leave the secrets Worker.** `resolveAiProvider` returns
   metadata only. The caller's provider SDK uses a `fetch` that sends each
   request to the binding's `fetch`. The Worker checks the caller's feature-group

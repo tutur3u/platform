@@ -1,7 +1,10 @@
 import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
 import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
 import { executeMeetAiCandidates } from '../../live-assistant/server/meet-ai-routing';
-import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
+import {
+  readRoomAiSettings,
+  resolveRoomAiPayer,
+} from '../../live-assistant/server/meet-ai-settings';
 import { admitMeetChatCredits, runMeetChatAttempt } from './meet-chat-attempt';
 import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
 import { roomSearchCreditStep } from '../../live-assistant/server/refusals';
@@ -143,13 +146,19 @@ export async function generateMeetAssistant(
       'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE'
     );
   await requireRoomMiraFence(access);
-  const payer = roomBilling
-    ? {
-        workspaceId: roomBilling.workspaceId,
-        models: {},
-        revalidate: undefined,
-      }
-    : await resolveRoomAiPayer(access.meeting);
+  const selectedSettings = roomBilling
+    ? await readRoomAiSettings(access.meeting.id)
+    : undefined;
+  const payer =
+    roomBilling &&
+    selectedSettings?.settings.creditSource.kind !== 'workspace_key'
+      ? {
+          workspaceId: roomBilling.workspaceId,
+          models: {},
+          revalidate: undefined,
+          sourceKind: undefined,
+        }
+      : await resolveRoomAiPayer(access.meeting, selectedSettings);
   const wsId = payer.workspaceId;
   input.timing?.record(
     'room_authority_and_consent',
@@ -299,6 +308,7 @@ export async function generateMeetAssistant(
         requestId: `${access.meeting.id}:${input.messageId}:${input.resume?.revision ?? 'initial'}`,
         environmentKey: room.apiKey,
         revalidatePayer: payer.revalidate,
+        workspaceKey: payer.sourceKind === 'workspace_key',
         // A review can have applied a tool action. An attendee turn has one durable billing run.
         maxCandidates: input.resume || roomBilling ? 1 : 2,
         outputStarted: () => outputStarted,

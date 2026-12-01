@@ -81,6 +81,7 @@ export interface AiProviderResolution {
 
 /** Headers carried on a broker `fetch`. The Worker strips them before forwarding. */
 export const AI_BROKER_HEADERS = {
+  actor: 'x-tuturuuu-ai-actor',
   feature: 'x-tuturuuu-ai-feature',
   group: 'x-tuturuuu-ai-group',
   keyRef: 'x-tuturuuu-ai-key-ref',
@@ -182,6 +183,23 @@ export interface AiProviderBrokerBinding {
   >;
   fetch(request: Request): Promise<Response>;
 }
+
+export type MeetLiveKeyInput = {
+  wsId: string;
+  actorId: string;
+  keyRef: string;
+  feature: 'meet_live_private' | 'meet_room_voice';
+};
+
+export type MeetLiveKeyMintResult =
+  | { status: 'ok'; token: string }
+  | { status: 'key_changed' | 'rate_limited' | 'unavailable' };
+
+export interface MeetAiProviderBrokerBinding extends AiProviderBrokerBinding {
+  mintMeetLiveKeyToken(input: MeetLiveKeyInput): Promise<MeetLiveKeyMintResult>;
+}
+
+export const MEET_GEMINI_LIVE_MODEL = 'gemini-3.1-flash-live-preview';
 
 /** The BYOK management methods, bound only for the web BYOK handlers. */
 export interface AiProviderKeyAdminBinding {

@@ -27,7 +27,8 @@ export async function authorizeMeetAiCreditSource(
   hostingWorkspaceId: string,
   authority: SourceAuthority
 ): Promise<string> {
-  if (source.kind === 'host_workspace') return hostingWorkspaceId;
+  if (source.kind === 'host_workspace' || source.kind === 'workspace_key')
+    return hostingWorkspaceId;
   if (source.kind === 'personal') {
     const personal = await authority.personalWorkspace(authorizerId);
     if (!personal) throw creditSourceUnavailable();

@@ -19,6 +19,7 @@ import { liveTools } from './tools';
 
 export async function connectLiveProvider(input: {
   env: LiveEnvironment;
+  ephemeralToken?: string;
   claims: LiveSessionClaims;
   timezone: string;
   voice?: string;
@@ -43,8 +44,8 @@ export async function connectLiveProvider(input: {
     throw new Error('Private Mira is unavailable');
   const memory = await readLiveMemory(input.env, input.claims);
   const client = new GoogleGenAI({
-    apiKey: input.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    httpOptions: { apiVersion: 'v1beta' },
+    apiKey: input.ephemeralToken ?? input.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    httpOptions: { apiVersion: input.ephemeralToken ? 'v1alpha' : 'v1beta' },
   });
   let session: Session | undefined;
   let abandoned = false;
@@ -81,7 +82,9 @@ export async function connectLiveProvider(input: {
           triggerTokens: '25000',
           slidingWindow: { targetTokens: '8000' },
         },
-        sessionResumption: input.handle ? { handle: input.handle } : {},
+        ...(!input.ephemeralToken
+          ? { sessionResumption: input.handle ? { handle: input.handle } : {} }
+          : {}),
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         systemInstruction:
           buildLiveInstructions({

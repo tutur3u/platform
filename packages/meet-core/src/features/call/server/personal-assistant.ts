@@ -80,6 +80,7 @@ export async function answerPersonalMeetChat(
       environmentKey: privateProvider?.apiKey,
       revalidatePayer: payer.revalidate,
       outputStarted: () => outputStarted,
+      workspaceKey: payer.sourceKind === 'workspace_key',
     },
     async ({ model, credential, requestId, candidate }) =>
       runMeetChatAttempt(

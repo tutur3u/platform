@@ -10,6 +10,7 @@ export type MeetAiTaskClass = (typeof meetAiTaskClasses)[number];
 
 export type MeetAiCreditSource =
   | { kind: 'host_workspace' }
+  | { kind: 'workspace_key' }
   | { kind: 'personal' }
   | { kind: 'workspace'; workspaceId: string };
 
@@ -24,6 +25,7 @@ export type MeetAiSettings = {
 
 export type MeetAiSettingsResponse = {
   canManage: boolean;
+  workspaceKeyAvailable?: boolean;
   creditSource: MeetAiCreditSource;
   creditWorkspaces: { id: string; name: string }[];
   models: Record<MeetAiTaskClass, string | null>;

@@ -4,6 +4,10 @@ import {
   meetProviderFailure,
 } from '../../live-assistant/server/meet-ai-provider-failure';
 import { trackMeetProviderRequest } from '../../live-assistant/server/meet-ai-routing';
+import {
+  beginMeetAiRun,
+  settleMeetAiRun,
+} from '../../live-assistant/server/meet-workspace-key-metering';
 import { WORKSPACE_TIER_ORDER } from '@tuturuuu/utils/feature-tier-policy';
 import { meetingProviderTransport } from './provider-transport';
 import 'server-only';
@@ -11,11 +15,7 @@ import { generateMeetArtifact } from '@tuturuuu/ai/meetings/gemini';
 import { geminiSttProvider } from '@tuturuuu/ai/meetings/stt-provider';
 import { MEET_AI_MODEL, MEET_AI_PRICING } from '@tuturuuu/ai/meetings/usage';
 import { AiStudioError } from '@tuturuuu/ai/studio/errors';
-import {
-  beginAiStudioRun,
-  recordAiStudioRunStep,
-  settleAiStudioRun,
-} from '@tuturuuu/ai/studio/metering';
+import { recordAiStudioRunStep } from '@tuturuuu/ai/studio/metering';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { Effect } from '@tuturuuu/utils/effect';
 import { z } from 'zod';
@@ -58,6 +58,7 @@ export async function generateBilledMeetArtifact(
       'transcript' in input ? 'notes' : 'transcription'
     ));
   const modelId = notesModel?.id ?? `google/${MEET_AI_MODEL}`;
+  const workspaceKey = credential?.billing === 'byok';
   const pricing = notesModel
     ? {
         text: notesModel.inputPricePerToken * 1_000_000,
@@ -163,7 +164,7 @@ export async function generateBilledMeetArtifact(
         markup
     )
   );
-  const run = await beginAiStudioRun({
+  const run = await beginMeetAiRun({
     actorId: actor.userId,
     workspaceId,
     modelId,
@@ -201,18 +202,22 @@ export async function generateBilledMeetArtifact(
   } catch (error) {
     let settled = false;
     try {
-      await settleAiStudioRun({
-        runId: run.runId,
-        status: 'failed',
-        actualCredits: mayHaveIncurredCost ? reservedCredits : 0,
-        errorClass: checkingDispatch ? 'dispatch_refused' : 'provider_failed',
-        metadata: {
-          ...metadata,
-          usage_source: mayHaveIncurredCost
-            ? 'unpriced_partial'
-            : 'unavailable',
+      await settleMeetAiRun(
+        {
+          runId: run.runId,
+          status: 'failed',
+          actualCredits:
+            mayHaveIncurredCost && !workspaceKey ? reservedCredits : 0,
+          errorClass: checkingDispatch ? 'dispatch_refused' : 'provider_failed',
+          metadata: {
+            ...metadata,
+            usage_source: mayHaveIncurredCost
+              ? 'unpriced_partial'
+              : 'unavailable',
+          },
         },
-      });
+        workspaceKey
+      );
       settled = true;
     } catch (settlementError) {
       logMeetAiError('Meeting AI failure settlement failed', settlementError);
@@ -229,22 +234,25 @@ export async function generateBilledMeetArtifact(
     throw new MeetAiError(503, 'AI usage accounting unavailable');
   }
   const actualCredits =
-    measured.costUsd === 0
+    workspaceKey || measured.costUsd === 0
       ? 0
       : Math.max(1, (measured.costUsd / 0.0001) * markup);
   await Effect.runPromise(
     Effect.retry(
       Effect.tryPromise(() =>
-        settleAiStudioRun({
-          runId: run.runId,
-          status: 'succeeded',
-          actualCredits,
-          providerCostUsd: measured.costUsd ?? 0,
-          inputTokens: measured.usage.inputTokens ?? 0,
-          outputTokens: measured.usage.outputTokens ?? 0,
-          latencyMs: Date.now() - started,
-          metadata: { ...metadata, usage_source: 'provider' },
-        })
+        settleMeetAiRun(
+          {
+            runId: run.runId,
+            status: 'succeeded',
+            actualCredits,
+            providerCostUsd: measured.costUsd ?? 0,
+            inputTokens: measured.usage.inputTokens ?? 0,
+            outputTokens: measured.usage.outputTokens ?? 0,
+            latencyMs: Date.now() - started,
+            metadata: { ...metadata, usage_source: 'provider' },
+          },
+          workspaceKey
+        )
       ),
       { times: 2 }
     )

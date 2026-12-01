@@ -1,11 +1,10 @@
 import { passThrough } from './dispatch';
-import { sealWorkspaceSecret } from '@tuturuuu/vault-crypto';
 import {
   AI_BROKER_DISPATCH_HEADER,
   AI_BROKER_HEADERS,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { createDb, type Db, toByteaHex } from '../db';
+import { createDb } from '../db';
 import * as platformRegistry from '../platform-provider/admin-registry';
 import { brokerFetch, resolveAiProvider } from './broker';
 import { providerUrl } from './dispatch';
@@ -13,57 +12,15 @@ import {
   saveWorkspaceAiProviderKey,
   testWorkspaceAiProviderKey,
 } from './manage';
-
-function base64(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes));
-}
-const kekBytes = crypto.getRandomValues(new Uint8Array(32));
-const env = {
-  AI_BYOK_ENABLED: 'true',
-  WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: '1',
-  WORKSPACE_SECRETS_KEK_V1: base64(kekBytes),
-};
-
-const WS = '39120000-0000-4000-8000-0000000000b1';
-const SECRET = '39120000-0000-4000-8000-0000000000c1';
-const USER = '39120000-0000-4000-8000-0000000000d1';
-const KEY = 'fixture-provider-key-0001';
-const NAME = 'AI_PROVIDER_KEY:openai';
-
-async function payloadRow(status = 'active', groups = ['chat', 'mira']) {
-  const sealed = await sealWorkspaceSecret({
-    binding: { name: NAME, secretId: SECRET, wsId: WS },
-    kek: kekBytes.slice(),
-    kekVersion: 1,
-    sourceRev: 2,
-    value: KEY,
-  });
-  return {
-    ciphertext: toByteaHex(sealed.ciphertext),
-    enabled_groups: groups,
-    kek_version: 1,
-    name: NAME,
-    secret_id: SECRET,
-    status,
-    value_rev: 2,
-    wrapped_dek: toByteaHex(sealed.wrappedDek),
-  };
-}
-
-function fakeDb(
-  handlers: Record<string, (args: Record<string, unknown>) => unknown>
-) {
-  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
-  const db: Db = {
-    rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
-      calls.push({ args, name });
-      const handler = handlers[name];
-      if (!handler) throw new Error(`unexpected rpc ${name}`);
-      return handler(args);
-    }) as Db['rpc'],
-  };
-  return { calls, db };
-}
+import {
+  env,
+  fakeDb,
+  KEY,
+  payloadRow,
+  SECRET,
+  USER,
+  WS,
+} from './broker-test-fixtures';
 
 function brokerRequest(
   headers: Record<string, string>,
@@ -74,6 +31,8 @@ function brokerRequest(
     headers: {
       authorization: 'Bearer caller-supplied',
       [AI_BROKER_HEADERS.provider]: 'openai',
+      [AI_BROKER_HEADERS.actor]: USER,
+      [AI_BROKER_HEADERS.feature]: 'chat',
       [AI_BROKER_HEADERS.group]: 'chat',
       [AI_BROKER_HEADERS.source]: 'workspace',
       [AI_BROKER_HEADERS.keyRef]: `${SECRET}:2`,
@@ -132,12 +91,13 @@ describe('providerUrl', () => {
 describe('brokerFetch', () => {
   it('adds the workspace key, drops caller credentials and routing headers', async () => {
     const row = await payloadRow();
-    const { db } = fakeDb({
+    const { calls, db } = fakeDb({
       get_workspace_ai_provider_key_payload: () => [row],
     });
     const upstream = vi.fn(async (request: Request) => {
       expect(request.headers.get('authorization')).toBe(`Bearer ${KEY}`);
       expect(request.headers.get(AI_BROKER_HEADERS.wsId)).toBeNull();
+      expect(request.headers.get(AI_BROKER_HEADERS.actor)).toBeNull();
       expect(request.headers.get(AI_BROKER_DISPATCH_HEADER)).toBeNull();
       expect(request.redirect).toBe('manual');
       return new Response('{"ok":true}', {
@@ -152,7 +112,41 @@ describe('brokerFetch', () => {
     expect(response.status).toBe(200);
     expect(response.headers.has(AI_BROKER_DISPATCH_HEADER)).toBe(false);
     expect(upstream).toHaveBeenCalledOnce();
+    expect(calls.at(-1)).toMatchObject({
+      name: 'admit_workspace_ai_provider_key_use',
+      args: {
+        p_ws_id: WS,
+        p_secret_id: SECRET,
+        p_value_rev: 2,
+        p_actor_user_id: USER,
+        p_feature: 'chat',
+      },
+    });
+    expect(JSON.stringify(calls)).not.toContain(KEY);
   });
+
+  it.each([
+    ['key_changed', 409],
+    ['rate_limited', 429],
+  ])(
+    'stops before provider dispatch when use admission returns %s',
+    async (result, status) => {
+      const row = await payloadRow();
+      const { db } = fakeDb({
+        get_workspace_ai_provider_key_payload: () => [row],
+        admit_workspace_ai_provider_key_use: () => result,
+      });
+      const upstream = vi.fn();
+      const response = await brokerFetch(
+        { db, env, upstream },
+        'web',
+        brokerRequest({})
+      );
+      expect(response.status).toBe(status);
+      expect(response.headers.get(AI_BROKER_DISPATCH_HEADER)).toBe('not_sent');
+      expect(upstream).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['transport after send', 'uncertain'],

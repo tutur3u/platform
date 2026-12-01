@@ -24,6 +24,7 @@ import {
   resolveRoomAiPayer,
   writeRoomAiSettings,
 } from '../../../../../features/live-assistant/server/meet-ai-settings';
+import { meetWorkspaceKeyAvailable } from '../../../../../features/live-assistant/server/meet-workspace-key';
 import {
   meetAiGateEnv,
   passesMeetAiOperatorControls,
@@ -88,10 +89,14 @@ async function manageSettings(request: Request, { params }: Params) {
         user.id,
         meeting.ws_id
       );
+      const workspaceKeyAvailable = await meetWorkspaceKeyAvailable(
+        meeting.ws_id
+      );
       if (!update) {
         const response = {
           ...settingsResponse(settings),
           canManage,
+          workspaceKeyAvailable,
           creditWorkspaces,
         };
         try {
@@ -134,6 +139,8 @@ async function manageSettings(request: Request, { params }: Params) {
           ...changes.models,
         },
       };
+      if (next.creditSource.kind === 'workspace_key' && !workspaceKeyAvailable)
+        throw creditSourceUnavailable();
       const payer = await authorizeMeetAiCreditSource(
         next.creditSource,
         user.id,
@@ -164,6 +171,7 @@ async function manageSettings(request: Request, { params }: Params) {
       return {
         ...settingsResponse(next),
         canManage,
+        workspaceKeyAvailable,
         creditWorkspaces,
         eligibleModels: models,
       } satisfies MeetAiSettingsResponse;

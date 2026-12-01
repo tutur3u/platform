@@ -31,6 +31,7 @@ const selectedModelSchema = z.strictObject({
 export const meetAiSettingsSchema = z.strictObject({
   creditSource: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('host_workspace') }),
+    z.strictObject({ kind: z.literal('workspace_key') }),
     z.strictObject({ kind: z.literal('personal') }),
     z.strictObject({ kind: z.literal('workspace'), workspaceId: z.uuid() }),
   ]),
@@ -53,7 +54,7 @@ type Payer = {
 };
 
 function schemaAbsent(code: string) {
-  return code === '42P01' || code === 'PGRST205';
+  return code === '42P01' || code === 'PGRST202' || code === 'PGRST205';
 }
 
 export async function readRoomAiSettings(meetingId: string) {

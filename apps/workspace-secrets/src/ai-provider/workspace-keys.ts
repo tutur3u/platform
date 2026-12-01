@@ -51,6 +51,30 @@ export class WorkspaceKeyChanged extends Error {
   }
 }
 
+export async function admitWorkspaceKeyUse(
+  db: Db,
+  input: {
+    wsId: string;
+    provider: AiProvider;
+    keyRef: string;
+    group: AiKeyFeatureGroup;
+    feature: string;
+    actorId: string | null;
+  }
+) {
+  const [secretId, valueRev] = input.keyRef.split(':');
+  return db.rpc<unknown>('admit_workspace_ai_provider_key_use', {
+    p_use_id: crypto.randomUUID(),
+    p_ws_id: input.wsId,
+    p_provider: input.provider,
+    p_secret_id: secretId,
+    p_value_rev: Number(valueRev),
+    p_feature_group: input.group,
+    p_feature: input.feature,
+    p_actor_user_id: input.actorId,
+  });
+}
+
 function revision(value: number | string | null | undefined) {
   const parsed = typeof value === 'string' ? Number(value) : value;
   return typeof parsed === 'number' &&

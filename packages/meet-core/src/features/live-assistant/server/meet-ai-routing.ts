@@ -12,6 +12,7 @@ import { MeetAiNotice } from '@tuturuuu/internal-api/meet-ai-settings';
 import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { meetAiCredentialContext } from './meet-ai-credential-context';
 import { MeetCallAccessError } from '../../call/lib/call-access';
+import { creditSourceUnavailable } from './meet-ai-credit-source';
 import {
   MeetAiProviderAttemptError,
   providerDispatchUncertain,
@@ -61,6 +62,7 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
     maxCandidates?: 1 | 2;
     outputStarted?: () => boolean;
     revalidatePayer?: () => Promise<void>;
+    workspaceKey?: boolean;
   },
   attempt: (input: Attempt<M>) => Promise<T>
 ): Promise<{ result: T; notices?: string[]; providerWarning?: MeetAiRefusal }> {
@@ -82,10 +84,29 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
           error instanceof MeetAiProviderAttemptError &&
           error.dispatchedWithoutOutput &&
           error.zeroSettlementConfirmed,
-        resolve:
-          input.resolve ??
-          ((request) =>
-            resolveAiCredential(request, brokerPolicy, credentialContext)),
+        resolve: async (request) => {
+          const credential = await (
+            input.resolve ??
+            ((r) => resolveAiCredential(r, brokerPolicy, credentialContext))
+          )({
+            ...request,
+            ...(input.workspaceKey ? { workspaceKeys: true } : {}),
+          });
+          // A meeting that explicitly selects a workspace key cannot spend
+          // platform credits after the owner removes or disables the key.
+          return input.workspaceKey &&
+            credential.ok &&
+            credential.source !== 'workspace'
+            ? {
+                ok: false,
+                refusal: {
+                  code: 'provider_key_invalid',
+                  provider: request.provider,
+                  fix: 'fix_workspace_key',
+                },
+              }
+            : credential;
+        },
       },
       async ({ attempt: index, credential, idempotencySuffix }) => {
         try {
@@ -132,6 +153,7 @@ export async function executeMeetAiCandidates<M extends { id: string }, T>(
       throw refusal;
     }
     if (error instanceof AiFallbackExhaustedError) {
+      if (input.workspaceKey && error.refusal) throw creditSourceUnavailable();
       const code =
         (error.refusal?.code === 'provider_not_configured'
           ? error.refusal.code

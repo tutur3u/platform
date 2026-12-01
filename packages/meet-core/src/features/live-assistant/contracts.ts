@@ -1,7 +1,8 @@
 import { meetRealtimeTokenPayloadSchema } from '@tuturuuu/realtime/meet';
+import { MEET_GEMINI_LIVE_MODEL } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { z } from 'zod';
 
-export const MEET_LIVE_MODEL = 'gemini-3.1-flash-live-preview';
+export const MEET_LIVE_MODEL = MEET_GEMINI_LIVE_MODEL;
 export const liveVoiceSchema = z.enum([
   'Aoede',
   'Kore',

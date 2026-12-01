@@ -1,15 +1,17 @@
 import type { AiCredential } from '@tuturuuu/ai/routing';
 import { meetAiCredentialMetadata } from '../../live-assistant/server/meet-ai-credential-metadata';
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
+import {
+  beginMeetAiRun,
+  settleMeetAiRun,
+} from '../../live-assistant/server/meet-workspace-key-metering';
 import 'server-only';
 import type { AssistantTiming } from './assistant-timing';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import {
-  beginAiStudioRun,
   calculateAiStudioUsageCost,
   recordAiStudioRunStep,
-  settleAiStudioRun,
   type SettleAiStudioRunInput,
 } from '@tuturuuu/ai/studio/metering';
 import { Effect } from '@tuturuuu/utils/effect';
@@ -138,6 +140,7 @@ export async function billMeetChat(
     base.billedCredits + search.billedCredits <= input.remainingCredits;
   const reservedCredits =
     base.billedCredits + (allowSearch ? (search?.billedCredits ?? 0) : 0);
+  const workspaceKey = input.credential?.billing === 'byok';
   const metadata = {
     ...meetAiCredentialMetadata(input.credential),
     app: MEETING_APP,
@@ -152,7 +155,7 @@ export async function billMeetChat(
         }
       : {}),
   };
-  const run = await beginAiStudioRun({
+  const run = await beginMeetAiRun({
     actorId: input.userId,
     workspaceId: input.workspaceId,
     modelId: input.model.id,
@@ -267,11 +270,13 @@ export async function billMeetChat(
                 .then(() => price(usage, billable.searchCount))
                 .catch(() => undefined)
             : undefined));
-    const actualCredits = measured
-      ? Math.min(measured.billedCredits, held)
-      : mayHaveIncurredCost
-        ? held
-        : 0;
+    const actualCredits = workspaceKey
+      ? 0
+      : measured
+        ? Math.min(measured.billedCredits, held)
+        : mayHaveIncurredCost
+          ? held
+          : 0;
     settlement = {
       runId: run.runId,
       status: success ? 'succeeded' : 'failed',
@@ -341,7 +346,7 @@ export async function billMeetChat(
     } else {
       await Effect.runPromise(
         Effect.retry(
-          Effect.tryPromise(() => settleAiStudioRun(settlement)),
+          Effect.tryPromise(() => settleMeetAiRun(settlement, workspaceKey)),
           { times: 2 }
         )
       ).catch(async () => {

@@ -119,6 +119,7 @@ export function createBrokeredFetch(
     wsId: string;
     group: string;
     feature: AiFeatureKey;
+    userId?: string;
   },
   onKeyChanged?: () => void
 ): typeof fetch {
@@ -128,6 +129,8 @@ export function createBrokeredFetch(
       ...(init?.body instanceof ReadableStream ? { duplex: 'half' } : {}),
     } as RequestInit);
     const headers = new Headers(request.headers);
+    headers.delete(AI_BROKER_HEADERS.actor);
+    if (route.userId) headers.set(AI_BROKER_HEADERS.actor, route.userId);
     headers.set(AI_BROKER_HEADERS.provider, route.provider);
     headers.set(AI_BROKER_HEADERS.source, route.source);
     headers.set(AI_BROKER_HEADERS.keyRef, route.keyRef);
@@ -252,12 +255,6 @@ export async function resolveAiCredential(
       ? platform.keyRef
       : undefined;
   const unmanaged = platform?.state === 'unmanaged';
-  if (!platformKeyRef && !unmanaged) {
-    return brokerPolicy !== 'legacy-env'
-      ? unconfigured()
-      : refusal(provider, 'provider_unavailable', 'retry');
-  }
-
   const brokered = (
     source: 'workspace' | 'platform',
     keyRef: string
@@ -270,7 +267,15 @@ export async function resolveAiCredential(
       apiKey: BROKERED_API_KEY,
       fetch: createBrokeredFetch(
         broker,
-        { feature, group, keyRef, provider, source, wsId: payerWsId },
+        {
+          feature,
+          group,
+          keyRef,
+          provider,
+          source,
+          wsId: payerWsId,
+          userId: request.userId,
+        },
         () => cache.delete(cacheKey(payerWsId, provider, group, workspaceKeys))
       ),
     },
@@ -285,6 +290,11 @@ export async function resolveAiCredential(
     : undefined;
   if (workspaceFailure && !workspace?.allowPlatformFallback)
     return workspaceFailure;
+  if (!platformKeyRef && !unmanaged) {
+    return brokerPolicy !== 'legacy-env'
+      ? unconfigured()
+      : refusal(provider, 'provider_unavailable', 'retry');
+  }
 
   const credential = platformKeyRef
     ? brokered('platform', platformKeyRef)

@@ -35,6 +35,7 @@ import {
 } from './platform';
 import {
   admitWorkspaceKeyProbe,
+  admitWorkspaceKeyUse,
   markWorkspaceKeyInvalid,
   readWorkspaceKeyMeta,
   WorkspaceKeyChanged,
@@ -70,6 +71,25 @@ function allowed(caller: CallerId, group: AiKeyFeatureGroup) {
   return BROKER_GROUPS[caller].includes(group);
 }
 
+async function workspaceMetadata(
+  db: Db,
+  caller: CallerId,
+  input: AiProviderResolveInput
+) {
+  try {
+    if (
+      caller === 'meet' &&
+      (await db.rpc('meet_workspace_key_capability', {})) !== 'meet-key-v1'
+    )
+      return null;
+    return await readWorkspaceKeyMeta(db, input.wsId, input.provider);
+  } catch (error) {
+    if (error instanceof DbError && error.code === 'db_schema_missing')
+      return null;
+    throw error;
+  }
+}
+
 export async function resolveAiProvider(
   deps: BrokerDeps,
   caller: CallerId,
@@ -90,16 +110,7 @@ export async function resolveAiProvider(
   try {
     const [meta, platform] = await Promise.all([
       input.workspaceKeys === true && byokEnabled(deps.env)
-        ? readWorkspaceKeyMeta(deps.db, input.wsId, input.provider).catch(
-            (error: unknown) => {
-              if (
-                error instanceof DbError &&
-                error.code === 'db_schema_missing'
-              )
-                return null;
-              throw error;
-            }
-          )
+        ? workspaceMetadata(deps.db, caller, input)
         : Promise.resolve(null),
       resolvePlatform(deps.env, input.provider),
     ]);
@@ -179,11 +190,33 @@ export async function brokerFetch(
       return passThrough(response);
     }
     if (source === 'workspace' && byokEnabled(deps.env) && UUID.test(wsId)) {
+      const feature = header(AI_BROKER_HEADERS.feature);
+      const actor = header(AI_BROKER_HEADERS.actor);
+      if (
+        !/^[a-z][a-z_]{0,63}$/u.test(feature) ||
+        (actor && !UUID.test(actor))
+      ) {
+        return brokerRefusal('invalid_request', 400);
+      }
       let refused = false;
       const response = await withWorkspaceKey(
         deps,
         { group, keyRef, provider, wsId },
         async (apiKey) => {
+          const admitted = await admitWorkspaceKeyUse(deps.db, {
+            group,
+            keyRef,
+            provider,
+            wsId,
+            feature,
+            actorId: actor || null,
+          });
+          if (admitted === 'key_changed') throw new WorkspaceKeyChanged();
+          if (admitted === 'rate_limited') {
+            return brokerRefusal('provider_unavailable', 429);
+          }
+          if (admitted !== 'admitted')
+            throw new Error('workspace_key_use_unavailable');
           const answer = await send(apiKey);
           refused = await keyRefused(answer.status, async () => {
             const admitted = await admitWorkspaceKeyProbe(deps.db, {
@@ -209,6 +242,7 @@ export async function brokerFetch(
           wsId,
         }).catch(() => console.error('ai_provider_mark_invalid_failed'));
       }
+      if (!dispatched) return response;
       return passThrough(response);
     }
     return brokerRefusal('invalid_request', 400);
@@ -225,6 +259,9 @@ export async function brokerFetch(
     }
     if (error instanceof PlatformCredentialUnavailable) {
       return brokerRefusal('provider_unavailable', 503, 'not_sent');
+    }
+    if (error instanceof DbError && error.code === 'db_schema_missing') {
+      return brokerRefusal('provider_unavailable', 503);
     }
     if (request.signal.aborted) throw error;
     console.error('ai_provider_dispatch_failed', { dispatch: 'not_sent' });

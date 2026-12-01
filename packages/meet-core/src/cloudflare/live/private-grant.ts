@@ -22,6 +22,7 @@ import { liveRoomCommand } from './room';
 import type { SavedSession } from './session-state';
 import { liveAuthUser, liveDatabase, type LiveEnvironment } from './storage';
 import { liveWorkspaceAllowed } from './workspace-gate';
+import { requireLiveWorkspaceKey, WORKSPACE_KEY_STOP } from './workspace-key';
 
 const confirmations = new MiraTtlCache<number | null>();
 
@@ -48,7 +49,7 @@ export async function readLiveMiraConfirmedAt(
 
 export async function requireCurrentPrivateGrant(
   env: LiveEnvironment,
-  saved: Pick<SavedSession, 'claims' | 'identity'>
+  saved: Pick<SavedSession, 'claims' | 'identity' | 'workspaceKey'>
 ) {
   const result = await liveRoomCommand<{
     choice?: {
@@ -85,6 +86,16 @@ export async function requireCurrentPrivateGrant(
   const workspaceId = saved.identity.workspaceId ?? '';
   if ((await readLiveWorkspaceAcceptance(env, workspaceId)) !== 'accepted')
     throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
+  if (saved.workspaceKey) {
+    if (Date.now() >= saved.workspaceKey.expiresAt)
+      throw new Error(WORKSPACE_KEY_STOP);
+    await requireLiveWorkspaceKey(
+      env,
+      saved.claims.meetingId,
+      workspaceId,
+      saved.workspaceKey.keyRef
+    );
+  }
 }
 
 const authUser = z.object({

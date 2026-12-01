@@ -122,7 +122,11 @@ export function createDb(
       if (response.ok) return (await response.json()) as T;
       // The provider lookup must tolerate app code preceding its migration.
       // Only the schema error class escapes the bounded RPC response reader.
-      if (name === 'get_workspace_ai_provider_key') {
+      if (
+        name === 'get_workspace_ai_provider_key' ||
+        name === 'meet_workspace_key_capability' ||
+        name === 'admit_workspace_ai_provider_key_use'
+      ) {
         if (await missingWorkspaceProviderSchema(response))
           throw new DbError('db_schema_missing', name, response.status);
       } else await response.body?.cancel();

@@ -3,16 +3,17 @@ import {
   reconcileMeetChatRun,
   type MeetChatLedgerOutcome,
 } from './meet-chat-ledger';
-import {
-  settleAiStudioRun,
-  type SettleAiStudioRunInput,
-} from '@tuturuuu/ai/studio/metering';
+import type { SettleAiStudioRunInput } from '@tuturuuu/ai/studio/metering';
 import {
   type PersonalChatFinalization,
   personalChatFinalizationSchema,
 } from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
+import {
+  isMeetWorkspaceKeyRun,
+  settleMeetAiRun,
+} from '../../live-assistant/server/meet-workspace-key-metering';
 import { stageMeetChatBilling } from './room-chat-billing-receipt';
 
 const failureSettlementSchema = z.object({
@@ -123,12 +124,15 @@ export async function isPrivateChatLedgerTerminal(input: {
     metadata.data.meet_failed_settlement.actualCredits > data.reserved_credits
   )
     return false;
-  await settleAiStudioRun({
-    runId: data.id,
-    status: 'failed',
-    errorClass: 'provider_failed',
-    ...metadata.data.meet_failed_settlement,
-  });
+  await settleMeetAiRun(
+    {
+      runId: data.id,
+      status: 'failed',
+      errorClass: 'provider_failed',
+      ...metadata.data.meet_failed_settlement,
+    },
+    isMeetWorkspaceKeyRun(data.metadata)
+  );
   return true;
 }
 
@@ -149,7 +153,7 @@ export async function confirmPrivateChatCharge(input: {
   const db = (await createAdminClient({ noCookie: true })).schema('private');
   const scoped = db
     .from('ai_studio_runs')
-    .select('status, billed_credits')
+    .select('status, billed_credits, metadata')
     .eq('actor_id', input.userId)
     .eq('feature', 'chat');
 
@@ -163,7 +167,11 @@ export async function confirmPrivateChatCharge(input: {
     if (error || !data?.length) return 'pending';
     if (
       data.some(
-        (run) => terminalRun(run.status) && Number(run.billed_credits) > 0
+        (run) =>
+          terminalRun(run.status) &&
+          (Number(run.billed_credits) > 0 ||
+            (run.status === 'succeeded' &&
+              isMeetWorkspaceKeyRun(run.metadata ?? null)))
       )
     )
       return 'charged';
@@ -179,6 +187,11 @@ export async function confirmPrivateChatCharge(input: {
     input.runId ? query.eq('id', input.runId) : query
   ).maybeSingle();
   if (error || !data || !terminalRun(data.status)) return 'pending';
+  if (
+    data.status === 'succeeded' &&
+    isMeetWorkspaceKeyRun(data.metadata ?? null)
+  )
+    return 'charged';
   if (data.billed_credits === 0) return 'uncharged';
   return Number(data.billed_credits) > 0 ? 'charged' : 'pending';
 }

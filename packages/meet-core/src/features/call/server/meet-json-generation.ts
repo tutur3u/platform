@@ -44,6 +44,7 @@ export async function generateMeetJson(
       requestId: input.requestId ?? crypto.randomUUID(),
       environmentKey: input.environmentKey,
       revalidatePayer: payer.revalidate,
+      workspaceKey: payer.sourceKind === 'workspace_key',
     },
     ({ model, credential, requestId }) =>
       runMeetChatAttempt(
