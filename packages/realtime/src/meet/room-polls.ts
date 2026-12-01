@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { takeActorRateLimitWindow } from './actor-rate-limit';
 import type { MeetRealtimeServerMessage } from './messages';
 import { isMeetRoomAdmin } from './room-admins';
+import { isCurrentMiraRoomOn } from './room-mira-choices';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { spreadsheetCsvCell } from './csv-cell';
 import { isGuestRemovalBlocked } from './room-removed-guests';
@@ -602,7 +603,10 @@ export function applyRoomPolls(
         poll,
         command,
         now,
-        MAX_POLL_BYTES - used
+        MAX_POLL_BYTES - used,
+        // The same per-author fence as room chat: only answers from accounts
+        // whose current room Mira choice is on are analyzed.
+        (userId) => isCurrentMiraRoomOn(snapshot, token.meetingId, userId)
       );
       if ('error' in result) return fail(result.error, result.status);
       if (!result.poll)

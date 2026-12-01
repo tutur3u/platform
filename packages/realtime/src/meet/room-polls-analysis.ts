@@ -87,10 +87,21 @@ type AnswerResponse = {
 export const isAnswerPollType = (type: string) =>
   type === 'short_answer' || type === 'long_answer';
 
-/** Free-text answers in submission order, keyed by their response ID. */
-export function pollAnswerEntries(responses: readonly AnswerResponse[]) {
-  return responses.flatMap(({ id, response }) =>
-    id && isAnswerPollType(response.type) && response.text
+/**
+ * Free-text answers in submission order, keyed by their response ID. With
+ * `canRead`, only answers whose author Mira may read are kept, so an answer
+ * from a guest or member whose room Mira choice is off never reaches the
+ * provider, is never counted, and can never be highlighted or revealed.
+ */
+export function pollAnswerEntries(
+  responses: readonly AnswerResponse[],
+  canRead?: (userId: string) => boolean
+) {
+  return responses.flatMap(({ id, userId, response }) =>
+    id &&
+    isAnswerPollType(response.type) &&
+    response.text &&
+    (!canRead || canRead(userId))
       ? [{ id, text: response.text }]
       : []
   );
@@ -223,11 +234,12 @@ export function applyPollAnalysis(
   poll: RoomPoll,
   command: AnalysisCommand,
   now: number,
-  storageLeft: number
+  storageLeft: number,
+  canRead: (userId: string) => boolean
 ): AnalysisResult {
   if (!isAnswerPollType(poll.type))
     return { error: 'Poll has no answers to analyze', status: 409 };
-  const answers = pollAnswerEntries(poll.responses);
+  const answers = pollAnswerEntries(poll.responses, canRead);
   const known = new Set(answers.map(({ id }) => id));
   switch (command.action) {
     case 'poll.analysis.input': {

@@ -4870,7 +4870,7 @@
         "placeholder_short_answer": "Viết câu trả lời ngắn",
         "placeholder_long_answer": "Giải thích câu trả lời bằng lời của bạn",
         "chars_left": "Còn {count} ký tự",
-        "analysis_notice": "Mira, một dịch vụ AI, đọc mọi câu trả lời để hỗ trợ người chủ trì; tên được ẩn trừ khi người chủ trì cho hiện.",
+        "analysis_notice": "Mira, một dịch vụ AI, chỉ đọc câu trả lời của bạn cho người chủ trì khi bạn đang bật Mira; tên được ẩn trừ khi người chủ trì cho hiện.",
         "analysis_title": "Phân tích của Mira",
         "analysis_refresh": "Phân tích ngay",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",

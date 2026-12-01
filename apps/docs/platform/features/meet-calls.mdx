@@ -1719,10 +1719,16 @@ Decision (1 December 2026). Status: on for every eligible meeting.
 A host asks a free-text question as a **Short answer** (up to 280
 characters) or **Long answer** (up to 2,000 characters), with an optional
 model answer that participants see only after the question closes. The
-answer box tells participants that Mira reads every answer for the host and
-that names stay hidden unless the host reveals one.
+answer box tells participants that Mira reads their answer for the host only
+while their room Mira choice is on, and that names stay hidden unless the
+host reveals one.
 
-Mira analyzes all answers across the room: groups of answers with counts and
+Mira analyzes the answers across the room from every account whose current
+room Mira choice is on, the same per-author fence as room chat. Answers from
+guests or members who are off, or who have a pending opt-out, are never sent
+to the provider, counted, highlighted or revealed (regression coverage:
+`packages/realtime/src/meet/room-polls-analysis.test.ts`). The analysis
+gives: groups of answers with counts and
 a correct, partly correct, incorrect or other verdict, trends,
 misconceptions, strengths and gaps, up to three outstanding answers, next
 directions for the teacher, and a small sketch of the key idea. The report

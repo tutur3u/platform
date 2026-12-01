@@ -9,6 +9,7 @@ import {
   projectPollsForUser,
   type RoomPoll,
 } from './room-polls';
+import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import type { RoomServiceState } from './room-service';
 
 const base = {
@@ -72,9 +73,29 @@ const analysis = (ids: string[]): PollAnalysis => ({
   illustration: null,
 });
 
-function room(): RoomServiceState {
+/** Room Mira accepted, with each listed account's current choice on. */
+const miraOn = (ids: readonly string[]) => ({
+  acceptance: { noticeVersion: MIRA_ROOM_NOTICE_VERSION, revision: 1 },
+  choices: Object.fromEntries(
+    ids.map((id) => [
+      id,
+      {
+        choice: 'on',
+        version: MIRA_ROOM_NOTICE_VERSION,
+        acceptanceRevision: 1,
+        meetingId: base.meetingId,
+        accountId: id,
+        recordedAt: 1,
+        revision: 1,
+      },
+    ])
+  ),
+});
+
+function room(onIds: readonly string[] = voterIds): RoomServiceState {
   return {
     ...createMeetRoomSnapshot(),
+    miraRoom: miraOn(onIds),
     polls: [quiz],
     approved: Object.fromEntries(
       voterIds.map((id) => [
@@ -85,8 +106,8 @@ function room(): RoomServiceState {
   } as RoomServiceState;
 }
 
-function answered() {
-  let state = room();
+function answered(onIds?: readonly string[]) {
+  let state = room(onIds);
   voters.forEach((voter, index) => {
     state = applyRoomPolls(state, voter, {
       action: 'poll.vote',
@@ -106,6 +127,26 @@ describe('free-text answer analysis', () => {
     expect(projectPollsForUser(state.polls!, hostId, true)[0]).toMatchObject({
       modelAnswer: quiz.modelAnswer,
     });
+  });
+
+  it('sends only answers from accounts whose room Mira choice is on', () => {
+    const input = (state: RoomServiceState) =>
+      applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+        .body as { answers?: { text: string }[]; current?: true };
+    expect(
+      input(answered([voterIds[0]!])).answers?.map(({ text }) => text)
+    ).toEqual(['Answer 0']);
+    // Nobody on: nothing is sent and no model call is made.
+    expect(input(answered([]))).toEqual({ current: true });
+    // A pending opt-out stops the send before it is effective.
+    const pending = answered();
+    pending.miraRoom = {
+      ...pending.miraRoom!,
+      pending: { [voterIds[1]!]: {} },
+    } as RoomServiceState['miraRoom'];
+    expect(input(pending).answers?.map(({ text }) => text)).toEqual([
+      'Answer 0',
+    ]);
   });
 
   it('gives each answer an ID and hands managers the bounded input', () => {
