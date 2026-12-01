@@ -210,7 +210,11 @@ it('uses the latest playback volume when startup finishes', async () => {
   vi.stubGlobal('navigator', {
     mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) },
   });
-  let finish!: (value: { sessionId: string; token: string }) => void;
+  let finish!: (value: {
+    sessionId: string;
+    token: string;
+    ownerId: string;
+  }) => void;
   calls.control.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
