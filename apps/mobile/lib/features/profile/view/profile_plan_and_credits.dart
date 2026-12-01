@@ -25,11 +25,14 @@ class ProfilePlanAndCredits extends StatefulWidget {
   const ProfilePlanAndCredits({
     required this.replayToken,
     this.cacheUserId,
+    this.repository,
     super.key,
   });
 
   final int replayToken;
   final String? Function()? cacheUserId;
+  @visibleForTesting
+  final AssistantRepository? repository;
 
   @override
   State<ProfilePlanAndCredits> createState() => ProfilePlanAndCreditsState();
@@ -38,7 +41,8 @@ class ProfilePlanAndCredits extends StatefulWidget {
 class ProfilePlanAndCreditsState extends State<ProfilePlanAndCredits> {
   ({String userId, String wsId})? _scope;
   Future<AssistantCredits>? _credits;
-  late final AssistantRepository _repository = AssistantRepository();
+  late final AssistantRepository _repository =
+      widget.repository ?? AssistantRepository();
 
   @override
   void didChangeDependencies() {
@@ -63,7 +67,12 @@ class ProfilePlanAndCreditsState extends State<ProfilePlanAndCredits> {
   @override
   void didUpdateWidget(covariant ProfilePlanAndCredits oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.replayToken != oldWidget.replayToken) unawaited(refresh());
+    if (widget.replayToken != oldWidget.replayToken) {
+      final scope = _scope;
+      if (scope != null) {
+        _credits = _load(scope.userId, scope.wsId);
+      }
+    }
   }
 
   Future<AssistantCredits> _load(String userId, String wsId) =>
@@ -76,7 +85,9 @@ class ProfilePlanAndCreditsState extends State<ProfilePlanAndCredits> {
     final scope = _scope;
     if (scope == null) return;
     final request = _load(scope.userId, scope.wsId);
-    setState(() => _credits = request);
+    setState(() {
+      _credits = request;
+    });
     try {
       await request;
     } on Object {
