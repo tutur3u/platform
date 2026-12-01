@@ -140,4 +140,34 @@ module.exports = [
     reason:
       'The empty search_path retains implicit pg_catalog lookup. All referenced credential relations and row types are explicitly qualified in private, leaving no user-controlled relation lookup.',
   },
+  {
+    path: 'apps/database/supabase/migrations/20261201172800_ai_provider_credential_login_roles.sql',
+    line: 74,
+    rule: 'rollback-safety',
+    fileDigest:
+      '29d1c80faac63a5ebca76c1e614fe38db540d32046339db8b32966f6313faf24',
+    digest: '9673e3b4042bcb4d2cf2423ecbc82457ddaef631406452d04715d8e136d4d000',
+    reason:
+      'Static 1-to-1 inheritance grant from ai_provider_credentials_admin to passwordless LOGIN role tuturuuu_ai_provider_admin_login with ADMIN FALSE and SET FALSE.',
+  },
+  {
+    path: 'apps/database/supabase/migrations/20261201172800_ai_provider_credential_login_roles.sql',
+    line: 76,
+    rule: 'rollback-safety',
+    fileDigest:
+      '29d1c80faac63a5ebca76c1e614fe38db540d32046339db8b32966f6313faf24',
+    digest: '7f7703d4ee7a3f9b7c5b19b0f75a6e4b1a3139b80b6865c4fd32d9873431cdd3',
+    reason:
+      'Static 1-to-1 inheritance grant from ai_provider_credentials_verify to passwordless LOGIN role tuturuuu_ai_provider_verify_login with ADMIN FALSE and SET FALSE.',
+  },
+  {
+    path: 'apps/database/supabase/migrations/20261201172800_ai_provider_credential_login_roles.sql',
+    line: 78,
+    rule: 'rollback-safety',
+    fileDigest:
+      '29d1c80faac63a5ebca76c1e614fe38db540d32046339db8b32966f6313faf24',
+    digest: 'af81e416caa5da5c3718deccc8685a89ff4573091a5b9b7e7b41fb99cc589751',
+    reason:
+      'Static 1-to-1 inheritance grant from ai_provider_credentials_runtime to passwordless LOGIN role tuturuuu_ai_provider_runtime_login with ADMIN FALSE and SET FALSE.',
+  },
 ];

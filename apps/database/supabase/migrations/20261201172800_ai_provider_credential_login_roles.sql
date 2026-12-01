@@ -10,14 +10,11 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
--- tuturuuu: reviewed(dynamic-sql-review): static DDL creating three fixed passwordless LOGIN roles with explicit PG16 group membership and catalog assertions; no EXECUTE.
-do $login_roles$
+-- tuturuuu: reviewed(dynamic-sql-review): static DDL checking prerequisite NOLOGIN group roles and idempotently creating three fixed passwordless LOGIN roles; no EXECUTE, no GRANT/REVOKE.
+do $login_roles_create$
 declare
   entry record;
-  v_member_count integer;
-  v_valid_member_count integer;
 begin
-  -- Verify prerequisite NOLOGIN group roles remain intact and restricted.
   for entry in select * from (values
     ('ai_provider_credentials_admin'),
     ('ai_provider_credentials_verify'),
@@ -40,7 +37,6 @@ begin
     end if;
   end loop;
 
-  -- Create passwordless LOGIN roles with restrictive PG16 capabilities.
   if not exists (
     select 1 from pg_catalog.pg_roles
     where rolname = 'tuturuuu_ai_provider_admin_login'
@@ -64,35 +60,42 @@ begin
     create role tuturuuu_ai_provider_runtime_login
       login inherit nocreatedb nocreaterole nobypassrls noreplication;
   end if;
+end
+$login_roles_create$;
 
-  -- Pin search_path on each login role so unqualified names resolve only to
-  -- pg_catalog or pg_temp.
-  alter role tuturuuu_ai_provider_admin_login set search_path = pg_catalog, pg_temp;
-  alter role tuturuuu_ai_provider_verify_login set search_path = pg_catalog, pg_temp;
-  alter role tuturuuu_ai_provider_runtime_login set search_path = pg_catalog, pg_temp;
+-- Pin search_path on each login role so unqualified names resolve only to
+-- pg_catalog or pg_temp.
+alter role tuturuuu_ai_provider_admin_login set search_path = pg_catalog, pg_temp;
+alter role tuturuuu_ai_provider_verify_login set search_path = pg_catalog, pg_temp;
+alter role tuturuuu_ai_provider_runtime_login set search_path = pg_catalog, pg_temp;
 
-  -- Grant exact 1-to-1 group membership with INHERIT enabled and both ADMIN
-  -- and SET disabled.
-  grant ai_provider_credentials_admin to tuturuuu_ai_provider_admin_login
-    with admin false, inherit true, set false;
-  grant ai_provider_credentials_verify to tuturuuu_ai_provider_verify_login
-    with admin false, inherit true, set false;
-  grant ai_provider_credentials_runtime to tuturuuu_ai_provider_runtime_login
-    with admin false, inherit true, set false;
+-- Grant exact 1-to-1 group membership with INHERIT enabled and both ADMIN
+-- and SET disabled (static top-level DDL, no dynamic SQL).
+grant ai_provider_credentials_admin to tuturuuu_ai_provider_admin_login
+  with admin false, inherit true, set false;
+grant ai_provider_credentials_verify to tuturuuu_ai_provider_verify_login
+  with admin false, inherit true, set false;
+grant ai_provider_credentials_runtime to tuturuuu_ai_provider_runtime_login
+  with admin false, inherit true, set false;
 
-  -- Defense in depth: revoke any direct privileges on credential tables.
-  revoke all on table
-    private.provider_credentials,
-    private.provider_credential_payloads,
-    private.provider_credential_defaults,
-    private.provider_credential_events
-  from
-    tuturuuu_ai_provider_admin_login,
-    tuturuuu_ai_provider_verify_login,
-    tuturuuu_ai_provider_runtime_login;
+-- Defense in depth: revoke any direct privileges on credential tables.
+revoke all on table
+  private.provider_credentials,
+  private.provider_credential_payloads,
+  private.provider_credential_defaults,
+  private.provider_credential_events
+from
+  tuturuuu_ai_provider_admin_login,
+  tuturuuu_ai_provider_verify_login,
+  tuturuuu_ai_provider_runtime_login;
 
-  -- Verify capabilities, exact single membership, and absence of direct
-  -- private table privileges.
+-- tuturuuu: reviewed(dynamic-sql-review): read-only catalog verification of login role capabilities, 1-to-1 membership, SET absence, and zero private table privileges; no EXECUTE, no GRANT/REVOKE.
+do $login_roles_verify$
+declare
+  entry record;
+  v_member_count integer;
+  v_valid_member_count integer;
+begin
   for entry in select * from (values
     ('tuturuuu_ai_provider_admin_login', 'ai_provider_credentials_admin'),
     ('tuturuuu_ai_provider_verify_login', 'ai_provider_credentials_verify'),
@@ -156,9 +159,9 @@ begin
     end if;
   end loop;
 end
-$login_roles$;
+$login_roles_verify$;
 
--- tuturuuu: reviewed(dynamic-sql-review): read-only effective EXECUTE matrix verification across the three fixed login roles; static SQL, no EXECUTE.
+-- tuturuuu: reviewed(dynamic-sql-review): read-only effective EXECUTE matrix verification across the three fixed login roles; static SQL, no EXECUTE, no GRANT/REVOKE.
 do $login_rpc_matrix$
 declare
   entry record;
