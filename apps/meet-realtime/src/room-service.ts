@@ -24,7 +24,10 @@ import {
   guardMeetTranscriptAllow,
 } from '../../../packages/realtime/src/meet/room-mira-consent';
 import { applyMiraAttendee } from '../../../packages/realtime/src/meet/room-mira-attendee';
-import { applyRoomMiraVoice } from '../../../packages/realtime/src/meet/room-mira-voice';
+import {
+  applyRoomMiraVoice,
+  isMeetRoomVoiceEnabled,
+} from '../../../packages/realtime/src/meet/room-mira-voice';
 import {
   passesMeetAiOperatorControls,
   type MeetAiGateEnv,
@@ -208,7 +211,7 @@ function roomCommands(
     state,
     token,
     input,
-    formsEnv.MEET_ROOM_VOICE_ENABLED === 'true' &&
+    isMeetRoomVoiceEnabled(formsEnv.MEET_ROOM_VOICE_ENABLED) &&
       passesMeetAiOperatorControls(token.wsId, formsEnv),
     formsEnv.connectedUsers ?? new Set()
   );

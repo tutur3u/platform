@@ -39,6 +39,7 @@ export const EDGES = Object.freeze(
   [
     ['app', 'ASSETS', 'assets', 'app:client'],
     ['app', 'MEET_LIVE', 'sqlite', 'app:MeetLiveDurableObject'],
+    ['app', 'MEET_ROOM_VOICE', 'sqlite', 'app:MeetRoomVoiceDurableObject'],
     ['app', 'WORKER_SELF_REFERENCE', 'service', 'app:default'],
     ['app', 'NEXT_INC_CACHE_R2_BUCKET', 'local-r2', 'scratch'],
     ['app', 'IMAGES', 'local-images', 'scratch'],

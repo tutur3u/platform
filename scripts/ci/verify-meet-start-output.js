@@ -59,15 +59,26 @@ const identity = {
     { binding: 'NEXT_INC_CACHE_R2_BUCKET', bucket_name: 'tuturuuu-meet-cache' },
   ],
   images: { binding: 'IMAGES' },
-  observability: { enabled: true, head_sampling_rate: 0.05 },
+  observability: {
+    enabled: true,
+    head_sampling_rate: 0.05,
+    logs: { enabled: true, invocation_logs: false },
+  },
   workers_dev: false,
   preview_urls: false,
   routes: [{ pattern: 'meet.tuturuuu.com', custom_domain: true }],
   durable_objects: {
-    bindings: [{ name: 'MEET_LIVE', class_name: 'MeetLiveDurableObject' }],
+    bindings: [
+      { name: 'MEET_LIVE', class_name: 'MeetLiveDurableObject' },
+      { name: 'MEET_ROOM_VOICE', class_name: 'MeetRoomVoiceDurableObject' },
+    ],
   },
   migrations: [
     { tag: 'meet-live-v1', new_sqlite_classes: ['MeetLiveDurableObject'] },
+    {
+      tag: 'meet-room-voice-v1',
+      new_sqlite_classes: ['MeetRoomVoiceDurableObject'],
+    },
   ],
   vars: {
     NEXT_PUBLIC_APP_URL: 'https://meet.tuturuuu.com',
@@ -85,6 +96,7 @@ const identity = {
     MEET_SAME_ROOM_AUDIO_STAFF_ONLY: 'true',
     MEET_EVENT_ROOMS_ENABLED: 'false',
     MEET_MIRA_ATTENDEE_ENABLED: 'false',
+    MEET_ROOM_VOICE_ENABLED: process.env.MEET_ROOM_VOICE_ENABLED ?? 'true',
     NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
     NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
     ABUSE_GUARD_FAMILIES: 'proxy,meet',

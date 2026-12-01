@@ -10,7 +10,11 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     const script = `import config from './apps/meet/void.config.ts';
       const { identity, secretNames } = require('./scripts/ci/verify-meet-start-output.js');
       console.log(JSON.stringify({ config: config.cloudflare, identity, secretNames }));`;
-    const { config, identity, secretNames } = JSON.parse(
+    const {
+      config,
+      identity: expected,
+      secretNames: secrets,
+    } = JSON.parse(
       execFileSync('bun', ['--eval', script], {
         cwd: join(__dirname, '../..'),
         env: {
@@ -18,6 +22,7 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
           AI_BYOK_ENABLED: '',
           MEET_DEPLOYMENT_PROFILE: '',
           MEET_PRODUCTION,
+          MEET_ROOM_VOICE_ENABLED: 'true',
         },
         encoding: 'utf8',
       })
@@ -26,18 +31,24 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     assert.equal(config.vars.MEET_EDUCATION_ENABLED, 'true');
     assert.equal(config.vars.MEET_AI_DISABLED, 'false');
     assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
-    checkPolicy(config, identity, secretNames, true);
+    assert.equal(config.vars.MEET_ROOM_VOICE_ENABLED, 'true');
+    checkPolicy(config, expected, secrets, true);
+    config.observability.logs.invocation_logs = true;
+    assert.throws(() => checkPolicy(config, expected, secrets, true), {
+      message: 'meet_normalization:inputrelation:observability',
+    });
+    config.observability.logs.invocation_logs = false;
     assert.deepEqual(
       config.services.map(({ binding }) => binding),
       ['WORKER_SELF_REFERENCE', 'ABUSE_GUARD']
     );
     config.services[1].entrypoint = 'UnexpectedEntrypoint';
-    assert.throws(() => checkPolicy(config, identity, secretNames, true), {
+    assert.throws(() => checkPolicy(config, expected, secrets, true), {
       message: 'meet_normalization:inputrelation:services',
     });
     config.services[1].entrypoint = 'AbuseGuardEntrypoint';
     config.vars.UNAPPROVED = 'true';
-    assert.throws(() => checkPolicy(config, identity, secretNames, true), {
+    assert.throws(() => checkPolicy(config, expected, secrets, true), {
       message: 'meet_normalization:inputrelation:vars',
     });
   });
@@ -47,21 +58,28 @@ test('the opt-in Meet binding and verifier agree on the broker entrypoint', () =
   const script = `import config from './apps/meet/void.config.ts';
     const { checkPolicy } = require('./scripts/ci/meet-emitted-defaults.mjs');
     const { identity, secretNames } = require('./scripts/ci/verify-meet-start-output.js');
+    const { appBindings } = require('./scripts/ci/meet-native-profile.mjs');
+    const { createAbuseGuardStub } = require('./scripts/ci/meet-native-abuse-guard-stub.mjs');
     checkPolicy(config.cloudflare, identity, secretNames, true);
-    console.log(JSON.stringify(config.cloudflare.services));`;
-  const services = JSON.parse(
+    const bindings = appBindings('0'.repeat(72), createAbuseGuardStub().binding);
+    const reply = await bindings.AI_PROVIDER_BROKER.fetcher();
+    console.log(JSON.stringify({ config: config.cloudflare, brokerStatus: reply.status }));`;
+  const { config, brokerStatus } = JSON.parse(
     execFileSync('bun', ['--eval', script], {
       cwd: join(__dirname, '../..'),
       env: {
         ...process.env,
         AI_BYOK_ENABLED: 'true',
         MEET_DEPLOYMENT_PROFILE: '',
+        MEET_ROOM_VOICE_ENABLED: 'false',
       },
       encoding: 'utf8',
     })
   );
+  assert.equal(brokerStatus, 503);
+  assert.equal(config.vars.MEET_ROOM_VOICE_ENABLED, 'false');
   assert.deepEqual(
-    services.find(({ binding }) => binding === 'AI_PROVIDER_BROKER'),
+    config.services.find(({ binding }) => binding === 'AI_PROVIDER_BROKER'),
     {
       binding: 'AI_PROVIDER_BROKER',
       service: 'tuturuuu-workspace-secrets',

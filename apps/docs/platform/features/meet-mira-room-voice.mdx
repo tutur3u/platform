@@ -34,9 +34,9 @@ most three times. A restarted instance closes its previous session.
 Room voice bills the selected payer. A workspace key is used only for the
 workspace that hosts the meeting. Platform credit sessions reserve and
 settle usage through the meeting Live ledger. Workspace key sessions are
-audited by the key broker. Room voice requires matching
-`MEET_ROOM_VOICE_ENABLED` flags on the Meet and Meet Realtime Workers and
-the existing Meet AI operator controls.
+audited by the key broker. Room voice is enabled for eligible workspaces.
+Either Worker can stop new voice work with `MEET_ROOM_VOICE_ENABLED=false`.
+The existing Meet AI operator controls also apply.
 
 ## Private Live and room voice
 

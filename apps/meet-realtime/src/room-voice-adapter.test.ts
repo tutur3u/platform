@@ -10,7 +10,6 @@ const env = {
   MEET_REALTIME_TOKEN_SECRET: 'test-room-secret',
   MEET_AI_DISABLED: 'false',
   MEET_AI_PROTECTED_WORKSPACE_IDS: '42529372-c669-4833-bb32-2cab1f4ffd83',
-  MEET_ROOM_VOICE_ENABLED: 'true',
 };
 const token = meetRealtimeTokenPayloadSchema.parse({
   exp: 2_000_000_000,
@@ -24,7 +23,7 @@ const token = meetRealtimeTokenPayloadSchema.parse({
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
 });
 
-function ingest(muted: boolean) {
+function ingest(muted: boolean, enabled?: string) {
   const room = {
     fetch: async () => Response.json({ sources: [], voice: { muted } }),
   } as unknown as DurableObjectStub;
@@ -33,7 +32,7 @@ function ingest(muted: boolean) {
       method: 'POST',
       body: JSON.stringify({ action: 'ingest', voiceId, nonce }),
     }),
-    env,
+    { ...env, MEET_ROOM_VOICE_ENABLED: enabled },
     token,
     room,
     new Headers()
@@ -74,5 +73,11 @@ test('publishes PCM audio using the Cloudflare adapter ingest contract', async (
 test('refuses to allocate an adapter while the room is muted', async () => {
   const upstream = spyOn(globalThis, 'fetch');
   expect((await ingest(true)).status).toBe(409);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+test('refuses to allocate an adapter while room voice is disabled', async () => {
+  const upstream = spyOn(globalThis, 'fetch');
+  expect((await ingest(false, 'false')).status).toBe(404);
   expect(upstream).not.toHaveBeenCalled();
 });

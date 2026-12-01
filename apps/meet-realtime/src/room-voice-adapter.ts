@@ -1,6 +1,11 @@
-import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet/primitives';
 import { passesMeetAiOperatorControls } from '../../../packages/realtime/src/meet/ai-workspace-gate';
+import { isMeetRoomVoiceEnabled } from '../../../packages/realtime/src/meet/room-mira-voice';
+import {
+  roomVoiceAdapterCommand,
+  roomVoiceAdapterResponse,
+  roomVoiceAdapterSync,
+} from '../../../packages/realtime/src/meet/room-voice-adapter-contracts';
 import type { MeetRoomEnv } from './room-env';
 
 export type VoiceAdapterEnv = Pick<MeetRoomEnv, 'MEET_REALTIME_TOKEN_SECRET'> &
@@ -16,41 +21,6 @@ export type VoiceAdapterEnv = Pick<MeetRoomEnv, 'MEET_REALTIME_TOKEN_SECRET'> &
       | 'MEET_AI_PROTECTED_WORKSPACE_IDS'
     >
   >;
-
-const providerId = z.string().regex(/^[a-z0-9_-]{1,128}$/iu);
-const source = z.strictObject({
-  sessionId: providerId,
-  trackName: z.string().min(1).max(256),
-});
-const create = {
-  voiceId: z.uuid(),
-  nonce: z.uuid(),
-};
-const adapterCommand = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('ingest'), ...create }),
-  z.strictObject({ action: z.literal('egress'), ...create, source }),
-  z.strictObject({
-    action: z.literal('close'),
-    adapterId: providerId,
-    voiceId: z.uuid(),
-    closeProof: z.string().regex(/^[a-f0-9]{64}$/u),
-  }),
-]);
-const roomSync = z.object({
-  sources: z.array(source),
-  voice: z.object({ muted: z.boolean() }),
-});
-const providerResponse = z.object({
-  tracks: z
-    .array(
-      z.object({
-        adapterId: providerId.optional(),
-        sessionId: providerId.optional(),
-        errorCode: z.string().optional(),
-      })
-    )
-    .length(1),
-});
 
 async function adapterProofKey(secret: string) {
   return crypto.subtle.importKey(
@@ -81,7 +51,7 @@ export async function roomVoiceAdapter(
     token.eventRoom?.mira === false
   )
     return empty(404);
-  const parsed = adapterCommand.safeParse(
+  const parsed = roomVoiceAdapterCommand.safeParse(
     await request.json().catch(() => null)
   );
   if (!parsed.success) return empty(400);
@@ -104,7 +74,7 @@ export async function roomVoiceAdapter(
     track = { adapterId: command.adapterId };
   } else {
     if (
-      env.MEET_ROOM_VOICE_ENABLED !== 'true' ||
+      !isMeetRoomVoiceEnabled(env.MEET_ROOM_VOICE_ENABLED) ||
       !passesMeetAiOperatorControls(token.wsId, env)
     )
       return empty(404);
@@ -117,7 +87,9 @@ export async function roomVoiceAdapter(
         sessionId: command.voiceId,
       }),
     });
-    const result = roomSync.safeParse(await grant.json().catch(() => null));
+    const result = roomVoiceAdapterSync.safeParse(
+      await grant.json().catch(() => null)
+    );
     if (!grant.ok || !result.success || result.data.voice.muted)
       return empty(409);
     const endpoint = `wss://meet.tuturuuu.com/room-voice-sfu/${token.meetingId}/${command.nonce}`;
@@ -167,7 +139,7 @@ export async function roomVoiceAdapter(
         signal: AbortSignal.timeout(6_000),
       }
     );
-    const result = providerResponse.safeParse(await response.json());
+    const result = roomVoiceAdapterResponse.safeParse(await response.json());
     const adapter = result.success ? result.data.tracks[0] : undefined;
     if (!response.ok || !adapter?.adapterId || adapter.errorCode)
       return empty(502);

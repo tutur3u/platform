@@ -19,7 +19,6 @@
     "test:protocol": "node --test src/check-endpoint.test.ts src/check-socket.test.ts src/turn-credentials.test.ts"
   },
   "dependencies": {
-    "@tuturuuu/realtime": "workspace:*",
-    "zod": "^4.6.7"
+    "@tuturuuu/realtime": "workspace:*"
   }
 }

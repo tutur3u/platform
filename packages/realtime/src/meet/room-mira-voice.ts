@@ -16,6 +16,10 @@ import { meetTrackKey } from './room-tracks';
 export const MIRA_ROOM_VOICE_MAX_MS = 5 * 60_000;
 export const MIRA_ROOM_VOICE_MAX_SOURCES = 4;
 
+export function isMeetRoomVoiceEnabled(value: string | undefined) {
+  return value === undefined || value === 'true';
+}
+
 type VoiceMode = 'addressed' | 'proactive';
 
 export type RoomMiraVoiceState = {
