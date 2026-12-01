@@ -61,6 +61,8 @@ export const meetRoomSettingsPatchSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
+  /** Mira answers unmentioned chat questions; on unless a host turns it off. */
+  miraProactive: z.boolean().optional(),
   shareNotes: z.boolean().optional(),
   shareRecordings: z.boolean().optional(),
   allowParticipantRecording: z.boolean().optional(),
@@ -83,6 +85,7 @@ export const meetRoomSettingsSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
+  miraProactive: z.boolean().optional(),
   shareNotes: z.boolean().default(false),
   shareRecordings: z.boolean().optional(),
   allowParticipantRecording: z.boolean().optional(),

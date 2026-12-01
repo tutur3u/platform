@@ -69,10 +69,23 @@ export async function POST(
         timezone: timezone.default('UTC'),
         workspaceId: z.uuid().optional(),
         attendee: z.literal(true).optional(),
+        proactive: z.literal(true).optional(),
       })
       .strict()
       .safeParse(body);
-    if (!input.success) throw new MeetCallAccessError(400, 'Invalid message');
+    if (!input.success || (input.data.proactive && input.data.attendee))
+      throw new MeetCallAccessError(400, 'Invalid message');
+    if (input.data.proactive) {
+      const env = (await meetAiGateEnv()) as {
+        MEET_MIRA_PROACTIVE_DISABLED?: string;
+      };
+      if (env?.MEET_MIRA_PROACTIVE_DISABLED === 'true')
+        throw new MeetCallAccessError(
+          403,
+          'Proactive Mira is unavailable',
+          'MIRA_PROACTIVE_DISABLED'
+        );
+    }
     await requireMeetAiDataConsent(request, access.user.id);
     const { generateMeetAssistant } =
       await import('@tuturuuu/meet-core/features/call/server/assistant-generation');

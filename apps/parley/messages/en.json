@@ -5852,7 +5852,47 @@
         "remember_session": "Remember my choice for this session",
         "title": "How should this activity open?",
         "title_named": "How should {name} open?"
-      }
+      },
+      "miraSuggest": {
+        "label": "Mira suggestion",
+        "badge": "Mira suggests",
+        "dismiss": "Dismiss suggestion",
+        "ai_answer": "AI answer",
+        "answered": "Mira answered",
+        "corrected_by": "Corrected by {name}",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "reasons": {
+          "clarify": "{count, plural, one {# person is} other {# people are}} asking about “{term}”",
+          "quiz": "The room has been on “{term}” for a while",
+          "actions": "Commitments are piling up in chat",
+          "summarize": "{count} messages so far"
+        },
+        "actions": {
+          "clarify_room": "Clarify “{term}”",
+          "quiz_room": "Quiz the room",
+          "actions_room": "Action items",
+          "summary_room": "Summarize so far",
+          "ask_private": "Ask Mira privately",
+          "clarify_private": "Clarify “{term}” for me",
+          "quiz_private": "Quiz me",
+          "actions_private": "My action items",
+          "summary_private": "Summarize for me"
+        },
+        "prompts": {
+          "clarify_room": "@mira explain “{term}” simply for everyone, with one example",
+          "quiz_room": "@mira draft one quick question to check the room understands “{term}”",
+          "actions_room": "@mira list the action items from this chat with owners and dates",
+          "summary_room": "@mira summarize the discussion so far in a few bullet points",
+          "ask_private": "Help me understand what the room is discussing right now",
+          "clarify_private": "Explain “{term}” simply, with one example",
+          "quiz_private": "Ask me one quick question to check I understand “{term}”",
+          "actions_private": "Which action items from this meeting are mine?",
+          "summary_private": "Summarize the discussion so far for me"
+        }
+      },
+      "mira_proactive": "Mira answers questions",
+      "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off."
     },
     "collaboration": {
       "board_live_note": "Every change reaches the workspace whiteboard as you draw.",

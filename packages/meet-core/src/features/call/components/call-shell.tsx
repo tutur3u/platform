@@ -553,7 +553,12 @@ function CallShellContent({
               )
             }
           />
-          <CallStageOverlays meetingId={meetingId} room={room} qr={joinQr} />
+          <CallStageOverlays
+            meetingId={meetingId}
+            room={room}
+            qr={joinQr}
+            mira={!requiresAccount && { accountId, onDrawer: setDrawer }}
+          />
         </main>
         {activities.dialog}
         <AccountGatedPersonalDrawer

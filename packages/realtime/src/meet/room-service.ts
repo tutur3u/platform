@@ -1,4 +1,5 @@
 import { retainMiraAnswerAdmissions } from './room-mira-attendee';
+import { admitProactiveMira, type MeetProactiveState } from './meet-proactive';
 import { z } from 'zod';
 import { meetClassFeatures } from './class-features';
 import {
@@ -91,6 +92,7 @@ export type RoomServiceState = MeetRoomSnapshot & {
   /** Shared tutor chat for the next storage write; stripped before persist. */
   miraSharePending?: MiraSharePending;
   miraRoom?: MiraRoomState;
+  miraProactive?: MeetProactiveState;
   transcriptConsent?: MeetTranscriptState;
   programmingMira?: RoomProgrammingMira;
   personalChatReceipts?: PersonalChatReceipts;
@@ -116,6 +118,8 @@ export type RoomServiceState = MeetRoomSnapshot & {
       miraRoomSources?: Record<string, number>;
       /** Active room Mira provider requests: lease id -> admitted at. */
       miraDispatches?: Record<string, number>;
+      /** Unmentioned question answered without an @mira mention. */
+      proactive?: true;
     }
   >;
 };
@@ -144,6 +148,7 @@ const roomCommand = z.union([
     z.object({
       action: z.literal('ai.reserve'),
       messageId: z.string().max(200),
+      proactive: z.literal(true).optional(),
     }),
     z.object({
       action: z.literal('ai.finish'),
@@ -449,17 +454,23 @@ export function roomService(
       return fail('Assistant request already in progress', 409);
     if (Object.keys(requests).length >= 1000)
       return fail('Room assistant limit reached', 409);
+    const proactive =
+      message.proactive &&
+      admitProactiveMira(snapshot, accountId, message.messageId, now);
+    if (proactive && !proactive.ok)
+      return fail(proactive.error, proactive.status);
     const original = snapshot.chat?.find(
       (m) =>
         m.id === message.messageId &&
         (m.accountId ?? m.userId) === accountId &&
-        hasMeetAssistantMention(m.body)
+        (proactive || hasMeetAssistantMention(m.body))
     );
     if (!original) return fail('Mention not found', 404);
     if (snapshot.aiRequests?.[message.messageId])
       return fail('Assistant already requested', 409);
     const state = {
       ...snapshot,
+      ...(proactive ? { miraProactive: proactive.state } : {}),
       aiRequests: {
         ...requests,
         [message.messageId]: {
@@ -467,6 +478,7 @@ export function roomService(
           status: 'pending' as const,
           startedAt: now,
           miraRoomModeRevision: snapshot.miraAttendee?.revision ?? 0,
+          ...(proactive ? { proactive: true as const } : {}),
         },
       },
     };
@@ -656,9 +668,10 @@ export function roomService(
         userId: MEET_ASSISTANT_USER_ID,
         displayName: 'Mira',
         assistant: true,
-        ...(pending.miraAttendeeRevision === undefined
+        ...(pending.miraAttendeeRevision === undefined && !pending.proactive
           ? {}
           : { replyToMessageId: message.messageId }),
+        ...(pending.proactive ? { proactive: true as const } : {}),
         body: message.body,
         createdAt: new Date().toISOString(),
       }

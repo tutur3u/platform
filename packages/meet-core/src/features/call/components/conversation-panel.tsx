@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { usePendingMiraDraft } from '../lib/mira-draft-request';
 import { ChatPanel } from './chat-panel';
 import { PersonalChat } from './personal-chat';
 import { useMiraSurface } from './use-mira-surface';
@@ -31,6 +32,12 @@ export function ConversationPanel({
   useEffect(() => {
     if (roomFeedback || props.mentionRequest) setMode('room');
   }, [props.mentionRequest, roomFeedback]);
+  const privateDraft = usePendingMiraDraft('private');
+  const roomDraft = usePendingMiraDraft('room');
+  useEffect(() => {
+    if (privateDraft) setMode('personal');
+    else if (roomDraft) setMode('room');
+  }, [privateDraft, roomDraft]);
   if (off)
     return (
       <div className="flex min-h-0 flex-1 flex-col">

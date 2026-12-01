@@ -5334,6 +5334,8 @@
       "microphone_muted": "Micrô đã tắt",
       "microphone_not_found": "Không tìm thấy micrô. Hãy kết nối micrô hoặc tai nghe rồi thử lại.",
       "microphone_restarted": "Đã kết nối lại micrô",
+      "mira_proactive": "Mira trả lời câu hỏi",
+      "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
       "mira_profile": "Hồ sơ trợ lý Tuturuuu",
       "mira_profile_hint": "Mira là trợ lý AI của Tuturuuu. Nhắc @mira, @ttr hoặc @tuturuuu để hỏi về cuộc trò chuyện này.",
       "mira_requests": "{count} yêu cầu Mira",
@@ -5427,6 +5429,44 @@
         },
         "typing": "Mira đang nhập…",
         "where": "Mira đang làm việc ở đâu"
+      },
+      "miraSuggest": {
+        "actions": {
+          "actions_private": "Việc của tôi",
+          "actions_room": "Việc cần làm",
+          "ask_private": "Hỏi riêng Mira",
+          "clarify_private": "Giải thích “{term}” cho tôi",
+          "clarify_room": "Giải thích “{term}”",
+          "quiz_private": "Hỏi nhanh tôi",
+          "quiz_room": "Kiểm tra nhanh cả phòng",
+          "summary_private": "Tóm tắt cho tôi",
+          "summary_room": "Tóm tắt đến giờ"
+        },
+        "ai_answer": "Câu trả lời AI",
+        "answered": "Mira đã trả lời",
+        "badge": "Mira gợi ý",
+        "collapse": "Thu gọn",
+        "corrected_by": "{name} đã đính chính",
+        "dismiss": "Ẩn gợi ý",
+        "expand": "Mở rộng",
+        "label": "Gợi ý của Mira",
+        "prompts": {
+          "actions_private": "Việc nào trong cuộc họp này là của tôi?",
+          "actions_room": "@mira liệt kê các việc cần làm trong chat, kèm người phụ trách và hạn",
+          "ask_private": "Giúp tôi hiểu phòng đang thảo luận điều gì",
+          "clarify_private": "Giải thích “{term}” thật dễ hiểu, kèm một ví dụ",
+          "clarify_room": "@mira giải thích “{term}” thật dễ hiểu cho mọi người, kèm một ví dụ",
+          "quiz_private": "Hỏi tôi một câu nhanh để kiểm tra tôi đã hiểu “{term}”",
+          "quiz_room": "@mira soạn một câu hỏi nhanh để kiểm tra cả phòng đã hiểu “{term}”",
+          "summary_private": "Tóm tắt cuộc thảo luận đến giờ cho tôi",
+          "summary_room": "@mira tóm tắt cuộc thảo luận đến giờ bằng vài gạch đầu dòng"
+        },
+        "reasons": {
+          "actions": "Trong chat có nhiều việc cần làm",
+          "clarify": "{count} người đang hỏi về “{term}”",
+          "quiz": "Phòng đã bàn về “{term}” khá lâu",
+          "summarize": "Đã có {count} tin nhắn"
+        }
       },
       "more_actions": "Thêm thao tác",
       "more_actions_activity": "Thêm thao tác, phòng đang có hoạt động",

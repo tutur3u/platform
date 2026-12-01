@@ -53,6 +53,10 @@ export interface CallChatMessage {
   id: string;
   /** A room Mira system line, shown in the viewer's locale. */
   notice?: { kind: 'mira.on' | 'mira.off'; by?: string; revision?: number };
+  /** The chat line this Mira answer replies to. */
+  replyToMessageId?: string;
+  /** Mira answered an unmentioned question on her own. */
+  proactive?: true;
   userId: string;
 }
 
@@ -369,6 +373,10 @@ export function reduceCallState(
               ...(message.external ? { external: true as const } : {}),
               id: message.id,
               notice: message.notice,
+              ...(message.replyToMessageId
+                ? { replyToMessageId: message.replyToMessageId }
+                : {}),
+              ...(message.proactive ? { proactive: true as const } : {}),
               userId: message.userId,
               retained: message.retained,
             },

@@ -10,7 +10,10 @@ import { useCallStageOverlayEntries } from '../stage-overlay/call-stage-overlay-
 import { StageOverlaySlot } from '../stage-overlay/stage-overlay-slot';
 import { ReactionOverlay } from './reaction-overlay';
 import { ScreenAudioStatus } from './screen-audio-status';
+import { MiraSuggestions } from './mira-suggestions';
 import { StageJoinQr } from './stage-join-qr';
+import { useProactiveMira } from './use-proactive-mira';
+import { useRoomMiraConsent } from './use-room-mira';
 
 /** Top-left status for this person's screen share audio, over the stage. */
 export function StageScreenAudio({ stream }: { stream: MediaStream | null }) {
@@ -31,12 +34,29 @@ export function CallStageOverlays({
   meetingId,
   room,
   qr,
+  mira,
 }: {
   meetingId: string;
   room: MeetRoomController;
   qr: StageJoinQrState;
+  /** Proactive room Mira for signed-in people in the call. */
+  mira?:
+    | false
+    | {
+        accountId: string;
+        /** Opens the chat panel, where a prepared prompt waits. */
+        onDrawer: (drawer: 'chat') => void;
+      };
 }) {
   const { state } = room;
+  const roomMira = useRoomMiraConsent(meetingId, !!mira);
+  useProactiveMira({
+    meetingId,
+    chat: state.chat,
+    selfUserId: state.selfUserId,
+    accountId: mira?.accountId ?? '',
+    roomEnabled: !!mira && state.settings.miraProactive !== false,
+  });
   const onSettings = offersJoinQrOptions(state)
     ? room.updateSettings
     : undefined;
@@ -58,6 +78,14 @@ export function CallStageOverlays({
         pinnable={pinnable}
       />
       <StageOverlaySlot entries={entries} />
+      {mira && (
+        <MiraSuggestions
+          chat={state.chat}
+          manages={!!(state.canManageParticipants ?? state.role === 'host')}
+          available={roomMira.data?.available === true}
+          onOpenChat={() => mira.onDrawer('chat')}
+        />
+      )}
     </>
   );
 }

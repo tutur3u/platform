@@ -524,6 +524,8 @@ export type MeetRealtimeServerMessage =
       type: 'chat.message';
       replayed?: boolean;
       replyToMessageId?: string;
+      /** Mira answered this unmentioned question on her own. */
+      proactive?: true;
       clientMessageId?: string;
       retained?: boolean;
       userId: string;

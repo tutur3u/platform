@@ -24,8 +24,10 @@ import {
   getPermissions,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
+import { isProactiveSkip } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
+import { PROACTIVE_MIRA_INSTRUCTIONS } from './proactive-instructions';
 import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import {
@@ -81,9 +83,12 @@ export async function generateMeetAssistant(
     locale?: string;
     workspaceId?: string;
     attendee?: true;
+    proactive?: true;
     resume?: { revision: number; approved: boolean };
   }
 ) {
+  // Attendee and proactive turns never open a requester's workspace or tools.
+  const roomOnly = !!(input.attendee || input.proactive);
   const billingActorId = access.guest
     ? access.meeting.creator_id
     : access.user.id;
@@ -158,15 +163,14 @@ export async function generateMeetAssistant(
       )
     : undefined;
   const db = await createAdminClient({ noCookie: true });
-  // Attendee generation never opens a requester's workspace or tools.
-  const workspaceId = input.attendee
+  const workspaceId = roomOnly
     ? wsId
     : (existing?.workspaceId ??
       input.workspaceId ??
       (await personalWorkspace(access.user.id)));
   let workspaceName = 'Workspace';
   let permissions: Awaited<ReturnType<typeof getPermissions>> | undefined;
-  if (!input.attendee && !access.guest) {
+  if (!roomOnly && !access.guest) {
     const membership = await verifyWorkspaceMembershipType({
       supabase: db,
       userId: access.user.id,
@@ -228,6 +232,7 @@ export async function generateMeetAssistant(
       action: 'ai.reserve',
       messageId: input.messageId,
       ...(input.attendee ? { attendee: true } : {}),
+      ...(input.proactive ? { proactive: true } : {}),
     });
   let costUsd: number | null = 0;
   let settlement: Record<string, unknown> | undefined;
@@ -238,11 +243,13 @@ export async function generateMeetAssistant(
       >
     | undefined;
   try {
-    const scenarioInstructions = input.attendee
-      ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
-      : MEETING_APP === 'parley'
-        ? await getScenarioPrompt(access.meeting.id)
-        : undefined;
+    const scenarioInstructions = input.proactive
+      ? PROACTIVE_MIRA_INSTRUCTIONS
+      : input.attendee
+        ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
+        : MEETING_APP === 'parley'
+          ? await getScenarioPrompt(access.meeting.id)
+          : undefined;
     const inputBudget =
       3 *
         (JSON.stringify(messages ?? context).length +
@@ -287,8 +294,7 @@ export async function generateMeetAssistant(
                 }
               : {}),
             meetingId: access.meeting.id,
-            allowSearch:
-              !input.attendee && !messages && MEETING_APP !== 'parley',
+            allowSearch: !roomOnly && !messages && MEETING_APP !== 'parley',
           },
           async (cap, allowSearch, providerBilling) => {
             const provider = roomMiraProviderFetch(
@@ -324,7 +330,7 @@ export async function generateMeetAssistant(
                   signal: provider.signal,
                 },
                 scenarioInstructions,
-                workspaceTools: input.attendee
+                workspaceTools: roomOnly
                   ? undefined
                   : createMeetWorkspaceTools(
                       {
@@ -357,6 +363,14 @@ export async function generateMeetAssistant(
     );
     deliveryNotice = routingNotice;
     costUsd = answer.costUsd;
+    if (input.proactive && isProactiveSkip(answer.text)) {
+      await callRoomService(access, {
+        action: 'ai.finish',
+        messageId: input.messageId,
+        costUsd,
+      }).catch(() => undefined);
+      return { ok: true, skipped: true, ...deliveryNotice };
+    }
     if (!answer.text.trim() && !answer.approvals?.length)
       throw new MeetCallAccessError(
         503,

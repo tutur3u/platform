@@ -6,6 +6,7 @@ import * as internalApi from './index';
 // so a dropped star re-export fails here instead of at runtime in the browser.
 const MEET_CALL_ROOT_EXPORTS = [
   'askMeetAssistant',
+  'askMeetAssistantProactively',
   'discardMeetChatFile',
   'draftMeetLiveActivity',
   'listMeetAssistantReviews',

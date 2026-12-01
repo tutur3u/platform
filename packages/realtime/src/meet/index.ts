@@ -42,6 +42,7 @@ export {
   hasMeetAssistantMention,
   MEET_ASSISTANT_USER_ID,
 } from './assistant-mentions';
+export * from './meet-proactive';
 export * from './room-presence-diff';
 export * from './room-viewer-identity';
 export { meetAccountDeviceId } from './device-identity';

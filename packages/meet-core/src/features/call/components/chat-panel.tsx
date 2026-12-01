@@ -23,7 +23,14 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
 import { isMeetAssistant } from '../lib/assistant-identity';
 import type { CallChatMessage } from '../lib/call-state';
@@ -39,7 +46,9 @@ import {
   type MiraSlashCommand,
   miraSlashCommandDraft,
 } from '../lib/mira-slash-commands';
+import { useMiraDraftRequest } from '../lib/mira-draft-request';
 import { personInitial } from '../lib/person-initials';
+import { ProactiveAnswer, ProactiveAnswerTag } from './proactive-answer';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { AskMiraMenu } from './ask-mira-menu';
 import { AssistantPrivateReview } from './assistant-private-review';
@@ -215,6 +224,10 @@ export function ChatPanel({
   );
   currentAssistantScope.current = assistantScope;
   const composer = useRef<HTMLTextAreaElement>(null);
+  const focusDraft = useCallback((text: string) => {
+    setDraft(text);
+    requestAnimationFrame(() => composer.current?.focus());
+  }, []);
   const [dismissedDraft, setDismissedDraft] = useState<string>();
   const [commandIndex, setCommandIndex] = useState(0);
   const commands =
@@ -240,6 +253,7 @@ export function ChatPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [mentionRequest, busy, onMentionHandled, t]);
+  useMiraDraftRequest('room', focusDraft);
   const uploaded = useRef(new Map<File, { id: string }>());
   useEffect(() => {
     mounted.current = true;
@@ -347,6 +361,7 @@ export function ChatPanel({
                         {message.displayName === 'Mira Live' && (
                           <MiraModeTag compact mode="live" />
                         )}
+                        {message.proactive && <ProactiveAnswerTag />}
                       </span>
                     ) : (
                       <ChatAuthor
@@ -366,12 +381,14 @@ export function ChatPanel({
                       )}
                     </time>
                   </div>
-                  <div className="wrap-break-word min-w-0 text-sm">
-                    <ChatMessageBody
-                      body={message.body}
-                      assistant={isMeetAssistant(message)}
-                    />
-                  </div>
+                  <ProactiveAnswer chat={chat} message={message}>
+                    <div className="wrap-break-word min-w-0 text-sm">
+                      <ChatMessageBody
+                        body={message.body}
+                        assistant={isMeetAssistant(message)}
+                      />
+                    </div>
+                  </ProactiveAnswer>
                   {isMeetAssistant(message) &&
                     mira?.toolsByMessageId
                       ?.get(message.id)

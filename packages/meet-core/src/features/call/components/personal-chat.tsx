@@ -20,6 +20,7 @@ import {
   refusalCooldownSeconds,
 } from '../../meet-ai-refusal/refusal-from-error';
 import { miraAccountConfirmationKey } from '../../live-assistant/use-mira-account-confirmation';
+import { useMiraDraftRequest } from '../lib/mira-draft-request';
 import { useMeetUxV2 } from '../prejoin/prejoin-context';
 import { MiraConfirmDialog } from './mira-confirm-dialog';
 import type { MiraPermissionsProps } from './mira-permissions-card';
@@ -79,6 +80,7 @@ export function PersonalChat({
   };
   const [history, setHistory] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  useMiraDraftRequest('private', setDraft);
   const [retryDeadline, setRetryDeadline] = useState(0);
   const [elapsedRetryDeadline, setElapsedRetryDeadline] = useState(0);
   const coolingDown = retryDeadline > elapsedRetryDeadline;

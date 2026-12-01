@@ -5852,7 +5852,47 @@
         "remember_session": "Ghi nhớ lựa chọn cho phiên này",
         "title": "Mở hoạt động này theo cách nào?",
         "title_named": "Mở {name} theo cách nào?"
-      }
+      },
+      "miraSuggest": {
+        "label": "Gợi ý của Mira",
+        "badge": "Mira gợi ý",
+        "dismiss": "Ẩn gợi ý",
+        "ai_answer": "Câu trả lời AI",
+        "answered": "Mira đã trả lời",
+        "corrected_by": "{name} đã đính chính",
+        "expand": "Mở rộng",
+        "collapse": "Thu gọn",
+        "reasons": {
+          "clarify": "{count} người đang hỏi về “{term}”",
+          "quiz": "Phòng đã bàn về “{term}” khá lâu",
+          "actions": "Trong chat có nhiều việc cần làm",
+          "summarize": "Đã có {count} tin nhắn"
+        },
+        "actions": {
+          "clarify_room": "Giải thích “{term}”",
+          "quiz_room": "Kiểm tra nhanh cả phòng",
+          "actions_room": "Việc cần làm",
+          "summary_room": "Tóm tắt đến giờ",
+          "ask_private": "Hỏi riêng Mira",
+          "clarify_private": "Giải thích “{term}” cho tôi",
+          "quiz_private": "Hỏi nhanh tôi",
+          "actions_private": "Việc của tôi",
+          "summary_private": "Tóm tắt cho tôi"
+        },
+        "prompts": {
+          "clarify_room": "@mira giải thích “{term}” thật dễ hiểu cho mọi người, kèm một ví dụ",
+          "quiz_room": "@mira soạn một câu hỏi nhanh để kiểm tra cả phòng đã hiểu “{term}”",
+          "actions_room": "@mira liệt kê các việc cần làm trong chat, kèm người phụ trách và hạn",
+          "summary_room": "@mira tóm tắt cuộc thảo luận đến giờ bằng vài gạch đầu dòng",
+          "ask_private": "Giúp tôi hiểu phòng đang thảo luận điều gì",
+          "clarify_private": "Giải thích “{term}” thật dễ hiểu, kèm một ví dụ",
+          "quiz_private": "Hỏi tôi một câu nhanh để kiểm tra tôi đã hiểu “{term}”",
+          "actions_private": "Việc nào trong cuộc họp này là của tôi?",
+          "summary_private": "Tóm tắt cuộc thảo luận đến giờ cho tôi"
+        }
+      },
+      "mira_proactive": "Mira trả lời câu hỏi",
+      "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt."
     },
     "collaboration": {
       "board_live_note": "Mọi thay đổi được ghi vào bảng trắng của không gian làm việc ngay khi bạn vẽ.",
