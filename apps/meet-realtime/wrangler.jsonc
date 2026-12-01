@@ -25,6 +25,7 @@
     // the Web origin that issues event-room join tokens.
     "MEET_EVENT_ROOMS_ENABLED": "false",
     "MEET_MIRA_ATTENDEE_ENABLED": "false",
+    "MEET_ROOM_VOICE_ENABLED": "true",
     "MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN": "https://tuturuuu.com",
     "MEET_UPSKII_LIVE_ENABLED": "true",
   },

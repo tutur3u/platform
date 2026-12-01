@@ -1,0 +1,324 @@
+import { z } from 'zod';
+import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
+import type {
+  MeetRealtimeRoomTrack,
+  MeetRealtimeServerMessage,
+} from './messages';
+import type { MeetRealtimeTokenPayload } from './primitives';
+import {
+  canAcceptMiraRoom,
+  currentMiraRoomAcceptance,
+} from './room-mira-acceptance';
+import { isCurrentMiraRoomOn } from './room-mira-choices';
+import type { RoomServiceResult, RoomServiceState } from './room-service';
+import { meetTrackKey } from './room-tracks';
+
+export const MIRA_ROOM_VOICE_MAX_MS = 5 * 60_000;
+export const MIRA_ROOM_VOICE_MAX_SOURCES = 4;
+
+type VoiceMode = 'addressed' | 'proactive';
+
+export type RoomMiraVoiceState = {
+  id: string;
+  ownerId: string;
+  acceptanceRevision: number;
+  expiresAt: number;
+  mode: VoiceMode;
+  muted: boolean;
+  speaking: boolean;
+  consent: Record<string, number>;
+  publication?: MeetRealtimeRoomTrack;
+};
+
+export type RoomMiraVoiceView = Pick<
+  RoomMiraVoiceState,
+  'id' | 'expiresAt' | 'mode' | 'muted' | 'speaking'
+>;
+
+export type RoomMiraVoiceMessage =
+  | { type: 'mira.voice'; voice: RoomMiraVoiceView | null }
+  | { type: 'mira.voice.caption'; sessionId: string; text: string };
+
+const controlSchemas = [
+  z.strictObject({
+    action: z.literal('invite'),
+    mode: z.enum(['addressed', 'proactive']).default('addressed'),
+  }),
+  z.strictObject({ action: z.literal('mute'), muted: z.boolean() }),
+  z.strictObject({
+    action: z.literal('mode'),
+    mode: z.enum(['addressed', 'proactive']),
+  }),
+  z.strictObject({ action: z.literal('remove') }),
+  z.strictObject({
+    action: z.literal('consent'),
+    sessionId: z.uuid(),
+    allowed: z.boolean(),
+  }),
+] as const;
+
+export const roomVoiceControl = z.discriminatedUnion('action', controlSchemas);
+const voiceScope = { scope: z.literal('meeting-voice') };
+const [, mute, mode, remove, consent] = controlSchemas;
+
+const voiceCommand = z.discriminatedUnion('action', [
+  mute.extend({ ...voiceScope, sessionId: z.uuid() }),
+  mode.extend({ ...voiceScope, sessionId: z.uuid() }),
+  remove.extend({ ...voiceScope, sessionId: z.uuid() }),
+  consent.extend(voiceScope),
+  z.strictObject({
+    action: z.literal('invite'),
+    scope: z.literal('meeting-voice'),
+    sessionId: z.uuid(),
+    mode: z.enum(['addressed', 'proactive']),
+  }),
+  z.strictObject({
+    action: z.literal('state'),
+    scope: z.literal('meeting-voice'),
+  }),
+  z.strictObject({
+    action: z.literal('sync'),
+    scope: z.literal('meeting-voice'),
+    sessionId: z.uuid(),
+  }),
+  z.strictObject({
+    action: z.literal('track'),
+    scope: z.literal('meeting-voice'),
+    sessionId: z.uuid(),
+    publisherId: z.string().regex(/^[a-z0-9_-]{1,128}$/iu),
+    trackName: z.string().regex(/^mira-[a-z0-9-]{1,80}-audio$/u),
+  }),
+  z.strictObject({
+    action: z.literal('activity'),
+    scope: z.literal('meeting-voice'),
+    sessionId: z.uuid(),
+    speaking: z.boolean(),
+    caption: z.string().trim().min(1).max(500).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('end'),
+    scope: z.literal('meeting-voice'),
+    sessionId: z.uuid(),
+  }),
+]);
+
+export function roomMiraVoiceView(
+  voice: RoomMiraVoiceState
+): RoomMiraVoiceView {
+  const { id, expiresAt, mode, muted, speaking } = voice;
+  return { id, expiresAt, mode, muted, speaking };
+}
+
+export function closeRoomMiraVoice(state: RoomServiceState): RoomServiceResult {
+  const track = state.miraVoice?.publication;
+  const tracks = { ...state.tracks };
+  if (track) delete tracks[meetTrackKey(track)];
+  return {
+    state: { ...state, miraVoice: undefined, tracks },
+    body: { voice: null },
+    messages: [
+      { type: 'mira.voice', voice: null },
+      ...(track
+        ? [
+            {
+              type: 'track.closed' as const,
+              sessionId: track.sessionId,
+              userId: track.userId,
+              tracks: [track],
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+export function roomVoiceSources(
+  state: RoomServiceState,
+  token: Pick<MeetRealtimeTokenPayload, 'meetingId'>,
+  voice: RoomMiraVoiceState,
+  connected: ReadonlySet<string>
+) {
+  const used = new Set<string>();
+  return Object.values(state.tracks).flatMap((track) => {
+    const person = state.presence[track.userId];
+    const account = person?.accountId ?? person?.userId;
+    if (
+      used.size >= MIRA_ROOM_VOICE_MAX_SOURCES ||
+      !person ||
+      person.guest ||
+      !account ||
+      used.has(account) ||
+      voice.consent[account] !== state.miraRoom?.choices[account]?.revision ||
+      !connected.has(track.userId) ||
+      !isCurrentMiraRoomOn(state, token.meetingId, account) ||
+      track.kind !== 'audio' ||
+      !track.trackName
+    )
+      return [];
+    used.add(account);
+    return [{ sessionId: track.sessionId, trackName: track.trackName }];
+  });
+}
+
+export function applyRoomMiraVoice(
+  state: RoomServiceState,
+  token: MeetRealtimeTokenPayload,
+  raw: unknown,
+  enabled: boolean,
+  connected: ReadonlySet<string>,
+  now = Date.now()
+): RoomServiceResult | null {
+  const parsed = voiceCommand.safeParse(raw);
+  if (!parsed.success) return null;
+  const fail = (status: number, code: string) => ({
+    state,
+    body: { error: code, code },
+    status,
+  });
+  if (!token.scopes.includes('meet:server'))
+    return fail(403, 'permission_denied');
+  if (token.eventRoom?.mira === false)
+    return fail(403, 'event_room_feature_disabled');
+  const command = parsed.data;
+  const account = token.accountId ?? token.userId;
+  const current = state.miraVoice;
+  const acceptance = currentMiraRoomAcceptance(state);
+  const valid =
+    enabled &&
+    current &&
+    current.expiresAt > now &&
+    current.acceptanceRevision === acceptance?.revision;
+  const signedWorker = token.scopes.includes('meet:live-server');
+  const service = signedWorker && current?.ownerId === account;
+  if (command.action === 'end' && signedWorker) {
+    if (!current || current.id !== command.sessionId)
+      return { state, body: { voice: null } };
+    return service ? closeRoomMiraVoice(state) : fail(403, 'permission_denied');
+  }
+  if (!enabled || state.ended) return fail(403, 'operator_disabled');
+  const present = Object.values(state.presence).some(
+    (p) => (p.accountId ?? p.userId) === account && connected.has(p.userId)
+  );
+  if (!present && !service) return fail(403, 'permission_denied');
+
+  const withVoice = (
+    voice: RoomMiraVoiceState,
+    messages: MeetRealtimeServerMessage[] = []
+  ): RoomServiceResult => ({
+    state: { ...state, miraVoice: voice },
+    body: { voice: roomMiraVoiceView(voice) },
+    messages: [
+      { type: 'mira.voice', voice: roomMiraVoiceView(voice) },
+      ...messages,
+    ],
+  });
+
+  if (command.action === 'state') {
+    const closed = !valid && current ? closeRoomMiraVoice(state) : undefined;
+    return {
+      ...(closed ?? { state }),
+      body: {
+        voice: valid ? roomMiraVoiceView(current) : null,
+        consented: !!(valid && current.consent[account]),
+        canManage: canAcceptMiraRoom(state, token),
+      },
+    };
+  }
+  if (command.action === 'invite') {
+    if (!canAcceptMiraRoom(state, token)) return fail(403, 'permission_denied');
+    if (!acceptance || !isCurrentMiraRoomOn(state, token.meetingId, account))
+      return fail(409, 'MIRA_ROOM_CONSENT_REQUIRED');
+    // The active session must finish teardown before another can take its slot.
+    if (current) return fail(409, 'MIRA_ROOM_VOICE_ACTIVE');
+    return withVoice({
+      id: command.sessionId,
+      ownerId: account,
+      acceptanceRevision: acceptance.revision,
+      expiresAt: now + MIRA_ROOM_VOICE_MAX_MS,
+      mode: command.mode,
+      muted: false,
+      speaking: false,
+      consent: {},
+    });
+  }
+  if (!valid) return fail(409, 'MIRA_ROOM_VOICE_ENDED');
+  if (command.action === 'consent') {
+    if (command.sessionId !== current.id)
+      return fail(409, 'MIRA_ROOM_VOICE_ENDED');
+    if (
+      !present ||
+      (command.allowed && !isCurrentMiraRoomOn(state, token.meetingId, account))
+    )
+      return fail(403, 'MIRA_ROOM_CONSENT_REQUIRED');
+    const consent = { ...current.consent };
+    const revision = state.miraRoom?.choices[account]?.revision;
+    if (command.allowed && revision) consent[account] = revision;
+    else delete consent[account];
+    return withVoice({ ...current, consent });
+  }
+  if (
+    command.action === 'mute' ||
+    command.action === 'mode' ||
+    command.action === 'remove'
+  ) {
+    if (!canAcceptMiraRoom(state, token)) return fail(403, 'permission_denied');
+    if (command.sessionId !== current.id)
+      return fail(409, 'MIRA_ROOM_VOICE_ENDED');
+    if (command.action === 'remove') return closeRoomMiraVoice(state);
+    return withVoice(
+      command.action === 'mute'
+        ? { ...current, muted: command.muted, speaking: false }
+        : { ...current, mode: command.mode }
+    );
+  }
+  if (!service || command.sessionId !== current.id)
+    return fail(403, 'permission_denied');
+  if (command.action === 'sync') {
+    return {
+      state,
+      body: {
+        voice: roomMiraVoiceView(current),
+        sources: roomVoiceSources(state, token, current, connected),
+      },
+    };
+  }
+  if (command.action === 'track') {
+    if (current.publication) return fail(409, 'MIRA_ROOM_VOICE_ACTIVE');
+    const publication = {
+      sessionId: command.publisherId,
+      trackName: command.trackName,
+      kind: 'audio',
+      userId: MEET_ASSISTANT_USER_ID,
+    };
+    const result = withVoice({ ...current, publication }, [
+      {
+        type: 'track.published',
+        sessionId: publication.sessionId,
+        userId: publication.userId,
+        tracks: [publication],
+      },
+    ]);
+    return {
+      ...result,
+      state: {
+        ...result.state,
+        tracks: { ...state.tracks, [meetTrackKey(publication)]: publication },
+      },
+    };
+  }
+  if (command.action === 'activity' && !current.muted) {
+    return withVoice(
+      { ...current, speaking: command.speaking },
+      command.caption
+        ? [
+            {
+              type: 'mira.voice.caption',
+              sessionId: current.id,
+              text: command.caption,
+            },
+          ]
+        : []
+    );
+  }
+  return fail(409, 'MIRA_ROOM_VOICE_ENDED');
+}

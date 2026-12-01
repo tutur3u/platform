@@ -1,0 +1,453 @@
+import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
+import { z } from 'zod';
+import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
+import {
+  beginLiveBilling,
+  settleLiveBilling,
+  type LiveBillingState,
+} from '../live/billing';
+import { liveWorkspaceRefusal } from '../live/private-grant';
+import type { LiveEnvironment } from '../live/storage';
+import { accumulateLiveUsage } from '../live/usage';
+import { mintLiveWorkspaceToken } from '../live/workspace-key';
+import {
+  roomVoiceTicket,
+  voiceAdapter,
+  voiceRoomSync,
+  type RoomVoiceTicket,
+  type VoiceSource,
+} from './contracts';
+import { connectRoomVoiceProvider } from './provider';
+import { requireRoomVoicePayer } from './payer';
+import {
+  roomVoiceAdapterRequest,
+  roomVoiceBillingClaims,
+  roomVoiceRequest,
+} from './room';
+import { sfuPcmPayload, toGeminiPcm } from './sfu-pcm';
+import { containsSpeech, RoomVoiceTurn } from './turn';
+
+const STORAGE = 'voice';
+const CHECK_MS = 2_500;
+const LEASE_MS = 5_000;
+const IDLE_MS = 45_000;
+const MAX_ADAPTERS = 5;
+const MAX_DAILY_STARTS = 4;
+const STARTS_KEY = 'starts';
+const MAX_CLEANUP_ATTEMPTS = 3;
+const SESSION_MAX_MS = 5 * 60_000;
+
+type VoiceEnvironment = LiveEnvironment & { MEET_ROOM_VOICE_ENABLED?: string };
+type VoiceState = {
+  ticket: RoomVoiceTicket;
+  stopped: boolean;
+  mediaClaims: number;
+  adapters: Array<{ adapterId: string; closeProof: string }>;
+  billing?: LiveBillingState;
+  roomReleased: boolean;
+  cleanupAttempts: number;
+};
+type MediaSocket = {
+  source: VoiceSource | null;
+  nonce: string;
+  socket?: WebSocket;
+  receivedBytes: number;
+  connectedAt?: number;
+};
+
+const sourceKey = (source: VoiceSource) =>
+  `${source.sessionId}/${source.trackName}`;
+
+export class MeetRoomVoiceDurableObject {
+  private saved?: VoiceState;
+  private running = false;
+  private leaseUntil = 0;
+  private lastSoundAt = 0;
+  private muted = true;
+  private mode: 'addressed' | 'proactive' = 'addressed';
+  private media: MediaSocket[] = [];
+  private turn?: RoomVoiceTurn;
+  private providerAbort?: AbortController;
+  private queue: Promise<unknown> = Promise.resolve();
+  private statusQueue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly state: DurableObjectState,
+    private readonly env: VoiceEnvironment
+  ) {
+    state.blockConcurrencyWhile(async () => {
+      this.saved = await state.storage.get<VoiceState>(STORAGE);
+      if (this.saved && !this.saved.stopped)
+        await state.storage.setAlarm(Date.now());
+    });
+  }
+
+  private serialize<T>(run: () => Promise<T>) {
+    const next = this.queue.then(run);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async persist() {
+    await this.state.storage.put(STORAGE, this.saved);
+  }
+
+  private operatorAllows(ticket: RoomVoiceTicket) {
+    return (
+      this.env.MEET_ROOM_VOICE_ENABLED === 'true' &&
+      passesMeetAiOperatorControls(ticket.workspaceId, this.env)
+    );
+  }
+
+  private current() {
+    return (
+      this.running &&
+      !this.saved?.stopped &&
+      Date.now() < this.leaseUntil &&
+      !this.muted
+    );
+  }
+
+  async fetch(request: Request) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/media/')) return this.upgrade(request, path.slice(7));
+    if (request.method !== 'POST') return new Response(null, { status: 405 });
+    if (path === '/start') {
+      const result = roomVoiceTicket.safeParse(
+        await request.json().catch(() => null)
+      );
+      if (!result.success) return new Response(null, { status: 400 });
+      return this.serialize(async () => {
+        const ticket = result.data;
+        const now = Date.now();
+        // A DO keeps custody until provider and room cleanup return.
+        if (
+          this.saved ||
+          !this.operatorAllows(ticket) ||
+          ticket.expiresAt <= now ||
+          ticket.expiresAt > now + SESSION_MAX_MS
+        )
+          return new Response(null, { status: 409 });
+        const saved = {
+          ticket,
+          stopped: false,
+          roomReleased: false,
+          cleanupAttempts: 0,
+          mediaClaims: 0,
+          adapters: [] as VoiceState['adapters'],
+        } satisfies VoiceState;
+        const day = Math.floor(now / 86_400_000);
+        const accepted = await this.state.storage.transaction(async (txn) => {
+          const starts = await txn.get<{ day: number; count: number }>(
+            STARTS_KEY
+          );
+          const count = starts?.day === day ? starts.count : 0;
+          if (count >= MAX_DAILY_STARTS || (await txn.get(STORAGE)))
+            return false;
+          await txn.put(STARTS_KEY, { day, count: count + 1 });
+          await txn.put(STORAGE, saved);
+          await txn.setAlarm(now);
+          return true;
+        });
+        if (!accepted) return new Response(null, { status: 429 });
+        this.saved = saved;
+        this.running = true;
+        this.lastSoundAt = now;
+        return new Response(null, { status: 202 });
+      });
+    }
+    const sessionId = z
+      .uuid()
+      .safeParse((await request.json().catch(() => null))?.sessionId);
+    if (!sessionId.success || this.saved?.ticket.id !== sessionId.data)
+      return new Response(null, { status: 404 });
+    if (path === '/stop') {
+      this.leaseUntil = 0;
+      this.running = false;
+      this.providerAbort?.abort();
+      await this.serialize(() => this.stop());
+      return new Response(null, { status: 204 });
+    }
+    if (path === '/refresh') {
+      this.leaseUntil = 0;
+      await this.state.storage.setAlarm(Date.now());
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  }
+
+  private upgrade(request: Request, nonce: string) {
+    const slot = this.media.find(
+      (item) => item.nonce === nonce && !item.socket
+    );
+    if (
+      !this.running ||
+      !slot ||
+      request.headers.get('Upgrade')?.toLowerCase() !== 'websocket'
+    )
+      return new Response(null, { status: 404 });
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const socket = pair[1];
+    slot.socket = socket;
+    slot.connectedAt = Date.now();
+    socket.accept();
+    socket.binaryType = 'arraybuffer';
+    socket.addEventListener('message', ({ data }) => {
+      if (!this.current() || !slot.source || !this.turn) return;
+      if (!(data instanceof ArrayBuffer)) return;
+      const frame = sfuPcmPayload(data);
+      if (!frame) return;
+      const now = Date.now();
+      slot.receivedBytes += frame.byteLength;
+      if (slot.receivedBytes > (now - (slot.connectedAt ?? now) + 500) * 192)
+        return this.abort();
+      const pcm = toGeminiPcm(frame);
+      if (!pcm) return;
+      if (containsSpeech(pcm)) this.lastSoundAt = now;
+      try {
+        this.turn.push(sourceKey(slot.source), pcm, now);
+      } catch {
+        this.abort();
+      }
+    });
+    socket.addEventListener('close', () => this.abort());
+    socket.addEventListener('error', () => this.abort());
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private abort() {
+    if (!this.running) return;
+    this.leaseUntil = 0;
+    this.running = false;
+    this.providerAbort?.abort();
+    this.state.waitUntil(this.serialize(() => this.stop()));
+  }
+
+  private async addAdapter(saved: VoiceState, source: VoiceSource | null) {
+    if (!this.running || saved.mediaClaims >= MAX_ADAPTERS)
+      throw new Error('Room audio adapter limit');
+    const slot = { nonce: crypto.randomUUID(), source, receivedBytes: 0 };
+    this.media.push(slot);
+    saved.mediaClaims += 1;
+    await this.persist();
+    const adapter = voiceAdapter.parse(
+      await roomVoiceAdapterRequest(this.env, saved.ticket, {
+        action: source ? 'egress' : 'ingest',
+        voiceId: saved.ticket.id,
+        nonce: slot.nonce,
+        ...(source ? { source } : {}),
+      })
+    );
+    saved.adapters.push({
+      adapterId: adapter.adapterId,
+      closeProof: adapter.closeProof,
+    });
+    await this.persist();
+    if (!source) {
+      if (!adapter.sessionId) throw new Error('Room audio publication missing');
+      await roomVoiceRequest(this.env, saved.ticket, 'track', {
+        publisherId: adapter.sessionId,
+        trackName: `mira-${saved.ticket.id}-audio`,
+      });
+    }
+  }
+
+  private async connect(saved: VoiceState) {
+    if (!this.running) throw new Error('Room voice ended');
+    const { ticket } = saved;
+    const controller = new AbortController();
+    this.providerAbort = controller;
+    const apiKey = ticket.keyRef
+      ? await mintLiveWorkspaceToken(this.env.AI_PROVIDER_BROKER, {
+          wsId: ticket.workspaceId,
+          actorId: ticket.ownerId,
+          keyRef: ticket.keyRef,
+          feature: 'meet_room_voice',
+        })
+      : this.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    if (!apiKey || !this.running)
+      throw new Error('Room voice provider unavailable');
+    const provider = await connectRoomVoiceProvider({
+      apiKey,
+      ephemeral: !!ticket.keyRef,
+      signal: controller.signal,
+      close: () => this.abort(),
+      message: (message) => {
+        if (saved.billing && message.usageMetadata) {
+          const usage = accumulateLiveUsage(
+            saved.billing.usage,
+            message.usageMetadata
+          );
+          saved.billing.usage = usage.usage;
+          saved.billing.incomplete ||= usage.incomplete;
+        }
+        if (message.goAway) return this.abort();
+        try {
+          this.turn?.message(message);
+        } catch {
+          this.abort();
+        }
+      },
+    });
+    this.turn = new RoomVoiceTurn(
+      provider,
+      () => this.current(),
+      () => this.mode,
+      (packet) => {
+        const socket = this.media.find((slot) => !slot.source)?.socket;
+        if (socket?.readyState === WebSocket.OPEN) socket.send(packet);
+      },
+      (caption, speaking) => {
+        this.statusQueue = this.statusQueue
+          .then(async () => {
+            if (this.current())
+              await roomVoiceRequest(this.env, ticket, 'activity', {
+                caption,
+                speaking,
+              });
+          })
+          .catch(() => this.abort());
+        this.state.waitUntil(this.statusQueue);
+      },
+      () => this.abort()
+    );
+  }
+
+  private async check() {
+    const saved = this.saved;
+    if (!saved) return;
+    const { ticket } = saved;
+    const now = Date.now();
+    if (
+      !this.running ||
+      saved.stopped ||
+      !this.operatorAllows(ticket) ||
+      now >= ticket.expiresAt ||
+      now - this.lastSoundAt >= IDLE_MS
+    )
+      return this.stop();
+    await this.state.storage.setAlarm(
+      Math.min(ticket.expiresAt, now + CHECK_MS)
+    );
+    try {
+      const [sync, workspace] = await Promise.all([
+        roomVoiceRequest(this.env, ticket, 'sync'),
+        liveWorkspaceRefusal(this.env, ticket.workspaceId),
+        requireRoomVoicePayer(this.env, ticket),
+      ]);
+      if (workspace) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
+      const { voice, sources } = voiceRoomSync.parse(sync);
+      if (
+        !this.running ||
+        voice.id !== ticket.id ||
+        voice.expiresAt !== ticket.expiresAt
+      )
+        return this.stop();
+      this.mode = voice.mode;
+      this.muted = voice.muted;
+      const allowed = new Set(sources.map(sourceKey));
+      if (
+        this.media.some(
+          (slot) => slot.source && !allowed.has(sourceKey(slot.source))
+        )
+      ) {
+        return this.stop();
+      }
+      if (voice.muted) {
+        this.leaseUntil = 0;
+        this.turn?.pause();
+        return;
+      }
+      if (sources.length && !this.turn) {
+        if (!ticket.keyRef) {
+          saved.billing = await beginLiveBilling(
+            this.env,
+            roomVoiceBillingClaims(ticket),
+            0,
+            ticket.workspaceId
+          );
+          await this.persist();
+        }
+        if (!this.running) return this.stop();
+        await this.addAdapter(saved, null);
+        for (const source of sources) await this.addAdapter(saved, source);
+        await this.connect(saved);
+      } else if (this.turn) {
+        const connected = new Set(
+          this.media.flatMap(({ source }) =>
+            source ? [sourceKey(source)] : []
+          )
+        );
+        for (const source of sources)
+          if (!connected.has(sourceKey(source)))
+            await this.addAdapter(saved, source);
+      }
+      this.leaseUntil = Math.min(ticket.expiresAt, now + LEASE_MS);
+      if (saved.billing) await this.persist();
+    } catch {
+      await this.stop();
+    }
+  }
+
+  private async stop() {
+    const saved = this.saved;
+    if (!saved) return;
+    this.running = false;
+    this.leaseUntil = 0;
+    this.providerAbort?.abort();
+    this.turn?.close();
+    this.turn = undefined;
+    for (const slot of this.media) slot.socket?.close(1000, 'Room voice ended');
+    this.media = [];
+    saved.stopped = true;
+    await this.persist();
+    if (saved.cleanupAttempts >= MAX_CLEANUP_ATTEMPTS) return;
+    saved.cleanupAttempts += 1;
+    await this.persist();
+    await this.state.storage.setAlarm(
+      Date.now() + 10_000 * saved.cleanupAttempts
+    );
+    const { ticket } = saved;
+    if (!saved.roomReleased) {
+      try {
+        await roomVoiceRequest(this.env, ticket, 'end');
+        saved.roomReleased = true;
+      } catch {}
+    }
+    for (const adapter of [...saved.adapters]) {
+      try {
+        await roomVoiceAdapterRequest(this.env, ticket, {
+          action: 'close',
+          voiceId: ticket.id,
+          ...adapter,
+        });
+        saved.adapters = saved.adapters.filter(
+          (other) => other.adapterId !== adapter.adapterId
+        );
+      } catch {}
+    }
+    if (saved.billing) {
+      try {
+        const settled = await settleLiveBilling(
+          this.env,
+          roomVoiceBillingClaims(ticket),
+          saved.billing,
+          true
+        );
+        if (settled.closed) saved.billing = undefined;
+      } catch {}
+    }
+    await this.persist();
+    if (saved.roomReleased && !saved.adapters.length && !saved.billing) {
+      await this.state.storage.delete(STORAGE);
+      await this.state.storage.deleteAlarm();
+      this.saved = undefined;
+      this.providerAbort = undefined;
+    }
+  }
+
+  alarm() {
+    return this.serialize(() => this.check());
+  }
+}

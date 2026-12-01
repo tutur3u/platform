@@ -361,6 +361,7 @@ export type MeetRealtimeServerMessage =
   | { type: 'transcript.consent.nudged' }
   | { type: 'transcript.capture.invalidated'; revision: number }
   | LiveActivitiesServerMessage
+  | import('./room-mira-voice').RoomMiraVoiceMessage
   | PenboardServerMessage
   | UpskiiPresentationServerMessage
   | UpskiiLiveProgressMessage

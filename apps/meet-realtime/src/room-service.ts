@@ -24,6 +24,11 @@ import {
   guardMeetTranscriptAllow,
 } from '../../../packages/realtime/src/meet/room-mira-consent';
 import { applyMiraAttendee } from '../../../packages/realtime/src/meet/room-mira-attendee';
+import { applyRoomMiraVoice } from '../../../packages/realtime/src/meet/room-mira-voice';
+import {
+  passesMeetAiOperatorControls,
+  type MeetAiGateEnv,
+} from '../../../packages/realtime/src/meet/ai-workspace-gate';
 import { MIRA_ROOM_DENIED } from '../../../packages/realtime/src/meet/room-mira-private';
 import { routeSelfCapture } from '../../../packages/realtime/src/meet/room-self-capture-route';
 import { applyMeetTranscriptConsent } from '../../../packages/realtime/src/meet/room-transcript-consent';
@@ -39,16 +44,18 @@ import {
 export type { RoomServiceState };
 
 /** The room's environment, plus the room ids that have an open socket. */
-export type RoomServiceEnv = MeetRoomFormsEnv & {
-  connectedUsers?: ReadonlySet<string>;
-  transcriptUsers?: ReadonlySet<string>;
-  transcriptExpiresAt?: number;
-  transcriptObservedAt?: number;
-  upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
-  MEET_REALTIME_TOKEN_SECRET?: string;
-  MEET_UPSKII_LIVE_ENABLED?: string;
-  MEET_MIRA_ATTENDEE_ENABLED?: string;
-};
+export type RoomServiceEnv = MeetRoomFormsEnv &
+  MeetAiGateEnv & {
+    connectedUsers?: ReadonlySet<string>;
+    transcriptUsers?: ReadonlySet<string>;
+    transcriptExpiresAt?: number;
+    transcriptObservedAt?: number;
+    upskiiNativeAdmission?: ReturnType<typeof createUpskiiNativeAdmission>;
+    MEET_REALTIME_TOKEN_SECRET?: string;
+    MEET_UPSKII_LIVE_ENABLED?: string;
+    MEET_MIRA_ATTENDEE_ENABLED?: string;
+    MEET_ROOM_VOICE_ENABLED?: string;
+  };
 
 const aliases = new Map<string, MeetAccountAlias>();
 /** One cached alias per realtime secret, reused across service requests. */
@@ -197,6 +204,15 @@ function roomCommands(
     formsEnv.transcriptUsers ?? formsEnv.connectedUsers
   );
   if (consent) return consent;
+  const voice = applyRoomMiraVoice(
+    state,
+    token,
+    input,
+    formsEnv.MEET_ROOM_VOICE_ENABLED === 'true' &&
+      passesMeetAiOperatorControls(token.wsId, formsEnv),
+    formsEnv.connectedUsers ?? new Set()
+  );
+  if (voice) return voice;
   // A transcript Allow needs the participant's own room Mira choice on.
   const refused = guardMeetTranscriptAllow(state, token, input);
   if (refused) return refused;

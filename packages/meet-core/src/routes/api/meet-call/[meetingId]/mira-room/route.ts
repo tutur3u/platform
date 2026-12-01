@@ -38,6 +38,7 @@ import {
 } from '../../../../../features/live-assistant/server/room-mira-acceptance';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
 import { requireCurrentMiraNoticeMode } from '../../../../../features/live-assistant/server/room-mira-notice-mode';
+import { meetRoomVoiceRoute } from '../../../../../features/live-assistant/server/room-voice-route';
 import { applyRoomMiraChoice } from '../../../../../features/live-assistant/server/room-mira-choice';
 import {
   canStoreMiraNoticeMode,
@@ -164,6 +165,8 @@ export async function GET(
 ) {
   await connection();
   const { meetingId } = await params;
+  if (new URL(request.url).searchParams.get('settings') === 'room-voice')
+    return meetRoomVoiceRoute(request, meetingId);
   if (new URL(request.url).searchParams.get('settings') === 'attendee-limits')
     return meetCallRoomRoute(request, meetingId, true, async (access) => {
       await requireAttendeeLimitsEnabled();
@@ -241,6 +244,8 @@ export async function POST(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   const { meetingId } = await params;
+  if (new URL(request.url).searchParams.get('settings') === 'room-voice')
+    return meetRoomVoiceRoute(request, meetingId);
   return guestPollRoomRoute(request, meetingId, async (access) => {
     const input = command.safeParse(await request.json().catch(() => null));
     if (!input.success) throw new MeetCallAccessError(400, 'Invalid request');

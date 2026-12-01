@@ -36,7 +36,11 @@ export async function beginLiveBilling(
   previousCostUsd = 0,
   accessWorkspaceId = claims.billingWorkspaceId
 ): Promise<LiveBillingState> {
-  if (claims.app && claims.billingWorkspaceId !== accessWorkspaceId)
+  if (
+    claims.app &&
+    claims.mode !== 'room' &&
+    claims.billingWorkspaceId !== accessWorkspaceId
+  )
     throw new Error('live_billing_workspace_mismatch');
   const rows = await liveDatabase<
     Array<{ success: boolean; live_session_id?: string; error_code?: string }>

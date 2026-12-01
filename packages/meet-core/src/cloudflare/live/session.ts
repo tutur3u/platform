@@ -47,6 +47,7 @@ import {
   controlWorkspaceReview,
   expireWorkspaceReviews,
 } from './workspace-review';
+export { MeetRoomVoiceDurableObject } from '../room-voice/session';
 
 export class MeetLiveDurableObject {
   private publish = new LiveTranscriptPublisher();

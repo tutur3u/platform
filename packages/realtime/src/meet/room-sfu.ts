@@ -248,9 +248,16 @@ export function applySfuCommand(
   }
 
   if (message.type === 'sfu.tracks.subscribe') {
+    const voice = state.miraVoice;
     if (
       message.tracks.some(
-        (track) => track.location && track.location !== 'remote'
+        (track) =>
+          (track.location && track.location !== 'remote') ||
+          (track.trackName?.startsWith('mira-') &&
+            (!voice ||
+              voice.expiresAt <= Date.now() ||
+              voice.publication?.trackName !== track.trackName ||
+              voice.publication?.sessionId !== track.sessionId))
       )
     )
       return denied(state, 'invalid_subscription', message.requestId);

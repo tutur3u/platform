@@ -1,0 +1,78 @@
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { meetRealtimeTokenPayloadSchema } from '../../../packages/realtime/src/meet/primitives';
+import { roomVoiceAdapter } from './room-voice-adapter';
+
+const voiceId = 'f1ba539a-1410-4c18-88eb-08c92febc987';
+const nonce = 'd43f969d-e667-41ef-9942-d280c52b8124';
+const env = {
+  CLOUDFLARE_REALTIME_APP_ID: 'test-app',
+  CLOUDFLARE_REALTIME_APP_SECRET: 'test-app-secret',
+  MEET_REALTIME_TOKEN_SECRET: 'test-room-secret',
+  MEET_AI_DISABLED: 'false',
+  MEET_AI_PROTECTED_WORKSPACE_IDS: '42529372-c669-4833-bb32-2cab1f4ffd83',
+  MEET_ROOM_VOICE_ENABLED: 'true',
+};
+const token = meetRealtimeTokenPayloadSchema.parse({
+  exp: 2_000_000_000,
+  limits: {},
+  meetingId: '5e5217de-9bb3-4e20-8d99-526ad3e7e34f',
+  mode: 'call',
+  role: 'host',
+  roomId: 'room',
+  scopes: ['meet:server', 'meet:live-server'],
+  userId: '8b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+  wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
+});
+
+function ingest(muted: boolean) {
+  const room = {
+    fetch: async () => Response.json({ sources: [], voice: { muted } }),
+  } as unknown as DurableObjectStub;
+  return roomVoiceAdapter(
+    new Request('https://realtime.test/room-voice-adapter', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'ingest', voiceId, nonce }),
+    }),
+    env,
+    token,
+    room,
+    new Headers()
+  );
+}
+
+afterEach(() => mock.restore());
+
+test('publishes PCM audio using the Cloudflare adapter ingest contract', async () => {
+  const upstream = spyOn(globalThis, 'fetch').mockResolvedValue(
+    Response.json({
+      tracks: [{ adapterId: 'output-adapter', sessionId: 'output-session' }],
+    })
+  );
+  const response = await ingest(false);
+  expect(response.status).toBe(200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  const [url, request] = upstream.mock.calls[0];
+  expect(url).toBe(
+    'https://rtc.live.cloudflare.com/v1/apps/test-app/adapters/websocket/new'
+  );
+  expect(JSON.parse(String(request?.body))).toEqual({
+    tracks: [
+      {
+        location: 'local',
+        trackName: `mira-${voiceId}-audio`,
+        endpoint: `wss://meet.tuturuuu.com/room-voice-sfu/${token.meetingId}/${nonce}`,
+        inputCodec: 'pcm',
+      },
+    ],
+  });
+  expect(await response.json()).toMatchObject({
+    adapterId: 'output-adapter',
+    sessionId: 'output-session',
+  });
+});
+
+test('refuses to allocate an adapter while the room is muted', async () => {
+  const upstream = spyOn(globalThis, 'fetch');
+  expect((await ingest(true)).status).toBe(409);
+  expect(upstream).not.toHaveBeenCalled();
+});

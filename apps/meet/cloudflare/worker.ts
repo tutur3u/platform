@@ -17,14 +17,23 @@ import { configureMeetAbuseGuard } from '../src/runtime/abuse-guard';
 import { handleMeetRequest } from '../src/runtime/handler';
 import { meetOneOriginConfig } from './one-origin';
 import { applyMeetDocumentHeaders } from './security-profile';
+import { routeRoomVoiceMedia } from './room-voice-media';
 
 /** Per-isolate app-switch metrics write budget (see app-switch-rum). */
 const appSwitchWriteBudget = createAppSwitchWriteBudget();
 
-export { MeetLiveDurableObject } from './live/session';
+export {
+  MeetLiveDurableObject,
+  MeetRoomVoiceDurableObject,
+} from './live/session';
 export { MeetingAIProvider } from './provider';
 export default {
   async fetch(incoming: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+    const voiceMedia = routeRoomVoiceMedia(
+      incoming,
+      env as Parameters<typeof routeRoomVoiceMedia>[1]
+    );
+    if (voiceMedia) return voiceMedia;
     const config = meetOneOriginConfig(env);
     const stagingOrigin =
       /^https:\/\/tuturuuu-meet-wave1-staging\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.workers\.dev$/u.test(

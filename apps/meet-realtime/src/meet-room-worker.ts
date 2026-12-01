@@ -2,16 +2,20 @@ import { serializeJsonHeader } from '../../../packages/realtime/src/core/json-he
 import { MEET_EXTERNAL_CLASS_SCOPE } from '../../../packages/realtime/src/meet/external-class-room';
 import { verifyMeetRealtimeToken } from '../../../packages/realtime/src/meet/token';
 import type { MeetRoomEnv } from './room-env';
+import { roomVoiceAdapter, type VoiceAdapterEnv } from './room-voice-adapter';
 
 export async function meetRoomRequest(
   request: Request,
   url: URL,
-  env: Pick<MeetRoomEnv, 'MEET_ROOM' | 'MEET_REALTIME_TOKEN_SECRET'>
+  env: Pick<MeetRoomEnv, 'MEET_ROOM' | 'MEET_REALTIME_TOKEN_SECRET'> &
+    VoiceAdapterEnv
 ): Promise<Response> {
   const roomStateRequest =
     (url.pathname === '/room-state' &&
       ['GET', 'PATCH'].includes(request.method)) ||
-    (['/room-device', '/room-service'].includes(url.pathname) &&
+    (['/room-device', '/room-service', '/room-voice-adapter'].includes(
+      url.pathname
+    ) &&
       request.method === 'POST');
   if (url.pathname !== '/realtime' && !roomStateRequest) {
     return new Response('Not found', { status: 404 });
@@ -43,5 +47,7 @@ export async function meetRoomRequest(
   const room = env.MEET_ROOM.get(env.MEET_ROOM.idFromName(token.roomId));
   const headers = new Headers(request.headers);
   headers.set('x-meet-token', serializeJsonHeader(token));
+  if (url.pathname === '/room-voice-adapter')
+    return roomVoiceAdapter(request, env, token, room, headers);
   return room.fetch(new Request(request, { headers }));
 }

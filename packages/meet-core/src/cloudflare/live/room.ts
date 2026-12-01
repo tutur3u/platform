@@ -22,7 +22,8 @@ export async function liveRoomCommand<T>(
   >,
   identity: LiveRoomIdentity,
   command: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  path: '/room-service' | '/room-voice-adapter' = '/room-service'
 ): Promise<T> {
   const token = signMeetRealtimeToken(
     meetRealtimeTokenPayloadSchema.parse({
@@ -51,7 +52,7 @@ export async function liveRoomCommand<T>(
   const url = new URL(env.MEET_REALTIME_URL);
   url.protocol =
     url.protocol === 'ws:' || url.protocol === 'http:' ? 'http:' : 'https:';
-  url.pathname = '/room-service';
+  url.pathname = path;
   url.search = '';
   const response = await fetch(url, {
     method: 'POST',
@@ -68,7 +69,7 @@ export async function liveRoomCommand<T>(
       : AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error(`live_room_${response.status}`);
-  return (await response.json()) as T;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 export type LivePollTool = 'draft_poll' | 'launch_poll' | 'summarize_poll';

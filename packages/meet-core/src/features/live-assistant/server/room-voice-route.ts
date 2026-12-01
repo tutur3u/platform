@@ -1,0 +1,186 @@
+import 'server-only';
+import type { DurableObjectNamespace } from '@cloudflare/workers-types';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
+import {
+  roomVoiceControl,
+  type RoomMiraVoiceView,
+} from '@tuturuuu/realtime/meet';
+import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
+import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import { readLiveWorkspaceKeyRef } from '../../../cloudflare/live/workspace-key';
+import type { RoomVoiceTicket } from '../../../cloudflare/room-voice/contracts';
+import { MEETING_APP } from '../../../runtime';
+import { MeetCallAccessError } from '../../call/lib/call-access';
+import { requireMeetAiDataConsent } from '../../call/server/ai-data-consent';
+import {
+  callRoomService,
+  guestPollRoomRoute,
+} from '../../call/server/room-service';
+import { passesMeetAiOperatorControls } from '../../meeting-ai/server/workspace-gate';
+import { MEET_LIVE_MODEL } from '../contracts';
+import { readLiveRequestBody } from '../request-body';
+import { requireMiraAccountConfirmation } from './account-confirmation';
+import { creditSourceUnavailable } from './meet-ai-credit-source';
+import { resolveRoomAiPayer } from './meet-ai-settings';
+import {
+  requireRoomMiraAuthority,
+  requireRoomMiraFence,
+} from './room-mira-authority';
+
+const scope = 'meeting-voice';
+type VoiceView = {
+  voice: RoomMiraVoiceView | null;
+  consented: boolean;
+  canManage: boolean;
+};
+type VoiceEnv = {
+  MEET_ROOM_VOICE?: DurableObjectNamespace;
+  MEET_ROOM_VOICE_ENABLED?: string;
+  MEET_AI_DISABLED?: string;
+  MEET_AI_DISABLED_WORKSPACE_IDS?: string;
+  MEET_AI_PROTECTED_WORKSPACE_IDS?: string;
+  AI_PROVIDER_BROKER?: MeetAiProviderBrokerBinding;
+};
+
+export function meetRoomVoiceRoute(request: Request, meetingId: string) {
+  return guestPollRoomRoute(
+    request,
+    meetingId,
+    async (access) => {
+      const { env } = await getCloudflareContext({ async: true });
+      const bindings = env as VoiceEnv;
+      const namespace = bindings.MEET_ROOM_VOICE;
+      const enabled =
+        MEETING_APP === 'meet' &&
+        !!namespace &&
+        bindings.MEET_ROOM_VOICE_ENABLED === 'true' &&
+        passesMeetAiOperatorControls(access.meeting.ws_id, bindings);
+      if (!enabled) return { voice: null, consented: false, canManage: false };
+      const view = await callRoomService<VoiceView>(access, {
+        action: 'state',
+        scope,
+      });
+      if (request.method === 'GET') return view;
+      if (access.guest)
+        throw new MeetCallAccessError(403, 'Sign in to use room voice');
+      const body = await readLiveRequestBody(request, 2000);
+      const control = body.ok ? roomVoiceControl.safeParse(body.data) : null;
+      if (!control?.success)
+        throw new MeetCallAccessError(
+          body.ok ? 400 : body.status,
+          'Invalid room voice control'
+        );
+      const command = control.data;
+      const object = namespace.get(namespace.idFromName(meetingId));
+      if (command.action === 'consent' && command.allowed) {
+        await requireMeetAiDataConsent(request, access.user.id);
+        await requireMiraAccountConfirmation(access);
+      }
+      if (command.action !== 'invite') {
+        if (!view.voice)
+          throw new MeetCallAccessError(409, 'Mira room voice has ended');
+        const sessionId =
+          command.action === 'consent' ? command.sessionId : view.voice.id;
+        const updated = await callRoomService(access, {
+          ...command,
+          scope,
+          sessionId,
+        });
+        const path = command.action === 'remove' ? 'stop' : 'refresh';
+        await object
+          .fetch(`https://room-voice.internal/${path}`, {
+            method: 'POST',
+            body: JSON.stringify({ sessionId }),
+          })
+          .catch(() => undefined);
+        return updated;
+      }
+      if (!view.canManage)
+        throw new MeetCallAccessError(
+          403,
+          'Only a room manager can invite Mira'
+        );
+      await requireMeetAiDataConsent(request, access.user.id);
+      await requireRoomMiraAuthority(access);
+      await requireRoomMiraFence(access);
+      const payer = await resolveRoomAiPayer(access.meeting);
+      const useWorkspaceKey = payer.sourceKind === 'workspace_key';
+      const payerActorId =
+        payer.sourceKind === 'personal' || payer.sourceKind === 'workspace'
+          ? payer.authorizedBy
+          : access.user.id;
+      if (!payerActorId) throw creditSourceUnavailable();
+      const keyRef = useWorkspaceKey
+        ? await readLiveWorkspaceKeyRef(
+            bindings.AI_PROVIDER_BROKER,
+            payer.workspaceId
+          )
+        : undefined;
+      if (useWorkspaceKey && !keyRef) throw creditSourceUnavailable();
+      const allowance = await checkAiCredits(
+        payer.workspaceId,
+        `google/${MEET_LIVE_MODEL}`,
+        'voice_live',
+        {
+          userId: payerActorId,
+        }
+      );
+      if (!allowance.allowed)
+        throw new MeetCallAccessError(
+          allowance.errorCode === 'CREDIT_CHECK_FAILED' ? 503 : 402,
+          'Live AI credits unavailable in the paying workspace',
+          allowance.errorCode ?? 'MIRA_CREDITS_UNAVAILABLE'
+        );
+      await payer.revalidate();
+      const id = crypto.randomUUID();
+      const { voice } = await callRoomService<{ voice: RoomMiraVoiceView }>(
+        access,
+        {
+          action: 'invite',
+          scope,
+          sessionId: id,
+          mode: command.mode,
+        }
+      );
+      const ticket: RoomVoiceTicket = {
+        id,
+        meetingId,
+        workspaceId: access.meeting.ws_id,
+        ownerId: access.user.id,
+        isHost: access.isHost,
+        displayName: access.displayName,
+        expiresAt: voice.expiresAt,
+        mode: voice.mode,
+        keyRef,
+        payer: {
+          workspaceId: payer.workspaceId,
+          actorId: payerActorId,
+          kind: payer.sourceKind ?? 'host_workspace',
+        },
+        eventRoom: access.eventRoom
+          ? eventRoomTokenPolicy(access.eventRoom)
+          : undefined,
+      };
+      try {
+        const started = await object.fetch(
+          'https://room-voice.internal/start',
+          {
+            method: 'POST',
+            body: JSON.stringify(ticket),
+          }
+        );
+        if (!started.ok) throw new Error('Room voice start refused');
+      } catch {
+        await callRoomService(access, {
+          action: 'remove',
+          scope,
+          sessionId: id,
+        }).catch(() => undefined);
+        throw new MeetCallAccessError(503, 'Mira room voice is unavailable');
+      }
+      return { voice, canManage: true, consented: false };
+    },
+    { aiRefusals: true }
+  );
+}

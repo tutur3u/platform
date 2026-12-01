@@ -63,6 +63,7 @@ const production = defineConfig({
     observability: {
       enabled: true,
       head_sampling_rate: 0.05,
+      logs: { enabled: true, invocation_logs: false },
     },
     workers_dev: false,
     preview_urls: false,
@@ -108,6 +109,7 @@ const production = defineConfig({
       // carry the matching server flags.
       MEET_EVENT_ROOMS_ENABLED: 'false',
       MEET_MIRA_ATTENDEE_ENABLED: 'false',
+      MEET_ROOM_VOICE_ENABLED: process.env.MEET_ROOM_VOICE_ENABLED ?? 'true',
       NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
       NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
       // A contained release applies the operator stop.
@@ -124,12 +126,20 @@ const production = defineConfig({
           name: 'MEET_LIVE',
           class_name: 'MeetLiveDurableObject',
         },
+        {
+          name: 'MEET_ROOM_VOICE',
+          class_name: 'MeetRoomVoiceDurableObject',
+        },
       ],
     },
     migrations: [
       {
         tag: 'meet-live-v1',
         new_sqlite_classes: ['MeetLiveDurableObject'],
+      },
+      {
+        tag: 'meet-room-voice-v1',
+        new_sqlite_classes: ['MeetRoomVoiceDurableObject'],
       },
     ],
   },

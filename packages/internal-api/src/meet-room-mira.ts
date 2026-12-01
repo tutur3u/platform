@@ -83,6 +83,46 @@ export type RoomMiraChoiceInput = {
 const roomMiraPath = (meetingId: string) =>
   `/api/meet-call/${encodePathSegment(meetingId)}/mira-room`;
 
+export type MeetRoomVoice = {
+  id: string;
+  expiresAt: number;
+  mode: 'addressed' | 'proactive';
+  muted: boolean;
+  speaking: boolean;
+};
+
+export type MeetRoomVoiceControl =
+  | { action: 'invite'; mode?: MeetRoomVoice['mode'] }
+  | { action: 'mute'; muted: boolean }
+  | { action: 'mode'; mode: MeetRoomVoice['mode'] }
+  | { action: 'remove' }
+  | { action: 'consent'; sessionId: string; allowed: boolean };
+
+const roomVoicePath = (meetingId: string) =>
+  `${roomMiraPath(meetingId)}?settings=room-voice`;
+
+export function getMeetRoomVoice(meetingId: string) {
+  return getInternalApiClient().json<{
+    voice: MeetRoomVoice | null;
+    consented: boolean;
+    canManage: boolean;
+  }>(roomVoicePath(meetingId), { cache: 'no-store' });
+}
+
+export function controlMeetRoomVoice(
+  meetingId: string,
+  input: MeetRoomVoiceControl
+) {
+  return getInternalApiClient().json<{ voice: MeetRoomVoice | null }>(
+    roomVoicePath(meetingId),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }
+  );
+}
+
 function postRoomMira(meetingId: string, body: unknown) {
   return getInternalApiClient().json<RoomMiraConsent>(roomMiraPath(meetingId), {
     method: 'POST',

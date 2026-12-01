@@ -45,6 +45,7 @@ export {
 export * from './meet-proactive';
 export * from './room-presence-diff';
 export * from './room-viewer-identity';
+export { roomVoiceControl, type RoomMiraVoiceView } from './room-mira-voice';
 export { meetAccountDeviceId } from './device-identity';
 export * from './simulcast-layers';
 export * from './room-media-quality';

@@ -1,0 +1,199 @@
+import { expect, it } from 'vitest';
+import {
+  admitOrHold,
+  createMeetRoomSnapshot,
+  meetRealtimeTokenPayloadSchema,
+} from './index';
+import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
+import { applyRoomMiraVoice } from './room-mira-voice';
+import type { RoomServiceState } from './room-service';
+import { applySfuCommand } from './room-sfu';
+import { MEET_REALTIME_SCOPES } from './permissions';
+
+const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
+const sessionId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34a';
+const host = meetRealtimeTokenPayloadSchema.parse({
+  exp: 2_000_000_000,
+  limits: {},
+  roomId: 'room',
+  mode: 'call',
+  role: 'host',
+  userId: '8b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+  meetingId,
+  wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
+  scopes: ['meet:server'],
+});
+const attendee = {
+  ...host,
+  role: 'speaker' as const,
+  userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
+};
+const voiceWorker = { ...host, scopes: ['meet:server', 'meet:live-server'] };
+
+function fixture() {
+  const joined = new Date().toISOString();
+  const initial = admitOrHold(createMeetRoomSnapshot(), host, joined).state;
+  let state: RoomServiceState = admitOrHold(initial, attendee, joined).state;
+  state = {
+    ...state,
+    tracks: {
+      mic: {
+        userId: attendee.userId,
+        trackName: 'speaker-audio',
+        sessionId: 'mic-session',
+        kind: 'audio',
+      },
+      screen: {
+        userId: attendee.userId,
+        trackName: 'speaker-screen',
+        sessionId: 'screen-session',
+        kind: 'screen_audio',
+      },
+    },
+    miraRoom: {
+      acceptance: {
+        revision: 1,
+        noticeVersion: MIRA_ROOM_NOTICE_VERSION,
+        capabilities: ['chat'],
+        acceptedAt: 1,
+        acceptorName: 'Host',
+        acceptorAccountId: host.userId,
+      },
+      choices: Object.fromEntries(
+        [host, attendee].map((actor) => [
+          actor.userId,
+          {
+            accountId: actor.userId,
+            meetingId,
+            version: MIRA_ROOM_NOTICE_VERSION,
+            choice: 'on' as const,
+            revision: 1,
+            acceptanceRevision: 1,
+            recordedAt: 1,
+          },
+        ])
+      ),
+    },
+  };
+  const connected = new Set([host.userId, attendee.userId]);
+  return {
+    run(actor: typeof host, command: Record<string, unknown>, now = 10) {
+      const result = applyRoomMiraVoice(
+        state,
+        actor,
+        { scope: 'meeting-voice', ...command },
+        true,
+        connected,
+        now
+      );
+      if (!result) throw new Error('Expected a voice command');
+      state = result.state;
+      return result;
+    },
+    reconsent() {
+      const choices = state.miraRoom!.choices;
+      choices[attendee.userId] = { ...choices[attendee.userId], revision: 2 };
+    },
+  };
+}
+
+it('admits one host-invited session and releases only separately consented microphones', () => {
+  const room = fixture();
+  const invite = { action: 'invite', sessionId, mode: 'addressed' };
+  expect(room.run(attendee, invite).status).toBe(403);
+  expect(room.run(host, invite).status).toBeUndefined();
+  expect(room.run(host, invite).status).toBe(409);
+  expect(room.run(host, { action: 'sync', sessionId }).status).toBe(403);
+  expect(
+    room.run(voiceWorker, { action: 'sync', sessionId }).body
+  ).toMatchObject({ sources: [] });
+  expect(
+    room.run(attendee, { action: 'consent', sessionId, allowed: true }).status
+  ).toBeUndefined();
+  expect(
+    room.run(voiceWorker, { action: 'sync', sessionId }).body
+  ).toMatchObject({
+    sources: [{ trackName: 'speaker-audio', sessionId: 'mic-session' }],
+  });
+  room.run(host, { action: 'mute', sessionId, muted: true });
+  expect(
+    room.run(voiceWorker, { action: 'sync', sessionId }).body
+  ).toMatchObject({
+    voice: { muted: true },
+    sources: [{ trackName: 'speaker-audio', sessionId: 'mic-session' }],
+  });
+  room.reconsent();
+  expect(
+    room.run(voiceWorker, { action: 'sync', sessionId }).body
+  ).toMatchObject({ sources: [] });
+});
+
+it('fences media publication and captions after the host removes Mira', () => {
+  const room = fixture();
+  room.run(host, { action: 'invite', sessionId, mode: 'proactive' });
+  const track = {
+    action: 'track',
+    sessionId,
+    publisherId: 'bot',
+    trackName: 'mira-test-audio',
+  };
+  expect(room.run(host, track).status).toBe(403);
+  expect(room.run(voiceWorker, track).messages).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: 'track.published' }),
+    ])
+  );
+  const caption = {
+    action: 'activity',
+    sessionId,
+    caption: 'Hello',
+    speaking: true,
+  };
+  const spoken = room.run(voiceWorker, caption);
+  expect(spoken.messages).toEqual(
+    expect.arrayContaining([
+      { type: 'mira.voice.caption', sessionId, text: 'Hello' },
+    ])
+  );
+  expect(JSON.stringify(spoken.state)).not.toContain('Hello');
+  expect(room.run(host, { action: 'remove', sessionId }).messages).toEqual(
+    expect.arrayContaining([
+      { type: 'mira.voice', voice: null },
+      expect.objectContaining({ type: 'track.closed' }),
+    ])
+  );
+  expect(room.run(voiceWorker, caption).status).toBe(409);
+  expect(
+    room.run(voiceWorker, { action: 'end', sessionId }).status
+  ).toBeUndefined();
+});
+
+it('rejects subscribing to Mira in a different room', () => {
+  const room = fixture();
+  const time = Date.now();
+  room.run(host, { action: 'invite', sessionId, mode: 'addressed' }, time);
+  const trackName = 'mira-test-audio';
+  const { state } = room.run(
+    voiceWorker,
+    {
+      action: 'track',
+      sessionId,
+      publisherId: 'bot',
+      trackName,
+    },
+    time
+  );
+  const subscriber = {
+    ...attendee,
+    scopes: [MEET_REALTIME_SCOPES.sfuSubscribe],
+  };
+  const subscribe = {
+    type: 'sfu.tracks.subscribe' as const,
+    sessionId: 'receiver',
+    tracks: [{ sessionId: 'bot', trackName }],
+  };
+  expect(applySfuCommand(state, subscribe, subscriber).sfu).not.toBeNull();
+  expect(
+    applySfuCommand(createMeetRoomSnapshot(), subscribe, subscriber).sfu
+  ).toBeNull();
+});
