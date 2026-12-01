@@ -16,11 +16,15 @@ import { requireMeetAiDataConsent } from '../../call/server/ai-data-consent';
 import {
   callRoomService,
   guestPollRoomRoute,
+  type MeetCallRouteAccess,
 } from '../../call/server/room-service';
 import { passesMeetAiOperatorControls } from '../../meeting-ai/server/workspace-gate';
 import { MEET_LIVE_MODEL } from '../contracts';
 import { readLiveRequestBody } from '../request-body';
-import { requireMiraAccountConfirmation } from './account-confirmation';
+import {
+  requireMiraAccountConfirmation,
+  usesMiraAccountConfirmation,
+} from './account-confirmation';
 import { creditSourceUnavailable } from './meet-ai-credit-source';
 import { resolveRoomAiPayer } from './meet-ai-settings';
 import {
@@ -42,6 +46,33 @@ type VoiceEnv = {
   MEET_AI_PROTECTED_WORKSPACE_IDS?: string;
   AI_PROVIDER_BROKER?: MeetAiProviderBrokerBinding;
 };
+
+export async function prepareRoomVoiceRevocation(access: MeetCallRouteAccess) {
+  if (MEETING_APP !== 'meet') return;
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const namespace = (env as VoiceEnv).MEET_ROOM_VOICE;
+    if (!namespace) return;
+    const { voice } = await callRoomService<VoiceView>(access, {
+      action: 'state',
+      scope,
+    });
+    if (!voice) return;
+    const object = namespace.get(namespace.idFromName(access.meeting.id));
+    return async (action: 'refresh' | 'stop') => {
+      await object
+        .fetch(`https://room-voice.internal/${action}`, {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: voice.id }),
+          signal: AbortSignal.timeout(2_000),
+        })
+        .catch(() => undefined);
+    };
+  } catch {
+    // The short-lived microphone lease lapses if the room cannot refresh.
+    return;
+  }
+}
 
 export function meetRoomVoiceRoute(request: Request, meetingId: string) {
   return guestPollRoomRoute(
@@ -75,7 +106,8 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
       const object = namespace.get(namespace.idFromName(meetingId));
       if (command.action === 'consent' && command.allowed) {
         await requireMeetAiDataConsent(request, access.user.id);
-        await requireMiraAccountConfirmation(access);
+        if (usesMiraAccountConfirmation())
+          await requireMiraAccountConfirmation(access);
       }
       if (command.action !== 'invite') {
         if (!view.voice)

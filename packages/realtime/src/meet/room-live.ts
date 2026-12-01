@@ -223,6 +223,7 @@ export function liveRoomAnnouncements(
   if (
     voice &&
     voice.expiresAt > now &&
+    (voice.startDeadline === undefined || voice.startDeadline > now) &&
     voice.acceptanceRevision === currentMiraRoomAcceptance(snapshot)?.revision
   )
     messages.push({ type: 'mira.voice', voice: roomMiraVoiceView(voice) });

@@ -38,7 +38,10 @@ import {
 } from '../../../../../features/live-assistant/server/room-mira-acceptance';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
 import { requireCurrentMiraNoticeMode } from '../../../../../features/live-assistant/server/room-mira-notice-mode';
-import { meetRoomVoiceRoute } from '../../../../../features/live-assistant/server/room-voice-route';
+import {
+  meetRoomVoiceRoute,
+  prepareRoomVoiceRevocation,
+} from '../../../../../features/live-assistant/server/room-voice-route';
 import { applyRoomMiraChoice } from '../../../../../features/live-assistant/server/room-mira-choice';
 import {
   canStoreMiraNoticeMode,
@@ -108,8 +111,13 @@ async function applyOwnChoice(
   requireNoticeMode: boolean,
   accountFlow: boolean
 ) {
+  const revoke =
+    input.choice === 'off'
+      ? await prepareRoomVoiceRevocation(access)
+      : undefined;
   try {
     await applyRoomMiraChoice(access, input, requireNoticeMode, accountFlow);
+    await revoke?.('refresh');
   } finally {
     lastChoices.delete(choiceKey(access));
   }
@@ -333,10 +341,12 @@ export async function POST(
       return readView(access);
     }
     if (data.action === 'end' || data.action === 'report_minor') {
+      const revoke = await prepareRoomVoiceRevocation(access);
       await endRoomMira(
         access,
         data.action === 'end' ? 'turned_off' : 'minor_reported'
       );
+      await revoke?.('stop');
       return readView(access);
     }
     if (data.expectedActorId && data.expectedActorId !== access.user.id)

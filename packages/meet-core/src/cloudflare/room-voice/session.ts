@@ -60,6 +60,8 @@ const sourceKey = (source: VoiceSource) =>
 
 export class MeetRoomVoiceDurableObject {
   private saved?: VoiceState;
+  private unsettledUsage = false;
+  private usageCoverageGap = false;
   private running = false;
   private leaseUntil = 0;
   private lastSoundAt = 0;
@@ -110,7 +112,10 @@ export class MeetRoomVoiceDurableObject {
 
   async fetch(request: Request) {
     const path = new URL(request.url).pathname;
-    if (path.startsWith('/media/')) return this.upgrade(request, path.slice(7));
+    if (path.startsWith('/media/')) {
+      const [, , voiceId, nonce] = path.split('/');
+      return this.upgrade(request, voiceId, nonce);
+    }
     if (request.method !== 'POST') return new Response(null, { status: 405 });
     if (path === '/start') {
       const result = roomVoiceTicket.safeParse(
@@ -153,16 +158,15 @@ export class MeetRoomVoiceDurableObject {
         this.saved = saved;
         this.running = true;
         this.lastSoundAt = now;
+        this.unsettledUsage = false;
+        this.usageCoverageGap = false;
         return new Response(null, { status: 202 });
       });
     }
-    const sessionId = z.uuid().safeParse(
-      (
-        (await request.json().catch(() => null)) as {
-          sessionId?: unknown;
-        } | null
-      )?.sessionId
-    );
+    const sessionId = z
+      .object({ sessionId: z.uuid() })
+      .transform(({ sessionId }) => sessionId)
+      .safeParse(await request.json().catch(() => null));
     if (!sessionId.success || this.saved?.ticket.id !== sessionId.data)
       return new Response(null, { status: 404 });
     if (path === '/stop') {
@@ -180,13 +184,18 @@ export class MeetRoomVoiceDurableObject {
     return new Response(null, { status: 404 });
   }
 
-  private upgrade(request: Request, nonce: string) {
+  private upgrade(
+    request: Request,
+    voiceId: string | undefined,
+    nonce: string | undefined
+  ) {
     const slot = this.media.find(
       (item) => item.nonce === nonce && !item.socket
     );
     if (
       !this.running ||
       !slot ||
+      voiceId !== this.saved?.ticket.id ||
       request.headers.get('Upgrade')?.toLowerCase() !== 'websocket'
     )
       return new Response(null, { status: 404 });
@@ -284,7 +293,9 @@ export class MeetRoomVoiceDurableObject {
             message.usageMetadata
           );
           saved.billing.usage = usage.usage;
-          saved.billing.incomplete ||= usage.incomplete;
+          this.usageCoverageGap ||= usage.incomplete;
+          saved.billing.incomplete = this.usageCoverageGap;
+          this.unsettledUsage = true;
         }
         if (message.goAway) return this.abort();
         try {
@@ -348,6 +359,20 @@ export class MeetRoomVoiceDurableObject {
         voice.expiresAt !== ticket.expiresAt
       )
         return this.stop();
+      if (saved.billing && this.unsettledUsage) {
+        this.leaseUntil = 0;
+        this.unsettledUsage = false;
+        const settled = await settleLiveBilling(
+          this.env,
+          roomVoiceBillingClaims(ticket),
+          saved.billing,
+          false
+        );
+        saved.billing = settled.closed ? undefined : settled;
+        await this.persist();
+        if (settled.exhausted || settled.closed || !this.running)
+          return this.stop();
+      }
       this.mode = voice.mode;
       this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));

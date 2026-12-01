@@ -38,6 +38,12 @@ function fixture() {
   state = {
     ...state,
     tracks: {
+      mislabeledScreen: {
+        userId: attendee.userId,
+        trackName: 'not-a-microphone-screen_audio',
+        sessionId: 'screen-audio-session',
+        kind: 'audio',
+      },
       mic: {
         userId: attendee.userId,
         trackName: 'speaker-audio',
@@ -93,7 +99,9 @@ function fixture() {
     },
     reconsent() {
       const choices = state.miraRoom!.choices;
-      choices[attendee.userId] = { ...choices[attendee.userId], revision: 2 };
+      const choice = choices[attendee.userId];
+      if (!choice) throw new Error('Expected a room choice');
+      choices[attendee.userId] = { ...choice, revision: 2 };
     },
   };
 }

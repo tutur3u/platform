@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { meetRealtimeTokenPayloadSchema } from '../../../packages/realtime/src/meet/primitives';
+import { verifyRoomVoiceMedia } from '../../../packages/realtime/src/meet/room-voice-adapter-contracts';
 import { roomVoiceAdapter } from './room-voice-adapter';
 
 const voiceId = 'f1ba539a-1410-4c18-88eb-08c92febc987';
@@ -54,12 +55,29 @@ test('publishes PCM audio using the Cloudflare adapter ingest contract', async (
   expect(url).toBe(
     'https://rtc.live.cloudflare.com/v1/apps/test-app/adapters/websocket/new'
   );
-  expect(JSON.parse(String(request?.body))).toEqual({
+  const payload = JSON.parse(String(request?.body));
+  const endpoint = new URL(payload.tracks[0].endpoint);
+  expect(endpoint.origin).toBe('wss://meet.tuturuuu.com');
+  expect(endpoint.pathname).toBe(`/room-voice-sfu/${token.meetingId}/${nonce}`);
+  await expect(
+    verifyRoomVoiceMedia(
+      env.MEET_REALTIME_TOKEN_SECRET,
+      {
+        workspaceId: endpoint.searchParams.get('ws'),
+        meetingId: token.meetingId,
+        voiceId: endpoint.searchParams.get('voice'),
+        nonce,
+        expiresAt: Number(endpoint.searchParams.get('exp')),
+      },
+      endpoint.searchParams.get('sig')
+    )
+  ).resolves.toMatchObject({ voiceId, workspaceId: token.wsId });
+  expect(payload).toEqual({
     tracks: [
       {
         location: 'local',
         trackName: `mira-${voiceId}-audio`,
-        endpoint: `wss://meet.tuturuuu.com/room-voice-sfu/${token.meetingId}/${nonce}`,
+        endpoint: endpoint.href,
         inputCodec: 'pcm',
       },
     ],

@@ -107,7 +107,7 @@ export class RoomVoiceTurn {
     this.session.sendRealtimeInput({ activityEnd: {} });
   }
 
-  message(message: LiveServerMessage) {
+  message(message: Pick<LiveServerMessage, 'serverContent'>) {
     const content = message.serverContent;
     const turn = this.turn;
     if (!content || !turn) return;

@@ -23,6 +23,7 @@ export function meetOneOriginConfig(env: object): OneOriginConfig {
     basePathReady: true,
     machinePathPrefixes: [
       '/live-connect',
+      '/room-voice-sfu',
       '/realtime',
       '/_meet',
       '/_rum',

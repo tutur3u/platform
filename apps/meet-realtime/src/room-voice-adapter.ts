@@ -5,11 +5,14 @@ import {
   roomVoiceAdapterCommand,
   roomVoiceAdapterResponse,
   roomVoiceAdapterSync,
+  signRoomVoiceMedia,
 } from '../../../packages/realtime/src/meet/room-voice-adapter-contracts';
 import type { MeetRoomEnv } from './room-env';
 
-export type VoiceAdapterEnv = Pick<MeetRoomEnv, 'MEET_REALTIME_TOKEN_SECRET'> &
-  Partial<
+export type VoiceAdapterEnv = Pick<
+  MeetRoomEnv,
+  'MEET_REALTIME_TOKEN_SECRET'
+> & { MEET_ROOM_VOICE_MEDIA_ORIGIN?: string } & Partial<
     Pick<
       MeetRoomEnv,
       | 'CLOUDFLARE_REALTIME_APP_ID'
@@ -92,7 +95,32 @@ export async function roomVoiceAdapter(
     );
     if (!grant.ok || !result.success || result.data.voice.muted)
       return empty(409);
-    const endpoint = `wss://meet.tuturuuu.com/room-voice-sfu/${token.meetingId}/${command.nonce}`;
+    const mediaBase = new URL(
+      env.MEET_ROOM_VOICE_MEDIA_ORIGIN ?? 'https://meet.tuturuuu.com'
+    );
+    if (
+      mediaBase.username ||
+      mediaBase.password ||
+      mediaBase.search ||
+      mediaBase.hash ||
+      (mediaBase.protocol !== 'https:' &&
+        !(
+          mediaBase.protocol === 'http:' &&
+          ['localhost', '127.0.0.1'].includes(mediaBase.hostname)
+        ))
+    )
+      return empty(503);
+    mediaBase.protocol = mediaBase.protocol === 'https:' ? 'wss:' : 'ws:';
+    mediaBase.pathname = `${mediaBase.pathname.replace(/\/$/u, '')}/room-voice-sfu/${token.meetingId}/${command.nonce}`;
+    mediaBase.search = new URLSearchParams(
+      await signRoomVoiceMedia(env.MEET_REALTIME_TOKEN_SECRET, {
+        workspaceId: token.wsId,
+        meetingId: token.meetingId,
+        voiceId: command.voiceId,
+        nonce: command.nonce,
+      })
+    ).toString();
+    const endpoint = mediaBase.toString();
     if (command.action === 'egress') {
       const { sessionId, trackName } = command.source;
       if (

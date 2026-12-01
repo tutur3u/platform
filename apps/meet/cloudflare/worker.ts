@@ -29,11 +29,6 @@ export {
 export { MeetingAIProvider } from './provider';
 export default {
   async fetch(incoming: Request, env: CloudflareEnv, ctx: ExecutionContext) {
-    const voiceMedia = routeRoomVoiceMedia(
-      incoming,
-      env as Parameters<typeof routeRoomVoiceMedia>[1]
-    );
-    if (voiceMedia) return voiceMedia;
     const config = meetOneOriginConfig(env);
     const stagingOrigin =
       /^https:\/\/tuturuuu-meet-wave1-staging\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.workers\.dev$/u.test(
@@ -69,6 +64,8 @@ async function serveMeet(
 ) {
   const url = new URL(request.url);
   const path = meetRequestBase(url).strip(url.pathname);
+  const media = await routeRoomVoiceMedia(request, env, path);
+  if (media) return media;
   if (path === '/_rum')
     return handleAppSwitchBeacon(
       request,

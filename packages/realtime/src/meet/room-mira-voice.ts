@@ -4,6 +4,7 @@ import type {
   MeetRealtimeRoomTrack,
   MeetRealtimeServerMessage,
 } from './messages';
+import { meetTrackKind } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   canAcceptMiraRoom,
@@ -15,6 +16,7 @@ import { meetTrackKey } from './room-tracks';
 
 export const MIRA_ROOM_VOICE_MAX_MS = 5 * 60_000;
 export const MIRA_ROOM_VOICE_MAX_SOURCES = 4;
+const MIRA_ROOM_VOICE_START_MS = 12_000;
 
 export function isMeetRoomVoiceEnabled(value: string | undefined) {
   return value === undefined || value === 'true';
@@ -27,6 +29,7 @@ export type RoomMiraVoiceState = {
   ownerId: string;
   acceptanceRevision: number;
   expiresAt: number;
+  startDeadline?: number;
   mode: VoiceMode;
   muted: boolean;
   speaking: boolean;
@@ -156,7 +159,8 @@ export function roomVoiceSources(
       !connected.has(track.userId) ||
       !isCurrentMiraRoomOn(state, token.meetingId, account) ||
       track.kind !== 'audio' ||
-      !track.trackName
+      !track.trackName ||
+      meetTrackKind({ trackName: track.trackName }) !== 'audio'
     )
       return [];
     used.add(account);
@@ -191,6 +195,7 @@ export function applyRoomMiraVoice(
     enabled &&
     current &&
     current.expiresAt > now &&
+    (current.startDeadline === undefined || current.startDeadline > now) &&
     current.acceptanceRevision === acceptance?.revision;
   const signedWorker = token.scopes.includes('meet:live-server');
   const service = signedWorker && current?.ownerId === account;
@@ -239,6 +244,7 @@ export function applyRoomMiraVoice(
       ownerId: account,
       acceptanceRevision: acceptance.revision,
       expiresAt: now + MIRA_ROOM_VOICE_MAX_MS,
+      startDeadline: now + MIRA_ROOM_VOICE_START_MS,
       mode: command.mode,
       muted: false,
       speaking: false,
@@ -279,7 +285,10 @@ export function applyRoomMiraVoice(
     return fail(403, 'permission_denied');
   if (command.action === 'sync') {
     return {
-      state,
+      state:
+        current.startDeadline === undefined
+          ? state
+          : { ...state, miraVoice: { ...current, startDeadline: undefined } },
       body: {
         voice: roomMiraVoiceView(current),
         sources: roomVoiceSources(state, token, current, connected),
@@ -310,7 +319,9 @@ export function applyRoomMiraVoice(
       },
     };
   }
-  if (command.action === 'activity' && !current.muted) {
+  if (command.action === 'activity') {
+    if (current.muted)
+      return { state, body: { voice: roomMiraVoiceView(current) } };
     return withVoice(
       { ...current, speaking: command.speaking },
       command.caption

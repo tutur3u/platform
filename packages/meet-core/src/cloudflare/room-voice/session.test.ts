@@ -1,11 +1,20 @@
 import { expect, it, vi } from 'vitest';
+import type { connectRoomVoiceProvider } from './provider';
 import { type RoomVoiceTicket } from './contracts';
 import { MeetRoomVoiceDurableObject } from './session';
 
 const operations = vi.hoisted(() => ({
-  room: vi.fn(async () => ({})),
-  adapter: vi.fn(async () => ({})),
+  room: vi.fn(
+    async (
+      _env: unknown,
+      _ticket: RoomVoiceTicket,
+      _action: string
+    ): Promise<unknown> => ({})
+  ),
+  adapter: vi.fn(async (): Promise<unknown> => ({})),
   connect: vi.fn(),
+  begin: vi.fn(),
+  settle: vi.fn(),
 }));
 
 vi.mock('./room', async (load) => ({
@@ -14,6 +23,14 @@ vi.mock('./room', async (load) => ({
   roomVoiceAdapterRequest: operations.adapter,
 }));
 vi.mock('./provider', () => ({ connectRoomVoiceProvider: operations.connect }));
+vi.mock('../live/private-grant', () => ({
+  liveWorkspaceRefusal: async () => null,
+}));
+vi.mock('./payer', () => ({ requireRoomVoicePayer: async () => undefined }));
+vi.mock('../live/billing', () => ({
+  beginLiveBilling: operations.begin,
+  settleLiveBilling: operations.settle,
+}));
 
 function makeObject(data = new Map<string, unknown>()) {
   const storage = {
@@ -38,6 +55,7 @@ function makeObject(data = new Map<string, unknown>()) {
       waitUntil: () => undefined,
     } as unknown as ConstructorParameters<typeof MeetRoomVoiceDurableObject>[0],
     {
+      GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-provider-key',
       MEET_ROOM_VOICE_ENABLED: 'true',
       MEET_AI_DISABLED: 'false',
       MEET_AI_PROTECTED_WORKSPACE_IDS: '42529372-c669-4833-bb32-2cab1f4ffd83',
@@ -128,4 +146,78 @@ it('keeps the daily start budget after a successful teardown', async () => {
         })
       );
   }
+});
+
+it('stops the provider and tears down media when a credit reservation runs out', async () => {
+  const ticket = makeTicket();
+  operations.room.mockImplementationOnce(async () => ({
+    voice: {
+      id: ticket.id,
+      expiresAt: ticket.expiresAt,
+      muted: false,
+      mode: 'addressed',
+    },
+    sources: [{ sessionId: 'mic-session', trackName: 'speaker-audio' }],
+  }));
+  operations.room.mockImplementationOnce(async () => ({}));
+  operations.room.mockImplementationOnce(async () => ({
+    voice: {
+      id: ticket.id,
+      expiresAt: ticket.expiresAt,
+      muted: false,
+      mode: 'addressed',
+    },
+    sources: [{ sessionId: 'mic-session', trackName: 'speaker-audio' }],
+  }));
+  operations.adapter.mockResolvedValue({
+    adapterId: 'media-id',
+    closeProof: 'f'.repeat(64),
+    sessionId: 'media-session',
+  });
+  operations.begin.mockResolvedValue({ usage: {}, incomplete: true });
+  operations.settle.mockImplementation(
+    async (_env, _claims, state, close: boolean) => ({
+      ...state,
+      exhausted: true,
+      closed: close,
+    })
+  );
+  const close = vi.fn();
+  const callbacks: Array<
+    Parameters<typeof connectRoomVoiceProvider>[0]['message']
+  > = [];
+  operations.connect.mockImplementationOnce(
+    async ({ message }: Parameters<typeof connectRoomVoiceProvider>[0]) => {
+      callbacks.push(message);
+      return { close, sendRealtimeInput: vi.fn() };
+    }
+  );
+
+  const { object, loaded, data } = makeObject();
+  await loaded;
+  expect(
+    (
+      await object.fetch(
+        new Request('https://room-voice.internal/start', {
+          method: 'POST',
+          body: JSON.stringify(ticket),
+        })
+      )
+    ).status
+  ).toBe(202);
+  await object.alarm();
+  const handler = callbacks[0];
+  if (!handler) throw new Error('Voice provider did not connect');
+  handler({
+    text: undefined,
+    data: undefined,
+    usageMetadata: { promptTokenCount: 1, responseTokenCount: 1 },
+  });
+  await object.alarm();
+  expect(operations.settle.mock.calls.map((args) => args[3])).toEqual([
+    false,
+    true,
+  ]);
+  expect(close).toHaveBeenCalledOnce();
+  expect(data.has('voice')).toBe(false);
 });
