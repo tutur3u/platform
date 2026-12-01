@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { COPY_TABLES, type CopyTable } from './copy-hive-to-labs-tables';
+import { COPY_TABLES, type CopyTable } from './copy-hive-to-labs-tables.ts';
 
 type Row = Record<string, unknown>;
 type Parameter = string | number | null;

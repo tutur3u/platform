@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test": "node --test src/*.test.ts src/generation/*.test.ts"
+  },
   "exports": {
     ".": "./src/runtime.ts",
     "./edufest-hall": "./src/edufest-hall.ts",

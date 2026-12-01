@@ -37,6 +37,87 @@ describe('Worlds sections', () => {
     strictEqual(fromRuntime('/worlds/hive/server'), '/worlds/labs/server');
   });
 
+  it('round-trips every canonical section and legacy redirect idempotently', () => {
+    const maxSegment = 'a'.repeat(128);
+    const maxPath = `/worlds/labs/${maxSegment}/${maxSegment}/${maxSegment}/${'b'.repeat(112)}`;
+    strictEqual(maxPath.length, 512);
+
+    const canonicalPaths = [
+      WORLDS_BASE_PATH,
+      ...WORLDS_SECTIONS.map((section) => `${WORLDS_BASE_PATH}/${section}`),
+      ...WORLDS_SECTIONS.map(
+        (section) => `${WORLDS_BASE_PATH}/${section}/ws_1/item-2`
+      ),
+      `${WORLDS_BASE_PATH}/studio/${maxSegment}`,
+      maxPath,
+    ];
+    for (const path of canonicalPaths) {
+      const parsed = resolveCanonicalWorldsPath(path);
+      strictEqual(parsed, path, path);
+      strictEqual(
+        resolveCanonicalWorldsPath(parsed),
+        path,
+        `idempotent:${path}`
+      );
+    }
+
+    for (const [legacy, target] of Object.entries(
+      WORLDS_LEGACY_SECTION_REDIRECTS
+    )) {
+      for (const suffix of ['', '/server-1', '/server_1/run-2']) {
+        const expected = `${WORLDS_BASE_PATH}/${target}${suffix}`;
+        const redirected = resolveCanonicalWorldsPath(
+          `${WORLDS_BASE_PATH}/${legacy}${suffix}`
+        );
+        strictEqual(redirected, expected, `${legacy}${suffix}`);
+        strictEqual(resolveCanonicalWorldsPath(redirected), expected);
+      }
+    }
+  });
+
+  it('rejects malformed segments, length overflows, prototype keys, and unknown or case-mismatched sections', () => {
+    const overlongSegment = 'a'.repeat(129);
+    const overlongPath = `/worlds/labs/${'a'.repeat(128)}/${'b'.repeat(128)}/${'c'.repeat(128)}/${'d'.repeat(113)}`;
+    strictEqual(overlongPath.length, 513);
+
+    for (const input of [
+      '/worlds/',
+      '/worlds/Explore',
+      '/worlds/MIND',
+      '/worlds/Labs',
+      '/worlds/STUDIO',
+      '/worlds/HIVE',
+      '/worlds/hub',
+      '/worlds/api',
+      '/worlds/login',
+      '/worlds/admin',
+      '/worlds/toString',
+      '/worlds/constructor',
+      '/worlds/__proto__',
+      '/worlds/valueOf',
+      '/worlds/hasOwnProperty',
+      `/worlds/mind/${overlongSegment}`,
+      overlongPath,
+      '/worlds/labs/-leading-dash',
+      '/worlds/labs/_leading_underscore',
+      '/worlds/labs/space inside',
+      '/worlds/labs/seg\u0000null',
+      '/worlds/labs/seg\u007fdel',
+      '/worlds/labs/seg\ttab',
+      '/worlds/explore/',
+      '/worlds/mind/personal/',
+    ]) {
+      strictEqual(resolveCanonicalWorldsPath(input), null, input);
+    }
+
+    for (const nonString of [null, undefined, 42, {}, []]) {
+      strictEqual(
+        resolveCanonicalWorldsPath(nonString as unknown as string),
+        null
+      );
+    }
+  });
+
   it('rejects traversal, protocol-relative paths, and paths outside Worlds', () => {
     for (const input of [
       '',
