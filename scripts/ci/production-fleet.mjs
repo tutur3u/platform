@@ -91,6 +91,11 @@ export const PRODUCTION_FLEET = {
   'deploy-coordinator': special(
     'vercel-production.yaml deploy-deploy-coordinator'
   ),
+  drive: special(
+    'wave1-native-production.yaml manual cutover dispatch',
+    site('drive.tuturuuu.com'),
+    'wave1-native-production.yaml'
+  ),
 
   worlds: held('coordination signer rollout pending', 'Worlds release owner'),
 
@@ -99,7 +104,6 @@ export const PRODUCTION_FLEET = {
   parley: held('R2 timeout fix pending qualification', 'Parley owner'),
   track: held('dedicated release owner', 'Track owner'),
   mind: held('dedicated release owner', 'Mind owner'),
-  drive: held('native Switch cutover', 'Drive /drive lead'),
   contacts: held('wave-2 cutover', 'Contacts owner'),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
   wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),

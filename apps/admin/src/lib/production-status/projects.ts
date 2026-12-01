@@ -115,7 +115,7 @@ export const PRODUCTION_PROJECTS: readonly ProductionProject[] = [
     probe: { kind: 'none' },
   },
   satellite('apps', 'Apps', 'https://apps.tuturuuu.com'),
-  satellite('drive', 'Drive', 'https://drive.tuturuuu.com', { held: true }),
+  satellite('drive', 'Drive', 'https://drive.tuturuuu.com'),
   satellite('contacts', 'Contacts', 'https://tuturuuu.com/contacts', {
     held: true,
   }),

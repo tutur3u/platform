@@ -62,6 +62,7 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
 
   apps: path('wave1'),
   calendar: path('wave1'),
+  drive: path('wave1'),
   finance: path('wave1'),
   mail: path('wave1'),
 
@@ -82,7 +83,6 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   track: path('hold', 'dedicated_owner'),
   colab: path('hold', 'dedicated_owner'),
   parley: path('hold', 'r2_qualification'),
-  drive: path('hold', 'hostname_cutover'),
 
   chat: noPublisher,
   cms: noPublisher,

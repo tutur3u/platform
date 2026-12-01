@@ -293,9 +293,14 @@ export const productionPublicationPolicy = {
     surfaces: ['frontend'],
   },
   contacts: { state: 'held', reason: 'held for wave-2 cutover' },
-  // The hostname moves off tuturuuu-drive first, then the native Worker
-  // publishes; admission is a reviewed wave-1 cutover change.
-  drive: { state: 'held', reason: 'held for wave-1 cutover' },
+  // drive.tuturuuu.com moves onto tuturuuu-apex-redirect passthrough before
+  // manual wave1-native-production.yaml cutover dispatch.
+  drive: {
+    state: 'admitted',
+    reason:
+      'drive native cutover: route-free sealed artifact, private smoke, one-step version rollback',
+    surfaces: ['frontend'],
+  },
   // New app with no legacy host: a reviewed cutover change admits the first
   // route-free upload of the sealed artifact.
   whiteboards: { state: 'held', reason: 'held for wave-1 cutover' },

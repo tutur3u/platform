@@ -46,7 +46,6 @@ test('the fleet keeps the deliberate publication holds', () => {
     'colab',
     'contacts',
     'docs-app',
-    'drive',
     'lettin',
     'mind',
     'parley',
@@ -71,7 +70,7 @@ test('broken variants are caught', () => {
   const base = {
     appDirs,
     excluded: ['lettin', 'parley', 'colab', 'mind', 'track', 'worlds'],
-    policyHeld: ['contacts', 'drive', 'whiteboards'],
+    policyHeld: ['contacts', 'whiteboards'],
   };
   assert.match(
     registryProblems({ ...base, appDirs: [...appDirs, 'brand-new'] }).join(),
