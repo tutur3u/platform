@@ -5,6 +5,7 @@ import { availableParallelism, homedir, totalmem } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { budgetSchema } from './resources-budget';
+import { priorityAgingSchema } from './resources-priority';
 
 const resourceConfigSchema = z
   .object({
@@ -20,6 +21,7 @@ const resourceConfigSchema = z
     // Optional cross-project budget (worker tokens, memory, per-project
     // shares) layered on the lanes; see resources-budget.ts.
     budget: budgetSchema.optional(),
+    priorityAging: priorityAgingSchema.optional(),
     allowIgnoreDisk: z.boolean().optional(),
   })
   .refine(
@@ -58,6 +60,8 @@ const fieldExpectations: Record<string, string> = {
   repositories: 'must be a list of absolute paths',
   budget:
     'must be a valid budget (lanes/tokens/memoryGiB ceiling, unique project ids with roots, shares that fit the ceiling, and maxValidationLanes no higher than budget.lanes)',
+  priorityAging:
+    'must be an object with positive backgroundToNormalMinutes and/or normalToUrgentMinutes (at most 10080)',
 };
 const warned = new Set<string>();
 export function warnResourceConfig(message: string) {

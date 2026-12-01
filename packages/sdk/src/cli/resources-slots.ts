@@ -21,6 +21,7 @@ import {
   readResourceConfig,
   resourceMaxLanes,
 } from './resources-config';
+import type { ResourcePriority } from './resources-priority';
 
 const ownerSchema = z.object({
   scheduler: z.literal(2).optional(),
@@ -30,6 +31,7 @@ const ownerSchema = z.object({
   cwd: z.string(),
   tool: z.string(),
   command: z.string().optional(),
+  priority: z.string().optional(),
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   burstUnavailable: z.literal(true).optional(),
@@ -210,7 +212,11 @@ function descendsFrom(owner: ResourceOwner, evidence: ProcessLineage) {
       (evidence.pids.has(owner.childPid) || evidence.group === owner.childPid))
   );
 }
-export function newOwner(tool: string, command?: string): ResourceOwner {
+export function newOwner(
+  tool: string,
+  command?: string,
+  priority?: ResourcePriority
+): ResourceOwner {
   return {
     scheduler: 2,
     pid: process.pid,
@@ -218,6 +224,7 @@ export function newOwner(tool: string, command?: string): ResourceOwner {
     cwd: process.cwd(),
     tool,
     ...(command ? { command } : {}),
+    ...(priority ? { priority } : {}),
     queuedAt: new Date().toISOString(),
   };
 }

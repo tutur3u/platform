@@ -22,6 +22,7 @@ import {
   renderSimulation,
 } from './resources-hosts-sim';
 import { UntrustedRegistryError } from './resources-hosts-trust';
+import type { ResourcePriority } from './resources-priority';
 import { queuedResourceCommand, spawnResourceCommand } from './resources-queue';
 
 // Explicit runs queue by default (trivial commands never reach --hosts), so
@@ -43,6 +44,7 @@ export function hostsDependencies({
   env,
   timeoutSeconds,
   ignorePressure,
+  priority,
 }: {
   home: string;
   name: string;
@@ -51,6 +53,7 @@ export function hostsDependencies({
   env: NodeJS.ProcessEnv;
   timeoutSeconds?: number;
   ignorePressure: boolean;
+  priority?: ResourcePriority;
 }): HostDispatchDeps {
   const box = () => import('./resources-box-offload.js');
   let client: Awaited<
@@ -93,7 +96,12 @@ export function hostsDependencies({
           limitCommand(basename(name), command, caps),
           childEnv,
           ignorePressure,
-          resourceLanes(config)
+          resourceLanes(config),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          priority
         );
       return spawnResourceCommand(
         real,

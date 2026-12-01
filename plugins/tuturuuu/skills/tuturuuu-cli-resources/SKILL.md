@@ -15,10 +15,16 @@ These commands are local and require no login.
 - Prefer a verified remote runner for broad validation:
   `ttr box run --runner <remote-id> -- <command>`. Confirm its actual host and
   checkout; same-machine runners and containers do not offload CPU or RAM.
-- For local work, use `ttr resources run -- <command>`. Sequence lint, tests,
-  and browser QA. Do not start independent heavy commands with Promise.all,
-  parallel shells, or background operators merely because separate threads
-  own them.
+- For local work, use `ttr resources run -- <command>`. Use
+  `--priority <release-train|urgent|normal|background>` (or
+  `TTR_RESOURCES_PRIORITY` for `urgent`/`normal`/`background`, default
+  `normal`) to classify queue tickets; `release-train` requires an explicit
+  `--priority release-train` flag (advisory, no further guard), shims ignore
+  `TTR_RESOURCES_PRIORITY` and enqueue as `normal`, and order is
+  `release-train` > `urgent` > `normal` > `background` with FIFO within each
+  effective class. Sequence lint, tests, and browser QA. Do not start
+  independent heavy commands with Promise.all, parallel shells, or background
+  operators merely because separate threads own them.
 - Run focused checks first. The queue does not excuse skipping required checks.
   Persistent development servers and custom subprocess fan-out still consume
   resources; start only services needed for the task and clean up your own.
@@ -74,7 +80,16 @@ processes, and FIFO waiters. An old scheduler encountering `slots/2` fails close
 Do not rewrite tickets, clear live locks, or operate mixed versions. Source review
 is not activation approval; documentation changes do not activate the installed
 scheduler. Status retains `owner`, `owners`, `laneCount`, `waiting`, and `limits`,
-and adds `baseLanes`, `maxLanes`, `occupied`, and `burst: { eligible, reason }`.
+and adds `baseLanes`, `maxLanes`, `occupied`, `priorityAging`, and `burst: { eligible, reason }`.
+Each waiting entry in `waiting` and `waitingDetails` includes declared `priority`
+and aged `effectivePriority` (legacy ticket files without `priority` and
+unrecognized stored priority values fall back to `normal`). Bounded aging comes
+solely from the shared `config.json` `priorityAging` settings (no per-waiter
+env overrides), promoting `background` to `normal` after 30 minutes
+(`backgroundToNormalMinutes`) and `normal` to `urgent` after 60 minutes
+(`normalToUrgentMinutes`), capping at `urgent` so `release-train` remains
+exclusive and queue filenames stay FIFO-stable without renames.
+Existing disk and memory admission floors apply unchanged.
 Reconcile legacy status consumers and check all owners, not only the compatibility
 `owner` field. Unknown or malformed occupancy fails closed. Admission is reentrant. Admitted jobs
 export `TTR_RESOURCES_ADMITTED=<token>`. Nested `run` calls and shims pass straight

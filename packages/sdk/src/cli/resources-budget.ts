@@ -9,6 +9,12 @@ import {
 } from 'node:path';
 import { z } from 'zod';
 import { commandTool, nodeTestWorkers } from './resources-command';
+import {
+  compareTicketAge,
+  priorityRankOf,
+  type ResourcePriority,
+  ticketPriority,
+} from './resources-priority';
 
 // Cross-project budget for one shared host (for example skr-studio, shared by
 // Tuturuuu and Upskii). It is a layer on the existing lane admission: tickets
@@ -217,6 +223,8 @@ interface BudgetOwner {
 export interface BudgetEntry extends BudgetOwner {
   path: string;
   queuedAt: string;
+  priority?: string;
+  effectivePriority?: ResourcePriority;
 }
 type Use = { lanes: number; tokens: number; memoryGiB: number };
 const zero = (): Use => ({ lanes: 0, tokens: 0, memoryGiB: 0 });
@@ -261,16 +269,20 @@ const utilisation = (use: Use, limit: Use) =>
     limit.tokens ? use.tokens / limit.tokens : 1,
     limit.memoryGiB ? use.memoryGiB / limit.memoryGiB : 1
   );
-const byAge = (a: BudgetEntry, b: BudgetEntry) =>
-  Date.parse(a.queuedAt) - Date.parse(b.queuedAt) ||
-  a.path.localeCompare(b.path);
+const byAge = (a: BudgetEntry, b: BudgetEntry) => compareTicketAge(a, b);
+const effectiveOf = (entry: BudgetEntry): ResourcePriority =>
+  entry.effectivePriority ?? ticketPriority(entry);
+const byEffectivePriority = (a: BudgetEntry, b: BudgetEntry) =>
+  priorityRankOf(effectiveOf(a)) - priorityRankOf(effectiveOf(b)) ||
+  byAge(a, b);
 
 /**
- * Which waiter may claim the next lane. Each project keeps FIFO order, and
- * only its oldest ticket competes. A head that fits inside its own share wins
- * first, the least-used share first. A request that cannot fit even an empty
- * project share gets age priority over younger reclaimers and drains host
- * capacity if needed. Ordinary borrowers still yield to share reclaim.
+ * Which waiter may claim the next lane. Each project orders its queue by
+ * effective priority then FIFO, and only its head ticket competes. A head that
+ * fits inside its own share wins first (higher effective priority, then
+ * least-used share, then FIFO). A request that cannot fit even an empty
+ * project share gets priority/age ordering over younger reclaimers and drains
+ * host capacity if needed. Ordinary borrowers still yield to share reclaim.
  * Running owners are never preempted.
  */
 export function selectBudgetTicket(
@@ -281,7 +293,7 @@ export function selectBudgetTicket(
   const usage = budgetUsage(owners, budget);
   const demandFor = (entry: BudgetOwner) => demandOf(entry, budget);
   const heads = new Map<string, BudgetEntry>();
-  for (const entry of [...waiting].sort(byAge)) {
+  for (const entry of [...waiting].sort(byEffectivePriority)) {
     const id = demandFor(entry).project;
     if (!heads.has(id)) heads.set(id, entry);
   }
@@ -289,7 +301,7 @@ export function selectBudgetTicket(
   for (const entry of waiting)
     if (![...heads.values()].includes(entry))
       blocked[entry.path] =
-        `waiting behind an older ${demandFor(entry).project} ticket`;
+        `waiting behind a higher-priority or older ${demandFor(entry).project} ticket`;
   const ceiling: Use = budget;
   const own: BudgetEntry[] = [];
   const borrowers: BudgetEntry[] = [];
@@ -314,6 +326,9 @@ export function selectBudgetTicket(
     else blocked[entry.path] = `${id} share is fully used and borrowing is off`;
   }
   const byPriority = (a: BudgetEntry, b: BudgetEntry) => {
+    const rank =
+      priorityRankOf(effectiveOf(a)) - priorityRankOf(effectiveOf(b));
+    if (rank !== 0) return rank;
     const ua = utilisation(
       usage.byProject.get(demandFor(a).project) ?? zero(),
       shareOf(budget, demandFor(a).project)
@@ -324,9 +339,12 @@ export function selectBudgetTicket(
     );
     return ua - ub || byAge(a, b);
   };
-  const oldestOversized = oversized.sort(byAge)[0];
+  const oldestOversized = oversized.sort(byEffectivePriority)[0];
   const reclaim = own
-    .filter((entry) => !oldestOversized || byAge(entry, oldestOversized) < 0)
+    .filter(
+      (entry) =>
+        !oldestOversized || byEffectivePriority(entry, oldestOversized) < 0
+    )
     .sort(byPriority)[0];
   if (reclaim) {
     for (const entry of [...own, ...borrowers, ...oversized])
@@ -349,9 +367,9 @@ export function selectBudgetTicket(
     }
     return { selected: oldestOversized, blocked };
   }
-  borrowers.sort(byAge);
+  borrowers.sort(byEffectivePriority);
   for (const entry of borrowers.slice(1))
-    blocked[entry.path] = 'an older borrower goes first';
+    blocked[entry.path] = 'a higher-priority or older borrower goes first';
   return { selected: borrowers[0], blocked };
 }
 

@@ -6,6 +6,13 @@ import {
   readActivity,
 } from './resources-activity';
 import type { budgetStatus } from './resources-budget';
+import {
+  defaultPriorityAging,
+  effectiveTicketPriority,
+  type ResolvedPriorityAging,
+  type ResourcePriority,
+  ticketPriority,
+} from './resources-priority';
 import type { ResourceOwner } from './resources-slots';
 
 export function formatDuration(seconds: number) {
@@ -27,10 +34,11 @@ export async function resourceStatusDetails(
   state: {
     owners: ResourceOwner[];
     ownerSlots: string[];
-    waiting: ResourceOwner[];
+    waiting: (ResourceOwner & { effectivePriority?: ResourcePriority })[];
   },
   now = Date.now(),
-  cpuTable?: Awaited<ReturnType<typeof processCpuTable>>
+  cpuTable?: Awaited<ReturnType<typeof processCpuTable>>,
+  aging: ResolvedPriorityAging = defaultPriorityAging
 ) {
   const table = cpuTable ?? (await processCpuTable());
   const ownerDetails = await Promise.all(
@@ -47,6 +55,7 @@ export async function resourceStatusDetails(
         tool: owner.tool,
         command: owner.command ?? owner.tool,
         cwd: owner.cwd,
+        priority: ticketPriority(owner),
         startedAt: owner.startedAt ?? null,
         elapsedSeconds: Math.round(
           since(owner.startedAt ?? owner.queuedAt, now)
@@ -65,13 +74,20 @@ export async function resourceStatusDetails(
       (owner) =>
         `Owner PID ${owner.pid} (${owner.tool}) has been idle at 0% CPU for ${formatDuration(owner.idleSeconds ?? 0)} (> ${idleWarningMs / 60_000}m). Inspect it; it may be waiting on input or deadlocked. ttr resources never kills owners automatically.`
     );
-  const waitingDetails = state.waiting.map((ticket) => ({
-    pid: ticket.pid,
-    tool: ticket.tool,
-    command: ticket.command ?? ticket.tool,
-    cwd: ticket.cwd,
-    waitedSeconds: Math.round(since(ticket.queuedAt, now)),
-  }));
+  const waitingDetails = state.waiting.map((ticket) => {
+    const priority = ticketPriority(ticket);
+    const effectivePriority =
+      ticket.effectivePriority ?? effectiveTicketPriority(ticket, now, aging);
+    return {
+      pid: ticket.pid,
+      tool: ticket.tool,
+      command: ticket.command ?? ticket.tool,
+      cwd: ticket.cwd,
+      priority,
+      effectivePriority,
+      waitedSeconds: Math.round(since(ticket.queuedAt, now)),
+    };
+  });
   return { ownerDetails, waitingDetails, warnings };
 }
 
@@ -129,10 +145,15 @@ export function renderResourceStatus(result: {
       `Running: ${result.occupied ? 'initializing or awaiting stale-owner inspection' : 'none'}`
     );
   lines.push(`Waiting: ${result.waitingDetails.length}`);
-  for (const ticket of result.waitingDetails)
+  for (const ticket of result.waitingDetails) {
+    const priority =
+      ticket.effectivePriority !== ticket.priority
+        ? `[${ticket.priority}->${ticket.effectivePriority}]`
+        : `[${ticket.priority}]`;
     lines.push(
-      `  PID ${ticket.pid} waited ${formatDuration(ticket.waitedSeconds)}: ${ticket.command} (${ticket.cwd})`
+      `  PID ${ticket.pid} ${priority} waited ${formatDuration(ticket.waitedSeconds)}: ${ticket.command} (${ticket.cwd})`
     );
+  }
   for (const warning of result.warnings) lines.push(`WARNING: ${warning}`);
   return `${lines.join('\n')}\n`;
 }

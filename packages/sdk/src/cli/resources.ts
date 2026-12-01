@@ -21,6 +21,10 @@ import {
 import { bypassDiskBlocked, diskAdmission } from './resources-disk-admission';
 import { resourceDiskEnvironment } from './resources-disk-gate';
 import {
+  defaultResourcePriority,
+  resolveTicketPriority,
+} from './resources-priority';
+import {
   hasResourceOwner,
   queuedResourceCommand,
   spawnResourceCommand,
@@ -66,6 +70,13 @@ Setup options:
   --dry-run              inspect the setup plan without writing files
   --json                 machine-readable setup/status output
 Run option: --ignore-pressure skips only pressure admission for a deliberate small job.
+Run option: --priority <release-train|urgent|normal|background> sets queue priority
+(default: TTR_RESOURCES_PRIORITY for urgent/normal/background, else normal).
+release-train requires an explicit --priority release-train flag and is advisory
+(no further caller guard). Shims ignore TTR_RESOURCES_PRIORITY and queue as normal.
+Order is release-train, urgent, normal, then background, with FIFO order inside
+each effective class. Bounded aging comes solely from config.json priorityAging
+(defaults: background->normal after 30m, normal->urgent after 60m, capped at urgent).
 The admission floor defaults to 50 GiB (TTR_RESOURCES_MIN_FREE_GIB).
 Heavy commands exit 75 when the disk holding their cwd is critical (below
 the admission byte floor or 5% free inodes; explicit storage percentage floors apply) and print the top
@@ -93,7 +104,7 @@ One base lane is the default; opt in to burst lanes only after an idle migration
 Burst admission requires normal memory pressure and low CPU load, and stays
 under a host lane ceiling (RAM/4 GiB, CPUs-2, at most ${maxResourceLanes}). Each lane gets at
 least one worker and at most its share of the configured worker totals.
-All lanes share one per-user FIFO queue. Out-of-range config values are clamped
+All lanes share one per-user priority queue (FIFO within each effective class). Out-of-range config values are clamped
 with a warning; an unreadable config makes shims run commands unmanaged.
 Commands inside an admitted job (TTR_RESOURCES_ADMITTED, or a process-tree
 ancestor holding a lane) run immediately instead of queueing again.
@@ -107,6 +118,7 @@ Use TTR_RESOURCES_HOME to select a separate config/queue (primarily for tests).
 Examples:
   ttr resources setup --root ~/code/project --shell zsh
   ttr resources run -- bun run test
+  ttr resources run --priority urgent -- bun run test
   ttr resources run -- bun run build
   ttr resources status --json
 
@@ -147,6 +159,7 @@ async function dispatchResourcesCommand(argv: string[]) {
     run: [
       '--ignore-pressure',
       '--ignore-disk',
+      '--priority',
       '--offload',
       '--timeout',
       '--hosts',
@@ -172,10 +185,16 @@ async function dispatchResourcesCommand(argv: string[]) {
     for (let i = start; i < options.length; i++) {
       const option = options[i]!;
       if (option === '--no-update-check') continue;
+      if (action === 'run' && option.startsWith('--priority=')) {
+        if (!option.slice('--priority='.length))
+          throw new Error('Missing value for --priority.');
+        continue;
+      }
       if (!allowed[action]!.includes(option))
         throw new Error(`Unknown ${action} option: ${option}`);
       if (
         [
+          '--priority',
           '--seconds',
           '--offload',
           '--host',
@@ -195,6 +214,12 @@ async function dispatchResourcesCommand(argv: string[]) {
   }
   const home = resourceHome();
   if (action === 'run' || action === 'shim') {
+    const shim = action === 'shim';
+    // Shims ignore TTR_RESOURCES_PRIORITY so ambient shell values cannot
+    // elevate or break wrapped tools; explicit `run` validates strictly.
+    const priority = shim
+      ? defaultResourcePriority
+      : resolveTicketPriority(priorityOptionValue(options), process.env);
     const automatic = optionValue(options, '--host');
     if (automatic !== undefined && automatic !== 'auto')
       throw new Error(
@@ -205,7 +230,6 @@ async function dispatchResourcesCommand(argv: string[]) {
     if (dryRun && !multiHost)
       throw new Error('--dry-run requires --host auto or --hosts.');
     const command = divider < 0 ? [] : argv.slice(divider + 1);
-    const shim = action === 'shim';
     const name = shim ? options[1] : command.shift();
     if (!name) throw new Error('Use ttr resources run -- COMMAND [ARGS...].');
     const shellEnv = await resourceDiskEnvironment(
@@ -329,6 +353,7 @@ async function dispatchResourcesCommand(argv: string[]) {
           env,
           timeoutSeconds: timeout ? parseDurationSeconds(timeout) : undefined,
           ignorePressure: options.includes('--ignore-pressure'),
+          priority,
         }),
       });
       return;
@@ -368,7 +393,8 @@ async function dispatchResourcesCommand(argv: string[]) {
           undefined,
           undefined,
           undefined,
-          onSpawn
+          onSpawn,
+          priority
         )
       : await spawnResourceCommand(
           trivial ?? real,
@@ -395,4 +421,15 @@ async function dispatchResourcesCommand(argv: string[]) {
 function optionValue(options: string[], name: string) {
   const index = options.indexOf(name);
   return index < 0 ? undefined : options[index + 1];
+}
+
+function priorityOptionValue(options: string[]) {
+  let value: string | undefined;
+  for (let i = 1; i < options.length; i++) {
+    const option = options[i]!;
+    if (option === '--priority') value = options[++i];
+    else if (option.startsWith('--priority='))
+      value = option.slice('--priority='.length);
+  }
+  return value;
 }

@@ -2007,8 +2007,24 @@ Use `ttr resources` to keep coding sessions responsive with bounded validation o
 ttr resources setup --root ~/code/project-a --root ~/code/project-b --shell zsh
 ttr resources status
 ttr resources run -- bun run test
+ttr resources run --priority urgent -- bun run test
 ttr resources monitor --seconds 60 > resource-samples.jsonl
 ```
+
+### Priority tickets and bounded aging
+
+Queue tickets carry a `priority` class: `release-train`, `urgent`, `normal` (default), or `background`. Admission orders waiting tickets by effective priority (`release-train` > `urgent` > `normal` > `background`) and preserves FIFO order within each effective class (finite `queuedAt` timestamps precede non-finite timestamps, breaking ties by queue path). Ticket filenames stay FIFO-stable (`queue/<Date.now()>-<token>.json`) and are never renamed during aging.
+
+Pass `--priority <release-train|urgent|normal|background>` (or `--priority=<class>`) to `ttr resources run`, or set `TTR_RESOURCES_PRIORITY` as a default for `urgent`, `normal`, or `background`; an explicit `--priority` flag overrides the environment variable, and invalid values fail before admission. The `release-train` class requires an explicit `--priority release-train` flag (rejected via `TTR_RESOURCES_PRIORITY` so inherited environments cannot silently preempt urgent work) and is advisory with no further caller authorization guard. Shim invocations ignore `TTR_RESOURCES_PRIORITY` and always enqueue as `normal`. Tickets written by older `ttr` releases without a `priority` field, or tickets carrying an unrecognized stored priority value, are read as `normal` without closing admission. Under a configured cross-project `budget`, effective priority orders each project's head ticket and competing heads while preserving share reclaim and host ceilings. Existing disk and memory admission floors apply unchanged to every priority class.
+
+Bounded aging prevents starvation without promoting work into `release-train`:
+
+- `background` promotes to `normal` after `backgroundToNormalMinutes` (default `30`), so young background jobs yield to `normal` work while older background jobs still progress.
+- `normal` promotes to `urgent` after `normalToUrgentMinutes` (default `60`), so normal work cannot starve behind a stream of `urgent` jobs.
+- `background` promotes to `urgent` after `backgroundToNormalMinutes + normalToUrgentMinutes` (default `90`).
+- Aging caps at `urgent`: neither `background`, `normal`, nor `urgent` promotes into `release-train`.
+
+Configure thresholds solely in the shared `config.json` under `priorityAging` (`backgroundToNormalMinutes`, `normalToUrgentMinutes`, positive numbers up to `10080`) so every waiting broker evaluates head election with identical thresholds; per-invocation environment variables do not alter aging. `ttr resources status --json` orders `waiting` and `waitingDetails` by admission order and reports each waiting ticket's declared `priority` and aged `effectivePriority`, plus the active `priorityAging` thresholds. Regression coverage lives in `resources-priority.test.ts` and `resources-priority-queue.test.ts`.
 
 Explicit `run` requires setup-provisioned executable shims matching the current runtime and resource entry. It only reads and validates those launchers; it never installs, rewrites, chmods, or activates them. Missing, stale, malformed, or nonexecutable shims fail before queue admission and workload launch, with an explicit `ttr resources setup --shell none` instruction. Inspect occupancy and obtain installation authority before setup; a source update does not authorize replacing an installed scheduler. Resource commands dispatch before general authenticated CLI imports. This avoids those eager imports but does not establish the cause or repair of any host-specific startup hang. Regression coverage lives in `resources-provisioning.test.ts` and `entry-dispatch.test.ts`; existing lane tests retain FIFO, pressure, and owned cancellation/drain coverage.
 

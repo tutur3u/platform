@@ -14,6 +14,7 @@ import {
 } from './resources-config';
 import { resourceSnapshot } from './resources-diagnostics';
 import { resourceDiskStatus } from './resources-disk-gate';
+import { resolvePriorityAging } from './resources-priority';
 import { resourceQueueStatus } from './resources-queue';
 import { reclaimReport } from './resources-reclaim-report';
 import { setupResources, uninstallResources } from './resources-setup';
@@ -116,12 +117,18 @@ export async function runResourceAdmin(
       configError = error instanceof Error ? error.message : String(error);
     }
     const limits = config || defaultResourceConfig();
+    const now = Date.now();
+    const priorityAging = resolvePriorityAging(limits);
     // An invalid config's lane count is unknown: read every possible slot so
     // running owners are still reported instead of closing status.
     const state = await resourceQueueStatus(
       home,
       resourceLanes(limits),
-      configError ? { ...limits, maxValidationLanes: maxResourceLanes } : limits
+      configError
+        ? { ...limits, maxValidationLanes: maxResourceLanes }
+        : limits,
+      now,
+      priorityAging
     );
     const ceiling = hostLaneCeiling();
     const configWarnings = [
@@ -145,7 +152,12 @@ export async function runResourceAdmin(
             ]
           : []),
     ];
-    const details = await resourceStatusDetails(state);
+    const details = await resourceStatusDetails(
+      state,
+      now,
+      undefined,
+      priorityAging
+    );
     const result = {
       disk: await resourceDiskStatus(process.cwd()),
       ...installedBuildIdentity(),
@@ -168,6 +180,7 @@ export async function runResourceAdmin(
         cpus: availableParallelism(),
       },
       limits,
+      priorityAging,
       ...state,
       ...details,
       warnings: [...configWarnings, ...details.warnings],

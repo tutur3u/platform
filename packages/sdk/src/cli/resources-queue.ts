@@ -31,6 +31,15 @@ import {
 import { memoryPressure } from './resources-diagnostics';
 import { diskGate } from './resources-disk-gate';
 import {
+  effectiveTicketPriority,
+  type ResolvedPriorityAging,
+  type ResourcePriority,
+  resolvePriorityAging,
+  resolveTicketPriority,
+  sortTicketsByPriority,
+  ticketPriority,
+} from './resources-priority';
+import {
   admittedMarker,
   nestedOwner,
   newOwner,
@@ -54,10 +63,13 @@ export {
 export async function resourceQueueStatus(
   home: string,
   laneCount: ValidationLanes = 1,
-  configured?: ResourceConfig
+  configured?: ResourceConfig,
+  now = Date.now(),
+  aging?: ResolvedPriorityAging
 ) {
   const config =
     configured ?? ((await readResourceConfig(home)) || defaultResourceConfig());
+  const resolvedAging = aging ?? resolvePriorityAging(config);
   const baseLanes = resourceLanes(config);
   const maxLanes = resourceMaxLanes(config);
   const state = await occupancy(home, false, configured);
@@ -70,7 +82,19 @@ export async function resourceQueueStatus(
             reason: 'Burst lanes are full or above the host lane ceiling',
           }
         : await burstEligibility(config);
-  const waiting = (await tickets(home)).map((ticket) => ticket.owner);
+  const waiting = sortTicketsByPriority(
+    await tickets(home),
+    now,
+    resolvedAging
+  ).map((ticket) => ({
+    ...ticket.owner,
+    priority: ticketPriority(ticket.owner),
+    effectivePriority: effectiveTicketPriority(
+      ticket.owner,
+      now,
+      resolvedAging
+    ),
+  }));
   return {
     // Budget ceiling, total use, and per-project share, use, borrowing and
     // waiters, when a cross-project budget is configured.
@@ -216,23 +240,29 @@ async function runNested(
     onSpawn
   );
 }
-// The ticket that may claim the next lane: the FIFO head, or under a budget
-// the per-project head chosen by share, borrowing and fit.
-function chooseTicket(
+// The ticket that may claim the next lane: highest effective priority (FIFO
+// within class, with bounded aging from shared config.json), or under a budget
+// the per-project head chosen by effective priority, share, borrowing and fit.
+export function chooseTicket(
   config: ResourceConfig,
   live: { path: string; owner: ResourceOwner }[],
-  owners: ResourceOwner[]
+  owners: ResourceOwner[],
+  now = Date.now()
 ) {
   // A waiter unable to read telemetry stays first for base capacity, but
   // cannot reserve a burst lane it has no evidence to use.
   if (owners.length >= resourceLanes(config))
     live = live.filter((entry) => !entry.owner.burstUnavailable);
-  if (!config.budget) return live[0]?.path;
+  const aging = resolvePriorityAging(config);
+  const ordered = sortTicketsByPriority(live, now, aging);
+  if (!config.budget) return ordered[0]?.path;
   return selectBudgetTicket(
     config.budget,
-    live.map((entry) => ({
+    ordered.map((entry) => ({
       path: entry.path,
       queuedAt: entry.owner.queuedAt,
+      priority: ticketPriority(entry.owner),
+      effectivePriority: effectiveTicketPriority(entry.owner, now, aging),
       demand: entry.owner.demand,
       limits: entry.owner.limits,
     })),
@@ -260,17 +290,20 @@ export async function queuedResourceCommand(
   pressureProbe: typeof memoryPressure = memoryPressure,
   burstProbe: typeof burstEligibility = burstEligibility,
   diskCheck: typeof diskGate = diskGate,
-  onSpawn?: (pid: number) => Promise<void>
+  onSpawn?: (pid: number) => Promise<void>,
+  priority?: ResourcePriority
 ) {
   if (process.platform === 'win32')
     throw new Error('Resource admission currently supports macOS and Linux.');
+  const resolvedPriority = priority ?? resolveTicketPriority(undefined, env);
   const originalArgs = [...args];
   const parent = await nestedOwner(home);
   if (parent)
     return runNested(home, command, originalArgs, env, parent, onSpawn);
   const owner = newOwner(
     command.split('/').pop() || command,
-    commandSummary(command, originalArgs)
+    commandSummary(command, originalArgs),
+    resolvedPriority
   );
   const ticket = join(home, 'queue', `${Date.now()}-${owner.token}.json`);
   let slot: string | undefined;
