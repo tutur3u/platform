@@ -239,14 +239,14 @@ test('Turbo admits fixture identity and endpoint without relying on production R
   assert.match(workflow, /node scripts\/ci\/run-test-shard\.js/);
 });
 
-test('the actual web shard runner passes the opted-in fixture to its test child', (t) => {
+test('the actual web shard runner selects all shard workspaces and passes the opted-in fixture to its test child', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'owned-shard-test-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const output = path.join(directory, 'child.json');
+  const output = path.join(directory, 'child.jsonl');
   const binary = path.join(directory, 'bun');
   fs.writeFileSync(
     binary,
-    `#!${process.execPath}\nrequire('node:fs').writeFileSync(process.env.FIXTURE_RESULT, JSON.stringify({args:process.argv.slice(2), opt:process.env.LIVE_MINT_TEST_REDIS_DISPOSABLE, port:process.env.LIVE_MINT_TEST_REDIS_PORT}));\n`,
+    `#!${process.execPath}\nrequire('node:fs').appendFileSync(process.env.FIXTURE_RESULT, JSON.stringify({args:process.argv.slice(2), opt:process.env.LIVE_MINT_TEST_REDIS_DISPOSABLE, port:process.env.LIVE_MINT_TEST_REDIS_PORT, socket:process.env.LIVE_MINT_TEST_REDIS_SOCKET ?? null}) + '\\n');\n`,
     { mode: 0o700 }
   );
   const scripts = path.join(directory, 'scripts/ci');
@@ -259,27 +259,66 @@ test('the actual web shard runner passes the opted-in fixture to its test child'
     fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
   }
   const webDirectory = path.join(directory, 'apps/web');
+  const tinyDirectory = path.join(directory, 'packages/tiny');
   fs.mkdirSync(webDirectory, { recursive: true });
-  fs.mkdirSync(path.join(directory, 'packages'));
+  fs.mkdirSync(tinyDirectory, { recursive: true });
   fs.copyFileSync(
     path.join(root, 'apps/web/package.json'),
     path.join(webDirectory, 'package.json')
   );
-  execFileSync(process.execPath, ['scripts/ci/run-test-shard.js', '0', '1'], {
-    cwd: directory,
-    timeout: testProcessBudget(15_000),
-    env: {
-      PATH: directory + path.delimiter + process.env.PATH,
-      HOME: directory,
-      FIXTURE_RESULT: output,
-      LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
-      LIVE_MINT_TEST_REDIS_PORT: '16310',
-    },
+  // Two test files give the companion workspace weight 2 so it sorts ahead of web (weight 1).
+  fs.writeFileSync(
+    path.join(tinyDirectory, 'package.json'),
+    JSON.stringify({
+      name: '@tuturuuu/z-tiny',
+      scripts: { test: 'vitest run' },
+    })
+  );
+  fs.writeFileSync(path.join(tinyDirectory, 'a.test.js'), '');
+  fs.writeFileSync(path.join(tinyDirectory, 'b.test.js'), '');
+  const stdout = execFileSync(
+    process.execPath,
+    ['scripts/ci/run-test-shard.js', '0', '1'],
+    {
+      cwd: directory,
+      encoding: 'utf8',
+      timeout: testProcessBudget(15_000),
+      env: {
+        PATH: directory + path.delimiter + process.env.PATH,
+        HOME: directory,
+        FIXTURE_RESULT: output,
+        LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
+        LIVE_MINT_TEST_REDIS_PORT: '16310',
+      },
+    }
+  );
+  assert.deepEqual(JSON.parse(stdout.trim()), {
+    shard: 0,
+    total: 1,
+    packages: ['@tuturuuu/z-tiny', '@tuturuuu/web'],
+    weight: 3,
   });
-  const child = JSON.parse(fs.readFileSync(output));
+  const invocations = fs
+    .readFileSync(output, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.equal(invocations.length, 1);
+  const [child] = invocations;
   assert.equal(child.opt, '1');
   assert.equal(child.port, '16310');
-  assert.ok(child.args.includes('--filter=@tuturuuu/web'));
+  assert.equal(child.socket, null);
+  assert.deepEqual(child.args, [
+    'turbo:local',
+    'run',
+    'test',
+    '--concurrency=2',
+    '--filter=@tuturuuu/z-tiny',
+    '--filter=@tuturuuu/web',
+    '--filter=!@tuturuuu/tanstack-web',
+    '--',
+    '--maxWorkers=2',
+  ]);
 });
 
 test('pull failure does not create or remove any container', async () => {
