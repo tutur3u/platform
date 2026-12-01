@@ -77,12 +77,12 @@ test('commits the Tasks mount with its subtree and service binding', () => {
   );
 });
 
-test('lists the Tasks mount only after activation', () => {
+test('lists the Tasks mount without waiting on apex activation', () => {
   assert.deepEqual(
     resolveActiveMounts(
       committedMountBases(config('/admin,/admin/*,/tasks,/tasks/*')),
       registry,
-      true
+      false
     ),
     ['infra', 'tasks']
   );
@@ -171,6 +171,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
       'mail',
       'meet',
       'nova',
+      'tasks',
       'teach',
     ]
   );

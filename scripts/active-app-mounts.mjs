@@ -60,7 +60,7 @@ export const SESSIONLESS_MOUNTS = new Set([
  * mount in the same change as its gateway write could send Web links to a
  * path that is not live yet.
  */
-const PENDING_WEB_MOUNTS = new Set(['/tasks', '/worlds']);
+const PENDING_WEB_MOUNTS = new Set(['/worlds']);
 
 /** Parses JSONC: line and block comments and trailing commas. */
 export function parseJsonc(text) {

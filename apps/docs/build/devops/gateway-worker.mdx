@@ -448,8 +448,8 @@ node scripts/active-app-mounts.mjs --live <version.json>  # also require every p
 ```
 
 The script resolves mount bases and aliases, skips sessionless mounts, and
-rejects unknown mounts or an empty list. Web omits pending mounts (`/tasks` and
-`/worlds`) from the active list and mounted login returns. Verify live paths
+rejects unknown mounts or an empty list. Web omits pending mounts (`/worlds`)
+from the active list and mounted login returns. Verify live paths
 and signed-in behavior before removing a pending entry in a separate change.
 
 ### Worlds mount and legacy redirects
