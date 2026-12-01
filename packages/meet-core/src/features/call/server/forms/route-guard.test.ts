@@ -90,7 +90,8 @@ describe.each(cases)('Meet Forms $name', ({ name, handler, method }) => {
       request,
       meetingId,
       expect.any(Function),
-      ...(name === 'summary' ? [{ aiRefusals: true }] : [])
+      // Mira drafts (launch POST) and summaries return structured refusals.
+      ...(name === 'summary' || name === 'launch' ? [{ aiRefusals: true }] : [])
     );
   });
 });
