@@ -75,39 +75,136 @@ describe('createInboundMessage', () => {
 });
 
 describe('resolveInboundMailbox', () => {
-  function adminWithRows(rows: Record<string, Record<string, unknown>[]>) {
-    return {
-      schema: () => ({
-        from: (table: string) => {
-          const filters: Array<[string, unknown]> = [];
-          const builder = {
-            eq(column: string, value: unknown) {
-              filters.push([column, value]);
-              return builder;
-            },
-            in(column: string, values: string[]) {
-              filters.push([column, values]);
-              return builder;
-            },
-            async maybeSingle() {
-              const row = (rows[table] ?? []).find((candidate) =>
-                filters.every(([column, value]) =>
-                  Array.isArray(value)
-                    ? value.includes(candidate[column])
-                    : candidate[column] === value
-                )
-              );
-              return { data: row ?? null, error: null };
-            },
-            select() {
-              return builder;
-            },
-          };
+  function adminWithRows(
+    rows: Record<string, Record<string, unknown>[]>,
+    rpc = vi.fn(async () => ({ data: { managed: false }, error: null }))
+  ) {
+    const from = (table: string) => {
+      const filters: Array<[string, unknown]> = [];
+      const builder = {
+        async limit() {
+          return { data: [], error: null };
+        },
+        eq(column: string, value: unknown) {
+          filters.push([column, value]);
           return builder;
         },
-      }),
+        in(column: string, values: string[]) {
+          filters.push([column, values]);
+          return builder;
+        },
+        async maybeSingle() {
+          const row = (rows[table] ?? []).find((candidate) =>
+            filters.every(([column, value]) =>
+              Array.isArray(value)
+                ? value.includes(candidate[column])
+                : candidate[column] === value
+            )
+          );
+          return { data: row ?? null, error: null };
+        },
+        select() {
+          return builder;
+        },
+      };
+      return builder;
     };
+    return { from, schema: () => ({ rpc, from }) };
   }
+
+  const staffIngress = {
+    mail_domains: [
+      {
+        id: 'ingress',
+        catch_all_enabled: true,
+        catch_all_mailbox_id: 'fallback',
+      },
+    ],
+    mail_mailboxes: [
+      { domain_id: 'canonical', id: 'fallback', status: 'active' },
+    ],
+  };
+
+  it.each([true, false])(
+    'withholds an ineligible managed staff address from catch-all (provision=%s)',
+    async (provisionInternalUser) => {
+      const rpc = vi.fn().mockResolvedValue({
+        data: { managed: true, mailbox: null },
+        error: null,
+      });
+      await expect(
+        resolveInboundMailbox({
+          admin: adminWithRows(staffIngress, rpc),
+          canonicalDomainId: 'canonical',
+          canonicalRecipient: 'Staff-Fixture@TUTURUUU.COM',
+          ingressDomainId: 'ingress',
+          provisionInternalUser,
+        })
+      ).resolves.toBeNull();
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('employee_inbound_mailbox', {
+        p_email: 'staff-fixture@tuturuuu.com',
+        p_domain_id: 'canonical',
+      });
+    }
+  );
+
+  it('routes an eligible managed staff address to its verified mailbox', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { managed: true, mailbox: { id: 'staff-mailbox' } },
+      error: null,
+    });
+    await expect(
+      resolveInboundMailbox({
+        admin: adminWithRows(staffIngress, rpc),
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'staff-fixture@tuturuuu.com',
+        ingressDomainId: 'ingress',
+        provisionInternalUser: false,
+      })
+    ).resolves.toEqual({ mailbox: { id: 'staff-mailbox' }, route: 'exact' });
+  });
+
+  it('leaves catch-all enabled for an unmanaged address on the staff domain', async () => {
+    await expect(
+      resolveInboundMailbox({
+        admin: adminWithRows(staffIngress),
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'unassigned-fixture@tuturuuu.com',
+        ingressDomainId: 'ingress',
+        provisionInternalUser: false,
+      })
+    ).resolves.toEqual({
+      mailbox: staffIngress.mail_mailboxes[0],
+      route: 'catch_all',
+    });
+  });
+
+  it('does not deliver to an exact mailbox if managed identity lookup fails', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
+    await expect(
+      resolveInboundMailbox({
+        admin: adminWithRows(
+          {
+            ...staffIngress,
+            mail_mailboxes: [
+              {
+                address: 'staff-fixture@tuturuuu.com',
+                domain_id: 'canonical',
+                id: 'exact',
+                status: 'active',
+              },
+            ],
+          },
+          rpc
+        ),
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'staff-fixture@tuturuuu.com',
+        ingressDomainId: 'ingress',
+      })
+    ).rejects.toThrow('Failed to resolve managed inbound mailbox');
+  });
 
   it('gives an active exact mailbox precedence over catch-all', async () => {
     const result = await resolveInboundMailbox({

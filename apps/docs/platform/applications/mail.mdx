@@ -1020,9 +1020,14 @@ Catch-all routing is platform-operated because it affects an entire inbound
 domain. Root workspace admins manage it in Mail Settings → Delivery. The
 picker offers active mailboxes on the canonical domain. The
 root-managed `tutur3u.com` domain also offers active `tuturuuu.com` mailboxes.
-Exact-recipient delivery still checks the canonical domain first, including the
-reviewer mailboxes. The database audits each settings change with the actor
-and previous and new settings.
+Exact-recipient delivery checks the canonical domain first, including the
+reviewer mailboxes. For managed employee addresses, both SES and Cloudflare
+require the current confirmed identity and active owned mailbox before delivery.
+An ineligible employee address or an active provisioning reservation never
+routes to catch-all. Unmanaged addresses use the domain's ordinary routing.
+Coverage lives in `inbound/ingest.test.ts` and `employee-finalization.sql`.
+The database audits each settings change with the actor and the before and after
+settings.
 
 Catch-all and its automatic AI drafts start disabled. Operators opt in to
 automatic drafts separately. The database regression suite for the private

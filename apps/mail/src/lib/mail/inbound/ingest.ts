@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { mailDisplayName } from '../address-names';
 import { resolveForwardingMailbox } from '../automation/forwarding';
 import { autoLabelMessage } from '../automation/labels';
@@ -64,6 +65,21 @@ export async function resolveInboundMailbox({
   provisionInternalUser?: boolean;
 }) {
   const normalizedRecipient = normalizeAddress(canonicalRecipient);
+  if (isExactTuturuuuDotComEmail(normalizedRecipient)) {
+    const { data: employee, error } = await admin
+      .schema('private')
+      .rpc('employee_inbound_mailbox', {
+        p_email: normalizedRecipient,
+        p_domain_id: canonicalDomainId,
+      });
+    if (error || (employee?.managed !== true && employee?.managed !== false))
+      throw new Error('Failed to resolve managed inbound mailbox');
+    if (employee.managed)
+      return employee.mailbox
+        ? { mailbox: employee.mailbox as AnyRecord, route: 'exact' as const }
+        : null;
+  }
+
   const { data: exact, error: exactError } = await privateTable(
     admin,
     'mail_mailboxes'
