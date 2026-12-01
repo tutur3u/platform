@@ -18,12 +18,14 @@ import { z } from 'zod';
 import {
   FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS,
   logWorkspaceStorageRouteError,
-  resolveWorkspaceStorageRouteAuth,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth';
 import {
   type StorageAccessAuditScope,
   withStorageAccessAudit,
 } from '@/lib/storage/storage-access-audit';
+import { logCliDriveAuditEvent } from '../cli-drive-audit';
+import { resolveWorkspaceDriveReadAuth } from '../cli-drive-session-auth';
+import { isFinanceTransactionStorageNamespace } from '../drive-upload-auth';
 
 const listQuerySchema = z.object({
   path: z.string().max(MAX_MEDIUM_TEXT_LENGTH).optional().default(''),
@@ -47,8 +49,9 @@ async function listWorkspaceStorage(
   await connection();
   try {
     const { wsId } = await params;
-    const auth = await resolveWorkspaceStorageRouteAuth(request, wsId, {
+    const auth = await resolveWorkspaceDriveReadAuth(request, wsId, {
       appSessionTargets: FINANCE_TRANSACTION_STORAGE_APP_SESSION_TARGETS,
+      requiredOperation: 'list',
     });
     if (!auth.ok) {
       return auth.response;
@@ -80,20 +83,25 @@ async function listWorkspaceStorage(
     }
 
     audit.set({ kind: 'folder', path: sanitizedPath || null });
-    if (sanitizedPath && isExcludedDrivePath(normalizedWsId, sanitizedPath)) {
+    if (
+      sanitizedPath &&
+      (isExcludedDrivePath(normalizedWsId, sanitizedPath) ||
+        (auth.isCli && isFinanceTransactionStorageNamespace(sanitizedPath)))
+    ) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
     const canListStorage =
       !permissions.withoutPermission('manage_drive') ||
-      (await canAccessFinanceTransactionStoragePath({
-        access: 'read',
-        normalizedWsId,
-        path: sanitizedPath,
-        permissions,
-        supabase,
-        userId,
-      }));
+      (!auth.isCli &&
+        (await canAccessFinanceTransactionStoragePath({
+          access: 'read',
+          normalizedWsId,
+          path: sanitizedPath,
+          permissions,
+          supabase,
+          userId,
+        })));
 
     if (!canListStorage) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
@@ -107,6 +115,17 @@ async function listWorkspaceStorage(
       sortBy,
       sortOrder,
     });
+
+    if (auth.isCli) {
+      logCliDriveAuditEvent({
+        actorId: userId,
+        cliSessionId: auth.cliSessionId,
+        op: 'list',
+        outcome: 'allowed',
+        path: sanitizedPath || null,
+        wsId: normalizedWsId,
+      });
+    }
 
     return NextResponse.json({
       data: filterDriveEntries(normalizedWsId, sanitizedPath, result.data),

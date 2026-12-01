@@ -15,6 +15,11 @@ import {
   type WorkspaceStorageRouteAuthContext,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth';
 import {
+  type StorageAccessAuditScope,
+  withStorageAccessAudit,
+} from '@/lib/storage/storage-access-audit';
+import { logCliDriveAuditEvent } from '../cli-drive-audit';
+import {
   isFinanceTransactionStorageNamespace,
   resolveWorkspaceDriveUploadAuth,
 } from '../drive-upload-auth';
@@ -26,6 +31,10 @@ import { recordLegacyDriveFinalize } from '../drive-upload-legacy';
 
 const finalizeUploadSchema = z.object({
   path: z.string().min(1).max(1024),
+  sha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/iu)
+    .optional(),
   uploadId: z.uuid().optional(),
 });
 
@@ -54,7 +63,16 @@ function canFinalizeUploadForPath(
   );
 }
 
-export async function POST(
+export const POST = withStorageAccessAudit(
+  {
+    action: 'upload',
+    route: '/api/v1/workspaces/[wsId]/storage/finalize-upload',
+  },
+  finalizeWorkspaceStorageUpload
+);
+
+async function finalizeWorkspaceStorageUpload(
+  audit: StorageAccessAuditScope,
   request: Request,
   { params }: { params: Promise<{ wsId: string }> }
 ) {
@@ -65,6 +83,7 @@ export async function POST(
       return auth.response;
     }
     const { normalizedWsId, permissions, supabase, userId } = auth.context;
+    audit.set({ actorId: userId, wsId: normalizedWsId });
 
     let payload: unknown;
     try {
@@ -97,6 +116,7 @@ export async function POST(
     if (sanitizedPath === null) {
       return NextResponse.json({ message: 'Invalid path' }, { status: 400 });
     }
+    audit.set({ kind: 'object', path: sanitizedPath });
     if (
       isExcludedDrivePath(normalizedWsId, sanitizedPath) ||
       (auth.isCli && isFinanceTransactionStorageNamespace(sanitizedPath))
@@ -179,9 +199,27 @@ export async function POST(
       }
     );
 
+    if (auth.isCli) {
+      logCliDriveAuditEvent({
+        actorId: userId,
+        cliSessionId: auth.cliSessionId,
+        op: 'upload',
+        outcome: 'allowed',
+        path: object.path,
+        sha256: parsed.data.sha256?.toLowerCase() ?? null,
+        size: object.size,
+        wsId: normalizedWsId,
+      });
+    }
+
     return NextResponse.json({
       message: 'Upload finalized successfully',
       autoExtract,
+      object: {
+        path: object.path,
+        provider: object.provider,
+        size: object.size,
+      },
     });
   } catch (error) {
     if (error instanceof WorkspaceStorageError) {

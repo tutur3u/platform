@@ -5,7 +5,7 @@ import {
   WorkspaceStorageError,
   actor,
   appToken,
-  cliSession,
+  cliDriveSession,
   fixtureSecret,
   mocks,
   post,
@@ -42,7 +42,7 @@ describe('legacy Drive finalization window', () => {
     'requires an intent for %s app-session bearers even with a cookie',
     async (target) => {
       const bearer =
-        target === 'cli' ? cliSession().access.token : appToken(target);
+        target === 'cli' ? cliDriveSession().token : appToken(target);
       const response = await post('finalize-upload', {
         bearer,
         cookie: appToken('drive'),

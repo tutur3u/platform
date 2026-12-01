@@ -2,7 +2,11 @@ import {
   APP_SESSION_COOKIE_NAME,
   createAppSessionToken,
 } from '@tuturuuu/auth/app-session';
-import { createCliAppSession } from '@tuturuuu/auth/cli-session';
+import {
+  type CliDriveStorageOperation,
+  createCliAppSession,
+  createCliDriveSessionToken,
+} from '@tuturuuu/auth/cli-session';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { MOBILE_CLIENT_HEADER } from '@/lib/auth/mobile-client-credential';
@@ -105,6 +109,27 @@ function cliSession(user = actor) {
   return createCliAppSession(
     { userId: user.id, email: user.email },
     { secret: fixtureSecret }
+  );
+}
+
+function cliDriveSession(
+  user = actor,
+  options: {
+    expiresInSeconds?: number;
+    now?: Date;
+    operations?: readonly CliDriveStorageOperation[];
+    workspaceId?: string;
+  } = {}
+) {
+  return createCliDriveSessionToken(
+    {
+      email: user.email,
+      expiresInSeconds: options.expiresInSeconds ?? 300,
+      operations: options.operations ?? ['upload'],
+      userId: user.id,
+      workspaceId: options.workspaceId ?? wsId,
+    },
+    { now: options.now, secret: fixtureSecret }
   );
 }
 
@@ -212,6 +237,7 @@ export {
   WorkspaceStorageError,
   actor,
   appToken,
+  cliDriveSession,
   cliSession,
   filename,
   fixtureSecret,

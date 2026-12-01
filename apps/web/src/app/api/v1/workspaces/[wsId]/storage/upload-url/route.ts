@@ -26,6 +26,7 @@ import {
   logWorkspaceStorageRouteError,
   type WorkspaceStorageRouteAuthContext,
 } from '@/legacy-api-routes/v1/workspaces/[wsId]/storage/route-auth';
+import { logCliDriveAuditEvent } from '../cli-drive-audit';
 import {
   isFinanceTransactionStorageNamespace,
   resolveWorkspaceDriveUploadAuth,
@@ -365,6 +366,18 @@ async function createWorkspaceStorageUploadUrl(
           Boolean(auth.legacyAuth),
           extractIPFromRequest(request.headers)
         );
+
+    if (auth.isCli) {
+      logCliDriveAuditEvent({
+        actorId: userId,
+        cliSessionId: auth.cliSessionId,
+        op: 'upload',
+        outcome: 'allowed',
+        path: uploadPayload.path,
+        size: parsed.data.size ?? null,
+        wsId: normalizedWsId,
+      });
+    }
 
     return NextResponse.json({
       uploadId,

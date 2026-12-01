@@ -4832,10 +4832,6 @@
     "digest": "72a220a41acf60c792fa42a7f193863e1134a45f63db9fe6d80060b33cb9517f"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/list/route.ts",
-    "digest": "bd936bc4fa9d604904e219f89ef7aab58564557c18bcd853be7fa46b35098e27"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/storage/move/route.ts",
     "digest": "7cf8521a5d109bce818e21b16b8fe3d3b4a67beb513df613ce2cfb9b84e951fe"
   },
