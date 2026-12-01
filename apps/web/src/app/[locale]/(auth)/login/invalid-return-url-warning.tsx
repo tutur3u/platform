@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertTriangle } from '@tuturuuu/icons/lucide-static';
+import type { ResolveCrossAppReturnUrlResponse } from '@tuturuuu/internal-api/auth';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { ExpiredLinkIllustration } from './auth-illustrations';
@@ -31,15 +32,18 @@ function getReturnUrlDisplay(returnUrl: string) {
 export function InvalidReturnUrlWarning({
   failure,
   onClear,
+  registeredOriginFallback,
   returnUrl,
 }: {
   failure: ReturnUrlFailureKind;
   onClear: () => void;
+  registeredOriginFallback?: ResolveCrossAppReturnUrlResponse['registeredOriginFallback'];
   returnUrl: string;
 }) {
   const t = useTranslations();
   const returnUrlDisplay = getReturnUrlDisplay(returnUrl);
   const linkIsInvalid = failure === 'invalid';
+  const fallback = linkIsInvalid ? registeredOriginFallback : undefined;
   const description = {
     handoff: 'login.cross_app_handoff_session_failed',
     invalid: 'login.invalid_return_url_description',
@@ -58,12 +62,27 @@ export function InvalidReturnUrlWarning({
           )}
         </h2>
         <p className="text-balance text-muted-foreground text-sm">
-          {t(description[failure])}
+          {fallback
+            ? t('login.invalid_return_url_registered_description', {
+                appName: fallback.appName,
+              })
+            : t(description[failure])}
         </p>
       </div>
 
+      {fallback ? (
+        <Button asChild className="h-12 w-full font-bold">
+          <a href={`${fallback.origin}/`} referrerPolicy="no-referrer">
+            {t('login.return_to_registered_origin', {
+              origin: fallback.origin,
+            })}
+          </a>
+        </Button>
+      ) : null}
+
       <Button
         className="h-12 w-full font-bold"
+        variant={fallback ? 'outline' : 'default'}
         onClick={linkIsInvalid ? onClear : () => window.location.reload()}
         type="button"
       >
@@ -82,9 +101,11 @@ export function InvalidReturnUrlWarning({
         <div className="min-w-0 space-y-1">
           <p className="font-bold">{t('login.invalid_return_url_label')}</p>
           <p className="break-all font-mono text-foreground text-xs">
-            {returnUrlDisplay}
+            {fallback?.origin ?? returnUrlDisplay}
           </p>
-          {linkIsInvalid ? <p>{t('login.invalid_return_url_hint')}</p> : null}
+          {linkIsInvalid && !fallback ? (
+            <p>{t('login.invalid_return_url_hint')}</p>
+          ) : null}
         </div>
       </div>
     </ConfirmationCard>

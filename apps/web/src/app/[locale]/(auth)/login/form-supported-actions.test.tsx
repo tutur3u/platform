@@ -79,6 +79,46 @@ describe('LoginForm supported recovery actions', () => {
     );
   });
 
+  it('offers a fresh visit to the verified origin for an invalid callback', async () => {
+    mocks.resolveCrossAppReturnUrlWithInternalApi.mockResolvedValue({
+      error: 'Invalid returnUrl',
+      registeredOriginFallback: {
+        appName: 'Registered App',
+        origin: 'https://app.example',
+      },
+    });
+    renderLoginForm('https://app.example/old-path?state=fixture#fragment');
+
+    const link = await screen.findByRole('link', {
+      name: 'login.return_to_registered_origin',
+    });
+    expect(link).toHaveAttribute('href', 'https://app.example/');
+    expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(
+      screen.getByText('login.invalid_return_url_registered_description')
+    ).toBeInTheDocument();
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+  });
+
+  it.each(['https://app.example/old-path', 'about:blank'])(
+    'omits the link when the recovery destination is %s',
+    async (origin) => {
+      mocks.resolveCrossAppReturnUrlWithInternalApi.mockResolvedValue({
+        error: 'Invalid returnUrl',
+        registeredOriginFallback: { appName: 'Registered App', origin },
+      });
+      renderLoginForm('https://app.example/old-path');
+
+      await screen.findByText('login.invalid_return_url_title');
+      expect(
+        screen.queryByRole('link', {
+          name: 'login.return_to_registered_origin',
+        })
+      ).not.toBeInTheDocument();
+    }
+  );
+
   it('chooses another account using local sign-out and restores the public form', async () => {
     mocks.currentUserProfile = {
       avatar_url: null,

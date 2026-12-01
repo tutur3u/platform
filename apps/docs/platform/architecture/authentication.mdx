@@ -123,6 +123,12 @@ apps and internal satellites (`/login?provider=google&returnUrl=…`).
   error card with Retry.
 - A hinted provider never starts while the return target is still
   resolving or beside an invalid-link or handoff error card.
+- If an external app's callback path is rejected but the exact origin is
+  registered and enabled, the Web login error card names the app and offers a
+  link to its origin root. The link starts a fresh visit without the original
+  callback path or sign-in data. Unknown or disabled origins keep the standard
+  invalid-link card. The cross-app return route and Web login recovery tests
+  cover this behavior.
 - Elsewhere a hint is advisory: it starts the provider automatically only
   with no session and a device known to have no saved account. With saved
   accounts, a hint or a cross-app return shows the saved-account chooser

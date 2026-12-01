@@ -14,6 +14,12 @@ import { getExternalAppByReturnUrl } from '@/lib/app-coordination/external-apps'
 import { matchesRegisteredCallbackPath } from '@/lib/auth/cross-app-pkce';
 import { normalizeManagedTuturuuuReturnUrl } from '@/lib/auth/managed-tuturuuu-return-url';
 
+type RegisteredOriginFallback = {
+  appName: string;
+  kind: 'registered-origin';
+  origin: string;
+};
+
 type ResolvedCrossAppTarget = {
   /** Mastermind's apex-mount callback, admitted only behind its flag. */
   apexCallback?: boolean;
@@ -152,7 +158,7 @@ export function mapConfiguredUrlToApp(
 export async function resolveTargetApp(
   returnUrl: string,
   request: NextRequest
-): Promise<ResolvedCrossAppTarget | null> {
+): Promise<ResolvedCrossAppTarget | RegisteredOriginFallback | null> {
   const configuredTarget = mapConfiguredUrlToApp(returnUrl);
 
   if (configuredTarget !== undefined) {
@@ -175,11 +181,24 @@ export async function resolveTargetApp(
 
   const externalApp = await getExternalAppByReturnUrl(returnUrl);
 
+  if (!externalApp) return null;
+
   if (
-    !externalApp ||
     !matchesRegisteredCallbackPath(returnUrl, externalApp.callbackPaths ?? [])
   ) {
-    return null;
+    const url = URL.parse(returnUrl);
+    if (!externalApp.enabled || !url || url.username || url.password) {
+      return null;
+    }
+
+    const origin = externalApp.origins.find((origin) => origin === url.origin);
+    if (!origin) return null;
+
+    return {
+      appName: externalApp.displayName,
+      kind: 'registered-origin',
+      origin,
+    };
   }
 
   return {

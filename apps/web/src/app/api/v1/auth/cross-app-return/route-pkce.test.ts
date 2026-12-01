@@ -59,13 +59,14 @@ const worldsCallback = `${worldsApex}/verify-token?${new URLSearchParams({
 
 function registerApp({
   callbackPaths = [] as string[],
+  enabled = true,
   id = 'fysh',
   requirePkce = false,
 } = {}) {
   mocks.getExternalAppByReturnUrl.mockResolvedValue({
     callbackPaths,
     displayName: id,
-    enabled: true,
+    enabled,
     id,
     origins: ['https://fysh.example'],
     requirePkce,
@@ -357,8 +358,30 @@ describe('cross-app return PKCE binding', () => {
       expect(response.status).toBe(400);
       await expect(response.json()).resolves.toEqual({
         error: 'Invalid returnUrl',
+        ...(!generateToken && {
+          registeredOriginFallback: {
+            appName: 'fysh',
+            origin: 'https://fysh.example',
+          },
+        }),
       });
+      expect(response.headers.get('Location')).toBeNull();
     }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['https://fysh.example.evil.test/admin', true],
+    ['https://fysh.example:8443/admin', true],
+    ['https://user@fysh.example/admin', true],
+    ['https://fysh.example/admin', false],
+  ])('rejects recovery for %s (enabled: %s)', async (returnUrl, enabled) => {
+    registerApp({ callbackPaths: ['/auth/callback'], enabled });
+    const response = await post({ generateToken: false, returnUrl });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Invalid returnUrl' });
+    expect(response.headers.get('Location')).toBeNull();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

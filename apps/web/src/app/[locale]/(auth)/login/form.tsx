@@ -46,10 +46,7 @@ import {
 import { appendDiagnosticReference } from './auth-diagnostic-copy';
 import { resolveAuthRedirectOrigin } from './auth-redirect-origin';
 import type { LoginViewState } from './use-login-view';
-import {
-  classifyReturnAppResolveFailure,
-  useReturnApp,
-} from './use-return-app';
+import { useReturnApp } from './use-return-app';
 import { useSignInRouting } from './use-sign-in-routing';
 import { ProfileLoadingState } from './internal-app-account-confirmation-parts';
 import {
@@ -156,16 +153,14 @@ export default function LoginForm({
   } = useAccountSwitcher();
   const returnUrl = searchParams.get('returnUrl');
   const {
-    didFailToResolveReturnApp,
     isRegisteredInternalAppReturn,
     isResolvingReturnApp,
     localReturnPath,
-    refetchResolvedReturnApp,
+    resolveReturnAppForConfirmation,
+    registeredOriginFallback,
     requiresReturnAppConfirmation,
-    resolveReturnAppFailureKind,
-    returnApp,
+    resolvedReturnUrlFailure,
     returnAppName,
-    shouldResolveReturnApp,
   } = useReturnApp({ loginView, returnUrl, searchParams });
 
   const emailModePreference = useRef(new LoginEmailModePreference());
@@ -340,10 +335,6 @@ export default function LoginForm({
     (!turnstileClientState.canRenderWidget ||
       !turnstileSiteKey ||
       !captchaToken);
-  const resolvedReturnUrlFailure =
-    shouldResolveReturnApp && didFailToResolveReturnApp && returnUrl
-      ? { kind: resolveReturnAppFailureKind, returnUrl }
-      : null;
   const activeReturnUrlFailure =
     returnUrlValidationFailure?.returnUrl === returnUrl
       ? returnUrlValidationFailure
@@ -537,30 +528,15 @@ export default function LoginForm({
       return false;
     }
 
-    let resolvedReturnApp = returnApp;
-
-    if (!resolvedReturnApp && shouldResolveReturnApp) {
-      const refetchResult = await refetchResolvedReturnApp();
-
-      if (refetchResult.error) {
-        markReturnUrlValidationFailure(
-          returnUrl,
-          classifyReturnAppResolveFailure(refetchResult.error)
-        );
-        return true;
-      }
-
-      resolvedReturnApp = refetchResult.data?.targetApp ?? null;
-    }
-
-    if (!resolvedReturnApp) {
-      markReturnUrlValidationFailure(returnUrl);
+    const { targetApp, failureKind } = await resolveReturnAppForConfirmation();
+    if (!targetApp) {
+      markReturnUrlValidationFailure(returnUrl, failureKind);
       return true;
     }
 
     if (
       !requiresAccountConfirmationForReturnApp(
-        resolvedReturnApp,
+        targetApp,
         isRegisteredInternalAppReturn,
         searchParams.get('confirmAccount') === '1'
       )
@@ -588,10 +564,8 @@ export default function LoginForm({
     markReturnUrlValidationFailure,
     setRedirectingAfterAuthState,
     isRegisteredInternalAppReturn,
-    refetchResolvedReturnApp,
-    returnApp,
+    resolveReturnAppForConfirmation,
     searchParams,
-    shouldResolveReturnApp,
     supabase.auth,
   ]);
 
@@ -1509,6 +1483,7 @@ export default function LoginForm({
       <InvalidReturnUrlWarning
         failure={activeReturnUrlFailure.kind}
         onClear={clearInvalidReturnUrl}
+        registeredOriginFallback={registeredOriginFallback}
         returnUrl={activeReturnUrlFailure.returnUrl}
       />
     );

@@ -7,6 +7,7 @@ import {
   logoutCurrentWebAccountWithInternalApi,
   passwordLoginWithInternalApi,
   removeWebAccountWithInternalApi,
+  resolveCrossAppReturnUrlWithInternalApi,
   saveCurrentWebAccountWithInternalApi,
   switchWebAccountWithInternalApi,
 } from './auth';
@@ -24,6 +25,40 @@ function createJsonResponse(
 }
 
 describe('auth internal API helpers', () => {
+  it('exposes registered origin recovery from an invalid callback response', async () => {
+    const payload = {
+      error: 'Invalid returnUrl',
+      registeredOriginFallback: {
+        appName: 'Partner',
+        origin: 'https://app.example',
+      },
+    };
+    const result = await resolveCrossAppReturnUrlWithInternalApi(
+      { returnUrl: 'https://app.example/invalid-path' },
+      {
+        baseUrl: 'https://internal.example.com',
+        fetch: async () => Response.json(payload, { status: 400 }),
+      }
+    );
+    expect(result).toEqual(payload);
+  });
+
+  it.each([429, 502])(
+    'treats an HTTP %s response as a lookup failure even with invalid-link text',
+    async (status) => {
+      await expect(
+        resolveCrossAppReturnUrlWithInternalApi(
+          { returnUrl: 'https://app.example/callback' },
+          {
+            baseUrl: 'https://internal.example.com',
+            fetch: async () =>
+              Response.json({ error: 'Invalid returnUrl' }, { status }),
+          }
+        )
+      ).rejects.toThrow(`Internal API request failed: ${status}`);
+    }
+  );
+
   it('sends password login with CAPTCHA through the centralized auth API route', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       createJsonResponse({

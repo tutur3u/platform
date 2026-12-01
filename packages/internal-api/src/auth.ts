@@ -237,6 +237,7 @@ export interface ResolveCrossAppReturnUrlPayload {
 export interface ResolveCrossAppReturnUrlResponse {
   appName?: string | null;
   error?: string;
+  registeredOriginFallback?: { appName: string; origin: string };
   targetApp?: string;
 }
 
@@ -691,5 +692,8 @@ export async function resolveCrossAppReturnUrlWithInternalApi(
     headers: JSON_CONTENT_HEADERS,
     method: 'POST',
   });
+  if (!response.ok && response.status !== 400 && response.status !== 403) {
+    throw new Error(`Internal API request failed: ${response.status}`);
+  }
   return parseAuthResponse<ResolveCrossAppReturnUrlResponse>(response);
 }

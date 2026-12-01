@@ -89,6 +89,22 @@ export async function createCrossAppReturn(
   const decodedReturnUrl = decodeReturnUrl(parsed.data.returnUrl);
   const target = await resolveTargetApp(decodedReturnUrl, request);
 
+  if (target?.kind === 'registered-origin') {
+    const { appName, origin } = target;
+    return fail(
+      'INVALID_RETURN_URL',
+      NextResponse.json(
+        {
+          error: 'Invalid returnUrl',
+          ...(!parsed.data.generateToken && {
+            registeredOriginFallback: { appName, origin },
+          }),
+        },
+        { status: 400, headers: HANDOFF_NO_STORE }
+      )
+    );
+  }
+
   if (
     !target ||
     (target.targetApp === 'worlds' &&

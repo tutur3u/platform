@@ -1,8 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { resolveCrossAppReturnUrlWithInternalApi } from '@tuturuuu/internal-api/auth';
-import { useMemo } from 'react';
+import {
+  type ResolveCrossAppReturnUrlResponse,
+  resolveCrossAppReturnUrlWithInternalApi,
+} from '@tuturuuu/internal-api/auth';
+import { useCallback, useMemo } from 'react';
+import { z } from 'zod';
 import { getReturnAppName } from './login-form-parts';
 import { requiresAccountConfirmationForReturnApp } from './return-app-confirmation';
 import {
@@ -14,6 +18,24 @@ import type { ReturnUrlFailureKind } from './invalid-return-url-warning';
 import type { LoginViewState } from './use-login-view';
 
 const INVALID_RETURN_URL_MESSAGE = 'Invalid returnUrl';
+type ReturnAppForConfirmation =
+  | { targetApp: string; failureKind?: never }
+  | { targetApp: null; failureKind: ReturnUrlFailureKind };
+
+const registeredOriginFallbackSchema = z.object({
+  appName: z.string().min(1),
+  origin: z.string().refine((origin) => {
+    try {
+      const url = new URL(origin);
+      return (
+        (url.protocol === 'https:' || url.protocol === 'http:') &&
+        url.origin === origin
+      );
+    } catch {
+      return false;
+    }
+  }),
+});
 
 /**
  * Only the server's explicit refusal means the link itself is bad. A timeout,
@@ -68,20 +90,24 @@ export function useReturnApp({
     refetch: refetchResolvedReturnApp,
   } = useQuery({
     enabled: shouldResolveReturnApp && !awaitingLoginView,
-    queryFn: async () => {
+    queryFn: async (): Promise<ResolveCrossAppReturnUrlResponse> => {
       const result = await resolveCrossAppReturnUrlWithInternalApi({
         returnUrl: returnUrl ?? '',
       });
 
-      if (!result.targetApp) {
-        throw new Error(
-          result.error === INVALID_RETURN_URL_MESSAGE
-            ? INVALID_RETURN_URL_MESSAGE
-            : (result.error ?? 'Return app could not be resolved')
+      if (result.error === INVALID_RETURN_URL_MESSAGE) {
+        const fallback = registeredOriginFallbackSchema.safeParse(
+          result.registeredOriginFallback
         );
+        if (fallback.success)
+          return { registeredOriginFallback: fallback.data };
       }
 
-      return result;
+      if (result.error || !result.targetApp) {
+        throw new Error(result.error ?? 'Return app could not be resolved');
+      }
+
+      return { appName: result.appName, targetApp: result.targetApp };
     },
     queryKey: ['auth', 'cross-app-return', returnUrl],
     retry: false,
@@ -92,6 +118,22 @@ export function useReturnApp({
     viewReturnApp?.id ??
     resolvedReturnApp?.targetApp ??
     null;
+  const resolveReturnAppForConfirmation =
+    useCallback(async (): Promise<ReturnAppForConfirmation> => {
+      if (returnApp) return { targetApp: returnApp };
+      if (!shouldResolveReturnApp)
+        return { targetApp: null, failureKind: 'invalid' };
+
+      const { data, error } = await refetchResolvedReturnApp();
+      if (error) {
+        return {
+          targetApp: null,
+          failureKind: classifyReturnAppResolveFailure(error),
+        };
+      }
+      if (data?.targetApp) return { targetApp: data.targetApp };
+      return { targetApp: null, failureKind: 'invalid' };
+    }, [refetchResolvedReturnApp, returnApp, shouldResolveReturnApp]);
   const isResolvingReturnApp =
     shouldResolveReturnApp &&
     (awaitingLoginView || isResolvingConfiguredReturnApp);
@@ -110,18 +152,29 @@ export function useReturnApp({
     resolvedReturnApp?.appName ??
     getReturnAppName(returnApp);
 
+  const registeredOriginFallback = didFailToResolveReturnApp
+    ? undefined
+    : resolvedReturnApp?.registeredOriginFallback;
+  const resolvedReturnUrlFailure =
+    shouldResolveReturnApp &&
+    returnUrl &&
+    (didFailToResolveReturnApp || registeredOriginFallback)
+      ? {
+          kind: registeredOriginFallback
+            ? ('invalid' as const)
+            : classifyReturnAppResolveFailure(resolveReturnAppError),
+          returnUrl,
+        }
+      : null;
+
   return {
-    didFailToResolveReturnApp,
     isRegisteredInternalAppReturn,
     isResolvingReturnApp,
     localReturnPath,
-    refetchResolvedReturnApp,
+    resolveReturnAppForConfirmation,
     requiresReturnAppConfirmation,
-    resolveReturnAppFailureKind: classifyReturnAppResolveFailure(
-      resolveReturnAppError
-    ),
-    returnApp,
+    registeredOriginFallback,
+    resolvedReturnUrlFailure,
     returnAppName,
-    shouldResolveReturnApp,
   };
 }
