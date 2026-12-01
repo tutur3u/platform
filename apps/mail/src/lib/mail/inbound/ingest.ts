@@ -435,11 +435,12 @@ export async function ingestSesNotification(notification: SesNotification) {
 
   const s3Object = resolveS3Object(notification);
   const recipients = [
-    ...(notification.receipt?.recipients ?? []),
-    ...(notification.mail?.destination ?? []),
-  ]
-    .map(normalizeAddress)
-    .filter((address, index, list) => list.indexOf(address) === index);
+    ...new Set(
+      (notification.receipt?.recipients ?? [])
+        .map(normalizeAddress)
+        .filter(Boolean)
+    ),
+  ];
 
   const { data: existingJob, error: existingJobError } = await privateTable(
     admin,
@@ -549,13 +550,19 @@ export async function ingestSesNotification(notification: SesNotification) {
       canonicalDomainId: domain.id,
       canonicalRecipient: recipient,
     });
-    if (resolved)
-      matchedMailboxes.push({
-        ...resolved,
-        catchAllAutoDraftEnabled: Boolean(domain.catch_all_auto_draft_enabled),
-        domainId: domain.id,
-        recipient,
+    if (!resolved) {
+      console.warn('[mail] SES recipient route unavailable', {
+        jobId: safeLogUuid(job.id),
+        reason: 'recipient_route_unavailable',
       });
+      continue;
+    }
+    matchedMailboxes.push({
+      ...resolved,
+      catchAllAutoDraftEnabled: Boolean(domain.catch_all_auto_draft_enabled),
+      domainId: domain.id,
+      recipient,
+    });
   }
 
   if (matchedMailboxes.length === 0) {

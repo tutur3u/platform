@@ -109,6 +109,20 @@ describe('attachment preview route', () => {
     );
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
+  it('escapes RFC 5987 filename characters for PDF downloads', async () => {
+    mocks.authorized.mockResolvedValue({
+      attachment: {
+        filename: "O'Brien (1)*.pdf",
+        content_type: 'application/pdf',
+        disposition: 'attachment',
+      },
+      location: {},
+    });
+    const response = await GET(request(), { params });
+    expect(response.headers.get('content-disposition')).toBe(
+      "attachment; filename=\"O'Brien (1)*.pdf\"; filename*=UTF-8''O%27Brien%20%281%29%2A.pdf"
+    );
+  });
   it('retains video seeking ranges and partial response headers', async () => {
     mocks.stream.mockResolvedValue({
       body: new Uint8Array([1, 2]),

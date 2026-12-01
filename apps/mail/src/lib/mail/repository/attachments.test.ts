@@ -6,17 +6,26 @@ const inserted = vi.hoisted(() => vi.fn());
 const deleted = vi.hoisted(() => vi.fn());
 const source = vi.hoisted(() => ({
   contentId: '<logo@example.com>',
-  canRead: true,
-  canWrite: true,
+  mailboxId: 'mailbox',
+  draftStatus: 'draft',
+  role: 'owner',
   missingAttachment: '',
 }));
 const read = vi.hoisted(() => vi.fn(async () => new Uint8Array([1, 2, 3])));
+const put = vi.hoisted(() => vi.fn());
 vi.mock('./bootstrap', () => ({
-  requireMailboxAccess: async () => ({ admin: {} }),
+  requireMailboxAccess: async (
+    _ctx: MailRouteContext,
+    mailboxId: string,
+    roles?: string[]
+  ) =>
+    mailboxId === 'mailbox' && (!roles || roles.includes(source.role))
+      ? { admin: {} }
+      : null,
 }));
 vi.mock('../storage', () => ({
   getMailR2BucketName: () => 'bucket',
-  putMailStoredObject: vi.fn(),
+  putMailStoredObject: put,
   readMailStoredObject: read,
   deleteMailStoredObject: vi.fn(),
 }));
@@ -30,16 +39,19 @@ vi.mock('./shared', () => ({
         return query;
       },
       update: () => query,
-      maybeSingle: async () => ({
-        data:
-          filters.status === 'draft'
-            ? source.canWrite
-              ? { id: 'draft' }
-              : null
-            : filters.mailbox_id === 'mailbox' && source.canRead
-              ? { id: 'message' }
-              : null,
-      }),
+      maybeSingle: async () => {
+        const row: Record<string, string> =
+          filters.id === 'draft'
+            ? { id: 'draft', mailbox_id: 'mailbox', status: source.draftStatus }
+            : { id: 'source', mailbox_id: source.mailboxId };
+        return {
+          data: Object.entries(filters).every(
+            ([key, value]) => row[key] === value
+          )
+            ? row
+            : null,
+        };
+      },
     };
     return query;
   },
@@ -81,12 +93,14 @@ vi.mock('./shared', () => ({
   },
 }));
 beforeEach(() => {
-  source.canWrite = true;
-  source.canRead = true;
+  source.mailboxId = 'mailbox';
+  source.draftStatus = 'draft';
+  source.role = 'owner';
   source.missingAttachment = '';
   source.contentId = '<logo@example.com>';
   inserted.mockClear();
   deleted.mockClear();
+  put.mockClear();
   read.mockReset().mockResolvedValue(new Uint8Array([1, 2, 3]));
 });
 
@@ -132,37 +146,29 @@ it.each(['<logo image@example.com>', '<logo:1>', '<"logo">', '<logo;1>'])(
 
 it.each([
   [
-    'another mailbox',
-    () => {
-      source.canRead = false;
-    },
+    'a source message in another mailbox',
+    { mailboxId: 'another-mailbox' },
+    'source',
   ],
-  [
-    'a missing source attachment',
-    () => {
-      source.missingAttachment = 'missing';
-    },
-  ],
-  [
-    'an inaccessible draft',
-    () => {
-      source.canWrite = false;
-    },
-  ],
+  ['a missing source attachment', { missingAttachment: 'missing' }, 'source'],
+  ['a read-only role on the draft mailbox', { role: 'viewer' }, 'source'],
+  ['a target that is no longer a draft', { draftStatus: 'sent' }, 'source'],
+  ['a source equal to the target draft', {}, 'draft'],
 ] as const)(
   'rejects %s before reading bytes or copying any files',
-  async (_label, block) => {
-    block();
+  async (_label, scenario, sourceMessageId) => {
+    Object.assign(source, scenario);
     await expect(
       copyAttachmentsToDraft({
         attachmentIds: ['image', 'missing'],
         ctx: {} as MailRouteContext,
         draftId: 'draft',
         mailboxId: 'mailbox',
-        sourceMessageId: 'source',
+        sourceMessageId,
       })
     ).resolves.toBeNull();
     expect(read).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
     expect(inserted).not.toHaveBeenCalled();
   }
 );

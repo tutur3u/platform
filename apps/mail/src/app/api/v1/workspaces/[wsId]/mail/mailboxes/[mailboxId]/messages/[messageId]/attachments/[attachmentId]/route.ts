@@ -67,7 +67,7 @@ export async function GET(
       'Cache-Control': 'private, no-store',
       'Content-Disposition': `${
         inline ? 'inline' : 'attachment'
-      }; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(originalFilename)}`,
+      }; filename="${asciiFilename}"; filename*=UTF-8''${encodedFilename}`,
       'Content-Type':
         preview && (inline || preview.kind === 'pdf')
           ? preview.contentType

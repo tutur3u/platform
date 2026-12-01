@@ -578,7 +578,7 @@ message copies its original attachments by default. The source message and draft
 must be in the same mailbox and the caller must be able to read the message and
 send from the mailbox. The editor opens after the attachment copy succeeds. Reply
 and Reply all carry only the inline parts needed for the quotation. Coverage is in
-\`mail-compose-prepare.test.ts\` and \`repository/attachments.test.ts\`.
+`mail-compose-prepare.test.ts` and `repository/attachments.test.ts`.
 Switching composers waits for the previous draft to save before starting a new editor session. The reader header omits its back
 button; narrow layouts retain a message-list action on the floating toolbar.
 
@@ -751,6 +751,13 @@ with `observability.enabled: true` and `observability.head_sampling_rate: 1`,
 preserving other observability fields. Confirm both values with GET before acceptance.
 
 ## SES Receiving Setup
+
+Mail routes SES notifications using only the SMTP envelope addresses in
+`receipt.recipients`. MIME To and Cc remain display metadata. A notification
+without envelope recipients follows the no-route quarantine path. A withheld
+route in a multi-recipient notification logs the inbound job ID and reason
+while processing the other authorized recipients. Coverage is in
+`inbound/ingest-ses.test.ts`. [AWS SES receiving notification fields](https://docs.aws.amazon.com/ses/latest/dg/receiving-email-notifications-contents.html)
 
 Do not change DNS from code or migrations. The current public MX for `tuturuuu.com` is Google-routed, so real `@tuturuuu.com` receiving requires an explicit staged MX cutover or a pilot subdomain first.
 
