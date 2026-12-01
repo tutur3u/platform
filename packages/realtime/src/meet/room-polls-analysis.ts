@@ -152,13 +152,21 @@ export function projectPollAnalysis(
   analysis: StoredPollAnalysis | undefined,
   responses: readonly AnswerResponse[],
   canManage: boolean,
-  poll: { anonymous: boolean; resultsVisible: boolean; status: string }
+  poll: { anonymous: boolean; resultsVisible: boolean; status: string },
+  canRead: (userId: string) => boolean
 ): ProjectedPollAnalysis | undefined {
   if (
     !analysis?.generatedAt ||
     (!canManage &&
       !(analysis.shared && (poll.resultsVisible || poll.status === 'closed')))
   )
+    return undefined;
+  // Only answers whose author Mira may still read are quoted, named or
+  // listed. An analysis that still draws on an answer from someone who has
+  // since turned Mira off is withheld from the room until it is refreshed.
+  responses = responses.filter(({ id, userId }) => id && canRead(userId));
+  const readable = new Set(responses.map(({ id }) => id));
+  if (!canManage && analysisIds(analysis).some((id) => !readable.has(id)))
     return undefined;
   const { answerHash: _, revealed, ...rest } = analysis;
   const highlighted = new Set(
@@ -171,7 +179,10 @@ export function projectPollAnalysis(
       const name = responses.find((entry) => entry.id === id)?.displayName;
       if (name) authors[id] = name;
     }
-  const counts = (ids: string[]) => (canManage ? ids : ids.map(() => ''));
+  const counts = (ids: string[]) => {
+    const current = ids.filter((id) => readable.has(id));
+    return canManage ? current : current.map(() => '');
+  };
   rest.data = {
     ...rest.data,
     clusters: rest.data.clusters.map((cluster) => ({
@@ -182,6 +193,9 @@ export function projectPollAnalysis(
       ...item,
       responseIds: counts(item.responseIds),
     })),
+    highlights: rest.data.highlights.filter(({ responseId }) =>
+      readable.has(responseId)
+    ),
   };
   const quotes: Record<string, string> = {};
   for (const { responseId } of analysis.data.highlights) {
@@ -190,6 +204,16 @@ export function projectPollAnalysis(
     if (text) quotes[responseId] = text;
   }
   return { ...rest, authors, quotes };
+}
+
+/** Every answer ID a stored analysis refers to. */
+function analysisIds(analysis: StoredPollAnalysis) {
+  const { clusters, misconceptions, highlights } = analysis.data;
+  return [
+    ...clusters.flatMap(({ responseIds }) => responseIds),
+    ...misconceptions.flatMap(({ responseIds }) => responseIds),
+    ...highlights.map(({ responseId }) => responseId),
+  ];
 }
 
 export const pollAnalysisCommands = [
@@ -247,11 +271,16 @@ export function applyPollAnalysis(
         return { error: 'Poll has not launched', status: 409 };
       const answerHash = pollAnswerHash(answers);
       const analyzed = poll.analysis;
-      // An unchanged set, or fewer than five new answers on a running
-      // question, reuses the stored analysis without a model call.
+      // An analysis that draws on an answer no longer in the readable set
+      // (its author turned Mira off) is always refreshed.
+      const dropped =
+        !!analyzed && analysisIds(analyzed).some((id) => !known.has(id));
+      // Otherwise an unchanged set, or fewer than five new answers on a
+      // running question, reuses the stored analysis without a model call.
       if (
-        !answers.length ||
+        (!answers.length && !dropped) ||
         (analyzed &&
+          !dropped &&
           (analyzed.answerHash === answerHash ||
             (poll.status === 'active' &&
               answers.length - analyzed.answerCount < ANALYSIS_REFRESH_EVERY)))

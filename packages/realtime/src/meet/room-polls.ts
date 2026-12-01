@@ -323,7 +323,9 @@ function pollResults(poll: RoomPoll): PollResults {
 export function projectPollsForUser(
   polls: readonly RoomPoll[],
   userId: string,
-  canManage: boolean
+  canManage: boolean,
+  /** Whose answers Mira may read; quotes and names come only from these. */
+  canRead: (userId: string) => boolean = () => false
 ): ProjectedPoll[] {
   return polls.flatMap((poll) => {
     if (poll.status === 'draft' && !canManage) return [];
@@ -356,7 +358,13 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
-        analysis: projectPollAnalysis(analysis, responses, canManage, poll),
+        analysis: projectPollAnalysis(
+          analysis,
+          responses,
+          canManage,
+          poll,
+          canRead
+        ),
       },
     ];
   });
@@ -423,6 +431,8 @@ export function applyRoomPolls(
   const accountId = token.accountId ?? token.userId;
   // Room admins (the creator and granted accounts) run polls and quizzes.
   const canManage = isMeetRoomAdmin(token);
+  const miraReads = (id: string) =>
+    isCurrentMiraRoomOn(snapshot, token.meetingId, id);
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId
   );
@@ -463,7 +473,7 @@ export function applyRoomPolls(
   const polls = snapshot.polls ?? [];
   const view = (): PollsView => ({
     canManage,
-    polls: projectPollsForUser(polls, accountId, canManage),
+    polls: projectPollsForUser(polls, accountId, canManage, miraReads),
   });
   const save = (
     next: RoomPoll[],
@@ -606,7 +616,7 @@ export function applyRoomPolls(
         MAX_POLL_BYTES - used,
         // The same per-author fence as room chat: only answers from accounts
         // whose current room Mira choice is on are analyzed.
-        (userId) => isCurrentMiraRoomOn(snapshot, token.meetingId, userId)
+        miraReads
       );
       if ('error' in result) return fail(result.error, result.status);
       if (!result.poll)

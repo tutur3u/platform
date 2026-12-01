@@ -106,6 +106,8 @@ function room(onIds: readonly string[] = voterIds): RoomServiceState {
   } as RoomServiceState;
 }
 
+const readsAll = () => true;
+
 function answered(onIds?: readonly string[]) {
   let state = room(onIds);
   voters.forEach((voter, index) => {
@@ -122,9 +124,11 @@ describe('free-text answer analysis', () => {
   it('keeps the model answer from participants until the question closes', () => {
     const state = room();
     expect(
-      projectPollsForUser(state.polls!, voterIds[0]!, false)[0]
+      projectPollsForUser(state.polls!, voterIds[0]!, false, readsAll)[0]
     ).toMatchObject({ modelAnswer: undefined });
-    expect(projectPollsForUser(state.polls!, hostId, true)[0]).toMatchObject({
+    expect(
+      projectPollsForUser(state.polls!, hostId, true, readsAll)[0]
+    ).toMatchObject({
       modelAnswer: quiz.modelAnswer,
     });
   });
@@ -204,12 +208,18 @@ describe('free-text answer analysis', () => {
       answerCount: 2,
       analysis: analysis(ids),
     }).state;
-    const managerView = projectPollsForUser(state.polls!, hostId, true)[0]!;
+    const managerView = projectPollsForUser(
+      state.polls!,
+      hostId,
+      true,
+      readsAll
+    )[0]!;
     expect(managerView.analysis?.data.clusters[0]?.responseIds).toEqual(ids);
     expect(managerView.analysis?.authors).toEqual({});
     expect(managerView.analysis?.quotes).toEqual({ [ids[0]!]: 'Answer 0' });
     expect(
-      projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!.analysis
+      projectPollsForUser(state.polls!, voterIds[1]!, false, readsAll)[0]!
+        .analysis
     ).toBeUndefined();
     // A late save for an older answer set is refused.
     expect(
@@ -247,13 +257,19 @@ describe('free-text answer analysis', () => {
     }).state;
     // Shared, but results are still hidden from the room.
     expect(
-      projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!.analysis
+      projectPollsForUser(state.polls!, voterIds[1]!, false, readsAll)[0]!
+        .analysis
     ).toBeUndefined();
     state = {
       ...state,
       polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
     };
-    const roomView = projectPollsForUser(state.polls!, voterIds[1]!, false)[0]!;
+    const roomView = projectPollsForUser(
+      state.polls!,
+      voterIds[1]!,
+      false,
+      readsAll
+    )[0]!;
     expect(roomView.analysis?.authors).toEqual({ [ids[0]!]: 'Name 1' });
     expect(roomView.analysis?.data.clusters[0]?.responseIds).toEqual(['', '']);
     expect(JSON.stringify(roomView)).not.toContain(ids[1]!);
@@ -272,6 +288,56 @@ describe('free-text answer analysis', () => {
         responseId: 'unknown',
       }).status
     ).toBe(404);
+  });
+
+  it('withdraws an answer from a saved analysis once its author turns Mira off', () => {
+    let state = answered();
+    const { answers, answerHash } = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    }).body as { answers: { id: string }[]; answerHash: string };
+    const ids = answers.map(({ id }) => id);
+    for (const command of [
+      {
+        action: 'poll.analysis.save',
+        pollId,
+        answerHash,
+        answerCount: 2,
+        analysis: analysis(ids),
+      },
+      { action: 'poll.analysis_share', pollId, shared: true },
+      { action: 'poll.analysis_reveal', pollId, responseId: ids[0]! },
+    ] as const)
+      state = applyRoomPolls(state, host, command).state;
+    state = {
+      ...state,
+      polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
+    };
+    // Voter 0, the highlighted and revealed author, asks to turn Mira off.
+    state.miraRoom = {
+      ...state.miraRoom!,
+      pending: { [voterIds[0]!]: {} },
+    } as RoomServiceState['miraRoom'];
+    const view = (id: string, manage: boolean) =>
+      (
+        applyRoomPolls(state, manage ? host : voters[1]!, {
+          action: 'poll.list',
+        }).body as { polls: { analysis?: Record<string, unknown> }[] }
+      ).polls[0]!.analysis;
+    // The room no longer sees the analysis; the host sees it without the
+    // withdrawn quote, name or answer ID.
+    expect(view(voterIds[1]!, false)).toBeUndefined();
+    const managerView = JSON.stringify(view(hostId, true));
+    expect(managerView).not.toContain('Answer 0');
+    expect(managerView).not.toContain('Name 1');
+    expect(managerView).not.toContain(ids[0]!);
+    // The next input refreshes it even though fewer answers remain.
+    expect(
+      (
+        applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+          .body as { answers?: { id: string }[] }
+      ).answers?.map(({ id }) => id)
+    ).toEqual([ids[1]]);
   });
 
   it('never reveals names on an anonymous question', () => {

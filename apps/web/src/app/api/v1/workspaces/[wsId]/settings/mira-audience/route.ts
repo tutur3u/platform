@@ -220,10 +220,12 @@ export async function PUT(req: Request, { params }: Params) {
       .select('attested_by')
       .eq('ws_id', wsId)
       .maybeSingle()
-      .then(
-        ({ data }) => data?.attested_by ?? null,
-        () => null
-      );
+      .then(({ data, error }) => {
+        // An unknown previous recorder would make the audit row wrong.
+        if (error)
+          throw new Error('Mira audience previous recorder lookup failed');
+        return data?.attested_by ?? null;
+      });
     const previousRole = previous
       ? await roleOf(db, wsId, ownerId, previous).catch(() => null)
       : null;
@@ -244,6 +246,9 @@ export async function PUT(req: Request, { params }: Params) {
       });
     if (audit.error && !isMissingRelation(audit.error))
       throw new Error('Mira audience audit write failed');
+    // Also seen briefly while the schema cache reloads after the migration.
+    if (audit.error)
+      console.warn('Mira audience audit table unavailable', audit.error.code);
     const { error } = parsed.data.attested
       ? await db.schema('private').from(TABLE).upsert(
           {

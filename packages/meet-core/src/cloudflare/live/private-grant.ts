@@ -187,7 +187,7 @@ function liveAcceptorEligible(
       const member = memberResult.parse(
         await liveDatabase<unknown>(
           env,
-          `workspace_members?ws_id=eq.${workspaceId}&user_id=eq.${z.uuid().parse(userId)}&select=user_id&limit=1`
+          `workspace_members?ws_id=eq.${z.uuid().parse(workspaceId)}&user_id=eq.${z.uuid().parse(userId)}&select=user_id&limit=1`
         )
       );
       if (member.length === 0) return false;
@@ -275,7 +275,7 @@ export async function requireCurrentLiveDemoAuthority(
     liveAuthUser(env, ownerId),
     liveDatabase<unknown>(
       env,
-      `workspace_members?ws_id=eq.${workspaceId}&user_id=eq.${ownerId}&select=type&limit=1`
+      `workspace_members?ws_id=eq.${z.uuid().parse(workspaceId)}&user_id=eq.${ownerId}&select=type&limit=1`
     ),
     readLiveWorkspaceAudience(env, workspaceId).catch(() => null),
   ]);

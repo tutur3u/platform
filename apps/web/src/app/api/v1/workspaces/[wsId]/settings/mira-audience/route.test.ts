@@ -360,6 +360,15 @@ describe('Mira audience attestation route', () => {
     );
   });
 
+  it('refuses the change when the previous recorder cannot be read', async () => {
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: { code: 'x' } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await put({ attested: false })).status).toBe(500);
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.deleteEq).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it('refuses the change when the audit write fails', async () => {
     mocks.insert.mockResolvedValue({ error: { code: '42501' } });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -380,6 +389,7 @@ describe('Mira audience attestation route', () => {
 
   it('still records the change before the audit table exists', async () => {
     mocks.insert.mockResolvedValue({ error: { code: 'PGRST205' } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(
       (
         await put({
