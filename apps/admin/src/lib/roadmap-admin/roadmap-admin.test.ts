@@ -66,7 +66,7 @@ const production: ProductionStatusSnapshot = {
       OLD
     ),
     project(
-      'drive',
+      'track',
       {
         kind: 'behind',
         commits: 4000,
@@ -115,10 +115,10 @@ const tracks: Track[] = [
             fallback: 'planned',
           },
           {
-            id: 'drive-held',
-            title: 'Drive item',
+            id: 'track-held',
+            title: 'Track item',
             prs: [3],
-            app: 'drive',
+            app: 'track',
             fallback: 'planned',
           },
           {
@@ -176,9 +176,9 @@ describe('buildRoadmapAdminView', () => {
   });
 
   it('names the deploy path that holds merged work', () => {
-    expect(row('drive-held')?.blocker).toEqual({
+    expect(row('track-held')?.blocker).toEqual({
       kind: 'deploy_path',
-      path: { category: 'hold', reason: 'hostname_cutover' },
+      path: { category: 'hold', reason: 'dedicated_owner' },
     });
   });
 
