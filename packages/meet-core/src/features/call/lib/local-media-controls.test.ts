@@ -3,6 +3,130 @@ import { CameraEffects } from './camera-effects';
 import { createLocalMediaControls } from './local-media-controls';
 
 afterEach(() => vi.unstubAllGlobals());
+
+function recoveryFixture() {
+  const ended = { kind: 'audio', readyState: 'ended', stop: vi.fn() };
+  const replacement = {
+    kind: 'audio',
+    readyState: 'live',
+    enabled: true,
+    stop: vi.fn(),
+  };
+  const camera = { kind: 'video', readyState: 'live', stop: vi.fn() };
+  type Track = typeof ended | typeof replacement | typeof camera;
+  class Stream {
+    constructor(private tracks: Track[] = []) {}
+    getTracks() {
+      return this.tracks;
+    }
+    getAudioTracks() {
+      return this.tracks.filter((track) => track.kind === 'audio');
+    }
+  }
+  let resolveCapture!: (stream: Stream) => void;
+  const getUserMedia = vi.fn(
+    () =>
+      new Promise<Stream>((resolve) => {
+        resolveCapture = resolve;
+      })
+  );
+  const query = vi.fn(async () => ({ state: 'granted' }));
+  vi.stubGlobal('MediaStream', Stream);
+  vi.stubGlobal('navigator', {
+    mediaDevices: { getUserMedia },
+    permissions: { query },
+  });
+  const activeRef = { current: true };
+  const mediaRef = {
+    current: { audioEnabled: true, videoEnabled: true, screenEnabled: false },
+  };
+  const localStreamRef = {
+    current: new Stream([ended, camera]) as unknown as MediaStream,
+  };
+  const setLocalStream = vi.fn();
+  const applyMedia = vi.fn();
+  const canRecoverMicrophone = vi.fn(() => true);
+  const controls = createLocalMediaControls({
+    activeRef,
+    canRecoverMicrophone,
+    effects: new CameraEffects(),
+    localStreamRef,
+    screenStreamRef: { current: null },
+    mediaRef,
+    setLocalStream,
+    setScreenStream: vi.fn(),
+    applyMedia,
+  });
+  return {
+    activeRef,
+    applyMedia,
+    camera,
+    canRecoverMicrophone,
+    controls,
+    ended,
+    finishCapture: () => resolveCapture(new Stream([replacement])),
+    getUserMedia,
+    localStreamRef,
+    mediaRef,
+    query,
+    replacement,
+    setLocalStream,
+  };
+}
+
+it('reacquires an ended microphone once and republishes with the existing camera', async () => {
+  const f = recoveryFixture();
+  const restartPublisher = vi.fn();
+  const recovery = f.controls.recoverMicrophone(restartPublisher);
+  await f.controls.recoverMicrophone(restartPublisher);
+  await vi.waitFor(() => expect(f.getUserMedia).toHaveBeenCalledOnce());
+  f.finishCapture();
+  await recovery;
+  expect(f.localStreamRef.current.getTracks()).toEqual([
+    f.camera,
+    f.replacement,
+  ]);
+  expect(f.ended.stop).toHaveBeenCalledOnce();
+  expect(f.camera.stop).not.toHaveBeenCalled();
+  expect(restartPublisher).toHaveBeenCalledBefore(f.applyMedia);
+  expect(f.applyMedia).toHaveBeenCalledWith(
+    f.mediaRef.current,
+    f.localStreamRef.current
+  );
+});
+
+it.each(['local mute', 'host lock', 'leave'])(
+  'discards recovered capture when %s wins during device acquisition',
+  async (action) => {
+    const f = recoveryFixture();
+    const restartPublisher = vi.fn();
+    const recovery = f.controls.recoverMicrophone(restartPublisher);
+    await vi.waitFor(() => expect(f.getUserMedia).toHaveBeenCalledOnce());
+    const mute =
+      action === 'local mute' ? f.controls.muteMicrophone() : undefined;
+    if (action === 'host lock') f.canRecoverMicrophone.mockReturnValue(false);
+    if (action === 'leave') f.activeRef.current = false;
+    f.finishCapture();
+    await recovery;
+    await mute;
+    expect(f.replacement.stop).toHaveBeenCalledOnce();
+    expect(f.setLocalStream).not.toHaveBeenCalled();
+    expect(restartPublisher).not.toHaveBeenCalled();
+    expect(f.applyMedia.mock.calls.some(([media]) => media.audioEnabled)).toBe(
+      false
+    );
+  }
+);
+
+it.each(['prompt', 'denied'])(
+  'does not reopen the microphone when the permission state is %s',
+  async (state) => {
+    const f = recoveryFixture();
+    f.query.mockResolvedValue({ state });
+    await f.controls.recoverMicrophone(vi.fn());
+    expect(f.getUserMedia).not.toHaveBeenCalled();
+  }
+);
 it.each(['toggleMicrophone', 'toggleCamera', 'toggleScreenShare'] as const)(
   '%s stops a permission result that arrives after leaving',
   async (method) => {

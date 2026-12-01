@@ -15,6 +15,7 @@ type Setter<T> = Dispatch<SetStateAction<T>>;
 export function createLocalMediaControls({
   activeRef,
   canCapture = () => true,
+  canRecoverMicrophone = () => true,
   effects,
   localStreamRef,
   screenStreamRef,
@@ -25,6 +26,7 @@ export function createLocalMediaControls({
 }: {
   activeRef: Ref<boolean>;
   canCapture?: () => boolean;
+  canRecoverMicrophone?: () => boolean;
   effects: CameraEffects;
   localStreamRef: Ref<MediaStream | null>;
   screenStreamRef: Ref<MediaStream | null>;
@@ -54,8 +56,13 @@ export function createLocalMediaControls({
     );
     return result;
   };
-  const selectDevice = async (kind: 'audio' | 'video', deviceId: string) => {
-    if (!canCapture()) return;
+  const selectDevice = async (
+    kind: 'audio' | 'video',
+    deviceId: string,
+    isCurrent = () => true,
+    beforePublish?: () => void
+  ) => {
+    if (!canCapture() || !isCurrent()) return;
     const old = localStreamRef.current;
     const enabled =
       kind === 'audio'
@@ -84,15 +91,11 @@ export function createLocalMediaControls({
             }),
       },
     });
-    if (kind === 'audio')
-      await enhanceMicrophone(
-        acquired.getAudioTracks?.()[0],
-        audioProcessing.getPreferences()
-      );
     // The camera may have been turned off while the device was opening.
     if (
       !activeRef.current ||
       !canCapture() ||
+      !isCurrent() ||
       (kind === 'video' && !mediaRef.current.videoEnabled)
     ) {
       for (const track of acquired.getTracks()) track.stop();
@@ -101,6 +104,11 @@ export function createLocalMediaControls({
     }
     let committed = false;
     try {
+      if (kind === 'audio')
+        await enhanceMicrophone(
+          acquired.getAudioTracks?.()[0],
+          audioProcessing.getPreferences()
+        );
       const source = acquired.getTracks()[0];
       const selected =
         kind === 'video' && source
@@ -109,6 +117,7 @@ export function createLocalMediaControls({
       if (
         !activeRef.current ||
         !canCapture() ||
+        !isCurrent() ||
         (kind === 'video' && !mediaRef.current.videoEnabled)
       ) {
         if (kind === 'video') {
@@ -122,6 +131,13 @@ export function createLocalMediaControls({
         kind === 'audio'
           ? (requestedMicrophone ?? mediaRef.current.audioEnabled)
           : mediaRef.current.videoEnabled;
+      if (
+        beforePublish &&
+        (!selected || selected.readyState !== 'live' || selected.muted)
+      ) {
+        for (const track of acquired.getTracks()) track.stop();
+        return;
+      }
       if (selected) selected.enabled = enabledNow;
       if (kind === 'video') effects.setEnabled(enabledNow);
       const current = localStreamRef.current;
@@ -137,11 +153,49 @@ export function createLocalMediaControls({
         ?.getTracks()
         .filter((track) => track.kind === kind) ?? [])
         track.stop();
+      beforePublish?.();
       await applyMedia({ ...mediaRef.current }, next);
     } catch (error) {
       // Keep an installed source alive so transport recovery can republish it.
       if (!committed) for (const track of acquired.getTracks()) track.stop();
       throw error;
+    }
+  };
+  let recoveringMicrophone = false;
+  const recoverMicrophone = async (
+    beforePublish: () => void,
+    afterSystemMute = false,
+    signal?: AbortSignal
+  ) => {
+    if (recoveringMicrophone) return;
+    const revision = microphoneRevision;
+    const track = localStreamRef.current?.getAudioTracks()[0];
+    const isCurrent = () =>
+      activeRef.current &&
+      !signal?.aborted &&
+      canCapture() &&
+      canRecoverMicrophone() &&
+      mediaRef.current.audioEnabled &&
+      requestedMicrophone !== false &&
+      microphoneRevision === revision &&
+      localStreamRef.current?.getAudioTracks()[0] === track &&
+      (!track ||
+        track.readyState === 'ended' ||
+        (afterSystemMute && track.muted));
+    if (!isCurrent()) return;
+    recoveringMicrophone = true;
+    try {
+      await withAudio(async () => {
+        if (!isCurrent()) return;
+        const permission = await navigator.permissions
+          ?.query({ name: 'microphone' })
+          .catch(() => undefined);
+        if (permission?.state !== 'granted' && (permission || afterSystemMute))
+          return;
+        await selectDevice('audio', deviceIds.audio, isCurrent, beforePublish);
+      });
+    } finally {
+      recoveringMicrophone = false;
     }
   };
   const requestMicrophone = (enabled: boolean) => {
@@ -372,6 +426,7 @@ export function createLocalMediaControls({
   };
 
   return {
+    recoverMicrophone,
     toggleMicrophone: () =>
       requestMicrophone(
         !(requestedMicrophone ?? mediaRef.current.audioEnabled)

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { watchMediaResume } from '../lib/media-resume';
 import {
   createReceiveRecovery,
+  RECEIVE_RETRY_CAP,
   type ReceiveStatus,
 } from '../lib/receive-recovery';
 
@@ -19,8 +21,17 @@ export function useReceiveRecovery(resetSubscriber: () => void) {
     [resetSubscriber]
   );
   useEffect(() => {
+    const retryExhausted = () => {
+      if (receiveRecovery.attempts() < RECEIVE_RETRY_CAP) return;
+      receiveRecovery.retryNow();
+      resetSubscriber();
+    };
+    const stopWatching = watchMediaResume(document, retryExhausted);
     window.addEventListener('online', receiveRecovery.retryNow);
-    return () => window.removeEventListener('online', receiveRecovery.retryNow);
-  }, [receiveRecovery]);
+    return () => {
+      stopWatching();
+      window.removeEventListener('online', receiveRecovery.retryNow);
+    };
+  }, [receiveRecovery, resetSubscriber]);
   return { receiveRecovery, receiveStatus };
 }

@@ -1,6 +1,6 @@
 ---
 title: Meet calls
-updatedAt: '2026-11-24'
+updatedAt: '2026-12-01'
 description: Run Tuturuuu Meet video calls on Cloudflare Realtime SFU, including room signaling, host controls, and in-call recording.
 audience: users
 ---
@@ -3098,6 +3098,29 @@ unfinished connection handshake after twenty seconds. Brief disconnections that
 recover within the grace period retain the existing connection. Publisher
 recovery republishes enabled sources; subscriber recovery clears its ledger and
 pulls the current room tracks again.
+
+Meet checks both peers again when Chrome resumes a frozen page, the tab becomes
+visible, or the browser reports a network change. A failed ICE connection starts
+fresh ICE and obtains TURN credentials through a new SFU session. Call membership
+and the signaling connection can continue during media recovery.
+
+When a microphone track ends, Meet can reacquire the selected device after the
+tab returns to the foreground. Recovery respects the room's microphone lock,
+your mute choice, and the browser's microphone permission. If an OS audio
+interruption temporarily mutes a live microphone, Meet waits for the browser to
+release it and republishes after the SFU idle window. On browsers that identify
+an OS interruption, Meet can reacquire a still-muted microphone once audio focus
+returns and microphone permission remains granted. Paused audio playback is
+retried after foregrounding, an audio device change, or a tap.
+
+On Android Chrome, keep the screen on and the Meet tab in front. Allow
+**Microphone** and **Sound** in the site's settings. Tap **Play meeting audio**
+if Chrome blocks playback. If audio still drops, open **Settings → Devices**
+and use **Restart microphone** while your microphone is on, or rejoin on a
+stable connection.
+
+The media playback, microphone recovery, and peer recovery tests exercise
+these browser events and the mute and permission fences.
 
 ### Diagnosing media on another device
 

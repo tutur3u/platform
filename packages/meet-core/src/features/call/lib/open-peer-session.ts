@@ -1,4 +1,5 @@
 import { configurePeerIce } from './peer-connection';
+import { closeMediaPeer } from './peer-recovery';
 import type { SfuSessionResponse } from './sfu-response';
 import type { MeetSignaling } from './signaling';
 
@@ -22,7 +23,7 @@ export async function openPeerSession(
     return { pc, sessionId: result.sessionId };
   } catch (error) {
     if (peer.current === pc) reset();
-    else pc.close();
+    else closeMediaPeer(pc);
     throw error;
   }
 }

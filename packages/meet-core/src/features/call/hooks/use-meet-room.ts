@@ -25,7 +25,6 @@ import {
   stopLocalCapture,
   usePresenceTransport,
 } from '../lib/presence-transport';
-import { createLocalMediaControls } from '../lib/local-media-controls';
 import { createMediaDiagnosticsReader } from '../lib/media-diagnostics';
 import { openPeerSession } from '../lib/open-peer-session';
 import { recoverMediaState } from '../lib/recover-media-state';
@@ -39,6 +38,7 @@ import type {
   UseMeetRoomOptions,
 } from '../lib/room-controller';
 import { useCameraControls } from './use-camera-controls';
+import { useLocalMediaControls } from './use-local-media-controls';
 import { usePublishSession } from './use-publish-session';
 import { useSoloTransport } from './use-solo-transport';
 export type {
@@ -67,7 +67,7 @@ import {
   preparePeerSession,
   waitForPeerConnection,
 } from '../lib/peer-connection';
-import { watchPeerRecovery } from '../lib/peer-recovery';
+import { closeMediaPeer, watchPeerRecovery } from '../lib/peer-recovery';
 import { assertPublishedResponse } from '../lib/publish-response';
 import {
   closePublishedTrack,
@@ -133,7 +133,7 @@ export function useMeetRoom({
   const publishEpoch = useRef(0);
   const resetPublisher = useCallback((recover = false) => {
     publishEpoch.current++;
-    publishPcRef.current?.close();
+    closeMediaPeer(publishPcRef.current);
     publishPcRef.current = null;
     publishSessionRef.current = null;
     sendersRef.current.clear();
@@ -141,7 +141,7 @@ export function useMeetRoom({
     if (recover) setConnectionGeneration((value) => value + 1);
   }, []);
   const resetSubscriber = useCallback(() => {
-    subscribePcRef.current?.close();
+    closeMediaPeer(subscribePcRef.current);
     subscribePcRef.current = null;
     subscribeSessionRef.current = null;
     trackOwnersRef.current.clear();
@@ -247,7 +247,7 @@ export function useMeetRoom({
       setMedia(mediaRef.current);
       signalingRef.current = null;
       resetPublisher();
-      subscribePcRef.current?.close();
+      closeMediaPeer(subscribePcRef.current);
       subscribePcRef.current = null;
       subscribeSessionRef.current = null;
       subscribedRef.current = new Set();
@@ -571,21 +571,21 @@ export function useMeetRoom({
     },
     [effects, publishPresence, queueLocalTracks, resetPublisher]
   );
-  const localControls = useMemo(
-    () =>
-      createLocalMediaControls({
-        activeRef,
-        canCapture: mediaAllowed,
-        effects,
-        localStreamRef,
-        screenStreamRef,
-        mediaRef,
-        setLocalStream,
-        setScreenStream,
-        applyMedia,
-      }),
-    [applyMedia, effects, mediaAllowed]
-  );
+  const localControls = useLocalMediaControls({
+    activeRef,
+    canCapture: mediaAllowed,
+    effects,
+    localStreamRef,
+    screenStreamRef,
+    mediaRef,
+    setLocalStream,
+    setScreenStream,
+    applyMedia,
+    microphone: localStream?.getAudioTracks()[0],
+    microphoneEnabled: media.audioEnabled,
+    stateRef,
+    resetPublisher,
+  });
   const { setBandwidthMode, getBandwidthMode } = useAdaptiveSenderBandwidth({
     peer: publishPcRef,
     senders: sendersRef,

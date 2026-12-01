@@ -31,6 +31,7 @@ import {
 } from './subscriber-layers';
 import type { RemoteMedia } from './remote-streams';
 import { preparePeerSession } from './peer-connection';
+import { closeMediaPeer } from './peer-recovery';
 import {
   applySubscribeResponse,
   pruneObsoleteReceivers,
@@ -548,7 +549,7 @@ export function useWindowedSubscriber({
       stopWatching?.();
       policy?.setVisibility('visible');
       if (stateRef.current.admission !== 'admitted') {
-        subscribePcRef.current?.close();
+        closeMediaPeer(subscribePcRef.current);
         subscribePcRef.current = null;
         subscribeSessionRef.current = null;
         subscribedRef.current.clear();

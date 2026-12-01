@@ -1,7 +1,7 @@
 ---
 title: Meet operations runbook
 description: Operator index for Meet QA rooms, call sessions, Workers and Supabase log queries, and freeze bundle handback.
-updatedAt: "2026-11-29"
+updatedAt: "2026-12-01"
 audience: developers
 ---
 
@@ -146,6 +146,7 @@ and
 | Invitee never enters | Lobby versus a lost `returnUrl` / `nextUrl` chain. Outside accounts are not members. |
 | Room ended while people were quiet | Five-minute empty-room rule. Waiting-room sockets do not count. [Empty rooms](/platform/features/meet-calls#empty-rooms-and-owner-restoration). |
 | No microphone or camera | `NotFoundError` is local, before Cloudflare. Permission and device-busy failures are separate. |
+| Intermittent audio after Android Chrome unlock, network handover, or a Bluetooth change | Compare publisher and subscriber packet deltas in **Connection → Copy diagnostics** on the affected phone. If packets continue and playback is silent, check the site's **Sound** permission and the Android output route. If the microphone stays silent, check the site's **Microphone** permission and use **Settings → Devices → Restart microphone**. Reproduce with one affected phone and two call peers so an intact path stays observable. |
 | `SFU_HTTP_425`, timeout, or failed | The SFU was not ready, or the peer connection stalled. [Media connection readiness](/platform/features/meet-calls#media-connection-readiness). |
 | `402 MEET_AI_MODEL_NOT_ON_PLAN` | Plan check, or a QA workspace whose Free row masked a `qa_test_` tier. Start a new QA run. |
 | `503` during credit admission | Retryable credit-check failure, bounded to three tries. A real refusal is `402` and Meet stops capture. [Transcription credit admission](/platform/applications/meet#transcription-credit-admission). |

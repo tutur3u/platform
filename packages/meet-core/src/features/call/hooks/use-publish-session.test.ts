@@ -2,7 +2,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-vi.mock('../lib/peer-recovery', () => ({ watchPeerRecovery: vi.fn() }));
+vi.mock('../lib/peer-recovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/peer-recovery')>()),
+  watchPeerRecovery: vi.fn(),
+}));
 vi.mock('../lib/peer-connection', () => ({
   PEER_CONFIG: {},
   configurePeerIce: vi.fn(),

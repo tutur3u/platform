@@ -36,7 +36,10 @@ vi.mock('../lib/signaling', () => ({
     request = mock.request;
   },
 }));
-vi.mock('../lib/peer-recovery', () => ({ watchPeerRecovery: vi.fn() }));
+vi.mock('../lib/peer-recovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/peer-recovery')>()),
+  watchPeerRecovery: vi.fn(),
+}));
 vi.mock('../lib/receiver-health', () => ({ watchReceiverHealth: vi.fn() }));
 
 function receive(message: unknown) {
