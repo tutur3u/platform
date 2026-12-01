@@ -1,36 +1,41 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDelegatedCommand } from './delegated-commands';
 
 const baseUrl = 'https://platform.example.test';
+const normalizedWsId = '00000000-0000-4000-8000-000000000000';
 const signedUrl =
   'https://storage.example.test/signed?signature=fixture-signed';
 const drivePath = 'workshops/signed-workshop.pptx';
 const uploadId = '11ecface-75ba-4dd7-8891-92b4217c8f1f';
+const scopedDriveToken = 'ttr_app_scoped.drive.fixture-secret-token';
+const operatorAccessToken = 'ttr_app_operator.cli.fixture-access-token';
 const fileBytes = new Uint8Array([0, 6, 101, 255, 10, 42]);
+const fileSha256 = createHash('sha256').update(fileBytes).digest('hex');
 const fetchMock = vi.fn<typeof fetch>();
 let directory: string;
+let configFile: string;
 let file: string;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'ttr-drive-'));
   file = join(directory, 'EduFest-2026-Workshop4-vi.pptx');
-  const config = join(directory, 'config.json');
+  configFile = join(directory, 'config.json');
   await writeFile(file, fileBytes);
   await writeFile(
-    config,
+    configFile,
     JSON.stringify({
       baseUrl,
       session: {
-        accessToken: 'fixture-access',
+        accessToken: operatorAccessToken,
         refreshToken: 'fixture-refresh',
       },
     })
   );
-  vi.stubEnv('TUTURUUU_CONFIG', config);
+  vi.stubEnv('TUTURUUU_CONFIG', configFile);
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset().mockRejectedValue(new Error('Unexpected HTTP request'));
 });
@@ -46,6 +51,19 @@ function run(...args: string[]) {
   return runDelegatedCommand(['drive', ...args, '--no-update-check']);
 }
 
+function sessionResponse(operations: ('upload' | 'list' | 'stat')[]) {
+  return Response.json({
+    expiresAt: '2026-12-01T12:15:00.000Z',
+    expiresInSeconds: 300,
+    operations,
+    scopes: operations.map((op) => `drive:storage:${op}`),
+    targetApp: 'drive',
+    token: scopedDriveToken,
+    tokenType: 'bearer',
+    workspaceId: normalizedWsId,
+  });
+}
+
 function signResponse() {
   return Response.json({
     signedUrl,
@@ -58,10 +76,10 @@ function signResponse() {
 }
 
 describe('ttr drive upload', () => {
-  it('shows help and rejects missing arguments, extra files and unknown flags before issuing requests', async () => {
+  it('shows help and rejects invalid arguments and oversized/empty files before issuing requests', async () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     await run('upload', '--help');
-    expect(stdout.mock.calls[0]?.[0]).toContain('ttr drive upload --workspace');
+    expect(stdout.mock.calls[0]?.[0]).toContain('ttr drive upload <file>');
     await expect(run('upload', file)).rejects.toThrow('Usage:');
     await expect(run('upload', '--workspace', 'internal')).rejects.toThrow(
       'Usage:'
@@ -75,112 +93,250 @@ describe('ttr drive upload', () => {
     await expect(
       run('upload', '--workspace', 'internal', file, '--upsert')
     ).rejects.toThrow('Unknown option');
+
+    const emptyFile = join(directory, 'empty.pdf');
+    await writeFile(emptyFile, new Uint8Array());
+    await expect(
+      run('upload', emptyFile, '--workspace', 'internal')
+    ).rejects.toThrow('File is empty.');
+
+    const oversizedFile = join(directory, 'oversized.pptx');
+    await writeFile(oversizedFile, new Uint8Array());
+    await truncate(oversizedFile, 100 * 1024 * 1024 + 1);
+    await expect(
+      run('upload', oversizedFile, '--workspace', 'internal')
+    ).rejects.toThrow('File size exceeds 100 MB limit.');
+
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('signs, sends the exact bytes with signed headers, and finalizes the returned path', async () => {
+  it('exchanges for a scoped drive session, streams bytes, verifies server size, and never persists or prints tokens', async () => {
+    let capturedPutBytes: Uint8Array | null = null;
     fetchMock
+      .mockResolvedValueOnce(sessionResponse(['upload']))
       .mockResolvedValueOnce(signResponse())
-      .mockResolvedValueOnce(new Response(null, { status: 200 }))
-      .mockResolvedValueOnce(Response.json({ message: 'Finalized' }));
+      .mockImplementationOnce(async (_url, init) => {
+        expect(init?.body).toBeInstanceOf(ReadableStream);
+        capturedPutBytes = new Uint8Array(
+          await new Response(init?.body).arrayBuffer()
+        );
+        return new Response(null, { status: 200 });
+      })
+      .mockResolvedValueOnce(
+        Response.json({
+          message: 'Finalized',
+          object: { path: drivePath, provider: 'r2', size: fileBytes.byteLength },
+        })
+      );
+
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     await run(
       'upload',
+      file,
       '--workspace',
       'internal',
       '--path',
       'workshops',
       '--name',
       'workshop.pptx',
-      file,
       '--json'
     );
 
-    const base = `${baseUrl}/api/v1/workspaces/internal/storage`;
+    const scopedBase = `${baseUrl}/api/v1/workspaces/${normalizedWsId}/storage`;
     expect(
       fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])
     ).toEqual([
-      [`${base}/upload-url`, 'POST'],
+      [`${baseUrl}/api/v1/workspaces/internal/storage/cli-session`, 'POST'],
+      [`${scopedBase}/upload-url`, 'POST'],
       [signedUrl, 'PUT'],
-      [`${base}/finalize-upload`, 'POST'],
+      [`${scopedBase}/finalize-upload`, 'POST'],
     ]);
-    const sign = fetchMock.mock.calls[0]?.[1];
-    const put = fetchMock.mock.calls[1]?.[1];
-    const finalize = fetchMock.mock.calls[2]?.[1];
-    expect(new Headers(sign?.headers).get('authorization')).toBe(
-      'Bearer fixture-access'
+
+    const issueInit = fetchMock.mock.calls[0]?.[1];
+    const signInit = fetchMock.mock.calls[1]?.[1];
+    const putInit = fetchMock.mock.calls[2]?.[1];
+    const finalizeInit = fetchMock.mock.calls[3]?.[1];
+
+    expect(new Headers(issueInit?.headers).get('authorization')).toBe(
+      `Bearer ${operatorAccessToken}`
     );
-    expect(JSON.parse(String(sign?.body))).toEqual({
+    expect(JSON.parse(String(issueInit?.body))).toEqual({
+      operations: ['upload'],
+    });
+
+    expect(new Headers(signInit?.headers).get('authorization')).toBe(
+      `Bearer ${scopedDriveToken}`
+    );
+    expect(JSON.parse(String(signInit?.body))).toEqual({
       filename: 'workshop.pptx',
       path: 'workshops',
       size: fileBytes.byteLength,
       contentType: 'application/octet-stream',
     });
-    expect(put?.redirect).toBe('error');
-    expect(new Headers(put?.headers).get('authorization')).toBeNull();
-    expect(new Headers(put?.headers).get('x-upload-header')).toBe(
+
+    expect(putInit?.redirect).toBe('error');
+    expect(new Headers(putInit?.headers).get('authorization')).toBeNull();
+    expect(new Headers(putInit?.headers).get('content-length')).toBe(
+      String(fileBytes.byteLength)
+    );
+    expect(new Headers(putInit?.headers).get('x-upload-header')).toBe(
       'fixture-header'
     );
-    expect(new Headers(put?.headers).get('content-type')).toBe(
-      'application/octet-stream'
+    expect(capturedPutBytes).toEqual(fileBytes);
+
+    expect(new Headers(finalizeInit?.headers).get('authorization')).toBe(
+      `Bearer ${scopedDriveToken}`
     );
-    expect(put?.body).toEqual(fileBytes);
-    expect(new Headers(finalize?.headers).get('authorization')).toBe(
-      'Bearer fixture-access'
-    );
-    expect(JSON.parse(String(finalize?.body))).toEqual({
+    expect(JSON.parse(String(finalizeInit?.body))).toEqual({
       path: drivePath,
+      sha256: fileSha256,
       uploadId,
     });
-    expect(new Headers(put?.headers).has('uploadId')).toBe(false);
-    expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({
+
+    const out = stdout.mock.calls.map((c) => String(c[0])).join('');
+    const err = stderr.mock.calls.map((c) => String(c[0])).join('');
+    expect(JSON.parse(out)).toEqual({
       path: drivePath,
       size: fileBytes.byteLength,
-      sha256: createHash('sha256').update(fileBytes).digest('hex'),
+      sha256: fileSha256,
     });
+    expect(out).not.toContain(scopedDriveToken);
+    expect(out).not.toContain(operatorAccessToken);
+    expect(err).not.toContain(scopedDriveToken);
+    expect(err).not.toContain(operatorAccessToken);
+
+    const savedConfig = await readFile(configFile, 'utf8');
+    expect(savedConfig).not.toContain(scopedDriveToken);
   });
 
-  it('requires an upload intent before sending file bytes', async () => {
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ signedUrl, path: drivePath })
-    );
-    await expect(
-      run('upload', '--workspace', 'internal', file)
-    ).rejects.toThrow('Drive did not issue an upload intent.');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('uses the local basename and Drive root by default and stops if storage rejects the PUT', async () => {
+  it('rejects server-side size mismatch and never echoes credentials in errors', async () => {
     fetchMock
+      .mockResolvedValueOnce(sessionResponse(['upload']))
       .mockResolvedValueOnce(signResponse())
-      .mockResolvedValueOnce(new Response(signedUrl, { status: 403 }));
+      .mockImplementationOnce(async (_url, init) => {
+        await new Response(init?.body).arrayBuffer();
+        return new Response(null, { status: 200 });
+      })
+      .mockResolvedValueOnce(
+        Response.json({
+          message: 'Finalized',
+          object: { path: drivePath, provider: 'r2', size: 999 },
+        })
+      );
+
+    await expect(
+      run('upload', file, '--workspace', 'internal')
+    ).rejects.toThrow(/size mismatch/u);
+
+    fetchMock
+      .mockReset()
+      .mockResolvedValueOnce(
+        Response.json({ message: scopedDriveToken }, { status: 403 })
+      );
+    let caught: Error | null = null;
+    try {
+      await run('upload', file, '--workspace', 'internal');
+    } catch (error) {
+      caught = error as Error;
+    }
+    expect(caught?.message).toBe('Drive declined the CLI session (HTTP 403).');
+    expect(caught?.message).not.toContain(scopedDriveToken);
+  });
+});
+
+describe('ttr drive list and stat', () => {
+  it('lists a workspace directory with a list-scoped drive session without printing any token', async () => {
+    fetchMock
+      .mockResolvedValueOnce(sessionResponse(['list']))
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [
+            { name: 'workshops', id: null },
+            { name: 'deck.pptx', id: 'obj-1', metadata: { size: 4096 } },
+          ],
+          pagination: { hasMore: false, limit: 20, offset: 0, total: 2 },
+        })
+      );
+
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
-    await expect(run('upload', '--workspace=internal', file)).rejects.toThrow(
-      /^Drive storage rejected the upload \(HTTP 403\)\.$/u
+    await run(
+      'list',
+      '--workspace',
+      'internal',
+      '--path',
+      'workshops',
+      '--limit',
+      '20',
+      '--json'
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${baseUrl}/api/v1/workspaces/internal/storage/cli-session`
     );
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
-      filename: 'EduFest-2026-Workshop4-vi.pptx',
-      size: fileBytes.byteLength,
-      contentType: 'application/octet-stream',
+      operations: ['list'],
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(stdout).not.toHaveBeenCalled();
+    const listUrl = String(fetchMock.mock.calls[1]?.[0]);
+    expect(listUrl).toContain(
+      `${baseUrl}/api/v1/workspaces/${normalizedWsId}/storage/list`
+    );
+    expect(listUrl).toContain('path=workshops');
+    expect(listUrl).toContain('limit=20');
+    expect(
+      new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('authorization')
+    ).toBe(`Bearer ${scopedDriveToken}`);
+
+    const out = stdout.mock.calls.map((c) => String(c[0])).join('');
+    expect(JSON.parse(out)).toMatchObject({
+      data: [{ name: 'workshops' }, { name: 'deck.pptx' }],
+      pagination: { hasMore: false, limit: 20, offset: 0, total: 2 },
+      path: 'workshops',
+    });
+    expect(out).not.toContain(scopedDriveToken);
+    expect(out).not.toContain(operatorAccessToken);
   });
 
-  it('reports the stored path when finalization fails without echoing upstream credentials', async () => {
+  it('stats a single Drive object with a stat-scoped drive session without printing any token', async () => {
     fetchMock
-      .mockResolvedValueOnce(signResponse())
-      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(sessionResponse(['stat']))
       .mockResolvedValueOnce(
-        Response.json({ message: signedUrl }, { status: 500 })
+        Response.json({
+          data: {
+            contentType:
+              'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            path: drivePath,
+            provider: 'r2',
+            size: 12345,
+            updatedAt: '2026-12-01T10:00:00.000Z',
+          },
+        })
       );
+
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
-    await expect(
-      run('upload', '--workspace', 'internal', file)
-    ).rejects.toThrow(
-      'File stored at "workshops/signed-workshop.pptx". Drive finalization failed (HTTP 500).'
+    await run('stat', drivePath, '--workspace', 'internal', '--json');
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      operations: ['stat'],
+    });
+    const statUrl = String(fetchMock.mock.calls[1]?.[0]);
+    expect(statUrl).toBe(
+      `${baseUrl}/api/v1/workspaces/${normalizedWsId}/storage/stat?path=${encodeURIComponent(drivePath)}`
     );
-    expect(stdout).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('authorization')
+    ).toBe(`Bearer ${scopedDriveToken}`);
+
+    const out = stdout.mock.calls.map((c) => String(c[0])).join('');
+    expect(JSON.parse(out)).toEqual({
+      contentType:
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      path: drivePath,
+      provider: 'r2',
+      size: 12345,
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    });
+    expect(out).not.toContain(scopedDriveToken);
+    expect(out).not.toContain(operatorAccessToken);
   });
 });

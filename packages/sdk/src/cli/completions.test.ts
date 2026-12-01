@@ -34,7 +34,7 @@ const TOP_LEVEL = [
 
 const GROUPS: Record<string, string[]> = {
   db: ['migrations', 'query', 'types', 'rls-check'],
-  drive: ['upload'],
+  drive: ['upload', 'list', 'stat'],
   doctor: ['all', 'upskii', 'infra', 'db', 'local'],
   env: ['current', 'list', 'use'],
   infra: [

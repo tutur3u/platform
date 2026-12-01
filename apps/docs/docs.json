@@ -622,6 +622,7 @@
                 "pages": [
                   "reference/packages/sdk",
                   "reference/packages/cli-sessions",
+                  "reference/packages/cli-drive",
                   "reference/packages/cli-operational-state",
                   "reference/packages/cli-upskii",
                   "reference/packages/cli-infra",

@@ -1,0 +1,63 @@
+---
+title: CLI Drive commands
+description: Upload files and inspect read-only workspace Drive metadata from ttr using short-lived scoped Drive sessions
+---
+
+Use `ttr drive` to upload local files and inspect directory listings or object
+metadata in Tuturuuu Drive with your signed-in operator CLI session.
+
+## Commands
+
+```bash
+ttr drive upload <local-file> --workspace <wsId> [--path <folder>] [--name <name>] [--json]
+ttr drive list --workspace <wsId> [--path <folder>] [--search <query>] [--limit <n>] [--offset <n>] [--sort-by name|created_at|updated_at|size] [--sort-order asc|desc] [--json]
+ttr drive stat <path> --workspace <wsId> [--json]
+```
+
+Use `internal` for the root workspace, `personal` for your personal workspace,
+or a workspace UUID.
+
+### Upload
+
+- Streams the local file to the workspace's configured storage provider through
+  the signed upload intent flow (`upload-url` → `PUT` → `finalize-upload`).
+- Enforces the same 100 MB file-size limit and allowed-type rules as the Drive
+  UI, verifies the server-side stored size on finalization, and prints
+  `{ path, size, sha256 }` with `--json`.
+- Creates no public or signed share link. Uploaded files inherit normal
+  workspace Drive permissions only; Wiki pages can reference them via the
+  per-request share redirect `/api/v1/workspaces/<wsId>/storage/share?path=<path>`.
+
+### Read-only inspection
+
+- `ttr drive list` lists files and folders under `--path` (or the Drive root).
+- `ttr drive stat <path>` returns `{ path, size, contentType, updatedAt, provider }`
+  for a single Drive object without generating a download link.
+
+## Scoped Drive session security model
+
+Raw CLI sessions (`target_app: "platform"`, `cli:access`) are refused directly
+on every workspace storage route (`upload-url`, `finalize-upload`, `list`,
+`stat`, `share`, `object`, `move`, `rename`, `folders`, `analytics`).
+
+Instead, each `ttr drive` invocation exchanges the operator's CLI session at
+`POST /api/v1/workspaces/<wsId>/storage/cli-session` for a short-lived
+`drive`-target app session:
+
+| Control | Behavior |
+| --- | --- |
+| Target app | `drive`, without the broad `internal-app:session` scope so it cannot be used on general Drive, satellite, or account endpoints. |
+| Workspace scope | Bound to a single normalized workspace UUID (`workspace_id`); using it on another workspace returns HTTP `403`. |
+| Operation scope | Bound to the requested subset of `drive:storage:upload`, `drive:storage:list`, and `drive:storage:stat`; out-of-scope operations return HTTP `403`. |
+| Lifetime | Default 5 minutes, hard ceiling 15 minutes (900 seconds), enforced at both issuance and verification. |
+| Permissions | Issuance and every storage route require live `manage_drive` permission on the target workspace, check account suspension (fail-closed), and block private/reserved roots and finance transaction namespaces. |
+| Token handling | Held in memory only for the command; never written to disk, never printed to stdout/stderr, and never sent to third-party storage provider URLs. |
+| Audit | Records `private.storage_access_events` (via `withStorageAccessAudit`) and structured native `console.info('[audit] drive.cli', ...)` entries with actor, workspace, target app, op, file path, size, and SHA-256 (never tokens). |
+
+## Regression coverage
+
+- `packages/auth/src/cli-drive-session.test.ts`
+- `apps/web/src/app/api/v1/workspaces/[wsId]/storage/cli-session/route.test.ts`
+- `apps/web/src/app/api/v1/workspaces/[wsId]/storage/drive-upload-auth.test.ts`
+- `apps/web/src/app/api/v1/workspaces/[wsId]/storage/stat/route.test.ts`
+- `packages/sdk/src/cli/drive.test.ts`

@@ -61,28 +61,40 @@ message remains visible, and a subsequent definitive denial still clears entries
 
 Regression coverage: `apps/mobile/test/features/drive/drive_page_test.dart`.
 
-## Upload from the CLI
+## Upload and inspect from the CLI
 
 Sign in with `ttr login`, then pass the destination workspace explicitly. Omit
-`--path` to upload to the root of that workspace’s Drive. Use `internal` for the root
-workspace.
+`--path` to target the root of that workspace's Drive. Use `internal` for the root
+workspace. See the [CLI Drive reference](/reference/packages/cli-drive) for full
+flags and security details.
 
 ```bash
-ttr drive upload --workspace internal EduFest-2026-Workshop4-vi.pptx
-ttr drive upload --workspace <workspace-id> --path presentations --name workshop.pptx ./slides.pptx --json
+ttr drive upload EduFest-2026-Workshop4-vi.pptx --workspace internal --json
+ttr drive upload ./slides.pptx --workspace <workspace-id> --path presentations --name workshop.pptx --json
+ttr drive list --workspace internal --path presentations --json
+ttr drive stat presentations/workshop.pptx --workspace internal --json
 ```
 
-The command reports the stored workspace-relative path, size in bytes, and
-SHA-256 of the uploaded bytes. The storage API assigns the final filename.
-The same workspace access and `manage_drive` checks as web Drive apply. The
-command uses the workspace’s configured provider and supports ordinary Drive
-paths. Finance transaction attachments and private application storage use
-their owning application flows. If the PUT succeeds and finalization fails,
-the command reports the stored path and exits with an error.
+Each command exchanges the operator's CLI session at
+`POST /api/v1/workspaces/<wsId>/storage/cli-session` for a short-lived
+(≤ 15 min) `drive`-target app session bound to one workspace and to the
+requested `upload`, `list`, or `stat` scope. The token stays in memory only, is
+never written to disk or printed, and omits `internal-app:session` so it cannot
+access unrelated routes. Raw CLI sessions are refused directly on all workspace
+storage routes.
 
-Coverage in `storage/drive-upload-auth.test.ts` and
-`packages/sdk/src/cli/drive.test.ts` exercises route authorization and the
-signed upload sequence.
+`ttr drive upload` streams the file under the same 100 MB Drive UI size limit,
+verifies the server-side stored size on finalization, writes an audit record
+(actor, workspace, target app, op, path, size, SHA-256), creates no public or
+signed share link, and reports `{ path, size, sha256 }` with `--json`. The same
+workspace access and `manage_drive` checks as web Drive apply, and finance
+transaction attachments and private application roots remain excluded.
+
+Coverage in `packages/auth/src/cli-drive-session.test.ts`,
+`storage/cli-session/route.test.ts`, `storage/drive-upload-auth.test.ts`,
+`storage/stat/route.test.ts`, and `packages/sdk/src/cli/drive.test.ts` exercises
+issuance, workspace/operation/TTL enforcement, direct CLI refusal, streaming
+uploads, and read-only list/stat behavior.
 
 ## Web file browser
 
