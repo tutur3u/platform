@@ -190,3 +190,17 @@ export function createCliSessionResponseBody(session: CliAppSession) {
     valid: true,
   };
 }
+
+export {
+  CLI_DRIVE_OPERATIONS,
+  CLI_DRIVE_OPERATION_SCOPES,
+  CLI_DRIVE_SESSION_DEFAULT_TTL_SECONDS,
+  CLI_DRIVE_SESSION_MAX_TTL_SECONDS,
+  CLI_DRIVE_TARGET_APP,
+  type CliDriveSessionPayload,
+  type CliDriveSessionVerification,
+  type CliDriveStorageOperation,
+  createCliDriveSessionToken,
+  isCliDriveSessionClaims,
+  verifyCliDriveSessionToken,
+} from './cli-drive-session';
