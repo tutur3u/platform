@@ -64,7 +64,8 @@ async function serveMeet(
 ) {
   const url = new URL(request.url);
   const path = meetRequestBase(url).strip(url.pathname);
-  const media = await routeRoomVoiceMedia(request, env, path);
+  const media =
+    path === null ? undefined : await routeRoomVoiceMedia(request, env, path);
   if (media) return media;
   if (path === '/_rum')
     return handleAppSwitchBeacon(

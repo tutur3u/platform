@@ -1,5 +1,8 @@
 import 'server-only';
-import type { DurableObjectNamespace } from '@cloudflare/workers-types';
+import type {
+  DurableObjectNamespace,
+  AbortSignal as WorkerAbortSignal,
+} from '@cloudflare/workers-types';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
@@ -64,7 +67,8 @@ export async function prepareRoomVoiceRevocation(access: MeetCallRouteAccess) {
         .fetch(`https://room-voice.internal/${action}`, {
           method: 'POST',
           body: JSON.stringify({ sessionId: voice.id }),
-          signal: AbortSignal.timeout(2_000),
+          // The runtime's signal; only its declared type differs.
+          signal: AbortSignal.timeout(2_000) as unknown as WorkerAbortSignal,
         })
         .catch(() => undefined);
     };
