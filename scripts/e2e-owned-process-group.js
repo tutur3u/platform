@@ -59,6 +59,16 @@ async function drainOwnedProcessGroup(
   if (!runtime?.processGroup || !Number.isSafeInteger(runtime.child?.pid)) {
     return;
   }
+  // kill(0) and kill(-pid) for pid < 1 target the caller's own group or
+  // unrelated processes, so only a positive group leader PID is accepted.
+  if (runtime.child.pid < 1) {
+    throw new RangeError(
+      `Owned process group leader PID must be positive: ${runtime.child.pid}`
+    );
+  }
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    throw new RangeError('Drain timeout must be a finite non-negative number');
+  }
   const pgid = -runtime.child.pid;
   try {
     kill(pgid, 'SIGKILL');

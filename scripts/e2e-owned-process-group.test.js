@@ -126,6 +126,25 @@ test('drainOwnedProcessGroup tolerates transient EPERM until ESRCH and surfaces 
   await rejected;
 });
 
+test('drainOwnedProcessGroup refuses leader PIDs that would target other groups', async () => {
+  const calls = [];
+  const kill = (pid, sig) => calls.push([pid, sig]);
+  for (const pid of [0, -1, -123]) {
+    await assert.rejects(
+      drainOwnedProcessGroup({ processGroup: true, child: { pid } }, { kill }),
+      RangeError
+    );
+  }
+  await assert.rejects(
+    drainOwnedProcessGroup(
+      { processGroup: true, child: { pid: 123 } },
+      { kill, timeoutMs: Number.NaN }
+    ),
+    RangeError
+  );
+  assert.deepEqual(calls, []);
+});
+
 test('owned exit wait clears its timer and reports non-exiting children', async () => {
   const { waitForOwnedExit } = require('./e2e-owned-process-group');
   assert.equal(

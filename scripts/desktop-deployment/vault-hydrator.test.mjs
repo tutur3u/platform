@@ -458,11 +458,32 @@ test('wire-valid large material fails portable environment admission before sign
   }
 });
 
+async function waitForProcessGone(pid, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return true;
+      // Darwin reports EPERM while an exiting process is still being reaped.
+      if (error.code !== 'EPERM') throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return false;
+}
+
 test(
   'cancellation kills a real TERM-resistant descendant with the still-owned process group',
   { skip: process.platform === 'win32', timeout: testProcessBudget(20_000) },
-  async () => {
+  async (t) => {
     let parent;
+    // t.after also runs when node:test aborts the test at its timeout.
+    t.after(() =>
+      parent
+        ? drainOwnedProcessGroup({ processGroup: true, child: parent })
+        : undefined
+    );
     let readyResolve;
     let buffer = '';
     const ready = new Promise((resolve) => {
@@ -489,18 +510,13 @@ test(
     );
     // Attach the assertion before cancellation so a fast close cannot be unhandled.
     const rejected = assert.rejects(completion, /signing child failed/);
-    try {
-      const descendantPid = await ready;
-      assert.ok(descendantPid > 0 && descendantPid !== parent.pid);
-      process.kill(descendantPid, 'SIGTERM');
-      process.kill(descendantPid, 0);
-      process.emit('SIGTERM');
-      await rejected;
-      await drainOwnedProcessGroup({ processGroup: true, child: parent });
-      assert.throws(() => process.kill(descendantPid, 0), { code: 'ESRCH' });
-    } finally {
-      if (parent)
-        await drainOwnedProcessGroup({ processGroup: true, child: parent });
-    }
+    const descendantPid = await ready;
+    assert.ok(descendantPid > 0 && descendantPid !== parent.pid);
+    process.kill(descendantPid, 'SIGTERM');
+    process.kill(descendantPid, 0);
+    process.emit('SIGTERM');
+    await rejected;
+    // Cancellation alone must remove the descendant; the test sends no kill of its own.
+    assert.equal(await waitForProcessGone(descendantPid, 5_000), true);
   }
 );
