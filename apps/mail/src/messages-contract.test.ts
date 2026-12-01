@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 const requiredSharedMessages = [
   'common.hidden',
+  'common.next',
+  'common.of',
+  'common.page',
+  'common.previous',
   'settings.back_to_app',
   'settings.search_settings_placeholder',
 ] as const;
@@ -22,12 +26,12 @@ function getMessage(messages: Record<string, unknown>, path: string) {
 
 describe('Mail shared component message contract', () => {
   for (const locale of ['en', 'vi'] as const) {
-    it(`provides shared settings and user navigation messages in ${locale}`, () => {
+    it(`provides shared UI messages in ${locale}`, () => {
       const messages = readMessages(locale);
       for (const path of requiredSharedMessages) {
-        expect(getMessage(messages, path), `${locale}:${path}`).toBeTypeOf(
-          'string'
-        );
+        const value = getMessage(messages, path);
+        expect(value, `${locale}:${path}`).toBeTypeOf('string');
+        expect(String(value).trim(), `${locale}:${path}`).not.toBe('');
       }
     });
   }
