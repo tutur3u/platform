@@ -255,6 +255,12 @@ export async function resolveAiCredential(
       ? platform.keyRef
       : undefined;
   const unmanaged = platform?.state === 'unmanaged';
+  if (!platformKeyRef && !unmanaged) {
+    return brokerPolicy !== 'legacy-env'
+      ? unconfigured()
+      : refusal(provider, 'provider_unavailable', 'retry');
+  }
+
   const brokered = (
     source: 'workspace' | 'platform',
     keyRef: string
@@ -290,11 +296,6 @@ export async function resolveAiCredential(
     : undefined;
   if (workspaceFailure && !workspace?.allowPlatformFallback)
     return workspaceFailure;
-  if (!platformKeyRef && !unmanaged) {
-    return brokerPolicy !== 'legacy-env'
-      ? unconfigured()
-      : refusal(provider, 'provider_unavailable', 'retry');
-  }
 
   const credential = platformKeyRef
     ? brokered('platform', platformKeyRef)
