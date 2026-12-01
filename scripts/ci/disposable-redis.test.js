@@ -6,6 +6,7 @@ const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const test = require('node:test');
 const { REDIS_IMAGE, withDisposableRedis } = require('./disposable-redis.js');
+const { testProcessBudget } = require('./test-process-budget.js');
 
 const root = path.resolve(__dirname, '../..');
 const web = ['@tuturuuu/web'];
@@ -248,25 +249,33 @@ test('the actual web shard runner passes the opted-in fixture to its test child'
     `#!${process.execPath}\nrequire('node:fs').writeFileSync(process.env.FIXTURE_RESULT, JSON.stringify({args:process.argv.slice(2), opt:process.env.LIVE_MINT_TEST_REDIS_DISPOSABLE, port:process.env.LIVE_MINT_TEST_REDIS_PORT}));\n`,
     { mode: 0o700 }
   );
-  const { discoverPackages, planShards } = require('./test-shards.js');
-  const index = planShards(discoverPackages(root), 4).findIndex((shard) =>
-    shard.packages.includes('@tuturuuu/web')
+  const scripts = path.join(directory, 'scripts/ci');
+  fs.mkdirSync(scripts, { recursive: true });
+  for (const name of [
+    'run-test-shard.js',
+    'test-shards.js',
+    'disposable-redis.js',
+  ]) {
+    fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
+  }
+  const webDirectory = path.join(directory, 'apps/web');
+  fs.mkdirSync(webDirectory, { recursive: true });
+  fs.mkdirSync(path.join(directory, 'packages'));
+  fs.copyFileSync(
+    path.join(root, 'apps/web/package.json'),
+    path.join(webDirectory, 'package.json')
   );
-  execFileSync(
-    process.execPath,
-    ['scripts/ci/run-test-shard.js', String(index), '4'],
-    {
-      cwd: root,
-      timeout: 15000,
-      env: {
-        PATH: directory + path.delimiter + process.env.PATH,
-        HOME: directory,
-        FIXTURE_RESULT: output,
-        LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
-        LIVE_MINT_TEST_REDIS_PORT: '16310',
-      },
-    }
-  );
+  execFileSync(process.execPath, ['scripts/ci/run-test-shard.js', '0', '1'], {
+    cwd: directory,
+    timeout: testProcessBudget(15_000),
+    env: {
+      PATH: directory + path.delimiter + process.env.PATH,
+      HOME: directory,
+      FIXTURE_RESULT: output,
+      LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
+      LIVE_MINT_TEST_REDIS_PORT: '16310',
+    },
+  });
   const child = JSON.parse(fs.readFileSync(output));
   assert.equal(child.opt, '1');
   assert.equal(child.port, '16310');
