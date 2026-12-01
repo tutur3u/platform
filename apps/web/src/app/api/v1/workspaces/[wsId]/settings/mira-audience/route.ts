@@ -227,7 +227,7 @@ export async function PUT(req: Request, { params }: Params) {
         return data?.attested_by ?? null;
       });
     const previousRole = previous
-      ? await roleOf(db, wsId, ownerId, previous).catch(() => null)
+      ? await roleOf(db, wsId, ownerId, previous)
       : null;
     // The durable audit row is written before the change; a failed audit
     // write refuses the change. Before its migration is applied the table is
