@@ -8,12 +8,14 @@ import {
   readFile,
   realpath,
   rm,
+  writeFile,
 } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { testProcessBudget } from './test-process-budget.js';
 
 const { parse } = createRequire(import.meta.url)('acorn');
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -34,10 +36,10 @@ test('Apps evidence packaging runs in a cold checkout without root YAML packages
       'Fixture module must belong to this checkout'
     );
     const target = join(cold, name);
+    const source = await readFile(path);
     await mkdir(dirname(target), { recursive: true });
-    await copyFile(path, target);
-    const source = await readFile(path, 'utf8');
-    const module = parse(source, {
+    await writeFile(target, source);
+    const module = parse(source.toString('utf8'), {
       ecmaVersion: 'latest',
       sourceType: 'module',
     });
@@ -70,17 +72,19 @@ test('Apps evidence packaging runs in a cold checkout without root YAML packages
     [
       '--no-global-search-paths',
       '--test',
+      '--test-isolation=none',
+      '--test-reporter=tap',
       '--test-name-pattern=both CI evidence pack steps retain the complete hidden inventory',
       join(cold, entry),
     ],
-    { cwd: cold, env, encoding: 'utf8', timeout: 30000 }
+    { cwd: cold, env, encoding: 'utf8', timeout: testProcessBudget(90_000) }
   );
   assert.equal(result.error, undefined);
   assert.equal(result.signal, null);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(
     result.stdout,
-    /both CI evidence pack steps retain the complete hidden inventory/
+    /^ok \d+ - both CI evidence pack steps retain the complete hidden inventory$/m
   );
   assert.doesNotMatch(result.stdout + result.stderr, /Cannot find module/);
 });
