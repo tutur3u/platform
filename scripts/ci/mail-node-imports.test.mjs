@@ -43,6 +43,15 @@ test('allows ESM builtin imports and unrelated calls', (t) => {
   )();
 });
 
+for (const expression of [
+  'const no = Symbol.for("node-only");',
+  "const no = Symbol.for('node-only');",
+  'const no = Symbol.for(`node-only`);',
+])
+  test(`rejects emitted AWS SDK node-only stub: ${expression}`, (t) => {
+    assert.throws(fixture(t, expression), /AWS SDK node-only stub/);
+  });
+
 function chunks(t, files, { timeout } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mail-node-imports-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

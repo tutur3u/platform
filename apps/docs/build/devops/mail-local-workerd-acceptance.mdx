@@ -126,6 +126,24 @@ responses are local fixtures. It checks that Mail sends once and records the
 provider message ID on both the message and outbound job. The SDK XML parser
 used by the Worker's server bundle must run without browser DOM APIs.
 
+## Focused R2/S3 storage regression
+
+From the repository root, run the storage fixture with Node after installing
+workspace dependencies.
+
+```bash
+node --test apps/mail/cloudflare/storage-runtime/storage.test.mjs
+```
+
+The fixture bundles Mail's object storage client with the Worker server
+conditions (`workerd`, `worker`, `module`, `browser`, `production`) without
+`ssr.target: 'webworker'`, matching `@cloudflare/vite-plugin`, and starts
+Miniflare on loopback. It verifies that the emitted Worker contains no AWS SDK
+`Symbol.for("node-only")` stubs (which occur if `@aws-sdk/client-s3` or
+`@aws-sdk/client-ses` loads Node `runtimeConfig.js` alongside browser
+`@aws-sdk/core/client`), and that R2 streaming (including `Range` 206) and
+legacy S3 reads succeed with SigV4-signed requests.
+
 ## Browser paste
 
 The paste event handlers run in a browser, which this harness does not provide:

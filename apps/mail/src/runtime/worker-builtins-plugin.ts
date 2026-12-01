@@ -26,11 +26,19 @@ type BuiltinImport = {
 
 const awsXmlBuilderEntry =
   /[/\\]@aws-sdk[/\\]xml-builder[/\\]dist-es[/\\]index\.js$/u;
+const awsSdkRuntimeConfigImporter =
+  /[/\\]@aws-sdk[/\\](?:client-[^/\\]+[/\\]dist-es[/\\][^/\\]+\.js|nested-clients[/\\]dist-es[/\\]submodules[/\\][^/\\]+[/\\][^/\\]+\.js)$/u;
+const awsS3Throw200Importer =
+  /[/\\]@aws-sdk[/\\]middleware-sdk-s3[/\\]dist-es[/\\]submodules[/\\]s3[/\\]middleware-throw-200-exceptions[/\\]throw-200-exceptions\.js$/u;
 const iconvEntry = /[/\\]iconv-lite[/\\]lib[/\\]index\.js$/u;
 const iconvStreamHint =
   "Use iconv.enableStreamingAPI(require('stream')); to enable it.";
 
 type WorkerBuild = Pick<BuiltinImport, 'mode' | 'consumer' | 'conditions'>;
+type AwsWorkerImport = WorkerBuild & {
+  source: string;
+  importer: string | undefined;
+};
 
 function isWorkerBuild(input: WorkerBuild) {
   return (
@@ -38,6 +46,40 @@ function isWorkerBuild(input: WorkerBuild) {
     input.consumer === 'server' &&
     input.conditions.includes('workerd')
   );
+}
+
+export function resolveMailWorkerAwsEntry(input: AwsWorkerImport) {
+  if (!input.importer || !isWorkerBuild(input)) return;
+
+  // The browser entry requires DOMParser, which workerd does not provide.
+  if (
+    input.source === './xml-parser' &&
+    awsXmlBuilderEntry.test(input.importer)
+  ) {
+    return resolve(dirname(input.importer), 'xml-parser.js');
+  }
+
+  // @cloudflare/vite-plugin includes "browser" in Worker export conditions, so
+  // @aws-sdk/core/client resolves its browser entry (replacing Node helpers with
+  // Symbol.for("node-only")). In Rolldown server builds without the legacy
+  // package.json#browser remap, AWS SDK clients otherwise load Node
+  // runtimeConfig.js and throw TypeError during client construction.
+  if (
+    (input.source === './runtimeConfig' ||
+      input.source === './runtimeConfig.js') &&
+    awsSdkRuntimeConfigImporter.test(input.importer)
+  ) {
+    return resolve(dirname(input.importer), 'runtimeConfig.browser.js');
+  }
+
+  // Match browser sdkStreamMixin (Web ReadableStream) on S3 200-error bodies.
+  if (
+    (input.source === '../to-stream/toStream' ||
+      input.source === '../to-stream/toStream.js') &&
+    awsS3Throw200Importer.test(input.importer)
+  ) {
+    return resolve(dirname(input.importer), '../to-stream/toStream.browser.js');
+  }
 }
 
 export function rewriteMailWorkerIconvDiagnostic(
@@ -77,7 +119,7 @@ export function mailWorkerBuiltins() {
     resolveId: {
       order: 'pre',
       filter: {
-        id: /^(?:(?:node:)?(?:buffer|crypto|dns|events|fs|https|path|stream|string_decoder|url|util)|\.\/xml-parser)$/u,
+        id: /^(?:(?:node:)?(?:buffer|crypto|dns|events|fs|https|path|stream|string_decoder|url|util)|\.\/xml-parser|\.\/runtimeConfig(?:\.js)?|\.\.\/to-stream\/toStream(?:\.js)?)$/u,
       },
       handler(source, importer, options) {
         const environment = {
@@ -86,15 +128,12 @@ export function mailWorkerBuiltins() {
           conditions: this.environment.config.resolve.conditions,
         };
 
-        // The browser entry requires DOMParser, which workerd does not provide.
-        if (
-          source === './xml-parser' &&
-          importer &&
-          awsXmlBuilderEntry.test(importer) &&
-          isWorkerBuild(environment)
-        ) {
-          return resolve(dirname(importer), 'xml-parser.js');
-        }
+        const awsEntry = resolveMailWorkerAwsEntry({
+          ...environment,
+          source,
+          importer,
+        });
+        if (awsEntry) return awsEntry;
 
         return resolveMailWorkerBuiltin({
           ...environment,

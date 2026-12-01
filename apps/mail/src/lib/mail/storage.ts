@@ -18,10 +18,20 @@ export class MailStorageConfigurationError extends Error {
   }
 }
 
+export function readLegacyAwsEnvCredentials() {
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  if (!accessKeyId || !secretAccessKey) return undefined;
+  const sessionToken = process.env.AWS_SESSION_TOKEN?.trim();
+  return sessionToken
+    ? { accessKeyId, secretAccessKey, sessionToken }
+    : { accessKeyId, secretAccessKey };
+}
+
 function r2Client() {
-  const accountId = process.env.MAIL_R2_ACCOUNT_ID;
-  const accessKeyId = process.env.MAIL_R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.MAIL_R2_SECRET_ACCESS_KEY;
+  const accountId = process.env.MAIL_R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.MAIL_R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.MAIL_R2_SECRET_ACCESS_KEY?.trim();
   if (!accountId || !accessKeyId || !secretAccessKey) {
     throw new MailStorageConfigurationError(
       'R2 mail storage is not configured'
@@ -30,25 +40,32 @@ function r2Client() {
   return new S3Client({
     credentials: { accessKeyId, secretAccessKey },
     endpoint:
-      process.env.MAIL_R2_ENDPOINT ??
+      process.env.MAIL_R2_ENDPOINT?.trim() ||
       `https://${accountId}.r2.cloudflarestorage.com`,
     region: 'auto',
   });
 }
 
-function legacyS3Client() {
+export function createLegacyS3Client() {
+  const credentials = readLegacyAwsEnvCredentials();
+  const region =
+    process.env.MAIL_SES_REGION?.trim() ||
+    process.env.AWS_REGION?.trim() ||
+    undefined;
   return new S3Client({
-    region: process.env.MAIL_SES_REGION || process.env.AWS_REGION,
+    ...(credentials ? { credentials } : {}),
+    region,
   });
 }
 
 function clientFor(provider: MailStoredObjectLocation['provider']) {
-  return provider === 'r2' ? r2Client() : legacyS3Client();
+  return provider === 'r2' ? r2Client() : createLegacyS3Client();
 }
 
 export function getMailR2BucketName() {
   const bucketName =
-    process.env.MAIL_R2_BUCKET_NAME ?? process.env.MAIL_R2_BUCKET;
+    process.env.MAIL_R2_BUCKET_NAME?.trim() ||
+    process.env.MAIL_R2_BUCKET?.trim();
   if (!bucketName) {
     throw new MailStorageConfigurationError('R2 mail bucket is not configured');
   }

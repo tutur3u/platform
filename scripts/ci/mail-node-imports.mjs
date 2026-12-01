@@ -181,6 +181,11 @@ export function assertMailNodeImports(dist, app, files) {
         !isBuiltin(name),
         `Mail Worker contains a CommonJS Node builtin require: ${file} (${name})`
       );
+    // Reject AWS SDK browser node-only stubs pulled in by a Node runtimeConfig mismatch.
+    assert.ok(
+      !/Symbol\.for\s*\(\s*(['"`])node-only\1\s*\)/u.test(code),
+      `Mail Worker contains an AWS SDK node-only stub: ${file}`
+    );
     const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
     const scopes = mailNodeScopes(ast);
     const names = new Set();

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { mailDisplayName } from '../address-names';
@@ -9,6 +9,7 @@ import { deliverGroupMessage } from '../groups/delivery';
 import { createSnippet, sanitizeMailHtml, stripHtml } from '../html';
 import { safeErrorFields, safeLogUuid } from '../log-safety';
 import { isSenderBlocked } from '../sender-blocks/store';
+import { createLegacyS3Client } from '../storage';
 import { normalizeAddress, parseRawEmail } from './parser';
 import { ensureMailboxForRecipient } from './provision';
 import type { AnyRecord, ParsedEmail, SesNotification } from './types';
@@ -24,9 +25,7 @@ async function fetchRawEmailFromS3({
   bucket: string;
   key: string;
 }) {
-  const client = new S3Client({
-    region: process.env.MAIL_SES_REGION || process.env.AWS_REGION,
-  });
+  const client = createLegacyS3Client();
   const response = await client.send(
     new GetObjectCommand({
       Bucket: bucket,
