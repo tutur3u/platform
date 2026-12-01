@@ -19,7 +19,8 @@ function fixture() {
     MEET_ROOM_VOICE_ENABLED: 'true',
     MEET_REALTIME_TOKEN_SECRET: secret,
     MEET_AI_DISABLED: 'false',
-    MEET_AI_PROTECTED_WORKSPACE_IDS: workspaceId,
+    // The protected list names workspaces where Mira never runs.
+    MEET_AI_PROTECTED_WORKSPACE_IDS: '39120000-0000-4000-8000-0000000000ff',
   };
   return { fetch, get, idFromName, env };
 }

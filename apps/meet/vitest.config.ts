@@ -44,6 +44,7 @@ export default defineConfig({
       'tests/meet-release-product.test.tsx',
       'cloudflare/worker-entrypoint.test.ts',
       'cloudflare/security-profile.test.ts',
+      'cloudflare/room-voice-media.test.ts',
     ],
     exclude: [...configDefaults.exclude, 'src/proxy.public-callback.test.ts'],
   },
