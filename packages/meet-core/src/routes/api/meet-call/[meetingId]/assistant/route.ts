@@ -79,7 +79,9 @@ export async function POST(
       const env = (await meetAiGateEnv()) as {
         MEET_MIRA_PROACTIVE_DISABLED?: string;
       };
-      if (env?.MEET_MIRA_PROACTIVE_DISABLED === 'true')
+      // Any set value other than false/0 stops proactive answers.
+      const off = env?.MEET_MIRA_PROACTIVE_DISABLED?.trim().toLowerCase();
+      if (off && off !== 'false' && off !== '0')
         throw new MeetCallAccessError(
           403,
           'Proactive Mira is unavailable',

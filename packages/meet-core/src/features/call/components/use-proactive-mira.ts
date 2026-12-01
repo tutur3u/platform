@@ -12,6 +12,8 @@ import { useRoomMiraConsent } from './use-room-mira';
 
 /** A question older than this when it reaches the device is left alone. */
 const FRESH_MS = 60_000;
+/** A room refusal (off, consent, budget) pauses tries this long. */
+const PAUSE_MS = 5 * 60_000;
 
 /**
  * Sends this person's own unmentioned chat questions to room Mira as soon as
@@ -37,6 +39,7 @@ export function useProactiveMira({
     roomEnabled && consent.data?.available === true && consent.data.ready;
   const seen = useRef<Set<string> | null>(null);
   const stopped = useRef(false);
+  const pausedUntil = useRef(0);
   const ask = useMutation({
     mutationFn: (messageId: string) =>
       askMeetAssistantProactively(
@@ -45,12 +48,12 @@ export function useProactiveMira({
         Intl.DateTimeFormat().resolvedOptions().timeZone
       ),
     onError: (error) => {
-      // A refusal for the deployment, account or room stops further tries.
-      if (
-        error instanceof InternalApiError &&
-        [401, 403].includes(error.status)
-      )
-        stopped.current = true;
+      if (!(error instanceof InternalApiError)) return;
+      // A deployment or account refusal stops tries for the call; a room
+      // refusal or a spent room budget pauses them.
+      if ([401, 403].includes(error.status)) stopped.current = true;
+      if ([409, 429].includes(error.status))
+        pausedUntil.current = Date.now() + PAUSE_MS;
     },
   });
   const { mutate } = ask;
@@ -67,6 +70,7 @@ export function useProactiveMira({
       if (
         !ready ||
         stopped.current ||
+        Date.now() < pausedUntil.current ||
         message.replayed ||
         message.assistant ||
         message.notice ||
