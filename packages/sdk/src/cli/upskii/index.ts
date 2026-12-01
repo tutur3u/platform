@@ -275,6 +275,21 @@ export async function runUpskiiCommand(
       return;
     }
 
+    const standardHandler = Object.hasOwn(PRODUCT_HANDLERS, subfamily)
+      ? PRODUCT_HANDLERS[subfamily]
+      : undefined;
+    if (
+      !standardHandler &&
+      !['link', 'chat', 'credits', 'status'].includes(subfamily)
+    ) {
+      throw new CliError({
+        code: 'UNKNOWN_UPSKII_SUBFAMILY',
+        exitCode: CLI_EXIT.usage,
+        hint: 'Run `ttr external upskii --help`.',
+        message: 'Unknown Upskii subfamily.',
+      });
+    }
+
     const experienceRaw = (
       getFlag(flags, 'experience') ?? 'educator'
     ).toLowerCase();
@@ -325,7 +340,6 @@ export async function runUpskiiCommand(
       write,
     };
 
-    const standardHandler = PRODUCT_HANDLERS[subfamily];
     if (standardHandler) {
       await standardHandler(shared);
       return;
@@ -376,13 +390,6 @@ export async function runUpskiiCommand(
       });
       return;
     }
-
-    throw new CliError({
-      code: 'UNKNOWN_UPSKII_SUBFAMILY',
-      exitCode: CLI_EXIT.usage,
-      hint: 'Run `ttr external upskii --help`.',
-      message: `Unknown upskii subfamily "${subfamily}".`,
-    });
   } catch (error) {
     process.exitCode = emitCliError(error, {
       json,

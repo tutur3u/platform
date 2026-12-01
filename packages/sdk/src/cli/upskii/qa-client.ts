@@ -120,13 +120,14 @@ function parseQaIdentity(raw: unknown, label: string): UpskiiQaIdentity {
   return parsed.data;
 }
 
-function assertValidUserId(userId: string): string {
+export function assertValidUserId(userId: string): string {
   const trimmed = userId.trim();
-  if (!trimmed || trimmed.includes('/') || trimmed.includes('..')) {
+  if (!SAFE_QA_ID_PATTERN.test(trimmed) || trimmed.includes('..')) {
     throw new CliError({
       code: 'INVALID_USER_ID',
       exitCode: CLI_EXIT.usage,
-      message: `Invalid Upskii QA userId "${userId}".`,
+      message:
+        'Upskii QA userId must be 1–128 letters, digits, dots, underscores, or hyphens, starting with a letter or digit and containing no consecutive dots.',
     });
   }
   return trimmed;

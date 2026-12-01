@@ -35,6 +35,7 @@ import {
   upskiiQaHelp,
 } from './qa-bundle';
 import {
+  assertValidUserId,
   createUpskiiQaClient,
   SAFE_QA_ID_PATTERN,
   UPSKII_QA_PURGE_MODES,
@@ -254,7 +255,7 @@ async function handleUsersSubcommand(
   subArgs: string[],
   flags: Record<string, FlagValue>
 ): Promise<void> {
-  const [action, userId] = subArgs;
+  const [action, requestedUserId] = subArgs;
   if (action === 'create') {
     const runLabel = requireRunLabel(flags);
     const role = parseRoleFlag(requireFlag(flags, 'role'));
@@ -343,7 +344,8 @@ async function handleUsersSubcommand(
   }
 
   if (action === 'get') {
-    if (!userId) fail('MISSING_USER_ID', 'Usage: users get <userId>');
+    if (!requestedUserId) fail('MISSING_USER_ID', 'Usage: users get <userId>');
+    const userId = assertValidUserId(requestedUserId);
     const user = sanitizeIdentity(await (await ctx.getClient()).get(userId));
     emitOutput(ctx, { env: ctx.env, user }, [
       `User: ${user.userId}`,
@@ -354,11 +356,12 @@ async function handleUsersSubcommand(
   }
 
   if (action === 'disable') {
-    if (!userId)
+    if (!requestedUserId)
       fail(
         'MISSING_USER_ID',
         'Usage: users disable <userId> --yes --confirm <userId>'
       );
+    const userId = assertValidUserId(requestedUserId);
     if (shouldPreview(flags)) {
       emitPreview(
         ctx,
@@ -389,11 +392,12 @@ async function handleUsersSubcommand(
   }
 
   if (action === 'purge') {
-    if (!userId)
+    if (!requestedUserId)
       fail(
         'MISSING_USER_ID',
         'Usage: users purge <userId> [--mode dry-run|apply|verify] [--yes --confirm <userId>]'
       );
+    const userId = assertValidUserId(requestedUserId);
     const mode = parsePurgeMode(getFlag(flags, 'mode'), 'dry-run');
     if (shouldPreview(flags)) {
       emitPreview(
@@ -430,7 +434,7 @@ async function handleUsersSubcommand(
 
   fail(
     'UNKNOWN_SUBCOMMAND',
-    `Unknown users subcommand "${action ?? ''}". Expected create, list, get, disable, or purge.`
+    'Unknown users subcommand. Expected create, list, get, disable, or purge.'
   );
 }
 
@@ -619,12 +623,12 @@ export async function runUpskiiQaCommand(
       return handleBundleTeardown(toBundleHelpers(ctx), flags);
     fail(
       'UNKNOWN_SUBCOMMAND',
-      `Unknown bundle subcommand "${rest[0] ?? ''}". Expected create or teardown.`
+      'Unknown bundle subcommand. Expected create or teardown.'
     );
   }
   if (group === 'sweep') return handleSweep(toBundleHelpers(ctx), flags);
   fail(
     'UNKNOWN_SUBCOMMAND',
-    `Unknown upskii qa subcommand "${group ?? ''}". Run with --help for usage.`
+    'Unknown Upskii qa subcommand. Run with --help for usage.'
   );
 }

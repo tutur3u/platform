@@ -76,9 +76,38 @@ describe('Upskii QA usage errors', () => {
       '60s and 7200s',
     ],
   ] as const;
+  const invalidInputs = [
+    ...invalidFlags.map(
+      ([flag, args, code, acceptedForms]) =>
+        [flag, ['qa', ...args], code, acceptedForms] as const
+    ),
+    ['subfamily', [marker], 'UNKNOWN_UPSKII_SUBFAMILY', '--help'],
+    ['qa subcommand', ['qa', marker], 'UNKNOWN_SUBCOMMAND', '--help'],
+    [
+      'users subcommand',
+      ['qa', 'users', marker],
+      'UNKNOWN_SUBCOMMAND',
+      'create, list, get, disable, or purge',
+    ],
+    [
+      'bundle subcommand',
+      ['qa', 'bundle', marker],
+      'UNKNOWN_SUBCOMMAND',
+      'create or teardown',
+    ],
+    ...['get', 'disable', 'purge'].map(
+      (action) =>
+        [
+          'userId',
+          ['qa', 'users', action, `../${marker}`],
+          'INVALID_USER_ID',
+          '1–128',
+        ] as const
+    ),
+  ] as const;
 
   describe.each(['text', 'json'] as const)('%s diagnostics', (format) => {
-    it.each(invalidFlags)(
+    it.each(invalidInputs)(
       'redacts rejected %s input (case %#)',
       async (flag, args, code, acceptedForms) => {
         const write = vi.fn();
@@ -98,7 +127,6 @@ describe('Upskii QA usage errors', () => {
           });
         await runUpskiiCommand(
           [
-            'qa',
             ...args,
             '--env',
             'staging',

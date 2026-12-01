@@ -166,11 +166,12 @@ accepted forms without echoing the rejected value in text or JSON.
 Before building a request, the CLI checks nested fields and text for credential
 names, assignments, PEM blocks, JWTs, provider prefixes, bearer tokens,
 session cookies, URLs with userinfo, and common hex, Base64, Base64url, and
-Base32 encodings. It checks query values, fragments, and individual path
-segments in links, including percent-encoded values. Strong encoding shapes
-and high entropy take precedence over the allowance for ordinary words and
-slugs. All-uppercase values shaped like short Base32 seeds are refused.
-UUIDs are supported.
+Base32 encodings. It checks assignment values and inspects query values,
+fragments, and individual path segments in links, including percent-encoded
+values and links without a scheme. Strong encoding shapes and high entropy
+take precedence over the allowance for ordinary words and slugs. Alphabetic
+words and compounds in uppercase or CamelCase can pass when their entropy
+and letter patterns resemble ordinary text. UUIDs are supported.
 `seats` has no update endpoint.
 
 Run-directory writes pin the verified directory with an open handle and

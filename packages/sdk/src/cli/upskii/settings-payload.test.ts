@@ -224,6 +224,52 @@ describe('parseSettingsPayload', () => {
     ).toThrow(/looks like a credential/u);
   });
 
+  it('accepts alphabetic compounds made from ordinary words in CamelCase', () => {
+    const prefixes = [
+      'Academic',
+      'Assessment',
+      'Classroom',
+      'Collaborative',
+      'Computational',
+      'Differentiated',
+      'Educational',
+      'Elementary',
+      'Interdisciplinary',
+      'Instructional',
+      'Longitudinal',
+      'Professional',
+      'Qualitative',
+      'Quantitative',
+    ];
+    const suffixes = [
+      'Accessibility',
+      'Accountability',
+      'Analysis',
+      'Architecture',
+      'Bibliography',
+      'Collaboration',
+      'Communication',
+      'Comprehension',
+      'Documentation',
+      'Evaluation',
+      'Experimentation',
+      'Implementation',
+      'Instruction',
+      'Learning',
+      'Management',
+      'Planning',
+      'Reflection',
+      'Research',
+      'Strategies',
+      'Workflow',
+    ];
+    const compounds = prefixes
+      .flatMap((prefix) => suffixes.map((suffix) => prefix + suffix))
+      .filter((word) => word.length >= 22);
+    expect(compounds).toHaveLength(183);
+    expect(compounds.filter((word) => looksLikeSecret(word))).toEqual([]);
+  });
+
   it('refuses a credential-shaped key name and never echoes it', () => {
     const key = 'ghp_' + 'A'.repeat(36);
     expect(() =>
@@ -297,6 +343,8 @@ describe('parseSettingsPayload', () => {
       'project-status-meeting',
       'project_status_meeting',
       'institutionalizations',
+      'INSTITUTIONALIZATIONS',
+      'INTERNATIONALIZATION',
       'WORKSHOP MATERIALS',
       'psychopharmacological',
       'lesson-plan-week-12-unit-3-fractions-and-decimals',
@@ -306,6 +354,8 @@ describe('parseSettingsPayload', () => {
       'Visit https://example.com/teachers/some-long-path-name-with-words',
       'Visit https://example.com/teachers/@teacher',
       'Read [the lesson](https://example.com/guides/project-status-meeting?topic=linear-equations#sample-exercises).',
+      'Read example.com/lessons?topic=linear-equations#sample-exercises.',
+      'Lesson topic=linear-equations.',
       '8f14e45f-ceea-467f-a0e6-8a5b3c9d2e1f',
     ])
       expect(
@@ -384,6 +434,7 @@ describe('ttr external upskii settings update refuses credentials before apply',
   const linkOrigin = 'https://example.test';
 
   it.each([
+    ['assignment', `reference=${linkValue}`],
     ['query', `${linkOrigin}/lessons?ref=${linkValue}`],
     [
       'repeated query',
@@ -395,14 +446,16 @@ describe('ttr external upskii settings update refuses credentials before apply',
       'fragment assignment',
       `${linkOrigin}/lessons#section=${encodedLinkValue}`,
     ],
+    ['scheme-less query', `zoom.us/j/qa-room?pwd=${encodedLinkValue}`],
+    ['scheme-less fragment', `calendly.com/qa#invite=${encodedLinkValue}`],
   ])(
-    'refuses a credential in a URL %s before any request',
-    async (_component, url) => {
+    'refuses a credential in a %s before any request',
+    async (_component, value) => {
       const result = await execSettings([
         '--section',
         'profile',
         '--json-payload',
-        JSON.stringify({ section: 'about', bio: `Read [the lesson](${url}).` }),
+        JSON.stringify({ section: 'about', bio: `Review (${value}) today.` }),
       ]);
       expect(result.requests).toBe(0);
       expect(result.stderr).toContain('SECRET_IN_SETTINGS_PAYLOAD');

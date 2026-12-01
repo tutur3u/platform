@@ -183,8 +183,16 @@ const secretPatterns = [
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const BASE64URL_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const URL_PATTERN = /(?:\bhttps?:|(?<![\w/]))\/\/[^\s<>"'`]+/giu;
+const URL_PATTERN =
+  /(?:(?:\bhttps?:|(?<![\w/]))\/\/|\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z]{2,63}(?::\d{1,5})?(?=[/?#]))[^\s<>"'`]+/giu;
+const ENCODED_TOKEN_PATTERN =
+  /[A-Za-z0-9+/_-]+(?:={1,6}(?![A-Za-z0-9+/_=-]))?/gu;
 const LONG_CONSONANT_RUN = /[b-df-hj-np-tv-xz]{5}/iu;
+const COMMON_WORD_PAIRS = new Set(
+  'th he in er an re on at en nd ti es or te of ed is it al ar st to nt ng se ha as ou io le ve co me de hi ri ro ic ne ea ra ce li ch ll be ma si om ur'.split(
+    ' '
+  )
+);
 const identifierFields = new Set([
   'classId',
   'connectionId',
@@ -246,6 +254,43 @@ function looksLikeTextSlug(value: string) {
           !LONG_CONSONANT_RUN.test(part))
     )
   );
+}
+
+function looksLikeCasedText(value: string) {
+  if (!/^[A-Za-z]+$/u.test(value)) return false;
+  const normalized = value.toLowerCase();
+  if ((normalized.match(/[aeiouy]/gu)?.length ?? 0) * 5 < value.length)
+    return false;
+
+  // Casing alone is weak evidence. An all-caps word needs low entropy, and
+  // CamelCase needs word-shaped segments as well as common letter pairs.
+  if (/^[A-Z]+$/u.test(value)) {
+    if (
+      value.length > 32 ||
+      characterEntropy(normalized) > 3.6 ||
+      LONG_CONSONANT_RUN.test(value)
+    )
+      return false;
+  } else {
+    const words = value.split(/(?<=[a-z])(?=[A-Z])/u);
+    if (
+      words.length < 2 ||
+      characterEntropy(normalized) > 4.2 ||
+      !words.every(
+        (word) =>
+          /^[A-Z]?[a-z]{2,}$/u.test(word) &&
+          /[aeiouy]/iu.test(word) &&
+          !LONG_CONSONANT_RUN.test(word)
+      )
+    )
+      return false;
+  }
+
+  let commonPairs = 0;
+  for (let index = 1; index < normalized.length; index += 1)
+    if (COMMON_WORD_PAIRS.has(normalized.slice(index - 1, index + 1)))
+      commonPairs += 1;
+  return commonPairs * 3 >= normalized.length - 1;
 }
 
 function looksLikeBase32(token: string, allowsWords: boolean) {
@@ -326,25 +371,31 @@ function looksLikeBase64(token: string, allowsWords: boolean) {
   );
 }
 
+function looksLikeEncodedPart(part: string, allowsWords: boolean) {
+  return (
+    (looksLikeBase64(part, allowsWords) ||
+      looksLikeBase32(part, allowsWords)) &&
+    (!allowsWords || !looksLikeCasedText(part))
+  );
+}
+
 function looksLikeEncodedToken(value: string, allowsWords: boolean) {
   // Keep UUID identifiers while inspecting any adjacent key material.
   const withoutUuids = value.replace(
     /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu,
     ' '
   );
-  return withoutUuids
-    .split(/[^A-Za-z0-9+/=_-]+/u)
-    .some(
-      (token) =>
-        looksLikeBase64(token, allowsWords) ||
-        token
-          .split('/')
-          .some(
-            (part) =>
-              looksLikeBase32(part, allowsWords) ||
-              looksLikeBase64(part, allowsWords)
-          )
-    );
+  // Keep trailing Base32/Base64 padding and inspect assignment values on
+  // their own whenever an equals sign is followed by more token characters.
+  for (const [token] of withoutUuids.matchAll(ENCODED_TOKEN_PATTERN)) {
+    if (looksLikeEncodedPart(token, allowsWords)) return true;
+    if (
+      token.includes('/') &&
+      token.split('/').some((part) => looksLikeEncodedPart(part, allowsWords))
+    )
+      return true;
+  }
+  return false;
 }
 
 function containsCredentialAssignment(value: string) {
@@ -378,10 +429,11 @@ function decodeUrlComponent(value: string) {
 export function looksLikeSecret(value: string, allowsWords = true) {
   if (looksLikeCredentialText(value, allowsWords)) return true;
   for (const [link] of value.matchAll(URL_PATTERN)) {
-    const url = URL.parse(
-      link.replace(/[)\]},.!?;:]+$/u, ''),
-      'https://example.invalid'
-    );
+    const trimmed = link.replace(/[)\]},.!?;:]+$/u, '');
+    const address = /^(?:https?:)?\/\//iu.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    const url = URL.parse(address, 'https://example.invalid');
     if (!url) continue;
     if (url.username || url.password) return true;
     for (const [name, parameter] of url.searchParams) {
