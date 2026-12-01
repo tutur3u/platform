@@ -207,6 +207,15 @@ select is_empty(
   'each login role inherits EXECUTE exclusively on its own group RPCs'
 );
 
+-- Transactional test fixture only (rolled back at end of test): PG16 grants
+-- CREATEROLE creators ADMIN without SET on created roles, so enable SET for
+-- current_user after all catalog assertions above have verified deployed grants.
+grant
+  tuturuuu_ai_provider_admin_login,
+  tuturuuu_ai_provider_verify_login,
+  tuturuuu_ai_provider_runtime_login
+  to current_user with inherit false, set true;
+
 -- 9-12. Runtime execution checks as tuturuuu_ai_provider_admin_login.
 select is(
   pg_temp.run_as(

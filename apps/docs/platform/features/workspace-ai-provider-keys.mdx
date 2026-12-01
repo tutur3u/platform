@@ -111,14 +111,19 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
 
 #### Production readiness
 
-Run the **Workspace Secrets Cloudflare** workflow with the reviewed source SHA.
-Its default operation produces a sealed Worker artifact. Production publishes
-require the same SHA on the production branch and the protected
-`workspace-secrets-production` environment. Set
-`WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after verifying that the
-environment matches `meet-cloudflare-production` and contains the scoped
-deployment credential. The `production` branch requires approval from its
-sole reviewer, vhpx, who may also dispatch the workflow. The repository's
+Run the **Workspace Secrets Cloudflare** workflow with the reviewed source SHA
+after setting `PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID`,
+`PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID` and
+`PLATFORM_PROVIDER_RUNTIME_HYPERDRIVE_ID`. Its default operation produces a
+sealed Worker artifact. Production publishes require the same SHA on the
+production branch and the protected `workspace-secrets-production` environment
+containing `SUPABASE_SECRET_KEY`, `WORKSPACE_SECRETS_KEK_V1` and
+`PLATFORM_PROVIDER_FINGERPRINT_KEY`. `WORKSPACE_SECRETS_KEK_V1` is the durable
+encryption root; rotating it requires a re-wrap plan before retiring any prior
+KEK version. Set `WORKSPACE_SECRETS_PRODUCTION_ENV_READY=true` after verifying
+that the environment matches `meet-cloudflare-production` and contains the
+scoped deployment credential. The `production` branch requires approval from
+its sole reviewer, vhpx, who may also dispatch the workflow. The repository's
 administrator bypass default applies. Use the normal reviewer gate. Confirm
 the three distinct Hyperdrive bindings and keep the Worker free of public
 routes.
