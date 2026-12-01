@@ -55,7 +55,7 @@ export function CallStageOverlays({
     meetingId,
     chat: state.chat,
     selfUserId: state.selfUserId,
-    accountId: mira?.accountId ?? '',
+    accountId: mira ? mira.accountId : '',
     roomEnabled: !!mira && state.settings.miraProactive !== false,
   });
   const onSettings = offersJoinQrOptions(state)
