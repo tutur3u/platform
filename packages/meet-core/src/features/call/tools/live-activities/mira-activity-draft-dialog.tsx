@@ -31,6 +31,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { ToolAction } from '../tool-ui';
 import { MiraActivityDraftPreview } from './mira-activity-draft-preview';
+import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 const ITEM_COUNTS = ['3', '5', '8', '10', '12'] as const;
 const DIFFICULTIES: readonly MeetLiveActivityDraftDifficulty[] = [
@@ -253,13 +254,19 @@ function MiraActivityDraftForm<K extends MeetLiveActivityDraftKind>({
       </div>
 
       {mutation.isError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-xs"
+        <MiraBlockedNotice
+          error={mutation.error}
+          meetingId={meetingId}
+          retry={() => mutation.mutate(mutation.variables!)}
         >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span>{draftErrorMessage(t, mutation.error)}</span>
-        </div>
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-xs"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <span>{draftErrorMessage(t, mutation.error)}</span>
+          </div>
+        </MiraBlockedNotice>
       )}
 
       {draft && <MiraActivityDraftPreview draft={draft} />}

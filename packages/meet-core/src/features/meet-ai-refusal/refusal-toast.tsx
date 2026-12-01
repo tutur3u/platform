@@ -10,9 +10,27 @@ import type { MeetAiRefusal } from './refusal-types';
  */
 export function showMeetAiRefusalToast(
   refusal: MeetAiRefusal,
-  options: { meetingId?: string; wsId?: string } = {}
+  {
+    retry,
+    ...options
+  }: { meetingId?: string; wsId?: string; retry?: () => void } = {}
 ) {
-  toast.custom(() => <MeetAiRefusalState refusal={refusal} {...options} />, {
-    id: `meet-ai-refusal:${refusal.code}`,
-  });
+  const id = `meet-ai-refusal:${refusal.code}`;
+  toast.custom(
+    () => (
+      <MeetAiRefusalState
+        refusal={refusal}
+        {...options}
+        onRetry={
+          retry
+            ? () => {
+                toast.dismiss(id);
+                retry();
+              }
+            : undefined
+        }
+      />
+    ),
+    { id }
+  );
 }

@@ -37,6 +37,7 @@ import { MiraAttribution, MiraStatus, Pill } from './quiz-arena-kit';
 import { QuizArenaLeaderboard } from './quiz-arena-leaderboard';
 import { QuizArenaQuestion } from './quiz-arena-question';
 import { useQuizArenaSounds } from './quiz-arena-sounds';
+import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
 
 type ArenaQuery = ReturnType<typeof useCallQuizArena>;
 const LIVE_PHASES = new Set(['question', 'final_wager', 'final_answer']);
@@ -258,9 +259,15 @@ export function QuizArenaPanel({
         </div>
       )}
       {mutation.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {t(errorKey(mutation.error))}
-        </p>
+        <MiraBlockedNotice
+          error={mutation.error}
+          meetingId={meetingId}
+          retry={() => mutation.mutate(mutation.variables!)}
+        >
+          <p role="alert" className="text-destructive text-sm">
+            {t(errorKey(mutation.error))}
+          </p>
+        </MiraBlockedNotice>
       )}
       {meta?.pickedBy === 'mira' && meta.phase === 'question' && (
         <MiraStatus>{t('mira_picked')}</MiraStatus>

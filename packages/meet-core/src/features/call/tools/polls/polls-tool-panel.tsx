@@ -19,6 +19,7 @@ import { ActivityPanel, type ActivityState } from '../activity-panel';
 import { ToolAction } from '../tool-ui';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
+import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 const STATUS_ORDER: Record<ProjectedPoll['status'], number> = {
   active: 0,
@@ -120,9 +121,15 @@ export function PollsToolPanel() {
           </div>
         )}
         {mutation.isError && (
-          <p role="alert" className="text-destructive text-sm">
-            {t('action_error')}
-          </p>
+          <MiraBlockedNotice
+            error={mutation.error}
+            meetingId={meetingId}
+            retry={() => mutation.mutate(mutation.variables!)}
+          >
+            <p role="alert" className="text-destructive text-sm">
+              {t('action_error')}
+            </p>
+          </MiraBlockedNotice>
         )}
         {draftFallback && (
           <p role="status" className="text-muted-foreground text-sm">

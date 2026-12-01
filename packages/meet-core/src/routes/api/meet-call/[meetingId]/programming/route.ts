@@ -43,25 +43,30 @@ export async function PUT(request: Request, { params }: Context) {
 }
 export async function POST(request: Request, { params }: Context) {
   const { meetingId } = await params;
-  return roomRoute(request, meetingId, async (access) => {
-    const query = new URL(request.url).searchParams;
-    if (query.has('checkpoint')) return joinMeetingProgramming(access, true);
-    if (query.has('mira')) {
-      const input = await readPersonalChatBody(request);
-      // Analyze sends the selected code to Gemini (chat or Live).
-      if ((input as { action?: unknown } | null)?.action === 'analyze')
-        await requireMeetAiDataConsent(request, access.user.id);
-      return changeMeetingProgrammingMira(access, input);
-    }
-    const body = await request.json().catch(() => ({}));
-    return query.has('ensure')
-      ? ensureMeetingProgramming(access, body)
-      : query.has('create')
-        ? createMeetingPlayground(access, body)
-        : query.has('check')
-          ? checkMeetingProgramming(access, body)
-          : query.has('run')
-            ? executeMeetingPlayground(access, body)
-            : testMeetingProgramming(access, body);
-  });
+  return roomRoute(
+    request,
+    meetingId,
+    async (access) => {
+      const query = new URL(request.url).searchParams;
+      if (query.has('checkpoint')) return joinMeetingProgramming(access, true);
+      if (query.has('mira')) {
+        const input = await readPersonalChatBody(request);
+        // Analyze sends the selected code to Gemini (chat or Live).
+        if ((input as { action?: unknown } | null)?.action === 'analyze')
+          await requireMeetAiDataConsent(request, access.user.id);
+        return changeMeetingProgrammingMira(access, input);
+      }
+      const body = await request.json().catch(() => ({}));
+      return query.has('ensure')
+        ? ensureMeetingProgramming(access, body)
+        : query.has('create')
+          ? createMeetingPlayground(access, body)
+          : query.has('check')
+            ? checkMeetingProgramming(access, body)
+            : query.has('run')
+              ? executeMeetingPlayground(access, body)
+              : testMeetingProgramming(access, body);
+    },
+    { aiRefusals: true }
+  );
 }

@@ -36,17 +36,20 @@ export function MiraAudienceSettings({ wsId }: { wsId: string }) {
   const browserTimeZone = useMeetingTimeZone();
   const timeZone = appTimeZone ?? browserTimeZone;
   const audience = useMiraAudience(wsId);
-  const save = useSetMiraAudience(wsId, (retry) =>
-    toast.error(t('save_failed'), {
-      description: t('save_failed_description'),
-      action: { label: t('retry'), onClick: retry },
-    })
+  // An admin or staff account confirms in their own name before accepting.
+  const [confirming, setConfirming] = useState(false);
+  const save = useSetMiraAudience(
+    wsId,
+    (retry) =>
+      toast.error(t('save_failed'), {
+        description: t('save_failed_description'),
+        action: { label: t('retry'), onClick: retry },
+      }),
+    () => setConfirming(true)
   );
   const checked = save.isPending
     ? save.variables?.attested
     : audience.setting?.attested;
-  // An admin or staff account confirms in their own name before accepting.
-  const [confirming, setConfirming] = useState(false);
   const role = audience.role;
   if (audience.failed)
     return (

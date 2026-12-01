@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@tuturuuu/ui/button';
 import type { FormsResults } from '../../server/forms-results/results';
+import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 export interface FormsResultsPanelProps {
   meetingId: string;
@@ -138,7 +139,16 @@ function ResultsSummary({
       >
         {mutation.isPending ? pending : label}
       </Button>
-      {mutation.isError || (mutation.isSuccess && !mutation.data.summary) ? (
+      {mutation.isError ? (
+        <MiraBlockedNotice
+          error={mutation.error}
+          retry={() => mutation.mutate()}
+        >
+          <p className="text-muted-foreground text-sm" role="status">
+            {unavailable}
+          </p>
+        </MiraBlockedNotice>
+      ) : mutation.isSuccess && !mutation.data.summary ? (
         <p className="text-muted-foreground text-sm" role="status">
           {unavailable}
         </p>

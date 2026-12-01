@@ -226,3 +226,13 @@ it('offers a retry when the setting cannot be loaded for another reason', async 
   fireEvent.click(screen.getByRole('button', { name: copy.retry }));
   await screen.findByRole('switch', { name: copy.toggle });
 });
+
+it('opens the confirm dialog when the server asks this person to confirm', async () => {
+  // The setting loaded as the owner's, but the server now sees another role.
+  f.read.mockResolvedValue(off);
+  f.write.mockRejectedValueOnce(refused(400));
+  show();
+  fireEvent.click(await screen.findByRole('switch', { name: copy.toggle }));
+  expect(await screen.findByRole('alertdialog')).toBeTruthy();
+  expect(f.toastError).not.toHaveBeenCalled();
+});

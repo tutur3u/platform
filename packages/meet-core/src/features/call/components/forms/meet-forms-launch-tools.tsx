@@ -20,6 +20,7 @@ import {
   readMeetFormCatalog,
 } from './meet-forms-client';
 import type { MeetFormsCopy } from './meet-forms-copy';
+import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 const quickTheme = {
   presetId: 'editorial-moss',
@@ -200,9 +201,15 @@ export function MeetFormsLaunchTools({
         </div>
       </details>
       {(launch.isError || draft.isError) && (
-        <p role="alert" className="text-destructive text-sm">
-          {copy.authorError}
-        </p>
+        <MiraBlockedNotice
+          error={draft.error}
+          meetingId={meetingId}
+          retry={() => draft.mutate()}
+        >
+          <p role="alert" className="text-destructive text-sm">
+            {copy.authorError}
+          </p>
+        </MiraBlockedNotice>
       )}
     </div>
   );

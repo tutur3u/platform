@@ -20,6 +20,7 @@ import {
   sectionAt,
 } from './document-mira-edit';
 import { MiraMark } from './mira-mark';
+import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
 
 type Mode = MeetingDocumentAssistInput['mode'];
 /** The editor surface Mira needs: selection, document and insertion. */
@@ -234,11 +235,17 @@ export function DocumentAssist({
           className="mb-2 resize-none rounded-xl"
         />
         {(needsSelection || assist.isError) && (
-          <p role="alert" className="mb-2 text-destructive text-xs">
-            {needsSelection
-              ? t('mira_select_text')
-              : t(failureKey(assist.error))}
-          </p>
+          <MiraBlockedNotice
+            error={needsSelection ? null : assist.error}
+            meetingId={meetingId}
+            retry={() => assist.mutate(assist.variables!)}
+          >
+            <p role="alert" className="mb-2 text-destructive text-xs">
+              {needsSelection
+                ? t('mira_select_text')
+                : t(failureKey(assist.error))}
+            </p>
+          </MiraBlockedNotice>
         )}
         <Button
           className="w-full rounded-full"

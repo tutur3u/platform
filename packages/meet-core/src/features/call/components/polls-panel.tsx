@@ -28,6 +28,7 @@ import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
 import { PollResultList } from './poll-result-list';
 import { ControlButton } from './control-bar';
 import { ResizableCallPanel } from './resizable-call-panel';
+import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
 
 const types = [
   'single_choice',
@@ -138,9 +139,15 @@ export function PollsPanel({
           </div>
         )}
         {mutation.isError && (
-          <p role="alert" className="text-destructive text-sm">
-            {t('action_error')}
-          </p>
+          <MiraBlockedNotice
+            error={mutation.error}
+            meetingId={meetingId}
+            retry={() => mutation.mutate(mutation.variables!)}
+          >
+            <p role="alert" className="text-destructive text-sm">
+              {t('action_error')}
+            </p>
+          </MiraBlockedNotice>
         )}
         {draftFallback && (
           <p role="status" className="text-muted-foreground text-sm">

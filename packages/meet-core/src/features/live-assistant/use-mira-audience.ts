@@ -85,7 +85,12 @@ export function useMiraAudience(wsId: string | undefined) {
  */
 export function useSetMiraAudience(
   wsId: string,
-  onFailed: (retry: () => void) => void
+  onFailed: (retry: () => void) => void,
+  /**
+   * The server asked for the person's own confirmation (their role changed
+   * since the setting loaded); the surface shows its confirm dialog.
+   */
+  onConfirmNeeded?: () => void
 ) {
   const actor = useWorkspaceActor();
   const client = useQueryClient();
@@ -118,6 +123,18 @@ export function useSetMiraAudience(
     },
     onError: (error, change) => {
       if (!actor?.lifetime.active) return;
+      if (
+        change.attested &&
+        !change.confirmedByCaller &&
+        onConfirmNeeded &&
+        error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        error.status === 400
+      ) {
+        onConfirmNeeded();
+        return;
+      }
       if (isRefusal(error)) {
         client.setQueryData<MiraAudience>(key, { kind: 'read-only' });
         return;

@@ -105,6 +105,9 @@ export function MeetAiRefusalState({
                 refusal={refusal}
                 meetingId={meetingId}
                 handlers={handlers}
+                onFixed={
+                  onRetry ? () => onRetry({ freshRequestId: true }) : undefined
+                }
               />
             ) : null}
           </div>

@@ -44,11 +44,14 @@ export function RefusalAction({
   refusal,
   meetingId,
   handlers,
+  onFixed,
 }: {
   action: Exclude<RefusalAction, 'retry' | null>;
   refusal: MeetAiRefusal;
   meetingId?: string;
   handlers: RefusalHandlers;
+  /** Repeats the refused request once Mira is turned on in place. */
+  onFixed?: () => void;
 }) {
   const t = useTranslations('meet.ai_refusal');
   const openEnable = useMiraEnableOpener();
@@ -78,7 +81,13 @@ export function RefusalAction({
           size="sm"
           data-testid="meet-mira-quick-fix"
           data-fix="accept"
-          onClick={() => openEnable({ meetingId, reason: 'workspace' })}
+          onClick={() =>
+            openEnable({
+              meetingId,
+              reason: 'workspace',
+              ...(onFixed ? { onEnabled: async () => onFixed() } : {}),
+            })
+          }
         >
           <Icon aria-hidden className="size-4" />
           {label}

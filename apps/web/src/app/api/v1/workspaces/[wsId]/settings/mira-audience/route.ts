@@ -198,7 +198,21 @@ export async function PUT(req: Request, { params }: Params) {
         { status: 400 }
       );
     // The audit line names whose acceptance a change replaces or removes.
-    const previous = await current(db, wsId).catch(() => null);
+    // Read the stored recorder directly: one who lost their role still
+    // appears in the audit line, with no role.
+    const previous = await db
+      .schema('private')
+      .from(TABLE)
+      .select('attested_by')
+      .eq('ws_id', wsId)
+      .maybeSingle()
+      .then(
+        ({ data }) => data?.attested_by ?? null,
+        () => null
+      );
+    const previousRole = previous
+      ? await roleOf(db, wsId, ownerId, previous).catch(() => null)
+      : null;
     const { error } = parsed.data.attested
       ? await db.schema('private').from(TABLE).upsert(
           {
@@ -221,8 +235,8 @@ export async function PUT(req: Request, { params }: Params) {
         role,
         attested: parsed.data.attested,
         termsVersion: parsed.data.attested ? parsed.data.termsVersion : null,
-        previousActorId: previous?.row?.attested_by ?? null,
-        previousRole: previous?.recorder ?? null,
+        previousActorId: previous,
+        previousRole,
       })
     );
     return NextResponse.json(view(await current(db, wsId), userId, role));

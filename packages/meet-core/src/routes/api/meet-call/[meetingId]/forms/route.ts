@@ -19,12 +19,17 @@ export async function GET(request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
-  return meetFormsRoute(request, meetingId, async (access) => {
-    const body = await readFormBody(request, MAX_FORM_BODY_BYTES);
-    const action = launchActionSchema.parse(body);
-    // A Mira draft sends the host's prompt to Gemini.
-    if (action.action === 'mira_draft')
-      await requireMeetAiDataConsent(request, access.user.id);
-    return runFormLaunchAction(access, action);
-  });
+  return meetFormsRoute(
+    request,
+    meetingId,
+    async (access) => {
+      const body = await readFormBody(request, MAX_FORM_BODY_BYTES);
+      const action = launchActionSchema.parse(body);
+      // A Mira draft sends the host's prompt to Gemini.
+      if (action.action === 'mira_draft')
+        await requireMeetAiDataConsent(request, access.user.id);
+      return runFormLaunchAction(access, action);
+    },
+    { aiRefusals: true }
+  );
 }

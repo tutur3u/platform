@@ -40,6 +40,8 @@ import {
   type ProgrammingLanguage,
   ProgrammingSetup,
 } from './programming-setup';
+import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
+import { structuredMeetAiRefusal } from '../../meet-ai-refusal/refusal-from-error';
 
 const Workbench = dynamic(
   () => import('@tuturuuu/programming-ui').then((m) => m.ProgrammingWorkbench),
@@ -245,7 +247,9 @@ export function ProgrammingPanel({
         : switchPlayground(next.from, next.language),
     onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   });
-  const miraError = miraAction.error;
+  // A Mira block shows its own fix above the workbench instead.
+  const miraBlocked = !!structuredMeetAiRefusal(miraAction.error);
+  const miraError = miraBlocked ? null : miraAction.error;
   const miraCode =
     miraError && 'code' in miraError ? miraError.code : undefined;
   const miraErrorState =
@@ -326,6 +330,15 @@ export function ProgrammingPanel({
         <p role="alert" className="px-3 text-destructive text-sm">
           {t('accessError')}
         </p>
+      )}
+      {miraBlocked && (
+        <div className="px-3">
+          <MiraBlockedNotice
+            error={miraAction.error}
+            meetingId={meetingId}
+            retry={() => miraAction.mutate(miraAction.variables!)}
+          />
+        </div>
       )}
       {switchRuntime.isError && (
         <p role="alert" className="px-3 text-destructive text-sm">

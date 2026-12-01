@@ -289,6 +289,24 @@ describe('Mira audience attestation route', () => {
     }
   });
 
+  it('names a replaced recorder in the audit line even after they lost their role', async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: {
+        audience: 'adults-only',
+        attested_by: 'former-admin',
+        terms_version: '2026-11-29',
+        attested_at: '2026-11-20T00:00:00Z',
+      },
+      error: null,
+    });
+    await put({ attested: true, termsVersion: '2026-11-29' });
+    expect(console.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '"previousActorId":"former-admin","previousRole":null'
+      )
+    );
+  });
+
   it('withdraws by deleting the workspace row', async () => {
     await put({ attested: false });
     expect(mocks.deleteEq).toHaveBeenCalledWith('ws_id', WS);
