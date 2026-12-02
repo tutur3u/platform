@@ -686,6 +686,8 @@ export function qaHelp(action?: string) {
   ttr qa account issue --product upskii --role <teacher|student> [--json]
   ttr qa session --product upskii --role <teacher|student> --out <storageState.json> [--json]
   ttr qa list [--product <tuturuuu|meet>] [--json]
+  ttr qa list --product upskii [--run <label>] [--state active|expired] [--json]
+  ttr qa cleanup --product upskii [--run <label>] [--yes] [--json]
   ttr qa cleanup [--product <tuturuuu|meet>] [--run <id>] [--meeting <meeting-id>] [--json]
 
 ${lines.join('\n')}

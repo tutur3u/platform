@@ -7,6 +7,8 @@ export const passwordEndpoint = 'https://upskii.com/api/auth/password';
 export const sessionEndpoint =
   app + '/api/auth/get-session?disableCookieCache=true&disableRefresh=true';
 
+export const provisionerReceipt = z.object({ receiptId: z.uuid() });
+
 export const issuedIdentity = z.object({
   outcome: z.literal('created'),
   isTest: z.literal(true),
@@ -50,6 +52,11 @@ export async function browserState(
   deps: UpskiiQaDeps,
   user: z.infer<typeof issuedIdentity>['user']
 ) {
+  const expiry = Math.floor(Date.parse(user.expiresAt) / 1000);
+  if (!Number.isFinite(expiry) || expiry <= Math.floor(deps.now() / 1000)) {
+    throw new Error('Upskii QA session requires an unexpired account.');
+  }
+
   const response = await request(deps.fetch, passwordEndpoint, {
     method: 'POST',
     headers: { origin: app, 'sec-fetch-site': 'same-site' },
@@ -80,7 +87,6 @@ export async function browserState(
       path !== 'path=/'
     )
       return [];
-    const expiry = Math.floor(Date.parse(user.expiresAt) / 1000);
     const now = Math.floor(deps.now() / 1000);
     const maxAge = options.find((attr) => attr.startsWith('max-age='));
     const expires = options.find((attr) => attr.startsWith('expires='));
@@ -139,7 +145,7 @@ export async function requireQaBearer(deps: UpskiiQaDeps) {
   const bearer = await deps.readBearer();
   if (!bearer || !/^[!-~]+$/u.test(bearer)) {
     throw new Error(
-      'Upskii QA requires a production QA provisioner credential. Configure the default prod profile with ttr external upskii auth login --mode qa --env prod --token-stdin --yes, or use the fleet macOS Keychain entry.'
+      'Upskii QA requires a production QA provisioner credential. Configure the default prod profile with ttr external upskii auth login --mode qa --env prod --token-stdin --yes, or use TTR_UPSKII_QA_TOKEN_PROD.'
     );
   }
   return bearer;

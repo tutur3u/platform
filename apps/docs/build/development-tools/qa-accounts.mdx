@@ -75,15 +75,33 @@ passed. Every acceptance is recorded in the caller's own name and audited.
 ```sh
 ttr qa account issue --product upskii --role teacher --json
 ttr qa session --product upskii --role student --out ./storageState.json --json
+ttr qa list --product upskii --state active --json
+ttr qa cleanup --product upskii --run <run-label> --json
+ttr qa cleanup --product upskii --run <run-label> --yes --json
 ```
 
-Run on the authorized macOS executor with the Upskii provisioner Keychain
-entry. Each command creates one two-hour test identity. Session issuance uses
-normal password sign-in and verifies the exact user ID and email before storing
-the browser cookie. The task can enroll this identity in a synthetic class using
-the normal invitation flow. Accounts expire on the server. If issuance fails
-after contacting the provisioner, reconcile the reported request ID before
-issuing a replacement.
+Use an admitted host with the default production QA profile. See the
+[fleet operator procedure](/reference/packages/cli-fleet#upskii-qa-operator-procedure)
+for credential setup and the external CLI workaround.
+
+Each issue or session call creates one teacher or student. With no `--ttl`
+the identity lives for two hours. To sign in, the session command checks the
+exact user ID and email via the Upskii session endpoint before it stores
+browser state. A receipt in the QA home records the request ID, candidate user
+ID, run label, operation phase, and any server receipt ID. Credential and
+storage-state artifacts are owner-only.
+
+`list` reads one bounded page of per-run identities. Narrow a list with
+`--run` and check `more` before treating it as complete. Cleanup previews
+expired identities by default. Pass both `--run` and `--yes` to apply one
+batch. Review each verification receipt and relist the run if the batch is
+incomplete.
+
+After interrupted issuance, use the recorded run label to list the candidate
+and look up the exact UUID. Recover or purge only the verified identity. Use
+the external QA `users purge` command with `--mode verify` for marker and
+cleanup readback. The provisioner keeps original credentials private and
+returns new account passwords only during creation.
 
 Tuturuuu's unattended CI uses a workflow-bound GitHub OIDC token. The QA CLI
 does not read the reported M4 Tuturuuu fleet-smoke Keychain item because the
@@ -202,7 +220,7 @@ organizations owned by a QA identity from its own run. These accounts cannot
 join, accept an invitation to, or read a real class, school or organization,
 even through a membership row that already exists.
 
-The production bearer can be supplied in `UPSKII_QA_PROVISIONER_TOKEN` or
-the default production QA credential profile. See the fleet procedure for
+The production bearer can be supplied through the default production QA
+credential profile or the scoped `TTR_UPSKII_QA_TOKEN_PROD` variable. See the fleet procedure for
 custody and partial-run recovery.
 [Upskii QA operator procedure](/reference/packages/cli-fleet#upskii-qa-operator-procedure)

@@ -196,7 +196,7 @@ export function upskiiQaHelp(): string {
   return [
     'Usage: ttr external upskii qa <subcommand> [options]',
     '',
-    'Defaults to --env staging. Targeting prod requires explicit --env prod.',
+    'Supports --env staging (default) and explicit --env prod.',
     'Secrets are never accepted as CLI flags (--token / --password are refused).',
     '',
     'Subcommands:',

@@ -115,10 +115,7 @@ export async function runAccountGroup(
     return true;
   }
   if (group === 'qa') {
-    if (
-      action === 'upskii' ||
-      (flags.product === 'upskii' && action !== 'users')
-    ) {
+    if (action === 'upskii' || flags.product === 'upskii') {
       await runUpskiiQaCommand({ flags, positionals: positionals.slice(1) });
       return true;
     }

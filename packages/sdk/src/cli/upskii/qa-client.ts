@@ -38,6 +38,8 @@ export interface UpskiiQaIdentity {
 export interface UpskiiQaPurgeResult {
   counts: Record<string, number>;
   more?: boolean;
+  receiptId?: string;
+  userId?: string;
   purge?: {
     clean?: boolean;
     identity?: string;
@@ -47,7 +49,9 @@ export interface UpskiiQaPurgeResult {
 export interface UpskiiQaListPage {
   more: boolean;
   nextCursor?: string;
-  users: UpskiiQaIdentity[];
+  omitted: number;
+  receiptId?: string;
+  users: Omit<UpskiiQaIdentity, 'password'>[];
 }
 
 export interface UpskiiQaSeedClassResult {
@@ -80,9 +84,13 @@ const qaIdentitySchema = z.object({
   userId: z.string().regex(SAFE_QA_ID_PATTERN),
 });
 
+const qaListIdentitySchema = qaIdentitySchema.omit({ password: true });
+
 const qaPurgeResultSchema = z.object({
   counts: z.record(z.string(), z.number()).default({}),
   more: z.boolean().optional(),
+  receiptId: z.uuid().optional(),
+  userId: z.string().regex(SAFE_QA_ID_PATTERN).optional(),
   purge: z
     .object({
       clean: z.boolean().optional(),
@@ -94,7 +102,8 @@ const qaPurgeResultSchema = z.object({
 const qaListPageSchema = z.object({
   more: z.boolean().optional(),
   nextCursor: z.string().nullable().optional(),
-  users: z.array(z.unknown()).optional(),
+  receiptId: z.uuid().optional(),
+  users: z.array(z.unknown()),
 });
 
 function parseQaIdentity(raw: unknown, label: string): UpskiiQaIdentity {
@@ -230,7 +239,7 @@ export function createUpskiiQaClient(options: CreateUpskiiQaClientOptions) {
         query.set('runLabel', filter.runLabel);
       }
       if (filter.state) {
-        query.set('state', filter.state);
+        query.set(filter.state, '1');
       }
       if (filter.cursor) {
         query.set('cursor', filter.cursor);
@@ -258,9 +267,9 @@ export function createUpskiiQaClient(options: CreateUpskiiQaClientOptions) {
         });
       }
 
-      const users: UpskiiQaIdentity[] = [];
-      for (const item of parsed.data.users ?? []) {
-        const parsedItem = qaIdentitySchema.safeParse(item);
+      const users: UpskiiQaListPage['users'] = [];
+      for (const item of parsed.data.users) {
+        const parsedItem = qaListIdentitySchema.safeParse(item);
         if (parsedItem.success && isUpskiiQaEmail(parsedItem.data.email)) {
           users.push(parsedItem.data);
         }
@@ -269,6 +278,8 @@ export function createUpskiiQaClient(options: CreateUpskiiQaClientOptions) {
       return {
         more: parsed.data.more === true,
         nextCursor: parsed.data.nextCursor ?? undefined,
+        omitted: parsed.data.users.length - users.length,
+        receiptId: parsed.data.receiptId,
         users,
       };
     },

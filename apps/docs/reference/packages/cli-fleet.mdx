@@ -91,19 +91,69 @@ the update is submitted.
 
 ## Upskii QA operator procedure
 
-Iris owns the production provisioner bearer in the M4 fleet Keychain.
-For another approved host, Iris delivers it through the fleet secret custody
-channel to an owner-only temporary file. The destination operator imports
-it into the CLI's default production QA profile with standard input.
+Iris routes the production QA provisioner bearer to an approved host through
+fleet secret custody. Import it as the operator who runs `ttr`. The custody
+file must be owner-only. Keep the bearer out of arguments, shell history,
+traces, chat, CI logs, and worktree artifacts.
+
+On macOS, including MacStudio1, import the default QA profile into the login
+Keychain. The generic-password service is `com.tuturuuu.ttr.upskii-qa.prod`
+and the account is `default`. The CLI also registers it in
+`~/.tuturuuu/profiles.json`.
 
 ```sh
-ttr external upskii auth login --mode qa --env prod --token-stdin --yes < "$UPSKII_QA_CUSTODY_FILE"
+ttr external upskii auth login --mode qa --env prod --profile default \
+  --store keychain --token-stdin --yes < "$UPSKII_QA_CUSTODY_FILE"
 ```
 
-Remove the temporary delivery file after import and follow Iris's rotation
-and access window. Keep bearer values and browser state out of shell tracing,
-logs, CI variables, and shared artifacts. A custodied process can alternatively
-supply the bearer through `UPSKII_QA_PROVISIONER_TOKEN`.
+On Linux, import with `--store secret-tool` where the operator has an unlocked
+Secret Service. On a headless host such as sokora-ubuntu, use explicit
+owner-only file storage if approved. The CLI creates
+`~/.tuturuuu/credentials/prod/upskii-qa/default.json` with mode `0600` and
+registers it in the same local profile index.
+
+```sh
+ttr external upskii auth login --mode qa --env prod --profile default \
+  --store file --token-stdin --yes < "$UPSKII_QA_CUSTODY_FILE"
+```
+
+Remove the temporary delivery file after importing it. A custodied process
+may also use `TTR_UPSKII_QA_TOKEN_PROD`. Check the configuration with
+`ttr external upskii auth status --mode qa --env prod --json`, then verify
+remote access with `ttr external upskii qa users list --env prod --json`.
+Use a separate staging credential for `--env staging`. For local work use
+Upskii's isolated database/browser fixtures. The hosted provisioner admits
+only the canonical staging and production origins.
+
+The legacy macOS service `com.upskii.qa-provisioner.production`, account
+`fleet`, was used by the top-level QA commands in 0.32.0. Treat that entry as
+retired for host setup. On an existing 0.32.0 host, use the external QA
+commands below with the configured profile. `ttr upgrade` updates the CLI
+binary. Version 0.33.0 uses this profile for top-level issue and session.
+Each destination still needs its own provisioner profile. Top-level list,
+cleanup and durable issuance receipts require a release containing those
+commands.
+
+### External CLI workaround
+
+Run these commands on any admitted host with the production QA profile and
+a CLI that supports `external upskii qa`. Use a fresh run label for each
+isolated group. The commands write owner-only credential files and print their
+paths, user IDs, and expiries. Pass the returned `credentialsFile` when
+minting storage state for an existing account.
+
+```sh
+qa_dir="$(mktemp -d)"
+qa_run="ttr-$(node -p 'crypto.randomUUID().replaceAll("-", "").slice(0, 24)')"
+ttr external upskii qa users create --env prod --run "$qa_run" --role teacher \
+  --ttl 2h --out-dir "$qa_dir" --yes --json
+ttr external upskii qa users create --env prod --run "$qa_run" --role student \
+  --ttl 2h --out-dir "$qa_dir" --yes --json
+
+ttr external upskii qa session "$UPSKII_QA_USER_ID" --env prod \
+  --credentials "$UPSKII_QA_CREDENTIALS_FILE" --format storage-state \
+  --out "$qa_dir/storage-state.json" --yes --json
+```
 
 Use the run directory from [QA accounts](/build/development-tools/qa-accounts#upskii-private-class-qa)
 for list and revoke. `list --out-dir` shows only your own runs; use `--all`

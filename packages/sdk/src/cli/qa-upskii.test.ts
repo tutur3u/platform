@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, open, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ const now = Date.parse('2026-11-28T09:00:00Z');
 const password = 'disposable-password';
 const token = 'fixture-session-token';
 const bearer = 'fixture-provisioner-bearer';
+const receiptId = 'b6220633-f736-43eb-b0e8-6b3445e5ccca';
 
 // The operator salt lives in the QA home; keep it out of the real one.
 let qaHomeDir = '';
@@ -51,6 +52,7 @@ it.each([false, true])(
           };
           return Response.json(
             {
+              receiptId,
               userId: requestId,
               createdByRequestId: requestId,
               isTest: true,
@@ -112,6 +114,20 @@ it.each([false, true])(
         expect(write).not.toHaveBeenCalled();
       } else {
         await operation;
+        const receipt = JSON.parse(write.mock.calls[0]?.[0] ?? '');
+        expect(receipt).toMatchObject({
+          receiptId,
+          userId: identity.id,
+          path: out,
+        });
+        expect((await stat(receipt.receiptPath)).mode & 0o777).toBe(0o600);
+        expect(
+          JSON.parse(await readFile(receipt.receiptPath, 'utf8'))
+        ).toMatchObject({
+          receiptId,
+          userId: identity.id,
+          phase: 'complete',
+        });
         const handle = await open(out, 'r');
         try {
           expect((await handle.stat()).mode & 0o777).toBe(0o600);
@@ -134,6 +150,30 @@ it.each([false, true])(
   }
 );
 
+it('resolves the scope-bound production QA credential before issuing', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) => {
+    expect(new Headers(options?.headers).get('authorization')).toBe(
+      'Bearer ' + bearer
+    );
+    return Response.json({ receiptId }, { status: 403 });
+  });
+  vi.stubEnv('TTR_UPSKII_QA_TOKEN_PROD', bearer);
+  vi.stubEnv('UPSKII_QA_PROVISIONER_TOKEN', 'fixture-unscoped-credential');
+  vi.stubGlobal('fetch', fetch);
+  try {
+    await expect(
+      runUpskiiQaCommand({
+        flags: { product: 'upskii', role: 'teacher' },
+        positionals: ['account', 'issue'],
+      })
+    ).rejects.toThrow(/HTTP 403/u);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('refuses a non-disposable role before reading the Keychain', async () => {
   const readBearer = vi.fn();
   await expect(
@@ -148,21 +188,93 @@ it('refuses a non-disposable role before reading the Keychain', async () => {
   expect(readBearer).not.toHaveBeenCalled();
 });
 
-it('does not retry or print a provisioner denial body', async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValue(Response.json({ error: bearer }, { status: 403 }));
+it('keeps an owner-only pending receipt before sending and records a denial without leaking its body', async () => {
+  const existing = await readdir(join(qaHomeDir, 'qa'));
+  let savedReceipt = '';
+  let requestId = '';
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) => {
+    requestId = JSON.parse(String(options?.body)).requestId;
+    const dirs = await readdir(join(qaHomeDir, 'qa'));
+    const added = dirs.filter((dir) => !existing.includes(dir));
+    expect(added).toHaveLength(1);
+    savedReceipt = join(qaHomeDir, 'qa', added[0] ?? '', 'receipt.json');
+    expect((await stat(savedReceipt)).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(savedReceipt, 'utf8'))).toMatchObject({
+      requestId,
+      userId: requestId,
+      phase: 'pending',
+    });
+    return Response.json({ receiptId, error: bearer }, { status: 403 });
+  });
+  const write = vi.fn();
   await expect(
     runUpskiiQaCommand(
       {
         flags: { product: 'upskii', role: 'student' },
         positionals: ['account', 'issue'],
       },
-      { fetch, write: vi.fn(), now: () => now, readBearer: async () => bearer }
+      { fetch, write, now: () => now, readBearer: async () => bearer }
     )
-  ).rejects.toThrow(/Reconcile request/u);
+  ).rejects.toThrow(
+    new RegExp('HTTP 403.*' + receiptId + '.*Reconcile request', 'u')
+  );
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(write).not.toHaveBeenCalled();
+  const text = await readFile(savedReceipt, 'utf8');
+  expect(text).not.toContain(bearer);
+  expect(JSON.parse(text)).toMatchObject({
+    requestId,
+    receiptId,
+    httpStatus: 403,
+  });
 });
+
+it.each(['teacher', 'student'] as const)(
+  'issues a %s account with a private credential and a redacted receipt',
+  async (role) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_url, options) => {
+      const { requestId, runLabel } = JSON.parse(String(options?.body));
+      return Response.json(
+        {
+          receiptId,
+          createdByRequestId: requestId,
+          userId: requestId,
+          isTest: true,
+          outcome: 'created',
+          user: {
+            userId: requestId,
+            email: 'qa-fleet+' + runLabel + '-' + role + '@tuturuuu.com',
+            runLabel,
+            role,
+            expiresAt: new Date(now + 3_600_000).toISOString(),
+            password,
+          },
+        },
+        { status: 201 }
+      );
+    });
+    const write = vi.fn();
+    await runUpskiiQaCommand(
+      {
+        flags: { product: 'upskii', role },
+        positionals: ['account', 'issue'],
+      },
+      { fetch, write, now: () => now, readBearer: async () => bearer }
+    );
+    const output = write.mock.calls[0]?.[0] ?? '';
+    expect(output).not.toContain(password);
+    const result = JSON.parse(output);
+    expect(result).toMatchObject({ role, receiptId });
+    expect((await stat(result.path)).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(result.path, 'utf8'))).toMatchObject({
+      env: 'prod',
+      password,
+      role,
+      userId: result.userId,
+    });
+    expect(await readFile(result.receiptPath, 'utf8')).not.toContain(password);
+  }
+);
 
 it.each(['59s', '7201s'])(
   'rejects an out-of-bounds TTL %s before reading credentials',

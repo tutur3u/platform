@@ -453,10 +453,11 @@ export async function upskiiFetchJson<T>(
 
   if (!expect.includes(response.status)) {
     const mapped = mapHttpStatusToError(response.status);
+    const receipt = z.object({ receiptId: z.uuid() }).safeParse(parsed);
     const requestId =
       response.headers.get('x-qa-request-id') ??
       response.headers.get('x-request-id') ??
-      undefined;
+      receipt.data?.receiptId;
     const safeDetail = extractSafeErrorDetail(parsed);
     if (requestId) assertSafeResponseText(requestId, secrets);
     if (safeDetail) assertSafeResponseText(safeDetail, secrets);

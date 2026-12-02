@@ -508,6 +508,21 @@ describe('upskii qa command', () => {
     );
   });
 
+  it.each(['local', 'sandbox'] as const)(
+    'refuses provisioning in %s before loading the bearer',
+    async (env) => {
+      const fetch = vi.fn();
+      const resolveQaToken = vi.fn();
+      await expectCliError(
+        runQa(['users', 'list'], { env, fetch, resolveQaToken }),
+        'UPSKII_QA_ENV_UNSUPPORTED',
+        CLI_EXIT.policy
+      );
+      expect(resolveQaToken).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
+
   it('supports sweep dry-run, apply confirmation guard, pagination, and leak refusal', async () => {
     const purgedIds: string[] = [];
     const fetchMock = vi.fn(

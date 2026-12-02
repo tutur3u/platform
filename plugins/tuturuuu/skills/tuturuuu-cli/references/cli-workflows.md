@@ -84,6 +84,15 @@ Help commands should not require login, should not read or write the CLI config,
 and should not check the npm registry for updates. This keeps `--help` safe in
 first-run, CI, and headless environments.
 
+## Upskii QA
+
+Use the default production QA profile for top-level Upskii commands. The
+[fleet procedure](../../../../../apps/docs/reference/packages/cli-fleet.mdx#upskii-qa-operator-procedure)
+covers macOS and Linux profile setup, the external CLI workaround and the
+legacy Keychain entry. Use the
+[QA accounts runbook](../../../../../apps/docs/build/development-tools/qa-accounts.mdx#upskii-disposable-fixtures)
+to reconcile a receipt by exact run and UUID before creating a replacement.
+
 ## Common Commands
 
 In a source preview, `bun packages/sdk/src/cli/index.ts backlog search help --lang en|vi --json` and

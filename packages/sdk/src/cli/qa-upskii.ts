@@ -11,11 +11,13 @@ import {
 import { parseQaTtlSeconds } from './upskii/qa-bundle';
 import { readUpskiiQaBearer } from './upskii/qa-credential';
 import { createUpskiiQaClient } from './upskii/qa-client';
+import { runUpskiiQaLifecycle } from './upskii/qa-lifecycle';
 import { runDemoCommand, upskiiDemoHelp } from './upskii/qa-demo';
 import {
   browserState,
   issuedIdentity,
   provisioner,
+  provisionerReceipt,
   request,
   requireQaBearer,
   type UpskiiQaDeps,
@@ -27,9 +29,7 @@ export async function runUpskiiQaCommand(
   { flags, positionals }: ParsedArgs,
   deps: UpskiiQaDeps = {
     fetch,
-    readBearer: async () =>
-      process.env.UPSKII_QA_PROVISIONER_TOKEN?.trim() ||
-      (await readUpskiiQaBearer({ env: 'prod' })),
+    readBearer: () => readUpskiiQaBearer({ env: 'prod' }),
     write: (line) => process.stdout.write(line),
     now: Date.now,
   }
@@ -37,6 +37,14 @@ export async function runUpskiiQaCommand(
   if (positionals[0] === 'upskii') {
     if (positionals.length > 2) throw new Error(upskiiDemoHelp);
     return runDemoCommand(positionals[1], flags, deps);
+  }
+  if (positionals[0] === 'users') {
+    throw new Error(
+      'Use ttr external upskii qa users --help for Upskii identity operations.'
+    );
+  }
+  if (positionals[0] === 'list' || positionals[0] === 'cleanup') {
+    return runUpskiiQaLifecycle({ flags, positionals }, deps);
   }
   if (positionals[0] === 'seed-class') {
     const parsed = z.uuid().safeParse(positionals[1]);
@@ -92,7 +100,7 @@ export async function runUpskiiQaCommand(
   const session = positionals.length === 1 && positionals[0] === 'session';
   if (!issue && !session)
     throw new Error(
-      'Upskii QA supports account issue, session, and seed-class.'
+      'Upskii QA supports account issue, session, list, cleanup, and seed-class.'
     );
   const allowed = ['product', 'role', 'ttl', 'workspace', 'json'];
   if (session) allowed.push('out');
@@ -117,7 +125,30 @@ export async function runUpskiiQaCommand(
   const requestId = randomUUID();
   const runLabel = 'ttr-' + requestId.replaceAll('-', '').slice(0, 24);
   const sentAt = deps.now();
-  let userId = requestId;
+  const home = qaHome();
+  await ensurePrivateDirectory(home);
+  const dir = await mkdtemp(join(home, 'upskii-'));
+  const receiptPath = join(dir, 'receipt.json');
+  const operation = {
+    product: 'upskii',
+    requestId,
+    userId: requestId,
+    runLabel,
+    role,
+    ttlSeconds,
+    requestedAt: new Date(sentAt).toISOString(),
+  };
+  const saveReceipt = (details: object) =>
+    writePrivateFile(
+      receiptPath,
+      JSON.stringify({ ...operation, ...details }) + '\n'
+    );
+  await saveReceipt({ phase: 'pending' });
+
+  let httpStatus: number | undefined;
+  let receiptId: string | undefined;
+  let phase = 'provisioning';
+  let identity: { email: string; expiresAt: string } | undefined;
   try {
     const response = await request(deps.fetch, provisioner, {
       method: 'POST',
@@ -127,11 +158,13 @@ export async function runUpskiiQaCommand(
       },
       body: JSON.stringify({ requestId, runLabel, role, ttlSeconds }),
     });
-    if (response.status !== 201) {
-      await response.body?.cancel();
+    httpStatus = response.status;
+    const body: unknown = await response.json().catch(() => null);
+    receiptId = provisionerReceipt.safeParse(body).data?.receiptId;
+    if (httpStatus !== 201) {
       throw new Error('Upskii QA provisioner refused the request.');
     }
-    const parsed = issuedIdentity.safeParse(await response.json());
+    const parsed = issuedIdentity.safeParse(body);
     if (!parsed.success)
       throw new Error('Invalid Upskii QA provisioner receipt.');
     const { user } = parsed.data;
@@ -148,36 +181,52 @@ export async function runUpskiiQaCommand(
     )
       throw new Error('Upskii QA provisioner receipt scope mismatch.');
 
-    userId = user.userId;
+    phase = session ? 'session' : 'credentials';
+    identity = { email: user.email, expiresAt: user.expiresAt };
     const summary = {
-      product: 'upskii',
-      requestId,
-      userId,
-      email: user.email,
-      role,
-      expiresAt: user.expiresAt,
+      ...operation,
+      httpStatus,
+      receiptId,
+      ...identity,
     };
-    let path: string;
-    if (session && output) {
-      const state = await browserState(deps, user);
-      path = await writePrivateFile(output, JSON.stringify(state) + '\n');
-    } else {
-      const home = qaHome();
-      await ensurePrivateDirectory(home);
-      const dir = await mkdtemp(join(home, 'upskii-'));
-      path = await writePrivateFile(
-        join(dir, 'credentials.json'),
-        JSON.stringify({ ...summary, password: user.password }) + '\n'
-      );
-    }
-    deps.write(JSON.stringify({ ...summary, path }) + '\n');
+    await saveReceipt({ ...summary, phase });
+    const path =
+      session && output
+        ? await writePrivateFile(
+            output,
+            JSON.stringify(await browserState(deps, user)) + '\n'
+          )
+        : await writePrivateFile(
+            join(dir, 'credentials.json'),
+            JSON.stringify({
+              ...summary,
+              env: 'prod',
+              password: user.password,
+            }) + '\n'
+          );
+    await saveReceipt({ ...summary, phase: 'complete', path });
+    deps.write(JSON.stringify({ ...summary, path, receiptPath }) + '\n');
   } catch {
+    // The pending receipt still identifies the request if the disk write fails.
+    await saveReceipt({ ...identity, phase, httpStatus, receiptId }).catch(
+      () => undefined
+    );
+    const status = httpStatus === undefined ? '' : ' (HTTP ' + httpStatus + ')';
+    const serverReceipt = receiptId ? ' Server receipt ' + receiptId + '.' : '';
     throw new Error(
-      'Upskii QA request did not complete. Reconcile request ' +
+      'Upskii QA ' +
+        phase +
+        ' did not complete' +
+        status +
+        '.' +
+        serverReceipt +
+        ' Reconcile request ' +
         requestId +
-        ' and QA user ' +
-        userId +
-        ' before retrying.'
+        ' for run ' +
+        runLabel +
+        ' before retrying. Local receipt ' +
+        receiptPath +
+        '.'
     );
   }
 }

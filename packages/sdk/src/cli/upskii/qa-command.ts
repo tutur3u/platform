@@ -486,6 +486,14 @@ export async function runUpskiiQaCommand(
     );
   }
 
+  if (options.env !== 'prod' && options.env !== 'staging') {
+    fail(
+      'UPSKII_QA_ENV_UNSUPPORTED',
+      'Upskii QA provisioning supports --env staging and --env prod. Use Upskii’s isolated QA fixtures for local testing.',
+      CLI_EXIT.policy
+    );
+  }
+
   const origins = resolveUpskiiOrigins(options.env);
   const activeSecrets: string[] = [];
   let cachedClient: ReturnType<typeof createUpskiiQaClient> | undefined;
