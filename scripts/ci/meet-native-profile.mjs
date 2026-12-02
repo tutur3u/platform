@@ -138,7 +138,10 @@ export function appBindings(secret, abuseGuard) {
   return {
     ...fixtureBindings(secret),
     [ABUSE_GUARD_BINDING]: admitAbuseGuardStub(abuseGuard),
-    AI_BYOK_ENABLED: brokerEnabled ? 'true' : 'false',
+    AI_BYOK_ENABLED: {
+      type: 'plain_text',
+      value: brokerEnabled ? 'true' : 'false',
+    },
     ...(brokerEnabled
       ? {
           [brokerBinding]: {

@@ -94,7 +94,14 @@ test('app bindings are the fixture values and the local stubs', () => {
     ...Object.keys(fixtureBindings(value)).sort(),
   ]);
   assert.equal(bindings.ABUSE_GUARD, binding);
-  assert.equal(bindings.AI_BYOK_ENABLED, brokerEnabled ? 'true' : 'false');
+  assert.deepEqual(bindings.AI_BYOK_ENABLED, {
+    type: 'plain_text',
+    value: brokerEnabled ? 'true' : 'false',
+  });
+  // The local Worker runtime reads every binding's type before it starts.
+  for (const [name, entry] of Object.entries(bindings)) {
+    assert.equal(typeof entry?.type, 'string', `${name} binding type`);
+  }
   assert.throws(() =>
     appBindings(value, { type: 'service', ...REAL_ABUSE_GUARD })
   );

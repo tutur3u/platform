@@ -66,7 +66,7 @@ test('the opt-in Meet binding and verifier agree on the broker entrypoint', () =
     const reply = await bindings.AI_PROVIDER_BROKER.fetcher();
     console.log(JSON.stringify({
       config: config.cloudflare,
-      fixtureFlag: bindings.AI_BYOK_ENABLED,
+      fixtureFlag: bindings.AI_BYOK_ENABLED.value,
       brokerStatus: reply.status
     }));`;
   const { config, fixtureFlag, brokerStatus } = JSON.parse(
