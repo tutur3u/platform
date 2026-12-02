@@ -1,13 +1,8 @@
 import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
-import {
-  beginLiveBilling,
-  settleLiveBilling,
-  type LiveBillingState,
-} from '../live/billing';
+import { beginLiveBilling, settleLiveBilling } from '../live/billing';
 import { liveWorkspaceRefusal } from '../live/private-grant';
-import type { LiveEnvironment } from '../live/storage';
 import { accumulateLiveUsage } from '../live/usage';
 import {
   mintLiveWorkspaceToken,
@@ -17,7 +12,6 @@ import {
   roomVoiceTicket,
   voiceAdapter,
   voiceRoomSync,
-  type AdapterCleanup,
   type RoomVoiceTicket,
   type VoiceSource,
 } from './contracts';
@@ -30,42 +24,25 @@ import {
   roomVoiceRequest,
 } from './room';
 import { sfuPcmPayload, toGeminiPcm } from './sfu-pcm';
+import {
+  STORAGE,
+  CHECK_MS,
+  LEASE_MS,
+  IDLE_MS,
+  MAX_ADAPTERS,
+  MAX_ADAPTER_CLAIMS,
+  MAX_DAILY_STARTS,
+  DAY_MS,
+  STARTS_KEY,
+  MAX_CLEANUP_ATTEMPTS,
+  SESSION_MAX_MS,
+  MAX_ACCOUNT_CHECKS,
+  sourceKey,
+  type MediaSocket,
+  type VoiceEnvironment,
+  type VoiceState,
+} from './session-types';
 import { containsSpeech, RoomVoiceTurn } from './turn';
-
-const STORAGE = 'voice';
-const CHECK_MS = 2_500;
-const LEASE_MS = 5_000;
-const IDLE_MS = 45_000;
-const MAX_ADAPTERS = 5;
-const MAX_DAILY_STARTS = 4;
-const DAY_MS = 86_400_000;
-const STARTS_KEY = 'starts';
-const MAX_CLEANUP_ATTEMPTS = 3;
-const SESSION_MAX_MS = 5 * 60_000;
-const MAX_ACCOUNT_CHECKS = Math.ceil(SESSION_MAX_MS / CHECK_MS) + 1;
-
-type VoiceEnvironment = LiveEnvironment & { MEET_ROOM_VOICE_ENABLED?: string };
-type VoiceState = {
-  ticket: RoomVoiceTicket;
-  stopped: boolean;
-  mediaClaims: number;
-  adapters: AdapterCleanup[];
-  billing?: LiveBillingState;
-  roomReleased: boolean;
-  cleanupAttempts: number;
-};
-type MediaSocket = {
-  source: VoiceSource | null;
-  nonce: string;
-  socket?: WebSocket;
-  receivedBytes: number;
-  connectedAt?: number;
-  adapter?: AdapterCleanup;
-  dropped?: true;
-};
-
-const sourceKey = (source: VoiceSource) =>
-  `${source.sessionId}/${source.trackName}`;
 
 export class MeetRoomVoiceDurableObject {
   private saved?: VoiceState;
@@ -78,6 +55,7 @@ export class MeetRoomVoiceDurableObject {
   private activityGeneration = 0;
   private lastSoundAt = 0;
   private muted = true;
+  private paused = false;
   private mode: 'addressed' | 'proactive' = 'addressed';
   private media: MediaSocket[] = [];
   private reportedSlots?: string;
@@ -282,8 +260,15 @@ export class MeetRoomVoiceDurableObject {
     this.state.waitUntil(this.serialize(() => this.stop()));
   }
 
+  private adapterCapacityReached(saved: VoiceState) {
+    return (
+      this.media.filter((slot) => !slot.dropped).length >= MAX_ADAPTERS ||
+      saved.mediaClaims >= MAX_ADAPTER_CLAIMS
+    );
+  }
+
   private async addAdapter(saved: VoiceState, source: VoiceSource | null) {
-    if (!this.running || saved.mediaClaims >= MAX_ADAPTERS)
+    if (!this.running || this.adapterCapacityReached(saved))
       throw new Error('Room audio adapter limit');
     const slot: MediaSocket = {
       nonce: crypto.randomUUID(),
@@ -356,7 +341,7 @@ export class MeetRoomVoiceDurableObject {
         ? [{ sessionId: source.sessionId, trackName: source.trackName }]
         : []
     );
-    const atCapacity = saved.mediaClaims >= MAX_ADAPTERS;
+    const atCapacity = this.adapterCapacityReached(saved);
     const update = { slots, atCapacity };
     const key = JSON.stringify(update);
     if (key === this.reportedSlots || (!this.reportedSlots && !slots.length))
@@ -397,8 +382,12 @@ export class MeetRoomVoiceDurableObject {
       ephemeral,
       language: ticket.language,
       signal: controller.signal,
-      close: () => this.abort('provider_closed'),
+      // A provider closed by a pause is not a failure of the voice session.
+      close: () => {
+        if (this.providerAbort === controller) this.abort('provider_closed');
+      },
       message: (message) => {
+        if (this.providerAbort !== controller) return;
         if (saved.billing && message.usageMetadata) {
           const usage = accumulateLiveUsage(
             saved.billing.usage,
@@ -466,6 +455,38 @@ export class MeetRoomVoiceDurableObject {
     this.lastSoundAt = Date.now();
   }
 
+  /**
+   * A paused Mira holds no provider session, microphone capture or credit
+   * reservation. Mira's own playback publication stays so resume reuses it;
+   * participant consent lives in the room and is not touched.
+   */
+  private async pauseMedia(saved: VoiceState) {
+    this.leaseUntil = 0;
+    if (this.turn) {
+      this.activityGeneration += 1;
+      this.providerAbort = undefined;
+      this.turn.close();
+      this.turn = undefined;
+    }
+    for (const slot of this.media) {
+      if (!slot.source || slot.dropped) continue;
+      slot.dropped = true;
+      slot.socket?.close(1000, 'Room voice paused');
+    }
+    await this.closeDroppedSources();
+    if (saved.billing) {
+      this.unsettledUsage = false;
+      const settled = await settleLiveBilling(
+        this.env,
+        roomVoiceBillingClaims(saved.ticket),
+        saved.billing,
+        true
+      );
+      saved.billing = settled.closed ? undefined : settled;
+      await this.persist();
+    }
+  }
+
   private async check() {
     const generation = this.leaseGeneration;
     const saved = this.saved;
@@ -477,7 +498,7 @@ export class MeetRoomVoiceDurableObject {
       saved.stopped ||
       !this.operatorAllows(ticket) ||
       now >= ticket.expiresAt ||
-      now - this.lastSoundAt >= IDLE_MS
+      (!this.paused && now - this.lastSoundAt >= IDLE_MS)
     )
       return this.stop();
     await this.state.storage.setAlarm(
@@ -519,6 +540,20 @@ export class MeetRoomVoiceDurableObject {
         voice.expiresAt !== ticket.expiresAt
       )
         return this.stop();
+      this.mode = voice.mode;
+      this.muted = voice.muted;
+      if (voice.muted) {
+        this.paused = true;
+        await this.pauseMedia(saved);
+        if (!this.running || generation !== this.leaseGeneration) return;
+        await this.reportSourceSlots(saved);
+        return;
+      }
+      if (this.paused) {
+        // Resume starts a fresh idle window instead of ending at once.
+        this.paused = false;
+        this.lastSoundAt = Date.now();
+      }
       const requiresConfirmation =
         this.env.MEET_UX_V2 === 'true' && roomSources.length > 0;
       const confirmationDeadline = requiresConfirmation
@@ -528,8 +563,6 @@ export class MeetRoomVoiceDurableObject {
         return this.stop();
       const sources = await confirmedRoomVoiceSources(this.env, roomSources);
       if (!this.running || generation !== this.leaseGeneration) return;
-      this.mode = voice.mode;
-      this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));
       for (const slot of this.media) {
         if (
@@ -541,12 +574,6 @@ export class MeetRoomVoiceDurableObject {
       }
       await this.closeDroppedSources();
       if (!this.running || generation !== this.leaseGeneration) return;
-      if (voice.muted) {
-        this.leaseUntil = 0;
-        this.turn?.pause();
-        await this.reportSourceSlots(saved);
-        return;
-      }
       const eligible = sources.filter(
         (source) => !this.droppedSources.has(sourceKey(source))
       );
@@ -562,7 +589,8 @@ export class MeetRoomVoiceDurableObject {
         }
         if (!this.running) return this.stop();
         if (generation !== this.leaseGeneration) return;
-        await this.addAdapter(saved, null);
+        if (!this.media.some((slot) => !slot.source && !slot.dropped))
+          await this.addAdapter(saved, null);
         for (const source of eligible) {
           if (!this.running || generation !== this.leaseGeneration) break;
           await this.addAdapter(saved, source);
@@ -578,7 +606,7 @@ export class MeetRoomVoiceDurableObject {
           if (
             !this.running ||
             generation !== this.leaseGeneration ||
-            saved.mediaClaims >= MAX_ADAPTERS
+            this.adapterCapacityReached(saved)
           )
             break;
           if (!connected.has(sourceKey(source)))
