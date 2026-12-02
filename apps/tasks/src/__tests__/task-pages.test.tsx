@@ -234,19 +234,19 @@ describe('tasks app task pages', () => {
     );
   });
 
-  it('opens a new active board when archived boards reserve the default name', async () => {
+  it('opens a new active board when a later archive page contains the default name', async () => {
     mocks.getTranslations.mockResolvedValue((key: string) =>
       key === 'ws-tasks.default_board_name' ? 'Tasks' : key
     );
     mocks.listWorkspaceTaskBoards.mockImplementation(
-      async (_wsId: string, options: { status: string }) =>
+      async (_wsId: string, options: { status: string; page?: number }) =>
         options.status === 'archived'
           ? {
-              boards: [
-                { id: 'archived-default', name: ' tasks ' },
-                { id: 'archived-2', name: 'Tasks (2)' },
-              ],
-              count: 2,
+              boards:
+                options.page === 1
+                  ? [{ id: 'archived-2', name: 'Tasks (2)' }]
+                  : [{ id: 'archived-default', name: ' tasks ' }],
+              count: 201,
             }
           : { boards: [], count: 0 }
     );

@@ -133,13 +133,23 @@ async function recoverArchivedNameConflict(
   );
   if (existingBoardId) return existingBoardId;
 
-  const { boards } = await listWorkspaceTaskBoards(
+  const archiveQuery = { status: 'archived' as const, q: name, pageSize: 200 };
+  const { boards, count } = await listWorkspaceTaskBoards(
     workspaceId,
-    { status: 'archived' },
+    { ...archiveQuery, page: 1 },
     internalApiOptions
   );
   const normalize = (value: string | null) => value?.trim().toLowerCase();
   const occupiedNames = new Set(boards.map((board) => normalize(board.name)));
+  const pages = Math.ceil(count / archiveQuery.pageSize);
+  for (let page = 2; page <= pages; page += 1) {
+    const result = await listWorkspaceTaskBoards(
+      workspaceId,
+      { ...archiveQuery, page },
+      internalApiOptions
+    );
+    for (const board of result.boards) occupiedNames.add(normalize(board.name));
+  }
   if (!occupiedNames.has(normalize(name))) return null;
 
   // Archived names still participate in the workspace's unique-name index.
