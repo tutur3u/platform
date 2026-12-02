@@ -47,6 +47,7 @@ export * from './room-presence-diff';
 export * from './room-viewer-identity';
 export {
   roomVoiceControl,
+  type RoomMiraVoiceEndReason,
   type RoomMiraVoicePhase,
   type RoomMiraVoiceView,
 } from './room-mira-voice';

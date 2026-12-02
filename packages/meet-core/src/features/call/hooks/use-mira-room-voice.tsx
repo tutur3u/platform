@@ -15,17 +15,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { miraSettingBlock } from '../../meet-ai-refusal/mira-blocked-notice';
 import { useRoomMiraConsent } from '../components/use-room-mira';
-import type { CallMiraVoice } from '../lib/call-state';
+import type { CallMiraVoice, CallState } from '../lib/call-state';
 
 export type MiraRoomVoicePhase =
   | 'listening'
   | 'hearing-you'
   | 'thinking'
   | 'speaking';
+
+export type MiraRoomVoiceEndNotice = NonNullable<CallState['miraVoiceEnd']>;
 
 export type MiraRoomVoiceSnapshot = CallMiraVoice & {
   phase?: MiraRoomVoicePhase;
@@ -240,14 +243,25 @@ export function MiraRoomVoiceProvider({
   meetingId,
   accountId,
   voice,
+  endNotice,
   children,
 }: {
   meetingId: string;
   accountId?: string;
   voice?: MiraRoomVoiceSnapshot | null;
+  endNotice?: MiraRoomVoiceEndNotice;
   children: ReactNode;
 }) {
+  const t = useTranslations('meet.call.miraVoice');
   const roomMira = useRoomMiraConsent(meetingId, Boolean(accountId));
+  // Tell everyone once per ending, not on every render of the call.
+  const notifiedAt = useRef(endNotice?.at);
+  useEffect(() => {
+    if (!endNotice || notifiedAt.current === endNotice.at) return;
+    notifiedAt.current = endNotice.at;
+    if (endNotice.reason === 'reopen-limit')
+      toast.info(t('ended_reopen_limit'));
+  }, [endNotice, t]);
   const controller = useMiraRoomVoice({
     meetingId,
     voice,

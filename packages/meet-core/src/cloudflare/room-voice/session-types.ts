@@ -1,4 +1,5 @@
 import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
+import type { RoomMiraVoiceEndReason } from '@tuturuuu/realtime/meet';
 import type { LiveBillingState } from '../live/billing';
 import type { LiveEnvironment } from '../live/storage';
 import type { AdapterCleanup, RoomVoiceTicket, VoiceSource } from './contracts';
@@ -29,6 +30,7 @@ export type VoiceState = {
   billing?: LiveBillingState;
   roomReleased: boolean;
   cleanupAttempts: number;
+  endReason?: RoomMiraVoiceEndReason;
 };
 export type MediaSocket = {
   source: VoiceSource | null;

@@ -247,3 +247,45 @@ describe('mid-call Mira voice controls', () => {
     });
   });
 });
+
+describe('Mira voice end reasons', () => {
+  const invite = (call: ReturnType<typeof room>) =>
+    call.run(host, { action: 'invite', sessionId, mode: 'addressed' });
+
+  it('tells every participant when the reopen limit ended Mira', () => {
+    const call = room();
+    invite(call);
+    const ended = call.run(worker, {
+      action: 'end',
+      sessionId,
+      reason: 'reopen-limit',
+    });
+    expect(ended.messages?.[0]).toEqual({
+      type: 'mira.voice',
+      voice: null,
+      endReason: 'reopen-limit',
+    });
+    expect(call.state.miraVoice).toBeUndefined();
+  });
+
+  it('ends without a reason when the session gives none', () => {
+    const call = room();
+    invite(call);
+    const ended = call.run(worker, { action: 'end', sessionId });
+    expect(ended.messages?.[0]).toEqual({ type: 'mira.voice', voice: null });
+    // A host removing Mira is not a limit and carries no reason either.
+    invite(call);
+    expect(
+      call.run(host, { action: 'remove', sessionId }).messages?.[0]
+    ).toEqual({ type: 'mira.voice', voice: null });
+  });
+
+  it('rejects an unknown end reason and keeps Mira in the room', () => {
+    const call = room();
+    invite(call);
+    expect(() =>
+      call.run(worker, { action: 'end', sessionId, reason: 'host-left' })
+    ).toThrow('Expected a voice command');
+    expect(call.state.miraVoice?.id).toBe(sessionId);
+  });
+});

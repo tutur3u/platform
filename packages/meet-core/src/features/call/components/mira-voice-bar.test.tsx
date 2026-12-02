@@ -23,7 +23,8 @@ vi.mock('@tuturuuu/internal-api', () => ({
   controlMeetRoomVoice: api.control,
   readRoomMiraConsent: api.consent,
 }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
+vi.mock('@tuturuuu/ui/sonner', () => ({ toast }));
 
 const copy = en.meet.call.miraVoice;
 const voice = {
@@ -202,4 +203,31 @@ it('keeps the People-panel invite button whole however narrow the panel is', asy
   expect(invite.parentElement).toBe(card);
   expect(classes(invite)).toContain('shrink-0');
   expect(classes(card.firstElementChild)).toContain('shrink-0');
+});
+
+it('tells the room once when the reopen limit ends Mira', async () => {
+  api.consent.mockResolvedValue({ available: true });
+  api.get.mockResolvedValue({ voice: null, consented: true, canManage: true });
+  const client = new QueryClient();
+  const frame = (endNotice?: { reason: 'reopen-limit'; at: number }) => (
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={en}>
+        <MiraRoomVoiceProvider
+          meetingId="room"
+          accountId="host"
+          voice={null}
+          endNotice={endNotice}
+        >
+          <span>call</span>
+        </MiraRoomVoiceProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  // A notice that predates this mount is old news, not a new ending.
+  const view = render(frame({ reason: 'reopen-limit', at: 1 }));
+  expect(toast.info).not.toHaveBeenCalled();
+  view.rerender(frame({ reason: 'reopen-limit', at: 2 }));
+  expect(toast.info).toHaveBeenCalledExactlyOnceWith(copy.ended_reopen_limit);
+  view.rerender(frame({ reason: 'reopen-limit', at: 2 }));
+  expect(toast.info).toHaveBeenCalledOnce();
 });

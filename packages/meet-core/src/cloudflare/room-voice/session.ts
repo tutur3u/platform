@@ -4,10 +4,6 @@ import { beginLiveBilling, settleLiveBilling } from '../live/billing';
 import { liveWorkspaceRefusal } from '../live/private-grant';
 import { accumulateLiveUsage } from '../live/usage';
 import {
-  mintLiveWorkspaceToken,
-  resolveLivePlatformAuth,
-} from '../live/workspace-key';
-import {
   roomVoiceTicket,
   voiceAdapter,
   voiceRoomSync,
@@ -20,9 +16,11 @@ import { requireRoomVoicePayer } from './payer';
 import {
   roomVoiceAdapterRequest,
   roomVoiceBillingClaims,
+  roomVoiceProviderAuth,
   roomVoiceRequest,
   settleRoomVoiceBilling,
 } from './room';
+import { ReplyUsageTail } from './reply-usage-tail';
 import { sfuPcmPayload, toGeminiPcm } from './sfu-pcm';
 import { claimRoomVoiceStart } from './session-starts';
 import {
@@ -62,6 +60,8 @@ export class MeetRoomVoiceDurableObject {
   private readonly droppedSources = new Set<string>();
   private turn?: RoomVoiceTurn;
   private providerAbort?: AbortController;
+  private readonly replyTail = new ReplyUsageTail();
+  private draining?: AbortController;
   private queue: Promise<unknown> = Promise.resolve();
   private statusQueue: Promise<unknown> = Promise.resolve();
 
@@ -254,8 +254,12 @@ export class MeetRoomVoiceDurableObject {
   }
 
   private async addAdapter(saved: VoiceState, source: VoiceSource | null) {
-    if (!this.running || this.adapterCapacityReached(saved))
+    if (!this.running || this.adapterCapacityReached(saved)) {
+      // Repeated pause and resume spent every reopen; participants are told.
+      if (saved.mediaClaims >= MAX_ADAPTER_CLAIMS)
+        saved.endReason = 'reopen-limit';
       throw new Error('Room audio adapter limit');
+    }
     const slot: MediaSocket = {
       nonce: crypto.randomUUID(),
       source,
@@ -336,31 +340,13 @@ export class MeetRoomVoiceDurableObject {
     this.reportedSlots = key;
   }
 
-  private async roomVoiceProviderAuth(ticket: RoomVoiceTicket) {
-    if (ticket.payer.kind !== 'workspace_key') {
-      return resolveLivePlatformAuth(
-        this.env,
-        ticket.payer.workspaceId,
-        ticket.payer.actorId,
-        'meet_room_voice'
-      );
-    }
-    if (!ticket.keyRef) throw new Error('Room voice provider unavailable');
-    const apiKey = await mintLiveWorkspaceToken(this.env.AI_PROVIDER_BROKER, {
-      wsId: ticket.workspaceId,
-      actorId: ticket.ownerId,
-      keyRef: ticket.keyRef,
-      feature: 'meet_room_voice',
-    });
-    return { apiKey, ephemeral: true };
-  }
-
   private async connect(saved: VoiceState) {
     if (!this.running) throw new Error('Room voice ended');
     const { ticket } = saved;
     const controller = new AbortController();
     this.providerAbort = controller;
-    const { apiKey, ephemeral } = await this.roomVoiceProviderAuth(ticket);
+    this.replyTail.reset();
+    const { apiKey, ephemeral } = await roomVoiceProviderAuth(this.env, ticket);
     if (!apiKey || !this.running)
       throw new Error('Room voice provider unavailable');
     const provider = await connectRoomVoiceProvider({
@@ -370,7 +356,8 @@ export class MeetRoomVoiceDurableObject {
       signal: controller.signal,
       // A provider closed by a pause is not a failure of the voice session.
       close: () => {
-        if (this.providerAbort === controller) this.abort('provider_closed');
+        if (this.providerAbort === controller && this.draining !== controller)
+          this.abort('provider_closed');
       },
       message: (message) => {
         if (this.providerAbort !== controller) return;
@@ -384,6 +371,7 @@ export class MeetRoomVoiceDurableObject {
           saved.billing.incomplete = this.usageCoverageGap;
           this.unsettledUsage = true;
         }
+        this.replyTail.observe(message);
         if (message.goAway) return this.abort('provider_go_away');
         if (message.serverContent) this.lastSoundAt = Date.now();
         try {
@@ -448,20 +436,31 @@ export class MeetRoomVoiceDurableObject {
    */
   private async pauseMedia(saved: VoiceState) {
     this.leaseUntil = 0;
-    if (this.turn) {
-      this.activityGeneration += 1;
-      const provider = this.providerAbort;
-      // Detach first so the provider's close callback sees a pause, not a
-      // failure, then abort so its socket cannot outlive the pause.
-      this.providerAbort = undefined;
-      this.turn.close();
-      this.turn = undefined;
-      provider?.abort();
-    }
     for (const slot of this.media) {
       if (!slot.source || slot.dropped) continue;
       slot.dropped = true;
       slot.socket?.close(1000, 'Room voice paused');
+    }
+    if (this.turn) {
+      this.activityGeneration += 1;
+      const provider = this.providerAbort;
+      // Mira goes silent at once; an in-flight reply gets a moment to report
+      // its usage so its tokens are billed before the provider closes.
+      this.turn.pause();
+      this.draining = provider;
+      const reported = await this.replyTail.settle();
+      if (!reported && saved.billing) {
+        this.usageCoverageGap = true;
+        saved.billing.incomplete = true;
+      }
+      // Detach first so the provider's close callback sees a pause, not a
+      // failure, then abort so its socket cannot outlive the pause.
+      this.providerAbort = undefined;
+      this.draining = undefined;
+      this.turn?.close();
+      this.turn = undefined;
+      provider?.abort();
+      this.replyTail.reset();
     }
     await this.closeDroppedSources();
     if (saved.billing) {
@@ -639,7 +638,13 @@ export class MeetRoomVoiceDurableObject {
     const { ticket } = saved;
     if (!saved.roomReleased) {
       try {
-        await roomVoiceRequest(this.env, ticket, 'end');
+        const reason = saved.endReason;
+        // A room without end reasons rejects the field; Mira still leaves.
+        await (reason
+          ? roomVoiceRequest(this.env, ticket, 'end', { reason }).catch(() =>
+              roomVoiceRequest(this.env, ticket, 'end')
+            )
+          : roomVoiceRequest(this.env, ticket, 'end'));
         saved.roomReleased = true;
       } catch {}
     }

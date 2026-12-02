@@ -2,6 +2,10 @@ import type { LiveSessionClaims } from '../../features/live-assistant/contracts'
 import { settleLiveBilling, type LiveBillingState } from '../live/billing';
 import { liveRoomCommand } from '../live/room';
 import type { LiveEnvironment } from '../live/storage';
+import {
+  mintLiveWorkspaceToken,
+  resolveLivePlatformAuth,
+} from '../live/workspace-key';
 import type { RoomVoiceTicket } from './contracts';
 
 export function roomVoiceClaims(ticket: RoomVoiceTicket): LiveSessionClaims {
@@ -76,4 +80,30 @@ export async function settleRoomVoiceBilling(
   if (settled.closed) delete saved.billing;
   else saved.billing = settled;
   return settled;
+}
+
+/**
+ * The provider credential for a room voice session: the workspace's own key
+ * through the broker for a workspace-key payer, otherwise the platform key.
+ */
+export async function roomVoiceProviderAuth(
+  env: LiveEnvironment,
+  ticket: RoomVoiceTicket
+) {
+  if (ticket.payer.kind !== 'workspace_key') {
+    return resolveLivePlatformAuth(
+      env,
+      ticket.payer.workspaceId,
+      ticket.payer.actorId,
+      'meet_room_voice'
+    );
+  }
+  if (!ticket.keyRef) throw new Error('Room voice provider unavailable');
+  const apiKey = await mintLiveWorkspaceToken(env.AI_PROVIDER_BROKER, {
+    wsId: ticket.workspaceId,
+    actorId: ticket.ownerId,
+    keyRef: ticket.keyRef,
+    feature: 'meet_room_voice',
+  });
+  return { apiKey, ephemeral: true };
 }

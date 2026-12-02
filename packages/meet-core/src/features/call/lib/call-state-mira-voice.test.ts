@@ -84,4 +84,23 @@ describe('Mira room voice state', () => {
     });
     expect(state.miraVoice).toEqual(detailed);
   });
+
+  it('records why Mira ended only when the room gives a reason', () => {
+    let state = reduceCallState(INITIAL_CALL_STATE, {
+      type: 'mira.voice',
+      voice,
+    });
+    state = reduceCallState(state, { type: 'mira.voice', voice: null }, 1_000);
+    expect(state.miraVoiceEnd).toBeUndefined();
+    state = reduceCallState(
+      state,
+      { type: 'mira.voice', voice: null, endReason: 'reopen-limit' },
+      2_000
+    );
+    expect(state.miraVoice).toBeNull();
+    expect(state.miraVoiceEnd).toEqual({ reason: 'reopen-limit', at: 2_000 });
+    // A later invite keeps the last notice; only a new ending replaces it.
+    state = reduceCallState(state, { type: 'mira.voice', voice }, 3_000);
+    expect(state.miraVoiceEnd).toEqual({ reason: 'reopen-limit', at: 2_000 });
+  });
 });

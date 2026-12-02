@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { connectRoomVoiceProvider } from './provider';
 import type { RoomVoiceTicket } from './contracts';
+import { USAGE_TAIL_MS } from './reply-usage-tail';
 import { MeetRoomVoiceDurableObject } from './session';
 
 type ConnectInput = Parameters<typeof connectRoomVoiceProvider>[0];
@@ -136,6 +137,10 @@ function setup() {
     });
   const roomCalls = (action: string) =>
     operations.room.mock.calls.filter(([, , name]) => name === action).length;
+  const roomData = (action: string) =>
+    operations.room.mock.calls.flatMap(([, , name, data]) =>
+      name === action ? [data ?? {}] : []
+    );
   return {
     object,
     data,
@@ -145,6 +150,7 @@ function setup() {
     start,
     adapterCalls,
     roomCalls,
+    roomData,
   };
 }
 
@@ -256,5 +262,93 @@ it('bounds reopened microphone adapters across repeated pause and resume', async
   expect(voice.adapterCalls('ingest')).toHaveLength(1);
   expect(voice.adapterCalls('egress')).toHaveLength(15);
   expect(voice.roomCalls('end')).toBe(1);
+  // The room is told why, so participants see the limit instead of silence.
+  expect(voice.roomData('end')).toEqual([{ reason: 'reopen-limit' }]);
   expect(voice.data.has('voice')).toBe(false);
+});
+
+it('still ends Mira when the room rejects the end reason', async () => {
+  const voice = setup();
+  const room = operations.room.getMockImplementation();
+  operations.room.mockImplementation(async (env, ticket, action, data) => {
+    if (action === 'end' && data?.reason) throw new Error('live_room_400');
+    return room?.(env, ticket, action, data);
+  });
+  await voice.start();
+  await voice.object.alarm();
+  for (let cycle = 0; cycle < 40; cycle++) {
+    voice.room.muted = !voice.room.muted;
+    vi.advanceTimersByTime(2_500);
+    await voice.object.alarm();
+  }
+  expect(voice.roomData('end')).toEqual([{ reason: 'reopen-limit' }, {}]);
+  expect(voice.data.has('voice')).toBe(false);
+});
+
+const EMPTY_USAGE = {
+  inputAudioTokens: 0,
+  inputImageTokens: 0,
+  inputTextTokens: 0,
+  inputVideoTokens: 0,
+  outputAudioTokens: 0,
+  outputTextTokens: 0,
+  searchQueries: 0,
+  thinkingTokens: 0,
+};
+
+async function midReply() {
+  const voice = setup();
+  operations.begin.mockImplementation(async () => ({
+    id: crypto.randomUUID(),
+    sequence: 0,
+    usage: { ...EMPTY_USAGE },
+    costUsd: 0,
+    incomplete: false,
+  }));
+  await voice.start();
+  await voice.object.alarm();
+  const provider = voice.providers[0];
+  if (!provider) throw new Error('Voice provider did not connect');
+  provider.input.message({
+    serverContent: { modelTurn: { parts: [] } },
+  } as never);
+  voice.room.muted = true;
+  return { voice, provider, paused: voice.object.alarm() };
+}
+
+it('bills the usage an in-flight reply reports before the pause closes it', async () => {
+  const { provider, paused } = await midReply();
+  await vi.advanceTimersByTimeAsync(USAGE_TAIL_MS / 2);
+  // The provider stays open while the reply's usage is outstanding.
+  expect(provider.close).not.toHaveBeenCalled();
+  expect(operations.settle).not.toHaveBeenCalled();
+  provider.input.message({
+    serverContent: { turnComplete: true },
+    usageMetadata: {
+      responseTokenCount: 40,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }],
+    },
+  } as never);
+  await paused;
+  expect(provider.close).toHaveBeenCalledOnce();
+  expect(operations.settle).toHaveBeenCalledOnce();
+  const [, , billed, close] = operations.settle.mock.calls[0] ?? [];
+  expect(close).toBe(true);
+  expect(billed.usage.outputAudioTokens).toBe(40);
+  expect(billed.incomplete).toBe(false);
+});
+
+it('marks the bill incomplete when a paused reply never reports usage', async () => {
+  const { voice, provider, paused } = await midReply();
+  await vi.advanceTimersByTimeAsync(USAGE_TAIL_MS - 1);
+  expect(provider.close).not.toHaveBeenCalled();
+  // The provider closing while it drains is part of the pause, not a failure.
+  provider.input.close();
+  await vi.advanceTimersByTimeAsync(1);
+  await paused;
+  expect(provider.close).toHaveBeenCalledOnce();
+  const [, , billed] = operations.settle.mock.calls[0] ?? [];
+  expect(billed.usage.outputAudioTokens).toBe(0);
+  expect(billed.incomplete).toBe(true);
+  expect(voice.roomCalls('end')).toBe(0);
 });

@@ -12,6 +12,7 @@ import type {
   MeetRoomSettings,
   MeetSameRoomAudioGroup,
   MeetStreamEntitlement,
+  RoomMiraVoiceEndReason,
   RoomMiraVoicePhase,
   ClassTimer,
 } from '@tuturuuu/realtime/meet';
@@ -94,6 +95,8 @@ export interface CallState {
   miraVoice?: CallMiraVoice | null;
   /** The latest few captions of Mira's room voice, oldest first. */
   miraVoiceCaptions?: { sessionId: string; text: string; at: number }[];
+  /** Why Mira's room voice last ended, when participants should be told. */
+  miraVoiceEnd?: { reason: RoomMiraVoiceEndReason; at: number };
   title?: string;
   roomExpiresAt?: string;
   maxParticipants?: number;
@@ -377,6 +380,14 @@ export function reduceCallState(
         ...state,
         miraVoice: message.voice,
         ...(message.voice ? {} : { miraVoiceCaptions: [] }),
+        ...(message.endReason
+          ? {
+              miraVoiceEnd: {
+                reason: message.endReason,
+                at: receivedAt ?? Date.now(),
+              },
+            }
+          : {}),
       };
 
     case 'mira.voice.caption':

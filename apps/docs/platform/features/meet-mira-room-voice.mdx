@@ -33,15 +33,20 @@ controls, and the room refuses their commands.
   session, closes every participant microphone adapter (audio capture stops)
   and closes the credit reservation, so a paused Mira is neither listening
   nor billed. Mira's own playback publication stays so resume reuses it. A
-  reply in flight when the pause lands is cut and its late activity is
-  dropped. A paused session does not end for inactivity; it still ends at
-  the five-minute session limit.
+  reply in flight when the pause lands goes silent at once and its late
+  activity is dropped; the provider stays open for up to 1.5 seconds so the
+  reply's usage frame is billed before the reservation closes. If no usage
+  frame arrives in that window, the settlement is marked incomplete. A
+  paused session does not end for inactivity; it still ends at the
+  five-minute session limit.
 - **Resume.** Resume reconnects the provider and reopens the consenting
   microphones. Participants' microphone consent carries across the pause
   with no new prompt, unless it expired because Room Mira's acceptance or
   their choice changed. Reopened microphone adapters count toward a durable
   limit of 16 adapter claims per session, which bounds pause and resume
-  churn; reaching it ends the session.
+  churn. Reaching it ends the session with the `reopen-limit` reason, and
+  every participant sees a notice that Mira left and can be invited again.
+  A room that predates end reasons still ends Mira, without the notice.
 - **Remove.** Remove ends the session and frees the meeting's slot.
 - **Concurrent changes.** Pause and resume are absolute commands, not
   toggles, so two co-hosts pausing at once both leave Mira paused. A command
@@ -49,8 +54,9 @@ controls, and the room refuses their commands.
 
 Regression coverage: `packages/realtime/src/meet/room-mira-voice-pause.test.ts`,
 `packages/meet-core/src/cloudflare/room-voice/session-pause.test.ts`,
-`packages/meet-core/src/features/call/components/call-more-mira.test.tsx` and
-`mira-participant.test.tsx`.
+`packages/meet-core/src/features/call/components/call-more-mira.test.tsx`,
+`mira-participant.test.tsx`, `mira-voice-bar.test.tsx` and
+`packages/meet-core/src/features/call/lib/call-state-mira-voice.test.ts`.
 
 Everyone sees the room voice state. Each signed-in participant chooses
 whether their microphone can be used for that session. This choice is

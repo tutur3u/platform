@@ -5486,6 +5486,7 @@
       },
       "miraVoice": {
         "daily_limit": "This room has reached today’s Mira voice limit. Try again after midnight UTC.",
+        "ended_reopen_limit": "Mira left the call after being paused and resumed too many times. Invite her again to continue.",
         "failed": "Mira's voice could not be changed. Try again.",
         "hearing_on": "Hearing you",
         "invite": "Invite Mira",

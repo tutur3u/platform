@@ -58,8 +58,15 @@ export type RoomMiraVoiceView = Pick<
   slotRevision?: number;
 };
 
+/** Why the room voice session ended, when participants should be told. */
+export type RoomMiraVoiceEndReason = 'reopen-limit';
+
 export type RoomMiraVoiceMessage =
-  | { type: 'mira.voice'; voice: RoomMiraVoiceView | null }
+  | {
+      type: 'mira.voice';
+      voice: RoomMiraVoiceView | null;
+      endReason?: RoomMiraVoiceEndReason;
+    }
   | { type: 'mira.voice.caption'; sessionId: string; text: string };
 
 const controlSchemas = [
@@ -134,6 +141,7 @@ const voiceCommand = z.discriminatedUnion('action', [
     action: z.literal('end'),
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
+    reason: z.literal('reopen-limit').optional(),
   }),
 ]);
 
@@ -155,7 +163,10 @@ export function roomMiraVoiceView(
   };
 }
 
-export function closeRoomMiraVoice(state: RoomServiceState): RoomServiceResult {
+export function closeRoomMiraVoice(
+  state: RoomServiceState,
+  endReason?: RoomMiraVoiceEndReason
+): RoomServiceResult {
   const track = state.miraVoice?.publication;
   const tracks = { ...state.tracks };
   if (track) delete tracks[meetTrackKey(track)];
@@ -163,7 +174,7 @@ export function closeRoomMiraVoice(state: RoomServiceState): RoomServiceResult {
     state: { ...state, miraVoice: undefined, tracks },
     body: { voice: null },
     messages: [
-      { type: 'mira.voice', voice: null },
+      { type: 'mira.voice', voice: null, ...(endReason ? { endReason } : {}) },
       ...(track
         ? [
             {
@@ -248,7 +259,9 @@ export function applyRoomMiraVoice(
   if (command.action === 'end' && signedWorker) {
     if (!current || current.id !== command.sessionId)
       return { state, body: { voice: null } };
-    return service ? closeRoomMiraVoice(state) : fail(403, 'permission_denied');
+    return service
+      ? closeRoomMiraVoice(state, command.reason)
+      : fail(403, 'permission_denied');
   }
   if (!enabled || state.ended) return fail(403, 'operator_disabled');
   const present = Object.values(state.presence).some(

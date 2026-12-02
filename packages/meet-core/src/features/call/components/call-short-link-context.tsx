@@ -12,6 +12,7 @@ import { isMeetLinkExpired } from '@tuturuuu/utils/meet-short-link-policy';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import {
   MiraRoomVoiceProvider,
+  type MiraRoomVoiceEndNotice,
   type MiraRoomVoiceSnapshot,
 } from '../hooks/use-mira-room-voice';
 import { PeopleRailHeaderSlotProvider } from './people-rail-controls';
@@ -108,6 +109,7 @@ export function CallShareFrame({
   accountId,
   canReadWorkspace,
   miraVoice,
+  miraVoiceEnd,
   children,
 }: {
   wsId: string;
@@ -115,6 +117,7 @@ export function CallShareFrame({
   accountId: string;
   canReadWorkspace: boolean;
   miraVoice?: MiraRoomVoiceSnapshot | null;
+  miraVoiceEnd?: MiraRoomVoiceEndNotice;
   children: ReactNode;
 }) {
   const inner = (
@@ -130,6 +133,7 @@ export function CallShareFrame({
         meetingId={meetingId}
         accountId={accountId}
         voice={miraVoice}
+        endNotice={miraVoiceEnd}
       >
         {inner}
       </MiraRoomVoiceProvider>

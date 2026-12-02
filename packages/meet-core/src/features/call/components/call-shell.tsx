@@ -419,7 +419,11 @@ function CallShellContent({
   const shareFrame = { wsId, meetingId, accountId, canReadWorkspace };
   const hasMira = Boolean(state.liveAssistant || state.miraVoice);
   return (
-    <CallShareFrame {...shareFrame} miraVoice={state.miraVoice ?? null}>
+    <CallShareFrame
+      {...shareFrame}
+      miraVoice={state.miraVoice ?? null}
+      miraVoiceEnd={state.miraVoiceEnd}
+    >
       {state.eventRejoinRequired && <EventGuestRejoinNotice />}
       <CallHeader
         meetingId={meetingId}

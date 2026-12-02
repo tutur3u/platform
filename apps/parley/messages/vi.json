@@ -5938,6 +5938,7 @@
       "mira_proactive": "Mira trả lời câu hỏi",
       "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
       "miraVoice": {
+        "ended_reopen_limit": "Mira đã rời cuộc họp vì bị tạm dừng và tiếp tục quá nhiều lần. Hãy mời Mira lại để tiếp tục.",
         "failed": "Không thể thay đổi giọng nói của Mira. Vui lòng thử lại.",
         "hearing_on": "Đang nghe bạn",
         "invite": "Mời Mira vào phòng",
