@@ -107,8 +107,8 @@ ttr external upskii auth login --mode qa --env prod --profile default \
 ```
 
 On Linux, import with `--store secret-tool` where the operator has an unlocked
-Secret Service. On a headless host such as sokora-ubuntu, use explicit
-owner-only file storage if approved. The CLI creates
+Secret Service. On a headless machine or automation session, use explicit owner-only file
+storage if approved. The CLI creates
 `~/.tuturuuu/credentials/prod/upskii-qa/default.json` with mode `0600` and
 registers it in the same local profile index.
 
@@ -126,8 +126,9 @@ Upskii's isolated database/browser fixtures. The hosted provisioner admits
 only the canonical staging and production origins.
 
 The legacy macOS service `com.upskii.qa-provisioner.production`, account
-`fleet`, was used by the top-level QA commands in 0.32.0. Treat that entry as
-retired for host setup. On an existing 0.32.0 host, use the external QA
+`fleet`, was used by the top-level QA commands in 0.32.0. Current QA
+commands use the scoped credential store and require a fresh profile import
+when no stored or environment-scoped credential is available. On an existing 0.32.0 host, use the external QA
 commands below with the configured profile. `ttr upgrade` updates the CLI
 binary. Version 0.33.0 uses this profile for top-level issue and session.
 Each destination still needs its own provisioner profile. Top-level list,

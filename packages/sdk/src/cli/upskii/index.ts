@@ -52,7 +52,6 @@ export interface RunUpskiiCommandDeps {
   envVars?: Record<string, string | undefined>;
   fetch?: typeof globalThis.fetch;
   readConfig?: typeof readCliConfig;
-  readLegacyQaBearer?: () => Promise<string | null>;
   readStdin?: () => Promise<string>;
   write?: (chunk: string) => void;
   writeErr?: (chunk: string) => void;
@@ -172,13 +171,7 @@ export async function runUpskiiCommand(
       return;
     }
 
-    const readQaToken = () =>
-      readUpskiiQaBearer({
-        store,
-        env,
-        profile,
-        readLegacyBearer: deps.readLegacyQaBearer,
-      });
+    const readQaToken = () => readUpskiiQaBearer({ store, env, profile });
 
     if (subfamily === 'qa') {
       await runUpskiiQaCommand({
@@ -194,8 +187,8 @@ export async function runUpskiiCommand(
             throw new CliError({
               code: 'UPSKII_QA_AUTH_REQUIRED',
               exitCode: CLI_EXIT.auth,
-              hint: `Store a QA provisioner token with \`ttr external upskii auth login --mode qa --env ${env} --token-stdin --yes\` or set TTR_UPSKII_QA_TOKEN_${env.toUpperCase()}. The default prod profile also checks the fleet macOS Keychain entry.`,
-              message: `No Upskii QA provisioner credential found for environment "${env}".`,
+              hint: `Store a QA provisioner token with \`ttr external upskii auth login --mode qa --env ${env} --profile ${profile} --token-stdin --yes\` or set TTR_UPSKII_QA_TOKEN_${env.toUpperCase()}.`,
+              message: `No Upskii QA provisioner credential found for profile "${profile}" in "${env}".`,
             });
           }
           return token;
