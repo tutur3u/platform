@@ -108,6 +108,44 @@ describe('free personal Mira chat route', () => {
     });
   });
 
+  it('refuses before persisting the user message when the provider is unavailable', async () => {
+    const handler = createPOST({
+      brokerPolicy: 'required',
+      resolveProviderBroker: () => null,
+      resolveAuth: async () => ({
+        ok: true,
+        supabase: {} as never,
+        user: { id: 'free-user-1' } as never,
+      }),
+    });
+
+    const response = await handler(
+      new Request('http://localhost/api/ai/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          creditSource: 'personal',
+          id: CHAT_ID,
+          isMiraMode: true,
+          messages: [
+            {
+              parts: [{ text: 'List three short tasks', type: 'text' }],
+              role: 'user',
+            },
+          ],
+          model: 'google/gemini-3.1-flash-lite',
+          wsId: PERSONAL_WS_ID,
+        }),
+      }) as NextRequest
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: 'provider_not_configured',
+    });
+    expect(mocks.persistUserMessage).not.toHaveBeenCalled();
+    expect(mocks.creditPreflight).not.toHaveBeenCalled();
+  });
+
   it('allows an external Free account to send a personal Mira chat within its allowance', async () => {
     mocks.creditPreflight.mockResolvedValue({
       cappedMaxOutput: 4096,

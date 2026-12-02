@@ -443,6 +443,19 @@ export function createPOST(_options: CreatePostOptions) {
         );
       }
 
+      const chat = subscriptionModel
+        ? null
+        : await chatModels.resolveChatGoogleModel(
+            isMiraMode === true,
+            billingWsId,
+            resolvedModelId,
+            typeof _options.brokerPolicy === 'function'
+              ? _options.brokerPolicy()
+              : _options.brokerPolicy,
+            { broker: _options.resolveProviderBroker?.() }
+          );
+      if (chat && 'response' in chat) return chat.response;
+
       const persistUserMessageError = await persistLatestUserMessage({
         processedMessages,
         chatId,
@@ -502,18 +515,6 @@ export function createPOST(_options: CreatePostOptions) {
         source: isMiraMode ? 'Mira' : 'Rewise',
       });
       if (persistUserMessageError) return persistUserMessageError;
-      const chat = subscriptionModel
-        ? null
-        : await chatModels.resolveChatGoogleModel(
-            isMiraMode === true,
-            billingWsId,
-            resolvedModelId,
-            typeof _options.brokerPolicy === 'function'
-              ? _options.brokerPolicy()
-              : _options.brokerPolicy,
-            { broker: _options.resolveProviderBroker?.() }
-          );
-      if (chat && 'response' in chat) return chat.response;
       const creditsStartedAt = stageStartedAt();
       const creditPreflight = subscriptionModel
         ? { cappedMaxOutput: null, allowNativeSearch: false }
