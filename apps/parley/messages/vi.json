@@ -6187,6 +6187,8 @@
       "title": "Mira",
       "unmute_to_mira": "Nói với Mira",
       "voice": "Giọng nói của Mira",
+      "voice_locked": "Đổi được sau khi phiên riêng tư kết thúc.",
+      "voice_placeholder": "Chọn giọng nói",
       "you": "Bạn"
     },
     "loading": {

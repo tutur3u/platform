@@ -6187,6 +6187,8 @@
       "title": "Mira",
       "unmute_to_mira": "Talk to Mira",
       "voice": "Mira’s voice",
+      "voice_locked": "Change it after your private session ends.",
+      "voice_placeholder": "Choose a voice",
       "you": "You"
     },
     "loading": {

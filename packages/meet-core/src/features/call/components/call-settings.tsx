@@ -57,6 +57,7 @@ import { MeetingActionHint } from './meeting-action-hint';
 import { MeetSettingsStack } from './meet-settings-card';
 import { MeetingPublicSettings } from './meeting-public-settings';
 import { MiraAccountSettings } from './mira-account-settings';
+import { MiraVoiceSetting } from './mira-voice-setting';
 import { CallProfileSettings } from './call-profile-settings';
 import { NotesAccessSettings } from './notes-access-settings';
 import { RecordingSettings } from './recording-settings';
@@ -373,6 +374,9 @@ export function CallSettings({
                 room={room}
                 canManage={canSetAssistantLanguage(room.state)}
               />
+            )}
+            {accountId && (
+              <MiraVoiceSetting meetingId={meetingId} accountId={accountId} />
             )}
             <MiraAudienceSettings wsId={miraWorkspaceId} />
             <RoomAiSettings
