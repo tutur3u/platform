@@ -38,7 +38,10 @@ import { PROACTIVE_MIRA_INSTRUCTIONS } from './proactive-instructions';
 import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import { roomSearchPrivacy } from './room-search-privacy';
-import { readMeetingSearchProjects } from './room-search-projects';
+import {
+  readMeetingSearchProjects,
+  readSearchWorkspaceNames,
+} from './room-search-projects';
 import {
   callRoomService,
   personalWorkspace,
@@ -282,17 +285,10 @@ export async function generateMeetAssistant(
           projects: await readMeetingSearchProjects(db, access.meeting).catch(
             () => undefined
           ),
-          workspaceNames: await db
-            .from('workspaces')
-            .select('name')
-            .in('id', [...new Set([access.meeting.ws_id, workspaceId])])
-            .then(
-              ({ data, error }) =>
-                error || !data
-                  ? undefined
-                  : data.flatMap(({ name }) => (name ? [name] : [])),
-              () => undefined
-            ),
+          workspaceNames: await readSearchWorkspaceNames(db, [
+            access.meeting.ws_id,
+            workspaceId,
+          ]).catch(() => undefined),
         })
       : undefined;
   let searchIssue: MeetSearchIssue | undefined =

@@ -12,6 +12,22 @@ const LINK_PAGE = 200;
 const PROJECT_CHUNK = 100;
 
 /**
+ * Whether ROWS are exactly the REQUESTED ids, each once. A missing row would
+ * leave a name out of the guard; an extra or repeated row means the read did
+ * not answer what was asked.
+ */
+function exactRows(requested: string[], rows: Array<{ id: unknown }>) {
+  const wanted = new Set(requested);
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.id !== 'string' || !wanted.has(row.id) || seen.has(row.id))
+      return false;
+    seen.add(row.id);
+  }
+  return seen.size === wanted.size;
+}
+
+/**
  * Every project id linked to the meeting, read page by page in project id
  * order (keyset paging, so a link removed between pages shifts nothing).
  * Undefined when a page fails or the meeting has more than
@@ -45,8 +61,8 @@ async function readLinkedProjectIds(
 
 /**
  * Names and ticket keys of every project linked to a meeting, for the web
- * search guard. Undefined when any of them cannot be read or a read returns
- * fewer projects than it asked for, which turns Search off.
+ * search guard. Undefined when any of them cannot be read or a read does not
+ * return exactly the projects it asked for, which turns Search off.
  */
 export async function readMeetingSearchProjects(
   db: Db,
@@ -68,12 +84,26 @@ export async function readMeetingSearchProjects(
       name: string;
       ticket_key: string | null;
     }>;
-    // Every linked project must be read: a missing row would leave its name
-    // and ticket key out of the guard.
-    const returned = new Set(rows.map((project) => project.id));
-    if (chunk.some((id) => !returned.has(id))) return undefined;
+    if (!exactRows(chunk, rows)) return undefined;
     for (const project of rows)
       found.push({ name: project.name, ticketKey: project.ticket_key });
   }
   return found;
+}
+
+/**
+ * The names of the meeting's and the requester's workspaces, for the web
+ * search guard. Undefined when the read fails or does not return exactly the
+ * workspaces it asked for, which turns Search off.
+ */
+export async function readSearchWorkspaceNames(
+  db: Db,
+  workspaceIds: string[]
+): Promise<string[] | undefined> {
+  const ids = [...new Set(workspaceIds)];
+  const result = await db.from('workspaces').select('id, name').in('id', ids);
+  if (result.error || !Array.isArray(result.data)) return undefined;
+  const rows = result.data as Array<{ id: string; name: string | null }>;
+  if (!exactRows(ids, rows)) return undefined;
+  return rows.flatMap(({ name }) => (name ? [name] : []));
 }

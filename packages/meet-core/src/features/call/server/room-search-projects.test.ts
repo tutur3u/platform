@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { readMeetingSearchProjects, SEARCH_PROJECT_LINK_LIMIT } =
-  await import('./room-search-projects');
+const {
+  readMeetingSearchProjects,
+  readSearchWorkspaceNames,
+  SEARCH_PROJECT_LINK_LIMIT,
+} = await import('./room-search-projects');
 
 const meeting = { id: 'meeting-1', ws_id: 'ws-1' };
 const projectId = (index: number) => `p-${String(index).padStart(5, '0')}`;
@@ -14,7 +17,13 @@ const projectId = (index: number) => `p-${String(index).padStart(5, '0')}`;
  */
 function fakeDb(
   links: number,
-  fail?: { linkPage?: number; projects?: true; missing?: string }
+  fail?: {
+    linkPage?: number;
+    projects?: true;
+    missing?: string;
+    repeated?: string;
+    extra?: string;
+  }
 ) {
   const ids = Array.from({ length: links }, (_, index) => projectId(index));
   const calls = { linkPages: 0, projectReads: 0 };
@@ -47,12 +56,27 @@ function fakeDb(
             .map((id) => ({ project_id: id }));
           return resolve({ data: rows, error: null });
         }
+        if (table === 'workspaces')
+          return resolve({
+            data: (filters.in ?? [])
+              .filter((id) => id !== fail?.missing)
+              .concat(fail?.extra ? [fail.extra] : [])
+              .map((id) => ({ id, name: `Workspace ${id}` })),
+            error: null,
+          });
         calls.projectReads += 1;
         if (fail?.projects)
           return resolve({ data: null, error: { message: 'down' } });
+        const requested = filters.in ?? [];
         return resolve({
-          data: (filters.in ?? [])
+          data: requested
             .filter((id) => id !== fail?.missing)
+            .concat(
+              fail?.repeated && requested.includes(fail.repeated)
+                ? [fail.repeated]
+                : [],
+              fail?.extra && requested.length ? [fail.extra] : []
+            )
             .map((id) => ({
               id,
               name: `Project ${id}`,
@@ -109,7 +133,45 @@ describe('readMeetingSearchProjects', () => {
     expect(calls.projectReads).toBe(4);
   });
 
+  it('turns Search off when a project read repeats a row or returns one it did not ask for', async () => {
+    expect(
+      await readMeetingSearchProjects(
+        fakeDb(450, { repeated: projectId(12) }).db,
+        meeting
+      )
+    ).toBeUndefined();
+    expect(
+      await readMeetingSearchProjects(
+        fakeDb(3, { extra: 'p-unlinked' }).db,
+        meeting
+      )
+    ).toBeUndefined();
+  });
+
   it('returns no projects for a meeting without links', async () => {
     expect(await readMeetingSearchProjects(fakeDb(0).db, meeting)).toEqual([]);
+  });
+});
+
+describe('readSearchWorkspaceNames', () => {
+  it('reads the meeting and requester workspace names once each', async () => {
+    expect(
+      await readSearchWorkspaceNames(fakeDb(0).db, ['ws-1', 'ws-2', 'ws-1'])
+    ).toEqual(['Workspace ws-1', 'Workspace ws-2']);
+  });
+
+  it('turns Search off when a requested workspace is missing from a successful read', async () => {
+    expect(
+      await readSearchWorkspaceNames(fakeDb(0, { missing: 'ws-2' }).db, [
+        'ws-1',
+        'ws-2',
+      ])
+    ).toBeUndefined();
+  });
+
+  it('turns Search off when the read returns a workspace it did not ask for', async () => {
+    expect(
+      await readSearchWorkspaceNames(fakeDb(0, { extra: 'ws-9' }).db, ['ws-1'])
+    ).toBeUndefined();
   });
 });
