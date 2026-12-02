@@ -360,9 +360,6 @@ async function searchTasks(
   const matchCount = Math.min((args.matchCount as number) || 50, 50);
   const matchThreshold = 0.3;
 
-  // Expand query for better semantic matching
-  const expandedQuery = expandQuery(query);
-
   const embeddingResult = await withWebAiProviderPolicy(
     createMeteredTextEmbedding
   )({
@@ -372,7 +369,7 @@ async function searchTasks(
     source: 'task_search',
     taskType: 'RETRIEVAL_QUERY',
     userId,
-    value: expandedQuery,
+    value: expandQuery(query),
     wsId: normalizedWsId,
   });
 
@@ -385,7 +382,6 @@ async function searchTasks(
     };
   }
 
-  // Call the hybrid search function
   const { data, error } = await supabase.rpc('match_tasks', {
     query_embedding: JSON.stringify(embeddingResult.embedding),
     query_text: query,

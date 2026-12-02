@@ -85,6 +85,16 @@ beforeEach(() => {
   mocks.step.mockResolvedValue(undefined);
 });
 
+test('refuses legacy inference before credit admission when the broker is required', async () => {
+  vi.stubEnv('AI_BYOK_ENABLED', 'true');
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).resolves.toEqual({ status: 'unavailable' });
+  expect(mocks.resolvePlanModel).not.toHaveBeenCalled();
+  expect(mocks.begin).not.toHaveBeenCalled();
+  expect(mocks.stream).not.toHaveBeenCalled();
+});
+
 test.each(['overflow', 'error', 'abort'] as const)(
   'settles reported usage on %s',
   async (failure) => {

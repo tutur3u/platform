@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createNewPost: vi.fn((_options: unknown) => vi.fn()),
-  createStreamPost: vi.fn(() => vi.fn()),
+  createStreamPost: vi.fn(
+    (
+      _options: import('@tuturuuu/ai/chat/google/create-post-options').CreatePostOptions
+    ) => vi.fn()
+  ),
   createSummaryPatch: vi.fn(() => vi.fn()),
   resolveRewiseAiRouteAuth: vi.fn(),
   resolveRewiseGatewayAuth: vi.fn(),
@@ -29,11 +33,25 @@ describe('Rewise AI route wrapper workspace requirements', () => {
     await import('./summary/route');
 
     expect(mocks.createStreamPost).toHaveBeenCalledWith({
-      brokerPolicy: 'legacy-env',
+      brokerPolicy: expect.any(Function),
+      resolveProviderBroker: expect.any(Function),
       requireWorkspaceId: true,
       resolveAuth: mocks.resolveRewiseAiRouteAuth,
       serverAPIKeyFallback: true,
     });
+    const streamOptions = mocks.createStreamPost.mock.calls[0]?.[0];
+    expect(streamOptions?.resolveProviderBroker?.()).toBeNull();
+    const policy = streamOptions?.brokerPolicy;
+    if (typeof policy !== 'function')
+      throw new Error('missing runtime broker policy');
+    try {
+      vi.stubEnv('AI_BYOK_ENABLED', 'false');
+      expect(policy()).toBe('legacy-env');
+      vi.stubEnv('AI_BYOK_ENABLED', 'true');
+      expect(policy()).toBe('required');
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(mocks.createNewPost).toHaveBeenCalledWith({
       requireWorkspaceId: true,
       resolveGatewayAuth: expect.any(Function),

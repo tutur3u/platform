@@ -2,7 +2,7 @@ import {
   createLegacyGoogle,
   legacyGoogleApiKey,
 } from '@tuturuuu/ai/routing/legacy-provider';
-import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import 'server-only';
 
 import {
@@ -189,8 +189,8 @@ export async function generateWorldDraft(
   const input = boundedInput(request, bytes);
   if (!input) return { status: 'invalid' } as const;
   signal.throwIfAborted();
-  assertWebLegacyAiProviderAllowed();
-  if (!legacyGoogleApiKey()) return { status: 'unavailable' } as const;
+  if (webLegacyAiProviderRefusal() || !legacyGoogleApiKey())
+    return { status: 'unavailable' } as const;
 
   const { workspaceId: wsId, actorId: userId } = scope;
   const planModel = await resolvePlanModel({ wsId, capability: 'language' });
