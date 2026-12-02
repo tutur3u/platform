@@ -14,7 +14,10 @@ export default defineConfig({
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     workers_dev: false,
     preview_urls: false,
-    vars: { TUTURUUU_NOINDEX: profile.noindex },
+    vars: {
+      TUTURUUU_NOINDEX: profile.noindex,
+      TUTURUUU_SERVICE_NAME: profile.workerName,
+    },
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

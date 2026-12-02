@@ -383,18 +383,26 @@ depends on Vercel. Confirm replacement ownership for every scheduled job.
 
 ### Rewise anonymous smoke diagnostics
 
-Rewise's centralized auth proxy handles signed-out `/` before its native page.
-The redirect targets `https://tuturuuu.com/login` with an app-session `returnUrl`
-pointing to `/verify-token?nextUrl=...` on the Rewise origin. The native `/login`
-page instead supplies the Rewise root as its return target. Check the full return
-target as well as the login origin and path; retain unknown-host, apex-host,
-missing-secret and outbound-isolation probes.
+Every Rewise page answers `308` to Mira on Web before any native page renders
+([Mira](/platform/applications/mira)). The smoke checks the exact `Location`:
+`https://tuturuuu.com/mira`, or `https://tuturuuu.com/<locale>/mira` for a
+supported path locale or `Accept-Language` preference. No Rewise page renders
+HTML, so the smoke has no rendered-asset probe. Retain the unknown-host,
+apex-host, missing-secret and outbound-isolation probes.
+
+The pre-seal doctor's synthetic `ABUSE_GUARD_KEY_PEPPER` is shorter than the
+32-character minimum, so the guard selector turns the `proxy` family off and
+logs one `abuse-guard-store-missing` alert with reason
+`invalid-guard-config`. The alert is expected in that
+fixture and does not fail the step. Its `app` field comes from the Worker's
+`TUTURUUU_SERVICE_NAME` var, which `apps/rewise/void.config.ts` sets to the
+profile's Worker name.
 
 The Rewise server-artifact scanner permits original `process.env.NODE_ENV`
 branches in validated v3 source maps. Executable files still reject that text,
 and both raw and JSON-decoded source maps reject development-secret prefixes.
 Run `node --test apps/rewise/cloudflare/server-artifact-scan.test.mjs
-apps/rewise/cloudflare/central-login-redirect.test.mjs` for the build-free
+apps/rewise/cloudflare/mira-redirect.test.mjs` for the build-free
 regressions. These fixtures do not replace the emitted-Worker smoke gate.
 
 ### Artifact profile and runtime fixture contracts

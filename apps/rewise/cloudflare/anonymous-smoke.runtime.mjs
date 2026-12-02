@@ -7,24 +7,26 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { assertServerArtifact } from './server-artifact-scan.mjs';
-import { assertCentralLoginRedirect } from './central-login-redirect.mjs';
-import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
+import { assertMiraRedirect, MIRA_HOME } from './mira-redirect.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
 const ROOT_HOST = 'rewise.tuturuuu.com';
 const APEX_HOST = 'tuturuuu.com';
 const production = process.env.VITE_REWISE_NATIVE_PROFILE === 'production';
+// Every Rewise page answers 308 to Mira on Web (src/proxy.ts); a supported
+// path locale carries over and other paths land on Mira's home.
 const EXPECTED = {
-  '/': 'https://rewise.tuturuuu.com/verify-token?nextUrl=%2F',
-  '/?smoke=return':
-    'https://rewise.tuturuuu.com/verify-token?nextUrl=%2F%3Fsmoke%3Dreturn',
-  // The auth proxy handles /login before the page and normalizes the loop to /.
-  '/login': 'https://rewise.tuturuuu.com/verify-token?nextUrl=%2F',
+  '/': MIRA_HOME,
+  '/?smoke=return': MIRA_HOME,
+  '/login': MIRA_HOME,
+  '/verify-token?nextUrl=%2F': MIRA_HOME,
+  '/ws-1/c/chat-1': MIRA_HOME,
+  '/vi': 'https://tuturuuu.com/vi/mira',
+  '/vi/ws-1/c/chat-1': 'https://tuturuuu.com/vi/mira',
   // The generated gate's notFound probe: the proxy redirects an unknown path
   // before the router can answer 404.
-  '/__native-smoke-missing__':
-    'https://rewise.tuturuuu.com/verify-token?nextUrl=%2F__native-smoke-missing__',
+  '/__native-smoke-missing__': MIRA_HOME,
 };
 const HOSTILE_HOST = 'evil.example';
 const SYNTHETIC_SECRETS = {
@@ -143,38 +145,25 @@ test(
   },
   async (t) => {
     const call = await startWorker(t, SYNTHETIC_SECRETS);
-    // An unknown descendant of the public verifier reaches the Start 404
-    // document without being mistaken for an authenticated workspace slug.
-    const assetProbe = '/verify-token/__native-asset-probe/missing';
-    await t.test('every rendered resource loads from its page origin', (t) =>
-      assertRenderedAssets(t, require, call, [
-        { host: ROOT_HOST, path: assetProbe, status: 404 },
-        ...(production
-          ? [
-              {
-                host: APEX_HOST,
-                path: `/rewise${assetProbe}`,
-                base: '/rewise',
-                status: 404,
-              },
-            ]
-          : []),
-      ])
-    );
-    for (const [path, returnUrl] of Object.entries(EXPECTED)) {
+    // No page renders, so there is no HTML document whose resources to check.
+    for (const [path, location] of Object.entries(EXPECTED)) {
       const response = await call(path);
-      assertCentralLoginRedirect(response, returnUrl);
+      assertMiraRedirect(response, location);
       assertUncacheableWithoutCookies(response, path);
     }
+    // Without a path locale, a supported language preference picks Mira's
+    // locale and the response varies on it.
+    const preferred = await call('/', ROOT_HOST, {
+      'accept-language': 'vi-VN,vi;q=0.9',
+    });
+    assertMiraRedirect(preferred, 'https://tuturuuu.com/vi/mira');
+    assert.match(preferred.headers.vary ?? '', /accept-language/iu);
     assert.equal((await call('/', 'unknown.example')).status, 404);
     assert.equal((await call('/', APEX_HOST)).status, 404);
     const mountedPath = '/rewise?smoke=return';
     const mounted = await call(mountedPath, APEX_HOST);
     if (production) {
-      assertCentralLoginRedirect(
-        mounted,
-        'https://tuturuuu.com/rewise/verify-token?nextUrl=%2F%3Fsmoke%3Dreturn'
-      );
+      assertMiraRedirect(mounted);
       assertUncacheableWithoutCookies(mounted, mountedPath);
     } else {
       assert.equal(mounted.status, 404);
@@ -183,7 +172,7 @@ test(
 );
 
 test(
-  'a client-sent forwarded host never reaches the login return target',
+  'a client-sent forwarded host never reaches the Mira redirect',
   {
     timeout: 120000,
   },
@@ -196,7 +185,7 @@ test(
       { 'x-forwarded-host': `${HOSTILE_HOST}, ${ROOT_HOST}` },
     ]) {
       const response = await call('/', ROOT_HOST, headers);
-      assertCentralLoginRedirect(response, EXPECTED['/']);
+      assertMiraRedirect(response);
       assert.ok(!response.location.includes(HOSTILE_HOST), response.location);
       assertUncacheableWithoutCookies(response, '/');
     }

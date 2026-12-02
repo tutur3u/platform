@@ -41,7 +41,7 @@ Full rollback for the apex `tuturuuu.com` (Vercel project `platform`, apps/web):
 
 The artifact jobs of nova, rewise and the wave-1 apps run `scripts/ci/pre-seal-doctor.mjs` before the seal and pack. It starts the Worker from the emitted config in a disposable copy of `dist` (local workerd, synthetic secret values, every outbound request refused) and requests the PRODUCTION host with an explicit `Host` header. The seal is refused unless both answers hold:
 
-- `GET /` answers 200, or with `--expect-redirect` a 30x whose `Location` is an auth path (`/login`, `/verify-token`). Pass the flag for apps that hand anonymous visitors to login; it is on for rewise, calendar and mail.
+- `GET /` answers 200, or with `--expect-redirect` a 30x whose `Location` is an auth path (`/login`, `/verify-token`). Pass the flag for apps that hand anonymous visitors to login; it is on for calendar and mail. With `--expect-location <url>`, `GET /` must redirect to exactly that URL; nova uses `https://tuturuuu.com/nova` and rewise uses `https://tuturuuu.com/mira`.
 - `GET /api/build-info` answers 200 JSON whose `commitHash` equals the source SHA.
 
 Any 401, 404 or 5xx on either request fails the step with the status and host in the message, so no seal exists for the app. It removes its temp directory and stops the Worker on every exit path and gives up after 120 seconds.

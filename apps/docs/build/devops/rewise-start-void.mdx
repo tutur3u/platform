@@ -73,9 +73,9 @@ domain, and the Rewise Worker rejects any other host.
 ### Smoke
 
 ```bash
-# Entry route redirects to /login; no 5xx
+# Entry route redirects to Mira on Web; no 5xx
 curl -sI https://rewise.tuturuuu.com/ | head -5
-# Login redirects to the central sign-in page
+# Every other page also redirects to Mira
 curl -sI https://rewise.tuturuuu.com/login | head -5
 # Build identity matches the accepted SHA
 curl -s https://rewise.tuturuuu.com/api/build-info
@@ -83,8 +83,8 @@ curl -s https://rewise.tuturuuu.com/api/build-info
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: tuturuuu.com' https://rewise.tuturuuu.com/
 ```
 
-Expected: a redirect to `/login`, a redirect to `https://tuturuuu.com/login`,
-the accepted commit, and `404`.
+Expected: two `308` redirects to `https://tuturuuu.com/mira`, the accepted
+commit, and `404`.
 
 ### Rollback
 

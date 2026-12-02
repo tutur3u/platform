@@ -51,14 +51,14 @@ const PUBLIC_FILES = [
   'site.webmanifest',
 ];
 // From start-bridge.routes.json `runtime`: a status, or a redirect prefix.
-const EXPECTED = { '/': { redirect: 'https://tuturuuu.com/login' } };
+const EXPECTED = { '/': { redirect: 'https://tuturuuu.com/mira' } };
 // Response-policy probes (start-bridge.routes.json `runtimeProbes`).
 const POLICY_PROBES = [
   { kind: 'page', path: '/' },
   { kind: 'api', path: '/api/build-info' },
   {
     kind: 'notFound',
-    skip: 'unknown paths redirect signed-out users to login',
+    skip: 'every Rewise page redirects to Mira on Web',
     fixture: 'cloudflare/anonymous-smoke.runtime.mjs',
   },
 ];

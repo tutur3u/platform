@@ -16,12 +16,12 @@
   "owned": {},
   "ignored": {},
   "runtime": {
-    "/": { "redirect": "https://tuturuuu.com/login" }
+    "/": { "redirect": "https://tuturuuu.com/mira" }
   },
   "runtimeProbes": {
     "page": "/",
     "notFound": {
-      "skip": "unknown paths redirect signed-out users to login",
+      "skip": "every Rewise page redirects to Mira on Web",
       "fixture": "cloudflare/anonymous-smoke.runtime.mjs"
     }
   }
