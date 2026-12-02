@@ -1042,6 +1042,31 @@ and a second close of the same attempt; a Save can replace another manager's
 newer draft; and an open confirmation can act on an attempt that replaced the
 one it was opened for. One person managing an assessment is not affected.
 
+### Participant view preview
+
+Hosts and co-hosts of Polls, Assessment and Quiz Arena can open **Participant
+view**, a live, read-only copy of the participant screen built from the same
+state everyone else sees. It hides what participants cannot see yet (drafts,
+answer keys before reveal, results the host has not shown) and shows no host
+answers or actions the room has not confirmed yet. A Polls analysis appears
+exactly as the room sends it to participants, so a report the room withholds
+(not shared, results hidden, or drawing on an answer whose author has turned
+Mira off) is absent from the preview too. Hiding results, reopening or deleting
+a poll, or unsharing the report (`polls.changed` with `analysisWithdrawn`)
+withdraws the results, report, model answer and quiz key participants lose at
+once. The client applies the hiding part of each such change again over any poll
+read that started before it (the first read included) and then reads again, so
+an older read cannot bring them back; showing results or closing a poll waits
+for that next read. A report the
+room stops sharing because Mira may no longer read an author's answer (they
+answered again, Mira is off for them, or the room's Mira acceptance or notice
+changed) leaves participants' screens and the preview by the next poll read at
+the latest: every 3 seconds while the panel is open or a poll runs, and every 15
+seconds for guests. The preview is inert: it takes no clicks, keys or focus, so
+a host cannot answer or vote as a participant from it. It starts collapsed, is
+not shown to participants, and its Live badge reads Not up to date while the
+last read failed.
+
 ### Live Q&A
 
 Live Q&A is open to everyone admitted to the room, in Meet and Parley. People
@@ -5006,22 +5031,76 @@ check, 64 KiB body bound, call access check and `private, no-store` responses.
   host-only and personal-mode only. An approved pick shows Mira's live tag.
 - **Sync.** Admitted guests discover a board from its room announcement without
   background quiz requests. An open panel refreshes on board changes and after
-  its own submissions. Individual all-answer submissions do not trigger reads
+  its own submissions. The room announces an active board to every socket it
+  admits, so a participant who missed a change while reconnecting sees the open
+  tile at once, and a change announced while a read is in flight (the first read
+  included) is followed by one more read. Individual all-answer submissions do
+  not trigger reads
   by classmates. A participant polls once a minute for recovery and an open
   host panel checks scores every ten seconds.
   A reset starts a new epoch so stale deltas fall back to a full read.
 - **Sound.** Web Audio cues are off when the player mutes them or prefers
   reduced motion; animations use `motion-safe` variants.
+- **Instant actions.** A host's tile pick and a participant's answer show on
+  their own screen before the room confirms them, drawn over the room's view
+  until a read reaches the sequence the room acknowledged, so a slow or failed
+  read, or a later action the room refuses, never takes it away. The cached view
+  only ever holds what the room confirmed, so a refusal needs no rollback and a
+  pick another manager made meanwhile wins. A refused answer, buzz or wager
+  names the room's reason through a stable `QUIZ_ARENA_*` refusal code (the Meet
+  API forwards only allowlisted codes, never the room's text): already answered,
+  time up, wager already locked, wager too high, wagers closed, buzz line full,
+  buzzers locked, not your turn yet, game full, wager first, question closed,
+  meeting ended or game storage full. Any other failure shows the generic error.
+  The message stays only while the tile, buzzer lock and answer status it was
+  read against stay the same.
+- **Answer status.** Each participant sees one line saying whether they can
+  answer and why not: waiting for the host, wager first, buzz in, behind N
+  players, your turn, answered, locked, time up or closed. Every answer, buzz
+  and wager control follows that line, so no control is live beside a reason it
+  cannot be used. A correct buzz-in answer closes the tile for everyone else,
+  including players still in line or buzzing after the host unlocks the buzzers.
+  The countdown runs on the room's clock (the offset measured from the room's
+  `serverNow`), so a device clock that runs fast or slow does not end it early
+  or late; until that offset is known the screen keeps the question open and
+  the room refuses a late answer itself. Once the countdown ends no answer or
+  bonus wager is offered and an answer already sent is locked in, with the
+  field showing what was sent; a player who missed the final round's wager is
+  told they sit out its answer. The chosen option keeps a check mark and a
+  "Your pick" label after it locks, including for the buzz-in player whose turn
+  has ended.
+- **Host focus.** While a question is live, the host sees the question and its
+  controls (buzzer lock, reveal, skip, point adjustments, end and reset) first;
+  the board and leaderboard fold into collapsed rows until the tile resolves.
+  The controls stay mounted as they move, so a chosen point target or a
+  half-typed amount survives a pick or reveal.
+- **Participant view.** Hosts get the shared read-only participant preview
+  described under live activities.
 
 Coverage: `room-quiz-arena.test.ts` (modes, secrecy, host-only commands, teams,
 wagers, final round, exports, deltas and a 50-player scale run),
 `room-quiz-arena-integrity.test.ts` (immutable wagers, wager-before-answer,
-provenance and stale approval rejection),
-`server/quiz-arena.test.ts` (Mira guards, starter fallback, Upskii scoping),
-`quiz-arena/route.test.ts`, `cloudflare/live/quiz-arena.test.ts`,
-`room-quiz-arena-guest.test.ts` (admission, name binding, rate limits and announcements),
-`call-activities.test.tsx` (guest discovery), `quiz-arena-panel.test.tsx` (answer locking)
-and the Meet worker `api-registry.test.ts`.
+provenance and stale approval rejection), `server/quiz-arena.test.ts` (Mira
+guards, starter fallback, Upskii scoping), `quiz-arena/route.test.ts`,
+`cloudflare/live/quiz-arena.test.ts`, `room-quiz-arena-guest.test.ts`
+(admission, name binding, rate limits and announcements),
+`call-activities.test.tsx` (guest discovery), `quiz-arena-panel.test.tsx`
+(answer locking), `quiz-arena-play-state.test.ts` (answer status),
+`quiz-arena-actions.test.ts` (drawn actions), `quiz-arena-deadline.test.tsx`
+(room clock), `quiz-arena-host-focus.test.tsx` (host controls),
+`quiz-arena-written-answer.test.tsx` (sent answer),
+`quiz-arena-client-fence.test.tsx` (first read), `participant-preview.test.tsx`
+(Live badge), `polls-client-fence.test.ts` (withdrawals), the Meet worker
+`api-registry.test.ts` and the multi-participant browser journeys in
+`apps/web/e2e/meet-activities-live-room.fixture.ts` (tile open, answer, reveal,
+reconnect, buzz-in order, preview and polls).
+
+The browser journeys run one host and two or three participants in separate
+browser contexts against the fixture bundle built by `vite build` and served by
+`vite preview` at `MEET_ACTIVITIES_FIXTURE_URL`. The real room-service reducer
+answers `GET`/`POST /api/meet-call/<id>/quiz-arena` and
+`GET`/`POST /api/meet-call/<id>/polls`, with local delays standing in for the
+network and socket.
 
 ### Workspace question bank
 

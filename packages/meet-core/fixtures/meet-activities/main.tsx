@@ -53,6 +53,11 @@ const UpskiiBrowserScene = lazy(() =>
     default: module.UpskiiBrowserScene,
   }))
 );
+const LiveRoomScene = lazy(() =>
+  import('./live-room-scene').then((module) => ({
+    default: module.LiveRoomScene,
+  }))
+);
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
 );
@@ -362,6 +367,14 @@ createRoot(document.getElementById('root')!).render(
               <PollsScene
                 view={params.get('view') ?? 'host'}
                 stage={params.get('layout') === 'stage'}
+              />
+            </Suspense>
+          ) : scene === 'live-room' ? (
+            <Suspense fallback={null}>
+              <LiveRoomScene
+                tool={params.get('tool') === 'polls' ? 'polls' : 'quiz-arena'}
+                person={Number(params.get('as') ?? 0)}
+                guest={params.get('guest') === '1'}
               />
             </Suspense>
           ) : scene === 'polish' ? (

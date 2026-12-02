@@ -6,6 +6,7 @@ export default defineConfig({
     'meet-activities-smoke.fixture.ts',
     'meet-activities-ux.fixture.ts',
     'meet-activities-mira-draft.fixture.ts',
+    'meet-activities-live-room.fixture.ts',
     'meet-presence-activities.fixture.ts',
     'meet-private-apps.fixture.ts',
     'meet-ux-polish.fixture.ts',
