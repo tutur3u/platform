@@ -61,6 +61,9 @@ import {
   type MeetRealtimeWaitingParticipant,
   meetRealtimeStageStateSchema,
 } from './primitives';
+
+/** One reaction, built-in or custom, per person per window. */
+export const MEET_REACTION_COOLDOWN_MS = 1000;
 export const MEET_PRESENCE_TTL_MS = 30_000;
 // Historical boundary retained for regression tests; open sockets no longer expire.
 export const MEET_CONNECTED_PRESENCE_TTL_MS = 10 * 60_000;
@@ -302,8 +305,15 @@ export function releaseParticipant(
   const leftAt = typeof now === 'string' ? now : new Date().toISOString();
   const presence = { ...state.presence };
   const waiting = { ...state.waiting };
-  const lastReactionAt = { ...state.lastReactionAt };
-  delete lastReactionAt[userId];
+  // A reaction limit outlives a leave until its window ends, so leaving and
+  // rejoining cannot skip it; spent limits of people not here are dropped.
+  const lastReactionAt = Object.fromEntries(
+    Object.entries(state.lastReactionAt ?? {}).filter(
+      ([id, at]) =>
+        Date.parse(leftAt) - at < MEET_REACTION_COOLDOWN_MS ||
+        (id !== userId && !!state.presence[id])
+    )
+  );
   const lastNavigationAt = { ...state.lastNavigationAt };
   delete lastNavigationAt[userId];
   const lastNavigationStopAt = { ...state.lastNavigationStopAt };

@@ -18,6 +18,7 @@ import type {
   MeetRealtimeTokenPayload,
 } from './primitives';
 import {
+  MEET_REACTION_COOLDOWN_MS,
   meetPresenceMessage,
   meetTrackKey,
   type MeetRoomSnapshot,
@@ -106,7 +107,10 @@ export function applyRoomControl(
       return denied(state, 'awaiting_admission');
     // Built-in and custom reactions share one per-person limit.
     const time = Date.parse(now);
-    if (time - (state.lastReactionAt?.[token.userId] ?? 0) < 1000)
+    if (
+      time - (state.lastReactionAt?.[token.userId] ?? 0) <
+      MEET_REACTION_COOLDOWN_MS
+    )
       return outcome(state);
     // The schema already refused anything but one emoji; this check keeps the
     // broadcast safe if the message reaches here by another path.
