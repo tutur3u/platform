@@ -2,6 +2,7 @@
 // Smoke checks for the tuturuuu.com gateway Worker.
 //
 //   node apps/gateway/scripts/gateway-smoke.mjs [--base https://tuturuuu.com]
+//     [--tasks-legacy-base https://tasks.tuturuuu.com]
 //
 // Marketing pages come from the gateway cache (MISS, then HIT or STALE). Every
 // Web path is served by a web family Worker over its service binding
@@ -16,6 +17,7 @@ function option(name, fallback) {
 }
 
 const base = option('base', 'https://tuturuuu.com').replace(/\/$/, '');
+const tasksLegacyBase = option('tasks-legacy-base', null);
 
 const PUBLIC_PATHS = [
   '/',
@@ -123,6 +125,48 @@ for (const path of [...WEB_PATHS, '/login']) {
   if (cacheHeader(auth) !== 'FAMILY') {
     fail(`authorization request expected FAMILY, saw ${cacheHeader(auth)}`);
   } else pass(`authorization request ${auth.status} FAMILY`);
+}
+
+// 5. Run after the Tasks legacy redirect route is attached.
+if (tasksLegacyBase) {
+  const path = '/personal/boards?ref=a%2fb&ref=a+b';
+  const url = new URL(path, new URL(tasksLegacyBase).origin);
+  const target = new URL(`/tasks${path}`, new URL(base).origin).href;
+  const document = {
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  };
+  const navigation = await fetch(url, {
+    redirect: 'manual',
+    headers: { ...document, accept: 'text/html' },
+  });
+  if (
+    ![301, 307].includes(navigation.status) ||
+    navigation.headers.get('location') !== target
+  ) {
+    fail(
+      `Tasks legacy document did not redirect to the mount (${navigation.status})`
+    );
+  } else pass(`Tasks legacy document ${navigation.status} to the mount`);
+
+  for (const [label, headers] of [
+    ['document with JSON Accept', { ...document, accept: 'application/json' }],
+    ['HTML q=0 without Fetch Metadata', { accept: 'text/html;q=0' }],
+  ]) {
+    const response = await fetch(url, { redirect: 'manual', headers });
+    if (
+      response.status >= 500 ||
+      response.headers.get('x-tuturuuu-runtime') !== 'native' ||
+      response.headers.get('location') === target
+    ) {
+      fail(
+        `Tasks legacy ${label} did not reach the Tasks Worker (${response.status})`
+      );
+    } else
+      pass(
+        `Tasks legacy ${label} reached the Tasks Worker (${response.status})`
+      );
+  }
 }
 
 if (failures.length > 0) {

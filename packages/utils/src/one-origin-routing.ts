@@ -44,6 +44,8 @@ export interface OneOriginConfig {
   machinePaths?: ReadonlySet<string>;
   /** Match the downstream Worker's path handling without changing the URL. */
   normalizeMachinePath?: (path: string) => string;
+  /** Require document navigation and honor media preferences before redirecting. */
+  requireDocumentNavigation?: boolean;
   preserveTrailingSlash?: boolean;
 }
 
@@ -98,6 +100,71 @@ export function isOneOriginNavigation(request: Request) {
   return (request.headers.get('accept') ?? '').includes('text/html');
 }
 
+function mediaRangeQuality(parameters: string[]) {
+  let quality = 1;
+  for (const parameter of parameters) {
+    const weight = /^q\s*=\s*(.*)$/iu.exec(parameter.trim());
+    if (!weight) continue;
+    const value = weight[1] ?? '';
+    if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value)) return 0;
+    quality = Math.min(quality, Number(value));
+  }
+  return quality;
+}
+
+/** A page request whose Accept header permits and prefers HTML. */
+export function isOneOriginDocumentNavigation(request: Request) {
+  const { headers, method } = request;
+  const mode = headers.get('sec-fetch-mode');
+  const dest = headers.get('sec-fetch-dest');
+  if (
+    (method !== 'GET' && method !== 'HEAD') ||
+    headers.has('upgrade') ||
+    (mode !== null && mode !== 'navigate') ||
+    (dest !== null && dest !== 'document')
+  ) {
+    return false;
+  }
+
+  const accept = headers.get('accept');
+  if (accept === null) return dest === 'document';
+  const qualities = new Map<string, number>();
+  // Separators inside quoted media parameters do not delimit ranges.
+  const unquoted = accept.replace(/"(?:[^"\\]|\\.)*"/gu, '""');
+  if (unquoted.replaceAll('""', '').includes('"')) return false;
+  for (const range of unquoted.split(',')) {
+    const [media, ...parameters] = range.split(';');
+    const type = media?.trim().toLowerCase();
+    if (!type) continue;
+    const quality = mediaRangeQuality(parameters);
+    qualities.set(type, Math.min(qualities.get(type) ?? 1, quality));
+  }
+
+  const html = qualities.get('text/html');
+  if (html === undefined) {
+    return (
+      dest === 'document' &&
+      (qualities.get('text/*') ?? qualities.get('*/*') ?? 0) > 0 &&
+      [...qualities].every(
+        ([type, quality]) =>
+          quality === 0 || type === 'text/*' || type === '*/*'
+      )
+    );
+  }
+  if (html === 0) return false;
+  return [...qualities].every(([type, quality]) => {
+    if (type.includes('*')) return true;
+    if (
+      type === 'application/json' ||
+      type.endsWith('+json') ||
+      type === 'text/event-stream'
+    ) {
+      return quality < html;
+    }
+    return quality <= html;
+  });
+}
+
 function refuse() {
   return new Response('Not Found', {
     status: 404,
@@ -135,7 +202,10 @@ export function decideOneOriginRequest(
     ) || config.machinePaths?.has(machinePath);
 
   if (config.mode === 'on' && config.basePathReady && !machine) {
-    if (isOneOriginNavigation(request)) {
+    const isNavigation = config.requireDocumentNavigation
+      ? isOneOriginDocumentNavigation
+      : isOneOriginNavigation;
+    if (isNavigation(request)) {
       // The subdomain root maps to the bare mount in one hop. Apps may retain
       // the spelling of nested paths for existing links.
       const suffix =
@@ -150,7 +220,9 @@ export function decideOneOriginRequest(
           headers: {
             Location: location,
             'Cache-Control': 'no-store',
-            Vary: 'Accept, Sec-Fetch-Mode, Upgrade',
+            Vary: config.requireDocumentNavigation
+              ? 'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade'
+              : 'Accept, Sec-Fetch-Mode, Upgrade',
           },
         }),
       };

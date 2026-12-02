@@ -102,6 +102,7 @@ describe('Tasks mount', () => {
     'application/problem+json, */*',
     'text/event-stream',
     'text/html;q=0, */*',
+    'text/html;q=0.4, application/json;q=0.9',
   ])(
     'keeps a document-marked alias with Web for Accept: %s',
     async (accept) => {

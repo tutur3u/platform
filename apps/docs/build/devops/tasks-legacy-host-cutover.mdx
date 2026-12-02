@@ -15,6 +15,9 @@ API requests, assets in the Tasks public inventory, webhooks, and auth
 callbacks continue to use the legacy Tasks Worker. The redirect Worker sends
 those requests to `APP_TASKS` without changing their URL, method, or headers.
 POST requests and non-navigation fetches also pass through.
+The legacy host and apex aliases both honor `Accept` preferences. JSON
+requests and requests that reject HTML stay with their serving Workers,
+even when Fetch Metadata indicates a document.
 
 The apex Gateway serves `/en/tasks` and `/vi/tasks` with a `307` to
 `/tasks/en` and `/tasks/vi` when the mount is active and a GET or HEAD
@@ -44,7 +47,9 @@ config's entry path is relative to `apps/gateway`.
    The redirect Worker's `APP_TASKS` binding forwards API, asset, callback,
    webhook and other machine requests unchanged.
 3. Verify at the edge that GET and HEAD navigations get a `307` to the mount
-   with the expected path and query. Verify machine paths and record the
+   with the expected path and query. The Gateway smoke's
+   `--tasks-legacy-base https://tasks.tuturuuu.com` option also checks JSON
+   document requests and an explicit HTML rejection. Verify machine paths and record the
    first successful readback time. Observe for at least two hours without
    routing, asset, session or API regressions.
 4. After the soak, add `--permanent` to render the `301` configuration. Stage

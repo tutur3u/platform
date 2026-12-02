@@ -1,3 +1,4 @@
+import { isOneOriginDocumentNavigation } from '../../../packages/utils/src/one-origin-routing';
 import { createApiPathAdmission } from './api-path-admission';
 import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
@@ -254,41 +255,6 @@ function chooseOrigin(
 
 const NO_FOLLOW = { redirect: 'manual' } as const;
 
-function isTasksAliasNavigation(request: Request) {
-  const mode = request.headers.get('sec-fetch-mode');
-  const dest = request.headers.get('sec-fetch-dest');
-  if (
-    request.headers.has('upgrade') ||
-    (mode !== null && mode !== 'navigate') ||
-    (dest !== null && dest !== 'document')
-  ) {
-    return false;
-  }
-
-  const accept = request.headers.get('accept');
-  if (accept === null) return dest === 'document';
-  const ranges = accept.split(',').map((range) => {
-    const [mediaType, ...parameters] = range.split(';');
-    return {
-      mediaType: mediaType?.trim().toLowerCase(),
-      allowed: !parameters.some((parameter) =>
-        /^q\s*=\s*0(?:\.0*)?$/iu.test(parameter.trim())
-      ),
-    };
-  });
-  const html = ranges.find((range) => range.mediaType === 'text/html');
-  if (html) return html.allowed;
-  // Wildcards without an explicit representation can accompany a document.
-  return (
-    dest === 'document' &&
-    ranges.every(
-      (range) => range.mediaType === 'text/*' || range.mediaType === '*/*'
-    ) &&
-    (ranges.find((range) => range.mediaType === 'text/*') ?? ranges[0])
-      ?.allowed === true
-  );
-}
-
 function withGatewayHeader(
   response: Response,
   state: string,
@@ -443,7 +409,7 @@ export function createHandler(deps: HandlerDeps) {
       const url = new URL(requestUrl);
       url.pathname = `/${app}/${locale}`;
       if (
-        (app !== 'tasks' || isTasksAliasNavigation(request)) &&
+        (app !== 'tasks' || isOneOriginDocumentNavigation(request)) &&
         mountedAppBinding(new Request(url), env)
       ) {
         return new Response(null, {

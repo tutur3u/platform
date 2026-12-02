@@ -169,6 +169,7 @@ export async function handleSubdomainRedirect(
         ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
         : 301,
       basePathReady: true,
+      requireDocumentNavigation: isTasks,
       preserveTrailingSlash: isTasks,
       machinePaths: isTasks ? TASKS_PUBLIC_ASSETS : undefined,
       normalizeMachinePath: isTasks

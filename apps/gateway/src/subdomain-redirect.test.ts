@@ -246,7 +246,7 @@ describe('handleSubdomainRedirect', () => {
         `https://tuturuuu.com/tasks${path}${query}`
       );
       expect(response.headers.get('vary')).toBe(
-        'Accept, Sec-Fetch-Mode, Upgrade'
+        'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade'
       );
       expect(response.body).toBeNull();
       expect(await response.text()).toBe('');
@@ -445,6 +445,53 @@ describe('handleSubdomainRedirect', () => {
     });
     expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+  });
+
+  it.each([
+    { ...navigation, accept: 'application/json', 'sec-fetch-dest': 'document' },
+    {
+      ...navigation,
+      accept: 'text/html;q=0.4, application/problem+json;q=0.9',
+      'sec-fetch-dest': 'document',
+    },
+    { accept: 'text/html;q=0' },
+    { accept: 'text/html;profile="a,b";q=0' },
+  ])(
+    'keeps a non-HTML Tasks request on the legacy Worker (%j)',
+    async (headers) => {
+      const { env, fetch } = setup();
+      const request = new Request(
+        'https://tasks.tuturuuu.com/en/personal/boards?x=%2f',
+        {
+          headers: new Headers(Object.entries(headers)),
+        }
+      );
+      const response = await handleSubdomainRedirect(request, env);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.has('location')).toBe(false);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+    }
+  );
+
+  it('redirects a Tasks request when it prefers HTML over JSON', async () => {
+    const { env, fetch } = setup();
+    const response = await handleSubdomainRedirect(
+      new Request('https://tasks.tuturuuu.com/en/personal/boards?x=%2f', {
+        headers: {
+          ...navigation,
+          accept: 'application/json;q=0.2, text/html;q=0.9, */*;q=0.8',
+          'sec-fetch-dest': 'document',
+        },
+      }),
+      env
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/tasks/en/personal/boards?x=%2f'
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
