@@ -41,6 +41,7 @@ vi.mock('./access', async (original) => ({
 
 import { meetAiResponse } from './access';
 import { changeMeetAi, readMeetAi } from './sessions';
+import { finishSessionRequest } from './sessions-test-fixtures';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const params = { params: Promise.resolve({ wsId: id, meetingId: id }) };
@@ -94,15 +95,7 @@ function dbWith(results: unknown[]) {
 }
 const result = (data: unknown) => ({ data, error: null });
 const request = (overrides: Record<string, unknown> = {}) =>
-  new Request('https://meet.tuturuuu.com/api/meet-ai/test', {
-    method: 'POST',
-    body: JSON.stringify({
-      action: 'finish',
-      sessionId: id,
-      expectedChunks: 1,
-      ...overrides,
-    }),
-  });
+  finishSessionRequest(id, overrides);
 describe('Meet notes finalization', () => {
   beforeEach(() => {
     vi.resetAllMocks();

@@ -320,6 +320,9 @@ at 30 minutes. Only a proven no-dispatch failure is retried.
   (`GET /api/v1/workspaces/{wsId}/meetings/{meetingId}/review`). The review
   route serves a `self_v1` session only through the `self_v1` contracts, so
   hidden, fenced, discarded and redacted content never appears there.
+  For `self_v1` reviews, meeting managers can see transcription and notes costs.
+  Other readers receive zero for both cost totals. Regression coverage lives in
+  `self-v1-review.test.ts`.
 - Coverage for guests and other non-account participants is a client-side
   label, not a database row.
 

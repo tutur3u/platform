@@ -99,8 +99,10 @@ export async function readSelfReview(
         segments: [],
         status: 'completed',
       })),
-      transcriptionCostUsd: Number(session.cost_settled_usd ?? 0),
-      notesCostUsd: Number(session.notes_cost_usd ?? 0),
+      transcriptionCostUsd: canManage
+        ? Number(session.cost_settled_usd ?? 0)
+        : 0,
+      notesCostUsd: canManage ? Number(session.notes_cost_usd ?? 0) : 0,
     });
   }
   // Chunks whose provider cost stayed unknown after dispatch; counted like
