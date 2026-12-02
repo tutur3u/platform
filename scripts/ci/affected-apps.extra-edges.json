@@ -108,6 +108,8 @@
     "apps/admin"
   ],
   "packages/meet-core/src/features/call/components/": ["packages/ui"],
+  "packages/meet-core/src/features/call/lib/room-controller": ["packages/ui"],
+  "packages/meet-core/src/features/call/prejoin/": ["packages/ui"],
   "packages/meet-core/src/features/call/server/forms-extended/": ["apps/forms"],
   "packages/meet-core/src/features/call/server/forms-results/": ["apps/forms"],
   "packages/meet-core/src/features/call/server/forms/": [

@@ -30,6 +30,7 @@ vi.mock('@tuturuuu/icons', () => {
     Calendar: Icon,
     ChevronRight: Icon,
     Ellipsis: Icon,
+    Info: Icon,
     ExternalLink: Icon,
     Loader2: Icon,
     Pencil: Icon,
