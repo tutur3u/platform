@@ -10,6 +10,10 @@ import {
 } from '@tuturuuu/meet-core/features/call/server/documents';
 import { roomRoute } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { connection } from 'next/server';
+import {
+  hasMeetAiProvider,
+  type MeetAiProviderEnv,
+} from '../../../../../cloudflare/live/workspace-key';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
 import { readDocumentBody } from '../../../../../features/call/server/document-body';
 import { readMiraDemoAuthority } from '../../../../../features/live-assistant/server/demo-authority';
@@ -57,7 +61,7 @@ export async function POST(
       .then(() => getCloudflareContext({ async: true }))
       .catch(() => null);
     const env = cloudflare?.env as
-      | { MEET_AI_DISABLED?: string; GOOGLE_GENERATIVE_AI_API_KEY?: string }
+      | (MeetAiProviderEnv & { MEET_AI_DISABLED?: string })
       | undefined;
     if (env?.MEET_AI_DISABLED !== 'false' && env?.MEET_AI_DISABLED !== '0')
       throw new MeetCallAccessError(
@@ -81,7 +85,7 @@ export async function POST(
           ? 'MIRA_WORKSPACE_UNAVAILABLE'
           : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
-    if (!env.GOOGLE_GENERATIVE_AI_API_KEY)
+    if (!hasMeetAiProvider(env))
       throw new MeetCallAccessError(
         503,
         'Private Mira provider is unavailable',
@@ -102,7 +106,6 @@ export async function POST(
     // The assist flow rechecks consent after generation and the room verifies
     // this revision atomically with every room-visible write.
     return assistMeetingDocument(access, input.data, {
-      apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
       checkConsent,
       consentRevision: consent.revision,
     });

@@ -1,6 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
+  env: vi.fn((): object => ({
+    MEET_AI_DISABLED: 'false',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'key',
+  })),
   lookup: vi.fn(),
   assist: vi.fn(),
   poll: vi.fn(),
@@ -64,7 +68,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => {
 });
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: async () => ({
-    env: { MEET_AI_DISABLED: 'false', GOOGLE_GENERATIVE_AI_API_KEY: 'key' },
+    env: fixture.env(),
   }),
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/documents', () => ({
@@ -301,3 +305,16 @@ it.each(Object.entries(ungated))(
     expect(fixture.lookup).not.toHaveBeenCalled();
   }
 );
+
+it('lets Document Assist reach broker routing without an environment key', async () => {
+  fixture.lookup.mockResolvedValue(true);
+  fixture.env.mockReturnValueOnce({
+    MEET_AI_DISABLED: 'false',
+    AI_BYOK_ENABLED: 'true',
+    AI_PROVIDER_BROKER: { resolveAiProvider: vi.fn(), fetch: vi.fn() },
+  });
+  const response = await send(gated['document assist']!, true);
+  expect(response.status).toBe(200);
+  expect(fixture.assist).toHaveBeenCalledOnce();
+  expect(fixture.assist.mock.calls[0]?.[2]).not.toHaveProperty('apiKey');
+});

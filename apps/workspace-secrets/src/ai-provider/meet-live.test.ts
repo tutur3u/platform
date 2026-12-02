@@ -11,8 +11,21 @@ import {
   WS,
 } from './broker-test-fixtures';
 import { mintMeetLiveKeyToken } from './meet-live';
+import { resolvePlatform, withPlatformKey } from './platform';
 
-beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(rolloutTestTime));
+vi.mock('./platform', async (original) => ({
+  ...(await original<typeof import('./platform')>()),
+  resolvePlatform: vi.fn(),
+  withPlatformKey: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(rolloutTestTime);
+  vi.mocked(resolvePlatform).mockResolvedValue({
+    state: 'active',
+    keyRef: 'platform:1',
+  });
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe('Meet Live workspace keys', () => {
@@ -76,6 +89,50 @@ describe('Meet Live workspace keys', () => {
     ).resolves.toEqual({ status: 'unavailable' });
     expect(calls).toEqual([]);
     expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it.each(['unmanaged', 'unavailable'] as const)(
+    'refuses the workspace key when the platform provider is %s',
+    async (state) => {
+      vi.mocked(resolvePlatform).mockResolvedValue({ state });
+      const { calls, db } = fakeDb({});
+      const upstream = vi.fn();
+      await expect(
+        mintMeetLiveKeyToken({ db, env, upstream }, input)
+      ).resolves.toEqual({ status: 'unavailable' });
+      expect(calls).toHaveLength(0);
+      expect(upstream).not.toHaveBeenCalled();
+    }
+  );
+
+  it('mints a managed platform token bound to the resolved revision', async () => {
+    const { calls, db } = fakeDb({});
+    vi.mocked(withPlatformKey).mockImplementation(async (_, __, ___, mint) =>
+      mint('fixture-platform-key')
+    );
+    const upstream = vi.fn<typeof fetch>(async (request) => {
+      expect(new Request(request).headers.get('x-goog-api-key')).toBe(
+        'fixture-platform-key'
+      );
+      return Response.json({ name: 'auth_tokens/platform-live' });
+    });
+    await expect(
+      mintMeetLiveKeyToken(
+        { db, env, upstream },
+        {
+          ...input,
+          keyRef: 'platform:1',
+          source: 'platform',
+        }
+      )
+    ).resolves.toEqual({ status: 'ok', token: 'auth_tokens/platform-live' });
+    expect(withPlatformKey).toHaveBeenCalledWith(
+      env,
+      'google',
+      'platform:1',
+      expect.any(Function)
+    );
+    expect(calls).toHaveLength(0);
   });
 
   it('refuses to mint after the key revision changes', async () => {

@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { readLiveWorkspaceKeyRef } from './workspace-key';
+import {
+  readLiveWorkspaceKeyRef,
+  resolveLivePlatformAuth,
+} from './workspace-key';
 
 const broker = (resolution: unknown) =>
   ({
@@ -8,14 +11,18 @@ const broker = (resolution: unknown) =>
 const workspace = { status: 'active', keyRef: 'ws-key' };
 
 it('returns an active workspace key only while the platform registry admits it', async () => {
-  for (const state of ['active', 'unmanaged'])
-    expect(
-      await readLiveWorkspaceKeyRef(
-        broker({ platform: { state, keyRef: 'p' }, workspace }),
-        'ws'
-      )
-    ).toBe('ws-key');
-  for (const platform of [{ state: 'unavailable' }, undefined])
+  await expect(
+    readLiveWorkspaceKeyRef(
+      broker({ platform: { state: 'active', keyRef: 'p' }, workspace }),
+      'ws'
+    )
+  ).resolves.toBe('ws-key');
+  for (const platform of [
+    { state: 'unavailable' },
+    { state: 'unmanaged' },
+    { state: 'active', keyRef: 42 },
+    undefined,
+  ])
     expect(
       await readLiveWorkspaceKeyRef(broker({ platform, workspace }), 'ws')
     ).toBeUndefined();
@@ -42,4 +49,47 @@ it('returns nothing for an inactive key, a refusal or a broker failure', async (
     )
   ).toBeUndefined();
   expect(await readLiveWorkspaceKeyRef(undefined, 'ws')).toBeUndefined();
+});
+
+it.each(['meet_live_private', 'meet_room_voice'] as const)(
+  'mints the managed platform token for %s even if an environment key exists',
+  async (feature) => {
+    const mintMeetLiveKeyToken = vi.fn().mockResolvedValue({
+      status: 'ok',
+      token: 'auth_tokens/fixture',
+    });
+    const resolveAiProvider = vi.fn().mockResolvedValue({
+      status: 'ok',
+      resolution: { platform: { state: 'active', keyRef: 'platform:1' } },
+    });
+    const env = {
+      GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-env',
+      AI_PROVIDER_BROKER: {
+        fetch: vi.fn(),
+        resolveAiProvider,
+        mintMeetLiveKeyToken,
+      },
+    };
+    await expect(
+      resolveLivePlatformAuth(env, 'payer', 'actor', feature)
+    ).resolves.toEqual({ apiKey: 'auth_tokens/fixture', ephemeral: true });
+    expect(mintMeetLiveKeyToken).toHaveBeenCalledWith({
+      wsId: 'payer',
+      actorId: 'actor',
+      keyRef: 'platform:1',
+      source: 'platform',
+      feature,
+    });
+  }
+);
+
+it('refuses a missing Live broker when the Worker flag is on', async () => {
+  await expect(
+    resolveLivePlatformAuth(
+      { AI_BYOK_ENABLED: 'true', GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-env' },
+      'payer',
+      'actor',
+      'meet_live_private'
+    )
+  ).rejects.toThrow('Live provider unavailable');
 });

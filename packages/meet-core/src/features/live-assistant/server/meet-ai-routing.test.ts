@@ -153,6 +153,25 @@ it('requires broker credentials even if a bound broker reports unmanaged', async
   expect(attempt).not.toHaveBeenCalled();
 });
 
+it('requires the broker when the Worker flag is on and the binding is missing', async () => {
+  getCloudflareContext.mockResolvedValue({
+    env: {
+      AI_BYOK_ENABLED: 'true',
+      GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-google-key',
+    },
+  });
+  const attempt = vi.fn();
+  await expect(
+    executeMeetAiCandidates(
+      models,
+      { ...request, resolve: undefined, maxCandidates: 1 },
+      attempt
+    )
+  ).rejects.toMatchObject({ code: 'provider_not_configured' });
+  expect(attempt).not.toHaveBeenCalled();
+  expect(ledger.start).not.toHaveBeenCalled();
+});
+
 it('uses one extra receipt after a confirmed pre-send failure and charges only the successful attempt', async () => {
   const invoke = vi
     .fn()

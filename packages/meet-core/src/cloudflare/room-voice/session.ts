@@ -9,7 +9,10 @@ import {
 import { liveWorkspaceRefusal } from '../live/private-grant';
 import type { LiveEnvironment } from '../live/storage';
 import { accumulateLiveUsage } from '../live/usage';
-import { mintLiveWorkspaceToken } from '../live/workspace-key';
+import {
+  mintLiveWorkspaceToken,
+  resolveLivePlatformAuth,
+} from '../live/workspace-key';
 import {
   roomVoiceTicket,
   voiceAdapter,
@@ -362,24 +365,36 @@ export class MeetRoomVoiceDurableObject {
     this.reportedSlots = key;
   }
 
+  private async roomVoiceProviderAuth(ticket: RoomVoiceTicket) {
+    if (ticket.payer.kind !== 'workspace_key') {
+      return resolveLivePlatformAuth(
+        this.env,
+        ticket.payer.workspaceId,
+        ticket.payer.actorId,
+        'meet_room_voice'
+      );
+    }
+    if (!ticket.keyRef) throw new Error('Room voice provider unavailable');
+    const apiKey = await mintLiveWorkspaceToken(this.env.AI_PROVIDER_BROKER, {
+      wsId: ticket.workspaceId,
+      actorId: ticket.ownerId,
+      keyRef: ticket.keyRef,
+      feature: 'meet_room_voice',
+    });
+    return { apiKey, ephemeral: true };
+  }
+
   private async connect(saved: VoiceState) {
     if (!this.running) throw new Error('Room voice ended');
     const { ticket } = saved;
     const controller = new AbortController();
     this.providerAbort = controller;
-    const apiKey = ticket.keyRef
-      ? await mintLiveWorkspaceToken(this.env.AI_PROVIDER_BROKER, {
-          wsId: ticket.workspaceId,
-          actorId: ticket.ownerId,
-          keyRef: ticket.keyRef,
-          feature: 'meet_room_voice',
-        })
-      : this.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    const { apiKey, ephemeral } = await this.roomVoiceProviderAuth(ticket);
     if (!apiKey || !this.running)
       throw new Error('Room voice provider unavailable');
     const provider = await connectRoomVoiceProvider({
       apiKey,
-      ephemeral: !!ticket.keyRef,
+      ephemeral,
       signal: controller.signal,
       close: () => this.abort('provider_closed'),
       message: (message) => {
@@ -535,7 +550,7 @@ export class MeetRoomVoiceDurableObject {
         (source) => !this.droppedSources.has(sourceKey(source))
       );
       if (eligible.length && !this.turn) {
-        if (!ticket.keyRef && !saved.billing) {
+        if (ticket.payer.kind !== 'workspace_key' && !saved.billing) {
           saved.billing = await beginLiveBilling(
             this.env,
             roomVoiceBillingClaims(ticket),

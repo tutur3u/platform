@@ -228,6 +228,8 @@ export type MeetLiveKeyInput = {
   wsId: string;
   actorId: string;
   keyRef: string;
+  /** Older callers omit source for workspace-key sessions. */
+  source?: 'workspace' | 'platform';
   feature: 'meet_live_private' | 'meet_room_voice';
 };
 

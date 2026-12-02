@@ -11,6 +11,7 @@ import { liveMemorySchema } from '../../features/live-assistant/contracts';
 import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 
 export interface LiveEnvironment {
+  AI_BYOK_ENABLED?: string;
   AI_PROVIDER_BROKER?: MeetAiProviderBrokerBinding;
   MEET_LIVE: DurableObjectNamespace;
   MEET_REALTIME_TOKEN_SECRET: string;

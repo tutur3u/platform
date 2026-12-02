@@ -5,19 +5,19 @@ import type {
   ResolverDeps,
 } from '@tuturuuu/ai/routing';
 
+import {
+  meetAiBrokerPolicy,
+  type MeetAiProviderEnv,
+} from '../../../cloudflare/live/workspace-key';
+
 export async function meetAiCredentialContext(
   environmentKey?: string
 ): Promise<ResolverDeps & { brokerPolicy: AiProviderBrokerPolicy }> {
   try {
     const { env } = await getCloudflareContext({ async: true });
-    const bindings = env as {
-      AI_PROVIDER_BROKER?: unknown;
-      GOOGLE_GENERATIVE_AI_API_KEY?: string;
-    };
+    const bindings = env as MeetAiProviderEnv;
     const broker = bindings.AI_PROVIDER_BROKER ?? null;
-    // The deploy flag controls whether the broker is provisioned. Its presence
-    // selects required mode, including when the binding is malformed.
-    const brokerPolicy = broker === null ? 'legacy-env' : 'required';
+    const brokerPolicy = meetAiBrokerPolicy(bindings);
     return {
       broker,
       brokerPolicy,

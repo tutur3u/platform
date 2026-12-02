@@ -11,7 +11,11 @@ import {
 } from '@tuturuuu/realtime/meet';
 import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
 import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
-import { readLiveWorkspaceKeyRef } from '../../../cloudflare/live/workspace-key';
+import {
+  meetAiBrokerPolicy,
+  readLiveWorkspaceKeyRef,
+  resolveLivePlatformKey,
+} from '../../../cloudflare/live/workspace-key';
 import {
   roomVoiceDailyLimit,
   type RoomVoiceTicket,
@@ -48,6 +52,7 @@ type VoiceView = {
   canManage: boolean;
 };
 type VoiceEnv = {
+  AI_BYOK_ENABLED?: string;
   MEET_ROOM_VOICE?: DurableObjectNamespace;
   MEET_ROOM_VOICE_ENABLED?: string;
   MEET_AI_DISABLED?: string;
@@ -167,6 +172,21 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
           )
         : undefined;
       if (useWorkspaceKey && !keyRef) throw creditSourceUnavailable();
+      if (!useWorkspaceKey) {
+        if (
+          meetAiBrokerPolicy(bindings) === 'required' &&
+          !(
+            await resolveLivePlatformKey(
+              bindings,
+              payer.workspaceId,
+              payerActorId,
+              'meet_room_voice'
+            )
+          ).ok
+        )
+          throw new MeetCallAccessError(503, 'Room voice provider unavailable');
+      }
+      // Allowance enforces plan eligibility. The workspace-key session never opens a credit hold.
       const allowance = await checkAiCredits(
         payer.workspaceId,
         `google/${MEET_LIVE_MODEL}`,

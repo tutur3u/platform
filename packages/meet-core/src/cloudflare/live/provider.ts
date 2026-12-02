@@ -16,6 +16,7 @@ import {
 } from '../../features/live-assistant/contracts';
 import { type LiveEnvironment, readLiveMemory } from './storage';
 import { liveTools } from './tools';
+import { resolveLivePlatformAuth } from './workspace-key';
 
 export async function connectLiveProvider(input: {
   env: LiveEnvironment;
@@ -42,10 +43,18 @@ export async function connectLiveProvider(input: {
     !['false', '0'].includes(input.env.MEET_AI_DISABLED ?? '')
   )
     throw new Error('Private Mira is unavailable');
+  const { apiKey, ephemeral } = input.ephemeralToken
+    ? { apiKey: input.ephemeralToken, ephemeral: true }
+    : await resolveLivePlatformAuth(
+        input.env,
+        input.claims.billingWorkspaceId,
+        input.claims.ownerId,
+        'meet_live_private'
+      );
   const memory = await readLiveMemory(input.env, input.claims);
   const client = new GoogleGenAI({
-    apiKey: input.ephemeralToken ?? input.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    httpOptions: { apiVersion: input.ephemeralToken ? 'v1alpha' : 'v1beta' },
+    apiKey,
+    httpOptions: { apiVersion: ephemeral ? 'v1alpha' : 'v1beta' },
   });
   let session: Session | undefined;
   let abandoned = false;
@@ -82,7 +91,7 @@ export async function connectLiveProvider(input: {
           triggerTokens: '25000',
           slidingWindow: { targetTokens: '8000' },
         },
-        ...(!input.ephemeralToken
+        ...(!ephemeral
           ? { sessionResumption: input.handle ? { handle: input.handle } : {} }
           : {}),
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },

@@ -43,7 +43,10 @@ import {
 import { creditSourceUnavailable } from '../../../../features/live-assistant/server/meet-ai-credit-source';
 import {
   type LiveWorkspaceKey,
+  hasMeetAiProvider,
+  meetAiBrokerPolicy,
   readLiveWorkspaceKeyRef,
+  resolveLivePlatformKey,
   WORKSPACE_KEY_LIVE_MAX_MS,
 } from '../../../../cloudflare/live/workspace-key';
 import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
@@ -123,12 +126,14 @@ export async function POST(
       await requireMeetAiDataConsent(request, access.user.id);
     const cloudflare = await getCloudflareContext({ async: true });
     const env = cloudflare.env as unknown as {
+      AI_BYOK_ENABLED?: string;
       MEET_LIVE: DurableObjectNamespace;
       MEET_REALTIME_TOKEN_SECRET: string;
       GOOGLE_GENERATIVE_AI_API_KEY?: string;
       MEET_AI_DISABLED?: string;
       AI_PROVIDER_BROKER?: MeetAiProviderBrokerBinding;
     };
+    const providerAvailable = hasMeetAiProvider(env);
     // Owner-only: the room keys every share by the signed-in account.
     if (command.action === 'share')
       return setPrivateMiraShare(access, command, env.MEET_LIVE);
@@ -150,7 +155,7 @@ export async function POST(
           admitted: current.admitted,
           disabledBinding: env.MEET_AI_DISABLED,
         });
-        if (!availability.allowed || !env.GOOGLE_GENERATIVE_AI_API_KEY)
+        if (!availability.allowed || !providerAvailable)
           throw new MeetCallAccessError(403, 'Private Mira is unavailable');
       }
       if (command.choice !== 'continue')
@@ -190,7 +195,7 @@ export async function POST(
             : authority?.reason === 'workspace'
               ? 'workspace'
               : 'account'
-        : !env.GOOGLE_GENERATIVE_AI_API_KEY
+        : !providerAvailable
           ? 'provider'
           : !env.MEET_LIVE
             ? 'service'
@@ -223,7 +228,7 @@ export async function POST(
         : undefined;
       const mayUseMira =
         authority?.allowed === true &&
-        !!env.GOOGLE_GENERATIVE_AI_API_KEY &&
+        providerAvailable &&
         (accountFlow ? confirmation === 'confirmed' : true) &&
         (currentChoice?.choice?.choice === 'continue' ||
           (accountFlow && currentChoice?.choice === null));
@@ -263,10 +268,7 @@ export async function POST(
             ? 'MIRA_DEPLOYMENT_DISABLED'
             : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
-    if (
-      !env.MEET_LIVE ||
-      (command.action !== 'stop' && !env.GOOGLE_GENERATIVE_AI_API_KEY)
-    )
+    if (!env.MEET_LIVE || (command.action !== 'stop' && !providerAvailable))
       throw new MeetCallAccessError(503, 'Live assistant is unavailable');
     const consent =
       command.action === 'stop'
@@ -343,6 +345,21 @@ export async function POST(
         expiresAt: Date.now() + WORKSPACE_KEY_LIVE_MAX_MS,
       };
     }
+    if (!workspaceKey) {
+      if (
+        meetAiBrokerPolicy(env) === 'required' &&
+        !(
+          await resolveLivePlatformKey(
+            env,
+            billingWorkspaceId,
+            access.user.id,
+            'meet_live_private'
+          )
+        ).ok
+      )
+        throw new MeetCallAccessError(503, 'Live assistant is unavailable');
+    }
+    // Allowance enforces plan eligibility. The workspace-key session never opens a credit hold.
     const allowance = await checkAiCredits(
       billingWorkspaceId,
       `google/${MEET_LIVE_MODEL}`,

@@ -80,7 +80,6 @@ export async function assistMeetingDocument(
   access: Access,
   input: MeetingDocumentAssist,
   provider: {
-    apiKey: string;
     checkConsent: () => Promise<void>;
     consentRevision: number;
   }
@@ -129,7 +128,6 @@ export async function assistMeetingDocument(
         history: [],
       },
       {
-        apiKey: provider.apiKey,
         checkConsent: provider.checkConsent,
       }
     );
