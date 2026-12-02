@@ -422,8 +422,10 @@ function CallShellContent({
         }
       />
     );
+  const shareFrame = { wsId, meetingId, accountId, canReadWorkspace };
+  const hasMira = Boolean(state.liveAssistant || state.miraVoice);
   return (
-    <CallShareFrame {...{ wsId, meetingId, accountId, canReadWorkspace }}>
+    <CallShareFrame {...shareFrame} miraVoice={state.miraVoice ?? null}>
       {state.eventRejoinRequired && <EventGuestRejoinNotice />}
       <CallHeader
         meetingId={meetingId}
@@ -432,7 +434,7 @@ function CallShellContent({
         canManage={canManage || state.classRole === 'cohost'}
         onRenamed={room.renameMeeting}
         presenceOnly={presenceOnly}
-        solo={participants.length === 1 && !state.liveAssistant}
+        solo={participants.length === 1 && !hasMira}
         recording={state.recording.state === 'recording'}
         connection={room.connectionStatus}
         onRetry={retryConnection}
@@ -592,7 +594,7 @@ function CallShellContent({
             mentionRequest={mentionRequest}
             onMentionHandled={onMentionHandled}
             meetingId={meetingId}
-            miraActive={!!state.liveAssistant}
+            miraActive={hasMira}
             qaLive={stage.isOpen(toolActivityId('live-qa'))}
             canManage={canManage}
             chat={state.chat}
@@ -628,7 +630,7 @@ function CallShellContent({
         runMediaAction={(action, device) => void runMediaAction(action, device)}
         recording={recording}
         handRaised={selfHandRaised}
-        participantCount={participants.length + (state.liveAssistant ? 1 : 0)}
+        participantCount={participants.length + (hasMira ? 1 : 0)}
         unreadChat={
           panel === 'chat'
             ? 0

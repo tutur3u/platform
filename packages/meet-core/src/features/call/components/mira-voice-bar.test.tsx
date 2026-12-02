@@ -10,12 +10,18 @@ import {
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../apps/meet/messages/en.json';
-import { MiraVoiceBar } from './mira-voice-bar';
+import { MiraRoomVoiceProvider } from '../hooks/use-mira-room-voice';
+import { MiraParticipantsRow, MiraVoiceBar } from './mira-voice-bar';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), control: vi.fn() }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  control: vi.fn(),
+  consent: vi.fn(),
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   getMeetRoomVoice: api.get,
   controlMeetRoomVoice: api.control,
+  readRoomMiraConsent: api.consent,
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 
@@ -42,7 +48,7 @@ function show(state: Parameters<typeof MiraVoiceBar>[0]['state']) {
   );
 }
 
-it('lets a host invite Mira, and shows nothing to others while she is away', async () => {
+it('lets a host invite Mira inline, and shows nothing to others while she is away', async () => {
   api.get.mockResolvedValue({ voice: null, consented: false, canManage: true });
   api.control.mockResolvedValue({ voice });
   show({ miraVoice: null });
@@ -64,15 +70,11 @@ it('lets a host invite Mira, and shows nothing to others while she is away', asy
   expect(screen.queryByTestId('meet-mira-voice-invite')).toBeNull();
 });
 
-it('shows the live banner and caption to someone who has not consented, with their own consent action', async () => {
+it('shows inline status and consent toggle to a participant without host controls', async () => {
   api.get.mockResolvedValue({ voice, consented: false, canManage: false });
   api.control.mockResolvedValue({ voice });
-  show({
-    miraVoice: voice,
-    miraVoiceCaptions: [{ sessionId: 'voice-1', text: 'Hello room', at: 1 }],
-  });
-  expect(await screen.findByTestId('meet-mira-voice-banner')).toBeTruthy();
-  expect(screen.getByText('Hello room')).toBeTruthy();
+  show({ miraVoice: voice });
+  expect(await screen.findByTestId('meet-mira-voice-controls')).toBeTruthy();
   expect(screen.queryByRole('button', { name: copy.remove })).toBeNull();
   fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
   await waitFor(() =>
@@ -84,7 +86,7 @@ it('shows the live banner and caption to someone who has not consented, with the
   );
 });
 
-it('gives hosts mute, mode and remove', async () => {
+it('gives hosts mute and remove controls inside the inline voice section', async () => {
   api.get.mockResolvedValue({ voice, consented: true, canManage: true });
   api.control.mockResolvedValue({ voice: null });
   show({ miraVoice: voice });
@@ -103,7 +105,7 @@ it('shows why a setting blocks Mira with its fix in place, and keeps the toast f
       meetAiRefusal: { code: 'terms_required', viewerIsOwner: false },
     })
   );
-  show({ miraVoice: voice, miraVoiceCaptions: [] });
+  show({ miraVoice: voice });
   fireEvent.click(await screen.findByTestId('meet-mira-voice-consent'));
   await screen.findByText(en.meet.ai_refusal.terms_required_member);
   expect(toast.error).not.toHaveBeenCalled();
@@ -111,4 +113,32 @@ it('shows why a setting blocks Mira with its fix in place, and keeps the toast f
   api.control.mockRejectedValueOnce(new Error('network'));
   fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith(copy.failed));
+});
+
+it('renders Mira cleanly inside the Participants panel with host mute/remove actions', async () => {
+  api.consent.mockResolvedValue({ available: true });
+  api.get.mockResolvedValue({ voice, consented: true, canManage: true });
+  api.control.mockResolvedValue({ voice: { ...voice, muted: true } });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en}>
+        <MiraRoomVoiceProvider
+          meetingId="room"
+          accountId="host"
+          voice={{ ...voice, phase: 'thinking' }}
+        >
+          <MiraParticipantsRow miraActive canManage queryMatches />
+        </MiraRoomVoiceProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  expect(await screen.findByTestId('participants-mira-row')).toBeTruthy();
+  expect(screen.getByText(en.meet.live.tile_thinking_status)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: copy.mute }));
+  await waitFor(() =>
+    expect(api.control).toHaveBeenCalledWith('room', {
+      action: 'mute',
+      muted: true,
+    })
+  );
 });

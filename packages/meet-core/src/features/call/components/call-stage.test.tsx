@@ -362,3 +362,55 @@ it('portals the collapsed screen-share Show people button into the desktop heade
   fireEvent.click(restore);
   expect(screen.getByTestId('peer:camera')).toBeDefined();
 });
+
+it('renders Mira as a first-class participant tile in CallStage when room voice is active', () => {
+  const room = {
+    remoteMedia: {},
+    media: { audioEnabled: true },
+    state: {
+      ...INITIAL_CALL_STATE,
+      selfUserId: 'host',
+      miraVoice: {
+        id: 'voice-1',
+        expiresAt: 2_000_000_000_000,
+        mode: 'addressed' as const,
+        muted: false,
+        speaking: true,
+      },
+      miraVoiceCaptions: [
+        { sessionId: 'voice-1', text: 'Hello from Mira', at: 1 },
+      ],
+      participants: {
+        host: {
+          userId: 'host',
+          displayName: 'Host',
+          media: {
+            audioEnabled: true,
+            videoEnabled: false,
+            screenEnabled: false,
+          },
+        },
+      },
+    },
+  } as unknown as MeetRoomController;
+  const onFocus = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallStage
+        room={room}
+        layout="auto"
+        focus={null}
+        onFocus={onFocus}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByTestId('host:camera')).toBeDefined();
+  const miraTile = screen.getByTestId('participant-mira');
+  expect(miraTile.getAttribute('data-mira-state')).toBe('speaking');
+  expect(screen.getByText('Hello from Mira')).toBeDefined();
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.live.pin_mira })
+  );
+  expect(onFocus).toHaveBeenCalledWith('mira');
+});

@@ -1,21 +1,59 @@
 'use client';
 
-import { MessageSquare, Pin } from '@tuturuuu/icons';
+import {
+  BadgeCheck,
+  MessageSquare,
+  Mic,
+  MicOff,
+  MoreVertical,
+  PhoneOff,
+  Pin,
+  Volume2,
+  VolumeX,
+} from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@tuturuuu/ui/dropdown-menu';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ComponentProps, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  playbackSnapshot,
+  silentSnapshot,
+  subscribePlaybackMeter,
+} from '../../live-assistant/playback-meter';
+import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
+import type {
+  MiraRoomVoiceController,
+  MiraVisualState,
+} from '../hooks/use-mira-room-voice';
+import { MiraParticipantOrb, MiraStateBadge } from './mira-participant-orb';
 import { MiraAvatar } from './mira-profile';
 import { MiraWhereStrip } from './mira-where-strip';
 
-export type MiraParticipantState = 'listening' | 'speaking' | 'chat';
+export type MiraParticipantState = MiraVisualState;
 
-const waveHeights = {
-  listening: ['h-1', 'h-2', 'h-1.5'],
-  speaking: ['h-1.5', 'h-4', 'h-2.5', 'h-3.5', 'h-2'],
-};
+export interface MiraTileRoomVoice {
+  controller: MiraRoomVoiceController;
+  micOn: boolean;
+  level: number;
+}
 
+/**
+ * First-class participant tile for Mira in the call stage grid and rail.
+ * Displays Mira's glowing AI orb, live state (listening, hearing you,
+ * thinking, speaking, muted), captions, and simple in-tile controls.
+ */
 export function MiraParticipant({
   sessionId,
   compact = false,
@@ -24,6 +62,7 @@ export function MiraParticipant({
   state,
   caption,
   where,
+  roomVoice,
   onFocus,
   onChat,
 }: {
@@ -34,11 +73,19 @@ export function MiraParticipant({
   state?: MiraParticipantState;
   caption?: string;
   where?: ComponentProps<typeof MiraWhereStrip>;
+  roomVoice?: MiraTileRoomVoice;
   onFocus?: () => void;
   onChat: () => void;
 }) {
   const t = useTranslations('meet.live');
-  const [speakingSession, setSpeakingSession] = useState<string>();
+  const vt = useTranslations('meet.call.miraVoice');
+  const [eventPhase, setEventPhase] = useState<'speaking' | 'thinking'>();
+  const playbackLevel = useSyncExternalStore(
+    subscribePlaybackMeter,
+    playbackSnapshot,
+    silentSnapshot
+  );
+
   useEffect(() => {
     if (!sessionId) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -54,9 +101,13 @@ export function MiraParticipant({
       )
         return;
       if (message.type === 'assistant.audio') {
-        setSpeakingSession(sessionId);
+        setEventPhase('speaking');
         clearTimeout(timer);
-        timer = setTimeout(() => setSpeakingSession(undefined), 1200);
+        timer = setTimeout(() => setEventPhase(undefined), 1200);
+      } else if (message.type === 'assistant.thinking') {
+        setEventPhase('thinking');
+        clearTimeout(timer);
+        timer = setTimeout(() => setEventPhase(undefined), 8000);
       } else if (
         message.type === 'assistant.interrupted' ||
         (message.type === 'assistant.live' &&
@@ -64,7 +115,7 @@ export function MiraParticipant({
           message.active === false)
       ) {
         clearTimeout(timer);
-        setSpeakingSession(undefined);
+        setEventPhase(undefined);
       }
     };
     window.addEventListener('meet:assistant-audio', listener);
@@ -74,14 +125,42 @@ export function MiraParticipant({
     };
   }, [sessionId]);
 
-  const mode =
+  const mode: MiraParticipantState =
     state ??
-    (speakingSession && speakingSession === sessionId
+    (eventPhase === 'speaking'
       ? 'speaking'
-      : 'listening');
+      : eventPhase === 'thinking'
+        ? 'thinking'
+        : 'listening');
+
+  const voice = roomVoice?.controller.voice ?? null;
+  const ctrl = roomVoice?.controller;
+  const consented = ctrl?.consented === true;
+  const canManage = ctrl?.canManage === true;
+  const busy = ctrl?.busy === true;
+  const micOn = roomVoice?.micOn ?? false;
+  const effectiveLevel = Math.max(
+    roomVoice?.level ?? 0,
+    Math.round(playbackLevel * 100)
+  );
+
+  const hintText = !caption
+    ? voice && !voice.muted
+      ? !consented
+        ? t('tile_let_hear_hint')
+        : !micOn
+          ? t('tile_mic_muted_hint')
+          : t('tile_hearing_hint')
+      : focused && mode === 'listening'
+        ? t('tile_listening_hint')
+        : null
+    : null;
+
   return (
     <section
       aria-label={t('participant')}
+      data-testid="participant-mira"
+      data-mira-state={mode}
       className={cn(
         'flex min-w-0 flex-col gap-2',
         compact && 'gap-0',
@@ -90,106 +169,204 @@ export function MiraParticipant({
     >
       <div
         className={cn(
-          'relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-sm border border-dynamic-purple/35 bg-gradient-to-br from-dynamic-purple/15 via-background to-muted',
-          compact ? 'gap-1 p-1.5' : 'gap-1.5 p-2',
-          mode === 'speaking' && 'ring-1 ring-dynamic-purple'
+          'relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-sm border bg-gradient-to-br from-dynamic-purple/12 via-card to-muted/70 transition-shadow motion-reduce:transition-none',
+          compact ? 'gap-1 p-1.5' : 'gap-2 p-3',
+          mode === 'hearing-you'
+            ? 'border-dynamic-green/50 ring-2 ring-dynamic-green/40'
+            : mode === 'speaking'
+              ? 'border-dynamic-purple/60 ring-2 ring-dynamic-purple/50'
+              : mode === 'muted'
+                ? 'border-border'
+                : 'border-dynamic-purple/30'
         )}
       >
-        <div className="flex flex-wrap justify-center gap-1 pe-7">
-          <Badge
-            className="gap-1 rounded-full bg-dynamic-purple text-background"
-            variant="secondary"
-          >
-            <MiraAvatar size={14} />
-            {t(mode === 'chat' ? 'tile_chat' : 'tile_live')}
-          </Badge>
-          <Badge
-            role="status"
-            variant="outline"
-            className={cn(
-              'gap-1 rounded-full border-dynamic-purple/25 bg-calendar-bg-purple text-dynamic-purple',
-              compact && 'sr-only'
+        {/* Top row: identity + live state pill + compact tile actions */}
+        <div className="flex items-start justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!voice && (
+              <Badge variant="default">
+                <MiraAvatar size={14} />
+                {t(mode === 'chat' ? 'tile_chat' : 'tile_live')}
+              </Badge>
             )}
-          >
-            {mode === 'chat' ? (
-              <MessageSquare aria-hidden className="size-3" />
-            ) : (
-              <span aria-hidden className="flex h-4 items-center gap-0.5">
-                {waveHeights[mode].map((height, index) => (
-                  <span
-                    key={height}
-                    className={cn(
-                      'w-0.5 rounded-full bg-current motion-safe:animate-pulse motion-reduce:animate-none',
-                      height,
-                      mode === 'listening'
-                        ? '[animation-duration:2.2s]'
-                        : '[animation-duration:.9s]'
-                    )}
-                    style={{ animationDelay: `${index * 120}ms` }}
+            <MiraStateBadge state={mode} compact={compact} />
+            {!compact && voice?.mode === 'proactive' && !voice.muted && (
+              <Badge variant="secondary">{vt('mode.proactive')}</Badge>
+            )}
+          </div>
+          {!compact && (
+            <div className="flex shrink-0 items-center gap-1">
+              {onFocus && (
+                <Button
+                  className="size-7 motion-reduce:transition-none"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t('pin_mira')}
+                  title={t('pin_mira')}
+                  aria-pressed={focused}
+                  onClick={onFocus}
+                >
+                  <Pin aria-hidden className="size-4" />
+                </Button>
+              )}
+              {voice && canManage && ctrl && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="size-7"
+                      aria-label={vt('more_options')}
+                      title={vt('more_options')}
+                      disabled={busy}
+                    >
+                      <MoreVertical aria-hidden className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={ctrl.toggleMode}>
+                      {vt(
+                        voice.mode === 'addressed'
+                          ? 'switch_proactive'
+                          : 'switch_addressed'
+                      )}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Center: glowing AI orb + live caption or calm guidance */}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
+          <MiraParticipantOrb
+            state={mode}
+            size={compact ? 28 : focused ? 72 : 48}
+            level={effectiveLevel}
+            compact={compact}
+          />
+          {!compact && (caption || hintText) && (
+            <p
+              aria-live={caption ? 'polite' : undefined}
+              className={cn(
+                'mx-auto line-clamp-2 max-w-lg text-center',
+                caption
+                  ? 'w-full rounded-xl border bg-card/95 px-3 py-1.5 text-sm shadow-sm'
+                  : 'text-muted-foreground text-xs'
+              )}
+            >
+              {caption ? (
+                <>
+                  <strong className="text-dynamic-purple">
+                    {t('tile_caption_speaker')}
+                  </strong>{' '}
+                  <span className="wrap-break-word">{caption}</span>
+                </>
+              ) : (
+                hintText
+              )}
+            </p>
+          )}
+          {!compact && ctrl?.blockedError ? (
+            <div className="w-full max-w-md rounded-xl border bg-card/95 p-2.5 shadow-sm">
+              <MiraBlockedNotice
+                error={ctrl.blockedError}
+                meetingId={ctrl.meetingId}
+                retry={ctrl.retry}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Bottom nameplate + simple, friendly controls */}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {voice ? (
+              <>
+                <span className="truncate font-semibold text-foreground text-xs">
+                  {t('title')}
+                </span>
+                <Badge variant="secondary">
+                  <BadgeCheck
+                    aria-hidden
+                    className="size-3 text-dynamic-purple"
                   />
-                ))}
+                  {t('tile_ai_badge')}
+                </Badge>
+              </>
+            ) : (
+              <span className="truncate font-semibold text-dynamic-purple text-xs">
+                {t('tile_footer')}
               </span>
             )}
-            {t(`tile_${mode}_status`)}
-          </Badge>
-        </div>
-        {onFocus && (
-          <Button
-            className="absolute end-1.5 top-1.5 size-7 motion-reduce:transition-none"
-            size="icon"
-            variant="ghost"
-            aria-label={t('pin_mira')}
-            aria-pressed={focused}
-            onClick={onFocus}
-          >
-            <Pin aria-hidden className="size-4" />
-          </Button>
-        )}
-        {!compact && (
-          <div className="relative mx-auto my-auto grid shrink-0 place-items-center rounded-2xl border border-dynamic-purple/40 bg-dynamic-purple/10 p-1.5 ring-2 ring-dynamic-purple/20">
-            {mode === 'speaking' && (
-              <>
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -inset-1.5 rounded-2xl border border-dynamic-purple/65 motion-safe:animate-ping motion-reduce:animate-none"
-                />
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -inset-3 rounded-2xl border border-dynamic-purple/35 motion-safe:animate-ping motion-reduce:animate-none [animation-delay:450ms]"
-                />
-              </>
-            )}
-            <MiraAvatar size={focused ? 72 : 36} />
           </div>
-        )}
-        {!compact && (caption || (focused && mode === 'listening')) && (
-          <p className="mx-auto line-clamp-2 w-full max-w-lg rounded-xl border bg-card/95 px-3 py-2 text-center text-sm shadow-sm">
-            {caption ? (
-              <>
-                <strong className="text-dynamic-purple">
-                  {t('tile_caption_speaker')}
-                </strong>{' '}
-                <span className="wrap-break-word">{caption}</span>
-              </>
-            ) : (
-              t('tile_listening_hint')
-            )}
-          </p>
-        )}
-        <div className="flex min-w-0 items-center justify-between gap-1.5">
-          <span className="truncate font-semibold text-dynamic-purple text-xs">
-            {t('tile_footer')}
-          </span>
           {!compact && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 motion-reduce:transition-none"
-              onClick={onChat}
-            >
-              <MessageSquare aria-hidden className="size-3.5" />
-              {t('tile_open_chat')}
-            </Button>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              {voice && ctrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={consented ? 'outline' : 'default'}
+                  className="pointer-coarse:h-10"
+                  data-testid="meet-mira-voice-consent"
+                  aria-pressed={consented}
+                  title={vt(consented ? 'stop_hearing' : 'let_hear')}
+                  disabled={busy}
+                  onClick={ctrl.toggleConsent}
+                >
+                  {consented ? (
+                    <Mic aria-hidden className="size-3.5 text-dynamic-green" />
+                  ) : (
+                    <MicOff aria-hidden className="size-3.5" />
+                  )}
+                  {vt(consented ? 'hearing_on' : 'let_hear')}
+                </Button>
+              )}
+              {voice && canManage && ctrl && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="size-8 pointer-coarse:size-10"
+                  aria-label={vt(voice.muted ? 'unmute' : 'mute')}
+                  title={vt(voice.muted ? 'unmute' : 'mute')}
+                  disabled={busy}
+                  onClick={ctrl.toggleMute}
+                >
+                  {voice.muted ? (
+                    <VolumeX aria-hidden className="size-3.5" />
+                  ) : (
+                    <Volume2 aria-hidden className="size-3.5" />
+                  )}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="motion-reduce:transition-none pointer-coarse:h-10"
+                onClick={onChat}
+              >
+                <MessageSquare aria-hidden className="size-3.5" />
+                {t('tile_open_chat')}
+              </Button>
+              {voice && canManage && ctrl && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="destructive"
+                  className="size-8 pointer-coarse:size-10"
+                  aria-label={vt('remove')}
+                  title={vt('remove')}
+                  disabled={busy}
+                  onClick={ctrl.remove}
+                >
+                  <PhoneOff aria-hidden className="size-3.5" />
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </div>

@@ -14,7 +14,6 @@ import { useContext } from 'react';
 import { MiraFixRequestRelay } from './mira-fix-request-relay';
 import { CallPanelOwnerContext } from './resizable-call-panel';
 import { MiraSuggestions } from './mira-suggestions';
-import { MiraVoiceBar } from './mira-voice-bar';
 import { StageJoinQr } from './stage-join-qr';
 import { useProactiveMira } from './use-proactive-mira';
 import { useRoomMiraConsent } from './use-room-mira';
@@ -81,13 +80,6 @@ export function CallStageOverlays({
       />
       <StageOverlaySlot entries={entries} />
       {mira && <MiraFixRequestRelay sendChat={room.sendChat} />}
-      {mira && (
-        <MiraVoiceBar
-          meetingId={meetingId}
-          state={state}
-          available={roomMira.data?.available === true}
-        />
-      )}
       {mira && (
         <MiraSuggestions
           chat={state.chat}

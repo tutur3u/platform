@@ -10,6 +10,10 @@ import {
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { isMeetLinkExpired } from '@tuturuuu/utils/meet-short-link-policy';
 import { createContext, type ReactNode, useContext, useState } from 'react';
+import {
+  MiraRoomVoiceProvider,
+  type MiraRoomVoiceSnapshot,
+} from '../hooks/use-mira-room-voice';
 import { PeopleRailHeaderSlotProvider } from './people-rail-controls';
 
 function useShortLinks(wsId: string, meetingId: string, accountId: string) {
@@ -103,21 +107,35 @@ export function CallShareFrame({
   meetingId,
   accountId,
   canReadWorkspace,
+  miraVoice,
   children,
 }: {
   wsId: string;
   meetingId: string;
   accountId: string;
   canReadWorkspace: boolean;
+  miraVoice?: MiraRoomVoiceSnapshot | null;
   children: ReactNode;
 }) {
-  const frame = (
+  const inner = (
     <PeopleRailHeaderSlotProvider>
       <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
         {children}
       </div>
     </PeopleRailHeaderSlotProvider>
   );
+  const frame =
+    miraVoice !== undefined ? (
+      <MiraRoomVoiceProvider
+        meetingId={meetingId}
+        accountId={accountId}
+        voice={miraVoice}
+      >
+        {inner}
+      </MiraRoomVoiceProvider>
+    ) : (
+      inner
+    );
   if (MEETING_APP !== 'meet' || !canReadWorkspace) return frame;
   return (
     <CallShortLinksProvider

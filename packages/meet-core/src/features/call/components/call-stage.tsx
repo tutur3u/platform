@@ -21,6 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useMiraStageTile } from '../hooks/use-mira-room-voice';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
 import { orderStageTiles } from '../lib/negotiation';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -224,16 +225,20 @@ export function CallStage({
   const share =
     tiles.find((tile) => tile.kind === 'screen' && tile.key === focus) ??
     tiles.find((tile) => tile.kind === 'screen');
-  const mira = room.state.liveAssistant;
+  const miraTile = useMiraStageTile(room);
+  const hasMira = miraTile.hasMira;
   const renderMira = (className: string, compact = false) =>
-    mira ? (
+    hasMira ? (
       <MiraParticipant
-        sessionId={mira.sessionId}
+        sessionId={miraTile.sessionId}
         compact={compact}
         className={
           compact && !fit && !activityRail ? FIXED_STRIP_TILE : className
         }
         focused={!share && focus === 'mira'}
+        state={miraTile.state}
+        caption={miraTile.caption}
+        roomVoice={miraTile.roomVoice}
         onFocus={
           share ? undefined : () => onFocus(focus === 'mira' ? null : 'mira')
         }
@@ -266,12 +271,12 @@ export function CallStage({
   const spotlight =
     !!share ||
     (layout === 'spotlight' &&
-      (!focus || !!explicitFocus || (focus === 'mira' && !!mira))) ||
+      (!focus || !!explicitFocus || (focus === 'mira' && hasMira))) ||
     layout === 'sidebar' ||
     (layout === 'auto' && !!explicitFocus);
   const focusedKey =
-    share?.key ?? (focus === 'mira' && mira ? 'mira' : focused?.key);
-  const count = visible.length + (mira ? 1 : 0);
+    share?.key ?? (focus === 'mira' && hasMira ? 'mira' : focused?.key);
+  const count = visible.length + (hasMira ? 1 : 0);
   const split = !compact && spotlight && !!focusedKey && count > 1;
   const sidebar = split && layout === 'sidebar' && !mobile;
   const horizontalStrip = split && !!share && !sidebar;
@@ -316,7 +321,7 @@ export function CallStage({
   const render = (tile: Tile, className: string, condensed = false) => (
     <ParticipantTile
       condensed={condensed}
-      miraActive={!!mira}
+      miraActive={hasMira}
       outputDeviceId={outputDeviceId}
       audioSuppressed={
         audioSuppressed ||

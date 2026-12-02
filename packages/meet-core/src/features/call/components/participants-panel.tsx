@@ -12,7 +12,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@tuturuuu/ui/accordion';
-import { Badge } from '@tuturuuu/ui/badge';
 import { Input } from '@tuturuuu/ui/input';
 import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { useTranslations } from 'next-intl';
@@ -24,7 +23,7 @@ import {
   matchesParticipantSearch,
 } from '../lib/participant-groups';
 import { MiraAudioStatus } from './mira-audio-status';
-import { MiraAvatar } from './mira-profile';
+import { MiraParticipantsRow } from './mira-voice-bar';
 import {
   ParticipantActions,
   type ParticipantNavigation,
@@ -180,13 +179,11 @@ export function ParticipantsPanel({
             onDecideAdmission={onDecideAdmission}
           />
         )}
-        {showMira && (
-          <div className="flex min-h-12 items-center gap-3 rounded-lg bg-primary/5 px-2 py-1.5">
-            <MiraAvatar size={32} />
-            <span className="flex-1 font-medium text-sm">Mira</span>
-            <Badge variant="secondary">{t('official_assistant')}</Badge>
-          </div>
-        )}
+        <MiraParticipantsRow
+          miraActive={miraActive}
+          canManage={canManage}
+          queryMatches={matchesParticipantSearch('Mira', query)}
+        />
         <div
           ref={(node) => {
             roving.container.current = node;

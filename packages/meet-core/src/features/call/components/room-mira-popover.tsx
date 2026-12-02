@@ -10,9 +10,11 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLiveSession } from '../../live-assistant/live-session-store';
 import { miraAccountConfirmationKey } from '../../live-assistant/use-mira-account-confirmation';
+import { useMiraRoomVoiceContext } from '../hooks/use-mira-room-voice';
 import { MiraAbout } from './mira-about';
 import { MiraConfirmDialog } from './mira-confirm-dialog';
 import { MiraPrivateEntry } from './mira-private-entry';
+import { MiraRoomVoiceSection } from './mira-voice-bar';
 import { ReportMinor } from './mira-report-minor';
 import { RoomMiraChip } from './room-mira-chip';
 import {
@@ -36,6 +38,7 @@ export function RoomMiraPopover({
   const locale = useLocale();
   const queryClient = useQueryClient();
   const mira = useRoomMira(meetingId, accountId);
+  const roomVoice = useMiraRoomVoiceContext();
   const data = mira.data;
   const status = data?.accountConfirmation;
   const active = data?.acceptance;
@@ -123,7 +126,13 @@ export function RoomMiraPopover({
   return (
     <>
       <RoomMiraChip
-        state={on ? 'on' : busy ? 'pausing' : 'off'}
+        state={
+          on || (roomVoice?.voice && !roomVoice.voice.muted)
+            ? 'on'
+            : busy
+              ? 'pausing'
+              : 'off'
+        }
         title={live('title')}
         description={active ? `${label}. ${t('room_notice')}` : undefined}
         open={open}
@@ -172,6 +181,7 @@ export function RoomMiraPopover({
             />
           </label>
         )}
+        {active && <MiraRoomVoiceSection />}
         {session && (
           <MiraPrivateEntry
             session={session}

@@ -9,6 +9,10 @@ import {
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import {
+  type MiraRoomVoiceController,
+  resolveMiraVoicePhase,
+} from '../hooks/use-mira-room-voice';
 import { MiraParticipant, type MiraParticipantState } from './mira-participant';
 
 vi.mock('./mira-profile', () => ({ MiraAvatar: () => <span /> }));
@@ -100,3 +104,106 @@ it.each([
     ).toBeGreaterThanOrEqual(state === 'chat' ? 0 : 3);
   }
 );
+
+it('shows live hearing reactivity, thinking and muted states plus simple room-voice controls', () => {
+  const toggleConsent = vi.fn();
+  const toggleMute = vi.fn();
+  const remove = vi.fn();
+  const controller: MiraRoomVoiceController = {
+    meetingId: 'room',
+    available: true,
+    loaded: true,
+    voice: {
+      id: 'voice-1',
+      expiresAt: 2_000_000_000_000,
+      mode: 'addressed',
+      muted: false,
+      speaking: false,
+      phase: 'hearing-you',
+      inputLevel: 65,
+    },
+    canManage: true,
+    consented: true,
+    busy: false,
+    blockedError: null,
+    invite: vi.fn(),
+    remove,
+    toggleMute,
+    toggleMode: vi.fn(),
+    toggleConsent,
+    retry: vi.fn(),
+  };
+  const { rerender } = render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <MiraParticipant
+        sessionId="voice-1"
+        focused={false}
+        state="hearing-you"
+        roomVoice={{ controller, micOn: true, level: 65 }}
+        onFocus={vi.fn()}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByRole('status').textContent).toBe(
+    messages.meet.live.tile_hearing_status
+  );
+  expect(
+    document
+      .querySelector('[data-slot="mira-orb"]')
+      ?.getAttribute('data-hearing')
+  ).toBe('active');
+  expect(screen.getByText(messages.meet.live.tile_hearing_hint)).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
+  expect(toggleConsent).toHaveBeenCalledOnce();
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.call.miraVoice.mute })
+  );
+  expect(toggleMute).toHaveBeenCalledOnce();
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.call.miraVoice.remove })
+  );
+  expect(remove).toHaveBeenCalledOnce();
+
+  rerender(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <MiraParticipant
+        sessionId="voice-1"
+        focused={false}
+        state="thinking"
+        roomVoice={{ controller, micOn: true, level: 0 }}
+        onFocus={vi.fn()}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByRole('status').textContent).toBe(
+    messages.meet.live.tile_thinking_status
+  );
+});
+
+it('resolves room-voice phases across muted, speaking, thinking, hearing-you and listening', () => {
+  const base = {
+    id: 'v1',
+    expiresAt: 1,
+    mode: 'addressed' as const,
+    muted: false,
+    speaking: false,
+  };
+  expect(resolveMiraVoicePhase({ ...base, muted: true })).toBe('muted');
+  expect(resolveMiraVoicePhase({ ...base, speaking: true })).toBe('speaking');
+  expect(resolveMiraVoicePhase({ ...base, phase: 'thinking' })).toBe(
+    'thinking'
+  );
+  expect(resolveMiraVoicePhase({ ...base, phase: 'hearing-you' })).toBe(
+    'hearing-you'
+  );
+  expect(resolveMiraVoicePhase({ ...base, inputLevel: 30 })).toBe(
+    'hearing-you'
+  );
+  expect(resolveMiraVoicePhase(base, { localHearing: true })).toBe(
+    'hearing-you'
+  );
+  expect(resolveMiraVoicePhase(base)).toBe('listening');
+});
