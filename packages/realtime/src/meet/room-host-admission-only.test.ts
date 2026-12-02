@@ -66,6 +66,51 @@ describe('a guest without any passed check', () => {
     expect(toggled.waiting[unverified.userId]).toBeDefined();
   });
 
+  it('is skipped by Admit all in an ordinary room, which seats verified guests and members', () => {
+    const room = run(hosted(), {
+      type: 'room.settings.update',
+      settings: { allowAnonymousGuests: true },
+    }).state;
+    const checked = token(3, { guest: true, guestTurnstileVerified: true });
+    const member = token(4);
+    let state = room;
+    for (const person of [unverified, checked, member])
+      state = admitOrHold(state, person, now).state;
+    expect(Object.keys(state.waiting)).toHaveLength(3);
+
+    const bulk = run(state, { type: 'admission.decideAll', admit: true });
+    expect(bulk.state.presence[checked.userId]).toBeDefined();
+    expect(bulk.state.presence[member.userId]).toBeDefined();
+    expect(bulk.state.presence[unverified.userId]).toBeUndefined();
+    expect(bulk.state.waiting[unverified.userId]).toMatchObject({
+      unverified: true,
+    });
+    expect(bulk.disconnect).not.toContain(unverified.userId);
+    expect(bulk.reply).toContainEqual(
+      expect.objectContaining({
+        type: 'admission.bulkResult',
+        admitted: 2,
+        remaining: 1,
+      })
+    );
+
+    const decided = run(bulk.state, {
+      type: 'admission.decide',
+      userId: unverified.userId,
+      admit: true,
+    });
+    expect(decided.state.presence[unverified.userId]).toBeDefined();
+    expect(decided.state.waiting[unverified.userId]).toBeUndefined();
+  });
+
+  it('still leaves with Deny all in an ordinary room', () => {
+    let state = hosted();
+    state = admitOrHold(state, unverified, now).state;
+    const denied = run(state, { type: 'admission.decideAll', admit: false });
+    expect(denied.state.waiting[unverified.userId]).toBeUndefined();
+    expect(denied.disconnect).toContain(unverified.userId);
+  });
+
   describe('in an event room', () => {
     const eventRoom = () => {
       const room = run(hosted(), {

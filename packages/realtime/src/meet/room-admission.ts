@@ -574,11 +574,10 @@ export function decideRoomAdmission(
       isEarlyClosedWaiter(state, person.eventProof, Date.parse(now))
     )
       continue;
-    // An event's bulk admission only seats guests with a current proof; a
-    // guest without one keeps waiting for an individual decision.
+    // Bulk admission never seats a guest without a proof or passed check;
+    // it keeps waiting for an individual decision in every room.
     if (
       message.admit &&
-      event &&
       person.guest &&
       isMeetHostAdmissionOnlyGuest(person.eventProof, person.verified)
     )

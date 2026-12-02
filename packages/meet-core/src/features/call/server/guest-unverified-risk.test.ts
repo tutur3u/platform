@@ -29,8 +29,13 @@ function decision(tier: string, trustMultiplier = 1) {
   } as never;
 }
 
-const request = () =>
-  new Request('https://meet.test/api/meet-call/x/guest', { method: 'POST' });
+const SAFARI =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+const request = (userAgent: string | null = SAFARI) =>
+  new Request('https://meet.test/api/meet-call/x/guest', {
+    method: 'POST',
+    headers: userAgent ? { 'user-agent': userAgent } : {},
+  });
 
 describe('assessMeetGuestUnverifiedJoin', () => {
   it('scores the request as an anonymous mutation and records it', async () => {
@@ -81,6 +86,7 @@ describe('assessMeetGuestUnverifiedJoin', () => {
 
   it.each([
     ['restricted', 0.25, 1],
+    ['restricted', 1, 1],
     ['challenge_required', 0.5, 1],
     ['challenge_required', 1, 3],
   ])(
@@ -149,6 +155,82 @@ describe('assessMeetGuestUnverifiedJoin', () => {
     });
     expect(record).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('hard blocks in an ordinary room', () => {
+  const hostOnly = { meetingId, network: '203.0.113.4' } as const;
+  it.each([
+    ['a scripted client', 'curl/8.4.0'],
+    ['a missing user agent', null],
+  ])('refuses %s with no lobby budget', async (_label, userAgent) => {
+    const record = vi.fn().mockResolvedValue(undefined);
+    await expect(
+      assessMeetGuestUnverifiedJoin(
+        request(userAgent),
+        { ...hostOnly, hostAdmissionFallback: true },
+        {
+          eventNetworkAllowed: async () => true,
+          resolve: vi.fn().mockResolvedValue(decision('challenge_required')),
+          record,
+        }
+      )
+    ).resolves.toMatchObject({ allowed: false, hostAdmission: null });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasonCode: 'meet_guest_unverified_refused',
+        signalType: 'challenge_failed',
+      })
+    );
+  });
+
+  it('refuses an actively blocked network', async () => {
+    const eventNetworkAllowed = vi.fn(async () => false);
+    await expect(
+      assessMeetGuestUnverifiedJoin(
+        request(),
+        { ...hostOnly, hostAdmissionFallback: true },
+        {
+          eventNetworkAllowed,
+          resolve: vi.fn().mockResolvedValue(decision('standard')),
+          record: vi.fn().mockResolvedValue(undefined),
+        }
+      )
+    ).resolves.toMatchObject({ allowed: false, hostAdmission: null });
+    expect(eventNetworkAllowed).toHaveBeenCalledWith('203.0.113.4');
+  });
+
+  it('refuses a reputation row in the blocked limit mode', async () => {
+    await expect(
+      assessMeetGuestUnverifiedJoin(
+        request(),
+        { ...hostOnly, hostAdmissionFallback: true },
+        {
+          eventNetworkAllowed: async () => true,
+          resolve: vi.fn().mockResolvedValue({
+            ...decision('restricted'),
+            limitMode: 'blocked',
+          }),
+          record: vi.fn().mockResolvedValue(undefined),
+        }
+      )
+    ).resolves.toMatchObject({ allowed: false, hostAdmission: null });
+  });
+
+  it('skips the network lookup when an ordinary room has no client IP', async () => {
+    const eventNetworkAllowed = vi.fn(async () => false);
+    await expect(
+      assessMeetGuestUnverifiedJoin(
+        request(),
+        { meetingId, network: undefined },
+        {
+          eventNetworkAllowed,
+          resolve: vi.fn().mockResolvedValue(decision('standard')),
+          record: vi.fn().mockResolvedValue(undefined),
+        }
+      )
+    ).resolves.toMatchObject({ allowed: true });
+    expect(eventNetworkAllowed).not.toHaveBeenCalled();
   });
 });
 

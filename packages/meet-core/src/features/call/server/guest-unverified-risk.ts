@@ -38,6 +38,7 @@ export type MeetGuestUnverifiedRisk =
 type RiskSources = {
   resolve?: typeof resolveAbuseRiskDecision;
   record?: typeof recordAbuseActivitySignal;
+  /** The IP and proxy block check, for every room despite its name. */
   eventNetworkAllowed?: typeof meetEventNetworkAllowed;
 };
 
@@ -45,7 +46,9 @@ type RiskSources = {
  * Scores a join request that arrives without a Turnstile token with the
  * shared adaptive abuse policy. Restricted or challenge-required subjects are
  * refused any proof-free automatic step; the rest get a per-network budget
- * scaled by their trust multiplier, never above the base unverified limit.
+ * scaled by their trust multiplier, never above the base unverified limit
+ * (restricted subjects get one). A bot or missing user agent, an active IP or
+ * proxy block, or a `blocked` reputation row is a hard block in every room.
  * Every request is recorded so repeated unverified joins feed the subject's
  * reputation.
  *
@@ -95,25 +98,30 @@ export async function assessMeetGuestUnverifiedJoin(
       kind: error instanceof Error ? error.name : 'unknown',
     });
   }
+  // A blocked browser, network or reputation row is refused in every room,
+  // because no host decision can lift it. An ordinary room without a client
+  // IP has no network to look up; an event room requires one.
+  const networkAllowed = sources.eventNetworkAllowed ?? meetEventNetworkAllowed;
   const hardBlocked =
-    input.event &&
-    (classifyPotentialSpamUserAgent(
-      extractUserAgentFromHeaders(request.headers)
-    ).riskLevel === 'block' ||
-      !(await (sources.eventNetworkAllowed ?? meetEventNetworkAllowed)(
-        input.network
-      )));
+    classifyPotentialSpamUserAgent(extractUserAgentFromHeaders(request.headers))
+      .riskLevel === 'block' ||
+    decision?.limitMode === 'blocked' ||
+    ((!!input.event || !!input.network) &&
+      !(await networkAllowed(input.network)));
   const refused =
     !!hardBlocked ||
     (!decision && !!input.event) ||
     decision?.tier === 'restricted' ||
     (decision?.tier === 'challenge_required' && !input.event);
-  const networkLimit = decision
-    ? Math.min(
-        MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
-        applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
-      )
-    : MEET_GUEST_UNVERIFIED_NETWORK_LIMIT;
+  // A restricted subject gets the smallest budget whatever its multiplier.
+  const networkLimit = !decision
+    ? MEET_GUEST_UNVERIFIED_NETWORK_LIMIT
+    : decision.tier === 'restricted'
+      ? 1
+      : Math.min(
+          MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
+          applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
+        );
   const heldForHost = refused && !hardBlocked && !!input.hostAdmissionFallback;
   if (decision?.subjects.length && !input.recheck) {
     await record({

@@ -74,6 +74,26 @@ describe('ParticipantsWaitingGroup', () => {
     expect(row('Venue guest').getByText('Chưa xác minh')).toBeTruthy();
   });
 
+  it('counts only guests Admit all seats in an ordinary room and marks the rest', () => {
+    const member: MeetRealtimeWaitingParticipant = {
+      userId: 'member',
+      displayName: 'Signed-in member',
+      requestedAt,
+    };
+    const onAdmitAll = vi.fn();
+    renderGroup({ waiting: [unverified, verified, member], onAdmitAll });
+    expect(screen.getByRole('button', { name: 'Admit all (2)' })).toBeTruthy();
+    const individual = messages.meet.call.guest_join.event_waiting_individual;
+    expect(row('Venue guest').getByText(individual)).toBeTruthy();
+    expect(row('Checked guest').queryByText(individual)).toBeNull();
+    expect(row('Signed-in member').queryByText(individual)).toBeNull();
+  });
+
+  it('hides Admit all when only unverified guests wait in an ordinary room', () => {
+    renderGroup({ waiting: [unverified], onAdmitAll: vi.fn() });
+    expect(screen.queryByRole('button', { name: /Admit all/ })).toBeNull();
+  });
+
   it('marks event guests without a proof for an individual decision', () => {
     renderGroup({
       event: true,

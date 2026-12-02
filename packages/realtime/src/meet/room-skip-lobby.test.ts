@@ -66,8 +66,17 @@ it('preserves verified and manual guest admission when event mode is off', () =>
   expect(afterUnverified.presence[guest.userId]).toBeUndefined();
   expect(afterUnverified.waiting[guest.userId]).toBeDefined();
 
-  const afterApproval = run(afterUnverified, {
+  // Admit all leaves an unverified guest for an individual decision.
+  const afterBulk = run(afterUnverified, {
     type: 'admission.decideAll',
+    admit: true,
+  }).state;
+  expect(afterBulk.presence[guest.userId]).toBeUndefined();
+  expect(afterBulk.waiting[guest.userId]).toBeDefined();
+
+  const afterApproval = run(afterBulk, {
+    type: 'admission.decide',
+    userId: guest.userId,
     admit: true,
   }).state;
   expect(afterApproval.presence[guest.userId]).toBeDefined();
@@ -393,8 +402,15 @@ describe('event room admission', () => {
     ).toBeDefined();
     const skipEnabled = run(off, skip(true), staff).state;
     expect(skipEnabled.waiting[guest.userId]).toBeDefined();
-    const bulk = run(
+    const checked = token(16, { guest: true, guestTurnstileVerified: true });
+    const bothWaiting = admitOrHold(
       admitOrHold(skipEnabled, normal, now).state,
+      checked,
+      now
+    ).state;
+    expect(bothWaiting.waiting[checked.userId]).toBeDefined();
+    const bulk = run(
+      bothWaiting,
       { type: 'admission.decideAll', admit: true },
       staff
     );
@@ -403,9 +419,11 @@ describe('event room admission', () => {
         type: 'admission.bulkResult',
         admitted: 1,
         denied: 0,
-        remaining: 1,
+        remaining: 2,
       })
     );
+    expect(bulk.state.presence[checked.userId]).toBeDefined();
+    expect(bulk.state.waiting[normal.userId]).toBeDefined();
     expect(bulk.state.waiting[guest.userId]).toBeDefined();
     expect(admitOrHold(off, proof, now).disconnect).toContain(guest.userId);
     const individually = run(

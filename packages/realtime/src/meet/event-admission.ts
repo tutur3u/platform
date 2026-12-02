@@ -21,7 +21,7 @@ export function acceptsMeetGuestProof(
  * A guest with neither an event proof nor a passed human check, such as one
  * whose network blocked Turnstile. It may wait in any lobby, an event lobby
  * included, but only a host's individual decision admits it: never automatic
- * or bulk event admission.
+ * or bulk admission.
  */
 export function isMeetHostAdmissionOnlyGuest(
   proof: number | undefined,

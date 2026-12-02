@@ -1282,8 +1282,9 @@ and co-hosts also see how many people are waiting.
   someone or inside an activity), and their raised hand, speaking, microphone
   and camera state. Viewers and presence-only rooms show no media state.
 - The Waiting room offers **Admit all** and **Deny all**. Deny all always asks
-  first; Admit all asks first only in event mode, which also admits people
-  without proof.
+  first; Admit all asks first only in event mode. Admit all never seats a
+  guest without a proof or passed check; that guest is marked **Admit
+  individually** (see Unverified lobby fallback).
 - Row actions appear only for people the viewer may manage, never on their own
   row: mute (while the microphone is on), media permissions, **Make speaker**
   (host only, for viewers), **Bring to my view** and **Have them follow me**
@@ -1632,26 +1633,36 @@ an unverified lobby session that only a host can admit.
   event room, the same applies when the authoritative reputation decision is
   unavailable.
 - Host admission only: an unverified session is never admitted
-  automatically, even with **Admit everyone automatically** on, and an event
-  room's **Admit all waiting** skips it. Each such guest carries the
-  **Not verified** badge, plus **Admit individually** in an event room, and
-  joins only after a host admits that person.
+  automatically, even with **Admit everyone automatically** on, and bulk
+  admission skips it in every room: **Admit all** in an ordinary room (its
+  count leaves these guests out, and the button hides when only they wait)
+  and **Admit all waiting** in an event room. Each such guest carries the
+  **Not verified** and **Admit individually** badges and joins only after a
+  host admits that person. **Deny all** still covers them.
 - Rate limits stay: the ordinary and event join limits run first, and the
   unverified budget above applies to every fallback, scaled by the risk
-  tier's trust multiplier (a restricted network gets one request per meeting
-  every ten minutes). Over either limit the route answers `429`
+  tier's trust multiplier. A restricted network gets one request per meeting
+  every ten minutes whatever its multiplier. Over either limit the route answers `429`
   `MEET_GUEST_RATE_LIMITED` with `Retry-After`. A request that reaches the
   lobby this way is recorded as `meet_guest_unverified_host_admission_only`
   without a failed-challenge penalty, so a venue network that blocks the check
   does not build a penalty on its own.
 - Intentional exceptions: an invalid origin, an unavailable or ended meeting,
-  a host-removed guest, an expired event, an event request without a trusted
-  client IP, and a network or browser on a block list (an active IP block or a
-  bot user agent) stay refused, because no host decision can lift them.
-- Regression coverage: the guest `route.test.ts`,
-  `guest-unverified-risk.test.ts`, `guest-access.test.ts`,
-  `guest-join.test.tsx`, `participants-waiting-group.test.tsx`,
-  `room-host-admission-only.test.ts` and `room-skip-lobby.test.ts`.
+  a host-removed guest, an expired event and an event request without a
+  trusted client IP stay refused. So does a hard block in every room: a
+  scripted, automated, crawler or missing user agent, an active IP or proxy
+  block on the client IP or its network, or a reputation row in the
+  `blocked` limit mode. No host decision can lift these.
+- Known limitation: outside event rooms the client IP comes from
+  `cf-connecting-ip`, then `true-client-ip`, then the first
+  `x-forwarded-for` entry. Behind Cloudflare the first header is always set;
+  a request that reaches the Worker without it chooses its own per-network
+  budget and block lookup key. Event rooms use the trusted proxy IP only.
+- Regression coverage: the guest `route.test.ts` and
+  `route.override.test.ts`, `guest-unverified-risk.test.ts`,
+  `guest-access.test.ts`, `guest-join.test.tsx`,
+  `participants-waiting-group.test.tsx`, `room-host-admission-only.test.ts`
+  and `room-skip-lobby.test.ts`.
 
 - Guests can vote in live polls while they are live (`present`) in the call
   (whether verified by Turnstile/puzzle or manually admitted by a host from the

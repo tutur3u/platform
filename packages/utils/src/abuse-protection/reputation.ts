@@ -66,6 +66,8 @@ export interface AbuseRiskDecision {
   subjects: AbuseRiskSubject[];
   tier: AbuseRiskTier;
   trustMultiplier: number;
+  /** The server reputation row's rate-limit mode; `blocked` is a hard block. */
+  limitMode?: RateLimitMode;
 }
 
 export interface RateLimitDecision extends AbuseRiskDecision {
@@ -120,6 +122,7 @@ export interface RecordAbuseStepUpChallengeInput {
 }
 
 type TrustDecisionRow = {
+  limit_mode?: string | null;
   decision_source: string | null;
   subject_key: string | null;
   tier: AbuseRiskTier | null;
@@ -274,6 +277,7 @@ function normalizeTrustDecisionRow(row?: TrustDecisionRow | null) {
       row.decision_source === 'override' || row.decision_source === 'reputation'
         ? row.decision_source
         : 'default',
+    limitMode: RATE_LIMIT_MODES.find((mode) => mode === row.limit_mode),
     subjectKey: row.subject_key ?? null,
     tier: row.tier,
     trustMultiplier:
@@ -565,6 +569,7 @@ export async function resolveAbuseRiskDecision(
     subjects,
     tier,
     trustMultiplier,
+    ...(serverDecision?.limitMode && { limitMode: serverDecision.limitMode }),
   };
 }
 

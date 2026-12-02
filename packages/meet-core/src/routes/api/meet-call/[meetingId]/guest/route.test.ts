@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   unverifiedLimit: vi.fn(),
   risk: vi.fn(),
   redeem: vi.fn(),
+  networkAllowed: vi.fn(),
 }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: mocks.cookie }),
@@ -16,6 +17,13 @@ vi.mock('server-only', () => ({}));
 vi.mock('../../../../../features/call/server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('cf-connecting-ip') ?? '203.0.113.4',
+  meetEventNetworkAllowed: mocks.networkAllowed,
+}));
+// The real risk assessment runs offline: no reputation row, no signal store.
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => {
+    throw new Error('offline');
+  },
 }));
 vi.mock('@tuturuuu/meet-core/features/call/lib/guest-access', () => ({
   resolveMeetGuestJoin: mocks.resolve,
@@ -30,12 +38,17 @@ vi.mock(
   })
 );
 vi.mock('@tuturuuu/meet-core/features/call/lib/guest-unverified-limit', () => ({
+  MEET_GUEST_UNVERIFIED_NETWORK_LIMIT: 3,
   checkMeetGuestUnverifiedLimit: mocks.unverifiedLimit,
 }));
 vi.mock(
   '@tuturuuu/meet-core/features/call/server/guest-unverified-risk',
   () => ({ assessMeetGuestUnverifiedJoin: mocks.risk })
 );
+const realRisk = () =>
+  vi.importActual<
+    typeof import('@tuturuuu/meet-core/features/call/server/guest-unverified-risk')
+  >('@tuturuuu/meet-core/features/call/server/guest-unverified-risk');
 vi.mock('@tuturuuu/meet-core/features/call/server/guest-human-check', () => ({
   meetHumanCheckGuard: async () => null,
   meetHumanCheckScope: (id: string) => `meet:${id}`,
@@ -57,10 +70,21 @@ import { DELETE, POST } from './route';
 const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
 const url = `https://meet.test/api/meet-call/${meetingId}/guest`;
 
-function request(body: unknown, origin = 'https://meet.test') {
+const SAFARI =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+
+function request(
+  body: unknown,
+  origin = 'https://meet.test',
+  userAgent = SAFARI
+) {
   return new Request(url, {
     method: 'POST',
-    headers: { origin, 'content-type': 'application/json' },
+    headers: {
+      origin,
+      'content-type': 'application/json',
+      'user-agent': userAgent,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -73,6 +97,7 @@ beforeEach(() => {
   mocks.resolve.mockResolvedValue({ kind: 'available', meeting: {} });
   mocks.verify.mockResolvedValue(undefined);
   mocks.unverifiedLimit.mockResolvedValue({ ok: true });
+  mocks.networkAllowed.mockResolvedValue(true);
   mocks.risk.mockResolvedValue({
     allowed: true,
     networkLimit: 3,
@@ -280,20 +305,63 @@ it('keeps the unverified rate limit on a flagged network', async () => {
   expect(response.headers.get('Set-Cookie')).toBeNull();
 });
 
-it('refuses a request from a blocked network or browser', async () => {
-  mocks.risk.mockResolvedValue({
-    allowed: false,
-    decision: { tier: 'restricted' },
-    hostAdmission: null,
+describe('with the real risk assessment in an ordinary room', () => {
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.risk.mockImplementation(
+      (await realRisk()).assessMeetGuestUnverifiedJoin
+    );
   });
-  const response = await POST(
-    request({ displayName: 'An', hostApproval: true }),
-    params
-  );
-  expect(response.status).toBe(403);
-  expect((await response.json()).code).toBe('MEET_GUEST_VERIFICATION_REQUIRED');
-  expect(response.headers.get('Set-Cookie')).toBeNull();
-  expect(mocks.unverifiedLimit).not.toHaveBeenCalled();
+
+  async function expectRefused(response: Response) {
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe(
+      'MEET_GUEST_VERIFICATION_REQUIRED'
+    );
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(mocks.unverifiedLimit).not.toHaveBeenCalled();
+  }
+
+  it('refuses a scripted client', async () => {
+    await expectRefused(
+      await POST(
+        request(
+          { displayName: 'An', hostApproval: true },
+          undefined,
+          'curl/8.4.0'
+        ),
+        params
+      )
+    );
+  });
+
+  it('refuses a scripted client whose Turnstile token fails', async () => {
+    mocks.verify.mockRejectedValue(new Error('bad'));
+    await expectRefused(
+      await POST(
+        request(
+          { displayName: 'An', turnstileToken: 't' },
+          undefined,
+          'curl/8.4.0'
+        ),
+        params
+      )
+    );
+  });
+
+  it('refuses an actively blocked network', async () => {
+    mocks.networkAllowed.mockResolvedValue(false);
+    await expectRefused(
+      await POST(request({ displayName: 'An', hostApproval: true }), params)
+    );
+    expect(mocks.networkAllowed).toHaveBeenCalledWith('203.0.113.4');
+  });
+
+  it('holds a browser on an unblocked network for the host', async () => {
+    await expectHeldForHost(
+      await POST(request({ displayName: 'An', hostApproval: true }), params)
+    );
+  });
 });
 
 it('rate-limits tokenless requests separately', async () => {

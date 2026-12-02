@@ -65,3 +65,25 @@ it('accepts an explicit standard decision and refuses a blocked override', async
     resolveAbuseRiskDecision({ ...request, requireServerDecision: true })
   ).resolves.toMatchObject({ tier: 'restricted' });
 });
+
+it('carries a blocked limit mode on ordinary and authoritative decisions', async () => {
+  const blocked = {
+    tier: 'standard',
+    decision_source: 'override',
+    trust_multiplier: 1,
+    subject_key: 'ip:203.0.113.4',
+    limit_mode: 'blocked',
+  };
+  mocks.rpc.mockResolvedValue({ data: [blocked], error: null });
+  await expect(resolveAbuseRiskDecision(request)).resolves.toMatchObject({
+    limitMode: 'blocked',
+  });
+  await expect(
+    resolveAbuseRiskDecision({ ...request, requireServerDecision: true })
+  ).resolves.toMatchObject({ tier: 'restricted', limitMode: 'blocked' });
+  mocks.rpc.mockResolvedValue({
+    data: [{ ...blocked, limit_mode: 'not-a-mode' }],
+    error: null,
+  });
+  expect((await resolveAbuseRiskDecision(request)).limitMode).toBeUndefined();
+});
