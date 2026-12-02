@@ -448,7 +448,7 @@ export class MeetRoomVoiceDurableObject {
       // its usage so its tokens are billed before the provider closes.
       this.turn.pause();
       this.draining = provider;
-      const reported = await this.replyTail.settle();
+      const reported = await this.replyTail.settle(this.turn.awaitingResponse);
       if (!reported && saved.billing) {
         this.usageCoverageGap = true;
         saved.billing.incomplete = true;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { connectRoomVoiceProvider } from './provider';
 import type { RoomVoiceTicket } from './contracts';
 import { USAGE_TAIL_MS } from './reply-usage-tail';
+import { ROOM_VOICE_SILENCE_MS, type RoomVoiceTurn } from './turn';
 import { MeetRoomVoiceDurableObject } from './session';
 
 type ConnectInput = Parameters<typeof connectRoomVoiceProvider>[0];
@@ -112,7 +113,11 @@ function setup() {
       closed: close,
     })
   );
-  const providers: Array<{ input: ConnectInput; close: () => void }> = [];
+  const providers: Array<{
+    input: ConnectInput;
+    close: () => void;
+    sendRealtimeInput: (input: unknown) => void;
+  }> = [];
   operations.connect.mockImplementation(async (input: ConnectInput) => {
     const provider = { input, close: vi.fn(), sendRealtimeInput: vi.fn() };
     providers.push(provider);
@@ -296,7 +301,7 @@ const EMPTY_USAGE = {
   thinkingTokens: 0,
 };
 
-async function midReply() {
+async function midReply(seedProviderFrame = true) {
   const voice = setup();
   operations.begin.mockImplementation(async () => ({
     id: crypto.randomUUID(),
@@ -309,9 +314,20 @@ async function midReply() {
   await voice.object.alarm();
   const provider = voice.providers[0];
   if (!provider) throw new Error('Voice provider did not connect');
-  provider.input.message({
-    serverContent: { modelTurn: { parts: [] } },
-  } as never);
+  if (seedProviderFrame)
+    provider.input.message({
+      serverContent: { modelTurn: { parts: [] } },
+    } as never);
+  else {
+    // A participant speaks, falls silent and the turn sends activityEnd;
+    // the provider has not answered with any frame yet.
+    const turn = (voice.object as unknown as { turn?: RoomVoiceTurn }).turn;
+    turn?.push('mic-session/speaker-audio', Uint8Array.of(0, 16), Date.now());
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+    expect(provider.sendRealtimeInput).toHaveBeenLastCalledWith({
+      activityEnd: {},
+    });
+  }
   voice.room.muted = true;
   return { voice, provider, paused: voice.object.alarm() };
 }
@@ -351,4 +367,34 @@ it('marks the bill incomplete when a paused reply never reports usage', async ()
   expect(billed.usage.outputAudioTokens).toBe(0);
   expect(billed.incomplete).toBe(true);
   expect(voice.roomCalls('end')).toBe(0);
+});
+
+it('waits for usage when a pause lands before the provider answers a turn', async () => {
+  const { voice, provider, paused } = await midReply(false);
+  await vi.advanceTimersByTimeAsync(USAGE_TAIL_MS - 1);
+  // The awaited reply keeps the provider open for its usage frame.
+  expect(provider.close).not.toHaveBeenCalled();
+  expect(operations.settle).not.toHaveBeenCalled();
+  provider.input.message({
+    serverContent: { turnComplete: true },
+    usageMetadata: {
+      responseTokenCount: 12,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 12 }],
+    },
+  } as never);
+  await paused;
+  expect(provider.close).toHaveBeenCalledOnce();
+  const [, , billed] = operations.settle.mock.calls[0] ?? [];
+  expect(billed.usage.outputAudioTokens).toBe(12);
+  expect(billed.incomplete).toBe(false);
+  expect(voice.roomCalls('end')).toBe(0);
+});
+
+it('marks the bill incomplete when an awaited turn never reports usage', async () => {
+  const { provider, paused } = await midReply(false);
+  await vi.advanceTimersByTimeAsync(USAGE_TAIL_MS);
+  await paused;
+  expect(provider.close).toHaveBeenCalledOnce();
+  const [, , billed] = operations.settle.mock.calls[0] ?? [];
+  expect(billed.incomplete).toBe(true);
 });

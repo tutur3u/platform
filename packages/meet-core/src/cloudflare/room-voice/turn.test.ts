@@ -226,3 +226,16 @@ it('resumes the buffered reply at the next packet after settlement and renewal',
   expect(output).toHaveBeenCalledTimes(2);
   turn.close();
 });
+
+it('awaits a response from activityEnd until the provider completes the turn', () => {
+  vi.useFakeTimers();
+  const { turn, respond } = controller();
+  expect(turn.awaitingResponse).toBe(false);
+  turn.push('first', speech, 1);
+  // Still taking input: nothing is owed by the provider yet.
+  expect(turn.awaitingResponse).toBe(false);
+  vi.advanceTimersByTime(700);
+  expect(turn.awaitingResponse).toBe(true);
+  respond('Mira, are you there?');
+  expect(turn.awaitingResponse).toBe(false);
+});

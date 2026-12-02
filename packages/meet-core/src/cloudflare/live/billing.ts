@@ -111,7 +111,11 @@ export async function settleLiveBilling(
       p_close: close,
       p_live_session_id: state.id,
       p_sequence: sequence,
-      p_usage: state.usage,
+      // The closing settlement stores p_usage in the reservation and credit
+      // transaction metadata, so a coverage gap stays on the durable record.
+      p_usage: state.incomplete
+        ? { ...state.usage, incomplete: true }
+        : state.usage,
       p_user_id: claims.ownerId,
     },
   });

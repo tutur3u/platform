@@ -35,8 +35,12 @@ controls, and the room refuses their commands.
   nor billed. Mira's own playback publication stays so resume reuses it. A
   reply in flight when the pause lands goes silent at once and its late
   activity is dropped; the provider stays open for up to 1.5 seconds so the
-  reply's usage frame is billed before the reservation closes. If no usage
-  frame arrives in that window, the settlement is marked incomplete. A
+  reply's usage frame is billed before the reservation closes. This also
+  covers a turn whose input has ended but whose reply has not started. If no
+  usage frame arrives in that window, the closing settlement records
+  `incomplete: true` in the usage stored on the credit reservation and
+  transaction metadata, and the Worker logs a warning with the Live session
+  id. A
   paused session does not end for inactivity; it still ends at the
   five-minute session limit.
 - **Resume.** Resume reconnects the provider and reopens the consenting

@@ -77,6 +77,11 @@ export async function settleRoomVoiceBilling(
     billing,
     close
   );
+  if (close && billing.incomplete)
+    console.warn('Meet room voice settled with incomplete usage', {
+      liveSessionId: billing.id,
+      sequence: settled.sequence,
+    });
   if (settled.closed) delete saved.billing;
   else saved.billing = settled;
   return settled;

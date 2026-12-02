@@ -100,6 +100,14 @@ export class RoomVoiceTurn {
     this.caption(text, phase === 'speaking', { phase, inputLevel });
   }
 
+  /**
+   * True from a turn's activityEnd until the provider completes its reply,
+   * including the gap before the provider sends its first frame.
+   */
+  get awaitingResponse() {
+    return this.turn?.phase === 'response';
+  }
+
   push(source: string, pcm: Uint8Array, now: number) {
     if (!this.current()) return;
     const voiced = containsSpeech(pcm);

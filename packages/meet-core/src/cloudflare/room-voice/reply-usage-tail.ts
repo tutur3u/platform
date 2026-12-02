@@ -25,11 +25,12 @@ export class ReplyUsageTail {
   }
 
   /**
-   * Resolves `true` when no reply is open or its usage frame arrives, and
-   * `false` when the wait times out with the reply's usage still unreported.
+   * Resolves `true` when no reply is open or awaited, or its usage frame
+   * arrives, and `false` when the wait times out with usage unreported.
+   * `awaiting` covers a turn that ended its input before any provider frame.
    */
-  settle(ms = USAGE_TAIL_MS): Promise<boolean> {
-    if (!this.open) return Promise.resolve(true);
+  settle(awaiting = false, ms = USAGE_TAIL_MS): Promise<boolean> {
+    if (!this.open && !awaiting) return Promise.resolve(true);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.waiter = undefined;
