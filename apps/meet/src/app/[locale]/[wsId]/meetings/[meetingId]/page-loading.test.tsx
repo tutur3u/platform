@@ -259,6 +259,7 @@ test('active rooms hand the room policy to the shared notes section', async () =
   const result = await MeetingDetailPage(props);
   const [section] = findByType(result, mocks.section);
   expect(section?.props).toEqual({
+    accountId: 'actor-id',
     wsId: 'canonical-workspace',
     meetingId: '10000000-0000-4000-8000-000000000001',
     title: 'Meeting',
@@ -286,6 +287,7 @@ test('ended rooms open the notes and transcript tabs for readers', async () => {
   expect(findByType(result.props.renameAction, mocks.rename)[0]).toBeDefined();
   expect(result.props.notes.type).toBe(mocks.section);
   expect(result.props.notes.props).toEqual({
+    accountId: 'actor-id',
     wsId: 'canonical-workspace',
     meetingId: '10000000-0000-4000-8000-000000000001',
     title: 'Meeting',
