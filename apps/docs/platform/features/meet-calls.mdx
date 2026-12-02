@@ -1173,6 +1173,14 @@ expose a divider between the featured camera or shared screen and the filmstrip.
 An active screen share stays in the primary stage while you page through cameras.
 The camera filmstrip scrolls horizontally, or sits at the side in the desktop
 Sidebar layout. A presenter can keep their own camera in a floating preview.
+On desktop, any screen share opens in the Sidebar layout by default (the share
+beside a people rail) unless the viewer picked Spotlight, which keeps the
+filmstrip under the share; phones keep the strip below. The call stage has no
+people-count row or hide toggle above it, so the stage starts right under the
+header (USER feedback, 2 Dec 2026; `components/call-stage.test.tsx`). Mira's
+stage tile collapses its labelled actions to icon buttons with tooltips, wraps
+its controls and omits the caption when the tile is under 20rem wide, as in the
+rail (`components/mira-participant.test.tsx`).
 
 With activities open, Meet places video beside or below the panes when
 `MEET_UX_V2` is on. The legacy layout uses a row above the panes or a count pill

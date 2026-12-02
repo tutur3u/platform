@@ -40,3 +40,41 @@ it('groups member actions and requires explicit confirmation before removing som
   fireEvent.click(screen.getByRole('button', { name: remove }));
   expect(onRemove).toHaveBeenCalledWith('attendee');
 });
+
+it('leads each media allowance with an icon in the same column as the other items', () => {
+  const person = {
+    userId: 'attendee',
+    displayName: 'Dan',
+    role: 'speaker',
+    media: { audioEnabled: true, videoEnabled: false, screenEnabled: false },
+  } as MeetRealtimePresence;
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ParticipantActions
+        person={person}
+        onRemove={vi.fn()}
+        onMute={vi.fn()}
+        onMediaOverride={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Dan' }), {
+    key: 'Enter',
+  });
+  const allowances = screen.getAllByRole('menuitemcheckbox');
+  expect(allowances.map((item) => item.textContent)).toEqual([
+    'Allow microphone',
+    'Allow camera',
+    'Allow screen sharing',
+  ]);
+  for (const item of allowances) {
+    // The leading icon sits where plain items keep theirs; the check moves right.
+    const icon = item.querySelector(':scope > svg');
+    expect(icon).not.toBeNull();
+    expect(item.firstElementChild?.nextElementSibling).toBe(icon);
+    expect(item.className).toContain('pl-2');
+    expect(item.className).toContain('[&>span:first-child]:right-2');
+  }
+  const mute = screen.getByRole('menuitem', { name: /Mute Dan/ });
+  expect(mute.querySelector(':scope > svg')).not.toBeNull();
+});

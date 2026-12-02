@@ -43,6 +43,13 @@ import { MiraWhereStrip } from './mira-where-strip';
 
 export type MiraParticipantState = MiraVisualState;
 
+/**
+ * Labelled tile actions collapse to icon buttons (keeping their accessible
+ * name and tooltip) when the tile is narrower than 20rem, as in the rail.
+ */
+const TILE_LABELLED_ACTION =
+  'shrink-0 pointer-coarse:h-10 @max-xs:size-8 @max-xs:px-0 @max-xs:pointer-coarse:size-10';
+
 export interface MiraTileRoomVoice {
   controller: MiraRoomVoiceController;
   hasLocalSlot: boolean;
@@ -174,7 +181,7 @@ export function MiraParticipant({
     >
       <div
         className={cn(
-          'relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-sm border bg-gradient-to-br from-dynamic-purple/12 via-card to-muted/70 transition-shadow motion-reduce:transition-none',
+          '@container relative flex min-h-0 min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-sm border bg-gradient-to-br from-dynamic-purple/12 via-card to-muted/70 transition-shadow motion-reduce:transition-none',
           compact ? 'gap-1 p-1.5' : 'gap-2 p-3',
           mode === 'hearing-you'
             ? 'border-dynamic-green/50 ring-2 ring-dynamic-green/40'
@@ -186,8 +193,8 @@ export function MiraParticipant({
         )}
       >
         {/* Top row: identity + live state pill + compact tile actions */}
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 items-start justify-between gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {!voice && (
               <Badge variant="default">
                 <MiraAvatar size={14} />
@@ -255,8 +262,11 @@ export function MiraParticipant({
           {!compact && (caption || hintText) && (
             <p
               aria-live={caption ? 'polite' : undefined}
+              data-slot="mira-caption"
               className={cn(
-                'mx-auto line-clamp-2 max-w-lg text-center',
+                // A rail-width tile has no room for a readable caption, so it
+                // shows none rather than a squeezed sliver.
+                'mx-auto line-clamp-2 hidden max-w-lg shrink-0 text-center @xs:block',
                 caption
                   ? 'w-full rounded-xl border bg-card/95 px-3 py-1.5 text-sm shadow-sm'
                   : 'text-muted-foreground text-xs'
@@ -308,13 +318,16 @@ export function MiraParticipant({
             )}
           </div>
           {!compact && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <div
+              data-slot="mira-tile-actions"
+              className="flex min-w-0 flex-wrap items-center justify-end gap-1.5"
+            >
               {voice && ctrl && (
                 <Button
                   type="button"
                   size="sm"
                   variant={consented ? 'outline' : 'default'}
-                  className="pointer-coarse:h-10"
+                  className={TILE_LABELLED_ACTION}
                   data-testid="meet-mira-voice-consent"
                   aria-pressed={consented}
                   title={vt(consented ? 'stop_hearing' : 'let_hear')}
@@ -326,7 +339,9 @@ export function MiraParticipant({
                   ) : (
                     <MicOff aria-hidden className="size-3.5" />
                   )}
-                  {vt(consented ? 'hearing_on' : 'let_hear')}
+                  <span className="sr-only @xs:not-sr-only">
+                    {vt(consented ? 'hearing_on' : 'let_hear')}
+                  </span>
                 </Button>
               )}
               {voice && canManage && ctrl && (
@@ -351,11 +366,17 @@ export function MiraParticipant({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="motion-reduce:transition-none pointer-coarse:h-10"
+                className={cn(
+                  TILE_LABELLED_ACTION,
+                  'motion-reduce:transition-none'
+                )}
+                title={t('tile_open_chat')}
                 onClick={onChat}
               >
                 <MessageSquare aria-hidden className="size-3.5" />
-                {t('tile_open_chat')}
+                <span className="sr-only @xs:not-sr-only">
+                  {t('tile_open_chat')}
+                </span>
               </Button>
               {voice && canManage && ctrl && (
                 <Button

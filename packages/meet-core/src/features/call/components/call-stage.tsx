@@ -28,7 +28,6 @@ import type { MeetRoomController } from '../lib/room-controller';
 import { CallResizeHandle } from './call-resize-handle';
 import { MiraParticipant } from './mira-participant';
 import { ParticipantTile } from './participant-tile';
-import { PeopleRailHeader, PeopleRailRestore } from './people-rail-controls';
 import { StageAudio } from './stage-audio';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import {
@@ -102,7 +101,6 @@ export function CallStage({
   >;
 }) {
   const t = useTranslations('meet.call');
-  const stageT = useTranslations('meet.call.stage_layout');
   const labels = useLargeRoomLabels();
   const mobile = useCompactStage();
   const phone = usePhoneChrome();
@@ -114,7 +112,6 @@ export function CallStage({
   const [filmstripWidth, setFilmstripWidth] = useState(25);
   const [spotlightHeight, setSpotlightHeight] = useState(70);
   const [shareHeight, setShareHeight] = useState(78);
-  const [stripCollapsed, setStripCollapsed] = useState(false);
   const [requestedPage, setPage] = useState(0);
   // Phone: tiles whose own audio the browser blocked, with their retries.
   const tileRetries = useRef(new Map<string, () => void>());
@@ -269,24 +266,22 @@ export function CallStage({
     share?.key ?? (focus === 'mira' && hasMira ? 'mira' : focused?.key);
   const count = visible.length + (hasMira ? 1 : 0);
   const split = !compact && spotlight && !!focusedKey && count > 1;
-  const sidebar = split && layout === 'sidebar' && !mobile;
+  // A screen share opens beside the people rail unless the viewer picked the
+  // spotlight layout, which keeps the people strip under the share.
+  const sidebar =
+    split &&
+    !mobile &&
+    (layout === 'sidebar' || (!!share && layout !== 'spotlight'));
   const horizontalStrip = split && !!share && !sidebar;
-  const canHidePeople = !activityRail && split && (sidebar || horizontalStrip);
-  const stripHidden = canHidePeople && stripCollapsed;
-  const useStageAudio = paged || stripHidden;
-  const peopleCount = Object.keys(room.state.participants).length;
-  const cameraIds = stripHidden
-    ? focused?.kind === 'camera'
-      ? [focused.userId]
-      : []
-    : [
-        ...visible
-          .filter((tile) => tile.kind === 'camera')
-          .map((tile) => tile.userId),
-        ...ordered
-          .filter((tile) => tile.key === focus && tile.kind === 'camera')
-          .map((tile) => tile.userId),
-      ];
+  const useStageAudio = paged;
+  const cameraIds = [
+    ...visible
+      .filter((tile) => tile.kind === 'camera')
+      .map((tile) => tile.userId),
+    ...ordered
+      .filter((tile) => tile.key === focus && tile.kind === 'camera')
+      .map((tile) => tile.userId),
+  ];
   const cameraWindow = [...new Set(cameraIds)].sort().join(',');
   const spotlightUserId =
     spotlight && focused?.kind === 'camera' ? focused.userId : undefined;
@@ -421,28 +416,7 @@ export function CallStage({
           </Select>
         </div>
       )}
-      {canHidePeople &&
-        (stripHidden ? (
-          <PeopleRailRestore
-            label={stageT('people_show', { count: peopleCount })}
-            inlineSlot="stage-people-bar"
-            inlineClassName="flex shrink-0 items-center justify-end px-1 pb-1"
-            onShow={() => setStripCollapsed(false)}
-          />
-        ) : (
-          <div
-            data-slot="stage-people-bar"
-            className="flex shrink-0 items-center justify-end px-1 pb-1"
-          >
-            <PeopleRailHeader
-              title={stageT('people_column_title', { count: peopleCount })}
-              hideLabel={stageT('people_hide')}
-              orientation={sidebar ? 'vertical' : 'horizontal'}
-              onHide={() => setStripCollapsed(true)}
-            />
-          </div>
-        ))}
-      {paged && !stripHidden && (
+      {paged && (
         <nav
           aria-label={labels('stage_pages')}
           className="flex shrink-0 items-center justify-center gap-2 pb-1"
@@ -553,18 +527,16 @@ export function CallStage({
                 : cn('grid gap-3', compact && 'flex gap-2 lg:flex-col'),
           !compact &&
             spotlight &&
-            (stripHidden
-              ? 'grid-cols-1 grid-rows-[minmax(0,1fr)]'
-              : sidebar
-                ? 'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))] gap-2'
-                : horizontalStrip
-                  ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
-                  : cn(
-                      'auto-rows-[8rem] grid-cols-2',
-                      split
-                        ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
-                        : 'grid-rows-[minmax(0,1fr)]'
-                    )),
+            (sidebar
+              ? 'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))] gap-2'
+              : horizontalStrip
+                ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
+                : cn(
+                    'auto-rows-[8rem] grid-cols-2',
+                    split
+                      ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
+                      : 'grid-rows-[minmax(0,1fr)]'
+                  )),
           !fit &&
             !compact &&
             !spotlight &&
@@ -575,7 +547,7 @@ export function CallStage({
                 : 'auto-rows-[minmax(6rem,1fr)] grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]')
         )}
       >
-        {split && !stripHidden && (
+        {split && (
           <CallResizeHandle
             label={t('resize_filmstrip')}
             controls={stageId}
@@ -614,17 +586,8 @@ export function CallStage({
           />
         ) : (
           <>
-            {(stripHidden ? (focused ? [focused] : []) : visible).map((tile) =>
-              render(
-                tile,
-                stripHidden ? 'min-h-0 size-full' : tileClass(tile.key)
-              )
-            )}
-            {(!stripHidden || focusedKey === 'mira') &&
-              renderMira(
-                stripHidden ? 'min-h-0 size-full' : tileClass('mira'),
-                compact
-              )}
+            {visible.map((tile) => render(tile, tileClass(tile.key)))}
+            {renderMira(tileClass('mira'), compact)}
           </>
         )}
       </div>

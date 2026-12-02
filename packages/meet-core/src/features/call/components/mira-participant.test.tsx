@@ -209,3 +209,75 @@ it('resolves room-voice phases across muted, speaking, thinking, hearing-you and
   );
   expect(resolveMiraVoicePhase(base)).toBe('listening');
 });
+
+it('lays the tile out for rail widths: icon actions, wrapped controls and no squeezed caption', () => {
+  const controller = {
+    meetingId: 'room',
+    available: true,
+    loaded: true,
+    voice: {
+      id: 'voice-1',
+      expiresAt: 2_000_000_000_000,
+      mode: 'proactive',
+      muted: false,
+      speaking: false,
+    },
+    canManage: true,
+    consented: true,
+    hasSourceSlot: true,
+    sourceCapacityReached: false,
+    busy: false,
+    blockedError: null,
+    invite: vi.fn(),
+    remove: vi.fn(),
+    toggleMute: vi.fn(),
+    toggleMode: vi.fn(),
+    toggleConsent: vi.fn(),
+    retry: vi.fn(),
+  } as MiraRoomVoiceController;
+  const { container } = render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <MiraParticipant
+        focused={false}
+        caption="A long caption that would never fit a narrow rail tile"
+        roomVoice={{ controller, hasLocalSlot: true, micOn: true, level: 0 }}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  const classes = (element: Element | null | undefined) =>
+    (element?.getAttribute('class') ?? '').split(/\s+/);
+  const card = screen.getByTestId('participant-mira').firstElementChild;
+  expect(classes(card)).toEqual(
+    expect.arrayContaining(['@container', 'min-w-0', 'overflow-hidden'])
+  );
+  // Controls wrap onto their own line instead of running past the tile edge.
+  const actions = container.querySelector('[data-slot="mira-tile-actions"]');
+  expect(classes(actions)).toEqual(
+    expect.arrayContaining(['flex-wrap', 'min-w-0'])
+  );
+  expect(classes(actions)).not.toContain('shrink-0');
+  const voice = messages.meet.call.miraVoice;
+  for (const name of [voice.hearing_on, messages.meet.live.tile_open_chat]) {
+    const button = screen.getByRole('button', { name });
+    // Below 20rem the label collapses to an icon button with a tooltip.
+    expect(button.getAttribute('title')).toBeTruthy();
+    expect(classes(button)).toEqual(
+      expect.arrayContaining(['shrink-0', '@max-xs:size-8', '@max-xs:px-0'])
+    );
+    expect(classes(button.querySelector('span'))).toEqual([
+      'sr-only',
+      '@xs:not-sr-only',
+    ]);
+  }
+  // The caption shows at readable widths only and never shrinks to a sliver.
+  const caption = container.querySelector('[data-slot="mira-caption"]');
+  expect(classes(caption)).toEqual(
+    expect.arrayContaining(['hidden', '@xs:block', 'shrink-0'])
+  );
+  // State chips wrap inside the top row.
+  const chips = screen.getByText(voice.mode.proactive).parentElement;
+  expect(classes(chips)).toEqual(
+    expect.arrayContaining(['flex-wrap', 'min-w-0'])
+  );
+});
