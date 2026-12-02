@@ -52,8 +52,11 @@ Document limits and excluded dependency/cache directories explicitly.
 
 For live assessment analysis, keep slot reservation separate from prompt
 preparation. Read current choices in the preparation turn, check the
-prepared request at provider transport, and bind finish to the current
-assessment attempt. A revoked report leaves only the contributor baseline
+prepared request at provider transport, and bind finish and post-settlement
+confirmation to the current assessment attempt. The credential broker checks
+the room through a service-binding callback after key setup. The final
+check and provider fetch have no intervening await or I/O. A revoked report
+leaves only the contributor baseline
 needed for the release threshold. Test withdrawal before preparation, after
 the provider lease, and after caching. The
 [Meet activities decision](../../../../../apps/docs/platform/features/meet-calls.mdx#assessment-analysis-with-mira)

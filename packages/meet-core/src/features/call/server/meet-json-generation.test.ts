@@ -88,7 +88,7 @@ describe('generateMeetJson provider guard', () => {
       observed: () => null,
     }));
     await generateMeetJson(actor, { ...input, guardProvider: guard });
-    expect(guard).toHaveBeenCalledWith(f.upstream, f.model);
+    expect(guard).toHaveBeenCalledWith(f.upstream, f.model, false);
     expect(providerOf().fetch).toBe(guarded);
     expect(providerOf().signal).toBeInstanceOf(AbortSignal);
   });

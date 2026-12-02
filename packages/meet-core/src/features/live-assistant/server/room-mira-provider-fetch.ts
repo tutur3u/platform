@@ -5,6 +5,10 @@ import {
 } from '@tuturuuu/ai/meetings/chat-generation-usage';
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import { MIRA_ROOM_CONSENT_REQUIRED } from '@tuturuuu/realtime/meet';
+import {
+  AI_BROKER_REFUSAL_HEADER,
+  type AiProviderFetchInit,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { MeetCallAccessError } from '../../call/lib/call-access';
 import type { RoomChatProviderBilling } from '../../call/server/room-chat-billing-receipt';
 import {
@@ -116,7 +120,8 @@ export function roomMiraProviderFetch(
   model: MeetChatModel,
   brokerFetch?: typeof fetch,
   billing?: RoomChatProviderBilling,
-  fence: RoomMiraDispatchFence = ROOM_CHAT_FENCE
+  fence: RoomMiraDispatchFence = ROOM_CHAT_FENCE,
+  brokered = false
 ) {
   const upstream = brokerFetch ?? fetch;
   const lease = (action: string, leaseId: string) =>
@@ -172,20 +177,6 @@ export function roomMiraProviderFetch(
         throw error;
       }
     }
-    if (fence.check) {
-      let checked: { current?: boolean } | undefined;
-      try {
-        checked = await within(lease(fence.check, leaseId), remaining());
-      } catch {
-        checked = { current: false };
-      }
-      if (!checked) return expire();
-      if (checked.current !== true) {
-        await release();
-        refused = consentRequired();
-        throw refused;
-      }
-    }
     // Remaining lease time, computed once right before the timeout exists.
     const budgetMs = Math.floor(remaining());
     if (!Number.isSafeInteger(budgetMs) || budgetMs <= 0) return expire();
@@ -200,19 +191,48 @@ export function roomMiraProviderFetch(
       await release();
       throw error;
     }
-    // Signal construction can itself take time: recheck the absolute deadline
-    // and the combined signal synchronously, with no yield before transport.
-    if (signal.aborted || dispatch.signal.aborted || remaining() <= 0) {
-      if (dispatch.signal.aborted || callerSignal?.aborted) {
-        await release();
-        dispatch.signal.throwIfAborted();
-        throw callerSignal?.reason ?? new Error('Provider request aborted');
-      }
-      return expire();
+    const { check } = fence;
+    const checkRoom = check
+      ? async () => {
+          if (signal.aborted || dispatch.signal.aborted || remaining() <= 0)
+            return false;
+          const checked = await within(
+            lease(check, leaseId).catch(() => ({ current: false })),
+            remaining()
+          );
+          return (
+            checked?.current === true &&
+            !signal.aborted &&
+            !dispatch.signal.aborted &&
+            remaining() > 0
+          );
+        }
+      : undefined;
+    const refuse = async () => {
+      refused = consentRequired();
+      await release();
+      throw refused;
+    };
+    const options: AiProviderFetchInit = {
+      ...init,
+      signal,
+      ...(brokered && checkRoom
+        ? { providerSendFence: { deadline, check: checkRoom } }
+        : {}),
+    };
+    const current = brokered || !checkRoom || (await checkRoom());
+    if (remaining() <= 0 || timeout.aborted) return expire();
+    if (signal.aborted || dispatch.signal.aborted) {
+      await release();
+      dispatch.signal.throwIfAborted();
+      signal.throwIfAborted();
     }
+    if (!current) return refuse();
     let response: Response;
     try {
-      response = await upstream(input, { ...init, signal });
+      // RA-IRI328-SEND-WINDOW also covers direct transport. The send follows
+      // the final check without another await or I/O.
+      response = await upstream(input, options);
     } catch (error) {
       // No answer, but the provider may have billed it: unpriced, not zero.
       steps.push({});
@@ -221,6 +241,12 @@ export function roomMiraProviderFetch(
       await release();
       throw error;
     }
+    if (
+      brokered &&
+      checkRoom &&
+      response.headers.get(AI_BROKER_REFUSAL_HEADER) === 'fence_refused'
+    )
+      return refuse();
     if (providerDispatchUncertain(response, !!brokerFetch)) {
       steps.push({});
       dispatch.abort();

@@ -5,6 +5,7 @@ import {
   type AiCredentialSource,
   type AiProvider,
   type AiProviderBrokerBinding,
+  type AiProviderFetchInit,
   type AiProviderRefusalCode,
   type AiProviderResolution,
   type AiProviderResolveInput,
@@ -195,8 +196,10 @@ export function createBrokeredFetch(
   onKeyChanged?: () => void
 ): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { providerSendFence, ...options } = (init ??
+      {}) as AiProviderFetchInit;
     const request = new Request(input, {
-      ...init,
+      ...options,
       ...(init?.body instanceof ReadableStream ? { duplex: 'half' } : {}),
     } as RequestInit);
     const headers = new Headers(request.headers);
@@ -210,14 +213,26 @@ export function createBrokeredFetch(
     headers.set(AI_BROKER_HEADERS.feature, route.feature);
     const response = await withBrokerDeadline(
       BROKER_RESPONSE_TIMEOUT_MS,
-      (signal) =>
-        broker.fetch(
-          new Request(request, {
-            headers,
-            signal,
-            ...(request.body ? { duplex: 'half' } : {}),
-          } as RequestInit)
-        ),
+      (signal) => {
+        const routed = new Request(request, {
+          headers,
+          signal,
+          ...(request.body ? { duplex: 'half' } : {}),
+        } as RequestInit);
+        if (!providerSendFence) return broker.fetch(routed);
+        if (!broker.fetchWithMeetFence)
+          throw new Error('Meet provider send fence unavailable');
+        return broker.fetchWithMeetFence(routed, {
+          deadline: Math.min(
+            providerSendFence.deadline,
+            Date.now() + BROKER_RESPONSE_TIMEOUT_MS
+          ),
+          check: async () =>
+            !signal.aborted &&
+            (await providerSendFence.check()) &&
+            !signal.aborted,
+        });
+      },
       request.signal
     );
     if (response.headers.get(AI_BROKER_REFUSAL_HEADER) === 'key_changed') {

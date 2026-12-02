@@ -11,7 +11,6 @@ import {
   other,
   room,
 } from './live-activities.fixtures';
-import type { MeetRoomSnapshot } from './room';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import { type RoomServiceState, roomService } from './room-service';
 
@@ -29,7 +28,14 @@ const action: typeof dispatch = (state, token, command) => {
 
 /** Room Mira accepted, with each listed account's current choice on. */
 const miraOn = (ids: readonly string[]): RoomServiceState['miraRoom'] => ({
-  acceptance: { noticeVersion: MIRA_ROOM_NOTICE_VERSION, revision: 1 },
+  acceptance: {
+    noticeVersion: MIRA_ROOM_NOTICE_VERSION,
+    revision: 1,
+    acceptorAccountId: host.userId,
+    acceptorName: 'Host',
+    capabilities: ['chat'],
+    acceptedAt: 1,
+  },
   choices: Object.fromEntries(
     ids.map((id) => [
       id,
@@ -65,7 +71,7 @@ function configured() {
 /** Room Mira on for `miraIds` before guest and other answer both items. */
 function answered(miraIds: readonly string[]): RoomServiceState {
   const { open, choice, written } = configured();
-  let state: MeetRoomSnapshot = { ...open, miraRoom: miraOn(miraIds) };
+  let state: RoomServiceState = { ...open, miraRoom: miraOn(miraIds) };
   for (const [token, pick, text] of [
     [guest, 1, 'guest private reasoning'],
     [other, 0, 'other private reasoning'],
@@ -146,7 +152,11 @@ describe('assessmentAnalysisInput', () => {
   it('bounds each written answer', () => {
     const { open, written } = configured();
     const long = 'x'.repeat(ASSESSMENT_ANALYSIS_LIMITS.answerChars + 50);
-    const state = action({ ...open, miraRoom: miraOn([guest.userId]) }, guest, {
+    const ready: RoomServiceState = {
+      ...open,
+      miraRoom: miraOn([guest.userId]),
+    };
+    const state = action(ready, guest, {
       kind: 'assessment.submit',
       itemId: written.id,
       answer: long,

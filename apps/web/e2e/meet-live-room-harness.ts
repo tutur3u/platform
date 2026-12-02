@@ -175,6 +175,9 @@ export function createLiveRoom(
       (finished.body as { current?: boolean }).current !== true
     )
       return refused(finished);
+    const confirmed = fence('confirm');
+    if ((confirmed.body as { current?: boolean }).current !== true)
+      return refused(confirmed);
     return { ...read, body: { kind: 'ready', analysis } };
   };
 

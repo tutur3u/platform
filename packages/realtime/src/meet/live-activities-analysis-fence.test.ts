@@ -16,7 +16,6 @@ import {
   room,
   time,
 } from './live-activities.fixtures';
-import type { MeetRoomSnapshot } from './room';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import { applyMiraRoomConsent, isCurrentMiraRoomOn } from './room-mira-consent';
 import { type RoomServiceState, roomService } from './room-service';
@@ -80,7 +79,7 @@ const miraOn = (
  * long question, a second apart.
  */
 function answered(choices: Record<string, Choice>): RoomServiceState {
-  let state: MeetRoomSnapshot = action(room(), host, {
+  let state: RoomServiceState = action(room(), host, {
     kind: 'assessment.set',
     items: [{ prompt: 'Explain why', kind: 'long' }],
   }).state;

@@ -49,6 +49,8 @@ export type AssessmentAnalysisRun = {
   scope?: AssessmentAnalysisScope;
   /** The prompt read has fixed the contributor set for this run. */
   prepared?: true;
+  invalidated?: true;
+  responseKeys?: (number | string)[];
   sources: MiraRoomSources;
   /** Active provider requests: lease id -> admitted at. */
   leases: Record<string, number>;
@@ -79,6 +81,10 @@ export const assessmentAnalysisFenceCommand = z.discriminatedUnion('action', [
     action: z.literal('activities.assessment.analysis.release'),
     requestId,
     leaseId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal('activities.assessment.analysis.confirm'),
+    requestId,
   }),
   z.object({
     action: z.literal('activities.assessment.analysis.finish'),
@@ -155,12 +161,15 @@ export function reserveAssessmentAnalysis(
 function assessmentAnalysisScopeCurrent(
   state: RoomServiceState,
   run: AssessmentAnalysisRun | undefined,
-  now: number
+  now: number,
+  finished = false
 ): run is AssessmentAnalysisRun {
   if (
     state.ended ||
     !run?.scope ||
-    run.finishedAt !== undefined ||
+    run.invalidated ||
+    (run.finishedAt !== undefined) !== finished ||
+    (state.budget?.expiresAt !== undefined && now >= state.budget.expiresAt) ||
     now - run.startedAt >= ASSESSMENT_ANALYSIS_ADMISSION.ttlMs ||
     !run.acceptance ||
     currentMiraRoomAcceptance(state)?.revision !== run.acceptance
@@ -231,6 +240,21 @@ export function applyAssessmentAnalysisFence(
     stored?.requestId === input.requestId && stored.requesterId === accountId
       ? stored
       : undefined;
+  if (input.action === 'activities.assessment.analysis.confirm') {
+    const release = state.assessmentAnalysisRelease;
+    return {
+      state,
+      body: {
+        current:
+          manager &&
+          assessmentAnalysisScopeCurrent(state, run, now, true) &&
+          run.prepared === true &&
+          release?.requestId === input.requestId &&
+          release.report !== undefined &&
+          miraRoomSourcesCurrent(state, token.meetingId, run.sources),
+      },
+    };
+  }
   const current =
     manager &&
     assessmentAnalysisCurrent(
@@ -256,6 +280,8 @@ export function applyAssessmentAnalysisFence(
                 assessmentAnalysisRelease: {
                   ...run.scope,
                   sources: run.sources,
+                  requestId: run.requestId,
+                  responseKeys: run.responseKeys,
                   report,
                   releasedAt: now,
                 },

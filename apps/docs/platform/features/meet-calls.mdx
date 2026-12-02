@@ -1108,12 +1108,14 @@ current choices (`.prepare`). The read binds the exact choice revisions of
 the authors whose answers remain. Each provider request holds a room lease
 (`.dispatch` / `.release`, through the same `roomMiraProviderFetch`
 fence as room chat, at most four per run and one at a time) that is admitted
-only while those revisions and the acceptance hold. Immediately before the
-request leaves the Worker, the fence asks the room again (`.check`); a
-withdrawal since admission, or a room that cannot answer in time, releases the
-lease and sends nothing. What remains is one request: a withdrawal that lands
-after the room answers `.check` but before that request reaches Google may
-still let it arrive there. That request's response is discarded, because the
+only while those revisions and the acceptance hold. Managed credentials use
+the Meet secrets binding’s `fetchWithMeetFence` RPC. It resolves the key,
+admits key usage and constructs the provider request before calling the room
+fence. It calls provider fetch directly after a successful `.check`. Direct
+credentials check at the same point in the Meet Worker. A withdrawal since
+admission or an unavailable room sends nothing. RA-IRI328-SEND-WINDOW
+accepts the residual window for one request until 2027-01-31 (owner Iris).
+Any await or I/O between the check and the send voids that acceptance. That request's response is discarded, because the
 release reports the change, and no report is returned. An opt-out during a
 lease stays pending until it releases, as for room chat. `.finish` rechecks
 the current attempt and consent revisions, ends the run and starts the
@@ -1121,7 +1123,15 @@ cooldown. A superseded attempt or a withdrawal after preparation makes the
 run refuse with 409 `MIRA_ROOM_CONSENT_REQUIRED`. Platform usage settles only
 after the output schema validates and the finish write accepts the report.
 A failed run releases its reservation. Workspace keys use zero platform
-credits.
+credits. After settlement the Worker confirms that the room, attempt and
+consent still permit the report. A refusal at this step leaves settlement
+intact. A response replacement or exclusion invalidates any cached report
+that used it in the same room update.
+
+The broker RPC must be available before enabling this analysis path on a
+managed credential. A binding with only the legacy fetch method fails closed.
+The broker test defers credential resolution and checks that withdrawal or
+room end produces zero provider requests.
 
 Submitted answers and analysis inputs are deleted when the meeting ends
 (`ENDED_ROOM_TOOLS` in

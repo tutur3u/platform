@@ -1,3 +1,7 @@
+import {
+  AI_BROKER_REFUSAL_HEADER,
+  type AiProviderFetchInit,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ call: vi.fn() }));
@@ -127,4 +131,35 @@ it('treats a check the room cannot answer as a withdrawal', async () => {
     code: 'MIRA_ROOM_CONSENT_REQUIRED',
   });
   expect(upstream).not.toHaveBeenCalled();
+});
+
+it('passes the held lease as a broker callback and preserves its refusal', async () => {
+  room(false);
+  const broker = vi.fn(async (_input: unknown, init: AiProviderFetchInit) => {
+    expect(actions()).toEqual([ANALYSIS_FENCE.dispatch]);
+    expect(await init.providerSendFence?.check()).toBe(false);
+    return new Response(null, {
+      status: 409,
+      headers: { [AI_BROKER_REFUSAL_HEADER]: 'fence_refused' },
+    });
+  });
+  const provider = roomMiraProviderFetch(
+    access,
+    'run-1',
+    model,
+    broker as typeof fetch,
+    undefined,
+    ANALYSIS_FENCE,
+    true
+  );
+  await expect(provider.fetch(url)).rejects.toMatchObject({
+    code: 'MIRA_ROOM_CONSENT_REQUIRED',
+  });
+  expect(provider.withdrawn()).toMatchObject({ status: 409 });
+  expect(provider.sent()).toBe(false);
+  expect(actions()).toEqual([
+    ANALYSIS_FENCE.dispatch,
+    ANALYSIS_FENCE.check,
+    ANALYSIS_FENCE.release,
+  ]);
 });

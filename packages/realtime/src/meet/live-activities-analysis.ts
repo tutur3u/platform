@@ -25,6 +25,7 @@ import {
   type MiraRoomSources,
 } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
+import type { MeetRoomSnapshot } from './room';
 
 /**
  * What Mira may read per question: written answers and characters per
@@ -151,8 +152,13 @@ export function assessmentAnalysisRead(
   state: RoomServiceState,
   meetingId: string | undefined,
   enabled = MEET_LIVE_ASSESSMENT_ENABLED
-): { input: AssessmentAnalysisInput; sources: MiraRoomSources } {
+): {
+  input: AssessmentAnalysisInput;
+  sources: MiraRoomSources;
+  responseKeys: (number | string)[];
+} {
   const sources: MiraRoomSources = {};
+  const responseKeys: (number | string)[] = [];
   const { assessment } = state.liveActivities ?? EMPTY_ACTIVITIES;
   if (
     !enabled ||
@@ -160,14 +166,19 @@ export function assessmentAnalysisRead(
     !assessment.items.length ||
     !assessment.responses.length
   )
-    return { input: { empty: true }, sources };
+    return { input: { empty: true }, sources, responseKeys };
   const covered = ({ mira }: Response) =>
     !!mira &&
     currentMiraRoomOnRevision(state, meetingId, mira.accountId) ===
       mira.revision;
   const bind = (read: Response[]) => {
-    for (const { mira } of read)
-      if (mira) sources[mira.accountId] = mira.revision;
+    for (const { mira, itemId, participantId, revision } of read) {
+      if (!mira) continue;
+      sources[mira.accountId] = mira.revision;
+      responseKeys.push(
+        mira.order ?? JSON.stringify([itemId, participantId, revision ?? 0])
+      );
+    }
   };
   const { answersPerItem, answerChars } = ASSESSMENT_ANALYSIS_LIMITS;
   let withheld = 0;
@@ -208,7 +219,7 @@ export function assessmentAnalysisRead(
     withheld += written.length - covering.length;
     return {
       ...base,
-      responseCount: covering.length,
+      responseCount: read.length,
       answers: read.map(({ answer }) =>
         (answer ?? '').trim().slice(0, answerChars)
       ),
@@ -218,6 +229,7 @@ export function assessmentAnalysisRead(
     return {
       input: { empty: true, withheld: assessmentCountBand(withheld) },
       sources,
+      responseKeys,
     };
   return {
     input: {
@@ -227,6 +239,43 @@ export function assessmentAnalysisRead(
       withheld: assessmentCountBand(withheld),
     },
     sources,
+    responseKeys,
+  };
+}
+
+/** Drop results tied to responses the assessment no longer selects. */
+export function invalidateExcludedAssessmentResponses(
+  state: MeetRoomSnapshot,
+  meetingId: string | undefined
+): MeetRoomSnapshot {
+  const { assessmentAnalysis: run, assessmentAnalysisRelease: released } =
+    state;
+  const assessment = state.liveActivities?.assessment;
+  if (!assessment || (!run?.prepared && released?.report === undefined))
+    return state;
+  const attempt = assessment.attempt ?? null;
+  const eligible = new Set(
+    assessmentAnalysisRead(state, meetingId).responseKeys
+  );
+  const includes = (keys: (number | string)[] | undefined) =>
+    !!keys?.length && keys.every((key) => eligible.has(key));
+  const invalidateRun =
+    run?.prepared &&
+    run.finishedAt === undefined &&
+    !run.invalidated &&
+    (run.scope?.attempt !== attempt || !includes(run.responseKeys));
+  const invalidateReport =
+    released?.report !== undefined &&
+    (released.attempt !== attempt || !includes(released.responseKeys));
+  if (!invalidateRun && !invalidateReport) return state;
+  return {
+    ...state,
+    ...(invalidateRun
+      ? { assessmentAnalysis: { ...run, invalidated: true } }
+      : {}),
+    ...(invalidateReport
+      ? { assessmentAnalysisRelease: { ...released, report: undefined } }
+      : {}),
   };
 }
 
@@ -250,6 +299,7 @@ export const activityAction = z.enum([
   'activities.assessment.analysis.check',
   'activities.assessment.analysis.release',
   'activities.assessment.analysis.finish',
+  'activities.assessment.analysis.confirm',
 ]);
 
 export const isActivityAction = <T extends { action: string }>(
@@ -324,7 +374,12 @@ export function activityReply(
     return {
       state: {
         ...state,
-        assessmentAnalysis: { ...run, prepared: true, sources: read.sources },
+        assessmentAnalysis: {
+          ...run,
+          prepared: true,
+          sources: read.sources,
+          responseKeys: read.responseKeys,
+        },
       },
       body: read.input,
     };

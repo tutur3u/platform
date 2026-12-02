@@ -10,6 +10,7 @@ import {
   type AiKeyFeatureGroup,
   type AiProviderResolution,
   type AiProviderResolveInput,
+  type AiProviderSendFence,
   type WorkspaceAiKeyRollout,
   isAiKeyFeatureGroup,
   isAiProvider,
@@ -154,11 +155,14 @@ async function keyRefused(
   return (await recheck().catch(() => 'unavailable' as const)) === 'rejected';
 }
 
+class MeetSendFenceRefused extends Error {}
+
 /** Forwards one provider request with the key the caller resolved. */
 export async function brokerFetch(
   deps: BrokerDeps,
   caller: CallerId,
-  request: Request
+  request: Request,
+  fence?: AiProviderSendFence
 ): Promise<Response> {
   const header = (name: string) => request.headers.get(name) ?? '';
   const provider = header(AI_BROKER_HEADERS.provider);
@@ -170,13 +174,33 @@ export async function brokerFetch(
     return brokerRefusal('invalid_request', 400);
   }
   if (!allowed(caller, group)) return brokerRefusal('forbidden', 403);
+  if (
+    fence &&
+    (caller !== 'meet' ||
+      group !== 'meet' ||
+      header(AI_BROKER_HEADERS.feature) !== 'meet_private_chat')
+  )
+    return brokerRefusal('forbidden', 403);
   const url = providerUrl(provider, request.url, request.method);
   if (!url) return brokerRefusal('invalid_request', 400);
   const upstream = deps.upstream ?? fetch;
   let dispatched = false;
-  const send = (apiKey: string) => {
+  const send = async (apiKey: string) => {
     const outbound = providerRequest(provider, url, request, apiKey);
     outbound.signal.throwIfAborted();
+    if (fence) {
+      if (!Number.isSafeInteger(fence.deadline) || Date.now() >= fence.deadline)
+        throw new MeetSendFenceRefused();
+      const current = await fence.check().catch(() => false);
+      if (
+        current !== true ||
+        outbound.signal.aborted ||
+        Date.now() >= fence.deadline
+      )
+        throw new MeetSendFenceRefused();
+    }
+    // RA-IRI328-SEND-WINDOW (Iris, expires 2027-01-31) accepts network latency
+    // after the final check only. Any intervening await or I/O voids it.
     dispatched = true;
     return upstream(outbound);
   };
@@ -253,6 +277,8 @@ export async function brokerFetch(
       console.error('ai_provider_dispatch_failed', { dispatch: 'uncertain' });
       return brokerRefusal('provider_unavailable', 502, 'uncertain');
     }
+    if (error instanceof MeetSendFenceRefused)
+      return brokerRefusal('fence_refused', 409);
     if (
       error instanceof PlatformKeyChanged ||
       error instanceof WorkspaceKeyChanged

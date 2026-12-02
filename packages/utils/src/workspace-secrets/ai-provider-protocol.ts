@@ -156,6 +156,7 @@ export function isAiProviderRequestRejection(status: number): boolean {
  */
 export type AiBrokerRefusal =
   | 'key_changed'
+  | 'fence_refused'
   | 'invalid_request'
   | 'forbidden'
   | AiProviderRefusalCode;
@@ -213,6 +214,17 @@ export type AiProviderKeyRevokeResult =
   | { status: 'forbidden' }
   | { status: 'unavailable' };
 
+/** A Meet room lease rechecked by the broker immediately before provider transport. */
+export type AiProviderSendFence = {
+  deadline: number;
+  check: () => Promise<boolean>;
+};
+
+/** Internal fetch option consumed by the credential adapter, never an HTTP header. */
+export type AiProviderFetchInit = RequestInit & {
+  providerSendFence?: AiProviderSendFence;
+};
+
 /** The broker methods on a caller's service binding. */
 export interface AiProviderBrokerBinding {
   resolveAiProvider(
@@ -222,6 +234,10 @@ export interface AiProviderBrokerBinding {
     | { status: 'invalid' | 'forbidden' | 'unavailable' }
   >;
   fetch(request: Request): Promise<Response>;
+  fetchWithMeetFence?(
+    request: Request,
+    fence: AiProviderSendFence
+  ): Promise<Response>;
 }
 
 export type MeetLiveKeyInput = {

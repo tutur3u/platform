@@ -34,6 +34,8 @@ export type AssessmentAnalysisScope = {
  */
 export type AssessmentAnalysisRelease = AssessmentAnalysisScope & {
   sources: MiraRoomSources;
+  requestId?: string;
+  responseKeys?: (number | string)[];
   report?: unknown;
   releasedAt: number;
 };
@@ -111,7 +113,9 @@ export function assessmentReportReuse(
     };
   }
   const before = Object.keys(released.sources);
-  const invalid = before.some((id) => sources[id] !== released.sources[id]);
+  const invalid =
+    !released.responseKeys?.length ||
+    before.some((id) => sources[id] !== released.sources[id]);
   if (invalid && released.report !== undefined) {
     state = {
       ...state,

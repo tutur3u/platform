@@ -9,6 +9,7 @@ import {
   type RoomServiceState,
   roomService,
 } from '../../../../../../../apps/meet-realtime/src/room-service';
+import { endMeetRoom } from '../../../../../../realtime/src/meet/room-ending';
 import { EMPTY_ACTIVITIES } from '../../../../../../realtime/src/meet/live-activity-views';
 
 const f = vi.hoisted(() => ({
@@ -149,8 +150,9 @@ beforeEach(() => {
   f.generate.mockImplementation(generate);
   f.call.mockImplementation(async (_access, command) => apply(alice, command));
   room = createMeetRoomSnapshot();
+  const joinedAt = new Date().toISOString();
   for (const id of [alice, bob])
-    room = admitOrHold(room, token(id), '2026-11-20T00:00:00Z').state;
+    room = admitOrHold(room, token(id), joinedAt).state;
   apply(alice, {
     action: 'mira.room.accept',
     revision: 1,
@@ -202,6 +204,7 @@ describe('analyzeMeetAssessment', () => {
       'activities.assessment.analysis.check',
       'activities.assessment.analysis.release',
       'activities.assessment.analysis.finish',
+      'activities.assessment.analysis.confirm',
     ]);
     expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
     if (result.kind !== 'ready') throw new Error('Expected a report');
@@ -266,6 +269,30 @@ describe('analyzeMeetAssessment', () => {
     ]);
     expect(room.assessmentAnalysisRelease).toBeUndefined();
   });
+
+  it.each(['withdrawal', 'room end'])(
+    'withholds an accepted report when %s lands during settlement',
+    async (change) => {
+      f.generate.mockImplementation(async (actor, input) => {
+        const result = await generate(actor, input);
+        expect(room.assessmentAnalysisRelease?.report).toBeDefined();
+        if (change === 'withdrawal') optOut();
+        else room = endMeetRoom(room, new Date().toISOString());
+        return result;
+      });
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'MIRA_ROOM_CONSENT_REQUIRED',
+      });
+      expect(actions().slice(-2)).toEqual([
+        'activities.assessment.analysis.finish',
+        'activities.assessment.analysis.confirm',
+      ]);
+      expect(room.assessmentAnalysisRelease?.report).toBeUndefined();
+    }
+  );
 
   it('finishes the run when generation fails', async () => {
     f.generate.mockRejectedValue(new Error('provider down'));

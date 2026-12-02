@@ -1,3 +1,4 @@
+import { invalidateExcludedAssessmentResponses } from './live-activities-analysis';
 import {
   LIVE_ACTIVITY_LIMITS,
   type LiveActivityCommand,
@@ -550,8 +551,14 @@ export function applyLiveActivities(
       });
     }
   }
+  const updated = { ...room, liveActivities: next, liveActivityLimits: limits };
+  const assessmentChanged =
+    next.assessment.attempt !== current.assessment.attempt ||
+    command.kind === 'assessment.submit';
   return outcome(
-    { ...room, liveActivities: next, liveActivityLimits: limits },
+    assessmentChanged
+      ? invalidateExcludedAssessmentResponses(updated, token.meetingId)
+      : updated,
     {
       reply,
       broadcast: [{ type: 'activity.snapshot', snapshot }],

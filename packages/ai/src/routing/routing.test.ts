@@ -3,6 +3,7 @@ import {
   AI_BROKER_REFUSAL_HEADER,
   type AiProviderBrokerBinding,
   type AiProviderResolution,
+  type AiProviderFetchInit,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,6 +15,7 @@ import {
   type AiCredentialResult,
   type AiProviderBrokerPolicy,
   invalidateAiCredentialCache,
+  createBrokeredFetch,
   resolveAiCredential,
 } from './resolve';
 
@@ -44,6 +46,37 @@ function broker(resolution: AiProviderResolution | null) {
 afterEach(() => {
   invalidateAiCredentialCache();
   vi.useRealTimers();
+});
+
+it('uses the fenced RPC for Meet and refuses a broker without it', async () => {
+  const { binding, fetch } = broker(null);
+  const routed = createBrokeredFetch(binding, {
+    feature: 'meet_private_chat',
+    group: 'meet',
+    keyRef: 'platform:1',
+    provider: 'google',
+    source: 'platform',
+    wsId: WS,
+  });
+  const check = vi.fn(async () => true);
+  const options: AiProviderFetchInit = {
+    method: 'POST',
+    body: '{}',
+    providerSendFence: { deadline: Date.now() + 10_000, check },
+  };
+  const url =
+    'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent';
+  await expect(routed(url, options)).rejects.toThrow('send fence unavailable');
+  expect(fetch).not.toHaveBeenCalled();
+
+  binding.fetchWithMeetFence = vi.fn(async (_request, fence) => {
+    expect(await fence.check()).toBe(true);
+    return new Response('{}');
+  });
+  await expect(routed(url, options)).resolves.toBeInstanceOf(Response);
+  expect(binding.fetchWithMeetFence).toHaveBeenCalledOnce();
+  expect(check).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 describe('resolveAiCredential', () => {

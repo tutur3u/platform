@@ -20,7 +20,8 @@ import { type ObservedMeetUsage, withObservedUsage } from './chat-billing';
  */
 export type MeetJsonProviderGuard = (
   upstream: typeof fetch,
-  model: MeetChatModel
+  model: MeetChatModel,
+  brokered: boolean
 ) => {
   fetch: typeof fetch;
   signal: AbortSignal;
@@ -85,7 +86,10 @@ export async function generateMeetJson(
           const tracked = trackMeetProviderRequest(
             credential.providerOptions.fetch
           );
-          const guard = input.guardProvider?.(tracked.fetch, model);
+          const brokered =
+            credential.source === 'platform' ||
+            credential.source === 'workspace';
+          const guard = input.guardProvider?.(tracked.fetch, model, brokered);
           return answerMeetChat(
             [],
             cap,

@@ -283,6 +283,16 @@ describe('released assessment reports', () => {
     expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
   });
 
+  it('evicts the report on the same turn that replaces a contributing vote', () => {
+    const first = people.slice(0, 6);
+    const state = released(voted(first), { summary: 'first' }, t0);
+    const updated = vote(state, first[0]!, 1);
+    expect(updated.assessmentAnalysisRelease?.report).toBeUndefined();
+    expect(updated.assessmentAnalysisRelease?.sources).toEqual(
+      state.assessmentAnalysisRelease?.sources
+    );
+  });
+
   it('invalidates the cached report if a contributing response drops out', () => {
     const state = released(voted(people.slice(0, 6)), { summary: 'first' }, t0);
     state.liveActivities!.assessment.responses.shift();

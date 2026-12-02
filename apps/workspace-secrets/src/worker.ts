@@ -12,6 +12,7 @@ import type {
   AiProviderKeySaveInput,
   AiProviderKeyTestInput,
   AiProviderResolveInput,
+  AiProviderSendFence,
   MeetLiveKeyInput,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { brokerFetch, resolveAiProvider } from './ai-provider/broker';
@@ -115,6 +116,13 @@ export class WebSecrets extends CallerEntrypoint {
 
 export class MeetSecrets extends CallerEntrypoint {
   protected readonly caller = 'meet' as const;
+
+  fetchWithMeetFence(request: Request, fence: AiProviderSendFence) {
+    // The dedicated RPC refuses malformed calls before the broker can send.
+    if (!fence || typeof fence.check !== 'function')
+      return new Response(null, { status: 400 });
+    return brokerFetch(deps(this.env), this.caller, request, fence);
+  }
 
   mintMeetLiveKeyToken(input: MeetLiveKeyInput) {
     return mintMeetLiveKeyToken(deps(this.env), input);

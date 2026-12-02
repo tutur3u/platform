@@ -126,18 +126,26 @@ export async function analyzeMeetAssessment(
               if ((await finished).current !== true) throw consentChanged();
               analysis = accepted;
             },
-            guardProvider: (upstream, model) =>
+            guardProvider: (upstream, model, brokered) =>
               roomMiraProviderFetch(
                 access,
                 requestId,
                 model,
                 upstream,
                 undefined,
-                { ...ANALYSIS_FENCE, options: roomOptions }
+                { ...ANALYSIS_FENCE, options: roomOptions },
+                brokered
               ),
           }
         );
         if (!analysis) throw unavailable();
+        await checkConsent();
+        const confirmed = await callRoomService<{ current?: boolean }>(
+          access,
+          { action: 'activities.assessment.analysis.confirm', requestId },
+          roomOptions
+        );
+        if (confirmed.current !== true) throw consentChanged();
         return { kind: 'ready', analysis };
       } finally {
         // A failed run still ends its slot and starts the cooldown.
