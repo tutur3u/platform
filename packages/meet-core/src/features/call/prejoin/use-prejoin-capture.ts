@@ -68,13 +68,19 @@ export type PrejoinJoinMedia = {
 
 export type PrejoinMediaPreferences = Omit<PrejoinJoinMedia, 'previewStream'>;
 
+/** Where a stage starts: the choices so far and what an earlier stage learned. */
+export type PrejoinStartingMedia = PrejoinMediaPreferences & {
+  /** The microphone was refused, so the stage starts with the same hint. */
+  micBlocked?: boolean;
+};
+
 /**
  * The local pre-join preview: microphone and camera streams, device choice and
  * the mute and camera switches. Nothing is published until the stage hands the
  * preview to the room, so the stream stays on this device.
  */
 export function usePrejoinCapture(
-  initial?: PrejoinMediaPreferences,
+  initial?: PrejoinStartingMedia,
   /**
    * Live streams an earlier stage of the same meeting left behind; taken in
    * place of a fresh capture so the preview does not restart.
@@ -104,7 +110,9 @@ export function usePrejoinCapture(
   const [micAttempt, setMicAttempt] = useState(0);
   const [cameraAttempt, setCameraAttempt] = useState(0);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [micError, setMicError] = useState<string | null>(null);
+  const [micError, setMicError] = useState<string | null>(() =>
+    initial?.micBlocked ? t('lobby_mic_blocked') : null
+  );
   const [micStream, setMicStream] = useState<MediaStream | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const transferred = useRef<MediaStream | null>(null);

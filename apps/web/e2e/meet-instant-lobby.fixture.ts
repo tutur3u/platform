@@ -7,15 +7,18 @@ import { expect, type Page, test } from '@playwright/test';
 
 const THEMES = ['light', 'dark'] as const;
 const WIDTHS = [390, 1440] as const;
+const MIC_BLOCKED = 'Microphone unavailable. Check browser permissions.';
 
 /**
  * Boxes of the parts that must not move between skeleton and ready, measured
- * once the microphone preview is live.
+ * once the microphone preview is live, or once its refusal hint shows.
  */
-async function boxes(page: Page) {
-  await expect(
-    page.getByRole('button', { name: 'Mute microphone' })
-  ).toBeVisible();
+async function boxes(page: Page, denied = false) {
+  if (denied) await expect(page.getByText(MIC_BLOCKED)).toBeVisible();
+  else
+    await expect(
+      page.getByRole('button', { name: 'Mute microphone' })
+    ).toBeVisible();
   return page.evaluate(() => {
     const box = (element: Element | null) => {
       const rect = element?.getBoundingClientRect();
@@ -55,6 +58,24 @@ for (const theme of THEMES)
       expect(await boxes(page)).toEqual(skeleton);
     });
   }
+
+for (const width of WIDTHS)
+  test(`a refused microphone keeps one layout (${width}px)`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/?ui=sorbet&view=lobby&state=skeleton');
+    const skeleton = await boxes(page, true);
+    await page.goto('/?ui=sorbet&view=lobby&state=ready');
+    await expect(page.getByText('No one else is here yet')).toBeVisible();
+    const ready = await boxes(page, true);
+    expect(skeleton.preview).not.toBeNull();
+    expect(ready).toEqual(skeleton);
+  });
 
 test('New meeting opens an interactive pre-join stage at once', async ({
   page,

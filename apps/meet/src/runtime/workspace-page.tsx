@@ -74,7 +74,7 @@ export default function WorkspacePage({
               canCreate={model.hosting.canCreate}
               instantLobby={
                 model.hosting.instantLobby
-                  ? instantLobbyIdentity(model.workspace.profile)
+                  ? instantLobbyIdentity(model.workspace)
                   : undefined
               }
               search={model.paging.search}

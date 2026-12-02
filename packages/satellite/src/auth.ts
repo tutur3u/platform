@@ -6,6 +6,7 @@ import {
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
   getSatelliteCurrentUserFromRequest,
+  readSatelliteCurrentUserFromRequest,
 } from './auth-request';
 
 export async function getSatelliteSupabaseSessionUser() {
@@ -35,6 +36,17 @@ export async function getSatelliteCurrentUser(
   timing?: SignedInLoaderTiming
 ) {
   return getSatelliteCurrentUserFromRequest({
+    ...(await requestOptions(targetApp)),
+    timing,
+  });
+}
+
+/** The current user plus whether it came from the central profile read. */
+export async function readSatelliteCurrentUser(
+  targetApp?: AppSessionTargetApp,
+  timing?: SignedInLoaderTiming
+) {
+  return readSatelliteCurrentUserFromRequest({
     ...(await requestOptions(targetApp)),
     timing,
   });

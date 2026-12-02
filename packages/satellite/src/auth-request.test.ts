@@ -23,6 +23,7 @@ import {
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
   getSatelliteCurrentUserFromRequest,
+  readSatelliteCurrentUserFromRequest,
 } from './auth-request';
 
 const claims = {
@@ -195,5 +196,41 @@ describe('request-scoped satellite authentication', () => {
     ]);
     expect(a?.id).toBe('first');
     expect(b?.id).toBe('second');
+  });
+
+  it('marks only an answered profile read as a saved profile', async () => {
+    mocks.claims.mockReturnValue(claims);
+    mocks.profile.mockResolvedValue({ id: claims.sub, display_name: 'Saved' });
+    await expect(
+      readSatelliteCurrentUserFromRequest(context())
+    ).resolves.toMatchObject({
+      user: { id: claims.sub, display_name: 'Saved' },
+      profileRead: true,
+    });
+
+    mocks.profile.mockRejectedValue(new Error('synthetic outage'));
+    const metadataFallback = context();
+    metadataFallback.getSupabaseSessionUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      user_metadata: { display_name: 'Metadata only' },
+    });
+    await expect(
+      readSatelliteCurrentUserFromRequest(metadataFallback)
+    ).resolves.toMatchObject({
+      user: { id: claims.sub, display_name: 'Metadata only' },
+      profileRead: false,
+    });
+    await expect(
+      readSatelliteCurrentUserFromRequest(context())
+    ).resolves.toEqual({
+      user: { id: claims.sub, email: claims.email },
+      profileRead: false,
+    });
+
+    mocks.claims.mockReturnValue(null);
+    await expect(
+      readSatelliteCurrentUserFromRequest(context())
+    ).resolves.toEqual({ user: null, profileRead: false });
   });
 });

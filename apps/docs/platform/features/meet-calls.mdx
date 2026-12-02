@@ -734,9 +734,12 @@ the offer. Until the room reports its
 settings the stage keeps the preview and controls rather than showing
 "Presence only"; a presence-only room still stops the preview once it says so.
 The microphone and camera controls stay usable while the room's role is still
-unknown; the room receives no media until it is. A host without a saved
-display name keeps the direct path (create, then open the room), because the
-room asks for the name before Join. Leaving an instant meeting, from its
+unknown; the room receives no media until it is. A refused microphone keeps
+its hint when the room takes over, without asking the browser again. A host
+without a saved display name keeps the direct path (create, then open the
+room), because the room asks for the name before Join; so does a host whose
+profile read failed, since an account metadata name does not confirm a saved
+one. Leaving an instant meeting, from its
 pre-join stage or after the call, returns to the Meetings page. Every other
 way into a room keeps the preparation screen while it loads.
 
@@ -762,7 +765,9 @@ ownership under StrictMode), `device-session-gate.test.tsx`,
 `prejoin-stage.test.tsx`, `leave-call.test.ts`,
 `apps/meet/src/runtime/instant-lobby-identity.test.ts`,
 `room-route-feedback.test.tsx`, `apps/web/e2e/meet-instant-lobby.fixture.ts`
-(skeleton and ready geometry), `host-name.test.ts` and
+(skeleton and ready geometry, also with a refused microphone),
+`packages/satellite/src/auth-request.test.ts` (only an answered profile read
+counts as saved), `host-name.test.ts` and
 `apps/web/e2e/meetings-page-geometry.fixture.ts` (split-button geometry, 44px
 touch targets and no horizontal scroll at 390px).
 

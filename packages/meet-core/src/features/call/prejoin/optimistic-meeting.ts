@@ -3,7 +3,7 @@
 import type { AbstractIntlMessages } from 'next-intl';
 import { useSyncExternalStore } from 'react';
 import { stopMediaStream } from '../lib/lobby-media';
-import type { PrejoinMediaPreferences } from './use-prejoin-capture';
+import type { PrejoinStartingMedia } from './use-prejoin-capture';
 
 /**
  * An instant meeting between the New meeting click and the room's own
@@ -31,7 +31,7 @@ export type OptimisticMeeting = {
     | { kind: 'failed' };
   /** Join was pressed before the room could take it; the room joins once ready. */
   joinRequested: boolean;
-  media?: PrejoinMediaPreferences;
+  media?: PrejoinStartingMedia;
 };
 
 type Patch = Partial<

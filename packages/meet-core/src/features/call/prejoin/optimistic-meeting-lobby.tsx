@@ -63,6 +63,7 @@ export function OptimisticMeetingLobby({
     audioDeviceId,
     videoDeviceId,
     outputDeviceId,
+    micError,
   } = capture;
   // The room's preview starts from the same choices when it takes over.
   useEffect(() => {
@@ -73,10 +74,12 @@ export function OptimisticMeetingLobby({
         audioDeviceId,
         videoDeviceId,
         outputDeviceId,
+        micBlocked: micError !== null,
       },
     });
   }, [
     attempt,
+    micError,
     audioEnabled,
     videoEnabled,
     audioDeviceId,

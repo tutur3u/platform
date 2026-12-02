@@ -87,6 +87,7 @@ describe('WorkspaceView', () => {
           defaultCollapsed: false,
           kind: 'workspace',
           profile,
+          profileRead: true,
           user: { id: 'user-1' },
           workspace: {
             id: 'ws-1',

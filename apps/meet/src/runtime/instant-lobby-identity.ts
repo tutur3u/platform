@@ -5,6 +5,12 @@ type Profile = {
   email?: string | null;
 } | null;
 
+type WorkspaceProfile = {
+  profile: Profile;
+  /** True only when the central profile read answered. */
+  profileRead: boolean;
+};
+
 /**
  * Who the pre-join stage shows for an instant meeting before the room has
  * answered, read from the profile the workspace shell already loaded. The
@@ -12,9 +18,14 @@ type Profile = {
  *
  * Undefined without a saved display name: the room asks for one before
  * Join, so New meeting opens the room directly instead of showing a Join the
- * room would then replace.
+ * room would then replace. A session fallback (account metadata) does not
+ * confirm a saved name, so it takes the same direct path.
  */
-export function instantLobbyIdentity(profile: Profile) {
+export function instantLobbyIdentity({
+  profile,
+  profileRead,
+}: WorkspaceProfile) {
+  if (!profileRead) return undefined;
   const displayName = profile?.display_name?.trim();
   if (!displayName) return undefined;
   const avatar = profile?.avatar_url;

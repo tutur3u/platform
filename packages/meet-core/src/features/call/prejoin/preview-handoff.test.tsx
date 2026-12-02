@@ -150,3 +150,45 @@ it('stops the preview on Back instead of parking it', async () => {
   expect(onBack).toHaveBeenCalledOnce();
   expect(mic.track.stop).toHaveBeenCalled();
 });
+
+function MicErrorProbe() {
+  const capture = usePrejoin();
+  return <output>{capture?.micError ?? 'no hint'}</output>;
+}
+
+it('keeps the refused-microphone hint across the handoff to the room stage', async () => {
+  getUserMedia.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+  const hint = messages.meet.call.lobby_mic_blocked;
+  const lobby = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <OptimisticMeetingLobby
+        entry={created()}
+        onBack={vi.fn()}
+        onRetry={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  await act(async () => {});
+  expect(screen.getByText(hint)).toBeTruthy();
+  lobby.unmount();
+  getUserMedia.mockClear();
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PrejoinProvider
+        info={{
+          meetingId: MEETING,
+          meetingName: 'Weekly sync',
+          displayName: 'Linh Tran',
+          leaveHref: '/ws/meetings',
+        }}
+      >
+        <MicErrorProbe />
+      </PrejoinProvider>
+    </NextIntlClientProvider>
+  );
+  await act(async () => {});
+  // The room stage starts muted with the same hint and does not ask again.
+  expect(screen.getByText(hint)).toBeTruthy();
+  expect(getUserMedia).not.toHaveBeenCalled();
+});

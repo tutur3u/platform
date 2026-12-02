@@ -85,15 +85,30 @@ export async function getSatelliteAppSessionUserFromRequest({
   return supabaseUser?.id ? supabaseUser : null;
 }
 
-export async function getSatelliteCurrentUserFromRequest({
+/**
+ * The current user and where it came from. `profileRead` is true only when
+ * the central profile read answered; a session fallback (Supabase metadata or
+ * bare app-session claims) is not a saved profile.
+ */
+export interface SatelliteCurrentUserRead {
+  user: WorkspaceUser | null;
+  profileRead: boolean;
+}
+
+const noUser = (): SatelliteCurrentUserRead => ({
+  user: null,
+  profileRead: false,
+});
+
+export async function readSatelliteCurrentUserFromRequest({
   request,
   targetApp,
   getSupabaseSessionUser,
   timing,
 }: SatelliteAuthRequestOptions & {
   timing?: SignedInLoaderTiming;
-}): Promise<WorkspaceUser | null> {
-  if (hasAppLogoutFence(request)) return null;
+}): Promise<SatelliteCurrentUserRead> {
+  if (hasAppLogoutFence(request)) return noUser();
   const requestHeaders = request.headers;
   const appSession = getAppSessionClaimsFromRequest(
     {
@@ -106,7 +121,7 @@ export async function getSatelliteCurrentUserFromRequest({
     ? timing.measure('profile-session', getSupabaseSessionUser)
     : getSupabaseSessionUser();
   if (!appSession && !(await supabaseUserPromise)) {
-    return null;
+    return noUser();
   }
 
   const readProfile = () =>
@@ -126,7 +141,7 @@ export async function getSatelliteCurrentUserFromRequest({
       supabaseUserPromise,
     ]);
 
-    return {
+    const user: WorkspaceUser = {
       avatar_url: profile.avatar_url,
       created_at: profile.created_at,
       default_workspace_id: profile.default_workspace_id,
@@ -137,10 +152,11 @@ export async function getSatelliteCurrentUserFromRequest({
       name: profile.display_name ?? profile.full_name ?? undefined,
       new_email: profile.new_email,
     };
+    return { user, profileRead: true };
   } catch {
     const supabaseUser = await supabaseUserPromise;
     if (supabaseUser) {
-      return {
+      const user: WorkspaceUser = {
         avatar_url: supabaseUser.user_metadata?.avatar_url ?? null,
         created_at: supabaseUser.created_at ?? null,
         display_name: supabaseUser.user_metadata?.display_name ?? null,
@@ -153,15 +169,22 @@ export async function getSatelliteCurrentUserFromRequest({
           supabaseUser.email,
         new_email: null,
       };
+      return { user, profileRead: false };
     }
 
     if (!appSession) {
-      return null;
+      return noUser();
     }
 
     return {
-      email: appSession.email,
-      id: appSession.sub,
+      user: { email: appSession.email, id: appSession.sub },
+      profileRead: false,
     };
   }
+}
+
+export async function getSatelliteCurrentUserFromRequest(
+  options: SatelliteAuthRequestOptions & { timing?: SignedInLoaderTiming }
+): Promise<WorkspaceUser | null> {
+  return (await readSatelliteCurrentUserFromRequest(options)).user;
 }

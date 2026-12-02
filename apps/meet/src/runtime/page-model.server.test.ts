@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
   legacyPlans: vi.fn(),
   currentUser: vi.fn(),
+  profileRead: { value: true },
   invitation: vi.fn(),
   workspaceContext: vi.fn(),
   isParleySession: vi.fn(),
@@ -62,6 +63,10 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
+  readSatelliteCurrentUser: async (app: string) => ({
+    user: await mocks.currentUser(app),
+    profileRead: mocks.profileRead.value,
+  }),
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: mocks.invitation,
@@ -173,6 +178,7 @@ beforeEach(() => {
   mocks.canHost.mockResolvedValue(true);
   mocks.hostIdentity.mockResolvedValue({ data: { user: {} }, error: null });
   mocks.currentUser.mockResolvedValue({ id: 'member', display_name: 'M' });
+  mocks.profileRead.value = true;
   mocks.invitation.mockResolvedValue(null);
   mocks.workspaceContext.mockResolvedValue({
     user: { id: 'member', email: 'member@example.com' },
@@ -514,6 +520,7 @@ describe('workspace pages', () => {
         wsId: 'workspace',
         user: { id: 'member' },
         profile: { id: 'member', display_name: 'M' },
+        profileRead: true,
       },
     });
     expect(mocks.invitation).toHaveBeenCalledTimes(1);

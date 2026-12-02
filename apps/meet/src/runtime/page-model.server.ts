@@ -38,6 +38,7 @@ import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
   getSatelliteAppSessionUser,
   getSatelliteCurrentUser,
+  readSatelliteCurrentUser,
 } from '@tuturuuu/satellite/auth';
 import { getPendingWorkspaceInvitation } from '@tuturuuu/satellite/workspace-invitation';
 import {
@@ -288,7 +289,10 @@ async function workspaceModel(id: string) {
         );
   const userPromise = timeMeetPhase(
     'profile',
-    getSatelliteCurrentUser('meet').catch(() => null)
+    readSatelliteCurrentUser('meet').catch(() => ({
+      user: null,
+      profileRead: false,
+    }))
   );
   const contextPromise = timeMeetPhase('context', getMeetWorkspaceContext(id));
   contextPromise.catch(() => undefined);
@@ -317,7 +321,7 @@ async function workspaceModel(id: string) {
     .catch(() => false);
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
-  const user = await userPromise;
+  const { user, profileRead } = await userPromise;
   return {
     kind: 'workspace' as const,
     ...context,
@@ -325,6 +329,7 @@ async function workspaceModel(id: string) {
     permissions,
     user: { id: context.user.id },
     profile: user,
+    profileRead,
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),

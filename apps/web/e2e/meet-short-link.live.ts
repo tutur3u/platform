@@ -24,7 +24,10 @@ test.skip(
   'needs MEET_LIVE_BASE_URL, MEET_LIVE_WORKSPACE_ID, MEET_LIVE_HOST_STATE and MEET_LIVE_MEMBER_STATE'
 );
 
-const ROOM = /\/r\/[0-9a-z-]+$/iu;
+// The room page, with the query an instant meeting opens it with.
+const ROOM = /\/r\/[0-9a-z-]+(?:\?[^#]*)?$/iu;
+/** An app-relative room path: optional locale, `/r/<code>`, nothing else. */
+const ROOM_PATH = /^(?:\/(?:en|vi))?\/r\/[0-9a-z-]+$/u;
 let meetingLink = '';
 let roomPath = '';
 /** The room URL as the host's browser reached it. */
@@ -47,9 +50,10 @@ function continueAt(observed: URL): URL {
   const verify = new URL(returnUrl ?? '');
   expect(verify.origin).toBe(meet.origin);
   expect(verify.pathname).toBe(`${mount}/verify-token`);
-  // An app-relative path only.
+  // Exactly an app-relative room path. Control characters and backslashes,
+  // which URL parsing would drop or turn into slashes, fail the match too.
   const next = verify.searchParams.get('nextUrl') ?? '';
-  expect(next).toMatch(/^\/(?![/\\])/u);
+  expect(next).toMatch(ROOM_PATH);
   return new URL(`${mount}${next}`, meet.origin);
 }
 
