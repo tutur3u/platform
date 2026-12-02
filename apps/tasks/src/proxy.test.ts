@@ -558,13 +558,13 @@ describe('Tasks proxy auth mode', () => {
       );
     });
 
-    it('keeps the entrypoint fallback rewrite inside the base', async () => {
+    it('keeps the locale and repeated query on the mounted entrypoint fallback', async () => {
       mocks.resolveTaskBoardEntrypoint.mockResolvedValueOnce(null);
 
-      const response = await proxy(based('/?retry=1'));
+      const response = await proxy(based('/vi?ref=a%2fb&ref=a+b'));
 
       expect(response.headers.get('x-middleware-rewrite')).toBe(
-        'https://tuturuuu.com/tasks/en/personal/tasks?retry=1'
+        'https://tuturuuu.com/tasks/vi/personal/tasks?ref=a%2fb&ref=a+b'
       );
     });
 
@@ -606,7 +606,7 @@ describe('Tasks proxy auth mode', () => {
       return rootEntry({
         locale,
         localePrefixed: /^\/(?:en|vi)(?=\/|$)/u.test(url.pathname),
-        search: url.searchParams,
+        search: url.search,
       });
     };
 

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspace: vi.fn(),
   loadBoardSnapshot: vi.fn(),
   readShellProfile: vi.fn(),
+  resolveTaskBoardEntrypoint: vi.fn(),
   headers: vi.fn(),
   notFound: vi.fn(),
   redirect: vi.fn(),
@@ -77,11 +78,12 @@ vi.mock('@tuturuuu/utils/lettin-task-reference', () => ({
   getLettinNotebookReferenceUrl: vi.fn(),
 }));
 vi.mock('../lib/tasks/task-board-entrypoint', () => ({
-  resolveTaskBoardEntrypoint: vi.fn(),
+  resolveTaskBoardEntrypoint: mocks.resolveTaskBoardEntrypoint,
 }));
 
 const { workspaceModel } = await import('./workspace-model.server');
-const { boardModel } = await import('./workspace-page-model.server');
+const { boardModel, entrypointRedirect } =
+  await import('./workspace-page-model.server');
 
 const user = { id: 'user-1', email: 'member@example.com' };
 const workspace = {
@@ -132,6 +134,28 @@ describe('workspaceModel', () => {
       canManageCycles: true,
     });
   });
+
+  it.each([
+    [null, '/personal/boards/board-1'],
+    ['vi', '/vi/personal/boards/board-1'],
+  ] as const)(
+    'keeps the requested locale %s and raw query on an entry board',
+    async (locale, destination) => {
+      const scope = await workspaceModel('personal');
+      if (scope.kind !== 'workspace')
+        throw new Error('Expected workspace access');
+      mocks.resolveTaskBoardEntrypoint.mockResolvedValueOnce('board-1');
+      mocks.redirect.mockImplementationOnce(() => {
+        throw new Error('REDIRECT');
+      });
+
+      const search = '?ref=a%2fb&ref=a+b';
+      await expect(
+        entrypointRedirect(scope, { locale, search })
+      ).rejects.toThrow('REDIRECT');
+      expect(mocks.redirect).toHaveBeenCalledWith(`${destination}${search}`);
+    }
+  );
 
   it('falls back to the resolved workspace id for permissions', async () => {
     mocks.getPermissions

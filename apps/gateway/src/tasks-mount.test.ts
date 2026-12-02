@@ -39,6 +39,58 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Tasks mount', () => {
   it.each([
+    ['GET', 'en'],
+    ['GET', 'vi'],
+    ['HEAD', 'en'],
+    ['HEAD', 'vi'],
+  ])(
+    'redirects a %s at /%s/tasks to the mounted locale',
+    async (method, locale) => {
+      const { env, fetch } = tasksEnv();
+      const web = stubWeb();
+      const query = '?ref=a%2Fb&ref=a+b';
+      const response = await handler()(
+        new Request(`https://tuturuuu.com/${locale}/tasks${query}`, { method }),
+        env
+      );
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(
+        `https://tuturuuu.com/tasks/${locale}${query}`
+      );
+      expect(response.body).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(web).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves POST to a Tasks locale alias with Web', async () => {
+    const { env, fetch } = tasksEnv();
+    const web = stubWeb();
+    const response = await handler()(
+      new Request('https://tuturuuu.com/vi/tasks?ref=a&ref=b', {
+        method: 'POST',
+        body: 'fixture',
+      }),
+      env
+    );
+    expect(response.headers.get('location')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(web).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a locale alias with Web when the Tasks subtree is disabled', async () => {
+    const { env, fetch } = tasksEnv('/tasks');
+    const web = stubWeb();
+    const response = await handler()(
+      new Request('https://tuturuuu.com/en/tasks'),
+      env
+    );
+    expect(response.headers.get('location')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(web).toHaveBeenCalledOnce();
+  });
+
+  it.each([
     '/tasks',
     '/tasks/',
     '/tasks/vi',
@@ -96,6 +148,7 @@ describe('Tasks mount', () => {
     // Lookalikes.
     '/tasksx',
     '/tasks-board',
+    '/tasks-team',
     '/en/tasks-board',
   ])('leaves %s with Web', async (path) => {
     const { env, fetch } = tasksEnv();
@@ -113,6 +166,11 @@ describe('Tasks mount', () => {
     const { env, fetch } = tasksEnv();
     stubWeb();
     await handler()(new Request('https://tasks.tuturuuu.com/tasks'), env);
+    const foreignAlias = await handler()(
+      new Request('https://tasks.tuturuuu.com/vi/tasks'),
+      env
+    );
+    expect(foreignAlias.headers.get('location')).toBeNull();
     const unbound = { ...env, MOUNT_TASKS: undefined } as unknown as Env;
     const response = await handler()(
       new Request('https://tuturuuu.com/tasks/personal'),

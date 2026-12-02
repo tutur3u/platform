@@ -304,6 +304,7 @@
                   "build/devops/nova-start-void",
                   "build/devops/lettin-start-void",
                   "build/devops/tasks-start-void",
+                  "build/devops/tasks-legacy-host-cutover",
                   "build/devops/track-start-void",
                   "build/devops/finance-start-void",
                   "build/devops/contacts-start-void",

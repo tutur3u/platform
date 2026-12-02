@@ -11,13 +11,10 @@ Tasks is Tuturuuu's intelligent task management system featuring a 6-level hiera
 
 ## Legacy Tasks links
 
-With the Tasks gateway redirect enabled, page links to `tasks.tuturuuu.com`
-open at `tuturuuu.com/tasks`, keeping the query and collapsing repeated leading
-slashes in the path. The redirect becomes permanent after the cutover soak.
-API calls, authentication callbacks, assets, webhooks and other machine
-requests continue to use the legacy host.
-The [gateway routing contract](/build/devops/gateway-worker#legacy-subdomain-redirect)
-links to regression coverage for these routes.
+With the redirect enabled, page links on `tasks.tuturuuu.com` open at
+`tuturuuu.com/tasks` with their path and query. API requests, authentication
+callbacks, assets and webhooks continue to use the legacy hostname. See the
+[Tasks legacy hostname cutover](/build/devops/tasks-legacy-host-cutover).
 
 ## Tasks and Calendar planning
 

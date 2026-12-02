@@ -13,7 +13,7 @@ import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
 import { withoutPageRewrite } from '../lib/page-rewrite';
 import { PUBLIC_ASSETS } from './public-assets';
 
-/** Production serves Tasks at its own subdomain root only (subdomain-first). */
+/** The legacy hostname serves Tasks at the root through its service binding. */
 export const TASKS_ROOT_HOSTS = ['tasks.tuturuuu.com'] as const;
 
 /** Staging Worker hostnames an operator may admit through a Worker var. */
@@ -80,10 +80,8 @@ export const TASKS_OWNED_COOKIES = [
 ] as const;
 
 /**
- * One artifact serves the subdomain root and the `tuturuuu.com/tasks` mount
- * (one-origin, D87). Fail-closed: unlisted hosts get 404, and the apex outside
- * `/tasks` is not Tasks'. Whether the apex is served at all is decided by
- * `TTR_ONE_ORIGIN_TASKS` in the bridge, and by the zone routes.
+ * One artifact serves the subdomain root and the `tuturuuu.com/tasks` mount.
+ * Unlisted hosts and apex paths outside `/tasks` receive a 404.
  */
 export function tasksMounts(env: TasksWorkerEnv): AppMountConfig {
   const staging = (env.TUTURUUU_STAGING_HOSTS ?? '')
@@ -373,8 +371,7 @@ function decorate(
 
 /**
  * The Worker's outer request step around the bridge: drop client-sent page
- * rewrites, admit only the configured hosts (an unlisted host, including the
- * apex, is a 404 before anything else runs), answer build-info, then decorate.
+ * rewrites, admit only configured hosts and paths, answer build-info, then decorate.
  * `createBridge` receives the admitted mounts so the bridge agrees with this
  * gate; bridges are reused per distinct staging-host set.
  */

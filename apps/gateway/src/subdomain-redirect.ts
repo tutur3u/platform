@@ -3,6 +3,7 @@ import {
   decideOneOriginRequest,
   parseOneOriginRedirectStatus,
 } from '../../../packages/utils/src/one-origin-routing';
+import { PUBLIC_ASSETS as TASKS_PUBLIC_ASSETS } from '../../tasks/src/runtime/public-assets';
 import {
   handleRenamedAppRequest,
   RENAMED_APP_DESTINATIONS,
@@ -144,23 +145,32 @@ export async function handleSubdomainRedirect(
     });
   }
   if (listed && target.app !== 'mastermind') {
+    const isTasks = target.app === 'tasks';
+    const path = isTasks ? url.pathname.replace(/^\/{2,}/u, '/') : url.pathname;
+    const decisionRequest =
+      path === url.pathname
+        ? request
+        : new Request(`${url.origin}${path}${url.search}`, {
+            method: request.method,
+            headers: request.headers,
+          });
     const registryApp = LEGACY_MOUNT_APPS.get(target.app) ?? target.app;
     const basePath =
       CONSOLIDATED_WORLDS_BASE_PATHS.get(target.app) ??
       getAppBasePath(registryApp) ??
       `/${target.app}`;
     const sharedOrigin = `https://${target.shared}`;
-    const decision = decideOneOriginRequest(request, {
+    const decision = decideOneOriginRequest(decisionRequest, {
       basePath,
       sharedOrigin,
       subdomainOrigin: `https://${url.host.toLowerCase()}`,
       mode: 'on',
-      redirectStatus:
-        target.app === 'tasks'
-          ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
-          : 301,
+      redirectStatus: isTasks
+        ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
+        : 301,
       basePathReady: true,
-      preserveTrailingSlash: target.app === 'tasks',
+      preserveTrailingSlash: isTasks,
+      machinePaths: isTasks ? TASKS_PUBLIC_ASSETS : undefined,
       machinePathPrefixes: [
         ...MACHINE_PATHS,
         ...(APP_MACHINE_PATHS.get(target.app) ?? []),
@@ -168,17 +178,8 @@ export async function handleSubdomainRedirect(
     });
     if (decision.action === 'redirect') {
       const { response } = decision;
-      const mount = `${new URL(sharedOrigin).origin}${basePath}`;
-      if (target.app === 'tasks' && url.pathname.startsWith('//')) {
-        const path = url.pathname.replace(/^\/{2,}/u, '/');
-        response.headers.set(
-          'Location',
-          `${mount}${path === '/' ? '' : path}${url.search}`
-        );
-      } else if (
-        target.app !== 'tasks' &&
-        /^\/en(?:\/|$)/u.test(url.pathname)
-      ) {
+      if (!isTasks && /^\/en(?:\/|$)/u.test(url.pathname)) {
+        const mount = `${new URL(sharedOrigin).origin}${basePath}`;
         const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
         response.headers.set('Location', `${mount}${path}${url.search}`);
       }

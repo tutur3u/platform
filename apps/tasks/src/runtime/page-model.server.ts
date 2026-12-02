@@ -32,7 +32,9 @@ import {
 interface PageContext {
   params: Record<string, string>;
   search: URLSearchParams;
+  rawSearch: string;
   locale: 'en' | 'vi';
+  localePrefixed: boolean;
 }
 
 /** The `[wsId]` layout around a page: invitation, or shell plus page. */
@@ -43,6 +45,15 @@ async function inWorkspace<Page>(
   const scope = await workspaceModel(params.wsId ?? '');
   if (scope.kind === 'invitation') return scope;
   return { kind: 'workspace' as const, shell: scope, page: await page(scope) };
+}
+
+function loadEntrypoint(ctx: PageContext) {
+  return inWorkspace(ctx, (scope) =>
+    entrypointRedirect(scope, {
+      locale: ctx.localePrefixed ? ctx.locale : null,
+      search: ctx.rawSearch,
+    })
+  );
 }
 
 const loaders = {
@@ -57,7 +68,7 @@ const loaders = {
       boardModel(scope, boardId, snapshot.forActor(scope))
     );
   },
-  '/[wsId]/boards': (ctx: PageContext) => inWorkspace(ctx, entrypointRedirect),
+  '/[wsId]/boards': loadEntrypoint,
   '/[wsId]/calendar': (ctx: PageContext) => inWorkspace(ctx, calendarModel),
   '/[wsId]/cycles/planning': (ctx: PageContext) =>
     inWorkspace(ctx, cyclePlanningModel),
@@ -92,7 +103,7 @@ const loaders = {
     inWorkspace(ctx, (scope) =>
       newTaskModel(scope, ctx.params.wsId ?? '', ctx.locale, ctx.search)
     ),
-  '/[wsId]/tasks': (ctx: PageContext) => inWorkspace(ctx, entrypointRedirect),
+  '/[wsId]/tasks': loadEntrypoint,
   '/shared/task-boards/[code]': (ctx: PageContext) =>
     publicBoardModel(ctx.params.code ?? ''),
   '/shared/task/[shareCode]': (ctx: PageContext) =>
@@ -111,13 +122,16 @@ export async function loadPageModel(path: string, preload = false) {
     rewrite?.startsWith('/') && !rewrite.startsWith('//') ? rewrite : path;
   const url = new URL(target, 'http://app.invalid');
   const locale = resolvePathLocale(target);
-  let { pathname, localePrefixed } = appPathname(target);
+  let { pathname } = appPathname(target);
+  // The proxy localizes its fallback rewrite even when the public URL has no
+  // locale prefix. Preserve only the prefix requested in the public URL.
+  const { localePrefixed } = appPathname(path);
   if (preload && isTaskBoardEntrypoint(pathname)) notFound();
   if (pathname === '/') {
     const entry = await rootEntry({
       locale,
       localePrefixed,
-      search: url.searchParams,
+      search: url.search,
     });
     if (entry.kind === 'board') redirect(entry.path);
     // No board yet: the localized task entrypoint, as the proxy rewrites it.
@@ -129,7 +143,9 @@ export async function loadPageModel(path: string, preload = false) {
   const page = await loaders[match.page.pattern as PagePattern]({
     params,
     search: url.searchParams,
+    rawSearch: url.search,
     locale,
+    localePrefixed,
   });
   return {
     locale,

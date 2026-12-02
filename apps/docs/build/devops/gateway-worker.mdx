@@ -479,23 +479,14 @@ custom domain to the redirect Worker. Capture the prior attachment first.
   binding answers `404`. The legacy label selects the binding. The mount
   registry selects the destination, including `infrastructure` for
   `/admin` and `store` for `/storefront`.
-- `SUBDOMAIN_REDIRECT_APPS` lists the apps whose navigations (`GET`/`HEAD`
-  with `Sec-Fetch-Mode: navigate`, or `Accept: text/html` without Fetch
-  Metadata) redirect to `https://tuturuuu.com/<app><path><query>` with `301`
-  by default. The
-  subdomain root maps to the bare mount. The English locale prefix usually
-  collapses in the same hop. For
-  example, `mail.tuturuuu.com/en/personal?tab=unread` maps to
-  `tuturuuu.com/mail/personal?tab=unread`, and a Vietnamese path stays under
-  `/mail/vi`. The apex mount handles sign-in using its existing session.
-- Tasks maps the root to `/tasks`, collapses repeated leading slashes, and
-  preserves locale prefixes, nested trailing slashes, and query strings.
-  `tasks.tuturuuu.com/en/personal/?tab=a&tab=b` redirects to
-  `tuturuuu.com/tasks/en/personal/?tab=a&tab=b`. The
-  [Tasks cutover](/build/devops/tasks-start-void#legacy-hostname-cutover) uses
-  a dedicated deployment of the same handler. Tasks starts at `307` and the
-  `TASKS_LEGACY_REDIRECT_STATUS` setting selects `301` after the soak. The gateway's
-  `subdomain-redirect.test.ts` covers path normalization and passthrough.
+- `SUBDOMAIN_REDIRECT_APPS` selects navigations, meaning GET or HEAD with
+  `Sec-Fetch-Mode: navigate` or an HTML Accept header without Fetch Metadata.
+  They redirect to `https://tuturuuu.com/<app><path><query>` with `301` by
+  default. The root maps to the bare mount. English usually collapses in the
+  same hop, and Vietnamese stays under the mount. The apex uses its existing
+  session.
+- The [Tasks legacy hostname cutover](/build/devops/tasks-legacy-host-cutover)
+  uses the same handler in a dedicated deployment and starts at `307`.
 - Everything else reaches the app Worker unchanged through its binding:
   fetches, mutations, API paths (including Calendar OAuth and Mail webhooks),
   app-session `verify-token` URLs, client assets, service workers and app

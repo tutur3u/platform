@@ -44,15 +44,19 @@ export function progressViewModel(routeWsId: string, view: string) {
   return progressModel(routeWsId, view as TaskProgressView);
 }
 
-/** `/[wsId]/boards` and `/[wsId]/tasks`: open the workspace's entry board. */
-export async function entrypointRedirect(scope: Scope): Promise<never> {
+/** Open the workspace's entry board, retaining the requested locale and query. */
+export async function entrypointRedirect(
+  scope: Scope,
+  { locale, search }: { locale: 'en' | 'vi' | null; search: string }
+): Promise<never> {
   const boardId = await resolveTaskBoardEntrypoint(
     scope.workspace.id,
     withForwardedInternalApiAuth(await headers())
   );
   if (!boardId)
     throw new Error('Unable to prepare a task board for this workspace');
-  redirect(`/${scope.slug}/boards/${boardId}`);
+  const localePrefix = locale ? `/${locale}` : '';
+  redirect(`${localePrefix}/${scope.slug}/boards/${boardId}${search}`);
 }
 
 /**

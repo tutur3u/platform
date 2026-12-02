@@ -20,16 +20,15 @@ export async function rootEntry({
 }: {
   locale: string;
   localePrefixed: boolean;
-  search: URLSearchParams;
+  search: string;
 }) {
-  if (isRootRedirectExcluded(search)) notFound();
+  if (isRootRedirectExcluded(new URLSearchParams(search))) notFound();
   const user = await getSatelliteAppSessionUser('tasks');
   if (!user?.id) redirect('/login');
-  const query = search.toString();
   return resolveTasksRootEntry({
     auth: withForwardedInternalApiAuth(await headers()),
     locale,
     localePrefixed,
-    search: query ? `?${query}` : '',
+    search,
   });
 }
