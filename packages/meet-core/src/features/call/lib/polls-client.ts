@@ -253,9 +253,11 @@ export function handleRoomPollsMessage(
   message: MeetRealtimeServerMessage
 ) {
   if (message.type !== 'polls.changed') return;
-  recordPollFence(meetingId, message);
   const listeners = pollListeners.get(meetingId);
+  // A poll read starts only after its panel subscribes, so a change with no
+  // subscriber has no read to fence.
   if (!listeners || listeners.size === 0) return;
+  recordPollFence(meetingId, message);
   forEachUniqueTarget(listeners, (subscriber) => subscriber.patch(message));
   if (pollRefetchTimers.has(meetingId)) return;
   const delayMs = Math.floor(Math.random() * (POLLS_WS_REFETCH_JITTER_MS + 1));

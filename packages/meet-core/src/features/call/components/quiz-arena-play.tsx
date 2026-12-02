@@ -34,12 +34,9 @@ function useRoomNow(active: boolean, skew: number) {
  * Whether `deadline` (room epoch ms) has passed on the room's clock, given
  * `skew`, how far the room runs ahead of this device. It is read at each
  * render, so a room clock that arrives or changes later never leaves a stale
- * answer, and a timer re-renders once at the deadline.
- */
-/**
- * Whether a room deadline has passed on the room's clock. Until the room's
- * clock is known the answer is no: the room refuses a late play itself, and
- * a fast device clock must not close a question that is still open.
+ * answer, and a timer re-renders once at the deadline. Until the room's
+ * clock is known the answer is no: the room refuses a late answer itself,
+ * and a fast device clock must not close a question that is still open.
  */
 export function useDeadlinePassed(
   deadline: number | null,
@@ -62,8 +59,12 @@ export function useDeadlinePassed(
 /** Countdown ring with a slim bar for narrow layouts. */
 export function TimerRing({ tile }: { tile: ProjectedArenaTile }) {
   const t = useTranslations('meet.call.quizArena');
-  const running = tile.status === 'active' && tile.openedAt !== null;
-  const now = useRoomNow(running, useRoomClockSkew() ?? 0);
+  // Until the room's clock is known the ring holds full rather than guess
+  // from a device clock that may run fast.
+  const skew = useRoomClockSkew();
+  const running =
+    tile.status === 'active' && tile.openedAt !== null && skew !== undefined;
+  const now = useRoomNow(running, skew ?? 0);
   const total = tile.timeLimitSec * 1000;
   // A device that reads the tile before its opening time shows a full ring.
   const left = running

@@ -26,20 +26,36 @@ export function arenaRefusalContext(
   ].join(':');
 }
 
+/** Actions whose refusal describes the open tile, its buzzers or a turn. */
+export const ARENA_STATE_ACTIONS: ReadonlySet<string> = new Set([
+  'answer',
+  'buzz',
+  'wager',
+  'pickTile',
+]);
+
 /**
  * Whether a refused action's message still applies. It shows until the read
- * after the refusal settles, then for as long as the room's state stays the
- * one it was read against.
+ * after the refusal settles, then until the room's state first differs from
+ * the one it was read against; a later return to that state does not bring
+ * it back.
  */
 export function useRefusalShown(
   failedAt: number | null,
   context: string,
   settled: boolean
 ) {
-  const [anchor, setAnchor] = useState<{ at: number; context: string }>();
-  if (failedAt !== null && settled && anchor?.at !== failedAt)
-    setAnchor({ at: failedAt, context });
+  const [anchor, setAnchor] = useState<{
+    at: number;
+    context: string;
+    gone: boolean;
+  }>();
+  const current = anchor?.at === failedAt ? anchor : undefined;
+  if (failedAt !== null && settled && !current)
+    setAnchor({ at: failedAt, context, gone: false });
+  else if (current && !current.gone && current.context !== context)
+    setAnchor({ ...current, gone: true });
   if (failedAt === null) return false;
-  if (anchor?.at !== failedAt) return true;
-  return anchor.context === context;
+  if (!current) return true;
+  return !current.gone && current.context === context;
 }

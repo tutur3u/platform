@@ -4,6 +4,7 @@ import {
   CircleCheck,
   Hourglass,
   Lock,
+  Mic,
   MousePointerClick,
   Users,
   Zap,
@@ -20,6 +21,7 @@ const ICONS = {
   buzz_in: Zap,
   buzz_waiting: Hourglass,
   your_turn: MousePointerClick,
+  answer_aloud: Mic,
   buzz_done: CircleCheck,
   buzz_locked: Lock,
   answer_now: MousePointerClick,
@@ -34,6 +36,7 @@ const ACTIONABLE = new Set<ArenaAnswerStatus['kind']>([
   'wager',
   'buzz_in',
   'your_turn',
+  'answer_aloud',
   'answer_now',
 ]);
 

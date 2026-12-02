@@ -326,13 +326,22 @@ describe('terminal and expired answer status', () => {
     expect(canBuzzArena({ kind: 'expired' })).toBe(false);
   });
 
-  it('stops inviting a play once the countdown has run out', () => {
+  it('stops inviting a typed answer once the countdown has run out', () => {
     expect(expireArenaStatus({ kind: 'answer_now', team: false })).toEqual({
       kind: 'expired',
     });
+    // The room takes a buzz at any time and the host can judge a spoken
+    // answer, so the buzz line stays open and a late turn is answered aloud.
+    expect(expireArenaStatus({ kind: 'buzz_in' })).toEqual({ kind: 'buzz_in' });
     expect(expireArenaStatus({ kind: 'buzz_waiting', position: 1 })).toEqual({
-      kind: 'expired',
+      kind: 'buzz_waiting',
+      position: 1,
     });
+    expect(expireArenaStatus({ kind: 'your_turn' })).toEqual({
+      kind: 'answer_aloud',
+    });
+    expect(canBuzzArena(expireArenaStatus({ kind: 'buzz_in' }))).toBe(true);
+    expect(canAnswerArena({ kind: 'answer_aloud' })).toBe(false);
     // A bonus wager after time is up could never be answered.
     expect(expireArenaStatus({ kind: 'wager' })).toEqual({ kind: 'expired' });
     // An answer on record is locked in by the timer.

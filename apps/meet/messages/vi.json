@@ -5947,6 +5947,7 @@
         "answer_mode": "Cách trả lời",
         "answer_status": {
           "already_answered": "Câu trả lời của bạn đã được ghi nhận.",
+          "answer_aloud": "Đến lượt bạn. Đã hết giờ nhập đáp án, hãy trả lời trực tiếp",
           "answer_now": "Hãy chọn đáp án",
           "answer_now_team": "Hãy chọn đáp án. Đáp án được chọn nhiều nhất trong đội sẽ được tính",
           "answered": "Đã gửi câu trả lời. Bạn có thể đổi cho đến khi hết giờ",
@@ -5972,7 +5973,7 @@
           "wager_too_high": "Mức cược vượt quá số điểm bạn có thể đặt",
           "wagers_closed": "Đã hết thời gian đặt cược cho câu hỏi này",
           "waiting_host": "Đang chờ người chủ trì mở câu hỏi",
-          "your_turn": "Đến lượt bạn. Hãy chọn đáp án"
+          "your_turn": "Đến lượt bạn. Hãy trả lời ngay"
         },
         "answered_count": "{count}/{total} đã trả lời",
         "answers_to_judge": "Câu trả lời cần chấm",

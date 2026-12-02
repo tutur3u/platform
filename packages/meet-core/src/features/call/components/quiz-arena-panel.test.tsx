@@ -293,6 +293,70 @@ it('drops a refusal message once the tile it was about has closed', async () => 
   await waitFor(() => expect(screen.queryByText(message)).toBeNull());
 });
 
+it('keeps a hidden refusal hidden when the room returns to its state', async () => {
+  const active = tile(1, 0, 0, {
+    status: 'active',
+    openedAt: Date.now(),
+    question: {
+      type: 'single_choice',
+      question: 'Base case of factorial?',
+      options: [{ id: uuid(201), label: 'n = 0' }],
+    },
+  });
+  send.mockRejectedValue(
+    Object.assign(new Error('refused'), {
+      code: 'QUIZ_ARENA_QUEUE_FULL',
+      status: 409,
+    })
+  );
+  const open = base({ phase: 'question', activeTileId: active.id }, [active]);
+  const { client } = renderPanel(open, 'en', uuid(5));
+  fireEvent.click(screen.getByRole('button', { name: /BUZZ/u }));
+  const message = en.meet.call.quizArena.answer_status.queue_full;
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe(message)
+  );
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+
+  client.setQueryData(['arena'], {
+    ...open,
+    meta: { ...open.meta, buzzersLocked: true },
+  });
+  await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  // The host unlocks again: the old refusal does not come back.
+  client.setQueryData(['arena'], open);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /BUZZ/u })).toBeTruthy()
+  );
+  expect(screen.queryByText(message)).toBeNull();
+});
+
+it("keeps a failed host action's error while the board moves", async () => {
+  const active = tile(1, 0, 0, { status: 'active', openedAt: Date.now() });
+  send.mockRejectedValue(Object.assign(new Error('failed'), { status: 500 }));
+  const open = {
+    ...base({ phase: 'question', activeTileId: active.id }, [active]),
+    canManage: true,
+  };
+  const { client } = renderPanel(open);
+  fireEvent.click(
+    screen.getByRole('switch', {
+      name: new RegExp(en.meet.call.quizArena.lock_buzzers),
+    })
+  );
+  const error = en.meet.call.quizArena.action_error;
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe(error)
+  );
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  client.setQueryData(['arena'], {
+    ...open,
+    meta: { ...open.meta, buzzersLocked: true },
+  });
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(screen.getByRole('alert').textContent).toBe(error);
+});
+
 it('asks for a team wager before showing a bonus question', async () => {
   const bonus = tile(3, 0, 1, {
     status: 'active',

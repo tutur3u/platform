@@ -32,7 +32,11 @@ import { QuizArenaBuilder } from './quiz-arena-builder';
 import { QuizArenaGame } from './quiz-arena-game';
 import { MiraStatus, Pill } from './quiz-arena-kit';
 import { useQuizArenaSounds } from './quiz-arena-sounds';
-import { arenaRefusalContext, useRefusalShown } from './use-arena-refusal';
+import {
+  ARENA_STATE_ACTIONS,
+  arenaRefusalContext,
+  useRefusalShown,
+} from './use-arena-refusal';
 import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
 
 type ArenaQuery = ReturnType<typeof useCallQuizArena>;
@@ -135,9 +139,13 @@ export function QuizArenaPanel({
   const confirmed: QuizArenaFullView | null =
     view?.kind === 'full' ? view : null;
   const canManage = view?.canManage ?? false;
-  // A refusal explains the state it was read against, not a later one.
+  // A refused play or pick explains the state it was read against, not a
+  // later one. Other failures, such as a blocked Mira generation, stay.
+  const stateBound =
+    mutation.isError &&
+    ARENA_STATE_ACTIONS.has(mutation.variables?.action ?? '');
   const refusalShown = useRefusalShown(
-    mutation.isError ? mutation.submittedAt : null,
+    stateBound ? mutation.submittedAt : null,
     arenaRefusalContext(confirmed, accountId, guest),
     !query.isFetching
   );
@@ -257,7 +265,7 @@ export function QuizArenaPanel({
           </Button>
         </div>
       )}
-      {mutation.isError && refusalShown && (
+      {mutation.isError && (refusalShown || !stateBound) && (
         <MiraBlockedNotice
           error={mutation.error}
           meetingId={meetingId}

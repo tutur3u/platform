@@ -5947,6 +5947,7 @@
         "answer_mode": "Answer mode",
         "answer_status": {
           "already_answered": "Your answer is already in.",
+          "answer_aloud": "Your turn. Time is up for typed answers, so answer out loud",
           "answer_now": "Pick an answer",
           "answer_now_team": "Pick an answer. Your team's most common answer counts",
           "answered": "Answer sent. You can change it until time runs out",
@@ -5972,7 +5973,7 @@
           "wager_too_high": "That wager is more than you can stake",
           "wagers_closed": "Wagers are closed for this question",
           "waiting_host": "Waiting for the host to open a question",
-          "your_turn": "Your turn. Pick an answer now"
+          "your_turn": "Your turn. Answer now"
         },
         "answered_count": "{count} / {total} answered",
         "answers_to_judge": "Answers to judge",

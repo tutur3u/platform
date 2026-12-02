@@ -5052,21 +5052,26 @@ check, 64 KiB body bound, call access check and `private, no-store` responses.
   time up, wager already locked, wager too high, wagers closed, buzz line full,
   buzzers locked, not your turn yet, game full, wager first, question closed,
   meeting ended or game storage full. Any other failure shows the generic error.
-  The message stays only while the tile, buzzer lock and answer status it was
-  read against stay the same.
+  A refused play or tile pick hides its message the first time the tile,
+  buzzer lock or answer status it was read against changes; other failures
+  stay until the next action.
 - **Answer status.** Each participant sees one line saying whether they can
   answer and why not: waiting for the host, wager first, buzz in, behind N
-  players, your turn, answered, locked, time up or closed. Every answer, buzz
-  and wager control follows that line, so no control is live beside a reason it
-  cannot be used. A correct buzz-in answer closes the tile for everyone else,
-  including players still in line or buzzing after the host unlocks the buzzers.
+  players, your turn, answer out loud, answered, locked, time up or closed.
+  Every answer, buzz and wager control follows that line, so no control is
+  live beside a reason it cannot be used. A correct buzz-in answer closes the
+  tile for everyone else, including players still in line or buzzing after the
+  host unlocks the buzzers.
   The countdown runs on the room's clock (the offset measured from the room's
   `serverNow`), so a device clock that runs fast or slow does not end it early
   or late; until that offset is known the screen keeps the question open and
-  the room refuses a late answer itself. Once the countdown ends no answer or
-  bonus wager is offered and an answer already sent is locked in, with the
-  field showing what was sent; a player who missed the final round's wager is
-  told they sit out its answer. The chosen option keeps a check mark and a
+  the room refuses a late answer itself, and the timer ring holds full. Once
+  the countdown ends no typed answer or bonus wager is offered and an answer
+  already sent is locked in, with the field showing what was sent; a player who
+  missed the final round's wager is told they sit out its answer. Buzzing stays
+  open after the countdown, since the room takes a buzz at any time and the
+  host can judge a spoken answer: a buzz turn that comes after time is up asks
+  the player to answer out loud. The chosen option keeps a check mark and a
   "Your pick" label after it locks, including for the buzz-in player whose turn
   has ended.
 - **Host focus.** While a question is live, the host sees the question and its

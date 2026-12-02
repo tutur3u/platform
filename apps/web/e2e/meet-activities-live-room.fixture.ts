@@ -187,10 +187,15 @@ test('the host previews the live participant view without being able to act', as
     'answer_now'
   );
   const before = room.posts.length;
-  await preview
+  // A real pointer click on the option: inert content must swallow it.
+  const box = await preview
     .getByRole('button', { name: /Option B/ })
-    .click({ force: true })
-    .catch(() => undefined);
+    .boundingBox();
+  expect(box).not.toBeNull();
+  await host.page.mouse.click(
+    box!.x + box!.width / 2,
+    box!.y + box!.height / 2
+  );
   await host.page.waitForTimeout(400);
   expect(room.posts.slice(before)).toEqual([]);
   expect(await preview.evaluate((node) => node.hasAttribute('inert'))).toBe(
