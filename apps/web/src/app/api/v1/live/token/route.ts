@@ -13,11 +13,8 @@ import {
   ASSISTANT_LIVE_TOOL_CONFIG,
   DASHBOARD_LIVE_TOOL_DECLARATIONS,
 } from '@/lib/live/assistant-tools';
-import {
-  abortLiveBillingSession,
-  beginLiveBillingSession,
-  LiveBillingError,
-} from '@/lib/live/billing';
+import { LiveBillingError } from '@/lib/live/billing';
+import { mintDashboardLiveToken } from '@/lib/live/dashboard-token';
 import { buildLiveMiraPrompt } from '@/lib/live/mira-prompt';
 import { getLiveModeScope, LIVE_MODELS } from '@/lib/live/models';
 import {
@@ -25,7 +22,6 @@ import {
   readLiveMintConfig,
   reserveLiveMint,
 } from '@/lib/live/mint-cap';
-import { createConstrainedLiveToken } from '@/lib/live/token-builder';
 import {
   resolveBillingWorkspace,
   selectWebLiveAccessWorkspace,
@@ -60,8 +56,6 @@ export async function POST(request: NextRequest) {
   }
 
   let releaseUnusedMint: (() => Promise<void>) | undefined;
-  let liveSessionId: string | null = null;
-  let userId: string | null = null;
   let eligibility: LiveEligibility | null = null;
   try {
     const supabase = await createClient(request);
@@ -69,7 +63,6 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    userId = user.id;
     // Native clients stream audio and video to Gemini: consent first.
     const consentRefusal = await enforceAiDataConsent(request, user.id);
     if (consentRefusal) return consentRefusal;
@@ -119,8 +112,8 @@ export async function POST(request: NextRequest) {
     });
     if (!eligibility.eligible) return liveBlockedResponse(eligibility);
     const isFree = eligibility.isFree;
-    const model = LIVE_MODELS[parsed.data.mode];
-    if (isFree && model !== LIVE_MODELS.flash) {
+    const previousModel = LIVE_MODELS[parsed.data.mode];
+    if (isFree && parsed.data.mode !== 'flash') {
       return Response.json(
         {
           code: 'LIVE_MODEL_NOT_ALLOWED',
@@ -139,36 +132,32 @@ export async function POST(request: NextRequest) {
       timezone: parsed.data.timezone,
     });
     const expiresAt = mint.expiresAt;
-    const billing = await beginLiveBillingSession({
+    const { billing, model, token } = await mintDashboardLiveToken({
       accessWsId,
       billingWsId,
-      expiresAt,
-      model,
+      model: previousModel,
       userId: user.id,
-    });
-    liveSessionId = billing.liveSessionId;
-
-    const token = await createConstrainedLiveToken({
-      model,
-      expiresAt,
-      allowResumption: !isFree,
-      responseModalities: [Modality.AUDIO],
-      systemInstruction,
-      toolConfig: ASSISTANT_LIVE_TOOL_CONFIG,
-      tools: [
-        {
-          functionDeclarations: DASHBOARD_LIVE_TOOL_DECLARATIONS.map(
-            (tool) => ({ ...tool, behavior: Behavior.NON_BLOCKING })
-          ),
-        },
-        { googleSearch: {} },
-      ],
+      tokenConfig: {
+        expiresAt,
+        allowResumption: !isFree,
+        responseModalities: [Modality.AUDIO],
+        systemInstruction,
+        toolConfig: ASSISTANT_LIVE_TOOL_CONFIG,
+        tools: [
+          {
+            functionDeclarations: DASHBOARD_LIVE_TOOL_DECLARATIONS.map(
+              (tool) => ({ ...tool, behavior: Behavior.NON_BLOCKING })
+            ),
+          },
+          { googleSearch: {} },
+        ],
+      },
     });
 
     const response = Response.json(
       {
         expiresAt,
-        liveSessionId,
+        liveSessionId: billing.liveSessionId,
         model,
         reservedCredits: billing.reservedCredits,
         scopeKey: getLiveModeScope(parsed.data.mode),
@@ -179,16 +168,6 @@ export async function POST(request: NextRequest) {
     releaseUnusedMint = undefined;
     return response;
   } catch (error) {
-    if (liveSessionId && userId) {
-      await abortLiveBillingSession({ liveSessionId, userId }).catch(
-        (abortError) => {
-          console.error(
-            'Failed to release Live billing reservation',
-            abortError
-          );
-        }
-      );
-    }
     if (
       error instanceof LiveMintCapError &&
       eligibility &&
@@ -222,7 +201,7 @@ export async function POST(request: NextRequest) {
         { status: error.status }
       );
     }
-    console.error('Error generating ephemeral token', error);
+    console.error('Error generating ephemeral Live token');
     const notConfigured =
       error instanceof Error &&
       error.message.includes('GOOGLE_GENERATIVE_AI_API_KEY');

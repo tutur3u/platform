@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -62,6 +62,7 @@ vi.mock('@/lib/live/assistant-tools', () => ({
   ASSISTANT_LIVE_TOOL_CONFIG: {},
   DASHBOARD_LIVE_TOOL_DECLARATIONS: [],
 }));
+import { LiveBillingError } from '@/lib/live/billing';
 import { LiveMintCapError } from '@/lib/live/mint-cap';
 import { POST } from './route';
 
@@ -91,8 +92,14 @@ function request(extra: Record<string, unknown> = {}) {
 // Real route, fixture billing/provider/store boundaries. Redis atomicity and
 // provider enforcement require their own qualification.
 describe('web Live mint cap integration', () => {
+  let credentialRevision = 0;
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv('GOOGLE_LIVE_MODEL', 'gemini-4-live');
+    vi.stubEnv(
+      'GOOGLE_GENERATIVE_AI_API_KEY',
+      `fixture-${credentialRevision++}`
+    );
     const query = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -124,13 +131,20 @@ describe('web Live mint cap integration', () => {
     mocks.abortLiveBillingSession.mockResolvedValue(undefined);
     mocks.createConstrainedLiveToken.mockResolvedValue('fixture-token');
   });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
 
   it('uses the authoritative pool and exact admitted expiry with FREE resumption disabled', async () => {
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(mocks.releaseMint).not.toHaveBeenCalled();
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await response.json()).toMatchObject({ expiresAt });
+    expect(await response.json()).toMatchObject({
+      expiresAt,
+      model: 'gemini-4-live',
+    });
     expect(mocks.getWorkspaceTier).toHaveBeenCalledWith(billingWs, {
       useAdmin: true,
     });
@@ -146,13 +160,136 @@ describe('web Live mint cap integration', () => {
       expect.objectContaining({
         expiresAt,
         allowResumption: false,
-        model: 'gemini-3.8-live',
+        model: 'gemini-4-live',
       })
     );
     expect(mocks.reserveLiveMint.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.beginLiveBillingSession.mock.invocationCallOrder[0]!
     );
   });
+
+  it('uses the previous model when pricing is missing without minting a new-model token', async () => {
+    mocks.beginLiveBillingSession.mockRejectedValueOnce(
+      new LiveBillingError('Missing price', 'PRICING_UNAVAILABLE', 500)
+    );
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ model: 'gemini-3.8-live' });
+    expect(mocks.beginLiveBillingSession).toHaveBeenCalledTimes(2);
+    expect(mocks.createConstrainedLiveToken).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: 'gemini-3.8-live' })
+    );
+    expect(mocks.abortLiveBillingSession).not.toHaveBeenCalled();
+    expect(mocks.reserveLiveMint).toHaveBeenCalledOnce();
+  });
+
+  it('uses the current provider model in production even with the QA override set', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ model: 'gemini-3.8-live' });
+    expect(mocks.beginLiveBillingSession).toHaveBeenCalledOnce();
+    expect(mocks.createConstrainedLiveToken).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ model: 'gemini-3.8-live' })
+    );
+  });
+
+  it('closes the refused model reservation before retrying with the previous model', async () => {
+    mocks.beginLiveBillingSession
+      .mockResolvedValueOnce({
+        liveSessionId: 'preferred',
+        reservedCredits: 2000,
+      })
+      .mockResolvedValueOnce({
+        liveSessionId: 'fallback',
+        reservedCredits: 2000,
+      });
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('Model quota exhausted'), { status: 429 })
+    );
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      model: 'gemini-3.8-live',
+      liveSessionId: 'fallback',
+    });
+    expect(mocks.abortLiveBillingSession).toHaveBeenCalledExactlyOnceWith({
+      liveSessionId: 'preferred',
+      userId: actor,
+    });
+    expect(
+      mocks.abortLiveBillingSession.mock.invocationCallOrder[0]
+    ).toBeLessThan(mocks.beginLiveBillingSession.mock.invocationCallOrder[1]!);
+    expect(mocks.reserveLiveMint).toHaveBeenCalledOnce();
+  });
+
+  it('does not try a second reservation if releasing the first one fails', async () => {
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('Model quota exhausted'), { status: 429 })
+    );
+    mocks.abortLiveBillingSession.mockRejectedValueOnce(
+      new Error('unavailable')
+    );
+
+    expect((await POST(request())).status).toBe(500);
+    expect(mocks.beginLiveBillingSession).toHaveBeenCalledOnce();
+    expect(mocks.createConstrainedLiveToken).toHaveBeenCalledOnce();
+    expect(mocks.releaseMint).toHaveBeenCalledOnce();
+  });
+
+  it('caches model denials for ten minutes on the same tenant and credential', async () => {
+    vi.useFakeTimers();
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('PERMISSION_DENIED: model is not allowed'), {
+        status: 403,
+      })
+    );
+    const resultModel = async () =>
+      (await (await POST(request())).json()).model;
+
+    expect(await resultModel()).toBe('gemini-3.8-live');
+    expect(await resultModel()).toBe('gemini-3.8-live');
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    expect(await resultModel()).toBe('gemini-4-live');
+
+    expect(
+      mocks.createConstrainedLiveToken.mock.calls.map(
+        ([config]) => config.model
+      )
+    ).toEqual([
+      'gemini-4-live',
+      'gemini-3.8-live',
+      'gemini-3.8-live',
+      'gemini-4-live',
+    ]);
+  });
+
+  it('does not reuse a cached denial after the server credential changes', async () => {
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('Model is not found'), { status: 404 })
+    );
+
+    expect(await (await POST(request())).json()).toMatchObject({
+      model: 'gemini-3.8-live',
+    });
+    vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'fixture-replacement-key');
+    expect(await (await POST(request())).json()).toMatchObject({
+      model: 'gemini-4-live',
+    });
+  });
+
+  it.each(['Invalid API key', 'Caller access forbidden'])(
+    'does not retry an unrelated provider denial (%s)',
+    async (message) => {
+      mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+        Object.assign(new Error(message), { status: 403 })
+      );
+      expect((await POST(request())).status).toBe(500);
+      expect(mocks.createConstrainedLiveToken).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each([
     [429, 'FREE_LIVE_DAILY_BUDGET_EXHAUSTED'],

@@ -6,6 +6,8 @@ export const LIVE_MODELS = {
   pro: 'gemini-3.8-live-extended-thinking',
 } as const;
 
+export const PREFERRED_FLASH_LIVE_MODEL = 'gemini-4-live';
+
 export function getLiveThinkingConfig(model: string, level?: ThinkingLevel) {
   if (model === LIVE_MODELS.flash) return {};
   return {
@@ -26,7 +28,9 @@ export function getLiveModeScope(mode: LiveMode) {
 
 export function getLiveContextWindowCompression(model: string) {
   const expandedContext =
-    model === LIVE_MODELS.flash || model === LIVE_MODELS.pro;
+    model === LIVE_MODELS.flash ||
+    model === LIVE_MODELS.pro ||
+    model === PREFERRED_FLASH_LIVE_MODEL;
   return {
     triggerTokens: expandedContext ? '100000' : '25000',
     slidingWindow: { targetTokens: expandedContext ? '64000' : '8000' },
