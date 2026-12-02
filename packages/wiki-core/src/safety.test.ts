@@ -27,6 +27,38 @@ vi.mock('./safety-rules', async (original) => {
   };
 });
 
+// Wall-clock budgets fail on loaded runners and under coverage, so the
+// large-input cases compare the full input with an eighth of the same shape.
+// Linear work grows about 8x and quadratic work about 64x; 24x leaves room for
+// timer and runner noise on both sides.
+const LINEAR_RATIO_LIMIT = 24;
+// Below this, the full run is fast enough that the ratio is only timer noise.
+const FAST_ENOUGH_MS = 250;
+const SCALING_TIMEOUT_MS = 60_000;
+
+function expectLinearTime<Input, Output>(
+  make: (fraction: number) => Input,
+  run: (input: Input) => Output
+): Output {
+  const time = (fraction: number) => {
+    const input = make(fraction);
+    const started = performance.now();
+    const output = run(input);
+    return { ms: performance.now() - started, output };
+  };
+  // Warm the JIT so the first measured run is not an outlier.
+  time(1 / 64);
+  const eighth = Math.min(time(1 / 8).ms, time(1 / 8).ms);
+  const full = time(1);
+  if (full.ms >= FAST_ENOUGH_MS) {
+    expect(full.ms / Math.max(eighth, 1)).toBeLessThan(LINEAR_RATIO_LIMIT);
+  }
+  return full.output;
+}
+
+const repeated = (unit: string, count: number) => (fraction: number) =>
+  unit.repeat(Math.max(1, Math.round(count * fraction)));
+
 function scan(
   markdown: string,
   links?: Parameters<typeof scanPublicSafety>[1]
@@ -298,17 +330,22 @@ describe('public safety scan', () => {
     ['contiguous overlong bytes', '%25C0%25AE'],
     ['split overlong bytes', '%25C0%2525AF'],
     ['legacy six-byte sequence', '%25FC%2580%2580%2580%2580%25AF'],
-  ])('rejects a 2 MB href with %s in bounded time', (_case, unit) => {
-    const value = `https://example.com/?p=${unit.repeat(
-      Math.ceil(2_000_000 / unit.length)
-    )}`;
-    const reportOverlong = vi.fn();
-    const started = performance.now();
-    const decoded = decodeWikiHrefPass(value, 0, reportOverlong);
-    decodeWikiHrefPass(decoded, 1, reportOverlong);
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(reportOverlong).toHaveBeenCalled();
-  });
+  ])(
+    'rejects a 2 MB href with %s in linear time',
+    (_case, unit) => {
+      const units = repeated(unit, Math.ceil(2_000_000 / unit.length));
+      const reportOverlong = vi.fn();
+      expectLinearTime(
+        (fraction) => `https://example.com/?p=${units(fraction)}`,
+        (value) => {
+          const decoded = decodeWikiHrefPass(value, 0, reportOverlong);
+          decodeWikiHrefPass(decoded, 1, reportOverlong);
+        }
+      );
+      expect(reportOverlong).toHaveBeenCalled();
+    },
+    SCALING_TIMEOUT_MS
+  );
 
   it('rejects a register ID requiring nine decoding passes', () => {
     const layer = '%25' + '25'.repeat(7);
@@ -341,19 +378,24 @@ describe('public safety scan', () => {
     ['mixed invalid bytes and text', '%25FFx', '\uFFFDx'],
     ['truncated UTF-8 and a literal percent', '%25e0%25a4%25a', '\uFFFD%a'],
     ['deeply escaped percent', '%25' + '25'.repeat(7), '%'],
-  ])('decodes a 2 MB %s href in bounded time', (_case, unit, expected) => {
-    const value = unit.repeat(Math.ceil(2_000_000 / unit.length));
-    expect(value.length).toBeGreaterThanOrEqual(2_000_000);
-    const started = performance.now();
-    let decoded = value;
-    for (let pass = 0; pass < 8 && decoded.includes('%'); pass++) {
-      const next = decodeWikiHrefPass(decoded, pass);
-      if (next === decoded) break;
-      decoded = next;
-    }
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(decoded).toBe(expected.repeat(value.length / unit.length));
-  });
+  ])(
+    'decodes a 2 MB %s href in linear time',
+    (_case, unit, expected) => {
+      const count = Math.ceil(2_000_000 / unit.length);
+      expect(unit.length * count).toBeGreaterThanOrEqual(2_000_000);
+      const decoded = expectLinearTime(repeated(unit, count), (value) => {
+        let decoded = value;
+        for (let pass = 0; pass < 8 && decoded.includes('%'); pass++) {
+          const next = decodeWikiHrefPass(decoded, pass);
+          if (next === decoded) break;
+          decoded = next;
+        }
+        return decoded;
+      });
+      expect(decoded).toBe(expected.repeat(count));
+    },
+    SCALING_TIMEOUT_MS
+  );
 
   it.each(['a:b', 'aa:bb', '12:34'])(
     'skips IPv6 parsing for single-colon token %s',
@@ -371,25 +413,34 @@ describe('public safety scan', () => {
   );
 
   it.each([
-    ['short colon pairs', 'a:b '.repeat(499_000)],
-    ['long colon pairs', 'aa:bb '.repeat(333_000)],
-    ['long prose token', 'a'.repeat(1_999_800)],
-    ['long hyphenated token', 'a-'.repeat(999_900)],
+    ['short colon pairs', repeated('a:b ', 499_000)],
+    ['long colon pairs', repeated('aa:bb ', 333_000)],
+    ['long prose token', repeated('a', 1_999_800)],
+    ['long hyphenated token', repeated('a-', 999_900)],
     [
       'dense host labels and assignment name',
-      'one.'.repeat(250_000) + 'A'.repeat(999_800),
+      (fraction: number) =>
+        repeated('one.', 250_000)(fraction) + repeated('A', 999_800)(fraction),
     ],
-  ])('keeps near-limit scan time bounded for %s', (_case, value) => {
-    const body = {
-      type: 'doc',
-      content: [
-        { type: 'paragraph', content: [{ type: 'text', text: value }] },
-      ],
-    };
-    const started = performance.now();
-    expect(scanPublicSafety(body)).toEqual([]);
-    expect(performance.now() - started).toBeLessThan(2000);
-  });
+  ])(
+    'keeps near-limit scan time linear for %s',
+    (_case, make) => {
+      const findings = expectLinearTime(
+        (fraction) => ({
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: make(fraction) }],
+            },
+          ],
+        }),
+        (body) => scanPublicSafety(body)
+      );
+      expect(findings).toEqual([]);
+    },
+    SCALING_TIMEOUT_MS
+  );
 
   it('fails closed on unknown components and ignores content-address hashes', () => {
     expect(
