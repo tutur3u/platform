@@ -912,6 +912,14 @@ attachment upload/download/delete routes. Attachment downloads stream through
 an authorized route with byte-range support; clients never receive an R2 object
 key.
 
+The web reader previews PDFs for managed, Gmail and Outlook mail. Connected
+PDF previews load on demand from the existing account-scoped download route.
+That route returns PDF bytes as a private attachment, including for PDFs sent
+as an octet stream. The reader keeps the download action available if preview
+fails. `connected-mail-reader.test.ts` and `connected/route.test.ts` cover
+the preview and response contracts. `connected-mail-compose.test.ts` covers
+forwarding original attachment IDs alongside newly selected files.
+
 Message listing accepts the structured search operators `from:`, `to:`,
 `cc:`, `bcc:`, `subject:`, `is:`, `has:attachment`, `before:`, `after:`, and
 `label:`. Quote values containing spaces. Structured filters are combined with

@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mailAttachmentPreviewType } from '../attachment-preview';
 import { resolveMailRouteContext } from '../auth';
 import { safeErrorFields } from '../log-safety';
 import { attachmentBytes } from './attachment-bytes';
@@ -181,12 +182,22 @@ export async function connectedMailRoute(
             { error: 'Attachment not found' },
             { status: 404 }
           );
+        const filename = file.filename || 'attachment';
+        const pdf =
+          mailAttachmentPreviewType(file.mimeType, filename)?.kind === 'pdf';
+        const encodedFilename = encodeURIComponent(filename).replaceAll(
+          /['()*]/gu,
+          (character) =>
+            '%' + character.charCodeAt(0).toString(16).toUpperCase()
+        );
         return new NextResponse(new Uint8Array(attachmentBytes(file.content)), {
           headers: {
-            'Content-Type': 'application/octet-stream',
-            'Cache-Control': 'no-store',
+            'Content-Type': pdf
+              ? 'application/pdf'
+              : 'application/octet-stream',
+            'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff',
-            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.filename || 'attachment')}`,
+            'Content-Disposition': `attachment; filename*=UTF-8''${encodedFilename}`,
           },
         });
       }

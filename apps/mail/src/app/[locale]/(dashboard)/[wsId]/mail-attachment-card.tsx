@@ -26,13 +26,7 @@ import {
   mailAttachmentPreviewUrl,
 } from '@/lib/mail/attachment-preview';
 
-const PDFViewer = dynamic(
-  () =>
-    import('@tuturuuu/ui/custom/education/modules/resources/pdf-viewer').then(
-      (module) => module.PDFViewer
-    ),
-  { ssr: false }
-);
+import { MailPdfViewer } from './mail-pdf-viewer';
 
 const DocxPreview = dynamic(
   () => import('./mail-docx-preview').then((module) => module.MailDocxPreview),
@@ -154,7 +148,7 @@ export function MailAttachmentCard({
               />
             ) : preview?.kind === 'pdf' ? (
               <div className="mx-auto w-full max-w-4xl p-4">
-                <PDFViewer
+                <MailPdfViewer
                   url={previewUrl!}
                   onLoadError={() => setFailed(true)}
                 />

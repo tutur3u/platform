@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   account: vi.fn(),
   update: vi.fn(),
+  read: vi.fn(),
   send: vi.fn(),
   connect: vi.fn(),
   table: vi.fn(),
@@ -34,7 +35,7 @@ vi.mock('./repository', () => ({
 }));
 vi.mock('./messages', () => ({
   updateMessage: mocks.update,
-  readMessage: vi.fn(),
+  readMessage: mocks.read,
   listMessages: vi.fn(),
 }));
 vi.mock('./send', () => ({
@@ -45,6 +46,7 @@ vi.mock('./send', () => ({
 }));
 vi.mock('./oauth', () => ({ startOAuth: mocks.connect }));
 
+import { ConnectedMailError } from './config';
 import { seal } from './crypto';
 import { GOOGLE_REVOKE_URL } from './revoke';
 import { connectedMailRoute } from './route';
@@ -157,6 +159,47 @@ describe('connected mail API boundaries', () => {
       ).status
     ).toBe(400);
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('connected attachments', () => {
+  const segments = [accountId, 'messages', 'message', 'attachments', '0'];
+  it.each([
+    ['application/pdf', 'application/pdf'],
+    ['application/octet-stream', 'application/pdf'],
+    ['text/html', 'application/octet-stream'],
+  ])(
+    'streams %s as a private download with type %s',
+    async (mimeType, expected) => {
+      const content = new TextEncoder().encode('%PDF-1.7');
+      mocks.read.mockResolvedValue({
+        files: [{ filename: "Báo cáo's.pdf", mimeType, content }],
+      });
+      const draft = new NextRequest(origin + '/connected?draft=1');
+      const response = await connectedMailRoute(draft, 'personal', segments);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe(expected);
+      expect(response.headers.get('content-disposition')).toBe(
+        "attachment; filename*=UTF-8''B%C3%A1o%20c%C3%A1o%27s.pdf"
+      );
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(content);
+      expect(mocks.read).toHaveBeenCalledExactlyOnceWith(
+        { id: accountId },
+        'message',
+        true
+      );
+    }
+  );
+
+  it('rejects an inaccessible account before attempting to read attachment bytes', async () => {
+    mocks.account.mockRejectedValueOnce(
+      new ConnectedMailError(404, 'connected_mail_not_found')
+    );
+    const response = await connectedMailRoute(request(), 'personal', segments);
+    expect(response.status).toBe(404);
+    expect(mocks.read).not.toHaveBeenCalled();
   });
 });
 

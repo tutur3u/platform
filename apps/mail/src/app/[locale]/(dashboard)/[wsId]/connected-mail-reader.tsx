@@ -4,7 +4,9 @@ import { connectedMailPath } from '@tuturuuu/internal-api';
 import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
+import { mailAttachmentPreviewType } from '@/lib/mail/attachment-preview';
 import { ConnectedMailInvitation } from './connected-mail-invitation';
+import { ConnectedMailPdfAttachment } from './connected-mail-pdf-attachment';
 import { ConnectedMailSendDraft } from './connected-mail-send-draft';
 
 export function ConnectedMailReader({
@@ -100,23 +102,32 @@ export function ConnectedMailReader({
           {message.text}
         </pre>
       )}
-      {message.attachments?.map((file) => (
-        <a
-          key={file.id}
-          className="block text-sm underline"
-          href={withAppBase(
-            connectedMailPath(workspaceId, [
-              accountId,
-              'messages',
-              message.id,
-              'attachments',
-              file.id,
-            ]) + (folder === 'drafts' ? '?draft=1' : '')
-          )}
-        >
-          {file.filename}
-        </a>
-      ))}
+      {message.attachments?.map((file) => {
+        const href = withAppBase(
+          connectedMailPath(workspaceId, [
+            accountId,
+            'messages',
+            message.id,
+            'attachments',
+            file.id,
+          ]) + (folder === 'drafts' ? '?draft=1' : '')
+        );
+        const preview = mailAttachmentPreviewType(
+          file.contentType,
+          file.filename
+        );
+        return preview?.kind === 'pdf' ? (
+          <ConnectedMailPdfAttachment
+            key={file.id}
+            filename={file.filename}
+            href={href}
+          />
+        ) : (
+          <a key={file.id} className="block text-sm underline" href={href}>
+            {file.filename}
+          </a>
+        );
+      })}
     </article>
   );
 }
