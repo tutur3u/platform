@@ -16,10 +16,20 @@ type Roster = {
   roster: Enrollment[];
 };
 
+type BlockedGroup = {
+  id: string;
+  is_guest: boolean | null;
+  is_course_published: boolean;
+  lessons: { id: string }[];
+  tests: { id: string }[];
+};
+
 type Payment = TuitionCoverage & { customer_id: string };
 const groupLink = 'workspace_user_roles_users_role_id_fkey';
 const contactLink = 'workspace_user_roles_users_user_id_fkey';
 const ledgerLimit = 1_000;
+const hideBlockedMembersConfigId =
+  'INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING';
 
 async function readRoster({
   db,
@@ -75,6 +85,53 @@ async function readRoster({
   return data;
 }
 
+/**
+ * Blocked groups whose members the pending RPCs hide in every class. Mirrors
+ * private.pending_invoice_member_hidden_group_ids: off unless the workspace
+ * switches it on, and never a guest course that is published or has content.
+ */
+async function listMemberHiddenGroupIds(
+  db: TypedSupabaseClient,
+  wsId: string,
+  blockedGroups: string[]
+) {
+  const { data: config, error: configError } = await db
+    .from('workspace_configs')
+    .select('value')
+    .eq('ws_id', wsId)
+    .eq('id', hideBlockedMembersConfigId)
+    .maybeSingle();
+  if (configError) throw configError;
+  if (config?.value.trim().toLowerCase() !== 'true') return [];
+
+  const { data, error } = await db
+    .from('workspace_user_groups')
+    .select(
+      'id, is_guest, is_course_published, lessons:workspace_course_modules!workspace_course_modules_group_id_fkey(id), tests:course_tests!course_tests_course_id_fkey(id)'
+    )
+    .eq('ws_id', wsId)
+    .in('id', blockedGroups)
+    .limit(1, { referencedTable: 'lessons' })
+    .limit(1, { referencedTable: 'tests' })
+    .limit(ledgerLimit)
+    .overrideTypes<BlockedGroup[], { merge: false }>();
+  if (error) throw error;
+  if (!data || data.length >= ledgerLimit) {
+    throw new Error('Class tuition read returned incomplete Finance evidence');
+  }
+  return data
+    .filter(
+      (group) =>
+        !(
+          group.is_guest === true &&
+          (group.is_course_published ||
+            group.lessons.length > 0 ||
+            group.tests.length > 0)
+        )
+    )
+    .map(({ id }) => id);
+}
+
 export async function listClassTuition({
   month,
   ...input
@@ -96,6 +153,10 @@ export async function listClassTuition({
 
   const blockedGroups = config.blocked_pending_group_ids ?? [];
   const groupExcluded = blockedGroups.includes(classId);
+  const memberHiddenGroups =
+    groupExcluded || !blockedGroups.length
+      ? []
+      : await listMemberHiddenGroupIds(db, wsId, blockedGroups);
   const [outstanding, completed, blocked] = await Promise.all([
     groupExcluded
       ? null
@@ -121,14 +182,14 @@ export async function listClassTuition({
       .or('subscription_months.not.is.null,valid_until.not.is.null')
       .limit(ledgerLimit)
       .overrideTypes<Payment[], { merge: false }>(),
-    !groupExcluded && blockedGroups.length
+    memberHiddenGroups.length
       ? db
           .from('workspace_user_groups_users')
           .select(
             `user_id, group:workspace_user_groups!${groupLink}!inner(ws_id)`
           )
           .eq('group.ws_id', wsId)
-          .in('group_id', blockedGroups)
+          .in('group_id', memberHiddenGroups)
           .in('user_id', contactIds)
           .limit(ledgerLimit)
       : null,

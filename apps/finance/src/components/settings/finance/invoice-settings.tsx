@@ -45,6 +45,7 @@ const hasSameInvoiceSettingsValues = (
     default_subscription_category_id: string | null;
     blocked_creation_group_ids: string[];
     blocked_pending_group_ids: string[];
+    hide_blocked_group_members: boolean;
   },
   right: {
     allow_promotions: boolean;
@@ -53,11 +54,13 @@ const hasSameInvoiceSettingsValues = (
     default_subscription_category_id: string | null;
     blocked_creation_group_ids: string[];
     blocked_pending_group_ids: string[];
+    hide_blocked_group_members: boolean;
   }
 ) =>
   left.allow_promotions === right.allow_promotions &&
   left.use_attendance_based === right.use_attendance_based &&
   left.group_pending_by_user === right.group_pending_by_user &&
+  left.hide_blocked_group_members === right.hide_blocked_group_members &&
   left.default_subscription_category_id ===
     right.default_subscription_category_id &&
   hasSameStringArray(
@@ -79,6 +82,7 @@ export default function InvoiceSettings({ workspaceId }: Props) {
     'INVOICE_GROUP_PENDING_INVOICES_BY_USER',
     'INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION',
     'INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING',
+    'INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING',
     'DEFAULT_SUBSCRIPTION_CATEGORY_ID',
   ];
 
@@ -111,6 +115,7 @@ export default function InvoiceSettings({ workspaceId }: Props) {
     default_subscription_category_id: null as string | null,
     blocked_creation_group_ids: [] as string[],
     blocked_pending_group_ids: [] as string[],
+    hide_blocked_group_members: false,
   });
 
   const [currentValues, setCurrentValues] = useState(initialValues);
@@ -148,6 +153,10 @@ export default function InvoiceSettings({ workspaceId }: Props) {
       blocked_pending_group_ids: parseIds(
         configs?.INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING
       ).filter((id) => availableGroupIds.has(id)),
+      hide_blocked_group_members:
+        safeTrim(
+          configs?.INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING ?? 'false'
+        ).toLowerCase() === 'true',
     };
 
     setInitialValues((previous) =>
@@ -200,6 +209,11 @@ export default function InvoiceSettings({ workspaceId }: Props) {
           key: 'INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING',
           value: serializeIds(values.blocked_pending_group_ids),
           initial: serializeIds(initialValues.blocked_pending_group_ids),
+        },
+        {
+          key: 'INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING',
+          value: values.hide_blocked_group_members.toString(),
+          initial: initialValues.hide_blocked_group_members.toString(),
         },
       ];
 
@@ -373,6 +387,21 @@ export default function InvoiceSettings({ workspaceId }: Props) {
             }))
           }
         />
+        <SettingItemTab
+          title={t('hide_blocked_group_members_label')}
+          description={t('hide_blocked_group_members_help')}
+        >
+          <Switch
+            aria-label={t('hide_blocked_group_members_label')}
+            checked={currentValues.hide_blocked_group_members}
+            onCheckedChange={(checked) =>
+              setCurrentValues((prev) => ({
+                ...prev,
+                hide_blocked_group_members: checked,
+              }))
+            }
+          />
+        </SettingItemTab>
 
         <SettingsSectionFooter>
           <Button

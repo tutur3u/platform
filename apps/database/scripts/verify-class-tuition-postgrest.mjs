@@ -47,6 +47,8 @@ const classB = id(3);
 const instructor = id(4);
 const learner = id(5);
 const classmate = id(6);
+const guestCourse = id(12);
+const guestGroup = id(13);
 const teacherScope = { kind: 'teacher', contactId: instructor };
 const studentScope = { kind: 'student', contactId: learner };
 
@@ -57,7 +59,13 @@ values ('${wsId}', 'Class tuition fixture', false, '${id(7)}');
 insert into public.workspace_user_groups (id, ws_id, name, is_guest, is_course_published)
 values
   ('${classA}', '${wsId}', 'Class A', false, true),
-  ('${classB}', '${wsId}', 'Class B', false, true);
+  ('${classB}', '${wsId}', 'Class B', false, true),
+  ('${guestCourse}', '${wsId}', 'Guest course', true, false),
+  ('${guestGroup}', '${wsId}', 'Guests', true, false);
+insert into public.course_tests (id, course_id, name)
+values ('${id(14)}', '${guestCourse}', 'Guest test');
+insert into public.workspace_configs (id, ws_id, value)
+values ('INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING', '${wsId}', '${guestCourse},${guestGroup}');
 insert into public.workspace_users (id, ws_id, display_name)
 values
   ('${instructor}', '${wsId}', 'Teacher'),
@@ -68,7 +76,8 @@ values
   ('${classA}', '${instructor}', 'TEACHER', '2026-10-01'),
   ('${classA}', '${learner}', 'STUDENT', '2026-10-01'),
   ('${classA}', '${classmate}', 'STUDENT', '2026-10-01'),
-  ('${classB}', '${classmate}', 'STUDENT', '2026-10-01');
+  ('${classB}', '${classmate}', 'STUDENT', '2026-10-01'),
+  ('${guestCourse}', '${classmate}', null, '2026-10-01');
 insert into private.workspace_wallets (id, ws_id, name, currency)
 values ('${id(8)}', '${wsId}', 'Tuition wallet', 'VND');
 insert into public.transaction_categories (id, ws_id, name, is_expense)
@@ -88,23 +97,25 @@ process.exitCode = await runIsolatedLifecycle({
     if (!args.includes('test')) {
       return runCommand(binary, args, cwd, { stdio: 'ignore' });
     }
-    execFileSync(
-      'docker',
-      [
-        'exec',
-        '-i',
-        `supabase_db_${identity.projectId}`,
-        'psql',
-        '-Xq',
-        '-U',
-        'postgres',
-        '-d',
-        'postgres',
-        '-v',
-        'ON_ERROR_STOP=1',
-      ],
-      { input: fixture }
-    );
+    const psql = (input) =>
+      execFileSync(
+        'docker',
+        [
+          'exec',
+          '-i',
+          `supabase_db_${identity.projectId}`,
+          'psql',
+          '-Xq',
+          '-U',
+          'postgres',
+          '-d',
+          'postgres',
+          '-v',
+          'ON_ERROR_STOP=1',
+        ],
+        { input }
+      );
+    psql(fixture);
     const status = JSON.parse(
       execFileSync(binary, ['--workdir', cwd, 'status', '-o', 'json'], {
         encoding: 'utf8',
@@ -161,7 +172,27 @@ process.exitCode = await runIsolatedLifecycle({
       { data: [paid(classmate)], nextCursor: null }
     );
 
-    console.log('Class tuition PostgREST access: 5 assertions passed.');
+    const classmateStatus = async () =>
+      (await listClassTuition({ ...query, scope: teacherScope })).data.find(
+        ({ contact_id }) => contact_id === classmate
+      ).status;
+    psql(
+      `insert into public.workspace_configs (id, ws_id, value)
+       values ('INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING', '${wsId}', 'true');`
+    );
+    assert.equal(await classmateStatus(), 'no_billable_activity');
+    psql(
+      `insert into public.workspace_user_groups_users (group_id, user_id)
+       values ('${guestGroup}', '${classmate}');`
+    );
+    assert.equal(await classmateStatus(), 'excluded');
+    psql(
+      `update public.workspace_configs set value = 'false'
+       where ws_id = '${wsId}' and id = 'INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING';`
+    );
+    assert.equal(await classmateStatus(), 'no_billable_activity');
+
+    console.log('Class tuition PostgREST access: 8 assertions passed.');
     return { code: 0 };
   },
 });

@@ -418,6 +418,27 @@ describe('workspace settings configs route', () => {
     });
   });
 
+  it('accepts only true or false for hiding members of excluded groups', async () => {
+    const { PUT } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/configs/route');
+
+    const response = await PUT(
+      new NextRequest(
+        'http://localhost/api/v1/workspaces/ws-1/settings/configs',
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING: 'yes',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.sessionSupabase.rpc).not.toHaveBeenCalled();
+  });
+
   it('passes request config keys to the RPC as own properties only', async () => {
     mocks.sessionSupabase.rpc.mockResolvedValueOnce({
       data: { posts_auto_approved: 0, reports_auto_approved: 0 },

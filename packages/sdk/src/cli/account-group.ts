@@ -14,6 +14,7 @@ import { defaultEmployeesDeps, runEmployeesCommand } from './employees';
 import { createEmployeeSecretStore } from './employees-secrets';
 import { runUpskiiQaCommand } from './qa-upskii';
 import { runQaCommand } from './qa-users';
+import { runWorkspaceConfigCommand } from './workspace-config';
 import { runWorkspaceRolesCommand } from './workspace-roles';
 
 export function getClient(config: CliConfig) {
@@ -89,6 +90,15 @@ export async function runAccountGroup(
       },
       defaultEmployeesDeps(createEmployeeSecretStore())
     );
+    return true;
+  }
+  if (group === 'workspaces' && action === 'config') {
+    await runWorkspaceConfigCommand({
+      client: () => getClient(config).getClientOptions(),
+      flags,
+      json,
+      positionals: positionals.slice(1),
+    });
     return true;
   }
   if (

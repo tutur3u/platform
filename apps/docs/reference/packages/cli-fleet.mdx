@@ -51,6 +51,20 @@ Use `--json` for structured results. List pagination accepts `--limit` and
 See the [Accounts feature policy](/platform/features/account-management) for
 target scope, quotas, closed commands, and audit retention.
 
+## Workspace settings
+
+Read or change an on/off workspace setting with `manage_workspace_settings` in
+that workspace. The server checks the permission on every request.
+
+```text
+ttr workspaces config get <setting> --workspace <workspace-uuid> [--json]
+ttr workspaces config set <setting> <true|false> --workspace <workspace-uuid> --confirm <workspace-uuid> [--dry-run] [--json]
+```
+
+`INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING` is the supported setting. See
+[pending invoice exclusions](/platform/applications/finance#members-of-excluded-groups).
+`set` reads the value back after saving. `--dry-run` only reads.
+
 ## Workspace members and invitations
 
 Sign in with `ttr login` and pass the target workspace UUID explicitly.

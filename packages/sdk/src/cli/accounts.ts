@@ -8,6 +8,7 @@ import { type FlagValue, getFlag } from './args';
 import { employeesHelp } from './employees';
 import { upskiiDemoHelp } from './qa-upskii';
 import { qaHelp } from './qa-users';
+import { workspaceConfigHelp } from './workspace-config';
 import { workspaceRolesHelp } from './workspace-roles';
 
 /** Help topics owned by the account commands (kept out of help.ts). */
@@ -17,7 +18,10 @@ export function isAccountsHelp(group?: string, action?: string) {
     group === 'qa' ||
     group === 'employees' ||
     (group === 'workspaces' &&
-      (action === 'roles' || action === 'members' || action === 'invites'))
+      (action === 'config' ||
+        action === 'roles' ||
+        action === 'members' ||
+        action === 'invites'))
   );
 }
 
@@ -37,7 +41,8 @@ export function accountsHelp(
     );
   }
   if (group === 'employees') return employeesHelp();
-  if (group === 'workspaces') return workspaceRolesHelp();
+  if (group === 'workspaces')
+    return action === 'config' ? workspaceConfigHelp() : workspaceRolesHelp();
   return [
     'ttr accounts invite <staff-email>',
     'ttr accounts list [--limit <count>] [--cursor <uuid>]',

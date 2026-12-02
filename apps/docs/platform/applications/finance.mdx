@@ -1,7 +1,7 @@
 ---
 title: "Finance"
 description: "Shared Finance product surface across apps/web and apps/finance."
-updatedAt: "2026-10-28"
+updatedAt: "2026-12-02"
 audience: users
 ---
 
@@ -490,7 +490,7 @@ billing month for an existing Contacts class. The LMS rollout gate returns
 The private response contains `class_id`, `month`, `role`, `data`, and
 `next_cursor`. A row contains only `contact_id` and `status`. Finance uses
 its pending-tuition function, the workspace's attendance or scheduled billing
-setting, and configured class and contact exclusions. Completed Finance invoices
+setting, and the [group exclusions](#members-of-excluded-groups). Completed Finance invoices
 need the matching student and class link. Explicit paid months and the legacy
 cutoff follow the coverage rules below.
 
@@ -644,6 +644,36 @@ appear for an eligible unpaid class. Grouped-by-student rows include only their
 eligible classes. The same rule applies to clients of the Pending Finance API.
 Regression coverage is in
 `apps/database/supabase/tests/pending-invoice-blocked-groups.sql`.
+
+#### Members of excluded groups
+
+Decision: a workspace can also hide every pending row of a member of an
+excluded group, so guests who attend a normal class as a trial are not listed.
+
+- **Scope:** the `INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING` workspace
+  setting. It covers the Pending table, badge, CSV/Excel export, the Contacts
+  outstanding amount, other Pending Finance API clients, and class tuition
+  status in Learn and Teach. Membership in any role counts, only within the
+  same workspace.
+- **Default:** off. Only the excluded group's own rows are omitted, and class
+  tuition marks a student `excluded` only for an excluded class.
+- **Exception:** an excluded group never hides its members' other rows when it
+  is a guest course that is published or has lessons or tests. Contacts keeps
+  converted students in those courses, so they stay billable. A guest whose
+  only excluded group is such a course also stays listed.
+- **Where to change it:** **Hide members of excluded groups** in Finance
+  invoice settings, or
+  [`ttr workspaces config`](/reference/packages/cli-fleet#workspace-settings).
+  Both need `manage_workspace_settings`. Exports describe both states.
+- **Rollout:** the setting has no effect on the Pending RPCs until
+  `20261202115500_pending_invoice_hide_blocked_group_members.sql` runs. Turning
+  it off restores the default without a migration.
+
+Regression coverage:
+`apps/database/supabase/tests/pending-invoice-hidden-group-members.sql`,
+`apps/web/src/lib/finance/class-tuition.test.ts`,
+`apps/finance/src/components/settings/finance/invoice-settings.test.tsx` and
+`packages/sdk/src/cli/workspace-config.test.ts`.
 
 The join-date eligibility rule ships in
 `20260929090000_pending_tuition_respect_student_join_date.sql`. The production

@@ -45,6 +45,7 @@ export function getGlobalHelp() {
     '  workspaces [list]|use [id]',
     '  workspaces roles <list|show|create|assign|unassign|delete>',
     '  workspaces members <list|invite>, invites set-role',
+    '  workspaces config <get|set>',
     '  boards [list]|use|key|create|update|delete',
     '  board <list|show|claim|release|add-dependency|add-follow-up>  Fleet Board',
     '  lists [list]|use|create|update --board <id>',
