@@ -245,11 +245,14 @@ data use `private, no-store`. Infrastructure's `enable_request_signal`
 compatibility flag lets a client disconnect cancel the forwarding request or
 backoff. The isolated workerd regression closes a loopback socket during
 the Calendar route's real backoff. It dispatches through Gateway and the Admin
-bridge under their configured compatibility flags, and counts attempts at a
-fixture Calendar origin. A connected request retries once, while a disconnected
-request makes only its first origin attempt. A guard rejection such as
-`offline-download-inactive` is emitted before the gateway and applies to the
-marked bulk request.
+bridge and proxy under their configured compatibility flags. A signed fixture
+bearer goes through the proxy and route admission, with a fixture Supabase
+lookup and Calendar origin. The test keeps the real handler alive after the
+socket reset and checks that the backoff signal aborts. The origin sees two
+attempts for the connected caller and one for the disconnected caller. Run it
+with `node --test apps/admin/cloudflare/calendar-request-signal.runtime.mjs`.
+A guard rejection such as `offline-download-inactive` is emitted before the
+gateway and applies to the marked bulk request.
 
 An `upstream-fetch` diagnostic follows successful session verification and
 credential loading. Check the fetch adapter under workerd before changing

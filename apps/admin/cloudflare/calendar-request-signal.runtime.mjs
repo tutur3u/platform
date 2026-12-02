@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { get } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -24,22 +25,43 @@ const routePath = '/api/v1/mobile-calendar';
 const mountedPath = `/admin${routePath}${calendarPath}`;
 const countsPath = '/__calendar_fixture_counts';
 const backoffMarker = 'calendar-fixture-backoff';
+const abortMarker = 'calendar-fixture-backoff-aborted';
+const encodeJwtPart = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+const jwtClaims = [
+  encodeJwtPart({ alg: 'HS256', typ: 'JWT' }),
+  encodeJwtPart({ sub: 'fixture-actor', role: 'authenticated', aal: 'aal2' }),
+].join('.');
+const fixtureToken = [
+  jwtClaims,
+  createHmac('sha256', 'calendar-runtime-fixture-only')
+    .update(jwtClaims)
+    .digest('base64url'),
+].join('.');
 
 const adminFixture = `
   import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
   import appConfig from './start-bridge.config';
+  import { proxy } from './src/proxy';
   import * as route from './src/app/api/v1/mobile-calendar/[...path]/route';
 
+  const handle = createBridgeHandler({
+    mounts: { app: 'infrastructure', ...appConfig.mounts },
+    endpoints: [{ pattern: '${routePath}/[...path]', module: route }],
+    proxy,
+    start: { fetch: () => { throw new Error('Unexpected page request'); } },
+    assets: () => undefined,
+    centralApiOrigin: () => 'https://web-fixture.invalid',
+    forwardApi: () => { throw new Error('Unexpected central API request'); },
+  });
   export default {
-    fetch: createBridgeHandler({
-      mounts: { app: 'infrastructure', ...appConfig.mounts },
-      endpoints: [{ pattern: '${routePath}/[...path]', module: route }],
-      proxy: async () => new Response(null, { headers: { 'x-middleware-next': '1' } }),
-      start: { fetch: () => { throw new Error('Unexpected page request'); } },
-      assets: () => undefined,
-      centralApiOrigin: () => 'https://web-fixture.invalid',
-      forwardApi: () => { throw new Error('Unexpected central API request'); },
-    }),
+    fetch(request, env, ctx) {
+      const response = handle(request, env, ctx);
+      // Retain the real handler so workerd cannot hide a missed abort by
+      // canceling its pending work when the client socket closes.
+      ctx.waitUntil(response);
+      return response;
+    },
   };
 `;
 
@@ -66,7 +88,7 @@ const upstreamFixture = `
         url.origin !== 'https://calendar.tuturuuu.com' ||
         url.pathname !== '${calendarPath}' ||
         !Object.hasOwn(counts, probe) ||
-        request.headers.get('authorization') !== 'Bearer fixture-session'
+        request.headers.get('authorization') !== 'Bearer ${fixtureToken}'
       ) {
         throw new Error('Unexpected Calendar fixture request');
       }
@@ -77,16 +99,20 @@ const upstreamFixture = `
 `;
 
 // Keep the real timer, duration and AbortSignal. Report its start across the
-// process boundary so the test can reset the client socket during backoff.
+// process boundary so the test can reset the client socket during backoff
+// and confirm the timer's signal was aborted by the disconnect.
 const adminTestBindings = {
   name: 'calendar-route-test-bindings',
   setup(builder) {
     const fixtures = new Map([
       [
         '@tuturuuu/supabase/next/server',
-        `export const createAdminClient = async () => ({
+        `export const createClient = async () => {
+          throw new Error('Unexpected cookie session lookup');
+        };
+        export const createAdminClient = async () => ({
           auth: { getUser: async (token) => ({
-            data: { user: token === 'fixture-session' ? { id: 'fixture-actor' } : null },
+            data: { user: token === '${fixtureToken}' ? { id: 'fixture-actor' } : null },
           }) },
         });`,
       ],
@@ -94,11 +120,13 @@ const adminTestBindings = {
         '@/lib/mobile-calendar/secret',
         `export const loadCalendarGatewaySecret = async () => 'x'.repeat(43);`,
       ],
-      ['next/server', 'export const connection = async () => {};'],
       [
         'node:timers/promises',
         `import { setTimeout as sleep } from 'node:timers/promises';
         export function setTimeout(delay, value, options) {
+          options.signal.addEventListener('abort', () => {
+            console.log('${abortMarker}', options.signal.reason?.name);
+          }, { once: true });
           const timer = sleep(delay, value, options);
           console.log('${backoffMarker}', delay, Date.now());
           return timer;
@@ -112,13 +140,22 @@ const adminTestBindings = {
         !importer.endsWith('/mobile-calendar/gateway.ts')
       )
         return;
-      if (
-        path === 'next/server' &&
-        !importer.endsWith('/mobile-calendar/[...path]/route.ts')
-      )
-        return;
       return { path, namespace: 'calendar-fixture' };
     });
+    // Resolve workspace source and use the Admin build's Next.js shims.
+    builder.onResolve(
+      { filter: /^@tuturuuu\/supabase\/next\/(common|proxy|user)$/ },
+      ({ path }) => ({
+        path: join(
+          app,
+          '../../packages/supabase/src/next',
+          basename(path) + '.ts'
+        ),
+      })
+    );
+    builder.onResolve({ filter: /^next\/(headers|server)$/ }, ({ path }) => ({
+      path: join(app, '../../packages/start-bridge/src', path + '.ts'),
+    }));
     builder.onResolve({ filter: /^@\// }, ({ path }) => ({
       path: join(app, 'src', path.slice(2)) + '.ts',
     }));
@@ -142,6 +179,7 @@ async function bundle(contents, plugins = []) {
     mainFields: ['module', 'main'],
     target: 'es2022',
     external: ['node:*', 'cloudflare:*'],
+    define: { 'process.env.NODE_ENV': '"production"' },
     plugins,
     logLevel: 'silent',
   });
@@ -241,7 +279,7 @@ function apexRequest(port, path, readResponse) {
       host: '127.0.0.1',
       port,
       path: new URL(path, apex).href,
-      headers: { authorization: 'Bearer fixture-session' },
+      headers: { authorization: `Bearer ${fixtureToken}` },
       agent: false,
     },
     readResponse
@@ -279,7 +317,10 @@ test(
 
     let caller;
     const start = Promise.withResolvers();
+    let abortReason;
     const onLine = (line) => {
+      const abortMatch = line.match(new RegExp(`${abortMarker} (\\w+)`));
+      if (abortMatch) abortReason = abortMatch[1];
       const match = line.match(new RegExp(`${backoffMarker} (\\d+) (\\d+)`));
       if (!match || !caller?.socket || caller.socket.destroyed) return;
       const elapsed = Date.now() - Number(match[2]);
@@ -310,6 +351,11 @@ test(
       await sleep(delay + 250);
       const { body } = await readApex(port, countsPath);
       assert.deepEqual(body, { connected: 2, disconnected: 1 });
+      assert.equal(
+        abortReason,
+        'AbortError',
+        'Client reset did not abort the Calendar retry signal'
+      );
     } finally {
       stdout.off('line', onLine);
       stderr.off('line', onLine);
