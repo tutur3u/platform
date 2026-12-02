@@ -4426,7 +4426,7 @@
       "audio_use_microphone": "Use my microphone",
       "back_to_meet": "Back to Parley",
       "bandwidth": "Bandwidth",
-      "bandwidth_auto": "Balanced · automatic",
+      "bandwidth_auto": "Balanced",
       "bandwidth_hint": "Video adapts to network conditions. Speech stays prioritized, and sending pauses when you are alone.",
       "bandwidth_quality": "Higher quality",
       "bandwidth_saver": "Data saver",
@@ -4485,7 +4485,7 @@
       "media_limited_devices": "Limited devices",
       "media_limited_counts": "CPU {cpu} · audio-only {audioOnly} · hidden {hidden} · thumbnails {thumbnails}",
       "thumbnail_mode_hint": "Cameras outside the spotlight use low resolution. Audio and screen share stay sharp.",
-      "thumbnail_mode_auto": "Automatic · large rooms and weak networks",
+      "thumbnail_mode_auto": "Automatic",
       "thumbnail_mode_on": "On",
       "thumbnail_mode_off": "Off",
       "call_ended_title": "This meeting has ended",
@@ -4505,7 +4505,7 @@
       "chat_sources": "Sources ({count})",
       "chat_usage_hint": "Mira uses your AI quota. Files use the room creator’s Drive storage.",
       "citation_unavailable": "This older citation has no saved source mapping. See the available sources below.",
-      "class_timer": "Class timer",
+      "class_timer": "Timer",
       "class_timer_add_minute": "Add 1 minute",
       "class_timer_command_failed": "Could not update the timer. Try again.",
       "class_timer_dismiss": "Close the Time's up notice",
@@ -5302,7 +5302,7 @@
         },
         "hint": "Opens for you; Summon brings others",
         "merged": {
-          "timer": "Class timer",
+          "timer": "Timer",
           "timer_description": "Count down for yourself or the whole room",
           "whiteboard": "Whiteboard",
           "whiteboard_description": "Draw together on a Tuturuuu Whiteboard"
@@ -5712,6 +5712,9 @@
       "class_timer_stopped": "Timer stopped",
       "stage_layout": {
         "close": "Close {title}",
+        "close_failed": "Couldn’t close {title} for everyone. Try again in a moment.",
+        "close_for_everyone": "Close for everyone",
+        "close_for_me": "Close for me",
         "error": "Couldn't load {title}",
         "exit_fullscreen": "Exit full screen {title}",
         "fullscreen": "Full screen {title}",
@@ -5731,6 +5734,8 @@
         "restore": "Restore {title}",
         "retry": "Try again",
         "showing": "Showing",
+        "stop_and_close_for_everyone": "Stop and close for everyone",
+        "stop_failed": "Couldn’t stop {title}. It is still open.",
         "switcher_title": "Open activities",
         "tabs": "Activities in this pane",
         "video_count": "{count, plural, one {# person} other {# people}}",
@@ -5994,7 +5999,13 @@
         "stop_hearing": "Stop Mira hearing me",
         "switch_addressed": "Only when asked",
         "switch_proactive": "Let her join in"
-      }
+      },
+      "bandwidth_auto_description": "Adapts video to your network",
+      "bandwidth_saver_description": "Lower video quality to use less data",
+      "bandwidth_quality_description": "Sharper video when your network allows",
+      "thumbnail_mode_auto_description": "In large rooms and on weak networks",
+      "thumbnail_mode_on_description": "Always use low-resolution thumbnails",
+      "thumbnail_mode_off_description": "Always show cameras at full resolution"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

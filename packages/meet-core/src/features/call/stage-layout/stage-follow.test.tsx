@@ -489,18 +489,20 @@ it('keeps the host activity open if Close for everyone is rejected, and closes o
   closeActivityForEveryone.mockRejectedValueOnce(
     new Error('navigation_rate_limited')
   );
+  let accepted: boolean | undefined;
   await act(async () => {
-    nav.closeActivityForEveryone('document');
-    await Promise.resolve();
+    accepted = await nav.closeActivityForEveryone('document');
   });
   rerender(tree());
   expect(stage.openIds).toEqual(['document']);
+  // The close menu reads this to say the room declined.
+  expect(accepted).toBe(false);
 
   closeActivityForEveryone.mockResolvedValueOnce(undefined);
   await act(async () => {
-    nav.closeActivityForEveryone('document');
-    await Promise.resolve();
+    accepted = await nav.closeActivityForEveryone('document');
   });
   rerender(tree());
   expect(stage.openIds).toEqual([]);
+  expect(accepted).toBe(true);
 });

@@ -28,6 +28,13 @@ export function pollExportUrl(
   );
 }
 
+/** Reads the room's polls from the server; rejects when it cannot answer. */
+export function fetchPolls(meetingId: string, signal?: AbortSignal) {
+  return getInternalApiClient().json<PollsView>(pollsPath(meetingId), {
+    signal,
+  });
+}
+
 export type PollActionResult = {
   pollId?: string;
   fallback?: boolean;
@@ -325,10 +332,7 @@ export function useCallPolls(
     queryKey: pollsKey(meetingId, accountId),
     queryFn: async ({ signal }) => {
       const started = pollFenceSeq();
-      const read = await getInternalApiClient().json<PollsView>(
-        pollsPath(meetingId),
-        { signal }
-      );
+      const read = await fetchPolls(meetingId, signal);
       const fenced = fencePollRead(meetingId, started, read);
       // A patched read may hide more than the room does now; read again.
       if (fenced !== read)

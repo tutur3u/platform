@@ -272,12 +272,13 @@ export function useStageNavigation({
     ...navigation,
     /** Activities open on this person's stage, as Summon destinations. */
     openActivityIds: stage.openIds,
-    closeActivityForEveryone: (activityId: string) => {
+    /** Settles false when the room declined, so the caller can say so. */
+    closeActivityForEveryone: async (activityId: string) => {
       const view = viewOfActivity(activityId);
-      if (!view) return;
-      void navigation.closeForEveryone(view).then((accepted) => {
-        if (accepted) latest.current.close(activityId, { force: true });
-      });
+      if (!view) return false;
+      const accepted = await navigation.closeForEveryone(view);
+      if (accepted) latest.current.close(activityId, { force: true });
+      return accepted;
     },
   };
 }

@@ -41,36 +41,58 @@ export function openActivity(
 const placementStorageKey = (accountId: string, meetingId: string) =>
   `meet:activity-placement:v1:${accountId}:${meetingId}`;
 
+/**
+ * This tab's latest choice per meeting, including an explicit `null` for Ask
+ * every time. It wins over sessionStorage, which only restores the choice
+ * after a reload and may refuse writes (quota, privacy mode).
+ */
+const placementMemory = new Map<string, ActivityPlacementPreference>();
+const placementListeners = new Set<() => void>();
+
+/** Calls `listener` whenever any surface saves a placement choice. */
+export function subscribeActivityPlacementPreference(listener: () => void) {
+  placementListeners.add(listener);
+  return () => {
+    placementListeners.delete(listener);
+  };
+}
+
 /** Reads the user's remembered placement choice for this meeting session. */
 export function readActivityPlacementPreference(
   accountId: string,
   meetingId: string
 ): ActivityPlacementPreference {
   if (typeof window === 'undefined') return null;
+  const key = placementStorageKey(accountId, meetingId);
+  if (placementMemory.has(key)) return placementMemory.get(key) ?? null;
   try {
-    const raw = window.sessionStorage.getItem(
-      placementStorageKey(accountId, meetingId)
-    );
+    const raw = window.sessionStorage.getItem(key);
     return raw === 'only' || raw === 'alongside' ? raw : null;
   } catch {
     return null;
   }
 }
 
-/** Saves or clears (`null` = ask every time) the user's session placement choice. */
+/**
+ * Saves or clears (`null` = ask every time) the user's session placement
+ * choice, then tells every subscribed surface so the Activities overview and
+ * Settings always show the same value.
+ */
 export function writeActivityPlacementPreference(
   accountId: string,
   meetingId: string,
   preference: ActivityPlacementPreference
 ): void {
   if (typeof window === 'undefined') return;
+  const key = placementStorageKey(accountId, meetingId);
+  placementMemory.set(key, preference);
   try {
-    const key = placementStorageKey(accountId, meetingId);
     if (preference === null) window.sessionStorage.removeItem(key);
     else window.sessionStorage.setItem(key, preference);
   } catch {
-    // Keep the choice in memory when sessionStorage is unavailable.
+    // The in-memory copy above keeps the choice for this tab.
   }
+  for (const listener of placementListeners) listener();
 }
 
 export type ActivityOpenDecision =

@@ -295,6 +295,9 @@ Regression coverage: `room-admins.test.ts`, `room-admins-security.test.ts`,
 
 ## Class timer and attendance
 
+The room timer is listed as **Timer** ("Hẹn giờ") in the Activities picker,
+pane titles and settings (`class-timer.test.tsx`).
+
 Attendance stays off unless the server sets `MEET_CLASS_ATTENDANCE_ENABLED`
 to the exact string `true`. Production sets it to `false`. An absent value is
 off. While attendance is off, the room does not record join or leave
@@ -1953,8 +1956,10 @@ for each multiple-choice response. Anonymous exports omit individual voter
 rows.
 
 The Polls panel shows managers and attendees different views of the same poll.
-The composer picks the format with a segmented control (Single choice, Multiple
-choice, Short answer, Long answer; Open text, Rating and Word cloud under More)
+The composer picks the format from separate tiles with the design system's
+small corner and a gap between them (Single choice, Multiple choice, Short
+answer, Long answer, two columns when the panel is narrow; Open text, Rating
+and Word cloud under More)
 and shows the 18+ Mira notice once. Attendees get a radio list for single choice, or a checkbox list
 with a live "n of max" count that locks the remaining choices at the limit; a
 recorded response collapses to a submitted state until they change it.
@@ -2929,6 +2934,28 @@ media, or tool access.
   tab and Alt with Left or Right reorders it. F6 and Shift+F6 move focus
   between panes. Closing an activity removes its tab, and its pane when it was
   the last one.
+- **Closing for everyone.** A pane's close control asks **Close for me** or,
+  for hosts and co-hosts, **Close for everyone**. While Polls has an open poll
+  or Assessment an open attempt, it also offers **Stop and close for
+  everyone**: it closes the poll or closes answers, then closes the activity
+  for the room. Polls first lets a poll action already under way (such as a
+  launch) finish and takes no new one until the close settles; it closes
+  every poll the server reports running, and closes the activity only once
+  every close has answered and a second server read shows none running.
+  Assessment closes only once the room reports that same attempt closed,
+  within a few seconds. A poll reopened or an attempt started meanwhile, a
+  refused close, or no confirmation keeps the activity open, and a notice
+  says so. The stop keeps the activity it was chosen for while the pane
+  switches or remounts, takes no second choice until it settles, and closes
+  with the room as it is when it ends; a notice says so when the room
+  declines the close, for example during the close cooldown. A stop that
+  settles after the person has left the call closes nothing. With nobody
+  else in the call, the close control asks nothing, even during the
+  cooldown: it stops what runs and closes for everyone at once, or just
+  closes for a participant without host controls.
+  Covered by `pane-close-menu.test.tsx`, `activity-stop.test.tsx`,
+  `close-answers.test.ts`, `stage-follow.test.tsx`, `activity-placement-setting.test.tsx` and
+  `polls-tool-panel.test.tsx`.
 - **Video.** In Meet with `MEET_UX_V2` on, video sits in a scrolling strip to
   the right of open activities on desktop and landscape tablets. Narrow
   screens and portrait tablets use a scrolling rail below the activities.
@@ -3885,7 +3912,17 @@ components) and the ended-meeting settings dialog, which reuses the cost cards.
   plus the three browser voice-processing switches, each showing whether the
   browser applied it), **Camera**, **Speakers** (device plus notification
   sounds) and **Troubleshooting** (restart microphone, refresh the device list).
-  Bandwidth lives only on **Audio & video**; Devices no longer repeats it.
+  Bandwidth lives only on **Audio & video**.
+- **Settings selects** (Bandwidth, Thumbnail mode, devices, default activity
+  and Mira's language) show the chosen option's short name on one
+  left-aligned line, truncated when narrow. Their menus list each option's
+  name over a muted description, so a value such as "Automatic" stays short in
+  the field while the menu explains it.
+- **Activities** opens with **When opening another activity** (Ask every time,
+  Only this, Alongside) for every participant, then the host's room activity
+  settings. It is the same per-session choice as the bar above the Activities
+  overview: changing either updates the other and the open prompt
+  (`activity-placement-setting.test.tsx`).
 - **Connection & costs** opens with a status card: a single verdict from
   signaling, both media peers and the round trip (good below 150 ms, fair below
   300 ms, slow from 300 ms, lost when signaling or a peer fails), tiles for the

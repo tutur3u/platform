@@ -22,16 +22,7 @@ import {
   type SettingsNavGroup,
 } from '@tuturuuu/ui/custom/settings-dialog-shell';
 import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
-import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
-import { Label } from '@tuturuuu/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
-import { useEffect, useId, useState } from 'react';
+import { useEffect } from 'react';
 import { MEETING_APP } from '../../../runtime';
 import {
   AssistantLanguageSetting,
@@ -49,8 +40,11 @@ import type { MediaDiagnostics } from '../lib/media-diagnostics';
 import type { MeetRoomController } from '../lib/room-controller';
 import { RoomAiSettings } from '../../meeting-ai-settings/room-ai-settings';
 import { AiCosts } from './ai-costs';
+import { BandwidthSetting } from './bandwidth-setting';
 import { CallAppearanceSettings } from './call-appearance-settings';
 import { CallActivitySettings } from './call-activity-settings';
+import { ActivityPlacementSetting } from './activity-placement-setting';
+import type { ActivityPlacementControl } from '../stage-layout/use-activity-placement-preference';
 import { useCallSettingsDialog } from './call-settings-link';
 import type { RoomToolsMode } from './call-room-tools';
 import { ChatSettings } from './chat-settings';
@@ -82,7 +76,10 @@ export function CallSettings({
   onOutput,
   playbackTrial,
   activities,
+  placementPreference,
 }: {
+  /** This person's "When opening another activity" choice for the session. */
+  placementPreference?: ActivityPlacementControl;
   /** Present for people who decide who may open room activities. */
   activities?: {
     mode?: RoomToolsMode;
@@ -119,8 +116,6 @@ export function CallSettings({
   // A call shell shares this state, so it outlives the dialog: close it with
   // the call, or settings left open would reopen on the next join.
   useEffect(() => () => setOpen(false), [setOpen]);
-  const [bandwidth, setBandwidth] = useState(room.getBandwidthMode);
-  const bandwidthId = useId();
   const managesMedia = room.state.canManageParticipants ?? canManage;
   const isHost = room.state.role === 'host';
   const eventExpiry = room.state.settings?.eventModeExpiresAt;
@@ -207,14 +202,17 @@ export function CallSettings({
               },
             ]
           : []),
-        ...(activities
+        ...(activities || placementPreference
           ? [
               {
                 name: 'activities',
                 label: t('activities.settings'),
                 description: pageT('activities'),
                 icon: LayoutGrid,
-                keywords: [t('room_tools.visibility')],
+                keywords: [
+                  t('room_tools.visibility'),
+                  t('activity_placement.pref_label'),
+                ],
               },
             ]
           : []),
@@ -297,32 +295,7 @@ export function CallSettings({
         )}
         {activeTab === 'media' && (
           <SettingsSection title={labels('settings_large_room')}>
-            <SettingItemTab
-              title={<Label htmlFor={bandwidthId}>{t('bandwidth')}</Label>}
-              description={labels('settings_large_room_hint')}
-              controlWidth="sm"
-            >
-              <Select
-                value={bandwidth}
-                onValueChange={(mode) => {
-                  if (mode !== 'auto' && mode !== 'saver' && mode !== 'quality')
-                    return;
-                  setBandwidth(mode);
-                  room.setBandwidthMode(mode);
-                }}
-              >
-                <SelectTrigger id={bandwidthId}>
-                  <SelectValue placeholder={t('bandwidth_auto')} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">{t('bandwidth_auto')}</SelectItem>
-                  <SelectItem value="saver">{t('bandwidth_saver')}</SelectItem>
-                  <SelectItem value="quality">
-                    {t('bandwidth_quality')}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingItemTab>
+            <BandwidthSetting room={room} />
             <ThumbnailModeSetting policy={room.mediaPolicy} />
           </SettingsSection>
         )}
@@ -341,15 +314,25 @@ export function CallSettings({
             <ClassroomSettings room={room} />
           </MeetSettingsStack>
         )}
-        {activeTab === 'activities' && activities && (
-          <CallActivitySettings
-            mode={activities.mode}
-            onMode={activities.onMode}
-            navigationAutoAccept={activities.navigationAutoAccept}
-            onNavigationAutoAccept={activities.onNavigationAutoAccept}
-            defaultActivity={activities.defaultActivity}
-            onDefaultActivity={activities.onDefaultActivity}
-          />
+        {activeTab === 'activities' && (activities || placementPreference) && (
+          <MeetSettingsStack>
+            {placementPreference && (
+              <ActivityPlacementSetting
+                control={placementPreference}
+                variant="card"
+              />
+            )}
+            {activities && (
+              <CallActivitySettings
+                mode={activities.mode}
+                onMode={activities.onMode}
+                navigationAutoAccept={activities.navigationAutoAccept}
+                onNavigationAutoAccept={activities.onNavigationAutoAccept}
+                defaultActivity={activities.defaultActivity}
+                onDefaultActivity={activities.onDefaultActivity}
+              />
+            )}
+          </MeetSettingsStack>
         )}
         {activeTab === 'connection' && (
           <MeetSettingsStack className="gap-6">

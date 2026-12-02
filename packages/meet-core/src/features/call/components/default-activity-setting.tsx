@@ -1,18 +1,12 @@
 'use client';
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { toolActivityId } from '../stage-layout/activity-ids';
 import { mergedKindOf } from '../stage-layout/merged-activities';
 import { MeetSettingsCard, MeetSettingsHeading } from './meet-settings-card';
+import { MeetSettingSelect } from './meet-setting-select';
 
 const NONE = 'none';
 
@@ -60,28 +54,16 @@ export function DefaultActivitySetting({
         title={t('default_activity')}
         description={t('default_activity_hint')}
       />
-      <Select
+      <MeetSettingSelect
+        ariaLabelledBy={id}
         value={current}
+        placeholder={t('default_activity_none')}
+        options={[
+          { value: NONE, label: t('default_activity_none') },
+          ...options,
+        ]}
         onValueChange={(next) => onChange(next === NONE ? null : next)}
-      >
-        <SelectTrigger aria-labelledby={id} className="min-h-11 w-full">
-          <SelectValue placeholder={t('default_activity_none')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE} className="min-h-11">
-            {t('default_activity_none')}
-          </SelectItem>
-          {options.map((option) => (
-            <SelectItem
-              key={option.value}
-              value={option.value}
-              className="min-h-11"
-            >
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
     </MeetSettingsCard>
   );
 }

@@ -14,17 +14,15 @@ import {
   useId,
 } from 'react';
 import { viewOfActivity } from '../stage-layout/activity-ids';
-import type { ActivityPlacementPreference } from '../stage-layout/activity-open';
+import type { ActivityPlacementControl } from '../stage-layout/use-activity-placement-preference';
 import { activityTone } from '../stage-layout/activity-tones';
+import { ActivityPlacementSetting } from './activity-placement-setting';
 import {
   ActivityLaunchControl,
   type ActivityNavigation,
 } from './activity-launch-control';
 
-export interface ActivityPlacementControl {
-  value: ActivityPlacementPreference;
-  onChange: (next: ActivityPlacementPreference) => void;
-}
+export type { ActivityPlacementControl };
 
 /** How the Activities picker presents its room navigation actions. */
 export const ActivitiesNavigationContext = createContext<{
@@ -214,43 +212,6 @@ function ActivitySection({
   );
 }
 
-function PlacementPreferenceBar({
-  control,
-}: {
-  control: ActivityPlacementControl;
-}) {
-  const t = useTranslations('meet.call.activity_placement');
-  const options: { value: ActivityPlacementPreference; label: string }[] = [
-    { value: null, label: t('pref_ask') },
-    { value: 'only', label: t('pref_only') },
-    { value: 'alongside', label: t('pref_alongside') },
-  ];
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/50 px-3.5 py-2.5">
-      <span className="text-muted-foreground text-xs">{t('pref_label')}</span>
-      <div role="group" aria-label={t('pref_label')} className="flex gap-1">
-        {options.map((option) => {
-          const selected = control.value === option.value;
-          return (
-            <Button
-              key={option.value ?? 'ask'}
-              type="button"
-              size="sm"
-              variant={selected ? 'secondary' : 'ghost'}
-              aria-pressed={selected}
-              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-              className="h-7 rounded-full px-2.5 text-xs"
-              onClick={() => control.onChange(option.value)}
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 /** The overview: what is open now, then everything that can be started. */
 export function AllActivitiesPage({
   tiles,
@@ -274,7 +235,7 @@ export function AllActivitiesPage({
   return (
     <div className="space-y-8">
       {placementPreference && (
-        <PlacementPreferenceBar control={placementPreference} />
+        <ActivityPlacementSetting control={placementPreference} variant="bar" />
       )}
       {onFeedback && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">

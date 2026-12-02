@@ -3,13 +3,11 @@
 import { useCallback, useRef, useState } from 'react';
 import {
   type ActivityOpenPlacement,
-  type ActivityPlacementPreference,
   openActivity,
-  readActivityPlacementPreference,
   resolveActivityOpenAction,
   type StageOpenTarget,
-  writeActivityPlacementPreference,
 } from './activity-open';
+import { useActivityPlacementPreference } from './use-activity-placement-preference';
 
 export interface PendingActivityOpen {
   id: string;
@@ -50,45 +48,25 @@ export function useActivityOpenPrompt({
   /** Called to broadcast a host-launched activity's layout choice to the room. */
   onHostLaunch?: (activityId: string, placement: ActivityOpenPlacement) => void;
 }) {
-  const scopeKey = `${accountId}:${meetingId}`;
-  const [stored, setStored] = useState<{
-    key: string;
-    preference: ActivityPlacementPreference;
-  }>(() => ({
-    key: scopeKey,
-    preference: readActivityPlacementPreference(accountId, meetingId),
-  }));
-  if (stored.key !== scopeKey) {
-    setStored({
-      key: scopeKey,
-      preference: readActivityPlacementPreference(accountId, meetingId),
-    });
-  }
+  const remembered = useActivityPlacementPreference(accountId, meetingId);
+  const setPreference = remembered.onChange;
 
   const [pending, setPending] = useState<PendingActivityOpen | null>(null);
 
   const latestRef = useRef({
     stage,
     openIds,
-    preference: stored.preference,
+    preference: remembered.value,
     canBroadcast,
     onHostLaunch,
   });
   latestRef.current = {
     stage,
     openIds,
-    preference: stored.preference,
+    preference: remembered.value,
     canBroadcast,
     onHostLaunch,
   };
-
-  const setPreference = useCallback(
-    (next: ActivityPlacementPreference) => {
-      writeActivityPlacementPreference(accountId, meetingId, next);
-      setStored({ key: scopeKey, preference: next });
-    },
-    [accountId, meetingId, scopeKey]
-  );
 
   const applyOpen = useCallback(
     (
@@ -164,7 +142,7 @@ export function useActivityOpenPrompt({
   const cancelPrompt = useCallback(() => setPending(null), []);
 
   return {
-    preference: stored.preference,
+    preference: remembered.value,
     setPreference,
     pending,
     canBroadcast,

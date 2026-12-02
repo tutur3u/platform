@@ -152,7 +152,7 @@ describe('layoutStageOverlay', () => {
 describe('stage timer', () => {
   it('shows the room timer to everyone, over an open activity', () => {
     show(withTimer(300_000));
-    const region = screen.getByRole('region', { name: 'Class timer' });
+    const region = screen.getByRole('region', { name: 'Timer' });
     expect(within(region).getByText('05:00')).toBeTruthy();
     expect(
       region.querySelector('[data-urgency]')?.getAttribute('data-urgency')

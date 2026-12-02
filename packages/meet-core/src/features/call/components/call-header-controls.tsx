@@ -7,6 +7,7 @@ import { TranscriptControls } from '../../meeting-ai/transcript-controls';
 import type { CallState } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import type { PlaybackTrial } from '../same-room-audio/use-playback-trial';
+import { useActivityPlacementPreference } from '../stage-layout/use-activity-placement-preference';
 import { roomActivitySettings } from './call-activity-settings';
 import { CallClock } from './call-clock';
 import { CallHeaderActions } from './call-header-actions';
@@ -70,6 +71,10 @@ export function CallHeaderControls({
   telemetry: ComponentProps<typeof CallSettings>['telemetry'];
   wsId: string;
 }) {
+  const placementPreference = useActivityPlacementPreference(
+    accountId,
+    meetingId
+  );
   return (
     <CallHeaderActions
       notice={
@@ -136,6 +141,7 @@ export function CallHeaderControls({
           activities={
             roomTools.canConfigure ? roomActivitySettings(room) : undefined
           }
+          placementPreference={placementPreference}
         />
       }
       clock={<CallClock meetingId={meetingId} state={state} />}

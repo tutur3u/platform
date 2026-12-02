@@ -4426,7 +4426,7 @@
       "audio_use_microphone": "Dùng mic của tôi",
       "back_to_meet": "Quay lại Parley",
       "bandwidth": "Băng thông",
-      "bandwidth_auto": "Cân bằng · tự động",
+      "bandwidth_auto": "Cân bằng",
       "bandwidth_hint": "Video thích ứng với mạng. Giọng nói được ưu tiên và tạm dừng gửi khi bạn ở một mình.",
       "bandwidth_quality": "Chất lượng cao hơn",
       "bandwidth_saver": "Tiết kiệm dữ liệu",
@@ -4485,7 +4485,7 @@
       "media_limited_devices": "Thiết bị bị giới hạn",
       "media_limited_counts": "CPU {cpu} · chỉ âm thanh {audioOnly} · ẩn tab {hidden} · ảnh thu nhỏ {thumbnails}",
       "thumbnail_mode_hint": "Camera ngoài khung chính dùng độ phân giải thấp. Âm thanh và chia sẻ màn hình vẫn sắc nét.",
-      "thumbnail_mode_auto": "Tự động · phòng đông và mạng yếu",
+      "thumbnail_mode_auto": "Tự động",
       "thumbnail_mode_on": "Bật",
       "thumbnail_mode_off": "Tắt",
       "call_ended_title": "Cuộc họp này đã kết thúc",
@@ -4505,7 +4505,7 @@
       "chat_sources": "Nguồn ({count})",
       "chat_usage_hint": "Mira dùng hạn mức AI của bạn. Tệp dùng dung lượng Drive của người tạo phòng.",
       "citation_unavailable": "Trích dẫn cũ này không có liên kết nguồn đã lưu. Xem các nguồn hiện có bên dưới.",
-      "class_timer": "Hẹn giờ lớp học",
+      "class_timer": "Hẹn giờ",
       "class_timer_add_minute": "Thêm 1 phút",
       "class_timer_command_failed": "Không cập nhật được hẹn giờ. Hãy thử lại.",
       "class_timer_dismiss": "Đóng thông báo hết giờ",
@@ -5302,7 +5302,7 @@
         },
         "hint": "Mở cho bạn; Triệu tập để đưa người khác đến",
         "merged": {
-          "timer": "Hẹn giờ lớp học",
+          "timer": "Hẹn giờ",
           "timer_description": "Đếm ngược cho riêng bạn hoặc cả phòng",
           "whiteboard": "Bảng trắng",
           "whiteboard_description": "Cùng vẽ trên Bảng trắng Tuturuuu"
@@ -5712,6 +5712,9 @@
       "class_timer_stopped": "Đã dừng hẹn giờ",
       "stage_layout": {
         "close": "Đóng {title}",
+        "close_failed": "Không thể đóng {title} cho mọi người. Hãy thử lại sau giây lát.",
+        "close_for_everyone": "Đóng cho mọi người",
+        "close_for_me": "Đóng cho tôi",
         "error": "Không tải được {title}",
         "exit_fullscreen": "Thoát toàn màn hình {title}",
         "fullscreen": "Toàn màn hình {title}",
@@ -5731,6 +5734,8 @@
         "restore": "Thu nhỏ {title}",
         "retry": "Thử lại",
         "showing": "Đang xem",
+        "stop_and_close_for_everyone": "Dừng và đóng cho mọi người",
+        "stop_failed": "Không thể dừng {title}. Hoạt động vẫn đang mở.",
         "switcher_title": "Hoạt động đang mở",
         "tabs": "Hoạt động trong khung này",
         "video_count": "{count} người",
@@ -5994,7 +5999,13 @@
         "stop_hearing": "Tạm dừng Mira nghe tôi",
         "switch_addressed": "Chỉ khi được hỏi",
         "switch_proactive": "Cho Mira chủ động"
-      }
+      },
+      "bandwidth_auto_description": "Video tự điều chỉnh theo mạng của bạn",
+      "bandwidth_saver_description": "Giảm chất lượng video để tiết kiệm dữ liệu",
+      "bandwidth_quality_description": "Video sắc nét hơn khi mạng cho phép",
+      "thumbnail_mode_auto_description": "Khi phòng đông và khi mạng yếu",
+      "thumbnail_mode_on_description": "Luôn dùng hình thu nhỏ độ phân giải thấp",
+      "thumbnail_mode_off_description": "Luôn hiện camera ở độ phân giải đầy đủ"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

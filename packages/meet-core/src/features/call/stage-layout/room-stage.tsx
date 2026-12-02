@@ -22,6 +22,7 @@ import {
 } from './activity-ids';
 import type { ActivityPresencePerson } from './activity-presence';
 import { ActivityInstanceSwitcher } from './activity-instance-switcher';
+import { ActivityStopProvider, ActivityStopScope } from './activity-stop';
 import { mergedKindOf } from './merged-activities';
 import { type StageActivity, StageLayoutView } from './stage-layout-view';
 import type { ActivityPresentation } from './use-activity-presentation';
@@ -49,7 +50,7 @@ export function RoomStage({
   stage: ReactNode;
   peopleCount: number;
   presentation?: ActivityPresentation;
-  onCloseForEveryone?: (activityId: string) => void;
+  onCloseForEveryone?: (activityId: string) => void | Promise<boolean>;
   presenceByActivity?: Record<string, readonly ActivityPresencePerson[]>;
   /** Enables persisted activity instance switching in pane headers. */
   instanceContext?: {
@@ -108,7 +109,11 @@ export function RoomStage({
           id,
           title: all.has(tool.label) ? all(tool.label) : tool.label,
           icon: tool.icon,
-          content: renderTool(id),
+          content: (
+            <ActivityStopScope activityId={id}>
+              {renderTool(id)}
+            </ActivityStopScope>
+          ),
         },
       ];
     }
@@ -138,30 +143,32 @@ export function RoomStage({
     : named;
   return (
     <RoomTimerProvider value={roomTimer}>
-      <StageLayoutView
-        controller={controller}
-        activities={activities}
-        stage={stage}
-        peopleCount={peopleCount}
-        presentation={presentation}
-        onCloseForEveryone={onCloseForEveryone}
-        presenceByActivity={presenceByActivity}
-        renderPaneHeaderExtra={
-          instanceContext
-            ? (activity) => (
-                <ActivityInstanceSwitcher
-                  key={activity.id}
-                  meetingId={instanceContext.meetingId}
-                  accountId={instanceContext.accountId}
-                  activityId={activity.id}
-                  activityLabel={activity.title}
-                  canManage={instanceContext.canManage}
-                  enabled={instanceContext.enabled}
-                />
-              )
-            : undefined
-        }
-      />
+      <ActivityStopProvider onCloseForEveryone={onCloseForEveryone}>
+        <StageLayoutView
+          controller={controller}
+          activities={activities}
+          stage={stage}
+          peopleCount={peopleCount}
+          presentation={presentation}
+          onCloseForEveryone={onCloseForEveryone}
+          presenceByActivity={presenceByActivity}
+          renderPaneHeaderExtra={
+            instanceContext
+              ? (activity) => (
+                  <ActivityInstanceSwitcher
+                    key={activity.id}
+                    meetingId={instanceContext.meetingId}
+                    accountId={instanceContext.accountId}
+                    activityId={activity.id}
+                    activityLabel={activity.title}
+                    canManage={instanceContext.canManage}
+                    enabled={instanceContext.enabled}
+                  />
+                )
+              : undefined
+          }
+        />
+      </ActivityStopProvider>
     </RoomTimerProvider>
   );
 }

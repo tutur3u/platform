@@ -18,6 +18,7 @@ import {
   ActivityPresenceRow,
 } from './activity-presence';
 import { PaneWindowActions } from './activity-shell';
+import { useActivityStopControl } from './activity-stop';
 import { activityTone } from './activity-tones';
 import type { PaneNode } from './layout-model';
 
@@ -63,7 +64,10 @@ export function PaneChrome({
   onSwitcher,
   headerExtra,
   presence = [],
+  solo = false,
 }: {
+  /** Nobody else is in the room, so closing needs no choice. */
+  solo?: boolean;
   pane: PaneNode;
   meta: (id: string) => ActivityMeta;
   /** What an activity has open, shown as its title; see `usePaneHeaderTitle`. */
@@ -91,7 +95,7 @@ export function PaneChrome({
   onSwap: (first: string, second: string) => void;
   onToggleMaximize: (paneId: string) => void;
   onClose: (activityId: string) => void;
-  onCloseForEveryone?: (activityId: string) => void;
+  onCloseForEveryone?: (activityId: string) => void | Promise<boolean>;
   onMinimize?: () => void;
   /** Phone only: opens the sheet that switches between open activities. */
   onSwitcher?: () => void;
@@ -102,6 +106,7 @@ export function PaneChrome({
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const active = meta(pane.active);
+  const stopControl = useActivityStopControl(pane.active, active.title);
   const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
   const slotRef = useCallback(
     (element: HTMLElement | null) => onSlot(pane.id, element),
@@ -275,6 +280,15 @@ export function PaneChrome({
               : undefined
           }
           onMinimize={onMinimize}
+          solo={solo}
+          onStopAndClose={
+            !onCloseForEveryone || !viewOfActivity(pane.active)
+              ? undefined
+              : solo
+                ? stopControl.closeAlone
+                : stopControl.stopAndClose
+          }
+          stopping={stopControl.stopping}
         />
       </header>
     </section>

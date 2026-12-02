@@ -338,8 +338,10 @@ export function useRoomNavigation({
       );
     },
     closeForEveryone: async (destination: MeetRoomView): Promise<boolean> => {
-      if (!canManage || paused) return false;
+      if (!canManage) return false;
+      // Alone, there is nobody to tell, so the broadcast cooldown does not apply.
       if (!otherIds.length) return true;
+      if (paused) return false;
       try {
         await room.closeActivityForEveryone(destination);
         pace();

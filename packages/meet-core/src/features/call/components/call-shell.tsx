@@ -488,7 +488,7 @@ function CallShellContent({
             presentation={presentation}
             presenceByActivity={presenceByActivity}
             onCloseForEveryone={
-              canManage ? nav.closeActivityForEveryone : undefined
+              nav.canManage ? nav.closeActivityForEveryone : undefined
             }
             instanceContext={{
               meetingId,

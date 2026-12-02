@@ -11,6 +11,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
+import parleyMessages from '../../../../../../apps/parley/messages/en.json';
+import parleyViMessages from '../../../../../../apps/parley/messages/vi.json';
 import {
   type CallState,
   INITIAL_CALL_STATE,
@@ -66,11 +68,19 @@ function renderControls(state: CallState) {
   );
 }
 
-it('names the room timer Class timer in both languages', () => {
-  expect(messages.meet.call.class_timer).toBe('Class timer');
-  expect(viMessages.meet.call.class_timer).toBe('Hẹn giờ lớp học');
-  expect(messages.meet.call.activities.merged.timer).toBe('Class timer');
-  expect(viMessages.meet.call.activities.merged.timer).toBe('Hẹn giờ lớp học');
+it('names the room timer Timer in every Meet bundle and language', () => {
+  for (const [bundle, name] of [
+    [messages, 'Timer'],
+    [viMessages, 'Hẹn giờ'],
+    [parleyMessages, 'Timer'],
+    [parleyViMessages, 'Hẹn giờ'],
+  ] as const) {
+    expect(bundle.meet.call.class_timer).toBe(name);
+    expect(bundle.meet.call.activities.merged.timer).toBe(name);
+    const text = JSON.stringify(bundle.meet);
+    expect(text).not.toMatch(/Class timer/i);
+    expect(text).not.toContain('Hẹn giờ lớp học');
+  }
 });
 
 it('sets a preset locally and starts that duration only from the Start button', async () => {
@@ -85,7 +95,7 @@ it('sets a preset locally and starts that duration only from the Start button', 
   expect(minutes.form).toBeNull();
   await act(async () => {});
   expect(command).not.toHaveBeenCalled();
-  expect(screen.queryByTitle(/Class timer ·/)).toBeNull();
+  expect(screen.queryByTitle(/Timer ·/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   await act(async () => {
     await Promise.resolve();
@@ -98,7 +108,7 @@ it('lets the host start, pause and stop the room timer', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
   renderControls(running('host'));
-  expect(screen.getByTitle('Class timer · 05:00 left')).toBeTruthy();
+  expect(screen.getByTitle('Timer · 05:00 left')).toBeTruthy();
   // The page chip is not a live region; the header announces state.
   expect(screen.queryByRole('status')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '1 min' }));
@@ -167,5 +177,5 @@ it('keeps the arrival skew when the chip mounts late', () => {
       />
     </NextIntlClientProvider>
   );
-  expect(screen.getByTitle('Class timer · 03:00 left')).toBeTruthy();
+  expect(screen.getByTitle('Timer · 03:00 left')).toBeTruthy();
 });

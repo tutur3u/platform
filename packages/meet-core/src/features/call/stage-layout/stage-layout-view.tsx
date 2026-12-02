@@ -88,8 +88,8 @@ export function StageLayoutView({
   stage: ReactNode;
   peopleCount: number;
   presentation?: ActivityPresentation;
-  /** Host/owner only: closes an activity for everyone in the room. */
-  onCloseForEveryone?: (activityId: string) => void;
+  /** Hosts and co-hosts only: closes an activity for everyone in the room. */
+  onCloseForEveryone?: (activityId: string) => void | Promise<boolean>;
   /** Live participants currently in or following each activity id. */
   presenceByActivity?: Record<string, readonly ActivityPresencePerson[]>;
   /** Optional header control per active pane (e.g. activity instance switcher). */
@@ -331,6 +331,7 @@ export function StageLayoutView({
               onCloseForEveryone={onCloseForEveryone}
               headerExtra={renderPaneHeaderExtra?.(meta(pane.active))}
               presence={presenceByActivity?.[pane.active]}
+              solo={peopleCount <= 1}
               onMinimize={
                 pane.id === (maximizedId ?? focusedPaneId)
                   ? presentation?.minimize

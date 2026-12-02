@@ -42,7 +42,7 @@ const isPollType = (value: string): value is PollType =>
   [...PRIMARY, ...MORE].some(([type]) => type === value);
 
 /**
- * The poll format as a segmented control: single choice, multiple choice,
+ * The poll format as a set of tiles: single choice, multiple choice,
  * short answer and long answer, with open text, rating and word cloud under
  * More. Short and long answers get Mira's room-wide analysis.
  */
@@ -62,9 +62,9 @@ export function PollFormatPicker({
     <div className="flex items-stretch gap-2">
       <ToggleGroup
         type="single"
-        variant="outline"
+        layout="tiles"
         aria-labelledby={labelledBy}
-        className="min-w-0 flex-1 items-stretch"
+        className="min-w-0 flex-1 grid-cols-2 @xs:grid-cols-4"
         value={more ? '' : value}
         onValueChange={(next) => isPollType(next) && onChange(next)}
       >
@@ -72,8 +72,8 @@ export function PollFormatPicker({
           <ToggleGroupItem
             key={type}
             value={type}
-            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-            className="h-auto min-h-11 min-w-0 flex-1 flex-col gap-1 whitespace-normal px-1.5 py-2 text-center text-xs leading-tight"
+            // oxlint-disable-next-line shadcn/no-restyle -- tiles stack the icon over a wrapping label
+            className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1.5 py-2 text-center text-xs leading-tight"
           >
             <Icon aria-hidden className="size-4" />
             {t(type)}
@@ -88,8 +88,9 @@ export function PollFormatPicker({
             aria-label={more ? undefined : t('format_more')}
             title={t('format_more')}
             className={cn(
-              // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-              'h-auto min-h-11 shrink-0 gap-1 px-2.5 text-xs',
+              // The menu trigger replaces the button slot, so the tile corner is set here.
+              // oxlint-disable-next-line shadcn/no-restyle -- matches the format tiles beside it
+              'h-auto min-h-11 shrink-0 gap-1 rounded-md px-2.5 text-xs',
               // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
               more && 'bg-accent text-accent-foreground'
             )}

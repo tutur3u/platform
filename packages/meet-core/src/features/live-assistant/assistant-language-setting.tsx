@@ -7,19 +7,13 @@ import {
   meetAssistantLanguageSchema,
   resolveMeetAssistantLanguage,
 } from '@tuturuuu/realtime/meet';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import {
   MeetSettingsCard,
   MeetSettingsHeading,
 } from '../call/components/meet-settings-card';
+import { MeetSettingSelect } from '../call/components/meet-setting-select';
 import type { MeetRoomController } from '../call/lib/room-controller';
 
 /** Localized language label, falling back to the catalog's English name. */
@@ -83,7 +77,7 @@ export function AssistantLanguageSetting({
   const options = useMemo(
     () =>
       MEET_ASSISTANT_LANGUAGES.map(({ code }) => ({
-        code,
+        value: code,
         label: assistantLanguageLabel(code, locale),
       })),
     [locale]
@@ -98,26 +92,19 @@ export function AssistantLanguageSetting({
           canManage ? 'language_applies_next' : 'language_readonly'
         )}`}
       />
-      <Select
+      <MeetSettingSelect
+        ariaLabel={t('language')}
+        className="sm:w-72"
         value={value}
         disabled={!canManage}
+        placeholder={t('language')}
+        options={options}
         onValueChange={(next) => {
           const parsed = meetAssistantLanguageSchema.safeParse(next);
           if (parsed.success)
             void room.updateSettings({ assistantLanguage: parsed.data });
         }}
-      >
-        <SelectTrigger aria-label={t('language')} className="w-full sm:w-72">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(({ code, label }) => (
-            <SelectItem key={code} value={code}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
     </MeetSettingsCard>
   );
 }

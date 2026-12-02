@@ -13,8 +13,14 @@ import {
 } from '@testing-library/react';
 import type { PollsView } from '@tuturuuu/realtime/meet/room-polls';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../../apps/meet/messages/en.json';
+import {
+  ActivityStopProvider,
+  ActivityStopScope,
+  useActivityStopControl,
+} from '../../stage-layout/activity-stop';
+import { PaneCloseMenu } from '../../stage-layout/pane-close-menu';
 import { MeetToolProvider } from '../context';
 import { PollsToolPanel } from './polls-tool-panel';
 
@@ -26,18 +32,36 @@ globalThis.ResizeObserver ??= class {
 };
 
 const send = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: Object.assign(vi.fn(), {
+    error: toastError,
+    success: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+  }),
+}));
 const view = vi.hoisted(() => ({ current: null as PollsView | null }));
+const fetchView = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/polls-client', () => ({
   sendPollAction: send,
+  fetchPolls: fetchView,
+  pollFenceSeq: () => 0,
+  fencePollRead: (_meeting: string, _started: number, read: unknown) => read,
   pollsKey: () => ['polls'],
   notifyPollMutation: () => {},
   pollExportUrl: (_meeting: string, _poll: string, format: string) =>
     `/polls?format=${format}`,
+  // With no view the list fails to load, as when the server is unreachable.
   useCallPolls: () =>
     useQuery({
       queryKey: ['polls'],
-      queryFn: () => view.current as PollsView,
-      initialData: view.current as PollsView,
+      queryFn: async () => {
+        if (!view.current) throw new Error('offline');
+        return view.current;
+      },
+      initialData: view.current ?? undefined,
+      retry: false,
     }),
 }));
 
@@ -84,6 +108,12 @@ function renderPanel(data: PollsView) {
 afterEach(() => {
   cleanup();
   send.mockReset();
+  toastError.mockReset();
+});
+
+beforeEach(() => {
+  fetchView.mockReset();
+  fetchView.mockImplementation(async () => view.current);
 });
 
 it('lets a host start a poll in one step', async () => {
@@ -252,4 +282,389 @@ it('edits a saved draft’s format and reopens a separate closed poll', async ()
       pollId: 'closed',
     })
   );
+});
+
+function StagePaneClose({ solo = false }: { solo?: boolean }) {
+  const control = useActivityStopControl('tool:polls', 'Polls');
+  return (
+    <PaneCloseMenu
+      title="Polls"
+      solo={solo}
+      onClose={() => {}}
+      onCloseForEveryone={() => {}}
+      onStopAndClose={solo ? control.closeAlone : control.stopAndClose}
+      stopping={control.stopping}
+    />
+  );
+}
+
+function renderStage(
+  onCloseForEveryone: () => Promise<boolean>,
+  { solo = false }: { solo?: boolean } = {}
+) {
+  const client = new QueryClient();
+  const stage = (panel: boolean) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <QueryClientProvider client={client}>
+        <ActivityStopProvider onCloseForEveryone={onCloseForEveryone}>
+          <StagePaneClose solo={solo} />
+          <ActivityStopScope activityId="tool:polls">
+            <MeetToolProvider
+              value={{
+                meetingId: 'meeting',
+                accountId: 'person',
+                requiresAccount: false,
+                canManage: true,
+                enabled: true,
+                close: () => {},
+              }}
+            >
+              {panel && <PollsToolPanel />}
+            </MeetToolProvider>
+          </ActivityStopScope>
+        </ActivityStopProvider>
+      </QueryClientProvider>
+    </NextIntlClientProvider>
+  );
+  const { rerender } = render(stage(true));
+  return { client, showPanel: (panel: boolean) => rerender(stage(panel)) };
+}
+
+async function stopAndClose() {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Close Polls' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Stop and close for everyone' })
+  );
+}
+
+const closedPoll = { ...activePoll, status: 'closed' as const };
+
+/** Waits until a launch is under way: the poll's controls rest meanwhile. */
+const launching = () =>
+  waitFor(() =>
+    expect(
+      screen
+        .getByRole('button', { name: en.meet.call.polls.launch })
+        .hasAttribute('disabled')
+    ).toBe(true)
+  );
+
+/** A draft whose launch answers only when `launched` is called. */
+function slowLaunch() {
+  view.current = {
+    canManage: true,
+    polls: [{ ...activePoll, status: 'draft' }],
+  } as PollsView;
+  const control = { launched: () => {} };
+  send.mockImplementation(
+    async (_meeting: string, action: { action: string }) => {
+      if (action.action === 'launch') {
+        await new Promise<void>((resolve) => {
+          control.launched = resolve;
+        });
+        view.current = { canManage: true, polls: [activePoll] } as PollsView;
+        return {};
+      }
+      view.current = { canManage: true, polls: [closedPoll] } as PollsView;
+      return {};
+    }
+  );
+  return control;
+}
+
+it('ends the running poll when the host stops and closes Polls for everyone', async () => {
+  view.current = { canManage: true, polls: [activePoll] } as PollsView;
+  send.mockImplementation(async () => {
+    view.current = { canManage: true, polls: [closedPoll] } as PollsView;
+    return {};
+  });
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone);
+  await stopAndClose();
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledWith('meeting', {
+    action: 'close',
+    pollId: 'poll-1',
+  });
+});
+
+it('keeps Polls open when a poll is running again after the stop', async () => {
+  // A co-host reopened the poll before the fresh read came back.
+  view.current = { canManage: true, polls: [activePoll] } as PollsView;
+  send.mockResolvedValue({});
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone);
+  await stopAndClose();
+  await waitFor(() => expect(toastError).toHaveBeenCalled());
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+});
+
+it('keeps Polls open until every close has answered, and when one is refused', async () => {
+  const second = { ...activePoll, id: 'poll-2' };
+  view.current = { canManage: true, polls: [activePoll, second] } as PollsView;
+  let refuse = (_error: Error) => {};
+  send.mockImplementation(
+    async (_meeting: string, action: { pollId: string }) => {
+      if (action.pollId === 'poll-1') throw new Error('refused');
+      await new Promise<void>((_resolve, reject) => {
+        refuse = reject;
+      });
+    }
+  );
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone);
+  await stopAndClose();
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  // The first refusal does not end the stop while the other close is out.
+  expect(
+    screen.getByRole('button', { name: 'Close Polls' }).hasAttribute('disabled')
+  ).toBe(true);
+  refuse(new Error('offline'));
+  await waitFor(() => expect(toastError).toHaveBeenCalled());
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+});
+
+it('keeps Polls open when the server cannot confirm the polls ended', async () => {
+  // Realtime already shows the poll closed, but the confirming read fails.
+  view.current = { canManage: true, polls: [activePoll] } as PollsView;
+  send.mockImplementation(async () => {
+    view.current = { canManage: true, polls: [closedPoll] } as PollsView;
+    return {};
+  });
+  fetchView
+    .mockImplementationOnce(async () => view.current)
+    .mockRejectedValueOnce(new Error('offline'));
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone);
+  await stopAndClose();
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      'Couldn’t stop Polls. It is still open.'
+    )
+  );
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+});
+
+it('keeps Polls open when a reopen shows up during the confirming read', async () => {
+  // The confirming read says closed, but while it is out the client sees a
+  // co-host reopen the poll, and an older refresh then overwrites that.
+  view.current = { canManage: true, polls: [activePoll] } as PollsView;
+  let client: QueryClient | undefined;
+  let atReadStart: unknown;
+  send.mockImplementation(async () => {
+    view.current = { canManage: true, polls: [closedPoll] } as PollsView;
+    // Realtime shows this client its own close.
+    client?.setQueryData(['polls'], view.current);
+    return {};
+  });
+  fetchView
+    .mockImplementationOnce(async () => view.current)
+    .mockImplementationOnce(async () => {
+      atReadStart = client?.getQueryData(['polls']);
+      client?.setQueryData(['polls'], {
+        canManage: true,
+        polls: [activePoll],
+      });
+      client?.setQueryData(['polls'], {
+        canManage: true,
+        polls: [closedPoll],
+      });
+      return { canManage: true, polls: [closedPoll] };
+    });
+  const onCloseForEveryone = vi.fn(async () => true);
+  client = renderStage(onCloseForEveryone).client;
+  await stopAndClose();
+  await waitFor(() => expect(toastError).toHaveBeenCalled());
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+  // The cache showed the poll closed when the read started.
+  expect(atReadStart).toEqual({ canManage: true, polls: [closedPoll] });
+});
+
+it('closes when a refresh only starts during the confirming read', async () => {
+  // The cache still shows the poll running; a refetch starting re-emits
+  // that view without delivering new data, and is no reopen.
+  view.current = { canManage: true, polls: [activePoll] } as PollsView;
+  send.mockImplementation(async () => {
+    view.current = { canManage: true, polls: [closedPoll] } as PollsView;
+    return {};
+  });
+  let client: QueryClient | undefined;
+  let release = () => {};
+  fetchView
+    .mockImplementationOnce(async () => view.current)
+    .mockImplementationOnce(async () => {
+      const read = { ...view.current } as PollsView;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+        void client?.refetchQueries({ queryKey: ['polls'] });
+      });
+      return read;
+    });
+  const onCloseForEveryone = vi.fn(async () => true);
+  client = renderStage(onCloseForEveryone).client;
+  await stopAndClose();
+  await waitFor(() => expect(fetchView).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(client?.isFetching()).toBe(0));
+  release();
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+it('waits for a launch under way before closing Polls alone, and ends it', async () => {
+  const launch = slowLaunch();
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.launch })
+  );
+  await launching();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('button', { name: 'Close Polls' })
+        .hasAttribute('disabled')
+    ).toBe(true)
+  );
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+  launch.launched();
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenLastCalledWith('meeting', {
+    action: 'close',
+    pollId: 'poll-1',
+  });
+});
+
+it('waits for a launch started before Polls remounted, and ends it', async () => {
+  const launch = slowLaunch();
+  const onCloseForEveryone = vi.fn(async () => true);
+  const { showPanel } = renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.launch })
+  );
+  await launching();
+  // Another activity takes the pane, then Polls comes back.
+  showPanel(false);
+  showPanel(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('button', { name: 'Close Polls' })
+        .hasAttribute('disabled')
+    ).toBe(true)
+  );
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+  launch.launched();
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenLastCalledWith('meeting', {
+    action: 'close',
+    pollId: 'poll-1',
+  });
+});
+
+it('refuses a launch clicked just before closing Polls alone, and closes', async () => {
+  slowLaunch();
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  // No render or request reflects the launch yet when Close is clicked.
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.polls.launch })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).not.toHaveBeenCalledWith('meeting', {
+    action: 'launch',
+    pollId: 'poll-1',
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('closes Polls alone at once when nothing runs', async () => {
+  view.current = {
+    canManage: true,
+    polls: [{ ...activePoll, status: 'draft' }],
+  } as PollsView;
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(fetchView).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('ends a poll it has not loaded yet when closing Polls alone', async () => {
+  // The list has not loaded (after a rejoin, say) while a poll runs.
+  view.current = null;
+  let server = { canManage: true, polls: [activePoll] } as PollsView;
+  fetchView.mockImplementation(async () => server);
+  send.mockImplementation(async () => {
+    server = { canManage: true, polls: [closedPoll] } as PollsView;
+    return {};
+  });
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledWith('meeting', {
+    action: 'close',
+    pollId: 'poll-1',
+  });
+});
+
+it('keeps Polls open when it cannot check for a running poll alone', async () => {
+  view.current = null;
+  fetchView.mockRejectedValue(new Error('offline'));
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      'Couldn’t stop Polls. It is still open.'
+    )
+  );
+  expect(onCloseForEveryone).not.toHaveBeenCalled();
+});
+
+it('ends a running poll when closing Polls alone after its list failed to load', async () => {
+  view.current = null;
+  let server = { canManage: true, polls: [activePoll] } as PollsView;
+  fetchView.mockImplementation(async () => server);
+  send.mockImplementation(async () => {
+    server = { canManage: true, polls: [closedPoll] } as PollsView;
+    return {};
+  });
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  await screen.findByText(en.meet.call.polls.load_error);
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledWith('meeting', {
+    action: 'close',
+    pollId: 'poll-1',
+  });
+});
+
+it('closes Polls alone without ending polls this person may not manage', async () => {
+  // The room lets them close activities, but Polls denies managing polls.
+  view.current = null;
+  fetchView.mockResolvedValue({ canManage: false, polls: [activePoll] });
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(fetchView).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('closes Polls alone at once when the loaded list denies managing polls', async () => {
+  view.current = { canManage: false, polls: [activePoll] } as PollsView;
+  const onCloseForEveryone = vi.fn(async () => true);
+  renderStage(onCloseForEveryone, { solo: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Close Polls' }));
+  await waitFor(() => expect(onCloseForEveryone).toHaveBeenCalledOnce());
+  expect(fetchView).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });

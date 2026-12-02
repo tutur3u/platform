@@ -20,6 +20,11 @@ import { ToolAction } from '../tool-ui';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
 import { PollsParticipantPreview } from './polls-participant-preview';
+import {
+  PollsClosingError,
+  pollActionKey,
+  usePollsStop,
+} from './use-polls-stop';
 import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 const STATUS_ORDER: Record<ProjectedPoll['status'], number> = {
@@ -50,8 +55,18 @@ export function PollsToolPanel() {
   const queryClient = useQueryClient();
   const [draftFallback, setDraftFallback] = useState(false);
   const [summary, setSummary] = useState<{ pollId: string; text: string }>();
+  const polls = query.data?.polls ?? [];
+  const canManage = query.data?.canManage ?? false;
+  const activeCount = polls.filter((poll) => poll.status === 'active').length;
+  const { track, closing } = usePollsStop({
+    meetingId,
+    accountId,
+    canManage: query.data?.canManage,
+    offered: activeCount > 0,
+  });
   const mutation = useMutation<PollActionResult, Error, PollAction>({
-    mutationFn: (action) => sendPollAction(meetingId, action),
+    mutationKey: pollActionKey(meetingId),
+    mutationFn: (action) => track(() => sendPollAction(meetingId, action)),
     onMutate: (action) => {
       setDraftFallback(false);
       if (action.action === 'mira_summarize') setSummary(undefined);
@@ -78,11 +93,8 @@ export function PollsToolPanel() {
       });
     },
   });
-  const polls = query.data?.polls ?? [];
-  const canManage = query.data?.canManage ?? false;
-  const busy = mutation.isPending;
-  const activeCount = polls.filter((poll) => poll.status === 'active').length;
-
+  // Poll controls rest while Polls is stopping and closing for everyone.
+  const busy = mutation.isPending || closing;
   const state: ActivityState = query.isPending
     ? { kind: 'loading' }
     : query.isError && !query.data
@@ -121,7 +133,7 @@ export function PollsToolPanel() {
             />
           </div>
         )}
-        {mutation.isError && (
+        {mutation.isError && !(mutation.error instanceof PollsClosingError) && (
           <MiraBlockedNotice
             error={mutation.error}
             meetingId={meetingId}

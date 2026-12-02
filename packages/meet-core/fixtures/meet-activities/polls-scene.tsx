@@ -6,6 +6,12 @@ import type {
 import { useState } from 'react';
 import { pollsKey } from '../../src/features/call/lib/polls-client';
 import { ActivityPaneContext } from '../../src/features/call/stage-layout/activity-pane-context';
+import {
+  ActivityStopProvider,
+  ActivityStopScope,
+  useActivityStopControl,
+} from '../../src/features/call/stage-layout/activity-stop';
+import { PaneCloseMenu } from '../../src/features/call/stage-layout/pane-close-menu';
 import { MeetToolProvider } from '../../src/features/call/tools/context';
 import { PollsToolPanel } from '../../src/features/call/tools/polls/polls-tool-panel';
 
@@ -134,6 +140,23 @@ const VIEWS: Record<string, PollsView> = {
   },
 };
 
+/** The pane header's close control, fed by the panel's running-poll stop. */
+function StagePaneHeader() {
+  const control = useActivityStopControl('tool:polls', 'Polls');
+  return (
+    <header className="flex items-center justify-between border-b px-3 py-2">
+      <h2 className="font-semibold text-sm">Polls</h2>
+      <PaneCloseMenu
+        title="Polls"
+        onClose={() => {}}
+        onCloseForEveryone={() => {}}
+        onStopAndClose={control.stopAndClose}
+        stopping={control.stopping}
+      />
+    </header>
+  );
+}
+
 export function PollsScene({ view, stage }: { view: string; stage: boolean }) {
   const data = VIEWS[view] ?? VIEWS.host!;
   const [client] = useState(() => {
@@ -164,22 +187,27 @@ export function PollsScene({ view, stage }: { view: string; stage: boolean }) {
     >
       {stage ? (
         <div className="m-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-background">
-          <ActivityPaneContext
-            value={{
-              activityId: 'tool:polls',
-              title: 'Polls',
-              active: true,
-              visible: true,
-              sizeClass: 'wide',
-              short: false,
-              maximized: true,
-              headerSlot: null,
-              toggleMaximize: () => {},
-              close: () => {},
-            }}
-          >
-            {panel}
-          </ActivityPaneContext>
+          <ActivityStopProvider>
+            <StagePaneHeader />
+            <ActivityStopScope activityId="tool:polls">
+              <ActivityPaneContext
+                value={{
+                  activityId: 'tool:polls',
+                  title: 'Polls',
+                  active: true,
+                  visible: true,
+                  sizeClass: 'wide',
+                  short: false,
+                  maximized: true,
+                  headerSlot: null,
+                  toggleMaximize: () => {},
+                  close: () => {},
+                }}
+              >
+                {panel}
+              </ActivityPaneContext>
+            </ActivityStopScope>
+          </ActivityStopProvider>
         </div>
       ) : (
         panel
