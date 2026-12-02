@@ -90,7 +90,7 @@ reads in a row, so a signal hovering at a threshold alerts once.
 
 | Scenario (critical only) | Action | Reverts |
 | --- | --- | --- |
-| `shard-dead` | `shard.restart` | — |
+| `shard-dead` | `shard.restart` | Check the Hall audit for the request ID and read Hall health with the request above. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. Follow [Help attendees rejoin after a shard restart](#help-attendees-rejoin-after-a-shard-restart) and check shard health again before releasing the hold. |
 | `flood` | `ratelimit.tighten` (factor 0.5) | after 15 min once resolved, at the latest after 60 min |
 | `bad-deploy` | `worker.rollback` to `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` after two critical reads | never automatically; rolling forward is a release |
 
@@ -140,8 +140,12 @@ recent run in the Cron Control ledger to `lastSlot` in
   including entries that have already left `recovery.pending`.
 
 An empty `recovery.pending` list is not evidence that nothing reached a receiver.
-Match the recorded request ID, action kind, and parameters to the Hall audit
-or Cloudflare deployment history before making another change.
+For a pending or active record, use the request ID, action kind, subject,
+and any stored parameters to check the Hall audit or Cloudflare deployment
+history. For an audit-only record, correlate using only its request ID
+(`id`), action kind (`kind`), and subject (`subject`). The request parameters
+cannot be recovered from `recovery.audit` alone. Obtain them from the
+matching receiver record if a manual change requires them.
 
 #### Read-only fallback for the installed CLI
 
@@ -175,6 +179,25 @@ manual rollback still requires explicit owner confirmation. When the CLI
 commands are available, use `--confirm-production` and
 `--reason "<incident and action ID>"` for production mutations, and add
 `--yes` for destructive commands.
+
+#### Help attendees rejoin after a shard restart
+
+Hall health reports shard IDs, connections, capacity, and heartbeats
+(`packages/edufest-ops/src/snapshot.ts:7`). The documented read-only
+interfaces expose neither a room-to-shard mapping nor room join links.
+Use health to verify the restarted shard and the organiser to recover the
+attendee link.
+
+1. Ask the organiser to sign in to Hall Admin and open the intended room.
+   Have them copy the existing attendee join link from that room and confirm
+   the room name with its host.
+2. Ask the room host to open the link in an attendee session and confirm
+   that it reaches the intended room. If joining still fails, have the
+   organiser select an alternate room in Admin and repeat the check there.
+3. Have the organiser or room host re-share the verified link through the
+   event's existing attendee channel. If neither room can be verified, keep
+   the hold in place and escalate to the Hall owner with the shard ID and
+   latest heartbeat.
 
 | Action | Verify the effect | Revert or mitigate manually |
 | --- | --- | --- |
